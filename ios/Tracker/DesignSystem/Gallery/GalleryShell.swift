@@ -45,14 +45,10 @@ private struct GalleryFocusBars: View {
             VStack(spacing: Space.s4) {
                 checkin(.phone)
                 creating(.phone)
-                // The iPad's need its width.
+                // The iPad's need its width; narrower, they scroll.
                 ViewThatFits(in: .horizontal) {
-                    VStack(spacing: Space.s4) {
-                        checkin(.desktop)
-                        creating(.desktop)
-                    }
-                    .frame(minWidth: 600)
-                    EmptyView()
+                    wide
+                    ScrollView(.horizontal) { wide }
                 }
             }
         }
@@ -66,6 +62,14 @@ private struct GalleryFocusBars: View {
             .frame(maxWidth: 260)
             .environment(\.layoutMode, .desktop)
         }
+    }
+
+    private var wide: some View {
+        VStack(spacing: Space.s4) {
+            checkin(.desktop)
+            creating(.desktop)
+        }
+        .frame(minWidth: 640)
     }
 
     private func checkin(_ layout: LayoutMode) -> some View {

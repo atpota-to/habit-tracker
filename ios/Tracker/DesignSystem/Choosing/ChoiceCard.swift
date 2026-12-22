@@ -250,13 +250,13 @@ private struct ChoiceFace: View {
         case .tile:
             VStack(alignment: .leading, spacing: 0) {
                 if let icon { ConceptIconView(icon, size: 22) }
-                Spacer(minLength: 0)
+                // At the foot of the least height. One stretched beside a
+                // taller tile keeps them there, so a row's titles stay level.
                 words(gap: 0)
+                    .frame(
+                        minHeight: Size.choiceTileH - 2 * Space.s3 - (icon == nil ? 0 : 22), alignment: .bottomLeading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(minHeight: Size.choiceTileH - 2 * Space.s3)
-            // One stretched beside a taller tile keeps its words where they
-            // are, so the row's titles stay level.
-            .fixedSize(horizontal: false, vertical: true)
             .padding(.vertical, Space.s3)
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

@@ -61,7 +61,7 @@ private struct GallerySheets: View {
     private var leave: some View {
         SheetScaffold(
             title: "Leave Autumn kilometres?", description: "Your name comes off the board. Your runs stay yours.",
-            showClose: false
+            escapeCloses: false
         ) {
             cancel
             Button { open = nil } label: { ButtonLabel("Leave") }.buttonStyle(.concept(.primary, full: true))

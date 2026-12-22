@@ -172,7 +172,7 @@ struct SidebarColumn<Sync: View>: View {
                 Avatar(name: account.name, initials: account.initials, size: .s36, imageURL: account.avatarURL)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(verbatim: account.name).type(.secondary, weight: .heavy).foregroundStyle(Palette.ink)
-                        .lineLimit(1).minimumScaleFactor(0.6)
+                        .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
                     if !account.handle.isEmpty {
                         Text(verbatim: account.handle).type(.micro, weight: .medium).foregroundStyle(Palette.dim)
                             .lineLimit(1)

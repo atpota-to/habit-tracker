@@ -145,12 +145,12 @@ nonisolated final class ChoosingTests: XCTestCase {
         XCTAssertTrue(goal.waitForExistence(timeout: 30))
         XCTAssertEqual(goal.valueText, "5.5 km")
         app.buttons["0.5 km less"].tap()
-        XCTAssertEqual(goal.valueText, "5 km")
+        XCTAssertEqual(goal.valueText, "5.0 km")
 
         // Typed over what was there, and held to its limit once left.
         goal.tap()
         goal.typeText("99\n")
-        XCTAssertTrue(goal.wait(for: \.valueText, toEqual: "50 km", timeout: 5))
+        XCTAssertTrue(goal.wait(for: \.valueText, toEqual: "50.0 km", timeout: 5))
         XCTAssertFalse(app.buttons["0.5 km more"].isEnabled)
 
         let coffee = app.textFields["Coffee limit"].firstMatch
@@ -171,11 +171,11 @@ nonisolated final class ChoosingTests: XCTestCase {
         close.tap()
         XCTAssertTrue(close.waitForNonExistence(timeout: 10))
 
-        app.buttons["Leave the challenge"].tap()
-        XCTAssertTrue(app.staticTexts["Leave Autumn kilometres?"].waitForExistence(timeout: 10))
-        XCTAssertFalse(close.exists, "Cancel is in the foot")
+        app.buttons["Join"].tap()
+        XCTAssertTrue(app.staticTexts["Join 100 km in November"].waitForExistence(timeout: 10))
+        XCTAssertFalse(close.exists, "only Cancel, in the foot")
         app.buttons["Cancel"].tap()
-        XCTAssertTrue(app.staticTexts["Leave Autumn kilometres?"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Join 100 km in November"].waitForNonExistence(timeout: 10))
     }
 
     @MainActor func testAMenusItemRuns() {
