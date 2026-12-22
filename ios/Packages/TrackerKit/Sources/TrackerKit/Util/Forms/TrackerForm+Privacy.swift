@@ -132,7 +132,9 @@ extension TrackerForm {
     /// record. Editing a row moves its Distance to your private space."
     public static func columnMovedNote(from: FieldVisibility?, to: FieldVisibility, rows: Int = 0,
                                        name: String = "") -> String {
-        guard (from == .private) != (to == .private) else { return from == nil ? columnMovedUnknown : columnMovedNote }
+        guard (from == .private) != (to == .private) else {
+            return from == .public || from == .unlisted ? columnMovedNote : columnMovedUnknown
+        }
         let into = to == .private, one = rows == 1
         let label = JSText.trim(name)
         let what = label.isEmpty ? (one ? "value" : "values") : label, its = label.isEmpty ? "value" : label
