@@ -124,9 +124,14 @@ public enum ColumnEditor {
         return out
     }
 
-    /// `Number(row.rating?.min ?? 1)`, and 5 for the highest.
+    /// `Number(row.rating?.min ?? 1)`, and 5 for the highest. The web prints
+    /// "NaN" for an end that is no number; here it is the fallback too, since
+    /// a stepper can't run from NaN.
     public static func rating(_ row: FieldDraftRow) -> (min: Double, max: Double) {
-        func read(_ v: JSONValue, _ fallback: Double) -> Double { v.isNull ? fallback : jsNumber(v) }
+        func read(_ v: JSONValue, _ fallback: Double) -> Double {
+            let n = v.isNull ? fallback : jsNumber(v)
+            return n.isFinite ? n : fallback
+        }
         return (read(row.rating.min, 1), read(row.rating.max, 5))
     }
 

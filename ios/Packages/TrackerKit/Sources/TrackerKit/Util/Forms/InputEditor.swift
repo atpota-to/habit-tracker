@@ -46,9 +46,11 @@ public enum InputEditor {
         private var labels: [String]
 
         public init(_ r: RatingDraft?) {
-            // `Number('')` is 0: a range half typed on another client reads 1 and 5 here.
-            min = r?.min ?? 1
-            max = r?.max ?? 5
+            // `Number.isFinite(Number(r.min)) ? … : 1`: an end another client
+            // wrote as a word (NaN here) reads 1 or 5, so the steppers have ends.
+            func end(_ n: Double?, _ fallback: Double) -> Double { n.flatMap { $0.isFinite ? $0 : nil } ?? fallback }
+            min = end(r?.min, 1)
+            max = end(r?.max, 5)
             labels = r?.labels ?? []
         }
 

@@ -56,7 +56,7 @@ import Testing
         let water = try tile("Water")
         guard case .ring(let value, let max, _)? = water.chart else { Issue.record("Water is a ring"); return }
         #expect(water.kind == .ring && value == 5 && max == 8)
-        #expect(water.action == TileAction(kind: .step, step: 1, label: "Add 1 to Water"))
+        #expect(water.action == TileActionModel(kind: .step, step: 1, label: "Add 1 to Water"))
 
         let stretch = try tile("Stretch")
         #expect(stretch.kind == .boxes && stretch.figure == "5 days running")

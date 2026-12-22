@@ -36,7 +36,7 @@ import Testing
     static func figure(_ f: P.Facts, _ viewer: UnitsViewer = B.metric) -> P.Figure { P.figure(f, now: B.NOW, cal: B.cal, locale: B.gb, viewer: viewer) }
     static func notice(_ f: P.Facts) -> P.Notice? { P.notice(f, now: B.NOW, cal: B.cal) }
     static func foot(_ f: P.Facts) -> P.Foot { P.foot(f, now: B.NOW, cal: B.cal) }
-    static func standings(_ f: P.Facts, canNote: Bool = false) -> P.Standings {
+    static func standings(_ f: P.Facts, canNote: Bool = false) -> P.StandingsSection {
         P.standings(f, canNote: canNote, hrefFor: { "/profile/\($0)" }, now: B.NOW, cal: B.cal, locale: B.gb, viewer: B.metric)
     }
     static func notes(_ f: P.Facts) -> [String] { standings(f).notes }
