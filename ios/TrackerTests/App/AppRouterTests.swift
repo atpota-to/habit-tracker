@@ -467,6 +467,101 @@ import TrackerKit
         #expect(router.selectedTab == .home)
     }
 
+    /// A page behind in another place asks before a move takes it off its
+    /// stack, in front to put its question on; one the move leaves there doesn't.
+    @Test func aMoveAsksThePageItTakesAwayElsewhere() async {
+        let settings = AppRoute.trackerSettings(uri: Self.run, section: nil)
+        let moves: [(String, @MainActor (AppRouter) -> Void)] = [
+            ("All trackers", { $0.openTrackers() }), ("an area's list", { $0.openAreas() }), ("the board", { $0.openBoard() }),
+            ("a link", { $0.open(address: "/trackers") }), ("a tracker's link", { $0.open(address: Paths.trackerPath(Self.personal)) }),
+            ("the page under it", { $0.openTracker(Self.run) }),
+        ]
+        for (name, move) in moves {
+            let router = router(), question = Question()
+            router.openTracker(Self.run)
+            router.openTrackerSettings(Self.run)
+            router.guards[.page(settings)] = question.leaveGuard()
+            router.select(.home)
+            move(router)
+            await settle { question.asked == 1 }
+            #expect(question.asked == 1 && router.selectedTab == .trackers, "\(name)")
+            #expect(router.trackersPath == [.tracker(uri: Self.run, suffix: nil), settings], "\(name): it stays")
+            router.select(.home)
+            question.answer = true
+            move(router)
+            await settle { !router.trackersPath.contains(settings) }
+            #expect(question.asked == 2 && !router.trackersPath.contains(settings) && router.guards.isEmpty, "\(name)")
+        }
+        // Nothing of Trackers' goes: a link into You, a page put over it, a flow.
+        let router = router(), question = Question()
+        router.openTrackerSettings(Self.run)
+        router.guards[.page(settings)] = question.leaveGuard()
+        router.select(.home)
+        router.open(address: "/settings")
+        #expect(router.youPath == [.settings])
+        router.openTracker(Self.personal)
+        #expect(router.trackersPath == [settings, .tracker(uri: Self.personal, suffix: nil)])
+        #expect(question.asked == 0)
+        // Its own place, pressed with a page over it.
+        #expect(router.asks(beforeSelecting: .trackers))
+        router.select(.trackers)
+        await settle { question.asked == 1 }
+        #expect(question.asked == 1 && router.trackersPath == [settings])
+    }
+
+    /// Edit profile is a sheet over You, which a link or another account closes.
+    @Test func editProfileIsAskedToo() async {
+        let router = router(), question = Question()
+        router.openEditProfile()
+        router.guards[.editProfile] = question.leaveGuard()
+        router.open(address: "/friends")
+        await settle { question.asked == 1 }
+        #expect(question.asked == 1 && router.isEditingProfile && router.selectedTab == .you)
+        #expect(await !router.canLeave())
+        // The link to itself, and a legal page over it, ask nothing.
+        router.open(address: "/profile/edit")
+        router.open(address: "/terms")
+        #expect(question.asked == 2 && router.legalPage == .terms && router.isEditingProfile)
+        question.answer = true
+        router.open(address: "/friends")
+        await settle { router.selectedTab == .friends }
+        #expect(router.selectedTab == .friends && !router.isEditingProfile)
+    }
+
+    /// What a page is editing outlives its view while it is on a stack: an
+    /// iPad's window made narrow draws every page again.
+    @Test func aPagesModelStaysWithIt() async {
+        final class Model {}
+        let router = router(), page = AppRoute.checkinSetup(id: "evening")
+        #expect(router.keep(page, Model.init) !== router.keep(page, Model.init), "not on a stack")
+        router.openCheckinSetup("evening")
+        let model = router.keep(page, Model.init)
+        router.select(.home)
+        #expect(router.keep(page, Model.init) === model)
+        router.select(.you)
+        router.goBack()
+        router.openCheckinSetup("evening")
+        #expect(router.keep(page, Model.init) !== model)
+    }
+
+    /// Only the page drawn now can put a question: one drawn again is waited for.
+    @Test func thePageDrawnAgainIsAsked() async {
+        let router = router(), question = Question(), page = AppRoute.trackerSettings(uri: Self.run, section: nil)
+        router.openTrackerSettings(Self.run)
+        var old = question.leaveGuard()
+        old.isShown = { false }
+        old.ask = {
+            Issue.record("Nothing is there to answer")
+            return true
+        }
+        router.guards[.page(page)] = old
+        router.goBack()
+        try? await Task.sleep(for: .milliseconds(20))
+        router.guards[.page(page)] = question.leaveGuard()
+        for _ in 0..<100 where question.asked == 0 { try? await Task.sleep(for: .milliseconds(20)) }
+        #expect(question.asked == 1 && router.trackersPath == [page])
+    }
+
     /// A page left by a change of tab is still on its stack; one that is done
     /// with takes itself off.
     @Test func aPageThatIsDoneWithGoes() {

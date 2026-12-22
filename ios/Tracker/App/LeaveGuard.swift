@@ -14,6 +14,8 @@ import SwiftUI
     /// Asked on a change of tab too: a check-in's setup, which the web leaves
     /// then. A tracker's settings stay alive in their tab, so they aren't.
     var onTabChange = false
+    /// Whether the page that holds the question is still drawn.
+    var isShown: () -> Bool = { true }
     /// Puts the question; true lets the move go on (saved, or discarded).
     var ask: () async -> Bool
 }
@@ -56,10 +58,12 @@ extension LeaveQuestion where Kind == Void {
     func ask() async -> Bool { await ask(()) }
 }
 
-/// The screens that can hold one: a page on a stack, or the flow over them.
+/// The screens that can hold one: a page on a stack, the flow over them, or the
+/// Edit profile sheet.
 nonisolated enum GuardedScreen: Hashable, Sendable {
     case page(AppRoute)
     case flow
+    case editProfile
 }
 
 extension EnvironmentValues {
@@ -68,21 +72,28 @@ extension EnvironmentValues {
     @Entry var appRoute: AppRoute?
     /// In a flow's cover.
     @Entry var isInFlow = false
+    /// In the Edit profile sheet.
+    @Entry var isInEditProfile = false
 }
 
 private struct AsksBeforeLeaving: ViewModifier {
     @Environment(AppRouter.self) private var router
     @Environment(\.appRoute) private var route
     @Environment(\.isInFlow) private var isInFlow
+    @Environment(\.isInEditProfile) private var isInEditProfile
     let isDirty: () -> Bool
     let onTabChange: Bool
     let ask: () async -> Bool
+    /// Gone with the page, which its closures outlive.
+    private final class Presence {}
+    @State private var presence = Presence()
 
     func body(content: Content) -> some View {
         content
             .onAppear {
                 guard let screen else { return }
-                router.guards[screen] = LeaveGuard(isDirty: isDirty, onTabChange: onTabChange, ask: ask)
+                router.guards[screen] = LeaveGuard(
+                    isDirty: isDirty, onTabChange: onTabChange, isShown: { [weak presence = presence] in presence != nil }, ask: ask)
             }
             .onDisappear {
                 // Under another page, or in a tab behind, it is still there to ask.
@@ -91,7 +102,10 @@ private struct AsksBeforeLeaving: ViewModifier {
             }
     }
 
-    private var screen: GuardedScreen? { isInFlow ? .flow : route.map(GuardedScreen.page) }
+    private var screen: GuardedScreen? {
+        if isInEditProfile { return .editProfile }
+        return isInFlow ? .flow : route.map(GuardedScreen.page)
+    }
 }
 
 extension View {

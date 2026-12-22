@@ -140,12 +140,15 @@ private struct Ladder: View {
                 if let next = ladder.next, let progress = ladder.progress {
                     ConceptCard(tone: .sunken) {
                         VStack(alignment: .leading, spacing: Space.s2) {
-                            // The bar is named by these words, so they are said
-                            // once, by it.
                             Text(verbatim: next.words).type(.row, weight: .heavy).foregroundStyle(Palette.ink)
-                                .fixedSize(horizontal: false, vertical: true).accessibilityHidden(true)
+                                .fixedSize(horizontal: false, vertical: true)
                             ProgressBar(value: Double(progress.value), max: Double(progress.max), tone: .ink, label: next.words, valueText: progress.words)
                         }
+                        // The bar is named by the words over it, so the two are
+                        // one thing, and they are said once.
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(Text(verbatim: next.words))
+                        .accessibilityValue(Text(verbatim: progress.words))
                     }
                     .padding(.top, Space.s2)
                 }
