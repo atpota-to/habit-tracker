@@ -34,6 +34,21 @@ public enum SettingsWords {
     public static let projectGoal = "A project's goal is to finish its steps, so it needs no other. Change them under Steps."
     public static let noMetrics = "Metrics are for amounts, counts, time and forms."
 
+    /// What each field of the Details holds, in graphemes.
+    public static let nameMax = 100, promptMax = 120, descriptionMax = 1000
+    /// The question's field.
+    public static let promptLabel = "What the check-in asks"
+
+    /// The form's name to VoiceOver, over `name(_:)`.
+    public static func form(_ name: String) -> String { "Settings for \(name)" }
+    /// Over them when a refresh failed (`LoadNotice.make`'s `stale`).
+    public static let stale = "These settings may be out of date."
+
+    /// `useTrackerName(uri)`: the tracker a settings page goes back to.
+    public static func back(_ t: TrackerRef?) -> String { Analytics.truthyString(t?.value["name"]) ?? "Tracker" }
+    /// A tracker a step follows, by name.
+    public static func linked(_ t: TrackerRef?) -> String { t == nil ? "another tracker" : Analytics.truthyString(t?.value["name"]) ?? "a tracker" }
+
     /// "A", "A and B", "A, B and C".
     public static func list(_ words: [String]) -> String {
         guard words.count > 1, let last = words.last else { return words.first ?? "" }
