@@ -143,6 +143,9 @@ struct GalleryCheckinCards: View {
     }
 }
 
+/// The check-in's way out, as its bar reads it.
+private let galleryLeave = FocusExit("Leave", accessibilityLabel: "Leave the check-in. Answers so far are saved") {}
+
 /// An iPhone's check-in page: how far along, the undo strip, the card.
 struct GalleryCheckinPage<Card: View>: View {
     private let caption: String
@@ -169,15 +172,19 @@ struct GalleryCheckinPage<Card: View>: View {
         VStack(alignment: .leading, spacing: Space.s2) {
             GalleryNote(caption)
             VStack(spacing: 10) {
-                SegmentedProgress(total: 6, current: current, color: color, layout: .phone, showCount: true).frame(minHeight: Size.target)
-                if let undo { UndoStrip(text: undo, onUndo: {}, onNote: {}, layout: .phone) }
-                card
-                if let foot {
-                    Text(verbatim: foot).type(.caption, weight: .semibold).foregroundStyle(Palette.checkinDim)
-                        .multilineTextAlignment(.center)
+                FocusBar(surface: .checkin, layout: .phone, exit: galleryLeave, step: "\(current) of 6") {
+                    SegmentedProgress(total: 6, current: current, color: color, layout: .phone)
                 }
+                VStack(spacing: 10) {
+                    if let undo { UndoStrip(text: undo, onUndo: {}, onNote: {}, layout: .phone) }
+                    card
+                    if let foot {
+                        Text(verbatim: foot).type(.caption, weight: .semibold).foregroundStyle(Palette.checkinDim)
+                            .multilineTextAlignment(.center)
+                    }
+                }
+                .padding([.horizontal, .bottom], Space.s3)
             }
-            .padding(EdgeInsets(top: 10, leading: Space.s3, bottom: Space.s3, trailing: Space.s3))
             .frame(minHeight: height)
             .background(Palette.checkinPage, in: .rounded(Radius.card))
         }
@@ -191,6 +198,11 @@ struct GalleryDeskCheckin: View {
     var body: some View {
         GalleryGroup("CheckinCard on iPad", note: "Wider type, the keys’ hints with a keyboard, the undo strip as a pill.") {
             VStack(spacing: Space.s6) {
+                FocusBar(surface: .checkin, layout: .desktop, exit: galleryLeave, step: "3 of 6", context: "Evening check-in") {
+                    SegmentedProgress(total: 6, current: 3, color: .plum, layout: .desktop)
+                }
+                // The bar keeps the page's own edges.
+                .padding(.horizontal, -Space.s5)
                 UndoStrip(text: "Stretch: done", onUndo: {}, layout: .desktop)
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .top, spacing: Space.s8) {
@@ -209,7 +221,7 @@ struct GalleryDeskCheckin: View {
                     .foregroundStyle(Palette.checkinFaint)
                     .multilineTextAlignment(.center)
             }
-            .padding(EdgeInsets(top: Space.s6, leading: Space.s5, bottom: Space.s8, trailing: Space.s5))
+            .padding(EdgeInsets(top: 0, leading: Space.s5, bottom: Space.s8, trailing: Space.s5))
             .frame(maxWidth: .infinity)
             .background(Palette.checkinPage, in: .rounded(Radius.card))
         }
