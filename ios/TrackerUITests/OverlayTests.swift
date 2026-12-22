@@ -19,23 +19,41 @@ nonisolated final class OverlayTests: XCTestCase {
 
     // MARK: Keys
 
-    /// N opens New tracker from a page, and does nothing in the flow.
+    /// N opens New tracker from a page.
     @MainActor func testAKeyOpensNewTracker() {
         let app = open()
         XCTAssertTrue(app.staticTexts["Good evening"].waitForExistence(timeout: 60))
         app.typeKey("n", modifierFlags: [])
+        XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 10))
+    }
+
+    /// The system's cancel key is a flow's way out; the page's own keys rest
+    /// under it. XCTest's Esc never reaches an app on the simulator (27.2), so
+    /// these two press the key's other form, ⌘.
+    @MainActor func testTheCancelKeyLeavesAFlow() {
+        let app = open("-route", "/trackers/new")
         let cancel = app.buttons["Cancel"]
-        XCTAssertTrue(cancel.waitForExistence(timeout: 10))
+        XCTAssertTrue(cancel.waitForExistence(timeout: 60))
         app.typeKey("n", modifierFlags: [])
-        // Esc is the flow's way out.
-        app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
+        app.typeKey(".", modifierFlags: .command)
         XCTAssertTrue(cancel.waitForNonExistence(timeout: 10))
+    }
+
+    /// And a sheet's.
+    @MainActor func testTheCancelKeyClosesASheet() {
+        let app = open("-sheet", "compose")
+        let title = app.staticTexts["Post to Bluesky"]
+        XCTAssertTrue(title.waitForExistence(timeout: 60))
+        app.typeKey(".", modifierFlags: .command)
+        XCTAssertTrue(title.waitForNonExistence(timeout: 10))
     }
 
     /// In a field a letter is only a letter.
     @MainActor func testAKeyInAFieldIsTyped() throws {
         let app = open("-sheet", "compose")
-        let message = app.textViews["Message"]
+        // A field that grows is a text view to one system and a field to another.
+        let message = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == 'Message' AND elementType IN %@", [XCUIElement.ElementType.textView, .textField].map(\.rawValue))).firstMatch
         XCTAssertTrue(message.waitForExistence(timeout: 60))
         message.tap()
         let before = try XCTUnwrap(message.value as? String)
@@ -74,7 +92,8 @@ nonisolated final class OverlayTests: XCTestCase {
         let app = open("-sheet", "compose:first")
         let title = app.staticTexts["Post to Bluesky"]
         XCTAssertTrue(title.waitForExistence(timeout: 60))
-        title.press(forDuration: 0.1, thenDragTo: app.windows.firstMatch, withVelocity: .fast, thenHoldForDuration: 0)
+        let from = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 600)), withVelocity: .fast, thenHoldForDuration: 0)
         XCTAssertTrue(title.waitForNonExistence(timeout: 10))
         let turnOff = app.buttons["Turn off"]
         XCTAssertTrue(turnOff.waitForExistence(timeout: 5))
@@ -100,7 +119,8 @@ nonisolated final class OverlayTests: XCTestCase {
             XCTAssertTrue(here.waitForExistence(timeout: 60))
             try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
                 XCTContext.runActivity(named: "\(arguments): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-                return issue.element?.elementType == .tabBar
+                // The system's own tab bar; and a handle is a name, whatever it is made of.
+                return issue.element?.elementType == .tabBar || issue.element?.label.hasPrefix("@") == true
             }
         }
     }

@@ -6,6 +6,7 @@ import Foundation
 import SwiftUI
 import Testing
 import TrackerKit
+import UIKit
 
 @testable import Tracker
 
@@ -88,6 +89,82 @@ import TrackerKit
         }
         #expect(KeyEquivalent(shortcut: "PageUp") == nil)
         #expect(KeyEquivalent(shortcut: "") == nil)
+    }
+}
+
+/// Esc is each way out's own. XCTest's Esc never reaches an app on the
+/// simulator (27.2), so what the system would send is sent here: the key
+/// command a window holds for it. `TrackerUITests.OverlayTests` presses the
+/// key's other form, ⌘.
+@MainActor struct EscapeTests {
+    /// A view in a window of its own, and what Esc would press there.
+    private final class Stage {
+        private let window: UIWindow
+        private let host: UIViewController
+
+        init(_ view: some View) throws {
+            let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+            window = UIWindow(windowScene: scene)
+            host = UIHostingController(rootView: view)
+            window.rootViewController = host
+            window.isHidden = false
+            host.view.layoutIfNeeded()
+        }
+
+        isolated deinit { window.isHidden = true }
+
+        private var responders: [UIResponder] {
+            func views(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap(views) }
+            return [host] + views(host.view)
+        }
+
+        /// The one that holds a command isn't always the one that runs it.
+        func press() async throws {
+            var command: UIKeyCommand?
+            for _ in 0..<40 where command == nil {
+                command = responders.lazy.flatMap { $0.keyCommands ?? [] }.first { $0.input == UIKeyCommand.inputEscape && $0.modifierFlags.isEmpty }
+                if command == nil { try await Task.sleep(for: .milliseconds(50)) }
+            }
+            let escape = try #require(command), action = try #require(escape.action)
+            let runs = try #require(responders.first { $0.responds(to: action) })
+            UIApplication.shared.sendAction(action, to: runs, from: escape, for: nil)
+        }
+    }
+
+    @Test func aFlowsWayOut() async throws {
+        var left = 0
+        let stage = try Stage(FocusScreen("New tracker", exit: FocusExit("Cancel") { left += 1 }, title: "New tracker") { Text(verbatim: "What kind") }
+            .appEnvironment(.preview()))
+        try await stage.press()
+        #expect(left == 1)
+    }
+
+    @Test func aSheetsClose() async throws {
+        var closed = 0
+        let stage = try Stage(SheetScaffold(title: "Accounts", onClose: { closed += 1 }) { Text(verbatim: "You") })
+        try await stage.press()
+        #expect(closed == 1)
+    }
+
+    /// The foot's, where the × has none.
+    @Test func aSheetsCancel() async throws {
+        var kept = 0, closed = 0
+        let stage = try Stage(SheetScaffold(title: "Post to Bluesky", escapeCloses: false, onClose: { closed += 1 }) {
+            Text(verbatim: "Words")
+        } footer: {
+            Button("Cancel") { kept += 1 }.keyboardShortcut(.cancelAction)
+        })
+        try await stage.press()
+        #expect(kept == 1 && closed == 0)
+    }
+
+    @Test func aConfirmsKeep() async throws {
+        var kept = 0, left = 0
+        let stage = try Stage(ConfirmSheet(title: "Leave Autumn kilometres?", keep: ConfirmAnswer("Stay") { kept += 1 },
+                                           confirm: ConfirmAnswer("Leave") { left += 1 }))
+        try await stage.press()
+        for _ in 0..<40 where kept == 0 { try await Task.sleep(for: .milliseconds(25)) }
+        #expect(kept == 1 && left == 0)
     }
 }
 

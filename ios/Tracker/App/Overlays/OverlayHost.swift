@@ -37,10 +37,10 @@ private struct OverlaySheet: View {
 
     var body: some View {
         sheet
+            // Over the scaffold's own, which are as tall as what is in it: these
+            // hold still while a list loads or the keyboard comes. The rest of
+            // how a sheet sits is the scaffold's.
             .presentationDetents(detents, selection: Binding { detent ?? startsAt } set: { detent = $0 })
-            .presentationDragIndicator(.visible)
-            .presentationCornerRadius(Radius.sheet)
-            .presentationSizing(.form)
             .marksSheet()
     }
 

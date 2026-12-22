@@ -10,29 +10,23 @@ import TrackerKit
 struct LoadNoticeView: View {
     private let notice: LoadNotice?
 
-    /// Keep it in the page with no notice too: it takes no room, and a notice
-    /// that arrives is said aloud.
+    /// With no notice it isn't there at all, so a column leaves no gap for it;
+    /// one that arrives is said aloud.
     init(notice: LoadNotice?) { self.notice = notice }
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            if let notice {
-                HStack(alignment: .top, spacing: Space.s2) {
-                    // On the words' first line.
-                    ConceptIconView(notice.offline ? .offline : .alert, size: 18, relativeTo: .subheadline)
-                        .padding(.top, 1)
-                    FlowLayout(spacing: Space.s4, lineSpacing: Space.s2) {
-                        Text(verbatim: notice.text).type(.secondary, weight: .semibold)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if notice.retry { TryAgainOnALine() }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+        if let notice {
+            HStack(alignment: .top, spacing: Space.s2) {
+                // On the words' first line.
+                ConceptIconView(notice.offline ? .offline : .alert, size: 18, relativeTo: .subheadline).padding(.top, 1)
+                FlowLayout(spacing: Space.s4, lineSpacing: Space.s2) {
+                    Text(verbatim: notice.text).type(.secondary, weight: .semibold).fixedSize(horizontal: false, vertical: true)
+                    if notice.retry { TryAgainOnALine() }
                 }
-                .foregroundStyle(Palette.ink)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-        }
-        .onChange(of: notice?.text, initial: true) { _, words in
-            if let words { AccessibilityNotification.Announcement(words).post() }
+            .foregroundStyle(Palette.ink)
+            .onChange(of: notice.text, initial: true) { _, words in AccessibilityNotification.Announcement(words).post() }
         }
     }
 }

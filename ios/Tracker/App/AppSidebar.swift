@@ -24,7 +24,7 @@ struct AppSidebar: View {
             SidebarColumn(
                 selection: Binding(get: { current }, set: { router.select($0) }),
                 badges: [.you: unread],
-                badgeWords: [.you: "\(unread) new \(unread == 1 ? "notification" : "notifications")"],
+                badgeWords: [.you: UnreadWords.badge(unread)],
                 newTracker: (DesignStrings.newTracker, "N", { router.openCreate() }),
                 checkin: checkin, account: account
             ) {
