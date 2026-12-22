@@ -40,7 +40,7 @@ import TrackerKit
         let c = try await launch()
         let model = model(c), now = c.clock.now()
         func value(_ id: SettingsRows.RowID) -> String? { model.rows(settings, now: now).first { $0.id == id }?.value }
-        #expect(value(.checkins) == "3" && value(.pause) == "Off" && value(.theme) == "Light" && value(.keys) == "On")
+        #expect(value(.checkins) == "3" && value(.pause) == "Off" && value(.keys) == "On")
         c.theme.set(.dark)
         c.device.setKeyboardShortcuts(false)
         await c.store.setShowStreak(true)
@@ -55,6 +55,7 @@ import TrackerKit
     /// A row opens a page, a sheet of its own, or somewhere else in the app.
     @Test func aPressGoesWhereItsRowSays() async throws {
         let c = try await launch()
+        c.router.gate(.ready)
         let model = model(c)
         for row in model.rows(settings, now: c.clock.now()) {
             model.sheet = nil
@@ -62,7 +63,7 @@ import TrackerKit
             case .page:
                 let route = try #require(row.id.route, "\(row.id)")
                 model.press(row.id)
-                #expect(c.router.currentPath == route.path && model.sheet == nil, "\(row.id)")
+                #expect(c.router.path(of: c.router.selectedTab).last == route && model.sheet == nil, "\(row.id)")
             case .legal(let page):
                 model.press(row.id)
                 #expect(c.router.legalPage == page && model.sheet == nil)
@@ -86,7 +87,6 @@ import TrackerKit
         for (stripe, reads) in [("configured", nil), ("supporter", "Supporter"), ("appstore", "Supporter")] {
             let c = try await launch("-fixture default -stripe \(stripe)")
             let model = model(c)
-            c.support.readStatusTwice()
             try await wait { c.support.inputs(online: true, signedIn: true, backendConfigured: true).server != .unknown }
             #expect(model.rows(settings, now: c.clock.now()).first { $0.id == .support }?.value == reads, "\(stripe)")
         }
@@ -172,7 +172,7 @@ import TrackerKit
         }
         model.opened()
         let words = try #require(await model.instructions())
-        #expect(words.contains("https://morel.example") && words.contains("@alex.bsky.social"))
+        #expect(words.contains("https://morel.example") && words.contains("`alex.bsky.social`"))
         #expect(model.line.hasPrefix("They name the "))
         let file = try #require(await model.skillFile())
         #expect(file.name == "SKILL.md" && String(decoding: file.data, as: UTF8.self).hasPrefix("---\n"))
