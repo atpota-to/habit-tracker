@@ -86,7 +86,7 @@ import Testing
         self.device = device
         clock = Clock(now, timeZone: timeZone, locale: locale)
         self.services = services ?? FakeStoreServices(clock: clock, handles: handles)
-        ids = SequenceIDSource(startMicros: 1_792_351_200_000_000 + launch * 1_000_000)
+        ids = SequenceIDSource(startMicros: 1_792_351_200_000_000 + launch * 1_000_000, opPrefix: launch == 0 ? "op-" : "op-\(launch)-")
         guard let opened = try? device.log.open() else { preconditionFailure("the outbox didn't open") }
         outbox = opened
         snapshots = SnapshotCache(files: device.files, timers: timers)
