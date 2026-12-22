@@ -126,4 +126,22 @@ import Testing
         #expect(store.joinChallengeByClone(challenge(Self.theirs, ["name": "Old", "metric": "sum"])) == nil)
         #expect(store.trackers.isEmpty && store.participations.isEmpty && world.queued.isEmpty)
     }
+
+    /// Your progress reads the challenge's goal over your own tracker's
+    /// entries, not the goal you set yourself.
+    @Test func yourProgress() async {
+        await world.signInThenOffline()
+        let easy = challenge(Self.theirs, ["name": "Easy", "substrate": "number", "goal": ["type": "reach", "aggregation": "sum", "targetValue": 10],
+                                           "startDate": "2026-10-10T12:00:00.000Z"])
+        #expect(store.challengeSelfProgress(easy) == nil)
+        store.trackers = [V.row("number", "run", ["name": "Run", "goal": ["type": "reach", "aggregation": "sum", "targetValue": 1000]])]
+        store.entriesByTracker = [Self.run: ["2026-10-01", "2026-10-12", "2026-10-13"].map {
+            V.row("entry", $0, ["tracker": .string(Self.run), "trackerKind": "number", "date": .string($0), "value": 4])
+        }]
+        store.joinChallenge(challengeUri: Self.theirs, trackerUri: Self.run, substrate: "number")
+        let progress = store.challengeSelfProgress(easy)
+        #expect(progress?.current == 8 && progress?.target == 10 && progress?.met == false)
+        store.trackers = []
+        #expect(store.challengeSelfProgress(easy) == nil)
+    }
 }
