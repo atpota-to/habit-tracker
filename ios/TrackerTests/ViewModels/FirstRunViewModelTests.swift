@@ -143,7 +143,7 @@ import UIKit
         await model.ending?.value
 
         let store = rig.store, made = store.trackers.filter { !before.contains($0.uri) }
-        let names = Dictionary(uniqueKeysWithValues: made.map { ($0.uri, "made:\($0.tracker.name ?? "")") })
+        let names = Dictionary(uniqueKeysWithValues: made.map { ($0.uri, "made:\($0.tracker.name)") })
         func named(_ value: JSONValue) -> JSONValue {
             switch value {
             case .string(let text): .string(names[text] ?? text)

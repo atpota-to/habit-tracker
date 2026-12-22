@@ -40,6 +40,7 @@ private struct FirstRunScreen: View {
         Group {
             if layout == .phone {
                 page
+                    .pageEnd()
                     .safeAreaInset(edge: .top, spacing: 0) { FirstRunBar(model: model) { go(back: true) } }
                     .background { Palette.page.ignoresSafeArea() }
                     .foregroundStyle(Palette.ink)
@@ -58,17 +59,9 @@ private struct FirstRunScreen: View {
         .task { await PreviewFirstRun.answer(model) }
 #endif
         .sheet(isPresented: Binding(get: { model.state.asksToSkip }, set: { if !$0 { model.state.answerSkip() } })) {
-            SheetScaffold(title: FirstRunState.skipTitle, description: FirstRunState.skipDetail) {
-            } footer: {
-                Button("Keep going") { model.state.answerSkip() }.buttonStyle(.concept(.secondary))
-                Button("Skip") { model.skipAnyway() }.buttonStyle(.concept(.primary, full: true))
-            }
-        }
-        // The step going out has been drawn knowing which way it leaves.
-        .onChange(of: moves) {
-            withAnimation(Motion.step.unless(reduceMotion)) {
-                if wentBack { model.state.back() } else { _ = model.state.next() }
-            }
+            ConfirmSheet(
+                title: FirstRunState.skipTitle, message: FirstRunState.skipDetail,
+                keep: ConfirmAnswer("Keep going") { model.state.answerSkip() }, confirm: ConfirmAnswer("Skip") { model.skipAnyway() })
         }
     }
 
