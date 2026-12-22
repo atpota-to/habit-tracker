@@ -20,12 +20,14 @@ extension View {
     ///   - hint: What the page is showing (a flow's step). The scroll indicator
     ///     flashes when the page opens and each time this changes, so that a
     ///     page running on says so.
+    ///   - isShown: A bar that comes and goes (Save, while something is
+    ///     unsaved): the page keeps its place, and what is being typed its focus.
     ///   - bar: Its controls, with their own padding and hairline.
     func scrollFoot<Bar: View>(
         background: Color = Palette.page, endPadding: CGFloat = 0, hint: AnyHashable? = nil,
-        @ViewBuilder _ bar: () -> Bar
+        isShown: Bool = true, @ViewBuilder _ bar: () -> Bar
     ) -> some View {
-        modifier(ScrollFootPlacement(background: background, endPadding: endPadding, hint: hint, bar: bar()))
+        modifier(ScrollFootPlacement(background: background, endPadding: endPadding, hint: hint, isShown: isShown, bar: bar()))
     }
 }
 
@@ -33,6 +35,7 @@ private struct ScrollFootPlacement<Bar: View>: ViewModifier {
     let background: Color
     let endPadding: CGFloat
     let hint: AnyHashable?
+    let isShown: Bool
     let bar: Bar
     @State private var over = false
     @Environment(\.pageEdges) private var edges
@@ -48,7 +51,7 @@ private struct ScrollFootPlacement<Bar: View>: ViewModifier {
             .scrollIndicatorsFlash(onAppear: hint != nil)
             .scrollIndicatorsFlash(trigger: hint)
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                ScrollFoot(background: background, over: over) { bar }.pageFoot()
+                if isShown { ScrollFoot(background: background, over: over) { bar }.pageFoot() }
             }
     }
 }

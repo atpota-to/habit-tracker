@@ -1,4 +1,4 @@
-// The reminders' side of `UNUserNotificationCenter`
+// The app's side of `UNUserNotificationCenter`
 // (docs/ios/port/03-services.md §2.9; 00-conventions.md C-12, C-41).
 
 import Foundation
@@ -68,6 +68,7 @@ nonisolated final class SystemNotifications: NotificationSystem {
 
     func removeWaiting(_ identifiers: [String]) { center.removePendingNotificationRequests(withIdentifiers: identifiers) }
     func removeShown(_ identifiers: [String]) { center.removeDeliveredNotifications(withIdentifiers: identifiers) }
+    func setBadge(_ count: Int) { center.setBadgeCount(count, withCompletionHandler: nil) }
 
     static func request(_ r: PlannedReminder, in zone: TimeZone = .current) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()

@@ -200,7 +200,6 @@ public enum ProfilePage {
 
     static let hedge = "The social feed may still be coming online."
     static let noAnswer = "The social feed didn’t answer just now."
-    public static let tryAgain = "Try again"
     public static let retryBusy = "Loading"
 
     /// `StateEmpty`: a failed read online says so with Try again; offline, or
@@ -270,13 +269,18 @@ public enum ProfilePage {
         return !blocks.failed && !failed && trust == .live && level ? .items : .empty
     }
 
-    /// The line over Show older once a page didn't come back, or offline; "" otherwise.
-    public static func olderLine(failed: Bool, online: Bool) -> String {
-        online ? failed ? "Couldn’t load older check-ins." : "" : "Older check-ins need a connection."
-    }
+    // MARK: Who the page is about
 
-    public static func olderButton(failed: Bool, online: Bool) -> String { failed && online ? tryAgain : "Show older" }
-    public static let olderBusy = "Loading older check-ins"
+    /// What paints the head until their profile lands: the person whoever
+    /// opened the page had drawn, and the handle in the address. nil when
+    /// neither names anyone, so the head knows it is still loading.
+    public static func hint(did: String, actor: String, person: PersonRef?) -> ActorSummary? {
+        let typed = actor.unicodeScalars.first == "@" ? String(actor.unicodeScalars.dropFirst()) : actor
+        let known = person?.handle ?? ""
+        let handle = !known.isEmpty ? known : actor.hasPrefix("did:") ? "" : typed
+        let hint = ActorSummary(did: did, handle: handle, displayName: person?.name ?? "", avatar: person?.avatar ?? "")
+        return hint == ActorSummary(did: did) ? nil : hint
+    }
 
     // MARK: An actor nobody has
 
