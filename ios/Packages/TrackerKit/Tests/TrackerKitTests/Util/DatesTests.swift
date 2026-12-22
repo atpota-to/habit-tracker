@@ -223,6 +223,14 @@ import Testing
         #expect(ISOTime.string(d.shiftWeek(Self.D(2026, 2, 22, 1, 30), by: 1)) == "2026-03-29T01:30:00.000Z")
     }
 
+    /// Node: past ±14,285,714 weeks from now, still inside JS's range.
+    @Test func shiftWeekAcrossTheRange() {
+        let d = Self.dates
+        #expect(ISOTime.string(d.shiftWeek(Self.now2, by: 14_282_050)) == "+275747-03-11T14:32:00.000Z")
+        #expect(ISOTime.string(d.shiftWeek(Self.now2, by: -14_288_661)) == "-271821-07-17T14:33:15.000Z")
+        #expect(ISOTime.string(d.shiftWeek(Self.now2, by: -14_285_714)) == "-271764-01-09T14:33:15.000Z")
+    }
+
     @Test func weekWindowOfNow() {
         let w = Self.dates.weekWindow(anchor: Self.now2, now: Self.now2)
         #expect(w.cols.count == 7)
