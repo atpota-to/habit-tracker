@@ -16,6 +16,8 @@ import TrackerKit
     @ObservationIgnored private let center: LoadErrorCenter
     @ObservationIgnored private let retry: @MainActor () async throws -> Void
     @ObservationIgnored private var isRegistered = false
+    /// The button that was pressed has gone, or will: focus goes to what comes.
+    @ObservationIgnored private var holdsFocus = false
 
     /// - Parameter retry: usually `store.refresh()`. What it throws is the
     ///   card's to say: it is still up.
@@ -35,11 +37,19 @@ import TrackerKit
     func press() {
         guard !pressing else { return }
         pressing = true
+        holdsFocus = true
         Task {
             try? await retry()
             pressing = false
             attempt += 1
         }
+    }
+
+    /// Whether focus is still to be put somewhere after a press: on Try again
+    /// if its card is up again, on the page's title when it isn't. Once a press.
+    func takeFocus() -> Bool {
+        defer { holdsFocus = false }
+        return holdsFocus
     }
 
     /// The toast stands aside while the card is up, and while its read runs again.
