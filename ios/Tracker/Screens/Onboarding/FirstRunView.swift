@@ -58,6 +58,12 @@ private struct FirstRunScreen: View {
 #if DEBUG
         .task { await PreviewFirstRun.answer(model) }
 #endif
+        // The step going out has been drawn knowing which way it leaves.
+        .onChange(of: moves) {
+            withAnimation(Motion.step.unless(reduceMotion)) {
+                if wentBack { model.state.back() } else { _ = model.state.next() }
+            }
+        }
         .sheet(isPresented: Binding(get: { model.state.asksToSkip }, set: { if !$0 { model.state.answerSkip() } })) {
             ConfirmSheet(
                 title: FirstRunState.skipTitle, message: FirstRunState.skipDetail,
