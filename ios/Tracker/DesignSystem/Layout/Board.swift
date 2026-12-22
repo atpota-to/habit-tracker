@@ -1,6 +1,7 @@
 // The grid of tiles (docs/ios/port/10-design-system.md §9.2; the web's
 // `Board.jsx`): as many equal columns as fit, never fewer than two, where a
-// tile may take two.
+// tile may take two. At the largest text sizes (§4.5) the columns widen with
+// the text, down to one.
 
 import SwiftUI
 import TrackerKit
@@ -10,6 +11,8 @@ struct Board<Tiles: View>: View {
     private let minColumn: CGFloat
     private let tiles: Tiles
     @Environment(\.layoutMode) private var layout
+    @Environment(\.dynamicTypeSize) private var textSize
+    @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
 
     /// - Parameters:
     ///   - label: What it holds, usually its section's heading.
@@ -23,9 +26,13 @@ struct Board<Tiles: View>: View {
     }
 
     var body: some View {
-        BoardLayout(columns: .fitting(minColumn), gap: layout == .desktop ? 14 : 10) { tiles }
+        BoardLayout(columns: columns, gap: layout == .desktop ? 14 : 10) { tiles }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text(verbatim: label))
+    }
+
+    private var columns: BoardLayout.Columns {
+        textSize.isAccessibilitySize ? .fitting(minColumn * textScale, least: 1) : .fitting(minColumn)
     }
 }
 
@@ -42,8 +49,9 @@ nonisolated struct BoardSpan: LayoutValueKey {
 /// `LazyVGrid` has no cell of two columns.
 nonisolated struct BoardLayout: Layout {
     enum Columns: Equatable, Sendable {
-        /// As many at least this wide as fit, and two at the least.
-        case fitting(CGFloat)
+        /// As many at least this wide as fit, and `least` of them however
+        /// narrow that makes them.
+        case fitting(CGFloat, least: Int = 2)
         case exactly(Int)
     }
 
@@ -61,11 +69,10 @@ nonisolated struct BoardLayout: Layout {
     func count(in width: CGFloat) -> Int {
         switch columns {
         case .exactly(let n): return max(n, 1)
-        case .fitting(let minimum):
-            let least = min(minimum, (width - gap) / 2)
-            guard least > 0, width.isFinite else { return 2 }
+        case .fitting(let minimum, let least):
+            guard minimum > 0, width.isFinite else { return least }
             // A hair over, so that a width of exactly N columns holds them.
-            return max(2, Int(((width + gap) / (least + gap) + 0.0001).rounded(.down)))
+            return max(least, Int(((width + gap) / (minimum + gap) + 0.0001).rounded(.down)))
         }
     }
 
@@ -127,7 +134,7 @@ nonisolated struct BoardLayout: Layout {
     private func width(for proposal: ProposedViewSize, _ subviews: Subviews) -> CGFloat {
         if let width = proposal.width, width.isFinite { return max(width, 0) }
         switch columns {
-        case .fitting(let minimum): return minimum * 2 + gap
+        case .fitting(let minimum, let least): return minimum * CGFloat(least) + gap * CGFloat(least - 1)
         case .exactly(let n):
             let widest = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
             return widest * CGFloat(max(n, 1)) + gap * CGFloat(max(n, 1) - 1)
