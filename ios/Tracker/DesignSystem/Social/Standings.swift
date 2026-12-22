@@ -13,6 +13,8 @@ struct Standings: View {
         var initials: String?
         /// Ready to print: "47.6".
         var value: String
+        /// Read after this row's value, where the rows differ: "day", "days".
+        var unit: String?
         /// How far along the leader's bar, 0 to 1.
         var fraction: Double
         var isYou: Bool
@@ -20,14 +22,15 @@ struct Standings: View {
         var target: ActionTarget?
 
         init(
-            id: String, rank: Int, name: String, initials: String? = nil, value: String, fraction: Double, isYou: Bool = false,
-            target: ActionTarget? = nil
+            id: String, rank: Int, name: String, initials: String? = nil, value: String, unit: String? = nil, fraction: Double,
+            isYou: Bool = false, target: ActionTarget? = nil
         ) {
             self.id = id
             self.rank = rank
             self.name = name
             self.initials = initials
             self.value = value
+            self.unit = unit
             self.fraction = fraction
             self.isYou = isYou
             self.target = target
@@ -63,11 +66,11 @@ struct Standings: View {
                 if let target = row.target {
                     ActionLink(target: target) { drawing(row) }
                         .buttonStyle(StandingLinkStyle(radius: radius))
-                        .modifier(StandingWords(row: row, name: name(row), unit: unit))
+                        .modifier(StandingWords(row: row, name: name(row), unit: row.unit ?? unit))
                 } else {
                     drawing(row)
                         .accessibilityElement(children: .ignore)
-                        .modifier(StandingWords(row: row, name: name(row), unit: unit))
+                        .modifier(StandingWords(row: row, name: name(row), unit: row.unit ?? unit))
                 }
             }
         }
