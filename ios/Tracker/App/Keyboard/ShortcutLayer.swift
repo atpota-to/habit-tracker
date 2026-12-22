@@ -74,7 +74,7 @@ struct Shortcut {
     @ObservationIgnored var isOn: () -> Bool = { true }
     /// Where the keyboard is, and whether a sheet or a menu is up.
     @ObservationIgnored var focus: () -> KeyboardRules.Focus = { KeyboardFocus.now }
-    @ObservationIgnored var isSheetOpen: () -> Bool = { KeyboardFocus.isSheetOpen }
+    @ObservationIgnored var isSheetOpen: (_ inFlow: Bool) -> Bool = { KeyboardFocus.isSheetOpen(inFlow: $0) }
 
     // MARK: Layers
 
@@ -124,8 +124,8 @@ struct Shortcut {
     /// A press of `key`: whether a screen took it.
     @discardableResult
     func press(_ key: String) -> Bool {
-        guard let name = KeyboardRules.binding(key: key, focus: focus(), sheetOpen: isSheetOpen(), shortcutsOn: isOn()) else { return false }
         let isFlowUp = isFlowUp()
+        guard let name = KeyboardRules.binding(key: key, focus: focus(), sheetOpen: isSheetOpen(isFlowUp), shortcutsOn: isOn()) else { return false }
         return layers.press(name) { source in
             guard source.isInFlow == isFlowUp, let shortcut = source.shortcuts.first(where: { $0.key == name }) else { return false }
             return shortcut.run() == .handled
@@ -299,10 +299,16 @@ extension KeyEquivalent {
     }
 
     /// A sheet, an alert or a menu over the page or the flow: it owns its keys.
-    static var isSheetOpen: Bool {
-        var controller = window?.rootViewController
+    static func isSheetOpen(inFlow: Bool) -> Bool { isSheetOpen(over: window?.rootViewController, inFlow: inFlow) }
+
+    static func isSheetOpen(over root: UIViewController?, inFlow: Bool) -> Bool {
+        var controller = root, isFlowNext = inFlow
         while let next = controller?.presentedViewController {
-            if !next.isBeingDismissed, next.modalPresentationStyle != .fullScreen { return true }
+            if !next.isBeingDismissed {
+                // The flow's own cover is no sheet; the camera's over it is.
+                guard isFlowNext, next.isCover else { return true }
+                isFlowNext = false
+            }
             controller = next
         }
         return false
@@ -311,6 +317,17 @@ extension KeyEquivalent {
     private static var window: UIWindow? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         return (scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.keyWindow
+    }
+}
+
+extension UIViewController {
+    /// It covers the whole screen as a page does. SwiftUI puts a cover over the
+    /// full screen, as the system may an alert, which covers nothing.
+    var isCover: Bool {
+        switch modalPresentationStyle {
+        case .fullScreen, .overFullScreen: !(self is UIAlertController)
+        default: false
+        }
     }
 }
 

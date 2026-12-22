@@ -14,7 +14,14 @@ nonisolated final class ShellTests: XCTestCase {
         return app
     }
 
-    @MainActor private func place(_ name: String, in app: XCUIApplication) -> XCUIElement { app.tabBars.buttons[name] }
+    /// One of the four, in a phone's tab bar or an iPad's sidebar.
+    @MainActor private func place(_ name: String, in app: XCUIApplication) -> XCUIElement {
+        UIDevice.current.userInterfaceIdiom == .pad ? app.buttons[name].firstMatch : app.tabBars.buttons[name]
+    }
+
+    @MainActor private func back(_ app: XCUIApplication) {
+        app.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch.tap()
+    }
 
     @MainActor func testAPlaceIsFoundAsItWasLeft() {
         let app = open("default", "-route", "/settings/invites")
@@ -35,7 +42,7 @@ nonisolated final class ShellTests: XCTestCase {
     @MainActor func testALinkIsOpenedOverThePageItsBackGoesTo() {
         let app = open("default", "-route", "/settings/invites")
         XCTAssertTrue(app.staticTexts["Invite friends"].waitForExistence(timeout: 60))
-        app.navigationBars.buttons.firstMatch.tap()
+        back(app)
         XCTAssertTrue(app.staticTexts["Settings"].waitForExistence(timeout: 10))
         XCTAssertTrue(place("You", in: app).isSelected)
     }
@@ -55,9 +62,12 @@ nonisolated final class ShellTests: XCTestCase {
         let stop = app.buttons["Stop Reading"]
         XCTAssertTrue(stop.waitForExistence(timeout: 60))
         app.buttons["Reading"].firstMatch.tap()
-        XCTAssertTrue(place("Trackers", in: app).wait(for: \.isSelected, toEqual: true, timeout: 10))
         XCTAssertTrue(stop.waitForNonExistence(timeout: 10), "its own page draws the clock itself")
 
+        // A tracker's page has no tab bar on a phone.
+        back(app)
+        XCTAssertTrue(place("Trackers", in: app).wait(for: \.isSelected, toEqual: true, timeout: 10), "its Back goes to Trackers")
+        XCTAssertTrue(stop.waitForExistence(timeout: 10))
         place("Home", in: app).tap()
         XCTAssertTrue(stop.waitForExistence(timeout: 10))
         stop.tap()
@@ -71,7 +81,7 @@ nonisolated final class ShellTests: XCTestCase {
         XCTAssertEqual(app.tabBars.count, 0, "none of the places is a visitor's")
         app.buttons["What is [App name]?"].tap()
         XCTAssertTrue(app.buttons["What is [App name]?"].waitForNonExistence(timeout: 10))
-        app.navigationBars.buttons.firstMatch.tap()
+        back(app)
         XCTAssertTrue(app.buttons["What is [App name]?"].waitForExistence(timeout: 10))
     }
 
