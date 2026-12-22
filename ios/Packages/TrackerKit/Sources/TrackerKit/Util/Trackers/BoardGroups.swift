@@ -393,7 +393,7 @@ private extension BoardGroups {
         var out = areas.map { area in
             byKey[area.uri] ?? emptyArea(area, away: away[area.uri] ?? 0, hold) { allUris.contains($0) && !liveUris.contains($0) }
         }
-        if var rest = groups.first(where: { $0.kind == .none }) {
+        if var rest = groups.first(where: { $0.kind == BoardGroupKind.none }) {
             rest.title = AreaWords.none
             out.append(rest)
         }
