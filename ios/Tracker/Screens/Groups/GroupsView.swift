@@ -136,6 +136,8 @@ struct GroupsPage<Content: View>: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        // A member's `.swipeActions`.
+        .swipeActionsContainer()
         .background(layout == .phone ? Palette.page : Palette.canvas)
         .subPage(title)
     }

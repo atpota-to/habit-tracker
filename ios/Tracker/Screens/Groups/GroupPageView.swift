@@ -60,7 +60,7 @@ private struct GroupScreen: View {
             PageColumns {
                 MainColumn {
                     VStack(alignment: .leading, spacing: layout == .phone ? Space.s4 : Space.s6) {
-                        GroupChallenges(model: model, group: group)
+                        GroupChallengeList(model: model, group: group)
                         GroupMembers(model: model, group: group)
                         if layout == .phone {
                             SpaceNote(GroupPage.note).padding(.top, -Space.s2)
@@ -102,7 +102,7 @@ private struct GroupScreen: View {
 
 // MARK: - Its challenges
 
-private struct GroupChallenges: View {
+private struct GroupChallengeList: View {
     let model: GroupPageModel
     let group: GroupRow
     @Environment(\.layoutMode) private var layout
