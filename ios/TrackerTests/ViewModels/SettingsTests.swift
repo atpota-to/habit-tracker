@@ -111,7 +111,7 @@ import TrackerKit
 
     private func invites(_ words: String) async throws -> (AppContainer, InvitesViewModel) {
         let c = try await launch("-fixture default \(words)")
-        let model = InvitesViewModel(try #require(c.social), sync: c.sync, locale: Locale(identifier: "en_GB"))
+        let model = InvitesViewModel(c.social, sync: c.sync, locale: Locale(identifier: "en_GB"))
         model.stats.start()
         try await wait { !model.stats.isLoading }
         return (c, model)
