@@ -271,7 +271,7 @@ import UIKit
             switch write.op {
             case .create:
                 let made = await store.createCheckin(id: write.id, name: write.name, trackers: write.trackers,
-                                                     schedule: CheckinSchedule(kind: .times, count: 1))
+                                                     schedule: CheckinSchedule(raw: ["kind": "times", "count": 1]))
                 try check()
                 guard let made, let its = made.id else { continue }
                 id = its

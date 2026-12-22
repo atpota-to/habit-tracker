@@ -99,9 +99,11 @@ import UIKit
 
     // MARK: Against the web
 
+    nonisolated private final class BundleMark {}
+
     /// One of `Fixtures/first-run-writes.json`'s: what was pressed in the
     /// web's own first run, and every record it wrote.
-    struct WebRun: Sendable, CustomTestStringConvertible {
+    nonisolated struct WebRun: Sendable, CustomTestStringConvertible {
         let zone: String
         let says: JSONObject
 
@@ -110,7 +112,7 @@ import UIKit
         func labels(_ key: String) -> [String] { (says[key]?.arrayValue ?? []).compactMap(\.stringValue) }
 
         static let all: [WebRun] = {
-            guard let url = Bundle(for: Rig.self).url(forResource: "first-run-writes", withExtension: "json"),
+            guard let url = Bundle(for: BundleMark.self).url(forResource: "first-run-writes", withExtension: "json"),
                   let file = try? TrackerJSON.decode(Data(contentsOf: url)).objectValue else { return [] }
             return (file["runs"]?.arrayValue ?? []).compactMap(\.objectValue).map { WebRun(zone: file["zone"]?.stringValue ?? "", says: $0) }
         }()
@@ -125,7 +127,7 @@ import UIKit
         let fixture = try #require(web.text("fixture")), now = try #require(web.text("now"))
         let rig = try await Rig("-fixture \(fixture) -now \(now)" + (web.says["bskyProfile"] == true ? " -bsky-profile" : ""),
                                 zone: try #require(TimeZone(identifier: web.zone)))
-        let model = rig.model, before = Set(rig.store.trackers.map(\.uri))
+        let model = rig.model, before = Set(rig.store.trackers.map(\.uri)), folders = Set(rig.store.folders.map(\.uri))
         for label in web.labels("picks") { try rig.pick(label) }
         if let typed = web.text("typed") {
             model.state.type(typed)
@@ -150,12 +152,12 @@ import UIKit
             default: value
             }
         }
-        let written = try #require(web.says["writes"]?.arrayValue).compactMap(\.objectValue)
-        #expect(made.count == written.count { $0["record"]?["name"] != nil && $0["record"]?["members"] == nil })
-        #expect(store.folders.count { $0.value["createdAt"] == .string(ISOTime.string(rig.app.clock.now())) }
-            == written.count { $0["record"]?["members"] != nil })
-        for write in written {
-            let theirs = try #require(write["record"]), collection = try #require(write["collection"]?.stringValue)
+        let written = try #require(web.says["writes"]?.arrayValue).compactMap(\.objectValue).map {
+            (collection: $0["collection"]?.stringValue ?? "", record: $0["record"]?.objectValue ?? [:])
+        }
+        #expect(made.count == written.count { $0.record["name"] != nil && $0.record["members"] == nil })
+        #expect(store.folders.count { !folders.contains($0.uri) } == written.count { $0.record["members"] != nil })
+        for (collection, theirs) in written {
             let ours: RepoRecord? = switch collection {
             case TrackerCollection.checkins.nsid: store.checkins
             case TrackerCollection.preferences.nsid: store.preferences
@@ -163,7 +165,7 @@ import UIKit
             case TrackerCollection.folder.nsid: store.folders.first { $0.value["name"] == theirs["name"] }
             default: made.first { $0.collection == collection && $0.value["name"] == theirs["name"] }
             }
-            #expect(ours.map { named(.object($0.value)) } == theirs, "\(collection)")
+            #expect(ours.map { named(.object($0.value)) } == .object(theirs), "\(collection)")
         }
     }
 
@@ -221,7 +223,9 @@ import UIKit
         let rig = try await Rig("-fixture first-run"), model = rig.model
         try rig.pick("Water", "Mood")
         let made = try #require(rig.store.createTracker(.number, fields: ["name": "Something else", "inputMethod": "toggle"]))
-        #expect(model.state.begin(.home))
+        // As a Finish leaves it that made one of the two and stopped.
+        let began = model.state.begin(.home)
+        #expect(began)
         model.state.made(try rig.idea("Water"), uri: made.uri)
         model.state.failed()
         model.finish(opening: model.first)
@@ -347,7 +351,7 @@ import UIKit
         model.finish()
         await model.ending?.value
         #expect(rig.store.profile?.profile.displayName == "Al")
-        #expect(rig.store.profile?.profile.description == "Runner, lifter, slow gardener.")
+        #expect(rig.store.profile?.profile.descriptionText == "Runner, lifter, slow gardener.")
     }
 
     @Test func withoutOneItIsTyped() async throws {
@@ -358,7 +362,7 @@ import UIKit
         try rig.pick("Water")
         model.finish()
         await model.ending?.value
-        #expect(rig.store.profile?.profile.description == "Slow gardener.")
+        #expect(rig.store.profile?.profile.descriptionText == "Slow gardener.")
     }
 
     /// A picture is made small, sent and named by the profile; another way in
@@ -386,7 +390,7 @@ import UIKit
         let rig = try await Rig("-fixture first-run"), model = rig.model
         await model.pick { try await ImagePrep.prepare(Data("not a picture".utf8)) }
         #expect(model.picture == nil && !model.state.hasPicture)
-        #expect(rig.app.toasts.toasts.map(\.type) == [.error])
+        #expect(rig.app.toasts.toasts.map(\.kind) == [.error])
     }
 
     // MARK: The invite
