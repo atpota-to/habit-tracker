@@ -237,9 +237,14 @@ private struct GalleryColours: View {
     @State private var onCanvas = TrackerLabel.slate
 
     var body: some View {
-        GalleryGroup("Colour", on: .page) { Swatches(selection: colour, onChange: { colour = $0 }) }
-        GalleryGroup("Colour on the desktop canvas", on: .canvas) {
-            Swatches(selection: onCanvas, onChange: { onCanvas = $0 }, surface: .canvas, spread: false)
+        GalleryGroup("Colour", on: .page) {
+            VStack(alignment: .leading, spacing: Space.s2) {
+                FieldLabel(DesignStrings.swatches).accessibilityHidden(true)
+                Swatches(selection: colour, onChange: { colour = $0 })
+            }
+        }
+        GalleryGroup("Colour on the canvas", note: "The gap in the ring takes the canvas’s colour.", on: .canvas) {
+            Swatches(selection: onCanvas, onChange: { onCanvas = $0 }, surface: .canvas)
         }
     }
 }

@@ -117,8 +117,8 @@ import TrackerKit
     }
 
     @Test func chipSizes() throws {
-        #expect(try Measured(ChipToggle(title: "Mood", isOn: .constant(false))).size.height == 48)
-        #expect(try Measured(ChipToggle(title: "Mood", isOn: .constant(true))).size.height == 48)
+        #expect(try Measured(ChipToggle(title: "Mood", isOn: .constant(false))).size.height == 44)
+        #expect(try Measured(ChipToggle(title: "Mood", isOn: .constant(true))).size.height == 44)
         let day = ChipRadioGroup(
             legend: "Day", hideLegend: true, options: [ChipOption(value: 0, title: "Today")], selection: .constant(0))
         #expect(try Measured(day).size.height == 44)

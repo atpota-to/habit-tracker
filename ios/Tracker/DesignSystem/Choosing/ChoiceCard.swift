@@ -253,9 +253,13 @@ private struct ChoiceFace: View {
                 Spacer(minLength: 0)
                 words(gap: 0)
             }
+            .frame(minHeight: Size.choiceTileH - 2 * Space.s3)
+            // One stretched beside a taller tile keeps its words where they
+            // are, so the row's titles stay level.
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.vertical, Space.s3)
             .padding(.horizontal, 14)
-            .frame(maxWidth: .infinity, minHeight: Size.choiceTileH, maxHeight: .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .overlay(alignment: .topTrailing) { check.padding(10) }
         case .wide:
             HStack(spacing: Space.s3) {
