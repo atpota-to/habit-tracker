@@ -56,7 +56,7 @@ import Testing
         let water = try tile("Water")
         guard case .ring(let value, let max, _)? = water.chart else { Issue.record("Water is a ring"); return }
         #expect(water.kind == .ring && value == 5 && max == 8)
-        #expect(water.action == TileAction(kind: .step, step: 1, label: "Add 1 to Water"))
+        #expect(water.action == TileActionModel(kind: .step, step: 1, label: "Add 1 to Water"))
 
         let stretch = try tile("Stretch")
         #expect(stretch.kind == .boxes && stretch.figure == "5 days running")
@@ -95,9 +95,10 @@ import Testing
         }
         let half = project(["id": "a", "title": "Dig", "done": true], ["id": "b", "title": "Pour"])
         #expect(half.caption == "Next: Pour" && half.summary == "Shed, 1 of 2 steps done, next Pour")
-        // With no title the caption has words and the summary none.
+        // With no title both have words; the web's summary says "next undefined".
         let untitled = project(["id": "a", "title": "Dig", "done": true], ["id": "b", "title": ""])
-        #expect(untitled.caption == "Next: a step" && untitled.summary == "Shed, 1 of 2 steps done, next ")
+        #expect(untitled.caption == "Next: a step" && untitled.summary == "Shed, 1 of 2 steps done, next a step")
+        #expect(project(["id": "b"]).summary == "Shed, 0 of 1 steps done, next a step")
         #expect(project(["id": "a", "title": "Dig", "done": true]).caption == "Every step is done")
         #expect(project() == TileModel(note: "No steps yet", summary: "Shed, no steps yet"))
     }

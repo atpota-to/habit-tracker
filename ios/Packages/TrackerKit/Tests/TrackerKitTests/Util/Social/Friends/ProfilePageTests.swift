@@ -204,7 +204,7 @@ import Testing
         #expect(wait.label("Run") == "Track this too: Run (your trackers are still loading)" && wait.text == "Track this too")
         #expect(failed.label("Run") == "Track this too: Run (your trackers couldn’t be loaded)")
         guard case .waits(_, busy: true) = wait, case .waits(_, busy: false) = failed else { Issue.record("busy only while they load"); return }
-        #expect(P.TileAction.open.label("Run") == "Tracking it. Open your copy of Run" && P.TileAction.open.text == "Tracking it")
-        #expect(P.TileAction.track.label("Run") == "Track this too: Run")
+        #expect(P.TrackAction.open.label("Run") == "Tracking it. Open your copy of Run" && P.TrackAction.open.text == "Tracking it")
+        #expect(P.TrackAction.track.label("Run") == "Track this too: Run")
     }
 }
