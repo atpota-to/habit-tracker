@@ -406,12 +406,14 @@ private let idle = ClockReading(running: nil, liveSeconds: 0)
         #expect(!connected.page.canEdit(posts) && !connected.page.canChange(posts))
     }
 
-    /// Under a weekly total "5 km" adds to the day.
+    /// Under a weekly total "5 km" adds to the day. A pick answers whether its
+    /// button is felt: the store has its own haptic for a yes or no and a counter.
     @Test func aPresetLogs() async throws {
         let desk = try await Desk()
         let run = try desk.tracker("Run")
         let before = try desk.entries("Run").reduce(0) { $0 + ($1.value["value"]?.intValue ?? 0) }
-        desk.page.pick(try #require(desk.page.foot(run, now: desk.now).quick), of: run)
+        let runPick = try #require(desk.page.foot(run, now: desk.now).quick)
+        #expect(desk.page.pick(runPick, of: run))
         #expect(try desk.entries("Run").reduce(0) { $0 + ($1.value["value"]?.intValue ?? 0) } == before + 50)
         #expect(desk.toasts.last?.message == "Added 5 km to Run" && desk.toasts.last?.kind == .success)
     }
@@ -421,10 +423,10 @@ private let idle = ClockReading(running: nil, liveSeconds: 0)
         let stretch = try desk.tracker("Stretch")
         let quick = try #require(desk.page.foot(stretch, now: desk.now).quick)
         #expect(quick.label == "Mark done" && quick.pressed == false)
-        desk.page.pick(quick, of: stretch)
+        #expect(desk.page.pick(quick, of: stretch) == false)
         let done = try #require(desk.page.foot(stretch, now: desk.now).quick)
         #expect(done.label == "Done" && done.pressed == true && done.ariaLabel == "Done: Stretch today. Undo")
-        desk.page.pick(done, of: stretch)
+        #expect(desk.page.pick(done, of: stretch) == false)
         #expect(desk.page.foot(stretch, now: desk.now).quick?.pressed == false)
         #expect(desk.toasts.isEmpty)
     }
@@ -433,7 +435,8 @@ private let idle = ClockReading(running: nil, liveSeconds: 0)
         let desk = try await Desk()
         let water = try desk.tracker("Water")
         let before = try #require(desk.page.hero(water, now: desk.now, clock: idle).value.flatMap(Int.init))
-        desk.page.pick(try #require(desk.page.foot(water, now: desk.now).quick), of: water)
+        let waterPick = try #require(desk.page.foot(water, now: desk.now).quick)
+        #expect(desk.page.pick(waterPick, of: water) == false)
         #expect(desk.page.hero(water, now: desk.now, clock: idle).value == String(before + 1))
     }
 
@@ -442,13 +445,15 @@ private let idle = ClockReading(running: nil, liveSeconds: 0)
         let desk = try await Desk()
         let strength = try desk.tracker("Strength")
         let last = try #require(desk.page.lastSession(strength)).rows.count, before = try desk.entries("Strength").count
-        desk.page.pick(try #require(desk.page.foot(strength, now: desk.now).quick), of: strength)
+        let strengthPick = try #require(desk.page.foot(strength, now: desk.now).quick)
+        #expect(desk.page.pick(strengthPick, of: strength))
         #expect(try desk.entries("Strength").count == before + last)
         #expect(desk.toasts.last?.message == "Logged the same \(last) rows again")
 
         let workouts = try await Desk("workouts")
         let running = try workouts.tracker("Running")
-        workouts.page.pick(try #require(workouts.page.foot(running, now: workouts.now).quick), of: running)
+        let runningPick = try #require(workouts.page.foot(running, now: workouts.now).quick)
+        #expect(workouts.page.pick(runningPick, of: running))
         #expect(workouts.toasts.last?.message == "Logged the same run again")
     }
 

@@ -14,6 +14,7 @@ struct TrackersHeader: View {
     @Environment(CheckinDeviceStore.self) private var device
     @Environment(\.layoutMode) private var layout
     @Environment(\.searchFocus) private var searchFocus
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         TabRootHeader("Trackers", measure: router.trackersView.mode == .list ? TrackersListView.measure : nil, wrapsActions: true) {
@@ -23,10 +24,17 @@ struct TrackersHeader: View {
                 Button("New") { router.openCreate() }
                     .buttonStyle(.concept(.primary, size: .sm, pill: true, icon: .plus))
             } else {
-                TrackersSearchField(size: .sm, kbd: device.keyboardShortcuts ? "/" : nil, isSearching: isSearching)
-                    // 18% of the window, the sidebar in it: the title stays whole.
-                    .containerRelativeFrame(.horizontal) { width, _ in min(max((width + Size.sidebarW) * 0.18, 180), 320) }
-                ViewSwitch(stretch: false)
+                if textSize.isAccessibilitySize {
+                    // Under the title, and one under the other: the field's
+                    // words need the width.
+                    VStack(alignment: .leading, spacing: Space.s2) {
+                        field
+                        ViewSwitch(stretch: false)
+                    }
+                } else {
+                    field.modifier(TrackersSearchWidth())
+                    ViewSwitch(stretch: false)
+                }
             }
         }
         // The field is there only once it is opened, so "/" opens it.
@@ -40,9 +48,24 @@ struct TrackersHeader: View {
 
     static let search = "Search trackers"
 
+    private var field: some View {
+        TrackersSearchField(size: .sm, kbd: device.keyboardShortcuts ? "/" : nil, isSearching: isSearching)
+    }
+
     private func toggleSearch() {
         if isSearchOpen { router.trackersView.query = "" }
         isSearchOpen.toggle()
+    }
+}
+
+/// The header's search on iPad, and its shape while the app starts: 18% of the
+/// window, the sidebar in it, so the title stays whole.
+struct TrackersSearchWidth: ViewModifier {
+    /// Room for its words, at the reader's text size.
+    @ScaledMetric(relativeTo: .callout) private var least = 180.0
+
+    func body(content: Content) -> some View {
+        content.containerRelativeFrame(.horizontal) { width, _ in max(min((width + Size.sidebarW) * 0.18, 320), least) }
     }
 }
 
