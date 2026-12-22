@@ -385,3 +385,16 @@ import TrackerKit
         #expect(up == ["One"])
     }
 }
+
+@MainActor struct PreferencesSyncTests {
+    /// The account's own setting, and the next account's: one without a record
+    /// of its own has haptics on, whatever the last one chose.
+    @Test func hapticsFollowTheAccount() {
+        let theme = ThemeController(kv: MemoryKeyValueStore())
+        defer { Haptics.enabled = nil }
+        PreferencesSync.apply(.init(theme: .dark, haptics: false), theme)
+        #expect(Haptics.enabled == false && theme.choice == .dark)
+        PreferencesSync.apply(nil, theme)
+        #expect(Haptics.enabled == nil && theme.choice == .dark)
+    }
+}

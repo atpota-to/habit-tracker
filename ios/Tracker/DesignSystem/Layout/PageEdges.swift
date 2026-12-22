@@ -29,8 +29,8 @@ import SwiftUI
     let pageColumn = MainColumnFrame()
     let flowColumn = MainColumnFrame()
 
-    /// How far the end of the page, or of what scrolls over its foot, stays
-    /// clear of what it already clears: a toast that stays sits there.
+    /// How much further up the end of the page keeps, or of what scrolls over
+    /// its foot: a toast that stays sits there.
     var room: CGFloat = 0
     /// How far what is under a check-in's bar moves down for one on a phone.
     var hold: CGFloat = 0
@@ -86,9 +86,6 @@ extension View {
 
     /// A bar along the end of the page. `.scrollFoot(…)` marks its own.
     func pageFoot() -> some View { modifier(PageFoot()) }
-
-    /// What scrolls over a foot: its end clears a toast that stays above it.
-    func clearsToasts() -> some View { modifier(ClearsToasts()) }
 
     /// A check-in's bar: toasts sit under it.
     func checkinBar(_ isCheckin: Bool = true) -> some View { modifier(CheckinBar(isCheckin: isCheckin)) }
@@ -159,12 +156,6 @@ private struct PageFoot: ViewModifier {
     private func report() {
         edges?.report(foot: reporter.isShown && isEnabled ? reporter.value : nil, inFlow: isInFlow, by: ObjectIdentifier(reporter))
     }
-}
-
-private struct ClearsToasts: ViewModifier {
-    @Environment(\.pageEdges) private var edges
-
-    func body(content: Content) -> some View { content.safeAreaPadding(.bottom, edges?.room ?? 0) }
 }
 
 private struct CheckinBar: ViewModifier {

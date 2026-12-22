@@ -203,7 +203,7 @@ private struct ToastRegion: View {
     /// Says each as it comes, a failure at once.
     private func announce(_ ids: [Int]) {
         for toast in toasts.toasts where ids.contains(toast.id) {
-            var words = AttributedString(toast.kind == .error ? "Error: \(toast.message)" : toast.message)
+            var words = AttributedString(toast.kind == .error ? DesignStrings.errorPrefix + toast.message : toast.message)
             words.accessibilitySpeechAnnouncementPriority = toast.kind == .error ? .high : .default
             AccessibilityNotification.Announcement(words).post()
         }
@@ -233,50 +233,34 @@ private struct ToastItem: View {
     let toast: ToastCenter.Toast
     let toasts: ToastCenter
     @GestureState private var isTouched = false
-    @State private var isFocused = false
+    @State private var isHeld = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ToastLine(toast: toast) { toasts.dismiss(toast.id) }
-            .onHover { isFocused = $0 }
+        drawn
             .simultaneousGesture(DragGesture(minimumDistance: 0).updating($isTouched) { _, touched, _ in touched = true })
-            .onChange(of: isTouched || isFocused) { _, held in toasts.hold(toast.id, held) }
+            .onChange(of: isTouched || isHeld) { _, held in toasts.hold(toast.id, held) }
             .opacity(toast.leaving ? 0 : 1)
             .offset(y: toast.leaving && !reduceMotion ? Motion.toastSink : 0)
             .animation(Motion.easeInOut(DesignMetrics.Duration.fade), value: toast.leaving)
             .allowsHitTesting(!toast.leaving)
             .accessibilityHidden(toast.leaving)
     }
-}
 
-private struct ToastLine: View {
-    let toast: ToastCenter.Toast
-    let close: () -> Void
+    private var drawn: some View {
+        let onDismiss: (() -> Void)? = toast.stays ? nil : { close() }
+        return ToastView(
+            message: toast.message, tone: toast.kind == .error ? .error : .default, action: action, onDismiss: onDismiss,
+            onHold: { isHeld = $0 })
+    }
 
-    var body: some View {
-        HStack(spacing: Space.s3) {
-            Text(verbatim: toast.message).type(.secondary, weight: .bold).fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if let action = toast.action {
-                Button {
-                    action.perform()
-                    close()
-                } label: {
-                    Text(verbatim: action.label).type(.secondary, weight: .heavy).frame(minHeight: Size.target)
-                }
-                .buttonStyle(.plain)
-            }
-            if toast.dismissible {
-                Button(action: close) { ConceptIconView(.close, size: 16).frame(width: Size.target, height: Size.target) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text(verbatim: "Dismiss"))
-            }
-        }
-        .foregroundStyle(Palette.ink)
-        .padding(.leading, Space.s4)
-        .padding(.trailing, toast.dismissible ? 0 : Space.s4)
-        .frame(maxWidth: .infinity, minHeight: Size.fieldH)
-        .background(Palette.surface, in: .rounded(Radius.field))
-        .accessibilityElement(children: .contain)
+    private func close() { toasts.dismiss(toast.id) }
+
+    private var action: (label: String, run: () -> Void)? {
+        guard let action = toast.action else { return nil }
+        return (action.label, {
+            action.perform()
+            close()
+        })
     }
 }

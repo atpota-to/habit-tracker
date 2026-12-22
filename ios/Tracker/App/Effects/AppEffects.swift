@@ -37,25 +37,28 @@ struct AppEffects: ViewModifier {
 
 /// `PreferencesSync.jsx`: the account's record is the truth, and this device's
 /// copy of the theme is only for the first frame.
-private struct PreferencesSync: ViewModifier {
+struct PreferencesSync: ViewModifier {
     let store: TrackerStore
     let theme: ThemeController
 
-    private struct Applied: Equatable {
+    struct Applied: Equatable {
         var theme: ThemePreference
         var haptics: Bool
     }
 
     func body(content: Content) -> some View {
-        content.onChange(of: applied, initial: true) { _, next in
-            guard let next else { return }
-            theme.set(next.theme)
-            Haptics.enabled = next.haptics
-        }
+        content.onChange(of: Self.applied(store), initial: true) { _, next in Self.apply(next, theme) }
     }
 
-    private var applied: Applied? {
+    static func applied(_ store: TrackerStore) -> Applied? {
         store.preferences.map { Applied(theme: $0.preferences.effectiveTheme, haptics: $0.preferences.effectiveHaptics) }
+    }
+
+    /// With no record, as the next account may have none, haptics are never set
+    /// (on), and the device's copy of the theme stands.
+    static func apply(_ next: Applied?, _ theme: ThemeController) {
+        Haptics.enabled = next?.haptics
+        if let next { theme.set(next.theme) }
     }
 }
 

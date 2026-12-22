@@ -13,7 +13,11 @@ import TrackerKit
 @MainActor final class AppContainer {
     static let shared: AppContainer = {
         #if DEBUG
-        if let fixture = PreviewFixture.launch { return .preview(fixture) }
+        if let fixture = PreviewFixture.launch {
+            let container = preview(fixture)
+            Task { await PreviewSheet.open(in: container) }
+            return container
+        }
         #endif
         return .live()
     }()
@@ -135,6 +139,11 @@ import TrackerKit
         router.me = { [weak auth] in auth?.session.map { RouteParser.Me(did: $0.did, handle: $0.handle) } }
         auth.openPath = { [weak router] in router?.open(address: $0) }
         compose.setHandler { [weak router] in router?.overlays.openCompose($0) }
+        router.overlays.refuses = { [toasts] payload in
+            guard let refusal = ComposerState.refusal(payload) else { return false }
+            if let words = refusal.words { toasts.push(words) }
+            return true
+        }
         shortcuts.isFlowUp = { [weak router] in router?.flow != nil }
         shortcuts.isOn = { [weak device] in device?.keyboardShortcuts ?? true }
         sync.set(online: parts.connectivity.isOnline)
