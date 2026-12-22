@@ -161,8 +161,8 @@ nonisolated struct ReminderNotice: Sendable, Hashable {
     }
 }
 
-/// What the reminders ask of the system: `UNUserNotificationCenter`, or a
-/// stand-in where a sample account or a test runs.
+/// What the reminders and the icon's count ask of the system:
+/// `UNUserNotificationCenter`, or a stand-in where a sample account or a test runs.
 nonisolated protocol NotificationSystem: Sendable {
     /// Takes the taps from now on: `open` gets the web path of the check-in.
     @MainActor func start(open: @escaping @MainActor (String) -> Void)
@@ -174,4 +174,6 @@ nonisolated protocol NotificationSystem: Sendable {
     func add(_ reminder: PlannedReminder) async -> Bool
     func removeWaiting(_ identifiers: [String])
     func removeShown(_ identifiers: [String])
+    /// The number on the app's icon; 0 is none.
+    func setBadge(_ count: Int)
 }

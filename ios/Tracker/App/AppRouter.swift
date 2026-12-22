@@ -42,6 +42,8 @@ import TrackerKit
     /// The address to open once the app is ready: the link it was launched by,
     /// or where a sign-in returns to.
     private(set) var address: String?
+    /// The check-in first run finishes with, over the page it leaves to.
+    @ObservationIgnored private var firstCheckin: String?
 
     @ObservationIgnored let hints = RouteHints()
     @ObservationIgnored let focus = RouteFocus()
@@ -147,6 +149,8 @@ import TrackerKit
             guard let waiting = address else { break }
             address = nil
             apply(DeepLink.resolve(waiting, me: me()))
+            if let checkin = firstCheckin { openCheckin(checkin) }
+            firstCheckin = nil
         case .booting, .onboarding: break
         }
         overlays.settle()
@@ -155,6 +159,7 @@ import TrackerKit
     /// Opens an address: a link, a tapped notification, where a sign-in
     /// returns to. It waits for the gate when the app isn't ready for it.
     func open(address next: String) {
+        firstCheckin = nil
         switch phase {
         case .ready: asked(movingTo: nil) { self.apply(DeepLink.resolve(next, me: self.me())) }
         case .signedOut:
@@ -162,6 +167,14 @@ import TrackerKit
             if let legal = LegalPage.of(path: next) { legalPage = legal } else { visitor = DeepLink.visitor(next) }
         case nil, .booting, .onboarding: address = next
         }
+    }
+
+    /// First run is finished: the app opens at `landing`, and, with `checkin`,
+    /// that check-in over it, so its way out goes there. Call it before the
+    /// gate moves on.
+    func leaveFirstRun(to landing: String, checkin: String? = nil) {
+        open(address: landing)
+        firstCheckin = checkin
     }
 
     /// Puts a link's page up over the page its Back goes to.
@@ -201,6 +214,7 @@ import TrackerKit
         focus.clear()
         settingsDrafts.clear()
         address = nil
+        firstCheckin = nil
     }
 
     // MARK: Asking first

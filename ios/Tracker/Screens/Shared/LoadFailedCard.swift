@@ -19,6 +19,9 @@ struct LoadFailedCard: View {
     var size: ButtonSize = .lg
     /// The screen's, which outlives the card.
     let retry: LoadRetry
+    /// Takes the focus Try again had, once the account loads: the page's title
+    /// unless said.
+    var onLoaded: (() -> Void)?
     @Environment(TrackerStore.self) private var store
     @Environment(AppRouter.self) private var router
 
@@ -28,7 +31,8 @@ struct LoadFailedCard: View {
             .saysLoadError(true)
             .onDisappear {
                 // What was pressed went with the card: on to the page it left.
-                if store.status != .error, retry.takeFocus() { router.focus.focusTitle() }
+                guard store.status != .error, retry.takeFocus() else { return }
+                if let onLoaded { onLoaded() } else { router.focus.focusTitle() }
             }
     }
 

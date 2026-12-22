@@ -51,7 +51,7 @@ private struct CheckinSetupPage: View {
                 .scrollFoot(background: layout == .phone ? Palette.page : Palette.canvas, endPadding: Space.s10, isShown: canSave) {
                     CheckinSaveBar(model: model, cancel: cancel, save: save)
                 }
-                .pageMeasure(checkinsMeasure)
+                .environment(\.pageColumn, checkinsMeasure)
                 .onChange(of: model.stop) { if !question.isUp { show(model.stop, scroller) } }
                 .sheet(isPresented: Binding { question.isUp } set: { if !$0 { question.settle(false) } }, onDismiss: {
                     // Its Save was refused: the page is back to say why.

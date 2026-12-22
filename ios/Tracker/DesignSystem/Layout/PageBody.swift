@@ -5,21 +5,16 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    /// A page's own widest line, narrower than `Space.contentMax`.
-    @Entry fileprivate var pageMeasure: CGFloat?
-}
-
-extension View {
-    /// Has a page's header and its content share a column this wide on iPad: a
-    /// form's 680 (the web's `.column`).
-    func pageMeasure(_ width: CGFloat) -> some View { environment(\.pageMeasure, width) }
+    /// The widest a page's column goes on iPad, its title's with it, for one
+    /// that reads better narrow: Notifications' 680.
+    @Entry var pageColumn: CGFloat = Space.contentMax
 }
 
 struct PageBody<Content: View>: View {
     private let wide: Bool
     private let content: Content
     @Environment(\.layoutMode) private var layout
-    @Environment(\.pageMeasure) private var measure
+    @Environment(\.pageColumn) private var column
 
     /// - Parameter wide: Uses the whole width, for a board beside its inspector.
     init(wide: Bool = false, @ViewBuilder content: () -> Content) {
@@ -28,7 +23,7 @@ struct PageBody<Content: View>: View {
     }
 
     var body: some View {
-        PageBodyLayout(isPhone: layout == .phone, isWide: wide, measure: measure) {
+        PageBodyLayout(isPhone: layout == .phone, isWide: wide, column: column) {
             VStack(alignment: .leading, spacing: 0) { content }.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -38,14 +33,13 @@ struct PageBody<Content: View>: View {
 nonisolated struct PageBodyLayout: Layout {
     var isPhone: Bool
     var isWide: Bool
-    /// The page's own widest line.
-    var measure: CGFloat?
+    var column = Space.contentMax
 
     /// The content's width, and how far in from the leading edge it starts.
     func content(in width: CGFloat) -> (width: CGFloat, inset: CGFloat) {
         let pad = isPhone ? Space.gutter : Space.mainPad(width: width)
         let room = max(width - 2 * pad, 0)
-        let content = isWide ? room : min(room, measure ?? Space.contentMax)
+        let content = isWide ? room : min(room, column)
         return (content, (width - content) / 2)
     }
 

@@ -149,6 +149,17 @@ import Observation
     public var followerDids: [String] { answer.followerDids }
     public var followingDids: [String] { answer.followingDids }
 
+    /// The head's "212 followers": as many as the list it opens shows, so
+    /// without anyone either side of a block with you.
+    public var followers: CountWords {
+        ProfilePage.followers(followerCount, listed: followerDids, blocked: edge.both, trust: trust, known: knowsFollowers,
+                              youFollow: cx.store.isFollowing(did), locale: cx.clock.locale)
+    }
+    public var following: CountWords {
+        ProfilePage.following(followingCount, listed: followingDids, blocked: edge.both, trust: trust, known: knowsFollowing,
+                              locale: cx.clock.locale)
+    }
+
     // MARK: What was read
 
     /// Until the first read of them lands, and while one runs again.

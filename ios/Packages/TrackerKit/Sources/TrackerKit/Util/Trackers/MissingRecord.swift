@@ -60,9 +60,7 @@ public struct MissingRecord: Sendable, Hashable {
     /// `UNRESOLVED`: the link's handle didn't lead to an account.
     public static func unresolved(_ lookup: Lookup, _ page: Page) -> MissingRecord {
         switch (lookup, page) {
-        case (.missing, _):
-            MissingRecord(.gone, "No account has that handle",
-                          "The link may be mistyped, or the handle may have changed.", announced: true)
+        case (.missing, _): nobody
         case (.offline, .tracker): MissingRecord(.offline, "This tracker needs a connection", itOpens)
         case (.offline, .settings):
             MissingRecord(.offline, "These settings need a connection", "They open once you’re back online.")
@@ -72,6 +70,18 @@ public struct MissingRecord: Sendable, Hashable {
         case (.failed, .area): MissingRecord(.failed, "This area didn’t load")
         }
     }
+
+    /// `UnresolvedLink`: the same for a "challenge" or a "check-in".
+    public static func unresolved(_ lookup: Lookup, what: String) -> MissingRecord {
+        switch lookup {
+        case .missing: nobody
+        case .offline: MissingRecord(.offline, "This \(what) needs a connection", itOpens)
+        case .failed: MissingRecord(.failed, "This \(what) didn’t load")
+        }
+    }
+
+    private static let nobody = MissingRecord(.gone, "No account has that handle",
+                                              "The link may be mistyped, or the handle may have changed.", announced: true)
 
     // MARK: Yours
 

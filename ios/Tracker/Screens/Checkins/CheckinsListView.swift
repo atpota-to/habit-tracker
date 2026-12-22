@@ -52,7 +52,7 @@ private struct CheckinsListPage: View {
                 list(page)
             }
         }
-        .pageMeasure(checkinsMeasure)
+        .environment(\.pageColumn, checkinsMeasure)
         // Deleted on another device: with one left there is no order to change.
         .onChange(of: page.canReorder) { if !$1 { isOrdering = false } }
     }

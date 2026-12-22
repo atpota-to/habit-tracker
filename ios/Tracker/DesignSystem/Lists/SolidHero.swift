@@ -162,7 +162,7 @@ private struct SolidHeroTitle: View {
     var body: some View {
         HStack(spacing: Space.s3) {
             if let icon {
-                ConceptIconView(icon, size: 22, scales: false)
+                ConceptIconView(icon, size: 24, scales: false)
                     .frame(width: Size.target, height: Size.target)
                     .background(label.palette.onSolid.opacity(0.16), in: .circle)
             }
