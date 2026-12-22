@@ -33,7 +33,7 @@ public enum FriendsBluesky {
     public static func midSentence(_ name: String?) -> String {
         let name = JSText.trim(name ?? "")
         guard let first = name.unicodeScalars.first else { return "" }
-        let word = JSText.collapseWS(name).split(separator: " ", maxSplits: 1).first.map(String.init) ?? ""
+        let word = JSText.words(name).first ?? ""
         let rest = String(String.UnicodeScalarView(word.unicodeScalars.dropFirst()))
         if !JSText.utf8Equal(rest, GoalText.jsLowerCase(rest)) { return name }
         // The JS lowers one UTF-16 unit: half of a pair has no lower case.
