@@ -321,6 +321,26 @@ public struct NewChallengeState: Sendable, Hashable {
         return trackers.first { $0.uri == uri }
     }
 
+    /// `sourceWords(t)`: what one of your trackers is, under its name, in New
+    /// tracker's words and the unit you read it in ("An amount · km"); a
+    /// workout in its distance's.
+    public static func sourceWords(_ t: TrackerRef, viewer: UnitsViewer) -> String? {
+        var draft = TrackerDraft()
+        draft.substrate = t.substrate
+        draft.inputMethod = t.tracker.inputMethod
+        draft.config.entryMode = t.value["entryMode"]?.stringValue
+        let holder = FigureHolder(t), distance = FigureOpts(field: .column("distance"))
+        let measured = Figures.isMeasured(holder)
+        let unit = if measured || !Workout.isWorkout(t) {
+            JSText.trim(Figures.figureUnit(holder, viewer: viewer))
+        } else {
+            Figures.isMeasured(holder, distance) ? Figures.figureUnit(holder, distance, viewer: viewer) : ""
+        }
+        let words = [TrackerForm.kindOf(draft).flatMap(TrackerForm.kind)?.title ?? "", unit, t.spaceURI != nil ? "A private space" : ""]
+            .filter { !$0.isEmpty }
+        return words.isEmpty ? nil : words.joined(separator: " · ")
+    }
+
     public var scratchKind: ScratchKind? { draft.kind.flatMap { id in Groups.scratchKinds.first { $0.id == id } } }
 
     /// What Something new asks beside its kind.
