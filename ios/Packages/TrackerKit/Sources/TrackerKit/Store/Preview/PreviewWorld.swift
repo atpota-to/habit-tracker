@@ -121,16 +121,18 @@ public struct PreviewWorld: Sendable {
         var appView: PreviewTransport.Later<PreviewAppView>?
         if arguments.social, let people = records.directory {
             let repos = account.repos + records.people.repos
+                + Self.referred(arguments.referrals, by: owner.did, among: people, now: now, cal: cal)
             appView = PreviewTransport.Later {
                 PreviewAppView(repos: repos, me: owner.did, now: now, people: people, supporters: records.supporters,
                                exempt: records.exempt, columns: catalogues.columns, mode: arguments.appView)
             }
         }
         transport = PreviewTransport(host: host, account: owner, servesSpaces: arguments.spaces == .on, people: records.directory,
-                                     members: arguments.spaces == .on ? records.group : [], appView: appView, catalogues: catalogues)
+                                     members: arguments.spaces == .on ? records.group : [], appView: appView, catalogues: catalogues, stripe: arguments.stripe)
         config = AppConfig(backendURL: URL(string: PreviewTransport.backend), supabaseURL: arguments.social ? URL(string: PreviewTransport.appView) : nil,
                            supabaseAnonKey: arguments.social ? "preview-harness-anon-key" : nil, webAppURL: URL(string: PreviewTransport.webApp),
-                           oauthCallbackURL: AppConfig.defaultOAuthCallback)
+                           oauthCallbackURL: AppConfig.defaultOAuthCallback,
+                           privacyPolicyURL: URL(string: PreviewTransport.webApp + LegalPage.privacy.path))
         var handles = Dictionary((records.directory?.all ?? []).map { ($0.handle, $0.did) }, uniquingKeysWith: { first, _ in first })
         handles[owner.handle] = owner.did
         services = PreviewStoreServices(host: host, clock: clock, handles: handles)
@@ -170,6 +172,19 @@ public struct PreviewWorld: Sendable {
         let at = files.snapshot(did: owner.did)
         try FileManager.default.createDirectory(at: at.deletingLastPathComponent(), withIntermediateDirectories: true)
         try TrackerJSON.encoder.encode(saved).write(to: at, options: .atomic)
+    }
+
+    /// `socialFixture.mjs`' `--referrals`: that many of the crowd, past every
+    /// other use of it, joined through the account's link days back.
+    private static func referred(_ count: Int, by did: String, among people: PreviewPeople, now: Date, cal: JSCalendar) -> [PreviewRepos.Repo] {
+        let collection = TrackerCollection.referral.nsid
+        return people.all.lazy.filter(\.isCrowd).dropFirst(1150).prefix(count).enumerated().map { k, person in
+            let at = ISOTime.string(JSEpoch.date(ms: JSEpoch.ms(now) - (3 + k % 40) * 86_400_000))
+            let value: JSONObject = ["$type": .string(collection), "referrer": .string(did), "via": "link", "createdAt": .string(at)]
+            return PreviewRepos.Repo(did: person.did, collections: [
+                .init(nsid: collection, rows: [PreviewRow(did: person.did, collection: collection, rkey: singletonRkey, value: value)]),
+            ])
+        }
     }
 
     /// One of the people, by a flag's word for them.
