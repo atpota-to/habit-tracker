@@ -68,6 +68,9 @@ nonisolated final class GalleryAuditTests: XCTestCase {
             // must, and all of it is there.
             if issue.auditType == .textClipped { return element.label.hasPrefix("@rowanfromthegardenclub") }
         }
+        // "By @mira.bsky.social": wider than its tile at this size, so it breaks
+        // before a dot, and all of it is there.
+        if section == "tiles", issue.auditType == .textClipped { return element.label.hasPrefix("By @") }
         // A bar 5 high that is read and never pressed. A larger frame would
         // cover the words beside it.
         if section == "checkin", issue.auditType == .hitRegion {

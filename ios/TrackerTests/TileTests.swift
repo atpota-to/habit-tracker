@@ -169,6 +169,24 @@ import TrackerKit
         #expect(try height(tile(busy)) == height(tile(worded)), "busy keeps its place")
     }
 
+    /// A worded action's lines are 18 apart, under the font's own height, and
+    /// at the accessibility sizes as far apart as any words that size: two of
+    /// them at 18's proportion would not hold the letters.
+    @Test func aWordedActionsLinesGrow() throws {
+        func line(_ size: DynamicTypeSize) throws -> CGFloat {
+            func tall(_ text: String) throws -> CGFloat {
+                try height(
+                    Tile(color: .slate, title: "Water", action: TileAction(label: text, text: text) {}, size: .auto)
+                        .dynamicTypeSize(size), in: size == .large ? 110 : 230)
+            }
+            return try tall("Track Track Track") - tall("Track Track")
+        }
+        #expect(try line(.large) == 18)
+        let grown = UIFontMetrics(forTextStyle: .subheadline).scaledValue(
+            for: 20, compatibleWith: UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge))
+        #expect(abs(try line(.accessibility5) - grown) < 1)
+    }
+
     /// The block for a figure on its way is as tall as the figure.
     @Test func pendingKeepsItsPlace() throws {
         for size in [TileValueSize.xl, .lg, .md, .sm] {
