@@ -53,6 +53,16 @@ nonisolated final class YouUITests: XCTestCase {
         keep("you-wearing")
     }
 
+    /// The settings are the last thing on the page, down to Sign out.
+    @MainActor func testSettingsAreOnYou() {
+        let app = open("/profile")
+        XCTAssertTrue(app.buttons["Edit your profile"].waitForExistence(timeout: 60))
+        let signOut = app.buttons["Sign out"].firstMatch
+        for _ in 0 ..< 4 where !signOut.isHittable { app.swipeUp() }
+        XCTAssertTrue(signOut.isHittable)
+        keep("you-foot")
+    }
+
     @MainActor func testTheCountsOpenTheirLists() {
         let app = open("/profile")
         let following = named("3 following", in: app)
@@ -129,6 +139,28 @@ nonisolated final class YouUITests: XCTestCase {
         XCTAssertTrue(named("Alex Rivera Q", in: app).waitForExistence(timeout: 10))
     }
 
+    // MARK: The largest text
+
+    /// Everything is still there and can be reached, at the largest size.
+    @MainActor func testTheLargestText() {
+        let largest = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        var app = open("/profile", largest)
+        XCTAssertTrue(app.buttons["Edit your profile"].waitForExistence(timeout: 60))
+        keep("largest-you")
+        app.swipeUp()
+        keep("largest-you-further")
+        app = open("/achievements", largest)
+        XCTAssertTrue(app.staticTexts["Achievements"].waitForExistence(timeout: 60))
+        keep("largest-achievements")
+        app.swipeUp()
+        keep("largest-achievements-further")
+        app = open("/profile/edit", largest)
+        XCTAssertTrue(app.buttons["Choose a picture"].waitForExistence(timeout: 60))
+        keep("largest-edit")
+        app.swipeUp()
+        keep("largest-edit-further")
+    }
+
     // MARK: The audit
 
     @MainActor func testTheyPassTheSystemsAudit() throws {
@@ -140,6 +172,7 @@ nonisolated final class YouUITests: XCTestCase {
             let app = open(state.route, state.arguments, fixture: state.fixture)
             let first = state.route == "/achievements" ? app.staticTexts["Achievements"] : app.buttons["Edit your profile"]
             XCTAssertTrue(first.waitForExistence(timeout: 60))
+            keep((["audit", state.fixture] + state.route.split(separator: "/").map(String.init) + state.arguments).joined(separator: "-"))
             try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
                 XCTContext.runActivity(named: "\(state): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
                 // The system's own tab bar and its accessory's edges.
