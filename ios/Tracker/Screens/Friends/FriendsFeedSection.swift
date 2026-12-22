@@ -83,7 +83,7 @@ struct FriendsFeedSection: View {
         return VStack(alignment: .leading, spacing: gap) {
             EmptyState(title: none.title, message: none.message, icon: icon, live: none.announced) {
                 switch none.action {
-                case .tryAgain: TryAgainButton(size: .sm, onRetry: retry, busy: model.isRefreshing)
+                case .tryAgain: TryAgainButton(size: .sm, onRetry: retry, busy: model.isRefreshing, busyLabel: "Loading again")
                 case .findPeople:
                     Button(PeopleSearch.label, action: find).buttonStyle(.concept(.secondary, size: .sm, icon: .search))
                 case nil: EmptyView()
