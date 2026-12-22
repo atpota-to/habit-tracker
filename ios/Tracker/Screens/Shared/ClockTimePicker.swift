@@ -28,12 +28,13 @@ struct ClockTimePicker: View {
     }
 
     private var moment: Binding<Date> {
-        Binding(
-            get: { Self.cal.make(2001, 0, 1, 0, CheckinModel.parseClock(time) ?? 0) },
-            set: { picked in
-                if let words = CheckinModel(cal: Self.cal).hhmm(picked) { time = words }
-            })
+        Binding(get: { Self.moment(of: time) }, set: { if let picked = Self.time(at: $0) { time = picked } })
     }
+
+    /// That time of a day with every hour in it; midnight for no time.
+    static func moment(of time: String) -> Date { cal.make(2001, 0, 1, 0, CheckinModel.parseClock(time) ?? 0) }
+
+    static func time(at moment: Date) -> String? { CheckinModel(cal: cal).hhmm(moment) }
 }
 
 #Preview("ClockTimePicker") {

@@ -68,6 +68,23 @@ nonisolated final class FirstRunTests: XCTestCase {
         XCTAssertFalse(app.tabBars.buttons["Home"].isHittable, "the check-in covers the places")
     }
 
+    @MainActor func testSkippingAsksOnceSomethingWouldBeLost() {
+        let app = open("first-run")
+        let skip = app.buttons["Skip setting up. You can do it later from Settings"]
+        app.switches["Water"].firstMatch.tap()
+        skip.tap()
+        XCTAssertTrue(app.staticTexts["Skip setting up?"].waitForExistence(timeout: 10))
+        app.buttons["Keep going"].tap()
+        XCTAssertTrue(app.staticTexts["Skip setting up?"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["1 picked"].exists)
+
+        app.switches["Water"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Nothing picked yet"].waitForExistence(timeout: 5))
+        skip.tap()
+        XCTAssertTrue(skip.waitForNonExistence(timeout: 20), "nothing to lose, so nothing to ask")
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 20))
+    }
+
     @MainActor func testTheStepsPassTheSystemsAudit() throws {
         let app = open("first-run", "-bsky-profile")
         try audit(app, "ideas")
