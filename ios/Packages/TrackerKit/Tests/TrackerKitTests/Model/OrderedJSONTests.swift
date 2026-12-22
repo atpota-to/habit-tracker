@@ -193,6 +193,24 @@ import Testing
         #expect(value.stringify(indent: 2).hasPrefix("{\n  \"a\": [\n    {"))
     }
 
+    /// Reading takes time in proportion to the text: a container copied for
+    /// each value it holds took minutes on a repo's worth of records.
+    @Test(.timeLimit(.minutes(1))) func readsLongContainersInProportion() throws {
+        func seconds(_ count: Int) throws -> Double {
+            let list = "[" + (0..<count).map { "{\"n\":\($0)}" }.joined(separator: ",") + "]"
+            let object = "{" + (0..<count).map { "\"k\($0)\":\($0)" }.joined(separator: ",") + "}"
+            let clock = ContinuousClock(), start = clock.now
+            guard case .array(let a) = try OrderedJSON.parse(Data(list.utf8)),
+                  case .object(let o) = try OrderedJSON.parse(Data(object.utf8)) else { Issue.record("wrong kind"); return 0 }
+            let taken = clock.now - start
+            #expect(a.count == count && o.count == count && o.last?.key == "k\(count - 1)")
+            return Double(taken.components.seconds) + Double(taken.components.attoseconds) / 1e18
+        }
+        // 16 times the text: 16 times as long, or 256 when each value copies.
+        let small = try seconds(2_000), large = try seconds(32_000)
+        #expect(large < small * 80, "2,000 values: \(small) s; 32,000: \(large) s")
+    }
+
     @Test func fromJSONValueOrder() {
         // Index keys ascending, then UTF-16 code-unit order (node's sort of the
         // same keys: "" first, uppercase before lowercase, 😀 (D83D) before ～ (FF5E)).

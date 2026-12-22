@@ -3,7 +3,7 @@
 // check-checkin-flow.mjs and check-tracker-form.mjs). Europe/London, en_US;
 // the reader is metric unless a row says otherwise. The rows marked Node
 // were printed by Node 22 (TZ=Europe/London) from the web module as it is
-// (K2.4a's differential run).
+// (K2.4's differential run).
 
 import Foundation
 import Testing
