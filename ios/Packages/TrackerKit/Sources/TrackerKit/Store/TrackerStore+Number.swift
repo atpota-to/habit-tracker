@@ -1,0 +1,172 @@
+// Logging a number (docs/ios/port/02-store.md §2.11, vectors §5.16;
+// `src/state/trackerStore.js#logNumber`, `#applyPreset`, `#clearDay`,
+// `#editDay`, `#tapToggle`, `#untapToggle`, `#stepCounter`): one entry a day,
+// under that day's own rkey, so every write of a day is one record and one op.
+//
+// The web keeps a running value and a chain of promises for a counter's taps,
+// as its rkey takes a digest it has to wait for. Here a tap is one run of the
+// main actor: the day in the state is always the last tap's, so taps never lose
+// one another.
+
+import Foundation
+
+public extension TrackerStore {
+    /// Logs a day: over what it holds, or on top of it with `.add`. `value` is
+    /// stored, at the tracker's scale.
+    ///
+    /// - Parameters:
+    ///   - date: nil: the day of `at`.
+    ///   - note: kept as given. A day logged again keeps only the note given
+    ///     with it.
+    ///   - at: when it happened, for one logged while the app was closed; nil:
+    ///     now.
+    @discardableResult
+    func logNumber(_ tracker: RepoRecord, value: Int, op: CounterOp = .set, date: String? = nil, note: String? = nil,
+                   at: Date? = nil) -> OkResult {
+        guard did != nil, tracker.substrate?.usesDayRkey == true else { return OkResult(ok: false) }
+        if refuseArchived(tracker) { return OkResult(ok: false, refusal: .archived) }
+        if refuseConnected(tracker) { return OkResult(ok: false, refusal: .connected) }
+        let date = entryDay(date, at: at)
+        let next = op == .add ? Self.sum(storedValue(of: tracker.uri, on: date), value) : value
+        if let refusal = refuseOutOfBounds(tracker, next) { return OkResult(ok: false, refusal: refusal) }
+        var entry = entryValue(tracker, .number, date: date, at: at)
+        entry["value"] = .int(next)
+        if let note, !note.isEmpty { entry["note"] = .string(note) }
+        putDay(tracker, date, entry)
+        return OkResult(ok: true)
+    }
+
+    /// Logs one of the tracker's own one-tap values, with `note` over the
+    /// preset's. nil when the preset has no value.
+    @discardableResult
+    func applyPreset(_ tracker: RepoRecord, preset: Preset?, note: String? = nil) -> OkResult? {
+        guard let preset, let value = preset.value else { return nil }
+        let given = JSText.trim(note ?? "")
+        return logNumber(tracker, value: value, op: preset.op == .add ? .add : .set,
+                         note: given.isEmpty ? preset.note : given)
+    }
+
+    /// Takes a day's entry out. `date` nil: today.
+    func clearDay(_ tracker: RepoRecord, date: String? = nil) {
+        guard did != nil, tracker.substrate?.usesDayRkey == true, !isConnected(tracker) else { return }
+        let date = entryDay(date)
+        dropEntries(of: tracker.uri) { $0.value["date"]?.stringValue == date }
+        persist()
+        enqueueDelete(.entry, deterministicEntryRkey(trackerUri: tracker.uri, date: date), space: tracker.spaceURI)
+    }
+
+    /// Edits a day in place: its value, and its note when one is given (`nil`
+    /// or blank clears it). It keeps its day, when it was made and who sees it.
+    /// The entry is the owner's own from now on: not a connection's (`auto`),
+    /// though an imported day stays one the feeds leave out (`backfill`).
+    @discardableResult
+    func editDay(_ tracker: RepoRecord, date: String, value: Int, note: String?? = .none) -> OkResult {
+        guard did != nil, tracker.substrate?.usesDayRkey == true else { return OkResult(ok: false) }
+        if refuseConnected(tracker) { return OkResult(ok: false, refusal: .connected) }
+        let held = entry(on: date, of: tracker.uri)?.value
+        if let refusal = refuseOutOfBounds(tracker, value) { return OkResult(ok: false, refusal: refusal) }
+        var entry = entryValue(tracker, .number, date: date)
+        entry["value"] = .int(value)
+        for key in ["visibility", "createdAt"] {
+            if let kept = held?[key], jsTruthy(kept) { entry[key] = kept }
+        }
+        if let note {
+            entry["note"] = JSONValue.trimmed(note)
+        } else if let kept = held?["note"], jsTruthy(kept) {
+            entry["note"] = kept
+        }
+        if jsTruthy(held?["backfill"]) { entry["backfill"] = .bool(true) }
+        putDay(tracker, date, entry)
+        return OkResult(ok: true)
+    }
+
+    /// A yes or no tapped: done when it wasn't, undone when it was. Doing it
+    /// is felt more than undoing it.
+    ///
+    /// - Parameters:
+    ///   - entries: the tracker's, as its row draws them.
+    ///   - date: the day it is about; nil: the day of `at`.
+    /// - Returns: what logging it said; nil for an undo.
+    @discardableResult
+    func tapToggle(_ tracker: RepoRecord, entries: [RepoRecord], note: String? = nil, date: String? = nil,
+                   at: Date? = nil) -> OkResult? {
+        guard did != nil else { return OkResult(ok: false) }
+        let date = entryDay(date, at: at)
+        let done = (entries.last { $0.value["date"]?.stringValue == date }?.dayValue.value ?? 0) >= 1
+        haptic(done ? .light : .medium)
+        guard done else { return logNumber(tracker, value: 1, date: date, note: note, at: at) }
+        clearDay(tracker, date: date)
+        return nil
+    }
+
+    /// Undoes a yes or no. `date` nil: today's.
+    func untapToggle(_ tracker: RepoRecord, entries: [RepoRecord], date: String? = nil) {
+        clearDay(tracker, date: date)
+    }
+
+    /// A counter's − or +: `delta` on top of the day's stored value, never
+    /// under 0. The day keeps when it was first logged, so a climbing count
+    /// never moves up a timeline.
+    @discardableResult
+    func stepCounter(_ tracker: RepoRecord, delta: Int = 1, date: String? = nil, note: String? = nil) -> CounterResult {
+        guard did != nil, tracker.substrate?.usesDayRkey == true, !refuseArchived(tracker), !refuseConnected(tracker)
+        else { return CounterResult(ok: false) }
+        haptic(.light)
+        let date = entryDay(date)
+        let next = max(0, Self.sum(storedValue(of: tracker.uri, on: date), delta))
+        var entry = entryValue(currentTracker(tracker.uri) ?? tracker, .number, date: date)
+        entry["value"] = .int(next)
+        if let made = self.entry(on: date, of: tracker.uri)?.value["createdAt"], jsTruthy(made) { entry["createdAt"] = made }
+        if let note, !note.isEmpty { entry["note"] = .string(note) }
+        putDay(tracker, date, entry)
+        return CounterResult(ok: true, value: next)
+    }
+}
+
+private extension TrackerStore {
+    func isConnected(_ tracker: RepoRecord) -> Bool {
+        Connections.hasConnection(currentTracker(tracker.uri) ?? tracker)
+    }
+
+    /// A tracker that logs itself takes nothing by hand, and says so: the next
+    /// sync would write over it.
+    func refuseConnected(_ tracker: RepoRecord) -> Bool {
+        guard isConnected(tracker) else { return false }
+        toasts.push(StoreRefusal.connected.message)
+        return true
+    }
+
+    /// A day outside the tracker's own bounds is never saved.
+    func refuseOutOfBounds(_ tracker: RepoRecord, _ value: Int) -> StoreRefusal? {
+        let config = tracker.tracker
+        guard let words = EntryGuardrails.check(config.entryConfig, finalScaled: value, scale: config.effectiveScale,
+                                                unit: config.unit, tracker: tracker, viewer: unitsViewer,
+                                                locale: clock.locale).message else { return nil }
+        toasts.push(words)
+        return .guardrail(words)
+    }
+
+    func entry(on date: String, of trackerUri: String) -> RepoRecord? {
+        entriesByTracker[trackerUri]?.first { $0.value["date"]?.stringValue == date }
+    }
+
+    /// The day's stored number, 0 for a day not logged (C-52).
+    func storedValue(of trackerUri: String, on date: String) -> Int {
+        entry(on: date, of: trackerUri)?.entry.value ?? 0
+    }
+
+    /// `upsertEntryByDate`, saved and queued: the day's one entry.
+    func putDay(_ tracker: RepoRecord, _ date: String, _ value: JSONObject) {
+        let rkey = deterministicEntryRkey(trackerUri: tracker.uri, date: date)
+        let others = entries(for: tracker.uri).filter { $0.value["date"]?.stringValue != date }
+        entriesByTracker[tracker.uri] = (others + [record(.entry, rkey, value, space: tracker.spaceURI)]).inEntryOrder()
+        persist()
+        enqueuePut(.entry, rkey, value)
+    }
+
+    /// `a + b`, stopping at the ends of `Int`: a stored number can be any size.
+    static func sum(_ a: Int, _ b: Int) -> Int {
+        let (sum, overflow) = a.addingReportingOverflow(b)
+        return overflow ? (b < 0 ? .min : .max) : sum
+    }
+}
