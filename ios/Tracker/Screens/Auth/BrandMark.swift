@@ -1,6 +1,8 @@
 // The app's mark and name, at the head of the landing and the sign-in pages
 // (docs/ios/port/11-screens-home-checkin.md §10.1, §11;
-// `src/screens/auth/Brand.jsx`). VoiceOver skips it: the page names itself.
+// `src/screens/auth/Brand.jsx`), and of first run. The name is read, as the
+// sidebar's is: the system's audit takes words that show and can't be reached
+// for a fault. The mark is skipped.
 
 import SwiftUI
 import TrackerKit
@@ -12,7 +14,6 @@ struct BrandMark: View {
             Text(verbatim: AppInfo.name).type(.levelTitle).lineLimit(1)
         }
         .foregroundStyle(Palette.ink)
-        .accessibilityHidden(true)
     }
 }
 

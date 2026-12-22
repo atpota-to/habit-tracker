@@ -16,6 +16,9 @@ struct WorkoutFormView: View {
     @Environment(TrackerStore.self) private var store
     @Environment(\.trackerLabel) private var label
     @Environment(\.layoutMode) private var layout
+    @Environment(\.dynamicTypeSize) private var textSize
+    /// The narrowest a column gets grows with its label.
+    @ScaledMetric(relativeTo: .caption) private var textScale: CGFloat = 1
     @State private var form: WorkoutForm?
     /// The field with the keyboard.
     @FocusState private var typing: WorkoutForm.Focus?
@@ -100,10 +103,10 @@ struct WorkoutFormView: View {
 
     private func columns(_ form: WorkoutForm) -> FormCells.Columns {
         switch (form.isWorkout, layout) {
-        case (true, .phone): .count(2)
-        case (true, .desktop): .fill(132)
-        case (false, .phone): .fit(72)
-        case (false, .desktop): .fill(84)
+        case (true, .phone): .count(textSize.isAccessibilitySize ? 1 : 2)
+        case (true, .desktop): .fill(132 * textScale)
+        case (false, .phone): .fit(72 * textScale)
+        case (false, .desktop): .fill(84 * textScale)
         }
     }
 

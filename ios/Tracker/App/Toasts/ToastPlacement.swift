@@ -26,6 +26,8 @@ nonisolated struct ToastPlacement: Equatable, Sendable {
         var footTop: CGFloat?
         /// The end of the page's main column; nil on a page without one.
         var columnMaxX: CGFloat?
+        /// Text at one of the accessibility sizes.
+        var isLargeText = false
     }
 
     var edge: VerticalEdge
@@ -66,7 +68,11 @@ nonisolated struct ToastPlacement: Equatable, Sendable {
             alignment = .trailing
             side = Space.s6
             let most = min(Self.widest, max(0, width - 2 * Space.s6))
-            if page.isSheetOpen {
+            if page.isLargeText {
+                // The band is too narrow for a word of it: the toast lies over
+                // the page, as wide as one gets.
+                self.width = most
+            } else if page.isSheetOpen {
                 // The band beside the dialog in the middle.
                 self.width = min(most, max(Self.bandMin, (width - Size.dialogMax) / 2 - Space.s6 - Space.s4))
             } else if page.checkinBar != nil {
@@ -114,7 +120,7 @@ nonisolated struct ToastPlacement: Equatable, Sendable {
         // A check-in's toasts are at the top; a wide enough band keeps them
         // beside the column.
         if page.checkinBar != nil { return 0 }
-        if page.layout == .desktop, let band = Self.band(page), band >= Self.bandMin { return 0 }
+        if page.layout == .desktop, let band = Self.band(page), band >= max(Self.bandMin, width) { return 0 }
         return max(0, (inset + Self.height(items[first...]) + Space.s4 - Self.floor(page)).rounded(.up))
     }
 

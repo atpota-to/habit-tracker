@@ -14,7 +14,10 @@ nonisolated final class CheckinsUITests: XCTestCase {
         return app
     }
 
-    /// A row, a card or a checkbox by how its words start.
+    /// A check-in in the list. An iPad's sidebar names one too, as "Evening check-in".
+    @MainActor private func row(_ name: String, in app: XCUIApplication) -> XCUIElement { app.buttons[name].firstMatch }
+
+    /// A card or a checkbox by how its words start.
     @MainActor private func starting(_ words: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND (elementType == 9 OR elementType == 40 OR elementType == 41)", words)).firstMatch
     }
@@ -23,11 +26,19 @@ nonisolated final class CheckinsUITests: XCTestCase {
         for _ in 0..<12 where !(element.exists && element.isHittable) { app.swipeUp(velocity: 900) }
     }
 
-    @MainActor private func back(_ app: XCUIApplication) { app.navigationBars.buttons.firstMatch.tap() }
+    /// The system's own, or the one that asks first.
+    @MainActor private func back(_ app: XCUIApplication) {
+        app.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch.tap()
+    }
+
+    /// One of the four, in a phone's tab bar or an iPad's sidebar.
+    @MainActor private func place(_ name: String, in app: XCUIApplication) -> XCUIElement {
+        UIDevice.current.userInterfaceIdiom == .pad ? app.buttons[name].firstMatch : app.tabBars.buttons[name]
+    }
 
     @MainActor func testTheOrder() {
         let app = open("/check-ins")
-        let morning = starting("Morning", in: app), evening = starting("Evening", in: app)
+        let morning = row("Morning", in: app), evening = row("Evening", in: app)
         XCTAssertTrue(morning.waitForExistence(timeout: 60))
         app.buttons["Change the order"].tap()
         let up = app.buttons["Move Evening up"]
@@ -66,7 +77,7 @@ nonisolated final class CheckinsUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Create this check-in?"].waitForExistence(timeout: 5))
         app.buttons["Create"].tap()
         XCTAssertTrue(app.staticTexts["Created the Lunch check-in."].waitForExistence(timeout: 5))
-        XCTAssertTrue(starting("Lunch", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(row("Lunch", in: app).waitForExistence(timeout: 5))
     }
 
     @MainActor func testLeavingAsks() {
@@ -86,18 +97,24 @@ nonisolated final class CheckinsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Save changes"].exists)
 
         // The place it is in, pressed again, would leave it too.
-        app.tabBars.buttons["You"].tap()
+        place("You", in: app).tap()
         XCTAssertTrue(app.staticTexts["Save your changes?"].waitForExistence(timeout: 5))
         app.buttons["Keep editing"].tap()
         XCTAssertTrue(app.staticTexts["Save your changes?"].waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Save changes"].exists)
 
         // Another place asks too, and the page is as it was when you are back.
-        app.tabBars.buttons["Home"].tap()
+        place("Home", in: app).tap()
+        XCTAssertTrue(app.staticTexts["Save your changes?"].waitForExistence(timeout: 5))
+        app.buttons["Keep editing"].tap()
+        XCTAssertTrue(app.staticTexts["Save your changes?"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(place("You", in: app).isSelected, "the bar waits for the answer")
+        XCTAssertTrue(app.buttons["Save changes"].exists)
+        place("Home", in: app).tap()
         XCTAssertTrue(app.staticTexts["Save your changes?"].waitForExistence(timeout: 5))
         app.buttons["Discard"].firstMatch.tap()
-        XCTAssertTrue(app.tabBars.buttons["Home"].wait(for: \.isSelected, toEqual: true, timeout: 5))
-        app.tabBars.buttons["You"].tap()
+        XCTAssertTrue(place("Home", in: app).wait(for: \.isSelected, toEqual: true, timeout: 5))
+        place("You", in: app).tap()
         XCTAssertTrue(app.staticTexts["Evening check-in"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Save changes"].exists)
         // Clean, the system's own way back.
@@ -115,7 +132,7 @@ nonisolated final class CheckinsUITests: XCTestCase {
         app.buttons["Delete"].tap()
         XCTAssertTrue(app.staticTexts["Deleted the Evening check-in."].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["New check-in"].waitForExistence(timeout: 5))
-        XCTAssertFalse(starting("Evening", in: app).exists)
+        XCTAssertFalse(row("Evening", in: app).exists)
     }
 
     @MainActor func testTheyPassTheSystemsAudit() throws {

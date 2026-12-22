@@ -63,6 +63,22 @@ struct ToastPlacementTests {
         #expect(ToastPlacement(with(pad) { $0.size.width = 300 }).width == 252)
     }
 
+    /// At the accessibility sizes 280 points break a word: it is as wide as one
+    /// gets, wherever it is, and one that stays then lies over the column.
+    @Test func anIPadsLargeText() {
+        let large = with(pad) { $0.isLargeText = true }
+        #expect(ToastPlacement(with(large) { $0.columnMaxX = 1100 }).width == 420)
+        #expect(ToastPlacement(with(large) { $0.isSheetOpen = true }).width == 420)
+        #expect(ToastPlacement(with(large) { $0.checkinBar = 68 }).width == 420)
+        #expect(ToastPlacement(with(large) { $0.size.width = 300 }).width == 252)
+        let stays = Item(height: 60, stays: true)
+        func room(_ page: Page) -> CGFloat { ToastPlacement(page).room(for: [stays], on: page, was: 0) }
+        #expect(room(with(large) { $0.columnMaxX = 860 }) == 80)
+        #expect(room(with(large) { $0.columnMaxX = 720 }) == 0)
+        // A phone's are as wide as its page already.
+        #expect(ToastPlacement(with(phone) { $0.isLargeText = true }) == ToastPlacement(phone))
+    }
+
     /// One that stays: the page's end moves up over the toast's top and 16
     /// more, past what it already keeps clear.
     @Test func roomForOneThatStays() {

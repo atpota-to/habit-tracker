@@ -22,11 +22,8 @@ struct EditProfileView: View {
 private struct EditProfileForm: View {
     private let social: SocialContext
     @State private var draft: ProfileDraftModel
-    /// "Save your profile?" is up.
-    @State private var isAsking = false
-    /// Who waits for its answer: the router, where something else would take
-    /// the sheet away.
-    @State private var waiting: CheckedContinuation<Bool, Never>?
+    /// "Save your profile?", whatever would take the sheet away.
+    @State private var question = LeaveQuestion<Void>()
     @State private var isImporting = false
     /// A picked photo is being read; saved now, it would be left out.
     @State private var isReading = false
@@ -59,17 +56,13 @@ private struct EditProfileForm: View {
             }
         }
         .interactiveDismissDisabled(draft.isDirty || draft.isBusy)
-        .onDismissAttempt { if draft.isDirty, !draft.isBusy { isAsking = true } }
-        .sheet(isPresented: $isAsking, onDismiss: { answer(false) }) { question }
-        .asksBeforeLeaving(when: { draft.isDirty }) {
-            answer(false)
-            isAsking = true
-            return await withCheckedContinuation { waiting = $0 }
-        }
+        .onDismissAttempt { if !draft.isBusy { leave() } }
+        .sheet(isPresented: Binding { question.isUp } set: { if !$0 { question.settle(false) } }) { unsaved }
+        .asksBeforeLeaving(when: { draft.isDirty }) { await question.ask() }
         .onAppear { draft.start() }
         .onDisappear {
             draft.stop()
-            answer(false)
+            question.settle(false)
         }
     }
 
@@ -80,9 +73,9 @@ private struct EditProfileForm: View {
 
     private var save: some View {
         Button {
-            Task { await keep() }
+            Task { if await keep() { dismiss() } }
         } label: {
-            if draft.isBusy, !isImporting, !isAsking {
+            if draft.isBusy, !isImporting, !question.isUp {
                 ProgressView().accessibilityLabel(Text(verbatim: "Saving"))
             } else {
                 Text(verbatim: "Save").fontWeight(.bold)
@@ -91,36 +84,27 @@ private struct EditProfileForm: View {
         .disabled(!draft.isDirty || isBlocked || isReading || draft.isBusy)
     }
 
-    private func leave() {
-        if draft.isDirty { isAsking = true } else { dismiss() }
-    }
-
-    private func keep() async {
-        guard draft.isDirty, !isBlocked, !isReading, await draft.save() else { return }
-        close()
+    private func keep() async -> Bool {
+        guard draft.isDirty, !isBlocked, !isReading else { return false }
+        return await draft.save()
     }
 
     // MARK: Leaving
 
-    private var question: some View {
+    private func leave() {
+        guard draft.isDirty else { return dismiss() }
+        Task { if await question.ask() { dismiss() } }
+    }
+
+    private var unsaved: some View {
         ConfirmSheet(
             title: "Save your profile?",
             message: isBlocked
                 ? "Your changes aren’t saved yet, and a new picture needs a connection to save." : "Your changes aren’t saved yet.",
-            keep: ConfirmAnswer("Discard", action: close), confirm: ConfirmAnswer("Save", isDisabled: isBlocked, action: keep),
-            busyLabel: "Saving", closeLabel: "Keep editing", onClose: { isAsking = false })
-    }
-
-    /// Saved, or let go.
-    private func close() {
-        answer(true)
-        isAsking = false
-        dismiss()
-    }
-
-    private func answer(_ goes: Bool) {
-        waiting?.resume(returning: goes)
-        waiting = nil
+            keep: ConfirmAnswer("Discard") { question.settle(true) },
+            // One that fails says so, and leaves the choice there.
+            confirm: ConfirmAnswer("Save", isDisabled: isBlocked) { if await keep() { question.settle(true) } }, busyLabel: "Saving",
+            closeLabel: "Keep editing", onClose: { question.settle(false) })
     }
 
     // MARK: The form

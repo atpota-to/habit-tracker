@@ -23,6 +23,15 @@ import Testing
         #expect(try bench.history(a.t("Run"), a.e("Run"), 0).isEmpty)
     }
 
+    @Test func howManyLines() throws {
+        let a = try PageAccount.load("default")
+        for name in ["Run", "Reading", "Strength", "Garden log", "Water"] {
+            #expect(try TrackerPage.historyCount(a.e(name)) == bench.history(a.t(name), a.e(name)).count, "\(name)")
+        }
+        let undated = [B.entry(["value": 1]), B.entry(["value": 1, "date": ""]), B.entry(["value": 1, "date": "2026-10-18"])]
+        #expect(try TrackerPage.historyCount(undated) == 1 && bench.history(a.t("Run"), undated).count == 1)
+    }
+
     @Test func whenEachWas() throws {
         let a = try PageAccount.load("default")
         func when(_ name: String) throws -> [[String]] {

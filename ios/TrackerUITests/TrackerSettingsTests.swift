@@ -77,6 +77,23 @@ nonisolated final class TrackerSettingsTests: XCTestCase {
         XCTAssertTrue(app.textFields["Name"].waitForExistence(timeout: 10), "a section goes back to the whole page")
     }
 
+    /// One draft: a section's edit is on the whole page its Back opens, and
+    /// going there asks nothing.
+    @MainActor func testASectionsEditIsStillThereOnTheWholePage() {
+        let app = open("settings:Run/details")
+        let name = app.textFields["Name"], duplicate = app.buttons["Duplicate"]
+        XCTAssertTrue(name.waitForExistence(timeout: 60))
+        XCTAssertFalse(duplicate.exists, "only Details is here")
+        name.tap()
+        name.typeText(" club")
+        XCTAssertTrue(app.buttons["Save changes"].waitForExistence(timeout: 10))
+        back(app).tap()
+        XCTAssertTrue(duplicate.waitForExistence(timeout: 10), "the whole page")
+        XCTAssertFalse(app.staticTexts["Save your changes?"].exists)
+        XCTAssertEqual(name.value as? String, "Run club")
+        XCTAssertTrue(app.buttons["Save changes"].exists)
+    }
+
     @MainActor func testDeleteAsksThenLeavesForTrackers() {
         let app = open("settings:Water/more")
         let delete = app.buttons["Delete Water"]
@@ -88,6 +105,29 @@ nonisolated final class TrackerSettingsTests: XCTestCase {
         XCTAssertTrue(title.waitForNonExistence(timeout: 10))
         XCTAssertTrue(app.tabBars.buttons["Trackers"].wait(for: \.isSelected, toEqual: true, timeout: 10))
         XCTAssertTrue(delete.waitForNonExistence(timeout: 10))
+    }
+
+    /// At the largest text a page still scrolls one way: nothing is past its side.
+    @MainActor func testNothingRunsOffTheSideAtTheLargestText() throws {
+        let largest = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        for (route, fixture) in [("settings:Books/goal", "pace"), ("settings:Strength/input", "default"), ("settings:Run", "default")] {
+            continueAfterFailure = false
+            let app = XCUIApplication()
+            app.launchArguments = ["-route", route, "-fixture", fixture] + largest
+            app.launch()
+            XCTAssertTrue(app.buttons["BackButton"].waitForExistence(timeout: 60), route)
+            let page = app.scrollViews.firstMatch
+            XCTAssertTrue(page.waitForExistence(timeout: 10), route)
+            let width = app.frame.width
+            func check(_ element: any XCUIElementSnapshot) {
+                if [.button, .textField, .staticText, .radioButton, .datePicker].contains(element.elementType), !element.frame.isEmpty {
+                    XCTAssertLessThanOrEqual(element.frame.maxX, width, "\(route): \(element.label)")
+                    XCTAssertGreaterThanOrEqual(element.frame.minX, 0, "\(route): \(element.label)")
+                }
+                element.children.forEach(check)
+            }
+            check(try page.snapshot())
+        }
     }
 
     @MainActor func testEverySectionPassesTheSystemsAudit() throws {
