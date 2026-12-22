@@ -48,12 +48,17 @@ nonisolated final class OverlayTests: XCTestCase {
         XCTAssertTrue(title.waitForNonExistence(timeout: 10))
     }
 
-    /// In a field a letter is only a letter.
+    /// The composer's message. A field that grows is a text view to one system
+    /// and a field to another.
+    @MainActor private func message(_ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == 'Message' AND elementType IN %@", [XCUIElement.ElementType.textView, .textField].map(\.rawValue))).firstMatch
+    }
+
+    /// In a field a letter is only a letter, and it goes after what is written.
     @MainActor func testAKeyInAFieldIsTyped() throws {
         let app = open("-sheet", "compose")
-        // A field that grows is a text view to one system and a field to another.
-        let message = app.descendants(matching: .any).matching(
-            NSPredicate(format: "label == 'Message' AND elementType IN %@", [XCUIElement.ElementType.textView, .textField].map(\.rawValue))).firstMatch
+        let message = message(app)
         XCTAssertTrue(message.waitForExistence(timeout: 60))
         message.tap()
         let before = try XCTUnwrap(message.value as? String)
@@ -63,6 +68,31 @@ nonisolated final class OverlayTests: XCTestCase {
         app.typeKey("n", modifierFlags: [])
         XCTAssertTrue(message.wait(for: \.valueWords, toEqual: before + "n/ n", timeout: 10), "\(message.value ?? "")")
         XCTAssertTrue(app.staticTexts["Post to Bluesky"].exists)
+    }
+
+    /// A touch in the words puts the caret there.
+    @MainActor func testATouchInTheWordsPlacesTheCaret() throws {
+        let app = open("-sheet", "compose")
+        let message = message(app)
+        XCTAssertTrue(message.waitForExistence(timeout: 60))
+        let before = try XCTUnwrap(message.value as? String)
+        message.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 2, dy: 10)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5) || message.wait(for: \.hasKeyboard, toEqual: true, timeout: 5))
+        app.typeKey("n", modifierFlags: [])
+        XCTAssertTrue(message.wait(for: \.valueWords, toEqual: "N" + before, timeout: 10)
+                        || message.valueWords == "n" + before, message.valueWords)
+    }
+
+    /// With a keyboard there, an iPad types on after the message at once.
+    @MainActor func testAKeyboardAddsToTheMessage() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        let app = open("-sheet", "compose")
+        let message = message(app)
+        XCTAssertTrue(message.waitForExistence(timeout: 60))
+        let before = try XCTUnwrap(message.value as? String)
+        XCTAssertTrue(message.wait(for: \.hasKeyboard, toEqual: true, timeout: 10))
+        app.typeKey("n", modifierFlags: [])
+        XCTAssertTrue(message.wait(for: \.valueWords, toEqual: before + "n", timeout: 10), message.valueWords)
     }
 
     /// Under a sheet the page's keys rest.
@@ -130,4 +160,5 @@ nonisolated final class OverlayTests: XCTestCase {
 
 extension XCUIElement {
     @objc var valueWords: String { value as? String ?? "" }
+    @objc var hasKeyboard: Bool { value(forKey: "hasKeyboardFocus") as? Bool ?? false }
 }
