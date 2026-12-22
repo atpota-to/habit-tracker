@@ -17,11 +17,12 @@ struct BoardView: View {
     @Environment(AppRouter.self) private var router
     @Environment(TrackerStore.self) private var store
     @Environment(\.layoutMode) private var layout
+    @State private var grouped = KeptGroups()
     @State private var kept = KeptWords<TileModel>()
     @State private var isNaming = false
 
     var body: some View {
-        let board = model.board(now: now)
+        let board = model.board(now: now, in: grouped)
         VStack(alignment: .leading, spacing: 0) {
             LoadNoticeView(notice: board.notice).padding(board.notice == nil ? EdgeInsets() : TrackersListView.noticeInsets)
             switch board.content {

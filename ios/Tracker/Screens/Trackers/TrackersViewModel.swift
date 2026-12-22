@@ -6,7 +6,8 @@
 // both.
 //
 //     @TrackersModel private var trackers
-//     MinuteClock { now in ListBody(trackers.list(now: now)) }
+//     @State private var groups = KeptGroups()
+//     MinuteClock { now in ListBody(trackers.list(now: now, in: groups)) }
 
 import SwiftUI
 import TrackerKit
@@ -42,13 +43,32 @@ import TrackerKit
         }
     }
 
-    func list(now: Date) -> TrackersList {
-        TrackersList(groups: groups(withEmpty: true, now: now), trackers: store.trackers, query: view.query, facts: store.loadFacts,
+    /// What the groups are worked out from.
+    enum GroupFacts: Equatable {
+        case checkin(
+            trackers: [TrackerRef], entries: [String: [EntryRef]], checkins: CheckinsRef?, records: [OccurrenceRef],
+            device: [String: JSONObject], later: [String: [String]], health: [String: HealthDeviceEntry], minute: Int, cal: JSCalendar)
+        case folder(trackers: [TrackerRef], folders: [FolderRef], parts: [FolderPartRef], state: AreaPartsState, withEmpty: Bool)
+    }
+
+    func groupFacts(withEmpty: Bool, now: Date) -> GroupFacts {
+        switch view.grouping {
+        case .checkin:
+            .checkin(
+                trackers: store.trackers, entries: store.entriesByTracker, checkins: store.checkins, records: store.checkinRecords,
+                device: device.checkins, later: device.later, health: health?.state.trackers ?? [:], minute: Self.minute(now), cal: clock.cal)
+        case .folder:
+            .folder(trackers: store.trackers, folders: store.folders, parts: store.folderParts, state: store.areaPartsState, withEmpty: withEmpty)
+        }
+    }
+
+    func list(now: Date, in kept: KeptGroups = KeptGroups()) -> TrackersList {
+        TrackersList(groups: kept.groups(of: self, withEmpty: true, now: now), trackers: store.trackers, query: view.query, facts: store.loadFacts,
                      online: sync.online)
     }
 
-    func board(now: Date) -> TrackersBoard {
-        TrackersBoard(groups: groups(withEmpty: false, now: now), trackers: store.trackers,
+    func board(now: Date, in kept: KeptGroups = KeptGroups()) -> TrackersBoard {
+        TrackersBoard(groups: kept.groups(of: self, withEmpty: false, now: now), trackers: store.trackers,
                       shown: view.shown(store.dashboards, facts: store.loadFacts, online: sync.online), query: view.query,
                       facts: store.loadFacts, online: sync.online)
     }
@@ -84,7 +104,7 @@ import TrackerKit
     func facts(_ t: TrackerRef, now: Date, clock reading: ClockReading? = nil, week: TrackersViewState.Week = .this) -> Facts {
         let runsHere = reading?.running?.trackerUri == t.uri
         return Facts(
-            tracker: t, entries: store.entries(for: t.uri), minute: Int((now.timeIntervalSince1970 / 60).rounded(.down)),
+            tracker: t, entries: store.entries(for: t.uri), minute: Self.minute(now),
             running: runsHere ? reading?.running : nil, liveSeconds: runsHere ? reading?.liveSeconds ?? 0 : 0, parts: store.partsState,
             device: health?.entry(t.uri), viewer: store.unitsViewer, week: week,
             others: t.substrate == .project ? Facts.Others(trackers: store.trackers, entries: store.entriesByTracker) : nil)
@@ -117,8 +137,27 @@ import TrackerKit
             device: f.device, viewer: f.viewer, cal: clock.cal, locale: clock.locale)
     }
 
+    private static func minute(_ now: Date) -> Int { Int((now.timeIntervalSince1970 / 60).rounded(.down)) }
+
     private func context(_ f: Facts, now: Date) -> ProjectContext {
         ProjectContext(trackers: f.others?.trackers ?? [], entriesByTracker: f.others?.entries ?? [:], now: now, partsState: f.parts)
+    }
+}
+
+/// The groups, kept while what they were worked out from stands: typing in the
+/// search filters them and groups nothing again.
+@MainActor final class KeptGroups {
+    private var held: (facts: TrackersViewModel.GroupFacts, groups: [BoardGroup])?
+    /// How many times they were worked out.
+    private(set) var made = 0
+
+    func groups(of trackers: TrackersViewModel, withEmpty: Bool, now: Date) -> [BoardGroup] {
+        let facts = trackers.groupFacts(withEmpty: withEmpty, now: now)
+        if let held, held.facts == facts { return held.groups }
+        let groups = trackers.groups(withEmpty: withEmpty, now: now)
+        held = (facts, groups)
+        made += 1
+        return groups
     }
 }
 

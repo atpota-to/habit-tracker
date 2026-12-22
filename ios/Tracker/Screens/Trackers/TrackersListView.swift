@@ -19,6 +19,7 @@ struct TrackersListView: View {
     @State private var opened: Set<String> = []
     /// Archived, once it was opened or closed by hand; nil is as it starts.
     @State private var showsArchived: Bool?
+    @State private var grouped = KeptGroups()
     @State private var kept = KeptWords<TrackersViewModel.RowWords>()
     @State private var isMakingArea = false
     @FocusState private var focusedArea: String?
@@ -28,7 +29,7 @@ struct TrackersListView: View {
     static let measure: CGFloat = 760
 
     var body: some View {
-        let list = model.list(now: now)
+        let list = model.list(now: now, in: grouped)
         VStack(alignment: .leading, spacing: 0) {
             LoadNoticeView(notice: list.notice).padding(list.notice == nil ? EdgeInsets() : Self.noticeInsets)
             if let state = list.state {

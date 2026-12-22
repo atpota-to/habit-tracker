@@ -93,12 +93,14 @@ private struct TileChartView: View {
     }
 }
 
-/// The tile a held row lifts.
+/// The tile a held row lifts. It is worked out here, so only once it is held.
 struct BoardTilePreview: View {
     let tracker: TrackerRef
-    let model: TileModel
+    let now: Date
+    @TrackersModel private var trackers
 
     var body: some View {
+        let model = trackers.tile(trackers.facts(tracker, now: now), now: now)
         BoardTileView(tracker: tracker, model: model, isLive: false)
             .frame(width: BoardTileLook(model, phone: true).span > 1 ? 340 : 200)
             .fixedSize(horizontal: false, vertical: true)

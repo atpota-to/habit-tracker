@@ -29,7 +29,7 @@ struct TrackerListRow: View {
         .contextMenu {
             TrackerMenu(tracker: tracker)
         } preview: {
-            BoardTilePreview(tracker: tracker, model: model.tile(model.facts(tracker, now: now), now: now))
+            BoardTilePreview(tracker: tracker, now: now)
         }
     }
 

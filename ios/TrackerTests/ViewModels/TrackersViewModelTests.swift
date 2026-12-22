@@ -90,6 +90,24 @@ import TrackerKit
         #expect(desk.tab.board(now: desk.now).content == .noMatch(.noMatch("tuba")))
     }
 
+    /// A search filters the groups that stand; what moves them makes them again.
+    @Test func groupsAreKept() async throws {
+        let desk = try await Desk()
+        let kept = KeptGroups(), router = desk.container.router
+        #expect(desk.tab.list(now: desk.now, in: kept) == desk.tab.list(now: desk.now) && kept.made == 1)
+        router.trackersView.query = "wat"
+        #expect(desk.tab.list(now: desk.now, in: kept).count == "1 match" && kept.made == 1)
+        router.trackersView.query = ""
+        #expect(desk.tab.list(now: desk.now.addingTimeInterval(20), in: kept).count == "10 trackers" && kept.made == 1)
+        try desk.press("Stretch")
+        #expect(desk.tab.list(now: desk.now, in: kept) == desk.tab.list(now: desk.now) && kept.made == 2)
+        desk.container.device.setLater("evening", date: "2026-10-18", trackerUri: try desk.tracker("Mood").uri)
+        #expect(desk.tab.list(now: desk.now, in: kept) == desk.tab.list(now: desk.now) && kept.made == 3)
+        #expect(desk.tab.list(now: desk.now.addingTimeInterval(600), in: kept).sections.first?.title == "Evening check-in" && kept.made == 4)
+        router.trackersView.grouping = .folder
+        #expect(desk.tab.list(now: desk.now, in: kept) == desk.tab.list(now: desk.now) && kept.made == 5)
+    }
+
     /// Lines reading a private column are left out where it can't be read.
     @Test func metricLines() async throws {
         let desk = try await Desk("private-fields", "-spaces", "off")
