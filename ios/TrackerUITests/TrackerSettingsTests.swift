@@ -90,6 +90,29 @@ nonisolated final class TrackerSettingsTests: XCTestCase {
         XCTAssertTrue(delete.waitForNonExistence(timeout: 10))
     }
 
+    /// At the largest text a page still scrolls one way: nothing is past its side.
+    @MainActor func testNothingRunsOffTheSideAtTheLargestText() throws {
+        let largest = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        for (route, fixture) in [("settings:Books/goal", "pace"), ("settings:Strength/input", "default"), ("settings:Run", "default")] {
+            continueAfterFailure = false
+            let app = XCUIApplication()
+            app.launchArguments = ["-route", route, "-fixture", fixture] + largest
+            app.launch()
+            XCTAssertTrue(app.buttons["BackButton"].waitForExistence(timeout: 60), route)
+            let page = app.scrollViews.firstMatch
+            XCTAssertTrue(page.waitForExistence(timeout: 10), route)
+            let width = app.frame.width
+            func check(_ element: any XCUIElementSnapshot) {
+                if [.button, .textField, .staticText, .radioButton, .datePicker].contains(element.elementType), !element.frame.isEmpty {
+                    XCTAssertLessThanOrEqual(element.frame.maxX, width, "\(route): \(element.label)")
+                    XCTAssertGreaterThanOrEqual(element.frame.minX, 0, "\(route): \(element.label)")
+                }
+                element.children.forEach(check)
+            }
+            check(try page.snapshot())
+        }
+    }
+
     @MainActor func testEverySectionPassesTheSystemsAudit() throws {
         let routes = [
             "settings:Run", "settings:Run/goal", "settings:Strength/input", "settings:Kitchen reno/input", "settings:Run/sharing",
