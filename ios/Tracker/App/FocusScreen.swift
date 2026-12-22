@@ -11,27 +11,6 @@
 import SwiftUI
 import TrackerKit
 
-/// A flow's way out. On iPad its word shows, and `accessibilityLabel` starts
-/// with that word: "Leave the check-in. Answers so far are saved".
-struct FocusExit {
-    var label: String
-    var accessibilityLabel: String?
-    var run: () -> Void
-
-    init(_ label: String, accessibilityLabel: String? = nil, run: @escaping () -> Void) {
-        self.label = label
-        self.accessibilityLabel = accessibilityLabel
-        self.run = run
-    }
-}
-
-nonisolated enum FocusSurface: Sendable {
-    /// Every flow but one: the page, the canvas on iPad.
-    case light
-    /// The check-in's own dark page.
-    case checkin
-}
-
 extension EnvironmentValues {
     /// The theme the app is drawn in. A check-in's page is dark in both, so its
     /// cover asks for the dark status bar and hands this back to what it holds.
@@ -106,100 +85,8 @@ struct FocusScreen<Progress: View, Content: View>: View {
         }
     }
 
-    private var hasProgress: Bool { Progress.self != EmptyView.self }
-    private var dim: Color { surface == .checkin ? Palette.checkinDim : Palette.dim }
-
-    @ViewBuilder private var bar: some View {
-        if layout == .phone {
-            HStack(spacing: Space.s2) {
-                exitButton.frame(minWidth: Size.target)
-                centre.frame(maxWidth: .infinity)
-                HStack(spacing: 0) { count }.frame(minWidth: Size.target, alignment: .trailing)
-            }
-            .padding(EdgeInsets(top: 10, leading: 6, bottom: 0, trailing: 12))
-        } else if surface == .checkin {
-            HStack(spacing: Space.s6) {
-                exitButton.fixedSize().frame(maxWidth: .infinity, alignment: .leading)
-                HStack(spacing: Space.s3) {
-                    centre
-                    count
-                }
-                .frame(maxWidth: 640).layoutPriority(1)
-                contextWords.frame(maxWidth: .infinity, alignment: .trailing)
-            }
-            .padding(.top, Space.s6)
-            .padding(.horizontal, Space.s10)
-        } else {
-            HStack(spacing: Space.s4) {
-                exitButton.fixedSize().frame(maxWidth: .infinity, alignment: .leading)
-                centre
-                HStack(spacing: Space.s3) {
-                    contextWords
-                    count
-                }
-                .frame(maxWidth: .infinity, alignment: .trailing)
-            }
-            .padding(.horizontal, Space.s6)
-            .frame(minHeight: 64)
-            .background { Palette.surface.ignoresSafeArea(edges: .top) }
-            .hairline()
-        }
-    }
-
-    @ViewBuilder private var centre: some View {
-        if hasProgress {
-            progress
-        } else if let title {
-            Text(verbatim: title).type(.buttonSm).lineLimit(1)
-        } else {
-            Color.clear.frame(height: 1).accessibilityHidden(true)
-        }
-    }
-
-    @ViewBuilder private var count: some View {
-        if let step {
-            Text(verbatim: step).type(.secondary, weight: .bold).foregroundStyle(dim).lineLimit(1).fixedSize()
-                .accessibilityHidden(hasProgress)
-        }
-    }
-
-    @ViewBuilder private var contextWords: some View {
-        if let context {
-            Text(verbatim: context).type(.rowSm, weight: .bold).foregroundStyle(dim).lineLimit(1)
-        }
-    }
-
-    @ViewBuilder private var exitButton: some View {
-        if let exit {
-            Button(action: exit.run) {
-                HStack(spacing: Space.s2) {
-                    ConceptIconView(.close, size: 20)
-                    if layout == .desktop {
-                        Text(verbatim: exit.label).type(.rowSm, weight: .bold)
-                        KbdHint("Esc")
-                    }
-                }
-                .padding(.leading, layout == .phone ? 0 : 8)
-                .padding(.trailing, layout == .phone ? 0 : 12)
-            }
-            .buttonStyle(BarButtonStyle())
-            .keyboardShortcut(.cancelAction)
-            .accessibilityLabel(Text(verbatim: exit.accessibilityLabel ?? exit.label))
-            .accessibilityShowsLargeContentViewer {
-                ConceptIconView(.close)
-                Text(verbatim: exit.label)
-            }
-        }
-    }
-}
-
-/// Words or an icon 44 high in a bar, in the colour of where it sits.
-struct BarButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .frame(minWidth: Size.target, minHeight: Size.target)
-            .contentShape(.rounded(Radius.chip))
-            .pressState(configuration.isPressed, in: .rounded(Radius.chip))
+    private var bar: some View {
+        FocusBar(surface: surface, layout: layout, exit: exit, title: title, step: step, context: context) { progress }
     }
 }
 

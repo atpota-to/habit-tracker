@@ -1,0 +1,216 @@
+// What a sheet holds (docs/ios/port/10-design-system.md §9.7; the web's
+// `Sheet.jsx`, `Dialog.jsx`): a head that says what it is for, the middle,
+// which scrolls when it must, and the buttons at its foot. The system presents
+// it, as tall as what is in it on iPhone and as a centred form on iPad:
+//
+//     .sheet(isPresented: $isLogging) {
+//         SheetScaffold(title: "Log a run", description: "This week: 14.1 of 20 km") {
+//             …
+//         } footer: {
+//             Button("Cancel") { … }.buttonStyle(.concept(.secondary)).keyboardShortcut(.cancelAction)
+//             Button("Log 5.9 km") { … }.buttonStyle(.concept(.label, full: true))
+//         }
+//     }
+
+import SwiftUI
+import TrackerKit
+
+struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
+    private let title: String
+    private let description: String?
+    private let leading: Leading
+    private let showClose: Bool
+    private let closeLabel: String
+    private let closeDisabled: Bool
+    private let escapeCloses: Bool
+    private let onClose: (() -> Void)?
+    private let content: Content
+    private let foot: Foot
+
+    @State private var headHeight: CGFloat = 0
+    @State private var contentHeight: CGFloat = 0
+    @State private var footHeight: CGFloat = 0
+    @State private var safeBottom: CGFloat = 0
+    @State private var scrolls = false
+    @AccessibilityFocusState private var isAtTitle: Bool
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.layoutMode) private var layout
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    /// - Parameters:
+    ///   - leading: Before the title, at its own size: a tracker's icon, a
+    ///     book's cover.
+    ///   - showClose: The × at the head's end; `false` where Cancel is in the
+    ///     foot and the sheet is a question.
+    ///   - closeDisabled: Nothing closes it: a post is on its way.
+    ///   - escapeCloses: Whether Esc is the ×'s. `false` where a Close or a
+    ///     Cancel in the foot carries `.keyboardShortcut(.cancelAction)`, since
+    ///     one key has one owner.
+    ///   - onClose: Runs in place of the system's dismissal when the × is
+    ///     pressed.
+    init(
+        title: String, description: String? = nil, leading: Leading = EmptyView(), showClose: Bool = true,
+        closeLabel: String = DesignStrings.close, closeDisabled: Bool = false, escapeCloses: Bool = true,
+        onClose: (() -> Void)? = nil, @ViewBuilder content: () -> Content,
+        @ViewBuilder footer: () -> Foot = { EmptyView() }
+    ) {
+        self.title = title
+        self.description = description
+        self.leading = leading
+        self.showClose = showClose
+        self.closeLabel = closeLabel
+        self.closeDisabled = closeDisabled
+        self.escapeCloses = escapeCloses
+        self.onClose = onClose
+        self.content = content()
+        self.foot = footer()
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if !headScrolls { head }
+            if has(Content.self) || headScrolls { middle }
+            if has(Foot.self) { footer }
+        }
+        .padding(.bottom, bottom)
+        .frame(maxHeight: layout == .phone ? .infinity : nil, alignment: .top)
+        .foregroundStyle(Palette.ink)
+        .surfaceTone(.page)
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { safeBottom = $0 }
+        .accessibilityDefaultFocus($isAtTitle, true)
+        .presentationBackground(Palette.surface)
+        .presentationCornerRadius(layout == .phone ? Radius.sheet : Radius.cardLarge)
+        .presentationDragIndicator(layout == .phone ? .visible : .hidden)
+        .presentationDetents(detents)
+        .presentationSizing(DialogSizing())
+        .interactiveDismissDisabled(closeDisabled)
+    }
+
+    // MARK: Head
+
+    private var head: some View {
+        HStack(alignment: has(Leading.self) ? .center : .top, spacing: Space.s3) {
+            if has(Leading.self) { leading.fixedSize() }
+            VStack(alignment: .leading, spacing: has(Leading.self) ? 0 : Space.s1) {
+                Text(verbatim: title)
+                    .type(has(Leading.self) ? .sheetTitleWithIcon : .sheet)
+                    .heading(1)
+                    .accessibilityFocused($isAtTitle)
+                if let description {
+                    Text(verbatim: description)
+                        .type(has(Leading.self) ? .caption : .secondary, weight: has(Leading.self) ? .semibold : .medium)
+                        .foregroundStyle(Palette.dim)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, has(Leading.self) ? 0 : Space.s1)
+            if showClose {
+                IconButton(label: closeLabel, icon: .close, iconSize: 18, action: close)
+                    .keyboardShortcut(escapeCloses ? .cancelAction : nil)
+                    .disabled(closeDisabled)
+                    .padding(.trailing, -6)
+            }
+        }
+        .padding(.horizontal, 6)
+        .padding(.top, layout == .phone ? Self.underGrabber : Space.s6)
+        .padding(.horizontal, headScrolls ? 0 : side)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
+    }
+
+    private func close() {
+        if let onClose { onClose() } else { dismiss() }
+    }
+
+    /// The grabber's own room, and the web's 14 under it.
+    private static var underGrabber: CGFloat { 29 }
+
+    // MARK: Middle and foot
+
+    private var middle: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if headScrolls { head }
+                if has(Content.self) {
+                    content
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, Space.s4)
+                        .padding(.bottom, Space.s1)
+                }
+            }
+            .padding(.horizontal, side)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollEdges()
+        .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height > $0.visibleRect.height + 1 } action: {
+            scrolls = $1
+        }
+    }
+
+    private var footer: some View {
+        ButtonRow(spacing: Space.s2) { foot }
+            .frame(maxWidth: .infinity)
+            .padding(.top, Space.s4)
+            .padding(.horizontal, side)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footHeight = $0 }
+    }
+
+    /// At the largest text the head goes with the middle, or the two of them
+    /// and the foot would leave it no room.
+    private var headScrolls: Bool { textSize.isAccessibilitySize }
+
+    private var side: CGFloat { layout == .phone ? Space.s4 : Space.s6 }
+
+    /// At least 28 from the bottom edge, and 12 over the home indicator.
+    private var bottom: CGFloat { layout == .phone ? max(Space.s7 - safeBottom, Space.s3) : Space.s6 }
+
+    // MARK: Size
+
+    /// As tall as what is in it. One with more than the screen holds can be
+    /// pulled to its full height.
+    private var detents: Set<PresentationDetent> {
+        let height = (headScrolls ? 0 : headHeight) + contentHeight + footHeight + bottom
+        guard height > bottom else { return [.medium] }
+        return scrolls ? [.height(height), .large] : [.height(height)]
+    }
+
+    private func has<Part: View>(_ part: Part.Type) -> Bool { part != EmptyView.self }
+}
+
+extension SheetScaffold where Content == EmptyView {
+    /// A question and its answers, with nothing between them.
+    init(
+        title: String, description: String? = nil, leading: Leading = EmptyView(), showClose: Bool = true,
+        closeLabel: String = DesignStrings.close, closeDisabled: Bool = false, escapeCloses: Bool = true,
+        onClose: (() -> Void)? = nil, @ViewBuilder footer: () -> Foot
+    ) {
+        self.init(
+            title: title, description: description, leading: leading, showClose: showClose, closeLabel: closeLabel,
+            closeDisabled: closeDisabled, escapeCloses: escapeCloses, onClose: onClose, content: { EmptyView() },
+            footer: footer)
+    }
+}
+
+/// The iPad's dialog: at most 520 wide, as tall as what is in it.
+private struct DialogSizing: PresentationSizing {
+    func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
+        ProposedViewSize(root.sizeThatFits(ProposedViewSize(width: Size.dialogMax, height: nil)))
+    }
+}
+
+#Preview("SheetScaffold") {
+    @Previewable @State var isOpen = true
+    Button("Leave the challenge") { isOpen = true }
+        .buttonStyle(.concept(.secondary))
+        .sheet(isPresented: $isOpen) {
+            SheetScaffold(
+                title: "Leave Autumn kilometres?", description: "Your name comes off the board. Your runs stay yours."
+            ) {
+                Text(verbatim: "Anything else it asks.").type(.body)
+            } footer: {
+                Button("Cancel") { isOpen = false }.buttonStyle(.concept(.secondary))
+                Button("Leave") { isOpen = false }.buttonStyle(.concept(.primary, full: true))
+            }
+        }
+}
