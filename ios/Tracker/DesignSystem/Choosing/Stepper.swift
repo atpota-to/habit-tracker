@@ -97,7 +97,7 @@ struct ConceptStepper: View {
             .frame(minWidth: digit * 2, minHeight: Size.target)
             .hidden()
             .overlay {
-                TextField(text: text, selection: $selection) { Text(verbatim: label) }
+                TextField(text: text, selection: $selection, prompt: FieldPrompt.text("")) { Text(verbatim: label) }
                     .type(.stepper)
                     .minimumScaleFactor(0.5)
                     .multilineTextAlignment(.center)

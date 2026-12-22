@@ -32,6 +32,7 @@ import Observation
     public private(set) var challengeNotesKept: KeptNotes
     public private(set) var repliesKept: KeptReplies
     public private(set) var spaceFieldShare: SpaceFieldShare
+    @ObservationIgnored public let reportDrafts: ReportDrafts
 
     @ObservationIgnored private let services: SocialServices
     @ObservationIgnored private let kv: any KeyValueStore
@@ -63,6 +64,7 @@ import Observation
         challengeNotesKept = KeptNotes(kv: kv)
         repliesKept = KeptReplies()
         spaceFieldShare = SpaceFieldShare(services.spaces, timers: timers)
+        reportDrafts = ReportDrafts(kv: kv)
     }
 
     /// The account changed or signed out. What is kept on the device by DID
@@ -85,6 +87,7 @@ import Observation
         challengeNotesKept = fresh.challengeNotesKept
         repliesKept = fresh.repliesKept
         spaceFieldShare = fresh.spaceFieldShare
+        reportDrafts.removeAll()
         // The feed's own copy of people's levels goes with them.
         Task { [services] in await services.levelCache.removeAll() }
     }

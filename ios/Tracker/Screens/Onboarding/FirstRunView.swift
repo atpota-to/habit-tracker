@@ -1,23 +1,300 @@
-// First run, which the gate draws in place of the places (docs/ios/port/11-screens-home-checkin.md §9). Not built yet: this stands
-// in its place in the frame until its builder replaces the file.
+// First run, which the gate draws in place of the places (docs/ios/port/
+// 11-screens-home-checkin.md §9; `src/screens/onboarding/FirstRun.jsx`): the
+// ideas, how friends see you, then the check-ins, with Skip on every step. A
+// new account sees it once; Settings and an empty Trackers list open it again.
+//
+// `FirstRunViewModel` holds every answer. The steps are views of their own.
 
 import SwiftUI
 import TrackerKit
 
 struct FirstRunView: View {
+    @Environment(\.social) private var social
     @Environment(TrackerStore.self) private var store
+    @Environment(CheckinDeviceStore.self) private var device
     @Environment(OnboardingState.self) private var onboarding
+    @Environment(AppRouter.self) private var router
+    @State private var model: FirstRunViewModel?
 
     var body: some View {
-        FocusScreen("Welcome", exit: FocusExit("Skip") {
-            Task {
-                await store.completeOnboarding()
-                onboarding.close()
+        ZStack {
+            Palette.page.ignoresSafeArea()
+            if let model { FirstRunScreen(model: model).id(ObjectIdentifier(model)) }
+        }
+        // Its answers are one account's.
+        .onChange(of: store.did, initial: true) {
+            model = social.map { FirstRunViewModel($0, device: device, onboarding: onboarding, router: router) }
+        }
+    }
+}
+
+private struct FirstRunScreen: View {
+    let model: FirstRunViewModel
+    /// The way the steps are going, and that one was asked for.
+    @State private var wentBack = false
+    @State private var moves = 0
+    @Environment(\.layoutMode) private var layout
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Group {
+            if layout == .phone {
+                page
+                    .pageEnd()
+                    .safeAreaInset(edge: .top, spacing: 0) { FirstRunBar(model: model) { go(back: true) } }
+                    .background { Palette.page.ignoresSafeArea() }
+                    .foregroundStyle(Palette.ink)
+                    .sceneTitle(Self.name)
+            } else {
+                FocusScreen(
+                    Self.name, exit: FocusExit("Skip", accessibilityLabel: FirstRunBar.skipLabel) { model.skip() }, title: Self.name,
+                    step: model.state.count
+                ) {
+                    FirstRunPanel { page }
+                }
             }
-        }, title: "Welcome") {
-            FocusColumn {
-                Text(verbatim: "Welcome").type(.title).accessibilityAddTraits(.isHeader).accessibilityHeading(.h1)
+        }
+        .task { await model.keepUp() }
+#if DEBUG
+        .task { await PreviewFirstRun.answer(model) }
+#endif
+        // The step going out has been drawn knowing which way it leaves.
+        .onChange(of: moves) {
+            withAnimation(Motion.step.unless(reduceMotion)) {
+                if wentBack { model.state.back() } else { _ = model.state.next() }
+            }
+        }
+        .sheet(isPresented: Binding(get: { model.state.asksToSkip }, set: { if !$0 { model.state.answerSkip() } })) {
+            ConfirmSheet(
+                title: FirstRunState.skipTitle, message: FirstRunState.skipDetail,
+                keep: ConfirmAnswer("Keep going") { model.state.answerSkip() }, confirm: ConfirmAnswer("Skip") { model.skipAnyway() })
+        }
+    }
+
+    private static let name = "Welcome"
+
+    private var page: some View {
+        FirstRunPage(model: model, wentBack: wentBack) { FirstRunFoot(model: model, move: go) }
+    }
+
+    private func go(back: Bool) {
+        wentBack = back
+        moves += 1
+    }
+}
+
+// MARK: - The page
+
+/// One step's words and controls, over the foot. On iPad it is no taller than
+/// the two of them.
+private struct FirstRunPage<Foot: View>: View {
+    let model: FirstRunViewModel
+    let wentBack: Bool
+    @ViewBuilder let foot: Foot
+    /// The step's own height and the foot's. Neither follows the page's, so
+    /// measuring them settles at once.
+    @State private var stepHeight: CGFloat?
+    @State private var footHeight: CGFloat = 0
+    @AccessibilityFocusState private var isTitleFocused: Bool
+    @Environment(\.layoutMode) private var layout
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let step = model.state.step, isPhone = layout == .phone
+        ScrollViewReader { reader in
+            ScrollView {
+                VStack(spacing: 0) {
+                    content(step, isPhone: isPhone)
+                        .id(step)
+                        .transition(reduceMotion ? .identity : .stepSlide(wentBack ? .leading : .trailing))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(
+                    isPhone ? EdgeInsets(top: 18, leading: Space.gutter, bottom: Space.s8, trailing: Space.gutter)
+                        : EdgeInsets(top: Space.s10, leading: Space.s10, bottom: Space.s8, trailing: Space.s10)
+                )
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { stepHeight = $0 }
+                .id(Self.top)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.interactively)
+            .scrollFoot(background: isPhone ? Palette.page : Palette.surface, endPadding: Space.s8, hint: step) {
+                foot.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footHeight = $0 }
+            }
+            .frame(maxHeight: isPhone ? nil : stepHeight.map { $0 + footHeight })
+            .onChange(of: step) {
+                reader.scrollTo(Self.top, anchor: .top)
+                isTitleFocused = true
             }
         }
     }
+
+    private static var top: String { "top" }
+
+    private func content(_ step: FirstRunState.Step, isPhone: Bool) -> some View {
+        VStack(alignment: .leading, spacing: isPhone ? 18 : Space.s5) {
+            head(step)
+            switch step {
+            case .ideas: IdeasStepView(state: Bindable(model).state)
+            // N6.3b's step stands here; nothing maps to it until then.
+            case .health: EmptyView()
+            case .you: ProfileStepView(model: model)
+            case .setup: SetupStepView(model: model)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func head(_ step: FirstRunState.Step) -> some View {
+        VStack(alignment: .leading, spacing: Space.s2) {
+            FirstRunTitle(words: title(step))
+                .heading(1)
+                .pageTitle()
+                .accessibilityFocused($isTitleFocused)
+            if let lede = lede(step) {
+                Text(verbatim: lede).type(.body, weight: .medium).foregroundStyle(Palette.dim)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, layout == .phone ? Space.gutterTitle - Space.gutter : 0)
+    }
+
+    private func title(_ step: FirstRunState.Step) -> String {
+        switch step {
+        case .ideas: IdeasStepView.title
+        case .health: ""
+        case .you: model.state.youTitle
+        case .setup: SetupStepView.title
+        }
+    }
+
+    private func lede(_ step: FirstRunState.Step) -> String? {
+        switch step {
+        case .ideas: "Pick a few to start. You can change any of it later."
+        case .you: model.state.asksProfile ? ProfileStepView.lede : nil
+        case .health, .setup: nil
+        }
+    }
+}
+
+/// A step's question: 32 on a phone, a page's title on iPad.
+private struct FirstRunTitle: View {
+    let words: String
+    @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 32
+    @Environment(\.layoutMode) private var layout
+
+    var body: some View {
+        if layout == .phone {
+            Text(verbatim: words).type(.title, fitted: size, line: 36)
+        } else {
+            Text(verbatim: words).type(.titleXL)
+        }
+    }
+}
+
+/// Small words between a step's controls.
+struct FirstRunNote: View {
+    let words: String
+    let inset: CGFloat
+
+    init(_ words: String, inset: CGFloat = 6) {
+        self.words = words
+        self.inset = inset
+    }
+
+    var body: some View {
+        Text(verbatim: words).type(.caption).foregroundStyle(Palette.dim)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, inset)
+    }
+}
+
+/// The iPad's panel on the canvas: as tall as the step and its foot, or as the
+/// window, when the step runs on under the foot.
+private struct FirstRunPanel<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        let shape: RoundedRectangle = .rounded(Radius.cardLarge)
+        content
+            .frame(maxWidth: 720)
+            .background(Palette.surface)
+            .clipShape(shape)
+            .innerRing(Palette.fill2, in: shape)
+            .padding(EdgeInsets(top: Space.s12, leading: Space.s6, bottom: Space.s6, trailing: Space.s6))
+            .frame(maxHeight: .infinity, alignment: .top)
+    }
+}
+
+// MARK: - The foot
+
+/// What is picked and Next; on the last step, the ways to finish. Back is here
+/// on iPad.
+private struct FirstRunFoot: View {
+    let model: FirstRunViewModel
+    let move: (_ back: Bool) -> Void
+    @Environment(\.layoutMode) private var layout
+
+    var body: some View {
+        let state = model.state, isPhone = layout == .phone
+        VStack(spacing: Space.s2) {
+            if state.step == .ideas, !state.pickNote.isEmpty {
+                Text(verbatim: state.pickNote).type(.caption, weight: .semibold)
+                    .foregroundStyle(Palette.dim)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if state.step == .setup { finish(state) } else { next(state) }
+        }
+        .padding(
+            isPhone ? EdgeInsets(top: Space.s3, leading: Space.gutter, bottom: Space.s3, trailing: Space.gutter)
+                : EdgeInsets(top: Space.s5, leading: Space.s10, bottom: Space.s6, trailing: Space.s10)
+        )
+        .frame(maxWidth: .infinity)
+        .hairline(.top)
+        .onChange(of: state.pickNote) { _, words in
+            if !words.isEmpty { AccessibilityNotification.Announcement(words).post() }
+        }
+        .onChange(of: state.pickedWords) { _, words in
+            // After the chip has said it is on.
+            var words = AttributedString(words)
+            words.accessibilitySpeechAnnouncementPriority = .low
+            AccessibilityNotification.Announcement(words).post()
+        }
+    }
+
+    @ViewBuilder private func back(_ state: FirstRunState) -> some View {
+        if layout == .desktop, state.canGoBack {
+            Button("Back") { move(true) }.buttonStyle(.concept(.outline)).disabled(state.busy != nil)
+        }
+    }
+
+    private func next(_ state: FirstRunState) -> some View {
+        HStack(spacing: layout == .phone ? Space.s2 : 10) {
+            back(state)
+            Text(verbatim: state.step == .ideas ? state.pickedWords : "").type(.rowSm)
+                .contentTransition(.opacity)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 6)
+            Button { move(false) } label: { Text(verbatim: "Next").padding(.horizontal, 14) }
+                .buttonStyle(.concept(.primary))
+        }
+    }
+
+    private func finish(_ state: FirstRunState) -> some View {
+        ButtonRow(spacing: layout == .phone ? Space.s2 : 10) {
+            back(state)
+            if let first = model.first {
+                Button { model.finish() } label: { Text(verbatim: "Not now").frame(minHeight: 60) }
+                    .buttonStyle(.concept(.secondary, busy: state.busy == .home, busyLabel: Self.busyLabel))
+                Button { model.finish(opening: first) } label: { ButtonLabel("First check-in", sub: first.sub) }
+                    .buttonStyle(.concept(.primary, full: true, busy: state.busy == .checkin, busyLabel: Self.busyLabel))
+            } else {
+                Button("Done") { model.finish() }
+                    .buttonStyle(.concept(.primary, full: true, busy: state.busy == .home, busyLabel: Self.busyLabel))
+            }
+        }
+    }
+
+    private static let busyLabel = "Setting up"
 }

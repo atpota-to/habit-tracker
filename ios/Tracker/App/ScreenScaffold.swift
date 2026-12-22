@@ -15,11 +15,11 @@ import TrackerKit
 
 struct ScreenScaffold<Content: View, Actions: View>: View {
     private let title: String
-    private let spokenTitle: String?
     private let kicker: String?
     private let description: String?
     private let isRoot: Bool
     private let sceneTitle: String?
+    private let spoken: String?
     private let saysSync: Bool
     private let wide: Bool
     private let content: Content
@@ -27,26 +27,25 @@ struct ScreenScaffold<Content: View, Actions: View>: View {
     @Environment(\.layoutMode) private var layout
 
     /// - Parameters:
-    ///   - spokenTitle: The title as VoiceOver reads it, where the drawn one
-    ///     leaves something out: "History, Run". A page further in only.
     ///   - isRoot: A place's own page; false for a page further in.
     ///   - sceneTitle: What the page calls itself in the app switcher, when its
     ///     title doesn't say where you are.
+    ///   - spoken: The title as VoiceOver reads it, on a page further in whose
+    ///     name says more than is drawn: "Goal, Run".
     ///   - saysSync: False where the page itself says what the sync words would.
     ///   - wide: Uses the whole width on iPad.
     ///   - actions: Up to two 44-point buttons, right of a place's title.
     init(
-        _ title: String, spokenTitle: String? = nil, kicker: String? = nil, description: String? = nil, isRoot: Bool = true,
-        sceneTitle: String? = nil,
-        saysSync: Bool = true, wide: Bool = false, @ViewBuilder content: () -> Content,
+        _ title: String, kicker: String? = nil, description: String? = nil, isRoot: Bool = true, sceneTitle: String? = nil,
+        spoken: String? = nil, saysSync: Bool = true, wide: Bool = false, @ViewBuilder content: () -> Content,
         @ViewBuilder actions: () -> Actions = { EmptyView() }
     ) {
         self.title = title
-        self.spokenTitle = spokenTitle
         self.kicker = kicker
         self.description = description
         self.isRoot = isRoot
         self.sceneTitle = sceneTitle
+        self.spoken = spoken
         self.saysSync = saysSync
         self.wide = wide
         self.content = content()
@@ -59,7 +58,7 @@ struct ScreenScaffold<Content: View, Actions: View>: View {
                 if isRoot {
                     TabRootHeader(title, kicker: kicker, description: description, saysSync: saysSync) { actions }
                 } else {
-                    SubPageHeader(title, spokenTitle: spokenTitle, kicker: kicker, description: description)
+                    SubPageHeader(title, kicker: kicker, description: description, spoken: spoken)
                 }
                 PageBody(wide: wide) { content }
                     .padding(.top, Space.s6)
@@ -136,16 +135,16 @@ struct TabRootHeader<Actions: View>: View {
 /// The top of a page further in, under the system's bar.
 struct SubPageHeader: View {
     private let title: String
-    private let spokenTitle: String?
     private let kicker: String?
     private let description: String?
+    private let spoken: String?
     @Environment(\.layoutMode) private var layout
 
-    init(_ title: String, spokenTitle: String? = nil, kicker: String? = nil, description: String? = nil) {
+    init(_ title: String, kicker: String? = nil, description: String? = nil, spoken: String? = nil) {
         self.title = title
-        self.spokenTitle = spokenTitle
         self.kicker = kicker
         self.description = description
+        self.spoken = spoken
     }
 
     var body: some View {
@@ -157,25 +156,26 @@ struct SubPageHeader: View {
     }
 
     private func words(_ role: TypeRole) -> some View {
-        HeaderWords(title: title, spokenTitle: spokenTitle, kicker: kicker, description: description, role: role)
+        HeaderWords(title: title, kicker: kicker, description: description, role: role, spoken: spoken)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
 private struct HeaderWords: View {
     let title: String
-    var spokenTitle: String?
     let kicker: String?
     let description: String?
     let role: TypeRole
     var shrinksTo: CGFloat?
+    /// What VoiceOver reads for the title, where it is more than what is drawn.
+    var spoken: String?
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if let kicker { Text(verbatim: kicker).type(.secondary, weight: .semibold).foregroundStyle(Palette.dim) }
             words.foregroundStyle(Palette.ink)
-                .accessibilityLabel(Text(verbatim: spokenTitle ?? title))
+                .accessibilityLabel(Text(verbatim: spoken ?? title))
                 .accessibilityAddTraits(.isHeader).accessibilityHeading(.h1)
                 .pageTitle()
             if let description {
@@ -211,8 +211,11 @@ extension View {
 
     /// A page further in: the system's bar and back button, the title kept for
     /// the page after it, and, on a phone, the sync words at the bar's end.
-    func subPage(_ title: String, sceneTitle: String? = nil, saysSync: Bool = true) -> some View {
-        modifier(SubPage(title: title, sceneTitle: sceneTitle ?? title, saysSync: saysSync))
+    ///
+    /// - Parameter titleInBar: The page's own title has scrolled away, so the
+    ///   bar says it.
+    func subPage(_ title: String, sceneTitle: String? = nil, saysSync: Bool = true, titleInBar: Bool = false) -> some View {
+        modifier(SubPage(title: title, sceneTitle: sceneTitle ?? title, saysSync: saysSync, titleInBar: titleInBar))
     }
 }
 
@@ -220,6 +223,7 @@ private struct SubPage: ViewModifier {
     let title: String
     let sceneTitle: String
     let saysSync: Bool
+    let titleInBar: Bool
     @Environment(\.layoutMode) private var layout
 
     func body(content: Content) -> some View {
@@ -228,7 +232,13 @@ private struct SubPage: ViewModifier {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // The page draws its title large; the bar keeps its place empty.
-                ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
+                ToolbarItem(placement: .principal) {
+                    if titleInBar {
+                        Text(verbatim: title).type(.rowSm).foregroundStyle(Palette.ink).lineLimit(1)
+                    } else {
+                        Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
+                    }
+                }
                 if saysSync, layout == .phone {
                     ToolbarItem(placement: .topBarTrailing) { SyncStatusView() }.sharedBackgroundVisibility(.hidden)
                 }

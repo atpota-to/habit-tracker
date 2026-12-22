@@ -4,10 +4,17 @@
 
 import SwiftUI
 
+extension EnvironmentValues {
+    /// The widest a page's column goes on iPad, its title's with it, for one
+    /// that reads better narrow: Notifications' 680.
+    @Entry var pageColumn: CGFloat = Space.contentMax
+}
+
 struct PageBody<Content: View>: View {
     private let wide: Bool
     private let content: Content
     @Environment(\.layoutMode) private var layout
+    @Environment(\.pageColumn) private var column
 
     /// - Parameter wide: Uses the whole width, for a board beside its inspector.
     init(wide: Bool = false, @ViewBuilder content: () -> Content) {
@@ -16,7 +23,7 @@ struct PageBody<Content: View>: View {
     }
 
     var body: some View {
-        PageBodyLayout(isPhone: layout == .phone, isWide: wide) {
+        PageBodyLayout(isPhone: layout == .phone, isWide: wide, column: column) {
             VStack(alignment: .leading, spacing: 0) { content }.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -26,12 +33,13 @@ struct PageBody<Content: View>: View {
 nonisolated struct PageBodyLayout: Layout {
     var isPhone: Bool
     var isWide: Bool
+    var column = Space.contentMax
 
     /// The content's width, and how far in from the leading edge it starts.
     func content(in width: CGFloat) -> (width: CGFloat, inset: CGFloat) {
         let pad = isPhone ? Space.gutter : Space.mainPad(width: width)
         let room = max(width - 2 * pad, 0)
-        let content = isWide ? room : min(room, Space.contentMax)
+        let content = isWide ? room : min(room, column)
         return (content, (width - content) / 2)
     }
 
@@ -47,9 +55,10 @@ nonisolated struct PageBodyLayout: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let (width, inset) = content(in: bounds.width)
+        // At no height, as it was measured: a stack that is offered one
+        // shares it out, and cuts the lines of the largest text.
         subviews.first?.place(
-            at: CGPoint(x: bounds.minX + inset, y: bounds.minY),
-            proposal: ProposedViewSize(width: width, height: bounds.height))
+            at: CGPoint(x: bounds.minX + inset, y: bounds.minY), proposal: ProposedViewSize(width: width, height: nil))
     }
 }
 

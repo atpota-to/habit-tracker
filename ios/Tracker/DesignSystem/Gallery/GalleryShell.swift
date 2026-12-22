@@ -44,13 +44,15 @@ private struct GalleryFocusBars: View {
         GalleryGroup("FocusBar", note: "Flows have no sidebar or tabs: the way out, progress or the title, and the step count.", padding: 0) {
             VStack(spacing: Space.s4) {
                 checkin(.phone)
-                creating(.phone)
+                creating
                 // The iPad's need its width; narrower, they scroll.
                 ViewThatFits(in: .horizontal) {
                     wide
                     ScrollView(.horizontal) { wide }
                 }
             }
+            // As `App/FocusScreen.swift` holds them.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
         GalleryGroup("StepList", note: "Down the side of an iPad’s flow.", on: .canvas) {
             StepList(steps: [
@@ -67,7 +69,7 @@ private struct GalleryFocusBars: View {
     private var wide: some View {
         VStack(spacing: Space.s4) {
             checkin(.desktop)
-            creating(.desktop)
+            creatingWide
         }
         .frame(minWidth: 640)
     }
@@ -76,14 +78,27 @@ private struct GalleryFocusBars: View {
         FocusBar(
             surface: .checkin, layout: layout, exit: leave, title: "Evening check-in", step: "3 of 6",
             context: "Evening check-in"
-        )
+        ) {
+            SegmentedProgress(total: 6, current: 3, color: .plum, layout: layout)
+        }
         .padding(.bottom, Space.s4)
         .background(Palette.checkinPage, in: .rounded(Radius.card))
     }
 
-    private func creating(_ layout: LayoutMode) -> some View {
-        FocusBar(layout: layout, exit: cancel, title: DesignStrings.newTracker, step: "2 of 4")
-            .padding(.bottom, layout == .phone ? 10 : 0)
+    /// The phone's bar has the steps, the iPad's the title: its steps go down
+    /// the side.
+    private var creating: some View {
+        FocusBar(layout: .phone, exit: cancel, title: DesignStrings.newTracker, step: "2 of 4") {
+            SegmentedProgress(
+                total: 4, current: 2, surface: .light, layout: .phone, label: DesignStrings.newTracker,
+                valueText: "Step 2 of 4")
+        }
+        .padding(.bottom, 10)
+        .background(Palette.page, in: .rounded(Radius.card))
+    }
+
+    private var creatingWide: some View {
+        FocusBar(layout: .desktop, exit: cancel, title: DesignStrings.newTracker, step: "2 of 4")
             .background(Palette.page, in: .rounded(Radius.card))
     }
 }

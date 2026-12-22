@@ -112,6 +112,7 @@ struct PageHeader<Actions: View>: View {
             Text(verbatim: title).type(role).foregroundStyle(Palette.ink).heading(headingLevel)
             if let description {
                 Text(verbatim: HandleBreaks.text(description)).type(.body, weight: .medium).foregroundStyle(Palette.dim).padding(.top, 2)
+                    .accessibilityLabel(Text(verbatim: description))
             }
         }
         .fixedSize(horizontal: false, vertical: true)

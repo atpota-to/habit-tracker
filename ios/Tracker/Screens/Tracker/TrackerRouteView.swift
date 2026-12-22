@@ -86,7 +86,7 @@ private struct TrackerHistoryPage: View {
 
     var body: some View {
         let name = page.name(of: tracker, or: "Tracker")
-        ScreenScaffold("History", spokenTitle: "History, \(name)", isRoot: false, sceneTitle: "History, \(name)") {
+        ScreenScaffold("History", isRoot: false, sceneTitle: "History, \(name)", spoken: "History, \(name)") {
             StateColumn {
                 if let notice = page.loadNotice(stale: "This history may be out of date.") {
                     LoadNoticeView(notice: notice).padding(EdgeInsets(top: 0, leading: 6, bottom: Space.s5, trailing: -4))
