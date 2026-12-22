@@ -36,6 +36,7 @@ private struct FriendsScreen: View {
     @FocusState private var isSearching: Bool
     @AccessibilityFocusState private var isOnFind: Bool
     @Environment(\.layoutMode) private var layout
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(CheckinDeviceStore.self) private var device
 
     init(cx: SocialContext, kv: (any KeyValueStore)?) {
@@ -102,8 +103,11 @@ private struct FriendsScreen: View {
         }
     }
 
+    /// Cancel is beside the field, and at the largest text under it.
     private var searchRow: some View {
-        HStack(alignment: .top, spacing: Space.s2) {
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s1)) : AnyLayout(HStackLayout(alignment: .top, spacing: Space.s2))
+        return layout {
             PeopleSearchField(search: people, text: $typed, focus: $isSearching, onLeave: closeSearch)
             Button("Cancel", action: closeSearch).buttonStyle(.concept(.text, size: .sm)).padding(.top, 4)
         }
@@ -149,17 +153,21 @@ private struct FriendsScreen: View {
         .padding(.bottom, Space.s12)
     }
 
-    /// The search's list drops over what is under it.
+    /// The search's list drops over what is under it. At the largest text the
+    /// search has a line of its own.
     private var padHead: some View {
-        HStack(alignment: .center, spacing: Space.s3) {
+        let isLarge = textSize.isAccessibilitySize
+        let layout = isLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s3)) : AnyLayout(HStackLayout(alignment: .center, spacing: Space.s3))
+        return layout {
             Text(verbatim: "Friends").type(.titleXL).foregroundStyle(Palette.ink).heading(1).pageTitle()
                 .layoutPriority(1)
-            Spacer(minLength: 0)
+            if !isLarge { Spacer(minLength: 0) }
             HStack(alignment: .top, spacing: Space.s2) {
                 PeopleSearchField(search: people, floats: true, kbd: device.keyboardShortcuts ? "/" : nil, text: $typed, focus: $isSearching)
                 InviteMenu(variant: .outline)
             }
-            .frame(maxWidth: 380)
+            .frame(maxWidth: isLarge ? .infinity : 380)
         }
     }
 
