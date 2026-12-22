@@ -1,0 +1,201 @@
+// What the tracker page's suites share (docs/ios/port/05-utils-trackers.md
+// §5.5): `scripts/check-trackers.mjs`'s fixture (`Fixtures/preview-utc-…`,
+// Sunday 18 October 2026, 20:20 UTC), its trackers by name, and a reader that
+// passes the calendar, the locale and the viewer to each call as the screens
+// do. A helper, not a suite.
+
+import Foundation
+import Testing
+@testable import TrackerKit
+
+/// One variant of the preview account, as the store holds it.
+struct PageAccount: Sendable {
+    let trackers: [TrackerRef]
+    let entriesByTracker: [String: [EntryRef]]
+    let checkins: [CheckinDef]
+
+    /// check-trackers' `T(name)`.
+    func t(_ name: String) throws -> TrackerRef {
+        try #require(trackers.first { $0.value["name"] == .string(name) }, "no tracker named \(name)")
+    }
+    /// check-trackers' `E(name)`.
+    func e(_ name: String) throws -> [EntryRef] { try entriesByTracker[t(name).uri] ?? [] }
+    /// check-trackers' `ctx`.
+    var context: ProjectContext { ProjectContext(trackers: trackers, entriesByTracker: entriesByTracker) }
+
+    static func load(_ variant: String) throws -> PageAccount {
+        let file = try #require(Self.file)
+        let v = try #require(file["variants"]?.objectValue?[variant]?.objectValue, "no variant \(variant)")
+        let snapshot = try #require(v["snapshot"]?.objectValue)
+        let did = try #require(v["did"]?.stringValue)
+        func records(_ list: JSONValue?, _ collection: String) throws -> [RepoRecord] {
+            try (list?.arrayValue ?? []).map {
+                try RepoRecord(persisted: $0.objectValue ?? [:], defaultCollection: collection, did: did)
+            }
+        }
+        let checkins = snapshot["checkins"]?.objectValue?["value"]?.objectValue?["checkins"]
+        return try PageAccount(
+            trackers: records(snapshot["trackers"], "to.atpota.tracker.number"),
+            entriesByTracker: (snapshot["entriesByTracker"]?.objectValue ?? [:])
+                .mapValues { try records($0, "to.atpota.tracker.entry") },
+            checkins: (checkins?.arrayValue ?? []).compactMap(CheckinDef.init(json:)))
+    }
+
+    private static let file: JSONObject? = (try? TrackerJSON.decode(Fixtures.data("preview-utc-2026-10-18T2020.json")))?.objectValue
+}
+
+/// The page, read on one day by one person.
+struct PageBench {
+    static let me = "did:plc:me"
+    static let en = Locale(identifier: "en_US")
+    static let utc = JSCalendar(timeZone: TimeZone(identifier: "UTC")!)
+    static let metric = PageBench()
+    static let imperial = PageBench(viewer: UnitsViewer(system: .imperial, did: me))
+    /// Someone else, on metric.
+    static let theirs = PageBench(viewer: UnitsViewer(system: .metric, did: "did:plc:them"))
+
+    var viewer = UnitsViewer(system: .metric, did: me)
+    var now = utc.make(2026, 9, 18, 20, 20)
+    var cal = utc
+    var locale = en
+
+    func at(_ now: Date) -> PageBench {
+        var bench = self
+        bench.now = now
+        return bench
+    }
+
+    // MARK: Records
+
+    static func record(_ substrate: String, _ rkey: String, _ value: JSONObject, did: String = "did:plc:x") -> TrackerRef {
+        TrackerRef(uri: "at://\(did)/to.atpota.tracker.\(substrate)/\(rkey)", rkey: rkey,
+                   collection: "to.atpota.tracker.\(substrate)", value: value)
+    }
+    static func entry(_ value: JSONObject, rkey: String = "e") -> EntryRef {
+        EntryRef(uri: "at://\(me)/to.atpota.tracker.entry/\(rkey)", rkey: rkey, collection: "to.atpota.tracker.entry", value: value)
+    }
+    static func day(_ date: String, _ value: Int) -> EntryRef { entry(["date": .string(date), "value": .int(value)], rkey: date) }
+
+    /// check-trackers' `mRun`: a Run in metres, 20 km a week.
+    static func mRun(_ extra: JSONObject = [:]) -> TrackerRef {
+        record("number", "run", ([
+            "name": "Run", "inputMethod": "value", "dimension": "distance", "unit": "m", "scale": 3,
+            "goal": ["type": "reach", "basis": "value", "aggregation": "sum", "direction": "increase",
+                     "targetValue": 20_000_000, "period": "week", "scope": "current", "cadence": ["frequency": "weekly"]],
+        ] as JSONObject).merging(extra) { $1 }, did: me)
+    }
+    /// The fixture's entries with their stored figures `times` larger.
+    static func scaled(_ entries: [EntryRef], by times: Int) -> [EntryRef] {
+        entries.map { e in
+            var e = e
+            e.value["value"] = e.value["value"]?.intValue.map { .int($0 * times) }
+            return e
+        }
+    }
+
+    /// check-trackers' `m(basis, aggregation, period, extra)`.
+    static func m(_ basis: String, _ aggregation: String, _ period: String, _ extra: JSONObject = [:]) -> MetricDef {
+        MetricDef(raw: ([
+            "key": .string("\(basis)-\(aggregation)-\(period)"), "label": "A metric", "basis": .string(basis),
+            "aggregation": .string(aggregation), "period": .string(period),
+        ] as JSONObject).merging(extra) { $1 })
+    }
+
+    // MARK: Workouts
+
+    /// check-trackers' `wo(sport, name, extra, cols)`.
+    static func workout(_ sport: String = "run", _ name: String = "Running", _ extra: JSONObject = [:],
+                        columns: [String]? = nil) -> TrackerRef {
+        let s = Workout.sportEntry(sport)
+        return record("dataset", sport, ([
+            "name": .string(name), "inputMethod": "form", "entryMode": "workout", "sport": .string(sport),
+            "visibility": "public", "fields": .array(Workout.workoutColumns(s, keys: columns).map(JSONValue.object)),
+            "metrics": .array(Workout.defaultMetrics(s).map(JSONValue.object)),
+        ] as JSONObject).merging(extra) { $1 }, did: me)
+    }
+
+    /// check-trackers' `row(date, km, secs, more)`, its `n` the row's minute.
+    static func row(_ n: Int, _ date: String, _ km: Double?, _ secs: Int?, _ more: KeyValuePairs<String, Int> = [:]) -> EntryRef {
+        var fields: [JSONValue] = []
+        if let km { fields.append(["key": "distance", "value": .int(Int(jsRound(km * 1_000_000)))]) }
+        if let secs { fields.append(["key": "moving", "value": .int(secs)]) }
+        for (key, value) in more { fields.append(["key": .string(key), "value": .int(value)]) }
+        let minute = n < 10 ? "0\(n)" : "\(n)"
+        return entry(["tracker": "x", "trackerKind": "dataset", "date": .string(date),
+                      "createdAt": .string("\(date)T07:\(minute):00.000Z"), "fields": .array(fields)], rkey: "w0\(minute)")
+    }
+
+    /// Its eleven runs: nine in October (63.2 km), three this week (27.5 km),
+    /// the longest in September, the fastest on the 3rd.
+    static let runs: [EntryRef] = [
+        row(1, "2026-09-20", 8, 2600), row(2, "2026-09-27", 21.1, 6600, ["hr": 151]), row(3, "2026-10-01", 4, 1320),
+        row(4, "2026-10-03", 5, 1460), row(5, "2026-10-05", 12, 3720), row(6, "2026-10-10", 4.6, 1500),
+        row(7, "2026-10-10", 3, 1000), row(8, "2026-10-11", 7.1, 2300), row(9, "2026-10-13", 10.2, 3130, ["hr": 148]),
+        row(10, "2026-10-15", 7.3, 2190), row(11, "2026-10-17", 10, 3000, ["elevation": 84000]),
+    ]
+    /// A 40 km weekly distance reach, and 17.3 km toward it.
+    static let reach = workout("run", "Running", ["goal": [
+        "type": "reach", "basis": "field", "key": "distance", "aggregation": "sum", "direction": "increase",
+        "targetValue": 40_000_000, "period": "week", "scope": "current", "cadence": ["frequency": "weekly"],
+    ]])
+    static let half = [row(1, "2026-10-13", 10, 3000), row(2, "2026-10-15", 7.3, 2190)]
+    /// Three runs a week.
+    static let three = workout("run", "Running", ["goal": [
+        "type": "streak", "cadence": ["frequency": "weekly", "timesPerPeriod": 3],
+    ]])
+    /// The distance column off, and its rows.
+    static let timed = workout(columns: ["moving", "hr"])
+    /// A private distance: its rows carry none until their parts are read.
+    static let priv: TrackerRef = {
+        var t = workout()
+        t.value["fields"] = .array((t.value["fields"]?.arrayValue ?? []).map { f in
+            guard var o = f.objectValue, o["key"] == "distance" else { return f }
+            o["visibility"] = "private"
+            return .object(o)
+        })
+        return t
+    }()
+    static let undistanced = runs.map { e in
+        var e = e
+        e.value["fields"] = .array((e.value["fields"]?.arrayValue ?? []).filter { $0.objectValue?["key"] != "distance" })
+        return e
+    }
+    /// A row joined to its part, which holds `fields` (and a route).
+    static func joined(_ e: EntryRef, part: JSONObject) -> EntryRef {
+        var e = e
+        e.part = JoinedPart(uri: "at://\(me)/space/to.atpota.tracker.personal/self/\(me)/to.atpota.tracker.entryPart/\(e.rkey)",
+                            rkey: e.rkey, space: nil, value: part, entryFields: e.value["fields"]?.arrayValue)
+        return e
+    }
+    /// The parts read this session.
+    static let read = ProjectContext(trackers: [], entriesByTracker: [:], partsState: PartsState(read: true, reachable: true))
+
+    // MARK: The page
+
+    func week(_ t: TrackerRef, _ entries: [EntryRef], offset: Int = 0, _ context: ProjectContext? = nil) -> WorkoutWeek? {
+        TrackerPage.workoutWeek(t, entries, now: now, cal: cal, locale: locale, weekOffset: offset, context: context, viewer: viewer)
+    }
+    func rowWords(_ t: TrackerRef, _ entries: [EntryRef], _ context: ProjectContext? = nil) -> String? {
+        TrackerPage.workoutRowWords(t, entries, now: now, cal: cal, locale: locale, context: context, viewer: viewer)
+    }
+    func spec(_ t: TrackerRef, _ entries: [EntryRef]?, _ place: FigureWhere = .head, running: RunningClock? = nil,
+              _ context: ProjectContext? = nil) -> [FigureSpec]? {
+        TrackerPage.figureSpec(t, entries, now: now, cal: cal, locale: locale, where: place, running: running,
+                               context: context, viewer: viewer)
+    }
+    func tiles(_ t: TrackerRef, _ entries: [EntryRef]?, live: LiveSession? = nil, skip: [FigureSpec]? = nil,
+               hide: ((MetricDef) -> Bool)? = nil, wait: ((MetricDef) -> Bool)? = nil,
+               unavailable: ((MetricDef) -> Bool)? = nil) -> [MetricTile] {
+        TrackerPage.metricTiles(t, entries, now: now, cal: cal, locale: locale, live: live, skip: skip, hide: hide, wait: wait,
+                                unavailable: unavailable, viewer: viewer)
+    }
+    /// The page's own: less what the head prints.
+    func pageTiles(_ t: TrackerRef, _ entries: [EntryRef]) -> [MetricTile] { tiles(t, entries, skip: spec(t, entries)) }
+    func best(_ t: TrackerRef, _ entries: [EntryRef], _ tiles: [MetricTile] = [], _ context: ProjectContext? = nil) -> String {
+        TrackerPage.workoutBestRows(t, entries, tiles: tiles, context: context, cal: cal, locale: locale, viewer: viewer)
+            .map { "\($0.label) \($0.value) (\($0.meta))" }.joined(separator: " / ")
+    }
+    func formBests(_ t: TrackerRef, _ entries: [EntryRef], _ tiles: [MetricTile] = []) -> [String] {
+        TrackerPage.formBests(t, entries, tiles, cal: cal, locale: locale, viewer: viewer)
+    }
+}

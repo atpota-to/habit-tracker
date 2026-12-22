@@ -280,7 +280,8 @@ public struct SpaceReadResult: Sendable, Hashable, Codable {
     /// Collections in the order asked for; within one, members in theirs.
     public var records: [SpaceReadRecord]
     public var members: [String]
-    /// At least one member's host failed: say so, never hide it.
+    /// At least one member's host failed, or a row of theirs couldn't be read:
+    /// say so, never hide it.
     public var partial: Bool
     public var failures: [Failure]
 
@@ -296,10 +297,11 @@ public struct SpaceReadResult: Sendable, Hashable, Codable {
     /// nil for an answer with no `records` in it: nothing was read, which is not "nothing there".
     init?(json: JSONValue?) {
         guard let o = json?.objectValue, let records = json?.rows("records") else { return nil }
+        let read = records.compactMap(SpaceReadRecord.init(json:))
         self.init(space: o["space"]?.stringValue,
-                  records: records.compactMap(SpaceReadRecord.init(json:)),
+                  records: read,
                   members: o["members"]?.arrayValue?.compactMap(\.stringValue) ?? [],
-                  partial: jsTruthy(o["partial"]),
+                  partial: jsTruthy(o["partial"]) || read.count < records.count,
                   failures: o["failures"]?.arrayValue?.compactMap { row in
                       guard let f = row.objectValue, let did = f["did"]?.stringValue else { return nil }
                       return Failure(did: did, error: f["error"]?.stringValue ?? "")

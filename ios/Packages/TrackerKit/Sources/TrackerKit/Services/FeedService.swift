@@ -341,7 +341,9 @@ public struct FeedService: Sendable {
 
         return rows.map { uri, row in
             let did = SocialRows.text(row, "did"), trackerUri = SocialRows.text(row, "tracker_uri")
-            var item = (trackerUri.flatMap { trackers[$0] } ?? TrackerWords()).item(uri, trackerUri, row)
+            var item = (trackerUri.flatMap { trackers?[$0] } ?? TrackerWords()).item(uri, trackerUri, row)
+            // Nothing says which columns are off their owner's profile.
+            if trackers == nil { item.fields = nil }
             let person = did.flatMap { profiles[$0] }, level = did.flatMap { xp[$0] }
             item.actorDid = did
             item.actorHandle = Self.named(person?.handle) ?? SocialRows.text(row, "handle")
@@ -357,13 +359,15 @@ public struct FeedService: Sendable {
         }
     }
 
-    private func trackerWords(_ uris: [String], _ db: AppViewClient) async -> [String: TrackerWords] {
+    /// nil when they couldn't be read, which isn't trackers that are gone.
+    private func trackerWords(_ uris: [String], _ db: AppViewClient) async -> [String: TrackerWords]? {
         if uris.isEmpty { return [:] }
         // No column sql/025 or later adds is named: on an AppView without it the
         // whole read would fail, and every card would lose its tracker. What
         // those hold is read from the record.
         let answer = await db.execute(PostgRESTQuery(Self.trackers)
             .select("uri,name,icon,kind,input_method,unit,scale,color,fields,engagement,record").in("uri", uris))
+        if answer.error != nil { return nil }
         return answer.rows.reduce(into: [:]) { out, row in
             if let uri = SocialRows.text(row, "uri") { out[uri] = TrackerWords(uri: uri, row: row) }
         }

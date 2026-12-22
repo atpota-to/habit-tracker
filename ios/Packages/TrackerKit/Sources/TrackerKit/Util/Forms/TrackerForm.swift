@@ -8,9 +8,33 @@ import Foundation
 /// `all`) is no step.
 public enum FormStep: String, Sendable, CaseIterable { case kind, details, goal, who }
 
-/// The words the form's controls share with other surfaces: so far a
-/// workout's Routes, which the copy confirmation says too (25 §4.4).
+/// What one of Who can see it's three choices is called, and what it means for
+/// a tracker. (A form column's choice is 08's `VisibilityChoice`; C-143.)
+public struct TrackerVisibilityWords: Sendable, Hashable {
+    public var title: String
+    public var description: String
+
+    public static let `public` = TrackerVisibilityWords(
+        title: "Public",
+        description: "On your profile and in the feed. Like a Bluesky post, anyone can read it.")
+    public static let unlisted = TrackerVisibilityWords(
+        title: "Off your profile",
+        description: "Kept out of the feed and off your profile. Still public data, like an unlisted link.")
+    /// The web's own words, its straight apostrophe too.
+    public static let space = TrackerVisibilityWords(
+        title: "A private space",
+        description: "Only you, or a group you pick. It can't be moved out later.")
+}
+
+/// The words the form's controls share with other surfaces: the three
+/// visibility choices, and a workout's Routes, which the copy confirmation
+/// says too (25 §4.4).
 public enum TrackerForm {
+    /// `VISIBILITY`, by the draft's `public`, `unlisted` or `space`.
+    public static let visibility: [String: TrackerVisibilityWords] = [
+        "public": .public, "unlisted": .unlisted, "space": .space,
+    ]
+
     /// `routeTrimWords(system)`: what a public route has cut off each end, in
     /// the reader's units: "500 m", or "0.3 mi". One place at most, rounded
     /// down, so the words never say more is cut than is.

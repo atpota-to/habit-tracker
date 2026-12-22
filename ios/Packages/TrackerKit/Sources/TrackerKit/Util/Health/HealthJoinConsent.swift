@@ -40,18 +40,22 @@ public enum HealthJoinConsent {
 
     /// `challengeStart` and `today` are local day keys. A public challenge of
     /// a form, workouts included, is counted on this device and no board
-    /// reads it, so its cards stay as they are (C-234).
+    /// reads it, so its cards stay as they are (C-234). With copying off in
+    /// this build there is no box: agreeing would count nothing (§10.2).
     public static func card(state: HealthLinkState, preset: HealthPreset, trackerName: String, challengeStart: String?,
-                            today: String, isGroup: Bool, device: DeviceWord, words: DateWords) -> Card {
+                            today: String, isGroup: Bool, device: DeviceWord, words: DateWords,
+                            flags: HealthFlags = .shipping) -> Card {
         if !isGroup, preset.sport != nil || preset.mapping?.substrate == .dataset { return Card() }
+        let never = Card(disabledReason: HealthWords.joinSensitive(device))
         switch state {
         case .notLinked, .paused, .otherReader:
             return Card()
         case .elsewhere(let s), .unavailableHere(let s):
-            return s.read ? Card(disabledReason: HealthWords.joinElsewhere) : Card()
+            guard s.read else { return Card() }
+            return preset.isSensitive ? never : Card(disabledReason: HealthWords.joinElsewhere)
         case .needsAccess(let s):
             guard s.read else { return Card() }
-            if preset.isSensitive { return Card(disabledReason: HealthWords.joinSensitive(device)) }
+            if preset.isSensitive { return never }
             return Card(disabledReason: HealthWords.joinNeedsAccess(tracker: trackerName, device))
         case .active(let link):
             guard link.summary.read else { return Card() }
@@ -61,9 +65,9 @@ public enum HealthJoinConsent {
             case .waiting:
                 return Card(disabledReason: HealthWords.widenedNote(preset, tracker: trackerName, device))
             case .device(let locked):
-                if locked || preset.isSensitive { return Card(disabledReason: HealthWords.joinSensitive(device)) }
+                if locked || !HealthPolicy.mayCopy(preset.metric, flags: flags) { return never }
                 let box = HealthWords.joinCheckbox(preset, tracker: trackerName,
-                                                   from: firstDay(challengeStart, today: today), isGroup: isGroup, words)
+                                                   from: start(challengeStart) ?? today, isGroup: isGroup, words)
                 return Card(descriptionSuffix: HealthWords.joinSuffix(device),
                             checkbox: CheckboxWords(label: box.title, description: box.description),
                             blocker: HealthWords.joinBlocker(preset, tracker: trackerName))
@@ -71,18 +75,22 @@ public enum HealthJoinConsent {
         }
     }
 
-    /// The day the box says: the challenge's first, whether it has begun or
-    /// not, or today when it has none.
-    private static func firstDay(_ challengeStart: String?, today: String) -> String { challengeStart ?? today }
+    /// The challenge's first day, which the box says whether it has begun or
+    /// not. It is someone else's record: what isn't a day is no start, never
+    /// one before every day.
+    private static func start(_ challengeStart: String?) -> String? {
+        challengeStart.flatMap { LocalDay.isValid($0) ? $0 : nil }
+    }
 
     /// What ticking the box agreed to. Copying starts today, or with a
     /// challenge that starts later; one already begun also has its earlier
     /// days copied. `scope` is a workout tracker's (`HealthCopyScope.of`).
     public static func consent(challengeStart: String?, today: String, repo: HealthRepo, scope: HealthCopyScope?,
                                now: Date) -> CopyConsent {
-        let begun = challengeStart.map { !HealthGate.isOnOrAfter($0, today) } ?? false
+        let first = start(challengeStart) ?? today
+        let begun = !HealthGate.isOnOrAfter(first, today)
         return CopyConsent(confirmedAt: ISOTime.string(now), wordsVersion: HealthWords.consentVersion,
-                           from: begun ? today : challengeStart ?? today, copyPast: begun,
-                           pastFrom: begun ? challengeStart : nil, repo: repo, origin: .challengeJoin, scope: scope)
+                           from: begun ? today : first, copyPast: begun, pastFrom: begun ? first : nil, repo: repo,
+                           origin: .challengeJoin, scope: scope)
     }
 }

@@ -324,6 +324,29 @@ import Testing
         #expect(taken.last == .announce("Steps uses Apple Health on this iPhone"))
     }
 
+    /// A record may ask for more than this build does: one an older build
+    /// wrote, or copying since turned off (§10.2).
+    @Test func aRecordThatAsksForTooMuch() {
+        let mood = HealthChoice(link: K.link("stateOfMind", .both, publish: true), preset: "stateOfMind")
+        #expect(mood == Self.choice("stateOfMind"))
+        #expect(HealthChoice(link: K.link("workout", .both, publish: true), preset: "workout-run")
+            == Self.choice("workout-run", .tracker))
+        #expect(HealthChoice(link: K.link("someday", .both, publish: true), preset: "someday") == Self.choice("someday"))
+
+        // Taking over a tracker that copies, in a build that doesn't: it fills in here, and nothing is agreed.
+        let off = HealthFlags(copying: false, minimumWordsVersion: 1)
+        var f = Self.flow(nil, Self.choice("steps", .tracker), .takeOver)
+        let effects = Self.send(&f, .next(request: .unnecessary), flags: off)
+        #expect(f.step == .outcome)
+        #expect(Self.applied(effects) == HealthApply(choice: Self.choice("steps"), linkIn: .record, keepsRecord: true))
+        var g = HealthLinkFlow.copyingHere(Self.choice("steps", .tracker), device: .iPhone)
+        #expect(Self.send(&g, .confirmCopy, flags: off).isEmpty)
+        #expect(Self.send(&g, .keepOnDevice, flags: off) == [.close])
+        // Asking again about a link that does nothing here asks for nothing.
+        let none = HealthChoice(link: K.link("steps", .write), preset: "steps")
+        #expect(HealthLinkFlow.askingAgain(none, device: .iPhone).step == .choose)
+    }
+
     @Test func askingAgain() {
         var f = HealthLinkFlow.askingAgain(Self.choice("water", save: true), device: .iPhone)
         #expect(f.step == .explain)

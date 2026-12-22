@@ -27,7 +27,7 @@ public struct FriendsService: Sendable {
     public func loadBskyFollows(did: String?, max: Int = 200) async -> (follows: [ActorSummary], answered: Bool) {
         guard let did, !did.isEmpty else { return ([], false) }
         var follows: [ActorSummary] = [], answered = false
-        var cursor: String?
+        var cursor: String?, seen: Set<String> = []
         while follows.count < max {
             guard let answer = try? await appView.get("app.bsky.graph.getFollows", [
                 ("actor", .string(did)), ("limit", .int(min(100, max - follows.count))), ("cursor", cursor.map(QueryValue.string)),
@@ -35,8 +35,8 @@ public struct FriendsService: Sendable {
             answered = true
             guard let page = try? BskyService.list("follows", in: json) else { break }
             follows += page.compactMap(ActorSummary.init(actor:))
-            // The same cursor again would ask for the same page forever.
-            guard let next = SocialRows.text(json.objectValue, "cursor"), next != cursor, !page.isEmpty else { break }
+            // A cursor seen before would ask for the same pages forever.
+            guard let next = SocialRows.text(json.objectValue, "cursor"), !page.isEmpty, seen.insert(next).inserted else { break }
             cursor = next
         }
         return (follows, answered)

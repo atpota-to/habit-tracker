@@ -125,6 +125,60 @@ import Testing
         #expect(file.state == store.state && file.writes == 1)
     }
 
+    /// §9.5 step 7: a consent that couldn't be written turns nothing on, now or later.
+    @Test func aConsentThatIsntOnDisk() {
+        typealias K = HealthCase
+        let agree: (inout HealthDeviceEntry) -> Void = {
+            $0.syncHere = true
+            $0.metric = "steps"
+            $0.receipt = HealthReceipt(wordsVersion: 1, copy: K.consent())
+        }
+        func publish(_ store: HealthDeviceStore) -> PublishDecision {
+            K.base.with { $0.entry = store.entry(D.steps) }.publish()
+        }
+        // The write fails.
+        let file = File()
+        let store = HealthDeviceStore(file: file, log: .silent)
+        file.writeFails = true
+        #expect(!store.updateOnDisk(D.steps, agree))
+        #expect(store.state == HealthDeviceState() && publish(store) == .hold(.notSyncedHere))
+        file.writeFails = false
+        store.reload()
+        #expect(file.state == HealthDeviceState() && publish(store) == .hold(.notSyncedHere))
+        #expect(store.updateOnDisk(D.steps, agree))
+        #expect(file.state == store.state && publish(store) == .publish(backfill: false))
+        let writes = file.writes
+        #expect(store.updateOnDisk(D.steps, agree) && file.writes == writes)
+
+        // The file can't be read yet.
+        let locked = File(#"{"version":1,"trackers":{}}"#)
+        locked.readFails = true
+        let held = HealthDeviceStore(file: locked, log: .silent)
+        #expect(!held.updateOnDisk(D.steps, agree) && publish(held) == .hold(.notSyncedHere))
+        locked.readFails = false
+        held.reload()
+        #expect(publish(held) == .hold(.notSyncedHere) && locked.writes == 0)
+
+        // Moved aside, then not written: what was read is written again.
+        let damaged = File(#"{"version":1,"trackers":{"a":7,"b":{"syncHere":true}}}"#)
+        let mixed = HealthDeviceStore(file: damaged, log: .silent)
+        damaged.writeFails = true
+        #expect(!mixed.updateOnDisk(D.steps, agree))
+        damaged.writeFails = false
+        mixed.reload()
+        #expect(damaged.state.trackers == ["b": HealthDeviceEntry(syncHere: true)] && damaged.aside != nil)
+    }
+
+    /// One consent this build can't read, among whole entries: the file is kept.
+    @Test func aDamagedConsentIsKept() {
+        let text = D.example.replacingOccurrences(of: #""origin":"settings""#, with: #""origin":"widget""#)
+        let file = File(text)
+        let store = HealthDeviceStore(file: file, log: .silent)
+        #expect(store.state.trackers.count == 3 && store.entry(D.steps)?.receipt?.copy == nil)
+        #expect(store.update(D.steps) { $0.limitedFrom = nil })
+        #expect(file.aside == Data(text.utf8))
+    }
+
     @Test func noFile() {
         let store = HealthDeviceStore(file: nil, log: .silent)
         #expect(store.update(D.steps) { $0.syncHere = true })

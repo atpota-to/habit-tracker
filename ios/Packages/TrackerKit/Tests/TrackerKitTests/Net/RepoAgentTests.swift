@@ -42,7 +42,7 @@ struct RepoAgentTests {
         #expect(one.0 == "GET com.atproto.repo.getRecord?repo=did%3Aplc%3Ax&collection=to.atpota.tracker.entry&rkey=self")
         #expect(one.1 == GetRecordOutput(uri: "at://1", value: ["n": 1]))
         let page = try await sent([
-            "records": [["uri": "at://1", "cid": "c", "value": ["n": 1]], ["uri": "at://2"], ["value": [:]], 3], "cursor": "next",
+            "records": [["uri": "at://1", "cid": "c", "value": ["n": 1]]], "cursor": "next",
         ]) { try await $0.listRecords(repo: me, collection: entry, limit: 50, cursor: "c 1") }
         #expect(page.0 == "GET com.atproto.repo.listRecords?repo=did%3Aplc%3Ax&collection=to.atpota.tracker.entry&limit=50&cursor=c+1")
         #expect(page.1 == ListRecordsOutput(records: [ListedRecord(uri: "at://1", cid: "c", value: ["n": 1])], cursor: "next"))
@@ -52,6 +52,14 @@ struct RepoAgentTests {
         // An empty cursor is the last page, as the web's `while (cursor)`.
         let last = try await sent(["records": [], "cursor": ""]) { try await $0.listRecords(repo: me, collection: entry) }
         #expect(last.1 == ListRecordsOutput())
+    }
+
+    /// The web pages `while (cursor)` and sends whatever it was: taken for the
+    /// last page, a cursor that isn't text would cut the list short.
+    @Test(arguments: [(3, "3"), (1.5, "1.5"), (true, "true"), (0, nil), (false, nil), (.null, nil)] as [(JSONValue, String?)])
+    func aCursorThatIsntText(_ cursor: JSONValue, _ next: String?) async throws {
+        let page = try await sent(["records": [], "cursor": cursor]) { try await $0.listRecords(repo: Self.me, collection: "a.b.c") }
+        #expect(page.1.cursor == next)
     }
 
     @Test func spaceRecords() async throws {
@@ -66,7 +74,7 @@ struct RepoAgentTests {
         let one = try await sent(["value": ["n": 1]]) { try await $0.spaceGetRecord(space: space, repo: me, collection: "a.b.c", rkey: "1") }
         #expect(one.0 == "GET com.atproto.space.getRecord?space=\(at)&repo=did%3Aplc%3Ax&collection=a.b.c&rkey=1" && one.1 == ["value": ["n": 1]])
         let page = try await sent([
-            "records": [["rkey": "1", "cid": "c", "value": ["n": 1]], ["collection": "d.e.f", "rkey": "2", "value": .null], [:]],
+            "records": [["rkey": "1", "cid": "c", "value": ["n": 1]], ["collection": "d.e.f", "rkey": "2", "value": .null]],
         ]) { try await $0.spaceListRecords(space: space, repo: me, collection: "a.b.c") }
         #expect(page.0 == "GET com.atproto.space.listRecords?space=\(at)&repo=did%3Aplc%3Ax&collection=a.b.c&limit=100")
         #expect(page.1 == SpaceListRecordsOutput(records: [
