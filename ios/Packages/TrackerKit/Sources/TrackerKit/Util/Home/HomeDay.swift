@@ -193,7 +193,8 @@ public struct HomeDay: Sendable, Hashable {
     /// `useHomeModel()`, with only what `layout` draws.
     public init(_ f: HomeFacts, layout: Layout) {
         let checkins = HomeModel.homeCheckins(f.config, devices: .map(f.remindingDevices), records: f.records, trackers: f.trackers,
-                                              entriesByTracker: f.entriesByTracker, laterFor: { [later = f.later] in later["\($0)|\($1)"] ?? [] },
+                                              health: f.health, entriesByTracker: f.entriesByTracker,
+                                              laterFor: { [later = f.later] in later["\($0)|\($1)"] ?? [] },
                                               letGo: f.letGo, remindersLive: true, now: f.now, cal: f.cal)
         self.init(checkins: checkins)
         if layout == .wide {

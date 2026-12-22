@@ -1,0 +1,147 @@
+// Home over a sample account (docs/ios/port/11-screens-home-checkin.md §3):
+// what the screen holds between drawings, how its column is spaced, and what a
+// row's button does. What it says is TrackerKit's `HomeDayTests`.
+
+import SwiftUI
+import Testing
+import TrackerKit
+
+@testable import Tracker
+
+@MainActor struct HomeTests {
+    private static let london = TimeZone(identifier: "Europe/London") ?? .gmt
+
+    /// The app as the launch arguments start it, loaded.
+    private func launch(_ words: String) async throws -> AppContainer {
+        let arguments = try #require(try PreviewArguments(launch: ["Tracker"] + words.split(separator: " ").map(String.init)))
+        let container = AppContainer.preview(try PreviewFixture.world(arguments, timeZone: Self.london))
+        await container.start()
+        try await wait { container.store.loadedAt != nil }
+        return container
+    }
+
+    /// Waits for `isDone`, at most ten seconds: the machine is shared.
+    private func wait(_ isDone: () -> Bool) async throws {
+        for _ in 0..<1000 where !isDone() { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(isDone())
+    }
+
+    private func day(_ container: AppContainer, _ layout: HomeDay.Layout = .phone) -> HomeDay {
+        HomeDay(HomeFacts(store: container.store, device: container.device, now: container.clock.now(), clock: container.clock), layout: layout)
+    }
+
+    private func model(_ container: AppContainer) -> HomeViewModel { HomeViewModel(container.social, loadErrors: container.loadErrors) }
+
+    // MARK: The day
+
+    /// D1's evening, from the store and this device's own settings.
+    @Test func theDayIsReadFromTheStore() async throws {
+        let container = try await launch("-fixture default")
+        let hero = try #require(day(container).checkins.lead)
+        #expect(hero.name == "Evening check-in" && hero.headline == "6 to go")
+        #expect(hero.queue.count == 6 && !day(container).soFar.isEmpty)
+        let ledger = try #require(day(container, .wide).ledger)
+        #expect(!ledger.isEmpty && day(container).ledger == nil, "the week is a table on iPad only")
+    }
+
+    // MARK: Rows
+
+    /// A row pressed stays where it was until Home is opened again, or the day
+    /// turns over.
+    @Test func aPressedRowStaysInItsList() async throws {
+        let container = try await launch("-fixture no-checkins"), model = model(container)
+        let today = container.clock.cal.dayKey(container.clock.now())
+        let first = try #require(day(container).lists(pins: [:]).todo.first { $0.action?.kind == .toggle || $0.action?.kind == .step })
+        model.pin(first.id, in: .todo, on: today)
+        model.pin(first.id, in: .done, on: today)
+        #expect(model.pins(on: today) == [first.id: .todo], "the first press holds it")
+        #expect(day(container).lists(pins: model.pins(on: today)).todo.contains { $0.id == first.id })
+        #expect(model.pins(on: "2026-10-19").isEmpty)
+        model.beginVisit()
+        #expect(model.pins(on: today).isEmpty)
+    }
+
+    /// Each tap as the button a row draws.
+    @Test func aRowsButton() {
+        func button(_ kind: OneTapKind, _ label: String, pressed: Bool? = nil, word: String? = nil) -> TrackerRowAction {
+            TrackerRowAction(OneTapAction(kind: kind, label: label, ariaLabel: "\(label) it", pressed: pressed), word: word) {}
+        }
+        let toggle = button(.toggle, "Done", pressed: true)
+        #expect(toggle.kind == .toggle && toggle.pressed == true && toggle.icon == .check && toggle.text == nil)
+        #expect(button(.step, "+1").icon == .plus && button(.step, "+1").text == nil)
+        #expect(button(.step, "+5").icon == nil && button(.step, "+5").text == "+5")
+        let stop = button(.stop, "Stop")
+        #expect(stop.wide && stop.kind == .solid && stop.icon == .stop && stop.text == "Stop")
+        #expect(button(.start, "Start").wide && button(.start, "Start").icon == .play)
+        #expect(button(.open, "Open").sameAsRow && !button(.sheet, "Log").sameAsRow)
+        #expect(button(.sheet, "Log", word: "Note").text == "Note" && button(.sheet, "Log", word: "Note").label == "Log it")
+    }
+
+    // MARK: Friends
+
+    /// No AppView yet: it says so, and never that nobody logged.
+    @Test func friendsAreComingOnline() async throws {
+        let container = try await launch("-fixture default"), model = model(container)
+        model.appear()
+        guard case .quiet(let words) = model.friendsShown(now: container.clock.now()) else {
+            Issue.record("\(model.friendsShown(now: container.clock.now()))")
+            return
+        }
+        #expect(!words.isEmpty)
+        model.disappear()
+    }
+
+    @Test func friendsWhoCheckedInToday() async throws {
+        let container = try await launch("-fixture default -social"), model = model(container), now = container.clock.now()
+        model.appear()
+        try await wait { if case .people = model.friendsShown(now: now) { true } else { false } }
+        guard case .people(let people) = model.friendsShown(now: now) else { return }
+        #expect(people.contains { $0.name == "Mira" } && people.allSatisfy { $0.did != container.store.did })
+        model.disappear()
+    }
+
+    /// Where the AppView fails it is said, and Try again asks it again.
+    @Test func friendsThatDidntLoad() async throws {
+        let container = try await launch("-fixture default -social error"), model = model(container), now = container.clock.now()
+        model.appear()
+        try await wait { model.friendsShown(now: now) == .failed }
+        #expect(model.friendsShown(now: now, retrying: true) == .failed, "the line stays while the read runs")
+        await model.friends.retry()
+        #expect(model.friendsShown(now: now) == .failed)
+        model.disappear()
+    }
+
+    /// The hub's last place: an account's friends are never the next one's.
+    @Test func anAccountsFriendsLeaveWithIt() async throws {
+        let container = try await launch("-fixture default -social")
+        let before = container.social.caches.generation, did = try #require(container.store.did)
+        let handler = SocialAccountHandler(container.social)
+        await handler.leaving("did:plc:other", .forgotten)
+        #expect(container.social.caches.generation == before)
+        await handler.leaving(did, .switched)
+        #expect(container.social.caches.generation == before + 1)
+        #expect(container.hub[.social] is SocialAccountHandler)
+    }
+
+    // MARK: Try again
+
+    /// Focus is put somewhere once a press, and never without one.
+    @Test func focusAfterTryAgain() async throws {
+        let retry = LoadRetry(center: LoadErrorCenter()) {}
+        #expect(!retry.takeFocus())
+        retry.press()
+        try await wait { retry.attempt == 1 }
+        #expect(retry.takeFocus())
+        #expect(!retry.takeFocus())
+    }
+
+    // MARK: The column
+
+    @Test func theSpaceOverEachBlock() {
+        let column = HomeColumn()
+        #expect(column.gap(before: .hero, after: nil) == 6 && column.gap(before: .section, after: nil) == 0)
+        #expect(column.gap(before: .section, after: .section) == 4 && column.gap(before: .section, after: .hero) == 12)
+        #expect(column.gap(before: .newWeek, after: .section) == 4 && column.gap(before: .lastNight, after: .section) == 6)
+        #expect(column.gap(before: .note, after: .section) == 8 && column.gap(before: .hero, after: .plain) == 12)
+    }
+}
