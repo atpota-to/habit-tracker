@@ -29,6 +29,8 @@ private struct PageFootRow: View {
     let foot: PageFoot
     let size: ButtonSize
     @TrackerPageModel private var page
+    /// Quick picks that logged, as a count, for the haptic.
+    @State private var logged = 0
 
     var body: some View {
         if foot.main == nil, foot.quick == nil {
@@ -61,7 +63,8 @@ private struct PageFootRow: View {
         } else {
             // Its word changes ("Mark done", then "Done"), so it is no toggle:
             // its name says what a press does, and done keeps the chosen ring.
-            Pick(quick.label, size: size == .lg ? .lg : .md) { page.pick(quick, of: tracker) }
+            Pick(quick.label, size: size == .lg ? .lg : .md) { if page.pick(quick, of: tracker) { logged += 1 } }
+                .haptic(.light, trigger: logged)
                 .modifier(DoneRing(isDone: quick.kind == .toggle && quick.pressed == true, size: size))
                 .accessibilityLabel(name)
         }
