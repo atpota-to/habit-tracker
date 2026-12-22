@@ -252,4 +252,5 @@ private nonisolated final class HeldNotifications: NotificationSystem {
     func shown() async -> [ReminderNotice] { await inner.shown() }
     func removeWaiting(_ identifiers: [String]) { inner.removeWaiting(identifiers) }
     func removeShown(_ identifiers: [String]) { inner.removeShown(identifiers) }
+    func setBadge(_ count: Int) { inner.setBadge(count) }
 }
