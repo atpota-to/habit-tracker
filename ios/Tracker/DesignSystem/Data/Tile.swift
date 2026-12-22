@@ -264,21 +264,30 @@ private struct TileContent<Chart: View>: View {
 
     private var head: some View {
         TileHead(stacks: textSize.isAccessibilitySize && more == nil) {
-            HStack(spacing: 6) {
-                words(title, .rowSm, weight: .heavy)
-                if offProfile {
-                    ConceptIconView(.eyeOff, size: 14, relativeTo: .subheadline).foregroundStyle(label.palette.ink)
-                }
-            }
+            name(title)
             if let meta, !meta.isEmpty {
                 words(meta, .caption, weight: .bold)
                     .multilineTextAlignment(textSize.isAccessibilitySize ? .leading : .trailing)
                     .foregroundStyle(label.palette.ink)
+                name(longestWord).fixedSize().hidden()
             } else if let more {
                 // The name's line meets the foot of the dots.
                 more
                     .foregroundStyle(label.palette.ink)
                     .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 9 }
+            }
+        }
+    }
+
+    private var longestWord: String {
+        title.components(separatedBy: .whitespaces).max { $0.count < $1.count } ?? title
+    }
+
+    private func name(_ title: String) -> some View {
+        HStack(spacing: 6) {
+            words(title, .rowSm, weight: .heavy)
+            if offProfile {
+                ConceptIconView(.eyeOff, size: 14, relativeTo: .subheadline).foregroundStyle(label.palette.ink)
             }
         }
     }
@@ -333,7 +342,7 @@ private struct TileContent<Chart: View>: View {
 
     @ViewBuilder private var noteLine: some View {
         if let note, !note.isEmpty {
-            words(note, .caption, weight: .semibold).lineLimit(noteLines).foregroundStyle(label.palette.inkDeep)
+            noteWords(note, .semibold).lineLimit(noteLines).foregroundStyle(label.palette.inkDeep)
                 .padding(.top, 4)
         }
         if !notes.isEmpty {
@@ -344,11 +353,16 @@ private struct TileContent<Chart: View>: View {
         }
     }
 
+    /// "By @jonas.bsky.social" breaks before a dot, not inside a name.
+    private func noteWords(_ note: String, _ weight: ConceptWeight? = nil) -> some View {
+        words(note.components(separatedBy: " ").map(HandleBreaks.text).joined(separator: " "), .caption, weight: weight)
+    }
+
     @ViewBuilder private func line(_ note: TileNote) -> some View {
         switch note.tone {
-        case .note: words(note.words, .caption, weight: .semibold).lineLimit(note.lines).foregroundStyle(label.palette.inkDeep)
-        case .plain: words(note.words, .caption).lineLimit(note.lines).foregroundStyle(Palette.ink2)
-        case .name: words(note.words, .caption, weight: .bold).lineLimit(note.lines).foregroundStyle(label.palette.ink).padding(.top, 2)
+        case .note: noteWords(note.words, .semibold).lineLimit(note.lines).foregroundStyle(label.palette.inkDeep)
+        case .plain: noteWords(note.words).lineLimit(note.lines).foregroundStyle(Palette.ink2)
+        case .name: noteWords(note.words, .bold).lineLimit(note.lines).foregroundStyle(label.palette.ink).padding(.top, 2)
         }
     }
 
@@ -372,14 +386,16 @@ private struct TileContent<Chart: View>: View {
 }
 
 /// A tile's first line: the name, and at its end the meta or the dots, on one baseline.
-/// The meta takes what it needs up to 60% and the name wraps in the rest.
+/// The meta takes what it needs up to 60% and the name wraps in the rest, or
+/// goes above it where its longest word (the third view, which only measures)
+/// wouldn't fit whole.
 nonisolated private struct TileHead: Layout {
     /// One under the other, for the largest text.
     let stacks: Bool
     private static let gap: CGFloat = 8
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let parts = parts(proposal.width, subviews)
+        let (parts, stacks) = parts(proposal.width, subviews)
         let height = parts.map { $0.y + $0.size.height }.max() ?? 0
         let natural = parts.map { $0.x + $0.size.width }.max() ?? 0
         // The meta stands at the far edge of whatever the line is given.
@@ -388,31 +404,35 @@ nonisolated private struct TileHead: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for (i, part) in parts(bounds.width, subviews).enumerated() {
+        let (parts, stacks) = parts(bounds.width, subviews)
+        for (i, part) in parts.enumerated() {
             let x = i == 1 && !stacks ? bounds.maxX - part.size.width : bounds.minX
             subviews[i].place(at: CGPoint(x: x, y: bounds.minY + part.y), proposal: ProposedViewSize(part.size))
         }
     }
 
-    private func parts(_ width: CGFloat?, _ subviews: Subviews) -> [(x: CGFloat, y: CGFloat, size: CGSize)] {
-        guard let title = subviews.first else { return [] }
+    private typealias Part = (x: CGFloat, y: CGFloat, size: CGSize)
+
+    private func parts(_ width: CGFloat?, _ subviews: Subviews) -> ([Part], stacks: Bool) {
+        guard let title = subviews.first else { return ([], false) }
         guard subviews.count > 1 else {
-            return [(0, 0, title.sizeThatFits(ProposedViewSize(width: width, height: nil)))]
+            return ([(0, 0, title.sizeThatFits(ProposedViewSize(width: width, height: nil)))], false)
         }
         let meta = subviews[1]
-        if stacks {
+        let end = meta.dimensions(in: ProposedViewSize(width: width.map { $0 * 0.6 }, height: nil))
+        let word = subviews.count > 2 ? subviews[2].sizeThatFits(.unspecified).width : 0
+        if stacks || word + Self.gap + end.width > width ?? .infinity {
             let line = ProposedViewSize(width: width, height: nil)
             let first = title.sizeThatFits(line)
-            return [(0, 0, first), (0, first.height, meta.sizeThatFits(line))]
+            return ([(0, 0, first), (0, first.height, meta.sizeThatFits(line))], true)
         }
-        let end = meta.dimensions(in: ProposedViewSize(width: width.map { $0 * 0.6 }, height: nil))
         let start = title.dimensions(
             in: ProposedViewSize(width: width.map { max($0 - end.width - Self.gap, 0) }, height: nil))
         let baseline = max(start[.firstTextBaseline], end[.firstTextBaseline])
-        return [
+        return ([
             (0, baseline - start[.firstTextBaseline], CGSize(width: start.width, height: start.height)),
             (start.width + Self.gap, baseline - end[.firstTextBaseline], CGSize(width: end.width, height: end.height)),
-        ]
+        ], false)
     }
 }
 

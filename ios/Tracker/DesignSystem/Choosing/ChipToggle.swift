@@ -22,14 +22,28 @@ struct ChipOption<Value: Hashable> {
 
 extension ChipOption: Sendable where Value: Sendable {}
 
+/// What a chip sits on.
+nonisolated enum ChipToggleSurface: Sendable {
+    case page
+    /// Inside a chosen `ChoiceCard`, which is the chip's own colour: it takes
+    /// the page's, and a line round it.
+    case sunken
+}
+
 struct ChipToggle: View {
     private let title: String
     private let note: String?
+    private let name: String?
+    private let surface: ChipToggleSurface
     @Binding private var isOn: Bool
 
-    init(title: String, note: String? = nil, isOn: Binding<Bool>) {
+    /// - Parameter name: What VoiceOver reads, where the title is cut short:
+    ///   "Monday" for "Mon".
+    init(title: String, note: String? = nil, name: String? = nil, surface: ChipToggleSurface = .page, isOn: Binding<Bool>) {
         self.title = title
         self.note = note
+        self.name = name
+        self.surface = surface
         _isOn = isOn
     }
 
@@ -38,19 +52,22 @@ struct ChipToggle: View {
             Text(verbatim: title)
             if let note { Text(verbatim: note).type(.micro).foregroundStyle(Palette.dim).setsOwnType() }
         }
-        .toggleStyle(ChipToggleStyle())
-        .accessibilityLabel(Text(verbatim: FieldLabel.name(title, note: note)))
+        .toggleStyle(ChipToggleStyle(surface: surface))
+        .accessibilityLabel(Text(verbatim: FieldLabel.name(name ?? title, note: note)))
     }
 }
 
 struct ChipToggleStyle: ToggleStyle {
+    var surface = ChipToggleSurface.page
+
     func makeBody(configuration: Configuration) -> some View {
-        ChipToggleDrawing(configuration: configuration)
+        ChipToggleDrawing(configuration: configuration, surface: surface)
     }
 }
 
 private struct ChipToggleDrawing: View {
     let configuration: ToggleStyleConfiguration
+    let surface: ChipToggleSurface
     @State private var changes = 0
     @State private var isHovered = false
     @Environment(\.isEnabled) private var isEnabled
@@ -71,10 +88,10 @@ private struct ChipToggleDrawing: View {
             .frame(minHeight: Size.target)
             // Under a pointer it darkens a little; held, it does nothing more.
             .background {
-                shape.fill(Palette.sunken)
+                shape.fill(surface == .page ? Palette.sunken : Palette.surface)
                     .overlay { shape.fill(Palette.ink).opacity(isHovered && isEnabled ? 0.06 : 0) }
             }
-            .innerRing(isOn ? Palette.ink : .clear, width: 2, in: shape)
+            .innerRing(isOn ? Palette.ink : surface == .page ? .clear : Palette.lineField, width: isOn ? 2 : 1, in: shape)
             .foregroundStyle(isEnabled ? Palette.ink : Palette.dim)
             .contentShape(shape)
         }
