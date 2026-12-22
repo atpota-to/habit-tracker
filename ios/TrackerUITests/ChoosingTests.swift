@@ -24,6 +24,7 @@ nonisolated final class ChoosingTests: XCTestCase {
         let stars = app.descendants(matching: .any)["Your stars"].firstMatch
         XCTAssertTrue(stars.waitForExistence(timeout: 30))
         XCTAssertEqual(stars.valueText, "3\u{BD} stars")
+        XCTAssertNotEqual(stars.elementType, .button, "it is adjusted, not pressed")
 
         // The second star's leading half, which also takes the keyboard.
         stars.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()
