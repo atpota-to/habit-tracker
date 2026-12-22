@@ -70,7 +70,7 @@ nonisolated final class GalleryAuditTests: XCTestCase {
         }
         // A bar 5 high that is read and never pressed. A larger frame would
         // cover the words beside it.
-        if section == "checkin", issue.auditType == .hitRegion {
+        if section == "checkin" || section == "shell", issue.auditType == .hitRegion {
             return ["Check-in progress", "New tracker"].contains(element.label)
         }
         // A bar 8 or 10 high that is read and never pressed. A larger frame
