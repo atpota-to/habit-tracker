@@ -123,8 +123,12 @@ import Testing
         rig.compose.open(SharePayload(kind: .log, message: "Ran 10 km", link: "", ogImageUrl: ""))
         rig.onboarding.show()
         rig.world.spaces.update { $0.status = .ready; $0.supported = true; $0.groups = [] }
+        for (did, seen) in [(Self.me, "7"), (Self.b, "5")] { rig.world.device.kv.setString(seen, forKey: "tracker-notif-seen-\(did)") }
+        rig.notifications.initialize(did: Self.me)
+        #expect(rig.notifications.lastSeen == 7)
 
         await rig.stores.switchStores(to: Self.b)
+        #expect(rig.notifications.lastSeen == 5, "what is new is the next account's")
         #expect(rig.heard == ["leaving \(Self.me) switched", "arrived \(Self.b)"])
         #expect(rig.seen == ["\(Self.me), 1 toasts, 1 trackers", "\(Self.b), 0 toasts, 1 trackers"],
                 "still bound to the one left, then painted with the next one's")

@@ -175,7 +175,10 @@ import Testing
         network.isOnline = reach.isOnline
         self.device = device
         self.backend = backend
-        net = MockTransport { try await backend.answer($0) }
+        net = MockTransport {
+            guard reach.isOnline else { throw URLError(.notConnectedToInternet) }
+            return try await backend.answer($0)
+        }
         client = BFFClient(config: BFFRig.config(), transport: net, tokens: device.tokens, kv: kv,
                            isKnownOffline: { !reach.isOnline }, clock: clock)
         guard let opened = try? device.store.log.open() else { preconditionFailure("the outbox didn't open") }
@@ -219,6 +222,7 @@ import Testing
     /// The app's own `bind`: the stores follow a session that began, ended or
     /// was signed in again.
     func follow() async {
+        await settle()
         let waited = waiting
         waiting = auth.isAuthenticated && auth.needsSignIn ? auth.session?.did : nil
         if let did = auth.isAuthenticated ? auth.session?.did : nil {
