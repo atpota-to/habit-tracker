@@ -119,6 +119,29 @@ import TrackerKit
         #expect(container.store.did != nil)
     }
 
+    // MARK: Spaces
+
+    /// The app asks the account's host whether spaces work, and the store
+    /// keeps private values where the answer says. Signing out lets go of them.
+    @Test func theSpacesAreAskedFor() async throws {
+        let container = try launch("-fixture default -spaces -cold")
+        await container.start()
+        try await wait { container.spaces.status == .ready }
+        let personal = try #require(container.spaces.personal)
+        #expect(container.store.privatePartSpace == personal && container.spaces.groups.contains { $0.mine })
+        try await wait { container.store.partsAt != nil }
+        await container.signOut.sessionEnded()
+        #expect(container.spaces.status == .idle && container.spaces.personal == nil)
+    }
+
+    /// A backend that never asks for them: said, and nothing else changes.
+    @Test func spacesThatDontWorkHere() async throws {
+        let container = try launch("-fixture default -spaces off")
+        await container.start()
+        try await wait { container.spaces.reason == .backend }
+        #expect(container.spaces.status == .unsupported && container.store.privatePartSpace == nil)
+    }
+
     // MARK: Addresses (C-96)
 
     @Test func anAddressIsReadForWhatItIs() throws {

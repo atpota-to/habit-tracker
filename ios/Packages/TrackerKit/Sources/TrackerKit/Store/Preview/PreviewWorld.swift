@@ -42,8 +42,6 @@ public struct PreviewWorld: Sendable {
     @MainActor public let connectivity: PreviewConnectivity
 
     let host: PreviewHost
-    /// The account's spaces, as the probe finds them.
-    private let spaces: [PreviewHost.Space]?
 
     /// - Parameters:
     ///   - timeZone: where the app runs: a fixture's evening is an evening there.
@@ -109,7 +107,6 @@ public struct PreviewWorld: Sendable {
         host.seed(records.people.rows)
         if arguments.spaces == .on { host.open(records.spaces, members: records.members) }
         self.host = host
-        spaces = arguments.spaces == .on ? records.spaces : nil
 
         // The network over them.
         let catalogues = PreviewCatalogues(json: try json("fixture-catalogues.json"))
@@ -155,6 +152,7 @@ public struct PreviewWorld: Sendable {
             snapshot = nil
             return
         }
+        SpaceStore.remember(arguments.spaces == .on ? records.spaces.map(\.uri) : nil, of: owner.did, in: kv)
         let saved = Self.snapshot(of: account, did: owner.did, spaces: arguments.spaces, kept: records.keptParts, personal: records.spaces)
         snapshot = saved
         let at = files.snapshot(did: owner.did)
@@ -198,22 +196,6 @@ public struct PreviewWorld: Sendable {
     }
 
     // MARK: As it runs
-
-    /// What a probe of the account's host says of spaces: they are here, with
-    /// these in them, or who doesn't serve them.
-    @MainActor public func answer(_ store: SpaceStore) {
-        guard let did else { return }
-        store.update { store in
-            store.supported = spaces != nil
-            store.status = spaces == nil ? .unsupported : .ready
-            store.reason = spaces == nil ? .backend : nil
-            store.personal = spaces?.first { $0.type == SpaceType.personal.nsid && $0.uri.hasPrefix("at://\(did)/") }?.uri
-            store.groups = (spaces ?? []).filter { $0.type == SpaceType.group.nsid }.map { space in
-                let authority = SpaceURI.parse(space.uri)?.authority ?? ""
-                return SpaceStore.Group(uri: space.uri, authority: authority, skey: space.skey, mine: authority == did)
-            }
-        }
-    }
 
     /// `-offline`: the network goes once the account's first load is in, as a
     /// device's does. Returns at once without it.

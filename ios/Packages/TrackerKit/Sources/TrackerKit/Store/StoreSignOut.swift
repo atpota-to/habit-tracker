@@ -91,7 +91,7 @@ import Foundation
 
     /// The probe ran while the backend couldn't be reached: ask again.
     public func spacesNeedRefresh() {
-        // The space store's own reading of the account comes with the spaces.
+        Task { await spaces.refresh() }
     }
 
     // MARK: The changes
@@ -103,7 +103,7 @@ import Foundation
         clearShared()
         notifications.reset()
         store.reset(forgetSnapshot: true)
-        spaces.letGo()
+        spaces.reset(forgetCache: true)
         await device.settleSignOut()
     }
 
@@ -117,7 +117,7 @@ import Foundation
         clearShared()
         notifications.reset()
         store.reset()
-        spaces.letGo()
+        spaces.reset()
     }
 
     /// Binds every per-account store to another account.
@@ -126,9 +126,10 @@ import Foundation
         if let left = store.did { await leaving?(left, .switched) }
         clearShared()
         store.reset()
-        spaces.letGo()
+        spaces.reset()
         store.initialize(did: did, handle: nil)
         notifications.initialize(did: did)
+        spaces.start(did: did)
         await arrived?(did)
     }
 
@@ -138,6 +139,7 @@ import Foundation
         await leaving?(did, .forgotten)
         store.snapshots.remove(did: did)
         device.forgetAccount(did)
+        spaces.forgetCache(of: did)
     }
 
     /// A toast's Undo, a queued post or a celebration of the account left would
@@ -161,19 +163,4 @@ import Foundation
 public extension AccountChangeHandler {
     func leaving(_ did: String, _ why: StoreSignOut.Leaving) async {}
     func arrived(_ did: String) async {}
-}
-
-private extension SpaceStore {
-    /// Nothing of the account left: one's personal space never reads as the next's.
-    func letGo() {
-        update {
-            $0.status = .idle
-            $0.supported = false
-            $0.reason = nil
-            $0.personal = nil
-            $0.groups = []
-            $0.error = nil
-            $0.errorStatus = nil
-        }
-    }
 }
