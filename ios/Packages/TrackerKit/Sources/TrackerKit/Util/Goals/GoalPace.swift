@@ -1037,7 +1037,7 @@ public enum GoalPace {
 
     /// `cap(t)`: the first UTF-16 unit upper-cased (a surrogate is left as
     /// it is, as the JS's `t[0].toUpperCase()` leaves a lone one).
-    private static func cap(_ t: String) -> String {
+    static func cap(_ t: String) -> String {
         guard let first = t.unicodeScalars.first else { return t }
         guard first.value <= 0xFFFF else { return t }
         return String(first).uppercased() + String(t.unicodeScalars.dropFirst())

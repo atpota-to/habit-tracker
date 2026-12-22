@@ -283,7 +283,7 @@ public struct GoalText: Sendable {
             }
             let r = fromStored(Self.numberOr0(raw), scale: Scale.clamp(scale))
             if time { return DurationText.formatDurationPadded(r) }
-            return "\(Self.fmtShort(r, scale: scale, locale: locale))\(unit.isEmpty ? "" : " \(unit)")"
+            return "\(Readings.fmtShort(r, scale: jsNumber(scale), locale: locale))\(unit.isEmpty ? "" : " \(unit)")"
         }
         let type = goal["type"]
         if Units.isString(type, "streak") {
@@ -606,26 +606,5 @@ public struct GoalText: Sendable {
             j += step
         }
         return false
-    }
-
-    /// `fmtShort(n, scale)`: a target as short as it is true, "20" not
-    /// "20.0": `toFixed(min(scale, 3))` when the raw scale is above 0, else
-    /// `formatNum`; then, when it holds a `.`, trailing zeros (and a `.`
-    /// before them) dropped, as `/\.?0+$/` does. `""` for a figure that
-    /// isn't finite.
-    private static func fmtShort(_ n: Double, scale: JSONValue, locale: Locale) -> String {
-        guard n.isFinite else { return "" }
-        // `scale > 0` and `Math.min(scale, 3)` read the raw scale as a number.
-        let s = jsNumber(scale)
-        let text = s > 0 ? jsToFixed(n, Int(Swift.min(s, 3).rounded(.towardZero))) : JSFormat.formatNum(n, locale: locale)
-        guard text.contains(".") else { return text }
-        var scalars = Array(text.unicodeScalars)
-        let end = scalars.count
-        while let last = scalars.last, last == "0" { scalars.removeLast() }
-        guard scalars.count < end else { return text }
-        if scalars.last == "." { scalars.removeLast() }
-        var out = String.UnicodeScalarView()
-        out.append(contentsOf: scalars)
-        return String(out)
     }
 }

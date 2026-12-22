@@ -1,6 +1,8 @@
-// Why a record isn't here (docs/ios/port/05-utils-trackers.md §2.5.8, §5.5;
-// `src/utils/trackerPage.js#missingState`, `#remoteReadFailure`). A failed load
-// is never read as none: only a whole load may say a record is gone.
+// A tracker's page (docs/ios/port/05-utils-trackers.md §2.5;
+// `src/utils/trackerPage.js`). Here so far: the Goal row's words (2.5.1), which
+// 04's `ProjectSteps` lists a step's trackers by, and why a record isn't here
+// (2.5.8). A failed load is never read as none: only a whole load may say a
+// record is gone.
 
 import Foundation
 #if canImport(FoundationNetworking)
@@ -40,6 +42,29 @@ public enum MissingState: String, Sendable, CaseIterable {
 public enum RemoteReadFailure: String, Sendable, CaseIterable { case missing, failed }
 
 public enum TrackerPage {
+    /// `goalRowWords(tracker)` (2.5.1): the Goal row's value, the goal in a
+    /// few words: "20 km a week", "24 books in all by Dec 31", "No goal" for
+    /// an open tracker; nil for a project, which has steps, not a goal.
+    public static func goalRowWords(_ t: TrackerRef, now: Date, cal: JSCalendar, locale: Locale,
+                                    viewer: UnitsViewer) -> String? {
+        if t.substrate == .project { return nil }
+        let text = GoalText(cal: cal, locale: locale, words: DateWords(locale: locale, cal: cal), viewer: viewer)
+        guard let clause = text.goalClause(t, now: now), !clause.isEmpty else { return "No goal" }
+        let words = Units.hasPrefix(clause, "goal ") ? String(clause.dropFirst(5)) : clause
+        // A latest-value target says "a day" only when it is a per-day
+        // benchmark; a weight to come down to is just "70 kg".
+        let daily = Units.isString(t.goal?.raw["type"], "reach") && latestPerDay(t.goal)
+        return GoalPace.cap(daily ? "\(words) a day" : words)
+    }
+
+    /// `latestPerDay(goal)`: a latest reading climbed to day by day ("8
+    /// glasses a day"): it isn't one to come down to, and it counts by the day.
+    public static func latestPerDay(_ g: Goal?) -> Bool {
+        guard let g = g?.raw, !jsTruthy(g["aggregation"]) || Units.isString(g["aggregation"], "latest"),
+              !Units.isString(g["direction"], "decrease") else { return false }
+        return Units.isString(g["cadence"]?.objectValue?["frequency"], "daily") || Units.isString(g["period"], "day")
+    }
+
     /// `missingState`: only `.gone` may say the record is not there.
     public static func missingState(_ facts: LoadFacts, online: Bool) -> MissingState {
         if facts.status == .error { return online ? .failed : .offline }
