@@ -43,8 +43,13 @@ nonisolated final class ProfileTests: XCTestCase {
         XCTAssertTrue(following.waitForExistence(timeout: 10), "followed again")
 
         app.buttons.matching(NSPredicate(format: "label ENDSWITH 'followers'")).firstMatch.tap()
-        XCTAssertTrue(app.navigationBars.buttons.firstMatch.waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Followers"].waitForExistence(timeout: 20))
+        let ana = app.buttons["Follow Ana Ruiz"]
+        XCTAssertTrue(ana.waitForExistence(timeout: 20))
+        // Under a swipe, what the button does.
+        app.staticTexts["Ana Ruiz"].firstMatch.swipeLeft()
+        app.buttons["Follow"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Unfollow Ana Ruiz"].waitForExistence(timeout: 10))
     }
 
     /// A report: a reason first, then it is sent, and the block it offers.
@@ -54,14 +59,16 @@ nonisolated final class ProfileTests: XCTestCase {
         XCTAssertTrue(more.waitForExistence(timeout: 60))
         more.tap()
         app.buttons["Report Mira Okafor"].tap()
+        XCTAssertTrue(app.staticTexts["Report Mira Okafor"].waitForExistence(timeout: 10))
         let send = app.buttons["Send report"]
         XCTAssertTrue(send.waitForExistence(timeout: 10))
         send.tap()
-        XCTAssertTrue(app.staticTexts["Choose a reason."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Choose what’s wrong first."].waitForExistence(timeout: 5))
         app.buttons["Spam"].tap()
-        XCTAssertTrue(app.staticTexts["Choose a reason."].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Choose what’s wrong first."].waitForNonExistence(timeout: 5))
         send.tap()
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Block Mira Okafor"].exists, "the block it offers")
         app.buttons["Done"].tap()
         XCTAssertTrue(app.buttons["Done"].waitForNonExistence(timeout: 10))
     }

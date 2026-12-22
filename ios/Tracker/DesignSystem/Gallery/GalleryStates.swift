@@ -23,18 +23,21 @@ struct GalleryStates: View {
         GalleryGroup("Avatars", note: "Initials, never coloured, or a picture; you in ink; a few in a stack.", on: .page) {
             VStack(alignment: .leading, spacing: Space.s4) {
                 FlowLayout(spacing: Space.s3) {
-                    Avatar(name: "Sam Lee", size: .s32)
-                    Avatar(name: "Jonas Berg", size: .s36)
-                    Avatar(name: "Mira Okafor", size: .s40)
-                    Avatar(name: "Priya Nair", size: .s44)
-                    Avatar(name: "Alex Rivera", size: .s60)
-                    Avatar(name: "Mira Okafor", size: .s76)
+                    Avatar(name: "Sam Lee", size: .s32, label: "Sam Lee")
+                    Avatar(name: "Jonas Berg", size: .s36, label: "Jonas Berg")
+                    Avatar(name: "Mira Okafor", size: .s40, label: "Mira Okafor")
+                    Avatar(name: "Priya Nair", size: .s44, label: "Priya Nair")
+                    Avatar(name: "Alex Rivera", size: .s60, label: "Alex Rivera")
+                    Avatar(name: "Mira Okafor", size: .s76, label: "Mira Okafor")
                 }
                 FlowLayout(spacing: Space.s3) {
-                    Avatar(name: "Alex Rivera", initials: DesignStrings.you, size: .s32, tone: .ink)
+                    Avatar(name: "Alex Rivera", initials: DesignStrings.you, size: .s32, label: DesignStrings.you, tone: .ink)
                     Avatar(name: "Alex Rivera", imageURL: GalleryPicture.url, label: "Alex Rivera")
-                    Avatar(name: "Ana Ruiz", imageURL: URL(filePath: "/no/such/picture.png"))
+                    Avatar(name: "Ana Ruiz", imageURL: URL(filePath: "/no/such/picture.png"), label: "Ana Ruiz")
+                    // Where the words that count them would be.
                     AvatarStack(names: ["Mira Okafor", "Jonas Berg", "Sam Lee"])
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(Text(verbatim: "3 people"))
                 }
                 GalleryNote("You, a picture, one that didn’t load, a stack")
             }

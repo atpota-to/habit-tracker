@@ -232,11 +232,11 @@ private struct YouProgress: View {
         YouCards(isPhone: isPhone) {
             switch store.status {
             case .ready: cards
-            case .error: LoadFailedView(again: again)
+            // The level card takes the button's place.
+            case .error: LoadFailedView(again: again) { isAtLevel = true }
             default: YouProgressShape(isPhone: isPhone)
             }
         }
-        .saysLoadError(store.status == .error || again.isBusy(storeRetrying: store.retrying))
     }
 
     private var isPhone: Bool { layout == .phone }
@@ -249,8 +249,6 @@ private struct YouProgress: View {
             note: note.isEmpty ? nil : note, tone: isPhone ? .sunken : .surface, target: .navigate(AppRoute.achievements))
             .opens(.achievements)
             .accessibilityFocused($isAtLevel)
-            // Once a Try again lands, this took the button's place.
-            .onAppear { if again.pressing { isAtLevel = true } }
         ListRow(
             title: YouSettings.badgesWord(badges.earned.count), a11yValue: "Achievements", target: .navigate(AppRoute.achievements),
             size: .lg, variant: .card

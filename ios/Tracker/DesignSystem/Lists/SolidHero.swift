@@ -114,6 +114,11 @@ struct SolidHero<Actions: View>: View {
 
 /// The solid itself: under the status bar on a phone, a rounded card on iPad.
 private struct SolidBand: ViewModifier {
+    /// How far the solid goes on over a phone's band: under the status bar and
+    /// behind a page pulled down. A scroll view's content has no safe area of
+    /// its own to ignore, so the band is the first thing on its page.
+    private static let above: CGFloat = 1000
+
     @Environment(\.trackerLabel) private var label
     @Environment(\.layoutMode) private var layout
 
@@ -123,7 +128,7 @@ private struct SolidBand: ViewModifier {
         if layout == .phone {
             words
                 .padding(EdgeInsets(top: Space.s2, leading: Space.gutterTitle, bottom: 44, trailing: Space.s5))
-                .background(l.solid, ignoresSafeAreaEdges: .top)
+                .background { l.solid.padding(.top, -Self.above) }
         } else {
             let shape: RoundedRectangle = .rounded(Radius.heroDesk)
             words
@@ -157,7 +162,7 @@ private struct SolidHeroTitle: View {
     var body: some View {
         HStack(spacing: Space.s3) {
             if let icon {
-                ConceptIconView(icon, size: 22, scales: false)
+                ConceptIconView(icon, size: 24, scales: false)
                     .frame(width: Size.target, height: Size.target)
                     .background(label.palette.onSolid.opacity(0.16), in: .circle)
             }
