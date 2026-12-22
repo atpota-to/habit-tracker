@@ -1,0 +1,227 @@
+// A preview launch (docs/ios/README.md A4.3): from the arguments, everything
+// the app is made of but the app. The real store, services and models run
+// over it unchanged: the records are in memory, writes land there, and no
+// request leaves the device. `Tracker/App/Preview/` builds an `AppContainer`
+// from one; `-fixture evening:3 -route /trackers -social` is a whole state.
+//
+// The fixtures are written from the web harness's own
+// (`ios/Tools/preview-fixtures.mjs`), so a screen can be laid beside its shot
+// of the same variant, route and moment.
+
+#if DEBUG
+import Foundation
+
+public struct PreviewWorld: Sendable {
+    public let arguments: PreviewArguments
+    /// Where to go, a shortcut already looked up; nil: Home.
+    public let route: String?
+    /// The moment, always the same one.
+    public let clock: FixedStoreClock
+    /// Addresses on hosts that don't exist, which `transport` answers; no
+    /// AppView without `-social`.
+    public let config: AppConfig
+    /// Under every service that makes a request, a picture's too.
+    public let transport: any HTTPTransport
+    /// `TrackerStore`'s, over the same records.
+    public let services: PreviewStoreServices
+    public let tokens: InMemorySessionTokenStore
+    public let authenticator: PreviewAuthenticator
+    /// What this device keeps: check-in times, Later, when the notifications
+    /// were read.
+    public let kv: MemoryKeyValueStore
+    /// The store's folder, a new one, with the saved snapshot in it.
+    public let files: StoreFiles
+    /// What the last launch saved; nil on a device that has saved nothing.
+    public let snapshot: StoreSnapshot?
+    /// The account signed in; nil signed out.
+    public let did: String?
+    public let handle: String
+    public let displayName: String
+    @MainActor public let connectivity: PreviewConnectivity
+
+    let host: PreviewHost
+    /// The account's spaces, as the probe finds them.
+    private let spaces: [PreviewHost.Space]?
+
+    /// - Parameters:
+    ///   - timeZone: where the app runs: a fixture's evening is an evening there.
+    ///   - file: one of the bundled files by its whole name (`fixture-default.json`).
+    public init(_ arguments: PreviewArguments, timeZone: TimeZone = .current, file: (String) throws -> Data) throws {
+        self.arguments = arguments
+        let cal = JSCalendar(timeZone: timeZone)
+        let withPeople = arguments.social || arguments.signedOut
+        let records = try PreviewRecordsAt(variant: arguments.variant, spaces: arguments.spaces, now: arguments.now, cal: cal,
+                                           withPeople: withPeople, read: file)
+        guard let now = PreviewRecordsAt.moment(arguments.now ?? records.built, cal: cal) else {
+            throw PreviewArgumentError("-now \(arguments.now ?? ""): not a date-time")
+        }
+        let owner = records.owner
+        did = arguments.signedOut ? nil : owner.did
+        handle = owner.handle
+        displayName = owner.displayName
+
+        // Signed out there is no account to keep a choice, so it is the device's.
+        let units = arguments.units
+        let ofDevice = units.map { $0.device || arguments.signedOut } ?? false
+        clock = FixedStoreClock(now: now, timeZone: timeZone, locale: Locale(identifier: ofDevice && units?.system == .imperial ? "en_US" : "en_GB"))
+        connectivity = PreviewConnectivity()
+
+        // The records, and what goes wrong with them.
+        let routes = PreviewRoutes(records: records, servesSpaces: arguments.spaces == .on)
+        route = try arguments.route.map(routes.path)
+        var account = records.account
+        if arguments.social { account.apply(drop: [], put: records.own) }
+        if let units, !ofDevice {
+            account = account.mapRows { row in
+                guard row.collection == TrackerCollection.preferences.nsid else { return row }
+                var row = row
+                row.value["units"] = .string(units.system.rawValue)
+                return row
+            }
+        }
+        var faults = PreviewHost.Faults(account: owner.did, firstLoad: arguments.firstLoad, booting: arguments.booting)
+        if let failure = arguments.host {
+            guard let people = records.directory else { throw PreviewArgumentError("-pds needs -social or -fixture signed-out") }
+            faults.people = failure.mode
+            faults.method = failure.method
+            faults.person = try failure.who.map { who in
+                if routes.isOwner(who) { return owner.did }
+                guard let person = people.named(who) else {
+                    let known = people.all.filter { !$0.isCrowd && !$0.isYou && !$0.isBlocked }.map(\.key)
+                    throw PreviewArgumentError("-pds \(who): not one of the fixture people (alex, \(known.joined(separator: ", ")); a name, handle or DID works too)")
+                }
+                return person.did
+            }
+        }
+        let host = PreviewHost(faults: faults)
+        host.seed(account.repos.filter { arguments.spaces == .on || $0.space == nil }.flatMap { $0.collections.flatMap(\.rows) })
+        host.seed(records.people.rows)
+        if arguments.spaces == .on { host.open(records.spaces, members: records.members) }
+        self.host = host
+        spaces = arguments.spaces == .on ? records.spaces : nil
+
+        // The network over them.
+        let catalogues = PreviewCatalogues(json: try TrackerJSON.decode(file("fixture-catalogues.json")).objectValue ?? [:])
+        var appView: PreviewTransport.Later<PreviewAppView>?
+        if arguments.social, let people = records.directory {
+            let repos = account.repos + records.people.repos
+            appView = PreviewTransport.Later {
+                PreviewAppView(repos: repos, me: owner.did, now: now, people: people, supporters: records.supporters,
+                               exempt: records.exempt, columns: catalogues.columns, mode: arguments.appView)
+            }
+        }
+        transport = PreviewTransport(host: host, account: owner, servesSpaces: arguments.spaces == .on, people: records.directory,
+                                     members: arguments.spaces == .on ? records.group : [], appView: appView, catalogues: catalogues)
+        config = AppConfig(backendURL: URL(string: PreviewTransport.backend), supabaseURL: arguments.social ? URL(string: PreviewTransport.appView) : nil,
+                           supabaseAnonKey: arguments.social ? "preview-harness-anon-key" : nil, webAppURL: URL(string: PreviewTransport.webApp),
+                           oauthCallbackURL: AppConfig.defaultOAuthCallback)
+        var handles = Dictionary((records.directory?.all ?? []).map { ($0.handle, $0.did) }, uniquingKeysWith: { first, _ in first })
+        handles[owner.handle] = owner.did
+        services = PreviewStoreServices(host: host, clock: clock, handles: handles)
+        authenticator = PreviewAuthenticator()
+
+        // The device.
+        let kv = MemoryKeyValueStore()
+        self.kv = kv
+        files = StoreFiles(root: FileManager.default.temporaryDirectory.appendingPathComponent("preview-\(UUID().uuidString)", isDirectory: true))
+        guard !arguments.signedOut else {
+            tokens = InMemorySessionTokenStore()
+            snapshot = nil
+            return
+        }
+        tokens = InMemorySessionTokenStore(tokens: [owner.did: PreviewTransport.sessionToken], active: owner.did)
+        kv.setString("1", forKey: "tracker-had-session")
+        for (part, key) in [("settings", CheckinDeviceStore.settingsKey(did: owner.did)), ("later", CheckinDeviceStore.laterKey(did: owner.did))] {
+            guard let held = records.device[part], held.objectValue?.isEmpty == false else { continue }
+            kv.setString(OrderedJSON(held).stringify(), forKey: key)
+        }
+        let unread = arguments.social && (arguments.unread || route?.hasPrefix("/notifications") == true)
+        let seen = unread ? records.notificationsSeen ?? now : now
+        kv.setString(jsNumberString(Double(JSEpoch.ms(seen))), forKey: NotificationStore.seenKey(did: owner.did))
+
+        // A first load is a device that has saved nothing.
+        guard !arguments.cold, arguments.firstLoad == nil else {
+            snapshot = nil
+            return
+        }
+        let saved = Self.snapshot(of: account, did: owner.did, spaces: arguments.spaces, kept: records.keptParts, personal: records.spaces)
+        snapshot = saved
+        let at = files.snapshot(did: owner.did)
+        try FileManager.default.createDirectory(at: at.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try TrackerJSON.encoder.encode(saved).write(to: at, options: .atomic)
+    }
+
+    // MARK: The snapshot
+
+    /// What the store saves once it has read all of `repos`: the public
+    /// records, and the private parts as far as this device has read them.
+    private static func snapshot(of repos: PreviewRepos, did: String, spaces: PreviewArguments.Spaces, kept: Set<String>,
+                                 personal: [PreviewHost.Space]) -> StoreSnapshot {
+        let mine = repos.repo(did)
+        func records(_ rows: [PreviewRow]) -> [RepoRecord] {
+            rows.map { RepoRecord(uri: $0.uri, rkey: $0.rkey, cid: PreviewHost.cid($0.uri), collection: $0.collection, space: $0.space, value: $0.value) }
+        }
+        func held(_ collection: TrackerCollection) -> [RepoRecord] { records(mine?[collection.nsid] ?? []) }
+        let space = personal.first { $0.type == SpaceType.personal.nsid }?.uri
+        func parts(_ collection: TrackerCollection) -> [RepoRecord] {
+            guard spaces == .on || kept.contains(collection.nsid) else { return [] }
+            return records(repos.repo(did, space: space)?[collection.nsid] ?? [])
+        }
+
+        var slices = RecordSlices()
+        slices.trackers = Substrate.order.flatMap { held($0.collection) }.newestFirst()
+        slices.entryParts = parts(.entryPart)
+        slices.folderParts = parts(.folderPart)
+        slices.entriesByTracker = held(.entry).byTracker { $0.value }.mapValues { $0.inEntryOrder() }
+        if !slices.entryParts.isEmpty {
+            slices.entriesByTracker = FieldPrivacy.joinEntryParts(slices.entriesByTracker, parts: slices.entryParts, did: did, trackers: slices.trackers)
+        }
+        for slice in ListSlice.allCases where slice != .entryParts && slice != .folderParts {
+            slices[slice] = slice == .checkinRecords ? held(slice.collection).inOccurrenceOrder() : held(slice.collection).newestFirst()
+        }
+        for slice in SingletonSlice.allCases {
+            slices[slice] = held(slice.collection).first
+        }
+        let running = held(.timer).first.flatMap { ClockResolution.clock(from: $0.value) }
+        return StoreSnapshot(slices, runningTimer: running, known: Set(SingletonSlice.allCases))
+    }
+
+    // MARK: As it runs
+
+    /// What a probe of the account's host says of spaces: they are here, with
+    /// these in them, or who doesn't serve them.
+    @MainActor public func answer(_ store: SpaceStore) {
+        guard let did else { return }
+        store.update { store in
+            store.supported = spaces != nil
+            store.status = spaces == nil ? .unsupported : .ready
+            store.reason = spaces == nil ? .backend : nil
+            store.personal = spaces?.first { $0.type == SpaceType.personal.nsid && $0.uri.hasPrefix("at://\(did)/") }?.uri
+            store.groups = (spaces ?? []).filter { $0.type == SpaceType.group.nsid }.map { space in
+                let authority = SpaceURI.parse(space.uri)?.authority ?? ""
+                return SpaceStore.Group(uri: space.uri, authority: authority, skey: space.skey, mine: authority == did)
+            }
+        }
+    }
+
+    /// `-offline`: the network goes once the account's first load is in, as a
+    /// device's does. Returns at once without it.
+    @MainActor public func follow(_ store: TrackerStore) async {
+        guard arguments.offline else { return }
+        while did != nil, store.loadedAt == nil {
+            guard (try? await Task.sleep(for: .milliseconds(20))) != nil else { return }
+        }
+        host.goOffline()
+        connectivity.isOnline = false
+        store.sync.set(online: false)
+        store.connectivityChanged(online: false)
+    }
+}
+
+/// `navigator.onLine`, for a preview.
+@MainActor public final class PreviewConnectivity: ConnectivityProvider {
+    public internal(set) var isOnline = true
+
+    nonisolated init() {}
+}
+#endif

@@ -62,16 +62,14 @@ const splitUri = (uri) => {
 /** Repos in order, each its collections in order, each its rows: Map key -> { did, space, collections: Map nsid -> Map rkey -> value }. */
 function repoMap() {
   const repos = new Map()
-  return {
-    repos,
-    put(did, space, nsid, rkey, value) {
-      const key = `${space || ''}|${did}`
-      if (!repos.has(key)) repos.set(key, { did, space, collections: new Map() })
-      const { collections } = repos.get(key)
-      if (!collections.has(nsid)) collections.set(nsid, new Map())
-      collections.get(nsid).set(rkey, value)
-    },
+  const rows = (did, space, nsid) => {
+    const key = `${space || ''}|${did}`
+    if (!repos.has(key)) repos.set(key, { did, space, collections: new Map() })
+    const { collections } = repos.get(key)
+    if (!collections.has(nsid)) collections.set(nsid, new Map())
+    return collections.get(nsid)
   }
+  return { repos, rows, put: (did, space, nsid, rkey, value) => void rows(did, space, nsid).set(rkey, value) }
 }
 
 function eachRow(map, visit) {
@@ -80,18 +78,22 @@ function eachRow(map, visit) {
   }
 }
 
-const written = (map) =>
+/** `empty`: the collections with nothing in them too, which keep their place for what a variant or --social puts there (the AppView indexes in this order). */
+const written = (map, { empty = false } = {}) =>
   [...map.repos.values()].map(({ did, space, collections }) => ({
     did,
     ...(space ? { space } : {}),
-    collections: [...collections].filter(([, rows]) => rows.size).map(([nsid, rows]) => ({ nsid, rows: [...rows] })),
+    collections: [...collections].filter(([, rows]) => empty || rows.size).map(([nsid, rows]) => ({ nsid, rows: [...rows] })),
   }))
 
 /** The account's repo as fixture.mjs builds it, then its spaces' repos. */
 function accountWorld(F, now, variant) {
   const map = repoMap()
   const f = F.buildFixture(F.PREVIEW_DID, now, { variant })
-  for (const [nsid, rows] of Object.entries(f.records)) for (const r of rows) map.put(f.did, null, nsid, splitUri(r.uri).rkey, r.value)
+  for (const [nsid, rows] of Object.entries(f.records)) {
+    map.rows(f.did, null, nsid)
+    for (const r of rows) map.put(f.did, null, nsid, splitUri(r.uri).rkey, r.value)
+  }
   const s = F.buildSpaceFixture(F.PREVIEW_DID, now, { variant })
   for (const [space, repos] of Object.entries(s.repos)) {
     for (const [did, collections] of Object.entries(repos)) for (const [nsid, rows] of Object.entries(collections)) for (const r of rows) map.put(did, space, nsid, r.rkey, r.value)
@@ -117,7 +119,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 // An imported workout's key ends in its source's hash, which a move can't
 // follow: compared across days, the last two characters of every key are left
 // out.
-const masked = (text) => text.replace(/\/([2-7a-z]{11})[2-7a-z]{2}(?=["/]|$)/gm, '/$1')
+const masked = (text) => text.replace(/\/([2-7a-z]{11})[2-7a-z]{2}(?=["/ ]|$)/gm, '/$1')
 const whole = (text) => text
 
 /** What turns `from` into `to`: the rows gone, and the rows new or changed (`by`: which keys are one). */
@@ -365,7 +367,7 @@ export async function previewPart({ root, mod, generator, dir }) {
     fixed: [...fixed].sort(),
     variants: variants.map((v) => v.split(',').sort().join(',')),
     spaces: { list: base.spaces.spaces, members: base.spaces.members, people: F.SPACE_MEMBERS },
-    repos: written(base.map),
+    repos: written(base.map, { empty: true }),
   }
 
   for (const variant of variants) {
@@ -455,6 +457,10 @@ function snapshotDigest(s) {
 }
 
 const withoutCid = ({ cid, ...row }) => row // eslint-disable-line no-unused-vars
+// Rows are indexed a millisecond apart in the order they are met, which a
+// variant's patch can't always keep (someone joins another challenge first):
+// a variant's are compared without it.
+const withoutOrder = ({ cid, indexed_at, id, ...row }) => row // eslint-disable-line no-unused-vars
 
 /** What the web's build says at one moment. */
 function checkOf(F, SF, AV, variant, local, mode) {
@@ -464,7 +470,8 @@ function checkOf(F, SF, AV, variant, local, mode) {
   const social = SF.buildSocialFixture(fixture, now, {})
   const av = AV.buildAppView(social)
   const tables = {}
-  for (const [name, rows] of [...av.tables, ...Object.entries(av.views)]) if (rows.length) tables[name] = digest(rows.map((r) => canonical(withoutCid(r))))
+  const compared = variant === 'artboard' ? withoutCid : withoutOrder
+  for (const [name, rows] of [...av.tables, ...Object.entries(av.views)]) if (rows.length) tables[name] = digest(rows.map((r) => canonical(compared(r))))
   return {
     fixture: variant,
     now: local,
