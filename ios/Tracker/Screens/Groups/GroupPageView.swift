@@ -203,8 +203,8 @@ private struct GroupChallenge: View {
     private func drawing(_ now: Date) -> some View {
         let v = challenge.challenge
         let tracker = store.participation(forChallenge: challenge.uri)
-            .flatMap { Analytics.truthyString($0.value["tracker"]) }.flatMap { store.tracker(byUri: $0) }
-        let name = Analytics.truthyString(v.raw["name"]) ?? "Challenge"
+            .flatMap { $0.value["tracker"]?.stringValue }.flatMap { store.tracker(byUri: $0) }
+        let name = ChallengeRowReading.name(challenge)
         let color = ChallengeRowReading.color(challenge, tracker: tracker, trackers: store.trackers)
         let line = Groups.rowLine(v, now: now, words: DateWords(locale: clock.locale, cal: clock.cal), cal: clock.cal, viewer: store.unitsViewer)
         let ranked = board.ranked, place = SpacesView.groupPlace(ranked), reading = board.reading
@@ -351,7 +351,7 @@ private struct MemberRow: View {
 
     private var avatar: some View {
         Avatar(name: person.displayName.isEmpty ? person.handle.isEmpty ? "?" : person.handle : person.displayName, size: .s36,
-               imageURL: person.avatarURL)
+               imageURL: URL(string: person.avatar))
     }
 
     private func remove(_ name: String) { model.openRemove(person.did, name: name) }
@@ -453,10 +453,8 @@ private struct GroupConfirm: View {
             title: ask.title, message: ask.message, keep: ConfirmAnswer(ask.keep) { model.sheet = nil },
             confirm: ConfirmAnswer(ask.go, waits: model.confirmWaits) {
                 if await model.carryOut(confirm) { router.openGroups(replace: true) }
-            }, busyLabel: ask.busy
-        ) {
-            if model.confirmWaits { SheetLine(confirm.offline) }
-        }
+            }, busyLabel: ask.busy,
+            body: { if model.confirmWaits { SheetLine(confirm.offline) } })
     }
 }
 
