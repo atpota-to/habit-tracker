@@ -58,12 +58,13 @@ public struct HealthChoice: Sendable, Hashable, Codable {
         self.copyPast = copyPast
     }
 
-    /// The choice a stored link stands for.
+    /// The choice a stored link stands for, less what its preset can't do: a
+    /// record may say to save what is only read, or to copy a sensitive type.
     public init(link: HealthLink, preset: String) {
-        let direction = link.direction
+        let direction = link.direction, known = HealthPresets.preset(preset)
         self.init(preset: preset, read: direction == .read || direction == .both,
-                  save: direction == .write || direction == .both,
-                  destination: link.publish == true ? .tracker : .device, copyPast: false)
+                  save: (direction == .write || direction == .both) && known?.canSave == true,
+                  destination: link.publish == true && known?.isSensitive == false ? .tracker : .device, copyPast: false)
     }
 
     /// nil: Apple Health isn't used at all.
@@ -188,8 +189,9 @@ public struct HealthDeviceState: Sendable, Hashable, Codable {
         read(data).state
     }
 
-    /// The same, and whether that is all the file held: false for bytes that
-    /// had to be dropped, which `HealthDeviceStore` keeps a copy of.
+    /// The same, and whether that is all the file held: false when any of it,
+    /// down to one consent, had to be left out, and then `HealthDeviceStore`
+    /// keeps a copy of the file.
     static func read(_ data: Data?) -> (state: HealthDeviceState, whole: Bool) {
         guard let data else { return (HealthDeviceState(), true) }
         guard let object = (try? TrackerJSON.decode(data))?.objectValue,
@@ -199,7 +201,14 @@ public struct HealthDeviceState: Sendable, Hashable, Codable {
         for (uri, value) in stored ?? [:] {
             if let entry = HealthDeviceEntry(json: value) { state.trackers[uri] = entry }
         }
-        return (state, stored != nil && state.trackers.count == stored?.count)
+        return (state, stored != nil && holds(state.json, all: .object(object)))
+    }
+
+    /// Is everything `stored` says in `kept`? A key left out says null.
+    private static func holds(_ kept: JSONValue, all stored: JSONValue) -> Bool {
+        if stored == kept || stored == .null { return true }
+        guard let kept = kept.objectValue, let stored = stored.objectValue else { return false }
+        return stored.allSatisfy { holds(kept[$0.key] ?? .null, all: $0.value) }
     }
 
     /// The file's bytes: compact JSON, every key written (null where there is

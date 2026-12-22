@@ -50,6 +50,23 @@ import Testing
         #expect(jsToFixed(.leastNonzeroMagnitude, 100) == "0." + String(repeating: "0", count: 100))
     }
 
+    // MARK: jsPrecision (Node: `Number(x.toPrecision(digits))`)
+
+    static let precisionRows: [(Double, Int, Double)] = [
+        (3.2497713353806144, 12, 3.24977133538), (1.0 / 3.6, 12, 0.277777777778), (1609.344, 12, 1609.344),
+        (123_456_789_012_345.6, 12, 123_456_789_012_000), (1.0005, 4, 1), (0.000001234567890123, 12, 0.00000123456789012),
+        (1e21, 12, 1e21), (5e-324, 12, 5e-324), (1.7976931348623157e308, 3, .infinity), (-9.9999999999995, 12, -10),
+        (999_999_999_999.5, 12, 1e12), (2.5, 1, 3), (-2.5, 1, -3), (1.25, 2, 1.3), (0.1 + 0.2, 16, 0.3), (0, 12, 0),
+        (-0.0, 12, 0), (123.456, 2, 120), (9.995, 3, 9.99), (.infinity, 12, .infinity),
+    ]
+
+    @Test func precision() {
+        for (x, digits, want) in Self.precisionRows {
+            #expect(jsPrecision(x, digits) == want, "(\(x)).toPrecision(\(digits))")
+        }
+        #expect(jsPrecision(.nan, 12).isNaN)
+    }
+
     // MARK: jsRound (Node)
 
     static let roundRows: [(Double, Double)] = [

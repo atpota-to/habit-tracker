@@ -47,6 +47,15 @@ struct ConnectionServiceTests {
         await #expect(throws: down) { try await service(failing).listForeignRecords(did: Self.me, collection: Self.post) }
     }
 
+    /// The same page over and over would be counted as many records.
+    @Test func cursorsInACircle() async {
+        let host = ScriptedRepoAgent.circling(["2", "3", "2"], "records", ["uri": "at://1", "value": ["createdAt": "2026-10-18T08:00:00Z"]])
+        await #expect(throws: XRPCError.self) {
+            try await service(host).previewConnection(did: Self.me, connection: ConnectionConfig(raw: ["collection": .string(Self.post)]))
+        }
+        #expect(host.calls.count == 3)
+    }
+
     @Test func noCollectionNoRequest() async throws {
         let agent = pages(1)
         for collection in [nil, ""] {

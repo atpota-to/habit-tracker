@@ -69,8 +69,9 @@ public struct HealthApply: Sendable, Hashable {
     /// What was asked, when Apple Health was; its `copy` is nil, and
     /// `consent` goes there.
     public var receiptRequest: HealthReceipt?
-    /// The first whole local day shared, when that is limited. Only an answer
-    /// changes what the device keeps: read it with `receiptRequest`.
+    /// The first whole local day shared, when that is limited. nil clears what
+    /// the device keeps only with a `receiptRequest`; without one Apple Health
+    /// wasn't asked, and nil says nothing.
     public var limitedFrom: String?
 
     public init(choice: HealthChoice?, linkIn: HealthLinkSource, keepsRecord: Bool = false, consent: CopyConsent? = nil,
@@ -171,6 +172,8 @@ public struct HealthLinkFlow: Sendable, Hashable {
     /// what the tracker already uses, so it opens on the explainer.
     public static func askingAgain(_ choice: HealthChoice, device: DeviceWord) -> HealthLinkFlow {
         var flow = HealthLinkFlow(origin: .settings, original: choice, choice: choice, device: device)
+        // A link that does nothing in this build has nothing to ask for.
+        guard choice.direction != nil else { return flow }
         flow.asksAgain = true
         flow.request = .shouldRequest
         flow.open(on: .explain)
@@ -290,6 +293,8 @@ public struct HealthLinkFlow: Sendable, Hashable {
         case (.choose, .next(let request, let save, let limitedFrom)):
             self.request = request
             known = .linked(save: choice.save ? save : .notApplicable, limitedFrom: choice.read ? limitedFrom : nil)
+            // A take-over starts from the record, which may copy what this build can't.
+            if addsCopying, !mayCopy(flags) { choice.destination = .device }
             return next(now: now, cal: cal, tracker: tracker)
 
         case (.confirmStop, .confirmStop(let keepCopied, let removeSaved)):
@@ -299,7 +304,7 @@ public struct HealthLinkFlow: Sendable, Hashable {
         case (.confirmStop, .cancelStop), (.confirmStop, .cancel):
             if opening == .choose { step = .choose } else { return close() }
 
-        case (.confirmCopy, .confirmCopy):
+        case (.confirmCopy, .confirmCopy) where choice.copies && mayCopy(flags):
             consent = newConsent(now: now, cal: cal, tracker: tracker)
             return afterCopy(now: now, cal: cal, tracker: tracker)
         case (.confirmCopy, .keepOnDevice) where origin != .scope:

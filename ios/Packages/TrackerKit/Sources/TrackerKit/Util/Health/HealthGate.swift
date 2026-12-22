@@ -9,7 +9,8 @@
 // to publish, this device syncing it, and a receipt here that is new enough,
 // for the repo the tracker is in, covering that day and (a workout) every
 // column and route it would write. The order of the holds is a contract the
-// vectors test.
+// vectors test. What the caller can't say (where the link came from, what a
+// workout tracker copies) holds too.
 //
 // READING NEVER WAITS FOR IT. A figure held from copying still shows on this
 // device: `read` says `read(toOutbox: false)`.
@@ -231,7 +232,8 @@ public enum HealthGate {
     public static func save(link: HealthLink?, source: HealthLinkSource?, entry: HealthDeviceEntry?,
                             tracker: HealthTrackerFacts, isAuto: Bool, status: HealthSaveStatus) -> SaveDecision {
         guard let link, saves(link) else { return .hold(.noSave) }
-        guard source != .device, HealthPolicy.maySave(link.metric ?? "") else { return .hold(.sensitive) }
+        guard source == .record, HealthPolicy.maySave(link.metric ?? "") else { return .hold(.sensitive) }
+        guard preset(link, tracker).canSave else { return .hold(.noSave) }
         guard !isAuto else { return .hold(.derived) }
         guard !tracker.archived else { return .hold(.archived) }
         guard entry?.syncHere == true else { return .hold(.notSyncedHere) }
@@ -281,7 +283,9 @@ public enum HealthGate {
         // Copying was turned off, and on again somewhere, since this device agreed.
         if let turnedOn = link.publishFrom, !isOnOrAfter(copy.from, turnedOn) { return held(.staleConsent) }
         guard copy.repo == tracker.repo else { return held(.repoChanged) }
-        if let now = tracker.scope, copy.scope?.covers(now) != true { return held(.widened) }
+        if tracker.scope != nil || tracker.sport != nil {
+            guard let now = tracker.scope, copy.scope?.covers(now) == true else { return held(.widened) }
+        }
         return .success(copy)
     }
 
@@ -306,11 +310,12 @@ public enum HealthGate {
         guard facts.available else { return .unavailableHere(summary) }
         guard entry?.syncHere == true else { return .elsewhere(summary) }
         if summary.read, tracker.hasOtherReader { return .otherReader(summary, name: tracker.readerName ?? "") }
-        if facts.request == .shouldRequest || (summary.save && facts.save == .notDetermined) {
+        if (summary.read || summary.save) && facts.request == .shouldRequest
+            || summary.save && facts.save == .notDetermined {
             return .needsAccess(summary)
         }
         let limitedFrom = summary.read ? entry?.limitedFrom : nil
-        return .active(HealthActiveLink(summary: summary, saving: saving(link, source, facts.save),
+        return .active(HealthActiveLink(summary: summary, saving: saving(link, source, summary, facts.save),
                                         limitedFrom: limitedFrom,
                                         nothingYet: summary.read && !facts.hasFigures && limitedFrom == nil))
     }
@@ -318,8 +323,9 @@ public enum HealthGate {
     /// A link in a line: what it reads and saves, and where its figures are.
     public static func summary(link: HealthLink, source: HealthLinkSource?, entry: HealthDeviceEntry?,
                                tracker: HealthTrackerFacts, flags: HealthFlags) -> HealthLinkSummary {
-        let preset = HealthPresets.preset(of: link, trackerURI: tracker.uri, sport: tracker.sport)
-        return HealthLinkSummary(preset: preset.id, read: reads(link), save: saves(link),
+        let preset = preset(link, tracker)
+        return HealthLinkSummary(preset: preset.id, read: reads(link),
+                                 save: saves(link) && isEveryday(link, source) && preset.canSave,
                                  figures: figures(link: link, source: source, entry: entry, tracker: tracker,
                                                   flags: flags))
     }
@@ -338,9 +344,10 @@ public enum HealthGate {
         }
     }
 
-    private static func saving(_ link: HealthLink, _ source: HealthLinkSource?, _ status: HealthSaveStatus) -> SavingState {
+    private static func saving(_ link: HealthLink, _ source: HealthLinkSource?, _ summary: HealthLinkSummary,
+                               _ status: HealthSaveStatus) -> SavingState {
         guard isEveryday(link, source) else { return .locked }
-        guard saves(link), HealthPolicy.maySave(link.metric ?? "") else { return .off }
+        guard summary.save else { return .off }
         return status == .denied ? .notAllowed : .on
     }
 
@@ -350,7 +357,7 @@ public enum HealthGate {
     /// (a post, a share card, a file)? Yes when no figure is Apple Health's,
     /// or when the person copies them into the record anyway.
     public static func mayLeaveDevice(link: HealthLink?, source: HealthLinkSource?, flags: HealthFlags) -> Bool {
-        guard let link, reads(link) else { return true }
+        guard let link, link.direction != .write else { return true }
         return isEveryday(link, source) && flags.copying && link.publish == true
     }
 
@@ -367,11 +374,17 @@ public enum HealthGate {
 
     private static func saves(_ link: HealthLink) -> Bool { link.direction == .write || link.direction == .both }
 
+    /// What the link is on this tracker: a record may say to save what only
+    /// ever reads (a workout tracker's rows, mindful minutes).
+    private static func preset(_ link: HealthLink, _ tracker: HealthTrackerFacts) -> HealthPreset {
+        HealthPresets.preset(of: link, trackerURI: tracker.uri, sport: tracker.sport)
+    }
+
     /// An everyday type in the record. A sensitive one is held whichever
     /// place names it: a record's from an older build is moved into the file
     /// at the next save.
     private static func isEveryday(_ link: HealthLink, _ source: HealthLinkSource?) -> Bool {
-        source != .device && HealthPolicy.tier(of: link.metric ?? "") == .everyday
+        source == .record && HealthPolicy.tier(of: link.metric ?? "") == .everyday
     }
 
     /// One tracker reads a sport on a device; one that isn't a workout

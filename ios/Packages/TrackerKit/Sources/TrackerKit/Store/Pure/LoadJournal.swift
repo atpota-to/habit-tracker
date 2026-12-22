@@ -113,6 +113,17 @@ public struct LoadJournal: Sendable {
         if entries[op.key]?.op.id == op.id { entries[op.key] = nil }
     }
 
+    /// The newest op journaled for a record, sent or not.
+    public func op(forKey key: String) -> OutboxOp? {
+        entries[key]?.op
+    }
+
+    /// `op` went out as `record`, not as it was queued: an occurrence merged
+    /// with the host's. A load that keeps it must lay that over.
+    public mutating func rewrite(_ op: OutboxOp, record: JSONObject) {
+        if entries[op.key]?.op.id == op.id { entries[op.key]?.op.record = record }
+    }
+
     // MARK: Loads
 
     public mutating func beginLoad() -> Token {
