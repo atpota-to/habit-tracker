@@ -11,13 +11,7 @@ struct ChartSheet: View {
 
     var body: some View {
         SheetScaffold(title: model.state.title, description: ChartSheetState.description(model.dashboard), onClose: close) {
-            if let empty = model.emptyWords {
-                Text(verbatim: empty).type(.secondary, weight: .semibold).foregroundStyle(Palette.dim)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, Space.s1)
-            } else {
-                form
-            }
+            if let empty = model.emptyWords { quiet(empty) } else { form }
         } footer: {
             foot
         }
@@ -42,15 +36,33 @@ struct ChartSheet: View {
             if let tracker = model.tracker {
                 if model.refusal.isEmpty { choices(tracker) } else { refusal(tracker) }
             }
-            if !model.state.error.isEmpty { FormError(model.state.error) }
+            if !model.state.error.isEmpty {
+                let error = model.state.error
+                reason(error).onAppear { AccessibilityNotification.Announcement(error).post() }
+            }
         }
+    }
+
+    private func quiet(_ words: String) -> some View {
+        Text(verbatim: words).type(.secondary, weight: .semibold).foregroundStyle(Palette.dim)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Why it can't be saved: ink with the alert icon, never red.
+    private func reason(_ words: String) -> some View {
+        HStack(alignment: .top, spacing: 6) {
+            ConceptIconView(.alert, size: 16, relativeTo: .subheadline).padding(.top, 2)
+            Text(verbatim: words).type(.secondary, weight: .bold).fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(Palette.ink)
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder private func refusal(_ tracker: TrackerRef) -> some View {
         if FieldPrivacy.inSpace(tracker) {
             PrivacyNote(kind: .space(notEncrypted: SpaceCopy.notEncrypted), size: .md, tone: .ink) { Text(verbatim: model.refusal) }
         } else {
-            FormError(model.refusal)
+            reason(model.refusal)
         }
     }
 
@@ -102,7 +114,7 @@ struct ChartSheet: View {
         let (offer, post) = model.sharing(auth.session.map { ShareSession(did: $0.did, handle: $0.handle) })
         switch offer {
         case .hidden: EmptyView()
-        case .locked(let words): FormNote(words).padding(.top, -Space.s2)
+        case .locked(let words): quiet(words)
         case .ready, .held:
             let isHeld = offer == .held
             FlowLayout(spacing: Space.s3, lineSpacing: Space.s2) {
@@ -111,7 +123,7 @@ struct ChartSheet: View {
                 }
                 .buttonStyle(.concept(.secondary, size: .sm, icon: .share, waits: isHeld))
                 .accessibilityHint(Text(verbatim: isHeld ? ChartSheetState.saveFirst : ""))
-                if isHeld { FormNote(ChartSheetState.saveFirst).frame(minHeight: Size.target) }
+                if isHeld { quiet(ChartSheetState.saveFirst).frame(minHeight: Size.target) }
             }
             .padding(.top, -Space.s2)
         }

@@ -89,7 +89,7 @@ private struct DashboardCharts: View {
         _ charts: [DashboardViewModel.Chart], _ shown: [DashboardViewModel.Chart], query: String
     ) -> some View {
         if charts.isEmpty {
-            EmptyState(title: BoardChartsState.emptyTitle(dashboard)) { add(0, size: .md) }.padding(.top, Space.s4)
+            EmptyState(title: BoardChartsState.emptyTitle(dashboard)) { add(0, size: .lg) }.padding(.top, Space.s4)
         } else if shown.isEmpty {
             EmptyState(
                 title: BoardChartsState.noMatchTitle, message: BoardChartsState.noMatchText(query: query, dashboard), live: true
@@ -98,7 +98,7 @@ private struct DashboardCharts: View {
             }
             .padding(.top, Space.s4)
         } else if model.state.arranging {
-            ArrangeList(model: model, dashboard: dashboard, charts: charts, focus: $focus)
+            ArrangeList(model: model, dashboard: dashboard, charts: charts, focus: $focus).padding(.top, Space.s3)
         } else {
             let spans = layout == .phone ? Dashboard.phoneSpans(shown.map(\.tile.wide)) : shown.map { $0.tile.deskWide ? 2 : 1 }
             Board(label: Dashboard.boardName(dashboard)) {
