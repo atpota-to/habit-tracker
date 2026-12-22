@@ -24,16 +24,19 @@ import TrackerKit
 
     @ObservationIgnored private let store: TrackerStore
     @ObservationIgnored private let device: CheckinDeviceStore
+    @ObservationIgnored private let health: HealthDeviceStore?
     @ObservationIgnored private let sync: SyncStatus
     @ObservationIgnored private let toasts: ToastCenter
     @ObservationIgnored private let reminders: ReminderCenter
     @ObservationIgnored private let clock: any StoreClock
 
-    init(id: String, store: TrackerStore, device: CheckinDeviceStore, sync: SyncStatus, toasts: ToastCenter,
-         reminders: ReminderCenter, clock: any StoreClock) {
+    /// - Parameter health: This device's Apple Health links; nil without them.
+    init(id: String, store: TrackerStore, device: CheckinDeviceStore, health: HealthDeviceStore? = nil, sync: SyncStatus,
+         toasts: ToastCenter, reminders: ReminderCenter, clock: any StoreClock) {
         state = CheckinSetupState(id: id)
         self.store = store
         self.device = device
+        self.health = health
         self.sync = sync
         self.toasts = toasts
         self.reminders = reminders
@@ -60,7 +63,7 @@ import TrackerKit
         return Outside(
             setup: CheckinSetupState.Reading(
                 checkins: store.checkins.map { CheckinsValue(raw: $0.value) }, known: store.checkinsKnown, trackers: store.trackers,
-                settledAt: store.settledAt, online: sync.online, settings: { settings[$0] ?? CheckinDevice() }),
+                health: health?.state.trackers ?? [:], settledAt: store.settledAt, online: sync.online, settings: { settings[$0] ?? CheckinDevice() }),
             permission: reminders.permission)
     }
 

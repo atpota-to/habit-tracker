@@ -48,12 +48,14 @@ public struct CheckinsPage: Sendable, Equatable {
     /// - Parameters:
     ///   - known: The check-ins record was read, or confirmed absent.
     ///   - settled: A load came back this session, or none will: offline.
+    ///   - health: `HealthDeviceStore`'s entries, by tracker URI.
     ///   - device: This device's settings for a check-in.
-    public init(checkins: CheckinsValue?, known: Bool, settled: Bool, trackers: [TrackerRef], device: (String) -> CheckinDevice) {
+    public init(checkins: CheckinsValue?, known: Bool, settled: Bool, trackers: [TrackerRef], health: [String: HealthDeviceEntry],
+                device: (String) -> CheckinDevice) {
         let byUri = Dictionary(trackers.map { ($0.uri, $0) }) { $1 }
         rows = (checkins?.checkins ?? []).compactMap { checkin in
             guard let id = checkin.id else { return nil }
-            let row = CheckinSetup.checkinRow(checkin, device: device(id), byUri: byUri)
+            let row = CheckinSetup.checkinRow(checkin, device: device(id), byUri: byUri, health: health)
             return Row(id: id, title: row.title, subtitle: row.paused ? "Paused · \(row.subtitle)" : row.subtitle)
         }
         stage = if checkins == nil, !known { settled ? .unloaded : .loading } else { rows.isEmpty ? .empty : .list }

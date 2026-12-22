@@ -19,7 +19,7 @@ struct CheckinsPageTests {
 
     private static func page(_ list: [CheckinDef]?, known: Bool = true, settled: Bool = true) -> CheckinsPage {
         let value = list.map { CheckinsValue(raw: ["checkins": .array($0.map { .object($0.raw) })]) }
-        return CheckinsPage(checkins: value, known: known, settled: settled, trackers: [run]) {
+        return CheckinsPage(checkins: value, known: known, settled: settled, trackers: [run], health: [:]) {
             $0 == "evening" ? CheckinDevice(times: ["20:30"]) : CheckinDevice()
         }
     }
