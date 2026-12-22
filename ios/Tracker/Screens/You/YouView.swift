@@ -176,11 +176,12 @@ private struct YouHead: View {
                 if isSupporter, !isPhone { SupporterBadge() }
             }
             if name.showHandle, let handle {
-                Text(verbatim: "@\(handle)")
+                Text(verbatim: HandleBreaks.text("@\(handle)"))
                     .type(isPhone ? .secondary : .row, weight: .medium)
                     .foregroundStyle(Palette.dim)
-                    .lineLimit(1)
+                    .lineLimit(textSize.isAccessibilitySize ? nil : 1)
                     .truncationMode(.tail)
+                    .accessibilityLabel(Text(verbatim: "@\(handle)"))
             }
         }
     }
@@ -309,7 +310,8 @@ struct LevelShape: View {
 private struct YouSettingsSection: View {
     var body: some View {
         SectionBlock(title: "Settings", action: SectionAction(label: "All settings", target: .navigate(AppRoute.settings))) {
-            EmptyView()
+            // The head shows the badge and the handle.
+            SettingsRowsView(layout: .list, supporterInHead: true, handleInHead: true)
         }
         .youPanel()
     }
