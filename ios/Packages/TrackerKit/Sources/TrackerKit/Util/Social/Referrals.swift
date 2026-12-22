@@ -247,7 +247,7 @@ public enum Referrals {
             return "Thanks. \(named ?? "They") \(named == nil ? "get" : "gets") the credit"
                 + (followed ? ", and you’re following them" : "") + (offline ? ". It saves when you’re back online." : ".")
         case .no: return "No problem. Nothing was saved."
-        case .none: return "That invite was already answered."
+        case InviteAnswer.none: return "That invite was already answered."
         case .`self`: return "That link is your own, so there’s nothing to answer."
         case .failed:
             return offline ? "Couldn’t save that while you’re offline. Try again once you’re back online." : "Couldn’t save that. Try again."
