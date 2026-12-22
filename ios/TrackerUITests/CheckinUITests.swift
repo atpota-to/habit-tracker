@@ -90,7 +90,8 @@ nonisolated final class CheckinUITests: XCTestCase {
         press("Log 2 rows", in: app)
         asks("Anything from the garden today?", in: app)
         press("Nothing today", in: app)
-        XCTAssertTrue(app.buttons["Carry on"].waitForExistence(timeout: 10), "one was left for later")
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", "one for later. Tap any to change it.")).firstMatch.exists)
     }
 
     /// Leaving writes nothing more, and the check-in carries on from there.

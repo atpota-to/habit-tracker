@@ -11,9 +11,9 @@ struct ChoiceCardInput: View {
 
     var body: some View {
         let chosen = ask.face.answered.last?.entry.choice ?? ""
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: narrowest), spacing: 10)], spacing: 10) {
+        BoardLayout(columns: .fitting(narrowest, least: 1), gap: 10) {
             ForEach(CheckinFlow.vocabulary(ask.tracker), id: \.self) { word in
-                Pick(word, onCard: true, selected: chosen.isEmpty ? nil : word == chosen) { ask.answer(.choice(word)) }
+                Pick(word, onCard: true, selected: chosen.isEmpty ? nil : word == chosen, fillsCell: true) { ask.answer(.choice(word)) }
             }
         }
         .accessibilityElement(children: .contain)

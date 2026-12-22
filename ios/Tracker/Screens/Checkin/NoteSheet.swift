@@ -12,6 +12,7 @@ struct NoteSheet: View {
     @State private var initial: String
     @State private var text: String
     @FocusState private var isWriting: Bool
+    @Environment(\.pageColorScheme) private var pageColorScheme
 
     init(session: CheckinSessionViewModel, item: SequenceItem) {
         self.session = session
@@ -33,6 +34,9 @@ struct NoteSheet: View {
             }
         }
         .trackerLabel(TrackerLabels.colorIdOf(item.tracker))
+        // The cards are dark in both themes; a sheet over them is the app's.
+        .preferredColorScheme(pageColorScheme)
+        .environment(\.colorScheme, pageColorScheme)
         .onAppear { isWriting = true }
     }
 }

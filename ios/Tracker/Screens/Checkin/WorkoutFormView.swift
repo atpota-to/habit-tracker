@@ -167,8 +167,9 @@ struct WorkoutFormView: View {
             field(cell, isFocused: typing == place) {
                 TextField(
                     text: Binding { form.text(cell.id, in: row) } set: { type($0, cell, row) },
-                    prompt: cell.input == .movingTime
-                        ? Text(verbatim: "h:mm:ss").foregroundStyle(label.palette.onSolidDim.opacity(0.85)) : nil
+                    // With none at all, the label would be drawn in the box.
+                    prompt: Text(verbatim: cell.input == .movingTime ? "h:mm:ss" : "")
+                        .foregroundStyle(label.palette.onSolidDim.opacity(0.85))
                 ) {
                     Text(verbatim: cell.label)
                 }
