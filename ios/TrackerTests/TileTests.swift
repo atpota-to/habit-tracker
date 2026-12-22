@@ -60,13 +60,12 @@ import TrackerKit
         #expect(try Measured(long, in: CGSize(width: 200, height: 900)).size.width == 200)
     }
 
-    /// The dots stand in the head's corner without making a tile taller than
-    /// its neighbour, and never push the name off.
+    /// The dots stand in the head's corner, which is as tall as their 44 (the
+    /// name's line is 20), and never push the name off.
     @Test func dotsInTheCorner() throws {
         let dots = MoreMenu(label: "More: report Run", items: [MenuItem(title: "Report this tracker", icon: .flag) {}])
         func tile(_ title: String, _ more: MoreMenu?) -> some View { Tile(color: .brick, title: title, more: more, note: "4 days", size: .auto) }
-        let plain = try height(tile("Run", nil))
-        #expect(try abs(height(tile("Run", dots)) - plain) <= 4)
+        #expect(try height(tile("Run", dots)) == height(tile("Run", nil)) + 24)
         #expect(try Measured(tile("A tracker with a long name of its own", dots), in: CGSize(width: 170, height: 900)).size.width == 170)
     }
 
