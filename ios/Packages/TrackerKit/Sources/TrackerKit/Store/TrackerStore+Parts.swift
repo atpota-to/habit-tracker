@@ -101,12 +101,16 @@ extension TrackerStore {
     /// `knownPart`: the part a row is known to have, joined in or in the list.
     func knownPart(_ trackerUri: String, row: RepoRecord?) -> RepoRecord? {
         guard let row else { return nil }
-        if let part = row.part {
-            return RepoRecord(uri: part.uri, rkey: part.rkey, cid: part.cid,
-                              collection: TrackerCollection.entryPart.nsid, space: part.space, value: part.value)
-        }
-        return entryParts.first {
+        return joinedPart(row) ?? entryParts.first {
             $0.value["tracker"]?.stringValue == trackerUri && PartBackstop.rkey(of: $0) == row.rkey
+        }
+    }
+
+    /// The part joined into a row, as the record it is.
+    func joinedPart(_ row: RepoRecord) -> RepoRecord? {
+        row.part.map {
+            RepoRecord(uri: $0.uri, rkey: $0.rkey, cid: $0.cid, collection: TrackerCollection.entryPart.nsid,
+                       space: $0.space, value: $0.value)
         }
     }
 
