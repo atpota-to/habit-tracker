@@ -9,6 +9,9 @@ import Testing
 @MainActor @Suite struct StoreSignOutTests {
     private static let me = StoreWorld.me, b = "did:plc:b", c = "did:plc:c"
     private static let bPersonal = "at://did:plc:b/space/to.atpota.tracker.personal/self"
+    /// What is left of an account's keys once it is signed out of; its
+    /// spaces' cache is `theSpacesOfEachAccount`'s.
+    private static let kept = ["tracker-spaces-", "tracker-share-", "tracker-notif-seen-"]
     private static let minePrivately = StoreVectors.uri(in: StoreVectors.personal, "time", "x")
 
     /// The coordinator over a store's world, and the changes it announced.
@@ -19,6 +22,8 @@ import Testing
         let compose = ComposeRequests()
         let celebrations = CelebrationCenter()
         let onboarding = OnboardingState()
+        let shelf = Shelf()
+        let libraries: LibraryStore
         private(set) var heard: [String] = []
         /// The store's account and its toasts, each time one was heard.
         private(set) var seen: [String] = []
@@ -28,8 +33,10 @@ import Testing
             self.world = world
             let store = world.store
             notifications = NotificationStore(kv: world.device.kv, connectivity: world.network) { _ in (true, []) }
+            libraries = LibraryStore(environment: shelf.environment(store))
             stores = StoreSignOut(store: store, spaces: spaces ?? world.spaces, device: store.device, notifications: notifications,
-                                  toasts: world.toasts, compose: compose, celebrations: celebrations, onboarding: onboarding)
+                                  toasts: world.toasts, compose: compose, celebrations: celebrations, onboarding: onboarding,
+                                  libraries: libraries)
             stores.leaving = { [weak self] did, why in self?.hear("leaving \(did) \(why)") }
             stores.arrived = { [weak self] did in self?.hear("arrived \(did)") }
         }
@@ -38,98 +45,68 @@ import Testing
             heard.append(what)
             seen.append("\(world.store.did ?? "nobody"), \(world.messages.count) toasts, \(world.store.trackers.count) trackers")
         }
+    }
 
-        func write(_ json: String, for did: String) throws {
-            let url = world.device.files.snapshot(did: did)
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Data(json.utf8).write(to: url)
+    /// Bookhive's records, one book finished, each read held until the test
+    /// says, and the trackers counted from them.
+    @MainActor private final class Shelf {
+        /// The next read waits for it.
+        var holding: FakeStoreServices.Gate?
+        private(set) var readers: [String] = []
+        private(set) var counted: [String] = []
+
+        func environment(_ store: TrackerStore) -> LibraryStoreEnvironment {
+            LibraryStoreEnvironment(
+                account: { store.did.map { LibraryAccount(did: $0, agent: ScriptedRepoAgent { _ in .null }) } },
+                online: { store.connectivity.isOnline },
+                list: { try await self.read($0.did, $1) },
+                run: { _, _ in .ok(written: []) },
+                trackers: { store.trackers },
+                count: { tracker, records, capped in
+                    self.counted.append(tracker.uri)
+                    await store.syncLibraryCount(tracker, records: records, capped: capped)
+                },
+                now: { LibraryStoreTests.readAt })
         }
 
-        func hasFile(_ did: String) -> Bool { FileManager.default.fileExists(atPath: world.device.files.snapshot(did: did).path) }
-
-        /// The device's keys of an account, by their store.
-        func keys(_ did: String) -> [String] {
-            ["tracker-checkin-device-\(did)", "tracker-checkin-later-\(did)", "tracker-home-letgo-\(did)", "tracker-share-\(did)",
-             "tracker-notif-seen-\(did)"].filter { world.device.kv.string(forKey: $0) != nil }
-        }
-
-        func seedKeys(_ did: String) {
-            for key in ["tracker-checkin-device-\(did)", "tracker-checkin-later-\(did)", "tracker-home-letgo-\(did)",
-                        "tracker-share-\(did)", "tracker-notif-seen-\(did)"] {
-                world.device.kv.setString("{}", forKey: key)
-            }
+        private func read(_ did: String, _ collections: [String]) async throws -> [String: LibraryList] {
+            readers.append(did)
+            let gate = holding
+            holding = nil
+            try await gate?.wait()
+            return Dictionary(uniqueKeysWithValues: collections.map { ($0, LibraryList(records: [LibraryStoreTests.a], capped: false)) })
         }
     }
 
-    // MARK: Another account's clock
-
-    @Test(arguments: [
-        (#"{"trackers":[],"entriesByTracker":{},"runningTimer":SPACE}"#, true),
-        (#"{"trackers":[],"entriesByTracker":{},"runningTimer":PUBLIC}"#, false),
-        (#"{"trackers":[],"entriesByTracker":{},"runningTimer":null}"#, false),
-        (nil, false),
-        ("{not json", false),
-        (#"{"trackers":[]}"#, false),
-        (#"{"runningTimer":{"trackerUri":"not-a-uri","startedAt":"2026-10-18T10:00:00.000Z"}}"#, false),
-        (#"{"runningTimer":{"trackerUri":"at://did:plc:b/space/to.atpota.tracker.personal/self/did:plc:b/to.atpota.tracker.time/x"}}"#, true),
-        (#"{"trackers":"nope","runningTimer":{"trackerUri":"at://did:plc:b/space/to.atpota.tracker.personal/self/did:plc:b/to.atpota.tracker.time/x","startedAt":5}}"#, true),
-        (#"{"runningTimer":{"trackerUri":"at://did:plc:b/space/to.atpota.tracker.group/3kabc/did:plc:b/to.atpota.tracker.time/x"}}"#, true),
-        ("null", false)
-    ] as [(String?, Bool)])
-    func theClockOfAnAccountNotBound(json: String?, expected: Bool) throws {
-        let rig = Rig()
-        func clock(_ uri: String) -> String { #"{"trackerUri":"\#(uri)","startedAt":"2026-10-18T10:00:00.000Z","category":null,"note":null}"# }
-        if let json {
-            try rig.write(json.replacingOccurrences(of: "SPACE", with: clock("\(Self.bPersonal)/\(Self.b)/to.atpota.tracker.time/x"))
-                .replacingOccurrences(of: "PUBLIC", with: clock("at://\(Self.b)/to.atpota.tracker.time/x")), for: Self.b)
-        }
-        #expect(rig.stores.deviceClock(of: Self.b) == expected)
-        #expect(!rig.stores.deviceClock(of: ""))
+    /// On `did`'s host, a tracker that counts their books.
+    private static func countsBooks(_ did: String, _ world: StoreWorld) {
+        world.host.put(LibraryTests.books.value, did: did, collection: Substrate.number.collection.nsid, rkey: "books")
     }
 
-    /// The account you're in is read from what the store holds.
-    @Test func theClockOfTheAccountYoureIn() throws {
-        let rig = Rig()
-        func snapshot(_ uri: String) -> String { #"{"trackers":[],"entriesByTracker":{},"runningTimer":{"trackerUri":"\#(uri)","startedAt":"2026-10-18T10:00:00.000Z"}}"# }
-        try rig.write(snapshot(Self.minePrivately), for: Self.me)
-        rig.world.store.initialize(did: Self.me, handle: nil)
-        #expect(rig.world.store.runningTimer?.trackerUri == Self.minePrivately)
-        #expect(rig.stores.deviceClock(of: Self.me))
-        try rig.write(snapshot(StoreVectors.uri("time", "x")), for: Self.me)
-        #expect(rig.stores.deviceClock(of: Self.me), "the state is read, not the file")
-    }
+    // MARK: Before leaving
 
-    // MARK: What is still queued
-
-    @Test func whatIsQueuedIsSent() async {
-        let rig = Rig()
-        #expect(await rig.stores.flushPending() == 0, "nobody is signed in")
-        #expect(rig.world.services.calls.isEmpty)
-        await rig.world.signIn()
-        rig.world.create(.number, "a")
-        rig.world.create(.number, "b")
-        #expect(rig.world.queued.count == 2)
-        #expect(await rig.stores.flushPending() == 0)
-    }
-
-    /// A host that doesn't answer holds a sign-out up for no longer than the
-    /// limit, and the pass goes on behind it.
-    @Test func aSlowHostIsWaitedForSoLong() async {
-        let rig = Rig()
-        await rig.world.signIn()
-        rig.world.create(.number, "a")
-        rig.world.create(.number, "b")
-        let gate = rig.world.services.hold { $0.kind == .put }
-        let waiting = Task { await rig.stores.flushPending(limit: .milliseconds(50)) }
-        await rig.world.settle()
-        #expect(gate.isWaiting && rig.world.queued.count == 2)
-        rig.world.timers.advance(ms: 49)
-        await rig.world.settle()
-        rig.world.timers.advance(ms: 1)
-        #expect(await waiting.value == 2)
+    /// The questions a switch and a sign-out ask first are the store's own
+    /// (`AccountsStoreTests`), and the wait is 4 s.
+    @Test func whatIsAskedFirst() async throws {
+        let rig = Rig(), world = rig.world
+        #expect(await rig.stores.flushPending() == 0 && !rig.stores.deviceClock(of: Self.b) && !rig.stores.deviceClock(of: ""))
+        try world.writeSnapshot(#"{"runningTimer":{"trackerUri":"\#(Self.bPersonal)/\#(Self.b)/to.atpota.tracker.time/x"}}"#, for: Self.b)
+        #expect(rig.stores.deviceClock(of: Self.b))
+        await world.signIn()
+        world.create(.number, "a")
+        let gate = world.services.hold { $0.kind == .put }
+        var left: Int?
+        Task { left = await rig.stores.flushPending() }
+        await world.settle()
+        world.timers.advance(ms: 3999)
+        await world.settle()
+        #expect(gate.isWaiting && left == nil)
+        world.timers.advance(ms: 1)
+        await world.settle()
+        #expect(left == 1)
         gate.open()
-        await rig.world.settle()
-        #expect(rig.world.queued.isEmpty, "its puts landed later")
+        await world.settle()
+        #expect(await rig.stores.flushPending() == 0 && rig.heard.isEmpty, "nothing has been left")
     }
 
     // MARK: A switch
@@ -137,7 +114,7 @@ import Testing
     @Test func aSwitch() async throws {
         let rig = Rig()
         let store = rig.world.store
-        try rig.write(#"{"trackers":[{"uri":"at://did:plc:b/to.atpota.tracker.number/n","rkey":"n","cid":"1","value":{"name":"Theirs"}}],"entriesByTracker":{}}"#, for: Self.b)
+        try rig.world.writeSnapshot(#"{"trackers":[{"uri":"at://did:plc:b/to.atpota.tracker.number/n","rkey":"n","cid":"1","value":{"name":"Theirs"}}],"entriesByTracker":{}}"#, for: Self.b)
         await rig.world.signIn()
         rig.world.create(.number, "a")
         store.runningTimer = RunningClock(trackerUri: Self.minePrivately, startedAt: "2026-10-18T10:00:00.000Z")
@@ -146,8 +123,12 @@ import Testing
         rig.compose.open(SharePayload(kind: .log, message: "Ran 10 km", link: "", ogImageUrl: ""))
         rig.onboarding.show()
         rig.world.spaces.update { $0.status = .ready; $0.supported = true; $0.groups = [] }
+        for (did, seen) in [(Self.me, "7"), (Self.b, "5")] { rig.world.device.kv.setString(seen, forKey: "tracker-notif-seen-\(did)") }
+        rig.notifications.initialize(did: Self.me)
+        #expect(rig.notifications.lastSeen == 7)
 
         await rig.stores.switchStores(to: Self.b)
+        #expect(rig.notifications.lastSeen == 5, "what is new is the next account's")
         #expect(rig.heard == ["leaving \(Self.me) switched", "arrived \(Self.b)"])
         #expect(rig.seen == ["\(Self.me), 1 toasts, 1 trackers", "\(Self.b), 0 toasts, 1 trackers"],
                 "still bound to the one left, then painted with the next one's")
@@ -223,18 +204,18 @@ import Testing
         let store = rig.world.store
         var removals = 0
         store.device.removeReminders = { removals += 1 }
-        try rig.write(#"{"trackers":[],"entriesByTracker":{},"runningTimer":{"trackerUri":"\#(Self.minePrivately)","startedAt":"2026-10-18T10:00:00.000Z"}}"#, for: Self.me)
+        try rig.world.writeSnapshot(#"{"trackers":[],"entriesByTracker":{},"runningTimer":{"trackerUri":"\#(Self.minePrivately)","startedAt":"2026-10-18T10:00:00.000Z"}}"#, for: Self.me)
         rig.world.spaces.update { $0.status = .ready; $0.supported = true }
         await rig.world.signIn(Self.b)
         rig.world.create(.number, "b")
         store.snapshots.persistNow()
-        rig.seedKeys(Self.b)
-        #expect(rig.hasFile(Self.b))
+        rig.world.seedAccount(Self.b)
+        #expect(rig.world.hasSnapshot(Self.b))
 
         await rig.stores.resetAfterSignOut(carryOn: true)
         #expect(rig.heard == ["leaving \(Self.b) signedOut"] && rig.seen == ["\(Self.b), 0 toasts, 1 trackers"])
-        #expect(!rig.hasFile(Self.b) && store.did == nil && removals == 1, "waited for its reminders")
-        #expect(rig.keys(Self.b) == ["tracker-share-\(Self.b)", "tracker-notif-seen-\(Self.b)"])
+        #expect(!rig.world.hasSnapshot(Self.b) && store.did == nil && removals == 1, "waited for its reminders")
+        #expect(rig.world.accountKeys(Self.b) == Self.kept)
         #expect(rig.world.outbox.count(for: Self.b) == 1, "what it never sent is kept")
         #expect(rig.world.spaces.status == .idle)
 
@@ -247,9 +228,9 @@ import Testing
         let rig = Rig()
         var removals = 0
         rig.world.store.device.removeReminders = { removals += 1 }
-        rig.seedKeys(Self.me)
+        rig.world.seedAccount(Self.me)
         await rig.stores.resetAfterSignOut(carryOn: false)
-        #expect(rig.heard.isEmpty && removals == 0 && rig.keys(Self.me).count == 5)
+        #expect(rig.heard.isEmpty && removals == 0 && rig.world.accountKeys(Self.me) == StoreWorld.accountKeys)
         #expect(!rig.stores.deviceClock(of: Self.me))
     }
 
@@ -258,10 +239,10 @@ import Testing
         let rig = Rig()
         await rig.world.signIn()
         rig.world.create(.number, "a")
-        rig.seedKeys(Self.me)
+        rig.world.seedAccount(Self.me)
         await rig.stores.sessionEnded()
         #expect(rig.heard == ["leaving \(Self.me) switched"] && rig.world.store.did == nil && rig.world.store.trackers.isEmpty)
-        #expect(rig.hasFile(Self.me) && rig.keys(Self.me).count == 5 && rig.world.outbox.count(for: Self.me) == 1)
+        #expect(rig.world.hasSnapshot(Self.me) && rig.world.accountKeys(Self.me) == StoreWorld.accountKeys && rig.world.outbox.count(for: Self.me) == 1)
         await rig.stores.sessionEnded()
         #expect(rig.heard.count == 1)
         await rig.world.signIn()
@@ -274,28 +255,28 @@ import Testing
         let rig = Rig()
         var removals = 0
         rig.world.store.device.removeReminders = { removals += 1 }
-        try rig.write(#"{"trackers":[],"entriesByTracker":{},"runningTimer":{"trackerUri":"\#(Self.bPersonal)/\#(Self.b)/to.atpota.tracker.time/x"}}"#, for: Self.b)
+        try rig.world.writeSnapshot(#"{"trackers":[],"entriesByTracker":{},"runningTimer":{"trackerUri":"\#(Self.bPersonal)/\#(Self.b)/to.atpota.tracker.time/x"}}"#, for: Self.b)
         await rig.world.signIn(Self.b)
         rig.world.create(.number, "b")
         await rig.stores.switchStores(to: Self.me)
         rig.world.create(.number, "a")
         rig.world.store.snapshots.persistNow()
-        for did in [Self.b, Self.c, Self.me] { rig.seedKeys(did) }
-        #expect(rig.hasFile(Self.b))
+        for did in [Self.b, Self.c, Self.me] { rig.world.seedAccount(did) }
+        #expect(rig.world.hasSnapshot(Self.b))
 
         await rig.stores.forgetAccountOnDevice(Self.b)
         #expect(rig.heard.last == "leaving \(Self.b) forgotten" && rig.world.store.did == Self.me)
-        #expect(!rig.hasFile(Self.b) && !rig.stores.deviceClock(of: Self.b))
-        #expect(rig.keys(Self.b) == ["tracker-share-\(Self.b)", "tracker-notif-seen-\(Self.b)"])
+        #expect(!rig.world.hasSnapshot(Self.b) && !rig.stores.deviceClock(of: Self.b))
+        #expect(rig.world.accountKeys(Self.b) == Self.kept)
         #expect(rig.world.outbox.count(for: Self.b) == 1 && removals == 0, "the reminders are the account you're in's")
-        #expect(rig.hasFile(Self.me) && rig.keys(Self.me).count == 5 && rig.world.store.trackers.count == 1)
+        #expect(rig.world.hasSnapshot(Self.me) && rig.world.accountKeys(Self.me) == StoreWorld.accountKeys && rig.world.store.trackers.count == 1)
 
         let before = rig.heard.count
         await rig.stores.forgetAccountOnDevice(Self.me)
         await rig.stores.forgetAccountOnDevice("")
-        #expect(rig.heard.count == before && rig.hasFile(Self.me) && rig.keys(Self.me).count == 5)
+        #expect(rig.heard.count == before && rig.world.hasSnapshot(Self.me) && rig.world.accountKeys(Self.me) == StoreWorld.accountKeys)
         await rig.stores.forgetAccountOnDevice(Self.c)
-        #expect(rig.keys(Self.c) == ["tracker-share-\(Self.c)", "tracker-notif-seen-\(Self.c)"])
+        #expect(rig.world.accountKeys(Self.c) == Self.kept)
     }
 
     // MARK: Its spaces
@@ -346,5 +327,113 @@ import Testing
         rig.stores.spacesNeedRefresh()
         await rig.world.settle { spaces.status == .ready }
         #expect(spaces.personal == StoreVectors.personal)
+    }
+
+    // MARK: Its books and films
+
+    /// Signed out of, what was read goes with the account: once its spaces are
+    /// let go of, and before the reminders are waited for.
+    @Test func theLibrariesOfASignOut() async {
+        let rig = Rig(StoreWorld(now: "2026-12-17T12:00:00.000Z")), world = rig.world
+        let removing = FakeStoreServices.Gate()
+        world.store.device.removeReminders = { try? await removing.wait() }
+        Self.countsBooks(Self.me, world)
+        await world.signIn()
+        #expect(await rig.libraries.load(.books)?.status == .ready)
+        #expect(world.store.trackers.map { world.store.entries(for: $0.uri).map { $0.value["value"] } } == [[1]], "one book finished")
+        var atSpaces: [Int] = []
+        world.spaces.onChange { atSpaces.append(rig.libraries.entries.count) }
+
+        let leaving = Task { await rig.stores.resetAfterSignOut(carryOn: false) }
+        await world.settle()
+        #expect(removing.isWaiting && atSpaces == [1] && rig.libraries.entries.isEmpty)
+        removing.open()
+        await leaving.value
+        #expect(rig.libraries.entry(.books) == .empty)
+        await world.signIn()
+        #expect(rig.libraries.entry(.books) == .empty, "signed in again, it is read again")
+    }
+
+    /// A read still under way as the app moves on is the account left's: it
+    /// shows nothing, and never counts the next one's books from its records.
+    @Test func aLibraryReadHeldAcrossASwitch() async {
+        let rig = Rig(StoreWorld(now: "2026-12-17T12:00:00.000Z")), world = rig.world
+        for did in [Self.me, Self.b] { Self.countsBooks(did, world) }
+        await world.signIn()
+        let gate = FakeStoreServices.Gate()
+        rig.shelf.holding = gate
+        let read = Task { await rig.libraries.load(.books) }
+        await world.settle()
+        #expect(gate.isWaiting && rig.libraries.entry(.books).status == .loading)
+
+        await rig.stores.switchStores(to: Self.b)
+        await world.settle()
+        #expect(rig.libraries.entries.isEmpty && world.store.trackers.map(\.uri) == ["at://\(Self.b)/to.atpota.tracker.number/books"])
+        gate.open()
+        _ = await read.value
+        await world.settle()
+        #expect(rig.libraries.entries.isEmpty && rig.shelf.counted.isEmpty && world.outbox.count(for: Self.b) == 0)
+        #expect(world.store.entriesByTracker.values.joined().isEmpty)
+
+        #expect(await rig.libraries.load(.books)?.status == .ready)
+        #expect(rig.shelf.readers == [Self.me, Self.b] && rig.shelf.counted == ["at://\(Self.b)/to.atpota.tracker.number/books"])
+    }
+
+    /// Another account taken off this device: what is read is still yours.
+    /// The host ending your session is a switch to nobody.
+    @Test func theLibrariesOfTheAccountYoureIn() async {
+        let rig = Rig(), world = rig.world
+        await world.signIn()
+        await rig.libraries.load(.books)
+        let read = rig.libraries.entry(.books)
+        await rig.stores.forgetAccountOnDevice(Self.b)
+        #expect(read.status == .ready && rig.libraries.entry(.books) == read)
+        await rig.stores.sessionEnded()
+        #expect(rig.libraries.entries.isEmpty)
+    }
+
+    // MARK: A session that ends as something else happens
+
+    /// The parts are told one after another, and each may take a while.
+    @Test(arguments: ["nobody", "another account", "a sign-out"])
+    func whileASessionEnds(_ meanwhile: String) async {
+        let rig = Rig(), world = rig.world
+        await world.signIn()
+        world.create(.number, "a")
+        world.store.persistNow()
+        world.seedAccount(Self.me)
+        let telling = FakeStoreServices.Gate()
+        var told = 0
+        rig.stores.leaving = { _, _ in
+            told += 1
+            if told == 1 { try? await telling.wait() }
+        }
+        let ending = Task { await rig.stores.sessionEnded() }
+        await world.settle()
+        #expect(telling.isWaiting && world.store.did == Self.me)
+        switch meanwhile {
+        case "another account":
+            await rig.stores.switchStores(to: Self.b)
+            telling.open()
+            await ending.value
+            #expect(world.store.did == Self.b && world.store.device.did == Self.b, "the one that took its place stays")
+            #expect(world.hasSnapshot(Self.me) && world.accountKeys(Self.me) == StoreWorld.accountKeys)
+        case "a sign-out":
+            let second = FakeStoreServices.Gate()
+            rig.stores.leaving = { _, _ in try? await second.wait() }
+            let leaving = Task { await rig.stores.resetAfterSignOut(carryOn: false) }
+            await world.settle()
+            telling.open()
+            await ending.value
+            #expect(world.store.did == nil && world.hasSnapshot(Self.me))
+            second.open()
+            await leaving.value
+            #expect(!world.hasSnapshot(Self.me) && world.accountKeys(Self.me) == Self.kept, "signed out of all the same")
+            #expect(world.outbox.count(for: Self.me) == 1)
+        default:
+            telling.open()
+            await ending.value
+            #expect(world.store.did == nil && world.hasSnapshot(Self.me))
+        }
     }
 }
