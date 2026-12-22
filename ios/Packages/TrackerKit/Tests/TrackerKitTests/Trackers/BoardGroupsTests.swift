@@ -99,7 +99,7 @@ import Testing
     /// check-trackers' `checkinGroups` call.
     static func groups(_ s: PageAccount) -> [BoardGroup] {
         BoardGroups.checkinGroups(s.trackers, checkins: s.config, records: s.records, entriesByTracker: s.entriesByTracker,
-                                  now: PageBench.metric.now, cal: PageBench.utc, device: { s.devices[$0] })
+                                  health: [:], now: PageBench.metric.now, cal: PageBench.utc, device: { s.devices[$0] })
     }
     static func names(_ g: BoardGroup) -> String { g.trackers.map { $0.nameWord(or: "Untitled") }.joined(separator: ",") }
 
@@ -119,9 +119,9 @@ import Testing
 
     @Test func noCheckinsIsOneUntitledGroup() throws {
         let s = try PageAccount.load("default")
-        let none = BoardGroups.checkinGroups(s.trackers, checkins: nil, now: PageBench.metric.now, cal: PageBench.utc)
+        let none = BoardGroups.checkinGroups(s.trackers, checkins: nil, health: [:], now: PageBench.metric.now, cal: PageBench.utc)
         #expect(none.count == 1 && none[0].title == nil && none[0].trackers.count == 10)
-        #expect(BoardGroups.checkinGroups([], checkins: nil, now: PageBench.metric.now, cal: PageBench.utc) == [])
+        #expect(BoardGroups.checkinGroups([], checkins: nil, health: [:], now: PageBench.metric.now, cal: PageBench.utc) == [])
     }
 
     @Test func searchingTheGroups() throws {
@@ -139,7 +139,7 @@ import Testing
             var raw = s.config?.raw ?? [:]
             patch(&raw)
             return BoardGroups.checkinGroups(s.trackers, checkins: CheckinsValue(raw: raw), records: s.records, entriesByTracker: s.entriesByTracker,
-                                             now: PageBench.metric.now, cal: PageBench.utc, device: { s.devices[$0] })
+                                             health: [:], now: PageBench.metric.now, cal: PageBench.utc, device: { s.devices[$0] })
         }
         let paused = groups { $0["pausedUntil"] = "2026-10-25T00:00:00.000Z" }
         #expect(paused.map(\.meta) == ["Paused", "Paused", ""] && paused.map(\.state) == [.paused, .paused, .none])
