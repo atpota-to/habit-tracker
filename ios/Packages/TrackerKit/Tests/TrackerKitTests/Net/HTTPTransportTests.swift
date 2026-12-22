@@ -45,12 +45,20 @@ struct HTTPTransportTests {
         ("https://a.example/x", "https://a.example:8443/x", false),
     ])
     func aTokenStaysOnItsOrigin(_ from: String, _ to: String, _ kept: Bool) throws {
+        var last = URLRequest(url: try #require(URL(string: from)))
+        last.setValue("Bearer t", forHTTPHeaderField: "Authorization")
         var next = URLRequest(url: try #require(URL(string: to)))
-        next.setValue("Bearer t", forHTTPHeaderField: "Authorization")
         next.setValue("1", forHTTPHeaderField: "X-A")
-        let r = URLSessionTransport.redirected(next, from: URL(string: from))
-        #expect((r.value(forHTTPHeaderField: "Authorization") != nil) == kept)
-        #expect(r.value(forHTTPHeaderField: "X-A") == "1")
+        // `URLSession` hands the next request over without the header; another Foundation may leave it.
+        for handed in [nil, "Bearer t"] {
+            next.setValue(handed, forHTTPHeaderField: "Authorization")
+            let r = URLSessionTransport.redirected(next, from: last)
+            #expect(r.value(forHTTPHeaderField: "Authorization") == (kept ? "Bearer t" : nil))
+            #expect(r.value(forHTTPHeaderField: "X-A") == "1")
+        }
+        // Once it has left, coming back doesn't bring it back.
+        last.setValue(nil, forHTTPHeaderField: "Authorization")
+        #expect(URLSessionTransport.redirected(next, from: last).value(forHTTPHeaderField: "Authorization") == nil)
     }
 
     @Test(arguments: ["file:///etc/hosts", "data:text/plain,hi", "invalid:", "x.example/a"])
@@ -97,6 +105,8 @@ struct HTTPTransportTests {
                       let response = HTTPURLResponse(url: url, statusCode: 302, httpVersion: "HTTP/1.1", headerFields: ["Location": to]) else { return }
                 var next = request
                 next.url = target
+                // As the real one does: a redirect loses the header, whatever its origin.
+                next.setValue(nil, forHTTPHeaderField: "Authorization")
                 client?.urlProtocol(self, wasRedirectedTo: next, redirectResponse: response)
                 respond(302, ["Location": to], "")
             }
@@ -169,12 +179,15 @@ struct HTTPTransportTests {
         let net = transport([
             "away.example": { _ in .redirect("https://landed.example/") }, "landed.example": seen,
             "same.example": { $0.url?.path() == "/new" ? seen($0) : .redirect("https://same.example/new") },
+            "round.example": { $0.url?.path() == "/new" ? seen($0) : .redirect("https://trip.example/") },
+            "trip.example": { _ in .redirect("https://round.example/new") },
         ])
         func send(_ address: String, follow: Bool) async throws -> HTTPResponse {
             try await net.send(HTTPRequest(method: .GET, url: url(address), headers: ["Authorization": "Bearer t"], followRedirects: follow))
         }
         #expect(try await send("https://away.example/", follow: true).text == "landed.example none")
         #expect(try await send("https://same.example/old", follow: true).text == "same.example Bearer t")
+        #expect(try await send("https://round.example/old", follow: true).text == "round.example none")
         let held = try await send("https://away.example/", follow: false)
         #expect(held.status == 302)
         #expect(held.header("location") == "https://landed.example/")

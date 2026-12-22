@@ -45,14 +45,14 @@ public extension RepoAgent {
 
     /// Throws an error `isRecordNotFound` reads when there is none.
     func getRecord(repo: String, collection: String, rkey: String) async throws -> GetRecordOutput {
-        GetRecordOutput(json: try await query("com.atproto.repo.getRecord", params: [
+        try GetRecordOutput(json: try await query("com.atproto.repo.getRecord", params: [
             ("repo", .string(repo)), ("collection", .string(collection)), ("rkey", .string(rkey)),
         ], atprotoProxy: nil))
     }
 
     /// One page.
     func listRecords(repo: String, collection: String, limit: Int = 100, cursor: String? = nil) async throws -> ListRecordsOutput {
-        ListRecordsOutput(json: try await query("com.atproto.repo.listRecords", params: [
+        try ListRecordsOutput(json: try await query("com.atproto.repo.listRecords", params: [
             ("repo", .string(repo)), ("collection", .string(collection)), ("limit", .int(limit)),
             ("cursor", cursor.map(QueryValue.string)),
         ], atprotoProxy: nil))
@@ -61,7 +61,7 @@ public extension RepoAgent {
     /// The collections in a repo; nil when the answer names none.
     func describeRepo(repo: String) async throws -> [String]? {
         try await query("com.atproto.repo.describeRepo", params: [("repo", .string(repo))], atprotoProxy: nil)
-            .objectValue?["collections"]?.arrayValue?.compactMap(\.stringValue)
+            .answered("describeRepo")["collections"]?.arrayValue?.compactMap(\.stringValue)
     }
 }
 
@@ -86,13 +86,13 @@ public extension RepoAgent {
     func spaceGetRecord(space: String, repo: String, collection: String, rkey: String) async throws -> JSONObject? {
         try await query("com.atproto.space.getRecord", params: [
             ("space", .string(space)), ("repo", .string(repo)), ("collection", .string(collection)), ("rkey", .string(rkey)),
-        ], atprotoProxy: nil).objectValue
+        ], atprotoProxy: nil).record()
     }
 
     /// One page of one repo in a space.
     func spaceListRecords(space: String, repo: String, collection: String, limit: Int = 100,
                           cursor: String? = nil) async throws -> SpaceListRecordsOutput {
-        SpaceListRecordsOutput(json: try await query("com.atproto.space.listRecords", params: [
+        try SpaceListRecordsOutput(json: try await query("com.atproto.space.listRecords", params: [
             ("space", .string(space)), ("repo", .string(repo)), ("collection", .string(collection)), ("limit", .int(limit)),
             ("cursor", cursor.map(QueryValue.string)),
         ], atprotoProxy: nil))
@@ -104,7 +104,7 @@ public extension RepoAgent {
             ("limit", .int(limit)), ("cursor", cursor.map(QueryValue.string)),
             ("type", type.flatMap { $0.isEmpty ? nil : .string($0) }),
         ], atprotoProxy: nil)
-        return (page.rows("spaces").compactMap { $0.objectValue?["uri"]?.stringValue }.filter { !$0.isEmpty }, page.nextCursor)
+        return (try page.page("spaces", of: "listSpaces").compactMap { $0.objectValue?["uri"]?.stringValue }.filter { !$0.isEmpty }, page.nextCursor)
     }
 }
 
@@ -126,7 +126,7 @@ public extension RepoAgent {
 
     /// `{ uri, readPolicy, writePolicy, appAccess }`.
     func getSpace(space: String) async throws -> JSONObject? {
-        try await query("com.atproto.simplespace.getSpace", params: [("space", .string(space))], atprotoProxy: nil).objectValue
+        try await query("com.atproto.simplespace.getSpace", params: [("space", .string(space))], atprotoProxy: nil).answered("getSpace")
     }
 
     /// Adds a member or changes their access; the two are replaced together.
@@ -145,6 +145,6 @@ public extension RepoAgent {
         let page = try await query("com.atproto.simplespace.listMembers", params: [
             ("space", .string(space)), ("limit", .int(limit)), ("cursor", cursor.map(QueryValue.string)),
         ], atprotoProxy: nil)
-        return (page.rows("members").compactMap(SpaceMember.init(json:)), page.nextCursor)
+        return (try page.page("members", of: "listMembers").compactMap(SpaceMember.init(json:)), page.nextCursor)
     }
 }
