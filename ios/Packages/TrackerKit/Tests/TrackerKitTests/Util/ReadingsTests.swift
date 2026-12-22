@@ -389,6 +389,17 @@ enum BenchFixtures {
         }
     }
 
+    /// I-28: only decimals are dropped, never a German grouping "." (the web
+    /// reads 1,000 as "1" there).
+    @Test func shortKeepsItsGrouping() {
+        let de = Locale(identifier: "de_DE")
+        let rows: [(Double, Double, String)] = [
+            (1000, 0, "1.000"), (20_000, 0, "20.000"), (1_234_567, 0, "1.234.567"), (12.5, 0, "12,5"),
+            (20, 1, "20"), (1000, 1, "1000"), (1000.5, 2, "1000.5"),
+        ]
+        for (n, scale, short) in rows { #expect(Readings.fmtShort(n, scale: scale, locale: de) == short) }
+    }
+
     // MARK: Not yet today
 
     /// Node 22 printed these from the web module over the bench.

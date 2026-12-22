@@ -23,7 +23,6 @@ extension AppContainer {
             notifications: world.arguments.push == .system ? SystemNotifications()
                 : notifications ?? PreviewNotifications(world.arguments.push)))
         container.theme.sample = .light
-        world.answer(container.spaces)
         if let route = world.route { container.router.open(address: route) }
         Task { await world.follow(container.store) }
         return container

@@ -90,5 +90,11 @@ import Testing
         #expect("é" == "e\u{0301}") // Swift compares canonically
         #expect(!JSText.utf8Equal("é", "e\u{0301}")) // JS === does not
         #expect(JSText.utf8Equal("x", "x"))
+        let long = String(repeating: "at://did:plc:test/", count: 9)
+        #expect(JSText.utf8Equal("", "") && !JSText.utf8Equal("", "x") && !JSText.utf8Equal("x", ""))
+        #expect(JSText.utf8Equal(long + "é", long + "é") && !JSText.utf8Equal(long + "a", long + "b"))
+        #expect(!JSText.utf8Equal(long, long + "a") && !JSText.utf8Equal("K", "\u{212A}"))
+        #expect(JSText.utf8Equal(String(long.dropFirst(5)), long.dropFirst(5).description) && JSText.utf8Equal("a\0b", "a\0b"))
+        #expect(!JSText.utf8Equal("a\0b", "a\0c"), "past a NUL")
     }
 }

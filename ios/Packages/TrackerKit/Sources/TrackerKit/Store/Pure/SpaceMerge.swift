@@ -97,12 +97,16 @@ public enum SpaceMerge {
         }
     }
 
+    /// `SPACE_TRACKER_COLLECTIONS`: a space's trackers are read whole once each
+    /// of these is.
+    static let trackerCollections = Set(Substrate.allCases.map(\.collection.nsid))
+
     /// `bundles`: every space `plan` asked for, in its order.
     public static func merge(base: RecordSlices, held: RecordSlices, facts: Facts, bundles: [SpaceBundle],
                              did: String, streaks: inout Streaks) -> Merged {
         let part = TrackerCollection.entryPart.nsid, folderPart = TrackerCollection.folderPart.nsid
         let folder = TrackerCollection.folder.nsid
-        let trackers = Set(Substrate.allCases.map(\.collection.nsid))
+        let trackers = trackerCollections
         var out = Merged(base)
         for bundle in bundles {
             let failed = Set(bundle.failed)

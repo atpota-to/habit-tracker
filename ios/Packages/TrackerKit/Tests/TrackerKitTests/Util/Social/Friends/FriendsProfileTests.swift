@@ -316,6 +316,23 @@ import Testing
         }
     }
 
+    /// I-28: zeros after the locale's own decimal mark go, its grouping stays
+    /// (the web reads these as "1 km a day", "20,0 km a week", "2 entries a day").
+    @Test func goalPhrasesInGerman() {
+        let rows: [(String, JSONObject, JSONObject, String)] = [
+            ("number", ["unit": "km"], ["type": "reach", "targetValue": 1000], "1.000 km a day"),
+            ("number", ["unit": "km", "scale": 1], ["type": "reach", "aggregation": "sum", "targetValue": 200, "period": "week"], "20 km a week"),
+            ("number", ["unit": "km", "scale": 1], ["type": "reach", "targetValue": 100_000], "10.000 km a day"),
+            ("number", ["unit": "km", "scale": 1], ["type": "reach", "targetValue": 123_456], "12.345,6 km a day"),
+            ("number", ["unit": "km", "scale": 2], ["type": "reach", "targetValue": 1050], "10,50 km a day"),
+            ("list", [:], ["type": "reach", "targetValue": 2000, "basis": "count"], "2.000 entries a day"),
+        ]
+        for (kind, record, goal, phrase) in rows {
+            let row = Self.row(kind, record.merging(["goal": .object(goal)]) { $1 })
+            #expect(P.goalPhrase(row, locale: Locale(identifier: "de_DE"), viewer: B.metric) == phrase)
+        }
+    }
+
     /// Four people's Run, told apart.
     @Test func tileNames() {
         func row(_ name: String, _ handle: String? = nil, top: Bool = false) -> DiscoveryRow {

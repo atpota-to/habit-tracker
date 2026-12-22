@@ -86,7 +86,7 @@ import TrackerKit
         // The leaf stores.
         sync = SyncStatus()
         toasts = ToastCenter()
-        spaces = SpaceStore()
+        spaces = SpaceStore(kv: parts.kv, toasts: toasts, ids: parts.ids) { services.spaces(of: $0) }
         device = CheckinDeviceStore(kv: parts.kv, clock: parts.clock)
         compose = ComposeRequests()
         celebrations = CelebrationCenter()
@@ -244,6 +244,7 @@ import TrackerKit
         store.initialize(did: did, handle: account.handle)
         reminderSync.bound(did)
         notifications.initialize(did: did)
+        spaces.start(did: did)
         notificationsReadAt = clock.now()
     }
 

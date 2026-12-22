@@ -359,14 +359,14 @@ public enum FriendsFeed {
     public static func rowWords(_ schema: [FieldDef], _ fields: [FieldValue], holder: TrackerRef? = nil,
                                 locale: Locale, viewer: UnitsViewer) -> String {
         if schema.isEmpty { return "" }
-        var byKey: [String: FieldValue] = [:]
-        for field in fields where !field.key.isEmpty { byKey[field.key] = field }
+        var byKey: [CodeUnits: FieldValue] = [:]
+        for field in fields where !field.key.isEmpty { byKey[CodeUnits(field.key)] = field }
         // A row's figures hold no day, so any zone reads them alike.
         let cal = JSCalendar(timeZone: .gmt)
         let dataset = DatasetSchema(cal: cal, locale: locale, words: DateWords(locale: locale, cal: cal), viewer: viewer)
         var words: [String] = [], plain: [String] = [], rest: [String] = []
         for column in schema where FieldPrivacy.fieldOnBroadcast(holder, .column(column)) {
-            let text = dataset.fieldDisplay(column, column.key.flatMap { byKey[$0] }, tracker: holder)
+            let text = dataset.fieldDisplay(column, column.key.flatMap { byKey[CodeUnits($0)] }, tracker: holder)
             if text.isEmpty { continue }
             switch column.raw["type"]?.stringValue {
             case "text", "choice": words.append(text)
@@ -392,7 +392,11 @@ public enum FriendsFeed {
         -> @Sendable (FeedItem?) -> FeedOccurrence? {
         struct Span: Sendable {
             var from: Double, to: Double
+            /// Its place among them all: the first that covers an entry has it.
+            var order: Int
             var occ: FeedOccurrence
+            /// The latest `to` of those up to here, once in order of `from`.
+            var latest = -Double.infinity
         }
         struct TrackerDay: Hashable, Sendable {
             var tracker: String, day: String
@@ -417,7 +421,17 @@ public enum FriendsFeed {
                 byTrackerDay[TrackerDay(tracker: tracker, day: o.date)] = occ
                 guard let from else { continue }
                 spans[tracker, default: []].append(
-                    Span(from: from - 5 * minute, to: (to ?? from + 30 * minute) + 5 * minute, occ: occ))
+                    Span(from: from - 5 * minute, to: (to ?? from + 30 * minute) + 5 * minute,
+                         order: spans[tracker]?.count ?? 0, occ: occ))
+            }
+        }
+        spans = spans.mapValues { list in
+            var latest = -Double.infinity
+            return list.sorted { ($0.from, $0.order) < ($1.from, $1.order) }.map { span in
+                var span = span
+                latest = max(latest, span.to)
+                span.latest = latest
+                return span
             }
         }
         return { [byEntry, byTrackerDay, spans] item in
@@ -430,9 +444,19 @@ public enum FriendsFeed {
                 return item.date.flatMap { byTrackerDay[TrackerDay(tracker: tracker, day: $0)] }
             }
             guard let at = number ? stamped : itemTime(item, cal: model.cal) else { return nil }
-            return spans[tracker]?.first {
-                at >= $0.from && at <= $0.to && (!number || $0.occ.date == item.date)
-            }?.occ
+            // Back from the last to start by then, while one before it may reach that far.
+            let list = spans[tracker] ?? []
+            var low = 0, high = list.count
+            while low < high {
+                let mid = (low + high) / 2
+                if list[mid].from <= at { low = mid + 1 } else { high = mid }
+            }
+            var hit: Span?
+            for span in list[..<low].reversed() {
+                if span.latest < at { break }
+                if at <= span.to, !number || span.occ.date == item.date, span.order < hit?.order ?? .max { hit = span }
+            }
+            return hit?.occ
         }
     }
 

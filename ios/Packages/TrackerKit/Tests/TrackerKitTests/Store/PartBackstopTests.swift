@@ -86,6 +86,6 @@ import Testing
         }
         let areas = [area("body", Self.body), area("mind", V.uri("folder", "mind")), area("x", V.uri("folder", "mind")),
                      area("mind", V.uri("folder", "mind"), space: V.group)]
-        #expect(PartBackstop.partsOfGoneFolders(areas, folders: [V.row("folder", "body")], did: V.me) == [areas[1]])
+        #expect(Areas.partsOfGoneFolders(areas, folders: [V.row("folder", "body")], did: V.me) == [areas[1]])
     }
 }
