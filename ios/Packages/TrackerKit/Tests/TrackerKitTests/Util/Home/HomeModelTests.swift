@@ -148,6 +148,35 @@ import Testing
         #expect(pick { Challenge.lifecycle($0, now: eve, cal: Self.cal) == .active ? .active : .ended } == "b")
     }
 
+    /// The rail's card, by its days: what is left on the last evening, and the
+    /// target named in its sport's nouns, where an instant read says nothing
+    /// (11 §3.8).
+    @Test func theChallengeCardsPace() throws {
+        let eve = Self.cal.make(2026, 11, 17, 20, 30), noon = Self.cal.make(2026, 11, 17, 12)
+        let start = try #require(Groups.dayIso("2026-12-01"))
+        let sport = try #require(Workout.sports.first { $0.id == .run })
+        func runs(to end: String) throws -> ChallengeValue {
+            ChallengeValue(raw: [
+                "name": "December runs", "substrate": "dataset", "goal": ["type": "reach", "basis": "count", "targetValue": 20],
+                "template": ["name": "Running", "inputMethod": "form", "entryMode": "workout", "sport": "run",
+                             "fields": .array(Workout.workoutColumns(sport).map(JSONValue.object))],
+                "startDate": .string(start), "endDate": .string(try #require(Groups.dayIso(end))),
+            ])
+        }
+        let last = try runs(to: "2026-12-17"), whole = try runs(to: "2026-12-31")
+        func pace(_ v: ChallengeValue, _ current: Double, _ lifecycle: ChallengeLifecycle, _ now: Date, withTarget: Bool = true) -> String {
+            ChallengeReadings.paceLine(v, status: GoalStatus(type: "reach", met: current >= 20, current: current, target: 20, direction: "increase"),
+                                       lifecycle: lifecycle, now: now, withTarget: withTarget, cal: Self.cal, locale: B.en, viewer: B.metric)
+        }
+        let byDays = ChallengeLifecycle(Groups.phaseOf(last, now: eve, cal: Self.cal))
+        #expect(pace(last, 15, byDays, eve) == "Behind the pace, 5 runs today reaches 20 runs.")
+        #expect(pace(last, 15, Challenge.lifecycle(last, now: eve, cal: Self.cal), eve) == "")
+        let phase = ChallengeLifecycle(Groups.phaseOf(whole, now: noon, cal: Self.cal))
+        #expect(pace(whole, 5, phase, noon) == "Behind the pace, 1 run a day reaches 20 runs.")
+        #expect(pace(whole, 5, phase, noon, withTarget: false) == "Behind the pace, 1 run a day gets you there.")
+        #expect(pace(whole, 12, phase, noon) == "On pace, 21 runs at this rate." && pace(whole, 20, phase, noon) == "")
+    }
+
     // MARK: Friends today
 
     static let evening = HomeBench.at("2026-10-18T20:20")
