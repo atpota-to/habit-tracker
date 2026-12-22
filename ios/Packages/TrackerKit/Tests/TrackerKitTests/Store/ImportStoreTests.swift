@@ -146,6 +146,19 @@ import Testing
         #expect(words(step.record("entry")) == ["distance 1", "moving 2"])
     }
 
+    /// To a tracker the store doesn't hold, which can't say where its routes
+    /// go: one with a route is refused before anything changes.
+    @Test func toOneNotHeld() async {
+        let world = await World.signedIn()
+        let gone = V.row("dataset", "gone", World.workout("Gone", .run, routes: .public)), rkey = World.rkey("gpx:g", "2026-10-15")
+        var got = ImportResult(ok: false)
+        let step = await world.parts.step {
+            got = $0.importWorkouts(gone, [World.run, World.read(rkey, "2026-10-15", [("distance", 1)])], now: World.date("2026-10-15T09:00:00Z"))
+        }
+        #expect(got == ImportResult(ok: true, written: [rkey], skipped: [ImportSkip(rkey: Self.r2, reason: .invalid)]))
+        #expect(step.ops == ["put entry/\(rkey)"] && world.store.entries(for: gone.uri).map(\.rkey) == [rkey])
+    }
+
     /// A whole track riding along with the line: no route is kept anywhere.
     @Test func aWholeTrack() async {
         let world = await World.signedIn()
