@@ -95,6 +95,21 @@
  *       three as the bench's filesFor gives them to importCandidates; and the
  *       bench's seven-file readWorkoutFiles run.
  *
+ * The preview parts (A4.3; ios/Tools/preview-fixtures.mjs, whose header has
+ * the shapes): what the web's harness, scripts/preview/shoot.mjs, answers the
+ * app from, for the app's `-fixture` launch argument.
+ *
+ *   ios/Tracker/Resources/Preview/fixture-default.json, fixture-<variant>.json
+ *       buildFixture and buildSpaceFixture at ARTBOARD_NOW, Europe/London:
+ *       the default account whole, and for each variant what differs from it.
+ *   ios/Tracker/Resources/Preview/fixture-people.json
+ *       scripts/preview/socialFixture.mjs#buildSocialFixture: everyone else.
+ *   ios/Tracker/Resources/Preview/fixture-catalogues.json
+ *       shoot.mjs's books, films and image, and appview.mjs's columns.
+ *   P/Tests/TrackerKitTests/Fixtures/preview-worlds-{london,new-york}.json
+ *       what the web's own build, AppView and hosts say at a list of variants
+ *       and moments, as hashes, in each of the two zones.
+ *
  * The preview and check-script fixtures keep only what the Swift tests read
  * of a buildFixture() result: did, handle, displayName, now, variant,
  * snapshot, storage and device (not `records`, the fake PDS repo, which
@@ -102,14 +117,15 @@
  * records the `opts` it was built with.
  *
  * How: the parent process starts this file again once per part (`--part
- * london`, `--part utc`, `--part routes`), with TZ and the locale set in the
+ * london`, `--part utc`, …: PARTS), with TZ and the locale set in the
  * environment, as the benches pin them; each part returns its files on stdout
  * (JSON as its text, a workout file's bytes as base64) and the parent writes
  * them. Every module it imports is pure (no React, no browser API; the routes
  * part reads files through Node's own File, and routeFiles.js finds no Worker
  * in Node, so it parses on its main-thread path), so it needs no `npm
- * install`. A stale *.json at the top of Fixtures/, or any file under
- * Fixtures/WorkoutFiles/ it no longer writes, is removed.
+ * install`. A stale *.json at the top of Fixtures/ or in the app's
+ * Resources/Preview/, or any file under Fixtures/WorkoutFiles/ it no longer
+ * writes, is removed.
  */
 
 import { spawnSync } from 'node:child_process'
@@ -117,6 +133,8 @@ import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+
+import { previewChecks, previewPart } from './preview-fixtures.mjs'
 
 const SELF = fileURLToPath(import.meta.url)
 const ROOT = resolve(dirname(SELF), '../..')
@@ -132,6 +150,8 @@ const PARTS = {
   london: { TZ: 'Europe/London' },
   utc: { TZ: 'UTC' },
   routes: { TZ: 'Europe/London' },
+  preview: { TZ: 'Europe/London' },
+  'preview-west': { TZ: 'America/New_York' },
 }
 const LOCALE_ENV = { LC_ALL: 'en_US.UTF-8', LANG: 'en_US.UTF-8' }
 
@@ -918,6 +938,38 @@ async function routesPart() {
   return out
 }
 
+// ---------------------------------------------------------------- the preview parts
+
+// Each variant at the artboard's moment, and with spaces on and off where that
+// changes it; then other moments: earlier and later the same day, each other
+// weekday, across the clocks' change and the year's.
+const londonRows = (variants) => [
+  ...['artboard', ...variants].map((v) => [v, '2026-10-18T20:20', 'none']),
+  ...['private-fields', 'areas', 'routes', 'evening:6,private-fields'].flatMap((v) => [
+    [v, '2026-10-18T20:20', 'on'],
+    [v, '2026-10-18T20:20', 'off'],
+  ]),
+  ...['2026-10-12T09:00', '2026-10-18T06:30', '2026-10-18T14:00', '2026-10-18T20:09', '2026-10-18T21:14', '2026-10-19T08:00', '2026-10-25T09:00', '2026-11-03T19:12', '2026-12-31T23:30'].map((now) => ['artboard', now, 'none']),
+  ...['2026-10-18T06:30', '2026-10-19T14:00', '2026-10-20T14:00', '2026-10-21T14:00', '2026-10-22T14:00', '2026-10-23T14:00', '2026-10-24T06:00'].flatMap((now) => [
+    ['metrics', now, 'none'],
+    ['private-fields', now, 'on'],
+  ]),
+  ...['evening:3', 'legacy-extra', 'double-stop', 'all-archived', 'measured', 'workouts', 'library', 'pace', 'journal'].map((v) => [v, '2026-10-21T14:00', 'none']),
+  ...['routes', 'areas'].map((v) => [v, '2026-10-21T14:00', 'on']),
+]
+const westRows = () => [
+  ...['artboard', 'metrics', 'double-stop', 'library'].flatMap((v) => ['2026-10-18T20:20', '2026-11-10T09:00'].map((now) => [v, now, 'none'])),
+  ...['private-fields', 'areas', 'routes'].map((v) => [v, '2026-10-18T20:20', 'on']),
+]
+
+const previewFiles = async () => ({
+  ...(await previewPart({ root: ROOT, mod, generator: GENERATOR, dir: APP_PREVIEW })),
+  [`${FIXTURES}/preview-worlds-london.json`]: await previewChecks({ root: ROOT, mod, generator: GENERATOR, zone: 'Europe/London', rows: londonRows, withAnswers: true }),
+})
+const previewWestFiles = async () => ({
+  [`${FIXTURES}/preview-worlds-new-york.json`]: await previewChecks({ root: ROOT, mod, generator: GENERATOR, zone: 'America/New_York', rows: westRows }),
+})
+
 // ---------------------------------------------------------------- the README
 
 const FIXTURE_NOTES = {
@@ -930,6 +982,8 @@ const FIXTURE_NOTES = {
   'preview-london-2026-10-18T0900.json': 'buildFixture at 2026-10-18 09:00 Europe/London: random-due (check-home).',
   'preview-london-2026-10-18T1400.json': 'buildFixture at 2026-10-18 14:00 Europe/London: artboard (check-home).',
   'preview-space-london-2026-10-18T2020.json': 'scripts/preview/fixture.mjs#buildSpaceFixture(PREVIEW_DID, ARTBOARD_NOW) Europe/London, default and measured (06 §5.0, check-spaces).',
+  'preview-worlds-london.json': 'A4.3: what the web\'s harness says of its own build at a list of variants and moments, Europe/London, as [rows, hash]: the snapshot slice by slice, the AppView\'s tables and views (appview.mjs), and its answers to a list of requests, socialNet.mjs\'s and the catalogues\' (ios/Tools/preview-fixtures.mjs). PreviewWorldTests holds the app\'s own fixtures to it.',
+  'preview-worlds-new-york.json': 'The same built in America/New_York, where the same wall clock is another instant.',
   'landing-weeks-london.json': 'src/utils/landingSample.js#buildLandingWeek(landingMoment(visit)) at check-welcome\'s MOMENTS, Europe/London: the expected output of LandingSample\'s port (an oracle, not an input).',
   'route-tracks.json': '09 §5.1.12: the five workouts of the samples and the 40 seeded walks of ios/Tools/route-walks.mjs (seed 42), each point [String(lat), String(lon), t], with route.js#pathDistance (a string), #storedRoute public and private and #coarseRoute of the public line, Europe/London.',
   'workout-files.json': '09 §5.2 to §5.4: for each file in WorkoutFiles/samples/ and encoded/, its size, SHA-256 and sniffFormat, the parse head (parseFit or parseGpx: each workout\'s point count, first and last three points, totals and laps) and routeFiles.js#readWorkoutFiles\' answer for routes off, public and private (the tracker\'s sport: run for the GPX samples, ride for rides.fit, none for encoded/), with coarseRoute of each public route.',
@@ -984,7 +1038,8 @@ function fixturesReadme(names) {
 // ---------------------------------------------------------------- run
 
 async function child(part) {
-  const files = part === 'london' ? await londonPart() : part === 'utc' ? await utcPart() : part === 'routes' ? await routesPart() : null
+  const make = { london: londonPart, utc: utcPart, routes: routesPart, preview: previewFiles, 'preview-west': previewWestFiles }[part]
+  const files = make ? await make() : null
   if (!files) throw new Error(`unknown part ${part}`)
   // A workout file's bytes go as base64 (stdout carries JSON text).
   const texts = Object.fromEntries(Object.entries(files).map(([path, value]) => [path, value instanceof Uint8Array ? { base64: Buffer.from(value).toString('base64') } : jsonText(value)]))
@@ -1030,14 +1085,14 @@ function parent() {
   }
   if (same) console.log(`  (${same} files unchanged, the workout files among them)`)
   // A fixture this tool no longer writes is stale: a *.json at the top of
-  // Fixtures/, or any file under Fixtures/WorkoutFiles/ (then its empty
-  // folders).
+  // Fixtures/ or in the app's Resources/Preview/, or any file under
+  // Fixtures/WorkoutFiles/ (then its empty folders).
   const dir = join(ROOT, FIXTURES)
-  for (const name of readdirSync(dir)) {
-    const path = `${FIXTURES}/${name}`
-    if (name.endsWith('.json') && !files[path]) {
-      rmSync(join(dir, name))
-      console.log(`  removed    ${relative(ROOT, join(dir, name))}`)
+  for (const from of [FIXTURES, APP_PREVIEW]) {
+    for (const name of readdirSync(join(ROOT, from))) {
+      if (!name.endsWith('.json') || files[`${from}/${name}`]) continue
+      rmSync(join(ROOT, from, name))
+      console.log(`  removed    ${from}/${name}`)
     }
   }
   // lstat, so a symbolic link is removed as itself, never followed out of
