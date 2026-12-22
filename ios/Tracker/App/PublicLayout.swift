@@ -37,8 +37,8 @@ private struct VisitorDestination: View {
     var body: some View {
         switch route {
         case .landing(let from): LandingView(from: from, isRoot: isRoot)
-        case .createAccount(let from): CreateAccountView(from: from)
-        case .signIn(let from): SignInView(from: from)
+        case .createAccount(let from): CreateAccountView(from: from, isRoot: isRoot)
+        case .signIn(let from): SignInView(from: from, isRoot: isRoot)
         case .page(let page): VisitorPage(route: page, isRoot: isRoot)
         }
     }

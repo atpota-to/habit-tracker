@@ -68,17 +68,3 @@ struct PublicBar: View {
             .padding(.horizontal, layout == .phone ? 6 - 22 : 0)
     }
 }
-
-/// The app's mark: a white dot in its halo on the check-in's ink.
-struct AppMark: View {
-    var body: some View {
-        RoundedRectangle.rounded(Radius.sidebarMark).fill(Palette.checkin)
-            .innerRing(Palette.solidRing, in: .rounded(Radius.sidebarMark))
-            .overlay {
-                Circle().fill(Palette.white).frame(width: 12, height: 12)
-                    .background { Circle().fill(Palette.white.opacity(0.22)).padding(-4) }
-            }
-            .frame(width: 34, height: 34)
-            .accessibilityHidden(true)
-    }
-}
