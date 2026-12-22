@@ -122,6 +122,8 @@ import Testing
         #expect(words(0, columns: 2, exists: false) == "Not made yet")
         #expect(words(0, columns: 0, routes: 1) == "Routes of 1 workout")
         #expect(words(1, columns: 0, routes: 1) == "1 tracker and routes of 1 workout")
+        #expect(words(1, columns: 1, routes: 1) == "1 tracker, 1 column and routes of 1 workout")
+        #expect(words(4, columns: 0, routes: 0) == "4 trackers")
         #expect(words(0, columns: 2, routes: 1) == "2 columns and routes of 1 workout")
         #expect(words(1, columns: 2, routes: 3) == "1 tracker, 2 columns and routes of 3 workouts")
         #expect(words(0, columns: 0, routes: 0) == "Nothing in it yet")
@@ -205,6 +207,33 @@ import Testing
         let m = try #require(V.formsWithPrivateColumns([many], spaceOf: { _ in nil }).first)
         #expect(m.routes)
         #expect(m.subtitle == "Distance, Moving time, \(all.count - 2) more and routes")
+    }
+
+    /// 13 §20.2 A's six forms: columns and routes named together, by name.
+    @Test("columns and routes are named together") func columnsAndRoutes() {
+        func column(_ key: String, _ label: String?, _ visibility: String? = "private") -> JSONValue {
+            var field: JSONObject = ["key": .string(key), "type": "number"]
+            field["label"] = label.map(JSONValue.string)
+            field["visibility"] = visibility.map(JSONValue.string)
+            return .object(field)
+        }
+        let hr = column("hr", "Heart rate"), calories = column("kcal", "Calories")
+        let ts = [
+            Self.workout("t", "Three", routes: "private", fields: [hr, calories]),
+            Self.workout("sw", "Swims", routes: "private", fields: [hr, calories, column("a", "A"), column("b", nil)]),
+            Self.form("sp", "Kept", #"[{"key":"hr","label":"Heart rate","type":"number","visibility":"private"}]"#, space: Self.PERSONAL),
+            Self.workout("ru", "Running", routes: "private", fields: [column("km", "Distance", nil), hr]),
+            Self.workout("ri", "Ride", routes: nil, fields: [hr, column("kcal", "Calories", "unlisted")]),
+            Self.workout("l", "Lifts", routes: nil, fields: [hr, column("w", "Power")]),
+            Self.workout("c", "Cycling", routes: "private", fields: [column("km", "Distance", nil)]),
+        ]
+        let got = V.formsWithPrivateColumns(ts, spaceOf: \.space)
+        #expect(got.map(\.name) == ["Cycling", "Lifts", "Ride", "Running", "Swims", "Three"])
+        #expect(got.map(\.subtitle) == [
+            "Routes", "Heart rate and Power", "Heart rate", "Heart rate and routes", "Heart rate, Calories, 2 more and routes",
+            "Heart rate, Calories and routes",
+        ])
+        #expect(got.first?.columns == [] && got[4].columns == ["Heart rate", "Calories", "A", "b"])
     }
 
     // MARK: A new group

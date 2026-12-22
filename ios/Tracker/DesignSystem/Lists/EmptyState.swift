@@ -53,10 +53,13 @@ struct EmptyState<Actions: View>: View {
                 Text(verbatim: message).type(.secondary, weight: .medium).foregroundStyle(Palette.dim)
                     .frame(maxWidth: measure)
             }
-            if Actions.self != EmptyView.self {
-                FlowLayout(lines: .center) { actions }
-                    .padding(.top, Space.s3)
-                    .environment(\.secondaryFill, tone == .card ? Palette.fill3 : Palette.fill)
+            // None may be offered just now (Try again, offline): no gap either.
+            Group(subviews: actions) { actions in
+                if !actions.isEmpty {
+                    FlowLayout(lines: .center) { actions }
+                        .padding(.top, Space.s3)
+                        .environment(\.secondaryFill, tone == .card ? Palette.fill3 : Palette.fill)
+                }
             }
         }
         .multilineTextAlignment(.center)
