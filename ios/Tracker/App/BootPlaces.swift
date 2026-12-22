@@ -273,22 +273,15 @@ struct HomeBoot: View {
     @Environment(\.storeClock) private var clock
 
     var body: some View {
-        let now = clock.now()
-        VStack(spacing: 0) {
-            TabRootHeader(HomeHead.greeting(now, clock.cal), kicker: HomeHead.dateLine(now, clock.cal, clock.locale)) {
-                BootPill(width: layout == .phone ? 73 : 150).accessibilityHidden(true)
-                BootDot(size: 44).accessibilityHidden(true)
+        HomeFrame(now: clock.now()) {
+            Group {
+                if layout == .phone { phone } else { desk }
             }
-            PageBody {
-                Group {
-                    if layout == .phone { phone } else { desk }
-                }
-                .loading()
-            }
-            .padding(.top, layout == .phone ? 14 : Space.s6)
-            .padding(.bottom, Space.s10)
+            .loading()
+        } actions: {
+            BootPill(width: layout == .phone ? 73 : 150).accessibilityHidden(true)
+            BootDot(size: 44).accessibilityHidden(true)
         }
-        .placePage(HomeHead.greeting(now, clock.cal), sceneTitle: "Home")
     }
 
     private var phone: some View {
@@ -402,21 +395,6 @@ struct HomeBoot: View {
 extension EnvironmentValues {
     /// The clock the app reads the time from: the device's, or a fixture's that stands still.
     @Entry var storeClock: any StoreClock = SystemStoreClock()
-}
-
-/// Home's two lines over everything, as `homeModel.js` words them.
-nonisolated enum HomeHead {
-    static func partOfDay(_ now: Date, _ cal: JSCalendar) -> String {
-        let hour = cal.parts(of: now).hour
-        return hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"
-    }
-
-    static func greeting(_ now: Date, _ cal: JSCalendar) -> String { "Good \(partOfDay(now, cal))" }
-
-    /// "Sunday 18 October", in the order the device's locale has it.
-    static func dateLine(_ now: Date, _ cal: JSCalendar, _ locale: Locale) -> String {
-        DateWords(locale: locale, cal: cal).string(now, .weekdayDayMonth)
-    }
 }
 
 // MARK: Trackers and the board
