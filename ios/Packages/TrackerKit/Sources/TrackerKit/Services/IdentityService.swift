@@ -74,7 +74,7 @@ public struct IdentityService: Sendable {
     /// told. Throws only `CancellationError`.
     public func resolveSignInHost(_ did: String) async throws -> String? {
         guard let pds = IdentityResolver.extractPdsEndpoint(try await document(of: did)) else { return nil }
-        if let url = URL(string: "/.well-known/oauth-protected-resource", relativeTo: URL(string: pds))?.absoluteURL,
+        if let url = Self.metadataURL(pds),
            let response = try await answer(url, within: Self.hostTimeout), response.ok,
            let host = SignInIdentity.hostFromResourceMeta(try? response.json()) {
             return host
@@ -117,6 +117,15 @@ public struct IdentityService: Sendable {
                 status: response.status, message: "resolveHandle \(response.status)"))
         }
         return did
+    }
+
+    /// `new URL('/.well-known/oauth-protected-resource', pds)`: at the root of
+    /// the PDS's origin, whatever path its document gives; nil when that isn't
+    /// a web address.
+    private static func metadataURL(_ pds: String) -> URL? {
+        guard let scheme = URL(string: pds)?.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              let host = WebAddress.host(pds), !host.isEmpty else { return nil }
+        return URL(string: "\(scheme)://\(host)/.well-known/oauth-protected-resource")
     }
 
     /// A DID's document, or nil when it can't be read. Only a did:web's own

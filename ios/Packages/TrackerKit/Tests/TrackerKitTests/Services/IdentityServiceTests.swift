@@ -117,6 +117,14 @@ struct IdentityServiceTests {
     @Test func aHostWithoutMetadataIsThePds() async throws {
         let net = MockTransport(.json(["service": [["id": "#atproto_pds", "serviceEndpoint": "https://PDS.example/"]]]), .offline)
         #expect(try await Self.service(net).resolveSignInHost("did:web:mira.example") == "pds.example")
+        #expect(net.urls.last == "https://pds.example/.well-known/oauth-protected-resource")
+    }
+
+    @Test(arguments: ["nonsense", "/path", "ftp://pds.example"])
+    func aPdsThatIsNoWebAddress(_ endpoint: String) async throws {
+        let net = MockTransport(.json(["service": [["id": "#atproto_pds", "serviceEndpoint": .string(endpoint)]]]))
+        #expect(try await Self.service(net).resolveSignInHost("did:plc:alice") == SignInIdentity.hostnameOf(endpoint))
+        #expect(net.requests.count == 1)
     }
 
     @Test(arguments: [MockTransport.Answer.offline, .status(500), .text("<html>"), .json([]), .json(["service": "x"])])

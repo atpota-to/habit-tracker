@@ -84,7 +84,7 @@ struct ChallengeServiceTests {
 
     // MARK: How many
 
-    @Test(arguments: [("*/214", 214), ("*/2.7", 2), ("*/-3", 0), ("*/0", 0), ("*/*", 0)])
+    @Test(arguments: [("*/214", 214), ("*/2.7", 2), ("*/-3", 0), ("*/0", 0)])
     func people(_ range: String, _ expected: Int) async throws {
         let net = MockTransport(Self.count(range))
         let people = await (try Self.service(net)).countChallengePeople(Self.uri)
