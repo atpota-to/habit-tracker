@@ -107,6 +107,10 @@ import Testing
         // A number is looked up as a column and kept; a name's own signs read
         // as the total's do.
         #expect(TrackerSettings.rollupDetail(RollupDef(raw: ["expr": " (km / h) * 100 "]), fields: fields) == "(Km÷day ÷ h) × 100")
+        // A column's key is its code units: a KELVIN SIGN isn't a K, nor the number 5 the text "5".
+        let foreign = [FieldDef(raw: ["key": "\u{212A}", "label": "Kelvin"]), FieldDef(raw: ["key": 5, "label": "Five"]),
+                       FieldDef(raw: ["key": "reps", "label": "Reps"])]
+        #expect(TrackerSettings.rollupDetail(RollupDef(raw: ["expr": "K * 5 * reps"]), fields: foreign) == "K × 5 × Reps")
         #expect(TrackerSettings.rollupDetail(nil, fields: fields) == "")
     }
 
@@ -190,6 +194,26 @@ import Testing
         #expect(rows.weekTotal == 215)
         #expect(rows.uncategorised == 1)
         #expect(rows.uncategorisedSeconds == 10)
+    }
+
+    /// Another app's choice that isn't text: a list has no category and isn't
+    /// "no category" either, and a number isn't the text it prints as (Node's
+    /// figures).
+    @Test func aChoiceThatIsNotText() {
+        let choices: [JSONValue] = [[], ["Deep"], [:], 5, true, .null, false, 0, "", "Deep"]
+        let rows = TrackerSettings.categoryRows(
+            Self.tracker(.time, ["categories": ["Deep", "5", 5, .null, "null", "true"]]),
+            choices.enumerated().map { i, choice in
+                RepoRecord(uri: "at://did:plc:me/to.atpota.tracker.entry/s\(i)", rkey: "s\(i)",
+                           collection: TrackerCollection.entry.nsid,
+                           value: ["choice": choice, "value": .int(1 << i), "date": "2026-10-14"])
+            }, now: cal.parseLocal(day: "2026-10-14", hour: 12)!, cal: cal)
+        #expect(rows.rows.map(\.label) == ["Deep", "5", "5", "null", "null", "true"])
+        #expect(rows.rows.map(\.sessions) == [1, 0, 1, 0, 0, 0])
+        #expect(rows.rows.map(\.seconds) == [512, 0, 8, 0, 0, 0])
+        #expect(rows.weekTotal == 1023)
+        #expect(rows.uncategorised == 4)
+        #expect(rows.uncategorisedSeconds == 480)
     }
 
     // MARK: Measured (D-24)
