@@ -96,6 +96,17 @@ extension TrackerStore {
         unsavedToast = (toasts.push(words, .error), words)
     }
 
+    /// A row's or an area's part, queued with its entry or folder and sent
+    /// after it.
+    ///
+    /// - Parameter held: the part as the store held it before, which is the
+    ///   host's; nil: the host has none.
+    func partItem(_ type: OutboxOp.Kind, of collection: TrackerCollection, _ rkey: String, _ value: JSONObject?,
+                  space: String?, held: JSONObject?) -> BatchItem {
+        BatchItem(type: type, collection: collection.nsid, rkey: rkey, record: value, space: space, after: true,
+                  start: held.map(PartStart.hostHas) ?? .hostHasNone)
+    }
+
     // MARK: The parts held
 
     /// `knownPart`: the part a row is known to have, joined in or in the list.

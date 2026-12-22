@@ -183,7 +183,7 @@ private extension TrackerStore {
             landed.entryParts.remove(goneParts)
         }
         if merged.folderPartsRead, !partial {
-            goneFolderParts = PartBackstop
+            goneFolderParts = Areas
                 .partsOfGoneFolders(landed.folderParts, folders: landed.folders + merged.slices.folders, did: did)
                 .filter { !areasDeletedHere.contains(PartBackstop.rkey(of: $0) ?? "") }
             landed.folderParts.remove(goneFolderParts)
