@@ -31,7 +31,7 @@ struct UnresolvedLink<Action: View>: View {
 
     var body: some View {
         if record.why == .gone {
-            MissingRecordView(record) { action }
+            MissingRecordView(record, action: { action })
         } else {
             MissingRecordView(record, onRetry: retry)
         }
