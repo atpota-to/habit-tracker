@@ -90,7 +90,7 @@ private struct CheckinScreen: View {
             if isAsking, let current = session.engine.current {
                 CheckinCards(session: session, current: current, isAtQuestion: $isAtQuestion)
             } else {
-                CheckinNotAskingView(session: session)
+                CheckinNotAskingView(session: session, isAtQuestion: $isAtQuestion)
             }
         } progress: {
             if isAsking, let progress {

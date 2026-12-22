@@ -21,6 +21,7 @@ struct CheckinSummaryView: View {
     @State private var reopened: String?
     @State private var hasOpened = false
     @AccessibilityFocusState private var row: String?
+    @AccessibilityFocusState private var isAtTitle: Bool
 
     var body: some View {
         let name = CheckinFlow.screenName(store.checkin(byId: id))
@@ -29,7 +30,7 @@ struct CheckinSummaryView: View {
                 for: id, rkey: rkey, now: now, desktop: layout == .desktop, health: health?.state.trackers ?? [:])
             switch read.state {
             case .loading: page { SummaryOpening(name: name) }
-            case .words(let words): page { SummaryWords(id: id, name: name, words: words) }
+            case .words(let words): page { SummaryWords(id: id, name: name, words: words) { isAtTitle = true } }
             case .ready: if let summary = read.summary { drawn(summary, now: now) }
             }
         }
@@ -77,7 +78,7 @@ struct CheckinSummaryView: View {
     private func drawn(_ summary: CheckinSummary, now: Date) -> some View {
         let undo = summary.undo(last, given: rkey)
         return page {
-            SummaryHead(summary: summary)
+            SummaryHead(summary: summary, isAtTitle: $isAtTitle)
             if !summary.rows.isEmpty {
                 ConceptList(label: "Your answers") {
                     ForEach(summary.rows) { answer in
@@ -87,6 +88,7 @@ struct CheckinSummaryView: View {
                 .padding(.top, 14)
             }
             if let streak = summary.streak { SummaryStreak(value: streak.value, rule: streak.rule).padding(.top, 14) }
+            CheckinSummaryRace(trackers: summary.answered, now: now)
             if let privacy = summary.privacy {
                 PrivacyNote(kind: privacy.kind == "public" ? .public : .offProfile) { Text(verbatim: privacy.text) }
                     .padding(EdgeInsets(top: 14, leading: 6, bottom: 0, trailing: 6))
@@ -128,6 +130,7 @@ struct CheckinSummaryView: View {
 
 private struct SummaryHead: View {
     let summary: CheckinSummary
+    let isAtTitle: AccessibilityFocusState<Bool>.Binding
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s1) {
@@ -135,6 +138,7 @@ private struct SummaryHead: View {
             Text(verbatim: summary.title).type(.question)
                 .accessibilityLabel(Text(verbatim: "\(summary.name): \(summary.title)"))
                 .heading(1)
+                .accessibilityFocused(isAtTitle)
             Text(verbatim: summary.line).type(.body, weight: .medium).foregroundStyle(Palette.dim)
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -264,6 +268,8 @@ private struct SummaryWords: View {
     let id: String
     let name: String
     let words: CheckinSummaryWords
+    /// Try again brought the summary: VoiceOver goes to it.
+    let onLoaded: () -> Void
     @Environment(AppRouter.self) private var router
     @Environment(TrackerStore.self) private var store
     @Environment(LoadErrorCenter.self) private var loadErrors
@@ -272,12 +278,13 @@ private struct SummaryWords: View {
     var body: some View {
         CheckinWordsView(
             name: name, title: words.title, message: words.text, icon: words.saysLoadFailed ? .alert : nil, live: words.saysLoadFailed,
-            buttons: words.buttons, isBusy: again?.isBusy(storeRetrying: store.retrying) ?? false, press: press)
+            buttons: words.buttons, again: again, press: press)
             .id(words.saysLoadFailed ? again?.attempt ?? 0 : 0)
             .onAppear { if again == nil { again = LoadRetry(center: loadErrors, store: store) } }
             .onChange(of: [words.saysLoadFailed, store.retrying, again == nil], initial: true) {
                 again?.cardShown(words.saysLoadFailed, storeRetrying: store.retrying)
             }
+            .onDisappear { if store.status != .error, again?.takeFocus() == true { onLoaded() } }
     }
 
     private func press(_ press: CheckinNotAsking.Press) {

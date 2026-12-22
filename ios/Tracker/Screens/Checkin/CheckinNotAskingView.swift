@@ -7,6 +7,8 @@ import TrackerKit
 
 struct CheckinNotAskingView: View {
     let session: CheckinSessionViewModel
+    /// Where VoiceOver goes when Try again brings a card.
+    let isAtQuestion: AccessibilityFocusState<Bool>.Binding
     @Environment(AppRouter.self) private var router
     @Environment(TrackerStore.self) private var store
     @Environment(SyncStatus.self) private var sync
@@ -26,8 +28,7 @@ struct CheckinNotAskingView: View {
                 FocusColumn {
                     CheckinWordsView(
                         name: session.name, title: words.title, message: words.text, icon: words.alert ? .alert : nil,
-                        live: words.isLive, buttons: words.buttons, isBusy: again?.isBusy(storeRetrying: store.retrying) ?? false,
-                        retryFocus: $isAtRetry, press: press)
+                        live: words.isLive, buttons: words.buttons, again: again, retryFocus: $isAtRetry, press: press)
                         .id(words.isLive ? again?.attempt ?? 0 : 0)
                 }
             } else {
@@ -39,6 +40,7 @@ struct CheckinNotAskingView: View {
             again?.cardShown(card.isShown, storeRetrying: card.retrying)
         }
         .onChange(of: engine.phase) { if engine.phase == .lost { Task { isAtRetry = true } } }
+        .onDisappear { if session.isAsking, again?.takeFocus() == true { isAtQuestion.wrappedValue = true } }
     }
 
     private struct Card: Equatable {
@@ -73,9 +75,12 @@ struct CheckinWordsView: View {
     var icon: ConceptIcon?
     var live = false
     let buttons: [CheckinNotAsking.Button]
-    var isBusy = false
+    /// Try again's, which outlives these words: a read that fails again puts up
+    /// new ones, and its button has VoiceOver again.
+    var again: LoadRetry?
     var retryFocus: AccessibilityFocusState<Bool>.Binding?
     let press: (CheckinNotAsking.Press) -> Void
+    @Environment(TrackerStore.self) private var store
     @Environment(\.surfaceTone) private var surface
     @Environment(\.colorScheme) private var colorScheme
     @AccessibilityFocusState private var ownFocus: Bool
@@ -83,6 +88,7 @@ struct CheckinWordsView: View {
     private var isDark: Bool { surface == .checkin }
 
     var body: some View {
+        let isBusy = again?.isBusy(storeRetrying: store.retrying) ?? false, focus = retryFocus ?? $ownFocus
         EmptyState(title: title, message: message, icon: icon, tone: .plain, live: live) {
             ForEach(buttons, id: \.self) { button in
                 Button(button.label) { press(button.press) }
@@ -90,7 +96,7 @@ struct CheckinWordsView: View {
                         .concept(
                             button.isPrimary ? (isDark ? .onDark : .primary) : .secondary, busy: button.press == .tryAgain && isBusy,
                             busyLabel: "Loading"))
-                    .accessibilityFocused(button.press == .tryAgain ? retryFocus ?? $ownFocus : $ownFocus)
+                    .modifier(FocusedIf(isOn: button.press == .tryAgain, focus: focus))
             }
             .environment(\.secondaryFill, isDark ? Palette.checkinChip : Palette.fill)
         }
@@ -98,6 +104,16 @@ struct CheckinWordsView: View {
         .padding(.top, Space.s10)
         .accessibilityElement(children: .contain)
         .background(alignment: .top) { ScreenNameHeading(name) }
+        .onAppear { if again?.takeFocus() == true { focus.wrappedValue = true } }
+    }
+
+    private struct FocusedIf: ViewModifier {
+        let isOn: Bool
+        let focus: AccessibilityFocusState<Bool>.Binding
+
+        func body(content: Content) -> some View {
+            if isOn { content.accessibilityFocused(focus) } else { content }
+        }
     }
 }
 
