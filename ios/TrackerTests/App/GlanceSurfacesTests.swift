@@ -1,0 +1,161 @@
+// What shows of the account outside the app, and when it goes
+// (docs/ios/port/21-appintents-siri.md §3.5, §6.4, §10.1, §11.2; C-73, C-222):
+// the widgets' file, Spotlight, the clock's mirror and Live Activity, and what
+// an intent outside the app left to be done.
+
+import Foundation
+import Testing
+import TrackerIntents
+import TrackerKit
+
+@testable import Tracker
+
+@MainActor struct GlanceSurfacesTests {
+    /// Everything the system was asked, in words.
+    private final class Asked {
+        var log: [String] = []
+        var clock: RunningClockSnapshot?
+        var indexed: Set<String> = []
+
+        var system: GlanceSystem {
+            var system = GlanceSystem()
+            system.reload = { [self] in log.append("reload \($0?.map { $0.split(separator: ".").last.map(String.init) ?? "" }.joined(separator: " ") ?? "all")") }
+            system.index = { [self] in indexed.formUnion($0.map(\.id)) }
+            system.unindex = { [self] in indexed.subtract($0) }
+            system.updateShortcuts = { [self] in log.append("shortcuts") }
+            system.updateFocus = { [self] in log.append("focus") }
+            system.deleteDonations = { [self] in log.append("forget") }
+            system.mirrorClock = { [self] in clock = $0 }
+            system.showClock = { [self] clock, _ in log.append("show \(clock?.trackerName ?? "none")") }
+            system.endClock = { [self] in log.append("end \($0)") }
+            return system
+        }
+    }
+
+    private struct App {
+        let container: AppContainer
+        let asked: Asked
+        let files: StoreFiles
+        var store: TrackerStore { container.store }
+        var now: Date { container.clock.now() }
+        var today: String { container.clock.cal.dayKey(now) }
+
+        func tracker(_ name: String) throws -> RepoRecord { try #require(store.trackers.first { $0.tracker.name == name }, "No \(name)") }
+        var held: WidgetSnapshot? { WidgetSnapshotReader(url: files.widgetSnapshot).read() }
+    }
+
+    private func wait(_ isDone: () -> Bool) async throws {
+        for _ in 0..<1000 where !isDone() { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(isDone())
+    }
+
+    private func launch(_ words: String = "-fixture default") async throws -> App {
+        let arguments = try #require(try PreviewArguments(launch: ["Tracker"] + words.split(separator: " ").map(String.init)))
+        let world = try PreviewFixture.world(arguments, timeZone: try #require(TimeZone(identifier: "Europe/London"))), asked = Asked()
+        let app = App(container: .preview(world, glance: asked.system), asked: asked, files: world.files)
+        await app.container.start()
+        return app
+    }
+
+    @Test func theFileFollowsTheStore() async throws {
+        let app = try await launch()
+        try await wait { app.held?.did == app.store.did && app.store.did != nil && app.store.loadedAt != nil }
+        let water = try app.tracker("Water")
+        try await wait { app.held?.trackers.contains { $0.id == water.uri } == true && app.asked.indexed.contains(water.uri) }
+        #expect(app.asked.log.contains("reload all") && app.asked.log.contains("shortcuts") && app.asked.log.contains("focus"))
+        try await wait { app.held?.says(whatIsIn: app.store.widgetSnapshot(now: app.now), cal: app.container.clock.cal) == true }
+
+        app.asked.log = []
+        app.store.logNumber(try app.tracker("Stretch"), value: 1, date: app.today)
+        try await wait { app.held?.says(whatIsIn: app.store.widgetSnapshot(now: app.now), cal: app.container.clock.cal) == true }
+        // Its figures changed, and nothing that anything is called by.
+        #expect(app.asked.log.contains { $0.hasPrefix("reload today") } && !app.asked.log.contains("shortcuts"))
+
+        app.asked.log = []
+        app.store.updateTracker(water, RecordPatch(["name": "Glasses of water"]))
+        try await wait { app.held?.trackers.contains { $0.name == "Glasses of water" } == true }
+        #expect(app.asked.log.contains("shortcuts"))
+        await app.store.deleteTracker(water)
+        try await wait { !app.asked.indexed.contains(water.uri) }
+    }
+
+    /// Signing out leaves nothing of the account behind it.
+    @Test(arguments: [false, true]) func leaving(isSwitch: Bool) async throws {
+        let app = try await launch()
+        let did = try #require(app.store.did)
+        try await wait { app.held?.did == did && !app.asked.indexed.isEmpty }
+        app.asked.log = []
+        if isSwitch { await app.container.signOut.switchStores(to: "did:plc:next") } else { await app.container.signOut.resetAfterSignOut(carryOn: false) }
+        #expect(app.asked.log.contains("forget") && app.asked.log.contains("end \(did)") && app.asked.log.contains("reload all"))
+        try await wait { app.asked.indexed.isEmpty }
+        #expect(app.asked.clock == nil && app.held?.did != did && app.held?.trackers.isEmpty != false)
+    }
+
+    @Test func signedOut() async throws {
+        let app = try await launch("-fixture signed-out")
+        try await wait { app.held != nil }
+        #expect(app.held?.did == nil && app.held?.trackers == [] && app.asked.indexed.isEmpty)
+    }
+
+    /// Started and stopped by hand, the clock is mirrored each time.
+    @Test func theClock() async throws {
+        let app = try await launch()
+        try await wait { app.store.loadedAt != nil }
+        app.store.cancelClock()
+        app.container.clocks.start(try app.tracker("Reading"))
+        try await wait { app.asked.clock?.trackerName == "Reading" && app.asked.log.last == "show Reading" }
+        #expect(app.asked.clock == app.store.clockSnapshot)
+        app.container.clocks.stop()
+        try await wait { app.asked.clock == nil && app.asked.log.last == "show none" }
+    }
+
+    /// What an intent asked for outside the app is done once whose app it is
+    /// is known, once, and only for the account that asked.
+    @Test func theInbox() async throws {
+        let arguments = try #require(try PreviewArguments(launch: ["Tracker", "-fixture", "default"]))
+        let world = try PreviewFixture.world(arguments, timeZone: try #require(TimeZone(identifier: "Europe/London")))
+        var donated = 0
+        var glance = GlanceSystem()
+        glance.donate = { _ in donated += 1 }
+        let container = AppContainer.preview(world, glance: glance), file = CoordinatedInboxFile(url: world.files.intentInbox)
+        let now = container.clock.now(), today = container.clock.cal.dayKey(now)
+        func ask(_ id: String, _ kind: InboxRequest.Kind, as did: String) throws {
+            try file.append(try InboxRequest(id: id, at: ISOTime.string(now), day: today, kind: kind, did: did).encoded())
+        }
+        await container.start()
+        try await wait { container.store.loadedAt != nil }
+        let store = container.store, did = try #require(store.did)
+        let weight = try #require(store.trackers.first { $0.tracker.name == "Weight" })
+        func value() -> Int? { store.readEntries(for: weight.uri).last { $0.value["date"]?.stringValue == today }?.dayValue.value }
+
+        try ask("one", .logNumber(trackerID: weight.uri, stored: 733), as: did)
+        try ask("two", .logNumber(trackerID: weight.uri, stored: 1), as: "did:plc:next")
+        container.becameActive()
+        #expect(value() == 733 && donated == 0)
+        #expect(try file.drainAll().isEmpty)
+
+        // One left waiting goes in before the account does.
+        try ask("three", .logNumber(trackerID: weight.uri, stored: 744), as: did)
+        InboxSignal.post()
+        try await wait { value() == 744 }
+    }
+
+    /// A Focus shows one area's trackers, and one this account hasn't shows
+    /// every one.
+    @Test func aFocus() async throws {
+        let app = try await launch()
+        try await wait { app.store.loadedAt != nil }
+        let body = try #require(app.store.folders.first { $0.value["name"]?.stringValue == "Body" }), run = try app.tracker("Run")
+        let shown = try #require(app.store.trackers(inFocusArea: body.uri))
+        #expect(shown == Set(app.store.areaMembers(of: body).order).intersection(app.store.trackers.map(\.uri)) && shown.contains(run.uri))
+        #expect(app.store.trackers(inFocusArea: nil) == nil && app.store.trackers(inFocusArea: body.uri + "x") == nil)
+
+        let clock = app.container.clock
+        func names(_ shown: Set<String>?) -> Set<String> {
+            var facts = HomeFacts(store: app.store, device: app.container.device, now: app.now, clock: clock)
+            facts.shown = shown
+            return Set(HomeDay(facts, layout: .phone).today.all.map(\.uri))
+        }
+        #expect(names(shown).isSubset(of: shown) && !names(shown).isEmpty && names(nil).count > names(shown).count)
+    }
+}

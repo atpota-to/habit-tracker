@@ -8,6 +8,7 @@
 
 import Foundation
 import Observation
+import TrackerIntents
 import TrackerKit
 
 @MainActor final class AppContainer {
@@ -55,10 +56,20 @@ import TrackerKit
     /// Whose DID each handle a link named turned out to be.
     let actors: ActorDirectory
     let trackThisToo: TrackThisTooAction
+    /// What answers Siri, Shortcuts and the system's other surfaces.
+    let intentService: any TrackerIntentService
+    let donations: IntentDonations
+    let siriTip: SiriTipOffer
+    /// What shows of the account outside the app; nil with nowhere to write it.
+    let glance: GlanceSurfaces?
+    /// The area a Focus has Home show.
+    let focus = FocusArea()
     let clock: any StoreClock
     let kv: any KeyValueStore
     let imageSession: URLSession
 
+    private let inbox: IntentInbox?
+    private var inboxWatch: DarwinObservation?
     private let connectivity: any ConnectivityProvider
     private var starting: Task<Void, Never>?
     private var watches: [Task<Void, Never>] = []
@@ -87,6 +98,11 @@ import TrackerKit
         var health: StoreHealth?
         /// Where the reminders are kept.
         var notifications: any NotificationSystem = SystemNotifications()
+        /// The App Group's files, for the widgets and the intents outside the
+        /// app; without them the app goes without both.
+        var files: StoreFiles?
+        /// What else shows the account outside the app.
+        var glance = GlanceSystem()
     }
 
     init(_ parts: Parts) {
@@ -155,7 +171,34 @@ import TrackerKit
         self.leveling = leveling
         watchers = AppWatchers(store: store, celebrations: celebrations, toasts: toasts, router: router, leveling: leveling, clock: parts.clock)
         shortcuts = ShortcutCenter()
+
+        // Outside the app.
+        let siriTip = SiriTipOffer(kv: parts.kv)
+        self.siriTip = siriTip
+        let donations = IntentDonations(store, donate: parts.glance.donate)
+        donations.didTick = { if parts.glance.offersTips { siriTip.ticked() } }
+        self.donations = donations
+        let inbox = parts.files.map { IntentInbox(file: CoordinatedInboxFile(url: $0.intentInbox), store: store, log: .system("intents")) }
+        self.inbox = inbox
+        let social = social
+        glance = parts.files.map { GlanceSurfaces(social, clock: parts.clock, file: $0.widgetSnapshot, system: parts.glance) }
+        clocks.didStart = { [weak glance] tracker, category in
+            donations.startedClock(tracker, category: category)
+            Task { await glance?.clockChanged() }
+        }
+        clocks.didStop = { [weak glance] in
+            donations.stoppedClock()
+            Task { await glance?.clockChanged() }
+        }
+        let launch = Launch(), share = ShareActions(config: parts.config, toasts: toasts)
+        intentService = IntentServiceAdapter(IntentServiceAdapter.Parts(
+            store: store, social: social, notifications: notifications, links: AppLinks(origin: parts.config.webAppURL?.absoluteString),
+            clock: parts.clock, session: { [weak auth] in auth?.session.map { ShareSession(did: $0.did, handle: $0.handle) } },
+            donations: donations, invite: { [weak auth] in share.inviteLink(auth?.session) }, start: { await launch.run() }))
+
         hub = AccountChangeHub()
+        if let inbox { hub[.intentInbox] = InboxAccountHandler(inbox, donations) }
+        hub[.glance] = glance
         hub[.shell] = ShellAccountHandler(router: router, watchers: watchers)
         hub[.reminders] = reminderSync
         hub[.health] = HealthAccountHandler(store)
@@ -176,9 +219,17 @@ import TrackerKit
         shortcuts.isFlowUp = { [weak router] in router?.flow != nil }
         shortcuts.isOn = { [weak device] in device?.keyboardShortcuts ?? true }
         sync.set(online: parts.connectivity.isOnline)
+        launch.start = { [weak self] in await self?.start() }
     }
 
     // MARK: Launch
+
+    /// `start()`, for what is made before the container is whole.
+    private final class Launch {
+        var start: (() async -> Void)?
+
+        func run() async { await start?() }
+    }
 
     /// The real app.
     static func live() -> AppContainer {
@@ -198,7 +249,7 @@ import TrackerKit
             config: .infoPlist, transport: URLSessionTransport(), tokens: KeychainTokenStore(), web: ASWebAuthenticator(),
             kv: UserDefaultsKeyValueStore(suiteName: SharedContainer.groupID), clock: SystemStoreClock(), ids: SystemIDSource(),
             connectivity: network, isKnownOffline: { network.isKnownOffline }, outbox: openOutbox(files, log),
-            snapshots: SnapshotCache(files: files, log: log)))
+            snapshots: SnapshotCache(files: files, log: log), files: files, glance: .live))
         network.start { [weak container] in container?.connectionChanged(online: $0) }
         return container
     }
@@ -260,6 +311,12 @@ import TrackerKit
         let auth = auth
         reminderSync.follow()
         badge.follow()
+        focus.follow()
+        inboxWatch = InboxSignal.observe { [weak self] in Task { @MainActor in self?.drainInbox() } }
+        let store = store
+        watches.append(Task { [weak self] in
+            for await isHere in Observations({ store.did != nil && store.trackersReady }) where isHere { self?.drainInbox() }
+        })
         watches.append(Task { [weak self] in
             for await account in Observations({ Account(auth) }) { self?.bind(account) }
         })
@@ -287,11 +344,19 @@ import TrackerKit
             support.signedOut()
             // A trip that came back refused: nobody is signed in, and the
             // stores are still the account's.
-            if let left = store.did { Task { await letGo(of: left) } } else { reminderSync.bound(nil) }
+            if let left = store.did {
+                Task { await letGo(of: left) }
+            } else {
+                reminderSync.bound(nil)
+                drainInbox()
+                glance?.follow()
+            }
             return
         }
         guard store.did == nil || store.did == did else { return }
         store.initialize(did: did, handle: account.handle)
+        glance?.bound()
+        glance?.follow()
         reminderSync.bound(did)
         notifications.initialize(did: did)
         spaces.start(did: did)
@@ -321,6 +386,13 @@ import TrackerKit
         Task { await store.refresh() }
     }
 
+    /// Does what a widget or an intent asked for while the app wasn't there
+    /// to. Before anyone knows whose app it is, it waits.
+    private func drainInbox() {
+        guard told?.isReady == true, let inbox else { return }
+        donations.withoutDonating { inbox.drain() }
+    }
+
     // MARK: The device
 
     /// The network came or went. The words change first, signed in or out; the
@@ -337,7 +409,10 @@ import TrackerKit
         store.localeChanged()
         store.reloadHealth()
         auth.didBecomeActive()
+        focus.refresh()
         guard store.did != nil else { return }
+        drainInbox()
+        glance?.becameActive()
         // Allowed or not in Settings meanwhile, and a day may have gone by.
         Task { await reminderSync.sync() }
         Task { await badge.sync() }
@@ -353,6 +428,7 @@ import TrackerKit
     /// The app is going to the background, where it may be stopped.
     func enteredBackground() {
         store.persistNow()
+        glance?.enteredBackground()
         Task { await BackgroundTasks.scheduleRefresh() }
     }
 

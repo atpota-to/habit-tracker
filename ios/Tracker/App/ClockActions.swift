@@ -11,6 +11,10 @@ import TrackerKit
     @ObservationIgnored private let store: TrackerStore
     @ObservationIgnored private let toasts: ToastCenter
     @ObservationIgnored private let clock: any StoreClock
+    /// Told of each clock started and stopped by hand: Siri learns from them,
+    /// and the Live Activity follows (21 §9, C-73).
+    @ObservationIgnored var didStart: ((_ tracker: RepoRecord, _ category: String?) -> Void)?
+    @ObservationIgnored var didStop: (() -> Void)?
 
     init(store: TrackerStore, toasts: ToastCenter, clock: any StoreClock) {
         self.store = store
@@ -25,6 +29,7 @@ import TrackerKit
         guard let running = store.runningTimer else { return nil }
         let seconds = elapsed(running)
         let result = store.stopClock()
+        if store.runningTimer != running { didStop?() }
         if result?.ok == true {
             toasts.push("Logged \(DurationText.formatDurationPadded(Double(seconds))) of \(name(of: running))", .success, ttl: .milliseconds(2500))
         }
@@ -43,6 +48,7 @@ import TrackerKit
         let other = store.runningTimer.flatMap { $0.trackerUri == tracker.uri ? nil : $0 }
         let seconds = other.map(elapsed) ?? 0
         let prior = store.startClock(tracker, category: category)
+        if store.runningTimer?.trackerUri == tracker.uri { didStart?(tracker, category) }
         if let other, prior?.ok == true {
             let name = tracker.tracker.name.isEmpty ? "This tracker" : tracker.tracker.name
             toasts.push("Logged \(DurationText.formatDurationPadded(Double(seconds))) of \(self.name(of: other)). \(name) is running now.",
