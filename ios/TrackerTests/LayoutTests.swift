@@ -69,6 +69,22 @@ import TrackerKit
         #expect(pad.count(in: 688) == 3, "exactly three of 220 with two gaps")
         #expect(pad.count(in: 1120) == 4)
         #expect(BoardLayout(columns: .exactly(3), gap: 8).count(in: 100) == 3)
+        #expect(BoardLayout(columns: .fitting(400, least: 1), gap: 10).count(in: 362) == 1)
+        #expect(BoardLayout(columns: .fitting(400, least: 1), gap: 14).count(in: 900) == 2)
+    }
+
+    /// A phone's two columns would break words at the largest text sizes.
+    @Test func boardWithLargeText() throws {
+        let board = Board(label: "Tiles") {
+            ForEach(0..<4) { _ in Color.red.frame(height: 40) }
+        }
+        func height(_ size: DynamicTypeSize, in width: CGFloat) throws -> CGFloat {
+            try Measured(board.dynamicTypeSize(size), in: CGSize(width: width, height: 2000)).size.height
+        }
+        #expect(try height(.xxxLarge, in: 362) == 90)
+        #expect(try height(.accessibility1, in: 362) == 190)
+        #expect(try height(.accessibility5, in: 362) == 190)
+        #expect(try height(.accessibility1, in: 900) == 90, "an iPad has room for two")
     }
 
     @Test func boardRows() {
@@ -96,6 +112,22 @@ import TrackerKit
         #expect(painted.colour(50, 85).a == 1, "the first is stretched to its row")
         #expect(painted.colour(105, 50).a == 0, "a gap of 10")
         #expect(painted.colour(105, 115).a == 1, "the last covers both")
+    }
+
+    // MARK: Inspector
+
+    /// Its title has the panel's whole width at the largest text sizes: a
+    /// second line of it would make the head taller.
+    @Test func theInspectorsTitleHasRoom() throws {
+        func panel(_ title: String) -> some View {
+            InspectorPanel(
+                title: title, actions: { Button("Edit") {}.buttonStyle(.concept(.secondary, size: .sm)) }, onClose: {}
+            ) { Color.clear.frame(height: 10) }
+            .fixedSize(horizontal: false, vertical: true)
+            .dynamicTypeSize(.accessibility5)
+        }
+        let size = CGSize(width: Size.inspectorW, height: 2000)
+        #expect(try Measured(panel("Meditate"), in: size).size.height == Measured(panel("Run"), in: size).size.height)
     }
 
     // MARK: Card
