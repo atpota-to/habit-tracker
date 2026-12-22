@@ -230,7 +230,7 @@ private struct CardBody: View {
     }
 
     private func delete(_ own: FriendCard.OwnEntry) async {
-        let title = Analytics.truthyString(own.entry.value["title"]) ?? ""
+        let title = own.entry.value["title"]?.stringValue ?? ""
         let done = await EntryActions.deleteEntry(own.tracker, own.entry, actions: store, toast: { words, kind, ttl, action in
             if let ttl { toasts.push(words, kind, ttl: ttl, action: action) } else { toasts.push(words, kind, action: action) }
         }, confirm: { photos in await PhotoQuestion.ask(title: title, photos: photos) { question = $0 } })
