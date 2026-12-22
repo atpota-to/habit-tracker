@@ -30,6 +30,16 @@ public struct TrackerEntity: IndexedEntity, SyncableEntity, OwnershipProvidingEn
     @Property(title: "Description", indexingKey: \.contentDescription)
     public var details: String?
 
+    /// Worked out only when something asks, and never put in the index. nil for
+    /// one whose figures show only in the app.
+    @DeferredProperty(title: "Current streak")
+    public var currentStreak: Int? {
+        get async throws {
+            let service = AppDependency<TrackerBackend>().wrappedValue.service
+            return try? await service.streak(trackerID: id, now: .now).count
+        }
+    }
+
     let symbolName: String
     let inSpace: Bool
     let inGroupSpace: Bool

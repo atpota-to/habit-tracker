@@ -16,6 +16,7 @@ struct HomeTodaySections: View {
 
     var body: some View {
         let lists = day.lists(pins: model.pins(on: clock.cal.dayKey(now)))
+        SiriTip().homeBlock(.note)
         section("Still to log today", lists.todo, .todo)
         section("Logged today", lists.done, .done)
         if !lists.spaceSentence.isEmpty {
@@ -58,6 +59,7 @@ private struct HomeTodayRowView: View {
                 }
             })
             .opens(.tracker(uri: row.tracker.uri, suffix: nil))
+            .names(row.tracker)
     }
 }
 

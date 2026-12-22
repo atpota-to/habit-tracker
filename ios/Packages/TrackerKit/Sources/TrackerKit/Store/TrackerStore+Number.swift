@@ -42,6 +42,7 @@ public extension TrackerStore {
         let isNewDay = self.entry(on: date, of: tracker.uri) == nil
         putDay(tracker, date, entry)
         if isNewDay { maybeAutoShare(tracker, note: note, number: (next, date)) }
+        didLog?(tracker, next)
         return OkResult(ok: true)
     }
 
@@ -153,6 +154,7 @@ public extension TrackerStore {
         putDay(tracker, date, entry)
         // Only the day's first tap: a climbing count shares once.
         if held == nil { maybeAutoShare(tracker, note: note, number: (next, date)) }
+        didLog?(tracker, next)
         return CounterResult(ok: true, value: next)
     }
 }
@@ -162,6 +164,10 @@ extension TrackerStore {
     static func sum(_ a: Int, _ b: Int) -> Int {
         let (sum, overflow) = a.addingReportingOverflow(b)
         return overflow ? (b < 0 ? .min : .max) : sum
+    }
+
+    func isConnected(_ tracker: RepoRecord) -> Bool {
+        Connections.hasConnection(currentTracker(tracker.uri) ?? tracker)
     }
 
     /// A day outside the tracker's own bounds is never saved.
@@ -176,10 +182,6 @@ extension TrackerStore {
 }
 
 private extension TrackerStore {
-    func isConnected(_ tracker: RepoRecord) -> Bool {
-        Connections.hasConnection(currentTracker(tracker.uri) ?? tracker)
-    }
-
     /// A tracker that logs itself takes nothing by hand, and says so: the next
     /// sync would write over it.
     func refuseConnected(_ tracker: RepoRecord) -> Bool {
