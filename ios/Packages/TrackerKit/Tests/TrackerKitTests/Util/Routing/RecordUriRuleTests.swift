@@ -57,6 +57,35 @@ import Testing
             == RecordUriFacts(uri: nil, status: .missing))
     }
 
+    /// The router hands the page a decoded key (computed: `matchRoutes`'
+    /// params), so a link another app escaped opens the record it names.
+    @Test func anEscapedKey() throws {
+        let rows = [("a%3Ab", "a:b"), ("r%31", "r1"), ("a:b", "a:b"), ("r%E0%A4%A", "r%E0%A4%A")]
+        for (written, rkey) in rows {
+            for end in ["", "/history", "/edit/goal"] {
+                let page = try #require(Permalinks.parseRecordRoute("/profile/did%3Aplc%3Amira/\(number)/\(written)\(end)"))
+                #expect(RecordUriRule.facts(page, lookup: .ready(did: "did:plc:mira"))
+                    == RecordUriFacts(uri: "at://did:plc:mira/\(number)/\(rkey)", status: .ready), "\(written)\(end)")
+            }
+        }
+    }
+
+    /// An escaped slash can't make one record's address read as another's, or
+    /// a public one's as a space's.
+    @Test func aCraftedAddressNamesNoRecord() throws {
+        let folder = "to.atpota.tracker.folder", none = RecordUriFacts(uri: nil, status: .missing)
+        for path in [
+            "/profile/did:plc:a%2Fspace%2Ft%2Fk%2Fdid:plc:me/\(folder)/r", "/profile/did:plc:me/\(number)/r%2Fx",
+            "/profile/did:plc:me/\(number)/%2Fr", "/profile/did:plc:me%2F/\(number)/r",
+            "/space/did:plc:auth/t/3kx/did:plc:me%2F\(number)%2Fmine/to.atpota.tracker.challenge/r",
+            "/space/did:plc:auth/t%2F3kx/did:plc:me/did:plc:me/\(number)/r",
+        ] {
+            let page = try #require(Permalinks.parseRecordRoute(path))
+            guard case .record(let actor, _, _, _, _) = page else { Issue.record("\(path)"); continue }
+            #expect(RecordUriRule.facts(page, lookup: RecordUriRule.start(actor: actor, cachedDid: nil, online: true)) == none, "\(path)")
+        }
+    }
+
     /// A space's address names its author's DID: nothing is looked up.
     @Test func inASpace() throws {
         let path = "/space/did:plc:auth/to.atpota.tracker.group/3kx/did:plc:me/\(number)/r2"

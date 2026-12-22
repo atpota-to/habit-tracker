@@ -589,7 +589,8 @@ public struct GoalText: Sendable {
             if u == "\u{03A3}", casedLetter(scalars, from: i, step: -1), !casedLetter(scalars, from: i, step: 1) {
                 out.append("\u{03C2}")
             } else {
-                out.append(contentsOf: u.properties.lowercaseMapping.unicodeScalars)
+                // One at a time: `append(contentsOf:)` counts what is already there.
+                for lower in u.properties.lowercaseMapping.unicodeScalars { out.append(lower) }
             }
         }
         return String(out)

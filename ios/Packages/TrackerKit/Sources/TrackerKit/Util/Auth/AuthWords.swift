@@ -40,7 +40,7 @@ public enum AuthWords {
     /// Create an account's words for the same error: its generic sentence
     /// names the host that was picked.
     public static func createAccountErrorWords(_ raw: String?) -> String {
-        let words = signInErrorWords(raw ?? "error")
+        let words = signInErrorWords((raw ?? "").isEmpty ? "error" : raw)
         return words == generic ? "Couldn’t reach that host. Try again, or pick another." : words
     }
 

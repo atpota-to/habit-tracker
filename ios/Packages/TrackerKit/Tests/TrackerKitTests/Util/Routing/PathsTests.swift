@@ -260,6 +260,20 @@ import Testing
         for (path, want) in rows { #expect(RouteParser.redirect(path) == want, "\(path ?? "nil")") }
     }
 
+    /// Computed (react-router's `matchRoutes` over `routes.jsx`): an address is
+    /// decoded whole or, with a malformed escape anywhere in it, not at all;
+    /// and a letter outside ASCII is never one of A to Z.
+    @Test func oldAddressesInEscapes() {
+        let rows: [(String, String?)] = [
+            ("/%66eed/x", "/friends"), ("/fee%64", "/friends"), ("/Challenges/%4eew", "/friends/groups/new"), ("/%72ecord", "/"),
+            ("/feed/%E0%A4%A", "/friends"), ("/%66eed/%E0%A4%A", nil), ("/challenges/%6eew", "/friends/groups/new"),
+            ("/challenges/%6eew/%zz", "/friends/groups"), ("/%63hallenges/%zz/new", nil),
+            ("/feed%2Fx", nil), ("/challenges%2Fnew", nil), ("/challenges/new%2Fx", "/friends/groups"),
+            ("/quic\u{212A}-log", nil), ("/QUICK-LOG", "/"), ("/log//", "/"), ("//feed", nil),
+        ]
+        for (path, want) in rows { #expect(RouteParser.redirect(path) == want, "\(path)") }
+    }
+
     // MARK: §10.3, the legal pages
 
     @Test func legalPages() throws {
