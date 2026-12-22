@@ -52,6 +52,11 @@ import Testing
         deinit { try? FileManager.default.removeItem(at: files.root) }
     }
 
+    /// The taps the store asked for, in order.
+    @MainActor final class Haptics {
+        fileprivate(set) var felt: [HapticIntent] = []
+    }
+
     static let me = StoreVectors.me
 
     let device: Device
@@ -65,6 +70,7 @@ import Testing
     let sync: SyncStatus
     let toasts: ToastCenter
     let spaces = SpaceStore()
+    let haptics = Haptics()
     let store: TrackerStore
 
     var host: PreviewStoreServices { services.host }
@@ -91,7 +97,7 @@ import Testing
         store = TrackerStore(services: self.services, outbox: outbox, snapshots: snapshots, kv: device.kv, sync: sync,
                              toasts: toasts, spaces: spaces, device: CheckinDeviceStore(kv: device.kv, clock: clock, timers: timers),
                              shares: ShareLedger(kv: device.kv), compose: ComposeRequests(), clock: clock, ids: ids,
-                             connectivity: network, timers: timers, haptic: { _ in })
+                             connectivity: network, timers: timers, haptic: { [haptics] in haptics.felt.append($0) })
     }
 
     /// Lets everything that can run do so: nothing here waits for real time.
@@ -119,6 +125,12 @@ import Testing
     /// An answer of `status`.
     nonisolated static func error(_ status: Int?, _ message: String = "refused", code: String? = nil) -> XRPCError {
         XRPCError(status: status, code: code, message: message)
+    }
+
+    /// Spaces work here and the personal one is made; its parts are read once
+    /// a load says so.
+    func allowSpaces() {
+        spaces.update { $0.status = .ready; $0.supported = true; $0.reason = nil; $0.personal = StoreVectors.personal }
     }
 
     // MARK: What the later items' writers do

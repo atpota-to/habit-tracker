@@ -63,6 +63,46 @@ extension TrackerStore {
     }
 }
 
+// MARK: - Check-ins
+
+public extension TrackerStore {
+    /// `getCheckins`: every check-in, in the account's order. An empty list
+    /// says there are none only when `checkinsKnown`.
+    var checkinList: [CheckinDef] {
+        (checkins?.value["checkins"]?.arrayValue ?? []).compactMap { item in
+            guard let raw = item.objectValue, raw["id"]?.stringValue != nil else { return nil }
+            return CheckinDef(raw: raw)
+        }
+    }
+
+    /// `useCheckinsKnown`: the setup was read, or is known not to exist.
+    var checkinsKnown: Bool { isKnown(.checkins) }
+
+    /// `checkinById`.
+    func checkin(byId id: String) -> CheckinDef? {
+        checkinList.first { $0.id == id }
+    }
+
+    /// Is every check-in paused at `now`?
+    func checkinsPaused(now: Date) -> Bool {
+        guard let until = checkins?.value["pausedUntil"]?.stringValue.flatMap({ JSDate.parseMs($0, cal: clock.cal) })
+        else { return false }
+        return until > Double(JSEpoch.ms(now))
+    }
+
+    /// `occurrenceByRkey`.
+    func occurrence(byRkey rkey: String) -> RepoRecord? {
+        checkinRecords.first { $0.rkey == rkey }
+    }
+
+    /// `occurrencesFor`: one check-in's, oldest first; only a day's with `date`.
+    func occurrences(for checkinId: String, date: String? = nil) -> [RepoRecord] {
+        checkinRecords.filter {
+            $0.value["checkin"]?.stringValue == checkinId && (date == nil || $0.value["date"]?.stringValue == date)
+        }
+    }
+}
+
 // MARK: - The private parts
 
 public extension TrackerStore {

@@ -191,14 +191,26 @@ final class FakeStoreServices: StoreServices {
     }
 
     /// Asked as one read of the space (its collection is `""`): a failure
-    /// fails every collection in it.
+    /// fails every collection in it, and a rule for one collection's reads in
+    /// a space fails that one.
     func loadSpaceBundle(did: String, space: String) async -> SpaceBundle {
-        let bundle = await host.loadSpaceBundle(did: did, space: space)
+        var bundle = await host.loadSpaceBundle(did: did, space: space)
+        let all = Substrate.order.map(\.collection)
+            + [.entry, .folder, .challenge, .challengeParticipant, .entryPart, .folderPart]
         guard (try? await read(did, "", space: space)) != nil else {
-            let all = Substrate.order.map(\.collection)
-                + [.entry, .folder, .challenge, .challengeParticipant, .entryPart, .folderPart]
             return SpaceBundle(space: space, failed: all.map(\.nsid))
         }
+        let rule = script.withLock { $0.rule }
+        bundle.failed = all.map(\.nsid).filter {
+            rule(Call(kind: .read, did: did, collection: $0, space: space)) != nil
+        }
+        bundle.trackers.removeAll { bundle.failed.contains($0.collection) }
+        if bundle.failed.contains(TrackerCollection.entry.nsid) { bundle.entriesByTracker = [:] }
+        if bundle.failed.contains(TrackerCollection.folder.nsid) { bundle.folders = [] }
+        if bundle.failed.contains(TrackerCollection.challenge.nsid) { bundle.challenges = [] }
+        if bundle.failed.contains(TrackerCollection.challengeParticipant.nsid) { bundle.participations = [] }
+        if bundle.failed.contains(TrackerCollection.entryPart.nsid) { bundle.parts = [] }
+        if bundle.failed.contains(TrackerCollection.folderPart.nsid) { bundle.folderParts = [] }
         return bundle
     }
 

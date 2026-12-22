@@ -30,7 +30,13 @@ struct Painted {
     @MainActor init(_ view: some View, scale: Double = 4) throws {
         let renderer = ImageRenderer(content: view.dynamicTypeSize(.large))
         renderer.scale = scale
-        try self.init(try #require(renderer.cgImage), scale: scale)
+        var painted = try Painted(try #require(renderer.cgImage), scale: scale)
+        // On a busy Mac the first pictures after a launch can come out empty.
+        for _ in 0..<20 where painted.isEmpty {
+            RunLoop.main.run(until: .now + 0.05)
+            painted = try Painted(try #require(renderer.cgImage), scale: scale)
+        }
+        self = painted
     }
 
     /// The same, drawn in a window as the app draws it. `ImageRenderer` (iOS
@@ -67,6 +73,8 @@ struct Painted {
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         self.pixels = pixels
     }
+
+    private var isEmpty: Bool { !stride(from: 3, to: pixels.count, by: 4).contains { pixels[$0] > 0 } }
 
     /// The colour at a point, its channels premultiplied.
     func colour(_ x: Double, _ y: Double) -> RGBA {
