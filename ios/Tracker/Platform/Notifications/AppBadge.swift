@@ -3,6 +3,7 @@
 // app asks to notify for its reminders and never for this, so there is a number
 // only once that was allowed.
 
+import Observation
 import TrackerKit
 
 @MainActor final class AppBadge {
