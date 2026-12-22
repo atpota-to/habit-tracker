@@ -128,6 +128,7 @@ import Testing
         w.health.setWorkouts([run("A", "2026-10-17", km: 11)])
         await pass()
         #expect(store.readEntries(for: t.uri).first?.value["note"] == "Rain" && shown(t) == ["17: distance 10200000, moving 3000, hr 150"])
+        #expect(store.typedEntriesByTracker[t.uri] == store.entries(for: t.uri), "a row is edited as stored")
         #expect(entryOps.map(\.record?["note"]) == ["Rain"])
         #expect(entryOps.first?.record?["fields"]?.arrayValue?.count == 2, "never its heart rate")
     }

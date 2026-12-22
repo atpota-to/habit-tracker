@@ -5,7 +5,7 @@
 // Who reads which: the app's own screens and every goal read
 // `effectiveEntriesByTracker`; what can be read without unlocking (widgets,
 // intents, Spotlight, the Live Activity) reads `glanceEntriesByTracker`; XP,
-// what is saved, sent or exported, and every edit read the stored
+// what is saved, sent or exported, and every edit of a row read the stored
 // `entriesByTracker`.
 
 import Foundation
@@ -22,6 +22,16 @@ public extension TrackerStore {
     /// trackers' stored entries alone. A workout row has no heart rate or route
     /// of Apple Health's.
     var glanceEntriesByTracker: [String: [RepoRecord]] { healthView?.glance ?? entriesByTracker }
+
+    /// What the log sheet starts from. A day's one figure is typed over the one
+    /// shown, so those are the effective ones; a row is edited as it is stored,
+    /// without a heart rate that is Apple Health's (C-231).
+    var typedEntriesByTracker: [String: [RepoRecord]] {
+        guard let view = healthView else { return entriesByTracker }
+        var out = entriesByTracker
+        for tracker in trackers where tracker.substrate == .number { out[tracker.uri] = view.effective[tracker.uri] }
+        return out
+    }
 
     /// `entries(for:)`, with Apple Health's figures.
     func readEntries(for trackerURI: String) -> [RepoRecord] {

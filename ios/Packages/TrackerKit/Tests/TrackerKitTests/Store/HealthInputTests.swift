@@ -138,6 +138,7 @@ import Testing
         w.health.set("water", ["2026-10-18": 500])
         await store.reconcileRecentDays()
         #expect(w.shown(water) == ["18 = 500 auto"])
+        #expect(store.typedEntriesByTracker[water.uri] == store.readEntries(for: water.uri), "what the log sheet starts from")
 
         // Two glasses more: this app's own sample holds them.
         #expect(store.logNumber(water, value: 200, op: .add).ok)
