@@ -1,0 +1,13 @@
+{
+  "generator": "ios/Tools/export-trackerkit-data.mjs",
+  "variant": "reminders-off",
+  "over": "fixture-default.json",
+  "device": {
+    "settings": {
+      "morning": {"times":["07:00"],"remind":false},
+      "evening": {"times":["20:30"],"remind":false},
+      "mood-sample": {"window":{"from":"10:00","to":"20:00"},"remind":false}
+    },
+    "later": {}
+  }
+}
