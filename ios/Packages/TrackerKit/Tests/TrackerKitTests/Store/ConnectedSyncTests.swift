@@ -253,6 +253,8 @@ import Testing
         let rows = [Library.row("a", ["status": "buzz.bookhive.defs#finished", "finishedAt": "2026-10-07T19:00:00.000Z"]),
                     Library.row("b", ["status": "buzz.bookhive.defs#reading", "startedAt": "2026-10-01T19:00:00.000Z"])]
         let books = ConnectionConfig(raw: TrackerKit.Library.libraryConnection("books") ?? [:])
+        #expect(books == ConnectionTests.books
+            && TrackerKit.Library.libraryConnection("films") == ConnectionTests.films.raw, "the connections the pure vectors read")
         for zone in ["America/Los_Angeles", "Europe/London"] {
             let cal = JSCalendar(timeZone: TimeZone(identifier: zone)!)
             let counted = Connections.deriveEntries(rows.compactMap { $0.objectValue?["value"] }, connection: books, cal: cal)
