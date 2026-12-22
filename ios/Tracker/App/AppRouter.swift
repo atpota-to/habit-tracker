@@ -292,7 +292,8 @@ import TrackerKit
         if replace, flow == nil {
             // The page showing goes, wherever it is.
             if place == selectedTab { _ = stack.popLast() } else { setPath(path(of: selectedTab).dropLast(), of: selectedTab) }
-            stack.append(route)
+            // Under it already: the group it was opened from is gone.
+            if stack.last != route { stack.append(route) }
         } else if kind == .back || kind == nil, let at = stack.lastIndex(of: route) {
             stack.removeSubrange((at + 1)...)
         } else if kind == nil, case .profile? = stack.last, case .profile = route {
@@ -440,7 +441,7 @@ import TrackerKit
     @discardableResult func openFriends() -> Bool { show(.friends) }
     @discardableResult func openYou() -> Bool { show(.you) }
 
-    @discardableResult func openGroups() -> Bool { go(.groups) }
+    @discardableResult func openGroups(replace: Bool = false) -> Bool { go(.groups, replace: replace) }
     @discardableResult func openCheckins() -> Bool { go(.checkins) }
     @discardableResult func openCheckinSetup(_ id: String = "new") -> Bool { go(.checkinSetup(id: id)) }
     @discardableResult func openNotifications() -> Bool { go(.notifications) }

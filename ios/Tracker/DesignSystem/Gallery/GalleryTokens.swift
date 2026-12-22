@@ -577,6 +577,8 @@ private struct GalleryType: View {
         .init("Rating (iPad)", .ratingNumberPad, "4"),
         .init("Tile, medium", .tileMD, "71.4"),
         .init("Rating (iPhone)", .ratingNumber, "4"),
+        .init("A flow’s step (iPad)", .flowTitlePad, "How will you log it?"),
+        .init("A flow’s step (iPhone)", .flowTitle, "How will you log it?"),
         .init("A sheet’s title with an icon", .sheetTitleWithIcon, "Log Run"),
         .init("Ring", .ringValue, "5"),
         .init("Log it again", .repeatAction, "Log the same again"),
