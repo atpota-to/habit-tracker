@@ -34,7 +34,7 @@ public struct ChallengeRowReading: Sendable, Equatable {
                 entries: [EntryRef]? = nil, trackers: [TrackerRef] = [], now: Date, words: DateWords,
                 cal: JSCalendar, viewer: UnitsViewer) {
         let v = challenge.challenge
-        title = Analytics.truthyString(challenge.value["name"]) ?? "Challenge"
+        title = Self.name(challenge)
         line = Groups.rowLine(v, now: now, words: words, cal: cal, viewer: viewer)
         color = Self.color(challenge, tracker: tracker, trackers: trackers)
         glyph = Self.glyph(v, tracker: tracker)
@@ -46,6 +46,11 @@ public struct ChallengeRowReading: Sendable, Equatable {
             value = Groups.standingFor(v: v, status: board.status, board: board.ranked.count > 1 ? board.ranked : nil, entries: entries,
                                        now: now, cal: cal, locale: words.locale, viewer: viewer).map(Value.standing) ?? .nothing
         }
+    }
+
+    /// What it is called; `unnamed` for one without a name.
+    public static func name(_ challenge: ChallengeRef, unnamed: String = "Challenge") -> String {
+        Analytics.truthyString(challenge.value["name"]) ?? unnamed
     }
 
     /// The label it paints with, `tracker` or one of yours that could count it

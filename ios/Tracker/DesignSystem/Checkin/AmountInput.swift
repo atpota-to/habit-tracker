@@ -17,11 +17,13 @@ struct AmountInput: View {
     private let logLabel: String?
     private let showLog: Bool
     private let hint: String?
+    private let showsHint: Bool
     private let lessLabel: String?
     private let moreLabel: String?
     private let surface: InputSurface
     private let color: TrackerLabel?
     private let dragStep: CGFloat
+    private let figureFocus: AccessibilityFocusState<Bool>.Binding?
     private let onLog: ((Double) -> Void)?
 
     @State private var draft: String?
@@ -38,17 +40,22 @@ struct AmountInput: View {
     ///   - logLabel: "Log 5.9 km" unless said.
     ///   - showLog: `false` leaves Log to a sheet's foot.
     ///   - hint: "Drag the number, or tap it to type".
+    ///   - showsHint: `false` where the screen draws those words somewhere
+    ///     else: under a check-in's card.
     ///   - lessLabel: The minus's name, "0.1 km less" unless said.
     ///   - color: The colour of the picks and Log on a page. On a card they
     ///     take the card's.
     ///   - onLog: What Log does with the figure; `nil` draws no Log.
     ///   - format: Another way to print the figure.
+    ///   - figureFocus: The screen's hold on VoiceOver's place, to put it on
+    ///     the number when this takes another view's place.
     init(
         value: Binding<Double>, step: Double = 1, decimals: Int? = nil, range: ClosedRange<Double>? = nil,
         unit: String? = nil, label: String, picks: [PickOption<Double>] = [], picksLabel: String = DesignStrings.quickPicks,
-        logLabel: String? = nil, showLog: Bool = true, hint: String? = nil, lessLabel: String? = nil,
-        moreLabel: String? = nil, surface: InputSurface = .card, color: TrackerLabel? = nil,
-        onLog: ((Double) -> Void)? = nil, format: ((Double) -> String)? = nil, dragStep: CGFloat = 8
+        logLabel: String? = nil, showLog: Bool = true, hint: String? = nil, showsHint: Bool = true,
+        lessLabel: String? = nil, moreLabel: String? = nil, surface: InputSurface = .card,
+        color: TrackerLabel? = nil, onLog: ((Double) -> Void)? = nil, format: ((Double) -> String)? = nil,
+        dragStep: CGFloat = 8, figureFocus: AccessibilityFocusState<Bool>.Binding? = nil
     ) {
         _value = value
         model = StepperModel(step: step, decimals: decimals, range: range, format: format)
@@ -59,11 +66,13 @@ struct AmountInput: View {
         self.logLabel = logLabel
         self.showLog = showLog
         self.hint = hint
+        self.showsHint = showsHint
         self.lessLabel = lessLabel
         self.moreLabel = moreLabel
         self.surface = surface
         self.color = color
         self.dragStep = dragStep
+        self.figureFocus = figureFocus
         self.onLog = onLog
     }
 
@@ -79,9 +88,9 @@ struct AmountInput: View {
             } number: {
                 AmountFigure(
                     value: value, draft: $draft, model: model, unit: unit, label: label, hint: hint, surface: surface,
-                    dragStep: dragStep, set: set, keep: { _ = settled() })
+                    dragStep: dragStep, focus: figureFocus, set: set, keep: { _ = settled() })
             }
-            if let hint { AmountHint(text: hint, surface: surface) }
+            if showsHint, let hint { AmountHint(text: hint, surface: surface) }
             if !picks.isEmpty {
                 PickGroup(
                     label: picksLabel, options: picks, selection: draft == nil && picks.contains { $0.value == value } ? value : nil,
@@ -153,6 +162,8 @@ private struct AmountFigure: View {
     let hint: String?
     let surface: InputSurface
     let dragStep: CGFloat
+    /// The screen's own hold, where it has one.
+    let focus: AccessibilityFocusState<Bool>.Binding?
     let set: (Double) -> Void
     /// Ends the writing, keeping it.
     let keep: () -> Void
@@ -212,7 +223,7 @@ private struct AmountFigure: View {
                 }
             }
             .accessibilityAction { write() }
-            .accessibilityFocused($isRead)
+            .accessibilityFocused(focus ?? $isRead)
     }
 
     private var field: some View {
@@ -233,7 +244,7 @@ private struct AmountFigure: View {
         guard draft != nil else { return }
         if keeping { keep() } else { draft = nil }
         guard returning else { return }
-        isRead = true
+        (focus ?? $isRead).wrappedValue = true
         Task { isFocused = true }
     }
 

@@ -285,7 +285,8 @@ import TrackerKit
         if replace, flow == nil {
             // The page showing goes, wherever it is.
             if place == selectedTab { _ = stack.popLast() } else { setPath(path(of: selectedTab).dropLast(), of: selectedTab) }
-            stack.append(route)
+            // Under it already: the group it was opened from is gone.
+            if stack.last != route { stack.append(route) }
         } else if kind == .back || kind == nil, let at = stack.lastIndex(of: route) {
             stack.removeSubrange((at + 1)...)
         } else if kind == nil, case .profile? = stack.last, case .profile = route {
@@ -380,6 +381,12 @@ import TrackerKit
         }
     }
 
+    /// Takes a page off the top of its stack where a move left it there: it has
+    /// asked already, and what it was for is done.
+    func drop(_ route: AppRoute) {
+        for place in Place.allCases where path(of: place).last == route { setPath(path(of: place).dropLast(), of: place) }
+    }
+
     // MARK: Signed out
 
     /// A page a visitor may read, else the sign-in returning to it.
@@ -427,7 +434,7 @@ import TrackerKit
     @discardableResult func openFriends() -> Bool { show(.friends) }
     @discardableResult func openYou() -> Bool { show(.you) }
 
-    @discardableResult func openGroups() -> Bool { go(.groups) }
+    @discardableResult func openGroups(replace: Bool = false) -> Bool { go(.groups, replace: replace) }
     @discardableResult func openCheckins() -> Bool { go(.checkins) }
     @discardableResult func openCheckinSetup(_ id: String = "new") -> Bool { go(.checkinSetup(id: id)) }
     @discardableResult func openNotifications() -> Bool { go(.notifications) }

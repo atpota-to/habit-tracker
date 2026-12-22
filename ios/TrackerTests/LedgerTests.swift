@@ -55,7 +55,7 @@ import TrackerKit
         for i in 0..<3 { #expect(isNear(at(i), tint, within: 1.5)) }
         #expect(isNear(at(3, 0.5), NeutralTokens.rule.light, within: 3), "an outline")
         for i in 3..<7 { #expect(at(i).a == 0) }
-        #expect((0..<40).allSatisfy { at(6, Double($0)).a == 0 }, "a day ahead is blank")
+        #expect((21..<64).allSatisfy { at(6, 1, Double($0)).a == 0 && at(6, 22, Double($0)).a == 0 }, "a day ahead is blank")
         // 32 high, in the middle of a row of 44.
         #expect(at(0, 20, 25).a == 0)
         #expect(isNear(at(0, 20, 27.5), tint, within: 1.5))

@@ -241,6 +241,19 @@ import TrackerKit
         #expect(router.trackersPath == [.tracker(uri: Self.read, suffix: nil), .tracker(uri: Self.run, suffix: nil)])
     }
 
+    /// A group that is deleted leaves for Groups, which it was opened from: once.
+    @Test func replacingWithThePageUnderneathGoesBackToIt() {
+        let router = router(), group = "at://did:plc:me/space/to.atpota.tracker.group/3kcrew"
+        router.openGroups()
+        router.openGroup(group)
+        #expect(router.friendsPath == [.groups, .group(uri: group)])
+        router.openGroups(replace: true)
+        #expect(router.friendsPath == [.groups])
+        router.openGroup(group, replace: true)
+        router.openGroups(replace: true)
+        #expect(router.friendsPath == [.groups])
+    }
+
     /// `…/log` opens its sheet, then becomes the tracker's page.
     @Test func theLogAddressBecomesThePage() {
         let router = router()
@@ -449,6 +462,38 @@ import TrackerKit
         router.select(.home)
         await settle { router.selectedTab == .home }
         #expect(router.selectedTab == .home)
+    }
+
+    /// A page left by a change of tab is still on its stack; one that is done
+    /// with takes itself off.
+    @Test func aPageThatIsDoneWithGoes() {
+        let router = router()
+        router.openCheckins()
+        router.openCheckinSetup()
+        router.select(.home)
+        #expect(router.youPath == [.checkins, .checkinSetup(id: "new")])
+        router.drop(.checkinSetup(id: "new"))
+        #expect(router.youPath == [.checkins] && router.selectedTab == .home)
+        // Not one with another over it.
+        router.openCheckinSetup("evening")
+        let pages = router.youPath
+        router.drop(.checkins)
+        #expect(router.youPath == pages && pages.last == .checkinSetup(id: "evening"))
+    }
+
+    /// A page's sheet answers the question the router waits on.
+    @Test func thePagesQuestion() async {
+        let question = LeaveQuestion<Void>()
+        async let first = question.ask()
+        await settle { question.isUp }
+        question.settle(true)
+        #expect(await first && !question.isUp)
+        // Dragged down after an answer: nothing is waiting any more.
+        question.settle(false)
+        async let second = question.ask()
+        await settle { question.isUp }
+        question.settle(false)
+        #expect(await !second && !question.isUp)
     }
 
     /// One question at a time, and a flow's is asked before the page's under it.
