@@ -73,7 +73,7 @@ import TrackerKit
             case .sheet:
                 model.press(row.id)
                 if row.id == .accounts {
-                    #expect(model.sheet == nil && c.router.overlays.sheet != nil)
+                    #expect(model.sheet == nil && c.router.overlays.presented != nil)
                 } else {
                     #expect(model.sheet?.row == row.id)
                 }
@@ -87,7 +87,7 @@ import TrackerKit
             let c = try await launch("-fixture default -stripe \(stripe)")
             let model = model(c)
             c.support.readStatusTwice()
-            try await wait { c.support.inputs(online: true, signedIn: true, backendConfigured: true).server != .waiting }
+            try await wait { c.support.inputs(online: true, signedIn: true, backendConfigured: true).server != .unknown }
             #expect(model.rows(settings, now: c.clock.now()).first { $0.id == .support }?.value == reads, "\(stripe)")
         }
     }
@@ -105,6 +105,51 @@ import TrackerKit
         model.press(.referral)
         model.follow(nil)
         #expect(model.invite == nil && model.sheet?.invite === invite)
+    }
+
+    // MARK: Invite friends
+
+    private func invites(_ words: String) async throws -> (AppContainer, InvitesViewModel) {
+        let c = try await launch("-fixture default \(words)")
+        let model = InvitesViewModel(try #require(c.social), sync: c.sync, locale: Locale(identifier: "en_GB"))
+        model.stats.start()
+        try await wait { !model.stats.isLoading }
+        return (c, model)
+    }
+
+    @Test func whoJoined() async throws {
+        let (_, dark) = try await invites("")
+        #expect(dark.reading(dark.ladder) == .line("Counting who joined comes online soon. Your link works now."))
+        #expect(!dark.offersCount(dark.reading(dark.ladder)) && dark.ladder.next == nil)
+
+        let (_, none) = try await invites("-social")
+        #expect(none.reading(none.ladder) == .line("Nobody yet.") && !none.offersCount(.line("Nobody yet.")))
+
+        let (_, some) = try await invites("-social -referrals 12")
+        #expect(some.reading(some.ladder) == .figure("12", noun: "people", xp: "1,200 XP toward your level so far."))
+        #expect(some.ladder.steps.map(\.reached) == [true, true, true, false] && some.ladder.steps.map(\.current) == [false, false, true, false])
+        #expect(some.ladder.next?.words == "13 more for the Champion rank")
+    }
+
+    /// Nothing proves an AppView that has no rows is one that answers.
+    @Test func aZeroNobodyProvesIsHedged() async throws {
+        let (_, model) = try await invites("-social empty")
+        let reading = model.reading(model.ladder)
+        #expect(reading == .line("Nobody yet, as far as the app can tell. The count may still be coming online.") && model.offersCount(reading))
+    }
+
+    /// A count that fails can be asked again, and the section goes on saying
+    /// so until the answer is back.
+    @Test func countAgainKeepsWhatTheLastOneSaid() async throws {
+        let (c, model) = try await invites("-social error")
+        let failed = InvitesViewModel.Reading.failed("Couldn’t count who joined just now.")
+        #expect(model.reading(model.ladder) == failed && model.offersCount(failed) && !model.isCounting)
+        model.countAgain()
+        #expect(model.isCounting && model.reading(model.ladder) == failed)
+        try await wait { !model.isCounting }
+        #expect(model.reading(model.ladder) == failed)
+        c.sync.set(online: false)
+        #expect(model.reading(model.ladder) == .line("You’re offline. Counting who joined needs a connection."))
     }
 
     // MARK: Agent access

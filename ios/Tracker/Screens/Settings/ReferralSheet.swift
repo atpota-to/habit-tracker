@@ -70,6 +70,8 @@ struct ReferralPromptCard: View {
                     if !said.isEmpty { ReferralText(words: said).saysOnAppear(said) }
                 }
             }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(Text(verbatim: Referrals.inviteQuestion(invite.name)))
             .onAppear { invite.start() }
             .onDisappear { invite.stop() }
         }

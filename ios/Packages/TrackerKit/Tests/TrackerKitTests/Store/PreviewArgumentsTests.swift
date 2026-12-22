@@ -38,6 +38,7 @@ struct PreviewArgumentsTests {
         for stripe in PreviewArguments.Stripe.allCases {
             #expect(try read("-fixture default -stripe \(stripe.rawValue)") == PreviewArguments(stripe: stripe))
         }
+        #expect(try read("-fixture default -social -referrals 12") == PreviewArguments(social: true, referrals: 12))
         // A flag with nothing after it takes the next one for a flag.
         #expect(try read("-fixture default -spaces -social -offline") == PreviewArguments(social: true, spaces: .on, offline: true))
     }
@@ -70,6 +71,9 @@ struct PreviewArgumentsTests {
         ("-fixture default -spaces on", "-spaces on: want off"),
         ("-fixture default -first-load slow", "-first-load slow: want hold | fail"),
         ("-fixture default -push maybe", "-push maybe: want granted | default | denied | system"),
+        ("-fixture default -referrals 0", "-referrals 0: want a whole number from 1 to 100"),
+        ("-fixture default -referrals 101", "-referrals 101: want a whole number from 1 to 100"),
+        ("-fixture default -referrals few", "-referrals few: want a whole number from 1 to 100"),
         ("-fixture default -stripe never", "-stripe never: want off | configured | supporter | appstore"),
         ("-fixture default -units stone", "-units stone: want metric | imperial | device:metric | device:imperial"),
         ("-fixture default -pds gone", "-pds gone: want error | hold, optionally :<who>, :<method> or :<who>/<method>"),

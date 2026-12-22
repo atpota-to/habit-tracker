@@ -43,6 +43,22 @@ nonisolated final class SettingsTests: XCTestCase {
         XCTAssertTrue(row.wait(for: \.valueWords, toEqual: "Imperial", timeout: 10))
     }
 
+    @MainActor func testPausingAndResuming() {
+        let app = open("/settings")
+        let row = app.buttons["Pause check-ins"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 60))
+        row.tap()
+        app.buttons["A week from now"].firstMatch.tap()
+        // The row is under the sheet; the foot's button is the later one.
+        app.buttons.matching(identifier: "Pause check-ins").allElementsBoundByIndex.last?.tap()
+        XCTAssertTrue(app.buttons["Cancel"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(row.valueWords.hasPrefix("Until "), row.valueWords)
+        row.tap()
+        XCTAssertTrue(app.buttons["Resume now"].waitForExistence(timeout: 10))
+        app.buttons["Resume now"].tap()
+        XCTAssertTrue(row.wait(for: \.valueWords, toEqual: "Off", timeout: 10))
+    }
+
     @MainActor func testSignOutAsksWhenItWouldForgetSomething() {
         let app = open("/settings")
         XCTAssertTrue(app.buttons["Sign out"].waitForExistence(timeout: 60))
@@ -53,7 +69,7 @@ nonisolated final class SettingsTests: XCTestCase {
         XCTAssertTrue(stay.waitForNonExistence(timeout: 10))
         app.buttons["Sign out"].tap()
         XCTAssertTrue(stay.waitForExistence(timeout: 10))
-        app.buttons["Sign out"].firstMatch.tap()
+        app.buttons.matching(identifier: "Sign out").allElementsBoundByIndex.last?.tap()
         XCTAssertTrue(app.buttons["Create an account"].waitForExistence(timeout: 20))
     }
 

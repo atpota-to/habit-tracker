@@ -96,6 +96,9 @@ private struct Blocked: View {
                 .accessibilityFocused($focused, equals: did)
         }
         .opens(.profile(actor: actor, tab: nil))
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button("Unblock") { unblock(did, words.who) }
+        }
     }
 
     private func unblock(_ did: String, _ who: String) {

@@ -35,6 +35,8 @@ struct PauseCheckinsSheet: View {
             description: "Until \(YouSettings.longDay(pause.until, now: now, cal: clock.cal, locale: locale)). They come back that day, "
                 + "and the paused days don’t break a streak.", closeDisabled: isBusy
         ) {
+            EmptyView()
+        } footer: {
             Button("Keep them paused") { dismiss() }.buttonStyle(.concept(.secondary)).disabled(isBusy)
             Button("Resume now") { Task { await resume() } }
                 .buttonStyle(.concept(.primary, full: true, busy: isBusy, busyLabel: "Resuming"))

@@ -12,6 +12,7 @@ struct SignOutSection: View {
     @Environment(AuthSession.self) private var auth
     @Environment(SyncStatus.self) private var sync
     @Environment(CheckinDeviceStore.self) private var device
+    @Environment(ToastCenter.self) private var toasts
     @State private var isAsking = false
     @State private var isLeaving = false
 
@@ -32,7 +33,6 @@ struct SignOutSection: View {
                 keep: ConfirmAnswer("Stay signed in") { isAsking = false },
                 confirm: ConfirmAnswer("Sign out") {
                     await leave()
-                    // A refused one (a clock only this device holds) says why in a toast.
                     isAsking = false
                 }, busyLabel: "Signing out")
         }
@@ -47,7 +47,9 @@ struct SignOutSection: View {
     private func leave() async {
         guard !isLeaving else { return }
         isLeaving = true
-        _ = await auth.logout()
+        let result = await auth.logout()
         isLeaving = false
+        // A second press within a minute discards it.
+        if result.reason == "clock" { toasts.push(YouSettings.signOutClockWords, ttl: .seconds(6)) }
     }
 }

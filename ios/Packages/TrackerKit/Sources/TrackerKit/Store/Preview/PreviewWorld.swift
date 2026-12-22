@@ -113,6 +113,7 @@ public struct PreviewWorld: Sendable {
         var appView: PreviewTransport.Later<PreviewAppView>?
         if arguments.social, let people = records.directory {
             let repos = account.repos + records.people.repos
+                + Self.referred(arguments.referrals, by: owner.did, among: people, now: now, cal: cal)
             appView = PreviewTransport.Later {
                 PreviewAppView(repos: repos, me: owner.did, now: now, people: people, supporters: records.supporters,
                                exempt: records.exempt, columns: catalogues.columns, mode: arguments.appView)
@@ -158,6 +159,19 @@ public struct PreviewWorld: Sendable {
         let at = files.snapshot(did: owner.did)
         try FileManager.default.createDirectory(at: at.deletingLastPathComponent(), withIntermediateDirectories: true)
         try TrackerJSON.encoder.encode(saved).write(to: at, options: .atomic)
+    }
+
+    /// `socialFixture.mjs`' `--referrals`: that many of the crowd, past every
+    /// other use of it, joined through the account's link days back.
+    private static func referred(_ count: Int, by did: String, among people: PreviewPeople, now: Date, cal: JSCalendar) -> [PreviewRepos.Repo] {
+        let collection = TrackerCollection.referral.nsid
+        return people.all.lazy.filter(\.isCrowd).dropFirst(1150).prefix(count).enumerated().map { k, person in
+            let at = ISOTime.string(JSEpoch.date(ms: JSEpoch.ms(now) - (3 + k % 40) * 86_400_000))
+            let value: JSONObject = ["$type": .string(collection), "referrer": .string(did), "via": "link", "createdAt": .string(at)]
+            return PreviewRepos.Repo(did: person.did, collections: [
+                .init(nsid: collection, rows: [PreviewRow(did: person.did, collection: collection, rkey: singletonRkey, value: value)]),
+            ])
+        }
     }
 
     // MARK: The snapshot

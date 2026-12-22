@@ -22,6 +22,8 @@
 //                             unless said; `system` asks the phone itself
 //   -stripe <off|configured|supporter|appstore>   what the backend says of
 //                             supporting the app; left out, that it can't say
+//   -referrals <n>            how many people joined through the account's link
+//                             (with -social; 1 to 100)
 
 #if DEBUG
 import Foundation
@@ -103,12 +105,13 @@ public struct PreviewArguments: Sendable, Hashable {
     public var unread: Bool
     public var push: Push
     public var stripe: Stripe?
+    public var referrals: Int
 
     /// `variant` as `-fixture` takes it: `default`, `evening:3`, `signed-out`.
     public init(_ variant: String = "default", route: String? = nil, now: String? = nil, social: Bool = false,
                 appView: AppViewMode? = nil, spaces: Spaces = .unset, host: HostFailure? = nil, offline: Bool = false,
                 booting: Bool = false, firstLoad: FirstLoad? = nil, cold: Bool = false, units: Units? = nil,
-                unread: Bool = false, push: Push = .granted, stripe: Stripe? = nil) {
+                unread: Bool = false, push: Push = .granted, stripe: Stripe? = nil, referrals: Int = 0) {
         var flags = variant.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
         signedOut = flags.contains("signed-out")
         flags = flags.compactMap { flag in
@@ -135,6 +138,7 @@ public struct PreviewArguments: Sendable, Hashable {
         self.unread = unread
         self.push = push
         self.stripe = stripe
+        self.referrals = referrals
     }
 
     /// The arguments of a launch, the app's own name first or not. nil when
@@ -177,13 +181,14 @@ public struct PreviewArguments: Sendable, Hashable {
                   appView: try one(.social, AppViewMode.self), spaces: spaces, host: try value(.pds).map(Self.hostFailure),
                   offline: has(.offline), booting: has(.booting), firstLoad: try one(.firstLoad, FirstLoad.self),
                   cold: has(.cold), units: try value(.units).map(Self.units), unread: has(.unread),
-                  push: try one(.push, Push.self) ?? .granted, stripe: try one(.stripe, Stripe.self))
+                  push: try one(.push, Push.self) ?? .granted, stripe: try one(.stripe, Stripe.self),
+                  referrals: try value(.referrals).map(Self.referrals) ?? 0)
     }
 
     private enum Flag: String {
         case fixture = "-fixture", route = "-route", now = "-now", social = "-social", spaces = "-spaces", pds = "-pds"
         case offline = "-offline", booting = "-booting", firstLoad = "-first-load", cold = "-cold", units = "-units"
-        case unread = "-unread", push = "-push", stripe = "-stripe"
+        case unread = "-unread", push = "-push", stripe = "-stripe", referrals = "-referrals"
 
         var takesValue: Bool {
             switch self {
@@ -197,6 +202,12 @@ public struct PreviewArguments: Sendable, Hashable {
 
     private static func unknown(_ flag: Flag, _ word: String, _ known: [String]) -> PreviewArgumentError {
         PreviewArgumentError("\(flag.rawValue) \(word): want \(known.joined(separator: " | "))")
+    }
+
+    /// `flags.mjs#parseReferrals`.
+    private static func referrals(_ word: String) throws -> Int {
+        guard let n = Int(word), 1...100 ~= n else { throw PreviewArgumentError("-referrals \(word): want a whole number from 1 to 100") }
+        return n
     }
 
     /// `flags.mjs#parseUnits`.
