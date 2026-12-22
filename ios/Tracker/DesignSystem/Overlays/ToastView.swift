@@ -21,6 +21,7 @@ struct ToastView: View {
     private let tone: ToastTone
     private let icon: ConceptIcon?
     private let action: (label: String, run: () -> Void)?
+    private let takesFocus: Bool
     private let onDismiss: (() -> Void)?
     private let dismissLabel: String
     private let onHold: (Bool) -> Void
@@ -33,19 +34,21 @@ struct ToastView: View {
     /// - Parameters:
     ///   - icon: Before the words; an error has its own.
     ///   - action: The one thing to do about it: "Undo", "See it".
+    ///   - takesFocus: VoiceOver goes to the action: what it was on has gone.
     ///   - onDismiss: Draws the close button. `nil` for a toast that stands for a
     ///     state (you are signed out), which stays until that changes.
     ///   - onHold: `true` while focus or a pointer is on it, when its clock
     ///     must not run out.
     init(
         message: String, tone: ToastTone = .default, icon: ConceptIcon? = nil,
-        action: (label: String, run: () -> Void)? = nil, onDismiss: (() -> Void)? = nil,
+        action: (label: String, run: () -> Void)? = nil, takesFocus: Bool = false, onDismiss: (() -> Void)? = nil,
         dismissLabel: String = DesignStrings.dismiss, onHold: @escaping (Bool) -> Void = { _ in }
     ) {
         self.message = message
         self.tone = tone
         self.icon = icon ?? (tone == .error ? .alert : nil)
         self.action = action
+        self.takesFocus = takesFocus
         self.onDismiss = onDismiss
         self.dismissLabel = dismissLabel
         self.onHold = onHold
@@ -70,6 +73,12 @@ struct ToastView: View {
             .onChange(of: isHeld) { _, isHeld in onHold(isHeld) }
             // One taken away with the pointer or the focus on it lets go.
             .onDisappear { if isHeld { onHold(false) } }
+            .task {
+                guard takesFocus, action != nil else { return }
+                // Not while the sheet that asked is still going down.
+                try? await Task.sleep(for: .milliseconds(600))
+                if !Task.isCancelled, voiceOverFocus == nil { voiceOverFocus = .action }
+            }
     }
 
     private var isHeld: Bool { isHovered || focus != nil || voiceOverFocus != nil }

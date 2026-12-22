@@ -27,13 +27,14 @@ nonisolated enum BackgroundTasks {
     }
 
     /// `to.atpota.tracker.refresh`: sends what is queued, reads the
-    /// notifications and plans the reminders, then asks for the next turn.
+    /// notifications, counts them on the icon and plans the reminders, then asks for the next turn.
     @MainActor static func refresh(_ container: AppContainer) async {
         await scheduleRefresh()
         await container.start()
         guard container.auth.isAuthenticated, container.store.did != nil else { return }
         await withBackgroundTime(refreshID) { await container.store.flush() }
         await container.notifications.refresh()
+        await container.badge.sync()
         await container.reminderSync.sync()
         container.store.persistNow()
     }
