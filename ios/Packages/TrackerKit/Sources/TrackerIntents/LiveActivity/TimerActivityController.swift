@@ -54,16 +54,20 @@ public final class TimerActivityController {
 
     private func present(_ clock: RunningClockSnapshot, _ accountDID: String) async {
         await end { $0 != accountDID }
-        let state = TimerActivityAttributes.ContentState(clock)
-        let content = ActivityContent(state: state, staleDate: nil)
-        let mine = Clock.activities.first { $0.attributes.accountDID == accountDID && [.active, .stale].contains($0.activityState) }
-        if let mine {
-            if mine.content.state != state { await mine.update(content) }
-            return
-        }
+        let content = ActivityContent(state: TimerActivityAttributes.ContentState(clock), staleDate: nil)
+        if await Self.update(accountDID, to: content) { return }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         // Refused, the clock runs all the same.
         _ = try? Clock.request(attributes: TimerActivityAttributes(accountDID: accountDID), content: content, pushType: nil)
+    }
+
+    /// Whether the account has one to give the content to.
+    @concurrent private nonisolated static func update(_ accountDID: String, to content: ActivityContent<Clock.ContentState>) async -> Bool {
+        for activity in Clock.activities where activity.attributes.accountDID == accountDID && [.active, .stale].contains(activity.activityState) {
+            if activity.content.state != content.state { await activity.update(content) }
+            return true
+        }
+        return false
     }
 
     private func end(_ isTheirs: (_ accountDID: String) -> Bool) async {

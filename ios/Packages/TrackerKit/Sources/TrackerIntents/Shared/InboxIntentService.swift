@@ -116,7 +116,7 @@ public struct InboxIntentService: TrackerIntentService {
     }
 
     /// Only the app can work one out.
-    public func streak(trackerID: String, now: Date) async throws -> Int {
+    public func streak(trackerID: String, now: Date) async throws -> StreakReading {
         let (_, tracker) = try tracker(trackerID)
         if tracker.figuresInApp { throw IntentFailure.figuresInApp(tracker.name) }
         throw IntentFailure.seeInApp
@@ -175,6 +175,10 @@ public struct InboxIntentService: TrackerIntentService {
     public func startClock(trackerID: String, category: String?) async throws -> ClockChange {
         let (did, tracker) = try loggable(trackerID, .time, called: "time")
         let at = now(), before = running(as: did)
+        if let before, before.trackerID == tracker.id, category == nil || category == before.category {
+            // It runs already, and its time so far is one session.
+            return ClockChange(started: before, stoppedPrevious: nil, accountDID: did)
+        }
         let started = RunningClockSnapshot(trackerID: tracker.id, trackerName: tracker.name, category: category, startedAt: at,
                                            labelID: tracker.labelID)
         try ask(.startClock(trackerID: tracker.id, category: category), as: did)

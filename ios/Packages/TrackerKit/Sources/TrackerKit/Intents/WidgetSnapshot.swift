@@ -51,6 +51,9 @@ public struct WidgetSnapshot: Sendable, Hashable, Codable {
         encoder.outputFormatting = .sortedKeys
         return try encoder.encode(self)
     }
+
+    /// Puts it at `StoreFiles.widgetSnapshot`, in one step.
+    public func write(to url: URL) throws { try StoreFiles.replace(url, with: encoded()) }
 }
 
 extension WidgetSnapshot {
@@ -58,6 +61,14 @@ extension WidgetSnapshot {
     /// trackers, and nothing in it is done today.
     public func isOfDay(_ now: Date, cal: JSCalendar) -> Bool {
         JSDate.parse(writtenAt, cal: cal).map { cal.dayKey($0) == cal.dayKey(now) } ?? false
+    }
+
+    /// Whether it says what `other` does. When it was written only counts by
+    /// its day.
+    public func says(whatIsIn other: WidgetSnapshot, cal: JSCalendar) -> Bool {
+        var same = other
+        same.writtenAt = writtenAt
+        return same == self && (JSDate.parse(other.writtenAt, cal: cal).map { isOfDay($0, cal: cal) } ?? false)
     }
 
     /// Is a tracker done today, as far as the app has said?
