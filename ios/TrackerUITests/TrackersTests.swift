@@ -1,0 +1,143 @@
+// Trackers as a finger, a keyboard and VoiceOver meet it (docs/ios/port/
+// 12-screens-trackers.md §2, §3.1, §3.2, §4): the list and the board, their
+// search and groups, the one-tap actions, New area and the panel beside the
+// board. What each says is TrackerKit's and TrackersViewModelTests'.
+
+import XCTest
+
+nonisolated final class TrackersTests: XCTestCase {
+    @MainActor private func open(_ route: String = "/trackers", _ arguments: String...) -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let fixture = arguments.contains("-fixture") ? [] : ["-fixture", "default"]
+        app.launchArguments = fixture + ["-route", route] + arguments
+        app.launch()
+        return app
+    }
+
+    @MainActor private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
+    @MainActor private func element(_ app: XCUIApplication, _ label: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+    }
+    @MainActor private func starting(_ app: XCUIApplication, _ words: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
+    }
+    @MainActor private func wait(_ element: XCUIElement, _ seconds: TimeInterval = 60, line: UInt = #line) {
+        XCTAssertTrue(element.waitForExistence(timeout: seconds), "\(element)", line: line)
+    }
+
+    // MARK: The list
+
+    @MainActor func testARowsButtonLogsAndItsNameOpensIt() {
+        let app = open()
+        wait(starting(app, "Water, 5 of 8 glasses"))
+        app.buttons["Add 1 to Water"].tap()
+        wait(starting(app, "Water, 6 of 8 glasses"), 10)
+        starting(app, "Water, 6 of 8 glasses").tap()
+        XCTAssertTrue(starting(app, "Run, 14.1").waitForNonExistence(timeout: 10))
+    }
+
+    @MainActor func testADoneCheckinFoldsAndOpens() {
+        let app = open()
+        let morning = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Morning check-in'")).firstMatch
+        wait(morning)
+        XCTAssertFalse(starting(app, "Meditate").exists)
+        morning.tap()
+        wait(starting(app, "Meditate, 13-day streak"), 10)
+    }
+
+    @MainActor func testSearch() {
+        let app = open()
+        wait(starting(app, "Water, "))
+        if !isPad { app.buttons["Search trackers"].tap() }
+        let field = app.searchFields["Search trackers"].exists ? app.searchFields["Search trackers"] : app.textFields["Search trackers"]
+        wait(field, 10)
+        if isPad { field.tap() }
+        field.typeText("med")
+        // One folded under a finished check-in shows too.
+        wait(starting(app, "Meditate, "), 10)
+        XCTAssertTrue(app.staticTexts["1 match"].exists)
+        field.typeText("zzz")
+        wait(app.staticTexts["No trackers match"], 10)
+        app.buttons.matching(NSPredicate(format: "label == 'Clear search'")).allElementsBoundByIndex.last?.tap()
+        wait(starting(app, "Water, "), 10)
+    }
+
+    @MainActor func testAreas() {
+        let app = open("/trackers?group=folder", "-fixture", "areas", "-spaces")
+        let body = starting(app, "Body")
+        wait(body)
+        XCTAssertTrue(app.staticTexts["Home"].exists || app.buttons["Home"].exists || app.links["Home"].exists)
+        body.tap()
+        XCTAssertTrue(starting(app, "Garden log, ").waitForNonExistence(timeout: 10))
+    }
+
+    @MainActor func testNewArea() {
+        let app = open("/trackers?group=folder")
+        let add = app.buttons["New area"]
+        wait(starting(app, "Water, "))
+        for _ in 0..<6 where !(add.exists && add.isHittable) { app.swipeUp() }
+        add.tap()
+        wait(app.buttons["Next"], 10)
+        app.buttons["Next"].tap()
+        let name = app.textFields["Name"]
+        wait(name, 10)
+        app.buttons["Make the area"].tap()
+        wait(starting(app, "Give the area a name"), 10)
+        name.tap()
+        name.typeText("Winter")
+        app.buttons["Make the area"].tap()
+        // Its page is the confirmation.
+        XCTAssertTrue(name.waitForNonExistence(timeout: 10))
+    }
+
+    // MARK: The board
+
+    @MainActor func testTheBoardsWeek() {
+        let app = open("/trackers/board")
+        wait(app.buttons["Add 1 to Water"])
+        starting(app, "Show").tap()
+        app.buttons["Last week"].tap()
+        // Last week's counter takes no more.
+        XCTAssertTrue(app.buttons["Add 1 to Water"].waitForNonExistence(timeout: 10))
+    }
+
+    @MainActor func testATileShowsItsTrackerBesideTheBoard() throws {
+        try XCTSkipUnless(isPad, "A phone's tile opens its page")
+        let app = open("/trackers/board")
+        let run = app.buttons["Run. Show in the panel"]
+        wait(run)
+        run.tap()
+        let close = app.buttons["Close panel"]
+        wait(close, 10)
+        XCTAssertTrue(app.buttons["Edit Run"].exists)
+        app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
+        XCTAssertTrue(close.waitForNonExistence(timeout: 10))
+    }
+
+    @MainActor func testATileOpensItsPageOnAPhone() throws {
+        try XCTSkipIf(isPad, "Beside the panel a tile selects")
+        let app = open("/trackers/board")
+        let run = element(app, "Run")
+        wait(run)
+        // A week's amount takes the whole width; a streak half of it.
+        XCTAssertGreaterThan(run.frame.width, element(app, "Stretch").frame.width * 1.8)
+        run.tap()
+        XCTAssertTrue(app.buttons["Add 1 to Water"].waitForNonExistence(timeout: 10))
+    }
+
+    // MARK: VoiceOver
+
+    @MainActor func testTheListAndTheBoardAreSaid() throws {
+        for route in ["/trackers", "/trackers/board"] {
+            let app = open(route)
+            wait(route == "/trackers" ? starting(app, "Water, ") : app.buttons["Add 1 to Water"])
+            try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
+                XCTContext.runActivity(named: "\(route): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
+                // The system's own tab bar.
+                return issue.element?.elementType == .tabBar
+            }
+        }
+    }
+}

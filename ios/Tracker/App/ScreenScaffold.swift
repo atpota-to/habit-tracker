@@ -78,16 +78,25 @@ struct TabRootHeader<Actions: View>: View {
     private let kicker: String?
     private let description: String?
     private let saysSync: Bool
+    private let measure: CGFloat?
+    private let wrapsActions: Bool
     private let actions: Actions
     @Environment(\.layoutMode) private var layout
     @Environment(\.dynamicTypeSize) private var textSize
 
-    init(_ title: String, kicker: String? = nil, description: String? = nil, saysSync: Bool = true,
-         @ViewBuilder actions: () -> Actions = { EmptyView() }) {
+    /// - Parameters:
+    ///   - measure: On iPad, how wide the page under it goes, so its buttons
+    ///     end where that does.
+    ///   - wrapsActions: On iPad, they go under a title they don't fit beside:
+    ///     a search field and a switch.
+    init(_ title: String, kicker: String? = nil, description: String? = nil, saysSync: Bool = true, measure: CGFloat? = nil,
+         wrapsActions: Bool = false, @ViewBuilder actions: () -> Actions = { EmptyView() }) {
         self.title = title
         self.kicker = kicker
         self.description = description
         self.saysSync = saysSync
+        self.measure = measure
+        self.wrapsActions = wrapsActions
         self.actions = actions()
     }
 
@@ -101,15 +110,16 @@ struct TabRootHeader<Actions: View>: View {
             .padding(.leading, Space.gutterTitle)
             .padding(.trailing, Space.gutter)
         } else {
-            PageBody { row }.padding(.top, Space.s10)
+            PageBody { row.frame(maxWidth: measure, alignment: .leading) }.padding(.top, Space.s10)
         }
     }
 
     private var row: some View {
         // The title's foot meets the buttons' when there is a line over it. At
-        // the largest text sizes the buttons go under the title.
-        let layout = textSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s2))
+        // the largest text sizes the buttons go under the title, as wide ones
+        // do on iPad where a panel leaves no room beside it.
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s2))
+            : wrapsActions && self.layout == .desktop ? AnyLayout(FlowLayout(spacing: Space.s3, lines: .spread))
             : AnyLayout(HStackLayout(alignment: kicker == nil ? .center : .bottom, spacing: Space.s3))
         return layout {
             HeaderWords(title: title, kicker: kicker, description: description,
