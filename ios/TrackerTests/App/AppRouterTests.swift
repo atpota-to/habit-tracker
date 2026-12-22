@@ -442,6 +442,7 @@ import UIKit
         #expect(router.trackersPath.last == .trackerSettings(uri: Self.run, section: .goal))
         router.goBack()
         #expect(router.trackersPath == [.trackerSettings(uri: Self.run, section: nil)])
+        #expect(Place.allCases.filter(router.asks(beforeSelecting:)) == [.trackers], "only its own place would take it away")
         router.select(.friends)
         #expect(router.selectedTab == .friends)
         router.select(.trackers)
@@ -456,6 +457,8 @@ import UIKit
         let router = router(), question = Question()
         router.openCheckinSetup("evening")
         router.guards[.page(.checkinSetup(id: "evening"))] = question.leaveGuard(onTabChange: true)
+        // The tab bar waits for the answer to any press, its own place's too.
+        #expect(Place.allCases.allSatisfy(router.asks(beforeSelecting:)))
         router.select(.home)
         await settle { question.asked == 1 }
         #expect(question.asked == 1 && router.selectedTab == .you)

@@ -404,13 +404,13 @@ private struct TrackersHeadShape: View {
     @Environment(\.layoutMode) private var layout
 
     var body: some View {
-        TabRootHeader("Trackers") {
+        TabRootHeader("Trackers", measure: at == 0 ? TrackersListView.measure : nil, wrapsActions: true) {
             Group {
                 if layout == .phone {
                     BootDot(size: 44)
                     BootPill(width: 96)
                 } else {
-                    BootBlock(width: 260, height: 44, radius: Radius.field)
+                    BootBlock(height: 44, radius: Radius.field).modifier(TrackersSearchWidth())
                     SwitchShape(count: 2, at: at, segment: 68)
                 }
             }
