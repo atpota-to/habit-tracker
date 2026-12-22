@@ -183,8 +183,7 @@ import Foundation
     }
 
     func replace(with data: Data) throws {
-        // Written beside the file and renamed over it.
-        try data.write(to: url, options: .atomic)
+        try StoreFiles.replace(url, with: data)
         try? handle?.close()
         handle = nil
         length = UInt64(data.count)
@@ -192,10 +191,8 @@ import Foundation
 
     private func open() throws -> FileHandle {
         if let handle { return handle }
-        let manager = FileManager.default
-        if !manager.fileExists(atPath: url.path) {
-            try manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Data().write(to: url)
+        if !FileManager.default.fileExists(atPath: url.path) {
+            try StoreFiles.replace(url, with: Data())
             length = 0
         }
         let opened = try FileHandle(forWritingTo: url)
