@@ -36,7 +36,7 @@ private struct PrivateSpaces: View {
             case .ready:
                 VStack(alignment: .leading, spacing: Space.s6) {
                     JustYou(model: model)
-                    Groups(rows: model.groups)
+                    YourGroups(rows: model.groups)
                     SectionBlock(title: "On this account") {
                         VStack(alignment: .leading, spacing: 0) {
                             SectionLine("Private spaces work here. \(SpaceCopy.alpha)")
@@ -158,7 +158,7 @@ private struct TrackerRows<Row>: View {
     }
 }
 
-private struct Groups: View {
+private struct YourGroups: View {
     let rows: [GroupRow]
     @Environment(AppRouter.self) private var router
 
