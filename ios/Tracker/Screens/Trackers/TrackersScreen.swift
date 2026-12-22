@@ -46,10 +46,9 @@ struct TrackersScreen: View {
         .background(layout == .phone ? Palette.page : Palette.canvas)
         .placePage("Trackers")
         .shortcutSearch($isSearching)
-        .shortcuts([Shortcut("Escape", DesignStrings.closePanel, perform: close)], isEnabled: selected != nil)
         .inspector(isPresented: Binding(get: { selected != nil }, set: { if !$0 { close() } })) {
             if let selected {
-                BoardInspector(tracker: selected, onClose: close).id("\(selected.uri) \(asked)")
+                BoardInspector(tracker: selected, onClose: close, escapeCloses: !isSearching).id("\(selected.uri) \(asked)")
                     .inspectorColumnWidth(Size.inspectorW)
             }
         }

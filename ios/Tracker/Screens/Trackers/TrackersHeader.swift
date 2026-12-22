@@ -61,8 +61,11 @@ struct TrackersHeader: View {
 /// The header's search on iPad, and its shape while the app starts: 18% of the
 /// window, the sidebar in it, so the title stays whole.
 struct TrackersSearchWidth: ViewModifier {
+    /// Room for its words, at the reader's text size.
+    @ScaledMetric(relativeTo: .callout) private var least = 180.0
+
     func body(content: Content) -> some View {
-        content.containerRelativeFrame(.horizontal) { width, _ in min(max((width + Size.sidebarW) * 0.18, 180), 320) }
+        content.containerRelativeFrame(.horizontal) { width, _ in max(min((width + Size.sidebarW) * 0.18, 320), least) }
     }
 }
 
