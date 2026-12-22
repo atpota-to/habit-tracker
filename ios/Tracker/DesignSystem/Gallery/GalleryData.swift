@@ -359,7 +359,11 @@ struct GalleryData: View {
                     }
                 }
                 GallerySpecimen("Loading") {
-                    EmptyView()
+                    LoadingRegion(label: "Loading the figures") {
+                        Board(label: "Metrics") {
+                            Tile(color: .slate, title: "Speed", valuePending: true, note: "All time · at least 25 km/h", size: .auto)
+                        }
+                    }
                 }
             }
         }

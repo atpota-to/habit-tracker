@@ -259,8 +259,9 @@ private struct TileContent<Chart: View>: View {
             // As tall as the figure it stands for, at any text size.
             number("0").hidden()
                 .overlay(alignment: .leading) {
-                    Color.clear
-                        .frame(width: 88)
+                    GeometryReader {
+                        SkeletonBlock(width: 88, height: max($0.size.height - 8, 0)).frame(maxHeight: .infinity)
+                    }
                 }
                 .padding(.top, valueSize == .sm ? 4 : 2)
         } else if let value, !value.isEmpty {
