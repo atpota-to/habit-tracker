@@ -67,10 +67,23 @@ nonisolated final class LogSheetTests: XCTestCase {
     }
 
     @MainActor func testTheSheetsPassTheSystemsAudit() throws {
+        try audit(for: [.hitRegion, .sufficientElementDescription, .trait])
+    }
+
+    /// Every word on a sheet can be read. At the largest text, where the sheet
+    /// covers the page: at the usual one the page's own words show above it,
+    /// dimmed, and the audit takes them for words that can't be reached.
+    @MainActor func testEveryWordOnTheSheetsIsRead() throws {
+        try audit(for: .elementDetection, "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
+    }
+
+    @MainActor private func audit(for kinds: XCUIAccessibilityAuditType, _ more: String...) throws {
         for (sheet, fixture) in [("log", "default"), ("log:Run", "default"), ("log:Garden log", "default"), ("log:Running", "workouts")] {
-            let app = open(sheet, fixture: fixture)
+            let app = XCUIApplication()
+            app.launchArguments = ["-fixture", fixture, "-sheet", sheet] + more
+            app.launch()
             XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 60))
-            try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
+            try app.performAccessibilityAudit(for: kinds) { issue in
                 XCTContext.runActivity(named: "\(sheet): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
                 // The system's own tab bar, under the sheet, and its keyboard.
                 return [.tabBar, .key, .keyboard].contains(issue.element?.elementType)
