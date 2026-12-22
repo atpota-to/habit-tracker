@@ -1,0 +1,128 @@
+// The store's network (docs/ios/port/00-conventions.md §3.7; 03-services.md
+// §3.8; 02-store.md §3.3): `StoreServices` over the services and the signed-in
+// client.
+//
+// The store reads as whoever is signed in, since a repo's records are anyone's
+// to read. It writes as the account it names (C-128): the pass of an account
+// just left can still be sending after the client has moved on, and its write
+// must land in its own repo or not go at all.
+
+import Foundation
+
+public struct LiveStoreServices: StoreServices {
+    private let client: BFFClient
+    private let trackers: TrackerService
+    private let connections: ConnectionService
+    private let spaces: SpaceService
+    private let identity: IdentityResolver
+    private let transport: any HTTPTransport
+    private let ids: any IDSource
+    private let clock: any StoreClock
+
+    /// `transport` fetches a post's card picture.
+    public init(client: BFFClient, spaces: SpaceService, identity: IdentityResolver, transport: any HTTPTransport,
+                ids: any IDSource, clock: any StoreClock) {
+        self.client = client
+        trackers = TrackerService(agent: client.agent, ids: ids, clock: clock)
+        connections = ConnectionService(agent: client.agent, clock: clock)
+        self.spaces = spaces
+        self.identity = identity
+        self.transport = transport
+        self.ids = ids
+        self.clock = clock
+    }
+
+    /// The store reads one error: anything that isn't an answer has no status,
+    /// so a queued write waits (a call given up on included).
+    private func answered<T>(_ call: () async throws -> T) async throws -> T {
+        do {
+            return try await call()
+        } catch {
+            throw XRPCError(error)
+        }
+    }
+
+    // MARK: Reads
+
+    public func loadTrackers(did: String, substrate: Substrate) async throws -> [RepoRecord] {
+        try await answered { try await trackers.loadNewest(did, substrate.collection) }
+    }
+
+    public func loadEntriesByTracker(did: String) async throws -> [String: [RepoRecord]] {
+        try await answered { try await trackers.loadEntriesByTracker(did: did) }
+    }
+
+    public func loadOwnCollection(did: String, collection: TrackerCollection) async throws -> [RepoRecord] {
+        try await answered {
+            collection == .checkin ? try await trackers.loadCheckinRecords(did: did) : try await trackers.loadNewest(did, collection)
+        }
+    }
+
+    public func loadSingleton(did: String, collection: TrackerCollection) async throws -> RepoRecord? {
+        try await answered { try await trackers.loadSingleton(did: did, collection: collection.nsid) }
+    }
+
+    public func loadBskyProfileRecord(did: String) async -> JSONObject? {
+        await trackers.loadBskyProfileRecord(did: did)
+    }
+
+    public func getRecord(did: String, collection: String, rkey: String) async throws -> JSONObject? {
+        try await answered {
+            do {
+                return try await client.agent.getRecord(repo: did, collection: collection, rkey: rkey).value
+            } catch where isRecordNotFound(error) {
+                return nil
+            }
+        }
+    }
+
+    public func listForeignRecords(did: String, collection: String, maxPages: Int) async throws -> (records: [JSONValue], capped: Bool) {
+        try await answered { try await connections.listForeignRecords(did: did, collection: collection, maxPages: maxPages) }
+    }
+
+    public func previewConnection(did: String, connection: ConnectionConfig, scale: Int) async throws -> ConnectionPreview {
+        try await answered { try await connections.previewConnection(did: did, connection: connection, scale: scale) }
+    }
+
+    public func listRepoCollections(did: String) async -> [String]? {
+        await connections.listRepoCollections(did: did)
+    }
+
+    public func fetchSampleFields(did: String, collection: String) async -> SampleFields {
+        await connections.fetchSampleFields(did: did, collection: collection)
+    }
+
+    public func loadSpaceBundle(did: String, space: String) async -> SpaceBundle {
+        await spaces.loadSpaceBundle(did: did, space: space)
+    }
+
+    public func resolveHandleToDid(_ handle: String) async throws -> String? {
+        try await answered { try await identity.resolveHandleToDid(handle) }
+    }
+
+    // MARK: Writes, as the account they name
+
+    public func putRecord(did: String, collection: String, rkey: String, record: JSONObject) async throws {
+        try await answered { _ = try await client.agent(as: did).putRecord(repo: did, collection: collection, rkey: rkey, record: record) }
+    }
+
+    public func deleteRecord(did: String, collection: String, rkey: String) async throws {
+        try await answered { try await client.agent(as: did).deleteRecord(repo: did, collection: collection, rkey: rkey) }
+    }
+
+    public func spacePutRecord(space: String, did: String, collection: String, rkey: String, record: JSONObject) async throws {
+        try await answered {
+            _ = try await client.agent(as: did).spacePutRecord(space: space, repo: did, collection: collection, rkey: rkey, record: record)
+        }
+    }
+
+    public func spaceDeleteRecord(space: String, did: String, collection: String, rkey: String) async throws {
+        try await answered { try await client.agent(as: did).spaceDeleteRecord(space: space, repo: did, collection: collection, rkey: rkey) }
+    }
+
+    /// The post, and the upload of its card's picture.
+    public func sendComposedPost(did: String, post: ComposedPost) async throws -> PostResult {
+        let posts = PostService(agent: client.agent(as: did), transport: transport, ids: ids, clock: clock)
+        return try await answered { try await posts.sendComposedPost(did: did, post: post) }
+    }
+}

@@ -414,13 +414,14 @@ public enum TrackerSettings {
 
     /// `categoryRows(tracker, entries, now)`: a row per category, in the
     /// tracker's order. Sessions with none are counted apart, never invented
-    /// as a category.
+    /// as a category. A session is a category's by its code units, as the JS's
+    /// Map has it: "Café" composed and decomposed are two.
     public static func categoryRows(_ t: TrackerRef?, _ entries: [EntryRef], now: Date, cal: JSCalendar) -> CategoryRows {
         let from = cal.dayKey(cal.addingDays(-6, to: cal.startOfDay(now)))
-        var all: [String: Int] = [:], week: [String: Double] = [:]
+        var all: [[UInt8]: Int] = [:], week: [[UInt8]: Double] = [:]
         var weekTotal = 0.0
         for e in entries {
-            let label = Analytics.truthyString(e.value["choice"]) ?? ""
+            let label = Array((Analytics.truthyString(e.value["choice"]) ?? "").utf8)
             all[label, default: 0] += 1
             guard !Analytics.precedes(e.value["date"]?.stringValue ?? "", from) else { continue }
             let seconds = Analytics.numberOr0(e.value["value"])
@@ -428,12 +429,12 @@ public enum TrackerSettings {
             weekTotal += seconds
         }
         let rows = (t?.value["categories"]?.arrayValue ?? []).map(jsString).map { label in
-            let seconds = week[label] ?? 0
-            return CategoryRow(label: label, sessions: all[label] ?? 0, seconds: seconds,
+            let units = Array(label.utf8), seconds = week[units] ?? 0
+            return CategoryRow(label: label, sessions: all[units] ?? 0, seconds: seconds,
                                pct: weekTotal == 0 ? 0 : seconds / weekTotal)
         }
-        return CategoryRows(rows: rows, weekTotal: weekTotal, uncategorised: all[""] ?? 0,
-                            uncategorisedSeconds: week[""] ?? 0)
+        return CategoryRows(rows: rows, weekTotal: weekTotal, uncategorised: all[[]] ?? 0,
+                            uncategorisedSeconds: week[[]] ?? 0)
     }
 
     // MARK: Is this the same goal
@@ -466,17 +467,15 @@ public enum TrackerSettings {
 
     /// `stable(a) === stable(b)`: the same values under the same keys, in any
     /// key order (a list's order counts); a whole number is one number however
-    /// it is held.
+    /// it is held, and text is its code units.
     private static func same(_ a: JSONValue, _ b: JSONValue) -> Bool {
         switch (a, b) {
         case (.object(let x), .object(let y)):
             x.count == y.count && x.allSatisfy { key, value in y[key].map { same(value, $0) } ?? false }
         case (.array(let x), .array(let y)):
             x.count == y.count && zip(x, y).allSatisfy(same)
-        case (.int, .double), (.double, .int):
-            a.doubleValue == b.doubleValue
         default:
-            a == b
+            Units.jsSame(a, b)
         }
     }
 }

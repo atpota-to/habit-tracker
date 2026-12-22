@@ -36,6 +36,12 @@ import Testing
         #expect(equal(goal, goal.merging(["targetValue": .double(200)]) { $1 }))
         #expect(!equal(goal, nil))
         #expect(equal(nil, nil))
+        // A checkpoint renamed to other code units is a change (Node: false).
+        func named(_ name: String) -> JSONObject {
+            ["type": "reach", "targetValue": 200, "checkpoints": [["name": .string(name), "value": 100, "done": true]]]
+        }
+        #expect(equal(named("Caf\u{E9}"), named("Caf\u{E9}")))
+        #expect(!equal(named("Caf\u{E9}"), named("Cafe\u{301}")))
         // No type is no goal, and a scope says nothing without a period.
         #expect(equal(["targetValue": 3], nil))
         #expect(equal(["type": "reach", "targetValue": 1, "scope": "current"], ["type": "reach", "targetValue": 1]))
@@ -163,6 +169,27 @@ import Testing
         #expect(rows.rows.map(\.label) == fx.tracker("reading").tracker.categories)
         #expect(rows.rows.reduce(0) { $0 + $1.seconds } == 3600)
         #expect(rows.rows.allSatisfy { $0.pct == $0.seconds / 7560 })
+    }
+
+    /// A session is the category's whose code units it holds (Node's figures).
+    @Test func aCategoryIsItsCodeUnits() {
+        let names = ["Caf\u{E9}", "Cafe\u{301}", "Deep"]
+        let sessions: [(String, Int, String)] = [
+            (names[0], 60, "2026-10-14"), (names[1], 120, "2026-10-14"), (names[1], 20, "2026-01-01"),
+            ("Deep", 20, "2026-10-14"), ("", 10, "2026-10-14"), ("deep", 5, "2026-10-14"),
+        ]
+        let rows = TrackerSettings.categoryRows(
+            Self.tracker(.time, ["categories": .array(names.map(JSONValue.string))]),
+            sessions.enumerated().map { i, s in
+                RepoRecord(uri: "at://did:plc:me/to.atpota.tracker.entry/s\(i)", rkey: "s\(i)",
+                           collection: TrackerCollection.entry.nsid,
+                           value: ["choice": .string(s.0), "value": .int(s.1), "date": .string(s.2)])
+            }, now: cal.parseLocal(day: "2026-10-14", hour: 12)!, cal: cal)
+        #expect(rows.rows.map(\.sessions) == [1, 2, 1])
+        #expect(rows.rows.map(\.seconds) == [60, 120, 20])
+        #expect(rows.weekTotal == 215)
+        #expect(rows.uncategorised == 1)
+        #expect(rows.uncategorisedSeconds == 10)
     }
 
     // MARK: Measured (D-24)

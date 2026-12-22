@@ -36,6 +36,16 @@ public struct XRPCError: Error, Sendable, Hashable, CustomStringConvertible {
         self.retryAfter = retryAfter
     }
 
+    /// Any error a call threw, as this one: a public host's answer keeps its
+    /// status, and one that isn't an answer (offline, given up on) has none.
+    public init(_ error: any Error) {
+        switch error {
+        case let e as XRPCError: self = e
+        case let e as HTTPStatusError: self.init(status: e.status, code: nil, message: e.message)
+        default: self.init(status: nil, code: nil, message: error.localizedDescription)
+        }
+    }
+
     public static let notAuthenticated = XRPCError(status: nil, code: nil, message: "Not authenticated")
 
     /// The PDS answered that the record isn't there: `RecordNotFound`, a 404,
