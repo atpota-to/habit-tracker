@@ -72,6 +72,18 @@ nonisolated final class SettingsTests: XCTestCase {
         XCTAssertTrue(app.buttons["Create an account"].waitForExistence(timeout: 20))
     }
 
+    /// The invite this account came by is asked once: a yes takes its row away.
+    @MainActor func testAnInviteIsAnsweredOnce() {
+        let app = open("/settings", "-referral", "Mira")
+        let row = app.buttons["You were invited"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 60))
+        row.tap()
+        XCTAssertTrue(app.buttons["Yes, they did"].waitForExistence(timeout: 10))
+        app.buttons["Yes, they did"].tap()
+        XCTAssertTrue(app.buttons["No thanks"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(row.waitForNonExistence(timeout: 10))
+    }
+
     /// An account that didn't load has nothing to put in a file, until Try
     /// again brings it.
     @MainActor func testYourDataWaitsForTheAccount() {

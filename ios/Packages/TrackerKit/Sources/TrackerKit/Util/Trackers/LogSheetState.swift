@@ -374,11 +374,15 @@ public struct LogSheetState: Sendable {
     /// Why a journal can't be saved yet, once a save was tried.
     public var wordsError: String { tried ? blocker : "" }
 
-    /// "1h 06m", with why a session past midnight counts where it does.
-    public var sessionWords: String {
+    /// "1h 06m", which the sheet prints large.
+    public var sessionLength: String {
         let minutes = TimeEntryForm.spanMinutes(session.start, session.end)
-        let length = minutes == 0 ? "0m" : DurationText.formatDurationPadded(Double(minutes * 60))
-        return length + (TimeEntryForm.crossesMidnight(session.start, session.end)
+        return minutes == 0 ? "0m" : DurationText.formatDurationPadded(Double(minutes * 60))
+    }
+
+    /// The same, with why a session past midnight counts where it does.
+    public var sessionWords: String {
+        sessionLength + (TimeEntryForm.crossesMidnight(session.start, session.end)
             ? " · past midnight, so it counts on the day it started" : "")
     }
 

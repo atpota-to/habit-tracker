@@ -74,15 +74,18 @@ struct Segmented<Value: Hashable>: View {
     var body: some View {
         switch kind {
         case .nav, .filter:
-            track
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(Text(verbatim: label))
+            named(track)
         case .radio:
-            track
-                .rovingChoice(
-                    count: items.count, selected: items.firstIndex { $0.value == selection },
-                    isDisabled: { items[$0].disabled }, choose: { choose(items[$0].value) })
-                .accessibilityRepresentation {
+            let track = track.rovingChoice(
+                count: items.count, selected: items.firstIndex { $0.value == selection },
+                isDisabled: { items[$0].disabled }, choose: { choose(items[$0].value) })
+            if textSize.isAccessibilitySize {
+                // The segments may stand in a column here. The system's own
+                // stay side by side, so a finger would find them where these
+                // aren't.
+                named(track)
+            } else {
+                track.accessibilityRepresentation {
                     Picker(selection: Binding(get: { selection }, set: choose)) {
                         ForEach(items, id: \.value) { item in
                             Text(verbatim: item.title).tag(item.value).selectionDisabled(item.disabled)
@@ -92,7 +95,15 @@ struct Segmented<Value: Hashable>: View {
                     }
                     .pickerStyle(.segmented)
                 }
+            }
         }
+    }
+
+    /// The segments by themselves, under what they choose.
+    private func named(_ track: some View) -> some View {
+        track
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(Text(verbatim: label))
     }
 
     private var track: some View {

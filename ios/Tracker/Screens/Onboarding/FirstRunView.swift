@@ -91,40 +91,34 @@ private struct FirstRunPage<Foot: View>: View {
     let model: FirstRunViewModel
     let wentBack: Bool
     @ViewBuilder let foot: Foot
-    /// The step's own height and the foot's. Neither follows the page's, so
-    /// measuring them settles at once.
-    @State private var stepHeight: CGFloat?
-    @State private var footHeight: CGFloat = 0
     @AccessibilityFocusState private var isTitleFocused: Bool
     @Environment(\.layoutMode) private var layout
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let step = model.state.step, isPhone = layout == .phone
-        ScrollViewReader { reader in
-            ScrollView {
-                VStack(spacing: 0) {
-                    content(step, isPhone: isPhone)
-                        .id(step)
-                        .transition(reduceMotion ? .identity : .stepSlide(wentBack ? .leading : .trailing))
+        NoTallerThanItsPage(isOn: !isPhone) {
+            ScrollViewReader { reader in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        content(step, isPhone: isPhone)
+                            .id(step)
+                            .transition(reduceMotion ? .identity : .stepSlide(wentBack ? .leading : .trailing))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(
+                        isPhone ? EdgeInsets(top: 18, leading: Space.gutter, bottom: Space.s8, trailing: Space.gutter)
+                            : EdgeInsets(top: Space.s10, leading: Space.s10, bottom: Space.s8, trailing: Space.s10)
+                    )
+                    .id(Self.top)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(
-                    isPhone ? EdgeInsets(top: 18, leading: Space.gutter, bottom: Space.s8, trailing: Space.gutter)
-                        : EdgeInsets(top: Space.s10, leading: Space.s10, bottom: Space.s8, trailing: Space.s10)
-                )
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { stepHeight = $0 }
-                .id(Self.top)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .scrollDismissesKeyboard(.interactively)
-            .scrollFoot(background: isPhone ? Palette.page : Palette.surface, endPadding: Space.s8, hint: step) {
-                foot.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footHeight = $0 }
-            }
-            .frame(maxHeight: isPhone ? nil : stepHeight.map { $0 + footHeight })
-            .onChange(of: step) {
-                reader.scrollTo(Self.top, anchor: .top)
-                isTitleFocused = true
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollDismissesKeyboard(.interactively)
+                .scrollFoot(background: isPhone ? Palette.page : Palette.surface, endPadding: Space.s8, hint: step) { foot }
+                .onChange(of: step) {
+                    reader.scrollTo(Self.top, anchor: .top)
+                    isTitleFocused = true
+                }
             }
         }
     }
@@ -147,10 +141,12 @@ private struct FirstRunPage<Foot: View>: View {
 
     private func head(_ step: FirstRunState.Step) -> some View {
         VStack(alignment: .leading, spacing: Space.s2) {
-            FirstRunTitle(words: title(step))
-                .heading(1)
-                .pageTitle()
-                .accessibilityFocused($isTitleFocused)
+            BalancedLines {
+                FirstRunTitle(words: title(step))
+                    .heading(1)
+                    .pageTitle()
+                    .accessibilityFocused($isTitleFocused)
+            }
             if let lede = lede(step) {
                 Text(verbatim: lede).type(.body, weight: .medium).foregroundStyle(Palette.dim)
             }
@@ -223,6 +219,26 @@ private struct FirstRunPanel<Content: View>: View {
             .innerRing(Palette.fill2, in: shape)
             .padding(EdgeInsets(top: Space.s12, leading: Space.s6, bottom: Space.s6, trailing: Space.s6))
             .frame(maxHeight: .infinity, alignment: .top)
+    }
+}
+
+/// Holds a page and its foot to their own height where the window has more,
+/// and to the window's where it has less. A scroll view asked for no height
+/// answers with its content's and its insets', so one pass settles it: with
+/// the heights measured and handed back, a taller step ran on under the foot
+/// for a moment, and the foot could keep the fade of that moment.
+nonisolated struct NoTallerThanItsPage: Layout {
+    let isOn: Bool
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let page = subviews.first else { return .zero }
+        let given = page.sizeThatFits(proposal)
+        guard isOn, let height = proposal.height else { return given }
+        return CGSize(width: given.width, height: min(page.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).height, height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 

@@ -26,6 +26,7 @@ struct PickGroup<Value: Hashable>: View {
     private let options: [PickOption<Value>]
     private let selection: Value?
     private let onChange: (Value) -> Void
+    private let onClear: (() -> Void)?
     private let onCard: Bool
     private let size: PickSize
     private let columns: Int?
@@ -34,16 +35,17 @@ struct PickGroup<Value: Hashable>: View {
 
     /// - Parameters:
     ///   - onChange: Called with another pick's value; a press on the chosen one
-    ///     does nothing.
+    ///     does nothing, unless `onClear` lets it go.
     ///   - columns: How many equal columns; `nil` puts them all in one row.
     init(
         label: String, options: [PickOption<Value>], selection: Value?, onChange: @escaping (Value) -> Void,
-        onCard: Bool = false, size: PickSize = .md, columns: Int? = nil
+        onClear: (() -> Void)? = nil, onCard: Bool = false, size: PickSize = .md, columns: Int? = nil
     ) {
         self.label = label
         self.options = options
         self.selection = selection
         self.onChange = onChange
+        self.onClear = onClear
         self.onCard = onCard
         self.size = size
         self.columns = columns
@@ -59,7 +61,7 @@ struct PickGroup<Value: Hashable>: View {
                 PickButton(
                     title: option.title, sub: option.sub, onCard: onCard, size: size,
                     isChosen: option.value == selection, fillsCell: true
-                ) { choose(option.value) }
+                ) { option.value == selection ? clear() : choose(option.value) }
                 .disabled(option.disabled)
             }
         }
@@ -75,6 +77,12 @@ struct PickGroup<Value: Hashable>: View {
         guard value != selection else { return }
         choices += 1
         onChange(value)
+    }
+
+    private func clear() {
+        guard let onClear else { return }
+        choices += 1
+        onClear()
     }
 }
 

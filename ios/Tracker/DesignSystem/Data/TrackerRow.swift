@@ -220,10 +220,8 @@ private struct TrackerRowButton: View {
     private var button: some View {
         ActionLink(target: action.target) {
             HStack(spacing: 6) {
-                if let icon = action.icon {
-                    // Beside its word (the clock's), it is the smaller one.
-                    ConceptIconView(icon, size: action.text == nil ? Size.icon : 12, scales: false).doneTick()
-                }
+                // Small beside a word, as the web's play and stop are.
+                if let icon = action.icon { ConceptIconView(icon, size: action.text == nil ? Size.icon : 12, scales: false).doneTick() }
                 if let text = action.text {
                     Text(verbatim: text).type(.rowSm, weight: .heavy)
                         .lineLimit(1)

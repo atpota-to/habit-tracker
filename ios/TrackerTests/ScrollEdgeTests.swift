@@ -124,6 +124,30 @@ import UIKit
         #expect(stage.red(at: 158) > 200)
     }
 
+    /// First run's panel on iPad, as tall as its step and the foot: on a step
+    /// taller than the one before, nothing is under the foot once it is there,
+    /// and in a window with less room than that, something is.
+    @Test(arguments: [false, true]) func aPanelGrowsWithItsPage(_ animated: Bool) async throws {
+        let steps = Steps()
+        let stage = try Stage(Panel(steps: steps), size: CGSize(width: 200, height: 300))
+        try await stage.settle()
+        #expect(stage.red(at: 38) < 5)
+        #expect(stage.alpha(at: 70) < 0.1, "the step's empty end; its foot is at 72 to 112")
+        #expect(stage.red(at: 100) > 250 && stage.alpha(at: 100) > 0.9)
+        #expect(stage.alpha(at: 116) < 0.1, "the panel has ended")
+        withAnimation(animated ? .linear(duration: 0.1) : nil) { steps.isLast = true }
+        try await stage.settle()
+        #expect(stage.red(at: 98) < 5)
+        #expect(stage.alpha(at: 130) < 0.1, "its foot is at 132 to 176")
+        #expect(stage.red(at: 170) > 250 && stage.alpha(at: 170) > 0.9)
+        #expect(stage.alpha(at: 180) < 0.1)
+
+        let small = try Stage(Panel(steps: steps), size: CGSize(width: 200, height: 120))
+        try await small.settle()
+        #expect(small.red(at: 74) > 200, "the foot is at 76, and the step runs on under it")
+        #expect(small.red(at: 40) < 5)
+    }
+
     /// A `List` is a scroll view the system builds: the same origin.
     @Test func aListReadsTheSame() async throws {
         let stage = try Stage(
@@ -151,6 +175,29 @@ import UIKit
                 .environment(\.hardwareKeyboard, true))
         try await foot.settle()
         #expect(foot.red(at: 138) < 5)
+    }
+}
+
+@Observable @MainActor private final class Steps { var isLast = false }
+
+/// Two steps of a flow, over a foot.
+private struct Panel: View {
+    let steps: Steps
+
+    var body: some View {
+        NoTallerThanItsPage(isOn: true) {
+            ScrollView {
+                VStack(spacing: 0) {
+                    Color.black.frame(width: 200, height: steps.isLast ? 100 : 40).id(steps.isLast)
+                        .transition(.offset(x: 12).combined(with: .opacity))
+                }
+                .padding(.bottom, 32)
+            }
+            .scrollFoot(background: .white, endPadding: 32, hint: steps.isLast) {
+                Color.clear.frame(height: steps.isLast ? 44 : 40)
+            }
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 

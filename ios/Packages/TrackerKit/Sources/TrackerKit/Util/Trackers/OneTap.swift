@@ -71,6 +71,19 @@ public enum OneTap {
         }
     }
 
+    /// `TrackerListRow.jsx#sheetWord`: what a `.sheet` action's button says in a
+    /// list, and its whole name for VoiceOver ("Rate", "Rate Mood"). `action`'s
+    /// own label is always "Log".
+    public static func sheetWord(for t: TrackerRef) -> (text: String, ariaLabel: String) {
+        let name = t.nameWord(or: "Untitled")
+        switch (t.substrate, t.tracker.inputMethod) {
+        case (.list, .choice?): return ("Pick", "Pick one for \(name)")
+        case (.list, _): return ("Note", "Add a note to \(name)")
+        case (.number, .rating?): return ("Rate", "Rate \(name)")
+        default: return ("Log", "Log \(name)")
+        }
+    }
+
     private static func number(_ t: TrackerRef, _ name: String, _ entries: [EntryRef], _ now: Date, _ cal: JSCalendar) -> OneTapAction {
         let logged = Metrics(cal: cal).todayValueScaled(entries.map(\.dayValue), now: now)
         let today = (logged ?? nil) ?? 0
