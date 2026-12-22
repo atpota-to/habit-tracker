@@ -83,6 +83,8 @@ struct GalleryLists: View {
                 ListRow(title: "3 people checked in today", target: .perform {}, variant: .card) {
                     AvatarStack(names: ["Mira Okafor", "Jonas Berg", "Sam Lee"])
                 }
+                ListRow(title: "4 people checked in today", target: .perform {}, variant: .card) // ZZ
+                ListRow(title: "5 people checked in today", target: .perform {}, variant: .card) { Avatar(name: "Mira Okafor", size: .s32) } // ZZ
                 ListRow(title: "12 badges", target: .perform {}, variant: .card) {
                     HStack(spacing: -Space.s2) {
                         ForEach(Array(zip([TrackerLabel.brick, .moss, .plum], [ConceptIcon.run, .check, .star])), id: \.0) { color, icon in
