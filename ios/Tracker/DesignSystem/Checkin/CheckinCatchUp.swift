@@ -13,15 +13,17 @@ struct CheckinCatchUp: View {
     private let letGoLabel: String
     private let answer: ActionTarget
     private let onLetGo: (() -> Void)?
+    private let answerFocus: AccessibilityFocusState<Bool>.Binding?
     private let headingLevel: Int
 
     /// - Parameters:
     ///   - color: The tracker that is left.
     ///   - onLetGo: `nil` leaves the second button out.
+    ///   - answerFocus: Puts VoiceOver on the first button.
     init(
         color: TrackerLabel?, title: String = DesignStrings.catchUpTitle, text: String? = nil,
         answerLabel: String = DesignStrings.answerItNow, letGoLabel: String = DesignStrings.letItGo, answer: ActionTarget,
-        onLetGo: (() -> Void)? = nil, headingLevel: Int = 2
+        onLetGo: (() -> Void)? = nil, answerFocus: AccessibilityFocusState<Bool>.Binding? = nil, headingLevel: Int = 2
     ) {
         self.color = color
         self.title = title
@@ -30,6 +32,7 @@ struct CheckinCatchUp: View {
         self.letGoLabel = letGoLabel
         self.answer = answer
         self.onLetGo = onLetGo
+        self.answerFocus = answerFocus
         self.headingLevel = headingLevel
     }
 
@@ -42,6 +45,7 @@ struct CheckinCatchUp: View {
             FlowLayout(spacing: Space.s2) {
                 ActionLink(target: answer) { Text(verbatim: answerLabel).type(.rowSm, weight: .heavy) }
                     .buttonStyle(CatchUpStyle(isFilled: true))
+                    .voiceOverFocused(answerFocus)
                 if let onLetGo {
                     Button(action: onLetGo) { Text(verbatim: letGoLabel).type(.rowSm, weight: .bold) }
                         .buttonStyle(CatchUpStyle(isFilled: false))
