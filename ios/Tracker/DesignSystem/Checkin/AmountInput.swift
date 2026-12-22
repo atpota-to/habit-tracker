@@ -17,11 +17,13 @@ struct AmountInput: View {
     private let logLabel: String?
     private let showLog: Bool
     private let hint: String?
+    private let showsHint: Bool
     private let lessLabel: String?
     private let moreLabel: String?
     private let surface: InputSurface
     private let color: TrackerLabel?
     private let dragStep: CGFloat
+    private let figureFocus: AccessibilityFocusState<Bool>.Binding?
     private let onLog: ((Double) -> Void)?
 
     @State private var draft: String?
@@ -38,17 +40,22 @@ struct AmountInput: View {
     ///   - logLabel: "Log 5.9 km" unless said.
     ///   - showLog: `false` leaves Log to a sheet's foot.
     ///   - hint: "Drag the number, or tap it to type".
+    ///   - showsHint: `false` where the screen draws those words somewhere
+    ///     else: under a check-in's card.
     ///   - lessLabel: The minus's name, "0.1 km less" unless said.
     ///   - color: The colour of the picks and Log on a page. On a card they
     ///     take the card's.
     ///   - onLog: What Log does with the figure; `nil` draws no Log.
     ///   - format: Another way to print the figure.
+    ///   - figureFocus: The screen's hold on VoiceOver's place, to put it on
+    ///     the number when this takes another view's place.
     init(
         value: Binding<Double>, step: Double = 1, decimals: Int? = nil, range: ClosedRange<Double>? = nil,
         unit: String? = nil, label: String, picks: [PickOption<Double>] = [], picksLabel: String = DesignStrings.quickPicks,
-        logLabel: String? = nil, showLog: Bool = true, hint: String? = nil, lessLabel: String? = nil,
-        moreLabel: String? = nil, surface: InputSurface = .card, color: TrackerLabel? = nil,
-        onLog: ((Double) -> Void)? = nil, format: ((Double) -> String)? = nil, dragStep: CGFloat = 8
+        logLabel: String? = nil, showLog: Bool = true, hint: String? = nil, showsHint: Bool = true,
+        lessLabel: String? = nil, moreLabel: String? = nil, surface: InputSurface = .card,
+        color: TrackerLabel? = nil, onLog: ((Double) -> Void)? = nil, format: ((Double) -> String)? = nil,
+        dragStep: CGFloat = 8, figureFocus: AccessibilityFocusState<Bool>.Binding? = nil
     ) {
         _value = value
         model = StepperModel(step: step, decimals: decimals, range: range, format: format)
@@ -59,11 +66,13 @@ struct AmountInput: View {
         self.logLabel = logLabel
         self.showLog = showLog
         self.hint = hint
+        self.showsHint = showsHint
         self.lessLabel = lessLabel
         self.moreLabel = moreLabel
         self.surface = surface
         self.color = color
         self.dragStep = dragStep
+        self.figureFocus = figureFocus
         self.onLog = onLog
     }
 
@@ -79,9 +88,9 @@ struct AmountInput: View {
             } number: {
                 AmountFigure(
                     value: value, draft: $draft, model: model, unit: unit, label: label, hint: hint, surface: surface,
-                    dragStep: dragStep, set: set, keep: { _ = settled() })
+                    dragStep: dragStep, focus: figureFocus, set: set, keep: { _ = settled() })
             }
-            if let hint { AmountHint(text: hint, surface: surface) }
+            if showsHint, let hint { AmountHint(text: hint, surface: surface) }
             if !picks.isEmpty {
                 PickGroup(
                     label: picksLabel, options: picks, selection: draft == nil && picks.contains { $0.value == value } ? value : nil,
@@ -153,6 +162,8 @@ private struct AmountFigure: View {
     let hint: String?
     let surface: InputSurface
     let dragStep: CGFloat
+    /// The screen's own hold, where it has one.
+    let focus: AccessibilityFocusState<Bool>.Binding?
     let set: (Double) -> Void
     /// Ends the writing, keeping it.
     let keep: () -> Void
@@ -199,7 +210,7 @@ private struct AmountFigure: View {
             .focused($isFocused)
             .onKeyPress(phases: [.down, .repeat], action: press)
             .onTapGesture { write() }
-            .simultaneousGesture(dragging)
+            .gesture(dragging)
             .accessibilityElement()
             .accessibilityLabel(Text(verbatim: label))
             .accessibilityValue(Text(verbatim: A11yText.amountText(value: words, unit: unit)))
@@ -212,7 +223,7 @@ private struct AmountFigure: View {
                 }
             }
             .accessibilityAction { write() }
-            .accessibilityFocused($isRead)
+            .accessibilityFocused(focus ?? $isRead)
     }
 
     private var field: some View {
@@ -233,7 +244,7 @@ private struct AmountFigure: View {
         guard draft != nil else { return }
         if keeping { keep() } else { draft = nil }
         guard returning else { return }
-        isRead = true
+        (focus ?? $isRead).wrappedValue = true
         Task { isFocused = true }
     }
 
@@ -246,37 +257,26 @@ private struct AmountFigure: View {
         return .handled
     }
 
-    /// Beside a scroll view's own pan, not instead of it: a drag that starts up
-    /// or down scrolls the page, and the figure stays put.
-    private var dragging: some Gesture {
-        DragGesture(minimumDistance: AmountDrag.threshold)
-            .onChanged { change in
-                let start = drag ?? AmountDrag(from: value, translation: change.translation)
-                drag = start
-                if let new = start.value(at: change.translation.width, model: model, dragStep: dragStep) { set(new) }
-            }
-            .onEnded { _ in drag = nil }
+    private var dragging: SidewaysDrag {
+        SidewaysDrag { dx in
+            let start = drag ?? AmountDrag(from: value)
+            drag = start
+            set(start.value(at: dx, model: model, dragStep: dragStep))
+        } onEnd: {
+            drag = nil
+        }
     }
 }
 
 /// One drag of a figure.
 nonisolated struct AmountDrag: Equatable, Sendable {
-    /// How far a finger moves before it is a drag, not a tap.
-    static let threshold: CGFloat = 4
     /// The value it started from.
     var from: Double
-    /// It started sideways. One that didn't is the page's scroll.
-    var isSideways: Bool
-
-    init(from: Double, translation: CGSize) {
-        self.from = from
-        isSideways = abs(translation.width) >= abs(translation.height)
-    }
 
     /// The value `dx` points from the start, so that dragging back returns to
-    /// it; `nil` while the drag is the page's.
-    func value(at dx: CGFloat, model: StepperModel, dragStep: CGFloat) -> Double? {
-        isSideways ? model.rounded(from + jsRound(Double(dx / dragStep)) * model.step) : nil
+    /// it.
+    func value(at dx: CGFloat, model: StepperModel, dragStep: CGFloat) -> Double {
+        model.rounded(from + jsRound(Double(dx / dragStep)) * model.step)
     }
 }
 
@@ -324,7 +324,7 @@ private struct AmountField: View {
     @State private var selection: TextSelection?
 
     var body: some View {
-        TextField(text: $draft, selection: $selection) { Text(verbatim: label) }
+        TextField(text: $draft, selection: $selection, prompt: FieldPrompt.text("")) { Text(verbatim: label) }
             .type(role, fitted: fitted)
             .multilineTextAlignment(.center)
             .foregroundStyle(surface.ink(trackerLabel))

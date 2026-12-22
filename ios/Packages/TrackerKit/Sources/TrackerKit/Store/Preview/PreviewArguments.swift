@@ -7,6 +7,8 @@
 //                             where the exporter wrote them; `signed-out`
 //   -route <web path>         `/trackers`, or a shortcut: `detail:Run`
 //   -now <iso>                the moment, local; the artboards' by default
+//   -clock <iso>              the app's own clock, where it isn't that moment: last
+//                             night's check-in, read the morning after
 //   -social [hold|error|empty]   everyone else, and the AppView, which holds,
 //                             fails or knows nobody (`--appview`)
 //   -spaces [off]             private spaces, served or not
@@ -20,6 +22,12 @@
 //   -push <granted|default|denied|system>   whether the app may notify
 //                             (`?push=`): allowed, as the artboards draw it,
 //                             unless said; `system` asks the phone itself
+//   -stripe <off|configured|supporter|appstore>   what the backend says of
+//                             supporting the app; left out, that it can't say
+//   -referrals <n>            how many people joined through the account's link
+//                             (with -social; 1 to 100)
+//   -referral <who>           a pending invite from one of the people (first run asks)
+//   -bsky-profile             the account has a Bluesky profile (first run offers it)
 
 #if DEBUG
 import Foundation
@@ -67,6 +75,10 @@ public struct PreviewArguments: Sendable, Hashable {
     /// phone's own.
     public enum Push: String, Sendable, CaseIterable { case granted, notAsked = "default", denied, system }
 
+    /// `--stripe`: nothing sold here, sold on the web, or already given, on
+    /// the web or in the app.
+    public enum Stripe: String, Sendable, CaseIterable { case off, configured, supporter, appstore }
+
     /// `--units`: the account's own choice, or only the device's region.
     public struct Units: Sendable, Hashable {
         public var system: UnitSystem
@@ -84,6 +96,8 @@ public struct PreviewArguments: Sendable, Hashable {
     public var route: String?
     /// As written; nil is the artboards' moment.
     public var now: String?
+    /// As written; nil stands at `now`.
+    public var clock: String?
     public var social: Bool
     /// nil: it answers.
     public var appView: AppViewMode?
@@ -96,12 +110,18 @@ public struct PreviewArguments: Sendable, Hashable {
     public var units: Units?
     public var unread: Bool
     public var push: Push
+    public var stripe: Stripe?
+    public var referrals: Int
+    /// Whose link this account came by: a key, a name, a handle or a DID.
+    public var referral: String?
+    public var bskyProfile: Bool
 
     /// `variant` as `-fixture` takes it: `default`, `evening:3`, `signed-out`.
-    public init(_ variant: String = "default", route: String? = nil, now: String? = nil, social: Bool = false,
+    public init(_ variant: String = "default", route: String? = nil, now: String? = nil, clock: String? = nil, social: Bool = false,
                 appView: AppViewMode? = nil, spaces: Spaces = .unset, host: HostFailure? = nil, offline: Bool = false,
                 booting: Bool = false, firstLoad: FirstLoad? = nil, cold: Bool = false, units: Units? = nil,
-                unread: Bool = false, push: Push = .granted) {
+                unread: Bool = false, push: Push = .granted, stripe: Stripe? = nil, referrals: Int = 0, referral: String? = nil,
+                bskyProfile: Bool = false) {
         var flags = variant.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
         signedOut = flags.contains("signed-out")
         flags = flags.compactMap { flag in
@@ -114,6 +134,7 @@ public struct PreviewArguments: Sendable, Hashable {
         self.variant = flags.isEmpty ? "artboard" : Set(flags).sorted().joined(separator: ",")
         self.route = route
         self.now = now
+        self.clock = clock
         self.social = social
         self.appView = appView
         // The variant's private parts live in the personal space, so the web
@@ -127,6 +148,10 @@ public struct PreviewArguments: Sendable, Hashable {
         self.units = units
         self.unread = unread
         self.push = push
+        self.stripe = stripe
+        self.referrals = referrals
+        self.referral = referral
+        self.bskyProfile = bskyProfile
     }
 
     /// The arguments of a launch, the app's own name first or not. nil when
@@ -165,21 +190,23 @@ public struct PreviewArguments: Sendable, Hashable {
         case "off": spaces = .off
         case let word?: throw Self.unknown(.spaces, word, ["off"])
         }
-        self.init(value(.fixture) ?? "default", route: value(.route), now: value(.now), social: has(.social),
+        self.init(value(.fixture) ?? "default", route: value(.route), now: value(.now), clock: value(.clock), social: has(.social),
                   appView: try one(.social, AppViewMode.self), spaces: spaces, host: try value(.pds).map(Self.hostFailure),
                   offline: has(.offline), booting: has(.booting), firstLoad: try one(.firstLoad, FirstLoad.self),
                   cold: has(.cold), units: try value(.units).map(Self.units), unread: has(.unread),
-                  push: try one(.push, Push.self) ?? .granted)
+                  push: try one(.push, Push.self) ?? .granted, stripe: try one(.stripe, Stripe.self),
+                  referrals: try value(.referrals).map(Self.referrals) ?? 0, referral: value(.referral), bskyProfile: has(.bskyProfile))
     }
 
     private enum Flag: String {
-        case fixture = "-fixture", route = "-route", now = "-now", social = "-social", spaces = "-spaces", pds = "-pds"
+        case fixture = "-fixture", route = "-route", now = "-now", clock = "-clock", social = "-social", spaces = "-spaces", pds = "-pds"
         case offline = "-offline", booting = "-booting", firstLoad = "-first-load", cold = "-cold", units = "-units"
-        case unread = "-unread", push = "-push"
+        case unread = "-unread", push = "-push", stripe = "-stripe", referrals = "-referrals", referral = "-referral"
+        case bskyProfile = "-bsky-profile"
 
         var takesValue: Bool {
             switch self {
-            case .offline, .booting, .cold, .unread: false
+            case .offline, .booting, .cold, .unread, .bskyProfile: false
             default: true
             }
         }
@@ -189,6 +216,12 @@ public struct PreviewArguments: Sendable, Hashable {
 
     private static func unknown(_ flag: Flag, _ word: String, _ known: [String]) -> PreviewArgumentError {
         PreviewArgumentError("\(flag.rawValue) \(word): want \(known.joined(separator: " | "))")
+    }
+
+    /// `flags.mjs#parseReferrals`.
+    private static func referrals(_ word: String) throws -> Int {
+        guard let n = Int(word), 1...100 ~= n else { throw PreviewArgumentError("-referrals \(word): want a whole number from 1 to 100") }
+        return n
     }
 
     /// `flags.mjs#parseUnits`.

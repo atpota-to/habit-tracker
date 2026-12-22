@@ -42,9 +42,13 @@ import TrackerKit
     /// The address to open once the app is ready: the link it was launched by,
     /// or where a sign-in returns to.
     private(set) var address: String?
+    /// The check-in first run finishes with, over the page it leaves to.
+    @ObservationIgnored private var firstCheckin: String?
 
     @ObservationIgnored let hints = RouteHints()
     @ObservationIgnored let focus = RouteFocus()
+    /// The tracker settings being edited, which its sections' pages share.
+    @ObservationIgnored let settingsDrafts = TrackerSettingsDrafts()
     @ObservationIgnored let overlays: OverlayCenter
     /// The signed-in account, as a link may name it.
     @ObservationIgnored var me: () -> RouteParser.Me? = { nil }
@@ -145,6 +149,8 @@ import TrackerKit
             guard let waiting = address else { break }
             address = nil
             apply(DeepLink.resolve(waiting, me: me()))
+            if let checkin = firstCheckin { openCheckin(checkin) }
+            firstCheckin = nil
         case .booting, .onboarding: break
         }
         overlays.settle()
@@ -153,6 +159,7 @@ import TrackerKit
     /// Opens an address: a link, a tapped notification, where a sign-in
     /// returns to. It waits for the gate when the app isn't ready for it.
     func open(address next: String) {
+        firstCheckin = nil
         switch phase {
         case .ready: asked(movingTo: nil) { self.apply(DeepLink.resolve(next, me: self.me())) }
         case .signedOut:
@@ -160,6 +167,14 @@ import TrackerKit
             if let legal = LegalPage.of(path: next) { legalPage = legal } else { visitor = DeepLink.visitor(next) }
         case nil, .booting, .onboarding: address = next
         }
+    }
+
+    /// First run is finished: the app opens at `landing`, and, with `checkin`,
+    /// that check-in over it, so its way out goes there. Call it before the
+    /// gate moves on.
+    func leaveFirstRun(to landing: String, checkin: String? = nil) {
+        open(address: landing)
+        firstCheckin = checkin
     }
 
     /// Puts a link's page up over the page its Back goes to.
@@ -197,7 +212,9 @@ import TrackerKit
         trackersView.reset()
         hints.clear()
         focus.clear()
+        settingsDrafts.clear()
         address = nil
+        firstCheckin = nil
     }
 
     // MARK: Asking first
@@ -268,7 +285,8 @@ import TrackerKit
         if replace, flow == nil {
             // The page showing goes, wherever it is.
             if place == selectedTab { _ = stack.popLast() } else { setPath(path(of: selectedTab).dropLast(), of: selectedTab) }
-            stack.append(route)
+            // Under it already: the group it was opened from is gone.
+            if stack.last != route { stack.append(route) }
         } else if kind == .back || kind == nil, let at = stack.lastIndex(of: route) {
             stack.removeSubrange((at + 1)...)
         } else if kind == nil, case .profile? = stack.last, case .profile = route {
@@ -363,6 +381,12 @@ import TrackerKit
         }
     }
 
+    /// Takes a page off the top of its stack where a move left it there: it has
+    /// asked already, and what it was for is done.
+    func drop(_ route: AppRoute) {
+        for place in Place.allCases where path(of: place).last == route { setPath(path(of: place).dropLast(), of: place) }
+    }
+
     // MARK: Signed out
 
     /// A page a visitor may read, else the sign-in returning to it.
@@ -402,13 +426,15 @@ import TrackerKit
 
     @discardableResult func openHome() -> Bool { show(.home) }
     @discardableResult func openTrackers() -> Bool { show(.trackers) { self.trackersView.openList() } }
+    /// The list with what was put away in view.
+    @discardableResult func openArchivedTrackers() -> Bool { show(.trackers) { self.trackersView.seeArchived() } }
     /// Trackers grouped by area (`/trackers?group=folder`).
     @discardableResult func openAreas() -> Bool { show(.trackers) { self.trackersView.openList(grouping: .folder) } }
     @discardableResult func openBoard() -> Bool { show(.trackers) { self.trackersView.openBoard() } }
     @discardableResult func openFriends() -> Bool { show(.friends) }
     @discardableResult func openYou() -> Bool { show(.you) }
 
-    @discardableResult func openGroups() -> Bool { go(.groups) }
+    @discardableResult func openGroups(replace: Bool = false) -> Bool { go(.groups, replace: replace) }
     @discardableResult func openCheckins() -> Bool { go(.checkins) }
     @discardableResult func openCheckinSetup(_ id: String = "new") -> Bool { go(.checkinSetup(id: id)) }
     @discardableResult func openNotifications() -> Bool { go(.notifications) }

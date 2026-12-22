@@ -57,11 +57,15 @@ public struct PreviewWorld: Sendable {
     init(_ arguments: PreviewArguments, timeZone: TimeZone, json: PreviewRecordsAt.Reader) throws {
         self.arguments = arguments
         let cal = JSCalendar(timeZone: timeZone)
-        let withPeople = arguments.social || arguments.signedOut
+        // Whoever's link it was is somebody, `-social` or not.
+        let withPeople = arguments.social || arguments.signedOut || arguments.referral != nil
         let records = try PreviewRecordsAt(variant: arguments.variant, spaces: arguments.spaces, now: arguments.now, cal: cal,
                                            withPeople: withPeople, read: json)
         guard let now = PreviewRecordsAt.moment(arguments.now ?? records.built, cal: cal) else {
             throw PreviewArgumentError("-now \(arguments.now ?? ""): not a date-time")
+        }
+        guard let shown = PreviewRecordsAt.moment(arguments.clock ?? arguments.now ?? records.built, cal: cal) else {
+            throw PreviewArgumentError("-clock \(arguments.clock ?? ""): not a date-time")
         }
         let owner = records.owner
         did = arguments.signedOut ? nil : owner.did
@@ -71,8 +75,8 @@ public struct PreviewWorld: Sendable {
         // Signed out there is no account to keep a choice, so it is the device's.
         let units = arguments.units
         let ofDevice = units.map { $0.device || arguments.signedOut } ?? false
-        clock = FixedStoreClock(now: now, timeZone: timeZone, locale: Locale(identifier: ofDevice && units?.system == .imperial ? "en_US" : "en_GB"))
-        ids = PreviewIDSource(now: now)
+        clock = FixedStoreClock(now: shown, timeZone: timeZone, locale: Locale(identifier: ofDevice && units?.system == .imperial ? "en_US" : "en_GB"))
+        ids = PreviewIDSource(now: shown)
         connectivity = PreviewConnectivity()
 
         // The records, and what goes wrong with them.
@@ -95,16 +99,20 @@ public struct PreviewWorld: Sendable {
             faults.method = failure.method
             faults.person = try failure.who.map { who in
                 if routes.isOwner(who) { return owner.did }
-                guard let person = people.named(who) else {
-                    let known = people.all.filter { !$0.isCrowd && !$0.isYou && !$0.isBlocked }.map(\.key)
-                    throw PreviewArgumentError("-pds \(who): not one of the fixture people (alex, \(known.joined(separator: ", ")); a name, handle or DID works too)")
-                }
-                return person.did
+                return try Self.person(who, in: people, "-pds", others: ["alex"]).did
             }
         }
         let host = PreviewHost(faults: faults, ids: ids)
         host.seed(account.repos.filter { arguments.spaces == .on || $0.space == nil }.flatMap { $0.collections.flatMap(\.rows) })
         host.seed(records.people.rows)
+        if arguments.bskyProfile {
+            // No picture: a preview serves no image.
+            let collection = "app.bsky.actor.profile"
+            host.seed([PreviewRow(did: owner.did, collection: collection, rkey: singletonRkey, value: [
+                "$type": .string(collection), "displayName": .string(owner.displayName),
+                "description": "Runner, lifter, slow gardener.", "createdAt": "2025-03-02T09:00:00.000Z",
+            ])])
+        }
         if arguments.spaces == .on { host.open(records.spaces, members: records.members) }
         self.host = host
 
@@ -113,16 +121,18 @@ public struct PreviewWorld: Sendable {
         var appView: PreviewTransport.Later<PreviewAppView>?
         if arguments.social, let people = records.directory {
             let repos = account.repos + records.people.repos
+                + Self.referred(arguments.referrals, by: owner.did, among: people, now: now, cal: cal)
             appView = PreviewTransport.Later {
                 PreviewAppView(repos: repos, me: owner.did, now: now, people: people, supporters: records.supporters,
                                exempt: records.exempt, columns: catalogues.columns, mode: arguments.appView)
             }
         }
         transport = PreviewTransport(host: host, account: owner, servesSpaces: arguments.spaces == .on, people: records.directory,
-                                     members: arguments.spaces == .on ? records.group : [], appView: appView, catalogues: catalogues)
+                                     members: arguments.spaces == .on ? records.group : [], appView: appView, catalogues: catalogues, stripe: arguments.stripe)
         config = AppConfig(backendURL: URL(string: PreviewTransport.backend), supabaseURL: arguments.social ? URL(string: PreviewTransport.appView) : nil,
                            supabaseAnonKey: arguments.social ? "preview-harness-anon-key" : nil, webAppURL: URL(string: PreviewTransport.webApp),
-                           oauthCallbackURL: AppConfig.defaultOAuthCallback)
+                           oauthCallbackURL: AppConfig.defaultOAuthCallback,
+                           privacyPolicyURL: URL(string: PreviewTransport.webApp + LegalPage.privacy.path))
         var handles = Dictionary((records.directory?.all ?? []).map { ($0.handle, $0.did) }, uniquingKeysWith: { first, _ in first })
         handles[owner.handle] = owner.did
         services = PreviewStoreServices(host: host, clock: clock, handles: handles)
@@ -139,6 +149,10 @@ public struct PreviewWorld: Sendable {
         }
         tokens = InMemorySessionTokenStore(tokens: [owner.did: PreviewTransport.sessionToken], active: owner.did)
         kv.setString("1", forKey: "tracker-had-session")
+        if let who = arguments.referral, let people = records.directory {
+            let person = try Self.person(who, in: people, "-referral")
+            kv.setString(who.hasPrefix("did:") ? person.did : person.handle, forKey: ReferralService.pendingRefKey)
+        }
         for (part, key) in [("settings", CheckinDeviceStore.settingsKey(did: owner.did)), ("later", CheckinDeviceStore.laterKey(did: owner.did))] {
             guard let held = records.device[part], held.objectValue?.isEmpty == false else { continue }
             kv.setString(OrderedJSON(held).stringify(), forKey: key)
@@ -158,6 +172,26 @@ public struct PreviewWorld: Sendable {
         let at = files.snapshot(did: owner.did)
         try FileManager.default.createDirectory(at: at.deletingLastPathComponent(), withIntermediateDirectories: true)
         try TrackerJSON.encoder.encode(saved).write(to: at, options: .atomic)
+    }
+
+    /// `socialFixture.mjs`' `--referrals`: that many of the crowd, past every
+    /// other use of it, joined through the account's link days back.
+    private static func referred(_ count: Int, by did: String, among people: PreviewPeople, now: Date, cal: JSCalendar) -> [PreviewRepos.Repo] {
+        let collection = TrackerCollection.referral.nsid
+        return people.all.lazy.filter(\.isCrowd).dropFirst(1150).prefix(count).enumerated().map { k, person in
+            let at = ISOTime.string(JSEpoch.date(ms: JSEpoch.ms(now) - (3 + k % 40) * 86_400_000))
+            let value: JSONObject = ["$type": .string(collection), "referrer": .string(did), "via": "link", "createdAt": .string(at)]
+            return PreviewRepos.Repo(did: person.did, collections: [
+                .init(nsid: collection, rows: [PreviewRow(did: person.did, collection: collection, rkey: singletonRkey, value: value)]),
+            ])
+        }
+    }
+
+    /// One of the people, by a flag's word for them.
+    private static func person(_ who: String, in people: PreviewPeople, _ flag: String, others: [String] = []) throws -> PreviewPerson {
+        if let person = people.named(who) { return person }
+        let known = others + people.all.filter { !$0.isCrowd && !$0.isYou && !$0.isBlocked }.map(\.key)
+        throw PreviewArgumentError("\(flag) \(who): not one of the fixture people (\(known.joined(separator: ", ")); a name, handle or DID works too)")
     }
 
     // MARK: The snapshot

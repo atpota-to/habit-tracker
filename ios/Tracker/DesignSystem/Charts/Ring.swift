@@ -14,7 +14,8 @@ struct Ring: View {
     @Environment(\.trackerLabel) private var trackerLabel
 
     /// - Parameters:
-    ///   - size: Across; the drawing keeps its proportions.
+    ///   - size: Across; the drawing keeps its proportions, and gives way
+    ///     where it is offered less, beside a tile's plus on a zoomed phone.
     ///   - centre: What stands in the middle instead of "5/8".
     ///   - label: What it says; "5 of 8 glasses today" when `nil`.
     ///   - unit: What is counted there.
@@ -31,11 +32,18 @@ struct Ring: View {
     }
 
     var body: some View {
+        RingBox(size: size) {
+            GeometryReader { box in drawing(box.size.width) }
+        }
+        .chartElement(label ?? A11yText.ringText(value: value, max: max, unit: unit))
+    }
+
+    private func drawing(_ size: CGFloat) -> some View {
         let scale = size / Size.ringBox
         let across = Size.ringRadius * 2 * scale
         let line = Size.ringStroke * scale
         let filled = RingGeometry.fraction(value: value, max: max)
-        ZStack {
+        return ZStack {
             Circle().stroke(trackerLabel.palette.soft, lineWidth: line).frame(width: across, height: across)
             // A round cap would draw a dot for nothing.
             if filled > 0 {
@@ -49,7 +57,6 @@ struct Ring: View {
                 .frame(maxWidth: across - line - 4 * scale)
         }
         .frame(width: size, height: size)
-        .chartElement(label ?? A11yText.ringText(value: value, max: max, unit: unit))
     }
 
     /// The ring never grows, so the count in it stops at the largest ordinary
@@ -63,6 +70,21 @@ struct Ring: View {
             .lineLimit(1)
             .minimumScaleFactor(0.4)
             .dynamicTypeSize(...DynamicTypeSize.largestForFigures)
+    }
+}
+
+/// A square of the size asked for, or of the width there is.
+nonisolated private struct RingBox: Layout {
+    let size: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        // Under half its size its figure couldn't be read.
+        let side = max(min(size, proposal.width ?? size), size / 2)
+        return CGSize(width: side, height: side)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 

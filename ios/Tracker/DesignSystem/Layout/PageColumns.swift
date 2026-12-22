@@ -6,18 +6,24 @@ import SwiftUI
 
 struct PageColumns<Content: View>: View {
     private let gap: PageColumnsGap
+    private let mainMin: CGFloat
     private let content: Content
     @Environment(\.layoutMode) private var layout
 
-    /// - Parameter content: A `MainColumn`, then a `Rail`.
-    init(gap: PageColumnsGap = .md, @ViewBuilder content: () -> Content) {
+    /// - Parameters:
+    ///   - mainMin: The narrowest the main column gets beside the rail.
+    ///   - content: A `MainColumn`, then a `Rail`.
+    init(
+        gap: PageColumnsGap = .md, mainMin: CGFloat = PageColumnsLayout.mainMin, @ViewBuilder content: () -> Content
+    ) {
         self.gap = gap
+        self.mainMin = mainMin
         self.content = content()
     }
 
     var body: some View {
         // Under the main column, a phone's rail is as wide as the page.
-        PageColumnsLayout(gap: gap.length, railMax: layout == .phone ? nil : Size.railWMax) { content }
+        PageColumnsLayout(gap: gap.length, railMax: layout == .phone ? nil : Size.railWMax, mainMin: mainMin) { content }
     }
 }
 
@@ -34,10 +40,12 @@ nonisolated struct PageColumnsLayout: Layout {
     var gap: CGFloat
     /// The widest the rail gets; `nil` for as wide as there is room.
     var railMax: CGFloat?
+    /// The narrowest the main column gets beside it.
+    var mainMin = Self.mainMin
 
     /// The two widths, and whether they stand side by side.
     func columns(in width: CGFloat) -> (main: CGFloat, rail: CGFloat, isSplit: Bool) {
-        let spare = width - gap - Self.mainMin - Size.railWMin
+        let spare = width - gap - mainMin - Size.railWMin
         guard spare >= 0 else { return (width, min(railMax ?? width, width), false) }
         // Every thousandth point of what is left over is the rail's.
         let rail = min(Size.railWMin + spare / 1000, railMax ?? .infinity)
@@ -65,13 +73,14 @@ nonisolated struct PageColumnsLayout: Layout {
         let columns = columns(in: bounds.width)
         let mainWidth = rails.isEmpty ? bounds.width : columns.main
         let mainSize = main.sizeThatFits(ProposedViewSize(width: mainWidth, height: nil))
-        main.place(at: bounds.origin, proposal: ProposedViewSize(width: mainWidth, height: mainSize.height))
+        // At no height, as `PageBodyLayout` does.
+        main.place(at: bounds.origin, proposal: ProposedViewSize(width: mainWidth, height: nil))
         var origin = columns.isSplit
             ? CGPoint(x: bounds.minX + columns.main + gap, y: bounds.minY)
             : CGPoint(x: bounds.minX, y: bounds.minY + mainSize.height + gap)
         for rail in rails {
             let size = rail.sizeThatFits(ProposedViewSize(width: columns.rail, height: nil))
-            rail.place(at: origin, proposal: ProposedViewSize(width: columns.rail, height: size.height))
+            rail.place(at: origin, proposal: ProposedViewSize(width: columns.rail, height: nil))
             origin.y += size.height + gap
         }
     }
