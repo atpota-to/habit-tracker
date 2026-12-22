@@ -15,20 +15,22 @@ import Testing
 @MainActor final class StoreWorld {
     /// The device's clock, zone and region.
     final class Clock: StoreClock {
-        private struct State { var now: Date; var locale: Locale }
+        /// In whole milliseconds, so that it never drifts.
+        private struct State { var ms: Int; var locale: Locale }
 
         private let state: Mutex<State>
         let cal: JSCalendar
 
         init(_ now: String, timeZone: String, locale: String) {
             let london = JSCalendar(timeZone: TimeZone(identifier: "Europe/London")!)
-            state = Mutex(State(now: JSDate.parse(now, cal: london)!, locale: Locale(identifier: locale)))
+            state = Mutex(State(ms: Int(JSEpoch.ms(JSDate.parse(now, cal: london)!)), locale: Locale(identifier: locale)))
             cal = JSCalendar(timeZone: TimeZone(identifier: timeZone)!)
         }
 
         var locale: Locale { state.withLock { $0.locale } }
-        func now() -> Date { state.withLock { $0.now } }
-        func advance(seconds: TimeInterval) { state.withLock { $0.now += seconds } }
+        func now() -> Date { JSEpoch.date(ms: state.withLock { $0.ms }) }
+        func advance(ms: Int) { state.withLock { $0.ms += ms } }
+        func advance(seconds: Int) { advance(ms: seconds * 1000) }
         func setLocale(_ id: String) { state.withLock { $0.locale = Locale(identifier: id) } }
     }
 
