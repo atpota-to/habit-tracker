@@ -162,13 +162,15 @@ public enum SupportSheetModel {
     /// to take the payment.
     private static func ownSubscription(_ i: SupportInputs, day: (Date) -> String) -> SupportSheetContent? {
         guard case .subscription(let s) = i.store else { return nil }
-        let retrying = s.renewal == .inBillingRetry && s.revokedAt == nil
-        guard s.entitles || retrying else { return nil }
+        let retrying = s.renewal == .inBillingRetry, elsewhere = isLinkedElsewhere(i, s)
+        // One refunded while Apple still retries reads as ended to its own
+        // account; to another account it is still that one's subscription.
+        guard s.entitles || (retrying && (elsewhere || s.revokedAt == nil)) else { return nil }
         let providers = providers(i)
         // Whose it is may not be known yet, so the thanks wait for `isSupporter`.
         var sheet = SupportSheetContent(state: .active, description: isSupporter(i) ? SupportWords.thanks : SupportWords.pitch,
                                         actions: [.manage])
-        if isLinkedElsewhere(i, s) {
+        if elsewhere {
             sheet.state = .linkedElsewhere
             sheet.reading = SupportWords.linkedElsewhere
             return sheet

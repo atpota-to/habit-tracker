@@ -567,4 +567,15 @@ struct BFFClientTests {
         // It survives being kept.
         #expect(try TrackerJSON.decoder.decode(SpaceReadResult.self, from: TrackerJSON.encoder.encode(read)) == read)
     }
+
+    /// Someone's row the app can't name isn't the whole group either: said, as a host that failed is.
+    @Test func aMembersRowThatCantBeRead() async throws {
+        let rig = await BFFRig.signedIn()
+        rig.net.enqueue(.json(["success": true, "data": [
+            "records": [["did": "did:plc:y", "collection": "a.b.c", "uri": "at://s/did:plc:y/a.b.c/undefined", "value": [:]]],
+            "members": ["did:plc:y"], "partial": false,
+        ]]))
+        let read = try await rig.client.readSpace(space: "at://s", collections: ["a.b.c"])
+        #expect(read.records.isEmpty && read.partial)
+    }
 }

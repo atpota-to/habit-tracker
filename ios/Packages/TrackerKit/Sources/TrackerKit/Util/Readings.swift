@@ -190,7 +190,7 @@ public struct Readings: Sendable {
     // MARK: Helpers (2.11.2)
 
     /// A stored scale: as printed (raw) and as computed with (held to 0…6).
-    private struct Places {
+    struct Places {
         /// `value.scale || 0` as a JS number.
         let raw: Double
         let stored: Int

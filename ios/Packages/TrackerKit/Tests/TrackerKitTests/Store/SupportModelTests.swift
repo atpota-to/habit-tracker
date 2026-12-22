@@ -508,6 +508,56 @@ import Testing
         #expect(model.linkedElsewhere)
     }
 
+    /// A new start after a lapse keeps the original transaction and carries the
+    /// token of the account that bought it: what the backend said of the one
+    /// before it says nothing of this one, and nor does its silence.
+    @Test func boughtAgainForAnotherAccount() async {
+        let model = await signedIn()
+        let first = Self.subscription(Self.tokenA), again = Self.subscription(Self.tokenB)
+        model.storeChanged(.subscription(first))
+        backend.verify = [Self.a: Self.supports("apple"), Self.b: Self.other]
+        #expect(await model.verify(first) == .verified)
+        model.accountChanged(to: Self.b)
+        await model.loadToken()
+        #expect(await model.verify(first) == .otherAccount)
+        #expect(model.linkedElsewhere && !model.isSupporter)
+
+        backend.verify[Self.b] = .status(503)
+        model.storeChanged(.subscription(again))
+        #expect(!model.linkedElsewhere && model.isSupporter, "this account just paid for it")
+        #expect(await model.verify(again) == .retryLater)
+        #expect(!model.linkedElsewhere && model.isSupporter)
+        // And it is the other account's now.
+        model.accountChanged(to: Self.a)
+        await settle()
+        #expect(model.token == .ready(Self.tokenA) && !model.isSupporter)
+    }
+
+    /// The App Store may hold another subscription by the time the backend has
+    /// decided about one.
+    @Test func anAnswerAboutTheSubscriptionBefore() async {
+        let model = await signedIn()
+        let before = Self.subscription(nil), now = Self.subscription(nil, id: "2000000000000002")
+        backend.verify[Self.a] = Self.other
+        backend.held = ["verify \(Self.a)"]
+        model.storeChanged(.subscription(before))
+        let refused = Task { await model.verify(before) }
+        await settle()
+        model.storeChanged(.subscription(now))
+        backend.release("verify \(Self.a)")
+        #expect(await refused.value == .otherAccount)
+        #expect(!model.linkedElsewhere && model.isSupporter, "the one refused isn't the one held")
+
+        // The other way round: taking one doesn't clear the one held.
+        #expect(await model.verify(now) == .otherAccount)
+        #expect(model.linkedElsewhere)
+        backend.verify[Self.a] = Self.supports("stripe")
+        #expect(await model.verify(before) == .verified)
+        #expect(model.linkedElsewhere)
+        model.storeChanged(.subscription(before))
+        #expect(!model.linkedElsewhere)
+    }
+
     @Test func signedOutKeepsNoAccount() async {
         let model = await signedIn()
         model.offersChanged(.loaded([]))

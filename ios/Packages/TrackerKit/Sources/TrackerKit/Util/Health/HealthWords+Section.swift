@@ -228,7 +228,7 @@ extension HealthWords {
 
     public static let allowsHeading = "What Apple Health allows"
     public static let allowsText =
-        "Apple Health decides what this app may read and save. Stopping a tracker here doesn’t change that; only you can, in \(settingsPath), or \(healthAppPath)."
+        "Apple Health decides what this app may read and save. Stopping a tracker here doesn’t change that; only you can, in \(settingsPath), or in Apple Health: tap Summary, then your picture or initials, then Apps."
 
     public static let factsTitle = "How this app uses Apple Health"
 

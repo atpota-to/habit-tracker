@@ -115,6 +115,18 @@ public struct CategoryRows: Sendable, Hashable {
     }
 }
 
+/// What a tracker is, in up to three clauses ("Number", "Value", "km"), and a
+/// project's progress ("3 of 5 done").
+public struct ConfigLine: Sendable, Hashable {
+    public var config: [String]
+    public var status: [String]
+
+    public init(config: [String], status: [String] = []) {
+        self.config = config
+        self.status = status
+    }
+}
+
 public enum TrackerSettings {
     // MARK: Words
 
@@ -385,11 +397,12 @@ public enum TrackerSettings {
     public static func rollupDetail(_ rollup: RollupDef?, fields: [FieldDef]) -> String {
         let expr = Analytics.truthyString(rollup?.raw["expr"]) ?? ""
         var names: [String: String] = [:]
+        // `/[a-z0-9_]+/gi`: each run of ASCII letters, digits and `_` is a key,
+        // so a column whose key isn't ASCII text is never named.
         for f in fields {
-            let key = f.raw["key"]
-            names[jsString(key)] = jsTruthy(f.raw["label"]) ? jsString(f.raw["label"]) : jsString(key)
+            guard case .string(let key)? = f.raw["key"], key.utf8.allSatisfy({ $0 < 0x80 }) else { continue }
+            names[key] = Analytics.truthyString(f.raw["label"]) ?? key
         }
-        // `/[a-z0-9_]+/gi`: each run of ASCII letters, digits and `_` is a key.
         var out = "", word = ""
         func flush() {
             guard !word.isEmpty else { return }
@@ -414,27 +427,38 @@ public enum TrackerSettings {
 
     /// `categoryRows(tracker, entries, now)`: a row per category, in the
     /// tracker's order. Sessions with none are counted apart, never invented
-    /// as a category. A session is a category's by its code units, as the JS's
-    /// Map has it: "Café" composed and decomposed are two.
+    /// as a category.
     public static func categoryRows(_ t: TrackerRef?, _ entries: [EntryRef], now: Date, cal: JSCalendar) -> CategoryRows {
         let from = cal.dayKey(cal.addingDays(-6, to: cal.startOfDay(now)))
         var all: [[UInt8]: Int] = [:], week: [[UInt8]: Double] = [:]
         var weekTotal = 0.0
         for e in entries {
-            let label = Array((Analytics.truthyString(e.value["choice"]) ?? "").utf8)
-            all[label, default: 0] += 1
+            let choice = e.value["choice"], label = labelKey(jsTruthy(choice) ? choice : .string(""))
+            if let label { all[label, default: 0] += 1 }
             guard !Analytics.precedes(e.value["date"]?.stringValue ?? "", from) else { continue }
             let seconds = Analytics.numberOr0(e.value["value"])
-            week[label, default: 0] += seconds
+            if let label { week[label, default: 0] += seconds }
             weekTotal += seconds
         }
-        let rows = (t?.value["categories"]?.arrayValue ?? []).map(jsString).map { label in
-            let units = Array(label.utf8), seconds = week[units] ?? 0
-            return CategoryRow(label: label, sessions: all[units] ?? 0, seconds: seconds,
+        let rows = (t?.value["categories"]?.arrayValue ?? []).map { category in
+            let key = labelKey(category), seconds = key.flatMap { week[$0] } ?? 0
+            return CategoryRow(label: jsString(category), sessions: key.flatMap { all[$0] } ?? 0, seconds: seconds,
                                pct: weekTotal == 0 ? 0 : seconds / weekTotal)
         }
         return CategoryRows(rows: rows, weekTotal: weekTotal, uncategorised: all[[]] ?? 0,
                             uncategorisedSeconds: week[[]] ?? 0)
+    }
+
+    /// A category's key as the JS's Map has it: text is its code units ("Café"
+    /// composed and decomposed are two), another app's number or boolean is
+    /// never the text it prints as (0xFF is in no UTF-8), and a list or an
+    /// object is nobody's: nil.
+    private static func labelKey(_ v: JSONValue?) -> [UInt8]? {
+        switch v {
+        case .string(let s)?: Array(s.utf8)
+        case .array?, .object?: nil
+        default: [0xFF] + jsString(v).utf8
+        }
     }
 
     // MARK: Is this the same goal
@@ -463,6 +487,39 @@ public enum TrackerSettings {
             || (Units.isString(out["type"], "reach") && (Units.isString(out["basis"], "count") || adds))
         if jsTruthy(out["cadence"]), ignored { out["cadence"] = nil }
         return out
+    }
+
+    // MARK: What it is
+
+    /// `configLine(tracker, entries, substrate, method, ctx)`: its kind, its
+    /// input where that says more, and its unit (a measured one in the unit its
+    /// reader reads) or its categories; a project's steps done. `ctx` works out
+    /// a project's linked steps, which read as not done without it. The entries
+    /// the JS takes are never read.
+    public static func configLine(_ tracker: TrackerRef, substrate: Substrate?, method: InputMethod?,
+                                  ctx: ProjectContext? = nil, viewer: UnitsViewer, now: Date, cal: JSCalendar,
+                                  log: LogSink = .silent) -> ConfigLine {
+        let v = tracker.value
+        let kind = substrate.flatMap { Kinds.substrateMeta[$0]?.label }
+        var config = [kind].compactMap(\.self)
+        if let input = method.flatMap({ Kinds.inputMethodMeta[$0]?.label }), input != kind { config.append(input) }
+        if substrate == .project {
+            let steps = v["milestones"]?.arrayValue ?? []
+            guard !steps.isEmpty else { return ConfigLine(config: config) }
+            let project = ProjectModel(engine: GoalEngine(cal: cal, viewer: viewer), log: log)
+            let done = project.projectSteps(tracker, ctx: ctx, where: "trackerSettings.configLine", now: now).done
+            return ConfigLine(config: config, status: ["\(done) of \(steps.count) done"])
+        }
+        let holder = FigureHolder(tracker)
+        let categories = v["categories"]?.arrayValue?.count ?? 0
+        if Figures.isMeasured(holder) {
+            config.append(Figures.figureUnit(holder, viewer: viewer))
+        } else if let unit = Analytics.truthyString(v["unit"]) {
+            config.append(unit)
+        } else if categories > 0 {
+            config.append("\(categories) \(categories == 1 ? "category" : "categories")")
+        }
+        return ConfigLine(config: Array(config.prefix(3)))
     }
 
     /// `stable(a) === stable(b)`: the same values under the same keys, in any
