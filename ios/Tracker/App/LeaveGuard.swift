@@ -56,10 +56,12 @@ extension LeaveQuestion where Kind == Void {
     func ask() async -> Bool { await ask(()) }
 }
 
-/// The screens that can hold one: a page on a stack, or the flow over them.
+/// The screens that can hold one: a page on a stack, the flow over them, or
+/// Edit profile's sheet.
 nonisolated enum GuardedScreen: Hashable, Sendable {
     case page(AppRoute)
     case flow
+    case editProfile
 }
 
 extension EnvironmentValues {
@@ -68,12 +70,15 @@ extension EnvironmentValues {
     @Entry var appRoute: AppRoute?
     /// In a flow's cover.
     @Entry var isInFlow = false
+    /// In Edit profile's sheet.
+    @Entry var isInEditProfile = false
 }
 
 private struct AsksBeforeLeaving: ViewModifier {
     @Environment(AppRouter.self) private var router
     @Environment(\.appRoute) private var route
     @Environment(\.isInFlow) private var isInFlow
+    @Environment(\.isInEditProfile) private var isInEditProfile
     let isDirty: () -> Bool
     let onTabChange: Bool
     let ask: () async -> Bool
@@ -91,7 +96,7 @@ private struct AsksBeforeLeaving: ViewModifier {
             }
     }
 
-    private var screen: GuardedScreen? { isInFlow ? .flow : route.map(GuardedScreen.page) }
+    private var screen: GuardedScreen? { isInEditProfile ? .editProfile : isInFlow ? .flow : route.map(GuardedScreen.page) }
 }
 
 extension View {

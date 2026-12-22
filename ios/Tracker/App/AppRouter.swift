@@ -117,6 +117,7 @@ import TrackerKit
     func isAlive(_ screen: GuardedScreen) -> Bool {
         switch screen {
         case .flow: flow != nil
+        case .editProfile: isEditingProfile
         case .page(let route): Place.allCases.contains { path(of: $0).contains(route) }
         }
     }
@@ -224,9 +225,10 @@ import TrackerKit
     /// draws with the same screen (another settings section) never asks.
     private func asked(movingTo next: String?, _ move: @escaping () -> Void) {
         let place = selectedTab
-        let screen: GuardedScreen? = flow != nil ? .flow : path(of: place).last.map(GuardedScreen.page)
+        let screen: GuardedScreen? = isEditingProfile ? .editProfile : flow != nil ? .flow : path(of: place).last.map(GuardedScreen.page)
+        let from = isEditingProfile ? Paths.editProfilePath : currentPath
         guard let screen, let ours = guards[screen], ours.isDirty(),
-              next.map({ !PageTransition.sameScreen(currentPath, $0) }) ?? true else { return move() }
+              next.map({ !PageTransition.sameScreen(from, $0) }) ?? true else { return move() }
         guard asking == nil else { return }
         asking = Task {
             let goes = await ours.ask()
@@ -239,6 +241,11 @@ import TrackerKit
     /// Before an account change empties every stack (I-79): each place's top
     /// screen with unsaved changes is shown and asks. False keeps the account.
     func canLeave() async -> Bool {
+        if isEditingProfile {
+            if let ours = guards[.editProfile], ours.isDirty(), await !ours.ask() { return false }
+            // Over every page, so none of theirs could be put.
+            isEditingProfile = false
+        }
         if flow != nil, let ours = guards[.flow], ours.isDirty(), await !ours.ask() { return false }
         for place in Place.allCases {
             guard let top = path(of: place).last, let ours = guards[.page(top)], ours.isDirty() else { continue }
@@ -267,6 +274,13 @@ import TrackerKit
         } else {
             change()
         }
+    }
+
+    /// Whether `select` would put the question of the page showing first. The
+    /// place it is in, pressed again, takes it away; another leaves it alive.
+    func asks(beforeSelecting place: Place) -> Bool {
+        guard flow == nil, let top = path(of: selectedTab).last, let ours = guards[.page(top)], ours.isDirty() else { return false }
+        return place == selectedTab || ours.onTabChange
     }
 
     /// Puts a page up. `replace` swaps the page showing for it.
@@ -348,7 +362,7 @@ import TrackerKit
         if flow != nil {
             asked(movingTo: nil) { self.setFlow(nil) }
         } else if isEditingProfile {
-            isEditingProfile = false
+            asked(movingTo: nil) { self.isEditingProfile = false }
         } else if !path(of: selectedTab).isEmpty {
             let place = selectedTab, under = path(of: place).dropLast().last?.path ?? rootPath(of: place)
             asked(movingTo: under) { self.setPath(self.path(of: place).dropLast(), of: place) }
