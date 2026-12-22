@@ -6,9 +6,9 @@
 //
 // COPYING IS AGREED PER DEVICE AND PER DAY. `publish` lets one day's figure go
 // only when everything holds: an everyday type, a link in the record that says
-// to publish, this device syncing it, and a receipt here that is new enough,
-// for the repo the tracker is in, covering that day and (a workout) every
-// column and route it would write. The order of the holds is a contract the
+// to publish, this device syncing it, and a receipt here for that very type,
+// new enough, for the repo the tracker is in, covering that day and (a workout)
+// every column and route it would write. The order of the holds is a contract the
 // vectors test. What the caller can't say (where the link came from, what a
 // workout tracker copies) holds too.
 //
@@ -50,7 +50,8 @@ public struct HealthTrackerFacts: Sendable, Hashable {
     /// A workout tracker's stored sport.
     public var sport: String?
     /// A workout tracker's: the URI of the tracker that reads its sport on
-    /// this device (`HealthWorkouts.reader`), itself or another.
+    /// this device (`HealthWorkouts.reader`), itself or another; nil when none
+    /// does, as for a sport this build doesn't know.
     public var reader: String?
     /// That tracker's name, when it's another.
     public var readerName: String?
@@ -194,6 +195,9 @@ public enum HealthLinkState: Sendable, Hashable {
     case active(HealthActiveLink)
     case paused(HealthLinkSummary)
     case otherReader(HealthLinkSummary, name: String)
+    /// Synced here, and nothing reads it: a workout tracker of a sport this
+    /// build doesn't know, or a type it doesn't know.
+    case notRead(HealthLinkSummary)
 }
 
 public enum HealthGate {
@@ -218,7 +222,7 @@ public enum HealthGate {
         guard available else { return .skip(.unavailable) }
         guard entry?.syncHere == true else { return .skip(.notSyncedHere) }
         guard !tracker.archived else { return .skip(.archived) }
-        guard isReader(tracker) else { return .skip(.notReader) }
+        guard fillsIn(link, tracker) else { return .skip(.notReader) }
         let copied = publish(link: link, source: source, entry: entry, tracker: tracker, day: today, mode: .forward,
                              flags: flags)
         if case .publish = copied { return .read(toOutbox: true) }
@@ -278,7 +282,10 @@ public enum HealthGate {
         guard flags.copying else { return held(.copyingOff) }
         guard link.publish == true else { return held(.deviceOnly) }
         guard let entry, entry.syncHere else { return held(.notSyncedHere) }
-        guard let copy = entry.receipt?.copy else { return held(.noConsentHere) }
+        // One for another type is none: the link has changed since, here or on another device.
+        guard let copy = entry.receipt?.copy, JSText.utf8Equal(copy.metric, link.metric ?? "") else {
+            return held(.noConsentHere)
+        }
         guard copy.wordsVersion >= flags.minimumWordsVersion else { return held(.staleConsent) }
         // Copying was turned off, and on again somewhere, since this device agreed.
         if let turnedOn = link.publishFrom, !isOnOrAfter(copy.from, turnedOn) { return held(.staleConsent) }
@@ -309,7 +316,9 @@ public enum HealthGate {
         if tracker.archived { return .paused(summary) }
         guard facts.available else { return .unavailableHere(summary) }
         guard entry?.syncHere == true else { return .elsewhere(summary) }
-        if summary.read, tracker.hasOtherReader { return .otherReader(summary, name: tracker.readerName ?? "") }
+        if summary.read, !fillsIn(link, tracker) {
+            return tracker.hasOtherReader ? .otherReader(summary, name: tracker.readerName ?? "") : .notRead(summary)
+        }
         if (summary.read || summary.save) && facts.request == .shouldRequest
             || summary.save && facts.save == .notDetermined {
             return .needsAccess(summary)
@@ -387,10 +396,12 @@ public enum HealthGate {
         source == .record && HealthPolicy.tier(of: link.metric ?? "") == .everyday
     }
 
-    /// One tracker reads a sport on a device; one that isn't a workout
-    /// tracker always reads its own.
-    private static func isReader(_ tracker: HealthTrackerFacts) -> Bool {
-        guard tracker.sport != nil else { return true }
+    /// Can a link that reads fill this tracker in on this device? Only with a
+    /// type this build knows, and a workout tracker only when it is the one
+    /// that reads its sport here; none reads a sport this build doesn't know.
+    static func fillsIn(_ link: HealthLink, _ tracker: HealthTrackerFacts) -> Bool {
+        guard HealthMetric(rawValue: link.metric ?? "") != nil else { return false }
+        guard tracker.sport != nil || tracker.scope != nil else { return true }
         return tracker.reader.map { JSText.utf8Equal($0, tracker.uri) } ?? false
     }
 

@@ -201,7 +201,7 @@ public struct HealthLinkFlow: Sendable, Hashable {
                                   request: HealthRequestStatus, flags: HealthFlags,
                                   device: DeviceWord) -> HealthLinkFlow? {
         guard let entry, entry.syncHere, let link, tracker.scope != nil, tracker.exists, !tracker.archived,
-              !tracker.hasOtherReader, link.direction == .read || link.direction == .both else { return nil }
+              link.direction == .read || link.direction == .both, HealthGate.fillsIn(link, tracker) else { return nil }
         let hold = HealthGate.copyHold(link: link, source: .record, entry: entry, tracker: tracker, flags: flags)
         guard hold == .widened || request != .unnecessary else { return nil }
         let preset = HealthPresets.preset(of: link, trackerURI: tracker.uri, sport: tracker.sport)
@@ -355,6 +355,15 @@ public struct HealthLinkFlow: Sendable, Hashable {
 
     private var wouldAsk: Bool { adds && request != .unnecessary }
 
+    /// Why this device can't fill the tracker in with what is chosen, which a
+    /// take-over takes from the record: another tracker reads its sport here,
+    /// or this build knows no such type or sport. nil when it can.
+    private func cannotRead(_ tracker: HealthTrackerFacts) -> String? {
+        guard choice.read else { return nil }
+        guard let preset = HealthPresets.preset(choice.preset) else { return HealthWords.cannotRead }
+        return tracker.hasOtherReader ? HealthWords.readTaken(preset, by: tracker.readerName ?? "", device) : nil
+    }
+
     // MARK: From step to step
 
     private mutating func next(now: Date, cal: JSCalendar, tracker: HealthTrackerFacts) -> [HealthFlowEffect] {
@@ -364,6 +373,8 @@ public struct HealthLinkFlow: Sendable, Hashable {
             blocker = HealthWords.chooseBlocker
         } else if origin == .settings, original?.settled == choice.settled {
             blocker = HealthWords.unchangedBlocker
+        } else {
+            blocker = cannotRead(tracker)
         }
         if let blocker { return [.announce(blocker)] }
         if !stops.isEmpty {
@@ -382,6 +393,12 @@ public struct HealthLinkFlow: Sendable, Hashable {
     }
 
     private mutating func afterCopy(now: Date, cal: JSCalendar, tracker: HealthTrackerFacts) -> [HealthFlowEffect] {
+        // Another tracker may have taken the sport since Next, or since the sheet opened here.
+        if let reason = cannotRead(tracker) {
+            blocker = reason
+            return [.announce(reason)]
+        }
+        blocker = nil
         if wouldAsk {
             step = .explain
             return []
@@ -399,8 +416,9 @@ public struct HealthLinkFlow: Sendable, Hashable {
     /// of the same copying, so its days stay.
     private func newConsent(now: Date, cal: JSCalendar, tracker: HealthTrackerFacts) -> CopyConsent {
         let today = cal.dayKey(now)
-        var c = CopyConsent(confirmedAt: ISOTime.string(now), wordsVersion: HealthWords.consentVersion, from: today,
-                            copyPast: false, repo: tracker.repo, origin: consentOrigin, scope: tracker.scope)
+        var c = CopyConsent(metric: HealthPresets.known(choice.preset).metric, confirmedAt: ISOTime.string(now),
+                            wordsVersion: HealthWords.consentVersion, from: today, copyPast: false, repo: tracker.repo,
+                            origin: consentOrigin, scope: tracker.scope)
         if let renewing {
             c.from = renewing.from
             c.copyPast = renewing.copyPast
@@ -464,7 +482,7 @@ public struct HealthLinkFlow: Sendable, Hashable {
 
     private func apply(asked: HealthReceipt?, stopped: [HealthStop]) -> HealthApply {
         let settled = choice.settled
-        let preset = HealthPresets.preset(choice.preset)
+        let metric = HealthPresets.known(choice.preset).metric
         let copied = original?.settled.copies == true
         // The entries go only with the copying, the samples only with the saving.
         let endsFilling = stopped.contains { $0 != .saving }
@@ -472,7 +490,7 @@ public struct HealthLinkFlow: Sendable, Hashable {
         var limitedFrom: String?
         if case .linked(_, let from) = known { limitedFrom = from }
         return HealthApply(choice: settled.direction == nil ? nil : settled,
-                           linkIn: preset.map { HealthPolicy.linkLivesInRecord($0.metric) } == true ? .record : .device,
+                           linkIn: HealthPolicy.linkLivesInRecord(metric) ? .record : .device,
                            keepsRecord: origin == .takeOver || asksAgain, consent: consent,
                            stopCopying: copied && !settled.copies && origin != .takeOver,
                            deleteCopied: endsFilling && !keepCopied, removeSaved: endsSaving && removeSaved,

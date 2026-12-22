@@ -26,6 +26,8 @@ import Testing
         }
         var reads: Bool { direction == "read" || direction == "both" }
         var saves: Bool { direction == "write" || direction == "both" }
+        /// A type this build knows: it reads no other.
+        var isKnown: Bool { metric != nil && metric != "someday" }
         /// §2.3, for the metrics used here.
         var isEveryday: Bool { ["steps", "water", "mindfulSession", "workout"].contains(metric) }
     }
@@ -43,13 +45,14 @@ import Testing
         var problem: HoldReason?
     }
 
-    static func consents(_ scope: HealthCopyScope?) -> [Consent] {
+    static func consents(_ metric: String?, _ scope: HealthCopyScope?) -> [Consent] {
         func entry(_ copy: CopyConsent?) -> HealthDeviceEntry {
             HealthDeviceEntry(syncHere: true, receipt: HealthReceipt(wordsVersion: 1, copy: copy))
         }
-        func consent(from: String = "2026-10-12", version: Int = 1, repo: HealthRepo = .publicRepo,
-                     scope: HealthCopyScope?) -> CopyConsent {
-            K.consent(from: from, copyPast: true, pastFrom: "2026-10-01", version: version, repo: repo, scope: scope)
+        func consent(to other: String? = nil, from: String = "2026-10-12", version: Int = 1,
+                     repo: HealthRepo = .publicRepo, scope: HealthCopyScope?) -> CopyConsent {
+            K.consent(other ?? metric ?? "", from: from, copyPast: true, pastFrom: "2026-10-01", version: version,
+                      repo: repo, scope: scope)
         }
         var away = entry(consent(scope: scope))
         away.syncHere = false
@@ -59,6 +62,7 @@ import Testing
             Consent(name: "agreed, not synced here", entry: away, problem: .notSyncedHere),
             Consent(name: "no receipt", entry: HealthDeviceEntry(syncHere: true), problem: .noConsentHere),
             Consent(name: "no copy", entry: entry(nil), problem: .noConsentHere),
+            Consent(name: "another type", entry: entry(consent(to: "sleep", scope: scope)), problem: .noConsentHere),
             Consent(name: "older words", entry: entry(consent(version: 0, scope: scope)), problem: .staleConsent),
             Consent(name: "before copying came back", entry: entry(consent(from: "2026-10-11", scope: scope)),
                     problem: .staleConsent),
@@ -122,7 +126,7 @@ import Testing
         for l in Self.links {
             let link = l.link
             for t in Self.trackers {
-                for c in Self.consents(t.agreed) {
+                for c in Self.consents(l.metric, t.agreed) {
                     for source in Self.sources {
                         for bits in 0..<8 {
                             let (exists, archived, copying) = (bits & 1 == 0, bits & 2 != 0, bits & 4 == 0)
@@ -192,7 +196,7 @@ import Testing
         for l in Self.links {
             let link = l.link
             for t in Self.trackers {
-                for c in Self.consents(t.agreed) {
+                for c in Self.consents(l.metric, t.agreed) {
                     for source in Self.sources {
                         for bits in 0..<8 {
                             let (copying, available) = (bits & 1 == 0, bits & 2 == 0)
@@ -209,7 +213,7 @@ import Testing
                             let read = HealthGate.read(link: link, source: source, entry: c.entry, tracker: facts,
                                                        available: available, today: K.today, flags: flags)
                             let skip = Self.first([(.noRead, !l.reads), (.unavailable, !available), (.notSyncedHere, !here),
-                                                   (.notReader, hasOther)])
+                                                   (.notReader, hasOther || !l.isKnown)])
                             check("read", read == (skip.map(ReadDecision.skip) ?? .read(toOutbox: hold == nil)))
 
                             let leaves = HealthGate.mayLeaveDevice(link: link, source: source, flags: flags)
@@ -225,6 +229,10 @@ import Testing
                                                          facts: device, offer: .noOffer, flags: flags)
                             guard here else {
                                 if case .elsewhere = state {} else { check("elsewhere", false) }
+                                continue
+                            }
+                            if l.reads, !l.isKnown {
+                                if case .notRead = state {} else { check("not read", false) }
                                 continue
                             }
                             guard case .active(let active) = state else { check("active", false); continue }
@@ -284,6 +292,17 @@ import Testing
         func choice(_ preset: String, _ read: Bool, _ save: Bool, _ to: HealthWhere) -> HealthChoice {
             HealthChoice(preset: preset, read: read, save: save, destination: to, copyPast: false)
         }
+        // Another tracker reads runs here: only the ways the sheet can open on it.
+        let taken = K.workout.with { $0.tracker.reader = K.otherReader; $0.tracker.readerName = "Long runs" }.tracker
+        for to in [HealthWhere.device, .tracker] {
+            let stored = choice("workout-run", true, false, to)
+            for origin in [HealthLinkFlow.Origin.newTracker, .settings, .takeOver] {
+                out.append(Start(name: "taken \(origin) \(to)", flow: HealthLinkFlow(
+                    origin: origin, original: nil, choice: stored, device: .iPhone), tracker: taken))
+            }
+            out.append(Start(name: "taken here too \(to)", flow: .copyingHere(stored, device: .iPhone), tracker: taken))
+            out.append(Start(name: "taken stopping \(to)", flow: .stopping(stored, device: .iPhone), tracker: taken))
+        }
         for (preset, tracker) in [("water", number), ("steps", number), ("stateOfMind", number), ("workout-run", run)] {
             // As the sheet opens on a tracker with no link, and on every link a record can hold.
             for flags in [K.flags, off] {
@@ -335,10 +354,13 @@ import Testing
             if !p.agreed { out.append("a consent nobody gave") }
             if !copies { out.append("a consent to nothing") }
             if !s.flags.copying { out.append("a consent with copying off") }
-            if a.consent?.repo != s.tracker.repo || a.consent?.scope != s.tracker.scope { out.append("a consent to something else") }
+            if a.consent?.repo != s.tracker.repo || a.consent?.scope != s.tracker.scope || a.consent?.metric != metric {
+                out.append("a consent to something else")
+            }
         } else if copies, was?.copies != true || was?.preset != preset {
             out.append("copying with no consent")
         }
+        if a.choice?.read == true, s.tracker.hasOtherReader { out.append("reads a sport another tracker reads") }
         if a.choice?.save == true, !["water"].contains(preset) { out.append("saves what is only read") }
         if (a.linkIn == .record) != ["steps", "water", "workout"].contains(metric) { out.append("the link in the wrong place") }
         if a.deleteCopied || a.removeSaved, !p.stopped { out.append("deletes unasked") }
