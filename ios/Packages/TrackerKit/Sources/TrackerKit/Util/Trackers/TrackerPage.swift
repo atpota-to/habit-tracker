@@ -49,6 +49,14 @@ public enum TrackerPage {
         // A load that came back failed or partial proves nothing by absence.
         return facts.settledAt != nil ? .failed : .wait
     }
+
+    /// `sourceName(collection)`: what a connected tracker counts, "your Bluesky
+    /// posts", or "another app" for a collection the app can't name. A
+    /// check-in's setup says it too.
+    public static func sourceName(_ collection: String?) -> String {
+        Connections.knownSource(collection).map { "your \($0.name)" } ?? "another app"
+    }
+
     /// `remoteReadFailure`: someone else's record whose public read threw. An
     /// answer of no is `.missing`: its PDS has no such record, the directory
     /// no such account, the handle resolves to nobody. No answer at all (the

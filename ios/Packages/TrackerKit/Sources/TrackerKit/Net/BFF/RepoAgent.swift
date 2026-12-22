@@ -1,0 +1,150 @@
+// Net/BFF/RepoAgent.swift (owner 03; docs/ios/port/03-services.md §3.5; the
+// web's `oauthClient.agent`): the calls the app makes to the signed-in
+// account's own host. `XRPCAgent` sends them through the backend's proxy;
+// the tests' `FakeRepoAgent` answers from memory.
+//
+// Records go in and come out as the JSON they are (a typed model would drop
+// what it doesn't know). A caller that names the version it replaces
+// (`swapRecord`: the Books and Films writes) sends its input through
+// `procedure`.
+
+import Foundation
+
+public protocol RepoAgent: Sendable {
+    /// GET one XRPC query; its output.
+    func query(_ nsid: String, params: QueryItems, atprotoProxy: String?) async throws -> JSONValue
+    /// The same, with the members in the order the host wrote them (C-33: the
+    /// fields of a sample record).
+    func queryOrdered(_ nsid: String, params: QueryItems, atprotoProxy: String?) async throws -> OrderedJSON
+    /// POST one XRPC procedure; its output.
+    func procedure(_ nsid: String, input: JSONObject) async throws -> JSONValue
+    /// `{ blob }`. Pass the image's type: the grant covers `image/*` only.
+    func uploadBlob(_ bytes: Data, encoding: String?) async throws -> JSONValue
+}
+
+// MARK: com.atproto.repo
+
+public extension RepoAgent {
+    @discardableResult
+    func createRecord(_ input: JSONObject) async throws -> WriteOutput {
+        WriteOutput(json: try await procedure("com.atproto.repo.createRecord", input: input))
+    }
+
+    @discardableResult
+    func putRecord(repo: String, collection: String, rkey: String, record: JSONObject) async throws -> WriteOutput {
+        WriteOutput(json: try await procedure("com.atproto.repo.putRecord", input: [
+            "repo": .string(repo), "collection": .string(collection), "rkey": .string(rkey), "record": .object(record),
+        ]))
+    }
+
+    func deleteRecord(repo: String, collection: String, rkey: String) async throws {
+        _ = try await procedure("com.atproto.repo.deleteRecord", input: [
+            "repo": .string(repo), "collection": .string(collection), "rkey": .string(rkey),
+        ])
+    }
+
+    /// Throws an error `isRecordNotFound` reads when there is none.
+    func getRecord(repo: String, collection: String, rkey: String) async throws -> GetRecordOutput {
+        GetRecordOutput(json: try await query("com.atproto.repo.getRecord", params: [
+            ("repo", .string(repo)), ("collection", .string(collection)), ("rkey", .string(rkey)),
+        ], atprotoProxy: nil))
+    }
+
+    /// One page.
+    func listRecords(repo: String, collection: String, limit: Int = 100, cursor: String? = nil) async throws -> ListRecordsOutput {
+        ListRecordsOutput(json: try await query("com.atproto.repo.listRecords", params: [
+            ("repo", .string(repo)), ("collection", .string(collection)), ("limit", .int(limit)),
+            ("cursor", cursor.map(QueryValue.string)),
+        ], atprotoProxy: nil))
+    }
+
+    /// The collections in a repo; nil when the answer names none.
+    func describeRepo(repo: String) async throws -> [String]? {
+        try await query("com.atproto.repo.describeRepo", params: [("repo", .string(repo))], atprotoProxy: nil)
+            .objectValue?["collections"]?.arrayValue?.compactMap(\.stringValue)
+    }
+}
+
+// MARK: com.atproto.space
+
+public extension RepoAgent {
+    @discardableResult
+    func spacePutRecord(space: String, repo: String, collection: String, rkey: String,
+                        record: JSONObject) async throws -> JSONObject? {
+        try await procedure("com.atproto.space.putRecord", input: [
+            "space": .string(space), "repo": .string(repo), "collection": .string(collection), "rkey": .string(rkey),
+            "record": .object(record),
+        ]).objectValue
+    }
+
+    func spaceDeleteRecord(space: String, repo: String, collection: String, rkey: String) async throws {
+        _ = try await procedure("com.atproto.space.deleteRecord", input: [
+            "space": .string(space), "repo": .string(repo), "collection": .string(collection), "rkey": .string(rkey),
+        ])
+    }
+
+    func spaceGetRecord(space: String, repo: String, collection: String, rkey: String) async throws -> JSONObject? {
+        try await query("com.atproto.space.getRecord", params: [
+            ("space", .string(space)), ("repo", .string(repo)), ("collection", .string(collection)), ("rkey", .string(rkey)),
+        ], atprotoProxy: nil).objectValue
+    }
+
+    /// One page of one repo in a space.
+    func spaceListRecords(space: String, repo: String, collection: String, limit: Int = 100,
+                          cursor: String? = nil) async throws -> SpaceListRecordsOutput {
+        SpaceListRecordsOutput(json: try await query("com.atproto.space.listRecords", params: [
+            ("space", .string(space)), ("repo", .string(repo)), ("collection", .string(collection)), ("limit", .int(limit)),
+            ("cursor", cursor.map(QueryValue.string)),
+        ], atprotoProxy: nil))
+    }
+
+    /// One page of the spaces this account holds a repo in.
+    func listSpaces(limit: Int, cursor: String? = nil, type: String? = nil) async throws -> (uris: [String], cursor: String?) {
+        let page = try await query("com.atproto.space.listSpaces", params: [
+            ("limit", .int(limit)), ("cursor", cursor.map(QueryValue.string)),
+            ("type", type.flatMap { $0.isEmpty ? nil : .string($0) }),
+        ], atprotoProxy: nil)
+        return (page.rows("spaces").compactMap { $0.objectValue?["uri"]?.stringValue }.filter { !$0.isEmpty }, page.nextCursor)
+    }
+}
+
+// MARK: com.atproto.simplespace
+
+public extension RepoAgent {
+    /// The new space's address.
+    func createSpace(_ input: JSONObject) async throws -> String? {
+        try await procedure("com.atproto.simplespace.createSpace", input: input).objectValue?["uri"]?.stringValue
+    }
+
+    func updateSpace(_ input: JSONObject) async throws {
+        _ = try await procedure("com.atproto.simplespace.updateSpace", input: input)
+    }
+
+    func deleteSpace(space: String) async throws {
+        _ = try await procedure("com.atproto.simplespace.deleteSpace", input: ["space": .string(space)])
+    }
+
+    /// `{ uri, readPolicy, writePolicy, appAccess }`.
+    func getSpace(space: String) async throws -> JSONObject? {
+        try await query("com.atproto.simplespace.getSpace", params: [("space", .string(space))], atprotoProxy: nil).objectValue
+    }
+
+    /// Adds a member or changes their access; the two are replaced together.
+    func putMember(space: String, did: String, read: Bool, write: Bool) async throws {
+        _ = try await procedure("com.atproto.simplespace.putMember", input: [
+            "space": .string(space), "did": .string(did), "read": .bool(read), "write": .bool(write),
+        ])
+    }
+
+    func removeMember(space: String, did: String) async throws {
+        _ = try await procedure("com.atproto.simplespace.removeMember", input: ["space": .string(space), "did": .string(did)])
+    }
+
+    /// One page of a space's members.
+    func listMembers(space: String, limit: Int = 100, cursor: String? = nil) async throws -> (members: [SpaceMember], cursor: String?) {
+        let page = try await query("com.atproto.simplespace.listMembers", params: [
+            ("space", .string(space)), ("limit", .int(limit)), ("cursor", cursor.map(QueryValue.string)),
+        ], atprotoProxy: nil)
+        return (page.rows("members").compactMap(SpaceMember.init(json:)), page.nextCursor)
+    }
+}

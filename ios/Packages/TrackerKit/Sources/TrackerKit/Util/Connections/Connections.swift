@@ -503,11 +503,7 @@ public enum Connections {
 
     /// JS `s.includes(t)`: by bytes, so a letter is found whatever mark
     /// follows it; everything includes "".
-    static func includes(_ s: String, _ t: String) -> Bool {
-        let s = Array(s.utf8), t = Array(t.utf8)
-        guard t.count <= s.count else { return false }
-        return (0 ... s.count - t.count).contains { s[$0 ..< $0 + t.count].elementsEqual(t) }
-    }
+    static func includes(_ s: String, _ t: String) -> Bool { JSText.includes(s, t) }
 
     /// JS `tracker.value.connection` where its `collection` is truthy.
     private static func connection(in value: JSONObject?) -> JSONObject? {
