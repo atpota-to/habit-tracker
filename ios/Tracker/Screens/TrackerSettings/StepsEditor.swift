@@ -98,6 +98,7 @@ struct StepsEditor: View {
             .focused($focused, equals: step.id)
             .submitLabel(index == steps.count - 1 ? .next : .done)
             .onSubmit { focus(editor.submit(index, newID: generateRkey(), in: &steps)) }
+            .submitScope()
             HStack(spacing: Space.s1) {
                 IconButton(label: "Move \(name) up", icon: .chevronDown, variant: .bare) { move(index, by: -1) }
                     .rotationEffect(.degrees(180))

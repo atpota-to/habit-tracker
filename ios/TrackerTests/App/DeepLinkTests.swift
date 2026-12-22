@@ -50,6 +50,8 @@ struct DeepLinkTests {
         #expect(DeepLink.resolve("/profile/did:plc:me/to.atpota.tracker.number/3krun/edit/goal?add=checkpoint", me: Self.me).addCheckpoint == run)
         #expect(DeepLink.resolve("/profile/did:plc:me/to.atpota.tracker.number/3krun/edit?add=checkpoint", me: Self.me).addCheckpoint == nil)
         #expect(DeepLink.resolve("/trackers/new?kind=books", me: Self.me).flow == .newTracker(step: .kind, kind: .books, startIn: nil))
+        #expect(DeepLink.resolve("/trackers/new?in=personal", me: Self.me).flow == .newTracker(step: .kind, kind: nil, startIn: .personal))
+        #expect(DeepLink.resolve("/trackers/new/all?kind=auto&in=group", me: Self.me).flow == .newTracker(step: .all, kind: .auto, startIn: nil))
         // A kind a link can't start on is no kind.
         #expect(DeepLink.resolve("/trackers/new?kind=workout", me: Self.me).flow == .newTracker(step: .kind, kind: nil, startIn: nil))
     }
