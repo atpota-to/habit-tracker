@@ -159,6 +159,8 @@ struct HomeDayTests {
         #expect(words(["Water", "Run", "Mood"]) == "Let Water, Run and Mood go")
         #expect(words(["Water", "Run", "Mood", "Stretch"]) == "Let last night’s evening check-\u{2060}in go")
         #expect(words([], "") == "Let last night’s check-\u{2060}in go")
+        #expect(words([], "ΟΔΟΣ") == "Let last night’s οδος go")
+        #expect(JSText.utf8Equal(words([], "A-\u{301}B"), "Let last night’s a-\u{2060}\u{301}b go"))
     }
 
     @Test func projectsAreNamedUpToThree() {

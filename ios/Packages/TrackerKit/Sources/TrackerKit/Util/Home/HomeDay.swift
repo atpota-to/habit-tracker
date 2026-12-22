@@ -268,8 +268,12 @@ public extension HomeModel {
     /// each hyphen keeps "check-in" on one line in the toast.
     static func letGoWords(_ cu: CatchUpCardModel) -> String {
         if (1...3).contains(cu.names.count) { return "Let \(listWords(cu.names)) go" }
-        let name = (cu.name.isEmpty ? "check-in" : cu.name).lowercased().replacingOccurrences(of: "-", with: "-\u{2060}")
-        return "Let last night’s \(name) go"
+        var name = String.UnicodeScalarView()
+        for scalar in GoalText.jsLowerCase(cu.name.isEmpty ? "check-in" : cu.name).unicodeScalars {
+            name.append(scalar)
+            if scalar == "-" { name.append("\u{2060}") }
+        }
+        return "Let last night’s \(String(name)) go"
     }
 
     /// Under "Your projects": "Garden, Book and Shed · on Trackers", or how
