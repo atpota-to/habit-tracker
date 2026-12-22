@@ -1,16 +1,18 @@
-// The app's entry point (docs/ios/port/00-conventions.md §4.3, owner 11).
+// The app's entry point (docs/ios/port/00-conventions.md §4.3, C-41, C-44):
+// one window over the parts `AppContainer` holds, the links it is handed, and
+// its turns in the background.
 //
-// `opening` is the project's first screen (docs/ios/README.md S0.2, S0.3): the
-// name and the tagline on the page's colour, so the targets, the package, the
-// asset catalogue and the fonts can be seen to work. A4.3 puts `AppRootView`
-// and `AppContainer` in its place, and keeps the font check and the gallery's
-// launch argument (`-gallery tokens`, 10 §11) ahead of them.
+// `.backgroundTask` is what registers those turns. Registering an identifier
+// again with `BGTaskScheduler` raises at launch.
 
 import SwiftUI
 import TrackerKit
 
 @main
 struct TrackerApp: App {
+    @UIApplicationDelegateAdaptor private var delegate: AppDelegate
+    private let container = AppContainer.shared
+
     init() {
         #if DEBUG
         FontCheck.run()
@@ -20,21 +22,19 @@ struct TrackerApp: App {
     var body: some Scene {
         WindowGroup {
             #if DEBUG
-            if let place = GalleryPlace.launch { DesignGallery(place) } else { opening }
+            if let place = GalleryPlace.launch { DesignGallery(place) } else { root }
             #else
-            opening
+            root
             #endif
         }
+        .backgroundTask(.appRefresh(BackgroundTasks.refreshID)) { await BackgroundTasks.refresh(AppContainer.shared) }
+        .backgroundTask(.appRefresh(BackgroundTasks.healthRefreshID)) { await BackgroundTasks.healthRefresh(AppContainer.shared) }
     }
 
-    private var opening: some View {
-        VStack(spacing: Space.s2) {
-            Text(AppInfo.name).type(.title).accessibilityAddTraits(.isHeader)
-            Text(AppInfo.tagline).type(.body).multilineTextAlignment(.center)
-        }
-        .foregroundStyle(Palette.ink)
-        .padding()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Palette.page)
+    private var root: some View {
+        // One session for every picture: they keep their cache between launches.
+        AppRootView(container: container)
+            .asyncImageURLSession(container.imageSession)
+            .onOpenURL { container.open($0) }
     }
 }

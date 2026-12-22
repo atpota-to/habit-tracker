@@ -1,0 +1,124 @@
+// The phone's shell (docs/ios/port/11-screens-home-checkin.md §2.3): the four
+// places under the system's tab bar, each with a stack of its own, and the
+// running clock over the bar.
+
+import SwiftUI
+import TrackerKit
+
+struct PhoneShell: View {
+    @Environment(AppRouter.self) private var router
+    @Environment(NotificationStore.self) private var notifications
+    @Environment(TrackerStore.self) private var store
+
+    var body: some View {
+        let running = RunningClockStrip.shown(store.runningTimer, at: router.path(showing: router.selectedTab))
+        TabView(selection: Binding(get: { router.selectedTab }, set: { router.select($0) })) {
+            ForEach(Place.allCases, id: \.self) { place in
+                Tab(place.label, systemImage: place.symbol, value: place) { PlaceStack(place: place) }
+                    .badge(place == .you ? unread : nil)
+            }
+        }
+        .tint(Palette.ink)
+        .tabViewBottomAccessory(isEnabled: running != nil) {
+            // The system fixes the accessory's height, as it does the bar's.
+            if let running { RunningClockStrip(running: running).dynamicTypeSize(...DynamicTypeSize.xLarge) }
+        }
+    }
+
+    /// "99+" and what VoiceOver says of it ("2 new notifications").
+    private var unread: Text? {
+        let count = NotificationStore.unreadCount(notifications.items, lastSeen: notifications.lastSeen)
+        guard count > 0 else { return nil }
+        return Text(verbatim: A11yText.badgeText(count)).accessibilityLabel(Text(verbatim: A11yText.badgeWords(count)))
+    }
+}
+
+/// The shell round a page that isn't here yet (`Shell.jsx`'s `booting`): the
+/// places wait, there is no clock and no count.
+struct BootingPhoneShell: View {
+    let shape: BootShape
+    @Environment(AppRouter.self) private var router
+
+    var body: some View {
+        let place = RouteParser.tabForPath(router.gatePath, me: router.me()) ?? .home
+        TabView(selection: .constant(place)) {
+            ForEach(Place.allCases, id: \.self) { each in
+                Tab(each.label, systemImage: each.symbol, value: each) {
+                    NavigationStack { BootView(shape: shape) }
+                }
+            }
+        }
+        .tint(Palette.ink)
+    }
+}
+
+/// A place's stack: its own page, and what is open over it.
+struct PlaceStack: View {
+    let place: Place
+    @Environment(AppRouter.self) private var router
+
+    var body: some View {
+        @Bindable var router = router
+        NavigationStack(path: path($router)) {
+            PlaceRoot(place: place).navigationDestination(for: AppRoute.self) { RouteDestination(route: $0) }
+        }
+        .environment(\.place, place)
+    }
+
+    private func path(_ router: Bindable<AppRouter>) -> Binding<[AppRoute]> {
+        switch place {
+        case .home: router.homePath
+        case .trackers: router.trackersPath
+        case .friends: router.friendsPath
+        case .you: router.youPath
+        }
+    }
+}
+
+/// A place's own page.
+private struct PlaceRoot: View {
+    let place: Place
+
+    var body: some View {
+        switch place {
+        case .home: HomeView()
+        case .trackers: TrackersScreen()
+        case .friends: FriendsView()
+        case .you: YouView()
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// The place whose stack a page is on; nil in a flow and signed out.
+    @Entry var place: Place?
+}
+
+extension View {
+    /// A page with a bar of its own at its foot, in place of the tab bar
+    /// (`data-tabbar="off"`). The running clock, which sits on that bar, goes to
+    /// the top of the page.
+    func hidesTabBar(_ hides: Bool = true) -> some View { modifier(HidesTabBar(hides: hides)) }
+}
+
+private struct HidesTabBar: ViewModifier {
+    let hides: Bool
+    @Environment(\.layoutMode) private var layout
+    @Environment(\.place) private var place
+    @Environment(AppRouter.self) private var router
+    @Environment(TrackerStore.self) private var store
+
+    func body(content: Content) -> some View {
+        if hides, layout == .phone, let place {
+            content
+                .toolbarVisibility(.hidden, for: .tabBar)
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if let running = RunningClockStrip.shown(store.runningTimer, at: router.path(showing: place)) {
+                        RunningClockBand(running: running)
+                    }
+                }
+        } else {
+            content
+        }
+    }
+}
