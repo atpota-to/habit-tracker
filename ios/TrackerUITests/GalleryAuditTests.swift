@@ -61,6 +61,11 @@ nonisolated final class GalleryAuditTests: XCTestCase {
         }
         // A value too long for its line scrolls inside the field, as any does.
         if section == "fields", issue.auditType == .textClipped { return element.elementType == .textField }
+        // A bar 5 high that is read and never pressed. A larger frame would
+        // cover the words beside it.
+        if section == "checkin", issue.auditType == .hitRegion {
+            return ["Check-in progress", "New tracker"].contains(element.label)
+        }
         return false
     }
 
@@ -91,7 +96,10 @@ nonisolated final class GalleryAuditTests: XCTestCase {
         var foot = try foot(of: page)
         for _ in 0..<60 {
             try audited(app, for: kinds) { issue in
-                guard let element = issue.element else { return false }
+                guard let element = issue.element else {
+                    print("\(section) at \(size): \(issue.compactDescription), \(issue.detailedDescription)")
+                    return false
+                }
                 let frame = element.frame
                 guard whole.minY <= frame.minY, frame.maxY <= whole.maxY, !self.expected(issue, element, in: section) else { return true }
                 // Once each: a screen overlaps the one before it.

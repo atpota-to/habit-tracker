@@ -94,7 +94,7 @@ private struct GalleryFeed: View {
             "FeedCard", note: "What a friend logged, each answer on its tracker’s tint; a note names its tracker. Never a score.", on: .page
         ) {
             VStack(spacing: Space.s3) {
-                mira(.phone, replies: FeedReplies(count: thread.count) {})
+                mira(.phone, replies: FeedReplies(count: 1) {})
                 jonas(.phone, likes: FeedLikes(count: isJonasLiked ? 1 : 0, pressed: isJonasLiked) { isJonasLiked.toggle() })
                 sam(.phone)
             }

@@ -129,7 +129,7 @@ nonisolated final class PrimitivesTests: XCTestCase {
         let figure = amount(app, "The run in km").figure
         XCTAssertTrue(figure.waitForExistence(timeout: 30))
         XCTAssertEqual(figure.valueText, "5.9 km")
-        let before = figure.frame
+        let before = settled(figure)
         let middle = figure.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         middle.press(
             forDuration: 0, thenDragTo: middle.withOffset(CGVector(dx: 80, dy: 6)), withVelocity: .slow, thenHoldForDuration: 0.2)
@@ -158,6 +158,20 @@ nonisolated final class PrimitivesTests: XCTestCase {
         XCTAssertFalse(stretch["Yes"].isSelected)
     }
 
+    /// Where an element is once its page has stopped moving: the gallery is
+    /// still finding its group when the first frame is up.
+    @MainActor private func settled(_ element: XCUIElement) -> CGRect {
+        var frame = element.frame
+        for _ in 0..<20 {
+            _ = element.waitForNonExistence(timeout: 1)
+            let next = element.frame
+            if next == frame { return frame }
+            frame = next
+        }
+        XCTFail("the page is still moving")
+        return frame
+    }
+
     // MARK: Friends
 
     @MainActor func testALikeAndAReply() {
@@ -167,10 +181,10 @@ nonisolated final class PrimitivesTests: XCTestCase {
             app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Like, \(count) likes")).firstMatch
         }
         XCTAssertTrue(like(3).waitForExistence(timeout: 30))
-        XCTAssertTrue(like(3).isSelected)
+        XCTAssertTrue(like(3).isOn)
         like(3).tap()
         XCTAssertTrue(like(2).waitForExistence(timeout: 5))
-        XCTAssertFalse(like(2).isSelected)
+        XCTAssertFalse(like(2).isOn)
 
         let field = app.textFields["Reply to Mira"]
         XCTAssertFalse(app.buttons["Reply"].isEnabled, "nothing to send yet")
@@ -189,4 +203,6 @@ nonisolated final class PrimitivesTests: XCTestCase {
 
 extension XCUIElement {
     fileprivate var valueText: String { value as? String ?? "" }
+    /// A toggle says it is on by its value, and any other button by being selected.
+    fileprivate var isOn: Bool { isSelected || valueText == "1" }
 }
