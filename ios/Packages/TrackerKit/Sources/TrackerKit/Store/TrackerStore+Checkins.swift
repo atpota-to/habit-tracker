@@ -62,7 +62,7 @@ public extension TrackerStore {
     func updateCheckin(_ id: String, _ patch: RecordPatch) async -> CheckinDef? {
         guard await canWrite(.checkins) else { return nil }
         let list = checkinList
-        guard let held = list.first(where: { $0.id == id })?.raw else { return nil }
+        guard let held = list.first(where: { $0.has(id: id) })?.raw else { return nil }
         let now = nowIso
         var raw = patch.applied(to: held)
         raw["id"] = held["id"]
@@ -75,7 +75,7 @@ public extension TrackerStore {
         for key in ["trackers", "schedule"] where !jsTruthy(raw[key]) { raw[key] = held[key] }
         refuseSpaceTrackers((patch.values["trackers"]?.arrayValue ?? []).compactMap(\.stringValue))
         let next = CheckinSetupNormalize.checkin(.object(raw), now: now, cal: clock.cal)
-        putCheckins(list.compactMap { $0.id == id ? next : $0 })
+        putCheckins(list.compactMap { $0.has(id: id) ? next : $0 })
         return next
     }
 
@@ -84,9 +84,9 @@ public extension TrackerStore {
     func deleteCheckin(_ id: String) async {
         guard await canWrite(.checkins) else { return }
         let list = checkinList
-        guard list.contains(where: { $0.id == id }) else { return }
+        guard list.contains(where: { $0.has(id: id) }) else { return }
         device.forgetCheckin(id)
-        putCheckins(list.filter { $0.id != id })
+        putCheckins(list.filter { !$0.has(id: id) })
     }
 
     /// The order they are listed in. One `orderedIds` leaves out goes after,
@@ -169,7 +169,7 @@ extension TrackerStore {
         var list: [CheckinDef] = []
         for item in given {
             guard let checkin = CheckinSetupNormalize.checkin(item, now: now, cal: cal),
-                  !list.contains(where: { JSText.utf8Equal($0.id ?? "", checkin.id ?? "") }) else { continue }
+                  !list.contains(where: { $0.has(id: checkin.id ?? "") }) else { continue }
             list.append(checkin)
         }
         var patch = patch

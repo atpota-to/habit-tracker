@@ -1,0 +1,204 @@
+// The frame of a page in the shell (docs/ios/port/11-screens-home-checkin.md
+// §2.4; `src/app/Screen.jsx`): the header, then the content in the page's one
+// column, scrolling together. A place's own page draws its title and up to two
+// buttons and has no navigation bar; a page further in has the system's, whose
+// title is hidden, with the large title in the page.
+//
+//     ScreenScaffold("Trackers") { … } actions: { … }
+//     ScreenScaffold("Settings", isRoot: false) { … }
+//
+// A page with another top (a tracker's solid) scrolls by itself, and takes
+// `.placePage(_:)` or `.subPage(_:)` for the bar and the names.
+
+import SwiftUI
+import TrackerKit
+
+struct ScreenScaffold<Content: View, Actions: View>: View {
+    private let title: String
+    private let kicker: String?
+    private let description: String?
+    private let isRoot: Bool
+    private let sceneTitle: String?
+    private let saysSync: Bool
+    private let wide: Bool
+    private let content: Content
+    private let actions: Actions
+    @Environment(\.layoutMode) private var layout
+
+    /// - Parameters:
+    ///   - isRoot: A place's own page; false for a page further in.
+    ///   - sceneTitle: What the page calls itself in the app switcher, when its
+    ///     title doesn't say where you are.
+    ///   - saysSync: False where the page itself says what the sync words would.
+    ///   - wide: Uses the whole width on iPad.
+    ///   - actions: Up to two 44-point buttons, right of a place's title.
+    init(
+        _ title: String, kicker: String? = nil, description: String? = nil, isRoot: Bool = true, sceneTitle: String? = nil,
+        saysSync: Bool = true, wide: Bool = false, @ViewBuilder content: () -> Content,
+        @ViewBuilder actions: () -> Actions = { EmptyView() }
+    ) {
+        self.title = title
+        self.kicker = kicker
+        self.description = description
+        self.isRoot = isRoot
+        self.sceneTitle = sceneTitle
+        self.saysSync = saysSync
+        self.wide = wide
+        self.content = content()
+        self.actions = actions()
+    }
+
+    var body: some View {
+        let page = ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if isRoot {
+                    TabRootHeader(title, kicker: kicker, description: description, saysSync: saysSync) { actions }
+                } else {
+                    SubPageHeader(title, kicker: kicker, description: description)
+                }
+                PageBody(wide: wide) { content }
+                    .padding(.top, Space.s6)
+                    .padding(.bottom, Space.s10)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(layout == .phone ? Palette.page : Palette.canvas)
+        if isRoot {
+            page.placePage(title, sceneTitle: sceneTitle)
+        } else {
+            page.subPage(title, sceneTitle: sceneTitle, saysSync: saysSync)
+        }
+    }
+}
+
+/// The top of a place's own page: an optional line over the title, and the
+/// page's buttons.
+struct TabRootHeader<Actions: View>: View {
+    private let title: String
+    private let kicker: String?
+    private let description: String?
+    private let saysSync: Bool
+    private let actions: Actions
+    @Environment(\.layoutMode) private var layout
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    init(_ title: String, kicker: String? = nil, description: String? = nil, saysSync: Bool = true,
+         @ViewBuilder actions: () -> Actions = { EmptyView() }) {
+        self.title = title
+        self.kicker = kicker
+        self.description = description
+        self.saysSync = saysSync
+        self.actions = actions()
+    }
+
+    var body: some View {
+        if layout == .phone {
+            VStack(alignment: .leading, spacing: 0) {
+                row
+                if saysSync { SyncStatusView().padding(.top, Space.s3) }
+            }
+            .padding(.top, Space.s3)
+            .padding(.leading, Space.gutterTitle)
+            .padding(.trailing, Space.gutter)
+        } else {
+            PageBody { row }.padding(.top, Space.s10)
+        }
+    }
+
+    private var row: some View {
+        // The title's foot meets the buttons' when there is a line over it. At
+        // the largest text sizes the buttons go under the title.
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s2))
+            : AnyLayout(HStackLayout(alignment: kicker == nil ? .center : .bottom, spacing: Space.s3))
+        return layout {
+            HeaderWords(title: title, kicker: kicker, description: description,
+                        role: self.layout == .phone ? .title : .titleXL)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: Space.s2) { actions }
+        }
+    }
+}
+
+/// The top of a page further in, under the system's bar.
+struct SubPageHeader: View {
+    private let title: String
+    private let kicker: String?
+    private let description: String?
+    @Environment(\.layoutMode) private var layout
+
+    init(_ title: String, kicker: String? = nil, description: String? = nil) {
+        self.title = title
+        self.kicker = kicker
+        self.description = description
+    }
+
+    var body: some View {
+        if layout == .phone {
+            words(.subtitle).padding(.top, 6).padding(.horizontal, Space.gutterTitle)
+        } else {
+            PageBody { words(.title) }.padding(.top, Space.s2)
+        }
+    }
+
+    private func words(_ role: TypeRole) -> some View {
+        HeaderWords(title: title, kicker: kicker, description: description, role: role)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct HeaderWords: View {
+    let title: String
+    let kicker: String?
+    let description: String?
+    let role: TypeRole
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if let kicker { Text(verbatim: kicker).type(.secondary, weight: .semibold).foregroundStyle(Palette.dim) }
+            Text(verbatim: title).type(role).foregroundStyle(Palette.ink)
+                .accessibilityAddTraits(.isHeader).accessibilityHeading(.h1)
+                .pageTitle()
+            if let description {
+                Text(verbatim: description).type(.body).foregroundStyle(Palette.dim).padding(.top, 2)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+extension View {
+    /// A place's own page: its names, and no navigation bar.
+    func placePage(_ title: String, sceneTitle: String? = nil) -> some View {
+        navigationTitle(Text(verbatim: title))
+            .toolbar(.hidden, for: .navigationBar)
+            .sceneTitle(sceneTitle ?? title)
+    }
+
+    /// A page further in: the system's bar and back button, the title kept for
+    /// the page after it, and, on a phone, the sync words at the bar's end.
+    func subPage(_ title: String, sceneTitle: String? = nil, saysSync: Bool = true) -> some View {
+        modifier(SubPage(title: title, sceneTitle: sceneTitle ?? title, saysSync: saysSync))
+    }
+}
+
+private struct SubPage: ViewModifier {
+    let title: String
+    let sceneTitle: String
+    let saysSync: Bool
+    @Environment(\.layoutMode) private var layout
+
+    func body(content: Content) -> some View {
+        content
+            .navigationTitle(Text(verbatim: title))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                // The page draws its title large; the bar keeps its place empty.
+                ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
+                if saysSync, layout == .phone {
+                    ToolbarItem(placement: .topBarTrailing) { SyncStatusView() }.sharedBackgroundVisibility(.hidden)
+                }
+            }
+            .sceneTitle(sceneTitle)
+    }
+}
