@@ -141,7 +141,9 @@ private struct CheckinCards: View {
             Group {
                 if isPad { pad(ask) } else { phone(ask) }
             }
-            .frame(minHeight: size.height)
+            // A scroll view is as wide as what is in it, and its width says
+            // whether the side columns fit.
+            .frame(maxWidth: .infinity, minHeight: size.height)
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
