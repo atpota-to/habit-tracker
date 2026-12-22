@@ -147,7 +147,7 @@ public struct NewGroupState: Sendable, Hashable {
         case .made(let uri):
             outcome = nil
             half = Half(uri: uri, failed: .members, pending: SpacesCreate.groupMembersToAdd(owner: myDid, members: members), named: false)
-        case .none: outcome = .nothing
+        case FailedCreate.none: outcome = .nothing
         case .unsure: outcome = .unsure
         }
     }
