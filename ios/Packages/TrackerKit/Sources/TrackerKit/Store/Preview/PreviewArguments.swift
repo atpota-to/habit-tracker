@@ -23,7 +23,8 @@
 //                             (`?push=`): allowed, as the artboards draw it,
 //                             unless said; `system` asks the phone itself
 //   -referral <who>           a pending invite from one of the people (first run asks)
-//   -bsky-profile             the account has a Bluesky profile (first run offers it)
+//   -bsky-profile [hold|error]   the account has a Bluesky profile (first run
+//                             offers it), or its read never answers, or fails
 
 #if DEBUG
 import Foundation
@@ -105,12 +106,15 @@ public struct PreviewArguments: Sendable, Hashable {
     /// Whose link this account came by: a key, a name, a handle or a DID.
     public var referral: String?
     public var bskyProfile: Bool
+    /// How a read of that profile goes wrong; nil: it answers.
+    public var bskyLookup: HostMode?
 
     /// `variant` as `-fixture` takes it: `default`, `evening:3`, `signed-out`.
     public init(_ variant: String = "default", route: String? = nil, now: String? = nil, clock: String? = nil, social: Bool = false,
                 appView: AppViewMode? = nil, spaces: Spaces = .unset, host: HostFailure? = nil, offline: Bool = false,
                 booting: Bool = false, firstLoad: FirstLoad? = nil, cold: Bool = false, units: Units? = nil,
-                unread: Bool = false, push: Push = .granted, referral: String? = nil, bskyProfile: Bool = false) {
+                unread: Bool = false, push: Push = .granted, referral: String? = nil, bskyProfile: Bool = false,
+                bskyLookup: HostMode? = nil) {
         var flags = variant.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
         signedOut = flags.contains("signed-out")
         flags = flags.compactMap { flag in
@@ -139,6 +143,7 @@ public struct PreviewArguments: Sendable, Hashable {
         self.push = push
         self.referral = referral
         self.bskyProfile = bskyProfile
+        self.bskyLookup = bskyLookup
     }
 
     /// The arguments of a launch, the app's own name first or not. nil when
@@ -181,7 +186,8 @@ public struct PreviewArguments: Sendable, Hashable {
                   appView: try one(.social, AppViewMode.self), spaces: spaces, host: try value(.pds).map(Self.hostFailure),
                   offline: has(.offline), booting: has(.booting), firstLoad: try one(.firstLoad, FirstLoad.self),
                   cold: has(.cold), units: try value(.units).map(Self.units), unread: has(.unread),
-                  push: try one(.push, Push.self) ?? .granted, referral: value(.referral), bskyProfile: has(.bskyProfile))
+                  push: try one(.push, Push.self) ?? .granted, referral: value(.referral), bskyProfile: has(.bskyProfile),
+                  bskyLookup: try one(.bskyProfile, HostMode.self))
     }
 
     private enum Flag: String {
@@ -191,12 +197,12 @@ public struct PreviewArguments: Sendable, Hashable {
 
         var takesValue: Bool {
             switch self {
-            case .offline, .booting, .cold, .unread, .bskyProfile: false
+            case .offline, .booting, .cold, .unread: false
             default: true
             }
         }
 
-        var valueIsOptional: Bool { self == .social || self == .spaces }
+        var valueIsOptional: Bool { self == .social || self == .spaces || self == .bskyProfile }
     }
 
     private static func unknown(_ flag: Flag, _ word: String, _ known: [String]) -> PreviewArgumentError {

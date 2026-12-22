@@ -192,6 +192,9 @@ struct PreviewTransport: HTTPTransport {
             }
         case "com.atproto.repo.getRecord":
             let rkey = ask["rkey"] ?? ""
+            if collection == "app.bsky.actor.profile", let mode = host.faults.bskyProfile {
+                return mode == .hold ? nil : Self.fail("The PDS did not answer (preview -bsky-profile error)", "UpstreamFailure", status: 503)
+            }
             return host.record(mine, collection, rkey).map { Self.ok(Self.row($0)) } ?? Self.noRecord(collection, rkey)
         case "com.atproto.repo.describeRepo":
             return Self.ok(["did": .string(account.did), "handle": .string(account.handle), "didDoc": [:], "handleIsCorrect": true,
