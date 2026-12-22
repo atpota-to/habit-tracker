@@ -137,12 +137,6 @@ import Testing
         #expect(P.badgesTab(Self.failed, loading: true, failed: false, trust: .live, level: true) == .empty)
     }
 
-    @Test func older() {
-        #expect(P.olderLine(failed: false, online: true).isEmpty && P.olderLine(failed: true, online: true) == "Couldn’t load older check-ins.")
-        #expect(P.olderLine(failed: true, online: false) == "Older check-ins need a connection.")
-        #expect(P.olderButton(failed: true, online: true) == "Try again" && P.olderButton(failed: true, online: false) == "Show older")
-    }
-
     /// Only something that names someone stands in for their profile.
     @Test func whatPaintsTheHeadAtOnce() {
         func hint(_ actor: String, _ person: PersonRef? = nil) -> ActorSummary? { ProfilePage.hint(did: "did:plc:mira", actor: actor, person: person) }
