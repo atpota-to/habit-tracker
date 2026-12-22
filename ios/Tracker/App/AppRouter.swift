@@ -269,6 +269,13 @@ import TrackerKit
         }
     }
 
+    /// Whether `select` would put the question of the page showing first. The
+    /// place it is in, pressed again, takes it away; another leaves it alive.
+    func asks(beforeSelecting place: Place) -> Bool {
+        guard flow == nil, let top = path(of: selectedTab).last, let ours = guards[.page(top)], ours.isDirty() else { return false }
+        return place == selectedTab || ours.onTabChange
+    }
+
     /// Puts a page up. `replace` swaps the page showing for it.
     @discardableResult
     private func go(_ route: AppRoute, replace: Bool = false) -> Bool {

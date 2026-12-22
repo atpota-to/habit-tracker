@@ -107,15 +107,21 @@ nonisolated final class TrackersTests: XCTestCase {
 
     @MainActor func testATileShowsItsTrackerBesideTheBoard() throws {
         try XCTSkipUnless(isPad, "A phone's tile opens its page")
+        let device = XCUIDevice.shared
+        defer { device.orientation = .portrait }
         let app = open("/trackers/board")
-        let run = app.buttons["Run. Show in the panel"]
-        wait(run)
-        run.tap()
-        let close = app.buttons["Close panel"]
-        wait(close, 10)
-        XCTAssertTrue(app.buttons["Edit Run"].exists)
-        app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
-        XCTAssertTrue(close.waitForNonExistence(timeout: 10))
+        // Over the board's end upright, and beside it on its side.
+        for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
+            device.orientation = orientation
+            let run = app.buttons["Run. Show in the panel"]
+            wait(run)
+            run.tap()
+            let close = app.buttons["Close panel"]
+            wait(close, 10)
+            XCTAssertTrue(app.buttons["Edit Run"].exists)
+            app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
+            XCTAssertTrue(close.waitForNonExistence(timeout: 10), "\(orientation.rawValue)")
+        }
     }
 
     @MainActor func testATileOpensItsPageOnAPhone() throws {
