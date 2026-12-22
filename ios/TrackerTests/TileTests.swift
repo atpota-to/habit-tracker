@@ -45,6 +45,17 @@ import TrackerKit
         #expect(isNear(painted.colour(175, 160), LabelTokens.colors(.plum).tint.light, within: 1.5), "it takes both columns")
     }
 
+    /// On a zoomed phone a column is some 135 wide: the ring gives the plus its
+    /// room, where a tile that wouldn't shrink ran over its neighbour.
+    @Test func aRingMakesRoomForThePlus() throws {
+        let tile = Tile(color: .slate, title: "Water", action: TileAction(label: "Add", icon: .plus) {}) {
+            Ring(value: 5, max: 8, size: Size.ringPhoneTile)
+        }
+        .environment(\.layoutMode, .phone)
+        #expect(try Measured(tile, in: CGSize(width: 135, height: 900)).size.width == 135)
+        #expect(try Measured(tile, in: CGSize(width: 170, height: 900)).size.width == 170)
+    }
+
     /// The meta stands at the end of the name's line, on its baseline, and never
     /// takes more than 60% of it.
     @Test func metaIsBesideTheName() throws {
