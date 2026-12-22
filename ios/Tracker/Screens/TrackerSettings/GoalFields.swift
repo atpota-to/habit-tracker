@@ -91,11 +91,11 @@ private struct GoalParams: View {
         VStack(alignment: .leading, spacing: Space.s3) {
             goalOn
             switch kind {
-            case .none: EmptyView()
             case .streak: streak
             case .reach: reach
             case .range: range
             case .limit: limit
+            default: EmptyView()
             }
         }
         .onAppear { if let goal = form.read() { onNormalize(goal) } }

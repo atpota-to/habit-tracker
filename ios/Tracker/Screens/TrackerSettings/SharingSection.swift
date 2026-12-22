@@ -22,7 +22,7 @@ struct SharingSection: View {
             } else {
                 FormTight {
                     let chosen = chosen
-                    VisibilityChoice(value: chosen == .public ? .public : .unlisted) { audience in
+                    WhoCanSeeIt(value: chosen == .public ? .public : .unlisted) { audience in
                         model.draft.visibility = audience == .public ? .public : .unlisted
                     }
                     let follow = followWords(chosen)

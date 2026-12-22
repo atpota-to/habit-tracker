@@ -106,7 +106,7 @@ struct MetricsEditor: View {
         edit(id) { metric in
             let held = MetricForm.targetOf(spec, metric, system: system).direction
             guard direction != held else { return metric }
-            if held == .none, let aim = GoalDirection(rawValue: direction.rawValue) {
+            if GoalDirection(rawValue: held.rawValue) == nil, let aim = GoalDirection(rawValue: direction.rawValue) {
                 return form.startTarget(spec, entries: entries, metric, direction: aim, now: now, system: system)
             }
             return form.setMetricTarget(spec, metric, direction: direction, display: nil, system: system)

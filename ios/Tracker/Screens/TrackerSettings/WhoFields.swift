@@ -57,7 +57,7 @@ private struct InsteadOfChoices: View {
 // MARK: - Who can see it
 
 /// Public, off your profile, or in one of your private spaces.
-struct VisibilityChoice: View {
+struct WhoCanSeeIt: View {
     /// `public`, `unlisted` or `space`.
     let value: CreateTrackerState.Audience
     /// The account's default, which carries the badge; `nil` in a tracker's
