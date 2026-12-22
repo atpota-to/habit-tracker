@@ -175,8 +175,9 @@ nonisolated final class YouUITests: XCTestCase {
             keep((["audit", state.fixture] + state.route.split(separator: "/").map(String.init) + state.arguments).joined(separator: "-"))
             try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
                 XCTContext.runActivity(named: "\(state): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-                // The system's own tab bar and its accessory's edges.
-                return issue.element?.elementType == .tabBar
+                // The system's own tab bar and its accessory's edges, and your
+                // handle, which is what you are called here.
+                return issue.element?.elementType == .tabBar || issue.element?.label.hasPrefix("@") == true
             }
         }
     }

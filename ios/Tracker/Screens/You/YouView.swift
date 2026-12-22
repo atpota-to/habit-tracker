@@ -176,11 +176,12 @@ private struct YouHead: View {
                 if isSupporter, !isPhone { SupporterBadge() }
             }
             if name.showHandle, let handle {
-                Text(verbatim: "@\(handle)")
+                Text(verbatim: HandleBreaks.text("@\(handle)"))
                     .type(isPhone ? .secondary : .row, weight: .medium)
                     .foregroundStyle(Palette.dim)
-                    .lineLimit(1)
+                    .lineLimit(textSize.isAccessibilitySize ? nil : 1)
                     .truncationMode(.tail)
+                    .accessibilityLabel(Text(verbatim: "@\(handle)"))
             }
         }
     }

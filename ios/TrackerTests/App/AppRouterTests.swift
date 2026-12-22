@@ -555,7 +555,7 @@ import UIKit
 
     /// A view asks for the screen it is drawn in.
     @Test func aViewAsksForItsOwnScreen() async throws {
-        let router = router(), asks = EmptyView().asksBeforeLeaving(when: { true }) { false }
+        let router = router(), asks = Color.clear.asksBeforeLeaving(when: { true }) { false }
         router.isEditingProfile = true
         let windows = try [
             hosted(asks.environment(\.isInEditProfile, true).environment(router)), hosted(asks.environment(\.isInFlow, true).environment(router)),
@@ -569,7 +569,7 @@ import UIKit
     private func hosted(_ view: some View) throws -> UIWindow {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: ZStack { Color.clear; view })
+        window.rootViewController = UIHostingController(rootView: view)
         window.isHidden = false
         window.layoutIfNeeded()
         return window
