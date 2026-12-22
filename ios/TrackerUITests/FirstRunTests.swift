@@ -8,7 +8,9 @@ nonisolated final class FirstRunTests: XCTestCase {
     @MainActor private func open(_ arguments: String...) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-now", "2026-09-28T19:00:00Z", "-fixture"] + arguments
+        // At the usual text size, whatever the phone was left at.
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL", "-now", "2026-09-28T19:00:00Z", "-fixture"]
+            + arguments
         app.launch()
         XCTAssertTrue(app.staticTexts["What would you like to keep track of?"].waitForExistence(timeout: 90))
         return app
