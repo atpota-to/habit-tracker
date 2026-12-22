@@ -103,7 +103,7 @@ private struct PageTitle: ViewModifier {
     }
 }
 
-private struct FootAction: ViewModifier {
+private struct TakesFootFocus: ViewModifier {
     @Environment(AppRouter.self) private var router: AppRouter?
     @AccessibilityFocusState private var focused: Bool
     @State private var isShown = false
@@ -125,5 +125,5 @@ extension View {
     func pageTitle() -> some View { modifier(PageTitle()) }
 
     /// The page's main action: where `focusFoot` lands.
-    func footAction() -> some View { modifier(FootAction()) }
+    func footAction() -> some View { modifier(TakesFootFocus()) }
 }
