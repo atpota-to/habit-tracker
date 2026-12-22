@@ -128,7 +128,7 @@ public extension HomeModel {
     /// joined first. `lifecycleOf` is `Groups.phaseOf`'s, by local days, so a
     /// challenge runs all of its last day.
     static func pickChallenge(_ participations: [ParticipantRef], cal: JSCalendar, challengeOf: (_ uri: String) -> ChallengeRef?,
-                              lifecycleOf: (ChallengeValue) -> ChallengeLifecycle) -> ChallengePick? {
+                              lifecycleOf: (ChallengeValue) -> Groups.Phase) -> ChallengePick? {
         var best: (pick: ChallengePick, end: Double, joined: String)?
         for p in participations {
             guard let uri = Analytics.truthyString(p.value["challenge"]), let c = challengeOf(uri), lifecycleOf(c.challenge) == .active else {

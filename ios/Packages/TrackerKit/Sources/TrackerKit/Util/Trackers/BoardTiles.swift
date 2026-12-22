@@ -276,11 +276,11 @@ private struct TileReader {
         let rows = TrackerPage.steps(t, page, ctx)
         guard !rows.isEmpty else { return TileModel(note: "No steps yet", summary: "\(name), no steps yet") }
         let done = rows.count(where: \.done)
-        let next = rows.first { !$0.done }.map { Analytics.truthyString($0.milestone.raw["title"]) ?? "a step" }
+        let next = rows.first { !$0.done }.map { Analytics.truthyString($0.milestone.raw["title"]) ?? "" }
         let shown = rows.prefix(12)
         return TileModel(
             kind: .steps, value: "\(done) of \(rows.count)",
-            caption: next.map { "Next: \($0)" } ?? "Every step is done",
+            caption: next.map { "Next: \($0.isEmpty ? "a step" : $0)" } ?? "Every step is done",
             summary: "\(name), \(done) of \(rows.count) steps done\(next.map { ", next \($0)" } ?? "")",
             chart: .steps(shown.map { $0.done ? .done : .todo }, columns: min(shown.count, 10)))
     }

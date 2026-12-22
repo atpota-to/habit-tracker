@@ -422,7 +422,8 @@ private struct CheckinReader {
             let tail = reminds ? (early ? " This device will remind you, or start it early." : " This device will remind you.")
                 : early ? " You can start it early." : ""
             let lower = time.prefix(1).lowercased() + time.dropFirst()
-            return Words(state: .upcoming, actionable: false, headline: headline,
+            // A weekly count's day is unset, so there is nothing to name.
+            return Words(state: .upcoming, actionable: false, headline: headline.isEmpty ? nil : headline,
                          line: "\(HomeModel.pageCount(progress.toGo, "tracker", "trackers")), \(lower).\(tail)", subtitle: headline)
         default: return nil
         }
