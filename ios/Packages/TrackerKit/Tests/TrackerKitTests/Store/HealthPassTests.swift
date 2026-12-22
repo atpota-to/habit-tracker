@@ -325,6 +325,29 @@ import Testing
         w.health.setEvents("mindfulSession", [session("2026-10-16", "A", 600)])
         await store.healthChanged(["mindfulSession"], days: ["2026-10-17"])
         #expect(w.shown(mindful) == ["16 = 600 auto", "18 = 300"])
+        // One deleted says only its UUID: the entry it made here says its day.
+        w.health.setEvents("mindfulSession", [])
+        await store.healthChanged(["mindfulSession"], days: [], deleted: ["A", "someone else's"])
+        #expect(w.shown(mindful) == ["18 = 300"])
+    }
+
+    /// A reading is a row and a day's flow a line, never a figure for the day.
+    @Test func rowsAndLinesAreEntriesOfTheirOwn() async {
+        await start()
+        let pressure = w.link("pressure", "bloodPressure", value: ["inputMethod": "form"], collection: "dataset")
+        let flow = w.link("flow", "menstrualFlow", value: ["inputMethod": "choice"], collection: "list")
+        w.health.setEvents("bloodPressure", [AutoEntryDiff.Derived(rkey: HealthDerivation.eventRkey(trackerURI: pressure.uri, uuid: "A"), date: "2026-10-17", fields: [
+            "fields": [["key": "systolic", "value": 121], ["key": "diastolic", "value": 79]],
+        ])])
+        w.health.setEvents("menstrualFlow", [AutoEntryDiff.Derived(rkey: HealthDerivation.eventRkey(trackerURI: flow.uri, uuid: "B"), date: "2026-10-18", fields: [
+            "value": 1, "choice": "light",
+        ])])
+        await pass()
+        let row = store.readEntries(for: pressure.uri).first?.value
+        #expect(row?["value"] == nil && row?["trackerKind"] == "dataset" && row?["fields"]?.arrayValue?.count == 2)
+        #expect(store.readEntries(for: flow.uri).first?.value["choice"] == "light" && w.shown(flow) == ["18 = 1 auto"])
+        #expect(w.health.takeAsked().allSatisfy { !$0.hasPrefix("days") })
+        #expect(w.stored(pressure).isEmpty && w.stored(flow).isEmpty && world.queued.isEmpty)
     }
 
     // MARK: What is gone
