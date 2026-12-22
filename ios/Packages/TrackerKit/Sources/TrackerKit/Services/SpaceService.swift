@@ -44,6 +44,8 @@ public actor SpaceSupportCache {
     private let kv: any KeyValueStore
     private let now: @Sendable () -> Date
     private var known: Bool?
+    /// Whose word this is: `reset` starts the next account's.
+    private(set) var account = 0
 
     public init(kv: any KeyValueStore, now: @escaping @Sendable () -> Date) {
         self.kv = kv
@@ -67,8 +69,15 @@ public actor SpaceSupportCache {
         kv.setString(OrderedJSON.object([.init("v", .bool(served)), .init("at", .int(JSEpoch.ms(now())))]).stringify(), forKey: Self.key)
     }
 
+    /// The host's answer to a question asked of `account`; dropped when that
+    /// one has been left since, or the next would be told what its host never said.
+    func store(_ served: Bool, for account: Int) {
+        if account == self.account { store(served) }
+    }
+
     /// Forgets it: signed out, or asked to look again.
     public func reset() {
+        account += 1
         known = nil
         kv.setString(nil, forKey: Self.key)
     }
@@ -155,13 +164,14 @@ public struct SpaceService: Sendable {
     /// them and the host must serve them. `force` asks the host again.
     public func probeSupport(capabilities: BFFCapabilities, hasAgent: Bool, force: Bool = false) async -> SpaceProbe {
         guard hasAgent, capabilities.spaces else { return SpaceProbe(supported: false, reason: .backend) }
+        let account = await cache.account
         if !force, let known = await cache.cached() { return SpaceProbe(supported: known, reason: known ? nil : .pds) }
         do {
             _ = try await agent.listSpaces(limit: 1)
-            await cache.store(true)
+            await cache.store(true, for: account)
             return SpaceProbe(supported: true)
         } catch where looksUnsupported(error) {
-            await cache.store(false)
+            await cache.store(false, for: account)
             return SpaceProbe(supported: false, reason: .pds)
         } catch {
             // Offline, a busy host, a session that ended: no answer either way.
@@ -179,12 +189,11 @@ public struct SpaceService: Sendable {
     /// Every space this account holds a repo in, or those of one type.
     public func listSpaces(type: String? = nil) async throws -> [String] {
         var out: [String] = []
-        var cursor: String?
-        repeat {
+        try await eachCursor { cursor in
             let page = try await agent.listSpaces(limit: 100, cursor: cursor, type: type)
             out += page.uris
-            cursor = page.cursor
-        } while cursor != nil
+            return page.cursor
+        }
         return out
     }
 
@@ -285,12 +294,11 @@ public struct SpaceService: Sendable {
 
     public func listMembers(_ space: String) async throws -> [SpaceMember] {
         var out: [SpaceMember] = []
-        var cursor: String?
-        repeat {
+        try await eachCursor { cursor in
             let page = try await agent.listMembers(space: space, cursor: cursor)
             out += page.members
-            cursor = page.cursor
-        } while cursor != nil
+            return page.cursor
+        }
         return out
     }
 
@@ -321,16 +329,15 @@ public struct SpaceService: Sendable {
     /// Every record of one collection, in the host's order.
     @concurrent public func listSpaceRecords(space: String, did: String, collection: String) async throws -> [SpaceRecord] {
         var out: [SpaceRecord] = []
-        var cursor: String?
-        repeat {
+        try await eachCursor { cursor in
             let page = try await agent.spaceListRecords(space: space, repo: did, collection: collection, cursor: cursor)
             out += page.records.map { row in
                 let named = row.collection.flatMap { $0.isEmpty ? nil : $0 } ?? collection
                 return SpaceRecord(uri: "\(space)/\(did)/\(named)/\(row.rkey)", cid: row.cid, rkey: row.rkey, did: did, space: space,
                                    collection: named, value: row.value)
             }
-            cursor = page.cursor
-        } while cursor != nil
+            return page.cursor
+        }
         return out
     }
 

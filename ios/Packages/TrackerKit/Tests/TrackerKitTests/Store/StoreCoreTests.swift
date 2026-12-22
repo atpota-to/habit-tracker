@@ -1,0 +1,389 @@
+// The store's session: what a snapshot paints, what signing out leaves, what
+// was refused, and that nothing happens with no account (docs/ios/port/
+// 02-store.md §5.21's painting, §5.23, §5.25; 00-conventions.md §3.18). 00
+// §4.6 names no suite for §5.23 and §5.25 over the store.
+
+import Foundation
+import Testing
+@testable import TrackerKit
+
+@MainActor @Suite struct StoreCoreTests {
+    typealias V = StoreVectors
+
+    let world = StoreWorld()
+    var store: TrackerStore { world.store }
+
+    private func put(_ collection: TrackerCollection, _ rkey: String, _ value: JSONObject) {
+        world.host.put(value, did: V.me, collection: collection.nsid, rkey: rkey)
+    }
+
+    private func run(_ rkey: String = "run") -> RepoRecord { V.row("number", rkey, ["name": "Run", "inputMethod": "value"]) }
+
+    // MARK: §5.21, painting
+
+    /// The preview's sample account, painted offline: ready, never loaded.
+    @Test func theFixture() async throws {
+        let fixture = try TrackerJSON.decode(Fixtures.data("preview-london-2026-10-18T2020.json")).objectValue
+        for (name, value) in try #require(fixture?["variants"]?.objectValue) {
+            let variant = try #require(value.objectValue)
+            let did = try #require(variant["did"]?.stringValue)
+            let world = StoreWorld()
+            let snapshot = StoreSnapshot(json: try #require(variant["snapshot"]?.objectValue), did: did)
+            world.snapshots.save(snapshot, did: did)
+            world.snapshots.persistNow()
+            world.network.isOnline = false
+            let store = world.store
+            store.initialize(did: did, handle: nil)
+            guard snapshot.paints else { continue }
+            #expect(store.status == .ready && store.loadedAt == nil && store.settledAt == nil && store.partsAt == nil, "\(name)")
+            #expect(store.slices == snapshot.slices && store.runningTimer == snapshot.runningTimer, "\(name)")
+            #expect(store.known == snapshot.knownSlices, "\(name)")
+            // Saved again, it says the same, under the same keys.
+            await world.settle()
+            store.persist()
+            store.persistNow()
+            let saved = try #require(world.snapshots.json(did: did))
+            #expect(Set(saved.keys) == SnapshotTests.keys, "\(name)")
+            let again = StoreSnapshot(json: saved, did: did)
+            #expect(again.slices == snapshot.slices && again.runningTimer == snapshot.runningTimer
+                && again.knownSlices == snapshot.knownSlices, "\(name)")
+        }
+    }
+
+    /// Nothing tracked yet is an answer, not a wait.
+    @Test func anEmptySnapshot() async {
+        world.snapshots.save(StoreSnapshot(json: ["trackers": [], "known": ["preferences", "bogus"]], did: V.me), did: V.me)
+        world.network.isOnline = false
+        await world.signIn()
+        #expect(store.status == .ready && store.trackers.isEmpty && store.known == [.preferences] && store.loadedAt == nil)
+    }
+
+    /// Without one it waits for its first load.
+    @Test func noSnapshot() async {
+        world.network.isOnline = false
+        await world.signIn()
+        #expect(store.status == .loading && store.did == V.me)
+    }
+
+    /// The launch after one that was cut short: a snapshot older than the
+    /// queue is painted with the queue over it (C-43).
+    @Test func theQueueOverTheSnapshot() async throws {
+        put(.number, "run", ["name": "Run"])
+        await world.signIn()
+        store.persistNow()
+        let old = try #require(world.snapshots.snapshot(did: V.me))
+        world.network.isOnline = false
+        world.log(run(), 7)
+        world.create(.list, "journal")
+        world.delete(run())
+        store.enqueuePut(.timer, "self", ["tracker": .string(V.uri("time", "reading")), "startedAt": "2026-10-18T19:00:00.000Z"])
+        store.persistNow()
+        world.snapshots.save(old, did: V.me)
+        world.snapshots.persistNow()
+
+        let next = StoreWorld(on: world.device, services: world.services, launch: 1)
+        next.network.isOnline = false
+        next.store.initialize(did: V.me, handle: nil)
+        #expect(next.store.status == .ready && next.store.trackers.map(\.rkey) == ["journal"])
+        #expect(next.store.runningTimer?.trackerUri == V.uri("time", "reading"))
+        #expect(next.sync.pending == 4 && !next.sync.online)
+    }
+
+    /// A clock on a space's tracker runs on this device only, so a queued
+    /// public one doesn't take its place.
+    @Test func aClockOfItsOwn() throws {
+        let local = RunningClock(trackerUri: V.uri(in: V.personal, "time", "sit"), startedAt: "2026-10-18T19:00:00.000Z")
+        world.snapshots.save(StoreSnapshot(RecordSlices(), runningTimer: local, known: []), did: V.me)
+        try world.outbox.add(V.delete("d", "timer", "self"))
+        world.network.isOnline = false
+        store.initialize(did: V.me, handle: nil)
+        #expect(store.runningTimer == local && store.isLocalClock())
+    }
+
+    // MARK: Signing out, and in again
+
+    /// Everything goes but the snapshot and the queue, unless the account is
+    /// forgotten.
+    @Test(arguments: [false, true]) func reset(_ forget: Bool) async {
+        put(.number, "run", ["name": "Run"])
+        await world.signIn()
+        world.network.isOnline = false
+        world.create(.number, "swim")
+        #expect(world.sync.pending == 1)
+        store.reset(forgetSnapshot: forget)
+        #expect(store.did == nil && store.status == .idle && store.trackers.isEmpty && store.known.isEmpty)
+        #expect(store.loadedAt == nil && store.settledAt == nil && store.refused.isEmpty && store.partsAt == nil)
+        #expect(world.sync.pending == 0 && !world.sync.syncing && world.queued.count == 1)
+        let kept = world.snapshots.snapshot(did: V.me)
+        #expect(forget ? kept == nil : kept?.trackers?.count == 2)
+        // A flush set before it isn't another account's.
+        world.network.isOnline = true
+        world.timers.advance(ms: 1000)
+        await world.settle()
+        #expect(world.services.writes.isEmpty)
+    }
+
+    /// Another account straight after: its own snapshot, its own queue, and
+    /// the pass still sending for the first one touches nothing.
+    @Test func anotherAccount() async {
+        await world.signIn()
+        world.create(.number, "run")
+        world.create(.number, "swim")
+        let gate = world.services.hold { $0.puts(.number) }
+        Task { await store.flush() }
+        await world.settle()
+        #expect(gate.isWaiting)
+        store.reset()
+        world.host.put(["name": "Sketch"], did: "did:plc:mira", collection: TrackerCollection.number.nsid, rkey: "sketch")
+        await world.signIn("did:plc:mira")
+        #expect(store.trackers.map(\.rkey) == ["sketch"] && store.status == .ready)
+        gate.open()
+        await world.settle()
+        // The write landed as the account that made it; the next waits for it.
+        #expect(world.services.writes.map(\.did) == [V.me] && world.queued.map(\.rkey) == ["swim"])
+        #expect(store.trackers.map(\.rkey) == ["sketch"] && world.sync.pending == 0 && !world.sync.syncing)
+        store.reset()
+        await world.signIn()
+        #expect(world.queued.isEmpty && Set(store.trackers.map(\.rkey)) == ["run", "swim"])
+        #expect(world.services.writes.map(\.did) == [V.me, V.me])
+    }
+
+    // MARK: §5.23, refused writes
+
+    @Test func refusedWrites() async {
+        let one = DrainLoadTests.dropped
+        func n(_ n: Int) -> String { "\(n) changes couldn’t be saved and were reverted." }
+        await world.signIn()
+        let services = world.services
+        let refuse: FakeStoreServices.Rule = { $0.kind == .put ? StoreWorld.error(400) : nil }
+        services.fail(refuse)
+
+        // 1
+        let t1 = world.create(.number, "t1", name: "Run")
+        await world.flush()
+        #expect(store.refused == [t1.uri] && store.wasRefused(t1.uri) && !store.wasRefused(nil))
+        #expect(world.messages == [one] && store.trackers.isEmpty)
+        // 2, 3
+        #expect(store.claimRefused(t1.uri) && world.messages.isEmpty)
+        #expect(store.claimRefused(t1.uri) && !store.claimRefused(V.uri("number", "nope")) && world.messages.isEmpty)
+        // 4
+        let t2 = world.create(.number, "t2")
+        world.createFolder("mornings", name: "Mornings")
+        await world.flush()
+        #expect(world.messages == [n(2)] && store.refused == [t1.uri, t2.uri])
+        // 5
+        let t3 = world.create(.list, "t3")
+        await world.flush()
+        #expect(world.messages == [n(3)] && store.refused == [t1.uri, t2.uri, t3.uri])
+        // 6
+        #expect(store.claimRefused(t2.uri) && world.messages == [n(2)])
+        #expect(store.claimRefused(t3.uri) && world.messages == [one])
+        // 7
+        let t4 = world.create(.number, "t4")
+        await world.flush()
+        for toast in world.toasts.toasts { world.toasts.dismiss(toast.id) }
+        #expect(store.claimRefused(t4.uri) && world.messages.isEmpty)
+        // 8
+        services.answer()
+        world.create(.number, "t4", name: "Again")
+        await world.flush()
+        #expect(!store.wasRefused(t4.uri) && store.refused == [t1.uri, t2.uri, t3.uri])
+        // 9
+        services.fail { call in
+            call.kind == .put ? StoreWorld.error(call.rkey == "a" ? 400 : 503) : nil
+        }
+        services.forgetCalls()
+        let a = world.create(.number, "a")
+        world.create(.number, "b")
+        await world.flush()
+        #expect(services.writes.count == 2 && world.messages == [one] && store.wasRefused(a.uri))
+        #expect(world.queued.map(\.rkey) == ["b"] && services.calls.contains { $0.reads(.entry) })
+        for toast in world.toasts.toasts { world.toasts.dismiss(toast.id) }
+        services.answer()
+        await world.flush()
+        // 10
+        let gone = world.create(.number, "gone")
+        let gate = services.hold { $0.puts(.number) }
+        Task { await store.flush() }
+        await world.settle()
+        world.delete(gone)
+        gate.open(StoreWorld.error(400))
+        await world.settle()
+        #expect(!store.wasRefused(gone.uri) && world.messages == [one])
+        await world.flush()
+        // 11
+        services.fail(refuse)
+        let t5 = world.create(.number, "t5")
+        await world.flush()
+        #expect(store.wasRefused(t5.uri))
+        world.delete(t5)
+        #expect(!store.wasRefused(t5.uri) && !store.refused.contains(t5.uri))
+        // 12
+        store.reset()
+        #expect(store.refused.isEmpty && !store.retrying)
+    }
+
+    /// A page claims its tracker while the pass runs: only the folder is said.
+    @Test func claimedMidPass() async {
+        await world.signIn()
+        world.services.fail { $0.kind == .put ? StoreWorld.error(400) : nil }
+        let run = world.create(.number, "run")
+        world.clock.advance(seconds: 1)
+        world.createFolder("body")
+        let gate = world.services.hold { $0.puts(.folder) }
+        Task { await store.flush() }
+        await world.settle()
+        #expect(gate.isWaiting && store.wasRefused(run.uri) && world.messages.isEmpty)
+        #expect(store.claimRefused(run.uri))
+        gate.open(StoreWorld.error(400))
+        await world.settle()
+        #expect(world.messages == [DrainLoadTests.dropped])
+    }
+
+    /// A host that is down refuses nothing.
+    @Test func downIsNotRefused() async {
+        await world.signIn()
+        world.services.fail { $0.kind == .put ? StoreWorld.error(503) : nil }
+        let run = world.create(.number, "run")
+        await world.flush()
+        #expect(!store.wasRefused(run.uri) && world.messages.isEmpty)
+    }
+
+    // MARK: §5.25, no account
+
+    /// What a mutation can reach without an account changes nothing and says
+    /// nothing. Its table's other rows are the later writers' own.
+    @Test func noAccount() async {
+        let reading = V.row("time", "reading", ["name": "Reading"])
+        #expect(store.noAccount)
+        store.enqueuePut(.number, "run", ["name": "Run"])
+        store.enqueueDelete(.number, "run")
+        store.enqueueDeletes(.entry, ["a", "b"])
+        store.enqueueOccurrence("evening-2026-10-18-1", [:])
+        #expect(store.addTimeEntry(reading, startedAt: "2026-10-20T08:00:00.000Z", endedAt: "2026-10-20T08:30:00.000Z")
+            == OkResult(ok: false))
+        await store.savePreferences(["theme": .set("dark")])
+        await store.setUnits(.imperial)
+        #expect(await store.syncConnectedTracker(run()) == ConnectionSyncResult(ok: false))
+        await store.load()
+        await store.flush()
+        await store.refresh()
+        store.persist()
+        await world.settle()
+        #expect(store.status == .idle && store.slices == RecordSlices() && store.settledAt == nil && store.known.isEmpty)
+        #expect(world.outbox.ops(for: V.me).isEmpty && world.toasts.toasts.isEmpty && world.services.calls.isEmpty)
+    }
+
+    /// Nothing asked of a signed-out store reads back as yours.
+    @Test func signedOutReads() {
+        #expect(!store.isFollowing("did:plc:mira") && !store.isLiked(V.uri("entry", "e")) && !store.isBlocked("did:plc:mira"))
+        #expect(store.blockedDids.isEmpty && store.privatePartSpace == nil && store.partsState == PartsState(read: false, reachable: false))
+        #expect(store.loadFacts == LoadFacts(status: .idle, loadedAt: nil, settledAt: nil) && store.ownRecords != .known)
+        #expect(store.ownBlockRead().localOutgoing == false && !store.trackersReady && store.tracker(byUri: V.uri("number", "run")) == nil)
+    }
+
+    // MARK: Own records (C-98, C-99)
+
+    /// An absence is believed only once a whole load came back, or a snapshot
+    /// is all there is to go on.
+    @Test func ownRecords() async {
+        put(.block, "b", ["subject": "did:plc:troll"])
+        world.services.fail { $0.reads(.block) ? StoreWorld.error(502) : nil }
+        await world.signIn()
+        #expect(store.status == .ready && store.ownRecords == .failed && store.ownBlockRead() == ([], false))
+        world.services.answer()
+        await store.load()
+        #expect(store.ownRecords == .known && store.ownBlockRead() == (["did:plc:troll"], true))
+        #expect(store.isBlocked("did:plc:troll"))
+
+        let next = StoreWorld(on: world.device, services: world.services, launch: 1)
+        store.persistNow()
+        next.network.isOnline = false
+        next.sync.set(online: false)
+        next.store.initialize(did: V.me, handle: nil)
+        #expect(next.store.ownRecords == .known && next.store.ownBlockRead() == (["did:plc:troll"], true))
+        next.network.isOnline = true
+        next.sync.set(online: true)
+        #expect(next.store.ownRecords == .wait && next.store.ownBlockRead().localOutgoing == false)
+    }
+
+    // MARK: The queue
+
+    /// Only what the disk took is queued: a full phone says so, and the write
+    /// is on this device alone.
+    @Test func aFullDisk() async {
+        await world.signIn()
+        world.device.log.failsWrites = true
+        world.create(.number, "run")
+        #expect(world.messages == ["Couldn’t queue an offline change."] && world.queued.isEmpty && world.sync.pending == 0)
+        // A load doesn't take it for a write on its way.
+        await store.load()
+        #expect(store.trackers.isEmpty)
+    }
+
+    /// A burst is one pass, 200 ms after its first write.
+    @Test func aBurst() async {
+        await world.signIn()
+        world.services.forgetCalls()
+        for n in 1 ... 5 {
+            world.log(run(), n)
+            world.timers.advance(ms: 30)
+        }
+        await world.settle()
+        #expect(world.queued.count == 1 && world.services.writes.isEmpty)
+        world.timers.advance(ms: 50)
+        await world.settle()
+        #expect(world.queued.isEmpty && world.services.writes.map { $0.record?["value"] } == [5])
+    }
+
+    /// Refused before it is queued: a folder of the public repo naming a
+    /// space, a private part bound for it, a private column's value in an
+    /// entry (its part with it).
+    @Test func whatIsNeverQueued() async {
+        await world.signIn()
+        let ride = V.row("dataset", "ride", ["fields": [["key": "km", "type": "number"], ["key": "hr", "type": "number", "visibility": "private"]]])
+        store.trackers = [ride]
+        let row: JSONObject = ["tracker": .string(ride.uri), "trackerKind": "dataset", "fields": [["key": "hr", "value": 150]]]
+        let part: JSONObject = ["entry": .string(V.uri("entry", "r")), "tracker": .string(ride.uri), "fields": [["key": "hr", "value": 150]]]
+        store.enqueuePut(.folder, "body", ["members": [.string(V.uri(in: V.personal, "number", "pulse"))]])
+        store.enqueuePut(.entryPart, "r", part)
+        store.enqueuePut(.entryPart, "r", part, space: V.group)
+        store.enqueuePut(.folderPart, "body", ["folder": .string(V.uri("folder", "mind")), "members": []], space: V.personal)
+        #expect(world.queued.isEmpty && world.messages == Array(repeating: DrainLoadTests.leaked, count: 4))
+        store.enqueueBatch([
+            BatchItem(type: .put, collection: TrackerCollection.entry.nsid, rkey: "r", record: row),
+            BatchItem(type: .put, collection: TrackerCollection.entryPart.nsid, rkey: "r", record: part, space: V.personal, after: true),
+        ])
+        #expect(world.queued.isEmpty && world.messages.count == 5)
+        // The same value, already public, may stay; and the part alone may go.
+        store.enqueuePut(.entry, "r", row, prior: [["key": "hr", "value": 150]])
+        store.enqueuePut(.entryPart, "r", part, space: V.personal, after: true)
+        store.enqueuePut(.folderPart, "body", ["folder": .string(V.uri("folder", "body")), "members": [.string(V.uri(in: V.personal, "number", "pulse"))]],
+                         space: V.personal)
+        #expect(world.messages.count == 5)
+        #expect(world.queuedKeys == ["put folderPart/body", "put entry/r", "put entryPart/r"])
+    }
+
+    /// A record follows what it names into its space, and a delete says where.
+    @Test func whereItGoes() async {
+        await world.signIn()
+        let pulse = V.uri(in: V.personal, "number", "pulse")
+        store.enqueuePut(.entry, "e", ["tracker": .string(pulse), "value": 60])
+        store.enqueueDelete(.entry, "f", space: V.personal)
+        store.enqueueDelete(.entry, "g")
+        #expect(world.queued.map(\.space) == [V.personal, V.personal, nil])
+        await world.flush()
+        #expect(world.host.record(did: V.me, collection: TrackerCollection.entry.nsid, rkey: "e", space: V.personal) != nil)
+    }
+
+    /// An archived tracker says why it takes nothing.
+    @Test func archived() async {
+        await world.signIn()
+        var old = run()
+        store.trackers = [old]
+        #expect(!store.refuseArchived(old) && world.messages.isEmpty)
+        old.value["archivedAt"] = "2026-10-01T08:00:00.000Z"
+        store.trackers = [old]
+        #expect(store.refuseArchived(run()) && world.messages == ["This tracker is archived. Unarchive it to log."])
+    }
+}

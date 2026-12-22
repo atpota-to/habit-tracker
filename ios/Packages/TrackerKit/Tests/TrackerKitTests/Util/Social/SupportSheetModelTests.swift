@@ -201,6 +201,21 @@ private func through(_ sources: String...) -> SupportServerReading {
         #expect(SupportSheetModel.isSupporter(SupportInputs(store: sub(token: mine.uppercased()), token: .ready(mine))))
     }
 
+    /// Refunded while Apple still tries to take the next payment: another
+    /// account's is still named as another's, with no plan to press, and this
+    /// account's own reads as refunded (24 §6.4's order).
+    @Test func refundedWhileRetrying() {
+        for token in [theirs, nil] {
+            let s = resolve(SupportInputs(server: .answered(nil), store: sub(.inBillingRetry, token: token, revoked: true, refunded: true),
+                                          offers: .loaded([monthly]), token: .ready(mine), linkedElsewhere: token == nil))
+            #expect(s.state == .linkedElsewhere && s.reading == SupportWords.linkedElsewhere)
+            #expect(s.description == SupportWords.pitch && s.actions == [.manage])
+        }
+        let own = resolve(SupportInputs(server: .answered(nil), store: sub(.inBillingRetry, revoked: true, refunded: true),
+                                        offers: .loaded([monthly]), token: .ready(mine)))
+        #expect(own.state == .offer && own.reading == SupportWords.refunded)
+    }
+
     /// While whose it is can't be told, the sheet names the subscription and
     /// thanks nobody, as the head wears no badge.
     @Test(arguments: [SupportTokenReading.unknown, .failed]) func whoseItIsUnknown(_ token: SupportTokenReading) {
@@ -281,8 +296,8 @@ private func through(_ sources: String...) -> SupportServerReading {
                         let supporter = SupportSheetModel.isSupporter(i)
                         var live = false, ofTheirs = linked
                         if case .subscription(let held) = store {
-                            live = held.entitles || (held.renewal == .inBillingRetry && held.revokedAt == nil)
                             ofTheirs = linked || (held.appAccountToken == theirs && token != .unknown && token != .failed)
+                            live = held.entitles || (held.renewal == .inBillingRetry && (ofTheirs || held.revokedAt == nil))
                         }
                         let sells = s.actions.contains { if case .subscribe = $0 { true } else { false } }
                         guard !sells || (server.supporter?.active != true && !live && !supporter) else {

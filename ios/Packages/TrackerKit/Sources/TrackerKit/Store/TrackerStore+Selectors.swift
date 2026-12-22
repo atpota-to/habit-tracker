@@ -1,0 +1,124 @@
+// What the screens ask the store (docs/ios/port/02-store.md §1.16, §3.4;
+// 00-conventions.md §3.18, C-97 to C-100, C-170; `src/state/trackerStore.js`'s
+// lookups, `src/hooks/useOwnRecords.js`): a record by its URI, whether you
+// follow, like or block, and how far an absence can be believed. Each reads
+// the observed state, so a view that calls one is drawn again when its answer
+// may have changed.
+
+import Foundation
+
+// MARK: - Trackers and entries
+
+public extension TrackerStore {
+    /// `trackerByUri`.
+    func tracker(byUri uri: String) -> RepoRecord? {
+        trackers.first { $0.uri == uri }
+    }
+
+    /// `entriesFor`: in entry-time order; none for a tracker never logged.
+    func entries(for uri: String) -> [RepoRecord] {
+        entriesByTracker[uri] ?? []
+    }
+
+    /// `trackersReady`: a tracker not found is gone, not merely unread.
+    var trackersReady: Bool { status == .ready }
+
+    /// The space a record is kept in; nil for the public repo.
+    func spaceOf(_ record: RepoRecord?) -> String? {
+        LeakRule.spaceOf(record)
+    }
+
+    /// May a record kept in `dest` (nil: the public repo) name `uri`?
+    func canReference(dest: String?, uri: String) -> Bool {
+        LeakRule.canReference(dest: dest, uri: uri)
+    }
+
+    /// Is this clock running on this device only? One on a tracker in a space
+    /// never writes the public timer record.
+    func isLocalClock(_ running: RunningClock?) -> Bool {
+        ClockResolution.isLocal(running)
+    }
+
+    /// The same of the clock running now.
+    func isLocalClock() -> Bool {
+        isLocalClock(runningTimer)
+    }
+}
+
+extension TrackerStore {
+    /// `currentTracker`: the store's own copy, whatever a caller holds.
+    func currentTracker(_ uri: String) -> RepoRecord? {
+        tracker(byUri: uri)
+    }
+
+    func isArchived(_ tracker: RepoRecord) -> Bool {
+        (currentTracker(tracker.uri) ?? tracker).tracker.isArchived
+    }
+
+    /// `refuseArchived`: an archived tracker takes nothing new, and says so.
+    func refuseArchived(_ tracker: RepoRecord) -> Bool {
+        guard isArchived(tracker) else { return false }
+        toasts.push(StoreRefusal.archived.message)
+        return true
+    }
+}
+
+// MARK: - The private parts
+
+public extension TrackerStore {
+    /// Which of a form's inputs are locked because the private part they are
+    /// kept in can't be written, or read, now (C-170).
+    func privateInputLocks(for tracker: RepoRecord?, row: RepoRecord? = nil) -> InputLocks {
+        PrivateInputs.locks(tracker, row: row, partSpace: privatePartSpace, partsRead: partsAt != nil)
+    }
+
+    /// Whether figures over a form's private columns wait for its parts.
+    func privatePartsHold(for tracker: RepoRecord?, entries: [RepoRecord]?) -> PartsHold? {
+        PrivateInputs.partsHold(tracker, entries: entries, state: partsState)
+    }
+
+    /// Whether a workout's private routes wait for them.
+    func routeHold(for tracker: RepoRecord?, entries: [RepoRecord]?) -> PartsHold? {
+        PrivateInputs.routeHold(tracker, entries: entries, state: partsState)
+    }
+}
+
+// MARK: - Your own records (C-98, C-99)
+
+public extension TrackerStore {
+    /// How this session's reading of the account stands: what every screen
+    /// asks before it says that something isn't there.
+    var loadFacts: LoadFacts {
+        LoadFacts(status: status, loadedAt: loadedAt, settledAt: settledAt)
+    }
+
+    /// `useOwnRecords`: only `.known` may read an absence as none.
+    var ownRecords: OwnRecordsState {
+        OwnRecords.ownRecordsState(loadFacts, online: sync.online)
+    }
+
+    /// What a read of the AppView that leaves out blocked accounts takes:
+    /// who you blocked, and whether that is the whole of them. Until it is, the
+    /// AppView's own rows of who you blocked count too, so a load that failed
+    /// never brings back someone you blocked.
+    func ownBlockRead() -> (blockedDids: [String], localOutgoing: Bool) {
+        (blockedDids, ownRecords == .known)
+    }
+
+    /// Everyone you blocked. Who blocked you is the AppView's to say.
+    var blockedDids: [String] {
+        blocks.compactMap { $0.value["subject"]?.stringValue }.filter { !$0.isEmpty }
+    }
+
+    func isFollowing(_ did: String) -> Bool {
+        follows.contains { $0.value["subject"]?.stringValue == did }
+    }
+
+    func isLiked(_ uri: String) -> Bool {
+        likes.contains { $0.value["subject"]?.stringValue == uri }
+    }
+
+    func isBlocked(_ did: String) -> Bool {
+        blocks.contains { $0.value["subject"]?.stringValue == did }
+    }
+}
