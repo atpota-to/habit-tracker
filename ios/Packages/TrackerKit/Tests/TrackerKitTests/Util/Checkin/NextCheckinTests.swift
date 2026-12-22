@@ -12,9 +12,9 @@ import Testing
 
     private func summary(_ checkin: CheckinDef = asked, _ devices: [String: CheckinDevice] = ["evening": B.devE], at now: Date,
                          records: [OccurrenceRecord] = [], entries: [String: [EntryRef]] = [:],
-                         later: (String, String) -> [String] = { _, _ in [] }) -> NextCheckin? {
+                         health: [String: HealthDeviceEntry] = [:], later: (String, String) -> [String] = { _, _ in [] }) -> NextCheckin? {
         NextCheckin.summary(CheckinsValue(raw: ["checkins": [.object(checkin.raw)]]), devices: .map(devices), records: records,
-                            trackers: B.TRACKERS, entriesByTracker: entries, now: now, cal: B.london, later: later)
+                            trackers: B.TRACKERS, health: health, entriesByTracker: entries, now: now, cal: B.london, later: later)
     }
 
     /// 20:30, with three trackers to ask.
@@ -31,7 +31,7 @@ import Testing
         let mood = B.checkin("mood", ["kind": "random", "count": 1], name: "Mood", trackers: B.u(B.mood))
         #expect(summary(mood, ["mood": B.window("10:00", "20:00")], at: B.at(B.TODAY, "19:59"))?.text == "One is waiting")
         #expect(summary(B.checkin("evening", ["kind": "times", "count": 1], name: "Evening"), at: now) == nil, "nothing to ask")
-        #expect(NextCheckin.summary(CheckinsValue(raw: [:]), devices: nil, records: [], trackers: B.TRACKERS, entriesByTracker: [:],
+        #expect(NextCheckin.summary(CheckinsValue(raw: [:]), devices: nil, records: [], trackers: B.TRACKERS, health: [:], entriesByTracker: [:],
                                     now: now, cal: B.london) == nil)
     }
 

@@ -20,7 +20,6 @@ extension AppContainer {
             snapshots: SnapshotCache(files: world.files), storeServices: world.services,
             images: PreviewImages.session(world.transport)))
         container.theme.sample = .light
-        world.answer(container.spaces)
         if let route = world.route { container.router.open(address: route) }
         Task { await world.follow(container.store) }
         return container

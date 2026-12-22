@@ -1,9 +1,9 @@
 // First run's plan (docs/ios/port/05-utils-trackers.md §2.27, §3.3, §3.3a;
 // `src/utils/firstRun.js`; vectors §5.13.2): from what was picked and
 // answered to what gets written. Which check-in asks what and the line that
-// says so, the trackers to make, and the check-ins and areas to make or
-// extend (a replay never makes a second Evening, or a second Training).
-// `firstCheckin` joins it with `HomeModel`.
+// says so, the trackers to make, the check-ins and areas to make or extend
+// (a replay never makes a second Evening, or a second Training), and what
+// "First check-in" opens.
 //
 // Which areas first run makes, and the line about them, are
 // `Areas.firstRunAreas` and `Areas.firstRunAreasLine`; this only turns them
@@ -131,6 +131,22 @@ public struct CheckinWrite: Sendable, Hashable {
         self.time = time
         self.trackers = trackers
         self.added = added
+    }
+}
+
+/// What "First check-in" opens.
+public struct FirstCheckin: Sendable, Hashable {
+    /// The plan's check-in.
+    public var id: IdeaSlot
+    /// How many questions it will ask.
+    public var count: Int
+    /// "4 questions, about a minute".
+    public var sub: String
+
+    public init(id: IdeaSlot, count: Int, sub: String) {
+        self.id = id
+        self.count = count
+        self.sub = sub
     }
 }
 
@@ -381,6 +397,20 @@ public enum FirstRun {
             stand[idea.id] = "at://planned/\(URIComponent.encode(idea.id))"
         }
         return Dictionary(checkinWrites(plan, uris: stand, config: config).map { ($0.planId, $0.trackers.count) }) { $1 }
+    }
+
+    /// `firstCheckin(plan, now, { counts })`: what "First check-in" opens:
+    /// with both check-ins the morning one before noon and the evening one
+    /// after, else the one there is; nil with none. `counts` is
+    /// `plannedCounts`', for a replay adding to a check-in the account has.
+    public static func firstCheckin(_ plan: CheckinPlan?, now: Date, cal: JSCalendar, counts: [IdeaSlot: Int] = [:]) -> FirstCheckin? {
+        guard let checkins = plan?.checkins, let first = checkins.first else { return nil }
+        let wanted: IdeaSlot = cal.parts(of: now).hour < 12 ? .morning : .evening
+        let pick = checkins.first { $0.id == wanted } ?? first
+        let n = max(pick.ideas.count, counts[pick.id] ?? 0)
+        let time = HomeModel.timeWords(n * CheckinModel.secondsPerCard)
+        let sub = "\(n == 1 ? "One question" : "\(n) questions"), \(time.prefix(1).lowercased())\(time.dropFirst())"
+        return FirstCheckin(id: pick.id, count: n, sub: sub)
     }
 
     // MARK: The areas

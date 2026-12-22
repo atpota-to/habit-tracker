@@ -1,10 +1,11 @@
-// The landing's sample week (docs/ios/port/05-utils-trackers.md §2.32.1;
-// `src/utils/landingSample.js`; vectors §5.13.6): Alex Rivera's week from the
+// The landing's sample week and the board drawn from it
+// (docs/ios/port/05-utils-trackers.md §2.32; `src/utils/landingSample.js`,
+// `landingModel.js`; vectors §5.13.6). The week is Alex Rivera's from the
 // artboards, as real records of an account that doesn't exist, so the landing
-// can draw it with Home's and the board's own models. Nothing in it is
-// dated after its moment, a Sunday evening, so the calendar week those models
-// read is always full. The board over it, `landingModel.js`' `LandingModel`,
-// is a later step's (it needs `BoardTiles`) and joins this file.
+// draws it with the board's own tile model: what a visitor sees is what the
+// app draws for a real week, not a picture of one. Nothing in it is dated
+// after its moment, a Sunday evening, so the calendar week that model reads
+// is always full.
 //
 // The JS reads a missing or invalid `now` as the clock; here `now` is always
 // a date (C-31).
@@ -300,5 +301,123 @@ public enum LandingSample {
                 "startedAt": iso(at(start, day: offset)), "finishedAt": iso(finished),
             ])
         }
+    }
+}
+
+// MARK: - The board
+
+/// The sample challenge's standings: ranks, never a score on a person.
+public struct LandingChallenge: Sendable, Hashable {
+    /// One row of the standings.
+    public struct Row: Sendable, Hashable, Identifiable {
+        public let id: String
+        public let rank: Int
+        public let name: String
+        /// For a person's avatar; nil for you.
+        public let initials: String?
+        /// The figure as printed, in the challenge's unit.
+        public let value: String
+        /// Of the leader's.
+        public let fraction: Double
+        public let you: Bool
+
+        public init(id: String, rank: Int, name: String, initials: String?, value: String, fraction: Double, you: Bool) {
+            self.id = id
+            self.rank = rank
+            self.name = name
+            self.initials = initials
+            self.value = value
+            self.fraction = fraction
+            self.you = you
+        }
+    }
+
+    public let name: String
+    public let meta: String
+    public let unit: String
+    public let color: TrackerLabel
+    public let rows: [Row]
+    public let line: String
+
+    public init(name: String, meta: String, unit: String, color: TrackerLabel, rows: [Row], line: String) {
+        self.name = name
+        self.meta = meta
+        self.unit = unit
+        self.color = color
+        self.rows = rows
+        self.line = line
+    }
+}
+
+/// A tracker of the sample and its tile.
+public struct LandingTile: Sendable, Hashable, Identifiable {
+    public var tracker: TrackerRef
+    public var model: TileModel
+    public var id: String { tracker.uri }
+
+    public init(tracker: TrackerRef, model: TileModel) {
+        self.tracker = tracker
+        self.model = model
+    }
+}
+
+/// Everything the landing draws.
+public struct LandingScreen: Sendable, Hashable {
+    /// The Sunday evening the week is drawn at.
+    public var moment: Date
+    public var sample: LandingWeek
+    /// The board, in `LandingModel.tiles`' order.
+    public var tiles: [LandingTile]
+    public var challenge: LandingChallenge
+
+    public init(moment: Date, sample: LandingWeek, tiles: [LandingTile], challenge: LandingChallenge) {
+        self.moment = moment
+        self.sample = sample
+        self.tiles = tiles
+        self.challenge = challenge
+    }
+}
+
+public enum LandingModel {
+    /// `LANDING_TILES`: the trackers the board draws, in order, one of each
+    /// way of keeping track (an amount, a count, a yes or no, a rating, a
+    /// time, a project, a measurement, a journal).
+    public static let tiles = ["Run", "Water", "Stretch", "Mood", "Reading", "Kitchen reno", "Weight", "Garden log"]
+
+    /// `LANDING_CHALLENGE`.
+    public static let challenge = LandingChallenge(
+        name: "Autumn kilometres", meta: "Public challenge · 13 days left", unit: "km", color: .brick,
+        rows: [
+            .init(id: "jb", rank: 1, name: "Jonas Berg", initials: "JB", value: "58.3", fraction: 1, you: false),
+            .init(id: "mo", rank: 2, name: "Mira Okafor", initials: "MO", value: "52.0", fraction: 52 / 58.3, you: false),
+            .init(id: "you", rank: 3, name: "You", initials: nil, value: "47.6", fraction: 47.6 / 58.3, you: true),
+        ],
+        line: "4.4 km to 2nd. Tonight’s run counts.")
+
+    /// `landingModel(now)`: the sample week at the Sunday evening on or
+    /// before `now`, so a Monday's visitor sees the same whole week as a
+    /// Sunday's, with the board's tile for each of `tiles`.
+    ///
+    /// Build it once for a moment: it changes only when the Sunday does.
+    public static func model(now: Date, cal: JSCalendar, locale: Locale, viewer: UnitsViewer) -> LandingScreen {
+        let moment = LandingSample.moment(now, cal: cal)
+        let sample = LandingSample.buildWeek(moment, cal: cal)
+        let ctx = ProjectContext(trackers: sample.trackers, entriesByTracker: sample.entriesByTracker)
+        let board = tiles.compactMap { name in sample.trackers.first { $0.value["name"]?.stringValue == name } }.map { t in
+            LandingTile(tracker: t, model: shortMeta(BoardTiles.tileModel(
+                t, sample.entriesByTracker[t.uri] ?? [], now: moment, ctx: ctx, device: nil, viewer: viewer, cal: cal, locale: locale)))
+        }
+        return LandingScreen(moment: moment, sample: sample, tiles: board, challenge: challenge)
+    }
+
+    /// `shortMeta(model)`: a trend's "−0.9 kg this month" wraps beside its
+    /// name in a narrow tile, where the figure alone fits (the chart's words
+    /// still say "this month").
+    private static func shortMeta(_ model: TileModel) -> TileModel {
+        let month = " this month"
+        guard model.kind == .trend, model.metaShort.isEmpty, model.meta.hasSuffix(month) else { return model }
+        var out = model
+        out.metaShort = String(model.meta.dropLast(month.count))
+        return out
     }
 }

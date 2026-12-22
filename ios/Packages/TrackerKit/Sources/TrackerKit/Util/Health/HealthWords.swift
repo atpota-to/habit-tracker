@@ -295,10 +295,12 @@ public enum HealthWords {
         " Its figures from Apple Health stay on \(self.device(device)), so they count only once you copy them in."
     }
 
-    /// `from` is a local day key, said with its month in full.
-    public static func joinCheckbox(_ p: HealthPreset, tracker: String, from: String, isGroup: Bool,
+    /// `from` and `today` are local day keys: the day copying starts, said
+    /// with its month in full, and with its year when that isn't this one.
+    public static func joinCheckbox(_ p: HealthPreset, tracker: String, from: String, today: String, isGroup: Bool,
                                     _ dates: DateWords) -> HealthCardWords {
-        let day = date(from, .dayMonthLong, dates)
+        let thisYear = from.utf8.prefix(4).elementsEqual(today.utf8.prefix(4))
+        let day = date(from, thisYear ? .dayMonthLong : .dayMonthLongYear, dates)
         return HealthCardWords(
             title: "Copy my \(plural(p)) into \(named(tracker))",
             description: isGroup ? "\(each(p, start: true)) from \(day) goes into the group’s space."

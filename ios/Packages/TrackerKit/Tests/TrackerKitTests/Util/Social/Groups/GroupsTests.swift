@@ -491,8 +491,10 @@ import Testing
         #expect(joining(inGroup)
             == "Joining shows your name and November km to the group’s members. Leave any time; what you log stays yours.")
         #expect(join(B.november, []).checkin == nil)
-        #expect(join(B.november, [], checkins: [CheckinDef(raw: ["name": "x"]), CheckinDef(raw: ["id": "a"])]).checkin
-            == JoinCheckin(id: "a", name: "your"))
+        // The web names a nameless one "your", so it reads "the your check-in"
+        // (13 §19.1 item 23).
+        let nameless = join(B.november, [], checkins: [CheckinDef(raw: ["name": "x"]), CheckinDef(raw: ["id": "a"])]).checkin
+        #expect(nameless == JoinCheckin(id: "a", name: nil) && G.checkinWords(nameless) == "Add it to a check-in")
     }
 
     @Test func whatIsOpen() {
