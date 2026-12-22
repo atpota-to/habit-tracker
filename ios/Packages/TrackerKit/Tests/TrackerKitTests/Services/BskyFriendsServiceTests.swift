@@ -136,6 +136,8 @@ struct FriendsServiceTests {
         ([FriendsServiceTests.page(0..<100, cursor: "c1"), .status(500)], 100, true),
         // The same cursor back would be asked for forever.
         ([FriendsServiceTests.page(0..<9, cursor: "c1"), FriendsServiceTests.page(9..<12, cursor: "c1")], 12, true),
+        // And so would two that name each other, on pages that name nobody.
+        ([.json(["follows": [[:]], "cursor": "c1"]), .json(["follows": [[:]], "cursor": "c2"]), .json(["follows": [[:]], "cursor": "c1"])], 0, true),
     ] as [([MockTransport.Answer], Int, Bool)])
     func whereAReadStops(_ answers: [MockTransport.Answer], _ count: Int, _ answered: Bool) async throws {
         let net = MockTransport()

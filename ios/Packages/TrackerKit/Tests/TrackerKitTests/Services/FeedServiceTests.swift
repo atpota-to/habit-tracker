@@ -388,6 +388,17 @@ struct FeedServiceTests {
         #expect(await social.cache.cached(a) == nil)
     }
 
+    /// The trackers weren't read, so nothing says which columns are off their
+    /// owner's profile: a card shows none, where the web shows them all.
+    @Test func columnsWaitForTheirTracker() async throws {
+        let row = entry("e", ["fields": [Self.field("cadence", 172)], "record": ["fields": [Self.field("cadence", 172)]]])
+        for answer in [.status(500), .offline] as [MockTransport.Answer] {
+            let social = try Social([entries: .json([row]), trackers: answer])
+            let item = try #require(await social.feed.loadGlobalFeed(viewerDid: nil).first)
+            #expect(item.fields == nil && item.name == "a tracker")
+        }
+    }
+
     // MARK: Phase 8
 
     static let line = #"_p~iF~ps|U_ulLnnqC_mqNvxq`@"#

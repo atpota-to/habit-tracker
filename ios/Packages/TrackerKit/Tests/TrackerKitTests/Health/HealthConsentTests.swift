@@ -308,6 +308,9 @@ enum HealthScopeTrackers {
             }.publish(), .publish(backfill: false)),
             ("P29 a", wb.with { $0.tracker.scope = K.b; $0.copy?.wordsVersion = 0 }.publish(), .hold(.staleConsent)),
             ("P29 b", wb.with { $0.tracker.scope = K.b; $0.tracker.repo = .personalSpace }.publish(), .hold(.repoChanged)),
+            // What it copies unsaid is what nobody agreed to.
+            ("no scope said", wb.with { $0.tracker.scope = nil }.publish(), .hold(.widened)),
+            ("a source unsaid", K.base.with { $0.source = nil }.publish(), .hold(.sensitive)),
             // Widened comes before the day.
             ("widened, an earlier day", wb.with { $0.tracker.scope = K.b }.publish("2026-10-01"), .hold(.widened)),
         ]
@@ -328,6 +331,10 @@ enum HealthScopeTrackers {
             ("no link", water.with { $0.link = nil }.save(), .hold(.noSave)),
             ("archived", water.with { $0.tracker.archived = true }.save(), .hold(.archived)),
             ("write only", water.with { $0.link?.direction = .write }.save(), .save),
+            // A record can say to save what only ever reads (20 §4, 25 §2.5).
+            ("a workout tracker", K.workout.with { $0.link?.direction = .both }.save(), .hold(.noSave)),
+            ("mindful minutes", water.with { $0.link?.metric = "mindfulSession" }.save(), .hold(.noSave)),
+            ("a source unsaid", water.with { $0.source = nil }.save(), .hold(.sensitive)),
         ]
         for (name, got, want) in rows { #expect(got == want, "\(name)") }
     }
@@ -391,6 +398,16 @@ enum HealthScopeTrackers {
         #expect(wb.with { $0.link = nil; $0.offer = .otherReader(name: "Long runs") }.state()
             == .notLinked(.otherReader(name: "Long runs")), "T12")
 
+        // A workout tracker's record that says to save as well: it only fills in.
+        #expect(wb.with { $0.link?.direction = .both; $0.device.save = .notDetermined }.state()
+            == .active(HealthActiveLink(summary: HealthLinkSummary(preset: "workout-run", read: true, save: false,
+                                                                   figures: .copied(since: K.today)),
+                                        saving: .off, nothingYet: false)))
+        // One that would only save, and can't: nothing to ask Apple Health for.
+        #expect(b.with { $0.link = K.link("steps", .write); $0.device.request = .shouldRequest }.state()
+            == .active(HealthActiveLink(summary: HealthLinkSummary(preset: "steps", read: false, save: false, figures: .notApplicable),
+                                        saving: .off, nothingYet: false)))
+
         // A limited history was allowed, so nothing there isn't a refusal.
         guard case .active(let limited) = cycle.with({ $0.device.hasFigures = false }).state() else {
             Issue.record("not active"); return
@@ -425,6 +442,9 @@ enum HealthScopeTrackers {
         #expect(may(K.link("steps", .read, publish: true)) == [true, true])
         #expect(may(K.link("steps", .read, publish: false)) == [false, true])
         #expect(may(K.link("steps", .both)) == [false, true])
+        // Where it came from unsaid, or a direction from a newer build: not known, so not sent.
+        #expect(may(K.link("steps", .read, publish: true), nil) == [false, false])
+        #expect(may(HealthLink(raw: ["metric": "steps", "direction": "mirror"])) == [false, true])
         #expect(may(K.link("stateOfMind", .read), .device) == [false, false])
         #expect(may(K.link("stateOfMind", .read, publish: true)) == [false, false])
         #expect(may(K.link("steps", .read, publish: true), .record, HealthFlags(copying: false, minimumWordsVersion: 1))
@@ -531,6 +551,16 @@ enum HealthScopeTrackers {
         #expect(!read.whole)
         #expect(HealthDeviceState.read(Data(Self.example.utf8)).whole)
         #expect(HealthDeviceState.read(nil).whole)
+        // Nor when only a part of one entry is: the file is kept before it is written over.
+        for (good, bad) in [(#""origin":"settings""#, #""origin":"widget""#), (#""limitedFrom":"2026-09-21""#, #""limitedFrom":"soon""#),
+                            (#""route":"entry""#, #""route":"friends""#), (#""syncHere":true"#, #""syncHere":true,"since":"2027""#)] {
+            let text = Self.example.replacingOccurrences(of: good, with: bad)
+            #expect(text != Self.example, "\(good)")
+            #expect(!HealthDeviceState.read(Data(text.utf8)).whole, "\(bad)")
+        }
+        // A file from before `scope` was kept is whole.
+        let before = Self.example.replacingOccurrences(of: #","scope":null"#, with: "")
+        #expect(before != Self.example && HealthDeviceState.read(Data(before.utf8)).whole)
     }
 
     @Test func linkedMetricsD3() {

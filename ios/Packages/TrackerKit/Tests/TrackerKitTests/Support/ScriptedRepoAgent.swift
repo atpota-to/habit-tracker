@@ -19,6 +19,17 @@ final class ScriptedRepoAgent: RepoAgent {
         self.answer = answer
     }
 
+    /// A host that pages `row` for ever, each page naming the next of
+    /// `cursors` and the last the first again. It gives up on a reader that doesn't.
+    static func circling(_ cursors: [String], _ key: String, _ row: JSONValue) -> ScriptedRepoAgent {
+        let asked = Mutex(0)
+        return ScriptedRepoAgent { _ in
+            let page = asked.withLock { $0 += 1; return $0 - 1 }
+            guard page < 60 else { throw XRPCError(status: 599, code: nil, message: "still reading") }
+            return .object([key: [row], "cursor": .string(cursors[page % cursors.count])])
+        }
+    }
+
     /// Every call, in the order made.
     var calls: [Call] { log.withLock { $0 } }
 

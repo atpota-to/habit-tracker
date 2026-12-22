@@ -115,6 +115,32 @@ struct TrackerServiceTests {
         #expect(await rig.refusal { _ = try await service.loadEntriesByTracker(did: Self.me) }?.status == 502)
     }
 
+    /// A host whose cursors go in a circle would be read for ever, and part of
+    /// a list is not one.
+    @Test(arguments: [["c1", "c1"], ["c1", "c2", "c1"]])
+    func cursorsInACircle(_ cursors: [String]) async {
+        let host = ScriptedRepoAgent.circling(cursors, "records", ["uri": "at://did:plc:x/a.b.c/3c", "value": [:]])
+        let service = TrackerService(agent: host, ids: SequenceIDSource(), clock: Self.clock)
+        for read in [{ _ = try await service.loadOwnCollection(did: Self.me, collection: "a.b.c") },
+                     { _ = try await service.loadEntries(did: Self.me, trackerUri: "at://t") }] as [@Sendable () async throws -> Void] {
+            let before = host.calls.count
+            do {
+                try await read()
+                Issue.record("a circle read as a list")
+            } catch {
+                #expect((error as? XRPCError)?.status == nil && host.calls.count - before == cursors.count)
+            }
+        }
+    }
+
+    /// A row the app can't hold is a record it hasn't read: left out, it would read as deleted.
+    @Test(arguments: [["uri": "at://did:plc:x/a.b.c/3c"], ["value": [:]], ["uri": "at://did:plc:x/a.b.c/3c", "value": .null], ["uri": 3, "value": [:]], .null] as [JSONValue])
+    func aRowThatIsntARecord(_ row: JSONValue) async {
+        let host = ScriptedRepoAgent { _ in ["records": [["uri": "at://did:plc:x/a.b.c/3d", "value": [:]], row]] }
+        let service = TrackerService(agent: host, ids: SequenceIDSource(), clock: Self.clock)
+        await #expect(throws: XRPCError.self) { try await service.loadOwnCollection(did: Self.me, collection: "a.b.c") }
+    }
+
     @Test func allTrackers() async {
         let stamp = { (at: String) -> JSONObject in ["updatedAt": .string(at)] }
         repo.put("to.atpota.tracker.number", "3n", stamp("2026-10-01"))

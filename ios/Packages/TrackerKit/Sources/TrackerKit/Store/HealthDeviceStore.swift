@@ -9,8 +9,11 @@
 // version of it, are moved aside before the first write. Until then every
 // missing receipt only holds copying.
 //
-// A CONSENT IS ON DISK BEFORE IT COUNTS: `update` writes through and says
-// whether it did.
+// A CONSENT IS ON DISK BEFORE IT COUNTS. What turns something on goes through
+// `updateOnDisk`, which changes nothing when it can't be written: the person
+// hears it wasn't saved, so no gate may read it now, nor a later write bring
+// it back. Everything else goes through `update`, which is kept in memory and
+// written when it can be.
 
 import Foundation
 import Observation
@@ -52,13 +55,25 @@ public protocol HealthDeviceFile: Sendable {
 
     /// Changes a tracker's entry, making one when it has none, and writes it.
     /// False when it isn't on disk: the file couldn't be read yet, or the
-    /// write failed. The change then holds until this device can write it, so
-    /// a caller mustn't act on a consent it carries.
+    /// write failed. The change still holds here, and is written once it can
+    /// be, so a consent doesn't come this way (`updateOnDisk`).
     ///
     /// `mutate` may run again, on what the file turns out to hold.
     @discardableResult
     public func update(_ trackerURI: String, _ mutate: @escaping (inout HealthDeviceEntry) -> Void) -> Bool {
         change { mutate(&$0.trackers[trackerURI, default: HealthDeviceEntry()]) }
+    }
+
+    /// The same for what turns something on, all or nothing (25 §9.5 step 7):
+    /// false leaves this device as it was.
+    public func updateOnDisk(_ trackerURI: String, _ mutate: (inout HealthDeviceEntry) -> Void) -> Bool {
+        guard !isHeld else { return false }
+        var next = state
+        mutate(&next.trackers[trackerURI, default: HealthDeviceEntry()])
+        guard next != state || isUnsaved else { return true }
+        guard save(next) else { return false }
+        state = next
+        return true
     }
 
     /// Forgets a tracker that is unlinked or deleted.
@@ -75,7 +90,7 @@ public protocol HealthDeviceFile: Sendable {
     /// made since on top, or writes what the last write failed to.
     public func reload() {
         if isHeld { load() }
-        if isUnsaved { save() }
+        if isUnsaved { save(state) }
     }
 
     @discardableResult
@@ -89,7 +104,7 @@ public protocol HealthDeviceFile: Sendable {
         }
         guard next != state || isUnsaved else { return true }
         state = next
-        return save()
+        return save(next)
     }
 
     private func load() {
@@ -114,7 +129,7 @@ public protocol HealthDeviceFile: Sendable {
     }
 
     @discardableResult
-    private func save() -> Bool {
+    private func save(_ state: HealthDeviceState) -> Bool {
         guard let file else { return true }
         do {
             if keepsOldFile {
