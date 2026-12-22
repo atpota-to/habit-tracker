@@ -840,6 +840,8 @@ enum MetricFixtures {
         #expect(l(F.workout(nil), "max", "all", f("distance")) == "Longest workout")
         #expect(T.suggestedLabel(run, MetricDef(json: "x")) == "Total" && l(run, "sum", "fortnight") == "Total")
         #expect(l(run, "median", "week") == "This week’s total" && T.suggestedLabel(F.focus, nil) == "Total time")
+        // A basis this app doesn't know: the web prints "Undefined session".
+        #expect(T.suggestedLabel(F.focus, MetricDef(json: ["basis": "nope", "aggregation": "min", "period": "day"])) == "Session today")
     }
 
     @Test func keys() {
