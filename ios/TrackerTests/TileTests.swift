@@ -45,6 +45,17 @@ import TrackerKit
         #expect(isNear(painted.colour(175, 160), LabelTokens.colors(.plum).tint.light, within: 1.5), "it takes both columns")
     }
 
+    /// On a zoomed phone a column is some 135 wide: the ring gives the plus its
+    /// room, where a tile that wouldn't shrink ran over its neighbour.
+    @Test func aRingMakesRoomForThePlus() throws {
+        let tile = Tile(color: .slate, title: "Water", action: TileAction(label: "Add", icon: .plus) {}) {
+            Ring(value: 5, max: 8, size: Size.ringPhoneTile)
+        }
+        .environment(\.layoutMode, .phone)
+        #expect(try Measured(tile, in: CGSize(width: 135, height: 900)).size.width == 135)
+        #expect(try Measured(tile, in: CGSize(width: 170, height: 900)).size.width == 170)
+    }
+
     /// The meta stands at the end of the name's line, on its baseline, and never
     /// takes more than 60% of it.
     @Test func metaIsBesideTheName() throws {
@@ -58,6 +69,10 @@ import TrackerKit
         let long = Tile(color: .plum, title: "How well I slept last night", meta: "Average 3.3", size: .auto)
         #expect(try height(long, in: 200, .desktop) > 60)
         #expect(try Measured(long, in: CGSize(width: 200, height: 900)).size.width == 200)
+        // A word is never broken for it: "Mood" and its eye stand over the meta.
+        let narrow = Tile(color: .plum, title: "Mood", offProfile: true, meta: "Average 3.3", size: .auto)
+        #expect(try height(narrow, in: 154, .desktop) == 70)
+        #expect(try height(narrow, in: 200, .desktop) <= 54)
     }
 
     /// The dots stand in the head's corner, which is as tall as their 44 (the

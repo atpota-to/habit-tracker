@@ -80,9 +80,8 @@ struct HBar: View {
 
     // MARK: Rows
 
-    /// The rows as drawn, under one thing to read for each. Hidden as a whole:
-    /// inside a `Grid` a cell's own `accessibilityHidden` doesn't hold (iOS
-    /// 27.2), and its figure would be read twice.
+    /// The rows as drawn, which nothing reads, under one element for each: a
+    /// modifier on a `GridRow` goes to its cells, so it can't be one itself.
     private var rows: some View {
         drawnRows
             .accessibilityHidden(true)

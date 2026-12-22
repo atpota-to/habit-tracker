@@ -39,9 +39,11 @@ import TrackerKit
         #expect(try height(row(details: lines(0, more: "and 2 more"))) == 58, "no lines, no more of them")
         #expect(try height(row(details: lines(1))) == 86)
         #expect(try height(row(details: lines(3, more: "and 2 more"))) == 143)
-        // A target too long for the line goes whole onto the next.
-        #expect(try height(row(details: lines(1, target: "at least 10 km"))) == 86)
-        #expect(try height(row(details: lines(1, target: "at least 10 km")), in: 200) == 104)
+        // A target too long for the line goes whole onto the next. (No reading
+        // or action, whose own words would wrap in 200.)
+        let target = row(nil, action: nil, details: lines(1, target: "at least 10 km"))
+        #expect(try height(target) == 86)
+        #expect(try height(target, in: 200) == 104)
     }
 
     @Test func actionSizes() throws {
