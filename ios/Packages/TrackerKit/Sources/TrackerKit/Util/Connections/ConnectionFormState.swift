@@ -43,8 +43,13 @@ public struct ConnectionFormState: Sendable, Hashable {
     /// every state.
     public struct Repo: Sendable, Hashable {
         public enum Status: Sendable, Hashable { case loading, ready, offline, failed }
-        public fileprivate(set) var status: Status = .loading
-        public fileprivate(set) var collections: [String] = []
+        public fileprivate(set) var status: Status
+        public fileprivate(set) var collections: [String]
+
+        public init(status: Status = .loading, collections: [String] = []) {
+            self.status = status
+            self.collections = collections
+        }
     }
 
     /// "Suggest fields": the dot-paths a page of the collection's records

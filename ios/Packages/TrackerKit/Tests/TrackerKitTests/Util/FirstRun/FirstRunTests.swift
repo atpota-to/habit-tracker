@@ -32,7 +32,8 @@ import Testing
 
     private static let london = JSCalendar(timeZone: TimeZone(identifier: "Europe/London")!)
     /// Sunday 18 October 2026 at 20:20.
-    private static let evening = london.make(2026, 9, 18, 20, 20)
+    private static let evening = at(20, 20)
+    private static func at(_ hour: Int, _ minute: Int = 0) -> Date { london.make(2026, 9, 18, hour, minute) }
 
     private static func seeds(_ ideas: [FirstRunIdea?], _ visibility: [String: TrackerVisibility] = [:], skip: Set<String> = [],
                               _ system: UnitSystem = .metric) -> [SeedItem] {
@@ -156,11 +157,30 @@ import Testing
         #expect(FirstRun.planCheckins(picks, times: Self.times(true, true), healthFilled: []) == Self.plan(picks, true, true))
     }
 
+    // MARK: First check-in
+
+    @Test func whatFirstCheckinOpens() {
+        #expect(FirstRun.firstCheckin(Self.plan(Self.four, true, false), now: Self.evening, cal: Self.london)
+            == FirstCheckin(id: .evening, count: 4, sub: "4 questions, about a minute"))
+        let both = Self.plan(Self.four + Self.ideas("sleep", "weight"), true, true)
+        #expect(FirstRun.firstCheckin(both, now: Self.at(8), cal: Self.london)?.id == .morning)
+        #expect(FirstRun.firstCheckin(both, now: Self.at(11, 59), cal: Self.london)?.id == .morning)
+        #expect(FirstRun.firstCheckin(both, now: Self.at(12), cal: Self.london)?.id == .evening)
+        #expect(FirstRun.firstCheckin(both, now: Self.at(14), cal: Self.london)?.id == .evening)
+        // The one there is, whatever the hour.
+        let one = FirstRun.firstCheckin(Self.plan(Self.ideas("sleep"), false, true), now: Self.at(20), cal: Self.london)
+        #expect(one == FirstCheckin(id: .morning, count: 1, sub: "One question, under a minute"))
+        #expect(FirstRun.firstCheckin(Self.plan(Self.four, true, false), now: Self.at(8), cal: Self.london)?.id == .evening)
+        #expect(FirstRun.firstCheckin(Self.plan(Self.four, false, false), now: Self.evening, cal: Self.london) == nil)
+        #expect(FirstRun.firstCheckin(nil, now: Self.evening, cal: Self.london) == nil)
+    }
+
     @Test func aReplayCountsWhatTheCheckinAlreadyAsks() {
         let cfg = Self.config(["id": "evening", "name": "Evening", "trackers": ["at://me/a", "at://me/b", "at://me/c"]])
         let replay = Self.plan(Self.ideas("running"), true, false)
         let counts = FirstRun.plannedCounts(replay, uris: [:], config: cfg)
         #expect(counts == [.evening: 4])
+        #expect(FirstRun.firstCheckin(replay, now: Self.evening, cal: Self.london, counts: counts)?.sub == "4 questions, about a minute")
         #expect(FirstRun.plannedCounts(replay, uris: ["idea:running": "at://me/b"], config: cfg) == [.evening: 3])
         #expect(FirstRun.plannedCounts(nil, uris: [:], config: cfg).isEmpty)
     }
@@ -200,6 +220,80 @@ import Testing
         #expect(FirstRun.alreadyTracking(idea("mood"), trackers) == nil)
         #expect(FirstRun.alreadyTracking(idea("running"), trackers) == nil)
         #expect(FirstRun.alreadyTracking(nil, trackers) == nil && FirstRun.alreadyTracking(idea("water"), []) == nil)
+    }
+
+    // MARK: The areas
+
+    /// check-welcome's "first run's areas from D0a's real ideas".
+    @Test func theAreasFromWhatWasPicked() throws {
+        let index = FirstRunIdeas.ideaIndex()
+        func pick(_ ids: String...) throws -> [String] { try ids.map { try #require(index[$0]).id } }
+        func names(_ ids: [String]) -> [String] { Areas.firstRunAreas(ids).map(\.name) }
+        let (workout, strength, sleep) = ("preset:athlete-workout", "preset:athlete-strength", "idea:sleep")
+        #expect(try Areas.firstRunAreas(pick(strength, workout)) == [
+            FirstRunArea(templateId: "athlete", name: "Training", presetIds: ["athlete-workout", "athlete-strength"], ideaIds: [workout, strength]),
+        ])
+        #expect(try names(pick(workout)).isEmpty && names(pick(workout, sleep)).isEmpty)
+        let kept = try pick(workout, strength, "preset:parent-read", "preset:parent-dinner", "preset:student-study", "preset:student-hours", sleep)
+        let three = Areas.firstRunAreas(kept)
+        #expect(three.map(\.name) == ["Training", "Family", "Study"] && three.allSatisfy { $0.ideaIds.contains(sleep) })
+        #expect(three.first?.ideaIds == [workout, strength, sleep])
+        #expect(try names(pick(workout, strength, "preset:parent-read", sleep)) == ["Training"])
+        #expect(try Areas.firstRunAreas(pick("idea:coffee", "preset:wine-journal")).map(\.ideaIds) == [["preset:wine-journal", "idea:coffee"]])
+        let typed = try #require(FirstRunIdeas.customIdea("Pottery")).id
+        #expect(try Areas.firstRunAreas([typed] + pick("idea:running", workout, strength)).map(\.ideaIds) == [[workout, strength]])
+        #expect(try names([typed] + pick("idea:running", workout)).isEmpty)
+        #expect(try names(pick("idea:water", sleep, "idea:mood", "idea:meditation", "idea:steps")).isEmpty)
+
+        // And the one line about them.
+        func line(_ ids: [String]) -> String { Areas.firstRunAreasLine(Areas.firstRunAreas(ids), kept: ids) }
+        #expect(try line(pick(workout)) == "" && line(pick(workout, strength)) == "They go in one area: Training.")
+        #expect(try line(pick(workout, strength, "preset:reader-daily", "preset:reader-shelf")) == "They go in two areas: Training and Reading.")
+        #expect(line(kept) == "They go in three areas: Training, Family and Study.")
+        #expect(try line(pick(workout, strength, "idea:water")) == "Two of them go in one area: Training.")
+    }
+
+    @Test func areaWritesMakeOrExtendEachAreaNeverTwice() throws {
+        let me = "did:plc:me"
+        let pub = { (collection: String, rkey: String) in "at://\(me)/to.atpota.tracker.\(collection)/\(rkey)" }
+        let personal = try #require(SpaceURI.build(authority: me, type: "to.atpota.tracker.personal", skey: "self"))
+        let group = try #require(SpaceURI.build(authority: me, type: "to.atpota.tracker.group", skey: "3kgroup"))
+        func inSpace(_ space: String, _ rkey: String, _ collection: String = "number") throws -> String {
+            try #require(SpaceURI.buildRecord(spaceUri: space, authorDid: me, collection: "to.atpota.tracker.\(collection)", rkey: rkey))
+        }
+        let (workout, strength, sleep) = ("preset:athlete-workout", "preset:athlete-strength", "idea:sleep")
+        let three = Areas.firstRunAreas([strength, sleep, workout])
+        let (w1, s1, z1) = (pub("number", "w1"), pub("dataset", "s1"), pub("number", "z1"))
+        let uris = [strength: s1, workout: w1, sleep: z1]
+
+        // The template's order, not the order picked.
+        #expect(FirstRun.areaWrites(three, uris: uris)
+            == [AreaWrite(templateId: "athlete", name: "Training", members: [w1, s1, z1], into: nil)])
+        #expect(FirstRun.areaWrites(three, uris: [workout: w1, strength: s1]).map(\.members) == [[w1, s1]])
+        #expect(FirstRun.areaWrites(three, uris: [workout: w1]).isEmpty)
+        #expect(FirstRun.areaWrites(three, uris: [workout: w1, strength: w1]).isEmpty)
+        #expect(FirstRun.areaWrites(nil, uris: uris).isEmpty)
+
+        // One in the personal space, only where its part can be written.
+        let pulse = try inSpace(personal, "pulse")
+        let withPrivate = [workout: w1, strength: s1, sleep: pulse]
+        #expect(FirstRun.areaWrites(three, uris: withPrivate).map(\.members) == [[w1, s1]])
+        #expect(FirstRun.areaWrites(three, uris: withPrivate, partSpace: personal).map(\.members) == [[w1, s1, pulse]])
+        #expect(FirstRun.areaWrites(three, uris: [workout: w1, strength: pulse]).isEmpty)
+        // One in a group's space, never.
+        let crew = try inSpace(group, "crew")
+        for space in [nil, personal, group] {
+            #expect(FirstRun.areaWrites(three, uris: [workout: w1, strength: s1, sleep: crew], partSpace: space).map(\.members) == [[w1, s1]])
+        }
+
+        func folder(_ uri: String, _ name: String, space: String? = nil) -> FolderRef {
+            FolderRef(uri: uri, rkey: "f", collection: "to.atpota.tracker.folder", space: space, value: ["name": .string(name), "members": []])
+        }
+        let training = folder(pub("folder", "f1"), "  training ")
+        let descriptor = folder(try inSpace(group, "d1", "folder"), "Training", space: group)
+        let other = folder(pub("folder", "f2"), "Training plan")
+        #expect(FirstRun.areaWrites(three, uris: uris, folders: [descriptor, other, training]).map(\.into) == [training])
+        #expect(FirstRun.areaWrites(three, uris: uris, folders: [descriptor, other]).map(\.into) == [nil])
     }
 
     // MARK: The check-ins

@@ -76,6 +76,9 @@ extension HealthWords {
                                  actions: [.askAgain])
         case .otherReader(let s, let reader):
             return readBy(reader, HealthPresets.known(s.preset), actions: [.stop], c)
+        case .notRead:
+            return HealthSection(rows: [HealthRowWords(name, notReadHere)], notes: [HealthSectionNote(cannotRead)],
+                                 actions: [.stop])
         case .elsewhere(let s):
             return HealthSection(rows: [HealthRowWords(name, "On another device")], notes: elsewhere(s),
                                  actions: [.useHere])
@@ -210,6 +213,11 @@ extension HealthWords {
         }
     }
 
+    /// Nothing reads it here: a type or a sport this build doesn't know.
+    static let notReadHere = "Not read here"
+    /// The same as a sentence, and why Next stays when a take-over would be of one.
+    public static let cannotRead = "This version of the app can’t fill it in from Apple Health."
+
     // MARK: The Apple Health screen (§6)
 
     public static let emptyScreen = HealthCardWords(
@@ -250,7 +258,7 @@ extension HealthWords {
 
     /// A tracker's line: what it reads and saves, where its figures are, and
     /// what is in the way. `here` false: another device syncs it. `reader` is
-    /// the tracker that reads its sport, for `notReader`.
+    /// the tracker that reads its sport, for `notReader`; nil when none does.
     public static func reviewLine(_ s: HealthLinkSummary, status: HoldReason?, here: Bool, reader: String? = nil,
                                   _ c: Context) -> String {
         var uses: [String] = []
@@ -267,7 +275,7 @@ extension HealthWords {
         case .notAllowed: "Saving not allowed"
         case .archived: "Paused while archived"
         case .widened: "Copying waits"
-        case .notReader: "Read by \(named(reader ?? ""))"
+        case .notReader: reader.map { "Read by \(named($0))" } ?? notReadHere
         default: nil
         }
         return [uses.joined(separator: ", "), figures, held].compactMap { $0 }.filter { !$0.isEmpty }

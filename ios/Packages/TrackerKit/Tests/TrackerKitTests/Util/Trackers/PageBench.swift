@@ -13,6 +13,11 @@ struct PageAccount: Sendable {
     let trackers: [TrackerRef]
     let entriesByTracker: [String: [EntryRef]]
     let checkins: [CheckinDef]
+    let config: CheckinsValue?
+    let records: [OccurrenceRecord]
+    let folders: [FolderRef]
+    /// This device's times and reminders, by check-in.
+    let devices: [String: CheckinDevice]
 
     /// check-trackers' `T(name)`.
     func t(_ name: String) throws -> TrackerRef {
@@ -33,12 +38,16 @@ struct PageAccount: Sendable {
                 try RepoRecord(persisted: $0.objectValue ?? [:], defaultCollection: collection, did: did)
             }
         }
-        let checkins = snapshot["checkins"]?.objectValue?["value"]?.objectValue?["checkins"]
+        let config = (snapshot["checkins"]?.objectValue?["value"]?.objectValue).map(CheckinsValue.init(raw:))
+        let settings = v["device"]?.objectValue?["settings"]?.objectValue ?? [:]
         return try PageAccount(
             trackers: records(snapshot["trackers"], "to.atpota.tracker.number"),
             entriesByTracker: (snapshot["entriesByTracker"]?.objectValue ?? [:])
                 .mapValues { try records($0, "to.atpota.tracker.entry") },
-            checkins: (checkins?.arrayValue ?? []).compactMap(CheckinDef.init(json:)))
+            checkins: config?.checkins ?? [], config: config,
+            records: records(snapshot["checkinRecords"], "to.atpota.tracker.checkin").map(OccurrenceRecord.init),
+            folders: records(snapshot["folders"], "to.atpota.tracker.folder"),
+            devices: settings.mapValues { try JSONDecoder().decode(CheckinDevice.self, from: JSONEncoder().encode($0)) })
     }
 
     private static let file: JSONObject? = (try? TrackerJSON.decode(Fixtures.data("preview-utc-2026-10-18T2020.json")))?.objectValue
@@ -256,5 +265,35 @@ struct PageBench {
     /// The picks as the bench prints them: "5 km, 5.9 km (reaches 20), 10 km".
     static func said(_ picks: [AmountPick]) -> String {
         picks.map { $0.label + ($0.sub.map { " (\($0))" } ?? "") }.joined(separator: ", ")
+    }
+}
+
+// MARK: - The board's tiles and rows (05 §5.9)
+
+extension PageBench {
+    func tile(_ t: TrackerRef, _ entries: [EntryRef], week: Int = 0, _ context: ProjectContext? = nil, live: Int? = nil,
+              device: HealthDeviceEntry? = nil) -> TileModel {
+        BoardTiles.tileModel(t, entries, now: now, weekOffset: week, ctx: context, liveSeconds: live, device: device, viewer: viewer,
+                             cal: cal, locale: locale)
+    }
+    func row(_ t: TrackerRef, _ entries: [EntryRef], _ context: ProjectContext? = nil, running: RunningClock? = nil, live: Int? = nil,
+             device: HealthDeviceEntry? = nil) -> String {
+        BoardTiles.rowReading(t, entries, now: now, ctx: context, running: running, liveSeconds: live, device: device, viewer: viewer,
+                              cal: cal, locale: locale)
+    }
+    func lines(_ t: TrackerRef, _ entries: [EntryRef]?, running: RunningClock? = nil, live: Int = 0, max: Int = 3,
+               wait: ((MetricDef) -> Bool)? = nil) -> TrackerRowDetails? {
+        BoardTiles.metricLines(t, entries, now: now, cal: cal, locale: locale, running: running, liveSeconds: live, max: max, wait: wait,
+                               viewer: viewer)
+    }
+}
+
+extension TileModel {
+    /// "14.1 of 20 km".
+    var figure: String { "\(value) \(unit)" }
+    var bars: TileBars? { if case .bars(let bars)? = chart { bars } else { nil } }
+    /// The last day's rows: when, the rows, their route.
+    var session: (when: String, rows: [String], route: RouteDrawing?)? {
+        if case .session(let when, let rows, let route)? = chart { (when, rows, route) } else { nil }
     }
 }

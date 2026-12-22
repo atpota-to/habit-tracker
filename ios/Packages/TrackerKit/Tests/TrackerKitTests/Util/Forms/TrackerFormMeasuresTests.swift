@@ -73,7 +73,9 @@ import Testing
         #expect(free.config.unit == "km" && free.config.scale == 1 && free.goal?.targetValue == 200)
         #expect(X.built(free) == X.built(d))
         let miles = measure(F.setMeasureUnit(km, "mi", system: .metric), "")
-        #expect(miles.config.unit == "mi" && miles.goal?.targetValue == 124 && picks(miles).first == "3.1")
+        #expect(miles.goal?.targetValue == 124)
+        #expect(miles.config == TrackerDraft(#"{"config":{"unit":"mi","scale":1,"presets":[{"id":"a","value":"3.1","op":"set"},{"id":"b","value":"6.2","op":"set"}]}}"#).config)
+        #expect(measure(d, "bogus") == d)
         // Nothing typed: the pick becomes the free-text unit.
         let idea = try #require(F.draftFromIdea(OnboardingPresets.preset("athlete-run"), now: X.nowM, viewer: X.metric, cal: X.cal))
         #expect(measure(idea, "").config.unit == "km")
@@ -84,6 +86,19 @@ import Testing
         let auto = X.pick(.auto, from: km)
         #expect(auto.connection != nil && auto.config.dimension == nil && auto.config.unitPick == nil)
         #expect(X.pick(.count, from: km).config.dimension == nil)
+    }
+
+    /// A plan's checkpoints move with its target, each keeping its day (D-30).
+    @Test func aPlansCheckpointsMove() {
+        func plan(_ target: Int, _ first: Int, _ second: Int) -> Goal {
+            Goal(raw: X.object(#"{"type":"reach","aggregation":"sum","targetValue":\#(target),"checkpoints":[{"value":\#(first),"date":"2026-06-30T12:00:00.000Z"},{"value":\#(second)}]}"#))
+        }
+        var d = X.pick(.amount).with(#"{"name":"Run","config":{"unit":"km","scale":1}}"#)
+        d.goal = plan(1000, 250, 500)
+        let far = measure(d, "distance")
+        #expect(far.config == TrackerDraft(#"{"config":{"unit":"km","scale":1,"dimension":"distance","unitPick":"km"}}"#).config)
+        #expect(far.goal == plan(100_000_000, 25_000_000, 50_000_000))
+        #expect(measure(far, "").goal == d.goal)
     }
 
     // MARK: - A form's column

@@ -286,6 +286,80 @@ import Testing
         #expect(store.status == .idle && store.trackers.isEmpty && store.known.isEmpty && store.settledAt == nil)
     }
 
+    // MARK: Never a write lost
+
+    /// A write an earlier launch queued, sent while this one's first load is
+    /// out, was missed by its reads: it stands, and so does a clock started
+    /// then.
+    @Test func anEarlierLaunchsWrite() async {
+        put(.number, "water", ["name": "Water", "inputMethod": "counter"])
+        put(.time, "read", ["name": "Read"])
+        await world.signInThenOffline()
+        let water = store.trackers.first { $0.rkey == "water" }!, read = store.trackers.first { $0.rkey == "read" }!
+        store.stepCounter(water, delta: 5)
+        store.startClock(read)
+        let clock = store.runningTimer
+        store.persistNow()
+
+        let next = StoreWorld(on: world.device, services: world.services, launch: 1)
+        world.services.fail { $0.writes ? StoreWorld.error(503) : nil }
+        let entries = world.services.hold { $0.reads(.entry) }, timer = world.services.hold { $0.reads(.timer) }
+        await next.signIn()
+        #expect(entries.isWaiting && timer.isWaiting && next.queued.count == 2)
+        world.services.answer()
+        await next.flush()
+        #expect(next.queued.isEmpty && onHost(.timer, "self") != nil)
+        // The reads answer with what the host held as they left.
+        let day = next.store.entries(for: water.uri)[0]
+        world.host.remove(did: V.me, collection: TrackerCollection.entry.nsid, rkey: day.rkey)
+        world.host.remove(did: V.me, collection: TrackerCollection.timer.nsid, rkey: "self")
+        entries.open()
+        timer.open()
+        await next.settle()
+        #expect(next.store.loadedAt != nil && next.store.entries(for: water.uri) == [day] && next.store.runningTimer == clock)
+        #expect(next.store.stepCounter(water).value == 6)
+    }
+
+    /// Signed out and in again while a write is on its way: nothing of the
+    /// account is sent until that one is answered, or it could reach the host
+    /// after the edit that replaced it.
+    @Test func backWhileAWriteIsOnItsWay() async {
+        put(.number, "run", ["name": "Run"])
+        await world.signIn()
+        let run = store.trackers[0], first = world.services.hold { $0.puts(.entry) }
+        let rkey = world.log(run, 5).rkey
+        Task { await store.flush() }
+        await world.settle()
+        for _ in 0 ..< 2 {
+            store.reset()
+            await world.signIn()
+        }
+        world.log(run, 6)
+        world.timers.advance(ms: 200)
+        await world.settle()
+        #expect(first.isWaiting && world.services.writes.count == 1)
+        first.open()
+        await world.settle()
+        #expect(world.services.writes.map { $0.record?["value"] } == [5, 6] && onHost(.entry, rkey)?["value"] == 6)
+        #expect(world.queued.isEmpty && store.entries(for: run.uri).map { $0.value["value"] } == [6])
+    }
+
+    /// Another account doesn't wait for the one that left.
+    @Test func anotherAccountMeanwhile() async {
+        await world.signIn()
+        let first = world.services.hold { $0.puts(.folder) }
+        world.createFolder("body")
+        Task { await store.flush() }
+        await world.settle()
+        await world.signIn("did:plc:other")
+        world.createFolder("mind")
+        await world.flush()
+        #expect(first.isWaiting && world.services.writes.map(\.did) == [V.me, "did:plc:other"])
+        first.open()
+        await world.settle()
+        #expect(world.queued.isEmpty && store.folders.map(\.rkey) == ["mind"])
+    }
+
     // MARK: §5.24, `retrying`
 
     @Test func retrying() async {
