@@ -87,8 +87,8 @@ nonisolated final class ProfileTests: XCTestCase {
         XCTAssertTrue(you.wait(for: \.words, toEqual: "", timeout: 30), "read: \(you.words)")
         XCTAssertTrue(new.exists, "what was new says so until the page is left")
         new.tap()
-        XCTAssertTrue(new.waitForNonExistence(timeout: 20), "it opened")
-        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.tabBars.buttons["Friends"].wait(for: \.isSelected, toEqual: true, timeout: 20), "a thread opens under Friends")
+        you.tap()
         XCTAssertTrue(anything(app, "label == 'Notifications'").waitForExistence(timeout: 20))
         XCTAssertTrue(new.waitForNonExistence(timeout: 20), "read")
     }

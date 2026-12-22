@@ -76,7 +76,7 @@ import TrackerKit
     }
 
     @Test func handlesBreakAtTheirDots() {
-        #expect(HandleBreaks.text("@mira.bsky.social") == "@mira\u{200B}.bsky\u{200B}.social")
+        #expect(HandleBreaks.text("@mira.bsky.social") == "@mira\u{200B}\u{2060}.bsky\u{200B}\u{2060}.social")
         #expect(HandleBreaks.text("Run 8.4 km") == "Run 8.4 km")
         #expect(HandleBreaks.text("mira.bsky.social") == "mira.bsky.social")
     }
