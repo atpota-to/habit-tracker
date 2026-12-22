@@ -27,6 +27,7 @@ struct TrackerApp: App {
             root
             #endif
         }
+        .commands { ShortcutCommands(center: container.shortcuts) }
         .backgroundTask(.appRefresh(BackgroundTasks.refreshID)) { await BackgroundTasks.refresh(AppContainer.shared) }
         .backgroundTask(.appRefresh(BackgroundTasks.healthRefreshID)) { await BackgroundTasks.healthRefresh(AppContainer.shared) }
     }

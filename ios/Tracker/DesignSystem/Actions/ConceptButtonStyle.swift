@@ -44,6 +44,9 @@ nonisolated enum ButtonSize: Sendable, CaseIterable {
 ///   - busy: Its words give way to a spinner, a press does nothing, and
 ///     VoiceOver reads `busyLabel` ("Saving") after its name.
 ///   - kbd: A key hint after the words, while a keyboard is connected.
+///   - waits: Drawn as a disabled one, but still pressed and read aloud (the
+///     web's `aria-disabled`): the action says why it can't yet, or does
+///     nothing while an `.accessibilityHint` says it.
 struct ConceptButtonStyle: PrimitiveButtonStyle {
     var variant: ButtonVariant
     var size: ButtonSize = .lg
@@ -54,6 +57,7 @@ struct ConceptButtonStyle: PrimitiveButtonStyle {
     var kbd: String?
     var busy = false
     var busyLabel: String?
+    var waits = false
 
     /// A style can only keep a press from its action by holding the trigger, so
     /// this wraps a button of its own and `ConceptButtonFace` draws it.
@@ -73,11 +77,11 @@ extension PrimitiveButtonStyle where Self == ConceptButtonStyle {
     static func concept(
         _ variant: ButtonVariant, size: ButtonSize = .lg, full: Bool = false, pill: Bool = false,
         icon: ConceptIcon? = nil, iconEnd: ConceptIcon? = nil, kbd: String? = nil,
-        busy: Bool = false, busyLabel: String? = nil
+        busy: Bool = false, busyLabel: String? = nil, waits: Bool = false
     ) -> ConceptButtonStyle {
         ConceptButtonStyle(
             variant: variant, size: size, full: full, pill: pill, icon: icon, iconEnd: iconEnd, kbd: kbd,
-            busy: busy, busyLabel: busyLabel)
+            busy: busy, busyLabel: busyLabel, waits: waits)
     }
 }
 
@@ -161,10 +165,12 @@ private struct ButtonDrawing<Label: View>: View {
     let label: Label
     let isPressed: Bool
 
-    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.isEnabled) private var isNotDisabled
     @Environment(\.trackerLabel) private var tracker
     @Environment(\.surfaceTone) private var surface
     @Environment(\.secondaryFill) private var secondaryFill
+
+    private var isEnabled: Bool { isNotDisabled && (style.busy || !style.waits) }
 
     var body: some View {
         let shape: RoundedRectangle = .rounded(style.pill ? Self.pillRadius : radius)
@@ -184,7 +190,7 @@ private struct ButtonDrawing<Label: View>: View {
             .innerRing(look.line ?? .clear, width: 1.5, in: shape)
             .modifier(SolidRingIf(isOn: style.variant == .label && isEnabled, shape: shape))
             .contentShape(shape)
-            .pressState(isPressed && !style.busy, in: shape)
+            .pressState(isPressed && !style.busy && isEnabled, in: shape)
             .modifier(Foreground(color: look.ink))
             .opacity(look.opacity)
             .accessibilityValue(Text(verbatim: style.busy ? style.busyLabel ?? "" : ""))
