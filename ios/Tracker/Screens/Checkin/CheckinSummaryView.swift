@@ -81,7 +81,7 @@ struct CheckinSummaryView: View {
             if !summary.rows.isEmpty {
                 ConceptList(label: "Your answers") {
                     ForEach(summary.rows) { answer in
-                        SummaryRow(row: answer) { change(answer.id, summary) }.accessibilityFocused($row, equals: answer.id)
+                        SummaryAnswerRow(row: answer) { change(answer.id, summary) }.accessibilityFocused($row, equals: answer.id)
                     }
                 }
                 .padding(.top, 14)
@@ -144,7 +144,7 @@ private struct SummaryHead: View {
 }
 
 /// An answer: whose, and what it was. A tap changes it.
-private struct SummaryRow: View {
+private struct SummaryAnswerRow: View {
     let row: CheckinSummary.Row
     let change: () -> Void
     @Environment(\.dynamicTypeSize) private var textSize
