@@ -9,7 +9,9 @@ nonisolated final class TrackerPageTests: XCTestCase {
     @MainActor private func open(_ route: String, _ arguments: String...) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
+        // A simulator keeps the text size it was last given.
         app.launchArguments = ["-fixture", "default", "-route", route] + arguments
+            + ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
         app.launch()
         return app
     }
@@ -81,6 +83,23 @@ nonisolated final class TrackerPageTests: XCTestCase {
             all.tap()
             XCTAssertTrue(app.staticTexts["History, Run"].waitForExistence(timeout: 10))
         }
+    }
+
+    /// The same page beside the board: its foot logs, and it leads to the page.
+    @MainActor func testThePanelLogsAndOpensThePage() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "A phone's tile opens its page")
+        let app = open("/trackers/board")
+        let tile = app.buttons["Run. Show in the panel"]
+        XCTAssertTrue(tile.waitForExistence(timeout: 60))
+        tile.tap()
+        XCTAssertTrue(figure("This week, 14.1 of 20 km. 5.9 km to go this week.", in: app).waitForExistence(timeout: 10))
+        app.buttons["Add 5 km to Run today"].firstMatch.tap()
+        XCTAssertTrue(figure("This week, 19.1 of 20 km. 0.9 km to go this week.", in: app).waitForExistence(timeout: 10))
+        let page = app.buttons["Open Run’s page"]
+        reach(page, in: app)
+        page.tap()
+        XCTAssertTrue(app.buttons["Previous month"].waitForExistence(timeout: 10))
+        XCTAssertTrue(tile.waitForNonExistence(timeout: 10))
     }
 
     @MainActor func testThePagePassesTheSystemsAudit() throws {

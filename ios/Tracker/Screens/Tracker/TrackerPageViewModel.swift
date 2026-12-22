@@ -261,10 +261,11 @@ struct TrackerHistory: Hashable {
     /// All of it, the first `first` rows of it.
     func history(_ t: TrackerRef, now: Date, first: Int, explains: Bool = true) -> TrackerHistory {
         let rows = entries(of: t)
-        let all = TrackerPage.historyItems(t, rows, now: now, cal: cal, locale: locale, viewer: viewer)
-        let note = explains && !all.isEmpty
+        // Only the rows shown are written out: a tracker may hold thousands.
+        let items = TrackerPage.historyItems(t, rows, now: now, limit: first, cal: cal, locale: locale, viewer: viewer)
+        let note = explains && !items.isEmpty
             ? TrackerPage.privateHistoryNote(t, hold: store.privatePartsHold(for: t, entries: rows)) : nil
-        return TrackerHistory(items: Array(all.prefix(first)), total: all.count, note: note)
+        return TrackerHistory(items: items, total: TrackerPage.historyCount(rows), note: note)
     }
 
     /// A long note in the inspector: "Slept badly, then a slow start…".
