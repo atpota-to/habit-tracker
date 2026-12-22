@@ -4,6 +4,15 @@
 
 import Foundation
 
+/// What New tracker makes: `KINDS` in order, then `AUTO_KIND` (From another
+/// app) and the app's own From Apple Health (25 §3.2). It rides New tracker's
+/// route (`?kind=auto`, `books`, `films`, `health`; 00 §3.14), so it is
+/// `Codable` here.
+public enum KindID: String, Sendable, Hashable, Codable, CaseIterable {
+    case yesno, count, amount, rating, time, notes, form, workout, project, game, books, films, auto
+    case health
+}
+
 /// `STEPS`: New tracker's steps, in order. The one-page form (`ONE_PAGE`,
 /// `all`) is no step.
 public enum FormStep: String, Sendable, CaseIterable { case kind, details, goal, who }
