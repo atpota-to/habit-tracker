@@ -47,6 +47,38 @@ import Testing
 
     // MARK: §5.3
 
+    /// Each account's, whatever takes an op out or puts one in its place.
+    @Test func howMany() throws {
+        let outbox = try file.open(), other = "did:plc:b"
+        func counts(_ outbox: Outbox) -> [Int] { [V.me, other, "did:plc:c"].map(outbox.count(for:)) }
+        try outbox.add([V.op("1", "entry", "e1"), V.op("2", "entry", "e2"), V.op("3", "entry", "e1"), V.op("4", "entry", "e1", did: other)])
+        #expect(counts(outbox) == [2, 1, 0])
+        try outbox.add(V.delete("5", "entry", "e2"))
+        #expect(try counts(outbox) == [2, 1, 0] && counts(file.open()) == [2, 1, 0])
+        try outbox.delete(key: V.op("", "entry", "e2").key)
+        try outbox.delete(key: V.op("", "entry", "gone").key)
+        #expect(counts(outbox) == [1, 1, 0])
+        file.failsWrites = true
+        #expect(throws: MemoryOutboxLog.Failure.self) { try outbox.add(V.op("6", "entry", "e6")) }
+        #expect(counts(outbox) == [1, 1, 0])
+        file.failsWrites = false
+        try outbox.removeQueued { $0.did == other }
+        #expect(try counts(outbox) == [1, 0, 0] && counts(file.open()) == [1, 0, 0])
+    }
+
+    /// The drain counts after every write it sends, so a long queue's count
+    /// costs what a short one's does.
+    @Test func howManyOfALongQueue() throws {
+        func best(_ n: Int) throws -> Duration {
+            let outbox = try MemoryOutboxLog().open()
+            try outbox.add((0 ..< n).map { V.op("\($0)", "entry", "e\($0)") })
+            return (0 ..< 5).map { _ in
+                ContinuousClock().measure { for _ in 0 ..< 200 { _ = outbox.count(for: V.me) } }
+            }.min() ?? .zero
+        }
+        #expect(try best(10_000) < best(10) * 100)
+    }
+
     /// 1: a newer op takes the older one's place.
     @Test func theLastEditWins() throws {
         let outbox = try file.open()

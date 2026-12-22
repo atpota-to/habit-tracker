@@ -675,12 +675,12 @@ public struct DatasetSchema: Sendable {
     }
 
     /// A column's key as the JS uses it to name a property.
-    static func keyText(_ f: FieldDef) -> String {
+    public static func keyText(_ f: FieldDef) -> String {
         jsString(f.raw["key"])
     }
 
     /// `f.label || f.key`.
-    private static func nameText(_ f: FieldDef) -> String {
+    public static func nameText(_ f: FieldDef) -> String {
         Analytics.truthyString(f.raw["label"]) ?? keyText(f)
     }
 
