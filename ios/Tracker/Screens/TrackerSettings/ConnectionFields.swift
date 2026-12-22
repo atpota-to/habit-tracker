@@ -90,9 +90,13 @@ struct ConnectionFields<Shape: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear {
-            guard form == nil else { return }
-            form = ConnectionFormViewModel(store: store, clock: clock)
-            read()
+            if let form {
+                form.resume()
+                onPreview?(facts)
+            } else {
+                form = ConnectionFormViewModel(store: store, clock: clock)
+                read()
+            }
         }
         .onChange(of: reading) { read() }
         .onChange(of: facts) { _, facts in onPreview?(facts) }

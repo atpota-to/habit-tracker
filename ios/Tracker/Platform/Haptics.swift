@@ -21,7 +21,7 @@ enum Haptics {
 
     /// Whether a tap may be felt now: the account's setting, and Reduce Motion.
     static var isOn: Bool {
-        HapticsGate.shouldFire(enabled: enabled, reduceMotion: UIAccessibility.isReduceMotionEnabled)
+        HapticsGate.shouldFire(enabled: enabled, reduceMotion: DeviceTraits.reduceMotion)
     }
 
     /// Feels an intent at once, where the device can.
