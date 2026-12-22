@@ -66,6 +66,7 @@ struct PreviewArgumentsTests {
         ("-fixture default -social often", "-social often: want hold | error | empty"),
         ("-fixture default -spaces on", "-spaces on: want off"),
         ("-fixture default -first-load slow", "-first-load slow: want hold | fail"),
+        ("-fixture default -push maybe", "-push maybe: want granted | default | denied | system"),
         ("-fixture default -units stone", "-units stone: want metric | imperial | device:metric | device:imperial"),
         ("-fixture default -pds gone", "-pds gone: want error | hold, optionally :<who>, :<method> or :<who>/<method>"),
         ("-fixture default -pds hold:mira/likes", "-pds hold:mira/likes: after the slash, a read (listRecords, getRecord, describeRepo)"),
