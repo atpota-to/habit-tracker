@@ -762,7 +762,7 @@ extension CheckinFlow {
     }
 }
 
-private extension Readings.Places {
+extension Readings.Places {
     /// The places a pick is rounded to: the scale as stored, held to 0…6.
     var digits: Double { raw.isNaN ? 0 : max(0, min(6, raw)) }
 }
