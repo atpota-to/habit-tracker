@@ -71,7 +71,7 @@ import Testing
     let snapshots: SnapshotCache
     let sync: SyncStatus
     let toasts: ToastCenter
-    let spaces = SpaceStore()
+    let spaces: SpaceStore
     let shares: ShareLedger
     /// What was asked of the composer waits here until a test takes it.
     let compose = ComposeRequests()
@@ -86,9 +86,11 @@ import Testing
     ///     one's.
     ///   - webApp: where the links of a post lead; nil in a build with no web
     ///     address.
+    ///   - spaces: an account's spaces, for a store that asks its host; none
+    ///     says only what a test tells it.
     init(on device: Device? = nil, services: FakeStoreServices? = nil, now: String = "2026-10-18T19:20:00.000Z",
          timeZone: String = "Europe/London", locale: String = "en_GB", handles: [String: String] = [:],
-         launch: Int = 0, webApp: String? = StoreWorld.webApp) {
+         launch: Int = 0, webApp: String? = StoreWorld.webApp, spaces service: (@MainActor (_ did: String) -> SpaceService)? = nil) {
         let device = device ?? Device()
         self.device = device
         clock = Clock(now, timeZone: timeZone, locale: locale)
@@ -100,6 +102,11 @@ import Testing
         sync = SyncStatus(timers: timers)
         toasts = ToastCenter(timers: timers)
         shares = ShareLedger(kv: device.kv)
+        if let service {
+            spaces = SpaceStore(kv: device.kv, toasts: toasts, ids: ids, service: service)
+        } else {
+            spaces = SpaceStore()
+        }
         // Spaces don't work here until a test says they do.
         spaces.update { $0.status = .unsupported; $0.reason = .pds }
         store = TrackerStore(services: self.services, outbox: outbox, snapshots: snapshots, kv: device.kv, sync: sync,

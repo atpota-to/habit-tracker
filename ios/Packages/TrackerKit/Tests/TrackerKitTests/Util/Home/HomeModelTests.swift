@@ -148,6 +148,35 @@ import Testing
         #expect(pick { Challenge.lifecycle($0, now: eve, cal: Self.cal) == .active ? .active : .ended } == "b")
     }
 
+    /// The rail's card, by its days: what is left on the last evening, and the
+    /// target named in its sport's nouns, where an instant read says nothing
+    /// (11 §3.8).
+    @Test func theChallengeCardsPace() throws {
+        let eve = Self.cal.make(2026, 11, 17, 20, 30), noon = Self.cal.make(2026, 11, 17, 12)
+        let start = try #require(Groups.dayIso("2026-12-01"))
+        let sport = try #require(Workout.sports.first { $0.id == .run })
+        func runs(to end: String) throws -> ChallengeValue {
+            ChallengeValue(raw: [
+                "name": "December runs", "substrate": "dataset", "goal": ["type": "reach", "basis": "count", "targetValue": 20],
+                "template": ["name": "Running", "inputMethod": "form", "entryMode": "workout", "sport": "run",
+                             "fields": .array(Workout.workoutColumns(sport).map(JSONValue.object))],
+                "startDate": .string(start), "endDate": .string(try #require(Groups.dayIso(end))),
+            ])
+        }
+        let last = try runs(to: "2026-12-17"), whole = try runs(to: "2026-12-31")
+        func pace(_ v: ChallengeValue, _ current: Double, _ lifecycle: ChallengeLifecycle, _ now: Date, withTarget: Bool = true) -> String {
+            ChallengeReadings.paceLine(v, status: GoalStatus(type: "reach", met: current >= 20, current: current, target: 20, direction: "increase"),
+                                       lifecycle: lifecycle, now: now, withTarget: withTarget, cal: Self.cal, locale: B.en, viewer: B.metric)
+        }
+        let byDays = ChallengeLifecycle(Groups.phaseOf(last, now: eve, cal: Self.cal))
+        #expect(pace(last, 15, byDays, eve) == "Behind the pace, 5 runs today reaches 20 runs.")
+        #expect(pace(last, 15, Challenge.lifecycle(last, now: eve, cal: Self.cal), eve) == "")
+        let phase = ChallengeLifecycle(Groups.phaseOf(whole, now: noon, cal: Self.cal))
+        #expect(pace(whole, 5, phase, noon) == "Behind the pace, 1 run a day reaches 20 runs.")
+        #expect(pace(whole, 5, phase, noon, withTarget: false) == "Behind the pace, 1 run a day gets you there.")
+        #expect(pace(whole, 12, phase, noon) == "On pace, 21 runs at this rate." && pace(whole, 20, phase, noon) == "")
+    }
+
     // MARK: Friends today
 
     static let evening = HomeBench.at("2026-10-18T20:20")
@@ -484,6 +513,26 @@ import Testing
     @Test func mondayMorningsRun() throws {
         let b = try HomeBench("evening:done", built: "2114", at: "2026-10-19T07:30")
         #expect(try b.subtitle("Run") == "0 of 20 km" && b.newWeek().first { $0.name == "Run" }?.value == "0 of 20 km · last week 20.0")
+    }
+
+    /// A locale's grouping is not a decimal point (I-28): the web reads 1,000
+    /// in German, "1.000", as "1".
+    @Test func aNewWeeksTargetInALocaleThatGroupsWithPoints() throws {
+        func line(_ target: Int, scale: Int, _ value: Int, _ locale: String) -> String? {
+            let t = CheckinBench.tracker("number", "steps", [
+                "name": "Steps", "inputMethod": "value", "unit": "steps", "scale": .int(scale),
+                "goal": ["type": "reach", "aggregation": "sum", "targetValue": .int(target), "cadence": ["frequency": "weekly"]],
+            ])
+            let entries = [CheckinBench.entry(t, "2026-10-13", value), CheckinBench.entry(t, "2026-10-19", value)]
+            return HomeModel.newWeekReadings(trackers: [t], entriesByTracker: [t.uri: entries], now: CheckinBench.MON_AM, cal: HomeBench.cal,
+                                             locale: Locale(identifier: locale), viewer: B.metric).first?.value
+        }
+        #expect(line(1000, scale: 0, 1250, "de_DE") == "1.250 of 1.000 steps · last week 1.250")
+        #expect(line(1250, scale: 0, 1000, "de_DE") == "1.000 of 1.250 steps · last week 1.000")
+        #expect(line(1000, scale: 0, 1250, "en_US") == "1,250 of 1,000 steps · last week 1,250")
+        #expect(line(200, scale: 1, 50, "de_DE") == "5.0 of 20 steps · last week 5.0")
+        #expect(line(205, scale: 1, 50, "de_DE") == "5.0 of 20.5 steps · last week 5.0")
+        #expect(line(100_000, scale: 2, 0, "de_DE") == "0 of 1000 steps · last week 0.00")
     }
 
     /// One another app fills in is never "to log", and the split holds still

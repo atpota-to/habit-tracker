@@ -65,6 +65,12 @@ public actor ImageService {
 
     /// Uploads one picture: an avatar, a banner.
     public func uploadBlobImage(_ image: any PreparedImage) async throws -> BlobRef {
+        try await Self.upload(image, through: agent)
+    }
+
+    /// The same, as one account whoever is signed in by the time it goes
+    /// (`BFFClient.agent(as:)`, C-128).
+    public static func upload(_ image: any PreparedImage, through agent: any RepoAgent) async throws -> BlobRef {
         let answer = try await agent.uploadBlob(image.data, encoding: image.mimeType.isEmpty ? "image/jpeg" : image.mimeType)
         guard let blob = answer.objectValue?["blob"].flatMap(BlobRef.init(json:)) else {
             throw XRPCError(status: nil, code: nil, message: "Upload failed.")

@@ -84,6 +84,10 @@ import Testing
         var unset = row
         unset.rating = FieldRating(min: .null, max: .null, labels: [])
         #expect(ColumnEditor.rating(unset) == (1, 5))
+        // Ends that are no numbers can't be stepped between.
+        unset.rating = FieldRating(min: "low", max: "high", labels: [])
+        #expect(ColumnEditor.rating(unset) == (1, 5))
+        #expect(ColumnEditor.rating(ColumnEditor.setLowest(unset, 6)) == (6, 7))
     }
 
     /// `rollup-editor.mjs`'s vectors.
