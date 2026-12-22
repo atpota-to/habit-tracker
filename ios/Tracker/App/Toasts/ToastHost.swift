@@ -250,8 +250,8 @@ private struct ToastItem: View {
     private var drawn: some View {
         let onDismiss: (() -> Void)? = toast.stays ? nil : { close() }
         return ToastView(
-            message: toast.message, tone: toast.kind == .error ? .error : .default, action: action, onDismiss: onDismiss,
-            onHold: { isHeld = $0 })
+            message: toast.message, tone: toast.kind == .error ? .error : .default, action: action, takesFocus: toast.takesFocus,
+            onDismiss: onDismiss, onHold: { isHeld = $0 })
     }
 
     private func close() { toasts.dismiss(toast.id) }

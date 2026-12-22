@@ -79,13 +79,13 @@ import UIKit
 
     private func syncOnce() async {
         let permission = await center.readPermission()
-        // From here to the plan's hand-over nothing waits, so it is one
-        // account's throughout.
-        guard let did = store.did, did != left, did == device.did,
-              let facts = Self.facts(store: store, device: device, clock: clock) else { return }
+        guard let did = store.did, isHere(did), let facts = Self.facts(store: store, device: device, clock: clock) else { return }
         let flagged = device.checkins.keys.filter { device.settings(for: $0).remind == true }
         for id in permission == .granted ? facts.ended : flagged { device.setSettings(id, remind: false) }
-        let plan = permission == .granted ? facts.plan(now: clock.now(), cal: clock.cal) : []
+        let plan = permission == .granted ? await Self.plan(facts, now: clock.now(), cal: clock.cal) : []
+        // The account may have changed meanwhile; from here to the plan's
+        // hand-over nothing waits.
+        guard isHere(did) else { return }
         await center.apply(plan)
         // What it was a reminder of is done, or doesn't remind here any more.
         let reminding = Set(permission == .granted ? facts.schedules.map(\.checkinId) : [])
@@ -94,6 +94,15 @@ import UIKit
             guard let date = notice.date, let n = notice.n, let rkey = occurrenceRkey(checkinId: id, date: date, n: n) else { return false }
             return facts.finished.contains(rkey)
         }
+    }
+
+    /// The stores are this account's, and it isn't on its way out.
+    private func isHere(_ did: String) -> Bool { did == store.did && did == device.did && did != left }
+
+    /// A week of many check-ins takes a moment to work out, so not on the main
+    /// actor.
+    @concurrent private nonisolated static func plan(_ facts: ReminderFacts, now: Date, cal: JSCalendar) async -> [PlannedReminder] {
+        facts.plan(now: now, cal: cal)
     }
 
     // MARK: What

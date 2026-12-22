@@ -65,14 +65,20 @@ import UserNotifications
 
     /// A plan made for the account left is never put up after its goodbye.
     @Test func aRemovalWinsOverAPlanUnderWay() async {
-        let system = PreviewNotifications()
+        let system = HeldNotifications(at: "checkin.evening.2026-10-14.1")
         let center = ReminderCenter(system: system) { _ in }
-        let plan = (10 ... 28).map { reminder("evening", "2026-10-\($0)") }
-        async let applied: Void = center.apply(plan)
-        async let removed: Void = center.removeAll()
-        _ = await (applied, removed)
+        let applied = Task { await center.apply((10 ... 28).map { reminder("evening", "2026-10-\($0)") }) }
+        // Four are up and the fifth is on its way.
+        for await _ in system.arrived { break }
+        #expect(await system.waiting().count == 4)
+        // Begun by the next line, and waiting for its turn.
+        let removed = Task.immediate { await center.removeAll() }
+        system.goOn()
+        await applied.value
+        await removed.value
         #expect(center.waiting.isEmpty)
         #expect(await system.waiting().isEmpty)
+        #expect(!system.inner.log.contains("+ checkin.evening.2026-10-15.1"))
     }
 
     @Test func whatIsRefusedIsNotWaiting() async {
@@ -212,4 +218,39 @@ import UserNotifications
         #expect(center.waiting.isEmpty)
         #expect(await app.system.waiting().isEmpty)
     }
+}
+
+/// The stand-in, stopping at one reminder until it is told to go on.
+private nonisolated final class HeldNotifications: NotificationSystem {
+    let inner = PreviewNotifications()
+    let arrived: AsyncStream<Void>
+    private let held: String
+    private let arrival: AsyncStream<Void>.Continuation
+    private let gate: AsyncStream<Void>
+    private let opening: AsyncStream<Void>.Continuation
+
+    init(at identifier: String) {
+        held = identifier
+        (arrived, arrival) = AsyncStream.makeStream()
+        (gate, opening) = AsyncStream.makeStream()
+    }
+
+    func goOn() { opening.finish() }
+
+    func add(_ reminder: PlannedReminder) async -> Bool {
+        if reminder.identifier == held {
+            arrival.yield()
+            for await _ in gate {}
+        }
+        return await inner.add(reminder)
+    }
+
+    @MainActor func start(open: @escaping @MainActor (String) -> Void) { inner.start(open: open) }
+    func permission() async -> NotificationPermission { await inner.permission() }
+    func requestPermission() async -> NotificationPermission { await inner.requestPermission() }
+    func waiting() async -> [ReminderNotice] { await inner.waiting() }
+    func shown() async -> [ReminderNotice] { await inner.shown() }
+    func removeWaiting(_ identifiers: [String]) { inner.removeWaiting(identifiers) }
+    func removeShown(_ identifiers: [String]) { inner.removeShown(identifiers) }
+    func setBadge(_ count: Int) { inner.setBadge(count) }
 }

@@ -30,6 +30,8 @@ struct AppServices {
     let connections: ConnectionService
     let images: ImageService
     let posts: PostService
+    /// What this device keeps for itself: the scope Friends was left on.
+    let kv: any KeyValueStore
     private let spaceSupport: SpaceSupportCache
     private let ids: any IDSource
     private let clock: any StoreClock
@@ -38,6 +40,7 @@ struct AppServices {
          clock: any StoreClock, ids: any IDSource, isKnownOffline: @escaping @Sendable () -> Bool) {
         self.config = config
         self.transport = transport
+        self.kv = kv
         client = BFFClient(config: config, transport: transport, tokens: tokens, kv: kv, isKnownOffline: isKnownOffline, clock: clock)
         hosts = HostSettings(kv: kv)
         identity = IdentityResolver(hosts: hosts, transport: transport)

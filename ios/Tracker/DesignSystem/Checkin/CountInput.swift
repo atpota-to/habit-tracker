@@ -124,7 +124,7 @@ private struct CountField: View {
     @State private var slot: CGFloat = 0
 
     var body: some View {
-        TextField(text: text, selection: $selection) { Text(verbatim: label) }
+        TextField(text: text, selection: $selection, prompt: FieldPrompt.text("")) { Text(verbatim: label) }
             .type(role, fitted: fitted)
             .multilineTextAlignment(.center)
             .foregroundStyle(surface.ink(trackerLabel))
