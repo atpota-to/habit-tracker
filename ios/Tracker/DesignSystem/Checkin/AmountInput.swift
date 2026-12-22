@@ -210,7 +210,7 @@ private struct AmountFigure: View {
             .focused($isFocused)
             .onKeyPress(phases: [.down, .repeat], action: press)
             .onTapGesture { write() }
-            .simultaneousGesture(dragging)
+            .gesture(dragging)
             .accessibilityElement()
             .accessibilityLabel(Text(verbatim: label))
             .accessibilityValue(Text(verbatim: A11yText.amountText(value: words, unit: unit)))
@@ -257,37 +257,26 @@ private struct AmountFigure: View {
         return .handled
     }
 
-    /// Beside a scroll view's own pan, not instead of it: a drag that starts up
-    /// or down scrolls the page, and the figure stays put.
-    private var dragging: some Gesture {
-        DragGesture(minimumDistance: AmountDrag.threshold)
-            .onChanged { change in
-                let start = drag ?? AmountDrag(from: value, translation: change.translation)
-                drag = start
-                if let new = start.value(at: change.translation.width, model: model, dragStep: dragStep) { set(new) }
-            }
-            .onEnded { _ in drag = nil }
+    private var dragging: SidewaysDrag {
+        SidewaysDrag { dx in
+            let start = drag ?? AmountDrag(from: value)
+            drag = start
+            set(start.value(at: dx, model: model, dragStep: dragStep))
+        } onEnd: {
+            drag = nil
+        }
     }
 }
 
 /// One drag of a figure.
 nonisolated struct AmountDrag: Equatable, Sendable {
-    /// How far a finger moves before it is a drag, not a tap.
-    static let threshold: CGFloat = 4
     /// The value it started from.
     var from: Double
-    /// It started sideways. One that didn't is the page's scroll.
-    var isSideways: Bool
-
-    init(from: Double, translation: CGSize) {
-        self.from = from
-        isSideways = abs(translation.width) >= abs(translation.height)
-    }
 
     /// The value `dx` points from the start, so that dragging back returns to
-    /// it; `nil` while the drag is the page's.
-    func value(at dx: CGFloat, model: StepperModel, dragStep: CGFloat) -> Double? {
-        isSideways ? model.rounded(from + jsRound(Double(dx / dragStep)) * model.step) : nil
+    /// it.
+    func value(at dx: CGFloat, model: StepperModel, dragStep: CGFloat) -> Double {
+        model.rounded(from + jsRound(Double(dx / dragStep)) * model.step)
     }
 }
 
