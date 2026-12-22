@@ -19,6 +19,7 @@ struct HomeBench {
     static let imperial = UnitsViewer(system: .imperial, did: did)
 
     var trackers: [TrackerRef]
+    var health: [String: HealthDeviceEntry] = [:]
     var entriesByTracker: [String: [EntryRef]]
     var config: CheckinsValue?
     var records: [OccurrenceRecord]
@@ -80,7 +81,7 @@ struct HomeBench {
     // MARK: Home's calls
 
     func checkins() -> HomeCheckins {
-        H.homeCheckins(config, devices: .map(devices), records: records, trackers: trackers, entriesByTracker: entriesByTracker,
+        H.homeCheckins(config, devices: .map(devices), records: records, trackers: trackers, health: health, entriesByTracker: entriesByTracker,
                        laterFor: laterFor, letGo: letGo, remindersLive: remindersLive, now: now, cal: Self.cal)
     }
     func soFar(_ pending: Set<String> = []) -> [SoFarRow] {

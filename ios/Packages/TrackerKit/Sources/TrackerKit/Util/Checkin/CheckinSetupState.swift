@@ -42,6 +42,9 @@ public struct CheckinSetupState: Sendable {
         /// Whether the check-ins record was read, or confirmed absent.
         public var known: Bool
         public var trackers: [TrackerRef]
+        /// `HealthDeviceStore`'s entries, by tracker URI: one that fills in
+        /// here is never asked.
+        public var health: [String: HealthDeviceEntry]
         /// When a load last came back this session.
         public var settledAt: Date?
         /// False only when the device says it is offline.
@@ -49,11 +52,12 @@ public struct CheckinSetupState: Sendable {
         /// `CheckinDeviceStore.settings(for:)`.
         public var settings: @Sendable (String) -> CheckinDevice
 
-        public init(checkins: CheckinsValue?, known: Bool, trackers: [TrackerRef] = [], settledAt: Date? = nil,
-                    online: Bool = true, settings: @escaping @Sendable (String) -> CheckinDevice = { _ in CheckinDevice() }) {
+        public init(checkins: CheckinsValue?, known: Bool, trackers: [TrackerRef] = [], health: [String: HealthDeviceEntry],
+                    settledAt: Date? = nil, online: Bool = true, settings: @escaping @Sendable (String) -> CheckinDevice = { _ in CheckinDevice() }) {
             self.checkins = checkins
             self.known = known
             self.trackers = trackers
+            self.health = health
             self.settledAt = settledAt
             self.online = online
             self.settings = settings
@@ -141,6 +145,8 @@ public struct CheckinSetupState: Sendable {
     /// The one being set up, as it is stored.
     public private(set) var checkin: CheckinDef?
     public private(set) var trackersByUri: [String: TrackerRef] = [:]
+    /// The device's Health entries, by tracker URI, for the rows.
+    public private(set) var health: [String: HealthDeviceEntry] = [:]
     /// This device's settings for it.
     public private(set) var device = CheckinDevice()
     /// Something is unsaved.
@@ -180,6 +186,7 @@ public struct CheckinSetupState: Sendable {
         checkins = (r.checkins?.checkins ?? []).filter { $0.id != nil }
         checkin = isNew ? nil : checkins.first { JSText.utf8Equal($0.id ?? "", id) }
         trackersByUri = Dictionary(r.trackers.map { ($0.uri, $0) }) { $1 }
+        health = r.health
         device = checkin == nil ? CheckinDevice() : r.settings(id)
         suggest = CheckinSetup.suggestTime(checkins.flatMap { r.settings($0.id ?? "").times ?? [] })
         base = isNew || checkin != nil ? CheckinSetup.draftFrom(checkin, device: device, suggest: suggest) : nil
@@ -276,7 +283,7 @@ public struct CheckinSetupState: Sendable {
 
     private mutating func derive() {
         dirty = CheckinSetup.isDirty(draft, initial: initial, trackersByUri)
-        (asked, missing) = CheckinSetup.trackerCounts(draft?.trackers ?? [], trackersByUri)
+        (asked, missing) = CheckinSetup.trackerCounts(draft?.trackers ?? [], trackersByUri, health: health)
         let others = checkins.filter { c in checkin == nil || !JSText.utf8Equal(c.id ?? "", id) }.map { $0.name ?? "" }
         nameHint = CheckinSetup.suggestName(others, time: draft?.kind == "times" ? draft?.times.first ?? "" : suggest)
         errors = showErrors ? draft.map(check) ?? [:] : [:]

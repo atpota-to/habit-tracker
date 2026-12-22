@@ -147,20 +147,22 @@ public extension HomeModel {
     ///
     /// - Parameters:
     ///   - devices: this device's times, window and reminder for each check-in.
+    ///   - health: `HealthDeviceStore`'s entries, by tracker URI: one that
+    ///     fills in here is never asked.
     ///   - laterFor: what this device put off till later, for a check-in on a
     ///     day.
     ///   - letGo: the occurrences this device let go (`HomeLetGo.letGoKey`).
     ///   - remindersLive: reminders can reach this device now; without it no
     ///     words promise one.
     static func homeCheckins(_ config: CheckinsValue?, devices: CheckinDeviceLookup? = nil, records: [OccurrenceRecord] = [],
-                             trackers: [TrackerRef] = [], entriesByTracker: [String: [EntryRef]] = [:],
+                             trackers: [TrackerRef] = [], health: [String: HealthDeviceEntry], entriesByTracker: [String: [EntryRef]] = [:],
                              laterFor: @escaping @Sendable (_ id: String, _ date: String) -> [String] = { _, _ in [] },
                              letGo: Set<String> = [], remindersLive: Bool = true, now: Date, cal: JSCalendar) -> HomeCheckins {
         let list = list(config)
         guard !list.isEmpty else { return HomeCheckins() }
         return CheckinReader(list: list, opts: CheckinOptions(pausedUntil: config?.pausedUntil, pauses: config?.pauses), devices: devices,
                              records: records, ranking: HomeLetGo.withLetGo(records, letGo: letGo, now: now, cal: cal),
-                             trackers: CheckinModel.byUri(trackers), entriesByTracker: entriesByTracker,
+                             trackers: CheckinModel.byUri(CheckinModel.askable(trackers, health: health)), entriesByTracker: entriesByTracker,
                              laterFor: HomeLetGo.laterWithLetGo(laterFor, letGo: letGo), letGo: letGo, remindersLive: remindersLive,
                              now: now, model: CheckinModel(cal: cal)).home()
     }

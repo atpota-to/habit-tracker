@@ -86,6 +86,8 @@ public enum FlowAction: Sendable, Hashable {
 public struct FlowContext: Sendable {
     public var device: CheckinDevice?
     public var records: [OccurrenceRecord]
+    /// Without the ones a Health link kept on this device fills in
+    /// (`CheckinModel.askable`).
     public var trackers: [TrackerRef]
     public var entriesByTracker: [String: [EntryRef]]
     /// The trackers put off with Later, by a check-in's id and a day.
@@ -431,6 +433,7 @@ public struct CheckinFlow: Sendable {
     /// Every tracker the occurrence can ask: the ones done, in the check-in's
     /// order, then the ones still to ask with Later's at the end.
     /// `checkinOrder` keeps the check-in's own order throughout (the summary).
+    /// `trackers` comes through `CheckinModel.askable`.
     public func sequenceFor(_ c: CheckinDef, occurrence: OccurrenceRecord?, trackers: [TrackerRef],
                             entriesByTracker: [String: [EntryRef]], later: [String], day: String?,
                             checkinOrder: Bool = false) -> [SequenceItem] {
