@@ -515,6 +515,26 @@ import Testing
         #expect(try b.subtitle("Run") == "0 of 20 km" && b.newWeek().first { $0.name == "Run" }?.value == "0 of 20 km · last week 20.0")
     }
 
+    /// A locale's grouping is not a decimal point (I-28): the web reads 1,000
+    /// in German, "1.000", as "1".
+    @Test func aNewWeeksTargetInALocaleThatGroupsWithPoints() throws {
+        func line(_ target: Int, scale: Int, _ value: Int, _ locale: String) -> String? {
+            let t = CheckinBench.tracker("number", "steps", [
+                "name": "Steps", "inputMethod": "value", "unit": "steps", "scale": .int(scale),
+                "goal": ["type": "reach", "aggregation": "sum", "targetValue": .int(target), "cadence": ["frequency": "weekly"]],
+            ])
+            let entries = [CheckinBench.entry(t, "2026-10-13", value), CheckinBench.entry(t, "2026-10-19", value)]
+            return HomeModel.newWeekReadings(trackers: [t], entriesByTracker: [t.uri: entries], now: CheckinBench.MON_AM, cal: HomeBench.cal,
+                                             locale: Locale(identifier: locale), viewer: B.metric).first?.value
+        }
+        #expect(line(1000, scale: 0, 1250, "de_DE") == "1.250 of 1.000 steps · last week 1.250")
+        #expect(line(1250, scale: 0, 1000, "de_DE") == "1.000 of 1.250 steps · last week 1.000")
+        #expect(line(1000, scale: 0, 1250, "en_US") == "1,250 of 1,000 steps · last week 1,250")
+        #expect(line(200, scale: 1, 50, "de_DE") == "5.0 of 20 steps · last week 5.0")
+        #expect(line(205, scale: 1, 50, "de_DE") == "5.0 of 20.5 steps · last week 5.0")
+        #expect(line(100_000, scale: 2, 0, "de_DE") == "0 of 1000 steps · last week 0.00")
+    }
+
     /// One another app fills in is never "to log", and the split holds still
     /// for a visit.
     @Test func todaysTrackers() throws {
