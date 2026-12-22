@@ -20,15 +20,18 @@ public struct NextCheckin: Sendable, Hashable {
     ///   - checkins: the setup, with its pause.
     ///   - records: the occurrences, with last night's let go read as finished
     ///     (`HomeLetGo.withLetGo`), so it never offers one back.
+    ///   - health: `HealthDeviceStore`'s entries, by tracker URI: one that
+    ///     fills in here is never asked.
     ///   - later: the trackers put off, for a check-in on a day.
     public static func summary(_ checkins: CheckinsValue, devices: CheckinDeviceLookup?, records: [OccurrenceRecord],
-                               trackers: [TrackerRef], entriesByTracker: [String: [EntryRef]], now: Date, cal: JSCalendar,
+                               trackers: [TrackerRef], health: [String: HealthDeviceEntry],
+                               entriesByTracker: [String: [EntryRef]], now: Date, cal: JSCalendar,
                                later: (_ id: String, _ date: String) -> [String] = { _, _ in [] }) -> NextCheckin? {
         let model = CheckinModel(cal: cal)
         guard let top = model.soonestCheckin(checkins, devices: devices, records: records, now: now), let next = top.next else { return nil }
         let id = top.checkin.id ?? "", day = next.slot.date
-        let progress = model.progressFor(top.checkin, occurrence: next.record, trackers: trackers, entriesByTracker: entriesByTracker,
-                                         later: later(id, day ?? ""), day: day)
+        let progress = model.progressFor(top.checkin, occurrence: next.record, trackers: CheckinModel.askable(trackers, health: health),
+                                         entriesByTracker: entriesByTracker, later: later(id, day ?? ""), day: day)
         guard progress.toGo > 0 else { return nil }
         var text = "\(progress.toGo) to go"
         if next.state == .upcoming, !model.dueSoon(top.checkin, next, now: now) {

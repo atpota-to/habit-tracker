@@ -104,10 +104,13 @@ public enum OccurrenceMerge {
         list.contains { JSText.utf8Equal($0, s) }
     }
 
-    /// `(a || null) === (b || null)`.
+    /// `(a || null) === (b || null)`. Two objects or lists are two values
+    /// there, however alike: two reads of a mistyped time never agree, so the
+    /// merge takes it for a change and clears it.
     private static func sameText(_ a: JSONValue?, _ b: JSONValue?) -> Bool {
         let x = jsTruthy(a) ? a : nil
         let y = jsTruthy(b) ? b : nil
+        if x?.objectValue != nil || x?.arrayValue != nil { return false }
         if let x = x?.stringValue, let y = y?.stringValue { return JSText.utf8Equal(x, y) }
         return x == y
     }

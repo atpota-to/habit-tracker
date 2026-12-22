@@ -266,6 +266,7 @@ import Testing
         await store.savePreferences(["theme": .set("dark")])
         await store.setUnits(.imperial)
         #expect(await store.syncConnectedTracker(run()) == ConnectionSyncResult(ok: false))
+        await noConnections()
         await noSingletons()
         await noCheckins()
         await noThings()
@@ -312,6 +313,28 @@ import Testing
         store.restoreEntry(garden, entry: entry)
         #expect(store.setEntryVisibility(garden, entry: entry, visibility: .public) == no)
         #expect(store.runningTimer == nil && store.timerConflicts.isEmpty && store.deletedRows.isEmpty)
+    }
+
+    /// Counting another app's records, and sharing.
+    private func noConnections() async {
+        let no = ConnectionSyncResult(ok: false), run = run(), posts = ConnectionConfig(raw: ["collection": "app.bsky.feed.post"])
+        #expect(await store.syncLibraryCount(run, records: []) == no)
+        #expect(await store.refreshConnection(run) == no)
+        #expect(await store.backfillConnectedTracker(run) == no)
+        #expect(await store.backfillWithFeedback(run) == no)
+        #expect(await store.previewConnection(posts) == nil)
+        #expect(await store.fetchRepoCollections() == [])
+        #expect(await store.fetchSampleFields("app.bsky.feed.post") == SampleFields())
+        await store.connectTracker(run, connection: posts)
+        store.disconnectTracker(run)
+        store.saveShareConfig(run, ShareConfig(raw: ["enabled": true]))
+        store.markTrackerShared(run.uri)
+        store.maybeAutoShare(run, number: (5, "2026-10-18"))
+        store.maybeAutoShareMilestone(V.row("project", "move", ["share": ["enabled": true]]))
+        await store.setAutoShareEnabled(false)
+        await store.setHaptics(false)
+        #expect(store.isAutoShareEnabled && world.compose.pendingCount == 0)
+        #expect(world.device.kv.string(forKey: ShareLedger.key(did: V.me)) == nil)
     }
 
     private func noSingletons() async {
@@ -368,7 +391,11 @@ import Testing
         #expect(store.relinkMilestone(reno, id: "m1", trackerUri: run.uri) == refused && store.applyEngagementToAll("nobody") == 0)
         #expect(store.likeSubject(subjectUri: run.uri) == LikeResult(ok: false))
         #expect(store.toggleFolderMember(body, memberUri: run.uri) == AreaWriteResult(ok: false) && store.updateFolder(body, ["name": .set("Mind")]) == nil)
-        #expect(store.deleteFolder(body) == nil)
+        #expect(store.deleteFolder(body) == nil && store.createArea(name: "Body", members: [run.uri]) == nil)
+        #expect(store.setAreaMembers(body, [run.uri]) == AreaWriteResult(ok: false) && store.restoreArea(AreaDeletion(folder: body)) == nil)
+        #expect(store.seedArea(name: "Reading", draft: Areas.templateDraft(id: "reader")) == AreaSeedResult(folder: nil))
+        let workout = V.row("dataset", "ride", ImportWorld.workout("Ride", .ride, routes: .public))
+        #expect(store.importWorkouts(workout, [ImportWorld.ride3]) == ImportResult(ok: false))
 
         store.updateTracker(run, ["name": .set("Runs")])
         store.updateTracker(run) { $0.name = "Runs" }
@@ -407,6 +434,9 @@ import Testing
         #expect(store.checkinList.isEmpty && !store.checkinsKnown && store.checkin(byId: "evening") == nil && !store.checkinsPaused(now: .now))
         #expect(store.occurrence(byRkey: "evening-2026-10-18-1") == nil && store.occurrences(for: "evening").isEmpty)
         #expect(store.quickLog() == QuickLogState() && store.quickLogMode(V.uri("number", "run")) == .full)
+        #expect(store.routeWriteState(V.row("dataset", "running")) == nil && store.heldEntryRkeys.isEmpty)
+        #expect(store.areaGate(for: V.row("folder", "body")) == .unavailable && store.folderPart(of: V.row("folder", "body")) == nil)
+        #expect(store.areaPartsState == AreaPartsState(partSpace: nil, read: false, reachable: false, privateRead: false))
     }
 
     // MARK: Own records (C-98, C-99)

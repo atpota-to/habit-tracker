@@ -65,7 +65,7 @@ public struct HealthPreset: Sendable, Hashable, Identifiable {
     /// allows it and so does the preset: `workedOut` and the workout trackers
     /// only read.
     public var canSave: Bool {
-        HealthPolicy.maySave(metric) && mapping?.direction != .read
+        sport == nil && HealthPolicy.maySave(metric) && mapping?.direction != .read
     }
 }
 
@@ -168,19 +168,27 @@ public enum HealthPresets {
     }
 
     /// The preset with this id, or one that stands for an id this build
-    /// doesn't know, held on this device.
+    /// doesn't know: a workout tracker's, of a sport it doesn't, or a type
+    /// held on this device.
     static func known(_ id: String) -> HealthPreset {
-        preset(id) ?? HealthPreset(id: id, metric: id, group: .keptHere, isEvent: false)
+        if let preset = preset(id) { return preset }
+        let workout = "workout-"
+        guard id.utf8.starts(with: workout.utf8) else {
+            return HealthPreset(id: id, metric: id, group: .keptHere, isEvent: false)
+        }
+        return HealthPreset(id: id, metric: HealthMetric.workout.rawValue, group: .workouts, isEvent: true,
+                            sport: String(decoding: id.utf8.dropFirst(workout.utf8.count), as: UTF8.self))
     }
 
     /// The preset a stored link is, from its metric and the tracker it is on:
     /// mindful minutes fill in a time tracker, a yes or no, or an amount, and
     /// a workout a workout tracker, a time tracker or a yes or no. A metric
     /// this build has no preset for (or doesn't know) gives one with the
-    /// metric's own id, which `HealthPolicy` holds on this device.
+    /// metric's own id, which `HealthPolicy` holds on this device, and a sport
+    /// it doesn't know one `preset(_:)` has no row for.
     public static func preset(of link: HealthLink, trackerURI: String, sport: String?) -> HealthPreset {
         let metric = link.metric ?? ""
-        if metric == HealthMetric.workout.rawValue, let sport, let p = preset("workout-\(sport)") { return p }
+        if metric == HealthMetric.workout.rawValue, let sport { return known("workout-\(sport)") }
         let collection = SpaceURI.parse(trackerURI)?.collection ?? collectionOfPublicUri(trackerURI)
         let timed = collection.flatMap(Substrate.init(collection:)) == .time
         let id: String? = switch HealthMetric(rawValue: metric) {

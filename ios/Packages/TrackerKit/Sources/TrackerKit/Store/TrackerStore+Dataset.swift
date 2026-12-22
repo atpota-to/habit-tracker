@@ -52,11 +52,12 @@ public extension TrackerStore {
         if let part {
             row = FieldPrivacy.joinPart(row, part, tracker: current) ?? row
             entryParts = entryParts.with(part)
-            items.append(partItem(.put, rkey, part.value, space: part.space, held: nil))
+            items.append(partItem(.put, of: .entryPart, rkey, part.value, space: part.space, held: nil))
         }
         entriesByTracker[tracker.uri] = (entries(for: tracker.uri) + [row]).inEntryOrder()
         persist()
         enqueueBatch(items)
+        maybeAutoShare(tracker, note: value["note"]?.stringValue)
         return OkResult(ok: true, rkey: rkey)
     }
 
@@ -112,7 +113,7 @@ public extension TrackerStore {
         var items = [BatchItem(type: .delete, collection: TrackerCollection.entry.nsid, rkey: entry.rkey,
                                space: tracker.spaceURI)]
         if let part, FieldPrivacy.isPersonalSpaceURI(part.spaceURI, did: did) {
-            items.append(partItem(.delete, entry.rkey, nil, space: part.spaceURI, held: part.value))
+            items.append(partItem(.delete, of: .entryPart, entry.rkey, nil, space: part.spaceURI, held: part.value))
         }
         enqueueBatch(items)
     }
@@ -179,21 +180,12 @@ private extension TrackerStore {
         var items = [BatchItem(type: .put, collection: TrackerCollection.entry.nsid, rkey: rkey, record: value,
                                prior: prior, priorRoute: priorRoute)]
         if let put {
-            items.append(partItem(.put, rkey, put.value, space: space, held: held?.value))
+            items.append(partItem(.put, of: .entryPart, rkey, put.value, space: space, held: held?.value))
         } else if let dropped, FieldPrivacy.isPersonalSpaceURI(dropped, did: did) {
-            items.append(partItem(.delete, rkey, nil, space: dropped, held: held?.value))
+            items.append(partItem(.delete, of: .entryPart, rkey, nil, space: dropped, held: held?.value))
         }
         enqueueBatch(items)
         return OkResult(ok: true)
-    }
-
-    /// A row's part, queued with its entry and sent after it.
-    ///
-    /// - Parameter held: the part as the store held it before, which is the
-    ///   host's; nil: the host has none.
-    func partItem(_ type: OutboxOp.Kind, _ rkey: String, _ value: JSONObject?, space: String?, held: JSONObject?) -> BatchItem {
-        BatchItem(type: type, collection: TrackerCollection.entryPart.nsid, rkey: rkey, record: value, space: space,
-                  after: true, start: held.map(PartStart.hostHas) ?? .hostHasNone)
     }
 
     /// The cells that name their column.

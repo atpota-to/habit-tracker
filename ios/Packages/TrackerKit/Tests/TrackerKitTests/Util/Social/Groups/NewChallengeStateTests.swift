@@ -272,4 +272,32 @@ import Testing
         #expect(private1.heading == "It is ready")
         #expect(private1.end == NewChallengeState.End(line: "The group’s members can open it now.", main: "Open the challenge", shares: false))
     }
+
+    // MARK: What one of your trackers is
+
+    /// `sourceWords`, in New tracker's words and the unit you read it in.
+    @Test func aTrackersWords() {
+        func words(_ substrate: Substrate, _ value: JSONObject, _ viewer: UnitsViewer = Self.metric) -> String? {
+            NewChallengeState.sourceWords(Self.tracker("t", substrate, value), viewer: viewer)
+        }
+        func distance(_ extra: JSONObject = [:]) -> JSONValue {
+            let column: JSONObject = ["key": "distance", "label": "Distance", "type": "number", "unit": "m", "scale": 3, "dimension": "distance"]
+            return [.object(column.merging(extra) { $1 })]
+        }
+        let run: JSONObject = ["name": "Running", "inputMethod": "form", "entryMode": "workout", "sport": "run", "fields": distance()]
+        #expect(words(.dataset, run) == "A workout · km" && words(.dataset, run, Self.imperial) == "A workout · mi")
+        let swim = run.merging(["sport": "swim"]) { $1 }
+        #expect(words(.dataset, swim) == "A workout · m" && words(.dataset, swim, Self.imperial) == "A workout · yd")
+        #expect(words(.dataset, ["inputMethod": "form", "entryMode": "workout", "sport": "row", "fields": []]) == "A workout")
+        #expect(words(.dataset, ["inputMethod": "form"]) == "A form")
+        let amount: JSONObject = ["inputMethod": "value", "unit": "m", "scale": 3, "dimension": "distance"]
+        #expect(words(.number, amount) == "An amount · km" && words(.number, amount, Self.imperial) == "An amount · mi")
+        // Your own pin wins.
+        let pinned = amount.merging(["unitOverride": "mi"]) { $1 }
+        #expect(words(.number, pinned) == "An amount · mi" && words(.number, pinned, Self.imperial) == "An amount · mi")
+        #expect(NewChallengeState.sourceWords(Self.read, viewer: Self.metric) == "An amount · pages")
+        let kept = TrackerRef(uri: "\(Self.group)/\(Self.me)/to.atpota.tracker.number/m", rkey: "m", collection: Substrate.number.collection.nsid, space: Self.group,
+                              value: ["name": "Meditate", "inputMethod": "toggle"])
+        #expect(NewChallengeState.sourceWords(kept, viewer: Self.metric) == "Yes or no · A private space")
+    }
 }

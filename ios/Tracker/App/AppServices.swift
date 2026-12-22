@@ -17,6 +17,8 @@ struct AppServices {
     let spaces: SpaceService
     let bsky: BskyService
     let levels: LevelingService
+    /// The levels the feed's cards bring, kept for the other screens.
+    let levelCache: UserLevelCache
     let feed: FeedService
     let notifications: NotificationService
     let friends: FriendsService
@@ -28,6 +30,9 @@ struct AppServices {
     let connections: ConnectionService
     let images: ImageService
     let posts: PostService
+    private let spaceSupport: SpaceSupportCache
+    private let ids: any IDSource
+    private let clock: any StoreClock
 
     init(config: AppConfig, transport: any HTTPTransport, tokens: any SessionTokenStore, kv: any KeyValueStore,
          clock: any StoreClock, ids: any IDSource, isKnownOffline: @escaping @Sendable () -> Bool) {
@@ -39,10 +44,14 @@ struct AppServices {
         db = AppViewClient(config: config, transport: transport)
         let agent = client.agent, appView = PublicAppView(hosts: hosts, transport: transport)
         people = IdentityService(hosts: hosts, transport: transport)
-        spaces = SpaceService(agent: agent, client: client, cache: SpaceSupportCache(kv: kv, now: { clock.now() }), ids: ids, clock: clock)
+        self.ids = ids
+        self.clock = clock
+        spaceSupport = SpaceSupportCache(kv: kv, now: { clock.now() })
+        spaces = SpaceService(agent: agent, client: client, cache: spaceSupport, ids: ids, clock: clock)
         bsky = BskyService(appView: appView)
         levels = LevelingService(db: db)
-        feed = FeedService(db: db, bsky: bsky, levels: levels, levelCache: UserLevelCache())
+        levelCache = UserLevelCache()
+        feed = FeedService(db: db, bsky: bsky, levels: levels, levelCache: levelCache)
         notifications = NotificationService(db: db, feed: feed)
         friends = FriendsService(appView: appView, db: db)
         discovery = DiscoveryService(db: db)
@@ -53,5 +62,11 @@ struct AppServices {
         connections = ConnectionService(agent: agent, clock: clock)
         images = ImageService(agent: agent, identity: identity, clock: clock)
         posts = PostService(agent: agent, transport: transport, ids: ids, clock: clock)
+    }
+
+    /// One account's spaces: every call goes as that one, whoever is signed in
+    /// by the time it leaves (C-128).
+    func spaces(of did: String) -> SpaceService {
+        SpaceService(agent: client.agent(as: did), client: client, cache: spaceSupport, ids: ids, clock: clock)
     }
 }

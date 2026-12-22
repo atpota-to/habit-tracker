@@ -1,9 +1,13 @@
 // First run's plan (docs/ios/port/05-utils-trackers.md §2.27, §3.3, §3.3a;
 // `src/utils/firstRun.js`; vectors §5.13.2): from what was picked and
 // answered to what gets written. Which check-in asks what and the line that
-// says so, and the check-ins to make or extend (a replay never makes a
-// second Evening). `firstCheckin` and `areaWrites` join it with `HomeModel`
-// and `Areas`.
+// says so, the trackers to make, the check-ins and areas to make or extend
+// (a replay never makes a second Evening, or a second Training), and what
+// "First check-in" opens.
+//
+// Which areas first run makes, and the line about them, are
+// `Areas.firstRunAreas` and `Areas.firstRunAreasLine`; this only turns them
+// into writes.
 
 import Foundation
 
@@ -127,6 +131,39 @@ public struct CheckinWrite: Sendable, Hashable {
         self.time = time
         self.trackers = trackers
         self.added = added
+    }
+}
+
+/// What "First check-in" opens.
+public struct FirstCheckin: Sendable, Hashable {
+    /// The plan's check-in.
+    public var id: IdeaSlot
+    /// How many questions it will ask.
+    public var count: Int
+    /// "4 questions, about a minute".
+    public var sub: String
+
+    public init(id: IdeaSlot, count: Int, sub: String) {
+        self.id = id
+        self.count = count
+        self.sub = sub
+    }
+}
+
+/// An area to make, or one the account has to extend.
+public struct AreaWrite: Sendable, Hashable {
+    public var templateId: String
+    public var name: String
+    /// Tracker AT-URIs in the template's order, at least two.
+    public var members: [String]
+    /// The area of the same name a replay extends; nil for a new one.
+    public var into: FolderRef?
+
+    public init(templateId: String, name: String, members: [String], into: FolderRef?) {
+        self.templateId = templateId
+        self.name = name
+        self.members = members
+        self.into = into
     }
 }
 
@@ -360,5 +397,43 @@ public enum FirstRun {
             stand[idea.id] = "at://planned/\(URIComponent.encode(idea.id))"
         }
         return Dictionary(checkinWrites(plan, uris: stand, config: config).map { ($0.planId, $0.trackers.count) }) { $1 }
+    }
+
+    /// `firstCheckin(plan, now, { counts })`: what "First check-in" opens:
+    /// with both check-ins the morning one before noon and the evening one
+    /// after, else the one there is; nil with none. `counts` is
+    /// `plannedCounts`', for a replay adding to a check-in the account has.
+    public static func firstCheckin(_ plan: CheckinPlan?, now: Date, cal: JSCalendar, counts: [IdeaSlot: Int] = [:]) -> FirstCheckin? {
+        guard let checkins = plan?.checkins, let first = checkins.first else { return nil }
+        let wanted: IdeaSlot = cal.parts(of: now).hour < 12 ? .morning : .evening
+        let pick = checkins.first { $0.id == wanted } ?? first
+        let n = max(pick.ideas.count, counts[pick.id] ?? 0)
+        let time = HomeModel.timeWords(n * CheckinModel.secondsPerCard)
+        let sub = "\(n == 1 ? "One question" : "\(n) questions"), \(time.prefix(1).lowercased())\(time.dropFirst())"
+        return FirstCheckin(id: pick.id, count: n, sub: sub)
+    }
+
+    // MARK: The areas
+
+    /// `areaWrites(areas, uris, { folders, partSpace })`: what to write for
+    /// each of `Areas.firstRunAreas`' areas (D-27). Its members are its
+    /// ideas' trackers in the template's order; one missing, one in a group's
+    /// space, and one in the personal space unless `partSpace`
+    /// (`privatePartSpace()`) is that space, are left out, and an area left
+    /// with fewer than two isn't made. `into` is the area `folders` already
+    /// has under the name, whatever its case and spacing, which a replay
+    /// extends rather than making a second Training.
+    public static func areaWrites(_ areas: [FirstRunArea]?, uris: [String: String], folders: [FolderRef] = [],
+                                  partSpace: String? = nil) -> [AreaWrite] {
+        let have = Areas.areaFolders(folders).map { (name: norm(Analytics.truthyString($0.value["name"])), folder: $0) }
+        return (areas ?? []).compactMap { area in
+            let name = norm(area.name)
+            guard !name.isEmpty else { return nil }
+            let members = CheckinModel.unique(area.ideaIds.compactMap { uris[$0] })
+                .filter { $0.utf8.starts(with: "at://".utf8) && Areas.canJoinArea(uri: $0, partSpace: partSpace) }
+            guard members.count >= 2 else { return nil }
+            return AreaWrite(templateId: area.templateId, name: area.name, members: members,
+                             into: have.first { $0.name == name }?.folder)
+        }
     }
 }

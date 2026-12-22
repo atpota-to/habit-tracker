@@ -151,6 +151,23 @@ import Testing
         }
     }
 
+    /// Two columns whose keys only look alike ("é" composed and not) are two
+    /// columns: a private one's value never prints as the public one's (Node).
+    @Test func lookalikeColumns() {
+        let composed = "\u{E9}", apart = "e\u{301}"
+        func column(_ key: String, _ visibility: String = "public") -> FieldDef {
+            FieldDef(raw: ["key": .string(key), "type": "number", "visibility": .string(visibility)])
+        }
+        func words(_ schema: [FieldDef], _ values: [(String, Int)]) -> String {
+            F.rowWords(schema, values.map { FieldValue(raw: ["key": .string($0.0), "value": .int($0.1)]) },
+                       locale: B.us, viewer: B.metric)
+        }
+        let half = [column(composed), column(apart, "private")]
+        #expect(words(half, [(apart, 7)]) == "")
+        #expect(words(half, [(composed, 5), (apart, 7)]) == "5")
+        #expect(words([column(composed), column(apart)], [(composed, 5), (apart, 7)]) == "5 × 7")
+    }
+
     /// A reach on the day, never a weekly sum.
     @Test func dailyTarget() throws {
         #expect(F.dailyTarget(try B.preview.tracker("Water").tracker) == 8)
@@ -373,6 +390,49 @@ import Testing
         #expect(Self.words(try #require(cards.first)).meta == "Water · Yesterday 23:10")
         water.createdAt = nil
         #expect(Self.occurrence(water)?.key == evening.key)
+    }
+
+    /// Eleven years of a daily check-in: an entry looks at the occurrences
+    /// around it, where walking every one for each entry took six seconds.
+    @Test(.timeLimit(.minutes(1))) func manyOccurrences() {
+        let clock = "at://\(B.ME)/\(B.NS).time/reading"
+        let days = (0 ..< 4000).map { B.cal.dayKey(B.cal.addingDays(-$0, to: B.NOW)) }
+        let records = days.map { day in
+            OccurrenceRecord(uri: "at://\(B.ME)/\(B.NS).checkin/evening-\(day)-1", value: [
+                "checkin": "evening", "date": .string(day), "n": 1, "answered": [.string(clock)],
+                "startedAt": .string(B.iso("\(day)T20:00:00")), "finishedAt": .string(B.iso("\(day)T20:10:00")),
+            ])
+        }
+        let sessions = days.map { day in
+            FeedItem(id: day, trackerUri: clock, substrate: "time", createdAt: B.iso("\(day)T20:14:00"), value: 60)
+        }
+        let index = F.occurrenceIndex(records: records, config: nil, model: B.model)
+        let start = ContinuousClock.now
+        let keys = sessions.map { index($0)?.key }
+        #expect(ContinuousClock.now - start < .seconds(3))
+        #expect(keys == days.map { "evening-\($0)-1" })
+    }
+
+    /// Where two occurrences both cover an entry, the earlier one has it (Node).
+    @Test func overlappingOccurrences() {
+        let clock = "at://\(B.ME)/\(B.NS).time/reading"
+        func record(_ id: String, _ day: String, _ from: String, _ to: String) -> OccurrenceRecord {
+            OccurrenceRecord(uri: "at://\(B.ME)/\(B.NS).checkin/\(id)-\(day)-1", value: [
+                "checkin": .string(id), "date": .string(day), "n": 1, "answered": [.string(clock)],
+                "startedAt": .string(B.iso(from)), "finishedAt": .string(B.iso(to)),
+            ])
+        }
+        let index = F.occurrenceIndex(records: [
+            record("late", "2026-10-17", "2026-10-17T21:00:00", "2026-10-18T09:00:00"),
+            record("early", "2026-10-16", "2026-10-17T22:00:00", "2026-10-17T22:10:00"),
+            record("noon", "2026-10-18", "2026-10-18T08:00:00", "2026-10-18T08:05:00"),
+        ], config: nil, model: B.model)
+        func key(_ at: String, _ substrate: String = "time") -> String? {
+            index(FeedItem(id: "x", trackerUri: clock, substrate: substrate, date: String(at.prefix(10)), createdAt: B.iso(at)))?.key
+        }
+        #expect(key("2026-10-17T22:05:00") == "early-2026-10-16-1" && key("2026-10-17T21:30:00") == "late-2026-10-17-1")
+        #expect(key("2026-10-18T08:02:00") == "late-2026-10-17-1" && key("2026-10-18T08:02:00", "number") == "noon-2026-10-18-1")
+        #expect(key("2026-10-18T09:06:00") == nil && key("2026-10-17T20:54:00") == nil)
     }
 
     @Test func ownCardsOrder() throws {

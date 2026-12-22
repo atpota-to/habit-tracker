@@ -47,6 +47,22 @@ import Testing
         #expect(equal(["type": "reach", "targetValue": 1, "scope": "current"], ["type": "reach", "targetValue": 1]))
     }
 
+    /// A key another app nested as deep as a record can hold, compared on a
+    /// 512 KB stack.
+    @Test func aDeepGoal() async throws {
+        func goal(_ leaf: Int) throws -> Goal {
+            let deep = String(repeating: #"{"a":["#, count: 250) + "\(leaf)" + String(repeating: "]}", count: 250)
+            return try Goal(raw: #require(TrackerJSON.decode(Data(#"{"type":"reach","targetValue":5,"x":\#(deep)}"#.utf8)).objectValue))
+        }
+        let (a, b, c) = try (goal(1), goal(1), goal(2))
+        let read = await withCheckedContinuation { (done: CheckedContinuation<[Bool], Never>) in
+            let thread = Thread { done.resume(returning: [TrackerSettings.goalEquals(a, b), TrackerSettings.goalEquals(a, c)]) }
+            thread.stackSize = 512 * 1024
+            thread.start()
+        }
+        #expect(read == [true, false])
+    }
+
     @Test func aCadenceCountsWhereItIsRead() {
         let daily: JSONValue = ["frequency": "daily", "timesPerPeriod": 1]
         let weekly: JSONValue = ["frequency": "weekly", "timesPerPeriod": 1]
@@ -112,6 +128,11 @@ import Testing
                        FieldDef(raw: ["key": "reps", "label": "Reps"])]
         #expect(TrackerSettings.rollupDetail(RollupDef(raw: ["expr": "K * 5 * reps"]), fields: foreign) == "K × 5 × Reps")
         #expect(TrackerSettings.rollupDetail(nil, fields: fields) == "")
+        // A sign with a combining mark after it is still one (Node, `rollupDetail`).
+        #expect(TrackerSettings.rollupDetail(RollupDef(raw: ["expr": "é*\u{301}"]), fields: []).unicodeScalars
+            .elementsEqual("é×\u{301}".unicodeScalars))
+        #expect(TrackerSettings.rollupDetail(RollupDef(raw: ["expr": "/\u{301}*"]), fields: []).unicodeScalars
+            .elementsEqual("÷\u{301}×".unicodeScalars))
     }
 
     @Test func columnDetails() {

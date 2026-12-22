@@ -58,6 +58,8 @@ import Testing
     }
 
     static let me = StoreVectors.me
+    /// Where the links of a post lead.
+    static let webApp = "https://app.test"
 
     let device: Device
     let clock: Clock
@@ -69,7 +71,10 @@ import Testing
     let snapshots: SnapshotCache
     let sync: SyncStatus
     let toasts: ToastCenter
-    let spaces = SpaceStore()
+    let spaces: SpaceStore
+    let shares: ShareLedger
+    /// What was asked of the composer waits here until a test takes it.
+    let compose = ComposeRequests()
     let haptics = Haptics()
     let store: TrackerStore
 
@@ -79,30 +84,49 @@ import Testing
     ///   - services: the host of an earlier world, kept.
     ///   - launch: which launch this is, so its ids don't repeat an earlier
     ///     one's.
+    ///   - webApp: where the links of a post lead; nil in a build with no web
+    ///     address.
+    ///   - spaces: an account's spaces, for a store that asks its host; none
+    ///     says only what a test tells it.
     init(on device: Device? = nil, services: FakeStoreServices? = nil, now: String = "2026-10-18T19:20:00.000Z",
          timeZone: String = "Europe/London", locale: String = "en_GB", handles: [String: String] = [:],
-         launch: Int = 0) {
+         launch: Int = 0, webApp: String? = StoreWorld.webApp, spaces service: (@MainActor (_ did: String) -> SpaceService)? = nil) {
         let device = device ?? Device()
         self.device = device
         clock = Clock(now, timeZone: timeZone, locale: locale)
         self.services = services ?? FakeStoreServices(clock: clock, handles: handles)
-        ids = SequenceIDSource(startMicros: 1_792_351_200_000_000 + launch * 1_000_000)
+        ids = SequenceIDSource(startMicros: 1_792_351_200_000_000 + launch * 1_000_000, opPrefix: launch == 0 ? "op-" : "op-\(launch)-")
         guard let opened = try? device.log.open() else { preconditionFailure("the outbox didn't open") }
         outbox = opened
         snapshots = SnapshotCache(files: device.files, timers: timers)
         sync = SyncStatus(timers: timers)
         toasts = ToastCenter(timers: timers)
+        shares = ShareLedger(kv: device.kv)
+        if let service {
+            spaces = SpaceStore(kv: device.kv, toasts: toasts, ids: ids, service: service)
+        } else {
+            spaces = SpaceStore()
+        }
         // Spaces don't work here until a test says they do.
         spaces.update { $0.status = .unsupported; $0.reason = .pds }
         store = TrackerStore(services: self.services, outbox: outbox, snapshots: snapshots, kv: device.kv, sync: sync,
                              toasts: toasts, spaces: spaces, device: CheckinDeviceStore(kv: device.kv, clock: clock, timers: timers),
-                             shares: ShareLedger(kv: device.kv), compose: ComposeRequests(), clock: clock, ids: ids,
+                             shares: shares, compose: compose, links: AppLinks(origin: webApp), clock: clock, ids: ids,
                              connectivity: network, timers: timers, haptic: { [haptics] in haptics.felt.append($0) })
     }
 
     /// Lets everything that can run do so: nothing here waits for real time.
     func settle() async {
         for _ in 0 ..< 400 { await Task.yield() }
+    }
+
+    /// The same, for work that leaves the main actor: until `done`, or a
+    /// failure when it never is.
+    func settle(_ sourceLocation: SourceLocation = #_sourceLocation, until done: () -> Bool) async {
+        for turn in 0 ..< 15_000 where !done() {
+            if turn < 10_000 { await Task.yield() } else { try? await Task.sleep(for: .milliseconds(1)) }
+        }
+        #expect(done(), "it never settled", sourceLocation: sourceLocation)
     }
 
     /// Signs in and reads the account.

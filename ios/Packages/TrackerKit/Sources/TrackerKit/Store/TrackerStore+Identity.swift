@@ -76,7 +76,7 @@ public extension TrackerStore {
     }
 
     /// Makes what was picked: a tracker an id, however many picks share it,
-    /// then a folder for each group that has one. All of it is queued like any
+    /// then an area for each group that has one. All of it is queued like any
     /// other write, so it works offline. One that counts another app's records
     /// starts counting now, not at the next load.
     ///
@@ -94,17 +94,10 @@ public extension TrackerStore {
             made.append(tracker)
         }
         for group in groups {
-            let members = CheckinModel.unique(group.ids.compactMap { uris[$0] })
-            guard !members.isEmpty else { continue }
-            createFolder(["name": .string(group.name), "members": .array(members.map(JSONValue.string))])
+            let members = group.ids.compactMap { uris[$0] }
+            if !members.isEmpty { createArea(name: group.name, members: members, quiet: true) }
         }
-        let generation = generation
-        for tracker in made where Connections.hasConnection(tracker) {
-            Task {
-                guard generation == self.generation else { return }
-                await syncConnectedTracker(tracker)
-            }
-        }
+        startConnections(made)
         return made
     }
 }

@@ -148,15 +148,16 @@ public struct FeedService: Sendable {
 
     /// Whether a viewer and an owner follow each other, for the likes and
     /// replies gate; nil on both sides when there is nothing to ask. A count
-    /// that couldn't be read is no follow. Your own follows are better read from
-    /// the store.
-    public func loadRelationship(viewerDid: String?, ownerDid: String?) async -> Relationship {
+    /// that couldn't be read is no follow, and `onError` hears it: that answer
+    /// isn't one to keep. Your own follows are better read from the store.
+    public func loadRelationship(viewerDid: String?, ownerDid: String?, onError: ReadErrorHandler? = nil) async -> Relationship {
         guard let db, let viewer = Self.named(viewerDid), let owner = Self.named(ownerDid), viewer != owner else {
             return Relationship()
         }
         async let following = db.execute(Self.followCount.eq("did", viewer).eq("subject_did", owner))
         async let followed = db.execute(Self.followCount.eq("did", owner).eq("subject_did", viewer))
         let (a, b) = await (following, followed)
+        if let error = a.error ?? b.error { onError?(error) }
         return Relationship(viewerFollowsOwner: (a.count ?? 0) > 0, ownerFollowsViewer: (b.count ?? 0) > 0)
     }
 

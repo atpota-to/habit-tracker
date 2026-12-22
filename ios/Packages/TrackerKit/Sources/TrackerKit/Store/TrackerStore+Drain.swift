@@ -29,6 +29,8 @@ struct BatchItem: Sendable {
     var after = false
     /// A part's: what the host has of it now; nil when the writer can't say.
     var start: PartStart? = nil
+    /// `OutboxOp.origin`.
+    var origin: String? = nil
 }
 
 // MARK: - Queueing
@@ -100,7 +102,7 @@ extension TrackerStore {
                 record = value
             }
             let op = OutboxOp(id: ids.opId(), did: did, type: item.type, collection: item.collection, rkey: item.rkey,
-                              record: record, space: space, ts: now + (item.after ? 1 : 0))
+                              record: record, space: space, ts: now + (item.after ? 1 : 0), origin: item.origin)
             if parent != nil, let start = item.start { starts[op.id] = start }
             ops.append(op)
         }
@@ -171,8 +173,15 @@ public extension TrackerStore {
         guard let did else { return }
         if let drain { return await drain.task.value }
         lastDrainId += 1
-        let id = lastDrainId, generation = generation
+        let id = lastDrainId, generation = generation, left = leftPasses[did]
         let task = Task {
+            // Signed out and in again: the pass left ends with the request it
+            // has out, which must not reach the host after a newer write of
+            // the same record.
+            if let left {
+                await left.value
+                if generation == self.generation { leftPasses[did] = nil }
+            }
             await drainOutbox(did: did, generation: generation)
             if drain?.id == id { drain = nil }
         }

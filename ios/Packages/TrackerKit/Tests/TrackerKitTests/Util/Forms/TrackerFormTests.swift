@@ -530,6 +530,8 @@ import Testing
         #expect(F.visibility["space"]?.title == "A private space")
         for words in F.visibility.values {
             #expect(!words.description.contains("\u{2014}") && !words.description.lowercased().contains("encrypt"))
+            // The bench's `/private[^ ]/i`: only ever "private" and a space after it.
+            #expect(words.description.range(of: "private[^ ]", options: [.regularExpression, .caseInsensitive]) == nil)
         }
     }
 
@@ -548,12 +550,42 @@ import Testing
         #expect(long.count == 100 && long.hasSuffix(" copy"))
     }
 
-    /// `folderChoices` itself follows with 08's areas.
+    @Test func theAreasATrackerCanBeIn() {
+        let personal = "at://me/space/to.atpota.tracker.personal/self", group = "at://me/space/to.atpota.tracker.group/x"
+        func record(_ uri: String, _ name: String, _ collection: TrackerCollection, _ space: String? = nil) -> RepoRecord {
+            RepoRecord(uri: uri, rkey: SpaceURI.rkeyOf(uri) ?? "", collection: collection.nsid, space: space,
+                       value: ["name": .string(name)])
+        }
+        let body = record("at://me/to.atpota.tracker.folder/a", "Body", .folder)
+        let folders = [body, record("\(group)/me/to.atpota.tracker.folder/d", "Crew", .folder, group)]
+        let run = record("at://me/to.atpota.tracker.number/r", "Run", .number)
+        let pulse = record("\(personal)/me/to.atpota.tracker.number/p", "Resting pulse", .number, personal)
+        let crew = record("\(group)/me/to.atpota.tracker.number/k", "Crew km", .number, group)
+        #expect(F.folderChoices(folders) == [body])
+        for space in [nil, personal, group] {
+            #expect(F.folderChoices(folders, tracker: run, partSpace: space) == [body])
+            #expect(F.folderChoices(folders, tracker: crew, partSpace: space).isEmpty)
+            #expect(F.folderChoices(folders, partSpace: space) == [body])
+            #expect(F.folderChoices(folders, inSpace: .group, partSpace: space).isEmpty)
+            #expect(F.folderChoices(folders, inSpace: .unknown, partSpace: space).isEmpty)
+        }
+        #expect(F.folderChoices(folders, tracker: pulse, partSpace: personal) == [body])
+        #expect(F.folderChoices(folders, inSpace: .personal, partSpace: personal) == [body])
+        for space in [nil, group, "at://you/space/to.atpota.tracker.personal/self"] {
+            #expect(F.folderChoices(folders, tracker: pulse, partSpace: space).isEmpty)
+        }
+        for space in [nil, group] { #expect(F.folderChoices(folders, inSpace: .personal, partSpace: space).isEmpty) }
+        // A tracker's own space decides, whatever the draft's.
+        #expect(F.folderChoices(folders, tracker: run, inSpace: .group) == [body])
+        #expect(F.folderChoices([], tracker: run).isEmpty)
+    }
+
     @Test func theSpaceATrackerIsIn() {
         #expect(F.areaSpaceKind(nil) == nil && F.areaSpaceKind(StoreVectors.personal) == .personal)
         #expect(F.areaSpaceKind(StoreVectors.group) == .group)
         #expect(F.areaChoiceNotes[.group] == "A tracker in a group’s space can’t be in an area.")
         #expect(F.areaChoiceNotes[.personal] == "Your private space isn’t available here, so this tracker can’t join an area.")
+        for note in F.areaChoiceNotes.values { #expect(!note.lowercased().contains("folder") && !note.contains("\u{2014}")) }
     }
 
     // MARK: - Check-ins

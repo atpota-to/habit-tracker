@@ -62,4 +62,26 @@ extension View {
                            ask: @escaping () async -> Bool) -> some View {
         modifier(AsksBeforeLeaving(isDirty: isDirty, onTabChange: onTabChange, ask: ask))
     }
+
+    /// Beside `asksBeforeLeaving`, on a page further in: while `isDirty` the
+    /// system's back button and its swipe, which no question can hold back,
+    /// give way to a button that asks first.
+    func guardsBack(when isDirty: Bool) -> some View { modifier(GuardsBack(isDirty: isDirty)) }
+}
+
+private struct GuardsBack: ViewModifier {
+    @Environment(AppRouter.self) private var router
+    let isDirty: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .navigationBarBackButtonHidden(isDirty)
+            .toolbar {
+                if isDirty {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Back", systemImage: "chevron.backward") { router.goBack() }
+                    }
+                }
+            }
+    }
 }
