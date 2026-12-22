@@ -23,11 +23,12 @@ import Testing
         /// The store's account and its toasts, each time one was heard.
         private(set) var seen: [String] = []
 
-        init(_ world: StoreWorld = StoreWorld()) {
+        /// `spaces`: a space store with a host behind it, in place of the world's.
+        init(_ world: StoreWorld = StoreWorld(), spaces: SpaceStore? = nil) {
             self.world = world
             let store = world.store
             notifications = NotificationStore(kv: world.device.kv, connectivity: world.network) { _ in (true, []) }
-            stores = StoreSignOut(store: store, spaces: world.spaces, device: store.device, notifications: notifications,
+            stores = StoreSignOut(store: store, spaces: spaces ?? world.spaces, device: store.device, notifications: notifications,
                                   toasts: world.toasts, compose: compose, celebrations: celebrations, onboarding: onboarding)
             stores.leaving = { [weak self] did, why in self?.hear("leaving \(did) \(why)") }
             stores.arrived = { [weak self] did in self?.hear("arrived \(did)") }
@@ -295,5 +296,55 @@ import Testing
         #expect(rig.heard.count == before && rig.hasFile(Self.me) && rig.keys(Self.me).count == 5)
         await rig.stores.forgetAccountOnDevice(Self.c)
         #expect(rig.keys(Self.c) == ["tracker-share-\(Self.c)", "tracker-notif-seen-\(Self.c)"])
+    }
+
+    // MARK: Its spaces
+
+    /// What this device keeps of an account's spaces waits for it through a
+    /// switch and goes when it does; the next one's are asked for as it arrives.
+    @Test func theSpacesOfEachAccount() async throws {
+        let theirs = "did:plc:other", device = await SpaceStoreTests.Rig(), spaces = device.store
+        try await device.host.has(SpaceStoreTests.personalType, "self")
+        try await device.other.has(SpaceStoreTests.groupType, "3kcrew")
+        let rig = Rig(spaces: spaces)
+        func kept(_ did: String) -> Bool { device.kv.string(forKey: "tracker-spaces-\(did)") != nil }
+        await rig.world.signIn()
+        spaces.start(did: Self.me)
+        await rig.world.settle { spaces.status == .ready }
+        #expect(spaces.personal == StoreVectors.personal && kept(Self.me))
+
+        await rig.stores.switchStores(to: theirs)
+        #expect(spaces.status == .checking && spaces.personal == nil && kept(Self.me))
+        await rig.world.settle { spaces.status == .ready }
+        #expect(spaces.personal == nil && spaces.groups.map(\.skey) == ["3kcrew"] && kept(theirs))
+
+        await rig.stores.forgetAccountOnDevice(Self.me)
+        #expect(!kept(Self.me) && kept(theirs))
+        await rig.stores.sessionEnded()
+        #expect(spaces.status == .idle && spaces.groups.isEmpty && kept(theirs), "never signed out of here")
+
+        await rig.stores.switchStores(to: theirs)
+        #expect(spaces.status == .ready && spaces.groups.map(\.skey) == ["3kcrew"], "what was kept, at once")
+        await rig.stores.resetAfterSignOut(carryOn: false)
+        #expect(spaces.status == .idle && !kept(theirs))
+    }
+
+    /// The app opened while nothing could be reached: the spaces are asked
+    /// about again once the session is confirmed.
+    @Test func theSpacesAskedAgain() async throws {
+        let device = await SpaceStoreTests.Rig(), spaces = device.store
+        try await device.host.has(SpaceStoreTests.personalType, "self")
+        device.host.fail(SpaceStoreTests.listSpaces)
+        let rig = Rig(spaces: spaces)
+        rig.stores.spacesNeedRefresh()
+        await rig.world.settle()
+        #expect(spaces.status == .idle, "nobody is signed in")
+        spaces.start(did: Self.me)
+        await rig.world.settle { spaces.status == .unsupported }
+        #expect(spaces.reason == nil && spaces.errorStatus == 502)
+        device.host.recover()
+        rig.stores.spacesNeedRefresh()
+        await rig.world.settle { spaces.status == .ready }
+        #expect(spaces.personal == StoreVectors.personal)
     }
 }
