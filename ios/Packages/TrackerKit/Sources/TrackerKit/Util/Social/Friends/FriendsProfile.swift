@@ -394,7 +394,7 @@ public enum FriendsProfile {
                ? FigureHelpers.goalFigure(holder, goal: goal, raw: raw, FigureOpts(trim: true), viewer: viewer) : nil {
                 return figure
             }
-            let figure = droppingZeroDecimals(fixed(fromStored(raw, scale: scale), scale: scale, locale: locale))
+            let figure = short(fromStored(raw, scale: scale), scale: scale, locale: locale)
             if counted { return "\(figure) \(raw == 1 ? "entry" : "entries")" }
             return unit.isEmpty ? figure : "\(figure) \(unit)"
         }
@@ -497,16 +497,20 @@ public enum FriendsProfile {
 
     /// `fmt`: a real value at its tracker's precision, at most two decimals.
     private static func fixed(_ real: Double, scale: Int, locale: Locale) -> String {
-        let digits = min(max(0, scale), 2)
-        let power = Scale.pow10[digits]
-        return JSLocaleNumber.fixed(jsRound(real * power) / power, digits: digits, locale: locale)
+        JSLocaleNumber.fixed(rounded(real, scale: scale), digits: min(max(0, scale), 2), locale: locale)
     }
 
-    /// JS `.replace(/\.0+$/, '')`.
-    private static func droppingZeroDecimals(_ s: String) -> String {
-        guard let point = s.lastIndex(of: "."), point != s.indices.last,
-              s[s.index(after: point)...].allSatisfy({ $0 == "0" }) else { return s }
-        return String(s[..<point])
+    private static func rounded(_ real: Double, scale: Int) -> Double {
+        let power = Scale.pow10[min(max(0, scale), 2)]
+        return jsRound(real * power) / power
+    }
+
+    /// `fmt` with no decimals where they are all zeros: "20", not "20.00". The
+    /// web strips `.0+` off the text, which takes a grouping "." for the
+    /// decimal one ("1.000" in German); I-28 has only the decimals go.
+    private static func short(_ real: Double, scale: Int, locale: Locale) -> String {
+        let shown = rounded(real, scale: scale)
+        return fixed(shown, scale: shown.rounded(.towardZero) == shown ? 0 : scale, locale: locale)
     }
 
     /// `x || null` for a string.
