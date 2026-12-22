@@ -183,6 +183,45 @@ import Testing
         }
     }
 
+    /// Killed at any byte of a log of every kind of line: what is left is the
+    /// queue as it was after the last whole line, an entry's part never goes
+    /// without a word of the entry, and the next op is kept.
+    @Test func cutAnywhere() throws {
+        try withFolder { folder in
+            let url = StoreFiles(root: folder).outboxLog
+            let outbox = try Outbox(log: OutboxLog(url: url))
+            var states: [[OutboxOp]] = [[]]
+            @MainActor func did(_ change: () throws -> Void) rethrows {
+                try change()
+                states.append(outbox.ops(for: V.me))
+            }
+            let a = V.op("a", "entry", "e1", ["note": "é 🏃\nline"], ts: 1), a2 = V.op("a2", "entry", "e1", ts: 4)
+            try did { try outbox.add(a) }
+            try did {
+                try outbox.add([V.op("b", "entry", "e2", ts: 2), V.op("bp", "entryPart", "e2", space: V.personal, ts: 3)])
+            }
+            try did { try outbox.add(a2) }
+            try outbox.deleteIf(key: a.key, matching: a)
+            try did { try outbox.delete(key: a2.key) }
+            // Two lines: the part's, then its entry's.
+            let both = states[4]
+            try outbox.removeQueued { _ in true }
+            states += [both.filter { $0.id == "b" }, []]
+
+            let whole = try Data(contentsOf: url), breaks = whole.indices.filter { whole[$0] == UInt8(ascii: "\n") }
+            #expect(breaks.count == 6)
+            let next = V.op("x", "entry", "x", ts: 9)
+            for cut in 0 ... whole.count {
+                try whole.prefix(cut).write(to: url)
+                let want = states[breaks.count { $0 <= cut }]
+                let reopened = try Outbox(log: OutboxLog(url: url))
+                #expect(reopened.ops(for: V.me) == want, "cut at \(cut)")
+                try reopened.add(next)
+                #expect(try Outbox(log: OutboxLog(url: url)).ops(for: V.me) == want + [next], "cut at \(cut)")
+            }
+        }
+    }
+
     @Test func aTornFileOnDisk() throws {
         try withFolder { folder in
             let url = StoreFiles(root: folder).outboxLog

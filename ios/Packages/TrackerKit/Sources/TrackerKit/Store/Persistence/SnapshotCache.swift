@@ -21,6 +21,8 @@ import Synchronization
     private let writer = SnapshotWriter()
     /// The state waiting for its write, and whose.
     private var pending: (did: String, snapshot: StoreSnapshot)?
+    /// The last write handed to the writer for each account, until it is done.
+    private var inHand: [String: Write] = [:]
     private var timer: StoreTimer?
     /// One more for each write or delete, so the file ends as the last one
     /// asked for, whichever thread gets there last.
@@ -36,6 +38,13 @@ import Synchronization
         self.log = log
     }
 
+    private struct Write: Sendable {
+        let did: String
+        let snapshot: StoreSnapshot
+        let url: URL
+        let version: Int
+    }
+
     // MARK: Reading
 
     /// `readCache`: the account's snapshot; nil when there is none, or none
@@ -47,8 +56,10 @@ import Synchronization
     }
 
     /// The file as plain JSON, for the one field asked of another account's:
-    /// nil when it is missing, unreadable or not an object.
+    /// nil when it is missing, unreadable or not an object. It says the last
+    /// state saved, as the web's does: one still on its way is written first.
     public func json(did: String) -> JSONObject? {
+        if pending?.did == did || inHand[did] != nil { persistNow() }
         guard let data = try? Data(contentsOf: files.snapshot(did: did)) else { return nil }
         return (try? TrackerJSON.decode(data))?.objectValue
     }
@@ -64,41 +75,50 @@ import Synchronization
         timer = timers.after(Self.interval) { [weak self] in self?.writePending() }
     }
 
-    /// Writes the state waiting, if any, before it returns: leaving the
-    /// foreground, and before the account changes.
+    /// Writes the state waiting, if any, before it returns, and one the writer
+    /// was handed and hasn't written yet: leaving the foreground, where the
+    /// app may be stopped before the writer's turn comes, and before the
+    /// account changes.
     public func persistNow() {
-        guard let write = takePending() else { return }
-        report(writer.writeNow(write.snapshot, to: write.url, version: write.version))
+        let last = takePending()
+        let late = inHand.values.sorted { $0.version < $1.version }
+        inHand = [:]
+        for write in late + [last].compactMap(\.self) {
+            report(writer.writeNow(write.snapshot, to: write.url, version: write.version))
+        }
     }
 
     /// Deletes the account's file, after any write on its way.
     public func remove(did: String) {
         if pending?.did == did { _ = takePending() }
+        inHand[did] = nil
         version += 1
-        writer.remove(files.snapshot(did: did), version: version)
+        if let error = writer.remove(files.snapshot(did: did), version: version) {
+            log(.error, "The snapshot wasn't deleted: \(error)")
+        }
     }
 
     private func writePending() {
         guard let write = takePending() else { return }
-        Task { [writer, log] in
-            Self.report(await writer.write(write.snapshot, to: write.url, version: write.version), log)
+        inHand[write.did] = write
+        Task {
+            report(await writer.write(write.snapshot, to: write.url, version: write.version))
+            if inHand[write.did]?.version == write.version { inHand[write.did] = nil }
         }
     }
 
-    private func takePending() -> (snapshot: StoreSnapshot, url: URL, version: Int)? {
+    /// The state waiting, as a write that takes the place of any before it.
+    private func takePending() -> Write? {
         timer?.cancel()
         timer = nil
         guard let taken = pending else { return nil }
         pending = nil
+        inHand[taken.did] = nil
         version += 1
-        return (taken.snapshot, files.snapshot(did: taken.did), version)
+        return Write(did: taken.did, snapshot: taken.snapshot, url: files.snapshot(did: taken.did), version: version)
     }
 
     private func report(_ error: (any Error)?) {
-        Self.report(error, log)
-    }
-
-    private nonisolated static func report(_ error: (any Error)?, _ log: LogSink) {
         if let error { log(.warning, "The snapshot wasn't written: \(error)") }
     }
 }
@@ -116,10 +136,9 @@ actor SnapshotWriter {
 
     nonisolated func writeNow(_ snapshot: StoreSnapshot, to url: URL, version: Int) -> (any Error)? {
         do {
-            let data = try TrackerJSON.encoder.encode(snapshot)
             try versions.withLock { versions in
                 guard versions[url, default: 0] < version else { return }
-                try StoreFiles.replace(url, with: data)
+                try StoreFiles.replace(url, with: TrackerJSON.encoder.encode(snapshot))
                 versions[url] = version
             }
             return nil
@@ -128,10 +147,16 @@ actor SnapshotWriter {
         }
     }
 
-    nonisolated func remove(_ url: URL, version: Int) {
+    /// → why the file is still there, nil when it is gone.
+    nonisolated func remove(_ url: URL, version: Int) -> (any Error)? {
         versions.withLock { versions in
-            try? FileManager.default.removeItem(at: url)
             versions[url] = version
+            do {
+                try FileManager.default.removeItem(at: url)
+                return nil
+            } catch {
+                return FileManager.default.fileExists(atPath: url.path) ? error : nil
+            }
         }
     }
 }
