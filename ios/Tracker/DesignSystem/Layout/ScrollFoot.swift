@@ -57,7 +57,7 @@ extension ScrollGeometry {
         ScrollEdgeState.footOver(
             hidden: ScrollEdgeState.footHidden(
                 contentEnd: contentSize.height, endPadding: endPadding,
-                barTop: contentOffset.y + containerSize.height - contentInsets.bottom))
+                barTop: visibleRect.maxY - contentInsets.bottom))
     }
 }
 

@@ -53,12 +53,17 @@ struct Painted {
         window.frame = CGRect(origin: .zero, size: size)
         window.isHidden = false
         defer { window.isHidden = true }
+        return try of(host.view, scale: scale)
+    }
+
+    /// A view already in a window, as it stands.
+    @MainActor static func of(_ view: UIView, scale: Double = 4) throws -> Painted {
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
         format.opaque = false
         format.preferredRange = .standard
-        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
-            host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
+        let image = UIGraphicsImageRenderer(size: view.bounds.size, format: format).image { _ in
+            view.drawHierarchy(in: view.bounds, afterScreenUpdates: true)
         }
         return try Painted(try #require(image.cgImage), scale: scale)
     }

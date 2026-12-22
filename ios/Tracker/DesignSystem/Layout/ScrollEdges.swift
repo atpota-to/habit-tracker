@@ -42,20 +42,21 @@ private struct ScrollEdges: ViewModifier {
 }
 
 extension ScrollGeometry {
-    /// What is hidden at each end of an axis. At rest the offset is minus the
-    /// leading inset, and the insets are part of what can be scrolled.
+    /// What is hidden at each end of an axis. At rest the visible rectangle
+    /// starts at minus the leading inset, and the insets are part of what can
+    /// be scrolled. (`containerSize` leaves the insets out.)
     nonisolated func edges(along axis: Axis) -> ScrollEdgeState {
         switch axis {
         case .vertical:
             .box(
-                position: contentOffset.y + contentInsets.top,
+                position: visibleRect.minY + contentInsets.top,
                 contentLength: contentSize.height + contentInsets.top + contentInsets.bottom,
-                viewportLength: containerSize.height)
+                viewportLength: visibleRect.height)
         case .horizontal:
             .box(
-                position: contentOffset.x + contentInsets.leading,
+                position: visibleRect.minX + contentInsets.leading,
                 contentLength: contentSize.width + contentInsets.leading + contentInsets.trailing,
-                viewportLength: containerSize.width)
+                viewportLength: visibleRect.width)
         }
     }
 }
