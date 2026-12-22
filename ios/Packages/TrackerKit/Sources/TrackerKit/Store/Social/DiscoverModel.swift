@@ -150,6 +150,17 @@ public extension TrackerStore {
     func savedCopy(of uri: String) -> RepoRecord? {
         trackers.first { $0.value["source"]?.objectValue?["uri"]?.stringValue == uri }
     }
+
+    /// Every copy you have, by the tracker it was made from: `savedCopy` for a
+    /// page of someone's.
+    var copiesBySource: [String: RepoRecord] {
+        var copies: [String: RepoRecord] = [:]
+        for tracker in trackers {
+            guard let uri = tracker.value["source"]?.objectValue?["uri"]?.stringValue, !uri.isEmpty, copies[uri] == nil else { continue }
+            copies[uri] = tracker
+        }
+        return copies
+    }
 }
 
 /// "You follow them on Bluesky" (13 §2.11; `useFriendsBluesky.js`): up to three

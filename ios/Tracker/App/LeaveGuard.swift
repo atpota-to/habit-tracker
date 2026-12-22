@@ -4,6 +4,7 @@
 // away, and before an account change empties every stack. The page's own back
 // button asks for itself.
 
+import Observation
 import SwiftUI
 
 /// One screen's question.
@@ -15,6 +16,44 @@ import SwiftUI
     var onTabChange = false
     /// Puts the question; true lets the move go on (saved, or discarded).
     var ask: () async -> Bool
+}
+
+/// A page's question, waiting for its answer. `ask` puts its sheet up, and the
+/// sheet's buttons `settle` it.
+@MainActor @Observable final class LeaveQuestion<Kind: Sendable> {
+    /// What it asks, while the sheet is up.
+    private(set) var asked: Kind?
+    @ObservationIgnored private var waiting: CheckedContinuation<Bool, Never>?
+
+    /// Whether the sheet is up.
+    var isUp: Bool { asked != nil }
+
+    /// Puts it, and waits; true lets the page go. Asked again meanwhile, the
+    /// first is a no, and so is an account changing under it.
+    func ask(_ kind: Kind) async -> Bool {
+        settle(false)
+        asked = kind
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { waiting = $0 }
+        } onCancel: {
+            Task { @MainActor in self.settle(false) }
+        }
+    }
+
+    func settle(_ goes: Bool) {
+        asked = nil
+        let waiting = waiting
+        self.waiting = nil
+        waiting?.resume(returning: goes)
+    }
+
+    /// The page went from under it.
+    isolated deinit { waiting?.resume(returning: false) }
+}
+
+extension LeaveQuestion where Kind == Void {
+    /// The one question a page has.
+    func ask() async -> Bool { await ask(()) }
 }
 
 /// The screens that can hold one: a page on a stack, the flow over them, or

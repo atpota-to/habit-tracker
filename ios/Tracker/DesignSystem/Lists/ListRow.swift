@@ -200,7 +200,8 @@ extension ListRow {
     /// - Parameters:
     ///   - a11yValue: What the row reads after its title: the words drawn, as
     ///     the caller composes them. The drawings themselves are not read.
-    ///   - subtitle: Under the title, in the subtitle's own type.
+    ///   - subtitle: Under the title, in the subtitle's own type; an
+    ///     `EmptyView` for a row with none.
     ///   - value: At the row's end; nothing drawn takes no room.
     init(
         title: String, a11yValue: String, chevron: Bool? = nil, target: ActionTarget? = nil, size: ListRowSize = .auto,
@@ -210,7 +211,7 @@ extension ListRow {
     ) {
         self.title = title
         self.a11yValue = a11yValue
-        hasSubtitle = true
+        hasSubtitle = Subtitle.self != EmptyView.self
         isDrawn = true
         self.chevron = chevron ?? (target != nil && Trailing.self == EmptyView.self)
         self.target = target

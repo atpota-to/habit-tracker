@@ -58,6 +58,7 @@ private let supporters = "trackerapp_supporters", profiles = "app.bsky.actor.get
         await social.until { !page.isLoading && page.level != nil && !page.isWeekLoading }
         #expect(page.name == "Mira Okafor" && page.isSupporter && page.followerCount == 2 && page.followingCount == 1)
         #expect(page.knowsFollowers && page.knowsFollowing && page.level?.xp == 640 && !page.isLevelLoading && page.trust == .live)
+        #expect(page.followers == CountWords(figure: "2", noun: "followers") && page.following == CountWords(figure: "1", noun: "following"))
         #expect(page.publicTrackers.map(\.name) == ["Swim"] && page.feed.count == 2 && !page.hasOlder && page.failed == .init())
         // This week's alone, from Monday.
         #expect(page.entries(for: page.publicTrackers[0]).compactMap { $0.value["date"]?.stringValue } == ["2026-10-18"])
@@ -224,6 +225,8 @@ private let supporters = "trackerapp_supporters", profiles = "app.bsky.actor.get
         list.start()
         await social.until { list.rows.first?.displayName == "Jonas Berg" && list.rows.count == 1 }
         #expect(list.rows == [.init(did: jonas, displayName: "Jonas Berg", handle: "jonas.test", avatar: "", you: false)] && list.state == .people)
+        // The head counts as many as the list it opens shows.
+        #expect(list.profile.followerCount == 2 && list.profile.followers == CountWords(figure: "1", noun: "follower"))
         // A list of people reads no level for the head.
         #expect(!social.net.asked(levels).contains { $0.contains("did=eq.") })
         list.stop()
