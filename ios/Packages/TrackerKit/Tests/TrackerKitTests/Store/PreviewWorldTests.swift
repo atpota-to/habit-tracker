@@ -62,10 +62,10 @@ struct PreviewWorldTests {
         }
         #expect(PreviewRig.digest(own.map { "\($0.collection)/\($0.rkey) \(PreviewRig.canonical(.object($0.value)))" }) == check.says["own"])
 
-        // Everyone else, through the AppView.
+        // Everyone else, through the AppView, where the variant changes them.
+        guard let tables = check.says["tables"]?.objectValue else { return }
         let transport = try #require(world.transport as? PreviewTransport)
         let appView = try #require(transport.appView).get()
-        let tables = check.says["tables"]?.objectValue ?? [:]
         // A variant's rows may be met in another order, which `indexed_at`'s
         // milliseconds count.
         let left: Set = check.arguments.variant == "artboard" ? ["cid"] : ["cid", "indexed_at", "id"]

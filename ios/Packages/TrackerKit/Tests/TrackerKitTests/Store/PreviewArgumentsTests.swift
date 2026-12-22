@@ -106,7 +106,7 @@ struct PreviewArgumentsTests {
                 let first = try #require(group.first)
                 let spaces: PreviewArguments.Spaces = first["spaces"] == .bool(true) ? .on : .unset
                 let records = try PreviewRecordsAt(variant: PreviewArguments(first["fixture"]?.stringValue ?? "").variant, spaces: spaces, now: nil,
-                                                   cal: JSCalendar(timeZone: PreviewRig.london), withPeople: first["social"] == .bool(true), read: PreviewRig.file)
+                                                   cal: JSCalendar(timeZone: PreviewRig.london), withPeople: first["social"] == .bool(true), read: PreviewRig.json)
                 let routes = PreviewRoutes(records: records, servesSpaces: spaces == .on)
                 for ask in group {
                     let target = try #require(ask["route"]?.stringValue)
@@ -116,7 +116,9 @@ struct PreviewArgumentsTests {
         }
 
         @Test func aWorldOpensOnItsRoute() throws {
-            #expect(try PreviewRig.world(PreviewArguments()).route == nil)
+            // As the app makes it, from the files.
+            let home = try PreviewWorld(PreviewArguments(), timeZone: PreviewRig.london, file: PreviewRig.file)
+            #expect(home.route == nil && home.did == "did:plc:preview7harness7fixturez")
             #expect(try PreviewRig.world(PreviewArguments(route: "/trackers?group=folder")).route == "/trackers?group=folder")
             #expect(try PreviewRig.world(PreviewArguments(route: "person:Mira", social: true)).route == "/profile/did:plc:preview7friend7mira")
         }

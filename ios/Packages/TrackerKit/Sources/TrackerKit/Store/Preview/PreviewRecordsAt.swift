@@ -9,7 +9,7 @@ import Foundation
 
 struct PreviewRecordsAt: Sendable {
     /// One of the bundled files, by its whole name.
-    typealias Reader = (String) throws -> Data
+    typealias Reader = (String) throws -> JSONObject
 
     /// The moment they were built at, as `-now` takes it.
     let built: String
@@ -45,17 +45,13 @@ struct PreviewRecordsAt: Sendable {
     /// - Parameter withPeople: the people's file is the largest, and read
     ///   only when they are served.
     init(variant: String, spaces mode: PreviewArguments.Spaces, now: String?, cal: JSCalendar, withPeople: Bool, read: Reader) throws {
-        func json(_ name: String) throws -> JSONObject {
-            guard let object = try TrackerJSON.decode(read(name)).objectValue else { throw PreviewArgumentError("\(name) is no fixture") }
-            return object
-        }
-        let base = try json("fixture-default.json")
+        let base = try read("fixture-default.json")
         let known = (base["variants"]?.arrayValue ?? []).compactMap(\.stringValue)
         guard variant == "artboard" || known.contains(variant) else {
             throw PreviewArgumentError("-fixture \(variant): want default | \(known.joined(separator: " | ")) | signed-out")
         }
-        let patch = variant == "artboard" ? [:] : try json(Self.file(variant))
-        let others = withPeople ? try json("fixture-people.json") : nil
+        let patch = variant == "artboard" ? [:] : try read(Self.file(variant))
+        let others = withPeople ? try read("fixture-people.json") : nil
 
         var account = try PreviewRepos(json: base["repos"])
         try account.apply(json: patch)

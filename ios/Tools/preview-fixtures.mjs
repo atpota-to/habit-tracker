@@ -438,8 +438,8 @@ export function canonical(v) {
 }
 
 const sha = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16)
-/** Rows as `[how many, their hash]`, whatever order they came in. */
-const digest = (lines) => [lines.length, sha(lines.map(masked).sort().join('\n'))]
+/** Rows as `[how many, the hash of their hashes]`, whatever order they came in. */
+const digest = (lines) => [lines.length, sha(lines.map((line) => sha(masked(line))).sort().join('\n'))]
 const rowLine = (r) => `${r.uri} ${canonical(r.value)}`
 
 /** A snapshot, slice by slice. */
@@ -462,16 +462,31 @@ const withoutCid = ({ cid, ...row }) => row // eslint-disable-line no-unused-var
 // a variant's are compared without it.
 const withoutOrder = ({ cid, indexed_at, id, ...row }) => row // eslint-disable-line no-unused-vars
 
-/** What the web's build says at one moment. */
+/** Everyone else's records at a moment, with the default account's. */
+const othersAt = new Map()
+const othersOf = (F, social) => canonical({ ...social.repos, [F.PREVIEW_DID]: null })
+function defaultOthers(F, SF, local) {
+  const now = new Date(local)
+  if (!othersAt.has(local)) othersAt.set(local, othersOf(F, SF.buildSocialFixture(F.buildFixture(F.PREVIEW_DID, now, { variant: 'artboard', spaces: true }), now, {})))
+  return othersAt.get(local)
+}
+
+/**
+ * What the web's build says at one moment. The AppView's four thousand rows
+ * are said only where they are the variant's own doing: most change nothing
+ * but the account.
+ */
 function checkOf(F, SF, AV, variant, local, mode) {
   const now = new Date(local)
   const opts = { variant, spaces: mode !== 'off', ...(mode === 'none' ? {} : { spacesMode: mode }) }
   const fixture = F.buildFixture(F.PREVIEW_DID, now, opts)
   const social = SF.buildSocialFixture(fixture, now, {})
-  const av = AV.buildAppView(social)
   const tables = {}
-  const compared = variant === 'artboard' ? withoutCid : withoutOrder
-  for (const [name, rows] of [...av.tables, ...Object.entries(av.views)]) if (rows.length) tables[name] = digest(rows.map((r) => canonical(compared(r))))
+  if (variant === 'artboard' || othersOf(F, social) !== defaultOthers(F, SF, local)) {
+    const av = AV.buildAppView(social)
+    const compared = variant === 'artboard' ? withoutCid : withoutOrder
+    for (const [name, rows] of [...av.tables, ...Object.entries(av.views)]) if (rows.length) tables[name] = digest(rows.map((r) => canonical(compared(r))))
+  }
   return {
     fixture: variant,
     now: local,
@@ -480,7 +495,7 @@ function checkOf(F, SF, AV, variant, local, mode) {
     device: sha(canonical(fixture.device)),
     own: digest(social.own.map((o) => `${o.collection}/${o.rkey} ${canonical(o.value)}`)),
     notifSeen: new Date(social.notifSeen).toISOString(),
-    tables,
+    ...(Object.keys(tables).length ? { tables } : {}),
   }
 }
 
@@ -625,7 +640,7 @@ export async function previewChecks({ root, mod, generator, zone, rows, withAnsw
   const SN = await mod('scripts/preview/socialNet.mjs')
   return {
     generator,
-    source: 'scripts/preview/{fixture,socialFixture,appview,socialNet,shoot}.mjs: what each says at a variant and a moment, as [rows, SHA-256 of their sorted lines, 16 digits]',
+    source: 'scripts/preview/{fixture,socialFixture,appview,socialNet,shoot}.mjs: what each says at a variant and a moment, as [rows, the hash of their sorted hashes], each the first 16 digits of a SHA-256',
     zone,
     worlds: rows(previewVariants(F)).map(([variant, now, mode]) => checkOf(F, SF, AV, variant, now, mode)),
     ...(withAnswers ? answers(F, SF, AV, SN, root, readFileSync(join(root, 'scripts/preview/shoot.mjs'), 'utf8')) : {}),

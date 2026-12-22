@@ -49,11 +49,19 @@ public struct PreviewWorld: Sendable {
     ///   - timeZone: where the app runs: a fixture's evening is an evening there.
     ///   - file: one of the bundled files by its whole name (`fixture-default.json`).
     public init(_ arguments: PreviewArguments, timeZone: TimeZone = .current, file: (String) throws -> Data) throws {
+        try self.init(arguments, timeZone: timeZone) { name in
+            guard let json = try TrackerJSON.decode(file(name)).objectValue else { throw PreviewArgumentError("\(name) is no fixture") }
+            return json
+        }
+    }
+
+    /// From files already read.
+    init(_ arguments: PreviewArguments, timeZone: TimeZone, json: PreviewRecordsAt.Reader) throws {
         self.arguments = arguments
         let cal = JSCalendar(timeZone: timeZone)
         let withPeople = arguments.social || arguments.signedOut
         let records = try PreviewRecordsAt(variant: arguments.variant, spaces: arguments.spaces, now: arguments.now, cal: cal,
-                                           withPeople: withPeople, read: file)
+                                           withPeople: withPeople, read: json)
         guard let now = PreviewRecordsAt.moment(arguments.now ?? records.built, cal: cal) else {
             throw PreviewArgumentError("-now \(arguments.now ?? ""): not a date-time")
         }
@@ -104,7 +112,7 @@ public struct PreviewWorld: Sendable {
         spaces = arguments.spaces == .on ? records.spaces : nil
 
         // The network over them.
-        let catalogues = PreviewCatalogues(json: try TrackerJSON.decode(file("fixture-catalogues.json")).objectValue ?? [:])
+        let catalogues = PreviewCatalogues(json: try json("fixture-catalogues.json"))
         var appView: PreviewTransport.Later<PreviewAppView>?
         if arguments.social, let people = records.directory {
             let repos = account.repos + records.people.repos

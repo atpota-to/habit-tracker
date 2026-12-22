@@ -24,25 +24,57 @@ enum PreviewRig {
             .first { FileManager.default.fileExists(atPath: $0.appendingPathComponent("fixture-default.json").path) }
     }
 
-    /// One of the app's files, read once.
+    /// One of the app's files, as `PreviewWorld` is handed it.
     static func file(_ name: String) throws -> Data {
-        if let known = held.withLock({ $0[name] }) { return known }
-        let data = try Data(contentsOf: try #require(folder()).appendingPathComponent(name))
-        held.withLock { $0[name] = data }
-        return data
+        try Data(contentsOf: try #require(folder()).appendingPathComponent(name))
     }
 
-    private static let held = Mutex<[String: Data]>([:])
+    /// The same, read once for every test.
+    static func json(_ name: String) throws -> JSONObject {
+        if let known = held.withLock({ $0[name] }) { return known }
+        let read = try #require(TrackerJSON.decode(file(name)).objectValue)
+        held.withLock { $0[name] = read }
+        return read
+    }
+
+    private static let held = Mutex<[String: JSONObject]>([:])
 
     static func world(_ arguments: PreviewArguments, timeZone: TimeZone = london) throws -> PreviewWorld {
-        try PreviewWorld(arguments, timeZone: timeZone, file: file)
+        try PreviewWorld(arguments, timeZone: timeZone, json: json)
     }
 
     // MARK: Hashes
 
     /// JSON with every object's keys sorted (`preview-fixtures.mjs#canonical`).
     static func canonical(_ value: JSONValue) -> String {
-        OrderedJSON(value).stringify()
+        var out = ""
+        write(value, into: &out)
+        return out
+    }
+
+    /// What `OrderedJSON(value).stringify()` writes, for the many thousand
+    /// rows of a run: every key here is plain ASCII, and so are most values.
+    private static func write(_ value: JSONValue, into out: inout String) {
+        switch value {
+        case .string(let text) where !text.utf8.contains { $0 < 0x20 || $0 == 0x22 || $0 == 0x5C }:
+            out += "\"\(text)\""
+        case .array(let items):
+            out += "["
+            for (i, item) in items.enumerated() {
+                if i > 0 { out += "," }
+                write(item, into: &out)
+            }
+            out += "]"
+        case .object(let held):
+            out += "{"
+            for (i, key) in held.keys.sorted().enumerated() {
+                out += "\(i > 0 ? "," : "")\"\(key)\":"
+                if let item = held[key] { write(item, into: &out) }
+            }
+            out += "}"
+        default:
+            out += OrderedJSON(value).stringify()
+        }
     }
 
     /// The first 16 digits of a SHA-256.
@@ -55,9 +87,9 @@ enum PreviewRig {
         return hash.prefix(8).map { ($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined()
     }
 
-    /// Rows as `[how many, their hash]`, whatever order they came in.
+    /// Rows as `[how many, the hash of their hashes]`, whatever order they came in.
     static func digest(_ lines: [String]) -> JSONValue {
-        [.int(lines.count), .string(sha(lines.map(masked).sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }.joined(separator: "\n")))]
+        [.int(lines.count), .string(sha(lines.map { sha(masked($0)) }.sorted().joined(separator: "\n")))]
     }
 
     /// Every key's last two characters left out: an imported workout's are

@@ -23,7 +23,7 @@ import Testing
     nonisolated static let read = variants.filter { ["artboard", "private-fields", "areas", "routes", "connected", "double-stop", "depth"].contains($0.arguments.variant) }
 
     @Test func everyVariantIsHere() throws {
-        let names = try #require(TrackerJSON.decode(PreviewRig.file("fixture-default.json")).objectValue?["variants"]?.arrayValue).compactMap(\.stringValue)
+        let names = try #require(PreviewRig.json("fixture-default.json")["variants"]?.arrayValue).compactMap(\.stringValue)
         #expect(Set(Self.variants.map(\.arguments.variant)) == Set(names + ["artboard"]))
         #expect(Self.read.count == 7)
     }
