@@ -14,8 +14,12 @@ public struct XRPCAgent: RepoAgent {
     }
 
     public func queryOrdered(_ nsid: String, params: QueryItems, atprotoProxy: String?) async throws -> OrderedJSON {
-        let body = try await client.proxyCallData(.GET, nsid, params: params, atprotoProxy: atprotoProxy, as: did)
-        return try OrderedJSON.parse(body)["data"] ?? .null
+        try await Self.data(of: client.proxyCallData(.GET, nsid, params: params, atprotoProxy: atprotoProxy, as: did))
+    }
+
+    /// Off the caller's actor: a page of someone's records can be large.
+    @concurrent private static func data(of body: Data) async throws -> OrderedJSON {
+        try OrderedJSON.parse(body)["data"] ?? .null
     }
 
     public func procedure(_ nsid: String, input: JSONObject) async throws -> JSONValue {

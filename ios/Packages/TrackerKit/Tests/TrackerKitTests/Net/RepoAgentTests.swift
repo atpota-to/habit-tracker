@@ -63,8 +63,8 @@ struct RepoAgentTests {
         #expect(put.1 == ["uri": "at://1"])
         let deleted = try await sent { try await $0.spaceDeleteRecord(space: space, repo: me, collection: "a.b.c", rkey: "1") }
         #expect(deleted.0 == #"POST com.atproto.space.deleteRecord {"collection":"a.b.c","repo":"did:plc:x","rkey":"1","space":"\#(space)"}"#)
-        let one = try await sent(.null) { try await $0.spaceGetRecord(space: space, repo: me, collection: "a.b.c", rkey: "1") }
-        #expect(one.0 == "GET com.atproto.space.getRecord?space=\(at)&repo=did%3Aplc%3Ax&collection=a.b.c&rkey=1" && one.1 == nil)
+        let one = try await sent(["value": ["n": 1]]) { try await $0.spaceGetRecord(space: space, repo: me, collection: "a.b.c", rkey: "1") }
+        #expect(one.0 == "GET com.atproto.space.getRecord?space=\(at)&repo=did%3Aplc%3Ax&collection=a.b.c&rkey=1" && one.1 == ["value": ["n": 1]])
         let page = try await sent([
             "records": [["rkey": "1", "cid": "c", "value": ["n": 1]], ["collection": "d.e.f", "rkey": "2", "value": .null], [:]],
         ]) { try await $0.spaceListRecords(space: space, repo: me, collection: "a.b.c") }
@@ -74,7 +74,7 @@ struct RepoAgentTests {
         ]))
         let spaces = try await sent(["spaces": [["uri": .string(space)], ["uri": ""], [:]], "cursor": "n"]) { try await $0.listSpaces(limit: 1) }
         #expect(spaces.0 == "GET com.atproto.space.listSpaces?limit=1" && spaces.1.uris == [space] && spaces.1.cursor == "n")
-        let groups = try await sent { try await $0.listSpaces(limit: 100, cursor: "n", type: "to.atpota.tracker.group") }
+        let groups = try await sent(["spaces": []]) { try await $0.listSpaces(limit: 100, cursor: "n", type: "to.atpota.tracker.group") }
         #expect(groups.0 == "GET com.atproto.space.listSpaces?limit=100&cursor=n&type=to.atpota.tracker.group")
     }
 

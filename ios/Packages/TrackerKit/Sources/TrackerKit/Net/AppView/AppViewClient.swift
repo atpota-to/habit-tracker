@@ -33,6 +33,10 @@ public struct PostgRESTResponse: Sendable, Hashable {
 public struct AppViewClient: Sendable {
     /// `DEFAULT_MAX_RETRIES`.
     static let maxRetries = 3
+    /// The longest `Retry-After` waited out, in seconds. Past it the refusal is
+    /// the answer, so a screen can offer Try again; the web waits however long
+    /// it says.
+    static let longestWait = 60
 
     private let base: String
     private let headers: [String: String]
@@ -56,8 +60,8 @@ public struct AppViewClient: Sendable {
     }
 
     /// Runs the read. A request that fails, a 503 or a 520 is tried up to 3
-    /// more times (1 s, 2 s, 4 s apart, or `Retry-After`'s seconds); a
-    /// cancelled task stops at once. Never throws: a failure is `error`, with
+    /// more times (1 s, 2 s, 4 s apart, or `Retry-After`'s seconds up to
+    /// `longestWait`); a cancelled task stops at once. Never throws: a failure is `error`, with
     /// `status` 0 when nothing answered.
     @concurrent public func execute(_ q: PostgRESTQuery) async -> PostgRESTResponse {
         let query = q.queryString
@@ -76,7 +80,11 @@ public struct AppViewClient: Sendable {
                 guard attempt < Self.maxRetries, response.status == 503 || response.status == 520 else {
                     return Self.read(response, for: q)
                 }
-                if let after = response.header("Retry-After") { delay = .seconds(max(0, Self.leadingInt(after) ?? 0)) }
+                if let after = response.header("Retry-After") {
+                    let seconds = max(0, Self.leadingInt(after) ?? 0)
+                    guard seconds <= Self.longestWait else { return Self.read(response, for: q) }
+                    delay = .seconds(seconds)
+                }
             } catch {
                 guard attempt < Self.maxRetries, !(error is CancellationError), !Task.isCancelled else {
                     return Self.failed(Task.isCancelled ? CancellationError() : error)
@@ -95,7 +103,8 @@ public struct AppViewClient: Sendable {
         var out = PostgRESTResponse(status: response.status)
         if q.method != .HEAD && !response.body.isEmpty {
             // A 2xx doesn't promise JSON (a captive portal's page): it is an error, not an empty answer.
-            guard let json = try? response.json() else {
+            // So is JSON that is no list of rows: PostgREST always answers a read with one.
+            guard let json = try? response.json(), q.single || json.isNull || json.arrayValue != nil else {
                 out.error = PostgRESTError(code: "", message: response.text)
                 return out
             }
