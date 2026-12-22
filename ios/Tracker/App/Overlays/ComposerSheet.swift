@@ -100,7 +100,7 @@ struct ComposerForm: View {
         @Bindable var model = model
         return ConceptTextArea(
             label: "Message", text: $model.message, hint: model.state.budgetWords, error: model.state.overWords, minLines: 5,
-            readOnly: model.state.isPosting
+            readOnly: model.state.isPosting, writesOn: true
         )
         .focused($isWriting)
         .accessibilityFocused($voiceOver, equals: .message)
