@@ -319,7 +319,13 @@ private struct OneLine: ViewModifier {
     let isFigure: Bool
 
     func body(content: Content) -> some View {
-        if isFigure { content.lineLimit(1).minimumScaleFactor(0.5) } else { content }
+        if isFigure {
+            // Shrunk by the width alone. The big figures' lines are shorter than
+            // the font's own, and one given its line's height would halve.
+            content.lineLimit(1).minimumScaleFactor(0.5).fixedSize(horizontal: false, vertical: true)
+        } else {
+            content
+        }
     }
 }
 

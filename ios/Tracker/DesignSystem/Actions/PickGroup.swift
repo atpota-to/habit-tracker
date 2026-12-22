@@ -51,8 +51,10 @@ struct PickGroup<Value: Hashable>: View {
 
     var body: some View {
         let across = max(columns ?? options.count, 1)
-        // At the largest text a row of four would break every word.
-        BoardLayout(columns: .exactly(textSize.isAccessibilitySize ? min(across, 2) : across), gap: Space.s2) {
+        // At the largest text a row of four would break every word, and at the
+        // very largest a row of two.
+        let most = textSize >= .accessibility4 ? 1 : textSize.isAccessibilitySize ? 2 : across
+        BoardLayout(columns: .exactly(min(across, most)), gap: Space.s2) {
             ForEach(options, id: \.value) { option in
                 PickButton(
                     title: option.title, sub: option.sub, onCard: onCard, size: size,
