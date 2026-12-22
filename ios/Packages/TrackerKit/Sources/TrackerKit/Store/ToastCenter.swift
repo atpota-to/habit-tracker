@@ -39,16 +39,19 @@ public struct ToastAction: Sendable {
         /// false draws no close button: the toast stands for a state (signed
         /// out, the first load failed) and goes when the state does.
         public let dismissible: Bool
+        /// VoiceOver goes to its action once it is up: what it was on has gone.
+        public let takesFocus: Bool
         /// Dismissed: fading out, taking no touch, about to be removed.
         public var leaving = false
 
         public init(id: Int, message: String, kind: ToastKind, action: ToastAction?, dismissible: Bool,
-                    leaving: Bool = false) {
+                    takesFocus: Bool = false, leaving: Bool = false) {
             self.id = id
             self.message = message
             self.kind = kind
             self.action = action
             self.dismissible = dismissible
+            self.takesFocus = takesFocus
             self.leaving = leaving
         }
     }
@@ -83,10 +86,10 @@ public struct ToastAction: Sendable {
     /// With an action it lives at least `actionTTL`.
     @discardableResult
     public func push(_ message: String, _ kind: ToastKind = .info, ttl: Duration? = .milliseconds(3500),
-                     action: ToastAction? = nil, dismissible: Bool = true) -> Int {
+                     action: ToastAction? = nil, dismissible: Bool = true, takesFocus: Bool = false) -> Int {
         let id = nextId
         nextId += 1
-        toasts.append(Toast(id: id, message: message, kind: kind, action: action, dismissible: dismissible))
+        toasts.append(Toast(id: id, message: message, kind: kind, action: action, dismissible: dismissible, takesFocus: takesFocus))
         if let ttl, ttl != .zero {
             lives[id] = Life(left: action == nil ? ttl : max(ttl, Self.actionTTL))
             run(id)

@@ -167,6 +167,21 @@ private let discovery = "trackerapp_tracker_discovery", blocks = "trackerapp_blo
         #expect(social.store.savedCopy(of: "at://theirs")?.rkey == "swim" && social.store.savedCopy(of: "at://other") == nil)
     }
 
+    /// A page of someone's asks for them all at once, and gets what each asks for.
+    @Test func everyCopyByItsSource() async throws {
+        let social = try await SocialWorld()
+        await social.world.signIn()
+        social.store.trackers = [
+            StoreVectors.row("number", "swim", ["name": "Swim", "source": ["uri": "at://theirs", "did": .string(mira)]]),
+            StoreVectors.row("number", "again", ["name": "Swim", "source": ["uri": "at://theirs", "did": .string(mira)]]),
+            StoreVectors.row("time", "read", ["name": "Reading", "source": ["uri": "at://hers"]]),
+            StoreVectors.row("number", "own", ["name": "Run"]), StoreVectors.row("number", "odd", ["source": ["uri": ""]]),
+        ]
+        let copies = social.store.copiesBySource
+        #expect(copies.mapValues(\.rkey) == ["at://theirs": "swim", "at://hers": "read"])
+        for (source, copy) in copies { #expect(social.store.savedCopy(of: source)?.uri == copy.uri) }
+    }
+
     // MARK: Whom you follow on Bluesky
 
     @Test func peopleYouFollowThere() async throws {

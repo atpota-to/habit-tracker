@@ -260,20 +260,16 @@ private struct FeedNoteWords: View {
     }
 }
 
+/// Its feel is the store's, which knows a like from one taken back.
 private struct FeedLikeButton: View {
     let likes: FeedLikes
-    @State private var taps = 0
 
     var body: some View {
         if let onToggle = likes.onToggle {
-            Button {
-                taps += 1
-                onToggle()
-            } label: { figure }
+            Button(action: onToggle) { figure }
                 .buttonStyle(FeedActionStyle())
                 .accessibilityLabel(Text(verbatim: A11yText.likeLabel(count: likes.count)))
                 .accessibilityAddTraits(likes.pressed ? [.isToggle, .isSelected] : .isToggle)
-                .haptic(.light, trigger: taps)
         } else if let words = A11yText.feedFigureText(count: likes.count, one: "like", many: "likes") {
             FeedFigure(words: words) { figure }
         }

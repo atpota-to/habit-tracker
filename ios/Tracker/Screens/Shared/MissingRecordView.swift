@@ -75,6 +75,7 @@ struct TryAgainButton: View {
     private let variant: ButtonVariant
     private let onRetry: (() -> Void)?
     private let busy: Bool
+    private let busyLabel: String
     @Environment(TrackerStore.self) private var store
     @Environment(AppRouter.self) private var router
     @State private var isLoading = false
@@ -84,17 +85,19 @@ struct TryAgainButton: View {
     @State private var isShown = false
     @AccessibilityFocusState private var isFocused: Bool
 
-    init(size: ButtonSize = .lg, variant: ButtonVariant = .secondary, onRetry: (() -> Void)? = nil, busy: Bool = false) {
+    init(size: ButtonSize = .lg, variant: ButtonVariant = .secondary, onRetry: (() -> Void)? = nil, busy: Bool = false,
+         busyLabel: String = MissingRecord.tryingAgain) {
         self.size = size
         self.variant = variant
         self.onRetry = onRetry
         self.busy = busy
+        self.busyLabel = busyLabel
     }
 
     var body: some View {
         let isBusy = onRetry == nil ? isLoading || store.retrying : busy
         Button(MissingRecord.tryAgain, action: press)
-            .buttonStyle(.concept(variant, size: size, busy: isBusy, busyLabel: MissingRecord.tryingAgain))
+            .buttonStyle(.concept(variant, size: size, busy: isBusy, busyLabel: busyLabel))
             .accessibilityFocused($isFocused)
             .onAppear { isShown = true }
             // What the retry brought took its place while VoiceOver was on it.
