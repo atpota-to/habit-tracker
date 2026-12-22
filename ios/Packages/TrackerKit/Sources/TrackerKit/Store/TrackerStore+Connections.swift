@@ -1,8 +1,12 @@
-// Trackers that count another app's records (docs/ios/port/02-store.md §2.11,
-// vectors §5.20; `src/state/trackerStore.js#syncConnectedTracker`,
-// `#syncAllConnections`): each day they come to is a real entry, `auto`, so it
-// is written, kept and shared as one logged by hand. Only what changed is
-// written, and a day logged by hand is never touched (`AutoEntryDiff`).
+// Trackers that count another app's records (docs/ios/port/02-store.md §1.6,
+// §2.11, vectors §5.20; `src/state/trackerStore.js#syncConnectedTracker` to
+// `#fetchSampleFields`, `#connectTracker`, `#disconnectTracker`): each day they
+// come to is a real entry, `auto`, so it is written, kept and shown as one
+// logged by hand. Only what changed is written, and a day logged by hand is
+// never touched (`AutoEntryDiff`).
+//
+// A sync reads its source over the network and never goes through the outbox:
+// what it couldn't read is counted by the next one, after the next load.
 
 import Foundation
 
@@ -69,6 +73,117 @@ public extension TrackerStore {
         persist()
         enqueueBatch(items)
         return ConnectionSyncResult(ok: true, capped: read.capped, changed: ops.count)
+    }
+
+    /// Counts one again from the day it was connected.
+    @discardableResult
+    func refreshConnection(_ tracker: RepoRecord) async -> ConnectionSyncResult {
+        await syncConnectedTracker(tracker)
+    }
+
+    /// A Books or Films tracker's count (D-31), from the records its page has
+    /// just read, so they aren't read twice: all of them once its past was
+    /// brought in, else from the day it was connected, as after every load.
+    ///
+    /// - Parameters:
+    ///   - records: whole ones (`{ uri, cid, value }`) or their values; nil
+    ///     when they couldn't be read.
+    ///   - capped: the read stopped at its limit.
+    @discardableResult
+    func syncLibraryCount(_ tracker: RepoRecord, records: [JSONValue]?, capped: Bool = false) async -> ConnectionSyncResult {
+        let current = currentTracker(tracker.uri) ?? tracker
+        guard let records, !current.tracker.isArchived else { return ConnectionSyncResult(ok: false) }
+        // The count reads values: a whole record has none of the fields it counts by.
+        let values = records.map { record in
+            guard let whole = record.objectValue, let value = whole["value"], jsTruthy(value), jsTruthy(whole["uri"]) else { return record }
+            return value
+        }
+        return await syncConnectedTracker(current, history: jsTruthy(current.tracker.connection?.raw["backfilledAt"]),
+                                          records: values.filter { jsTruthy($0) }, capped: capped)
+    }
+
+    // MARK: Bringing in past history
+
+    /// Counts the whole collection, days before it was connected too, and
+    /// notes when, so the days brought in are kept.
+    @discardableResult
+    func backfillConnectedTracker(_ tracker: RepoRecord) async -> ConnectionSyncResult {
+        let generation = generation
+        let result = await syncConnectedTracker(tracker, history: true)
+        guard result.ok, generation == self.generation,
+              var connection = (currentTracker(tracker.uri)?.tracker.connection ?? tracker.tracker.connection)?.raw else { return result }
+        connection["backfilledAt"] = .string(nowIso)
+        updateTracker(tracker, ["connection": .set(.object(connection))])
+        return result
+    }
+
+    /// The same, saying how it went. An import has to read its source first,
+    /// so unlike a log it can't wait in the outbox: offline, it hasn't
+    /// happened.
+    @discardableResult
+    func backfillWithFeedback(_ tracker: RepoRecord) async -> ConnectionSyncResult {
+        guard !noAccount else { return ConnectionSyncResult(ok: false) }
+        let generation = generation
+        let result = await backfillConnectedTracker(tracker)
+        guard generation == self.generation else { return result }
+        if !result.ok {
+            toasts.push(isOnline ? "Couldn’t bring in past history. Try again."
+                : "Bringing in past history needs a connection. Try again when you’re back online.", .error)
+        } else if let days = result.changed, days > 0 {
+            toasts.push("Brought in \(days) day\(days == 1 ? "" : "s")\(result.capped == true ? ", from your latest records only" : "").",
+                        .success)
+        } else {
+            toasts.push("Nothing new to bring in.", .success)
+        }
+        return result
+    }
+
+    // MARK: Setting one up
+
+    /// Counts another app's records from now on, and what there is of them
+    /// since today at once.
+    ///
+    /// Editing a connection to the same collection keeps the day it was
+    /// connected, which decides what is past, and that its past was brought in.
+    func connectTracker(_ tracker: RepoRecord, connection: ConnectionConfig) async {
+        let held = (currentTracker(tracker.uri) ?? tracker).tracker.connection?.raw
+        let isSame = held?["collection"] == connection.raw["collection"]
+        var next = connection.raw
+        next["connectedAt"] = .string(nowIso)
+        if isSame {
+            if let day = held?["connectedAt"], jsTruthy(day) { next["connectedAt"] = day }
+            if let stamp = held?["backfilledAt"], jsTruthy(stamp), !jsTruthy(next["backfilledAt"]) { next["backfilledAt"] = stamp }
+        }
+        updateTracker(tracker, ["connection": .set(.object(next))])
+        await refreshConnection(tracker)
+    }
+
+    /// Stops counting. What was counted stays: they are real logs, the owner's
+    /// to edit or delete, and the tracker takes logs by hand again.
+    func disconnectTracker(_ tracker: RepoRecord) {
+        updateTracker(tracker, ["connection": .remove])
+    }
+
+    // MARK: What the form asks (nothing is saved)
+
+    /// What a connection would count over the whole collection; nil when it
+    /// couldn't be read, or names no collection.
+    func previewConnection(_ connection: ConnectionConfig, scale: Int = 0) async -> ConnectionPreview? {
+        guard let did, jsTruthy(connection.raw["collection"]) else { return nil }
+        return try? await services.previewConnection(did: did, connection: connection, scale: scale)
+    }
+
+    /// The collections in the account's repo; nil when they couldn't be read.
+    func fetchRepoCollections() async -> [String]? {
+        guard let did else { return [] }
+        return await services.listRepoCollections(did: did)
+    }
+
+    /// The fields a collection's records have. Its `count` is nil when they
+    /// couldn't be read.
+    func fetchSampleFields(_ collection: String) async -> SampleFields {
+        guard let did, !collection.isEmpty else { return SampleFields() }
+        return await services.fetchSampleFields(did: did, collection: collection)
     }
 }
 

@@ -24,8 +24,11 @@ public extension TrackerStore {
             toasts.push(StoreRefusal.linkedMilestone.message)
             return OkResult(ok: false, refusal: .linkedMilestone)
         }
-        haptic(step != nil && !jsTruthy(step?["done"]) ? .medium : .light)
-        return putProject(cur, RecordBuilders.toggledMilestones(steps, id: id, now: nowIso))
+        let isTicked = step != nil && !jsTruthy(step?["done"])
+        haptic(isTicked ? .medium : .light)
+        let result = putProject(cur, RecordBuilders.toggledMilestones(steps, id: id, now: nowIso))
+        if isTicked { maybeAutoShareMilestone(cur) }
+        return result
     }
 
     @discardableResult
