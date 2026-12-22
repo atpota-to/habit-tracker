@@ -134,7 +134,8 @@ nonisolated struct DeepLink: Sendable, Equatable {
 
     /// What a visitor who opens an address reads (`GatePhase.signedOutView`,
     /// 11 §2.15), from its root. A tracker or a check-in is opened over its
-    /// owner's profile; a profile and a challenge are the root of their link.
+    /// owner's profile (a tracker's history is the tracker's page); a profile
+    /// and a challenge are the root of their link.
     static func visitor(_ address: String) -> [VisitorRoute] {
         let from = AuthWords.returnPathFor(address)
         switch GatePhase.signedOutView(address) {
@@ -148,7 +149,7 @@ nonisolated struct DeepLink: Sendable, Equatable {
             switch last {
             case .tracker(let uri, _), .activity(let uri):
                 guard let owner = Permalinks.splitAtUri(uri)?.did else { return [.page(last)] }
-                return [.page(.profile(actor: owner, tab: nil))] + page.stack.map(VisitorRoute.page)
+                return [.page(.profile(actor: owner, tab: nil)), .page(last)]
             case .challenge: return [.page(last)]
             default: return page.stack.map(VisitorRoute.page)
             }

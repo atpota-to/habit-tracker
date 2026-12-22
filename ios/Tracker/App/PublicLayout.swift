@@ -48,20 +48,33 @@ private struct VisitorDestination: View {
 private struct VisitorPage: View {
     let route: AppRoute
     let isRoot: Bool
+    @State private var namesNobody = false
     @Environment(AppRouter.self) private var router
     @Environment(\.layoutMode) private var layout
 
     var body: some View {
+        // The first page of a shared link has nowhere to go back to, and nor has
+        // one whose handle nobody has: the profile under it would be nobody's.
+        // On iPad the brand over the page leads to the landing.
+        let leadsToLanding = (isRoot || namesNobody) && layout == .phone
         let page = RouteDestination(route: route)
             .toolbar {
-                // The first page of a shared link has nowhere to go back to.
-                if isRoot, layout == .phone {
+                if leadsToLanding {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button("What is \(AppInfo.name)?") { router.openLanding() }
-                            .font(TypeRole.secondary.font())
+                        BackLink(LandingLink.title, link: true, target: .perform { router.openLanding() })
                     }
+                    .sharedBackgroundVisibility(.hidden)
                 }
             }
+            .navigationBarBackButtonHidden(namesNobody)
+            .environment(\.barLeadsToLanding, leadsToLanding)
+            .environment(\.backTitle, isProfile ? "Profile" : nil)
+            .onPreferenceChange(NamesNobody.self) { namesNobody = $0 }
         if layout == .phone { page.scrollFoot { PublicBar() } } else { page }
+    }
+
+    /// Whose the page over it is, said short, as the web's Back says it.
+    private var isProfile: Bool {
+        if case .profile = route { true } else { false }
     }
 }

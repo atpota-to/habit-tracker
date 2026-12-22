@@ -32,6 +32,7 @@ struct AccountPage<Content: View>: View {
                 content(did).id(did)
             } else {
                 MissingAccount(actor: actor, isResolving: lookup == .resolving)
+                    .preference(key: NamesNobody.self, value: lookup == .missing)
             }
         }
     }
