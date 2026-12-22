@@ -9,6 +9,7 @@ import TrackerKit
 
 struct UndoStrip: View {
     private let text: String?
+    private let name: String?
     private let onUndo: (() -> Void)?
     private let undoLabel: String
     private let onNote: (() -> Void)?
@@ -21,12 +22,15 @@ struct UndoStrip: View {
 
     /// - Parameters:
     ///   - text: "Mood: Good"; `nil` before the first answer.
+    ///   - name: Whose answer it is, for VoiceOver: "Undo Mood", "Add a note to
+    ///     Mood". The card under it has an "Add a note" of its own.
     ///   - keys: Draws `undoKey` after Undo on iPad, while there is a keyboard.
     init(
-        text: String?, onUndo: (() -> Void)? = nil, undoLabel: String = DesignStrings.undo, onNote: (() -> Void)? = nil,
+        text: String?, name: String? = nil, onUndo: (() -> Void)? = nil, undoLabel: String = DesignStrings.undo, onNote: (() -> Void)? = nil,
         noteLabel: String = DesignStrings.addANote, layout: LayoutMode? = nil, keys: Bool = false, undoKey: String? = nil
     ) {
         self.text = text.flatMap { $0.isEmpty ? nil : $0 }
+        self.name = name
         self.onUndo = onUndo
         self.undoLabel = undoLabel
         self.onNote = onNote
@@ -94,11 +98,13 @@ struct UndoStrip: View {
                 }
             }
             .buttonStyle(UndoStripButtonStyle(isPad: isPad))
+            .accessibilityLabel(Text(verbatim: name.map { "\(undoLabel) \($0)" } ?? undoLabel))
             .transition(.opacity)
         }
         if let onNote {
             Button(action: onNote) { Text(verbatim: noteLabel).type(.secondary, weight: .heavy) }
                 .buttonStyle(UndoStripButtonStyle(isPad: isPad))
+                .accessibilityLabel(Text(verbatim: name.map { "\(noteLabel) to \($0)" } ?? noteLabel))
                 .transition(.opacity)
         }
     }

@@ -290,8 +290,12 @@ import Observation
     /// by `persistNow`.
     func persist() {
         guard let did else { return }
-        snapshots.save(StoreSnapshot(slices, runningTimer: runningTimer, known: known), did: did)
+        snapshots.save(snapshot, did: did)
     }
+
+    /// The account's records as they are kept on this device: what a file of
+    /// the whole account is made from.
+    public var snapshot: StoreSnapshot { StoreSnapshot(slices, runningTimer: runningTimer, known: known) }
 
     /// Writes the snapshot now: the app is leaving the screen.
     public func persistNow() {

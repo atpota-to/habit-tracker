@@ -20,6 +20,8 @@ import TrackerKit
         #expect(try height(ListRow(title: "Water", size: .sm)) == 50)
         #expect(try height(ListRow(title: "Water", target: .perform {}, variant: .card)) == 56)
         #expect(try height(ListRow(title: "Water", subtitle: "8 of 8", density: .tracker)) == 58)
+        // The web's is 52.6, by its lines' own heights.
+        #expect(try abs(height(ListRow(title: "Keyboard shortcuts", subtitle: "On this device only", size: .sm, density: .setting)) - 52.6) < 0.5)
     }
 
     /// A drawn subtitle and value are read as the words the row was given, and
@@ -201,9 +203,11 @@ import TrackerKit
         RunLoop.main.run(until: .now + 0.2)
         let painted = try Painted.of(host.view, scale: 1)
         let solid = LabelTokens.colors(.brick).solid.light
+        let top = host.view.safeAreaInsets.top
+        #expect(top >= 60)
         #expect(isNear(painted.colour(4, 1), solid, within: 2), "the screen's own top")
-        #expect(isNear(painted.colour(4, 58), solid, within: 2))
-        #expect(isNear(painted.colour(4, 90), solid, within: 2))
+        #expect(isNear(painted.colour(4, top - 2), solid, within: 2))
+        #expect(isNear(painted.colour(4, top + 30), solid, within: 2))
         #expect(!isNear(painted.colour(4, 600), solid, within: 2), "and no further than its words")
     }
 

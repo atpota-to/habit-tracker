@@ -16,6 +16,7 @@ struct Pick: View {
     private let onCard: Bool
     private let size: PickSize
     private let selected: Bool?
+    private let fillsCell: Bool
     private let action: () -> Void
     @State private var taps = 0
 
@@ -24,20 +25,22 @@ struct Pick: View {
     ///   - onCard: On a check-in card, where it is a glass over the solid.
     ///   - selected: Whether it is on, for a pick that stays on; `nil` for one
     ///     that logs at a tap. To choose one of several, use `PickGroup`.
+    ///   - fillsCell: As large as its cell in a grid.
     init(
         _ title: String, sub: String? = nil, onCard: Bool = false, size: PickSize = .md, selected: Bool? = nil,
-        action: @escaping () -> Void
+        fillsCell: Bool = false, action: @escaping () -> Void
     ) {
         self.title = title
         self.sub = sub
         self.onCard = onCard
         self.size = size
         self.selected = selected
+        self.fillsCell = fillsCell
         self.action = action
     }
 
     var body: some View {
-        PickButton(title: title, sub: sub, onCard: onCard, size: size, isChosen: selected == true) {
+        PickButton(title: title, sub: sub, onCard: onCard, size: size, isChosen: selected == true, fillsCell: fillsCell) {
             taps += 1
             action()
         }

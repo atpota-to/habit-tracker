@@ -14,6 +14,8 @@ nonisolated final class PreviewNotifications: NotificationSystem {
         var open: (@MainActor (String) -> Void)?
         /// Everything it was asked to change, in order.
         var log: [String] = []
+        /// Every number the app's icon was given.
+        var badges: [Int] = []
     }
 
     private let state: Mutex<State>
@@ -28,6 +30,7 @@ nonisolated final class PreviewNotifications: NotificationSystem {
     }
 
     var log: [String] { state.withLock(\.log) }
+    var badges: [Int] { state.withLock(\.badges) }
 
     /// As Settings would.
     func set(_ permission: NotificationPermission) { state.withLock { $0.permission = permission } }
@@ -80,5 +83,7 @@ nonisolated final class PreviewNotifications: NotificationSystem {
             state.log += identifiers.sorted().map { "x \($0)" }
         }
     }
+
+    func setBadge(_ count: Int) { state.withLock { $0.badges.append(count) } }
 }
 #endif

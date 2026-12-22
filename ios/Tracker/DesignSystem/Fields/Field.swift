@@ -77,6 +77,7 @@ struct FieldMessages: View {
 
 struct ConceptField<Trailing: View>: View {
     private let label: String
+    private let name: String?
     private let note: String?
     private let hideLabel: Bool
     @Binding private var text: String
@@ -99,6 +100,8 @@ struct ConceptField<Trailing: View>: View {
     /// - Parameters:
     ///   - label: Its name, which VoiceOver reads even where `hideLabel` keeps
     ///     it off the screen.
+    ///   - name: What VoiceOver reads instead, where the label alone doesn't say
+    ///     whose it is: "Question for Water".
     ///   - note: A word on the label: "optional".
     ///   - unit: After what is typed: "km".
     ///   - trailing: A control inside the box, after everything else.
@@ -109,13 +112,14 @@ struct ConceptField<Trailing: View>: View {
     ///   - focus: The screen's own hold on its focus. A screen of several uses
     ///     `.focused(_:equals:)` on the field instead.
     init(
-        label: String, note: String? = nil, hideLabel: Bool = false, text: Binding<String>, prompt: String? = nil,
+        label: String, name: String? = nil, note: String? = nil, hideLabel: Bool = false, text: Binding<String>, prompt: String? = nil,
         hint: String? = nil, error: String? = nil, unit: String? = nil, kind: FieldKind = .text,
         leading: ConceptIcon? = nil, @ViewBuilder trailing: () -> Trailing = { EmptyView() },
         active: Bool = false, disabled: Bool = false, readOnly: Bool = false, maxLength: Int? = nil,
         focus: FocusState<Bool>.Binding? = nil
     ) {
         self.label = label
+        self.name = name
         self.note = note
         self.hideLabel = hideLabel
         _text = text
@@ -140,7 +144,7 @@ struct ConceptField<Trailing: View>: View {
                 if let leading { ConceptIconView(leading, relativeTo: .callout).foregroundStyle(Palette.dim) }
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     input(isOff: isOff)
-                        .accessibilityLabel(Text(verbatim: FieldLabel.name(label, note: note)))
+                        .accessibilityLabel(Text(verbatim: FieldLabel.name(name ?? label, note: note)))
                         .accessibilityHint(Text(verbatim: FieldHint.join(unit, error, hint)))
                     if let unit {
                         Text(verbatim: unit).type(.row).foregroundStyle(Palette.dim).fixedSize()
@@ -168,7 +172,7 @@ struct ConceptField<Trailing: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityValue(Text(verbatim: text))
         } else {
-            TextField(text: $text, prompt: prompt.map(FieldPrompt.text)) { Text(verbatim: label) }
+            TextField(text: $text, prompt: FieldPrompt.text(prompt ?? "")) { Text(verbatim: label) }
                 .type(.row, weight: .semibold)
                 .foregroundStyle(isOff ? Palette.dim : Palette.ink)
                 .modifier(Typing(kind: kind))
@@ -182,7 +186,8 @@ struct ConceptField<Trailing: View>: View {
 // MARK: - The parts a field and a text area share
 
 enum FieldPrompt {
-    /// What an empty field shows: lighter than a value.
+    /// What an empty field shows: lighter than a value. A field with none
+    /// passes `""`, or SwiftUI shows its label there.
     static func text(_ words: String) -> Text {
         Text(verbatim: words).font(TypeRole.row.font(weight: .regular)).foregroundStyle(Palette.placeholder)
     }

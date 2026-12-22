@@ -5,6 +5,12 @@
 import SwiftUI
 import TrackerKit
 
+nonisolated enum LevelCardTone: Sendable, CaseIterable {
+    case sunken
+    /// On the iPad's canvas: the surface, with a quiet line round it.
+    case surface
+}
+
 struct LevelCard: View {
     private let level: Int
     private let title: String?
@@ -12,6 +18,7 @@ struct LevelCard: View {
     private let nextLevel: Int?
     private let progress: Double
     private let note: String?
+    private let tone: LevelCardTone
     private let target: ActionTarget?
     private let label: String?
     @Environment(\.locale) private var locale
@@ -21,11 +28,12 @@ struct LevelCard: View {
     ///   - nextLevel: The one after unless said.
     ///   - progress: How far through this level, 0 to 1.
     ///   - note: "23 days checked in".
+    ///   - tone: What it stands on decides it: a page, a panel, or the canvas.
     ///   - target: Opens the achievements; `nil` for a card that only says.
     ///   - label: Another name for the card that opens something.
     init(
         level: Int, title: String? = nil, xpToNext: Int? = nil, nextLevel: Int? = nil, progress: Double, note: String? = nil,
-        target: ActionTarget? = nil, label: String? = nil
+        tone: LevelCardTone = .sunken, target: ActionTarget? = nil, label: String? = nil
     ) {
         self.level = level
         self.title = title.flatMap { $0.isEmpty ? nil : $0 }
@@ -33,6 +41,7 @@ struct LevelCard: View {
         self.nextLevel = nextLevel
         self.progress = progress
         self.note = note
+        self.tone = tone
         self.target = target
         self.label = label
     }
@@ -40,10 +49,10 @@ struct LevelCard: View {
     var body: some View {
         if let target {
             ActionLink(target: target) { card }
-                .buttonStyle(LevelCardStyle())
+                .buttonStyle(LevelCardStyle(tone: tone))
                 .accessibilityLabel(Text(verbatim: label ?? spoken))
         } else {
-            card.background(Palette.sunken, in: .rounded(Radius.card)).accessibilityElement(children: .combine)
+            card.modifier(LevelCardSurface(tone: tone)).accessibilityElement(children: .combine)
         }
     }
 
@@ -73,7 +82,7 @@ struct LevelCard: View {
         .multilineTextAlignment(.leading)
         .foregroundStyle(Palette.ink)
         .padding(.vertical, Space.s4)
-        .padding(.horizontal, Space.s5)
+        .padding(.horizontal, tone == .surface ? 18 : Space.s5)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -101,15 +110,27 @@ struct LevelCard: View {
     }
 }
 
+private struct LevelCardSurface: ViewModifier {
+    let tone: LevelCardTone
+    var isLit = false
+
+    func body(content: Content) -> some View {
+        let shape: RoundedRectangle = .rounded(Radius.card)
+        content
+            .background(isLit ? Palette.fill : tone == .surface ? Palette.surface : Palette.sunken, in: shape)
+            .innerRing(tone == .surface ? Palette.fill2 : .clear, in: shape)
+    }
+}
+
 private struct LevelCardStyle: ButtonStyle {
+    let tone: LevelCardTone
     @State private var isHovered = false
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape: RoundedRectangle = .rounded(Radius.card)
         let isLit = configuration.isPressed || isHovered
         configuration.label
-            .background(isLit ? Palette.fill : Palette.sunken, in: shape)
-            .contentShape(shape)
+            .modifier(LevelCardSurface(tone: tone, isLit: isLit))
+            .contentShape(.rounded(Radius.card))
             .onHover { isHovered = $0 }
             .animation(Motion.quick, value: isLit)
     }
