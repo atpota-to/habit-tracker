@@ -145,6 +145,58 @@ import Testing
         #expect(out.likes.map(\.rkey) == ["l3", "l1", "l2"] && out.likes[2].cid == "c")
     }
 
+    /// A put that stood back leaves the trackers as they were, a moved one (or
+    /// a delete, even of none) sorts them.
+    @Test func whatSortsTheTrackers() {
+        var base = RecordSlices()
+        base.trackers = [V.row("number", "a", ["updatedAt": at("08:00")]), V.row("number", "b", ["updatedAt": at("12:00")])]
+        let older = V.op("1", "number", "b", ["updatedAt": at("10:00")])
+        #expect(overlay(base, [(older, false)]).trackers == base.trackers)
+        #expect(overlay(base, [(older, false), (V.delete("2", "number", "gone"), true)]).trackers.map(\.rkey) == ["b", "a"])
+    }
+
+    /// A record the host listed twice: a put or a delete takes both of an
+    /// entry's, and the first of any other's.
+    @Test func listedTwice() {
+        var base = RecordSlices()
+        let e = V.row("entry", "e", cid: "c", ["tracker": .string(Self.t1)])
+        base.entriesByTracker = [Self.t1: [e, V.row("entry", "f"), e]]
+        base.likes = [V.row("like", "l", cid: "1"), V.row("like", "l", cid: "2")]
+        let gone = overlay(base, [(V.delete("a", "entry", "e"), true), (V.delete("b", "like", "l"), true)])
+        #expect(gone.entriesByTracker[Self.t1]?.map(\.rkey) == ["f"] && gone.likes.map(\.cid) == ["2"])
+        let put = overlay(base, [(V.op("a", "entry", "e", ["tracker": .string(Self.t1), "date": "2026"]), true)])
+        #expect(put.entriesByTracker[Self.t1]?.map { [$0.rkey, $0.cid] } == [["f", nil], ["e", "c"]])
+    }
+
+    /// Two thousand ops queued offline (a tracker deleted with its entries, an
+    /// import) over a few thousand rows: laying them walks each list once, not
+    /// once an op. The time is this thread's own, however busy the machine.
+    @Test func aLongQueue() {
+        let form = V.uri("dataset", "ride")
+        func entry(_ i: Int) -> JSONObject {
+            ["tracker": .string(form), "date": .string("20\(10 + i / 400)-10-\(10 + i % 20)"), "createdAt": at("10:00")]
+        }
+        var base = RecordSlices()
+        base.entriesByTracker = [form: (0 ..< 4000).map { V.row("entry", "e\($0)", entry($0)) }]
+        base.entryParts = (0 ..< 4000).map { V.row("entryPart", "e\($0)", space: V.personal, ["fields": []]) }
+        let list: [OutboxOp] = (0 ..< 1000).flatMap { i in
+            [V.delete("d\(i)", "entry", "e\(i)", ts: i), V.delete("dp\(i)", "entryPart", "e\(i)", space: V.personal, ts: i),
+             V.op("n\(i)", "entry", "n\(i)", entry(i), ts: i), V.op("np\(i)", "entryPart", "n\(i)", space: V.personal, ts: i)]
+        }
+        let start = threadSeconds()
+        let out = LocalOverlay.overlay(base, with: LocalWrites(queued: list), did: V.me)
+        #expect(threadSeconds() - start < 15)
+        #expect(out.entriesByTracker[form]?.count == 4000 && out.entryParts.count == 4000)
+        #expect(out.entryParts.first?.rkey == "n999" && out.entryParts.last?.rkey == "e3999")
+    }
+
+    /// The processor time this thread has used.
+    private func threadSeconds() -> Double {
+        var time = timespec()
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time)
+        return Double(time.tv_sec) + Double(time.tv_nsec) / 1e9
+    }
+
     /// C-43: an offline launch draws the queue over what the snapshot had.
     @Test func overAPaintedSnapshot() {
         var painted = RecordSlices()
