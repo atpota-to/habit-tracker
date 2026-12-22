@@ -233,9 +233,9 @@ import TrackerKit
     /// The board tile, the list row and the card, of the tracker as Save would
     /// leave it over the entries it already holds.
     func live(_ at: TrackerSettingsStanding, _ changes: TrackerSettingsDraft.Changes, now: Date) -> LivePreview {
-        let t = spec(at, changes), entries = entries
+        let t = spec(at, changes), entries = store.readEntries(for: uri)
         let context = ProjectContext(
-            trackers: store.trackers, entriesByTracker: store.entriesByTracker, now: now, partsState: store.partsState)
+            trackers: store.trackers, entriesByTracker: store.effectiveEntriesByTracker, now: now, partsState: store.partsState)
         let waits = store.privatePartsHold(for: at.tracker, entries: entries) != nil
         let flow = CheckinFlow(model: CheckinModel(cal: cal), words: DateWords(locale: locale, cal: cal), locale: locale, viewer: viewer)
         return LivePreview(
@@ -244,7 +244,7 @@ import TrackerKit
             subtitle: BoardTiles.rowReading(t, entries, now: now, ctx: context, device: health, viewer: viewer, cal: cal, locale: locale),
             cardValue: SettingsWords.cardStart(TrackerForm.kindOf(state.draft), t, entries: entries, flow: flow, now: now, cal: cal, viewer: viewer),
             details: BoardTiles.metricLines(
-                t, store.entriesByTracker[uri], now: now, cal: cal, locale: locale,
+                t, entries, now: now, cal: cal, locale: locale,
                 wait: waits ? { FieldPrivacy.metricReadsPrivate(t, $0) } : nil, viewer: viewer))
     }
 

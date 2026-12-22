@@ -51,7 +51,7 @@ struct AppSidebar: View {
     /// there is nothing to start.
     private var checkin: SidebarCheckin? {
         guard !booting, router.currentPath != Paths.homePath,
-            let next = store.nextCheckin(now: clock.now(), health: [:])
+            let next = store.nextCheckin(now: clock.now(), health: store.healthDevice.state.trackers)
         else { return nil }
         return SidebarCheckin(name: next.name, text: next.text) { router.openCheckin(next.checkin.id ?? "") }
     }

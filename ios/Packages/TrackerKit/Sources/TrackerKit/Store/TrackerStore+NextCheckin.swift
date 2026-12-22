@@ -12,6 +12,6 @@ public extension TrackerStore {
         let devices = Dictionary(uniqueKeysWithValues: ids.map { ($0, device.settings(for: $0)) })
         let records = HomeLetGo.withLetGo(checkinRecords.map(OccurrenceRecord.init), letGo: device.letGoSet, now: now, cal: clock.cal)
         return NextCheckin.summary(checkins, devices: .map(devices), records: records, trackers: trackers, health: health,
-                                   entriesByTracker: entriesByTracker, now: now, cal: clock.cal) { self.device.later(for: $0, date: $1) }
+                                   entriesByTracker: effectiveEntriesByTracker, now: now, cal: clock.cal) { self.device.later(for: $0, date: $1) }
     }
 }

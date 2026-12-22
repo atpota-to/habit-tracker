@@ -114,7 +114,7 @@ public extension TrackerStore {
     func projectMilestoneStatus(_ project: RepoRecord) -> [MilestoneStatus] {
         let model = ProjectModel(engine: GoalEngine(cal: clock.cal, viewer: unitsViewer), log: .silent)
         return model.resolveMilestones(currentTracker(project.uri) ?? project, trackers: trackers,
-                                       entriesByTracker: entriesByTracker, now: clock.now(), partsState: partsState)
+                                       entriesByTracker: effectiveEntriesByTracker, now: clock.now(), partsState: partsState)
             .map {
                 MilestoneStatus(milestone: $0.milestone, done: $0.done, linked: $0.linked, goalStatus: $0.goalStatus,
                                 broken: $0.broken, indeterminate: $0.indeterminate, held: $0.held)
