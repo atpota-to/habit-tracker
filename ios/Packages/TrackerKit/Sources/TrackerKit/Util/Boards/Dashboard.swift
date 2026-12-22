@@ -583,7 +583,7 @@ public enum Dashboard {
     // MARK: A chart as a tile (2.15.6)
 
     /// `widget.value.type || 'line'`; nil for a type this version doesn't know.
-    private static func storedType(_ v: JSONObject) -> ChartType? {
+    static func storedType(_ v: JSONObject) -> ChartType? {
         jsTruthy(v["type"]) ? v["type"]?.stringValue.flatMap(ChartType.init(rawValue:)) : .line
     }
 
