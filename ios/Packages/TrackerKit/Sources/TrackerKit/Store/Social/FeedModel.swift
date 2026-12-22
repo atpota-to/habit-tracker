@@ -15,6 +15,9 @@ import Observation
 
     /// Which to read; nil reads none.
     @ObservationIgnored private let scope: @MainActor () -> Scope?
+    /// Coming back online reads again even when the last read came back: what
+    /// was logged meanwhile counts today.
+    @ObservationIgnored private let readsOnReconnect: Bool
     @ObservationIgnored private let cx: SocialContext
     @ObservationIgnored private let watch = SocialWatch()
     @ObservationIgnored private let first = LatestRead()
@@ -34,8 +37,9 @@ import Observation
     private var olderFailed = false
     private var count = 0
 
-    init(_ cx: SocialContext, scope: @escaping @MainActor () -> Scope?) {
+    init(_ cx: SocialContext, readsOnReconnect: Bool = false, scope: @escaping @MainActor () -> Scope?) {
         self.cx = cx
+        self.readsOnReconnect = readsOnReconnect
         self.scope = scope
     }
 
@@ -75,7 +79,7 @@ import Observation
             read(ask)
         }
         watch.whenBackOnline(cx.sync) { [weak self] in
-            if let self, hasFailed { read(ask) }
+            if let self, hasFailed || readsOnReconnect { read(ask) }
         }
     }
 

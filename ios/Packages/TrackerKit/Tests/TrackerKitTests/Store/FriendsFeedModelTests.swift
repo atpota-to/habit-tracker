@@ -220,6 +220,14 @@ private let follows = "trackerapp_follow_records", likes = "trackerapp_like_reco
         social.net.fail(entries)
         await home.retry()
         #expect(home.hasFailed && home.items.count == 1)
+        social.net.mend(entries)
+        await home.retry()
+        #expect(!home.hasFailed)
+        // What was logged while the device was offline counts today, though the last read came back.
+        await social.set(online: false)
+        social.net.rows(entries, [entry(mira, "a"), entry(mira, "c")])
+        await social.set(online: true)
+        #expect(home.items.count == 2)
         home.stop()
     }
 

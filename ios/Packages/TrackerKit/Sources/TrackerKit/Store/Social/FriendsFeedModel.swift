@@ -230,7 +230,7 @@ public struct GatedCard: Sendable, Hashable, Identifiable {
 
     public init(_ cx: SocialContext) {
         self.cx = cx
-        feed = FeedModel(cx) { cx.appView.configured && !cx.store.follows.isEmpty ? .following : nil }
+        feed = FeedModel(cx, readsOnReconnect: true) { cx.appView.configured && !cx.store.follows.isEmpty ? .following : nil }
     }
 
     public func start() { feed.start() }
