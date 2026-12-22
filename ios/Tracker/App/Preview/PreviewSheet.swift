@@ -61,16 +61,16 @@ import TrackerKit
 
     private static func library(_ tracker: TrackerRef, _ title: String?, _ container: AppContainer) async {
         let overlays = container.router.overlays
-        guard let title, let id = Library.libraryOf(tracker) else { return overlays.openLibrarySheet(tracker.uri) }
-        await container.libraries.load(id)
-        let entry = container.libraries.entry(id), kept = id == .books ? Library.bookhiveBook : Library.Popfeed.log
-        if let record = entry.records(kept)?.first(where: { $0.value["title"]?.stringValue == title }) {
-            return overlays.openLibrarySheet(tracker.uri, uri: record.uri)
+        var uri: String?, film: FilmWork?
+        if let title, let id = Library.libraryOf(tracker) {
+            await container.libraries.load(id)
+            let entry = container.libraries.entry(id), kept = id == .books ? Library.bookhiveBook : Library.Popfeed.log
+            uri = entry.records(kept)?.first { $0.value["title"]?.stringValue == title }?.uri
+            film = Library.filmWatchlist(
+                items: entry.records(Library.Popfeed.listItem) ?? [], lists: entry.records(Library.Popfeed.list) ?? []
+            ).first { $0.title == title }?.film
         }
-        let queue = Library.filmWatchlist(
-            items: entry.records(Library.Popfeed.listItem) ?? [], lists: entry.records(Library.Popfeed.list) ?? [])
-        guard let row = queue.first(where: { $0.title == title }) else { return overlays.openLibrarySheet(tracker.uri) }
-        overlays.openLibrarySheet(tracker.uri, film: row.film)
+        overlays.openLibrarySheet(tracker.uri, uri: uri, film: uri == nil ? film : nil)
     }
 
     private static func post(_ detail: String?, _ tracker: TrackerRef?, _ container: AppContainer) -> SharePayload {

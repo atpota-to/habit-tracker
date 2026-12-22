@@ -24,11 +24,8 @@ private struct LibraryParts: View {
     let headingLevel: Int
     /// Try again was pressed, and its read hasn't answered: the card stays.
     @State private var isRetrying = false
-    /// Counts the reads that failed again, each a new card to be said.
-    @State private var failures = 0
-    /// Puts VoiceOver on the first section, once Try again brought one.
-    @State private var arrivals = 0
-    @AccessibilityFocusState private var isAtRetry: Bool
+    /// VoiceOver goes to the first section, which Try again has just brought.
+    @State private var isArriving = false
     @Environment(TrackerStore.self) private var store
     @Environment(LibraryStore.self) private var libraries
     @Environment(SyncStatus.self) private var sync
@@ -62,10 +59,8 @@ private struct LibraryParts: View {
                 if !isOffline {
                     Button(MissingRecord.tryAgain, action: retry)
                         .buttonStyle(.concept(.secondary, size: .sm, busy: isRetrying, busyLabel: "Loading again"))
-                        .accessibilityFocused($isAtRetry)
                 }
             }
-            .id(failures)
         } else {
             LoadingRegion(label: LibraryPartsWords.loading(library)) {
                 SkeletonRow()
@@ -78,12 +73,17 @@ private struct LibraryParts: View {
     private func retry() {
         isRetrying = true
         Task {
-            let hadFocus = isAtRetry
             let entry = await libraries.load(library, force: true)
             isRetrying = false
-            if entry?.status == .ready { return arrivals += 1 }
-            failures += 1
-            if hadFocus { isAtRetry = true }
+            switch entry?.status {
+            case .ready: isArriving = true
+            case .error:
+                // The same card, whose words haven't changed: said again.
+                AccessibilityNotification.Announcement(A11yText.emptyAnnouncement(
+                    title: LibraryPartsWords.didNotLoad(library), message: LibraryPartsWords.notLoadedLine(library, offline: false)
+                )).post()
+            default: break
+            }
         }
     }
 
@@ -98,7 +98,7 @@ private struct LibraryParts: View {
                 if shelf.total == 0 {
                     nothing("Nothing on your shelf yet", "Add a book you’re reading, or one you want to read.", .book)
                 } else {
-                    ShelfView(shelf: shelf, trackerURI: tracker.uri, headingLevel: headingLevel, arrivals: arrivals)
+                    ShelfView(shelf: shelf, trackerURI: tracker.uri, headingLevel: headingLevel, isArriving: $isArriving)
                 }
             case .films:
                 let watchlist = Library.filmWatchlist(
@@ -110,7 +110,8 @@ private struct LibraryParts: View {
                     nothing("Nothing in your diary yet", "Log a film you’ve watched, or one you want to watch.", .film)
                 } else {
                     DiaryView(
-                        watchlist: watchlist, months: diary.months, trackerURI: tracker.uri, headingLevel: headingLevel, arrivals: arrivals)
+                        watchlist: watchlist, months: diary.months, trackerURI: tracker.uri, headingLevel: headingLevel,
+                        isArriving: $isArriving)
                 }
             }
             if entry.capped {
@@ -126,6 +127,7 @@ private struct LibraryParts: View {
         SectionBlock(title: LibraryWords.section(library), headingLevel: headingLevel) {
             EmptyState(title: title, message: message, icon: icon, headingLevel: headingLevel + 1)
         }
+        .takesArrival($isArriving)
     }
 }
 
@@ -140,7 +142,7 @@ private struct ShelfView: View {
     let shelf: BookShelf
     let trackerURI: String
     let headingLevel: Int
-    let arrivals: Int
+    let isArriving: Binding<Bool>
 
     var body: some View {
         let parts = parts
@@ -149,7 +151,7 @@ private struct ShelfView: View {
                 SectionBlock(title: part.title, headingLevel: headingLevel, meta: part.isCounted ? "\(part.rows.count)" : nil) {
                     FirstRows(label: part.title, rows: part.rows, id: \.uri) { BookShelfRow(row: $0, trackerURI: trackerURI) }
                 }
-                .takesArrivals(part.title == parts.first?.title ? arrivals : nil)
+                .takesArrival(part.title == parts.first?.title ? isArriving : nil)
             }
         }
     }
@@ -198,7 +200,7 @@ private struct DiaryView: View {
     let months: [FilmMonth]
     let trackerURI: String
     let headingLevel: Int
-    let arrivals: Int
+    let isArriving: Binding<Bool>
     @State private var shown = LibraryPartsWords.firstMonths
     /// The month a press on the button brought first, once it took the button's
     /// place.
@@ -211,7 +213,7 @@ private struct DiaryView: View {
                 SectionBlock(title: "Want to watch", headingLevel: headingLevel, meta: "\(watchlist.count)") {
                     FirstRows(label: "Want to watch", rows: watchlist, id: \.uri) { WatchlistFilmRow(row: $0, trackerURI: trackerURI) }
                 }
-                .takesArrivals(arrivals)
+                .takesArrival(isArriving)
             }
             ForEach(months.prefix(shown), id: \.month) { item in
                 SectionBlock(title: item.label, headingLevel: headingLevel, meta: "\(item.rows.count)") {
@@ -220,10 +222,12 @@ private struct DiaryView: View {
                     }
                 }
                 .accessibilityFocused($month, equals: item.month)
-                .takesArrivals(watchlist.isEmpty && item.month == months.first?.month ? arrivals : nil)
+                .takesArrival(watchlist.isEmpty && item.month == months.first?.month ? isArriving : nil)
             }
             if left > 0 {
-                Button(LibraryPartsWords.moreMonths(left: left), action: showMore).buttonStyle(.concept(.secondary, size: .sm))
+                Button(LibraryPartsWords.moreMonths(left: left), action: showMore)
+                    .buttonStyle(.concept(.secondary, size: .sm))
+                    .padding(.leading, 2)
             }
         }
     }
@@ -312,19 +316,23 @@ private struct FirstRows<Row, Content: View>: View {
 }
 
 extension View {
-    /// Takes VoiceOver each time `arrivals` counts one more: what Try again
-    /// brought, in the place its button was. `nil` never does.
-    fileprivate func takesArrivals(_ arrivals: Int?) -> some View { modifier(TakesArrivals(arrivals: arrivals)) }
+    /// Takes VoiceOver once, as `isArriving` turns true: what Try again brought,
+    /// in the place its button was. `nil` never does.
+    fileprivate func takesArrival(_ isArriving: Binding<Bool>?) -> some View { modifier(TakesArrival(isArriving: isArriving)) }
 }
 
-private struct TakesArrivals: ViewModifier {
-    let arrivals: Int?
+private struct TakesArrival: ViewModifier {
+    let isArriving: Binding<Bool>?
     @AccessibilityFocusState private var isFocused: Bool
 
     func body(content: Content) -> some View {
-        content
-            .accessibilityFocused($isFocused)
-            .onChange(of: arrivals) { _, count in if count != nil { isFocused = true } }
+        let isDue = isArriving?.wrappedValue == true
+        // A task, so it is in the page by then.
+        content.accessibilityFocused($isFocused).task(id: isDue) {
+            guard isDue else { return }
+            isArriving?.wrappedValue = false
+            isFocused = true
+        }
     }
 }
 

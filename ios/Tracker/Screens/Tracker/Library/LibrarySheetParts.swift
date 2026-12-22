@@ -75,8 +75,17 @@ struct LibraryStars: View {
 
 /// Why it can't be saved, or wasn't.
 struct LibraryProblem: View {
-    static let id = "said"
+    private static let id = "said"
     let words: String
+
+    /// Brings it into view: it can come under the fold while the foot stays.
+    static func show(in scroll: ScrollViewProxy, reduceMotion: Bool) {
+        Task {
+            // Once it is in the sheet.
+            try? await Task.sleep(for: .milliseconds(50))
+            withAnimation(Motion.step.unless(reduceMotion)) { scroll.scrollTo(id, anchor: .bottom) }
+        }
+    }
 
     var body: some View {
         Text(verbatim: words).type(.secondary, weight: .semibold).foregroundStyle(Palette.ink)
