@@ -178,17 +178,19 @@ public enum BoardGroups {
     ///
     /// - Parameters:
     ///   - records: the occurrences as they are, never with a let go read in.
+    ///   - health: `HealthDeviceStore`'s entries, by tracker URI: one that
+    ///     fills in here is drawn under its check-in, never counted to go.
     ///   - device: a check-in's times on this device, by its id.
     ///   - later: the trackers put off, for a check-in on a day.
     public static func checkinGroups(_ trackers: [TrackerRef], checkins: CheckinsValue?, records: [OccurrenceRecord] = [],
-                                     entriesByTracker: [String: [EntryRef]] = [:], now: Date, cal: JSCalendar,
+                                     entriesByTracker: [String: [EntryRef]] = [:], health: [String: HealthDeviceEntry], now: Date, cal: JSCalendar,
                                      device: (_ id: String) -> CheckinDevice? = { _ in nil },
                                      later: (_ id: String, _ date: String) -> [String] = { _, _ in [] }) -> [BoardGroup] {
         let pool = live(trackers)
         let list = (checkins?.checkins ?? []).filter { !($0.id ?? "").isEmpty }
         guard !list.isEmpty else { return pool.isEmpty ? [] : [BoardGroup(key: "none", kind: .none, title: nil, state: .none, trackers: pool)] }
         let model = CheckinModel(cal: cal)
-        let byUri = CheckinModel.byUri(pool)
+        let byUri = CheckinModel.byUri(pool), asked = CheckinModel.byUri(CheckinModel.askable(pool, health: health))
         let today = model.dayKey(now)
         let opts = CheckinOptions(pausedUntil: checkins?.pausedUntil, pauses: checkins?.pauses)
         let rated = list.enumerated().map { rate($1, $0, model, records, device, now: now, today: today, opts) }.sorted(by: Rated.precedes)
@@ -209,7 +211,7 @@ public enum BoardGroups {
                 group.meta = "Done\(r.doneAt.isEmpty ? "" : " \(r.doneAt)") · \(mine.count)"
             default:
                 let date = said(r.next?.slot.date) ?? today
-                group.toGo = model.progressFor(r.checkin, occurrence: r.next?.record, trackers: byUri, entriesByTracker: entriesByTracker,
+                group.toGo = model.progressFor(r.checkin, occurrence: r.next?.record, trackers: asked, entriesByTracker: entriesByTracker,
                                                later: later(r.id, date), day: date).toGo
                 let when = whenWords(r.next, today, model)
                 group.meta = "\(when.isEmpty ? scheduleWords(r.checkin) : when) · \(group.toGo > 0 ? "\(group.toGo) to go" : "Nothing left to ask")"
