@@ -64,9 +64,13 @@ nonisolated final class GalleryAuditTests: XCTestCase {
         if section == "lists" {
             // Someone's handle, which is what they are called here.
             if issue.auditType == .sufficientElementDescription { return element.label.hasPrefix("@") }
-            // One word wider than its column at this size. It breaks where it
-            // must, and all of it is there.
-            if issue.auditType == .textClipped { return element.label.hasPrefix("@rowanfromthegardenclub") }
+            // One word wider than its column at this size: it breaks where it
+            // must, and all of it is there. And a row with faces, whose
+            // initials keep the size of their circle; the same row without
+            // them passes.
+            if issue.auditType == .textClipped {
+                return element.label.hasPrefix("@rowanfromthegardenclub") || element.label == "3 people checked in today"
+            }
         }
         // "By @mira.bsky.social": wider than its tile at this size, so it breaks
         // before a dot, and all of it is there.
@@ -108,12 +112,11 @@ nonisolated final class GalleryAuditTests: XCTestCase {
         var seen = Set<String>()
         var foot = try foot(of: page)
         for _ in 0..<60 {
+            var isNameless = false
             try audited(app, for: kinds) { issue in
                 guard let element = issue.element else {
-                    // The audit can't say where, so the screen is with the results.
-                    print("\(section) at \(size): \(issue.compactDescription), \(issue.detailedDescription)")
-                    self.add(XCTAttachment(screenshot: app.screenshot()))
-                    return false
+                    isNameless = true
+                    return true
                 }
                 let frame = element.frame
                 guard whole.minY <= frame.minY, frame.maxY <= whole.maxY, !self.expected(issue, element, in: section) else { return true }
@@ -122,6 +125,7 @@ nonisolated final class GalleryAuditTests: XCTestCase {
                 if first { print("\(section) at \(size): \(issue.compactDescription), “\(element.label)” at \(frame)") }
                 return !first
             }
+            if isNameless { try lookAgain(app, for: kinds, in: "\(section) at \(size)") }
             guard foot > whole.maxY else { return }
             // In the right-hand margin, where there is nothing to press.
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.85))
@@ -134,6 +138,29 @@ nonisolated final class GalleryAuditTests: XCTestCase {
             foot = next
         }
         XCTFail("\(section) has no foot")
+    }
+
+    /// An issue with no element, which the audit reads off the picture: words
+    /// it finds no element for. Half dissolved under the bar, or cut by the foot
+    /// of the screen, a line that has one looks like that too, and stops when
+    /// the page moves a little. One that stays is real. The page moves back the
+    /// way it came, so nothing is passed unseen.
+    @MainActor private func lookAgain(_ app: XCUIApplication, for kinds: XCUIAccessibilityAuditType, in place: String) throws {
+        for _ in 0..<4 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).press(
+                forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.55)),
+                withVelocity: .slow, thenHoldForDuration: 0.2)
+            var isStill = false
+            try audited(app, for: kinds) { issue in
+                if issue.element == nil { isStill = true }
+                // One with an element is judged where the walk stops.
+                return true
+            }
+            if !isStill { return }
+        }
+        // The audit can't say where, so the screen is with the results.
+        add(XCTAttachment(screenshot: app.screenshot()))
+        XCTFail("\(place): words with no element, wherever the page stands")
     }
 
     /// The audit gives up on a busy Mac ("failed to complete in time"): it gets
