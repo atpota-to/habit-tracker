@@ -5,6 +5,9 @@
 import XCTest
 
 nonisolated final class HomeUITests: XCTestCase {
+    /// The sidebar in place of the tab bar, and wider words.
+    @MainActor private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
     @MainActor private func open(_ arguments: String...) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -44,13 +47,22 @@ nonisolated final class HomeUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Leave"].waitForExistence(timeout: 10))
     }
 
+    /// "or press Space", beside an iPad's Start.
+    @MainActor func testSpaceStartsTheCheckin() {
+        let app = open("default")
+        XCTAssertTrue(app.buttons["Start"].firstMatch.waitForExistence(timeout: 60))
+        app.typeKey(.space, modifierFlags: [])
+        XCTAssertTrue(app.buttons["Leave"].waitForExistence(timeout: 10))
+    }
+
     /// They are You's, so Back goes there.
     @MainActor func testTheBellOpensNotifications() {
         let app = open("default")
         XCTAssertTrue(app.buttons["Notifications"].waitForExistence(timeout: 60))
         app.buttons["Notifications"].tap()
         XCTAssertTrue(app.staticTexts["Notifications"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.tabBars.buttons["You"].isSelected)
+        let places = isPad ? app.buttons : app.tabBars.buttons
+        XCTAssertTrue(places["You"].firstMatch.isSelected)
     }
 
     /// Every card and row that leads somewhere does.
@@ -65,7 +77,7 @@ nonisolated final class HomeUITests: XCTestCase {
             (["default"], "All trackers"), (["default"], "Water"), (["default"], "Autumn kilometres"), (["default", "-social"], "Mira Okafor"),
             (["default", "-social"], "See all"),
         ]
-        for (state, name) in UIDevice.current.userInterfaceIdiom == .pad ? pad : phone {
+        for (state, name) in isPad ? pad : phone {
             let app = XCUIApplication()
             app.launchArguments = ["-fixture"] + state
             app.launch()
@@ -91,7 +103,7 @@ nonisolated final class HomeUITests: XCTestCase {
             let app = XCUIApplication()
             app.launchArguments = ["-fixture"] + state
             app.launch()
-            XCTAssertTrue(app.buttons["Log"].firstMatch.waitForExistence(timeout: 60))
+            XCTAssertTrue(app.buttons[isPad ? "Log something" : "Log"].firstMatch.waitForExistence(timeout: 60))
             try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
                 XCTContext.runActivity(named: "\(state): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
                 // The system's own tab bar and its accessory's edges.
