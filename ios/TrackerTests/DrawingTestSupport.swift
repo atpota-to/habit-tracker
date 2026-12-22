@@ -1,5 +1,6 @@
 // What the design-system tests measure a view with: the pixels it paints, and
-// the size and baselines SwiftUI gives it.
+// the size and baselines SwiftUI gives it. All at the ordinary text size,
+// whatever the simulator was left at, unless the view sets its own.
 
 import SwiftUI
 import Testing
@@ -27,7 +28,7 @@ struct Painted {
     private let pixels: [UInt8]
 
     @MainActor init(_ view: some View, scale: Double = 4) throws {
-        let renderer = ImageRenderer(content: view)
+        let renderer = ImageRenderer(content: view.dynamicTypeSize(.large))
         renderer.scale = scale
         try self.init(try #require(renderer.cgImage), scale: scale)
     }
@@ -38,7 +39,7 @@ struct Painted {
     @MainActor static func inWindow(_ view: some View, size: CGSize, scale: Double = 4) throws -> Painted {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        let host = UIHostingController(rootView: view)
+        let host = UIHostingController(rootView: view.dynamicTypeSize(.large))
         host.safeAreaRegions = []
         host.view.backgroundColor = .clear
         window.backgroundColor = .clear
@@ -101,7 +102,7 @@ nonisolated struct Measured {
 
     @MainActor init(_ view: some View, in proposal: CGSize = CGSize(width: 2000, height: 2000)) throws {
         let box = Box()
-        let host = UIHostingController(rootView: Probe(box: box).callAsFunction { view })
+        let host = UIHostingController(rootView: Probe(box: box).callAsFunction { view }.dynamicTypeSize(.large))
         _ = host.sizeThatFits(in: proposal)
         self = try #require(box.measured)
     }

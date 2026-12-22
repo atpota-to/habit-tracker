@@ -30,8 +30,16 @@ nonisolated final class GalleryAuditTests: XCTestCase {
     @MainActor func testShell() throws { try audit("shell", "Shell") }
 
     /// An issue the design accepts, with its reason beside it.
-    @MainActor private func expected(_ issue: XCUIAccessibilityAuditIssue, _ element: XCUIElement) -> Bool {
-        false
+    @MainActor private func expected(
+        _ issue: XCUIAccessibilityAuditIssue, _ element: XCUIElement, in section: String
+    ) -> Bool {
+        // A swatch's value and a chart's day letter. The audit samples pixels
+        // and misreads a few words this small; their pairs are among the 520
+        // ContrastTests holds to 4.5:1.
+        if section == "tokens", issue.auditType == .contrast {
+            return element.label.hasPrefix("#") || element.label.count == 1
+        }
+        return false
     }
 
     @MainActor private func audit(_ section: String, _ title: String, atLargestSize: Bool = true) throws {
@@ -60,10 +68,10 @@ nonisolated final class GalleryAuditTests: XCTestCase {
         var seen = Set<String>()
         var foot = try foot(of: page)
         for _ in 0..<60 {
-            try app.performAccessibilityAudit(for: kinds) { issue in
+            try audited(app, for: kinds) { issue in
                 guard let element = issue.element else { return false }
                 let frame = element.frame
-                guard whole.minY <= frame.minY, frame.maxY <= whole.maxY, !self.expected(issue, element) else { return true }
+                guard whole.minY <= frame.minY, frame.maxY <= whole.maxY, !self.expected(issue, element, in: section) else { return true }
                 // Once each: a screen overlaps the one before it.
                 let first = seen.insert("\(issue.auditType.rawValue) \(element.elementType.rawValue) \(element.label)").inserted
                 if first { print("\(section) at \(size): \(issue.compactDescription), “\(element.label)” at \(frame)") }
@@ -81,6 +89,19 @@ nonisolated final class GalleryAuditTests: XCTestCase {
             foot = next
         }
         XCTFail("\(section) has no foot")
+    }
+
+    /// The audit gives up on a busy Mac ("failed to complete in time"): it gets
+    /// a second try.
+    @MainActor private func audited(
+        _ app: XCUIApplication, for kinds: XCUIAccessibilityAuditType,
+        _ passOver: @escaping (XCUIAccessibilityAuditIssue) throws -> Bool
+    ) throws {
+        do {
+            try app.performAccessibilityAudit(for: kinds, passOver)
+        } catch let error as NSError where error.domain == "com.apple.xcode.xctest.accessibilityAudit" && error.code == -56 {
+            try app.performAccessibilityAudit(for: kinds, passOver)
+        }
     }
 
     /// Where the lowest words on a page end. The page's plain containers reach

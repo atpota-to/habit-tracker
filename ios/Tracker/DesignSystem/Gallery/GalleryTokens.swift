@@ -22,6 +22,7 @@ struct GalleryTokens: View {
         GalleryIcons()
         GalleryPress()
         GalleryMotion()
+        GalleryHaptics()
     }
 }
 
@@ -460,8 +461,7 @@ private struct LabelCard: View {
                         .frame(height: Size.progressSegmentH)
                 }
             }
-            .accessibilityElement()
-            .accessibilityLabel(Text(verbatim: "Question 3 of 5"))
+            .accessibilityHidden(true)
         }
         .padding(Space.s4)
         .background(Palette.checkinPage, in: .rounded(Radius.card))
@@ -611,6 +611,7 @@ private struct GalleryType: View {
                 let spec = sample.role.spec
                 VStack(alignment: .leading, spacing: Space.s1) {
                     Text(verbatim: sample.words).type(sample.role)
+                        .accessibilityLabel(Text(verbatim: "\(sample.use), \(sample.words)"))
                     GalleryNote("\(sample.use) · \(Int(spec.size))/\(Int(spec.line)) · \(spec.weight.rawValue) · \(sample.role)")
                 }
                 .padding(.vertical, Space.s3)
@@ -769,6 +770,27 @@ private struct GalleryMotion: View {
             .background(label.palette.solid, in: .rounded(Radius.card))
             .solidRing(in: .rounded(Radius.card))
             .trackerLabel(label)
+    }
+}
+
+// MARK: - Haptics
+
+private struct GalleryHaptics: View {
+    @State private var intent = HapticIntent.select
+    @State private var taps = 0
+
+    var body: some View {
+        GalleryGroup("Haptics", note: "Felt on an iPhone, when the account vibrates on a tap and motion isn’t reduced.") {
+            GalleryGrid(minimum: 110) {
+                ForEach(HapticIntent.allCases, id: \.self) { intent in
+                    SampleButton(words: intent.rawValue, fill: Palette.fill, ink: Palette.ink) {
+                        self.intent = intent
+                        taps += 1
+                    }
+                }
+            }
+            .haptic(trigger: taps) { _, _ in intent }
+        }
     }
 }
 #endif
