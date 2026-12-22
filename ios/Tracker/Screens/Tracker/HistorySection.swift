@@ -195,6 +195,7 @@ private struct HistoryRow: View {
                 when
                 what
             }
+            .padding(.vertical, Self.air)
             .modifier(OneRead(isPlain: item.images.isEmpty && (compact || item.route == nil)))
             .modifier(RowFocus(isOn: actions.isEmpty, id: item.id, focus: focus))
             if !actions.isEmpty {
@@ -203,14 +204,17 @@ private struct HistoryRow: View {
                     items: actions.map { MenuItem(title: $0.title, role: $0.isDelete ? .destructive : nil, action: $0.run) }
                 )
                 // 44 points on a line of 20, its dots near the row's end.
-                .padding(EdgeInsets(top: -10, leading: 0, bottom: -10, trailing: -6))
+                .padding(EdgeInsets(top: Self.air - 10, leading: 0, bottom: Self.air - 10, trailing: -6))
                 .modifier(RowFocus(isOn: true, id: item.id, focus: focus))
             }
         }
-        .padding(.vertical, 12)
         .padding(.horizontal, compact ? 0 : 6)
         .contentShape(.rect)
     }
+
+    /// Over and under a row's words, and part of what VoiceOver frames: the
+    /// row is swiped, so its words are 44 points tall there too.
+    private static let air: CGFloat = 12
 
     private var when: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -251,7 +255,14 @@ private struct HistoryRow: View {
 private struct OneRead: ViewModifier {
     let isPlain: Bool
 
-    func body(content: Content) -> some View { content.accessibilityElement(children: isPlain ? .combine : .contain) }
+    func body(content: Content) -> some View {
+        if isPlain {
+            // The whole of it: combined words are framed as tight as they are drawn.
+            content.accessibilityElement(children: .combine).contentShape(.accessibility, .rect)
+        } else {
+            content.accessibilityElement(children: .contain)
+        }
+    }
 }
 
 private struct RowFocus: ViewModifier {

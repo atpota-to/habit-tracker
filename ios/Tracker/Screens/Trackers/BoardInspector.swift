@@ -8,6 +8,7 @@ import TrackerKit
 struct BoardInspector: View {
     let tracker: TrackerRef
     let onClose: () -> Void
+    var escapeCloses = true
     @Environment(AppRouter.self) private var router
 
     var body: some View {
@@ -19,7 +20,7 @@ struct BoardInspector: View {
                 Button("Edit") { router.openTrackerSettings(tracker.uri) }.buttonStyle(.concept(.secondary, size: .sm))
                     .accessibilityLabel(Text(verbatim: "Edit \(tracker.nameWord(or: "tracker"))"))
             },
-            onClose: onClose, foot: { TrackerFootView(tracker: tracker, size: .md) }
+            onClose: onClose, escapeCloses: escapeCloses, foot: { TrackerFootView(tracker: tracker, size: .md) }
         ) {
             VStack(alignment: .leading, spacing: 0) {
                 TrackerBodyView(tracker: tracker, compact: true, headingLevel: 3)

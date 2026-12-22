@@ -188,6 +188,10 @@ extension TrackerPage {
         return items
     }
 
+    /// How many lines `historyItems` has with no limit, without writing them:
+    /// the entries with a day.
+    public static func historyCount(_ entries: [EntryRef]) -> Int { entries.count { $0.pageDay != nil } }
+
     /// A routed row's line and its name, its day in a route's words ("Route of
     /// the run on Thursday, 10.2 km") whatever the line beside it prints; nil
     /// without a route. The owner's reading: a private one comes from its part.
