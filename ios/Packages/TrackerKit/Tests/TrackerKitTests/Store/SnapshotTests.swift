@@ -200,6 +200,34 @@ import Testing
         }
     }
 
+    /// The writer has the state but hasn't had its turn: leaving the foreground
+    /// then may be the last the process does.
+    @Test func atOnceWhateverTheWriterHas() async throws {
+        for _ in 0 ..< 20 {
+            try await withRig { rig in
+                rig.cache.save(state("one"), did: V.me)
+                rig.timers.advance(ms: 250)
+                rig.cache.persistNow()
+                #expect(name(StoreSnapshot(json: V.object(rig.text() ?? "{}"), did: V.me)) == "one")
+            }
+        }
+    }
+
+    /// What is asked of an account's file is the last state saved: written,
+    /// waiting or on its way.
+    @Test func readingWhatWaits() async throws {
+        try await withRig { rig in
+            rig.cache.save(state("waiting"), did: V.me)
+            #expect(name(rig.cache.snapshot(did: V.me)) == "waiting")
+            rig.cache.save(state("on its way"), did: V.me)
+            rig.timers.advance(ms: 250)
+            #expect(rig.cache.json(did: V.me)?["trackers"]?.arrayValue?.count == 1)
+            #expect(name(rig.cache.snapshot(did: V.me)) == "on its way")
+            rig.cache.save(state("theirs"), did: "did:plc:other")
+            #expect(name(rig.cache.snapshot(did: V.me)) == "on its way" && rig.text("did:plc:other") == nil)
+        }
+    }
+
     /// The last state asked for is the one the file ends with, whichever
     /// thread wrote last.
     @Test func theLastOneStands() async throws {
@@ -276,7 +304,43 @@ import Testing
         }
     }
 
+    /// Signing out must not say nothing of a file it couldn't delete.
+    @Test(.enabled(if: getuid() != 0)) func aDeleteThatFails() async throws {
+        try await withRig { rig in
+            let said = Said()
+            let cache = SnapshotCache(files: rig.files, timers: rig.timers, log: LogSink { level, _ in
+                if level == .error { said.add("") }
+            })
+            cache.remove(did: V.me)
+            #expect(said.count == 0, "there was none")
+            cache.save(state("one"), did: V.me)
+            cache.persistNow()
+            let folder = rig.files.snapshotsFolder.path
+            try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
+            cache.remove(did: V.me)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder)
+            #expect(said.count == 1 && rig.text() != nil)
+            cache.remove(did: V.me)
+            #expect(said.count == 1 && rig.text() == nil)
+        }
+    }
+
     #if canImport(Darwin)
+    /// 00 C-18: whoever makes the folders first, `prepare()` or a write, no
+    /// file of the store's goes into a backup.
+    @Test func outOfBackups() async throws {
+        try await withRig { rig in
+            rig.cache.save(state("one"), did: V.me)
+            rig.cache.persistNow()
+            try Outbox(log: OutboxLog(url: rig.files.outboxLog)).add(V.op("a", "entry", "e1"))
+            for file in [rig.files.snapshot(did: V.me), rig.files.outboxLog] {
+                let folder = URL(fileURLWithPath: file.deletingLastPathComponent().path, isDirectory: true)
+                #expect(try folder.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true,
+                        "\(folder.lastPathComponent)")
+            }
+        }
+    }
+
     /// Both files may be read once the phone was unlocked after it started
     /// (00 I-57).
     @Test func protection() async throws {
