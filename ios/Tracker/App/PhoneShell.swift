@@ -9,10 +9,12 @@ struct PhoneShell: View {
     @Environment(AppRouter.self) private var router
     @Environment(NotificationStore.self) private var notifications
     @Environment(TrackerStore.self) private var store
+    /// The place just tapped, which the bar goes to before anything is asked.
+    @State private var tapped: Place?
 
     var body: some View {
         let running = RunningClockStrip.shown(store.runningTimer, at: router.path(showing: router.selectedTab))
-        TabView(selection: Binding(get: { router.selectedTab }, set: { router.select($0) })) {
+        TabView(selection: Binding(get: { tapped ?? router.selectedTab }, set: tap)) {
             ForEach(Place.allCases, id: \.self) { place in
                 Tab(place.label, systemImage: place.symbol, value: place) { PlaceStack(place: place) }
                     .badge(place == .you ? unread : nil)
@@ -23,6 +25,17 @@ struct PhoneShell: View {
             // The system fixes the accessory's height, as it does the bar's.
             if let running { RunningClockStrip(running: running).dynamicTypeSize(...DynamicTypeSize.xLarge) }
         }
+        .onChange(of: tapped) { _, place in
+            guard let place else { return }
+            router.select(place)
+            // Where the page asks before it goes, this takes the bar back to
+            // it: a choice only refused would leave the bar where it was tapped.
+            tapped = nil
+        }
+    }
+
+    private func tap(_ place: Place) {
+        if place == router.selectedTab { router.select(place) } else { tapped = place }
     }
 
     /// "99+" and what VoiceOver says of it ("2 new notifications").

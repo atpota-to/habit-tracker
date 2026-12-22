@@ -122,6 +122,7 @@ private struct CheckinRows: View {
             .reorderable()
         }
         .reorderContainer(for: CheckinsPage.Row.self, isEnabled: isOrdering) { change in
+            try? "\(change)\n".write(toFile: "/private/tmp/claude-501/s/285632413746/scratchpad/tmp/a53-checkins/reorder.log", atomically: true, encoding: .utf8) // SCRATCH
             guard let moved = change.sources.first else { return }
             take(page.dropping(moved, before: change.destination.position.next))
         }
