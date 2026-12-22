@@ -86,7 +86,9 @@ struct TrackerPreview: View {
                 color: color, icon: ConceptIcon(TrackerGlyph.name(for: glyph)), name: model.name, subtitle: model.row.subtitle, target: nil,
                 action: action(model.row.action), details: details
             )
-            .padding(.horizontal, Space.s3)
+            // The row's own 6 and this: 12 from the edge, as the web's.
+            .padding(.horizontal, 6)
+            .frame(minHeight: Size.rowH)
             .background(Palette.surface, in: .rounded(Space.s5))
             .innerRing(Palette.fill2, in: .rounded(Space.s5))
             caption("On your board")
