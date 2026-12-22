@@ -219,8 +219,7 @@ import UIKit
             try check()
         }
         try makeTrackers(now: now)
-        await makeAreas()
-        try check()
+        makeAreas()
         let checkins = try await makeCheckins()
         await cx.store.completeOnboarding()
         return checkins
@@ -240,7 +239,7 @@ import UIKit
 
     /// The areas two or more picks belong in: a new one, or the one of that
     /// name with what it doesn't hold yet.
-    private func makeAreas() async {
+    private func makeAreas() {
         let store = cx.store
         let writes = FirstRun.areaWrites(Areas.firstRunAreas(state.ideas.map(\.id)), uris: state.uris, folders: store.folders,
                                          partSpace: store.privatePartSpace)
@@ -255,7 +254,7 @@ import UIKit
             // it is left out here, not refused out loud.
             let order = store.areaMembers(of: area).order, isReady = store.areaGate(for: area) == .ready
             let added = write.members.filter { !order.contains($0) && (isReady || !SpaceURI.isSpace($0)) }
-            if !added.isEmpty { await store.setAreaMembers(area, order + added) }
+            if !added.isEmpty { store.setAreaMembers(area, order + added) }
             state.madeArea(write.templateId, uri: area.uri)
         }
     }
