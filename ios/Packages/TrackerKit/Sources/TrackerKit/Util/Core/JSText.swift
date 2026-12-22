@@ -136,9 +136,16 @@ public enum JSText {
 
     /// JS `===` on strings: code-unit equality, not Swift's canonical
     /// equivalence (NFC "é" and NFD "e\u{301}" differ, as in JS; 00 §6.4
-    /// pitfall 28). For dedupe and identity on user text.
+    /// pitfall 28). For dedupe and identity on user text. The bytes are
+    /// compared all at once: this runs for every entry of a long history.
     public static func utf8Equal(_ a: String, _ b: String) -> Bool {
-        a.utf8.elementsEqual(b.utf8)
+        let same = a.utf8.withContiguousStorageIfAvailable { x in
+            b.utf8.withContiguousStorageIfAvailable { y in
+                guard x.count == y.count, let p = x.baseAddress, let q = y.baseAddress else { return x.count == y.count }
+                return memcmp(p, q, x.count) == 0
+            }
+        }
+        return (same ?? nil) ?? a.utf8.elementsEqual(b.utf8)
     }
 
     /// `s.includes(t)`: by code units, so a letter is found whatever mark
