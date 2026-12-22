@@ -1,0 +1,326 @@
+// The observers, the files behind them and what permission says
+// (docs/ios/port/20-healthkit.md §4, §5.4, §8.4, §11; 25-health-opt-in.md
+// §4.7, §9.2, §9.5; C-47, C-216).
+
+import Foundation
+import HealthKit
+import Synchronization
+import Testing
+import TrackerKit
+
+@testable import Tracker
+
+@MainActor struct HealthObserversTests {
+    typealias B = HealthBench
+    private static let steps = HKQuantityType(.stepCount), water = HKQuantityType(.dietaryWater)
+
+    /// This device's file, a store in memory, and what the observers told.
+    private final class Rig {
+        let b = HealthBench()
+        let file: FakeHealthFile
+        let anchors: FakeHealthFile
+        let device: HealthDeviceStore
+        let observers: HealthObservers
+        var told: [HealthChange] = []
+        var isHandled = true
+        var hold: Task<Void, Never>?
+        var linked = 0
+        var unlinked = 0
+
+        init(_ links: [String: String] = [:], file: FakeHealthFile? = nil, anchors: FakeHealthFile = FakeHealthFile(), patience: Duration = .seconds(20)) {
+            self.file = file ?? FakeHealthFile()
+            self.anchors = anchors
+            device = HealthDeviceStore(file: self.file, log: .silent)
+            for (tracker, metric) in links { Self.link(device, tracker, metric) }
+            let clock = BenchClock(b)
+            observers = HealthObservers(kit: b.kit, device: device, anchors: AnchorStore(anchors), clock: clock, log: .silent, patience: patience)
+            observers.handle = { [unowned self] change in
+                told.append(change)
+                await hold?.value
+                return isHandled
+            }
+            observers.linked = { [unowned self] in linked += 1 }
+            observers.unlinked = { [unowned self] in unlinked += 1 }
+        }
+
+        static func link(_ device: HealthDeviceStore, _ tracker: String, _ metric: String) {
+            device.update(tracker) {
+                $0.syncHere = true
+                $0.metric = metric
+            }
+        }
+    }
+
+    private struct BenchClock: StoreClock {
+        let b: HealthBench
+        init(_ b: HealthBench) { self.b = b }
+        func now() -> Date { b.now }
+        var cal: JSCalendar { b.cal }
+        var locale: Locale { Locale(identifier: "en_GB") }
+    }
+
+    /// At most ten seconds: the machine is shared.
+    private func wait(_ isDone: () -> Bool, _ location: SourceLocation = #_sourceLocation) async throws {
+        for _ in 0 ..< 1000 where !isDone() { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(isDone(), sourceLocation: location)
+    }
+
+    /// A type read once, so that its next changes are told apart.
+    private func primed(_ rig: Rig, _ type: HKSampleType) async throws {
+        rig.observers.start()
+        rig.b.kit.fire(type)
+        try await wait { rig.b.kit.acks == 1 }
+        rig.told = []
+    }
+
+    // MARK: What is watched
+
+    /// By the time `start` returns: the launch it is part of ends next.
+    @Test func watchingBeforeLaunchEnds() {
+        let rig = Rig(["at://a": "steps", "at://b": "bloodPressure", "at://c": "someday"])
+        #expect(rig.b.kit.watched.isEmpty)
+        rig.observers.start()
+        #expect(rig.b.kit.watched == Set([Self.steps, HKQuantityType(.bloodPressureSystolic), HKQuantityType(.bloodPressureDiastolic)].map(\.identifier)))
+        #expect(rig.linked == 1)
+    }
+
+    /// Nothing linked: HealthKit hears nothing of this app.
+    @Test func nothingLinked() async throws {
+        let rig = Rig()
+        rig.observers.start()
+        rig.observers.resume()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(rig.b.kit.watched.isEmpty && rig.b.kit.delivery.isEmpty && rig.b.kit.takeAsked().isEmpty && rig.linked == 0)
+    }
+
+    @Test func howOften() async throws {
+        let rig = Rig(["at://a": "steps", "at://b": "sleep", "at://c": "workout"])
+        rig.observers.start()
+        try await wait { rig.b.kit.delivery.count == 3 }
+        #expect(rig.b.kit.delivery == [Self.steps.identifier: .hourly, HKCategoryType(.sleepAnalysis).identifier: .immediate, HKWorkoutType.workoutType().identifier: .immediate])
+    }
+
+    /// Linked and unlinked while the app runs; the last one gone, everything
+    /// goes with it.
+    @Test func followsTheFile() async throws {
+        let rig = Rig(["at://a": "steps"])
+        try await primed(rig, Self.steps)
+        Rig.link(rig.device, "at://did:plc:other/n/b", "water")
+        try await wait { rig.b.kit.watched.count == 2 }
+        rig.device.remove("at://a")
+        try await wait { rig.b.kit.watched == [Self.water.identifier] }
+        try await wait { rig.b.kit.delivery == [Self.water.identifier: .hourly] }
+        #expect(rig.unlinked == 0)
+        // That account signs out.
+        rig.device.removeAll(did: "did:plc:other")
+        try await wait { rig.b.kit.watched.isEmpty && rig.unlinked > 0 }
+        #expect(try AnchorStore(rig.anchors).types().isEmpty)
+        #expect(rig.linked == 1)
+    }
+
+    /// Unlinked in an earlier launch that ended too soon to say so.
+    @Test func whatWasLeftOn() async throws {
+        let anchors = FakeHealthFile()
+        try AnchorStore(anchors).set(HKQueryAnchor(fromValue: 1), of: Self.steps)
+        let rig = Rig(["at://b": "water"], anchors: anchors)
+        rig.observers.start()
+        #expect(try AnchorStore(anchors).types().isEmpty)
+        #expect(rig.unlinked == 0)
+    }
+
+    /// Before the phone's first unlock the file can't be read: not the same as
+    /// nothing linked.
+    @Test func aFileNotReadYet() async throws {
+        let first = Rig(["at://a": "steps"])
+        let anchors = FakeHealthFile()
+        try AnchorStore(anchors).set(HKQueryAnchor(fromValue: 1), of: Self.steps)
+        first.file.setLocked(true)
+        let rig = Rig(file: first.file, anchors: anchors)
+        rig.observers.start()
+        #expect(rig.unlinked == 0 && rig.b.kit.watched.isEmpty)
+        #expect(try AnchorStore(anchors).types() == [Self.steps.identifier])
+        first.file.setLocked(false)
+        rig.device.reload()
+        rig.observers.resume()
+        #expect(rig.b.kit.watched == [Self.steps.identifier])
+    }
+
+    // MARK: What is heard
+
+    /// First where to go on from, then only what is new, by its day.
+    @Test func whatChanged() async throws {
+        let rig = Rig(["at://a": "steps"]), b = rig.b
+        b.kit.add(b.quantity(.stepCount, 10, .count(), b.at("2026-10-10", 9)))
+        rig.observers.start()
+        b.kit.fire(Self.steps)
+        try await wait { b.kit.acks == 1 }
+        #expect(rig.told == [HealthChange(metrics: ["steps"], days: nil)])
+        // Over midnight: both days. And one older than anything shown.
+        b.kit.add(b.quantity(.stepCount, 10, .count(), b.at("2026-10-17", 23, 50), for: 1200), b.quantity(.stepCount, 10, .count(), b.at("2024-10-17", 9)))
+        b.kit.fire(Self.steps)
+        try await wait { b.kit.acks == 2 }
+        #expect(rig.told.count == 2 && rig.told.last == HealthChange(metrics: ["steps"], days: ["2026-10-17", "2026-10-18"]))
+        // Nothing new: the store isn't asked.
+        b.kit.fire(Self.steps)
+        try await wait { b.kit.acks == 3 }
+        #expect(rig.told.count == 2)
+    }
+
+    @Test func aNightIsTheDayWokenUpOn() async throws {
+        let rig = Rig(["at://a": "sleep"]), b = rig.b, sleep = HKCategoryType(.sleepAnalysis)
+        try await primed(rig, sleep)
+        b.kit.add(b.category(.sleepAnalysis, HKCategoryValueSleepAnalysis.asleepCore.rawValue, b.at("2026-10-16", 23), for: 3600))
+        b.kit.fire(sleep)
+        try await wait { b.kit.acks == 2 }
+        #expect(rig.told == [HealthChange(metrics: ["sleep"], days: ["2026-10-17"])])
+    }
+
+    /// One of this app's says its day; of any other, only that it is gone.
+    @Test func whatWasDeleted() async throws {
+        let rig = Rig(["at://a": "water"]), b = rig.b, water = B.tracker("water", measuredWater)
+        let other = b.water(100, b.at("2026-10-18", 9))
+        b.kit.add(other)
+        try await b.sync.save(B.day("2026-10-15", 1000, of: water), of: water, link: B.link("water", .write), editedAt: b.now)
+        try await primed(rig, Self.water)
+        b.kit.remove { _ in true }
+        b.kit.fire(Self.water)
+        try await wait { b.kit.acks == 2 }
+        #expect(rig.told == [HealthChange(metrics: ["water"], days: ["2026-10-15"], deleted: [other.uuid.uuidString])])
+    }
+
+    // MARK: Nothing missed
+
+    /// The account couldn't be read, or the phone was locked: HealthKit is
+    /// answered, and the same changes come again.
+    @Test func askedAgain() async throws {
+        let rig = Rig(["at://a": "steps"]), b = rig.b
+        try await primed(rig, Self.steps)
+        b.kit.add(b.quantity(.stepCount, 10, .count(), b.at("2026-10-18", 9)))
+        rig.isHandled = false
+        b.kit.fire(Self.steps)
+        try await wait { b.kit.acks == 2 }
+        b.kit.setError(FakeHealthKit.locked)
+        b.kit.fire(Self.steps)
+        try await wait { b.kit.acks == 3 }
+        #expect(rig.told.count == 1)
+        b.kit.setError(nil)
+        rig.isHandled = true
+        rig.observers.resume()
+        try await wait { rig.told.count == 2 }
+        #expect(rig.told[1] == rig.told[0] && rig.told[0].days == ["2026-10-18"])
+        // And then no more.
+        rig.observers.resume()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(rig.told.count == 2)
+    }
+
+    /// A long wait for the account isn't HealthKit's.
+    @Test func answeredInTime() async throws {
+        let rig = Rig(["at://a": "steps"], patience: .milliseconds(50)), (stream, go) = AsyncStream<Void>.makeStream()
+        rig.hold = Task { for await _ in stream {} }
+        rig.observers.start()
+        rig.b.kit.fire(Self.steps)
+        try await wait { rig.b.kit.acks == 1 }
+        #expect(try AnchorStore(rig.anchors).types().isEmpty)
+        go.finish()
+        try await wait { (try? AnchorStore(rig.anchors).types()) == [Self.steps.identifier] }
+        #expect(rig.b.kit.acks == 1)
+    }
+
+    /// An observer ends with its first error, and starts again when the app is
+    /// in front.
+    @Test func anObserverThatFailed() async throws {
+        let rig = Rig(["at://a": "steps"])
+        rig.observers.start()
+        rig.b.kit.fire(Self.steps, FakeHealthKit.notAsked)
+        try await wait { rig.b.kit.acks == 1 }
+        #expect(rig.b.kit.watched.isEmpty && rig.told.isEmpty)
+        rig.observers.resume()
+        #expect(rig.b.kit.watched == [Self.steps.identifier])
+    }
+
+    // MARK: Files
+
+    @Test func aFileOnDisk() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "health-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = HealthDeviceFileStore("health-device.json", in: folder)
+        #expect(try file.read() == nil)
+        try file.moveAside()
+        for text in ["one", "two"] {
+            try file.write(Data(text.utf8))
+            #expect(try file.read() == Data(text.utf8))
+            // Said again after each: the system forgets it with the old file.
+            #expect(try file.url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+            try file.moveAside()
+            #expect(try file.read() == nil)
+        }
+        #expect(try Data(contentsOf: folder.appending(path: "health-device.unreadable.json")) == Data("two".utf8))
+    }
+
+    @Test func anchorsKept() throws {
+        let file = FakeHealthFile(), anchor = HKQueryAnchor(fromValue: 42)
+        let anchors = AnchorStore(file)
+        #expect(try anchors.anchor(of: Self.steps) == nil)
+        try anchors.set(anchor, of: Self.steps)
+        try anchors.set(anchor, of: Self.steps)
+        #expect(file.writes == 1)
+        #expect(try AnchorStore(file).anchor(of: Self.steps) == anchor && AnchorStore(file).anchor(of: Self.water) == nil)
+        try anchors.keep(only: [Self.water.identifier])
+        #expect(try AnchorStore(file).types().isEmpty)
+        // One that can't be read is put aside, and one that is locked is not.
+        let broken = FakeHealthFile(Data("no".utf8))
+        #expect(try AnchorStore(broken).types().isEmpty)
+        #expect(broken.aside == Data("no".utf8))
+        let locked = FakeHealthFile(Data("no".utf8), isLocked: true)
+        #expect(throws: CocoaError.self) { try AnchorStore(locked).set(anchor, of: Self.steps) }
+        #expect(locked.aside == nil && locked.data != nil)
+    }
+
+    // MARK: Permission
+
+    @Test func whatPermissionSays() async {
+        let kit = FakeHealthKit(HealthBench().cal), probe = HealthAccessProbe(kit: kit)
+        #expect(await probe.requestStatus(read: [], save: [], workouts: []) == .unnecessary)
+        #expect(await probe.requestStatus(read: ["someday"], save: ["menstrualFlow"], workouts: []) == .unnecessary)
+        #expect(kit.takeAsked().isEmpty)
+        #expect(await probe.requestStatus(read: ["bloodPressure"], save: ["water"], workouts: []) == .unnecessary)
+        #expect(kit.takeAsked() == ["status 1 2"])
+        kit.setRequestStatus(.shouldRequest)
+        #expect(await probe.requestStatus(read: ["steps"], save: [], workouts: []) == .shouldRequest)
+        kit.setRequestStatus(nil)
+        #expect(await probe.requestStatus(read: ["steps"], save: [], workouts: []) == .unknown)
+
+        #expect(probe.saveStatus(["steps"]) == .notDetermined && probe.saveStatus(["sleep"]) == .notApplicable && probe.saveStatus([]) == .notApplicable)
+        kit.setShare(.sharingAuthorized, Self.steps)
+        #expect(probe.saveStatus(["steps"]) == .allowed && probe.saveStatus(["steps", "water"]) == .notDetermined)
+        kit.setShare(.sharingDenied, Self.water)
+        #expect(probe.saveStatus(["steps", "water"]) == .denied)
+        kit.setAvailable(false)
+        #expect(await probe.requestStatus(read: ["steps"], save: [], workouts: []) == .unknown && !probe.isAvailable())
+    }
+
+    /// The first whole day that is shared.
+    @Test func limitedAccess() async {
+        let b = HealthBench(), probe = HealthAccessProbe(kit: b.kit)
+        #expect(await probe.limitedFrom(["steps"], cal: b.cal).isEmpty)
+        b.kit.setEarliest([Self.steps: b.at("2026-10-01"), Self.water: b.at("2026-10-01", 14), HKQuantityType(.bloodPressureSystolic): b.at("2026-09-01"),
+                           HKQuantityType(.bloodPressureDiastolic): b.at("2026-09-05", 8)])
+        #expect(await probe.limitedFrom(["steps", "water", "bloodPressure", "sleep"], cal: b.cal)
+            == ["steps": "2026-10-01", "water": "2026-10-02", "bloodPressure": "2026-09-06"])
+        b.kit.setError(FakeHealthKit.locked)
+        #expect(await probe.limitedFrom(["steps"], cal: b.cal).isEmpty)
+    }
+
+    /// Apple's sheet: the types of one act, and none where there is nothing.
+    @Test func asking() async throws {
+        let b = HealthBench()
+        try await b.sync.requestAccess(read: ["someday"], save: ["sleep"])
+        #expect(b.kit.askedFor == nil)
+        try await b.sync.requestAccess(read: ["water"], save: ["water", "menopausalState"])
+        let asked = try #require(b.kit.askedFor)
+        #expect(asked.share == [Self.water] && asked.read == [Self.water])
+        b.kit.setAvailable(false)
+        await #expect(throws: HealthSyncError.unavailable) { try await b.sync.requestAccess(read: ["water"], save: []) }
+    }
+}
