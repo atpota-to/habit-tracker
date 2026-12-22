@@ -142,6 +142,8 @@ import Testing
             == "The row already logged keeps its Distance in the public record. Editing it moves its Distance to your private space.")
         #expect(note(.private, .public, 1, "Heart rate")
             == "The row already logged keeps its Heart rate in your private space. Editing it puts its Heart rate in the public record.")
+        #expect(note(.private, .unlisted, 1)
+            == "The row already logged keeps its value in your private space. Editing it puts its value in the public record.")
         #expect(note(.public, .private, 0, "Distance")
             == "Rows already logged keep their Distance in the public record. Editing a row moves its Distance to your private space.")
         #expect(note(.public, .private, 15)
@@ -151,6 +153,7 @@ import Testing
         #expect(note(.public, .unlisted, 15, "Calories") == "Rows already logged keep their values where they are.")
         #expect(note(.unlisted, .public, 15) == F.columnMovedNote)
         #expect(note(nil, .unlisted, 15) == "Rows already logged keep their values where they are until you edit one.")
+        #expect(note(nil, .private).hasPrefix("Rows already logged keep their values in the public record."))
         #expect(note(nil, .public) == F.columnMovedUnknown && note(.private, .private) == F.columnMovedUnknown)
     }
 
@@ -178,6 +181,7 @@ import Testing
             F.columnsFollowingTracker(rows, visibility: v, inSpace: inSpace, privateOffered: offered)
         }
         #expect(follow([Self.hr, calories, power, blank], .unlisted) == ["Heart rate"])
+        #expect(follow([Self.hr, F.withColumnVisibility(calories, .public)], .unlisted) == ["Heart rate", "Calories"])
         #expect(follow([Self.hr], .unlisted, offered: false) == [] && follow([Self.hr], .public) == [])
         #expect(follow([Self.hr], .unlisted, inSpace: true) == [] && follow([Self.hr], nil) == ["Heart rate"] && follow([], .unlisted) == [])
         // One moved to Off your profile has a choice of its own.

@@ -63,6 +63,8 @@ import Testing
         #expect(F.setMeasureUnit(mi, "kg", system: .metric) == mi && F.setMeasureUnit(mi, "mi", system: .metric) == mi)
         // Another dimension: the goal reads the same number in the new unit.
         #expect(measure(km, "mass", "kg").goal?.targetValue == 200_000)
+        let warm = measure(km, "temperature")
+        #expect(warm.config.dimension == "temperature" && warm.config.unitPick == "°C" && warm.goal?.targetValue == 2000)
     }
 
     @Test func backToSomethingElse() throws {

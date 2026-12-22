@@ -52,32 +52,6 @@ extension TrackerDraft {
         guard let raw = v.stringValue, let value = T(rawValue: raw) else { preconditionFailure("no \(key) \(v)") }
         return value
     }
-
-    /// The draft with every id made up on the spot (a TID) as `#1`, `#2`, in
-    /// order, so two that mint their own compare.
-    var withPlainIDs: TrackerDraft {
-        var seen: [String: String] = [:]
-        func plain(_ id: String) -> String {
-            guard id.count == 13, id.allSatisfy({ "234567abcdefghijklmnopqrstuvwxyz".contains($0) }) else { return id }
-            if let known = seen[id] { return known }
-            seen[id] = "#\(seen.count + 1)"
-            return seen[id] ?? id
-        }
-        func rows<R: Identifiable>(_ list: [R]?, _ path: WritableKeyPath<R, String>) -> [R]? {
-            list?.map { row in
-                var out = row
-                out[keyPath: path] = plain(row[keyPath: path])
-                return out
-            }
-        }
-        var out = self
-        out.config.presets = rows(config.presets, \.id)
-        out.config.fields = rows(config.fields, \.id)
-        out.config.rollups = rows(config.rollups, \.id)
-        out.config.roundFields = rows(config.roundFields, \.id)
-        out.config.milestones = rows(config.milestones, \.id)
-        return out
-    }
 }
 
 extension DraftConfig {
@@ -171,19 +145,14 @@ extension MilestoneRow {
 }
 
 extension JSONObject {
-    /// The object with any quick pick's or step's made-up id as "".
-    var withoutMadeUpIDs: JSONObject {
-        func strip(_ v: JSONValue) -> JSONValue {
-            switch v {
-            case .array(let list): return .array(list.map(strip))
-            case .object(let o):
-                return .object(o.reduce(into: [:]) { out, pair in
-                    let madeUp = pair.key == "id" && pair.value.stringValue?.count == 13
-                    out[pair.key] = madeUp ? "" : strip(pair.value)
-                })
-            default: return v
-            }
+    /// A record's fields without the ids a draft gave its quick picks and
+    /// steps, which are new each time.
+    var withoutRowIDs: JSONObject {
+        var out = self
+        for key in ["presets", "milestones"] {
+            guard let rows = out[key]?.arrayValue else { continue }
+            out[key] = .array(rows.map { row in row.objectValue.map { .object($0.filter { $0.key != "id" }) } ?? row })
         }
-        return strip(.object(self)).objectValue ?? self
+        return out
     }
 }

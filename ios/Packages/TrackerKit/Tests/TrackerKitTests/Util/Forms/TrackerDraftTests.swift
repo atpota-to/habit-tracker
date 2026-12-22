@@ -319,13 +319,39 @@ import Testing
             let preset = try #require(OnboardingPresets.preset(id))
             let want = try #require(presets[id]?.objectValue)
             for system in UnitSystem.allCases {
-                var got = try #require(Drafts.presetFields(preset, now: now, system: system, cal: Self.cal))
-                if let steps = got["milestones"]?.arrayValue {
-                    got["milestones"] = .array(steps.map { .object(($0.objectValue ?? [:]).filter { $0.key != "id" }) })
-                }
-                #expect(got == want[system.rawValue]?.objectValue, "\(id) on \(system)")
+                let got = try #require(Drafts.presetFields(preset, now: now, system: system, cal: Self.cal))
+                #expect(got.withoutRowIDs == want[system.rawValue]?.objectValue, "\(id) on \(system)")
             }
         }
+    }
+
+    /// A target set for a year from now is a plan from today (section 5.13.7):
+    /// its start and its finish are the local day's, at noon UTC.
+    @Test(arguments: UnitSystem.allCases) func aPresetsPlanStartsToday(_ system: UnitSystem) throws {
+        func goal(_ id: String, _ now: String) throws -> JSONObject? {
+            let at = FormsFixture.at(now)
+            let fields = Drafts.presetFields(OnboardingPresets.preset(id), now: at, system: system, cal: Self.cal)
+            return fields?["goal"]?.objectValue
+        }
+        func plan(_ target: Int, _ start: String, _ finish: String) -> JSONObject {
+            ["type": "reach", "basis": "value", "aggregation": "sum", "direction": "increase", "targetValue": .int(target),
+             "startDate": .string("\(start)T12:00:00.000Z"), "deadline": .string("\(finish)T12:00:00.000Z")]
+        }
+        let targets = ["parent-outings": 12, "student-books": 30, "cook-recipes": 24, "reader-books": 24, "film-count": 52]
+        #expect(Set(OnboardingPresets.order.filter { OnboardingPresets.preset($0)?.raw["goal"]?.objectValue?["dueInDays"] == 365 }) == Set(targets.keys))
+        for (id, target) in targets {
+            let made = try #require(try goal(id, "2026-12-17T12:00:00Z"))
+            #expect(made == plan(target, "2026-12-17", "2027-12-17"), "\(id)")
+            let t = FormsFixture.tracker(.number, id, ["inputMethod": "counter", "goal": .object(made)])
+            #expect(GoalPace.hasPlan(t, cal: Self.cal))
+        }
+        #expect(try goal("reader-books", "2026-12-17T23:30:00Z") == plan(24, "2026-12-17", "2027-12-17"))
+        // 00:30 on 1 July in London.
+        #expect(try goal("reader-books", "2026-06-30T23:30:00Z") == plan(24, "2026-07-01", "2027-07-01"))
+        let month = try #require(try goal("athlete-run", "2026-12-17T12:00:00Z"))
+        #expect(month == ["type": "reach", "basis": "value", "aggregation": "sum", "direction": "increase", "targetValue": 100_000_000,
+                          "period": "month", "scope": "current"])
+        #expect(!GoalPace.hasPlan(FormsFixture.tracker(.number, "r", ["inputMethod": "value", "goal": .object(month)]), cal: Self.cal))
     }
 
     @Test func aPresetIsAnEditableDraft() throws {
