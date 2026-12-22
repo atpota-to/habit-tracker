@@ -24,6 +24,7 @@ nonisolated final class ChoosingTests: XCTestCase {
         let stars = app.descendants(matching: .any)["Your stars"].firstMatch
         XCTAssertTrue(stars.waitForExistence(timeout: 30))
         XCTAssertEqual(stars.valueText, "3\u{BD} stars")
+        XCTAssertNotEqual(stars.elementType, .button, "it is adjusted, not pressed")
 
         // The second star's leading half, which also takes the keyboard.
         stars.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()
@@ -92,9 +93,10 @@ nonisolated final class ChoosingTests: XCTestCase {
         XCTAssertTrue(app.buttons["Today"].firstMatch.isSelected)
         yesterday.tap()
         XCTAssertTrue(yesterday.isSelected)
-        XCTAssertEqual(app.datePickers.count, 0)
+        let date = app.datePickers["Which day"].firstMatch
+        XCTAssertFalse(date.exists)
         app.buttons["Pick a day"].firstMatch.tap()
-        XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(date.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["steps"].firstMatch.isEnabled)
     }
 

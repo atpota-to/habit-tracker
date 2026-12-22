@@ -147,10 +147,12 @@ private struct FirstRunPage<Foot: View>: View {
 
     private func head(_ step: FirstRunState.Step) -> some View {
         VStack(alignment: .leading, spacing: Space.s2) {
-            FirstRunTitle(words: title(step))
-                .heading(1)
-                .pageTitle()
-                .accessibilityFocused($isTitleFocused)
+            BalancedLines {
+                FirstRunTitle(words: title(step))
+                    .heading(1)
+                    .pageTitle()
+                    .accessibilityFocused($isTitleFocused)
+            }
             if let lede = lede(step) {
                 Text(verbatim: lede).type(.body, weight: .medium).foregroundStyle(Palette.dim)
             }

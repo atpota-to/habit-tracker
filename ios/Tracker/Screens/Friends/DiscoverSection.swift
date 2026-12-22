@@ -42,6 +42,8 @@ struct DiscoverSection: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: DiscoverPage.heading))
+        .onAppear { model.start() }
+        .onDisappear { model.stop() }
     }
 
     private var placeholder: some View {

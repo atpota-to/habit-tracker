@@ -127,6 +127,8 @@ struct CheckinCard<Context: View, Input: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .heading(headingLevel)
             .accessibilityValue(Text(verbatim: position ?? ""))
+            // The foot's ways on, from where VoiceOver lands.
+            .accessibilityActions { foot.actions }
             .accessibilityFocused(questionFocus ?? $ownFocus)
             .padding(.top, isPad ? 26 : 22)
         if let hint { CardHint(text: hint, isPad: isPad).padding(.top, Space.s2) }
@@ -252,6 +254,14 @@ private struct CheckinCardFoot: View {
     @Environment(\.layoutMode) private var layout
 
     var isEmpty: Bool { onBack == nil && onNote == nil && no == nil && onLater == nil }
+
+    /// The same, as the question's own actions.
+    @ViewBuilder var actions: some View {
+        if let onBack, !backDisabled { Button(backLabel, action: onBack) }
+        if let onNote { Button(noteLabel, action: onNote) }
+        if let no { Button(no.label, action: no.run) }
+        if let onLater { Button(laterLabel, action: onLater) }
+    }
 
     var body: some View {
         FlowLayout(spacing: Space.s3, lineSpacing: Space.s1, lines: .spread) {
