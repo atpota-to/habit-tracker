@@ -29,6 +29,7 @@ struct ImportSheet: View {
             #endif
             self.model = model
         }
+        .onDisappear { model?.close() }
     }
 }
 
@@ -49,7 +50,6 @@ private struct ImportSheetFace: View {
             }
         }
         .onChange(of: model.readerRoutes) { model.routesMayHaveChanged() }
-        .onDisappear { model.close() }
     }
 }
 
