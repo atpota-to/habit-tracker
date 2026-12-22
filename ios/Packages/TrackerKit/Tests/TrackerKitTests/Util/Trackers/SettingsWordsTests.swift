@@ -38,6 +38,16 @@ import Testing
 
     // MARK: - The page
 
+    @Test func thePagesOwnWords() {
+        #expect((SettingsWords.nameMax, SettingsWords.promptMax, SettingsWords.descriptionMax) == (100, 120, 1000))
+        #expect(SettingsWords.promptLabel == "What the check-in asks")
+        #expect(SettingsWords.form("Run") == "Settings for Run")
+        #expect(SettingsWords.stale == "These settings may be out of date.")
+        let run = Self.tracker(.number, #"{"name":"Run"}"#), blank = Self.tracker(.number, #"{"name":""}"#)
+        #expect(SettingsWords.back(run) == "Run" && SettingsWords.back(blank) == "Tracker" && SettingsWords.back(nil) == "Tracker")
+        #expect(SettingsWords.linked(run) == "Run" && SettingsWords.linked(blank) == "a tracker" && SettingsWords.linked(nil) == "another tracker")
+    }
+
     @Test func everySectionIsNamed() {
         let titles = TrackerSettingsSection.allCases.map { SettingsWords.title($0) }
         #expect(titles == ["Details", "How you log it", "Goal", "Metrics", "Check-ins", "Sharing", "From another app", "Apple Health", "More"])

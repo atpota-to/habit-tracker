@@ -38,7 +38,8 @@ public enum HealthJoinConsent {
         }
     }
 
-    /// `challengeStart` and `today` are local day keys. A public challenge of
+    /// `challengeStart` is the challenge's `startDate` as its record has it, a
+    /// datetime or a day, and `today` a local day key. A public challenge of
     /// a form, workouts included, is counted on this device and no board
     /// reads it, so its cards stay as they are (C-234). With copying off in
     /// this build there is no box: agreeing would count nothing (§10.2).
@@ -50,7 +51,9 @@ public enum HealthJoinConsent {
         switch state {
         case .notLinked, .paused, .otherReader:
             return Card()
-        case .elsewhere(let s), .unavailableHere(let s):
+        case .notRead where preset.sport != nil:
+            return Card()
+        case .elsewhere(let s), .unavailableHere(let s), .notRead(let s):
             guard s.read else { return Card() }
             return preset.isSensitive ? never : Card(disabledReason: HealthWords.joinElsewhere)
         case .needsAccess(let s):
@@ -66,8 +69,8 @@ public enum HealthJoinConsent {
                 return Card(disabledReason: HealthWords.widenedNote(preset, tracker: trackerName, device))
             case .device(let locked):
                 if locked || !HealthPolicy.mayCopy(preset.metric, flags: flags) { return never }
-                let box = HealthWords.joinCheckbox(preset, tracker: trackerName,
-                                                   from: start(challengeStart) ?? today, isGroup: isGroup, words)
+                let box = HealthWords.joinCheckbox(preset, tracker: trackerName, from: start(challengeStart) ?? today,
+                                                   today: today, isGroup: isGroup, words)
                 return Card(descriptionSuffix: HealthWords.joinSuffix(device),
                             checkbox: CheckboxWords(label: box.title, description: box.description),
                             blocker: HealthWords.joinBlocker(preset, tracker: trackerName))
@@ -76,21 +79,24 @@ public enum HealthJoinConsent {
     }
 
     /// The challenge's first day, which the box says whether it has begun or
-    /// not. It is someone else's record: what isn't a day is no start, never
-    /// one before every day.
+    /// not: the date part, as the board reads it. It is someone else's record:
+    /// what isn't a day there is (`0000-00-00`) is no start, never one before
+    /// every day.
     private static func start(_ challengeStart: String?) -> String? {
-        challengeStart.flatMap { LocalDay.isValid($0) ? $0 : nil }
+        let day = Groups.dayOf(challengeStart)
+        return isRealDay(day) ? day : nil
     }
 
     /// What ticking the box agreed to. Copying starts today, or with a
     /// challenge that starts later; one already begun also has its earlier
-    /// days copied. `scope` is a workout tracker's (`HealthCopyScope.of`).
-    public static func consent(challengeStart: String?, today: String, repo: HealthRepo, scope: HealthCopyScope?,
-                               now: Date) -> CopyConsent {
+    /// days copied. `preset` is the card's, `scope` a workout tracker's
+    /// (`HealthCopyScope.of`).
+    public static func consent(_ preset: HealthPreset, challengeStart: String?, today: String, repo: HealthRepo,
+                               scope: HealthCopyScope?, now: Date) -> CopyConsent {
         let first = start(challengeStart) ?? today
         let begun = !HealthGate.isOnOrAfter(first, today)
-        return CopyConsent(confirmedAt: ISOTime.string(now), wordsVersion: HealthWords.consentVersion,
-                           from: begun ? today : first, copyPast: begun, pastFrom: begun ? first : nil, repo: repo,
-                           origin: .challengeJoin, scope: scope)
+        return CopyConsent(metric: preset.metric, confirmedAt: ISOTime.string(now),
+                           wordsVersion: HealthWords.consentVersion, from: begun ? today : first, copyPast: begun,
+                           pastFrom: begun ? first : nil, repo: repo, origin: .challengeJoin, scope: scope)
     }
 }

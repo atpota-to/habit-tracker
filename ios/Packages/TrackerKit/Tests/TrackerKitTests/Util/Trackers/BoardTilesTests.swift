@@ -95,9 +95,10 @@ import Testing
         }
         let half = project(["id": "a", "title": "Dig", "done": true], ["id": "b", "title": "Pour"])
         #expect(half.caption == "Next: Pour" && half.summary == "Shed, 1 of 2 steps done, next Pour")
-        // With no title the caption has words and the summary none.
+        // With no title both have words; the web's summary says "next undefined".
         let untitled = project(["id": "a", "title": "Dig", "done": true], ["id": "b", "title": ""])
-        #expect(untitled.caption == "Next: a step" && untitled.summary == "Shed, 1 of 2 steps done, next ")
+        #expect(untitled.caption == "Next: a step" && untitled.summary == "Shed, 1 of 2 steps done, next a step")
+        #expect(project(["id": "b"]).summary == "Shed, 0 of 1 steps done, next a step")
         #expect(project(["id": "a", "title": "Dig", "done": true]).caption == "Every step is done")
         #expect(project() == TileModel(note: "No steps yet", summary: "Shed, no steps yet"))
     }

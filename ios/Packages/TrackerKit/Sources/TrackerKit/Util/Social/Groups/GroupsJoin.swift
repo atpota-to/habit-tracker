@@ -31,9 +31,11 @@ public struct JoinOption: Sendable, Hashable, Identifiable {
 /// The check-in a copy would join.
 public struct JoinCheckin: Sendable, Hashable {
     public var id: String
-    public var name: String
+    /// nil when it has none: "Add it to a check-in". The web stores "your" and
+    /// reads "the your check-in" (13 §19.1 item 23).
+    public var name: String?
 
-    public init(id: String, name: String) {
+    public init(id: String, name: String?) {
         self.id = id
         self.name = name
     }
@@ -177,7 +179,7 @@ public extension Groups {
             let uris = Set(compatible.map(\.uri))
             let holding = list.first { $0.trackers?.contains(where: uris.contains) == true }
             if let pick = holding ?? list.first, let id = pick.id {
-                checkin = JoinCheckin(id: id, name: pick.name.flatMap { $0.isEmpty ? nil : $0 } ?? "your")
+                checkin = JoinCheckin(id: id, name: pick.name.flatMap { $0.isEmpty ? nil : $0 })
             }
             if let asked = holding?.trackers {
                 alsoAsks = nameOf(compatible.first { asked.contains($0.uri) })

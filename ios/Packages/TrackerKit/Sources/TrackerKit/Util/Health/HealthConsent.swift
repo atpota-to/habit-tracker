@@ -90,8 +90,11 @@ public struct HealthChoice: Sendable, Hashable, Codable {
     }
 }
 
-/// Agreement, on this device, to copy one tracker's figures.
+/// Agreement, on this device, to copy one tracker's figures of one type.
 public struct CopyConsent: Sendable, Hashable, Codable {
+    /// The type agreed to, a `HealthMetric` id. A link changed to another one,
+    /// here or on another device, has no consent until the person is asked again.
+    public var metric: String
     public var confirmedAt: String
     public var wordsVersion: Int
     /// The consent day (a local day key): days from it on are copied as they come.
@@ -107,8 +110,9 @@ public struct CopyConsent: Sendable, Hashable, Codable {
     /// (§2.6); nil for the rest.
     public var scope: HealthCopyScope?
 
-    public init(confirmedAt: String, wordsVersion: Int, from: String, copyPast: Bool, pastFrom: String? = nil,
-                repo: HealthRepo, origin: ConsentOrigin, scope: HealthCopyScope? = nil) {
+    public init(metric: String, confirmedAt: String, wordsVersion: Int, from: String, copyPast: Bool,
+                pastFrom: String? = nil, repo: HealthRepo, origin: ConsentOrigin, scope: HealthCopyScope? = nil) {
+        self.metric = metric
         self.confirmedAt = confirmedAt
         self.wordsVersion = wordsVersion
         self.from = from
@@ -310,19 +314,20 @@ extension HealthReceipt {
 
 extension CopyConsent {
     var json: JSONValue {
-        ["confirmedAt": .string(confirmedAt), "wordsVersion": .int(wordsVersion), "from": .string(from),
-         "copyPast": .bool(copyPast), "pastFrom": .init(text: pastFrom), "repo": .string(repo.rawValue),
-         "origin": .string(origin.rawValue), "scope": scope?.json ?? .null]
+        ["metric": .string(metric), "confirmedAt": .string(confirmedAt), "wordsVersion": .int(wordsVersion),
+         "from": .string(from), "copyPast": .bool(copyPast), "pastFrom": .init(text: pastFrom),
+         "repo": .string(repo.rawValue), "origin": .string(origin.rawValue), "scope": scope?.json ?? .null]
     }
 
     /// nil when any part that says what was agreed is missing or unknown.
     init?(json: JSONValue) {
-        guard let o = json.objectValue, let confirmedAt = o["confirmedAt"]?.stringValue,
-              let version = o["wordsVersion"]?.intValue, let from = o.localDay("from"),
+        guard let o = json.objectValue, let metric = o["metric"]?.stringValue,
+              let confirmedAt = o["confirmedAt"]?.stringValue, let version = o["wordsVersion"]?.intValue,
+              let from = o.localDay("from"),
               let repo = o["repo"]?.stringValue.flatMap(HealthRepo.init(rawValue:)),
               let origin = o["origin"]?.stringValue.flatMap(ConsentOrigin.init(rawValue:)) else { return nil }
-        self.init(confirmedAt: confirmedAt, wordsVersion: version, from: from, copyPast: o["copyPast"] == .bool(true),
-                  pastFrom: o.localDay("pastFrom"), repo: repo, origin: origin,
+        self.init(metric: metric, confirmedAt: confirmedAt, wordsVersion: version, from: from,
+                  copyPast: o["copyPast"] == .bool(true), pastFrom: o.localDay("pastFrom"), repo: repo, origin: origin,
                   scope: o["scope"].flatMap(HealthCopyScope.init(json:)))
     }
 

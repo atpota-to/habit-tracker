@@ -1,9 +1,8 @@
 // The writes of a form's rows the host turned down, or may have taken
 // (docs/ios/port/02-store.md §3.4, vectors §5.32; `check-spaces.mjs` "a part
 // op's versions", "a write that may have landed", "after a refusal"): each one
-// lost a private value once, and none does. The areas' (`k3Lost`, `k2Area`,
-// `k1Area`, `r2`, `u1`, `u2`) and the imports' (`cImport`, `k2Import`) go with
-// their writers.
+// lost a private value once, and none does. The areas' are
+// `AreasRefusalTests`.
 
 import Testing
 @testable import TrackerKit
@@ -83,6 +82,41 @@ import Testing
         world.edit(rkey, note: "windy")
         await world.refuse()
         #expect(world.kept(rkey) == Self.v150)
+    }
+
+    /// A ride imported, its part still to go, then the same file again with
+    /// Heart rate public.
+    @Test func cImport() async {
+        let world = await ImportWorld.signedIn(), parts = world.parts, cycling = ImportWorld.cycling
+        let rkey = ImportWorld.rkey("fit:c3", "2026-10-12")
+        let file = [ImportWorld.read(rkey, "2026-10-12", ImportWorld.ride(("hr", 139)), end: "08:10")]
+        parts.offline()
+        world.store.importWorkouts(world.tracker(cycling), file, now: ImportWorld.date("2026-10-20T09:00:00Z"))
+        parts.down.space = 503
+        await parts.drain()
+        parts.offline()
+        #expect(parts.at(rkey) == Self.landedAlone)
+        world.set(cycling, routes: .private)
+        world.app.clock.advance(ms: 5)
+        world.store.importWorkouts(world.tracker(cycling), file, now: ImportWorld.date("2026-10-21T09:00:00Z"))
+        #expect(parts.op("entryPart", rkey)?.type == .delete)
+        await parts.refuse()
+        #expect(parts.kept(rkey, of: cycling) == Kept(host: 139, row: 139))
+    }
+
+    /// The same workout from another file, its entry refused: the host's part
+    /// stays as it was, its route too.
+    @Test func importedAgain() async {
+        let world = await ImportWorld.signedIn(), parts = world.parts, cycling = ImportWorld.cycling, rkey = ImportWorld.c1
+        parts.offline()
+        world.app.clock.advance(ms: 5)
+        world.store.importWorkouts(world.tracker(cycling), [ImportWorld.read(rkey, "2026-10-05", ImportWorld.ride(("hr", 139)))],
+                                   now: ImportWorld.date("2026-10-20T09:00:00Z"))
+        #expect(parts.queued(rkey) == ["put entry", "put entryPart"])
+        let host = parts.op("entryPart", rkey)?.versions?.first
+        #expect(host?.host == true && host?.record == world.c1Part)
+        await parts.refuse()
+        #expect(parts.kept(rkey, of: cycling) == Kept(host: 151, row: 151) && parts.hostPart(rkey)?["route"] == .object(world.c1Route))
     }
 
     /// Edited while the part's first put is out.
@@ -220,6 +254,27 @@ import Testing
         #expect(world.at(rkey) == Self.lostAnswer)
         await world.refuse()
         #expect(world.kept(rkey) == Self.v150)
+    }
+
+    /// Three rides in one import, the second landing with its answer lost.
+    @Test func k2Import() async {
+        let world = await ImportWorld.signedIn(), parts = world.parts, cycling = ImportWorld.cycling
+        let days = ["2026-10-15", "2026-10-16", "2026-10-17"]
+        let file = days.enumerated().map { i, day in
+            ImportWorld.read(ImportWorld.rkey("fit:k\(i)", day), day, [("distance", 20_000_000 + i), ("moving", 3600), ("hr", 140 + i)], end: "08:00")
+        }
+        let rkeys = file.compactMap(\.rkey)
+        parts.offline()
+        world.store.importWorkouts(world.tracker(cycling), file, now: ImportWorld.date("2026-10-20T09:00:00Z"))
+        await parts.drainLosingTheAnswer(rkeys[1])
+        #expect(rkeys.map { [parts.at($0).entry, parts.at($0).part] } == [[true, false], [true, false], [false, false]])
+        parts.down.rkeys = [rkeys[1]: 400]
+        for _ in 0 ..< 3 { await parts.drain() }
+        parts.down = World.Down()
+        await parts.reload()
+        for (i, rkey) in rkeys.enumerated() {
+            #expect(parts.hostEntry(rkey) != nil && parts.kept(rkey, of: cycling) == Kept(host: 140 + i, row: 140 + i))
+        }
     }
 
     /// `kSignOutLost`, `kSignOut`.

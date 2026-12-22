@@ -12,6 +12,9 @@ import Testing
                     ("iPhone time", "iPhone time"), ("Éclair", "éclair")]
         for (name, words) in rows { #expect(FriendsBluesky.midSentence(name) == words, "\(name)") }
         #expect(FriendsBluesky.midSentence(nil) == "")
+        // A space ends the first word though a mark leans on it (Node).
+        #expect(FriendsBluesky.midSentence("Run \u{301}Up") == "run \u{301}Up")
+        #expect(FriendsBluesky.midSentence("B\u{A0}\u{301}B") == "b\u{A0}\u{301}B")
     }
 
     @Test func tracksLine() {
