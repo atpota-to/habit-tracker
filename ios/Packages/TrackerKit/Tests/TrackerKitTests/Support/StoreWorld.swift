@@ -122,6 +122,30 @@ import Testing
     var queued: [OutboxOp] { outbox.ops(for: StoreWorld.me) }
     var queuedKeys: [String] { queued.map { "\($0.type.rawValue) \($0.collection.dropFirst(StoreVectors.ns.count + 1))/\($0.rkey)" } }
 
+    /// The record the queue holds for `row`; nil for none, or a delete.
+    func sent(_ row: RepoRecord?) -> JSONObject? {
+        row.flatMap { row in queued.first { $0.collection == row.collection && $0.rkey == row.rkey && $0.space == row.space }?.record }
+    }
+
+    /// Signs in to an empty account and takes the network away: what is
+    /// written after stays in the queue, to be read.
+    func signInThenOffline() async {
+        await signIn()
+        network.isOnline = false
+        sync.set(online: false)
+    }
+
+    /// The spaces work, with a personal one and a group.
+    func openSpaces() {
+        spaces.update {
+            $0.status = .ready
+            $0.supported = true
+            $0.reason = nil
+            $0.personal = StoreVectors.personal
+            $0.groups = [.init(uri: StoreVectors.group, authority: StoreVectors.me, skey: "3kgrp", mine: true)]
+        }
+    }
+
     /// An answer of `status`.
     nonisolated static func error(_ status: Int?, _ message: String = "refused", code: String? = nil) -> XRPCError {
         XRPCError(status: status, code: code, message: message)
