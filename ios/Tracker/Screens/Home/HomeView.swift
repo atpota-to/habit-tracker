@@ -44,6 +44,7 @@ private struct HomePage: View {
     @Environment(TrackerStore.self) private var store
     @Environment(CheckinDeviceStore.self) private var device
     @Environment(HealthDeviceStore.self) private var health: HealthDeviceStore?
+    @Environment(ReminderCenter.self) private var reminders
     @Environment(SyncStatus.self) private var sync
 
     var body: some View {
@@ -65,7 +66,8 @@ private struct HomePage: View {
     }
 
     private func day(_ layout: HomeDay.Layout) -> HomeDay {
-        HomeDay(HomeFacts(store: store, device: device, health: health, now: now, clock: clock), layout: layout)
+        HomeDay(
+            HomeFacts(store: store, device: device, reminding: reminders.reminding, health: health, now: now, clock: clock), layout: layout)
     }
 
     /// One column: the day, then your friends' (D1, D1b).

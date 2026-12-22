@@ -74,6 +74,16 @@ import TrackerKit
     }
 }
 
+extension ReminderCenter {
+    /// The check-ins that will remind you here: notifications are allowed, and
+    /// one of their own is waiting (C-12).
+    var reminding: Set<String> {
+        guard permission == .granted else { return [] }
+        // "checkin.<id>.<date>.<n>"
+        return Set(waiting.map { $0.dropFirst(Self.prefix.count).split(separator: ".").dropLast(2).joined(separator: ".") })
+    }
+}
+
 extension HomeFacts {
     /// The account and this device, as Home reads them.
     ///

@@ -14,7 +14,7 @@ struct WeekLedgerTableTests {
 
     /// DD1's own evening.
     @Test func eachRowIsReadDayByDay() throws {
-        let ledger = try HomeBench().ledger()
+        let b = try HomeBench(), ledger = b.ledger(b.checkins())
         #expect(ledger.columns.map(\.short) == ["Mon 12", "Tue 13", "Wed 14", "Thu 15", "Fri 16", "Sat 17", "Today"])
         #expect(ledger.columns.map(\.long) == ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Today"])
         #expect(ledger.columns.map(\.isToday) == [false, false, false, false, false, false, true])

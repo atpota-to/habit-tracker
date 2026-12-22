@@ -44,6 +44,21 @@ import TrackerKit
         #expect(!ledger.isEmpty && day(container).ledger == nil, "the week is a table on iPad only")
     }
 
+    /// C-12: a check-in reminds you here while one of its own reminders is
+    /// waiting, and notifications are allowed.
+    @Test func whichCheckinsRemindYou() async {
+        func reminder(_ id: String, _ date: String) -> PlannedReminder {
+            PlannedReminder(identifier: "checkin.\(id).\(date).1", fireAt: 1_792_438_200_000, title: "", body: "", threadId: "",
+                            userInfo: [:], checkinId: id, date: date, n: 1)
+        }
+        let allowed = ReminderCenter(system: PreviewNotifications()) { _ in }
+        #expect(allowed.reminding.isEmpty)
+        await allowed.apply([reminder("evening", "2026-10-19"), reminder("evening", "2026-10-20"), reminder("a.b", "2026-10-19")])
+        #expect(allowed.reminding.isEmpty, "the system hasn't said it may")
+        await allowed.readPermission()
+        #expect(allowed.reminding == ["evening", "a.b"])
+    }
+
     // MARK: Rows
 
     /// A row pressed stays where it was until Home is opened again, or the day
