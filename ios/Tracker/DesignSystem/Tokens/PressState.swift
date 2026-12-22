@@ -12,6 +12,8 @@ nonisolated enum PointerHover: Sendable {
     case layer
     /// The system's highlight, which snaps to the shape: small round controls.
     case highlight
+    /// Nothing here: the control fills itself under a pointer (a list's row).
+    case own
 }
 
 extension View {

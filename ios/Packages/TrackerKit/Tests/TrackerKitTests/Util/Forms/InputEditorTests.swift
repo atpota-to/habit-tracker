@@ -53,6 +53,23 @@ import Testing
         #expect(InputEditor.Rating.answerLabel(3) == "Answer 3")
     }
 
+    /// A range another client wrote as words has no ends to step between:
+    /// its settings open on 1 to 5, as the web's do.
+    @Test func aRangeThatIsNoNumbers() {
+        let ranges: [(JSONObject, Double, Double)] = [
+            (["min": "low", "max": 5], 1, 5), (["min": 2, "max": "high"], 2, 5), (["min": [:], "max": [1, 2]], 1, 5),
+        ]
+        for (range, min, max) in ranges {
+            let t = TrackerRef(uri: "at://did:plc:me/to.atpota.tracker.number/mood", rkey: "mood", collection: "to.atpota.tracker.number",
+                               value: ["name": "Mood", "inputMethod": "rating", "rating": .object(range)])
+            let r = InputEditor.Rating(TrackerSettingsDraft(t, viewer: FormsFixture.metric, cal: FormsFixture.cal).draft.config.rating)
+            #expect(r.min == min && r.max == max, "\(range)")
+            #expect(r.highest == min + 1 ... 10, "\(range)")
+        }
+        let endless = InputEditor.Rating(RatingDraft(min: -.infinity, max: .infinity))
+        #expect(endless.answers == [1, 2, 3, 4, 5] && endless.highest == 2 ... 10)
+    }
+
     @Test func aRatingsWords() {
         var r = InputEditor.Rating(RatingDraft(min: 1, max: 3, labels: ["Bad"]))
         #expect(r.word(0) == "Bad" && r.word(2).isEmpty)

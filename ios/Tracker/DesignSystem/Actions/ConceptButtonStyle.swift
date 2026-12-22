@@ -139,6 +139,9 @@ nonisolated struct ButtonWords: Equatable, Sendable {
 extension EnvironmentValues {
     /// What a two-line label takes from the button round it.
     @Entry fileprivate var buttonWords = ButtonWords(.buttonSm, .heavy, .display)
+    /// The quiet fill of a secondary button. On a sunken card, where `fill` all
+    /// but vanishes, it is `fill3`.
+    @Entry var secondaryFill: Color = Palette.fill
 }
 
 // MARK: - The drawing
@@ -161,6 +164,7 @@ private struct ButtonDrawing<Label: View>: View {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.trackerLabel) private var tracker
     @Environment(\.surfaceTone) private var surface
+    @Environment(\.secondaryFill) private var secondaryFill
 
     var body: some View {
         let shape: RoundedRectangle = .rounded(style.pill ? Self.pillRadius : radius)
@@ -250,7 +254,7 @@ private struct ButtonDrawing<Label: View>: View {
         return switch style.variant {
         case .primary: isEnabled ? Look(fill: Palette.ink, ink: Palette.onInk) : Look(fill: Palette.fillOn, ink: Palette.dim)
         case .label: isEnabled ? Look(fill: l.solid, ink: l.onSolid) : Look(fill: Palette.fillOn, ink: Palette.dim)
-        case .secondary: Look(fill: Palette.fill, ink: isEnabled ? Palette.ink : Palette.dim)
+        case .secondary: Look(fill: secondaryFill, ink: isEnabled ? Palette.ink : Palette.dim)
         case .outline: Look(fill: Palette.surface, ink: isEnabled ? Palette.ink : Palette.dim, line: Palette.lineField)
         case .onDark:
             isEnabled

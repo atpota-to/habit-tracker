@@ -61,6 +61,9 @@ nonisolated final class GalleryAuditTests: XCTestCase {
         }
         // A value too long for its line scrolls inside the field, as any does.
         if section == "fields", issue.auditType == .textClipped { return element.elementType == .textField }
+        // A bar 8 or 10 high that is read and never pressed. A larger frame
+        // would cover the words beside it.
+        if section == "data", issue.auditType == .hitRegion { return ["Run this week", "Level 9"].contains(element.label) }
         return false
     }
 

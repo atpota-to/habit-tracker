@@ -168,8 +168,11 @@ struct FeedServiceTests {
     /// no count, so either kind of failure reads as no follow.
     @Test(arguments: [MockTransport.Answer.status(500), .offline])
     func aRelationshipThatCouldNotBeRead(_ answer: MockTransport.Answer) async throws {
-        #expect(await (try Social([follows: answer])).feed.loadRelationship(viewerDid: viewer, ownerDid: a)
+        let failing = try Social([follows: answer])
+        #expect(await failing.feed.loadRelationship(viewerDid: viewer, ownerDid: a, onError: failing.heard.handler)
             == Relationship(viewerFollowsOwner: false, ownerFollowsViewer: false))
+        // Heard, so that nobody keeps it.
+        #expect(failing.heard.count == 1)
     }
 
     @Test func aProfilesFollows() async throws {

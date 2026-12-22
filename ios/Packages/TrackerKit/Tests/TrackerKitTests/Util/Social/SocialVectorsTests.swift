@@ -108,7 +108,51 @@ import Testing
         #expect(words(1140, 1240) == "This device counts 1,140 XP. Your total, 1,240 XP, comes from the server, which also sees what other people’s records add.")
     }
 
+    /// The owner's edit of a challenge that is running, by who else is in it.
+    @Test func whatARunningChallengeLetsYouChange() {
+        let now = B.cal.make(2026, 9, 20, 12)
+        func model(_ others: Int?) -> EditModel { ChallengeEdit.editModel(Self.freeKm, now: now, others: others, cal: B.cal, viewer: B.metric) }
+        #expect(model(nil).end == EditFieldState(editable: true, reason: "It can only move later until who has joined can be read.", min: "2026-10-31"))
+        #expect(model(0).end == EditFieldState(editable: true, reason: "", min: "2026-10-20"))
+        #expect(model(2).end == EditFieldState(editable: true, reason: "Someone else has joined, so it can only move later.", min: "2026-10-31"))
+        for others in [nil, 0, 2] {
+            #expect(model(others).start == EditFieldState(editable: false, reason: "Fixed once it starts."))
+        }
+        let sooner = ChallengeEditDraft(name: "x", about: "", start: "2026-10-01", end: "2026-10-25", target: "")
+        let held = ChallengeEdit.editFields(Self.freeKm, draft: sooner, model: model(nil), viewer: B.metric)
+        #expect(held.fields == nil)
+        #expect(held.problem == EditProblem(field: .end, message: "It can only move later until who has joined can be read."))
+    }
+
+    /// The card gate's table: each mode, by how far your follows were read.
+    @Test func whoMayRespondToACard() {
+        let states: [OwnRecordsState] = [.known, .wait, .failed, .offline]
+        let failed = "Likes and replies wait for who you follow, which couldn’t be loaded."
+        let offline = "Likes and replies wait for who you follow, which loads when you’re back online."
+        func gates(_ mode: String) -> [CardGate] { states.map { FriendsFeedTests.gate(mode, own: $0) } }
+        func denied(_ edge: Bool, _ reasons: String...) -> [CardGate] {
+            reasons.map { CardGate(allowed: false, reason: $0, needsEdge: edge) }
+        }
+        #expect(gates("everyone") == Array(repeating: CardGate(allowed: true, reason: "", needsEdge: false), count: 4))
+        #expect(gates("followers") == denied(false, "Only followers can respond here.", "", failed, offline))
+        let owner = "Only people the owner follows can respond here."
+        #expect(gates("following") == denied(true, owner, owner, owner, owner))
+        #expect(gates("mutuals") == denied(true, "Only mutuals can respond here.", "", failed, offline))
+        let off = "Responses are turned off here."
+        #expect(gates("nobody") == denied(false, off, off, off, off))
+    }
+
     // MARK: §20.2 A
+
+    @Test func whatStoppedCountingWithNoNames() {
+        func words(_ key: String, _ label: String, _ name: String?) -> String {
+            Challenge.stoppedWords(GoalStatus(stopped: ChallengeCountProblem(key: key, label: label)), trackerName: name)
+        }
+        #expect(words("hr", "Heart rate", "Ride") == "Heart rate is private now, so Ride doesn’t count here.")
+        #expect(words("hr", "", "") == "hr is private now, so your tracker doesn’t count here.")
+        #expect(words("", "", " ") == "What it counts is private now, so your tracker doesn’t count here.")
+        #expect(words("", "", nil) == "What it counts is private now, so your tracker doesn’t count here.")
+    }
 
     @Test func whatYourPrivateSpaceHolds() {
         func words(_ count: Int, _ columns: Int, _ routes: Int) -> String {
@@ -227,6 +271,23 @@ import Testing
             #expect(goals.allSatisfy { ($0?["basis"] == "count") == (c.metric.substrate == .dataset) })
         }
         #expect(G.scratchTemplate(distance) == ["inputMethod": "value", "unit": "m", "scale": 3, "dimension": "distance"])
+    }
+
+    @Test func whatCountsFromScratch() {
+        #expect(G.scratchKinds.map(\.title) == ["An amount", "A count", "Yes or no", "Time spent", "Entries"])
+        #expect(G.scratchKinds.map(\.inputMethod) == [.value, .counter, .toggle, .clock, .note])
+    }
+
+    /// The offer under a typed unit.
+    @Test func aUnitItKnows() {
+        let known: [(String, MeasureDimension, MeasureUnit)] = [
+            ("km", .distance, .km), ("mi", .distance, .mi), ("miles", .distance, .mi), ("m", .distance, .m),
+            ("kg", .mass, .kg), ("lbs", .mass, .lb), ("°C", .temperature, .celsius),
+        ]
+        for (typed, dimension, unit) in known {
+            #expect(Units.recogniseUnit(typed) == RecognisedUnit(dimension: dimension, unit: unit), "\(typed)")
+        }
+        for typed in ["10 km", "pages", "steps"] { #expect(Units.recogniseUnit(typed) == nil, "\(typed)") }
     }
 
     // MARK: §20.2 D
