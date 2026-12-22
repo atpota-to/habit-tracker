@@ -77,6 +77,21 @@ import Testing
         #expect(MilestoneOps.reorder(steps([("A", 0), ("A", 1)]), ids: ["A"]) == nil)
     }
 
+    /// A removed step's Undo (`useProjectSteps#remove`): back where it was drawn.
+    @Test func findAndRestore() throws {
+        let abc = steps([("A", 2), ("B", 0), ("C", 1)])
+        let found = try #require(MilestoneOps.find(abc, id: "C"))
+        #expect(found.index == 1 && found.step.objectValue?["id"] == "C")
+        #expect(MilestoneOps.find(abc, id: "Z") == nil && MilestoneOps.find([], id: "A") == nil)
+        let left = MilestoneOps.remove(abc, id: "C")
+        #expect(ids(left) == "B A")
+        let back = MilestoneOps.restore(left ?? [], found.step, at: found.index)
+        #expect(ids(back) == "B C A" && orders(back) == [0, 1, 2])
+        #expect(MilestoneOps.restore(abc, found.step, at: 0) == nil, "there already")
+        #expect(ids(MilestoneOps.restore(steps([("A", 0)]), found.step, at: 7)) == "A C", "the end of a shorter list")
+        #expect(ids(MilestoneOps.restore([], found.step, at: 3)) == "C")
+    }
+
     @Test func percent() {
         func row(_ weight: JSONValue?, done: Bool = false, indeterminate: Bool = false) -> MilestoneStatus {
             var raw: JSONObject = ["id": "m"]
