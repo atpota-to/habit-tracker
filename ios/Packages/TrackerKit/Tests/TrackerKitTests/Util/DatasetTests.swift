@@ -180,6 +180,29 @@ import Testing
         #expect(back[2] == FieldDraftRow(id: "id3", key: "weight", label: "Weight", unit: "kg", scale: 6, required: true))
     }
 
+    /// check-workouts: the editor reads every sport's columns back exactly, with no pin.
+    @Test(arguments: UnitSystem.allCases) func aWorkoutsColumnsRoundTrip(_ system: UnitSystem) {
+        for sport in Workout.sports {
+            let keys = Workout.columnsOffered(sport).map(\.rawValue)
+            let cols = Self.defs(Workout.workoutColumns(sport, keys: keys))
+            #expect(cols.count == keys.count && !cols.isEmpty)
+            let rows = DatasetSchema.fieldsToRows(cols, makeId: Self.ids(), system: system)
+            #expect(DatasetSchema.serializeFields(rows, system: system, withVisibility: true) == cols)
+        }
+    }
+
+    /// check-tracker-form: a ride's form made in the app.
+    @Test func aFormMadeInTheApp() {
+        let rows = [
+            FieldDraftRow(id: "a", label: "Distance", dimension: "distance", unitPick: "km"),
+            FieldDraftRow(id: "b", label: "Moving time", type: "duration", unit: "min"),
+        ]
+        #expect(DatasetSchema.serializeFields(rows, system: .metric) == Self.defs([
+            ["key": "distance", "label": "Distance", "type": "number", "dimension": "distance", "unit": "m", "scale": 3],
+            ["key": "moving_time", "label": "Moving time", "type": "duration", "unit": "min", "scale": 0],
+        ]))
+    }
+
     @Test func oddColumnsSerialize() {
         // Keys already taken count on; a blank type stores `number` and no scale (Node).
         let rows = [
