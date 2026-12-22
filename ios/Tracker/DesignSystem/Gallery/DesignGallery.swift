@@ -152,6 +152,7 @@ private struct GalleryPage: View {
                     .frame(maxWidth: Space.contentMax, alignment: .leading)
                     .frame(maxWidth: .infinity)
             }
+            .accessibilityIdentifier("gallery")
             .background(layout == .desktop ? Palette.canvas : Palette.page)
             .foregroundStyle(Palette.ink)
             .environment(\.layoutMode, layout)

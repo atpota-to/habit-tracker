@@ -101,6 +101,36 @@ struct GalleryNote: View {
     }
 }
 
+/// Examples side by side, as many as fit: fewer as the text grows, so a word is
+/// never broken to make room for a neighbour.
+struct GalleryGrid<Content: View>: View {
+    private let spacing: CGFloat
+    private let rowSpacing: CGFloat
+    private let alignment: HorizontalAlignment
+    private let content: Content
+    @ScaledMetric private var column: CGFloat
+
+    /// - Parameter minimum: A column's least width at the default text size.
+    init(
+        minimum: CGFloat, spacing: CGFloat = Space.s3, rowSpacing: CGFloat? = nil,
+        alignment: HorizontalAlignment = .leading, @ViewBuilder content: () -> Content
+    ) {
+        _column = ScaledMetric(wrappedValue: minimum, relativeTo: .footnote)
+        self.spacing = spacing
+        self.rowSpacing = rowSpacing ?? spacing
+        self.alignment = alignment
+        self.content = content()
+    }
+
+    var body: some View {
+        let cell = Alignment(horizontal: alignment, vertical: .top)
+        LazyVGrid(
+            columns: [GridItem(.adaptive(minimum: column), spacing: spacing, alignment: cell)],
+            alignment: alignment, spacing: rowSpacing
+        ) { content }
+    }
+}
+
 /// A page nobody has filled yet: which primitives it is for, by the web
 /// section it follows.
 struct GalleryUnfilled: View {

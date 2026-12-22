@@ -130,7 +130,7 @@ private struct ColourGroup: View {
 
     var body: some View {
         GalleryGroup(group.title) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 158), spacing: Space.s3)], alignment: .leading, spacing: Space.s2) {
+            GalleryGrid(minimum: 158, rowSpacing: Space.s2) {
                 ForEach(group.entries) { TokenSwatch(name: $0.name, colour: $0.colour, token: $0.token) }
             }
         }
@@ -143,22 +143,21 @@ private struct TokenSwatch: View {
     let name: String
     let colour: Color
     let token: ThemedColor
-    var size: CGFloat = Size.target
     /// Only to print the value: nothing else in the app asks (§3.1).
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        HStack(spacing: Space.s3) {
+        HStack(spacing: Space.s2) {
             ZStack {
                 CheckPattern()
                 colour
             }
-            .frame(width: size, height: size)
+            .frame(width: 36, height: 36)
             .clipShape(.rounded(Radius.segment))
             .innerRing(Palette.line, in: .rounded(Radius.segment))
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
-                Text(verbatim: name).type(.caption, weight: .bold).lineLimit(1).minimumScaleFactor(0.7)
+                Text(verbatim: name).type(.caption, weight: .bold)
                 Text(verbatim: token[colorScheme == .dark ? .dark : .light].hexString)
                     .type(.micro, weight: .semibold)
                     .foregroundStyle(Palette.dim)
@@ -188,7 +187,7 @@ private struct CheckPattern: View {
 private struct GalleryShadows: View {
     var body: some View {
         GalleryGroup("Shadows", on: .canvas, padding: Space.s10) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: Space.s10)], spacing: Space.s12) {
+            GalleryGrid(minimum: 100, spacing: Space.s10, rowSpacing: Space.s12) {
                 sample("raised", .raised)
                 sample("card", .card)
                 sample("sheet", .sheet)
@@ -245,7 +244,7 @@ private struct GalleryMeasures: View {
 
     var body: some View {
         GalleryGroup("Corners") {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: Space.s3)], alignment: .leading, spacing: Space.s4) {
+            GalleryGrid(minimum: 100, rowSpacing: Space.s4) {
                 ForEach(radii) { radius in
                     VStack(alignment: .leading, spacing: Space.s1) {
                         Color.clear.frame(height: 72)
@@ -262,7 +261,7 @@ private struct GalleryMeasures: View {
     }
 
     private func bars(_ measures: [Measure]) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 158), spacing: Space.s3)], alignment: .leading, spacing: Space.s3) {
+        GalleryGrid(minimum: 158) {
             ForEach(measures) { measure in
                 VStack(alignment: .leading, spacing: Space.s1) {
                     Capsule().fill(Palette.ink).frame(width: measure.value, height: 8).accessibilityHidden(true)
@@ -335,7 +334,8 @@ private struct GalleryTextMatrix: View {
                 .type(.micro, weight: .heavy)
         }
         .foregroundStyle(used ? text.colour : Palette.ink)
-        .frame(width: 72, alignment: .leading)
+        .fixedSize()
+        .frame(minWidth: 72, maxWidth: .infinity, alignment: .leading)
         .padding(Space.s2)
         .background(surface.colour, in: .rounded(Radius.cell))
         .innerRing(Palette.rule, in: .rounded(Radius.cell))
@@ -370,9 +370,9 @@ private struct LabelCard: View {
         let l = label.palette
         VStack(alignment: .leading, spacing: Space.s3) {
             Text(verbatim: label.displayName).type(.row)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 136), spacing: Space.s2)], alignment: .leading, spacing: Space.s2) {
+            GalleryGrid(minimum: 136, spacing: Space.s2) {
                 ForEach(LabelRole.allCases, id: \.self) { role in
-                    TokenSwatch(name: role.rawValue, colour: l[role], token: LabelTokens.color(role, label), size: 36)
+                    TokenSwatch(name: role.rawValue, colour: l[role], token: LabelTokens.color(role, label))
                 }
             }
             solid(l).surfaceTone(.solid)
@@ -499,7 +499,7 @@ private struct GalleryCheckinSurface: View {
                 }
                 Text(verbatim: "6 to go").type(.heroNumber)
                 Text(verbatim: "About 2 minutes").type(.secondary).foregroundStyle(Palette.checkinDim)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: Space.s2, alignment: .leading)], alignment: .leading, spacing: Space.s2) {
+                GalleryGrid(minimum: 96, spacing: Space.s2) {
                     ForEach(TrackerLabel.allCases, id: \.self) { QueueChip(words: $0.displayName, dot: $0.palette.dot) }
                 }
                 .padding(.top, Space.s2)
@@ -634,7 +634,7 @@ private struct GalleryIcons: View {
     }
 
     private func grid(_ icons: [ConceptIcon], tile: Bool) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: Space.s2)], spacing: Space.s4) {
+        GalleryGrid(minimum: 100, spacing: Space.s2, rowSpacing: Space.s4, alignment: .center) {
             ForEach(icons, id: \.self) { icon in
                 VStack(spacing: Space.s1) {
                     if tile {
@@ -663,15 +663,11 @@ private struct GalleryPress: View {
     var body: some View {
         GalleryGroup("Press states", note: "Pressed: 14% of its own colour over it, at 98%. Under a pointer: 8%.") {
             VStack(alignment: .leading, spacing: Space.s3) {
-                HStack(spacing: Space.s3) {
+                GalleryGrid(minimum: 150) {
                     SampleButton(words: "Primary", fill: Palette.ink, ink: Palette.onInk) { presses += 1 }
                     SampleButton(words: "Secondary", fill: Palette.fill, ink: Palette.ink) { presses += 1 }
-                }
-                HStack(spacing: Space.s3) {
                     SampleButton(words: "Label", fill: TrackerLabel.brick.palette.solid, ink: TrackerLabel.brick.palette.onSolid) { presses += 1 }
                     SampleButton(words: "Disabled", fill: Palette.fill, ink: Palette.ink) { presses += 1 }.disabled(true)
-                }
-                HStack(spacing: Space.s3) {
                     ForEach([(false, "At rest"), (true, "Held down")], id: \.1) { pressed, words in
                         Text(verbatim: words).type(.buttonSm)
                             .frame(maxWidth: .infinity, minHeight: Size.buttonH)
@@ -726,7 +722,7 @@ private struct GalleryMotion: View {
     var body: some View {
         GalleryGroup("Motion", note: reduceMotion ? "Reduce Motion is on: the card fades, the rest changes at once." : nil) {
             VStack(alignment: .leading, spacing: Space.s4) {
-                HStack(spacing: Space.s3) {
+                GalleryGrid(minimum: 150) {
                     SampleButton(words: "Next card", fill: Palette.fill, ink: Palette.ink) {
                         withAnimation(Motion.card.reduced(reduceMotion)) { card += 1 }
                     }
@@ -737,7 +733,7 @@ private struct GalleryMotion: View {
                         .id(card)
                         .transition(reduceMotion ? .opacity : .cardSlide(.trailing))
                 }
-                HStack(spacing: Space.s3) {
+                GalleryGrid(minimum: 150) {
                     SampleButton(words: "Back", fill: Palette.fill, ink: Palette.ink) { move(false) }
                     SampleButton(words: "Next step", fill: Palette.fill, ink: Palette.ink) { move(true) }
                 }
