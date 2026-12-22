@@ -13,7 +13,11 @@ import TrackerKit
 @MainActor final class AppContainer {
     static let shared: AppContainer = {
         #if DEBUG
-        if let fixture = PreviewFixture.launch { return .preview(fixture) }
+        if let fixture = PreviewFixture.launch {
+            let container = preview(fixture)
+            Task { await PreviewSheet.open(in: container) }
+            return container
+        }
         #endif
         return .live()
     }()
@@ -41,6 +45,11 @@ import TrackerKit
     let hub: AccountChangeHub
     let clocks: ClockActions
     let social: SocialContext
+    let leveling: LevelingModel
+    /// What says a goal met, a level reached, a clock stopped twice.
+    let watchers: AppWatchers
+    /// The hardware keyboard's single keys.
+    let shortcuts: ShortcutCenter
     /// Whose DID each handle a link named turned out to be.
     let actors: ActorDirectory
     let clock: any StoreClock
@@ -135,8 +144,12 @@ import TrackerKit
         self.router = router
         reminders = ReminderCenter(system: parts.notifications) { [weak router] in router?.open(address: $0) }
         reminderSync = ReminderSync(center: reminders, store: store, device: device, clock: parts.clock)
+        let leveling = LevelingModel(social)
+        self.leveling = leveling
+        watchers = AppWatchers(store: store, celebrations: celebrations, toasts: toasts, router: router, leveling: leveling, clock: parts.clock)
+        shortcuts = ShortcutCenter()
         hub = AccountChangeHub()
-        hub[.shell] = router
+        hub[.shell] = ShellAccountHandler(router: router, watchers: watchers)
         hub[.reminders] = reminderSync
         hub[.support] = SupportAccountHandler(support)
         hub[.social] = SocialAccountHandler(social)
@@ -146,7 +159,14 @@ import TrackerKit
         device.removeReminders = { await reminders.removeAll() }
         router.me = { [weak auth] in auth?.session.map { RouteParser.Me(did: $0.did, handle: $0.handle) } }
         auth.openPath = { [weak router] in router?.open(address: $0) }
-        compose.setHandler { [weak router] in router?.overlays.compose($0) }
+        compose.setHandler { [weak router] in router?.overlays.openCompose($0) }
+        router.overlays.refuses = { [toasts] payload in
+            guard let refusal = ComposerState.refusal(payload) else { return false }
+            if let words = refusal.words { toasts.push(words) }
+            return true
+        }
+        shortcuts.isFlowUp = { [weak router] in router?.flow != nil }
+        shortcuts.isOn = { [weak device] in device?.keyboardShortcuts ?? true }
         sync.set(online: parts.connectivity.isOnline)
     }
 
