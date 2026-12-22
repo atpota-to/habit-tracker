@@ -1,0 +1,673 @@
+// Net/BFF/BFFClient.swift (owner 03; docs/ios/port/03-services.md §3.4, §2.2,
+// §2.2a, §2.3; `oauth-client-backend.js`): the app's session with its backend.
+//
+// The backend holds the account's OAuth tokens; the app holds one opaque
+// session token per account (`SessionTokenStore`) and sends it as a Bearer.
+// Everything to the account's own host goes through the backend's proxy, so
+// nothing here speaks OAuth.
+//
+// Beyond signed in and signed out there are two states, neither of which
+// drops anything:
+//   - `offline`: signed in on the saved session, because the backend didn't
+//     answer. Asked again when the network or the app comes back, or once a
+//     call goes through.
+//   - `needsSignIn` with its `signInReason`: the session is over, or its
+//     grant is out of date. The app stays usable and its writes keep queuing.
+//
+// The web reloads its page to change account; here the same client moves
+// (`moveIn`), so an answer that arrives late never speaks for the next one:
+// it touches the sign-in state only while the token it was asked with is
+// still the session's. No part of a token is ever logged.
+
+import Foundation
+
+public actor BFFClient {
+    public nonisolated let config: AppConfig
+
+    /// The session's token; nil signed out.
+    public private(set) var sessionToken: String?
+    /// The account the app is in. A session refused at launch keeps it, for
+    /// its queued writes, with no token.
+    public private(set) var userDid: String?
+    public private(set) var session: BFFSessionInfo?
+    public private(set) var capabilities = BFFCapabilities()
+    /// What went wrong with the last sign-in trip, as the host or the backend said it.
+    public private(set) var authError: String?
+    public private(set) var offline = false
+    public private(set) var needsSignIn = false
+    public private(set) var signInReason: SignInReason?
+    /// What the session may write; nil when the backend couldn't say.
+    public private(set) var grants: BFFGrants?
+
+    /// Offline, needs-sign-in and session changes after the first check, as
+    /// they happen. One reader: `AuthSession`.
+    public nonisolated let statusUpdates: AsyncStream<AuthStatus>
+    /// The accounts on this device, each time the list is written. One reader: `AuthSession`.
+    public nonisolated let accountUpdates: AsyncStream<[DeviceAccount]>
+    private let statusOut: AsyncStream<AuthStatus>.Continuation
+    private let accountsOut: AsyncStream<[DeviceAccount]>.Continuation
+
+    private let transport: any HTTPTransport
+    private let tokens: any SessionTokenStore
+    private let kv: any KeyValueStore
+    private let isKnownOffline: @Sendable () -> Bool
+    private let clock: any StoreClock
+
+    /// The check under way, and the token it asks about.
+    private var revalidating: (token: String, task: Task<AuthStatus, Never>)?
+    private var checkingAccounts: Task<Void, Never>?
+    /// What `switchTo` just heard about the account it moved the pointer to.
+    private var confirmed: (did: String, answer: SessionResponse)?
+
+    /// How long the session check may take before the launch goes ahead
+    /// offline: a connection that hangs would hold the app on its boot screen.
+    private static let sessionCheckTimeout: TimeInterval = 8
+    private static let profilePrefix = "tracker-backend-profile-"
+    static let notConfigured = "VITE_BACKEND_URL is not set."
+
+    /// `isKnownOffline` is JS `navigator.onLine === false`.
+    public init(config: AppConfig, transport: any HTTPTransport, tokens: any SessionTokenStore, kv: any KeyValueStore,
+                isKnownOffline: @escaping @Sendable () -> Bool, clock: any StoreClock = SystemStoreClock()) {
+        self.config = config
+        self.transport = transport
+        self.tokens = tokens
+        self.kv = kv
+        self.isKnownOffline = isKnownOffline
+        self.clock = clock
+        (statusUpdates, statusOut) = AsyncStream.makeStream(of: AuthStatus.self)
+        (accountUpdates, accountsOut) = AsyncStream.makeStream(of: [DeviceAccount].self)
+    }
+
+    deinit {
+        statusOut.finish()
+        accountsOut.finish()
+    }
+
+    // MARK: Status
+
+    /// `getStatus()`.
+    public func status() -> AuthStatus {
+        AuthStatus(offline: offline, needsSignIn: needsSignIn, signInReason: signInReason, session: session)
+    }
+
+    /// `_setSignIn`: says so only when it changes.
+    private func setSignIn(_ reason: SignInReason?) {
+        guard needsSignIn != (reason != nil) || signInReason != reason else { return }
+        needsSignIn = reason != nil
+        signInReason = reason
+        statusOut.yield(status())
+    }
+
+    // MARK: Launch and return
+
+    /// The launch: restores the active account's session and asks the backend
+    /// about it. Only a definite answer signs out; no answer (offline, a
+    /// timeout, a 5xx) launches offline on the saved session.
+    public func initialize() async -> InitializeResult {
+        guard config.backendURL != nil else {
+            authError = Self.notConfigured
+            return InitializeResult(authenticated: false)
+        }
+        if sessionToken == nil, let did = tokens.activeDid(), let token = tokens.token(for: did) {
+            sessionToken = token
+            userDid = did
+        }
+        guard let token = sessionToken, let did = userDid else { return InitializeResult(authenticated: false) }
+        if isKnownOffline() { return enterOffline(did) }
+        guard let (response, answer) = try? await checkSession(token), !isTransientStatus(response.status) else {
+            return token == sessionToken ? enterOffline(did) : current
+        }
+        guard token == sessionToken else { return current }
+        guard response.ok, answer.authenticated else {
+            // The session is over. Its queued writes stay in the outbox, keyed
+            // by DID, and the account stays on the list, signed out.
+            tokens.clearToken(for: did)
+            clearProfile(did)
+            writeAccounts(AccountList.markSignedOut(readAccounts(), did))
+            sessionToken = nil
+            session = nil
+            return InitializeResult(authenticated: false)
+        }
+        apply(answer, for: did)
+        // An error the trip brought back is stale once the session checks out.
+        authError = nil
+        return InitializeResult(authenticated: true, session: session, offline: false)
+    }
+
+    /// The address the web auth sheet came back to: takes its session (or its
+    /// error), then checks it as a launch does. Nothing else may call this
+    /// with an address the app was handed (`CallbackQuery`).
+    public func completeSignIn(callbackURL: URL) async -> InitializeResult {
+        if config.backendURL != nil {
+            let trip = CallbackQuery.read(url: callbackURL)
+            if !trip.error.isEmpty { authError = trip.error }
+            if !trip.session.isEmpty, !trip.did.isEmpty {
+                tokens.setToken(trip.session, for: trip.did)
+                moveIn(did: trip.did, token: trip.session)
+            }
+        }
+        return await initialize()
+    }
+
+    /// Asks about the saved session again: after an offline launch, when the
+    /// network or the app comes back. Never signs out: a session that is over
+    /// says so (`needsSignIn`) and keeps its token and the queue. Callers at
+    /// once share one request.
+    @discardableResult
+    public func revalidate() async -> AuthStatus {
+        guard let token = sessionToken, config.backendURL != nil else { return status() }
+        if let revalidating, revalidating.token == token { return await revalidating.task.value }
+        let task = Task { await self.askAgain(token) }
+        revalidating = (token, task)
+        return await task.value
+    }
+
+    private func askAgain(_ token: String) async -> AuthStatus {
+        let result = try? await checkSession(token)
+        if revalidating?.token == token { revalidating = nil }
+        guard let (response, answer) = result, !isTransientStatus(response.status), token == sessionToken,
+              let did = userDid else { return status() }
+        if response.ok, answer.authenticated {
+            apply(answer, for: did)
+        } else {
+            offline = false
+            needsSignIn = true
+            signInReason = SignInReason.ofCode(answer.code) ?? .expired
+        }
+        statusOut.yield(status())
+        return status()
+    }
+
+    /// The signed-in state as an answer to a check that was overtaken.
+    private var current: InitializeResult {
+        sessionToken == nil ? InitializeResult(authenticated: false)
+            : InitializeResult(authenticated: session != nil, session: session, offline: session == nil ? nil : offline)
+    }
+
+    /// Points the client at an account, with nothing of the last one's left:
+    /// what the web's reload starts from.
+    private func moveIn(did: String, token: String) {
+        sessionToken = token
+        userDid = did
+        session = nil
+        capabilities = BFFCapabilities()
+        grants = nil
+        offline = false
+        needsSignIn = false
+        signInReason = nil
+        revalidating = nil
+    }
+
+    /// `_enterOffline`: signed in on the saved token without the backend's
+    /// word, as the last confirmed answer left the account.
+    private func enterOffline(_ did: String) -> InitializeResult {
+        let cached = readProfile(did)
+        let saved = BFFSessionInfo(json: cached?["session"])
+        let session = saved?.did == did ? saved! : BFFSessionInfo(did: did)
+        self.session = session
+        capabilities = BFFCapabilities(json: cached?["capabilities"])
+        grants = BFFGrants(json: cached?["grants"])
+        offline = true
+        remember(session)
+        return InitializeResult(authenticated: true, session: session, offline: true)
+    }
+
+    /// `_applySession`: a confirmed answer.
+    private func apply(_ answer: SessionResponse, for did: String) {
+        let session = answer.session(orDid: did)
+        userDid = session.did
+        self.session = session
+        capabilities = answer.capabilities
+        grants = answer.grants
+        offline = false
+        // The token is good but the grant behind it is gone: every read and
+        // write will be refused until someone signs in again, so say so now.
+        needsSignIn = answer.oauthSessionMissing
+        signInReason = answer.oauthSessionMissing ? .reauth : nil
+        writeProfile(session)
+        remember(session)
+    }
+
+    /// GET /oauth/session with a saved token. A body that isn't JSON says nothing.
+    private func checkSession(_ token: String) async throws -> (HTTPResponse, SessionResponse) {
+        let request = HTTPRequest(method: .GET, url: try endpoint("/oauth/session"), headers: ["Authorization": "Bearer \(token)"],
+                                  timeout: Self.sessionCheckTimeout)
+        let response = try await transport.send(request)
+        return (response, SessionResponse(json: .object(Self.object(response))))
+    }
+
+    // MARK: Signing in and out
+
+    /// Where a sign-in starts: `<backend>/oauth/login`, coming back to the
+    /// app's own address. No nonce rides on it (a native address matches
+    /// exactly): only the sheet that opened it is handed the answer (03 §2.5).
+    public func loginURL(handle: String) throws -> URL {
+        try endpoint("/oauth/login", query: [
+            ("handle", .string(handle)), ("redirect_uri", .string(config.oauthCallbackURL.absoluteString)),
+        ])
+    }
+
+    /// Asks the backend for the account's own sign-in page, so a refusal (a
+    /// handle nobody has, a host with no consent page) is said in the app
+    /// rather than on a page of its own.
+    public func resolveAuthURL(handle: String) async throws -> URL {
+        let response = try await transport.send(
+            HTTPRequest(method: .GET, url: try loginURL(handle: handle), headers: ["Accept": "application/json"]))
+        let data = Self.object(response)
+        if response.ok, let url = data["authUrl"]?.stringValue.flatMap({ URL(string: $0) }) { return url }
+        throw XRPCError(status: response.status, code: data["code"]?.stringValue,
+                        message: Self.message(data) ?? "Sign-in failed (\(response.status))")
+    }
+
+    /// Ends the session on the backend (best effort) and here. The account
+    /// stays listed, signed out; when another is signed in on this device the
+    /// active pointer moves to it. Its DID, or nil.
+    @discardableResult
+    public func signOut() async -> String? {
+        let did = userDid
+        if let sessionToken { await endSession(sessionToken) }
+        let next = nextAccount()?.entry.did
+        let left = session
+        tokens.clearToken(for: did)
+        if let did { clearProfile(did) }
+        tokens.setActive(next)
+        sessionToken = nil
+        userDid = nil
+        session = nil
+        capabilities = BFFCapabilities()
+        grants = nil
+        offline = false
+        needsSignIn = false
+        signInReason = nil
+        revalidating = nil
+        if let did {
+            var list = readAccounts()
+            if let left, !list.contains(where: { $0.did == did }) {
+                list = AccountList.rememberAccount(list, left, now: now)
+            }
+            writeAccounts(AccountList.markSignedOut(list, did))
+        }
+        statusOut.yield(status())
+        return next
+    }
+
+    private func endSession(_ token: String) async {
+        guard let url = try? endpoint("/oauth/logout") else { return }
+        _ = try? await transport.send(HTTPRequest(method: .POST, url: url, headers: ["Authorization": "Bearer \(token)"]))
+    }
+
+    // MARK: The accounts on this device
+
+    /// The accounts this device has signed in with, newest first. A token
+    /// with no entry is listed with what its cached profile knows, until
+    /// `checkAccounts` asks about it.
+    public func accounts() -> [DeviceAccount] {
+        var list = readAccounts()
+        let held = tokenDids()
+        let unlisted = held.subtracting(list.map(\.did)).sorted()
+        if !unlisted.isEmpty {
+            list = AccountList.sortAccounts(list + unlisted.map { did in
+                let saved = BFFSessionInfo(json: readProfile(did)?["session"])
+                return AccountEntry(did: did, handle: saved?.handle, displayName: saved?.displayName, avatar: saved?.avatar)
+            })
+        }
+        return list.map { e in
+            DeviceAccount(entry: e, signedIn: held.contains(e.did) && e.signedOut != true, active: inSession(e.did))
+        }
+    }
+
+    /// Moves the active pointer to another account signed in here, once the
+    /// backend has said its session stands. No answer moves it too, as a
+    /// launch offline would open it. `open` then moves the client.
+    public func switchTo(_ did: String?) async -> AccountSwitch {
+        guard let did, !did.isEmpty else { return AccountSwitch(ok: false, reason: .signedOut) }
+        if inSession(did) { return AccountSwitch(ok: true, same: true) }
+        confirmed = nil
+        guard let token = tokens.token(for: did) else {
+            writeAccounts(AccountList.markSignedOut(readAccounts(), did))
+            return AccountSwitch(ok: false, reason: .signedOut)
+        }
+        let result = isKnownOffline() ? nil : try? await checkSession(token)
+        guard let (response, answer) = result, !isTransientStatus(response.status) else {
+            tokens.setActive(did)
+            return AccountSwitch(ok: true, offline: true)
+        }
+        guard response.ok, answer.authenticated else {
+            tokens.dropToken(for: did)
+            clearProfile(did)
+            writeAccounts(AccountList.markSignedOut(readAccounts(), did))
+            return AccountSwitch(ok: false, reason: .signedOut)
+        }
+        if let named = answer.user?.did, named != did { return AccountSwitch(ok: false, reason: .signedOut) }
+        remember(answer.session(orDid: did))
+        if answer.oauthSessionMissing { return AccountSwitch(ok: false, reason: .reauth) }
+        tokens.setActive(did)
+        confirmed = (did, answer)
+        return AccountSwitch(ok: true)
+    }
+
+    /// Moves the client to the account `switchTo` answered for: what the
+    /// web's reload does, without asking again what was just heard. With no
+    /// answer it opens offline, on what this device knows.
+    func open(_ did: String) -> InitializeResult {
+        let heard = confirmed
+        confirmed = nil
+        guard let token = tokens.token(for: did) else {
+            // Signed out of since: the pointer goes back to the account still open.
+            tokens.setActive(sessionToken == nil ? nil : userDid)
+            return current
+        }
+        moveIn(did: did, token: token)
+        authError = nil
+        guard let heard, heard.did == did else { return enterOffline(did) }
+        apply(heard.answer, for: did)
+        return InitializeResult(authenticated: true, session: session, offline: false)
+    }
+
+    /// Asks the backend about every other token held here: a refused one is
+    /// dropped and its account marked signed out, an answer refreshes its
+    /// name and face, no answer leaves it as it was. Callers at once share it.
+    public func checkAccounts() async {
+        guard config.backendURL != nil else { return }
+        if let checkingAccounts { return await checkingAccounts.value }
+        let task = Task { await self.askAboutOthers() }
+        checkingAccounts = task
+        await task.value
+    }
+
+    private func askAboutOthers() async {
+        defer { checkingAccounts = nil }
+        let others = tokenDids().filter { $0 != userDid }.sorted().compactMap { did in
+            tokens.token(for: did).map { (did: did, token: $0) }
+        }
+        typealias Answer = (did: String, token: String, ok: Bool, session: BFFSessionInfo)
+        let answers = await withTaskGroup(of: (Int, Answer?).self) { group in
+            for (i, other) in others.enumerated() {
+                group.addTask {
+                    guard let (response, answer) = try? await self.checkSession(other.token),
+                          !isTransientStatus(response.status) else { return (i, nil) }
+                    let named = answer.user?.did ?? other.did
+                    var session = answer.session(orDid: other.did)
+                    session.did = other.did
+                    return (i, (other.did, other.token, response.ok && answer.authenticated && named == other.did, session))
+                }
+            }
+            var out = [Answer?](repeating: nil, count: others.count)
+            for await (i, answer) in group { out[i] = answer }
+            return out.compactMap(\.self)
+        }
+        var list = readAccounts()
+        var changed = false
+        // An account signed out of or back into while it was being asked about keeps what that did.
+        for a in answers where tokens.token(for: a.did) == a.token && !inSession(a.did) {
+            let old = list.first { $0.did == a.did }
+            if a.ok {
+                // Keeps when it was last used: a check is not a visit.
+                list = AccountList.rememberAccount(list, a.session, now: old?.lastUsed ?? 0)
+            } else {
+                tokens.dropToken(for: a.did)
+                clearProfile(a.did)
+                if old != nil { list = AccountList.markSignedOut(list, a.did) }
+            }
+            changed = true
+        }
+        if changed { writeAccounts(list) }
+    }
+
+    /// Ends another account's session on this device (`signOut` is for the
+    /// one you're in). It stays listed, signed out.
+    public func signOutAccount(_ did: String) async {
+        guard !did.isEmpty, !inSession(did) else { return }
+        if let token = tokens.token(for: did) { await endSession(token) }
+        tokens.dropToken(for: did)
+        clearProfile(did)
+        writeAccounts(AccountList.markSignedOut(readAccounts(), did))
+    }
+
+    /// Takes a signed-out account off this device's list. False for one still signed in.
+    @discardableResult
+    public func forgetAccount(_ did: String) -> Bool {
+        guard !did.isEmpty, !inSession(did), tokens.token(for: did) == nil else { return false }
+        clearProfile(did)
+        writeAccounts(AccountList.forgetAccountEntry(readAccounts(), did))
+        return true
+    }
+
+    /// Who signing out of the account you're in carries on as.
+    public func nextAccount() -> DeviceAccount? {
+        AccountList.nextAccountAfter(accounts(), userDid, tokenDids())
+    }
+
+    /// Fresher public faces for listed accounts (`IdentityService`).
+    public func updateProfiles(_ profiles: [String: AccountProfile]) {
+        guard !profiles.isEmpty else { return }
+        writeAccounts(AccountList.refreshAccounts(readAccounts(), profiles))
+    }
+
+    /// Is `did` the account the app is in? One refused at launch keeps
+    /// `userDid` but has no token: it is signed out, not current.
+    private func inSession(_ did: String) -> Bool {
+        did == userDid && sessionToken != nil
+    }
+
+    private func tokenDids() -> Set<String> {
+        var out = tokens.tokenDids()
+        if let userDid, sessionToken != nil { out.insert(userDid) }
+        return out
+    }
+
+    private var now: Double { Double(JSEpoch.ms(clock.now())) }
+
+    private func remember(_ session: BFFSessionInfo) {
+        writeAccounts(AccountList.rememberAccount(readAccounts(), session, now: now))
+    }
+
+    private func readAccounts() -> [AccountEntry] {
+        AccountList.readAccounts(kv)
+    }
+
+    private func writeAccounts(_ list: [AccountEntry]) {
+        AccountList.writeAccounts(kv, list)
+        accountsOut.yield(accounts())
+    }
+
+    // MARK: The confirmed profile, for an offline launch
+
+    private func readProfile(_ did: String) -> JSONObject? {
+        kv.string(forKey: Self.profilePrefix + did).flatMap { try? TrackerJSON.decode(Data($0.utf8)) }?.objectValue
+    }
+
+    private func writeProfile(_ session: BFFSessionInfo) {
+        let profile = OrderedJSON.object([
+            .init("session", session.json), .init("capabilities", capabilities.json), .init("grants", grants?.json ?? .null),
+        ])
+        kv.setString(profile.stringify(), forKey: Self.profilePrefix + session.did)
+    }
+
+    private func clearProfile(_ did: String) {
+        kv.setString(nil, forKey: Self.profilePrefix + did)
+    }
+
+    // MARK: Calls
+
+    /// One XRPC call through the backend: its output, `.null` when it has
+    /// none. `did` sends it as that account, with its own token, whichever
+    /// account the app is in by then (C-128). An answer of no throws an
+    /// `XRPCError`; no answer throws what the transport threw.
+    public func proxyCall(_ method: HTTPMethod, _ nsid: String, params: QueryItems = [], body: JSONObject? = nil,
+                          atprotoProxy: String? = nil, as did: String? = nil) async throws -> JSONValue {
+        try await proxy(method, nsid, params: params, body: body, atprotoProxy: atprotoProxy, as: did).data["data"] ?? .null
+    }
+
+    /// The same call's whole answer as it came, for a reader that needs the
+    /// order of its keys: the output is its `data` member.
+    public func proxyCallData(_ method: HTTPMethod, _ nsid: String, params: QueryItems = [], atprotoProxy: String? = nil,
+                              as did: String? = nil) async throws -> Data {
+        try await proxy(method, nsid, params: params, body: nil, atprotoProxy: atprotoProxy, as: did).response.body
+    }
+
+    private func proxy(_ method: HTTPMethod, _ nsid: String, params: QueryItems, body: JSONObject?, atprotoProxy: String?,
+                       as did: String?) async throws -> (response: HTTPResponse, data: JSONObject) {
+        let token = try token(for: did)
+        var headers = ["Authorization": "Bearer \(token)", "X-XRPC-Method": nsid]
+        if let atprotoProxy, !atprotoProxy.isEmpty { headers["X-Atproto-Proxy"] = atprotoProxy }
+        var request = HTTPRequest(method: method, url: try endpoint("/oauth/proxy", query: method == .POST ? [] : params))
+        if method == .POST {
+            headers["Content-Type"] = "application/json"
+            request.body = try TrackerJSON.encode(.object(body ?? [:]))
+        }
+        request.headers = headers
+        let answer = try await ask(request, token: token) { "Proxy call failed (\($0))" }
+        if token == sessionToken { noteSuccess() }
+        return answer
+    }
+
+    /// One or more collections across the repos of everyone in a space. The
+    /// backend reads the other members' (it holds the key a space's
+    /// credentials are bound to). `partial`: at least one host failed.
+    public func readSpace(space: String, collections: [String], dids: [String]? = nil) async throws -> SpaceReadResult {
+        var body: [OrderedJSON.Member] = [
+            .init("space", .string(space)), .init("collections", .array(collections.map(OrderedJSON.string))),
+        ]
+        if let dids { body.append(.init("dids", .array(dids.map(OrderedJSON.string)))) }
+        let answer = try await post("/spaces/read", body, token: try token(for: nil)) { "Space read failed (\($0))" }
+        return SpaceReadResult(json: answer["data"])
+    }
+
+    /// Uploads bytes to the account's host: `{ blob }`. Pass an image's own
+    /// type: the grant covers `image/*` only.
+    public func uploadBlob(_ bytes: Data, encoding: String?, as did: String? = nil) async throws -> JSONValue {
+        let type = encoding.flatMap { $0.isEmpty ? nil : $0 } ?? "application/octet-stream"
+        let answer = try await post("/oauth/upload-blob", [
+            .init("blob", .string(bytes.base64EncodedString())), .init("encoding", .string(type)),
+        ], token: try token(for: did)) { _ in "uploadBlob failed" }
+        return answer["data"] ?? .null
+    }
+
+    /// Whether this session may write records of `collection`; nil when it
+    /// isn't known: try, and read a `SCOPE_MISSING`.
+    public func hasWriteAccess(_ collection: String) -> Bool? {
+        grantAllowsWrite(grants, collection)
+    }
+
+    /// Asks to write more kinds of record: the backend registers them and
+    /// answers where the account's server shows the person what is being
+    /// added. The error's `code` says why not: `SCOPE_PENDING` (with
+    /// `retryAfter`), `TOO_MANY_NEW`, `REGISTRY_FULL`, `REGISTRY_UNAVAILABLE`,
+    /// `COLLECTION_REFUSED`, or a session's.
+    public func requestAccess(collections: [String]) async throws -> StepUpAnswer {
+        guard config.backendURL != nil else { throw Self.noBackend }
+        let answer = try await post("/oauth/step-up", [
+            .init("collections", .array(collections.map(OrderedJSON.string))),
+            .init("redirect_uri", .string(config.oauthCallbackURL.absoluteString)),
+        ], token: try token(for: nil), stepUp: true) { "Couldn’t ask for access (\($0))" }
+        guard !jsTruthy(answer["already"]), let url = answer["authUrl"]?.stringValue.flatMap({ URL(string: $0) }) else {
+            return .already
+        }
+        return .authURL(url)
+    }
+
+    /// The signed-in account's calls.
+    public nonisolated var agent: XRPCAgent { XRPCAgent(client: self, did: nil) }
+
+    /// The same calls as the account they name (C-128): the store's writes.
+    public nonisolated func agent(as did: String) -> XRPCAgent { XRPCAgent(client: self, did: did) }
+
+    // MARK: One request
+
+    private static let noBackend = XRPCError(status: nil, code: nil, message: notConfigured)
+
+    /// The token a call goes out with, before anything is sent.
+    private func token(for did: String?) throws -> String {
+        guard let did else {
+            guard let sessionToken else { throw XRPCError.notAuthenticated }
+            return sessionToken
+        }
+        guard let token = tokens.token(for: did) else {
+            throw XRPCError(status: nil, code: "ACCOUNT_CHANGED", message: "Signed out of that account.")
+        }
+        return token
+    }
+
+    private func endpoint(_ path: String, query: QueryItems = []) throws -> URL {
+        guard let backend = config.backendURL else { throw Self.noBackend }
+        let q = FormURLEncoding.query(items: query)
+        guard let url = URL(string: backend.absoluteString + path + (q.isEmpty ? "" : "?\(q)")) else { throw URLError(.badURL) }
+        return url
+    }
+
+    private func post(_ path: String, _ body: [OrderedJSON.Member], token: String, stepUp: Bool = false,
+                      fallback: (Int) -> String) async throws -> JSONObject {
+        try await ask(HTTPRequest(method: .POST, url: try endpoint(path),
+                                  headers: ["Authorization": "Bearer \(token)", "Content-Type": "application/json"],
+                                  body: Data(OrderedJSON.object(body).stringify().utf8)),
+                      token: token, stepUp: stepUp, fallback: fallback).data
+    }
+
+    private func ask(_ request: HTTPRequest, token: String, stepUp: Bool = false,
+                     fallback: (Int) -> String) async throws -> (response: HTTPResponse, data: JSONObject) {
+        let response = try await transport.send(request)
+        let data = Self.object(response)
+        guard response.ok, data["success"] != .bool(false) else {
+            var error = failure(response.status, data, fallback: fallback(response.status), token: token)
+            if stepUp {
+                if let after = data["retryAfter"]?.doubleValue, after != 0, after.magnitude < 1e9 {
+                    error.retryAfter = Int(after.rounded(.up))
+                }
+                if let collection = Self.collection(data) { error.collection = collection }
+            }
+            throw error
+        }
+        return (response, data)
+    }
+
+    /// `_failure`: a refusal as an error with the backend's `code`. Only a 401
+    /// that is about the session ends it: one of the two session codes, or
+    /// the backend's own `authenticated: false`. Any other 401 is about that
+    /// one call.
+    private func failure(_ status: Int, _ data: JSONObject, fallback: String, token: String) -> XRPCError {
+        let mine = token == sessionToken
+        var code = data["code"]?.stringValue
+        if status == 401 {
+            if SignInReason.ofCode(code) == nil, data["authenticated"] == .bool(false) { code = "FRONTEND_SESSION_INVALID" }
+            if let reason = SignInReason.ofCode(code), mine { setSignIn(reason) }
+        }
+        var error = XRPCError(status: status, code: code, message: Self.message(data) ?? fallback)
+        guard code == "SCOPE_MISSING" else { return error }
+        error.collection = Self.collection(data)
+        if let actions = data["actions"]?.arrayValue {
+            let named = actions.compactMap(\.stringValue)
+            error.actions = named.count == actions.count ? named : []
+        }
+        error.base = data["base"] == .bool(true)
+        guard mine else { return error }
+        if error.base {
+            // One of the app's own collections: an ordinary sign-in grants it.
+            setSignIn(.scope)
+        } else if let collection = error.collection {
+            // What the grant was thought to cover was wrong, until the next session check.
+            grants?.collections.removeAll { $0 == collection }
+        }
+        return error
+    }
+
+    /// `_noteSuccess`: the backend is reachable and the session works. An
+    /// expired token can't succeed, so only `reauth` clears here.
+    private func noteSuccess() {
+        if signInReason == .reauth { setSignIn(nil) }
+        if offline { Task { await self.revalidate() } }
+    }
+
+    /// A body as an object; anything else is an empty one.
+    private static func object(_ response: HTTPResponse) -> JSONObject {
+        (try? response.json())?.objectValue ?? [:]
+    }
+
+    private static func message(_ data: JSONObject) -> String? {
+        jsTruthy(data["error"]) ? jsString(data["error"]) : nil
+    }
+
+    private static func collection(_ data: JSONObject) -> String? {
+        data["collection"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+    }
+}
