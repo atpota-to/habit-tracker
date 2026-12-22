@@ -78,7 +78,7 @@ struct WorkoutFormView: View {
                     .padding(.trailing, form.canRemove ? Size.target + Space.s2 : 0)
             }
             HStack(alignment: .bottom, spacing: Space.s2) {
-                FormCells(columns: columns(form)) {
+                FormCells(columns: columns(form), fillsGaps: layout == .desktop) {
                     ForEach(form.cells) { cell in
                         cellView(form, cell, row.id).layoutValue(key: FormCells.Width.self, value: width(cell))
                     }
@@ -101,9 +101,9 @@ struct WorkoutFormView: View {
     private func columns(_ form: WorkoutForm) -> FormCells.Columns {
         switch (form.isWorkout, layout) {
         case (true, .phone): .count(2)
-        case (true, .desktop): .atLeast(132)
-        case (false, .phone): .atLeast(72)
-        case (false, .desktop): .atLeast(84)
+        case (true, .desktop): .fill(132)
+        case (false, .phone): .fit(72)
+        case (false, .desktop): .fill(84)
         }
     }
 
@@ -308,12 +308,14 @@ private struct OnSolidCheckbox: ToggleStyle {
 }
 
 /// A row's cells on lines of equal columns, each at its line's foot, so that a
-/// label that wraps leaves the boxes level (CSS's `repeat(auto-fit, …)`).
+/// label that wraps leaves the boxes level.
 nonisolated struct FormCells: Layout {
     enum Columns: Sendable, Equatable {
         case count(Int)
-        /// As many as fit, none narrower than this.
-        case atLeast(CGFloat)
+        /// As many as fit, none narrower than this: CSS's `auto-fill`.
+        case fill(CGFloat)
+        /// The same, but columns no cell reaches give up their room: `auto-fit`.
+        case fit(CGFloat)
     }
 
     /// How much of a line a cell takes.
@@ -323,6 +325,8 @@ nonisolated struct FormCells: Layout {
     }
 
     let columns: Columns
+    /// A later cell goes into a gap left before it (`grid-auto-flow: dense`).
+    let fillsGaps: Bool
     var spacing: CGFloat = Space.s2
 
     struct Place: Equatable {
@@ -331,30 +335,35 @@ nonisolated struct FormCells: Layout {
         var span: Int
     }
 
-    /// Where each cell goes, in order, a later one filling a gap left before it.
-    static func places(_ widths: [Width.Value], columns: Int) -> [Place] {
+    /// Where each cell goes, in order.
+    static func places(_ widths: [Width.Value], columns: Int, fillsGaps: Bool) -> [Place] {
         var taken: [[Bool]] = []
+        // Where the next one is looked for from.
+        var (line, column) = (0, 0)
         return widths.map { width in
             let span = width == .line ? columns : min(width == .two ? 2 : 1, columns)
-            var line = 0
+            if fillsGaps { (line, column) = (0, 0) }
             while true {
-                if line == taken.count { taken.append(Array(repeating: false, count: columns)) }
-                if let column = (0 ... columns - span).first(where: { start in !taken[line][start ..< start + span].contains(true) }) {
-                    for i in column ..< column + span { taken[line][i] = true }
-                    return Place(line: line, column: column, span: span)
+                while line >= taken.count { taken.append(Array(repeating: false, count: columns)) }
+                if let start = (0 ... columns - span).first(where: { $0 >= column && !taken[line][$0 ..< $0 + span].contains(true) }) {
+                    for i in start ..< start + span { taken[line][i] = true }
+                    column = start + span
+                    return Place(line: line, column: start, span: span)
                 }
-                line += 1
+                (line, column) = (line + 1, 0)
             }
         }
     }
 
     static func count(_ columns: Columns, in width: CGFloat, spacing: CGFloat, widths: [Width.Value]) -> Int {
-        switch columns {
-        case .count(let n): return n
-        case .atLeast(let narrowest):
-            let fit = width.isFinite ? max(1, Int((width + spacing) / (narrowest + spacing))) : max(1, widths.count)
-            // Cells that leave columns empty share out their room.
-            return widths.contains { $0 != .one } ? fit : max(1, min(fit, widths.count))
+        func fit(_ narrowest: CGFloat) -> Int {
+            width.isFinite ? max(1, Int((width + spacing) / (narrowest + spacing))) : max(1, widths.count)
+        }
+        return switch columns {
+        case .count(let n): n
+        case .fill(let narrowest): fit(narrowest)
+        // One that takes the whole line reaches them all.
+        case .fit(let narrowest): widths.contains(.line) ? fit(narrowest) : max(1, min(fit(narrowest), widths.reduce(0) { $0 + ($1 == .two ? 2 : 1) }))
         }
     }
 
@@ -362,7 +371,7 @@ nonisolated struct FormCells: Layout {
         let widths = subviews.map { $0[Width.self] }
         let n = Self.count(columns, in: width, spacing: spacing, widths: widths)
         let each = max(0, (width - spacing * CGFloat(n - 1)) / CGFloat(n))
-        let places = Self.places(widths, columns: n)
+        let places = Self.places(widths, columns: n, fillsGaps: fillsGaps)
         let sizes = zip(subviews, places).map { subview, place in
             let w = each * CGFloat(place.span) + spacing * CGFloat(place.span - 1)
             return CGSize(width: w, height: subview.sizeThatFits(ProposedViewSize(width: w, height: nil)).height)

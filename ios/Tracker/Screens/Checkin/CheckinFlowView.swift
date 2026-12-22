@@ -213,7 +213,17 @@ private struct CheckinCards: View {
             onNote: strip?.noteItem.map { item in { session.noteItem = item } })
     }
 
-    private func card(_ ask: CheckinCardAsk) -> some View {
+    /// A rating has the week over its answers on iPhone; on iPad it is in the
+    /// column beside the card.
+    @ViewBuilder private func card(_ ask: CheckinCardAsk) -> some View {
+        if !isPad, ask.face.kind == .rating {
+            card(ask) { RatingWeekChart(ask: ask, tone: .solid) }
+        } else {
+            card(ask) { EmptyView() }
+        }
+    }
+
+    private func card(_ ask: CheckinCardAsk, @ViewBuilder context: () -> some View) -> some View {
         let face = ask.face, kind = face.kind, item = ask.item
         return CheckinCard(
             color: TrackerLabels.colorIdOf(ask.tracker), icon: ConceptIcon(TrackerGlyph.name(for: ask.tracker, kind: kind.rawValue)),
@@ -222,10 +232,9 @@ private struct CheckinCards: View {
             backDisabled: !engine.canBack, onNote: face.showsNote ? { session.noteItem = item } : nil, noteLabel: face.noteLabel,
             no: face.noLabel.map { ($0, { session.send(.skip(item)) }) }, onLater: { session.later(item) }, laterLabel: face.laterLabel,
             keys: isPad && keysOn && !face.reviewing, peekColor: isPad ? nil : engine.nextAsk.map { TrackerLabels.colorIdOf($0.tracker) },
-            enter: engine.enter.map { $0 == .back ? .back : .forward }, questionFocus: isAtQuestion
-        ) {
-            if !isPad, kind == .rating { RatingWeekChart(ask: ask, tone: .solid) }
-        } input: { _ in
+            enter: engine.enter.map { $0 == .back ? .back : .forward }, questionFocus: isAtQuestion,
+            context: context
+        ) { _ in
             CheckinCardInput(ask: ask)
         }
         .id("\(item.uri):\(item.status)")
