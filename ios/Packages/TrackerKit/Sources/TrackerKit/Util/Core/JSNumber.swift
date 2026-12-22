@@ -59,6 +59,24 @@ public func jsToFixed(_ x: Double, _ digits: Int) -> String {
     return sign + JSDecimal.text(rounded.integer) + (places > 0 ? "." + JSDecimal.text(rounded.fraction) : "")
 }
 
+/// `Number(x.toPrecision(digits))`: `x` at that many significant digits, a tie
+/// on its exact binary value to the larger magnitude, so a sum's float noise
+/// goes (`0.1 + 0.2` at 12 is `0.3`). `digits` is held to 1…100, the range JS
+/// accepts; NaN and ±∞ pass through.
+func jsPrecision(_ x: Double, _ digits: Int) -> Double {
+    guard x.isFinite, x != 0 else { return x == 0 ? 0 : x }
+    let exact = JSDecimal.exactExpansion(abs(x))
+    let all = exact.integer + exact.fraction
+    guard let first = all.firstIndex(where: { $0 != 0 }) else { return x }
+    let count = min(max(digits, 1), 100)
+    guard all.count - first > count else { return x }
+    // As a fraction 0.d₁d₂…, rounded at `count` places; the exponent puts it back.
+    let rounded = JSDecimal.round(integer: [0], fraction: Array(all[first...]), places: count)
+    let text = JSDecimal.text(rounded.integer) + "." + JSDecimal.text(rounded.fraction)
+        + "e\(exact.integer.count - first)"
+    return (x < 0 ? -1 : 1) * jsNumber(string: text)
+}
+
 /// Decimal digit arithmetic shared by `jsNumberString`, `jsToFixed`,
 /// `JSFormat.formatNum` and `JSLocaleNumber.fixed`. Digits are 0…9 values.
 enum JSDecimal {
