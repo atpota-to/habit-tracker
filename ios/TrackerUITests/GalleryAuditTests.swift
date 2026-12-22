@@ -4,8 +4,13 @@
 //
 //     app test -only-testing:TrackerUITests/GalleryAuditTests/testFields
 //
-// Contrast, hit regions, descriptions and traits are judged at the ordinary
-// text size; whether words are cut, at the largest, where the page is already
+// Contrast is asked for by name (`TEST_RUNNER_CONTRAST=1` before the command):
+// the audit measures it for minutes on four cores, and goes on in the
+// simulator after its test has ended or timed out. ContrastTests holds every
+// token pair on each run.
+//
+// Hit regions, descriptions and traits are judged at the ordinary text
+// size; whether words are cut, at the largest, where the page is already
 // laid out for them. (At the ordinary size that check grows the text in place
 // and counts as cut whatever the growth pushed off the screen.) That every role
 // grows is TypographyTests'.
@@ -61,9 +66,9 @@ nonisolated final class GalleryAuditTests: XCTestCase {
 
     @MainActor private func audit(_ section: String, _ title: String, atLargestSize: Bool = true) throws {
         continueAfterFailure = true
-        try walk(
-            section, title, size: "UICTContentSizeCategoryL",
-            for: [.contrast, .hitRegion, .sufficientElementDescription, .elementDetection, .trait])
+        var kinds: XCUIAccessibilityAuditType = [.hitRegion, .sufficientElementDescription, .elementDetection, .trait]
+        if ProcessInfo.processInfo.environment["CONTRAST"] == "1" { kinds.insert(.contrast) }
+        try walk(section, title, size: "UICTContentSizeCategoryL", for: kinds)
         if atLargestSize {
             try walk(section, title, size: "UICTContentSizeCategoryAccessibilityXXXL", for: .textClipped)
         }

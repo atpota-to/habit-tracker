@@ -1,5 +1,6 @@
-// The page's columns, the board's grid, cards and the fades at a scrolling
-// box's edges (docs/ios/port/10-design-system.md §6.4, §6.5, §9.2).
+// The page's columns, the board's grid and cards (docs/ios/port/
+// 10-design-system.md §6.4, §9.2). The fades at a scrolling box's edges are
+// ScrollEdgeTests'.
 
 import SwiftUI
 import Testing
@@ -68,6 +69,22 @@ import TrackerKit
         #expect(pad.count(in: 688) == 3, "exactly three of 220 with two gaps")
         #expect(pad.count(in: 1120) == 4)
         #expect(BoardLayout(columns: .exactly(3), gap: 8).count(in: 100) == 3)
+        #expect(BoardLayout(columns: .fitting(400, least: 1), gap: 10).count(in: 362) == 1)
+        #expect(BoardLayout(columns: .fitting(400, least: 1), gap: 14).count(in: 900) == 2)
+    }
+
+    /// A phone's two columns would break words at the largest text sizes.
+    @Test func boardWithLargeText() throws {
+        let board = Board(label: "Tiles") {
+            ForEach(0..<4) { _ in Color.red.frame(height: 40) }
+        }
+        func height(_ size: DynamicTypeSize, in width: CGFloat) throws -> CGFloat {
+            try Measured(board.dynamicTypeSize(size), in: CGSize(width: width, height: 2000)).size.height
+        }
+        #expect(try height(.xxxLarge, in: 362) == 90)
+        #expect(try height(.accessibility1, in: 362) == 190)
+        #expect(try height(.accessibility5, in: 362) == 190)
+        #expect(try height(.accessibility1, in: 900) == 90, "an iPad has room for two")
     }
 
     @Test func boardRows() {
@@ -95,6 +112,22 @@ import TrackerKit
         #expect(painted.colour(50, 85).a == 1, "the first is stretched to its row")
         #expect(painted.colour(105, 50).a == 0, "a gap of 10")
         #expect(painted.colour(105, 115).a == 1, "the last covers both")
+    }
+
+    // MARK: Inspector
+
+    /// Its title has the panel's whole width at the largest text sizes: a
+    /// second line of it would make the head taller.
+    @Test func theInspectorsTitleHasRoom() throws {
+        func panel(_ title: String) -> some View {
+            InspectorPanel(
+                title: title, actions: { Button("Edit") {}.buttonStyle(.concept(.secondary, size: .sm)) }, onClose: {}
+            ) { Color.clear.frame(height: 10) }
+            .fixedSize(horizontal: false, vertical: true)
+            .dynamicTypeSize(.accessibility5)
+        }
+        let size = CGSize(width: Size.inspectorW, height: 2000)
+        #expect(try Measured(panel("Meditate"), in: size).size.height == Measured(panel("Run"), in: size).size.height)
     }
 
     // MARK: Card
@@ -132,49 +165,6 @@ import TrackerKit
             Color.red.frame(height: 50)
         }
         #expect(try Measured(action, in: CGSize(width: 300, height: 900)).size == CGSize(width: 300, height: 96))
-    }
-
-    // MARK: Scroll edges
-
-    @Test func edges() {
-        func geometry(offset: CGFloat, content: CGFloat, top: CGFloat = 0, bottom: CGFloat = 0) -> ScrollGeometry {
-            ScrollGeometry(
-                contentOffset: CGPoint(x: offset, y: offset), contentSize: CGSize(width: content, height: content),
-                contentInsets: EdgeInsets(top: top, leading: top, bottom: bottom, trailing: bottom),
-                containerSize: CGSize(width: 200, height: 200))
-        }
-        for axis in [Axis.vertical, .horizontal] {
-            func ends(_ g: ScrollGeometry) -> [Bool] {
-                let e = g.edges(along: axis)
-                return [e.moreStart, e.moreEnd]
-            }
-            #expect(ends(geometry(offset: 0, content: 600)) == [false, true])
-            #expect(ends(geometry(offset: 100, content: 600)) == [true, true])
-            #expect(ends(geometry(offset: 400, content: 600)) == [true, false])
-            #expect(ends(geometry(offset: 0, content: 150)) == [false, false])
-            // At rest under insets, and pulled past either end.
-            #expect(ends(geometry(offset: -50, content: 600, top: 50, bottom: 30)) == [false, true])
-            #expect(ends(geometry(offset: 430, content: 600, top: 50, bottom: 30)) == [true, false])
-            #expect(ends(geometry(offset: -40, content: 600)) == [false, true])
-            #expect(ends(geometry(offset: 440, content: 600)) == [true, false])
-        }
-    }
-
-    /// The bar is the bottom inset: content under it, less the page's own empty
-    /// end, turns the fade on.
-    @Test func foot() {
-        func over(offset: CGFloat, content: CGFloat, end: CGFloat = 0) -> Bool {
-            ScrollGeometry(
-                contentOffset: CGPoint(x: 0, y: offset), contentSize: CGSize(width: 200, height: content),
-                contentInsets: EdgeInsets(top: 0, leading: 0, bottom: 80, trailing: 0),
-                containerSize: CGSize(width: 200, height: 400)
-            ).runsUnderFoot(endPadding: end)
-        }
-        #expect(over(offset: 0, content: 600))
-        #expect(!over(offset: 280, content: 600))
-        #expect(!over(offset: 0, content: 320))
-        #expect(!over(offset: 0, content: 340, end: 24))
-        #expect(over(offset: 0, content: 360, end: 24))
     }
 
     // MARK: The main column's place

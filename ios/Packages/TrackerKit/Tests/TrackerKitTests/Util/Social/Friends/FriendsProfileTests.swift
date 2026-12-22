@@ -149,6 +149,10 @@ import Testing
         }
         let mood = ratings(["min": 1, "max": 5])
         #expect(mood.value == "3.7" && mood.unit == "of 5" && mood.note == "average this week")
+        // A rating that names no top says no "of".
+        let bare = Self.tile(Self.row("number", ["inputMethod": "rating", "rating": ["min": 1]]),
+                             [Self.entry("a", "2026-10-13", ["value": 3]), Self.entry("b", "2026-10-14", ["value": 3])])
+        #expect(bare.value == "3.0" && bare.unit.isEmpty && bare.note == "average this week")
         let mean = Self.tile(Self.row("number", ["inputMethod": "value", "unit": "km", "scale": 1,
                                                  "goal": ["type": "reach", "aggregation": "mean", "targetValue": 60]]),
                              [Self.entry("a", "2026-10-13", ["value": 50]), Self.entry("b", "2026-10-14", ["value": 55])])

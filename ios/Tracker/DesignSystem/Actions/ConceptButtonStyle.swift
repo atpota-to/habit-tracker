@@ -64,6 +64,8 @@ struct ConceptButtonStyle: PrimitiveButtonStyle {
             configuration.label
         }
         .buttonStyle(ConceptButtonFace(style: self))
+        // Beside a full button in a stack, this one is given its width first.
+        .layoutPriority(full ? 0 : 1)
     }
 }
 
@@ -181,8 +183,6 @@ private struct ButtonDrawing<Label: View>: View {
             .pressState(isPressed && !style.busy, in: shape)
             .modifier(Foreground(color: look.ink))
             .opacity(look.opacity)
-            // Beside a full button, this one is given its width first.
-            .layoutPriority(style.full ? 0 : 1)
             .accessibilityValue(Text(verbatim: style.busy ? style.busyLabel ?? "" : ""))
     }
 

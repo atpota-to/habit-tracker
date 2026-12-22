@@ -519,7 +519,7 @@ public enum FriendsFeed {
         cardLikes(card, mine: about(card, likes), known: known, unliked: unliked)
     }
 
-    private static func cardLikes(_ card: FeedCardModel?, mine: [LikeRef], known: Bool,
+    private static func cardLikes(_ card: FeedCardModel?, mine: Set<CodeUnits>, known: Bool,
                                   unliked: Set<String>?) -> CardLikes {
         var out = CardLikes(liked: false, count: 0, likedUris: [])
         for item in card?.items ?? [] where answerableItem(item) {
@@ -531,17 +531,17 @@ public enum FriendsFeed {
         return out
     }
 
-    /// Your likes of a card's own entries: all your likes are walked once a
-    /// card, not once an entry.
-    private static func about(_ card: FeedCardModel?, _ likes: [LikeRef]) -> [LikeRef] {
-        let uris = Set((card?.items ?? []).compactMap(\.uri))
-        return uris.isEmpty ? [] : likes.filter { $0.like.subject.map(uris.contains) ?? false }
+    /// Which of a card's own entries you like, by URI: all your likes are
+    /// walked once a card, not once an entry.
+    private static func about(_ card: FeedCardModel?, _ likes: [LikeRef]) -> Set<CodeUnits> {
+        let uris = Set((card?.items ?? []).compactMap { $0.uri.map(CodeUnits.init) })
+        return uris.isEmpty ? [] : uris.intersection(likes.lazy.compactMap { $0.like.subject.map(CodeUnits.init) })
     }
 
-    private static func likeCount(_ item: FeedItem, _ likes: [LikeRef], _ known: Bool,
+    private static func likeCount(_ item: FeedItem, _ mine: Set<CodeUnits>, _ known: Bool,
                                   _ unliked: Set<String>?) -> LikeCount {
-        Engagement.likeCountWithLocal(likeCount: item.likeCount, likedByMe: item.likedByMe, uri: item.uri, likes: likes,
-                                      known: known, unliked: unliked)
+        Engagement.likeCountWithLocal(likeCount: item.likeCount, likedByMe: item.likedByMe, uri: item.uri,
+                                      liked: { mine.contains(CodeUnits($0)) }, known: known, unliked: unliked)
     }
 
     /// Can an item take likes and replies at all: an entry with a URI, not the
