@@ -18,8 +18,8 @@ nonisolated final class SettingsTests: XCTestCase {
         let app = open("/settings", "-stripe", "supporter")
         XCTAssertTrue(app.buttons["Pause check-ins"].waitForExistence(timeout: 60))
         for (row, says, out) in [
-            ("Pause check-ins", "Until I start them again", "Cancel"), ("New trackers start as", "Off your profile", "Done"),
-            ("Who can like and reply", "People who follow you", "Done"), ("Show my streak on my profile", "Show it", "Done"),
+            ("Pause check-ins", "A day you pick", "Cancel"), ("New trackers start as", "Off your profile", "Done"),
+            ("Who can like and reply", "Followers", "Done"), ("Show my streak on my profile", "On", "Done"),
             ("Post to Bluesky as you log", "Paused", "Done"), ("Theme", "Dark", "Done"), ("Units", "Imperial", "Done"),
             ("Accounts", "Accounts", "Close"), ("Your data", "Download", "Cancel"), ("Agent access", "Download SKILL.md", "Close"),
             ("Support the app", "Support the app", "Done"),

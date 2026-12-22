@@ -40,7 +40,7 @@ import TrackerKit
         let c = try await launch()
         let model = model(c), now = c.clock.now()
         func value(_ id: SettingsRows.RowID) -> String? { model.rows(settings, now: now).first { $0.id == id }?.value }
-        #expect(value(.checkins) == "2" && value(.pause) == "Off" && value(.theme) == "System" && value(.keys) == "On")
+        #expect(value(.checkins) == "3" && value(.pause) == "Off" && value(.theme) == "Light" && value(.keys) == "On")
         c.theme.set(.dark)
         c.device.setKeyboardShortcuts(false)
         await c.store.setShowStreak(true)
@@ -49,7 +49,7 @@ import TrackerKit
         // What the page and the device are decides the rest.
         let short = model.rows(you, now: now).map(\.id)
         #expect(!short.contains(.keys) && !short.contains(.haptics) && !short.contains(.agent) && short.contains(.invite))
-        #expect(value(.haptics) == "On")
+        #expect(value(.haptics) == "Off" && value(.autoShare) == "Paused" && value(.blocked) == "2")
     }
 
     /// A row opens a page, a sheet of its own, or somewhere else in the app.
@@ -87,7 +87,7 @@ import TrackerKit
             let c = try await launch("-fixture default -stripe \(stripe)")
             let model = model(c)
             c.support.readStatusTwice()
-            try await wait { c.support.inputs(online: true, signedIn: true, backendConfigured: true).info != nil }
+            try await wait { c.support.inputs(online: true, signedIn: true, backendConfigured: true).server != .waiting }
             #expect(model.rows(settings, now: c.clock.now()).first { $0.id == .support }?.value == reads, "\(stripe)")
         }
     }

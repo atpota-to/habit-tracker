@@ -126,6 +126,6 @@ nonisolated final class OverlayTests: XCTestCase {
     }
 }
 
-private extension XCUIElement {
+extension XCUIElement {
     @objc var valueWords: String { value as? String ?? "" }
 }
