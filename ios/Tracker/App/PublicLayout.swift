@@ -61,7 +61,8 @@ private struct VisitorPage: View {
             .toolbar {
                 if leadsToLanding {
                     ToolbarItem(placement: .topBarLeading) {
-                        BackLink(LandingLink.title, link: true, target: .perform { router.openLanding() })
+                        // The bar offers it hardly any width, and would break its words.
+                        BackLink(LandingLink.title, link: true, target: .perform { router.openLanding() }).fixedSize()
                     }
                     .sharedBackgroundVisibility(.hidden)
                 }

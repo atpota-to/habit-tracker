@@ -17,12 +17,12 @@ struct TrackerRouteView: View {
 
     var body: some View {
         content
-            .saysLoadError(page.saysLoadError(record.uri))
+            .saysLoadError(!isSignedOut && page.saysLoadError(record.uri))
             .refusedCard(uri: record.uri, active: isRefused)
     }
 
     @ViewBuilder private var content: some View {
-        switch page.state(of: record, suffix: suffix) {
+        switch state {
         case .loading: TrackerSkeleton(isRemote: isSignedOut).onAppear { hasWaited = true }
         case .unresolved(let missing):
             MissingTrackerView(record: missing, onRetry: missing.why == .failed ? { record.retry() } : nil,
@@ -35,8 +35,13 @@ struct TrackerRouteView: View {
         }
     }
 
+    /// A visitor never reads the store, whatever it may still hold.
+    private var state: TrackerRouteState {
+        if isSignedOut, let uri = record.uri { .remote(uri) } else { page.state(of: record, suffix: suffix) }
+    }
+
     private var isRefused: Bool {
-        if case .missing(let missing) = page.state(of: record, suffix: suffix) { missing.why == .refused } else { false }
+        if case .missing(let missing) = state { missing.why == .refused } else { false }
     }
 }
 
