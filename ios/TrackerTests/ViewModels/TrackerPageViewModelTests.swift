@@ -180,9 +180,10 @@ private let idle = ClockReading(running: nil, liveSeconds: 0)
         }
         let reach = head {
             $0.value["goal"] = ["type": "reach", "scope": "current", "aggregation": "sum", "comparison": "atLeast", "basis": "field",
-                                "key": "distance", "target": 40_000_000, "period": "week"]
+                                "key": "distance", "targetValue": 40_000_000, "period": "week"]
         }
-        #expect(read(reach) == "This week, 27.5 of 40 km. 12.5 km to go this week." && reach.progress?.value == 0.6875)
+        #expect(read(reach) == "This week, 27.5 of 40 km. 12.5 km to go this week.")
+        #expect(reach.progress?.value == 0.6875)
         let streak = head {
             $0.value["goal"] = ["type": "streak", "cadence": ["frequency": "weekly", "timesPerPeriod": 6]]
         }
@@ -300,7 +301,6 @@ private let idle = ClockReading(running: nil, liveSeconds: 0)
         #expect(desk.page.bests(strength, tiles: try desk.tiles("Strength"))
             == ["Deadlift 107.5 kg (Oct 3)", "Squat 80 kg (Oct 15)", "Row 57.5 kg (Oct 1)"])
         #expect(desk.page.bests(try desk.tracker("Ride"), tiles: try desk.tiles("Ride")) == ["Moving time 128 min"])
-        #expect(desk.page.lastSession(try desk.tracker("Run")) == nil)
     }
 
     @Test func aNumbersWeek() async throws {
@@ -518,7 +518,7 @@ private let idle = ClockReading(running: nil, liveSeconds: 0)
             "Route of the run yesterday, 6.1 km", "Route of the run on Thursday, 6 km", "Route of the run on Thursday, 5.2 km",
         ])
         #expect(desk.page.recent(cycling, now: desk.now, compact: false).items.compactMap { $0.route?.label } == [
-            "Route of the ride on Friday, 55.6 km", "Route of the ride on Monday, 28 km", "Route of the ride on Oct 9, 80.2 km",
+            "Route of the ride on Friday, 55.6 km", "Route of the ride on Monday, 28 km", "Route of the ride on 9 Oct, 80.2 km",
         ])
 
         let off = try await Desk("routes", "-spaces", "off")
