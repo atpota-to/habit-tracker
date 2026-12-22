@@ -1,0 +1,8 @@
+{
+  "generator": "ios/Tools/export-trackerkit-data.mjs",
+  "variant": "random-due",
+  "over": "fixture-default.json",
+  "put": [
+    {"did":"did:plc:preview7harness7fixturez","collections":[{"nsid":"to.atpota.tracker.checkins","rows":[["self",{"$type":"to.atpota.tracker.checkins","checkins":[{"id":"morning","name":"Morning","trackers":["at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mwarycic22k2","at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mrhfk5ek22k2"],"schedule":{"kind":"times","count":1}},{"id":"evening","name":"Evening","trackers":["at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mqvsbp5c22k2","at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mvhnd3us22k2","at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mqycqmm222k2","at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mr2t7k2s22k2","at://did:plc:preview7harness7fixturez/to.atpota.tracker.dataset/3mutjlq6s22k2","at://did:plc:preview7harness7fixturez/to.atpota.tracker.list/3mrcemch222k2"],"schedule":{"kind":"times","count":1}},{"id":"mood-sample","name":"Mood","trackers":["at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mqycqmm222k2"],"schedule":{"kind":"random","count":3}}],"createdAt":"2026-08-21T20:00:00.000Z","updatedAt":"2026-08-21T20:00:00.000Z"}]]}]}
+  ]
+}

@@ -1,0 +1,445 @@
+// The AppView a preview reads (docs/ios/README.md A4.3;
+// `scripts/preview/appview.mjs`): what Supabase would hold once the consumer
+// had indexed every repo of the fixtures, worked out here as the consumer
+// (`jetstream-consumer/src/{mapper,collections}.js`) and the views' SQL work
+// it out, and a small PostgREST over it (`PreviewPostgREST`).
+//
+// `indexed_at` is the record's own time and a few seconds, one more
+// millisecond for each row in turn, so a run is the same run every time;
+// someone else's row that would be indexed after the fixture's moment isn't
+// there yet. A named person's XP is their artboard level: their history
+// reaches back further than the fixture.
+
+#if DEBUG
+import Foundation
+
+struct PreviewAppView: Sendable {
+    /// The tables, and the four views the app reads.
+    let tables: [String: [JSONObject]]
+    /// Every table's columns as the migrations leave them, every view's as
+    /// its SELECT names them.
+    let columns: [String: Set<String>]
+    let mode: PreviewArguments.AppViewMode?
+    private let followers: Tally
+    private let following: Tally
+
+    private static let indexLagMs = 3000
+    private static let notifications = "trackerapp_notifications"
+
+    /// - Parameters:
+    ///   - repos: everyone's, the account's first.
+    ///   - exempt: the likes the levels leave out, so that the account's level
+    ///     is the artboards'.
+    init(repos: [PreviewRepos.Repo], me: String, now: Date, people: PreviewPeople, supporters: [JSONObject],
+         exempt: Set<String>, columns: [String: Set<String>], mode: PreviewArguments.AppViewMode? = nil) {
+        var index = Index(me: me, nowMs: JSEpoch.ms(now), people: people)
+        for repo in repos where repo.space == nil { index.add(repo) }
+        var tables = index.tables
+        tables["trackerapp_supporters"] = supporters
+        tables.merge(Self.views(tables, people: people, exempt: exempt)) { _, view in view }
+        self.tables = tables
+        self.columns = columns
+        self.mode = mode
+        let follows = tables["trackerapp_follow_records"] ?? []
+        followers = Tally(follows) { $0["subject_did"]?.stringValue }
+        following = Tally(follows) { $0["did"]?.stringValue }
+    }
+
+    /// A Bluesky profile's counts: the same graph.
+    func followCounts(_ did: String) -> (followers: Int, follows: Int) {
+        (followers[did], following[did])
+    }
+
+    // MARK: Answers
+
+    /// One request to `/rest/v1/<table>`.
+    func answer(_ method: HTTPMethod, _ table: String, _ params: [(String, String)], prefer: String?) -> HTTPResponse {
+        func refusal(_ status: Int, _ code: String, _ message: String) -> HTTPResponse {
+            .previewJSON(["code": .string(code), "details": .null, "hint": .null, "message": .string(message)], status: status)
+        }
+        if mode == .error { return refusal(500, "XX000", "The AppView is not answering (preview --appview error)") }
+        if table.hasPrefix("rpc/") { return .previewJSON([]) }
+        guard method != .POST else { return .previewJSON([], status: 201) }
+        do {
+            if let known = columns[table], let missing = try PreviewPostgREST.missingColumn(params, in: known) {
+                return refusal(400, "42703", "column \(table).\(missing) does not exist")
+            }
+            let (rows, total, offset) = try PreviewPostgREST.run(mode == .empty ? [] : tables[table] ?? [], params)
+            let count = prefer?.contains("count=") == true ? String(total) : "*"
+            let range = rows.isEmpty ? "*/\(count)" : "\(offset)-\(offset + rows.count - 1)/\(count)"
+            return .previewJSON(method == .HEAD ? nil : .array(rows.map(JSONValue.object)), headers: ["Content-Range": range])
+        } catch {
+            return refusal(500, "XX000", (error as? PreviewPostgREST.Unreadable)?.words ?? "\(error)")
+        }
+    }
+
+    // MARK: Indexing
+
+    /// `indexRepos`.
+    private struct Index {
+        let me: String
+        let nowMs: Int
+        let people: PreviewPeople
+        var tables: [String: [JSONObject]] = [:]
+        /// Where a table's one row per account is.
+        private var singles: [String: Int] = [:]
+        private var seq = 0
+        private var notified = 0
+
+        init(me: String, nowMs: Int, people: PreviewPeople) {
+            self.me = me
+            self.nowMs = nowMs
+            self.people = people
+        }
+
+        mutating func add(_ repo: PreviewRepos.Repo) {
+            let handle = people[repo.did]?.handle ?? "unknown"
+            for collection in repo.collections {
+                guard let ours = TrackerCollection(nsid: collection.nsid), let table = PreviewAppView.table(ours) else { continue }
+                for row in collection.rows { add(row, ours, to: table, handle: handle) }
+            }
+        }
+
+        private mutating func add(_ row: PreviewRow, _ collection: TrackerCollection, to table: String, handle: String) {
+            let record = row.value
+            let written = (record["updatedAt"] ?? record["createdAt"])?.stringValue
+            let at = written.flatMap { JSDate.parseMs($0, cal: PreviewAppView.utc) }.map { Int($0) } ?? nowMs
+            let indexed = at + PreviewAppView.indexLagMs + seq
+            seq += 1
+            if row.did != me, indexed > nowMs { return }
+            let indexedAt = JSONValue.string(ISOTime.string(JSEpoch.date(ms: indexed)))
+
+            var out: JSONObject = [
+                "did": .string(row.did), "collection": .string(row.collection), "type": record["$type"] ?? .string(row.collection),
+                "created_at": record["createdAt"] ?? .string(ISOTime.string(JSEpoch.date(ms: nowMs))),
+                "cid": .string(PreviewHost.cid(row.uri)), "uri": .string(row.uri), "indexed_at": indexedAt, "handle": .string(handle),
+                "record": .object(record),
+            ]
+            out.merge(PreviewAppView.promoted(record, collection)) { _, column in column }
+
+            if collection == .progress || collection == .referral {
+                let key = "\(table)|\(row.did)"
+                if let held = singles[key] {
+                    tables[table]?[held] = out
+                } else {
+                    singles[key] = tables[table]?.count ?? 0
+                    tables[table, default: []].append(out)
+                }
+            } else {
+                tables[table, default: []].append(out)
+            }
+            for var note in PreviewAppView.notices(record, collection, uri: row.uri) where note["recipient_did"]?.stringValue != row.did {
+                notified += 1
+                note["id"] = .int(notified)
+                note["actor_did"] = .string(row.did)
+                note["actor_handle"] = .string(handle)
+                note["reason_uri"] = .string(row.uri)
+                note["created_at"] = record["createdAt"] ?? .null
+                note["indexed_at"] = indexedAt
+                tables[PreviewAppView.notifications, default: []].append(note)
+            }
+        }
+    }
+
+    private static let utc = JSCalendar(timeZone: TimeZone(secondsFromGMT: 0)!)
+
+    /// `COLLECTIONS`: where a collection's records are indexed; nil for one
+    /// the consumer leaves alone.
+    private static func table(_ collection: TrackerCollection) -> String? {
+        switch collection {
+        case .number, .time, .list, .dataset, .game, .project: "trackerapp_tracker_records"
+        case .entry: "trackerapp_entry_records"
+        case .folder: "trackerapp_folder_records"
+        case .challenge: "trackerapp_challenge_records"
+        case .challengeParticipant: "trackerapp_challenge_participant_records"
+        case .comment: "trackerapp_comment_records"
+        case .follow: "trackerapp_follow_records"
+        case .block: "trackerapp_block_records"
+        case .like: "trackerapp_like_records"
+        case .progress: "trackerapp_progress_records"
+        case .referral: "trackerapp_referral_records"
+        default: nil
+        }
+    }
+
+    /// Each collection's own columns: `fields`, then `derive`.
+    private static func promoted(_ r: JSONObject, _ collection: TrackerCollection) -> JSONObject {
+        func field(_ name: String) -> JSONValue { r[name] ?? .null }
+        func uri(_ name: String) -> JSONValue { r[name]?.stringValue.map(JSONValue.string) ?? r[name]?.objectValue?["uri"] ?? .null }
+        switch collection {
+        case .number, .time, .list, .dataset, .game, .project:
+            var out: JSONObject = [
+                "name": field("name"), "description": field("description"), "color": field("color"), "icon": field("icon"),
+                "visibility": field("visibility"), "archived_at": field("archivedAt"),
+                "kind": .string(String(collection.nsid.dropFirst(trackerNS.count + 1))), "engagement": field("engagement"),
+                "source_uri": r["source"]?.objectValue?["uri"] ?? .null, "source_did": r["source"]?.objectValue?["did"] ?? .null,
+            ]
+            if collection == .project {
+                out["start_date"] = field("startDate")
+                out["target_date"] = field("targetDate")
+                out["milestones"] = field("milestones")
+                return out
+            }
+            out["input_method"] = field("inputMethod")
+            out["goal"] = field("goal")
+            switch collection {
+            case .number:
+                out["rating"] = field("rating")
+                let measured = isMeasured(r) && !jsTruthy(r["connection"])
+                out["dimension"] = measured ? field("dimension") : .null
+                out["unit_override"] = measured ? field("unitOverride") : .null
+            case .time:
+                out["input_method"] = r["inputMethod"] ?? "clock"
+                out["categories"] = field("categories")
+            case .list:
+                out["vocabulary"] = field("vocabulary")
+            case .dataset:
+                out["input_method"] = r["inputMethod"] ?? "form"
+                out["fields"] = field("fields")
+                out["rollups"] = field("rollups")
+            default:
+                out["input_method"] = r["inputMethod"] ?? "scorecard"
+                out["format"] = field("format")
+                out["round_fields"] = field("roundFields")
+                out["scoring"] = field("scoring")
+                out["rollups"] = field("rollups")
+            }
+            return out
+        case .entry:
+            return [
+                "value": field("value"), "note": field("note"), "title": field("title"), "choice": field("choice"),
+                "visibility": field("visibility"), "tracker_kind": field("trackerKind"), "entry_date": field("date"),
+                "tracker_uri": uri("tracker"), "fields": field("fields"), "rounds": field("rounds"), "opponent": field("opponent"),
+                "result": field("result"), "started_at": field("startedAt"), "ended_at": field("endedAt"),
+                "route": r["route"]?.objectValue?["polyline"]?.stringValue.map(JSONValue.string) ?? .null,
+                "auto": .bool(r["auto"] == .bool(true)), "backfill": .bool(r["backfill"] == .bool(true)),
+            ]
+        case .folder:
+            return ["name": field("name"), "description": field("description"), "color": field("color"), "icon": field("icon"),
+                    "visibility": field("visibility"), "archived_at": field("archivedAt"), "members": field("members")]
+        case .challenge:
+            let template = r["template"]?.objectValue
+            return ["name": field("name"), "description": field("description"), "substrate": field("substrate"),
+                    "visibility": field("visibility"), "start_date": field("startDate"), "end_date": field("endDate"),
+                    "unit": template?["unit"] ?? .null,
+                    "dimension": template.flatMap { isMeasured($0) ? $0["dimension"] : nil } ?? .null,
+                    "goal": field("goal"), "template": field("template"), "allowlist": field("allowlist")]
+        case .challengeParticipant:
+            return ["tracker_kind": field("trackerKind"), "challenge_uri": uri("challenge"), "tracker_uri": uri("tracker")]
+        case .comment:
+            return ["subject": field("subject"), "text": field("text"), "visibility": field("visibility"),
+                    "subject_did": field("subjectDid"), "subject_collection": field("subjectCollection")]
+        case .follow, .block:
+            return ["subject_did": field("subject")]
+        case .like:
+            return ["subject": field("subject"), "subject_did": field("subjectDid"), "subject_collection": field("subjectCollection")]
+        case .progress:
+            return ["equipped_badge": field("equippedBadge"), "claimed_level": field("claimedLevel"), "updated_at": field("updatedAt")]
+        case .referral:
+            return ["referrer_did": field("referrer"), "via": field("via")]
+        default:
+            return [:]
+        }
+    }
+
+    /// An amount in a dimension (`collections.js#unitCols`).
+    private static func isMeasured(_ r: JSONObject) -> Bool {
+        r["dimension"]?.stringValue.flatMap(MeasureDimension.init(rawValue:)) != nil
+            && (!jsTruthy(r["inputMethod"]) || r["inputMethod"]?.stringValue == InputMethod.value.rawValue)
+    }
+
+    /// Each collection's `notify`, less what every notice has.
+    private static func notices(_ r: JSONObject, _ collection: TrackerCollection, uri: String) -> [JSONObject] {
+        func notice(_ type: String, to did: JSONValue?, key: String? = nil, subject: JSONValue?, in nsid: JSONValue?,
+                    record: JSONObject = [:]) -> [JSONObject] {
+            guard let did = did?.stringValue, !did.isEmpty else { return [] }
+            return [["key": .string(key ?? uri), "recipient_did": .string(did), "type": .string(type), "subject_uri": subject ?? .null,
+                     "subject_collection": nsid ?? .null, "record": .object(record)]]
+        }
+        let challenge = JSONValue.string(TrackerCollection.challenge.nsid)
+        switch collection {
+        case .challenge:
+            return (r["allowlist"]?.arrayValue ?? []).flatMap { did in
+                notice("challenge_invite", to: did, key: "\(uri)::invite::\(did.stringValue ?? "")", subject: .string(uri), in: challenge,
+                       record: ["name": r["name"] ?? .null])
+            }
+        case .challengeParticipant:
+            let joined = r["challenge"]?.stringValue ?? r["challenge"]?.objectValue?["uri"]?.stringValue
+            return notice("challenge_join", to: joined.flatMap(owner).map(JSONValue.string), key: "\(uri)::join", subject: joined.map(JSONValue.string), in: challenge,
+                          record: ["displayName": r["displayName"] ?? .null])
+        case .comment where r["visibility"]?.stringValue != "unlisted":
+            return notice("comment", to: r["subjectDid"], subject: r["subject"], in: r["subjectCollection"],
+                          record: ["text": .string(JSText.utf16Prefix(r["text"]?.stringValue ?? "", 300))])
+        case .follow:
+            return notice("follow", to: r["subject"], subject: .string(uri), in: .string(collection.nsid))
+        case .like:
+            return notice("like", to: r["subjectDid"] ?? r["subject"]?.stringValue.flatMap(owner).map(JSONValue.string),
+                          subject: r["subject"], in: r["subjectCollection"])
+        case .referral:
+            return notice("referral", to: r["referrer"], subject: .string(uri), in: .string(collection.nsid))
+        default:
+            return []
+        }
+    }
+
+    /// `uri.split('/')[2]`.
+    private static func owner(_ uri: String) -> String? {
+        let parts = uri.split(separator: "/", omittingEmptySubsequences: false)
+        return parts.count > 2 ? String(parts[2]) : nil
+    }
+
+    // MARK: Views
+
+    /// How many rows name each key, the keys in the order first met.
+    private struct Tally: Sendable {
+        private(set) var keys: [String] = []
+        private var counts: [String: Int] = [:]
+
+        init(_ rows: [JSONObject] = [], by key: (JSONObject) -> String? = { _ in nil }) {
+            for row in rows { if let key = key(row) { add(key) } }
+        }
+
+        subscript(key: String) -> Int { counts[key] ?? 0 }
+
+        mutating func add(_ key: String) {
+            if counts[key] == nil { keys.append(key) }
+            counts[key, default: 0] += 1
+        }
+    }
+
+    /// `computeViews`: sql/014 discovery, sql/018 referrals, sql/025's
+    /// challenge leaderboard and sql/023's levels.
+    private static func views(_ tables: [String: [JSONObject]], people: PreviewPeople, exempt: Set<String>) -> [String: [JSONObject]] {
+        func rows(_ name: String) -> [JSONObject] { tables["trackerapp_\(name)_records"] ?? [] }
+        func did(_ row: JSONObject) -> String? { row["did"]?.stringValue }
+        let trackers = rows("tracker"), entries = rows("entry"), follows = rows("follow")
+
+        // An account's own handle: MAX(handle) over what it wrote.
+        var handles: [String: String] = [:]
+        for row in trackers + entries + follows {
+            guard let did = did(row), let handle = row["handle"]?.stringValue, handle != "unknown" else { continue }
+            if handles[did].map({ handle > $0 }) ?? true { handles[did] = handle }
+        }
+
+        let saves = Tally(trackers) { $0["source_uri"]?.stringValue }
+        let discovery = trackers.filter { $0["visibility"]?.stringValue == "public" && $0["archived_at"]?.isNull != false }.map { t in
+            var out = t.filter { ["uri", "did", "handle", "kind", "name", "description", "icon", "visibility", "created_at", "record"].contains($0.key) }
+            out["unit"] = t["unit"] ?? .null
+            out["save_count"] = .int(saves[t["uri"]?.stringValue ?? ""])
+            return out
+        }
+        let referred = Tally(rows("referral")) { $0["referrer_did"]?.stringValue }
+        let referrals = referred.keys.map { did -> JSONObject in
+            ["referrer_did": .string(did), "handle": handles[did].map(JSONValue.string) ?? .null, "referrals": .int(referred[did])]
+        }
+        return [
+            "trackerapp_tracker_discovery": discovery,
+            "trackerapp_referrals": referrals,
+            "trackerapp_challenge_leaderboard": leaderboard(rows("challenge"), rows("challenge_participant"), trackers, entries),
+            "trackerapp_levels": levels(rows, handles: handles, referred: referred, people: people, exempt: exempt),
+        ]
+    }
+
+    /// `timestamptz::date` in a UTC session.
+    private static func date(_ value: JSONValue?) -> String? {
+        value?.stringValue.flatMap { JSDate.parse($0, cal: utc) }.map { utc.dayKey($0) }
+    }
+
+    /// Number, time and list challenges: one participant per challenge and
+    /// account, scored on a tracker that measures what the challenge does,
+    /// whatever its visibility (joining is the grant).
+    private static func leaderboard(_ challenges: [JSONObject], _ participants: [JSONObject], _ trackers: [JSONObject],
+                                    _ entries: [JSONObject]) -> [JSONObject] {
+        func text(_ row: JSONObject, _ column: String) -> String? { row[column]?.stringValue }
+        let challenge = Dictionary(challenges.map { (text($0, "uri"), $0) }, uniquingKeysWith: { _, last in last })
+        let dimension = Dictionary(trackers.map { (text($0, "uri"), text($0, "dimension")) }, uniquingKeysWith: { _, last in last })
+        let byTracker = Dictionary(grouping: entries) { text($0, "tracker_uri") }
+
+        var order: [String] = []
+        var newest: [String: JSONObject] = [:]
+        for p in participants {
+            guard let of = text(p, "challenge_uri"), !of.isEmpty, text(p, "tracker_uri")?.isEmpty == false, let did = text(p, "did") else { continue }
+            let key = "\(of)|\(did)"
+            guard let held = newest[key] else {
+                order.append(key)
+                newest[key] = p
+                continue
+            }
+            if text(p, "created_at") ?? "" >= text(held, "created_at") ?? "" { newest[key] = p }
+        }
+        return order.compactMap { newest[$0] }.compactMap { p -> JSONObject? in
+            guard let c = challenge[text(p, "challenge_uri")], ["number", "time", "list"].contains(text(c, "substrate")) else { return nil }
+            if let allowed = c["allowlist"]?.arrayValue, !allowed.isEmpty, !allowed.contains(p["did"] ?? .null) { return nil }
+            let tracker = text(p, "tracker_uri")
+            guard (dimension[tracker] ?? nil) == text(c, "dimension") else { return nil }
+            let (from, to) = (date(c["start_date"]), date(c["end_date"]))
+            let counted = (byTracker[tracker] ?? []).filter { e in
+                let day = text(e, "entry_date") ?? ""
+                return text(e, "did") == text(p, "did") && (from.map { day >= $0 } ?? true) && (to.map { day <= $0 } ?? true)
+            }
+            guard !counted.isEmpty else { return nil }
+            let values = counted.compactMap { $0["value"]?.intValue }
+            let total: JSONValue = values.isEmpty ? .null : .int(values.reduce(0, +))
+            let days = JSONValue.int(Set(counted.map { text($0, "entry_date") }).count)
+            let byDays = c["goal"]?.objectValue?["type"]?.stringValue == GoalType.streak.rawValue
+            return ["challenge_uri": p["challenge_uri"] ?? .null, "participant_did": p["did"] ?? .null,
+                    "participant_handle": p["handle"] ?? .null, "total": total, "days_logged": days,
+                    "rank_by": byDays ? "days_logged" : "total", "score": byDays ? days : total]
+        }
+    }
+
+    /// The weights of `leveling.js`; kinds logged many times a day count once
+    /// a day, a linked step nothing.
+    private static func levels(_ rows: (String) -> [JSONObject], handles: [String: String], referred: Tally, people: PreviewPeople,
+                               exempt: Set<String>) -> [JSONObject] {
+        func did(_ row: JSONObject) -> String? { row["did"]?.stringValue }
+        var manual = Tally(), automatic = Tally(), entered = Tally()
+        var days: [String: Set<String>] = [:]
+        var seen: Set<String> = []
+        for e in rows("entry") where e["backfill"] != .bool(true) {
+            guard let did = did(e) else { continue }
+            let day = e["entry_date"]?.stringValue ?? "", auto = e["auto"] == .bool(true)
+            if ["time", "list", "dataset", "game"].contains(e["tracker_kind"]?.stringValue) {
+                guard seen.insert("\(did)|\(e["tracker_uri"]?.stringValue ?? "")|\(day)|\(auto)").inserted else { continue }
+            }
+            entered.add(did)
+            if auto { automatic.add(did) } else { manual.add(did) }
+            days[did, default: []].insert(day)
+        }
+        let trackers = Tally(rows("tracker"), by: did)
+        var steps: [String: Int] = [:]
+        for t in rows("tracker") {
+            let done = (t["milestones"]?.arrayValue ?? []).compactMap(\.objectValue).filter { $0["done"] == .bool(true) && $0["trackerUri"]?.isNull != false }
+            steps[did(t) ?? "", default: 0] += done.count
+        }
+        let folders = Tally(rows("folder"), by: did), made = Tally(rows("challenge"), by: did)
+        let joined = Tally(rows("challenge_participant"), by: did), follows = Tally(rows("follow"), by: did)
+        let likes = Tally(rows("like").filter { !exempt.contains($0["uri"]?.stringValue ?? "") }, by: did)
+        let progress = Dictionary(rows("progress").map { (did($0), $0) }, uniquingKeysWith: { _, last in last })
+
+        var known: Set<String> = []
+        let everyone = [entered, trackers, folders, made, joined, follows, likes, referred].flatMap(\.keys).filter { known.insert($0).inserted }
+        return everyone.map { did in
+            let active = days[did]?.count ?? 0, milestones = steps[did] ?? 0
+            var xp = manual[did] * 12 + automatic[did] * 3 + active * 4 + milestones * 30
+            xp += trackers[did] * 20 + folders[did] * 8 + made[did] * 50 + joined[did] * 30
+            xp += follows[did] * 6 + likes[did] * 2 + referred[did] * 100
+            var out: JSONObject = [
+                "did": .string(did), "handle": progress[did]?["handle"] ?? handles[did].map(JSONValue.string) ?? .null,
+                "manual_entries": .int(manual[did]), "auto_entries": .int(automatic[did]), "active_days": .int(active),
+            ]
+            out["milestones"] = .int(milestones)
+            out["trackers"] = .int(trackers[did])
+            out["folders"] = .int(folders[did])
+            out["challenges_created"] = .int(made[did])
+            out["challenges_joined"] = .int(joined[did])
+            out["follows"] = .int(follows[did])
+            out["likes"] = .int(likes[did])
+            out["equipped_badge"] = progress[did]?["equipped_badge"] ?? .null
+            out["xp"] = .int(people[did]?.xp ?? xp)
+            out["referrals"] = .int(referred[did])
+            return out
+        }
+    }
+}
+#endif

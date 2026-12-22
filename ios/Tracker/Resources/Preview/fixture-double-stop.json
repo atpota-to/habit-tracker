@@ -1,0 +1,15 @@
+{
+  "generator": "ios/Tools/export-trackerkit-data.mjs",
+  "variant": "double-stop",
+  "over": "fixture-default.json",
+  "put": [
+    {"did":"did:plc:preview7harness7fixturez","collections":[{"nsid":"to.atpota.tracker.entry","rows":[["3my66y7wesyk2",{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:preview7harness7fixturez/to.atpota.tracker.time/3mrjvz2tc22k2","trackerKind":"time","date":"2026-10-18","value":2100,"startedAt":"2026-10-18T18:05:00.000Z","endedAt":"2026-10-18T18:40:00.000Z","choice":"Fiction","visibility":"public","createdAt":"2026-10-18T18:40:00.000Z"}],["3my66y7weszk2",{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:preview7harness7fixturez/to.atpota.tracker.time/3mrjvz2tc22k2","trackerKind":"time","date":"2026-10-18","value":2820,"startedAt":"2026-10-18T18:05:00.000Z","endedAt":"2026-10-18T18:52:00.000Z","choice":"Fiction","visibility":"public","createdAt":"2026-10-18T18:52:00.000Z"}]]}]}
+  ],
+  "people": {
+    "drop": ["at://did:plc:preview7friend7sam/to.atpota.tracker.like/bzmnojfyt4v5s"],
+    "put": [
+      {"did":"did:plc:preview7friend7mira","collections":[{"nsid":"to.atpota.tracker.comment","rows":[["3my6cvfe7usk2",{"$type":"to.atpota.tracker.comment","subject":"at://did:plc:preview7harness7fixturez/to.atpota.tracker.entry/3my66y7weszk2","subjectDid":"did:plc:preview7harness7fixturez","subjectCollection":"to.atpota.tracker.entry","text":"What are you reading?","visibility":"public","createdAt":"2026-10-18T19:15:00.000Z"}]]}]},
+      {"did":"did:plc:preview7friend7sam","collections":[{"nsid":"to.atpota.tracker.like","rows":[["d465u6zyeulku",{"$type":"to.atpota.tracker.like","subject":"at://did:plc:preview7harness7fixturez/to.atpota.tracker.entry/3my66y7weszk2","subjectDid":"did:plc:preview7harness7fixturez","subjectCollection":"to.atpota.tracker.entry","createdAt":"2026-10-18T18:20:00.000Z"}]]}]}
+    ]
+  }
+}
