@@ -103,7 +103,7 @@ public enum TileChart: Sendable, Hashable {
 public enum TileActionKind: String, Sendable, Hashable { case step }
 
 /// A counter's plus.
-public struct TileAction: Sendable, Hashable {
+public struct TileActionModel: Sendable, Hashable {
     public var kind: TileActionKind
     /// A real amount, not the stored one.
     public var step: Double
@@ -147,12 +147,12 @@ public struct TileModel: Sendable, Hashable {
     /// The tile in one sentence.
     public var summary: String
     public var chart: TileChart?
-    public var action: TileAction?
+    public var action: TileActionModel?
     public var compact: TileCompact?
 
     public init(kind: TileKind = .text, value: String = "", unit: String = "", meta: String = "", metaShort: String = "",
                 note: String = "", deskNote: String? = nil, caption: String = "", summary: String = "", chart: TileChart? = nil,
-                action: TileAction? = nil, compact: TileCompact? = nil) {
+                action: TileActionModel? = nil, compact: TileCompact? = nil) {
         self.kind = kind
         self.value = value
         self.unit = unit
@@ -454,7 +454,7 @@ private extension TileReader {
         // Filled in by another app or by Health, it takes no plus.
         let byHand = !Connections.logsItself(t, device: device) && !jsTruthy(t.value["archivedAt"])
         let action = thisWeek && byHand
-            ? TileAction(step: step, label: "Add \(JSFormat.formatNum(step, locale: page.locale)) to \(name)") : nil
+            ? TileActionModel(step: step, label: "Add \(JSFormat.formatNum(step, locale: page.locale)) to \(name)") : nil
         if thisWeek, let target = Kept.paceFor(t), target != 0, !target.isNaN {
             let n = today ?? 0
             let said = "\(amount.full(n)) of \(amount.withUnit(amount.short(target))) today"
