@@ -68,8 +68,8 @@ public func jsNumber(string s: String) -> Double {
 /// JS `String(x)`: `undefined` (nil) is `"undefined"`, `null` `"null"`, a
 /// boolean `"true"`/`"false"`, a number `Number#toString` (`jsNumberString`;
 /// an `.int` past 2^53 prints as the double JS would hold), a string itself,
-/// an array its elements' strings joined with `,` (a null element is empty;
-/// nested arrays recurse), and an object `"[object Object]"`.
+/// an array its elements' strings joined with `,` (a null element is empty,
+/// a nested array its own string), and an object `"[object Object]"`.
 public func jsString(_ v: JSONValue?) -> String {
     switch v {
     case nil: "undefined"
@@ -78,9 +78,29 @@ public func jsString(_ v: JSONValue?) -> String {
     case .int(let i)?: jsNumberString(Double(i))
     case .double(let d)?: jsNumberString(d)
     case .string(let s)?: s
-    case .array(let a)?: a.map { $0 == .null ? "" : jsString($0) }.joined(separator: ",")
+    case .array(let a)?: joined(a)
     case .object?: "[object Object]"
     }
+}
+
+/// `array.join(',')`. The lists still open are kept here, not on the call
+/// stack: a Darwin secondary thread has 512 KB, too little for a deep value.
+private func joined(_ list: [JSONValue]) -> String {
+    var out = "", open = [(list: list, next: 0)]
+    while let (list, next) = open.last {
+        guard next < list.count else {
+            open.removeLast()
+            continue
+        }
+        open[open.count - 1].next = next + 1
+        if next > 0 { out += "," }
+        switch list[next] {
+        case .null: break
+        case .array(let inner): open.append((inner, 0))
+        case let leaf: out += jsString(leaf)
+        }
+    }
+    return out
 }
 
 // MARK: - StringToNumber pieces
