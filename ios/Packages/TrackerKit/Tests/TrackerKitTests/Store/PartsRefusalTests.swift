@@ -430,4 +430,42 @@ import Testing
         await world.reload()
         expectWhole(world, rkey)
     }
+
+    // MARK: A dropped part, afterwards
+
+    /// The row saved again before the reload: its new part is this device's
+    /// own once it is sent, so a load that can't read the parts keeps it.
+    @Test func aPartSentAfterTheRefusal() async {
+        let world = await World.signedIn()
+        world.offline()
+        world.edit("r1", [("km", 11), ("hr", 199)])
+        world.down.writes = [.entry: 400]
+        world.down.parts = [.entryPart]
+        let read = world.services.hold { $0.kind == .read && $0.collection == TrackerCollection.entry.nsid }
+        world.online()
+        let pass = Task { await world.store.flush() }
+        await world.app.settle()
+        #expect(read.isWaiting && world.op("entryPart", "r1") == nil)
+        world.down.writes = [:]
+        world.edit("r1", [("km", 12), ("hr", 188)])
+        read.open()
+        await pass.value
+        await world.drain()
+        #expect(world.app.queued.isEmpty && world.kept("r1") == World.Kept(host: 188, row: 188))
+        await world.reload()
+        #expect(world.kept("r1") == World.Kept(host: 188, row: 188))
+    }
+
+    /// The host's part read whole again after a refusal: it is held from then
+    /// on, through a load that can't read the parts.
+    @Test func aPartReadAfterTheRefusal() async {
+        let world = await World.signedIn()
+        world.offline()
+        world.edit("r1", [("km", 11), ("hr", 199)])
+        await world.refuse()
+        #expect(world.kept("r1") == Self.v150)
+        world.down.parts = [.entryPart]
+        await world.reload()
+        #expect(world.kept("r1") == Self.v150)
+    }
 }

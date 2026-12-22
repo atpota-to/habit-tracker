@@ -299,6 +299,20 @@ import Testing
         #expect(world.app.queued.isEmpty)
     }
 
+    /// The parts held through a read that failed are never swept, whatever
+    /// became of their tracker: that load didn't see them. The next one does.
+    @Test func partsNobodyCouldRead() async {
+        let world = await World.signedIn()
+        world.host.remove(did: V.me, collection: TrackerCollection.dataset.nsid, rkey: "ride")
+        world.down.parts = [.entryPart]
+        await world.reload()
+        #expect(world.store.trackers.isEmpty && world.app.queued.isEmpty)
+        #expect(Set(world.store.entryParts.map(\.rkey)) == ["r1", "r2"] && world.hostPart("r1") != nil)
+        world.down.parts = []
+        await world.reload()
+        #expect(world.store.entryParts.isEmpty && world.hostPart("r1") == nil && world.hostPart("r2") == nil)
+    }
+
     /// An edit or a flip that leaves the private values alone leaves the
     /// part's op alone, and it still goes after the entry.
     @Test func aPartWaitsForItsEntry() async throws {

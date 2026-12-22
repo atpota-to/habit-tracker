@@ -260,6 +260,25 @@ import Testing
 
     // MARK: The queue's stamps
 
+    /// A pass that stopped before a row's write leaves it unsent, so an edit
+    /// over it is still the same write: refused, neither edit's value is kept.
+    @Test func anEditOverAWriteThePassNeverSent() async throws {
+        let world = await World.signedIn()
+        world.offline()
+        world.edit("r1", note: "first in the queue")
+        world.edit("r2", [("km", 12), ("hr", 161)])
+        let since = try #require(world.op("entry", "r2")?.since)
+        world.down.rkeys = ["r1": 503]
+        await world.drain()
+        #expect(world.sent().isEmpty)
+        world.offline()
+        world.down.rkeys = [:]
+        world.edit("r2", [("km", 13), ("hr", 162)])
+        #expect(world.op("entry", "r2")?.since == since)
+        await world.refuse()
+        #expect(world.kept("r2") == World.Kept(host: 160, row: 160))
+    }
+
     /// A phone whose clock was set back between two writes of a row: the
     /// second is still stamped after the part waiting there, so the part's
     /// value is never taken for a newer one.
