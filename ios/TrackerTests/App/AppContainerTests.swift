@@ -5,6 +5,7 @@
 // account change.
 
 import Foundation
+import Synchronization
 import Testing
 import TrackerKit
 
@@ -264,5 +265,124 @@ import TrackerKit
         #expect(container.store.did == nil && container.store.trackers.isEmpty)
         container.store.initialize(did: did, handle: nil)
         #expect(!container.store.trackers.isEmpty)
+    }
+
+    /// The backend over the sample account, able to end its session.
+    private final class Backend: HTTPTransport {
+        private let host: any HTTPTransport
+        private let over = Mutex(false)
+
+        init(_ host: any HTTPTransport) { self.host = host }
+
+        func end(_ ended: Bool = true) { over.withLock { $0 = ended } }
+
+        func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+            guard over.withLock({ $0 }), ["/oauth/session", "/oauth/proxy"].contains(request.url.path()) else {
+                return try await host.send(request)
+            }
+            return HTTPResponse(status: 401, headers: ["content-type": "application/json"],
+                                body: Data(#"{"authenticated":false,"code":"FRONTEND_SESSION_INVALID"}"#.utf8))
+        }
+    }
+
+    /// A trip through the host that comes back as the account it began with,
+    /// or refused.
+    private final class Trips: WebAuthenticator {
+        private let sheet: any WebAuthenticator
+        private let refusing = Mutex(false)
+
+        init(_ sheet: any WebAuthenticator) { self.sheet = sheet }
+
+        func refuse(_ refused: Bool = true) { refusing.withLock { $0 = refused } }
+
+        func authenticate(url: URL, callback: NativeCallback) async throws -> URL {
+            let back = try await sheet.authenticate(url: url, callback: callback)
+            guard refusing.withLock({ $0 }) else { return back }
+            var parts = URLComponents(url: back, resolvingAgainstBaseURL: false)
+            parts?.queryItems = [URLQueryItem(name: "error", value: "Denied")]
+            return parts?.url ?? back
+        }
+    }
+
+    /// The app over the sample account's own host, with its session in hand.
+    private func app() throws -> (AppContainer, Backend, Trips) {
+        let arguments = try #require(try PreviewArguments(launch: ["Tracker", "-fixture", "default"]))
+        let world = try PreviewFixture.world(arguments, timeZone: Self.london)
+        let backend = Backend(world.transport), trips = Trips(world.authenticator)
+        let container = AppContainer(AppContainer.Parts(
+            config: world.config, transport: backend, tokens: world.tokens, web: trips, kv: world.kv, clock: world.clock,
+            ids: SystemIDSource(), connectivity: world.connectivity, isKnownOffline: { false },
+            outbox: try Outbox(log: OutboxLog(url: world.files.outboxLog)), snapshots: SnapshotCache(files: world.files),
+            images: PreviewImages.session(world.transport), notifications: PreviewNotifications()))
+        return (container, backend, trips)
+    }
+
+    /// The host signs the account out under the app: what is changed after
+    /// that waits, and goes out once the account signs in again.
+    @Test func whatWaitedForASignIn() async throws {
+        let (container, backend, _) = try app()
+        await container.start()
+        try await wait { container.store.loadedAt != nil }
+        let did = try #require(container.store.did), before = container.store.trackers.count
+        backend.end()
+        await container.store.savePreferences(RecordPatch(["haptics": false]))
+        try await wait { container.auth.needsSignIn }
+        #expect(container.sync.pending == 1 && container.store.did == did && container.auth.signInReason == .expired)
+
+        backend.end(false)
+        await container.auth.login(container.auth.session?.handle ?? did)
+        try await wait { container.sync.pending == 0 }
+        #expect(!container.auth.needsSignIn && container.store.did == did && container.store.trackers.count == before)
+        #expect(container.store.preferences?.value["haptics"] == false)
+    }
+
+    /// The same account signs in again while the parts are still being told
+    /// that its session ended: the stores let go, and are bound to it again.
+    @Test func signedInAgainAsItsSessionEnds() async throws {
+        let (container, backend, trips) = try app()
+        await container.start()
+        try await wait { container.store.loadedAt != nil }
+        let did = try #require(container.store.did)
+        let (opened, open) = AsyncStream.makeStream(of: Void.self)
+        var heard: [String] = []
+        container.hub[.glance] = Waiting { heard.append($0); for await _ in opened { break } }
+
+        backend.end()
+        trips.refuse()
+        await container.auth.login("sam.test")
+        try await wait { heard == ["switched \(did)"] }
+        #expect(!container.auth.isAuthenticated && container.store.did == did)
+        backend.end(false)
+        trips.refuse(false)
+        await container.auth.login("sam.test")
+        #expect(container.auth.isAuthenticated)
+        container.toasts.push("Still the last session’s")
+        open.finish()
+        try await wait { container.toasts.toasts.isEmpty && container.store.did == did && container.store.loadedAt != nil }
+        #expect(container.device.did == did && container.spaces.status != .idle && !container.store.trackers.isEmpty)
+    }
+
+    /// Holds the account change up while it hears of it.
+    private final class Waiting: AccountChangeHandler {
+        let hear: @MainActor (String) async -> Void
+        init(_ hear: @escaping @MainActor (String) async -> Void) { self.hear = hear }
+        func leaving(_ did: String, _ why: StoreSignOut.Leaving) async { await hear("\(why) \(did)") }
+        func arrived(_ did: String) async {}
+    }
+
+    /// The books and films read are the account's you're in (02 §3.10).
+    @Test func theLibrariesGoWithTheAccount() async throws {
+        let container = try launch("-fixture default")
+        await container.start()
+        try await wait { container.store.loadedAt != nil }
+        for leave in [{ await container.signOut.switchStores(to: "did:plc:next") },
+                      { await container.signOut.resetAfterSignOut(carryOn: false) }] {
+            await container.libraries.load(.books)
+            #expect(!container.libraries.entries.isEmpty)
+            await container.signOut.forgetAccountOnDevice("did:plc:other")
+            #expect(!container.libraries.entries.isEmpty)
+            await leave()
+            #expect(container.libraries.entries.isEmpty)
+        }
     }
 }
