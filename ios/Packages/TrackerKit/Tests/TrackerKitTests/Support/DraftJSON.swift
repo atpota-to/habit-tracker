@@ -13,32 +13,42 @@ extension TrackerDraft {
 
     init(js o: JSONObject) {
         self.init()
-        for (key, v) in o where !v.isNull {
-            switch key {
-            case "substrate": substrate = .some(Self.known(v, key))
-            case "inputMethod": inputMethod = .some(Self.known(v, key))
-            case "presetId": presetId = v.stringValue
-            case "name": name = Self.text(v)
-            case "description": description = Self.text(v)
-            case "prompt": prompt = Self.text(v)
-            case "icon": icon = Self.text(v)
-            case "color": color = Self.text(v)
-            case "visibility": visibility = .some(Self.known(v, key))
-            case "engagement": engagement = Self.text(v)
-            case "space": space = v.stringValue
-            case "config": config = DraftConfig(js: v.objectValue ?? [:])
-            case "connection": connection = v.objectValue.map(ConnectionConfig.init(raw:))
-            case "connectionBackfill": connectionBackfill = v.boolValue ?? false
-            case "goal": goal = v.objectValue.map(Goal.init(raw:))
-            case "metrics": metrics = v.arrayValue?.compactMap(MetricDef.init(json:))
-            default: preconditionFailure("a draft has no \(key)")
-            }
+        for (key, v) in o where !v.isNull { set(key, v) }
+    }
+
+    /// `{ ...draft, ...text }`: null empties a key.
+    func with(_ text: String) -> TrackerDraft {
+        var out = self
+        for (key, v) in StoreVectors.object(text) { out.set(key, v) }
+        return out
+    }
+
+    private mutating func set(_ key: String, _ v: JSONValue) {
+        switch key {
+        case "substrate": substrate = Self.known(v, key)
+        case "inputMethod": inputMethod = Self.known(v, key)
+        case "presetId": presetId = v.stringValue
+        case "name": name = Self.text(v)
+        case "description": description = Self.text(v)
+        case "prompt": prompt = Self.text(v)
+        case "icon": icon = Self.text(v)
+        case "color": color = Self.text(v)
+        case "visibility": visibility = Self.known(v, key)
+        case "engagement": engagement = Self.text(v)
+        case "space": space = v.stringValue
+        case "config": config = DraftConfig(js: v.objectValue ?? [:])
+        case "connection": connection = v.objectValue.map(ConnectionConfig.init(raw:))
+        case "connectionBackfill": connectionBackfill = v.boolValue ?? false
+        case "goal": goal = v.objectValue.map(Goal.init(raw:))
+        case "metrics": metrics = v.arrayValue?.compactMap(MetricDef.init(json:))
+        default: preconditionFailure("a draft has no \(key)")
         }
     }
 
-    static func text(_ v: JSONValue) -> String { v.stringValue ?? jsString(v) }
+    static func text(_ v: JSONValue) -> String { v.isNull ? "" : v.stringValue ?? jsString(v) }
 
-    static func known<T: RawRepresentable>(_ v: JSONValue, _ key: String) -> T where T.RawValue == String {
+    static func known<T: RawRepresentable>(_ v: JSONValue, _ key: String) -> T? where T.RawValue == String {
+        if v.isNull { return nil }
         guard let raw = v.stringValue, let value = T(rawValue: raw) else { preconditionFailure("no \(key) \(v)") }
         return value
     }
@@ -94,14 +104,14 @@ extension DraftConfig {
             case "fields": fields = v.arrayValue?.compactMap(\.objectValue).map(FieldDraftRow.init(js:))
             case "roundFields": roundFields = v.arrayValue?.compactMap(\.objectValue).map(FieldDraftRow.init(js:))
             case "rollups": rollups = v.arrayValue?.compactMap(\.objectValue).map(RollupDraftRow.init(js:))
-            case "format": format = .some(TrackerDraft.known(v, key))
+            case "format": format = TrackerDraft.known(v, key)
             case "entryMode": entryMode = v.stringValue
             case "dimension": dimension = v.stringValue
             case "unitPick": unitPick = v.stringValue
             case "sport": sport = v.stringValue
             case "routes": routes = v.objectValue?["visibility"]?.stringValue.flatMap(RouteVisibility.init(rawValue:))
             case "scoring": scoring = v.objectValue.map(ScoringRule.init(raw:))
-            case "resultMode": resultMode = .some(TrackerDraft.known(v, key))
+            case "resultMode": resultMode = TrackerDraft.known(v, key)
             case "milestones": milestones = v.arrayValue?.compactMap(\.objectValue).map(MilestoneRow.init(js:))
             case "targetDate": targetDate = v.stringValue
             default: preconditionFailure("a draft's config has no \(key)")

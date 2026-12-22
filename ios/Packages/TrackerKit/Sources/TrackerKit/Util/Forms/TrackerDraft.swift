@@ -211,6 +211,9 @@ extension TrackerDraft: ConnectableDraft {
     }
 }
 
+/// What a new challenge counts (06 §3.6).
+extension TrackerDraft: TemplateDraft {}
+
 extension TrackerDraft {
     /// What `workout.js` reads of a draft: its kind, mode and sport.
     var workoutSubject: WorkoutSubject {

@@ -38,6 +38,29 @@ enum FormsFixture {
                  collection: "to.atpota.tracker.entry", value: value, part: part)
     }
 
+    // MARK: - Drafts
+
+    /// `pickKind(draft, id)`, on the metric system.
+    static func pick(_ id: KindID, from draft: TrackerDraft = .empty) -> TrackerDraft {
+        TrackerForm.pickKind(draft, id, viewer: metric)
+    }
+
+    /// A stored tracker as a settings draft.
+    static func draft(_ t: TrackerRef, _ viewer: UnitsViewer = metric) -> TrackerDraft {
+        TrackerForm.draftFromTracker(t, viewer: viewer, cal: cal)
+    }
+
+    /// What a draft would store.
+    static func built(_ d: TrackerDraft, _ system: UnitSystem = .metric, now: Date = nowM) -> JSONObject {
+        Drafts.buildFields(d, now: now, system: system, cal: cal)
+    }
+
+    /// `settingsPatch(initial, draft, tracker, locks)`.
+    static func patch(_ initial: TrackerDraft, _ d: TrackerDraft, _ t: TrackerRef, count: Int? = nil,
+                      _ system: UnitSystem = .metric) -> RecordPatch {
+        TrackerForm.settingsPatch(initial, d, t, count.map { TrackerForm.locks(for: t, count: $0) }, system: system, cal: cal)
+    }
+
     // MARK: - Metrics
 
     /// `measuredRun(extra)`: a distance in metres at 3, 20 km a week.
