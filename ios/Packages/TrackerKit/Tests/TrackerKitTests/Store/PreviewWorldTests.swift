@@ -19,7 +19,7 @@ struct PreviewWorldTests {
 
         var testDescription: String { "\(says["fixture"]?.stringValue ?? "") \(says["now"]?.stringValue ?? "") \(says["spaces"]?.stringValue ?? "") \(zone)" }
         var arguments: PreviewArguments {
-            var out = PreviewArguments(says["fixture"]?.stringValue ?? "", now: says["now"]?.stringValue, social: true)
+            var out = PreviewArguments(says["fixture"]?.stringValue ?? "", now: says["now"]?.stringValue, social: true, unread: true)
             out.spaces = says["spaces"]?.stringValue.flatMap(PreviewArguments.Spaces.init(rawValue:)) ?? .unset
             return out
         }
@@ -31,7 +31,7 @@ struct PreviewWorldTests {
     }
 
     @Test func thereAreChecks() {
-        #expect(Self.checks.count >= 90)
+        #expect(Self.checks.count == 88)
     }
 
     @Test(arguments: checks)
@@ -39,17 +39,8 @@ struct PreviewWorldTests {
         let world = try PreviewRig.world(check.arguments, timeZone: #require(TimeZone(identifier: check.zone)))
         let snapshot = try #require(world.snapshot), slices = snapshot.slices, did = try #require(world.did)
 
-        // The snapshot, slice by slice. The likes are `-social`'s, in `own`.
-        var held: JSONObject = [:]
-        held["trackers"] = PreviewRig.digest(slices.trackers.map(PreviewRig.line))
-        held["entriesByTracker"] = PreviewRig.digest(slices.entriesByTracker.values.flatMap { $0.map(PreviewRig.line) })
-        for slice in ListSlice.allCases where slice != .likes { held[slice.rawValue] = PreviewRig.digest(slices[slice].map(PreviewRig.line)) }
-        for slice in SingletonSlice.allCases { held[slice.rawValue] = PreviewRig.digest([slices[slice]].compactMap(\.self).map(PreviewRig.line)) }
-        if let clock = snapshot.runningTimer {
-            let said: JSONValue = ["trackerUri": .string(clock.trackerUri), "startedAt": .string(clock.startedAt),
-                                   "category": clock.category.map(JSONValue.string) ?? .null, "note": clock.note.map(JSONValue.string) ?? .null]
-            held["runningTimer"] = [1, .string(PreviewRig.sha(PreviewRig.masked(PreviewRig.canonical(said))))]
-        }
+        // The snapshot, slice by slice.
+        let held = PreviewRig.digests(slices, running: snapshot.runningTimer)
         let expected = check.says["snapshot"]?.objectValue ?? [:]
         for (slice, digest) in held where digest.arrayValue?.first != .int(0) { #expect(digest == expected[slice], "\(slice)") }
         for slice in expected.keys { #expect(held[slice] == expected[slice], "\(slice)") }
@@ -58,6 +49,18 @@ struct PreviewWorldTests {
         func kept(_ key: String) throws -> JSONValue { try world.kv.string(forKey: key).map { try TrackerJSON.decode(Data($0.utf8)) } ?? [:] }
         let device: JSONValue = ["settings": try kept(CheckinDeviceStore.settingsKey(did: did)), "later": try kept(CheckinDeviceStore.laterKey(did: did))]
         #expect(PreviewRig.sha(PreviewRig.canonical(device)) == check.says["device"]?.stringValue)
+
+        let seen = try #require(says(check, "notifSeen").flatMap { JSDate.parseMs($0, cal: world.clock.cal) })
+        #expect(world.kv.string(forKey: NotificationStore.seenKey(did: did)) == jsNumberString(seen))
+
+        // What `-social` adds to the account's own repo.
+        var own = [TrackerCollection.like.nsid, "app.bsky.graph.follow"].flatMap { world.services.records(did: did, collection: $0) }
+        if check.arguments.variant == "connected" {
+            // Which has follows of its own to count.
+            let alone = try PreviewRig.world(PreviewArguments("connected", now: check.arguments.now))
+            own.removeAll { alone.services.record(did: did, collection: $0.collection, rkey: $0.rkey) != nil }
+        }
+        #expect(PreviewRig.digest(own.map { "\($0.collection)/\($0.rkey) \(PreviewRig.canonical(.object($0.value)))" }) == check.says["own"])
 
         // Everyone else, through the AppView.
         let transport = try #require(world.transport as? PreviewTransport)
@@ -71,4 +74,6 @@ struct PreviewWorldTests {
         }
         #expect(Set(tables.keys).isSubset(of: appView.tables.keys))
     }
+
+    private func says(_ check: Check, _ key: String) -> String? { check.says[key]?.stringValue }
 }

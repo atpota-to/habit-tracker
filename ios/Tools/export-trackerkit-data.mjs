@@ -944,11 +944,9 @@ async function routesPart() {
 // changes it; then other moments: earlier and later the same day, each other
 // weekday, across the clocks' change and the year's.
 const londonRows = (variants) => [
-  ...['artboard', ...variants].map((v) => [v, '2026-10-18T20:20', 'none']),
-  ...['private-fields', 'areas', 'routes', 'evening:6,private-fields'].flatMap((v) => [
-    [v, '2026-10-18T20:20', 'on'],
-    [v, '2026-10-18T20:20', 'off'],
-  ]),
+  ...['artboard', ...variants].map((v) => [v, '2026-10-18T20:20', v.includes('private-fields') ? 'on' : 'none']),
+  ...['areas', 'routes'].map((v) => [v, '2026-10-18T20:20', 'on']),
+  ...['private-fields', 'areas', 'routes', 'evening:6,private-fields'].map((v) => [v, '2026-10-18T20:20', 'off']),
   ...['2026-10-12T09:00', '2026-10-18T06:30', '2026-10-18T14:00', '2026-10-18T20:09', '2026-10-18T21:14', '2026-10-19T08:00', '2026-10-25T09:00', '2026-11-03T19:12', '2026-12-31T23:30'].map((now) => ['artboard', now, 'none']),
   ...['2026-10-18T06:30', '2026-10-19T14:00', '2026-10-20T14:00', '2026-10-21T14:00', '2026-10-22T14:00', '2026-10-23T14:00', '2026-10-24T06:00'].flatMap((now) => [
     ['metrics', now, 'none'],

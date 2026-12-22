@@ -80,6 +80,23 @@ enum PreviewRig {
         return String(decoding: out, as: UTF8.self)
     }
 
+    /// Every slice, as `preview-worlds-<zone>.json` has it. The likes are
+    /// `-social`'s, in `own` there.
+    static func digests(_ slices: RecordSlices, running: RunningClock?) -> JSONObject {
+        var held: JSONObject = [:]
+        held["trackers"] = digest(slices.trackers.map(line))
+        held["entriesByTracker"] = digest(slices.entriesByTracker.values.flatMap { $0.map(line) })
+        for slice in ListSlice.allCases where slice != .likes { held[slice.rawValue] = digest(slices[slice].map(line)) }
+        for slice in SingletonSlice.allCases { held[slice.rawValue] = digest([slices[slice]].compactMap(\.self).map(line)) }
+        if let running {
+            let said: JSONValue = ["trackerUri": .string(running.trackerUri), "startedAt": .string(running.startedAt),
+                                   "category": running.category.map(JSONValue.string) ?? .null,
+                                   "note": running.note.map(JSONValue.string) ?? .null]
+            held["runningTimer"] = [1, .string(sha(masked(canonical(said))))]
+        }
+        return held
+    }
+
     static func line(_ record: RepoRecord) -> String {
         "\(record.uri) \(canonical(.object(record.value)))\(record.part == nil ? "" : " joined")"
     }

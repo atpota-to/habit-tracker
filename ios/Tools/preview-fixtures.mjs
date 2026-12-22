@@ -567,7 +567,44 @@ function answers(F, SF, AV, SN, root, shootText) {
   const strip = (v) => (Array.isArray(v) ? v.map(strip) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'cid').map(([k, x]) => [k, strip(x)])) : v)
   const outNet = urls.map((url) => {
     const r = net.handle(new URL(url), 'fetch')
-    return { url, status: r.status, body: sha(canonical(strip(JSON.parse(r.body)))) }
+    const body = strip(JSON.parse(r.body))
+    // A host lists its collections by name; the harness, as it met them.
+    if (body.collections) body.collections.sort()
+    return { url, status: r.status, body: sha(canonical(body)) }
+  })
+
+  // The shortcuts, by the harness's own resolver.
+  const resolver = shootText.slice(shootText.indexOf('function recordPath('), shootText.indexOf('// ------------------------------------------------------------------ scenarios'))
+  const deps = { NS, splitUri, SOCIAL_PDS: SF.SOCIAL_PDS, PREVIEW_DID: F.PREVIEW_DID, PREVIEW_HANDLE: F.PREVIEW_HANDLE, FRIENDS: F.FRIENDS, SPACE_MEMBERS: F.SPACE_MEMBERS, BLOCKED: F.BLOCKED, findPerson: SF.findPerson, socialPath: SF.socialPath }
+  const { resolvePath, pdsWho } = new Function(...Object.keys(deps), `${resolver}return { resolvePath, pdsWho }`)(...Object.values(deps))
+  const routes = []
+  const route = (targets, { variant = 'artboard', spaces = false, withSocial = false } = {}) => {
+    const opts = { variant, spaces: true, ...(spaces ? { spacesMode: 'on' } : {}) }
+    const f = F.buildFixture(F.PREVIEW_DID, now, opts)
+    const sp = spaces ? F.buildSpaceFixture(F.PREVIEW_DID, now, { variant }) : null
+    const so = withSocial ? SF.buildSocialFixture(f, now, {}) : null
+    for (const target of targets) {
+      let path = null
+      try {
+        path = resolvePath(target, f, sp, so)
+      } catch {
+        // It says why in words of its own.
+      }
+      routes.push({ fixture: variant, spaces, social: withSocial, route: target, path })
+    }
+  }
+  const theirs = ['detail:Mira/Run', 'settings:Mira/Run/goal', 'history:mira okafor/reading', 'log:Jonas/Run', 'activity:Mira', 'activity:Mira/Reading', 'activity-link:Jonas', 'person:Mira', 'person:Rowan/trackers', 'person:blocked-one', 'challenge:100 km in november', 'challenge-link:Sunday long runs']
+  route(['/trackers?group=folder', 'detail:Run', 'tracker: run ', 'history:Reading', 'log:Water', 'settings:Run', 'settings:Run/goal', 'activity:Run', 'activity-link:Reading', 'checkin:evening', 'done:mood-sample', 'checkins:evening', 'challenge:Read every day', 'challenge-link:Autumn kilometres', 'area:Body', 'folder:mind', 'person:me', 'person:Alex Rivera/badges', 'person:Sam', 'person:priya/trackers', 'person:Rowan', 'detail:Nothing', 'area:Nothing', 'board:Nothing', 'space:Resting pulse', 'detail:Resting pulse', 'nothing:Run', 'Run', ...theirs])
+  route(['board:Training', 'board:mornings', 'detail:Run'], { variant: 'dashboards' })
+  route(['space:Resting pulse', 'space:Resting pulse/history', 'space:Rowan/Crew km', 'space:rowan/crew km/history', 'space:Nobody', 'detail:Resting pulse', 'settings:Resting pulse/sharing', 'activity:Resting pulse'], { spaces: true })
+  route(['person:me', `person:${me}`, 'challenge:Read every day', 'activity:Run', 'detail:Run', 'detail:Mira/Nothing', 'activity:Ben/Nothing', ...theirs], { withSocial: true })
+  const hosts = ['', 'alex', 'Mira', 'jonas berg', mira.did, `@${mira.handle}`, mira.handle, 'nobody', 'listRecords', 'alex/listRecords', 'Mira/com.atproto.repo.GETRECORD', 'mira/nothing', 'crowd1'].map((label) => {
+    try {
+      const { did, method = null } = pdsWho(label, social)
+      return { who: label, did, method }
+    } catch {
+      return { who: label, refused: true }
+    }
   })
 
   // The catalogues, by the harness's own searches.
@@ -577,7 +614,7 @@ function answers(F, SF, AV, SN, root, shootText) {
     ...['clarke', 'the of', 'left hand le guin', 'nothing like it'].map((words) => ({ kind: 'books', words, body: sha(canonical(books(words))), count: books(words).books.length })),
     ...['arrival', 'perfect days', 'day', ''].map((words) => ({ kind: 'films', words, body: sha(canonical(films(`mwapi:search "${words}"`))), count: films(`mwapi:search "${words}"`).results.bindings.length })),
   ]
-  return { queries: outQueries, net: outNet, catalogues }
+  return { queries: outQueries, net: outNet, catalogues, routes, hosts }
 }
 
 /** `rows`: `[variant, local moment, spaces]`; `withAnswers`: the fakes' answers too. */

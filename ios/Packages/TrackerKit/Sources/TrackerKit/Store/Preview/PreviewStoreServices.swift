@@ -19,7 +19,7 @@ public final class PreviewStoreServices: StoreServices {
     /// - Parameter clock: which local day a record falls on, for a connection's
     ///   preview.
     public convenience init(clock: any StoreClock, handles: [String: String] = [:]) {
-        self.init(host: PreviewHost(), clock: clock, handles: handles)
+        self.init(host: PreviewHost(ids: PreviewIDSource(now: clock.now())), clock: clock, handles: handles)
     }
 
     init(host: PreviewHost, clock: any StoreClock, handles: [String: String]) {
@@ -179,9 +179,8 @@ public final class PreviewStoreServices: StoreServices {
     /// service's.
     public func sendComposedPost(did: String, post: ComposedPost) async throws -> PostResult {
         try reach()
-        let collection = "app.bsky.feed.post", now = clock.now()
-        let rkey = TID.encode(micros: UInt64(max(0, JSEpoch.ms(now))) * 1000 + UInt64(host.written), clockId: 0)
-        put(["$type": .string(collection), "text": .string(post.message), "createdAt": .string(ISOTime.string(now))],
+        let collection = "app.bsky.feed.post", rkey = host.ids.tid()
+        put(["$type": .string(collection), "text": .string(post.message), "createdAt": .string(ISOTime.string(clock.now()))],
             did: did, collection: collection, rkey: rkey)
         let held = record(did: did, collection: collection, rkey: rkey)
         return PostResult(uri: held?.uri ?? "", cid: held?.cid, rkey: rkey)

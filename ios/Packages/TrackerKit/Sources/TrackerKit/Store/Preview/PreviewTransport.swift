@@ -213,7 +213,7 @@ struct PreviewTransport: HTTPTransport {
 
     /// The key a write names, or a new one.
     private func key(_ ask: Ask) -> String {
-        ask.body["rkey"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } ?? TIDGenerator.shared.next()
+        ask.body["rkey"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } ?? host.ids.tid()
     }
 
     /// `com.atproto.space.*` and `com.atproto.simplespace.*`.
@@ -247,7 +247,7 @@ struct PreviewTransport: HTTPTransport {
             host.remove(repo, collection, key(ask))
         case "com.atproto.simplespace.createSpace":
             let type = ask.body["type"]?.stringValue ?? ""
-            let skey = ask.body["skey"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } ?? TIDGenerator.shared.next()
+            let skey = ask.body["skey"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } ?? host.ids.tid()
             let made = SpaceURI.build(authority: account.did, type: type, skey: skey) ?? ""
             host.open([PreviewHost.Space(uri: made, type: type, skey: skey)], members: [made: []])
             return Self.ok(["uri": .string(made)])

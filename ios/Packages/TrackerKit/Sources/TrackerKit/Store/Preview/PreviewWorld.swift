@@ -17,6 +17,8 @@ public struct PreviewWorld: Sendable {
     public let route: String?
     /// The moment, always the same one.
     public let clock: FixedStoreClock
+    /// Keys of what is made here, from that moment on.
+    public let ids: any IDSource
     /// Addresses on hosts that don't exist, which `transport` answers; no
     /// AppView without `-social`.
     public let config: AppConfig
@@ -64,6 +66,7 @@ public struct PreviewWorld: Sendable {
         let units = arguments.units
         let ofDevice = units.map { $0.device || arguments.signedOut } ?? false
         clock = FixedStoreClock(now: now, timeZone: timeZone, locale: Locale(identifier: ofDevice && units?.system == .imperial ? "en_US" : "en_GB"))
+        ids = PreviewIDSource(now: now)
         connectivity = PreviewConnectivity()
 
         // The records, and what goes wrong with them.
@@ -93,7 +96,7 @@ public struct PreviewWorld: Sendable {
                 return person.did
             }
         }
-        let host = PreviewHost(faults: faults)
+        let host = PreviewHost(faults: faults, ids: ids)
         host.seed(account.repos.filter { arguments.spaces == .on || $0.space == nil }.flatMap { $0.collections.flatMap(\.rows) })
         host.seed(records.people.rows)
         if arguments.spaces == .on { host.open(records.spaces, members: records.members) }

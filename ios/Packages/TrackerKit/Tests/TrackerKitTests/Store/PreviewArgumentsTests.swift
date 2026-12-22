@@ -1,0 +1,138 @@
+// A preview's launch arguments (docs/ios/README.md A4.3): what each says, the
+// ones that say nothing, and `-route`'s shortcuts against the web's own
+// (`shoot.mjs#resolvePath`, `socialFixture.mjs#socialPath`, as
+// `preview-worlds-london.json` has them). 00 §4.6 names no suite for it.
+
+import Foundation
+import Testing
+@testable import TrackerKit
+
+struct PreviewArgumentsTests {
+    private func read(_ line: String) throws -> PreviewArguments? {
+        try PreviewArguments(launch: ["/Applications/Tracker.app/Tracker"] + line.split(separator: " ").map(String.init))
+    }
+
+    @Test func anOrdinaryLaunchHasNone() throws {
+        #expect(try read("") == nil)
+        #expect(try read("-NSDoubleLocalizedStrings YES") == nil)
+        #expect(try read("-route /trackers -social") == nil)
+    }
+
+    @Test func eachIsRead() throws {
+        #expect(try read("-fixture default") == PreviewArguments())
+        #expect(try read("-fixture artboard -AppleLanguages (en)") == PreviewArguments())
+        #expect(try read("-fixture evening:3 -route detail:Run -now 2026-10-21T14:00")
+            == PreviewArguments("evening:3", route: "detail:Run", now: "2026-10-21T14:00"))
+        #expect(try read("-route /friends -social -unread -fixture default")
+            == PreviewArguments(route: "/friends", social: true, unread: true))
+        for mode in PreviewArguments.AppViewMode.allCases {
+            #expect(try read("-fixture default -social \(mode.rawValue)") == PreviewArguments(social: true, appView: mode))
+        }
+        #expect(try read("-fixture areas -spaces") == PreviewArguments("areas", spaces: .on))
+        #expect(try read("-fixture areas -spaces off -cold") == PreviewArguments("areas", spaces: .off, cold: true))
+        #expect(try read("-fixture default -offline -booting") == PreviewArguments(offline: true, booting: true))
+        #expect(try read("-fixture default -first-load hold") == PreviewArguments(firstLoad: .hold))
+        #expect(try read("-fixture default -first-load fail") == PreviewArguments(firstLoad: .fail))
+        #expect(try read("-fixture default -units imperial") == PreviewArguments(units: .init(.imperial)))
+        #expect(try read("-fixture default -units device:metric") == PreviewArguments(units: .init(.metric, device: true)))
+        // A flag with nothing after it takes the next one for a flag.
+        #expect(try read("-fixture default -spaces -social -offline") == PreviewArguments(social: true, spaces: .on, offline: true))
+    }
+
+    @Test func aVariantIsItsFlagsInAnyOrder() throws {
+        #expect(PreviewArguments("workouts,evening:6").variant == "evening:6,workouts")
+        #expect(PreviewArguments("evening").variant == "evening:0")
+        #expect(PreviewArguments("default, metrics,metrics").variant == "metrics")
+        let visitor = PreviewArguments("signed-out")
+        #expect(visitor.signedOut && visitor.variant == "artboard")
+        #expect(PreviewArguments("signed-out,metrics").variant == "metrics")
+        // Its private parts live in the personal space.
+        #expect(PreviewArguments("private-fields").spaces == .on)
+        #expect(PreviewArguments("private-fields", spaces: .off).spaces == .off)
+    }
+
+    @Test func someonesHostGoesWrong() throws {
+        func host(_ word: String) throws -> PreviewArguments.HostFailure? { try read("-fixture default -social -pds \(word)")?.host }
+        #expect(try host("error") == .init(mode: .error))
+        #expect(try host("hold:mira") == .init(mode: .hold, who: "mira"))
+        #expect(try host("error:did:plc:preview7friend7mira") == .init(mode: .error, who: "did:plc:preview7friend7mira"))
+        #expect(try host("hold:listRecords") == .init(mode: .hold, method: "com.atproto.repo.listRecords"))
+        #expect(try host("hold:alex/com.atproto.repo.GETRECORD") == .init(mode: .hold, who: "alex", method: "com.atproto.repo.getRecord"))
+    }
+
+    @Test(arguments: [
+        ("-fixture", "-fixture needs a value"),
+        ("-fixture default -now -social", "-now needs a value"),
+        ("-fixture default -social often", "-social often: want hold | error | empty"),
+        ("-fixture default -spaces on", "-spaces on: want off"),
+        ("-fixture default -first-load slow", "-first-load slow: want hold | fail"),
+        ("-fixture default -units stone", "-units stone: want metric | imperial | device:metric | device:imperial"),
+        ("-fixture default -pds gone", "-pds gone: want error | hold, optionally :<who>, :<method> or :<who>/<method>"),
+        ("-fixture default -pds hold:mira/likes", "-pds hold:mira/likes: after the slash, a read (listRecords, getRecord, describeRepo)"),
+    ])
+    func aWrongOneIsSaid(_ line: String, _ words: String) throws {
+        #expect { try read(line) } throws: { ($0 as? PreviewArgumentError)?.description == words }
+    }
+
+    // MARK: Over the fixtures
+
+    @Suite(.enabled(if: PreviewRig.isInRepo, "the app's fixtures aren't here"))
+    struct Fixtures {
+        private func refusal(_ arguments: PreviewArguments) -> String? {
+            do {
+                _ = try PreviewRig.world(arguments)
+                return nil
+            } catch {
+                return (error as? PreviewArgumentError)?.description ?? "\(error)"
+            }
+        }
+
+        @Test func whatIsNotThereIsSaid() throws {
+            #expect(refusal(PreviewArguments("gym"))?.contains("evening:3") == true)
+            #expect(refusal(PreviewArguments(now: "teatime"))?.contains("teatime") == true)
+            #expect(refusal(PreviewArguments(host: .init(mode: .error))) == "-pds needs -social or -fixture signed-out")
+            #expect(refusal(PreviewArguments(social: true, host: .init(mode: .error, who: "nobody")))?.contains("alex, mira") == true)
+            let nothing = try #require(refusal(PreviewArguments(route: "detail:Nothing")))
+            #expect(nothing.hasPrefix("No tracker named Nothing in the fixture. Have: ") && nothing.contains("Run") && nothing.contains("Water"))
+            #expect(refusal(PreviewArguments(route: "detail:Mira/Run"))?.contains("-social") == true)
+            #expect(refusal(PreviewArguments(route: "space:Resting pulse"))?.contains("-spaces") == true)
+        }
+
+        @Test func shortcutsLeadWhereTheWebsDo() throws {
+            let asked = PreviewTransportTests.said("routes")
+            #expect(asked.count == 70)
+            // One world for each state, its shortcuts looked up in it.
+            for (_, group) in Dictionary(grouping: asked, by: { "\($0["fixture"] ?? .null) \($0["spaces"] ?? .null) \($0["social"] ?? .null)" }) {
+                let first = try #require(group.first)
+                let spaces: PreviewArguments.Spaces = first["spaces"] == .bool(true) ? .on : .unset
+                let records = try PreviewRecordsAt(variant: PreviewArguments(first["fixture"]?.stringValue ?? "").variant, spaces: spaces, now: nil,
+                                                   cal: JSCalendar(timeZone: PreviewRig.london), withPeople: first["social"] == .bool(true), read: PreviewRig.file)
+                let routes = PreviewRoutes(records: records, servesSpaces: spaces == .on)
+                for ask in group {
+                    let target = try #require(ask["route"]?.stringValue)
+                    #expect((try? routes.path(target)) == ask["path"]?.stringValue, "\(target)")
+                }
+            }
+        }
+
+        @Test func aWorldOpensOnItsRoute() throws {
+            #expect(try PreviewRig.world(PreviewArguments()).route == nil)
+            #expect(try PreviewRig.world(PreviewArguments(route: "/trackers?group=folder")).route == "/trackers?group=folder")
+            #expect(try PreviewRig.world(PreviewArguments(route: "person:Mira", social: true)).route == "/profile/did:plc:preview7friend7mira")
+        }
+
+        @Test func whoseHostIsLookedUpAsTheWebDoes() throws {
+            let asked = PreviewTransportTests.said("hosts")
+            #expect(asked.count == 13)
+            for ask in asked {
+                let who = try #require(ask["who"]?.stringValue)
+                let faults = try? {
+                    let arguments = try #require(try PreviewArguments(launch: ["-fixture", "default", "-social", "-pds", who.isEmpty ? "error" : "error:\(who)"]))
+                    return try PreviewRig.world(arguments).host.faults
+                }()
+                #expect((faults == nil) == (ask["refused"] == .bool(true)), "\(who)")
+                #expect(faults?.person == ask["did"]?.stringValue && faults?.method == ask["method"]?.stringValue, "\(who)")
+            }
+        }
+    }
+}

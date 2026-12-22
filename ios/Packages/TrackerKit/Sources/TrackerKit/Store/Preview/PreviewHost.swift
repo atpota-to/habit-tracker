@@ -51,9 +51,11 @@ final class PreviewHost: Sendable {
 
     private let state = Mutex(State())
     let faults: Faults
+    let ids: any IDSource
 
-    init(faults: Faults = Faults()) {
+    init(faults: Faults = Faults(), ids: any IDSource = SystemIDSource()) {
         self.faults = faults
+        self.ids = ids
     }
 
     // MARK: Records
@@ -209,5 +211,25 @@ final class PreviewHost: Sendable {
     static func hold() async throws -> Never {
         while true { try await Task.sleep(for: .seconds(3600)) }
     }
+}
+
+/// Keys for what is made in a preview: from its own moment on, the same ones
+/// at every launch.
+final class PreviewIDSource: IDSource {
+    private let micros: Mutex<Int>
+
+    init(now: Date) {
+        micros = Mutex(JSEpoch.ms(now) * 1000)
+    }
+
+    private func next() -> Int {
+        micros.withLock { micros in
+            micros += 1
+            return micros
+        }
+    }
+
+    func tid() -> String { TID.encode(micros: UInt64(max(0, next())), clockId: 0) }
+    func opId() -> String { "preview-\(String(next(), radix: 36))" }
 }
 #endif
