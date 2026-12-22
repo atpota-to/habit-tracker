@@ -1,0 +1,293 @@
+// The app's store (docs/ios/port/02-store.md §1.1 to §1.3, §3.4, §3.7;
+// `src/state/trackerStore.js`): every record the account holds, changed here
+// first, saved on this device, and sent to its host when there is a network.
+//
+// This file is the class: its state, what it is built from, and the two moves
+// every action makes, change the state and `persist()`. The actions are its
+// extensions, one file each (02 §3.1). An extension can't declare a stored
+// property, so all of them are here.
+//
+// What the web keeps in module variables is instance state (§3.7). The main
+// actor stands for its single thread: code with no `await` in it runs whole,
+// and whatever resumes after one checks `generation` before it writes, since
+// another account may be bound by then.
+
+import Foundation
+import Observation
+
+@MainActor @Observable public final class TrackerStore {
+    // MARK: What the screens read (§1.2)
+
+    /// `ready` from a snapshot or a load that landed; `error` only from a load
+    /// that failed with nothing painted.
+    public internal(set) var status: LoadStatus = .idle
+    /// Newest first.
+    public internal(set) var trackers: [RepoRecord] = []
+    /// By tracker URI, each list in entry-time order. A tracker with nothing
+    /// logged has no key or an empty list: read them alike. A form's rows are
+    /// joined with their private parts.
+    public internal(set) var entriesByTracker: [String: [RepoRecord]] = [:] {
+        didSet { entriesRevision &+= 1 }
+    }
+    /// The private parts of this account's form rows, orphans included.
+    public internal(set) var entryParts: [RepoRecord] = []
+    /// When this session last read the row parts whole. Never saved: a cold
+    /// start must not take the parts it painted for all there are.
+    public internal(set) var partsAt: Date?
+    /// The private parts of this account's areas.
+    public internal(set) var folderParts: [RepoRecord] = []
+    /// `partsAt`, for the areas' parts.
+    public internal(set) var folderPartsAt: Date?
+    public internal(set) var folders: [RepoRecord] = []
+    public internal(set) var challenges: [RepoRecord] = []
+    public internal(set) var participations: [RepoRecord] = []
+    public internal(set) var follows: [RepoRecord] = []
+    public internal(set) var likes: [RepoRecord] = []
+    public internal(set) var blocks: [RepoRecord] = []
+    public internal(set) var dashboards: [RepoRecord] = []
+    public internal(set) var widgets: [RepoRecord] = []
+    /// nil: the account has none, or it hasn't been read (`known` says which).
+    public internal(set) var preferences: RepoRecord?
+    public internal(set) var progress: RepoRecord?
+    public internal(set) var referral: RepoRecord?
+    public internal(set) var profile: RepoRecord?
+    /// The clock running now, on whichever device it was started.
+    public internal(set) var runningTimer: RunningClock?
+    /// Two sessions from one clock, stopped on two devices.
+    public internal(set) var timerConflicts: [SessionConflict] = []
+    /// Who invited this account, waiting for its answer.
+    public internal(set) var pendingReferrer: PendingReferrer?
+    public internal(set) var checkins: RepoRecord?
+    /// In occurrence order.
+    public internal(set) var checkinRecords: [RepoRecord] = []
+    /// The last load this session whose every read came back.
+    public internal(set) var loadedAt: Date?
+    /// The last load this session that came back at all, failed ones too.
+    public internal(set) var settledAt: Date?
+    /// Why the first load failed.
+    public internal(set) var error: String?
+    /// A load is running again after a failed first one. `status` stays
+    /// `error` meanwhile: `loading` would swap the app for the boot screen and
+    /// lose an open flow's draft.
+    public internal(set) var retrying = false
+    /// The trackers whose last write the host refused for good this session.
+    public internal(set) var refused: [String] = []
+    /// The singletons the host was seen to have or not to have (§2.7).
+    public internal(set) var known: Set<SingletonSlice> = []
+    /// The account bound; nil signed out.
+    public internal(set) var did: String?
+    /// Bumped when the device's region changes, for `unitsViewer`.
+    var localeRevision = 0
+
+    // MARK: What it is built from
+
+    @ObservationIgnored let services: any StoreServices
+    @ObservationIgnored let outbox: Outbox
+    @ObservationIgnored let snapshots: SnapshotCache
+    @ObservationIgnored let kv: any KeyValueStore
+    @ObservationIgnored let sync: SyncStatus
+    @ObservationIgnored let toasts: ToastCenter
+    @ObservationIgnored let spaces: SpaceStore
+    @ObservationIgnored let device: CheckinDeviceStore
+    @ObservationIgnored let shares: ShareLedger
+    @ObservationIgnored let compose: ComposeRequests
+    @ObservationIgnored let clock: any StoreClock
+    @ObservationIgnored let ids: any IDSource
+    @ObservationIgnored let connectivity: any ConnectivityProvider
+    @ObservationIgnored let haptic: @MainActor (HapticIntent) -> Void
+    @ObservationIgnored let timers: any StoreTimers
+
+    // MARK: The session (the web's module variables, §1.1)
+
+    /// JS `sessionGen`: moves with every reset. Work that began under another
+    /// one is another account's.
+    @ObservationIgnored var generation = 0
+    /// The account's handle: share text and the invite link's `ref`.
+    @ObservationIgnored var handle: String?
+
+    // Loads.
+    @ObservationIgnored var journal = LoadJournal()
+    @ObservationIgnored var loadSeq = 0
+    /// The newest load to have landed: an older one landing after it is stale.
+    @ObservationIgnored var appliedLoadSeq = 0
+    /// Loads running that began from `error`.
+    @ObservationIgnored var retries = 0
+    /// When the last resync began, on `timers`' clock.
+    @ObservationIgnored var lastResyncAt: Duration?
+    /// Ticks with every change of the running clock made here: a load that
+    /// began before one has a stale clock.
+    @ObservationIgnored var timerEpoch = 0
+    /// Reads under way that confirm a singleton (`confirmSingleton`).
+    @ObservationIgnored var confirming: [SingletonSlice: Task<Bool, Never>] = [:]
+    /// What the spaces were when the store last looked at them.
+    @ObservationIgnored var lastSpaceKey: String?
+    /// The tracker collections the last load read whole, by space.
+    @ObservationIgnored var spaceTrackerReads: [String: Set<String>] = [:]
+    @ObservationIgnored var spaceStreaks = SpaceMerge.Streaks()
+
+    // The drain.
+    @ObservationIgnored var ledger = WriteLedger()
+    @ObservationIgnored var refusedWrites = RefusedWrites()
+    @ObservationIgnored var flushTimer: StoreTimer?
+    /// The pass under way: whoever flushes meanwhile waits for it.
+    @ObservationIgnored var drain: (id: Int, task: Task<Void, Never>)?
+    @ObservationIgnored var lastDrainId = 0
+    /// Each occurrence as this device last saw it on the host: the base its
+    /// next write is merged from (§2.19).
+    @ObservationIgnored var occurrencesSeen: [String: JSONObject] = [:]
+
+    // Private parts (§1.20, §2.26).
+    /// `<part collection>::<rkey>` of parts whose queued write a refusal
+    /// dropped or rewrote: until the parts are read again, an edit that leaves
+    /// one as it is still sends it.
+    @ObservationIgnored var partsDecidedAway: Set<String> = []
+    /// Rows whose queued part a refusal dropped, none queued since: a load
+    /// that couldn't read the parts leaves the one held out.
+    @ObservationIgnored var partsDropped: Set<String> = []
+    /// Parts of gone trackers and folders already deleted once this session.
+    @ObservationIgnored var partsSwept: Set<String> = []
+    @ObservationIgnored var folderPartsSwept: Set<String> = []
+    /// Areas deleted this session: an Undo may still want their parts.
+    @ObservationIgnored var areasDeletedHere: Set<String> = []
+    /// Form rows deleted this session, as they were held, oldest first
+    /// (`rememberDeletedRow`).
+    @ObservationIgnored var deletedRows: [(key: String, row: RepoRecord)] = []
+    /// The unsaved-private toast on screen, said once while it shows. It
+    /// outlives a reset, as the toast does.
+    @ObservationIgnored var unsavedToast: (id: Int, words: String)?
+
+    // Actions.
+    /// Connected trackers with a sync under way.
+    @ObservationIgnored var syncing: Set<String> = []
+    /// A clock being stopped: `stopClock` must not start again inside itself.
+    @ObservationIgnored var isStoppingClock = false
+    /// Ticks with every assignment of `entriesByTracker`; what
+    /// `heldRkeys` was built at.
+    @ObservationIgnored private(set) var entriesRevision = 0
+    /// `heldEntryRkeys`' cache: rkey to the tracker holding it.
+    @ObservationIgnored var heldRkeys: (revision: Int, map: [String: String])?
+
+    // MARK: Building it
+
+    public convenience init(services: any StoreServices, outbox: Outbox, snapshots: SnapshotCache,
+                            kv: any KeyValueStore, sync: SyncStatus, toasts: ToastCenter, spaces: SpaceStore,
+                            device: CheckinDeviceStore, shares: ShareLedger, compose: ComposeRequests,
+                            clock: any StoreClock, ids: any IDSource, connectivity: any ConnectivityProvider,
+                            haptic: @escaping @MainActor (HapticIntent) -> Void) {
+        self.init(services: services, outbox: outbox, snapshots: snapshots, kv: kv, sync: sync, toasts: toasts,
+                  spaces: spaces, device: device, shares: shares, compose: compose, clock: clock, ids: ids,
+                  connectivity: connectivity, timers: SystemStoreTimers(), haptic: haptic)
+    }
+
+    init(services: any StoreServices, outbox: Outbox, snapshots: SnapshotCache, kv: any KeyValueStore,
+         sync: SyncStatus, toasts: ToastCenter, spaces: SpaceStore, device: CheckinDeviceStore, shares: ShareLedger,
+         compose: ComposeRequests, clock: any StoreClock, ids: any IDSource, connectivity: any ConnectivityProvider,
+         timers: any StoreTimers, haptic: @escaping @MainActor (HapticIntent) -> Void) {
+        self.services = services
+        self.outbox = outbox
+        self.snapshots = snapshots
+        self.kv = kv
+        self.sync = sync
+        self.toasts = toasts
+        self.spaces = spaces
+        self.device = device
+        self.shares = shares
+        self.compose = compose
+        self.clock = clock
+        self.ids = ids
+        self.connectivity = connectivity
+        self.timers = timers
+        self.haptic = haptic
+        spaces.onChange { [weak self] in self?.spacesChanged() }
+    }
+
+    // MARK: Every action's helpers
+
+    /// No account bound. Every mutation a page can reach asks this before it
+    /// changes anything (§1.19, C-97): its op would be dropped, and the page
+    /// would show a follow or a log that never happened. It refuses without a
+    /// word: the control that asked shouldn't be there.
+    var noAccount: Bool { did == nil }
+
+    /// `isOnline()`.
+    var isOnline: Bool { connectivity.isOnline }
+
+    /// `nowIso()`.
+    var nowIso: String { ISOTime.string(clock.now()) }
+
+    /// JS `Date.now()`: an op's `ts`.
+    var nowMs: Int { JSEpoch.ms(clock.now()) }
+
+    /// A record as the store keeps it before the host has it: at the URI it
+    /// will have, in the repo it will be kept in.
+    ///
+    /// - Parameter author: the account, when the caller already holds it.
+    func record(_ collection: TrackerCollection, _ rkey: String, _ value: JSONObject, space: String? = nil,
+                cid: String? = nil, author: String? = nil) -> RepoRecord {
+        let owner = author ?? did ?? ""
+        let uri = space.flatMap {
+            SpaceURI.buildRecord(spaceUri: $0, authorDid: owner, collection: collection.nsid, rkey: rkey)
+        } ?? buildAtUri(did: owner, collection: collection.nsid, rkey: rkey)
+        return RepoRecord(uri: uri, rkey: rkey, cid: cid, collection: collection.nsid, space: space, value: value)
+    }
+
+    /// Every record slice at once: what a snapshot saves and a load merges
+    /// over.
+    var slices: RecordSlices {
+        get {
+            var out = RecordSlices()
+            out.trackers = trackers
+            out.entriesByTracker = entriesByTracker
+            out.folders = folders
+            out.challenges = challenges
+            out.participations = participations
+            out.follows = follows
+            out.likes = likes
+            out.blocks = blocks
+            out.dashboards = dashboards
+            out.widgets = widgets
+            out.checkinRecords = checkinRecords
+            out.entryParts = entryParts
+            out.folderParts = folderParts
+            out.preferences = preferences
+            out.progress = progress
+            out.referral = referral
+            out.profile = profile
+            out.checkins = checkins
+            return out
+        }
+        set {
+            trackers = newValue.trackers
+            entriesByTracker = newValue.entriesByTracker
+            folders = newValue.folders
+            challenges = newValue.challenges
+            participations = newValue.participations
+            follows = newValue.follows
+            likes = newValue.likes
+            blocks = newValue.blocks
+            dashboards = newValue.dashboards
+            widgets = newValue.widgets
+            checkinRecords = newValue.checkinRecords
+            entryParts = newValue.entryParts
+            folderParts = newValue.folderParts
+            preferences = newValue.preferences
+            progress = newValue.progress
+            referral = newValue.referral
+            profile = newValue.profile
+            checkins = newValue.checkins
+        }
+    }
+
+    /// `persist()`: this device's snapshot of the account, as the state is
+    /// now. The file is written a moment later (`SnapshotCache`), and at once
+    /// by `persistNow`.
+    func persist() {
+        guard let did else { return }
+        snapshots.save(StoreSnapshot(slices, runningTimer: runningTimer, known: known), did: did)
+    }
+
+    /// Writes the snapshot now: the app is leaving the screen.
+    public func persistNow() {
+        snapshots.persistNow()
+    }
+}
