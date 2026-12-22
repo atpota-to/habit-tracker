@@ -48,9 +48,9 @@ public struct ChallengeRowReading: Sendable, Equatable {
         }
     }
 
-    /// What it is called.
-    public static func name(_ challenge: ChallengeRef) -> String {
-        Analytics.truthyString(challenge.value["name"]) ?? "Challenge"
+    /// What it is called; `unnamed` for one without a name.
+    public static func name(_ challenge: ChallengeRef, unnamed: String = "Challenge") -> String {
+        Analytics.truthyString(challenge.value["name"]) ?? unnamed
     }
 
     /// The label it paints with, `tracker` or one of yours that could count it

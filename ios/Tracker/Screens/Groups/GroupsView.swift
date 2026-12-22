@@ -345,7 +345,7 @@ private struct SoonCard: View {
 
     var body: some View {
         let challenge = RepoRecord(uri: item.uri, rkey: "", collection: TrackerCollection.challenge.nsid, value: item.value)
-        let name = Analytics.truthyString(item.value["name"]) ?? "A challenge"
+        let name = ChallengeRowReading.name(challenge, unnamed: "A challenge")
         let meta = GroupPage.soonMeta(challenge.challenge, joined: item.joined, now: now, words: DateWords(locale: clock.locale, cal: clock.cal))
         // Joining is asked for as the page opens.
         Button { router.openChallenge(item.uri, join: true, value: challenge.challenge) } label: { SoonWords(name: name, meta: meta) }
