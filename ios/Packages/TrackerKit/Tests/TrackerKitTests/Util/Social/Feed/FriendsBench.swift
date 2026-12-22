@@ -188,6 +188,9 @@ enum FriendsBench {
         var entries: [String: [EntryRef]]
         var checkins: CheckinsValue
         var records: [OccurrenceRecord]
+        /// The two October challenges, and yours in them.
+        var challenges: [ChallengeRef]
+        var participations: [ParticipantRef]
 
         init() throws {
             let file = try TrackerJSON.decode(Fixtures.data("preview-london-2026-10-18T2020.json"))
@@ -203,6 +206,8 @@ enum FriendsBench {
             entries = try #require(snapshot["entriesByTracker"]?.objectValue).mapValues { try ($0.arrayValue ?? []).map(read) }
             checkins = CheckinsValue(raw: try #require(snapshot["checkins"]?.objectValue?["value"]?.objectValue))
             records = try #require(snapshot["checkinRecords"]?.arrayValue).map { OccurrenceRecord(try read($0)) }
+            challenges = try #require(snapshot["challenges"]?.arrayValue).map(read)
+            participations = try #require(snapshot["participations"]?.arrayValue).map(read)
         }
 
         func tracker(_ name: String) throws -> TrackerRef {
