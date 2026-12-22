@@ -32,16 +32,22 @@ struct OverlayHost: ViewModifier {
 private struct OverlaySheet: View {
     let overlay: AppOverlay
     let overlays: OverlayCenter
-    @Environment(TrackerStore.self) private var store
     @State private var detent: PresentationDetent?
 
     var body: some View {
-        sheet
+        sized.marksSheet()
+    }
+
+    @ViewBuilder private var sized: some View {
+        if case .log = overlay.payload {
+            // As tall as what its tracker asks, its note and all (D4b).
+            sheet
+        } else {
             // Over the scaffold's own, which are as tall as what is in it: these
             // hold still while a list loads or the keyboard comes. The rest of
             // how a sheet sits is the scaffold's.
-            .presentationDetents(detents, selection: Binding { detent ?? startsAt } set: { detent = $0 })
-            .marksSheet()
+            sheet.presentationDetents(detents, selection: Binding { detent ?? startsAt } set: { detent = $0 })
+        }
     }
 
     private func close() { overlays.close(overlay.id) }
@@ -67,27 +73,16 @@ private struct OverlaySheet: View {
 
     private var detents: Set<PresentationDetent> {
         switch overlay.payload {
-        case .log, .accounts: [.medium, .large]
-        case .compose, .report, .importFile, .library: [.large]
+        case .accounts: [.medium, .large]
+        case .log, .compose, .report, .importFile, .library: [.large]
         }
     }
 
     private var startsAt: PresentationDetent {
         switch overlay.payload {
-        case .log(let trackerUri, _, _, _): startsTall(trackerUri) ? .large : .medium
         // Add an account has the keyboard up.
         case .accounts(let intent): intent == .add ? .large : .medium
-        case .compose, .report, .importFile, .library: .large
-        }
-    }
-
-    /// A journal, a form and a session have more to fill in than half a screen
-    /// holds.
-    private func startsTall(_ trackerUri: String?) -> Bool {
-        guard let trackerUri else { return false }
-        switch store.trackers.first(where: { $0.uri == trackerUri })?.substrate {
-        case .list, .dataset, .time: return true
-        case .number, .game, .project, nil: return false
+        case .log, .compose, .report, .importFile, .library: .large
         }
     }
 }

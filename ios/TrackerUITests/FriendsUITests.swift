@@ -18,20 +18,29 @@ nonisolated final class FriendsUITests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
     }
 
+    /// The buttons of a card that stay down, a like among them, are switches here.
+    @MainActor private func toggle(_ app: XCUIApplication, starting words: String) -> XCUIElement {
+        app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
+    }
+
     /// A like goes and comes back, and a reply is left on the check-in's page.
     @MainActor func testALikeAndAReply() {
         let app = open()
         XCTAssertTrue(app.buttons["Mira Okafor"].firstMatch.waitForExistence(timeout: 60))
         XCTAssertTrue(app.buttons["Following"].isSelected)
-        let like = button(app, starting: "Like")
+        let like = toggle(app, starting: "Like")
         XCTAssertTrue(like.waitForExistence(timeout: 20))
-        let was = like.isSelected, said = like.label
+        XCTAssertEqual(like.label, "Like, 3 likes")
+        XCTAssertEqual(like.value as? String, "1", "yours is one of them")
         like.tap()
-        XCTAssertTrue(like.wait(for: \.isSelected, toEqual: !was, timeout: 5))
-        XCTAssertNotEqual(like.label, said, "the figure moves with it")
+        XCTAssertTrue(like.wait(for: \.label, toEqual: "Like, 2 likes", timeout: 5))
+        XCTAssertEqual(like.value as? String, "0")
+        like.tap()
+        XCTAssertTrue(like.wait(for: \.label, toEqual: "Like, 3 likes", timeout: 5))
 
         button(app, starting: "Replies").tap()
-        let field = app.textFields["Reply to Mira"].firstMatch
+        let field = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == 'Reply to Mira' AND elementType IN %@", [XCUIElement.ElementType.textField, .textView].map(\.rawValue))).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 20))
         XCTAssertTrue(app.staticTexts["Mira Okafor’s check-in"].firstMatch.exists)
         field.tap()
@@ -47,7 +56,7 @@ nonisolated final class FriendsUITests: XCTestCase {
         let find = app.buttons["Find people"].firstMatch
         XCTAssertTrue(find.waitForExistence(timeout: 60))
         find.tap()
-        let field = app.textFields["Find people"].firstMatch
+        let field = app.searchFields["Find people"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         app.typeText("mira")
         let mira = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Mira Okafor' AND label CONTAINS '@'")).firstMatch
@@ -81,7 +90,7 @@ nonisolated final class FriendsUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Friends’ check-ins are coming online"].waitForExistence(timeout: 60))
         app.buttons["Discover"].tap()
         XCTAssertTrue(app.staticTexts["Discover is coming online"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.textFields["Search public trackers"].exists)
+        XCTAssertFalse(app.searchFields["Search public trackers"].exists)
     }
 
     @MainActor func testItPassesTheSystemsAudit() throws {

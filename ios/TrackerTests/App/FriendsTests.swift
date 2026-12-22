@@ -32,7 +32,9 @@ import TrackerKit
         let app = try await launch("-fixture default"), before = app.store.trackers.count
         let copy = try #require(app.trackThisToo.copy(Self.swim))
         #expect(app.store.trackers.count == before + 1 && copy.uri.contains(app.store.did ?? "none"))
-        #expect(copy.value["name"] == "Swim" && copy.value["share"] == nil && copy.value["engagement"] == nil)
+        #expect(copy.value["name"] == "Swim" && copy.value["share"] == nil)
+        // Who can like and reply is what this account asks of its own, not what Jonas asks of his.
+        #expect(copy.value["engagement"] == "following")
         #expect(copy.value["source"]?.objectValue?["uri"] == .string(Self.swim.uri))
         #expect(copy.value["visibility"] == .string(app.store.defaultVisibility))
         #expect(app.store.savedCopy(of: Self.swim.uri)?.uri == copy.uri)
