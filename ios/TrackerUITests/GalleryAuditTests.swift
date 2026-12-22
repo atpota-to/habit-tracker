@@ -1,0 +1,116 @@
+// The system's accessibility audit over the design gallery (docs/ios/port/
+// 10-design-system.md §11). A test a section, each opened by its launch
+// argument and walked to its foot, since an audit sees only what is on screen:
+//
+//     app test -only-testing:TrackerUITests/GalleryAuditTests/testFields
+//
+// Contrast, hit regions, descriptions and traits are judged at the ordinary
+// text size; whether words are cut, at the largest, where the page is already
+// laid out for them. (At the ordinary size that check grows the text in place
+// and counts as cut whatever the growth pushed off the screen.) That every role
+// grows is TypographyTests'.
+//
+// To pass over an issue, name the element and say why in `expected`; never a
+// whole kind of issue.
+
+import XCTest
+
+nonisolated final class GalleryAuditTests: XCTestCase {
+    /// The longest page by far, of names and values: at the ordinary size only.
+    @MainActor func testTokens() throws { try audit("tokens", "Tokens", atLargestSize: false) }
+    @MainActor func testActions() throws { try audit("actions", "Actions") }
+    @MainActor func testChoosing() throws { try audit("choosing", "Choosing") }
+    @MainActor func testFields() throws { try audit("fields", "Fields") }
+    @MainActor func testLists() throws { try audit("lists", "Lists and headers") }
+    @MainActor func testOverlays() throws { try audit("overlays", "Overlays") }
+    @MainActor func testData() throws { try audit("data", "Data display") }
+    @MainActor func testTiles() throws { try audit("tiles", "Tiles, ledger and rows") }
+    @MainActor func testCheckin() throws { try audit("checkin", "Check-in") }
+    @MainActor func testSocial() throws { try audit("social", "Friends and You") }
+    @MainActor func testShell() throws { try audit("shell", "Shell") }
+
+    /// An issue the design accepts, with its reason beside it.
+    @MainActor private func expected(
+        _ issue: XCUIAccessibilityAuditIssue, _ element: XCUIElement, in section: String
+    ) -> Bool {
+        // A swatch's value and a chart's day letter. The audit samples pixels
+        // and misreads a few words this small; their pairs are among the 520
+        // ContrastTests holds to 4.5:1.
+        if section == "tokens", issue.auditType == .contrast {
+            return element.label.hasPrefix("#") || element.label.count == 1
+        }
+        return false
+    }
+
+    @MainActor private func audit(_ section: String, _ title: String, atLargestSize: Bool = true) throws {
+        continueAfterFailure = true
+        try walk(
+            section, title, size: "UICTContentSizeCategoryL",
+            for: [.contrast, .hitRegion, .sufficientElementDescription, .elementDetection, .trait])
+        if atLargestSize {
+            try walk(section, title, size: "UICTContentSizeCategoryAccessibilityXXXL", for: .textClipped)
+        }
+    }
+
+    @MainActor private func walk(
+        _ section: String, _ title: String, size: String, for kinds: XCUIAccessibilityAuditType
+    ) throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-gallery", section, "-UIPreferredContentSizeCategoryName", size]
+        app.launch()
+        XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 30), "\(section) opens at its page")
+        let page = app.scrollViews["gallery"]
+        XCTAssertTrue(page.waitForExistence(timeout: 10))
+
+        // What is under the bar, or cut by the foot of the screen, is judged
+        // on the screen that shows it whole.
+        let whole = app.frame.inset(by: UIEdgeInsets(top: 120, left: 0, bottom: 60, right: 0))
+        var seen = Set<String>()
+        var foot = try foot(of: page)
+        for _ in 0..<60 {
+            try audited(app, for: kinds) { issue in
+                guard let element = issue.element else { return false }
+                let frame = element.frame
+                guard whole.minY <= frame.minY, frame.maxY <= whole.maxY, !self.expected(issue, element, in: section) else { return true }
+                // Once each: a screen overlaps the one before it.
+                let first = seen.insert("\(issue.auditType.rawValue) \(element.elementType.rawValue) \(element.label)").inserted
+                if first { print("\(section) at \(size): \(issue.compactDescription), “\(element.label)” at \(frame)") }
+                return !first
+            }
+            guard foot > whole.maxY else { return }
+            // In the right-hand margin, where there is nothing to press.
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.85))
+            from.press(
+                forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.25)),
+                withVelocity: .fast, thenHoldForDuration: 0.1)
+            let next = try self.foot(of: page)
+            // The last screen, its foot over the home indicator.
+            if next >= foot { return }
+            foot = next
+        }
+        XCTFail("\(section) has no foot")
+    }
+
+    /// The audit gives up on a busy Mac ("failed to complete in time"): it gets
+    /// a second try.
+    @MainActor private func audited(
+        _ app: XCUIApplication, for kinds: XCUIAccessibilityAuditType,
+        _ passOver: @escaping (XCUIAccessibilityAuditIssue) throws -> Bool
+    ) throws {
+        do {
+            try app.performAccessibilityAudit(for: kinds, passOver)
+        } catch let error as NSError where error.domain == "com.apple.xcode.xctest.accessibilityAudit" && error.code == -56 {
+            try app.performAccessibilityAudit(for: kinds, passOver)
+        }
+    }
+
+    /// Where the lowest words on a page end. The page's plain containers reach
+    /// further, to the foot of the screen.
+    @MainActor private func foot(of page: XCUIElement) throws -> CGFloat {
+        func lowest(_ element: any XCUIElementSnapshot) -> CGFloat {
+            let own = element.elementType == .staticText ? element.frame.maxY : 0
+            return max(own, element.children.map(lowest).max() ?? 0)
+        }
+        return lowest(try page.snapshot())
+    }
+}

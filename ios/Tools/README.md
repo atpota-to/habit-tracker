@@ -14,10 +14,12 @@ what it writes with that change. `scripts/` is not changed by the Swift port.
 | `route-walks.mjs` (09 §5.1.12) | nothing: the 40 seeded random walks of 09 §5.1.12 (`WALK_SEED` 42, the spec pass's generator), read by the routes part into `route-tracks.json` | never, unless 09's walks change |
 | `export-collation.mjs` (01 §4.14, C-19) | the block between the `GENERATED` markers at the end of `Packages/TrackerKit/Sources/TrackerKit/Util/Core/JSCollation.swift`: the punctuation, currency, digit, Latin and script groups, contractions, variants, expansions (and the symbols ICU spells, 🆕 as NEW), accent weights, ignorables, the symbols' order and the zone overrides of `jsLocaleCompare` | a Node or ICU upgrade (the tables are read from the running Node's `Intl.Collator('en')`; its header names the ICU it read), or a change to the comparator's rules in the same file |
 | `export-tokens.mjs` (10 §3.2–3.3, §3.7, §13) | `Packages/TrackerKit/Sources/TrackerKit/DesignTokens/{NeutralTokens,LabelTokens}.swift`; `Packages/TrackerKit/Tests/TrackerKitTests/Design/TokenOracle.swift` (every contrast check `check-tokens.mjs` makes, with its exact ratio, the decorative pairs, the iOS-only `--l-mark` on `--sunken`, the composites of 10 §3.4 and `theme.js`' `PAGE_COLORS`) | `src/ui/tokens.css`, the pairs or colour maths in `scripts/design/check-tokens.mjs`, `src/app/theme.js` `PAGE_COLORS`, a CSS module's `color-mix` that a composite in its `COMPOSITES` ports |
+| `export-icons.mjs` (10 §7, S0.4) | `Tracker/Resources/Assets.xcassets/Icons/`: an `Icon-<name>` image set (an SVG, drawn as a template at any size) for each tracker glyph | `src/ui/icons.jsx`' drawing of a tracker glyph, `TRACKER_GLYPHS` in `src/utils/trackerGlyph.js` |
 
 ```
 node ios/Tools/export-trackerkit-data.mjs
 node ios/Tools/export-tokens.mjs
+node ios/Tools/export-icons.mjs
 node ios/Tools/export-collation.mjs
 ```
 
@@ -63,4 +65,9 @@ the comparator against Node over many pairs (every pair within each script,
 random words), which is how the gaps in `JSCollation.swift`'s header were
 measured.
 
-Still to come: `export-icons.mjs` (`icons.jsx` → the icon image sets, 10 §7).
+`export-icons.mjs` needs the web's `node_modules` (esbuild, React and
+react-dom): it renders each glyph of `icons.jsx` with React and keeps the
+markup, so a path is never copied by hand. It removes the set of a glyph that
+is gone, and a second run writes nothing. The app's own list is `ConceptIcon`:
+`ConceptIconTests` fails when `GlyphName` has a glyph with no image. The other
+icons are SF Symbols.

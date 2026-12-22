@@ -107,6 +107,10 @@ import Testing
         // A number is looked up as a column and kept; a name's own signs read
         // as the total's do.
         #expect(TrackerSettings.rollupDetail(RollupDef(raw: ["expr": " (km / h) * 100 "]), fields: fields) == "(Km÷day ÷ h) × 100")
+        // A column's key is its code units: a KELVIN SIGN isn't a K, nor the number 5 the text "5".
+        let foreign = [FieldDef(raw: ["key": "\u{212A}", "label": "Kelvin"]), FieldDef(raw: ["key": 5, "label": "Five"]),
+                       FieldDef(raw: ["key": "reps", "label": "Reps"])]
+        #expect(TrackerSettings.rollupDetail(RollupDef(raw: ["expr": "K * 5 * reps"]), fields: foreign) == "K × 5 × Reps")
         #expect(TrackerSettings.rollupDetail(nil, fields: fields) == "")
     }
 
@@ -190,6 +194,26 @@ import Testing
         #expect(rows.weekTotal == 215)
         #expect(rows.uncategorised == 1)
         #expect(rows.uncategorisedSeconds == 10)
+    }
+
+    /// Another app's choice that isn't text: a list has no category and isn't
+    /// "no category" either, and a number isn't the text it prints as (Node's
+    /// figures).
+    @Test func aChoiceThatIsNotText() {
+        let choices: [JSONValue] = [[], ["Deep"], [:], 5, true, .null, false, 0, "", "Deep"]
+        let rows = TrackerSettings.categoryRows(
+            Self.tracker(.time, ["categories": ["Deep", "5", 5, .null, "null", "true"]]),
+            choices.enumerated().map { i, choice in
+                RepoRecord(uri: "at://did:plc:me/to.atpota.tracker.entry/s\(i)", rkey: "s\(i)",
+                           collection: TrackerCollection.entry.nsid,
+                           value: ["choice": choice, "value": .int(1 << i), "date": "2026-10-14"])
+            }, now: cal.parseLocal(day: "2026-10-14", hour: 12)!, cal: cal)
+        #expect(rows.rows.map(\.label) == ["Deep", "5", "5", "null", "null", "true"])
+        #expect(rows.rows.map(\.sessions) == [1, 0, 1, 0, 0, 0])
+        #expect(rows.rows.map(\.seconds) == [512, 0, 8, 0, 0, 0])
+        #expect(rows.weekTotal == 1023)
+        #expect(rows.uncategorised == 4)
+        #expect(rows.uncategorisedSeconds == 480)
     }
 
     // MARK: Measured (D-24)
@@ -328,5 +352,28 @@ import Testing
         var posts = Self.measured
         posts.value["connection"] = ["collection": "app.bsky.feed.post", "metric": "count"]
         #expect(!TrackerSettings.goalMeasure(posts, [], goal: Goal(raw: ["type": "reach"]), viewer: Self.imperial).measured)
+    }
+
+    // MARK: What it is
+
+    @Test func whatATrackerIs() {
+        let ctx = ProjectContext(trackers: fx.trackers, entriesByTracker: fx.entriesByTracker)
+        func line(_ t: TrackerRef, _ substrate: Substrate, _ method: InputMethod?, _ ctx: ProjectContext? = nil,
+                  _ viewer: UnitsViewer = Self.metric, _ log: LogSink = .silent) -> ConfigLine {
+            TrackerSettings.configLine(t, substrate: substrate, method: method, ctx: ctx, viewer: viewer, now: fx.now, cal: cal, log: log)
+        }
+        let kitchen = fx.tracker("kitchen"), water = fx.tracker("water")
+        let met = GoalEngine(cal: cal, viewer: Self.metric)
+            .deriveGoalStatus(water, entries: fx.entries(of: water), now: fx.now).met == true
+        #expect(line(kitchen, .project, nil, ctx) == ConfigLine(config: ["Project"], status: [met ? "3 of 4 done" : "2 of 4 done"]))
+        // Without the trackers a linked step reads as not done, and says so.
+        let heard = BenchFixtures.Heard()
+        #expect(line(kitchen, .project, nil, nil, Self.metric, heard.sink).status == ["2 of 4 done"])
+        #expect(heard.said.count == 1 && heard.said[0].hasPrefix("trackerSettings.configLine:"))
+        #expect(line(fx.tracker("run"), .number, .value) == ConfigLine(config: ["Number", "Value", "km"]))
+        #expect(line(fx.tracker("reading"), .time, .clock).config == ["Time", "Clock", "3 categories"])
+        // A measured one in its reader's unit, never its base unit.
+        #expect(line(Self.measured, .number, .value) == ConfigLine(config: ["Number", "Value", "km"]))
+        #expect(line(Self.measured, .number, .value, nil, Self.imperial) == ConfigLine(config: ["Number", "Value", "mi"]))
     }
 }
