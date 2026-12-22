@@ -72,6 +72,7 @@ import UIKit
         }) {
             state.update(now.reading)
             takeInvite()
+            invite?.start()
             if now.ask != asked {
                 asked = now.ask
                 look()
@@ -82,7 +83,6 @@ import UIKit
     private func takeInvite() {
         guard invite == nil, let referrer = state.referrer else { return }
         invite = ReferralInviteModel(cx, referrer: referrer)
-        invite?.start()
     }
 
     var isOnline: Bool { cx.sync.online }
@@ -96,6 +96,8 @@ import UIKit
             state.looked(run, await FirstRunProfile.probeBskyProfile(agent, did: did))
         }
     }
+
+    var handle: String? { cx.me()?.handle }
 
     /// The account's picture on Bluesky.
     var blueskyPicture: URL? { cx.me()?.avatar.flatMap(URL.init(string:)) }
