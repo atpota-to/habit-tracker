@@ -17,6 +17,8 @@ struct AppServices {
     let spaces: SpaceService
     let bsky: BskyService
     let levels: LevelingService
+    /// The levels the feed's cards bring, kept for the other screens.
+    let levelCache: UserLevelCache
     let feed: FeedService
     let notifications: NotificationService
     let friends: FriendsService
@@ -48,7 +50,8 @@ struct AppServices {
         spaces = SpaceService(agent: agent, client: client, cache: spaceSupport, ids: ids, clock: clock)
         bsky = BskyService(appView: appView)
         levels = LevelingService(db: db)
-        feed = FeedService(db: db, bsky: bsky, levels: levels, levelCache: UserLevelCache())
+        levelCache = UserLevelCache()
+        feed = FeedService(db: db, bsky: bsky, levels: levels, levelCache: levelCache)
         notifications = NotificationService(db: db, feed: feed)
         friends = FriendsService(appView: appView, db: db)
         discovery = DiscoveryService(db: db)
