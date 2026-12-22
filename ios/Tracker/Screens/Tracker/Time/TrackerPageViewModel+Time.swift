@@ -8,7 +8,7 @@ import TrackerKit
 
 extension TrackerPageViewModel {
     private var time: TimeTracking {
-        TimeTracking(cal: clock.cal, dates: Dates(cal: clock.cal, words: DateWords(locale: clock.locale, cal: clock.cal)))
+        TimeTracking(cal: clock.cal, dates: dates)
     }
 
     // MARK: - The running clock
