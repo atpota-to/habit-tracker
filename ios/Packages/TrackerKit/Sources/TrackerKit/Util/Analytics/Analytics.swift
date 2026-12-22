@@ -783,11 +783,11 @@ public struct Analytics: Sendable {
     /// compare as bytes (the root collation orders `-` before the digits and
     /// weighs each of them once), anything else through `jsLocaleCompare`.
     static func keyOrder(_ a: String, _ b: String) -> Int {
+        if JSText.utf8Equal(a, b) { return 0 }
         func plain(_ s: String) -> Bool {
             s.utf8.allSatisfy { $0 == UInt8(ascii: "-") || ($0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9")) }
         }
         guard plain(a), plain(b) else { return jsLocaleCompare(a, b) }
-        if a.utf8.elementsEqual(b.utf8) { return 0 }
         return a.utf8.lexicographicallyPrecedes(b.utf8) ? -1 : 1
     }
 }

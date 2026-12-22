@@ -247,7 +247,7 @@ public enum ChallengePage {
 
     // MARK: Standings
 
-    public struct Standings: Sendable, Hashable {
+    public struct StandingsSection: Sendable, Hashable {
         /// Nothing read yet, and nothing failed.
         public var loading: Bool
         public var rows: [GroupBoardRow]
@@ -301,10 +301,10 @@ public enum ChallengePage {
 
     /// The Standings section. `canNote`: you can leave notes on it.
     public static func standings(_ f: Facts, canNote: Bool = false, hrefFor: ((String) -> String?)? = nil, now: Date,
-                                 cal: JSCalendar, locale: Locale, viewer: UnitsViewer) -> Standings {
+                                 cal: JSCalendar, locale: Locale, viewer: UnitsViewer) -> StandingsSection {
         let v = f.value, board = f.board, days = board.measure == .days
         let upcoming = Groups.phaseOf(v, now: now, cal: cal) == .upcoming
-        var out = Standings(unit: f.countsDays ? "" : Groups.challengeUnit(v, viewer: viewer))
+        var out = StandingsSection(unit: f.countsDays ? "" : Groups.challengeUnit(v, viewer: viewer))
         if f.inSpace {
             out.privacy = canNote ? "Only the group’s members can see these standings and notes."
                 : "Only the group’s members can see these standings."

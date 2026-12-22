@@ -317,6 +317,9 @@ public struct CheckinFlowEngine: Sendable {
         public var checkins: CheckinsValue?
         public var records: [OccurrenceRecord]
         public var trackers: [TrackerRef]
+        /// `HealthDeviceStore`'s entries, by tracker URI: one that fills in
+        /// here is never asked.
+        public var health: [String: HealthDeviceEntry]
         public var entriesByTracker: [String: [EntryRef]]
         public var running: RunningClock?
         /// `privatePartSpace() != nil`: a private column can be written here.
@@ -330,7 +333,7 @@ public struct CheckinFlowEngine: Sendable {
 
         public init(flow: CheckinFlow, now: Date, status: LoadStatus, settledAt: Date? = nil, checkinsKnown: Bool = false,
                     online: Bool = true, waited: Bool = false, checkins: CheckinsValue? = nil,
-                    records: [OccurrenceRecord] = [], trackers: [TrackerRef] = [],
+                    records: [OccurrenceRecord] = [], trackers: [TrackerRef] = [], health: [String: HealthDeviceEntry],
                     entriesByTracker: [String: [EntryRef]] = [:], running: RunningClock? = nil, partsWritable: Bool = false,
                     device: CheckinDevice? = nil,
                     laterFor: @escaping @Sendable (String, String) -> [String] = { _, _ in [] }, letGo: Set<String> = []) {
@@ -344,6 +347,7 @@ public struct CheckinFlowEngine: Sendable {
             self.checkins = checkins
             self.records = records
             self.trackers = trackers
+            self.health = health
             self.entriesByTracker = entriesByTracker
             self.running = running
             self.partsWritable = partsWritable
@@ -352,6 +356,8 @@ public struct CheckinFlowEngine: Sendable {
             self.letGo = letGo
         }
 
+        /// The ones the check-in could ask on this device.
+        var askable: [TrackerRef] { CheckinModel.askable(trackers, health: health) }
         func tracker(_ uri: String) -> TrackerRef? { trackers.first { same($0.uri, uri) } }
         func record(_ rkey: String?) -> OccurrenceRecord? {
             rkey.flatMap { rkey in records.first { $0.rkey.map { same($0, rkey) } ?? false } }
@@ -559,7 +565,7 @@ public struct CheckinFlowEngine: Sendable {
         date = model.readOccurrence(occurrence)?.date
         today = model.dayKey(r.now)
         if let checkin, let occurrence {
-            sequence = r.flow.sequenceFor(checkin, occurrence: occurrence, trackers: r.trackers,
+            sequence = r.flow.sequenceFor(checkin, occurrence: occurrence, trackers: r.askable,
                                           entriesByTracker: r.entriesByTracker,
                                           later: date.map { r.laterFor(checkinId, $0) } ?? [], day: date)
         } else {
@@ -662,7 +668,7 @@ public struct CheckinFlowEngine: Sendable {
             return []
         }
         let given = start.rkey.flatMap { $0.isEmpty ? nil : $0 }
-        if given == nil, r.flow.sequenceFor(checkin, occurrence: nil, trackers: r.trackers, entriesByTracker: r.entriesByTracker,
+        if given == nil, r.flow.sequenceFor(checkin, occurrence: nil, trackers: r.askable, entriesByTracker: r.entriesByTracker,
                                             later: [], day: today).isEmpty {
             phase = .empty
             return []
@@ -675,7 +681,7 @@ public struct CheckinFlowEngine: Sendable {
         // Ranked as Home ranks: last night's, let go on this device, reads as
         // finished, so Start opens tonight's.
         let kept = HomeLetGo.letGoContext(records: r.records, laterFor: r.laterFor, letGo: r.letGo, now: r.now, cal: r.flow.model.cal)
-        let context = FlowContext(device: r.device, records: kept.records, trackers: r.trackers,
+        let context = FlowContext(device: r.device, records: kept.records, trackers: r.askable,
                                   entriesByTracker: r.entriesByTracker, laterFor: kept.laterFor,
                                   pausedUntil: r.checkins?.pausedUntil, pauses: r.checkins?.pauses)
         switch r.flow.resolveOccurrence(checkin, now: r.now, ctx: context) {

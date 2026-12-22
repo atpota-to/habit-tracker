@@ -32,12 +32,14 @@ import TrackerKit
     let celebrations: CelebrationCenter
     let support: SupportModel
     let reminders: ReminderCenter
+    let reminderSync: ReminderSync
     let router: AppRouter
     let theme: ThemeController
     let loadErrors: LoadErrorCenter
     let signOut: StoreSignOut
     let hub: AccountChangeHub
     let clocks: ClockActions
+    let social: SocialContext
     /// Whose DID each handle a link named turned out to be.
     let actors: ActorDirectory
     let clock: any StoreClock
@@ -68,6 +70,8 @@ import TrackerKit
         var storeServices: (any StoreServices)?
         /// What pictures are read through.
         var images = ImageSession.shared
+        /// Where the reminders are kept.
+        var notifications: any NotificationSystem = SystemNotifications()
     }
 
     init(_ parts: Parts) {
@@ -83,7 +87,7 @@ import TrackerKit
         // The leaf stores.
         sync = SyncStatus()
         toasts = ToastCenter()
-        spaces = SpaceStore()
+        spaces = SpaceStore(kv: parts.kv, toasts: toasts, ids: parts.ids) { services.spaces(of: $0) }
         device = CheckinDeviceStore(kv: parts.kv, clock: parts.clock)
         compose = ComposeRequests()
         celebrations = CelebrationCenter()
@@ -115,14 +119,25 @@ import TrackerKit
                                compose: compose, celebrations: celebrations, onboarding: onboarding)
         auth = AuthSession(client: services.client, web: parts.web, kv: parts.kv, coordinator: signOut, clock: parts.clock)
 
+        // Other people's things.
+        let socialServices = SocialServices(services)
+        social = SocialContext(
+            store: store, spaces: spaces, sync: sync, toasts: toasts, appView: AppViewTrust(configured: services.db != nil),
+            caches: SocialCaches(services: socialServices, kv: parts.kv, clock: parts.clock), services: socialServices, clock: parts.clock,
+            me: { [weak auth] in
+                auth?.session.map { ProfileSessionLite(handle: $0.handle, displayName: $0.displayName, avatar: $0.avatar) }
+            })
+
         // The shell.
         let router = AppRouter(overlays: OverlayCenter())
         self.router = router
-        reminders = ReminderCenter(open: { [weak router] in router?.open(address: $0) })
+        reminders = ReminderCenter(system: parts.notifications) { [weak router] in router?.open(address: $0) }
+        reminderSync = ReminderSync(center: reminders, store: store, device: device, clock: parts.clock)
         hub = AccountChangeHub()
         hub[.shell] = router
-        hub[.reminders] = reminders
+        hub[.reminders] = reminderSync
         hub[.support] = SupportAccountHandler(support)
+        hub[.social] = SocialAccountHandler(social)
         hub.attach(to: signOut)
 
         let reminders = reminders, auth = auth
@@ -213,6 +228,7 @@ import TrackerKit
 
     private func follow() {
         let auth = auth
+        reminderSync.follow()
         watches.append(Task { [weak self] in
             for await account in Observations({ Account(auth) }) { self?.bind(account) }
         })
@@ -232,12 +248,14 @@ import TrackerKit
         guard let did = account.did else {
             // A trip that came back refused: nobody is signed in, and the
             // stores are still the account's.
-            if store.did != nil { Task { await signOut.sessionEnded() } }
+            if store.did != nil { Task { await signOut.sessionEnded() } } else { reminderSync.bound(nil) }
             return
         }
         guard store.did == nil || store.did == did else { return }
         store.initialize(did: did, handle: account.handle)
+        reminderSync.bound(did)
         notifications.initialize(did: did)
+        spaces.start(did: did)
         notificationsReadAt = clock.now()
     }
 
@@ -257,6 +275,8 @@ import TrackerKit
         store.localeChanged()
         auth.didBecomeActive()
         guard store.did != nil else { return }
+        // Allowed or not in Settings meanwhile, and a day may have gone by.
+        Task { await reminderSync.sync() }
         store.foregroundResync()
         let now = clock.now()
         if notificationsReadAt.map({ now.timeIntervalSince($0) >= 60 }) ?? true {

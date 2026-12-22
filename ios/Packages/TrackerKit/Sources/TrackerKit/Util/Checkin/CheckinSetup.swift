@@ -133,7 +133,11 @@ public struct CheckinRow: Sendable, Hashable {
 }
 
 /// Why a tracker can't be added to a check-in.
-public enum ChoiceBlock: String, Sendable { case space, connected }
+public enum ChoiceBlock: String, Sendable {
+    case space
+    /// It logs itself, connected or from Apple Health.
+    case connected
+}
 
 /// One tracker the form offers.
 public struct TrackerChoice: Sendable, Hashable {
@@ -143,6 +147,7 @@ public struct TrackerChoice: Sendable, Hashable {
     public var included: Bool
     public var blocked: ChoiceBlock?
     public var archived: Bool
+    /// It logs itself (`Connections.logsItself`).
     public var connected: Bool
     /// `CheckinSetup.notAskedWhy`.
     public var why: String
@@ -167,6 +172,7 @@ public struct OrderRow: Sendable, Hashable {
     public var name: String
     public var color: TrackerLabel
     public var archived: Bool
+    /// It logs itself (`Connections.logsItself`).
     public var connected: Bool
     /// A card asks it (`CheckinSetup.canAsk`).
     public var asked: Bool
@@ -320,15 +326,19 @@ public struct CheckinSetup: Sendable {
     }
 
     /// Can a check-in ask it? The queue's own rule (`CheckinModel.queueFor`):
-    /// present, not archived, not in a space and not connected.
-    public static func canAsk(_ t: TrackerRef?) -> Bool {
+    /// present, not archived, not in a space, and nothing else logs it here
+    /// (`Connections.logsItself`, over `device`, its Health entry on this
+    /// device).
+    public static func canAsk(_ t: TrackerRef?, device: HealthDeviceEntry?) -> Bool {
         guard let t else { return false }
-        return !isArchived(t) && !inSpace(t) && !Connections.hasConnection(t)
+        return !isArchived(t) && !inSpace(t) && !Connections.logsItself(t, device: device)
     }
 
     /// The trackers a check-in will actually ask, in order, once each.
-    public static func askedTrackers(_ c: CheckinDef?, _ byUri: [String: TrackerRef]) -> [TrackerRef] {
-        CheckinModel.unique(c?.trackers ?? []).compactMap { uri in byUri[uri].flatMap { canAsk($0) ? $0 : nil } }
+    /// `health` here and below is `HealthDeviceStore`'s entries, by tracker
+    /// URI.
+    public static func askedTrackers(_ c: CheckinDef?, _ byUri: [String: TrackerRef], health: [String: HealthDeviceEntry]) -> [TrackerRef] {
+        CheckinModel.unique(c?.trackers ?? []).compactMap { uri in byUri[uri].flatMap { canAsk($0, device: health[uri]) ? $0 : nil } }
     }
 
     /// Its name, or "Untitled".
@@ -336,8 +346,9 @@ public struct CheckinSetup: Sendable {
 
     /// One row of the list. With no map (the trackers aren't loaded) every one
     /// it lists is counted.
-    public static func checkinRow(_ c: CheckinDef, device: CheckinDevice?, byUri: [String: TrackerRef]?) -> CheckinRow {
-        let count = byUri.map { askedTrackers(c, $0).count } ?? c.raw["trackers"]?.arrayValue?.count ?? 0
+    public static func checkinRow(_ c: CheckinDef, device: CheckinDevice?, byUri: [String: TrackerRef]?,
+                                  health: [String: HealthDeviceEntry]) -> CheckinRow {
+        let count = byUri.map { askedTrackers(c, $0, health: health).count } ?? c.raw["trackers"]?.arrayValue?.count ?? 0
         return CheckinRow(id: c.id, title: checkinName(c),
                           subtitle: "\(scheduleWords(c, device: device)) · \(trackerCount(count))",
                           paused: c.paused == true, count: count)
@@ -582,29 +593,30 @@ public struct CheckinSetup: Sendable {
 
     /// Why a check-in won't ask a tracker it lists or could list, "" when it
     /// would. A public record must never hold a space URI (the leak rule).
-    public static func notAskedWhy(_ t: TrackerRef?) -> String {
+    public static func notAskedWhy(_ t: TrackerRef?, device: HealthDeviceEntry?) -> String {
         guard let t else { return "" }
         if inSpace(t) { return "In a space, so it can’t be added: anyone can look up a check-in" }
         if Connections.hasConnection(t) {
             let collection = t.value["connection"]?.objectValue?["collection"]
             return "Logs itself from \(TrackerPage.sourceName(jsString(collection))), so a check-in doesn’t ask it"
         }
+        if Connections.logsItself(t, device: device) { return "Logs itself from Apple Health, so a check-in doesn’t ask it" }
         return isArchived(t) ? "Archived, so it isn’t asked" : ""
     }
 
     /// Every tracker the form can offer, by name, the ones that can't be added
-    /// last. An archived one is offered only while it is in the check-in, and a
-    /// connected one in it can still be taken out.
-    public static func trackerChoices(_ t: [TrackerRef], included: [String]) -> [TrackerChoice] {
+    /// last. An archived one is offered only while it is in the check-in, and
+    /// one in it that logs itself can still be taken out.
+    public static func trackerChoices(_ t: [TrackerRef], included: [String], health: [String: HealthDeviceEntry]) -> [TrackerChoice] {
         t.compactMap { t -> TrackerChoice? in
             guard !t.uri.isEmpty else { return nil }
             let on = included.contains { JSText.utf8Equal($0, t.uri) }
             let archived = isArchived(t)
             if archived, !on { return nil }
-            let connected = Connections.hasConnection(t)
+            let device = health[t.uri], connected = Connections.logsItself(t, device: device)
             return TrackerChoice(uri: t.uri, name: named(t.value["name"]), color: TrackerLabels.colorIdOf(t), included: on,
                                  blocked: inSpace(t) ? .space : connected && !on ? .connected : nil, archived: archived,
-                                 connected: connected, why: notAskedWhy(t))
+                                 connected: connected, why: notAskedWhy(t, device: device))
         }
         .stableSorted { a, b in
             if (a.blocked == nil) != (b.blocked == nil) { return a.blocked == nil }
@@ -615,28 +627,31 @@ public struct CheckinSetup: Sendable {
 
     /// The trackers in ask order that the form shows. A missing one stays in
     /// the draft untouched, so nothing is rewritten silently.
-    public static func orderRows(_ list: [String], _ byUri: [String: TrackerRef]) -> [OrderRow] {
+    public static func orderRows(_ list: [String], _ byUri: [String: TrackerRef], health: [String: HealthDeviceEntry]) -> [OrderRow] {
         CheckinModel.unique(list).compactMap { uri in
             guard let t = byUri[uri], !inSpace(t) else { return nil }
+            let device = health[uri]
             return OrderRow(uri: uri, tracker: t, name: named(t.value["name"]), color: TrackerLabels.colorIdOf(t),
-                            archived: isArchived(t), connected: Connections.hasConnection(t), asked: canAsk(t),
-                            why: notAskedWhy(t))
+                            archived: isArchived(t), connected: Connections.logsItself(t, device: device), asked: canAsk(t, device: device),
+                            why: notAskedWhy(t, device: device))
         }
     }
 
     /// How many of a list's trackers a check-in would ask, and how many of its
     /// URIs name trackers that are gone.
-    public static func trackerCounts(_ list: [String], _ byUri: [String: TrackerRef]) -> (asked: Int, missing: Int) {
-        let trackers = savedTrackerUris(list).map { byUri[$0] }
-        return (trackers.count(where: canAsk), trackers.count { $0 == nil })
+    public static func trackerCounts(_ list: [String], _ byUri: [String: TrackerRef],
+                                     health: [String: HealthDeviceEntry]) -> (asked: Int, missing: Int) {
+        let uris = savedTrackerUris(list)
+        return (uris.count { canAsk(byUri[$0], device: health[$0]) }, uris.count { byUri[$0] == nil })
     }
 
     /// Add a tracker at the end of the ask order, or take it out. One in a
-    /// space, or connected, is refused: the list comes back as it was.
-    public static func toggleIn(_ list: [String], uri: String, on: Bool, _ byUri: [String: TrackerRef]) -> [String] {
+    /// space, or that logs itself, is refused: the list comes back as it was.
+    public static func toggleIn(_ list: [String], uri: String, on: Bool, _ byUri: [String: TrackerRef],
+                                health: [String: HealthDeviceEntry]) -> [String] {
         let without = list.filter { !JSText.utf8Equal($0, uri) }
         guard on else { return without }
-        if let t = byUri[uri], inSpace(t) || Connections.hasConnection(t) { return list }
+        if let t = byUri[uri], inSpace(t) || Connections.logsItself(t, device: health[uri]) { return list }
         return without + [uri]
     }
 
