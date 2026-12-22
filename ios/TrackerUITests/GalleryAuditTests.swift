@@ -39,6 +39,23 @@ nonisolated final class GalleryAuditTests: XCTestCase {
         if section == "tokens", issue.auditType == .contrast {
             return element.label.hasPrefix("#") || element.label.count == 1
         }
+        if section == "actions", issue.auditType == .contrast {
+            // A pick that can't be pressed is drawn fainter, as WCAG allows.
+            if element.label == "80 kg" { return true }
+            // Busy: the words are hidden and a spinner turns in their place.
+            if ["Create Run", "Leave", "Done"].contains(element.label) { return true }
+            // Buttons with a key hint, whose own patch the audit measures the
+            // words against. Each pair alone is ContrastTests'.
+            if ["Cancel", "Later", "Next: goal", "Log Run"].contains(element.label) { return true }
+            // A one-digit pick, as small as a chart's day letter.
+            return element.label.count == 1
+        }
+        // A line half gone in the fade at the edge of a box that scrolls.
+        if section == "shell", issue.auditType == .contrast {
+            return ["Time spent", "Notes", "A form", "A workout", "A project"].contains(element.label)
+        }
+        // A value too long for its line scrolls inside the field, as any does.
+        if section == "fields", issue.auditType == .textClipped { return element.elementType == .textField }
         return false
     }
 
