@@ -97,7 +97,8 @@ import TrackerKit
                                      transport: parts.transport, ids: parts.ids, clock: parts.clock),
                                  outbox: parts.outbox, snapshots: parts.snapshots, kv: parts.kv, sync: sync, toasts: toasts,
                                  spaces: spaces, device: device, shares: ShareLedger(kv: parts.kv), compose: compose,
-                                 clock: parts.clock, ids: parts.ids, connectivity: parts.connectivity, haptic: Haptics.fire)
+                                 links: AppLinks(origin: parts.config.webAppURL?.absoluteString), clock: parts.clock,
+                                 ids: parts.ids, connectivity: parts.connectivity, haptic: Haptics.fire)
         self.store = store
         notifications = NotificationStore(kv: parts.kv, connectivity: parts.connectivity) { [weak store] did in
             // Whom the account has blocked, as far as this device knows.

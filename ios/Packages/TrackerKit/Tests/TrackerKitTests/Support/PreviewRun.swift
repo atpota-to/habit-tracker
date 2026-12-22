@@ -43,7 +43,8 @@ import Testing
         store = TrackerStore(services: services, outbox: try Outbox(log: OutboxLog(url: world.files.outboxLog)),
                              snapshots: SnapshotCache(files: world.files), kv: world.kv, sync: sync, toasts: toasts, spaces: spaces,
                              device: CheckinDeviceStore(kv: world.kv, clock: world.clock), shares: ShareLedger(kv: world.kv),
-                             compose: ComposeRequests(), clock: world.clock, ids: world.ids, connectivity: world.connectivity, haptic: { _ in })
+                             compose: ComposeRequests(), links: AppLinks(origin: world.config.webAppURL?.absoluteString),
+                             clock: world.clock, ids: world.ids, connectivity: world.connectivity, haptic: { _ in })
     }
 
     deinit { try? FileManager.default.removeItem(at: world.files.root) }

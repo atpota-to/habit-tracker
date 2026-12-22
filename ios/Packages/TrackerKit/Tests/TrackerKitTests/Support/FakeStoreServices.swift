@@ -68,6 +68,7 @@ final class FakeStoreServices: StoreServices {
     private struct Script {
         var calls: [Call] = []
         var landed: [Call] = []
+        var posts: [ComposedPost] = []
         var rule: Rule = { _ in nil }
         var lost: Rule = { _ in nil }
         var holds: [(matches: @Sendable (Call) -> Bool, gate: Gate)] = []
@@ -110,6 +111,8 @@ final class FakeStoreServices: StoreServices {
     var writes: [Call] { calls.filter(\.writes) }
     /// The writes the host took, in order.
     var landed: [Call] { script.withLock { $0.landed } }
+    /// Every post asked for, in order, those that failed too.
+    var posts: [ComposedPost] { script.withLock { $0.posts } }
 
     func forgetCalls() {
         script.withLock { $0.calls = []; $0.landed = [] }
@@ -238,7 +241,11 @@ final class FakeStoreServices: StoreServices {
     }
 
     func sendComposedPost(did: String, post: ComposedPost) async throws -> PostResult {
-        try await ask(Call(kind: .put, did: did, collection: "app.bsky.feed.post"))
+        let words = script.withLock { script in
+            script.posts.append(post)
+            return JSONValue.string(post.message)
+        }
+        try await ask(Call(kind: .put, did: did, collection: PostService.collection, record: ["text": words]))
         return try await host.sendComposedPost(did: did, post: post)
     }
 
