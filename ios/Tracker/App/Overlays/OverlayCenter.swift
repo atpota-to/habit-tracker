@@ -1,0 +1,110 @@
+// The app-wide sheets, opened from any code (docs/ios/port/11-screens-home-checkin.md
+// §2.8; `src/app/overlays.js`): the log sheet, the Bluesky composer, a report,
+// a workout's import, the accounts, a book or a film. The rules are TrackerKit's
+// `OverlayQueue`; this holds the stack and says which is up. `OverlayHost`
+// draws it.
+//
+// The composer waits: a request for it is held while a check-in's cards are up
+// or anything else is open, and the oldest comes out once nothing is in its way.
+
+import Observation
+import TrackerKit
+
+/// What an overlay was opened with.
+nonisolated enum OverlayPayload: Sendable {
+    case compose(SharePayload)
+    /// No tracker: the picker first. `rkey` with `edit`: History's Edit.
+    case log(trackerUri: String?, date: String?, rkey: String?, edit: Bool)
+    case report(ReportTarget)
+    case importFile(trackerUri: String)
+    case accounts(intent: AccountsIntent?)
+    /// `uri`: the book or film log to edit; `film`: a watchlist row's work.
+    case library(trackerUri: String, uri: String?, film: FilmWork?)
+
+    var kind: OverlayQueue.Kind {
+        switch self {
+        case .compose: .compose
+        case .log: .log
+        case .report: .report
+        case .importFile: .import
+        case .accounts: .accounts
+        case .library: .library
+        }
+    }
+}
+
+typealias AppOverlay = OverlayQueue.Overlay<OverlayPayload>
+
+@MainActor @Observable final class OverlayCenter {
+    private var stack = OverlayQueue.Stack<OverlayPayload>()
+    /// The page showing, as a web path (`AppRouter.currentPath`).
+    @ObservationIgnored var route: () -> String? = { nil }
+    /// Nobody is signed in: every overlay acts as the account, so none is drawn.
+    @ObservationIgnored var isSignedOut: () -> Bool = { false }
+
+    var open: [AppOverlay] { stack.open }
+    var held: [AppOverlay] { stack.held }
+
+    /// The one drawn: the newest open.
+    var presented: AppOverlay? { stack.open.last }
+
+    @discardableResult
+    private func open(_ payload: OverlayPayload) -> String {
+        let id = stack.open(payload.kind, payload: payload)
+        settle()
+        return id
+    }
+
+    // MARK: Opening
+
+    /// The log sheet: a tracker's, or the picker with none; `date` is the day
+    /// it starts on, and `rkey` with `edit` the entry History edits.
+    @discardableResult
+    func openLogSheet(trackerUri: String? = nil, date: String? = nil, rkey: String? = nil, edit: Bool = false) -> String {
+        open(.log(trackerUri: trackerUri, date: date, rkey: rkey, edit: edit))
+    }
+
+    @discardableResult
+    func openReport(_ target: ReportTarget) -> String { open(.report(target)) }
+
+    /// A workout's Import from a file.
+    @discardableResult
+    func openImportSheet(_ trackerUri: String) -> String { open(.importFile(trackerUri: trackerUri)) }
+
+    /// The Accounts sheet; `.add` opens it on Add an account.
+    @discardableResult
+    func openAccounts(intent: AccountsIntent? = nil) -> String { open(.accounts(intent: intent)) }
+
+    /// A Books or Films tracker's sheet.
+    @discardableResult
+    func openLibrarySheet(_ trackerUri: String, uri: String? = nil, film: FilmWork? = nil) -> String {
+        open(.library(trackerUri: trackerUri, uri: uri, film: film))
+    }
+
+    /// The composer's requests (`ComposeRequests.setHandler`).
+    func compose(_ payload: SharePayload) {
+        stack.hold(.compose(payload))
+        settle()
+    }
+
+    // MARK: Closing
+
+    func close(_ id: String) {
+        stack.close(id)
+        settle()
+    }
+
+    /// A sign-out and every change of account: a request held for one account
+    /// never opens as the next.
+    func closeAll() { stack.closeAll() }
+
+    /// After a change of page, or of what is open: lets out the oldest held
+    /// request once nothing is in its way.
+    func settle() {
+        if isSignedOut() {
+            stack.closeSignedOut()
+        } else if !stack.held.isEmpty, !stack.holdsCompose(route: route()) {
+            stack.release()
+        }
+    }
+}
