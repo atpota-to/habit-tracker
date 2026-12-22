@@ -152,6 +152,10 @@ public enum StoreLimits {
     public static let checkinName = 64
     /// `PROMPT_MAX`, in code points.
     public static let prompt = 120
+    /// An area's name and description (`AREA_NAME_MAX` and its neighbours, the
+    /// folder lexicon's), in graphemes and in bytes.
+    public static let areaName = 100, areaNameBytes = 200
+    public static let areaDescription = 1000, areaDescriptionBytes = 2000
     /// `DELETED_ROWS_MAX`: the deleted form rows an Undo can put back whole.
     public static let deletedRows = 50
 }

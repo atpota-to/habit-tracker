@@ -36,7 +36,7 @@ import Observation
     }
 
     /// The key an account's read time is kept under (stringified ms).
-    public static func seenKey(did: String) -> String { "tracker-notif-seen-\(did)" }
+    public nonisolated static func seenKey(did: String) -> String { "tracker-notif-seen-\(did)" }
 
     /// `initNotifications(did)`: binds the account and reads. The same one
     /// again, or none, does nothing. Another account's rows go first (P9.1):
