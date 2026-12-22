@@ -27,8 +27,6 @@ struct HBar: View {
     private let label: String?
     @Environment(\.trackerLabel) private var trackerLabel
     @Environment(\.dynamicTypeSize) private var textSize
-    /// The rows' width, for the elements that read them.
-    @State private var width: CGFloat = 0
 
     /// - Parameters:
     ///   - total: What the shares are out of; the segments' sum, unless given.
@@ -82,12 +80,34 @@ struct HBar: View {
 
     // MARK: Rows
 
-    @ViewBuilder private var rows: some View {
+    /// The rows as drawn, under one thing to read for each. Hidden as a whole:
+    /// inside a `Grid` a cell's own `accessibilityHidden` doesn't hold (iOS
+    /// 27.2), and its figure would be read twice.
+    private var rows: some View {
+        drawnRows
+            .accessibilityHidden(true)
+            .overlayPreferenceValue(HBarRowBounds.self) { rows in
+                GeometryReader { box in
+                    ForEach(Array(model.segments.enumerated()), id: \.offset) { i, segment in
+                        if let row = rows[i].map({ box[$0] }) {
+                            Color.clear
+                                .frame(width: box.size.width, height: row.height)
+                                .accessibilityElement()
+                                .accessibilityLabel(Text(verbatim: "\(segment.title), \(Self.display(segment))"))
+                                .offset(y: row.minY)
+                        }
+                    }
+                }
+                .allowsHitTesting(false)
+            }
+    }
+
+    @ViewBuilder private var drawnRows: some View {
         let parts = Array(zip(model.segments, model.rowFractions).enumerated())
         // Side by side, a large text would leave the bar no room.
         if textSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 10) {
-                ForEach(parts, id: \.offset) { _, part in
+                ForEach(parts, id: \.offset) { i, part in
                     VStack(alignment: .leading, spacing: Space.s1) {
                         HStack(alignment: .firstTextBaseline, spacing: Space.s3) {
                             name(part.0)
@@ -96,22 +116,19 @@ struct HBar: View {
                         }
                         track(part.1)
                     }
-                    .overlay { element(part.0) }
+                    .hBarRow(i)
                 }
             }
         } else {
             Grid(horizontalSpacing: Space.s3, verticalSpacing: 10) {
-                ForEach(parts, id: \.offset) { _, part in
+                ForEach(parts, id: \.offset) { i, part in
                     GridRow {
-                        name(part.0)
-                            .gridColumnAlignment(.leading)
-                            .overlay(alignment: .leading) { element(part.0).frame(width: width) }
+                        name(part.0).hBarRow(i).gridColumnAlignment(.leading)
                         track(part.1).frame(minWidth: 40)
                         figure(part.0).gridColumnAlignment(.trailing)
                     }
                 }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         }
     }
 
@@ -119,7 +136,6 @@ struct HBar: View {
         Text(verbatim: segment.title).type(.secondary, weight: .bold)
             .foregroundStyle(ink)
             .layoutPriority(1)
-            .accessibilityHidden(true)
     }
 
     private func figure(_ segment: HBarSegment) -> some View {
@@ -127,7 +143,6 @@ struct HBar: View {
             .foregroundStyle(ink)
             .multilineTextAlignment(.trailing)
             .layoutPriority(1)
-            .accessibilityHidden(true)
     }
 
     private var ink: AnyShapeStyle {
@@ -146,15 +161,6 @@ struct HBar: View {
                     fill.fill(trackerLabel.palette.mark)
                 }
             }
-            .accessibilityHidden(true)
-    }
-
-    /// One thing to read for the three drawn across it.
-    private func element(_ segment: HBarSegment) -> some View {
-        Color.clear
-            .accessibilityElement()
-            .accessibilityLabel(Text(verbatim: "\(segment.title), \(Self.display(segment))"))
-            .allowsHitTesting(false)
     }
 
     // MARK: Words
@@ -181,6 +187,20 @@ struct HBar: View {
             // A part's figure as it is written ("2h 25m"), where the axis asks
             // about one.
             format: { value in segments.first { $0.value == value }.map(Self.display) ?? jsNumberString(value) })
+    }
+}
+
+/// Where each row stands, by its place in the list.
+nonisolated private struct HBarRowBounds: PreferenceKey {
+    static let defaultValue: [Int: Anchor<CGRect>] = [:]
+    static func reduce(value: inout [Int: Anchor<CGRect>], nextValue: () -> [Int: Anchor<CGRect>]) {
+        value.merge(nextValue()) { $1 }
+    }
+}
+
+extension View {
+    fileprivate func hBarRow(_ i: Int) -> some View {
+        anchorPreference(key: HBarRowBounds.self, value: .bounds) { [i: $0] }
     }
 }
 
