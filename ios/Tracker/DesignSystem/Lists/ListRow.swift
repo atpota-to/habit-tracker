@@ -59,12 +59,16 @@ nonisolated enum ListRowDensity: Sendable, CaseIterable {
     /// To `TrackerRow`'s measure, for a row among them: an area's challenges.
     /// Lead it with a `RowIcon` of 36.
     case tracker
+    /// A setting: a line under the title makes it no heavier, and VoiceOver
+    /// hears the line after the value, as the row's hint.
+    case setting
 }
 
 struct ListRow<Leading: View, Subtitle: View, Value: View, Trailing: View>: View {
     private let title: String
     /// What VoiceOver reads after the title.
     private let a11yValue: String
+    private let a11yHint: String
     private let hasSubtitle: Bool
     /// Whether the subtitle and the value are the caller's drawings.
     private let isDrawn: Bool
@@ -100,12 +104,14 @@ struct ListRow<Leading: View, Subtitle: View, Value: View, Trailing: View>: View
                 .buttonStyle(ListRowStyle(face: face))
                 .accessibilityLabel(Text(verbatim: title))
                 .accessibilityValue(Text(verbatim: a11yValue))
+                .accessibilityHint(Text(verbatim: a11yHint))
                 .accessibilityAddTraits(current ? .isSelected : [])
         } else {
             ListRowFace(style: face, isInteractive: false, isPressed: false) { words }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(verbatim: title))
                 .accessibilityValue(Text(verbatim: a11yValue))
+                .accessibilityHint(Text(verbatim: a11yHint))
                 .accessibilityAddTraits(current ? .isSelected : [])
         }
     }
@@ -178,7 +184,10 @@ extension ListRow where Subtitle == ListRowSubtitle, Value == ListRowValueText {
         @ViewBuilder trailing: () -> Trailing = { EmptyView() }
     ) {
         self.title = title
-        a11yValue = [subtitle, value?.words].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+        // A hint is what a press is about, so a row that does nothing has none.
+        let isHint = density == .setting && target != nil
+        a11yValue = [isHint ? nil : subtitle, value?.words].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+        a11yHint = isHint ? subtitle ?? "" : ""
         hasSubtitle = !(subtitle ?? "").isEmpty
         isDrawn = false
         self.chevron = chevron ?? (target != nil && Trailing.self == EmptyView.self)
@@ -211,6 +220,7 @@ extension ListRow {
     ) {
         self.title = title
         self.a11yValue = a11yValue
+        a11yHint = ""
         hasSubtitle = Subtitle.self != EmptyView.self
         isDrawn = true
         self.chevron = chevron ?? (target != nil && Trailing.self == EmptyView.self)

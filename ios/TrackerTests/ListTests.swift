@@ -20,6 +20,8 @@ import TrackerKit
         #expect(try height(ListRow(title: "Water", size: .sm)) == 50)
         #expect(try height(ListRow(title: "Water", target: .perform {}, variant: .card)) == 56)
         #expect(try height(ListRow(title: "Water", subtitle: "8 of 8", density: .tracker)) == 58)
+        // The web's is 52.6, by its lines' own heights.
+        #expect(try abs(height(ListRow(title: "Keyboard shortcuts", subtitle: "On this device only", size: .sm, density: .setting)) - 52.6) < 0.5)
     }
 
     /// A drawn subtitle and value are read as the words the row was given, and

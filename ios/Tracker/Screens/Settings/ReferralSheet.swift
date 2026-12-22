@@ -5,6 +5,7 @@
 //
 // `ReferralPromptCard` is first run's card. The step's own privacy sentence
 // says that a yes is a public record, so the card says nothing of it.
+// `ReferralSheet` is behind Settings' "You were invited", and says it itself.
 
 import SwiftUI
 import TrackerKit
@@ -40,11 +41,7 @@ struct ReferralPromptCard: View {
 
     @ViewBuilder private var question: some View {
         line(Self.credit)
-        if invite.canFollow {
-            Toggle(isOn: $invite.follow) { CheckboxLabel("Also follow them") }
-                .toggleStyle(.conceptCheckbox)
-                .disabled(invite.isBusy)
-        }
+        FollowBox(invite: invite)
         FlowLayout(spacing: Space.s2) {
             Button("Yes, they did") { Task { await invite.yes() } }
                 .buttonStyle(.concept(.secondary, size: .sm, busy: invite.isBusy, busyLabel: "Saving"))
@@ -58,5 +55,62 @@ struct ReferralPromptCard: View {
 
     private func line(_ words: String) -> some View {
         Text(verbatim: words).type(.secondary, weight: .medium).foregroundStyle(Palette.ink2)
+    }
+}
+
+/// "Also follow them", where there is someone to follow.
+private struct FollowBox: View {
+    @Bindable var invite: ReferralInviteModel
+
+    var body: some View {
+        if invite.canFollow {
+            Toggle(isOn: $invite.follow) { CheckboxLabel("Also follow them") }
+                .toggleStyle(.conceptCheckbox)
+                .disabled(invite.isBusy)
+        }
+    }
+}
+
+/// The same question behind the Settings row. An answer closes it; a yes that
+/// couldn't be saved is no answer, so it stays and says why.
+struct ReferralSheet: View {
+    let invite: ReferralInviteModel
+    /// It was answered, so the row that opened it has gone.
+    let onAnswered: () -> Void
+    @Environment(ToastCenter.self) private var toasts
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        SheetScaffold(
+            title: Referrals.inviteQuestion(invite.name), description: invite.handle ?? ReferralPromptCard.credit,
+            closeDisabled: invite.isBusy
+        ) {
+            VStack(alignment: .leading, spacing: Space.s3) {
+                if invite.handle != nil { line(ReferralPromptCard.credit) }
+                FollowBox(invite: invite)
+                PrivacyNote(kind: .public) { Text(verbatim: Referrals.invitePublic) }
+                if !invite.error.isEmpty { line(invite.error).saysOnAppear(invite.error) }
+            }
+            .padding(.horizontal, 6)
+        } footer: {
+            Button("No thanks") { answered(invite.no()) }
+                .buttonStyle(.concept(.secondary))
+                .disabled(invite.isBusy)
+            Button("Yes, they did") { Task { answered(await invite.yes()) } }
+                .buttonStyle(.concept(.primary, full: true, busy: invite.isBusy, busyLabel: "Saving"))
+                .accessibilityHint(Text(verbatim: Referrals.invitePublic))
+        }
+        .onAppear { invite.start() }
+    }
+
+    private func line(_ words: String) -> some View {
+        Text(verbatim: words).type(.secondary, weight: .medium).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func answered(_ said: ReferralInviteModel.Said?) {
+        guard let said, said.answer != nil else { return }
+        toasts.push(said.words, ttl: .milliseconds(4000))
+        dismiss()
+        onAnswered()
     }
 }

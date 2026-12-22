@@ -107,7 +107,7 @@ import Testing
         texts += [
             YouSettings.streakHonesty, YouSettings.streakHonestyFull, YouSettings.engagementScope,
             YouSettings.engagementSheetWords, YouSettings.signOutWarning(1), YouSettings.signOutWarning(3),
-            YouSettings.signOutMessage(2, true, hasHealth: true), YouSettings.yourDataWords,
+            YouSettings.signOutMessage(2, true, hasHealth: true), YouSettings.signOutClockWords, YouSettings.yourDataWords,
             YouSettings.updateCheckWords(true), YouSettings.updateCheckWords(false), YouSettings.updateCheckWords(nil),
             YouSettings.xpDifferenceWords(4000, 4160, locale: Self.locale),
             YouSettings.xpDifferenceWords(4160, 4000, locale: Self.locale),
@@ -485,6 +485,11 @@ import Testing
             == "You’ll carry on as did:plc:z.")
         #expect(YouSettings.signOutMessage(0, false, next: AccountEntry(did: "did:plc:z", handle: "did:plc:z"))
             == "You’ll carry on as did:plc:z.")
+    }
+
+    @Test func aRefusedSignOutSaysWhy() {
+        #expect(YouSettings.signOutClockWords
+            == "The running clock is only on this device and can’t be saved yet. Sign out again to discard it.")
     }
 
     /// Swift only (C-236): the Health line after the device's, before the next
