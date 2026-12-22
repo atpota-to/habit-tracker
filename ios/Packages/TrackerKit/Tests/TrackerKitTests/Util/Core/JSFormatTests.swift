@@ -252,6 +252,17 @@ import Testing
         }
     }
 
+    /// `orWords` of `Profile.jsx` and `Challenge.jsx`, run in Node.
+    @Test func orWords() {
+        #expect(JSFormat.orWords(["report", "block", "invite to a challenge", "open on Bluesky"])
+            == "report, block, invite to a challenge or open on Bluesky")
+        #expect(JSFormat.orWords(["block", "invite to a challenge", "open on Bluesky"])
+            == "block, invite to a challenge or open on Bluesky")
+        #expect(JSFormat.orWords(["unblock", "open on Bluesky"]) == "unblock or open on Bluesky")
+        #expect(JSFormat.orWords(["open on Bluesky"]) == "open on Bluesky")
+        #expect(JSFormat.orWords([]).isEmpty)
+    }
+
     @Test func numericHourKeepsOneLetter() {
         #expect(DateWords.numericHour("HH:mm") == "H:mm")
         #expect(DateWords.numericHour("hh:mm a") == "h:mm a")
