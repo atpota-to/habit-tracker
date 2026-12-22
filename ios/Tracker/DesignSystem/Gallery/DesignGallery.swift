@@ -92,6 +92,10 @@ struct DesignGallery: View {
     }
 
     var body: some View {
+        scratchBody.task { try? await Task.sleep(for: .seconds(8)); ScratchDump.write() }
+    }
+
+    private var scratchBody: some View {
         NavigationSplitView {
             List(GallerySection.allCases, selection: $section) { section in
                 Text(verbatim: section.title).type(.row).foregroundStyle(Palette.ink)
