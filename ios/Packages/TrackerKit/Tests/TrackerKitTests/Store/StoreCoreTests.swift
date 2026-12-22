@@ -270,6 +270,8 @@ import Testing
         await noSingletons()
         await noCheckins()
         await noThings()
+        #expect(await store.unsyncedChanges() == 0 && !store.deviceClock(of: V.me))
+        store.forgetAccountOnDevice(V.me)
         await store.load()
         await store.flush()
         await store.refresh()
