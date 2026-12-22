@@ -233,6 +233,18 @@ public struct ChallengeStandingSnapshot: Sendable, Hashable, Codable {
     }
 }
 
+/// The whole account as a file.
+public struct AccountExport: Sendable {
+    public var file: ExportFile
+    /// What it lacks, in Your data's words; nil when it is whole.
+    public var note: String?
+
+    public init(file: ExportFile, note: String? = nil) {
+        self.file = file
+        self.note = note
+    }
+}
+
 /// What every intent, entity query, widget and control asks, of the account
 /// you're in and no other. A write returns once this device has it; it is sent
 /// later.
@@ -240,8 +252,12 @@ public struct ChallengeStandingSnapshot: Sendable, Hashable, Codable {
 /// With nobody signed in the lists are empty and everything else throws, and an
 /// id of another account's record never resolves.
 public protocol TrackerIntentService: Sendable {
+    /// The account you're in; nil signed out.
+    func accountDID() async -> String?
+
     /// Those not archived.
     func trackers() async throws -> [TrackerSnapshot]
+    /// Those of `ids` the account has, in their order, archived ones too.
     func trackers(ids: [String]) async throws -> [TrackerSnapshot]
     func folders() async throws -> [FolderSnapshot]
     func checkins() async throws -> [CheckinSnapshot]
@@ -267,7 +283,12 @@ public protocol TrackerIntentService: Sendable {
     /// The ones the account made or joined.
     func challenges() async throws -> [ChallengeSnapshot]
     func challengeStanding(id: String, now: Date) async throws -> ChallengeStandingSnapshot?
-    func inviteLink(challengeID: String) async throws -> URL?
-    /// The whole account, as Your data's file has it.
-    func exportAll(now: Date) async throws -> Data
+    /// A challenge's link to join by, or with none the account's own invite;
+    /// nil where the app has nothing to share.
+    func inviteLink(challengeID: String?) async throws -> URL?
+    /// How many of your notifications are new; nil while nothing has said.
+    func newNotifications() async throws -> Int?
+    /// The whole account, as Your data's file has it. It waits for the private
+    /// values to be read, and says which it goes without where they can't be.
+    func exportAll(now: Date) async throws -> AccountExport
 }
