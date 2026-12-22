@@ -392,15 +392,15 @@ public struct Dates: Sendable {
 
     // MARK: Pieces
 
-    /// `` new Date(`${key}T${HH}:00:00`) `` as V8 reads it: the key must be
+    /// `` new Date(`${key}T${HH}:${MM}:00`) `` as V8 reads it: the key must be
     /// one of ECMAScript's date-only forms (`esDay`), and the wall time is
     /// read in `cal`'s zone (a skipped one moves on, a repeated one takes the
     /// earlier instant), then held to V8's range: the wall time within ten
     /// days of ±8.64e15 ms, the instant within it (`+275760-09-13` at
     /// midnight reads in London, at noon it doesn't). nil for an Invalid Date.
-    private func localTime(_ key: String, hour: Int) -> Date? {
+    func localTime(_ key: String, hour: Int, minute: Int = 0) -> Date? {
         guard let ymd = Dates.esDay(key) else { return nil }
-        let local = JSEpoch.localMs(ymd.year, ymd.month - 1, ymd.day, hour, 0, 0, 0)
+        let local = JSEpoch.localMs(ymd.year, ymd.month - 1, ymd.day, hour, minute, 0, 0)
         guard abs(local) <= JSEpoch.maxMsInt + 10 * JSEpoch.msPerDay else { return nil }
         let ms = cal.utcMs(fromLocal: local)
         guard abs(ms) <= JSEpoch.maxMsInt else { return nil }
