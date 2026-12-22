@@ -85,7 +85,7 @@ extension View {
     func pageEnd() -> some View { modifier(PageEnd()) }
 
     /// A bar along the end of the page. `.scrollFoot(…)` marks its own.
-    func pageFoot() -> some View { modifier(PageFoot()) }
+    func pageFoot() -> some View { modifier(FootEdge()) }
 
     /// A check-in's bar: toasts sit under it.
     func checkinBar(_ isCheckin: Bool = true) -> some View { modifier(CheckinBar(isCheckin: isCheckin)) }
@@ -130,7 +130,7 @@ private struct PageEnd: ViewModifier {
     }
 }
 
-private struct PageFoot: ViewModifier {
+private struct FootEdge: ViewModifier {
     @State private var reporter = Reporter()
     @Environment(\.pageEdges) private var edges
     @Environment(\.isInFlow) private var isInFlow
