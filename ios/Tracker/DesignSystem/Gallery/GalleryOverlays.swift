@@ -16,13 +16,14 @@ struct GalleryOverlays: View {
 }
 
 private struct GallerySheets: View {
-    private enum Sheet: Identifiable {
+    private enum Sheet: String, Identifiable {
         case log, join, leave
 
         var id: Self { self }
     }
 
-    @State private var open: Sheet?
+    /// `-gallery-sheet leave` opens on one.
+    @State private var open = UserDefaults.standard.string(forKey: "gallery-sheet").flatMap(Sheet.init)
 
     var body: some View {
         GalleryGroup("Sheets", note: "A log sheet with a tracker’s icon and a close button; a join sheet with Cancel in its foot; a question with nothing between its head and its foot.", on: .page) {

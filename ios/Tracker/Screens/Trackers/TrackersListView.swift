@@ -58,9 +58,10 @@ struct TrackersListView: View {
     // MARK: The tools
 
     private func tools(_ list: TrackersList) -> some View {
-        HStack(spacing: Space.s2) {
-            TrackersCount(words: list.count, isSearching: list.isSearching).frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: Space.s2) {
+        // The tools go under a count they don't fit beside, at a large text size.
+        FlowLayout(spacing: Space.s2, lines: .spread) {
+            TrackersCount(words: list.count, isSearching: list.isSearching)
+            FlowLayout(spacing: Space.s2) {
                 if isByArea, layout == .desktop { newArea }
                 GroupSelect()
             }
