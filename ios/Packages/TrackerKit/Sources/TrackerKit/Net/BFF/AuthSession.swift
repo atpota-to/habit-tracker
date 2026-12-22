@@ -427,4 +427,10 @@ public final class AuthSession {
         await client.checkAccounts()
         accounts = await client.accounts()
     }
+
+    /// Fresher names and faces for saved accounts, by DID.
+    public func updateProfiles(_ profiles: [String: AccountProfile]) async {
+        await client.updateProfiles(profiles)
+        accounts = await client.accounts()
+    }
 }

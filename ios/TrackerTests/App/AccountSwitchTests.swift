@@ -1,0 +1,330 @@
+// Moving between the accounts on this device (docs/ios/port/
+// 11-screens-home-checkin.md §2.1, §11.3; 13-screens-social-you.md §12.10;
+// 12-screens-trackers.md §1.6, §10.11; C-127, C-129, C-197, I-79): what the
+// Accounts sheet's presses lead to, what goes with the account left, and what
+// asks before it does.
+
+import Foundation
+import Synchronization
+import Testing
+import TrackerKit
+
+@testable import Tracker
+
+@MainActor struct AccountSwitchTests {
+    private static let london = TimeZone(identifier: "Europe/London") ?? .gmt
+    private static let mira = "did:plc:preview7friend7mira"
+
+    /// The sample account's own host, able to refuse a write, to end another
+    /// account's session, and to have its sign-in page closed.
+    private final class Network: HTTPTransport, WebAuthenticator {
+        private struct Faults {
+            var refusesWrites = false
+            var ended: String?
+            var closesPage = false
+            var pages = 0
+        }
+
+        private let world: PreviewWorld
+        private let faults = Mutex(Faults())
+
+        init(_ world: PreviewWorld) { self.world = world }
+
+        /// Trips to a sign-in page.
+        var pages: Int { faults.withLock(\.pages) }
+        func refuseWrites(_ refuses: Bool = true) { faults.withLock { $0.refusesWrites = refuses } }
+        func endSession(_ token: String) { faults.withLock { $0.ended = token } }
+        func closePage(_ closes: Bool = true) { faults.withLock { $0.closesPage = closes } }
+
+        func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+            let now = faults.withLock { $0 }
+            let token = request.headers.first { $0.key.lowercased() == "authorization" }?.value ?? ""
+            if let ended = now.ended, token.hasSuffix(ended) {
+                return HTTPResponse(status: 401, headers: ["content-type": "application/json"],
+                                    body: Data(#"{"authenticated":false,"code":"FRONTEND_SESSION_INVALID"}"#.utf8))
+            }
+            let method = request.headers.first { $0.key.lowercased() == "x-xrpc-method" }?.value ?? ""
+            if now.refusesWrites, method.hasSuffix("putRecord") {
+                return HTTPResponse(status: 503, headers: ["content-type": "application/json"], body: Data(#"{"error":"UpstreamFailure"}"#.utf8))
+            }
+            return try await world.transport.send(request)
+        }
+
+        func authenticate(url: URL, callback: NativeCallback) async throws -> URL {
+            faults.withLock { $0.pages += 1 }
+            if faults.withLock(\.closesPage) { throw WebAuthError.cancelled }
+            return try await world.authenticator.authenticate(url: url, callback: callback)
+        }
+    }
+
+    @MainActor private struct App {
+        let container: AppContainer
+        let network: Network
+        let system: PreviewNotifications
+        let alex: String
+
+        var router: AppRouter { container.router }
+
+        /// The sheet, opened from Settings' row, and its presses.
+        func sheet(_ intent: AccountsIntent? = nil) -> AccountsViewModel {
+            let c = container, id = router.overlays.openAccounts(intent: intent)
+            return router.overlays.state(of: id) {
+                AccountsViewModel(intent: intent, id: id, auth: c.auth, router: c.router, sync: c.sync, people: c.services.people, clock: c.clock)
+            }
+        }
+
+        var other: AccountEntry? { container.auth.accounts.first { !$0.active && $0.signedIn }?.entry }
+        var signedOut: AccountEntry? { container.auth.accounts.first { !$0.signedIn }?.entry }
+    }
+
+    private func launch(_ words: String = "-fixture default -accounts") async throws -> App {
+        let arguments = try #require(try PreviewArguments(launch: ["Tracker"] + words.split(separator: " ").map(String.init)))
+        let world = try PreviewFixture.world(arguments, timeZone: Self.london)
+        let network = Network(world), system = PreviewNotifications(arguments.push)
+        let container = AppContainer(AppContainer.Parts(
+            config: world.config, transport: network, tokens: world.tokens, web: network, kv: world.kv, clock: world.clock,
+            ids: SystemIDSource(), connectivity: world.connectivity, isKnownOffline: { false },
+            outbox: try Outbox(log: OutboxLog(url: world.files.outboxLog)), snapshots: SnapshotCache(files: world.files),
+            images: PreviewImages.session(world.transport), notifications: system))
+        await container.start()
+        try await wait { container.store.loadedAt != nil }
+        container.router.gate(.ready)
+        return App(container: container, network: network, system: system, alex: try #require(container.store.did))
+    }
+
+    /// Waits for `isDone`, at most twenty seconds: the machine is shared.
+    private func wait(_ isDone: () -> Bool) async throws {
+        for _ in 0..<2000 where !isDone() { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(isDone())
+    }
+
+    /// Something on the Lock Screen that lasts as long as its account does.
+    private final class Glance: AccountChangeHandler {
+        let store: TrackerStore
+        private(set) var isUp = true
+        private(set) var ended: [String] = []
+
+        init(_ store: TrackerStore) { self.store = store }
+
+        func leaving(_ did: String, _ why: StoreSignOut.Leaving) async {
+            guard why != .forgotten else { return }
+            // The clock is still this account's to read.
+            ended.append("\(did) \(store.runningTimer != nil)")
+            isUp = false
+        }
+
+        func arrived(_ did: String) async {}
+    }
+
+    // MARK: What goes with the account
+
+    /// A held post, an open check-in, a running clock on the Lock Screen and
+    /// the week's reminders: none survives into the next account.
+    @Test func nothingOfTheLastAccountSurvives() async throws {
+        let app = try await launch(), c = app.container, router = app.router
+        try await wait { c.reminders.isLive && !c.reminders.waiting.isEmpty }
+        let glance = Glance(c.store)
+        c.hub[.glance] = glance
+        let reading = try #require(c.store.trackers.first { $0.tracker.substrate == .time })
+        c.store.startClock(reading)
+        #expect(c.store.runningTimer?.trackerUri == reading.uri)
+
+        router.openTracker(reading.uri)
+        router.trackersView.openBoard(key: "3kweek", grouping: .folder)
+        router.trackersView.query = "run"
+        c.toasts.push("Still Alex’s")
+        router.openCheckin("evening")
+        router.overlays.openCompose(SharePayload(kind: .log, message: "Ran 5 km", link: "", ogImageUrl: ""))
+        #expect(router.flow != nil && router.overlays.held.count == 1)
+
+        app.sheet().leave(by: .switching(try #require(app.other)))
+        try await wait { c.store.did == Self.mira && c.auth.session?.did == Self.mira }
+        #expect(router.overlays.open.isEmpty && router.overlays.held.isEmpty)
+        #expect(router.flow == nil && router.selectedTab == .home && router.path(of: .trackers).isEmpty)
+        // Trackers comes back as the list by check-in, with no board or search.
+        #expect(router.trackersView == TrackersViewState())
+        #expect(glance.ended == ["\(app.alex) true"] && !glance.isUp)
+        #expect(c.toasts.toasts.isEmpty && c.device.did == Self.mira)
+        #expect(c.store.runningTimer?.trackerUri != reading.uri)
+        #expect(c.store.trackers.allSatisfy { !$0.uri.contains(app.alex) })
+        try await wait { c.store.loadedAt != nil }
+        await c.reminderSync.sync()
+        #expect(c.reminders.waiting.isEmpty)
+        #expect(await app.system.waiting().isEmpty)
+        // Nothing of the one left comes up later.
+        router.overlays.settle()
+        #expect(router.overlays.presented == nil)
+        #expect(c.auth.accounts.first?.entry.did == Self.mira && c.auth.accounts.first?.active == true)
+    }
+
+    /// Sign out with another account signed in here carries on as it.
+    @Test func signingOutCarriesOn() async throws {
+        let app = try await launch(), c = app.container
+        try await wait { c.reminders.isLive && !c.reminders.waiting.isEmpty }
+        app.router.openSettings()
+        let next = try #require(app.other)
+        #expect(YouSettings.signOutMessage(0, false, hasHealth: false, next: next) == "You’ll carry on as @\(next.handle ?? "").")
+        let result = await c.auth.logout()
+        #expect(result.ok)
+        #expect(c.auth.isAuthenticated && c.auth.session?.did == Self.mira && c.store.did == Self.mira)
+        #expect(app.router.selectedTab == .home && app.router.youPath.isEmpty)
+        #expect(await app.system.waiting().allSatisfy { !$0.identifier.contains("evening") })
+        #expect(c.auth.accounts.first { $0.entry.did == app.alex }?.signedIn == false)
+        // The last one signs out to the landing.
+        #expect(await c.auth.logout().ok)
+        #expect(!c.auth.isAuthenticated && c.store.did == nil)
+    }
+
+    // MARK: Asking first
+
+    /// A tracker's settings with unsaved changes, in another tab: they ask
+    /// over their own page, with the sheet out of the way.
+    @Test func unsavedSettingsAskFirst() async throws {
+        let app = try await launch(), c = app.container, router = app.router
+        let run = try #require(c.store.trackers.first { $0.tracker.name == "Run" }).uri
+        router.openTrackerSettings(run)
+        let question = LeaveQuestion<Void>()
+        var isDirty = true
+        let page = GuardedScreen.page(.trackerSettings(uri: run, section: nil))
+        router.guards[page] = LeaveGuard(isDirty: { isDirty }, ask: { await question.ask() })
+        router.select(.you)
+        router.openSettings()
+
+        // Keep editing: still this account, on the page that asked.
+        let mira = try #require(app.other)
+        var sheet = app.sheet()
+        sheet.leave(by: .switching(mira))
+        try await wait { question.isUp }
+        #expect(router.overlays.presented == nil && router.overlays.open.count == 1 && router.selectedTab == .trackers)
+        question.settle(false)
+        try await wait { router.overlays.open.isEmpty }
+        #expect(router.selectedTab == .trackers && c.store.did == app.alex)
+
+        // Discarded: the sheet is back while the page host is asked, and stays
+        // when that comes to nothing.
+        router.select(.you)
+        app.network.closePage()
+        sheet = app.sheet()
+        sheet.leave(by: .back(try #require(app.signedOut)))
+        try await wait { question.isUp }
+        isDirty = false
+        question.settle(true)
+        try await wait { sheet.flow.notice != nil }
+        #expect(router.overlays.presented?.kind == .accounts && router.selectedTab == .you)
+        #expect(sheet.flow.notice?.text == AuthWords.cancelled && sheet.flow.leaving == nil && c.store.did == app.alex)
+
+        // Sign out asks the same, with no sheet to move.
+        isDirty = true
+        router.overlays.closeAll()
+        async let leaves = router.canLeave(under: nil)
+        try await wait { question.isUp }
+        question.settle(true)
+        #expect(await leaves && router.selectedTab == .you)
+    }
+
+    /// Changes that couldn't be sent: Stay keeps the account, and Switch
+    /// leaves them here for it.
+    @Test func unsentChangesAskFirst() async throws {
+        let app = try await launch(), c = app.container
+        try await wait { c.sync.pending == 0 }
+        app.network.refuseWrites()
+        await c.store.savePreferences(RecordPatch(["haptics": false]))
+        let mira = try #require(app.other), sheet = app.sheet()
+        sheet.leave(by: .switching(mira))
+        #expect(sheet.flow.busyWords(did: mira.did) == "Switching")
+        try await wait { sheet.flow.asking != nil }
+        #expect(sheet.flow.asking?.pending == 1 && sheet.flow.asking?.departure == .switching(mira))
+        sheet.stay()
+        #expect(sheet.flow.asking == nil && c.store.did == app.alex && app.router.overlays.presented?.kind == .accounts)
+
+        sheet.leave(by: .switching(mira))
+        try await wait { sheet.flow.asking != nil }
+        app.network.refuseWrites(false)
+        sheet.confirm()
+        try await wait { c.store.did == Self.mira }
+        // Back again, they go out.
+        #expect(await c.auth.switchAccount(app.alex, leavePending: true).ok)
+        try await wait { c.store.loadedAt != nil && c.sync.pending == 0 }
+        #expect(c.store.did == app.alex && c.store.preferences?.value["haptics"] == false)
+    }
+
+    // MARK: To a host
+
+    /// A session that ended since: straight to that account's host, and what
+    /// comes of the trip.
+    @Test func aRefusedSwitchGoesToItsHost() async throws {
+        let app = try await launch(), c = app.container
+        app.network.endSession("preview-account-mira")
+        app.network.closePage()
+        let mira = try #require(app.other), sheet = app.sheet()
+        sheet.leave(by: .switching(mira))
+        try await wait { sheet.flow.notice != nil }
+        #expect(sheet.flow.notice?.text == AuthWords.cancelled && app.network.pages == 1 && c.store.did == app.alex)
+        #expect(sheet.parts.signedOut.contains { $0.did == mira.did } && sheet.parts.others.isEmpty)
+    }
+
+    /// Signing back in, and the account found by its handle: the app is it.
+    @Test func aTripAddsTheAccount() async throws {
+        let app = try await launch(), c = app.container
+        let jonas = try #require(app.signedOut), sheet = app.sheet(.add)
+        #expect(sheet.flow.step == .add)
+        sheet.type("nobody.example")
+        sheet.submit()
+        try await wait { !sheet.flow.isFinding }
+        #expect(sheet.flow.problem == SignInIdentity.notFoundWords("nobody.example") && sheet.fieldTurn == 1)
+        sheet.type(jonas.handle ?? "")
+        sheet.submit()
+        try await wait { sheet.flow.step == .found }
+        #expect(sheet.standing == .elsewhere && sheet.flow.identity?.did == jonas.did)
+        sheet.goOn()
+        try await wait { c.store.did == jonas.did }
+        #expect(app.router.overlays.open.isEmpty && c.auth.accounts.filter(\.signedIn).count == 3)
+    }
+
+    /// The trip came back as the account you were in: Home, as it.
+    @Test func aTripBackToTheSameAccount() async throws {
+        let app = try await launch(), c = app.container
+        app.router.openSettings()
+        let sheet = app.sheet(.add)
+        sheet.leave(by: .typed("https://pds.example"))
+        try await wait { app.router.overlays.open.isEmpty }
+        #expect(c.store.did == app.alex && app.router.selectedTab == .home && c.auth.isAuthenticated)
+    }
+
+    // MARK: Editing
+
+    /// Signed out of from here, then forgotten: its things go, and Edit ends
+    /// with nothing left to edit.
+    @Test func signingOutOfAnother() async throws {
+        let app = try await launch(), sheet = app.sheet(), mira = try #require(app.other)
+        sheet.toggleEditing()
+        sheet.signOut(of: mira)
+        try await wait { sheet.parts.others.isEmpty }
+        #expect(sheet.parts.signedOut.count == 2 && sheet.flow.isEditing)
+        for account in sheet.parts.signedOut { sheet.forget(account) }
+        try await wait { !sheet.flow.isEditing }
+        #expect(!sheet.parts.canEdit && sheet.parts.current?.did == app.alex && app.container.store.did == app.alex)
+    }
+
+    // MARK: Standing aside
+
+    @Test func aSheetThatStandsAside() {
+        final class Kept {}
+        let overlays = OverlayCenter()
+        let id = overlays.openAccounts(), kept = overlays.state(of: id) { Kept() }
+        overlays.standAside("nothing")
+        #expect(overlays.presented?.id == id)
+        overlays.standAside(id)
+        #expect(overlays.presented == nil && overlays.open.count == 1)
+        // A post waits for it as it would behind any sheet.
+        overlays.openCompose(SharePayload(kind: .log, message: "Ran 5 km", link: "", ogImageUrl: ""))
+        #expect(overlays.presented == nil && overlays.held.count == 1)
+        overlays.comeBack(id)
+        #expect(overlays.presented?.id == id && overlays.state(of: id) { Kept() } === kept)
+        overlays.standAside(id)
+        overlays.close(id)
+        overlays.comeBack(id)
+        #expect(overlays.presented?.kind == .compose && overlays.held.isEmpty)
+        #expect(overlays.state(of: id) { Kept() } !== kept)
+    }
+}

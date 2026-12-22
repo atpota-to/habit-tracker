@@ -1,0 +1,120 @@
+// The accounts on this device, as a finger meets them (docs/ios/port/
+// 11-screens-home-checkin.md §11.3), over the preview's three: Alex, who the
+// app is in, Mira, signed in here too, and Jonas, signed out. What each press
+// leads to is AccountSwitchTests', and the words AccountsFlowTests'.
+
+import XCTest
+
+nonisolated final class AccountsUITests: XCTestCase {
+    @MainActor private func open(_ route: String, _ arguments: String...) -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-fixture", "default", "-accounts", "-route", route] + arguments
+        app.launch()
+        return app
+    }
+
+    /// A place in the tab bar, or in the iPad's sidebar.
+    @MainActor private func place(_ name: String, in app: XCUIApplication) -> XCUIElement {
+        UIDevice.current.userInterfaceIdiom == .pad ? app.buttons[name].firstMatch : app.tabBars.buttons[name]
+    }
+
+    @MainActor private func account(_ name: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+    }
+
+    @MainActor private func openSheet(_ app: XCUIApplication) {
+        let row = app.buttons["Accounts"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 60))
+        XCTAssertEqual(row.value as? String, "2 signed in")
+        row.tap()
+        XCTAssertTrue(app.buttons["Add an account"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor func testASwitchLandsOnHome() {
+        let app = open("/settings")
+        openSheet(app)
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Alex Rivera'")).firstMatch.isSelected)
+        account("Mira Okafor", in: app).tap()
+        XCTAssertTrue(app.buttons["Add an account"].waitForNonExistence(timeout: 20))
+        XCTAssertTrue(place("Home", in: app).waitForExistence(timeout: 20))
+        XCTAssertTrue(place("Home", in: app).isSelected)
+    }
+
+    @MainActor func testEditingSignsOutAndForgets() {
+        let app = open("/settings")
+        openSheet(app)
+        app.buttons["Edit"].tap()
+        XCTAssertFalse(app.buttons["Add an account"].isEnabled)
+        let mira = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sign out of @mira'")).firstMatch
+        mira.tap()
+        XCTAssertTrue(mira.waitForNonExistence(timeout: 10))
+        let forget = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Forget @'"))
+        XCTAssertEqual(forget.count, 2)
+        forget.element(boundBy: 0).tap()
+        XCTAssertTrue(forget.element(boundBy: 1).waitForNonExistence(timeout: 10))
+        forget.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["Done"].waitForNonExistence(timeout: 10), "nothing left to edit")
+        XCTAssertFalse(app.buttons["Edit"].exists)
+        XCTAssertTrue(app.buttons["Add an account"].isEnabled)
+    }
+
+    @MainActor func testAHandleIsFoundAndTurnedDown() {
+        let app = open("/settings", "-social")
+        openSheet(app)
+        app.buttons["Add an account"].tap()
+        XCTAssertTrue(app.staticTexts["Add an account"].waitForExistence(timeout: 10))
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(app.staticTexts["Type your handle, like alex.bsky.social."].waitForExistence(timeout: 10))
+        let field = app.textFields["Your handle"]
+        field.typeText("samlee.bsky.social\n")
+        XCTAssertTrue(app.staticTexts["Is this you?"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Continue at bsky.social"].exists)
+        app.buttons["Not you?"].tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        app.buttons["Back"].tap()
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 10))
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.buttons["Edit"].waitForNonExistence(timeout: 10))
+    }
+
+    /// A tracker's settings with something unsaved, in another tab: they ask
+    /// on their own page, and the sheet goes on once they are answered.
+    @MainActor func testUnsavedSettingsAskFirst() {
+        let app = open("settings:Run")
+        let name = app.textFields["Name"], title = app.staticTexts["Save your changes?"]
+        XCTAssertTrue(name.waitForExistence(timeout: 60))
+        name.tap()
+        name.typeText(" club\n")
+        XCTAssertTrue(app.buttons["Save changes"].waitForExistence(timeout: 10))
+        place("You", in: app).tap()
+        openSheet(app)
+        account("Mira Okafor", in: app).tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        app.buttons["Keep editing"].tap()
+        XCTAssertTrue(title.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Add an account"].exists)
+
+        place("You", in: app).tap()
+        openSheet(app)
+        account("Mira Okafor", in: app).tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        app.button("Discard", beside: app.buttons["Keep editing"])?.tap()
+        XCTAssertTrue(title.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Add an account"].waitForNonExistence(timeout: 20))
+        XCTAssertTrue(place("Home", in: app).isSelected)
+    }
+
+    @MainActor func testTheStepsPassTheSystemsAudit() throws {
+        let app = open("/settings", "-social"), kinds: XCUIAccessibilityAuditType = [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]
+        openSheet(app)
+        try app.performAccessibilityAudit(for: kinds)
+        app.buttons["Edit"].tap()
+        try app.performAccessibilityAudit(for: kinds)
+        app.buttons["Done"].tap()
+        app.buttons["Add an account"].tap()
+        XCTAssertTrue(app.textFields["Your handle"].waitForExistence(timeout: 10))
+        try app.performAccessibilityAudit(for: kinds)
+    }
+}
