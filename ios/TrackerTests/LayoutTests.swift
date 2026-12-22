@@ -1,5 +1,6 @@
-// The page's columns, the board's grid, cards and the fades at a scrolling
-// box's edges (docs/ios/port/10-design-system.md §6.4, §6.5, §9.2).
+// The page's columns, the board's grid and cards (docs/ios/port/
+// 10-design-system.md §6.4, §9.2). The fades at a scrolling box's edges are
+// ScrollEdgeTests'.
 
 import SwiftUI
 import Testing
@@ -132,49 +133,6 @@ import TrackerKit
             Color.red.frame(height: 50)
         }
         #expect(try Measured(action, in: CGSize(width: 300, height: 900)).size == CGSize(width: 300, height: 96))
-    }
-
-    // MARK: Scroll edges
-
-    @Test func edges() {
-        func geometry(offset: CGFloat, content: CGFloat, top: CGFloat = 0, bottom: CGFloat = 0) -> ScrollGeometry {
-            ScrollGeometry(
-                contentOffset: CGPoint(x: offset, y: offset), contentSize: CGSize(width: content, height: content),
-                contentInsets: EdgeInsets(top: top, leading: top, bottom: bottom, trailing: bottom),
-                containerSize: CGSize(width: 200, height: 200))
-        }
-        for axis in [Axis.vertical, .horizontal] {
-            func ends(_ g: ScrollGeometry) -> [Bool] {
-                let e = g.edges(along: axis)
-                return [e.moreStart, e.moreEnd]
-            }
-            #expect(ends(geometry(offset: 0, content: 600)) == [false, true])
-            #expect(ends(geometry(offset: 100, content: 600)) == [true, true])
-            #expect(ends(geometry(offset: 400, content: 600)) == [true, false])
-            #expect(ends(geometry(offset: 0, content: 150)) == [false, false])
-            // At rest under insets, and pulled past either end.
-            #expect(ends(geometry(offset: -50, content: 600, top: 50, bottom: 30)) == [false, true])
-            #expect(ends(geometry(offset: 430, content: 600, top: 50, bottom: 30)) == [true, false])
-            #expect(ends(geometry(offset: -40, content: 600)) == [false, true])
-            #expect(ends(geometry(offset: 440, content: 600)) == [true, false])
-        }
-    }
-
-    /// The bar is the bottom inset: content under it, less the page's own empty
-    /// end, turns the fade on.
-    @Test func foot() {
-        func over(offset: CGFloat, content: CGFloat, end: CGFloat = 0) -> Bool {
-            ScrollGeometry(
-                contentOffset: CGPoint(x: 0, y: offset), contentSize: CGSize(width: 200, height: content),
-                contentInsets: EdgeInsets(top: 0, leading: 0, bottom: 80, trailing: 0),
-                containerSize: CGSize(width: 200, height: 400)
-            ).runsUnderFoot(endPadding: end)
-        }
-        #expect(over(offset: 0, content: 600))
-        #expect(!over(offset: 280, content: 600))
-        #expect(!over(offset: 0, content: 320))
-        #expect(!over(offset: 0, content: 340, end: 24))
-        #expect(over(offset: 0, content: 360, end: 24))
     }
 
     // MARK: The main column's place
