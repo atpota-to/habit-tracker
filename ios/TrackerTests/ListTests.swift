@@ -201,9 +201,11 @@ import TrackerKit
         RunLoop.main.run(until: .now + 0.2)
         let painted = try Painted.of(host.view, scale: 1)
         let solid = LabelTokens.colors(.brick).solid.light
+        let top = host.view.safeAreaInsets.top
+        #expect(top >= 60)
         #expect(isNear(painted.colour(4, 1), solid, within: 2), "the screen's own top")
-        #expect(isNear(painted.colour(4, 58), solid, within: 2))
-        #expect(isNear(painted.colour(4, 90), solid, within: 2))
+        #expect(isNear(painted.colour(4, top - 2), solid, within: 2))
+        #expect(isNear(painted.colour(4, top + 30), solid, within: 2))
         #expect(!isNear(painted.colour(4, 600), solid, within: 2), "and no further than its words")
     }
 
