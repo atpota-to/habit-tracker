@@ -57,6 +57,7 @@ struct PicksEditor: View {
                     add()
                     isTyping = state.adding
                 }
+                .submitScope()
                 .onKeyPress(.escape) {
                     close()
                     return .handled

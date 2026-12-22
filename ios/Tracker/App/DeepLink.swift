@@ -52,7 +52,8 @@ nonisolated struct DeepLink: Sendable, Equatable {
         case ("trackers", 1) where rest[0] == "board":
             return DeepLink(place: .trackers, trackers: .board(key: value("board", query), grouping(query)))
         case ("trackers", _) where rest[0] == "new":
-            return flow(.newTracker(step: step(words.dropFirst(2).map(\.text)), kind: kind(query), startIn: nil))
+            return flow(.newTracker(step: step(words.dropFirst(2).map(\.text)), kind: kind(query),
+                                    startIn: value("in", query) == "personal" ? .personal : nil))
         case ("friends", 0): return DeepLink(place: .friends)
         case ("friends", 1) where rest[0] == "groups":
             guard let group = value("group", query) else { return DeepLink(place: .friends, stack: [.groups]) }
