@@ -22,7 +22,11 @@ struct EditProfileView: View {
 private struct EditProfileForm: View {
     private let social: SocialContext
     @State private var draft: ProfileDraftModel
+    /// "Save your profile?" is up.
     @State private var isAsking = false
+    /// Who waits for its answer: the router, where something else would take
+    /// the sheet away.
+    @State private var waiting: CheckedContinuation<Bool, Never>?
     @State private var isImporting = false
     /// A picked photo is being read; saved now, it would be left out.
     @State private var isReading = false
@@ -56,14 +60,17 @@ private struct EditProfileForm: View {
         }
         .interactiveDismissDisabled(draft.isDirty || draft.isBusy)
         .onDismissAttempt { if draft.isDirty, !draft.isBusy { isAsking = true } }
-        .sheet(isPresented: $isAsking) {
-            UnsavedProfile(draft: draft, isBlocked: isBlocked, save: keep) {
-                isAsking = false
-                dismiss()
-            }
+        .sheet(isPresented: $isAsking, onDismiss: { answer(false) }) { question }
+        .asksBeforeLeaving(when: { draft.isDirty }) {
+            answer(false)
+            isAsking = true
+            return await withCheckedContinuation { waiting = $0 }
         }
         .onAppear { draft.start() }
-        .onDisappear { draft.stop() }
+        .onDisappear {
+            draft.stop()
+            answer(false)
+        }
     }
 
     // MARK: The bar
@@ -90,8 +97,30 @@ private struct EditProfileForm: View {
 
     private func keep() async {
         guard draft.isDirty, !isBlocked, !isReading, await draft.save() else { return }
+        close()
+    }
+
+    // MARK: Leaving
+
+    private var question: some View {
+        ConfirmSheet(
+            title: "Save your profile?",
+            message: isBlocked
+                ? "Your changes aren’t saved yet, and a new picture needs a connection to save." : "Your changes aren’t saved yet.",
+            keep: ConfirmAnswer("Discard", action: close), confirm: ConfirmAnswer("Save", isDisabled: isBlocked, action: keep),
+            busyLabel: "Saving", closeLabel: "Keep editing", onClose: { isAsking = false })
+    }
+
+    /// Saved, or let go.
+    private func close() {
+        answer(true)
         isAsking = false
         dismiss()
+    }
+
+    private func answer(_ goes: Bool) {
+        waiting?.resume(returning: goes)
+        waiting = nil
     }
 
     // MARK: The form
@@ -102,14 +131,14 @@ private struct EditProfileForm: View {
         return VStack(alignment: .leading, spacing: Space.s6) {
             if isBlocked {
                 let words = "Saving a new picture needs a connection."
-                FormNote(words, tone: Palette.ink3).saysOnAppear(words)
+                ProfileNote(words, tone: Palette.ink3).saysOnAppear(words)
             }
             ProfilePictureField(
                 kind: .avatar, draft: $draft.avatar, isReading: $isReading, saved: effective.avatarBlob, name: shownName,
                 bluesky: effective.bskyAvatarUrl.flatMap(URL.init(string:)))
             ProfilePictureField(kind: .banner, draft: $draft.banner, isReading: $isReading, saved: effective.bannerBlob)
             if !sync.online {
-                FormNote("You’re offline. A picture needs a connection to save. The rest saves now and syncs later.")
+                ProfileNote("You’re offline. A picture needs a connection to save. The rest saves now and syncs later.")
             }
             ConceptField(
                 label: "Name", text: $draft.displayName,
@@ -139,7 +168,7 @@ private struct EditProfileForm: View {
             }
             .buttonStyle(.concept(.secondary, size: .sm, busy: isImporting, busyLabel: "Importing"))
             .disabled(!sync.online || draft.isBusy)
-            FormNote("Copies your Bluesky name, picture, banner and words about you here. You can still change them after.")
+            ProfileNote("Copies your Bluesky name, picture, banner and words about you here. You can still change them after.")
         }
     }
 
@@ -196,7 +225,7 @@ private struct ProfilePictureField: View {
                     buttons
                 }
             }
-            if isRemoving, kind == .avatar, bluesky != nil { FormNote("Your Bluesky picture shows instead.") }
+            if isRemoving, kind == .avatar, bluesky != nil { ProfileNote("Your Bluesky picture shows instead.") }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: kind.label))
@@ -291,7 +320,7 @@ private struct ProfilePictureField: View {
 }
 
 /// A line under a part of the form, starting where the field labels do.
-private struct FormNote: View {
+private struct ProfileNote: View {
     private let words: String
     private let tone: Color
 
@@ -306,30 +335,5 @@ private struct FormNote: View {
             .foregroundStyle(tone)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, Space.s1)
-    }
-}
-
-// MARK: - Leaving
-
-private struct UnsavedProfile: View {
-    let draft: ProfileDraftModel
-    let isBlocked: Bool
-    let save: () async -> Void
-    let discard: () -> Void
-
-    var body: some View {
-        SheetScaffold(
-            title: "Save your profile?",
-            description: isBlocked
-                ? "Your changes aren’t saved yet, and a new picture needs a connection to save." : "Your changes aren’t saved yet.",
-            closeLabel: "Keep editing", closeDisabled: draft.isBusy
-        ) {
-            EmptyView()
-        } footer: {
-            Button("Discard", action: discard).buttonStyle(.concept(.secondary)).disabled(draft.isBusy)
-            Button("Save") { Task { await save() } }
-                .buttonStyle(.concept(.primary, full: true, busy: draft.isBusy, busyLabel: "Saving"))
-                .disabled(isBlocked)
-        }
     }
 }

@@ -23,7 +23,6 @@ private struct AchievementsPage: View {
     @State private var leveling: LevelingModel
     @State private var again: LoadRetry
     @Environment(TrackerStore.self) private var store
-    @Environment(AppRouter.self) private var router
     @Environment(\.locale) private var locale
 
     init(_ social: SocialContext, again: LoadRetry) {
@@ -40,7 +39,6 @@ private struct AchievementsPage: View {
             default: AchievementsShape()
             }
         }
-        .saysLoadError(store.status == .error || again.isBusy(storeRetrying: store.retrying))
         .onAppear { leveling.start() }
         .onDisappear { leveling.stop() }
     }
@@ -62,8 +60,6 @@ private struct AchievementsPage: View {
             SectionBlock(title: "How you earned XP") { EarnedXP(summary: summary, source: leveling.source) }
                 .youPanel()
         }
-        // Once a Try again lands, the page took the button's place.
-        .onAppear { if again.pressing { router.focus.focusTitle() } }
     }
 }
 
