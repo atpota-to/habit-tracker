@@ -46,6 +46,21 @@ import Testing
         #expect(Self.action(Self.tracker(.dataset, ["name": "Lifts"]))?.kind == .sheet)
     }
 
+    /// The words on the button (`TrackerListRow.jsx#sheetWord`), which say
+    /// "Untitled" where the action's own say "this tracker".
+    @Test func theSheetsWord() {
+        func word(_ substrate: Substrate, _ value: JSONObject) -> [String] {
+            let word = OneTap.sheetWord(for: Self.tracker(substrate, value))
+            return [word.text, word.ariaLabel]
+        }
+        #expect(word(.list, ["name": "Mood words", "inputMethod": "choice"]) == ["Pick", "Pick one for Mood words"])
+        #expect(word(.list, ["name": "Garden log", "inputMethod": "note"]) == ["Note", "Add a note to Garden log"])
+        #expect(word(.list, ["inputMethod": "composer"]) == ["Note", "Add a note to Untitled"])
+        #expect(word(.number, ["name": "Mood", "inputMethod": "rating"]) == ["Rate", "Rate Mood"])
+        #expect(word(.number, ["name": "Run", "inputMethod": "value"]) == ["Log", "Log Run"])
+        #expect(word(.dataset, ["name": "Strength"]) == ["Log", "Log Strength"] && word(.dataset, [:]) == ["Log", "Log Untitled"])
+    }
+
     @Test func aClockStartsOrStops() {
         let reading = Self.tracker(.time, ["name": "Reading"])
         let start = OneTapAction(kind: .start, label: "Start", ariaLabel: "Start the clock on Reading")
