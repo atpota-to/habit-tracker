@@ -105,6 +105,24 @@ import Testing
         #expect(world.backend.takeWrites() == ["tok-3-a put number/one"] && world.store.trackers.map(\.rkey) == ["one"])
     }
 
+    /// A session found over in the middle of a pass: the pass stops, what is
+    /// queued waits, and signing in again sends it.
+    @Test func signedInAgain() async {
+        let world = await world()
+        world.backend.end(Self.a)
+        world.create(.number, "one")
+        world.create(.number, "two")
+        await world.store.flush()
+        await world.follow()
+        #expect(world.auth.isAuthenticated && world.auth.needsSignIn && world.auth.signInReason == .expired)
+        #expect(world.queued(Self.a) == ["put number/one", "put number/two"] && world.store.refused.isEmpty)
+        #expect(world.auth.accounts.map(\.signedIn) == [true, true], "its token goes at the next launch")
+        await world.signIn(Self.a)
+        await world.settle { world.queued(Self.a).isEmpty }
+        #expect(world.backend.takeWrites() == ["tok-3-a put number/one", "tok-3-a put number/two"])
+        #expect(!world.auth.needsSignIn && world.store.did == Self.a && world.heard.count == 2)
+    }
+
     /// The host ends the session, and a trip through it finds out: the stores
     /// let go, nothing on this device is lost, and the next sign-in is as the
     /// launch's.

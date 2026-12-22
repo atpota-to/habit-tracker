@@ -213,12 +213,21 @@ import Testing
         await follow()
     }
 
-    /// The app's own `bind`: the stores follow a session that began or ended.
+    /// The account that waits to be signed in again.
+    private var waiting: String?
+
+    /// The app's own `bind`: the stores follow a session that began, ended or
+    /// was signed in again.
     func follow() async {
+        let waited = waiting
+        waiting = auth.isAuthenticated && auth.needsSignIn ? auth.session?.did : nil
         if let did = auth.isAuthenticated ? auth.session?.did : nil {
             if store.did == nil {
                 store.initialize(did: did, handle: auth.session?.handle)
                 spaces.start(did: did)
+            } else if waited == did, waiting == nil {
+                signOut.spacesNeedRefresh()
+                await store.refresh()
             }
         } else if store.did != nil {
             await signOut.sessionEnded()
