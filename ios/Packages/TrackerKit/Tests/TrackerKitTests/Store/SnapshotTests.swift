@@ -1,0 +1,295 @@
+// What an account's records are kept as between launches, and its file
+// (docs/ios/port/02-store.md §3.6, vectors §5.21). Painting it into the store
+// is `TrackerStore.initialize`'s.
+
+import Foundation
+import Synchronization
+import Testing
+@testable import TrackerKit
+
+@MainActor @Suite struct SnapshotTests {
+    typealias V = StoreVectors
+
+    /// `persist()`'s keys.
+    static let keys: Set = [
+        "trackers", "entriesByTracker", "entryParts", "folderParts", "folders", "challenges", "participations", "follows",
+        "likes", "blocks", "dashboards", "widgets", "preferences", "progress", "referral", "profile", "runningTimer",
+        "checkins", "checkinRecords", "known",
+    ]
+
+    private func variants(_ file: String) throws -> [(name: String, did: String, snapshot: JSONObject)] {
+        let fixture = try TrackerJSON.decode(Fixtures.data(file)).objectValue
+        return try #require(fixture?["variants"]?.objectValue).compactMap { name, value in
+            guard let v = value.objectValue, let did = v["did"]?.stringValue,
+                  let snapshot = v["snapshot"]?.objectValue else { return nil }
+            return (name, did, snapshot)
+        }
+    }
+
+    private func encoded(_ snapshot: StoreSnapshot) throws -> JSONObject {
+        try #require(TrackerJSON.decode(TrackerJSON.encoder.encode(snapshot)).objectValue)
+    }
+
+    // MARK: The web's
+
+    /// Every record of every sample account, as the web keeps it.
+    @Test(arguments: ["preview-london-2026-10-18T0900.json", "preview-london-2026-10-18T1400.json",
+                      "preview-london-2026-10-18T2020.json", "preview-london-2026-10-18T2040.json",
+                      "preview-london-2026-10-18T2114.json", "preview-utc-2026-10-18T2020.json"])
+    func theFixtures(_ file: String) throws {
+        let all = try variants(file)
+        #expect(!all.isEmpty)
+        for (name, did, json) in all {
+            let snapshot = StoreSnapshot(json: json, did: did)
+            #expect(snapshot.paints, "\(name)")
+            let slices = snapshot.slices
+            func rows(_ key: String) -> [JSONObject] { json[key]?.arrayValue?.compactMap(\.objectValue) ?? [] }
+            func same(_ a: [RepoRecord], _ b: [JSONObject]) -> Bool {
+                a.count == b.count && zip(a, b).allSatisfy { r, o in
+                    r.rkey == o["rkey"]?.stringValue && r.value == o["value"]?.objectValue
+                        && (o["uri"]?.stringValue).map { $0 == r.uri } ?? !r.uri.isEmpty
+                }
+            }
+            #expect(same(slices.trackers, rows("trackers")), "\(name)")
+            #expect(slices.trackers.map(\.substrate?.rawValue) == rows("trackers").map { $0["substrate"]?.stringValue }, "\(name)")
+            for slice in ListSlice.allCases {
+                #expect(same(slices[slice], rows(slice.rawValue)), "\(name) \(slice)")
+                #expect(slices[slice].allSatisfy { $0.collection == slice.collection.nsid }, "\(name) \(slice)")
+            }
+            for slice in SingletonSlice.allCases {
+                #expect(slices[slice]?.value == json[slice.rawValue]?.objectValue?["value"]?.objectValue, "\(name) \(slice)")
+            }
+            let entries = json["entriesByTracker"]?.objectValue ?? [:]
+            #expect(Set(slices.entriesByTracker.keys) == Set(entries.keys), "\(name)")
+            for (tracker, list) in entries {
+                let listed = list.arrayValue?.compactMap(\.objectValue) ?? []
+                #expect(same(slices.entriesByTracker[tracker] ?? [], listed), "\(name) \(tracker)")
+            }
+            #expect(snapshot.runningTimer?.trackerUri == json["runningTimer"]?.objectValue?["trackerUri"]?.stringValue)
+
+            let again = try encoded(snapshot)
+            #expect(Set(again.keys) == Self.keys, "\(name)")
+            #expect(Set(json.keys).isSubset(of: Self.keys), "nothing of the web's is left behind")
+            #expect(StoreSnapshot(json: again, did: did) == snapshot, "\(name)")
+            let decoder = TrackerJSON.decoder
+            decoder.userInfo[.trackerDid] = did
+            #expect(try decoder.decode(StoreSnapshot.self, from: TrackerJSON.encoder.encode(snapshot)) == snapshot, "\(name)")
+        }
+    }
+
+    // MARK: Painting
+
+    @Test func whatPaints() {
+        #expect(StoreSnapshot(json: ["trackers": []], did: V.me).paints, "an empty account is ready, not loading")
+        for json in [[:], ["trackers": .null], ["trackers": "x"], ["folders": []]] as [JSONObject] {
+            #expect(!StoreSnapshot(json: json, did: V.me).paints)
+        }
+        let old = StoreSnapshot(json: ["trackers": []], did: V.me)
+        #expect(old.slices == RecordSlices() && old.knownSlices.isEmpty && old.runningTimer == nil)
+    }
+
+    @Test func known() {
+        let snapshot = StoreSnapshot(json: ["trackers": [], "known": ["preferences", "bogus", 5]], did: V.me)
+        #expect(snapshot.knownSlices == [.preferences])
+        #expect(StoreSnapshot(RecordSlices(), runningTimer: nil, known: [.profile, .preferences]).known == ["preferences", "profile"])
+    }
+
+    /// One bad row costs that row.
+    @Test func aRowItCantRead() {
+        let snapshot = StoreSnapshot(json: V.object("""
+        {"trackers":[5,{"uri":"\(V.uri("number", "a"))","rkey":"a","substrate":"number","value":{"name":"A"}},{"nope":1}],
+         "entriesByTracker":{"\(V.uri("number", "a"))":[null,{"rkey":"e1","value":{"value":3}}],"x":5},"folders":{},"runningTimer":{}}
+        """), did: V.me)
+        #expect(snapshot.slices.trackers.map(\.tracker.name) == ["A"])
+        #expect(snapshot.slices.entriesByTracker.mapValues { $0.map(\.uri) } == [V.uri("number", "a"): [V.uri("entry", "e1")]],
+                "an entry the web saved bare has its URI again")
+        #expect(snapshot.folders == nil && snapshot.runningTimer == nil)
+    }
+
+    /// The state goes out and comes back whole: the private parts, a joined
+    /// row's too, and the clock.
+    @Test func aState() throws {
+        let part: JSONObject = ["fields": [["key": "hr", "value": 150]]]
+        var row = V.row("entry", "r1", cid: "c", ["fields": [["key": "hr", "value": 150]], "n": 1.5])
+        row.part = JoinedPart(uri: V.uri(in: V.personal, "entryPart", "r1"), rkey: "r1", space: V.personal,
+                              value: part, entryFields: [])
+        var slices = RecordSlices()
+        slices.trackers = [V.row("dataset", "ride", ["name": "Ride"]), V.row("number", "s1", space: V.personal, ["name": "Pulse"])]
+        slices.entriesByTracker = [V.uri("dataset", "ride"): [row]]
+        for slice in ListSlice.allCases { slices[slice] = [V.row(String(slice.collection.nsid.dropFirst(20)), "x", part)] }
+        slices.entryParts = [V.row("entryPart", "r1", space: V.personal, part)]
+        slices.folderParts = [V.row("folderPart", "f", space: V.personal, ["members": []])]
+        for slice in SingletonSlice.allCases { slices[slice] = V.row(String(slice.collection.nsid.dropFirst(20)), "self", part) }
+        slices.referral = nil
+        let clock = RunningClock(trackerUri: V.uri("time", "t"), startedAt: "2026-10-18T09:00:00.000Z", category: "Deep")
+        let snapshot = StoreSnapshot(slices, runningTimer: clock, known: [.referral])
+        let json = try encoded(snapshot)
+        #expect(Set(json.keys) == Self.keys && json["referral"] == .null)
+        let back = StoreSnapshot(json: json, did: V.me)
+        #expect(back.slices == slices && back.runningTimer == clock && back.knownSlices == [.referral])
+    }
+
+    // MARK: The file
+
+    private struct Rig {
+        let files: StoreFiles
+        let timers = ManualStoreTimers()
+        let cache: SnapshotCache
+
+        @MainActor init(_ folder: URL) {
+            files = StoreFiles(root: folder)
+            cache = SnapshotCache(files: files, timers: timers)
+        }
+
+        func text(_ did: String = V.me) -> String? { try? String(contentsOf: files.snapshot(did: did), encoding: .utf8) }
+    }
+
+    private func withRig(_ body: @MainActor (Rig) async throws -> Void) async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("snapshots-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try await body(Rig(folder))
+    }
+
+    private final class Said: Sendable {
+        private let messages = Mutex<[String]>([])
+        var count: Int { messages.withLock { $0.count } }
+        func add(_ message: String) { messages.withLock { $0.append(message) } }
+    }
+
+    private func state(_ name: String) -> StoreSnapshot {
+        var slices = RecordSlices()
+        slices.trackers = [V.row("number", "a", ["name": .string(name)])]
+        return StoreSnapshot(slices, runningTimer: nil, known: [])
+    }
+
+    private func name(_ snapshot: StoreSnapshot?) -> String? { snapshot?.trackers?.first?.tracker.name }
+
+    /// Waits for a write off the main actor.
+    private func until(_ done: @MainActor () -> Bool) async throws {
+        for _ in 0 ..< 1000 where !done() { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(done())
+    }
+
+    /// A burst is one write, of the last state.
+    @Test func aBurst() async throws {
+        try await withRig { rig in
+            rig.cache.save(state("one"), did: V.me)
+            rig.timers.advance(ms: 200)
+            rig.cache.save(state("two"), did: V.me)
+            #expect(rig.timers.count == 1 && rig.text() == nil)
+            rig.timers.advance(ms: 50)
+            try await until { rig.text() != nil }
+            #expect(name(rig.cache.snapshot(did: V.me)) == "two")
+            #expect(rig.timers.count == 0)
+            rig.cache.save(state("three"), did: V.me)
+            #expect(rig.timers.count == 1)
+            rig.timers.advance(ms: 250)
+            try await until { name(rig.cache.snapshot(did: V.me)) == "three" }
+        }
+    }
+
+    /// Leaving the foreground writes before it returns.
+    @Test func atOnce() async throws {
+        try await withRig { rig in
+            rig.cache.persistNow()
+            #expect(rig.text() == nil, "nothing was waiting")
+            rig.cache.save(state("one"), did: V.me)
+            rig.cache.persistNow()
+            #expect(name(rig.cache.snapshot(did: V.me)) == "one" && rig.timers.count == 0)
+        }
+    }
+
+    /// The last state asked for is the one the file ends with, whichever
+    /// thread wrote last.
+    @Test func theLastOneStands() async throws {
+        try await withRig { rig in
+            for i in 0 ..< 40 {
+                rig.cache.save(state("slow \(i)"), did: V.me)
+                rig.timers.advance(ms: 250)
+                rig.cache.save(state("last \(i)"), did: V.me)
+                rig.cache.persistNow()
+                #expect(name(rig.cache.snapshot(did: V.me)) == "last \(i)")
+            }
+            try await Task.sleep(for: .milliseconds(50))
+            #expect(name(rig.cache.snapshot(did: V.me)) == "last 39")
+        }
+    }
+
+    @Test func twoAccounts() async throws {
+        try await withRig { rig in
+            rig.cache.save(state("mine"), did: V.me)
+            rig.cache.save(state("theirs"), did: "did:plc:other")
+            #expect(name(rig.cache.snapshot(did: V.me)) == "mine", "written before the other's takes its place")
+            rig.cache.persistNow()
+            #expect(name(rig.cache.snapshot(did: "did:plc:other")) == "theirs")
+            rig.cache.save(state("again"), did: "did:plc:other")
+            rig.cache.remove(did: "did:plc:other")
+            rig.cache.persistNow()
+            #expect(rig.text("did:plc:other") == nil && rig.timers.count == 0, "nothing brings it back")
+            #expect(rig.text() != nil)
+        }
+    }
+
+    /// Signing out while a write is on its way.
+    @Test func removedMidWrite() async throws {
+        try await withRig { rig in
+            for _ in 0 ..< 20 {
+                rig.cache.save(state("x"), did: V.me)
+                rig.timers.advance(ms: 250)
+                rig.cache.remove(did: V.me)
+            }
+            try await Task.sleep(for: .milliseconds(50))
+            #expect(rig.text() == nil)
+        }
+    }
+
+    @Test func badFiles() async throws {
+        try await withRig { rig in
+            #expect(rig.cache.snapshot(did: V.me) == nil && rig.cache.json(did: V.me) == nil)
+            try rig.files.prepare()
+            let url = rig.files.snapshot(did: V.me)
+            for text in ["", "{", "[]", "null", #"{"trackers":"#] {
+                try Data(text.utf8).write(to: url)
+                #expect(rig.cache.snapshot(did: V.me) == nil && rig.cache.json(did: V.me) == nil, "\(text)")
+            }
+            try Data(#"{"runningTimer":{"trackerUri":"at://x"}}"#.utf8).write(to: url)
+            #expect(rig.cache.snapshot(did: V.me) == nil, "it draws nothing")
+            #expect(rig.cache.json(did: V.me)?["runningTimer"]?.objectValue?["trackerUri"] == "at://x",
+                    "but another account's clock can still be read")
+        }
+    }
+
+    /// A write that fails says so and leaves the file there was.
+    @Test func aWriteThatFails() async throws {
+        try await withRig { rig in
+            rig.cache.save(state("one"), did: V.me)
+            rig.cache.persistNow()
+            let blocked = StoreFiles(root: rig.files.snapshot(did: V.me))
+            let said = Said()
+            let log = LogSink { _, message in said.add(message) }
+            let cache = SnapshotCache(files: blocked, timers: rig.timers, log: log)
+            cache.save(state("two"), did: V.me)
+            cache.persistNow()
+            #expect(said.count == 1)
+            #expect(name(rig.cache.snapshot(did: V.me)) == "one")
+        }
+    }
+
+    #if canImport(Darwin)
+    /// Both files may be read once the phone was unlocked after it started
+    /// (00 I-57).
+    @Test func protection() async throws {
+        try await withRig { rig in
+            rig.cache.save(state("one"), did: V.me)
+            rig.cache.persistNow()
+            try Outbox(log: OutboxLog(url: rig.files.outboxLog)).add(V.op("a", "entry", "e1"))
+            for url in [rig.files.snapshot(did: V.me), rig.files.outboxLog] {
+                #expect(FileManager.default.fileExists(atPath: url.path))
+                let set = try url.resourceValues(forKeys: [.fileProtectionKey]).fileProtection
+                #expect(set == nil || set == .completeUntilFirstUserAuthentication, "none on a Mac's temporary folder")
+            }
+        }
+    }
+    #endif
+}

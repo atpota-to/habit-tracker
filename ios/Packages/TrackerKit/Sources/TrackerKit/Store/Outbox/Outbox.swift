@@ -1,0 +1,102 @@
+// The durable offline write queue (docs/ios/port/02-store.md §2.3, §3.5,
+// vectors §5.3; C-118, C-210; `src/state/outbox.js`): each op is one pending
+// write to the host, and a newer op on a record replaces the older one, so ten
+// quick taps are one write and the last one wins.
+//
+// The queue's truth is in memory on the main actor, changed in the order the
+// calls were made, and written to its log before a call returns. An actor
+// would not keep that order: two tasks' calls into one may arrive either way,
+// and the older edit could win for good. One queue holds every account's ops,
+// each naming its DID; it outlives signing out.
+
+import Foundation
+
+@MainActor public final class Outbox {
+    private var ops: [String: OutboxOp]
+    private let log: OutboxLog
+
+    /// Reads what an earlier launch left. Throws when the log is there and
+    /// can't be read (the phone not yet unlocked since it started): try again
+    /// later, never go on without it.
+    public init(log: OutboxLog) throws {
+        self.log = log
+        ops = try log.replay()
+        log.compactIfNeeded(live: ops)
+    }
+
+    // MARK: Writing
+
+    /// `addOp`: queues `op`, in place of any under its key. Throws, with
+    /// nothing changed, when it couldn't be stored.
+    public func add(_ op: OutboxOp) throws {
+        try log.append([.put(op)])
+        ops[op.key] = op
+        log.compactIfNeeded(live: ops)
+    }
+
+    /// `addOps`: queues every op of one enqueue as one: a crash keeps all of
+    /// them or none. The last of two under one key stands.
+    public func add(_ list: [OutboxOp]) throws {
+        guard !list.isEmpty else { return }
+        try log.append([.puts(list)])
+        for op in list { ops[op.key] = op }
+        log.compactIfNeeded(live: ops)
+    }
+
+    /// `deleteOp`: whatever is queued under `key`.
+    public func delete(key: String) throws {
+        guard ops[key] != nil else { return }
+        try log.append([.del(key)])
+        ops[key] = nil
+        log.compactIfNeeded(live: ops)
+    }
+
+    /// `deleteOpIf`: only while the op under `key` is still `op`, the one the
+    /// caller sent. A record edited again while its write was on its way has a
+    /// newer op there, which stays. By id; two ops stored before ids existed
+    /// go by `ts`.
+    public func deleteIf(key: String, matching op: OutboxOp) throws {
+        guard let live = ops[key] else { return }
+        let same = live.id.isEmpty && op.id.isEmpty ? live.ts == op.ts : live.id == op.id
+        if same { try delete(key: key) }
+    }
+
+    /// Takes out every op `isGone` says, as one write (one `{"del"}` line
+    /// each): what a Health tracker's queue loses when its copying stops
+    /// (C-210). The private parts go first, so a write cut short never leaves
+    /// a part without the entry it was queued with.
+    @discardableResult
+    public func removeQueued(where isGone: (OutboxOp) throws -> Bool) throws -> [OutboxOp] {
+        let gone = Self.ordered(try ops.values.filter(isGone))
+        guard !gone.isEmpty else { return [] }
+        let isPart: (OutboxOp) -> Bool = { TrackerCollection(nsid: $0.collection)?.isSpaceOnly == true }
+        try log.append((gone.filter(isPart) + gone.filter { !isPart($0) }).map { .del($0.key) })
+        for op in gone { ops[op.key] = nil }
+        log.compactIfNeeded(live: ops)
+        return gone
+    }
+
+    // MARK: Reading
+
+    /// `getOps`: one account's ops, oldest first; two of the same millisecond
+    /// by key.
+    public func ops(for did: String) -> [OutboxOp] {
+        Self.ordered(ops.values.filter { $0.did == did })
+    }
+
+    /// `getOp`: the one op queued for a record.
+    public func op(forKey key: String) -> OutboxOp? {
+        ops[key]
+    }
+
+    /// `countOps`.
+    public func count(for did: String) -> Int {
+        ops.values.reduce(0) { $0 + ($1.did == did ? 1 : 0) }
+    }
+
+    static func ordered(_ ops: some Sequence<OutboxOp>) -> [OutboxOp] {
+        ops.sorted { a, b in
+            a.ts != b.ts ? a.ts < b.ts : a.key.utf16.lexicographicallyPrecedes(b.key.utf16)
+        }
+    }
+}
