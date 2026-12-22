@@ -11,7 +11,10 @@ import TrackerKit
     static let undoTTL = ToastCenter.actionTTL
 
     /// Blocks them and says so, with Undo.
-    static func block(_ person: PersonRef, store: TrackerStore, toasts: ToastCenter) {
+    ///
+    /// - Parameter staying: What asked for it is still there after, so VoiceOver
+    ///   stays on it; else it goes to Undo.
+    static func block(_ person: PersonRef, staying: Bool = false, store: TrackerStore, toasts: ToastCenter) {
         guard let did = person.did, !did.isEmpty, !store.isBlocked(did) else { return }
         let wasFollowing = store.isFollowing(did)
         store.blockUser(did)
@@ -19,7 +22,7 @@ import TrackerKit
         toasts.push("Blocked \(Moderation.personWords(person))", ttl: undoTTL, action: ToastAction(label: "Undo") {
             store.unblockUser(did)
             if wasFollowing { store.followUser(did) }
-        })
+        }, takesFocus: !staying)
     }
 
     /// Unblocks them, from their profile or the list of blocked accounts, and

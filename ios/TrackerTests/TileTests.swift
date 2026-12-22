@@ -60,6 +60,27 @@ import TrackerKit
         #expect(try Measured(long, in: CGSize(width: 200, height: 900)).size.width == 200)
     }
 
+    /// The dots stand in the head's corner without making a tile taller than
+    /// its neighbour, and never push the name off.
+    @Test func dotsInTheCorner() throws {
+        let dots = MoreMenu(label: "More: report Run", items: [MenuItem(title: "Report this tracker", icon: .flag) {}])
+        func tile(_ title: String, _ more: MoreMenu?) -> some View { Tile(color: .brick, title: title, more: more, note: "4 days", size: .auto) }
+        let plain = try height(tile("Run", nil))
+        #expect(try abs(height(tile("Run", dots)) - plain) <= 4)
+        #expect(try Measured(tile("A tracker with a long name of its own", dots), in: CGSize(width: 170, height: 900)).size.width == 170)
+    }
+
+    /// Someone's words take three lines at most; a figure's note all it needs.
+    @Test func aNoteTakesItsLines() throws {
+        let long = String(repeating: "Last tomatoes in, beans are done. ", count: 8)
+        func words(_ note: String, _ lines: Int?) throws -> CGFloat {
+            try height(Tile(color: .moss, title: "Garden", note: note, noteLines: lines, size: .auto))
+        }
+        #expect(try words(long, 3) == words("One\nTwo\nThree", nil))
+        #expect(try words(long, nil) > words(long, 3))
+        #expect(try words("Short", 3) == words("Short", nil))
+    }
+
     @Test func theSelectedTileHasARing() throws {
         func edge(_ selected: Bool) throws -> Painted {
             try Painted(

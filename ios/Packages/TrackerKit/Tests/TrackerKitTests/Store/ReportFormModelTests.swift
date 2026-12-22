@@ -87,7 +87,7 @@ import Testing
         let none = form(backend: false)
         #expect(none.phase == .unavailable)
         // Set up, and with nowhere to keep reports: known only from its answer.
-        net.enqueue(.json(["error": "not_configured"], status: 503))
+        net.enqueue(.json(["code": "not_configured"], status: 503))
         let told = form()
         told.reason = "spam"
         #expect(told.isHolding)
