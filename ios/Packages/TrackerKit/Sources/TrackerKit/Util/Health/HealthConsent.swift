@@ -1,0 +1,369 @@
+// What a person agreed to about Apple Health on this device, and the file
+// that keeps it (docs/ios/port/25-health-opt-in.md §9.2, §9.4).
+//
+// ON THIS DEVICE. `health-device.json` holds, for each tracker's AT-URI:
+// whether this device syncs it, a sensitive type's link (never in a record),
+// the date a limited history starts, and the receipt of what was shown and
+// agreed. Nothing here is ever sent. One file for every account on the
+// device, since the observers start before any account is known; the URI says
+// whose a tracker is.
+//
+// READING IS LENIENT, AND ONLY EVER HOLDS. A missing, damaged or
+// other-version file reads as empty, a damaged receipt as none and a copy
+// consent with any part missing or unknown as no consent, so a bad file can
+// stop copying but never start it. `HealthDeviceStore` moves such a file
+// aside before its first write, so nothing is lost by reading it.
+
+import Foundation
+
+/// Where a tracker's Apple Health figures go: this device alone, or copied
+/// into the tracker.
+public enum HealthWhere: String, Sendable, Hashable, Codable { case device, tracker }
+
+/// The repo a tracker is in, fixed when it's made, so also where a copy goes.
+public enum HealthRepo: String, Sendable, Hashable, Codable {
+    case publicRepo, personalSpace, groupSpace
+
+    /// A space of a type this build doesn't know reads as a group's: more
+    /// than its owner may read it.
+    public init(tracker: TrackerRef) {
+        guard let space = tracker.spaceURI else { self = .publicRepo; return }
+        let type = SpaceURI.parse(space).flatMap { SpaceType(nsid: $0.type) }
+        self = type == .personal ? .personalSpace : .groupSpace
+    }
+
+    public var isSpace: Bool { self != .publicRepo }
+}
+
+/// Where a copy consent was given.
+public enum ConsentOrigin: String, Sendable, Hashable, Codable {
+    case newTracker, settings, takeOver, challengeJoin, firstRun, scope
+}
+
+/// What the link sheet is set to.
+public struct HealthChoice: Sendable, Hashable, Codable {
+    /// A `HealthPresets` id.
+    public var preset: String
+    public var read: Bool
+    public var save: Bool
+    public var destination: HealthWhere
+    /// Also copy the days already here.
+    public var copyPast: Bool
+
+    public init(preset: String, read: Bool, save: Bool, destination: HealthWhere, copyPast: Bool) {
+        self.preset = preset
+        self.read = read
+        self.save = save
+        self.destination = destination
+        self.copyPast = copyPast
+    }
+
+    /// The choice a stored link stands for.
+    public init(link: HealthLink, preset: String) {
+        let direction = link.direction
+        self.init(preset: preset, read: direction == .read || direction == .both,
+                  save: direction == .write || direction == .both,
+                  destination: link.publish == true ? .tracker : .device, copyPast: false)
+    }
+
+    /// nil: Apple Health isn't used at all.
+    public var direction: HealthLinkDirection? {
+        switch (read, save) {
+        case (true, true): .both
+        case (true, false): .read
+        case (false, true): .write
+        case (false, false): nil
+        }
+    }
+
+    /// Does it copy figures into the tracker?
+    public var copies: Bool { read && destination == .tracker }
+
+    /// The same, less what has no effect: a destination with nothing read,
+    /// and past days with nothing copied.
+    var settled: HealthChoice {
+        var c = self
+        if !c.read { c.destination = .device }
+        if !c.copies { c.copyPast = false }
+        return c
+    }
+}
+
+/// Agreement, on this device, to copy one tracker's figures.
+public struct CopyConsent: Sendable, Hashable, Codable {
+    public var confirmedAt: String
+    public var wordsVersion: Int
+    /// The consent day (a local day key): days from it on are copied as they come.
+    public var from: String
+    /// Earlier days too, as `backfill` entries.
+    public var copyPast: Bool
+    /// With `copyPast`, the first of those days.
+    public var pastFrom: String?
+    /// The repo it was given for.
+    public var repo: HealthRepo
+    public var origin: ConsentOrigin
+    /// For a workout tracker, what goes where, as the confirmation said it
+    /// (§2.6); nil for the rest.
+    public var scope: HealthCopyScope?
+
+    public init(confirmedAt: String, wordsVersion: Int, from: String, copyPast: Bool, pastFrom: String? = nil,
+                repo: HealthRepo, origin: ConsentOrigin, scope: HealthCopyScope? = nil) {
+        self.confirmedAt = confirmedAt
+        self.wordsVersion = wordsVersion
+        self.from = from
+        self.copyPast = copyPast
+        self.pastFrom = pastFrom
+        self.repo = repo
+        self.origin = origin
+        self.scope = scope
+    }
+}
+
+/// What this device showed about one tracker, and when.
+public struct HealthReceipt: Sendable, Hashable, Codable {
+    /// When the person went on from the explainer to Apple's sheet.
+    public var explainedAt: String?
+    public var wordsVersion: Int
+    /// The metric ids asked for, in the order they were chosen.
+    public var requestedRead: [String]
+    public var requestedSave: [String]
+    /// When Apple's sheet was answered. What was answered to a read is never
+    /// known.
+    public var requestedAt: String?
+    /// The copy consent, if one was given.
+    public var copy: CopyConsent?
+
+    public init(explainedAt: String? = nil, wordsVersion: Int, requestedRead: [String] = [],
+                requestedSave: [String] = [], requestedAt: String? = nil, copy: CopyConsent? = nil) {
+        self.explainedAt = explainedAt
+        self.wordsVersion = wordsVersion
+        self.requestedRead = requestedRead
+        self.requestedSave = requestedSave
+        self.requestedAt = requestedAt
+        self.copy = copy
+    }
+}
+
+/// One tracker on this device.
+public struct HealthDeviceEntry: Sendable, Hashable, Codable {
+    /// This device reads and saves for it.
+    public var syncHere: Bool
+    /// The effective link's metric, mirrored here so the observers can start
+    /// at launch from this file alone.
+    public var metric: String?
+    /// A sensitive type's link, kept off the record; read through `link`.
+    public var localLink: JSONObject?
+    /// The first whole local day Apple Health shares, when it's limited.
+    public var limitedFrom: String?
+    public var receipt: HealthReceipt?
+
+    public init(syncHere: Bool = false, metric: String? = nil, localLink: JSONObject? = nil,
+                limitedFrom: String? = nil, receipt: HealthReceipt? = nil) {
+        self.syncHere = syncHere
+        self.metric = metric
+        self.localLink = localLink
+        self.limitedFrom = limitedFrom
+        self.receipt = receipt
+    }
+
+    public var link: HealthLink? { localLink.map(HealthLink.init(raw:)) }
+}
+
+/// The device file: every tracker with something to keep here.
+public struct HealthDeviceState: Sendable, Hashable, Codable {
+    public static let currentVersion = 1
+
+    public var version: Int
+    /// Keyed by the tracker's AT-URI.
+    public var trackers: [String: HealthDeviceEntry]
+
+    public init(version: Int = HealthDeviceState.currentVersion, trackers: [String: HealthDeviceEntry] = [:]) {
+        self.version = version
+        self.trackers = trackers
+    }
+
+    /// Reads the file's bytes; empty for nil, for what isn't the file and for
+    /// another version of it.
+    public static func decode(_ data: Data?) -> HealthDeviceState {
+        read(data).state
+    }
+
+    /// The same, and whether that is all the file held: false for bytes that
+    /// had to be dropped, which `HealthDeviceStore` keeps a copy of.
+    static func read(_ data: Data?) -> (state: HealthDeviceState, whole: Bool) {
+        guard let data else { return (HealthDeviceState(), true) }
+        guard let object = (try? TrackerJSON.decode(data))?.objectValue,
+              object["version"]?.intValue == currentVersion else { return (HealthDeviceState(), false) }
+        let stored = object["trackers"]?.objectValue
+        var state = HealthDeviceState()
+        for (uri, value) in stored ?? [:] {
+            if let entry = HealthDeviceEntry(json: value) { state.trackers[uri] = entry }
+        }
+        return (state, stored != nil && state.trackers.count == stored?.count)
+    }
+
+    /// The file's bytes: compact JSON, every key written (null where there is
+    /// nothing) and sorted, so the same state is always the same bytes.
+    public func encoded() -> Data {
+        // `TrackerJSON.encode` fails on nothing a `JSONValue` can hold.
+        (try? TrackerJSON.encode(json)) ?? Data()
+    }
+
+    /// The metrics this device's observers register for: every synced
+    /// tracker's, of every account here. Needs no store and no record.
+    public func linkedMetrics() -> Set<String> {
+        Set(trackers.values.filter(\.syncHere).compactMap(\.metric))
+    }
+
+    /// Does this device read or save anything for this account's trackers?
+    /// (§7's sign-out line.)
+    public func hasLinks(did: String) -> Bool {
+        trackers.contains { uri, entry in
+            (entry.syncHere || entry.localLink != nil) && Self.isOwn(uri, did)
+        }
+    }
+
+    /// Forgets an account's trackers, when it signs out here or is forgotten.
+    public mutating func removeAll(did: String) {
+        trackers = trackers.filter { !Self.isOwn($0.key, did) }
+    }
+
+    /// Is the record this account's? A tracker in a group's space is in its
+    /// author's name, not the space owner's.
+    private static func isOwn(_ uri: String, _ did: String) -> Bool {
+        Units.didOfUri(uri).map { JSText.utf8Equal($0, did) } ?? false
+    }
+}
+
+// MARK: - The file's JSON
+
+extension HealthDeviceState {
+    var json: JSONValue {
+        ["version": .int(version), "trackers": .object(trackers.mapValues(\.json))]
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let object = try JSONObject(from: decoder)
+        self.init(version: object["version"]?.intValue ?? Self.currentVersion,
+                  trackers: (object["trackers"]?.objectValue ?? [:]).compactMapValues(HealthDeviceEntry.init(json:)))
+    }
+
+    public func encode(to encoder: any Encoder) throws { try json.encode(to: encoder) }
+}
+
+extension HealthDeviceEntry {
+    var json: JSONValue {
+        ["syncHere": .bool(syncHere), "metric": .init(text: metric), "localLink": localLink.map(JSONValue.object) ?? .null,
+         "limitedFrom": .init(text: limitedFrom), "receipt": receipt?.json ?? .null]
+    }
+
+    init?(json: JSONValue) {
+        guard let o = json.objectValue else { return nil }
+        self.init(syncHere: o["syncHere"] == .bool(true), metric: o["metric"]?.stringValue,
+                  localLink: o["localLink"]?.objectValue, limitedFrom: o.localDay("limitedFrom"),
+                  receipt: o["receipt"].flatMap(HealthReceipt.init(json:)))
+    }
+
+    public init(from decoder: any Decoder) throws {
+        guard let entry = HealthDeviceEntry(json: try JSONValue(from: decoder)) else {
+            throw DecodingError.notHealthObject(decoder)
+        }
+        self = entry
+    }
+
+    public func encode(to encoder: any Encoder) throws { try json.encode(to: encoder) }
+}
+
+extension HealthReceipt {
+    var json: JSONValue {
+        ["explainedAt": .init(text: explainedAt), "wordsVersion": .int(wordsVersion),
+         "requestedRead": .array(requestedRead.map(JSONValue.string)),
+         "requestedSave": .array(requestedSave.map(JSONValue.string)),
+         "requestedAt": .init(text: requestedAt), "copy": copy?.json ?? .null]
+    }
+
+    init?(json: JSONValue) {
+        guard let o = json.objectValue else { return nil }
+        self.init(explainedAt: o["explainedAt"]?.stringValue, wordsVersion: o["wordsVersion"]?.intValue ?? 0,
+                  requestedRead: o.strings("requestedRead"), requestedSave: o.strings("requestedSave"),
+                  requestedAt: o["requestedAt"]?.stringValue, copy: o["copy"].flatMap(CopyConsent.init(json:)))
+    }
+
+    public init(from decoder: any Decoder) throws {
+        guard let receipt = HealthReceipt(json: try JSONValue(from: decoder)) else {
+            throw DecodingError.notHealthObject(decoder)
+        }
+        self = receipt
+    }
+
+    public func encode(to encoder: any Encoder) throws { try json.encode(to: encoder) }
+}
+
+extension CopyConsent {
+    var json: JSONValue {
+        ["confirmedAt": .string(confirmedAt), "wordsVersion": .int(wordsVersion), "from": .string(from),
+         "copyPast": .bool(copyPast), "pastFrom": .init(text: pastFrom), "repo": .string(repo.rawValue),
+         "origin": .string(origin.rawValue), "scope": scope?.json ?? .null]
+    }
+
+    /// nil when any part that says what was agreed is missing or unknown.
+    init?(json: JSONValue) {
+        guard let o = json.objectValue, let confirmedAt = o["confirmedAt"]?.stringValue,
+              let version = o["wordsVersion"]?.intValue, let from = o.localDay("from"),
+              let repo = o["repo"]?.stringValue.flatMap(HealthRepo.init(rawValue:)),
+              let origin = o["origin"]?.stringValue.flatMap(ConsentOrigin.init(rawValue:)) else { return nil }
+        self.init(confirmedAt: confirmedAt, wordsVersion: version, from: from, copyPast: o["copyPast"] == .bool(true),
+                  pastFrom: o.localDay("pastFrom"), repo: repo, origin: origin,
+                  scope: o["scope"].flatMap(HealthCopyScope.init(json:)))
+    }
+
+    public init(from decoder: any Decoder) throws {
+        guard let consent = CopyConsent(json: try JSONValue(from: decoder)) else {
+            throw DecodingError.notHealthObject(decoder)
+        }
+        self = consent
+    }
+
+    public func encode(to encoder: any Encoder) throws { try json.encode(to: encoder) }
+}
+
+extension HealthCopyScope {
+    var json: JSONValue {
+        ["entry": .array(entry.map(JSONValue.string)), "part": .array(part.map(JSONValue.string)),
+         "route": .string(route.rawValue)]
+    }
+
+    /// A route this build can't read was agreed no further than `off`.
+    init?(json: JSONValue) {
+        guard let o = json.objectValue else { return nil }
+        self.init(entry: o.strings("entry"), part: o.strings("part"),
+                  route: o["route"]?.stringValue.flatMap(HealthCopyRoute.init(rawValue:)) ?? .off)
+    }
+
+    public init(from decoder: any Decoder) throws {
+        guard let scope = HealthCopyScope(json: try JSONValue(from: decoder)) else {
+            throw DecodingError.notHealthObject(decoder)
+        }
+        self = scope
+    }
+
+    public func encode(to encoder: any Encoder) throws { try json.encode(to: encoder) }
+}
+
+private extension JSONValue {
+    init(text: String?) { self = text.map(JSONValue.string) ?? .null }
+}
+
+private extension JSONObject {
+    func strings(_ key: String) -> [String] { (self[key]?.arrayValue ?? []).compactMap(\.stringValue) }
+
+    func localDay(_ key: String) -> String? {
+        self[key]?.stringValue.flatMap { LocalDay.isValid($0) ? $0 : nil }
+    }
+}
+
+private extension DecodingError {
+    static func notHealthObject(_ decoder: any Decoder) -> DecodingError {
+        .dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "not a Health device record"))
+    }
+}

@@ -23,8 +23,8 @@ private func compareKeys(_ a: [String], _ b: [String]) -> Int {
     return 0
 }
 
-private func entryKeys(_ r: RepoRecord) -> [String] {
-    [sortKey(r.value["date"]), sortKey(r.value["createdAt"])]
+private func entryKeys(_ value: JSONObject) -> [String] {
+    [sortKey(value["date"]), sortKey(value["createdAt"])]
 }
 
 private func occurrenceKeys(_ r: RepoRecord) -> [String] {
@@ -38,7 +38,7 @@ private func newestKeys(_ r: RepoRecord) -> [String] {
 /// Chronological entry order: the civil `date`, then `createdAt` within a
 /// day (`""` when absent). A strict "a before b".
 public func byEntryTime(_ a: EntryRef, _ b: EntryRef) -> Bool {
-    compareKeys(entryKeys(a), entryKeys(b)) < 0
+    compareKeys(entryKeys(a.value), entryKeys(b.value)) < 0
 }
 
 /// Chronological occurrence order: `date`, then `startedAt` (a morning
@@ -56,16 +56,29 @@ public func byNewest(_ a: RepoRecord, _ b: RepoRecord) -> Bool {
 /// not once a comparison.
 extension [RepoRecord] {
     /// `stableSorted(by: byEntryTime)`.
-    func inEntryOrder() -> [RepoRecord] { sorted(on: entryKeys) { compareKeys($0, $1) < 0 } }
+    func inEntryOrder() -> [RepoRecord] { sorted(on: { entryKeys($0.value) }) { compareKeys($0, $1) < 0 } }
     /// `stableSorted(by: byOccurrence)`.
     func inOccurrenceOrder() -> [RepoRecord] { sorted(on: occurrenceKeys) { compareKeys($0, $1) < 0 } }
     /// `stableSorted(by: byNewest)`.
     func newestFirst() -> [RepoRecord] { sorted(on: newestKeys) { compareKeys($1, $0) < 0 } }
+}
 
-    private func sorted(on keys: (RepoRecord) -> [String], by before: ([String], [String]) -> Bool) -> [RepoRecord] {
-        let keyed = map { (record: $0, keys: keys($0)) }
+extension Array {
+    /// A read's entries by the tracker each names, every list in entry-time
+    /// order. `value` is an element's record; one that names no tracker is left out.
+    func byTracker(_ value: (Element) -> JSONObject?) -> [String: [Element]] {
+        var out: [String: [Element]] = [:]
+        for entry in self {
+            guard let tracker = value(entry)?["tracker"]?.stringValue, !tracker.isEmpty else { continue }
+            out[tracker, default: []].append(entry)
+        }
+        return out.mapValues { list in list.sorted(on: { entryKeys(value($0) ?? [:]) }) { compareKeys($0, $1) < 0 } }
+    }
+
+    fileprivate func sorted(on keys: (Element) -> [String], by before: ([String], [String]) -> Bool) -> [Element] {
+        let keyed = map { (element: $0, keys: keys($0)) }
         guard zip(keyed.dropFirst(), keyed).contains(where: { before($0.keys, $1.keys) }) else { return self }
-        return keyed.stableSorted { before($0.keys, $1.keys) }.map(\.record)
+        return keyed.stableSorted { before($0.keys, $1.keys) }.map(\.element)
     }
 }
 

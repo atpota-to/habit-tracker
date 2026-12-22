@@ -150,7 +150,7 @@ import Testing
         #expect(!merged.partsRead && merged.folderPartsRead && merged.slices.folderParts.isEmpty)
         let unlisted = merge(Facts(support: .on, spaces: [Self.g], listingFailed: true), [SpaceBundle(space: Self.g)], &streaks)
         #expect(!unlisted.folderPartsRead && names(unlisted.slices.folderParts) == ["home"])
-        #expect(SpaceURI.parse(Self.p)?.isPersonal(of: V.me) == true)
-        #expect(SpaceURI.parse(Self.p)?.isPersonal(of: "did:plc:other") == false && SpaceURI.parse(Self.g)?.isPersonal(of: V.me) == false)
+        #expect(FieldPrivacy.isPersonalSpaceURI(Self.p, did: V.me))
+        #expect(!FieldPrivacy.isPersonalSpaceURI(Self.p, did: "did:plc:other") && !FieldPrivacy.isPersonalSpaceURI(Self.g, did: V.me))
     }
 }
