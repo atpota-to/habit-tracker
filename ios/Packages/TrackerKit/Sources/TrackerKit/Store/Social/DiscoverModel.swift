@@ -43,7 +43,8 @@ import Observation
     private struct Held {
         var status: Status, items: [DiscoveryRow] = [], limit = DiscoverModel.page
         var question: Question?
-        /// What an answer landed for.
+        /// What it came back for: not asked again when the screen is back.
+        /// A failure is, and so is anything the device was offline since.
         var landed: Ask?
     }
     private struct Ask: Equatable { var did: String?, question: Question, limit: Int, online: Bool, tries: Int }
@@ -105,6 +106,7 @@ import Observation
         let same = held.question == ask.question
         guard ask.online else {
             held.status = same && !held.items.isEmpty ? .ready : .offline
+            held.landed = nil
             return reads.drop()
         }
         if !same { held.items = [] }
@@ -113,7 +115,8 @@ import Observation
             try? await discovery.loadDiscoverTrackers(kind: ask.question.substrate, search: ask.question.query, sort: ask.question.sort,
                                                       limit: ask.limit).items
         }) { [weak self] rows in
-            self?.held = Held(status: rows == nil ? .failed : .ready, items: rows ?? [], limit: ask.limit, question: ask.question, landed: ask)
+            self?.held = Held(status: rows == nil ? .failed : .ready, items: rows ?? [], limit: ask.limit, question: ask.question,
+                              landed: rows == nil ? nil : ask)
         }
     }
 

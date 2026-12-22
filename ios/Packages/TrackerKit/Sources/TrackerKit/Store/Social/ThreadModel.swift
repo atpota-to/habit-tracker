@@ -134,8 +134,10 @@ import Observation
     /// The owner's follow of you, only when the gate turns on it.
     private func readEdge(_ key: String?) {
         guard let key, let viewer = cx.store.did, let owner = item?.actorDid else { return edgeReads.drop() }
-        edgeReads.run(cx, { [cx] in
-            await cx.services.feed.loadRelationship(viewerDid: viewer, ownerDid: owner).ownerFollowsViewer
+        edgeReads.run(cx, { [cx] () -> Bool? in
+            let failure = HeardError()
+            let edge = await cx.services.feed.loadRelationship(viewerDid: viewer, ownerDid: owner, onError: failure.note)
+            return failure.failed ? nil : edge.ownerFollowsViewer
         }) { [weak self] follows in
             self?.edge = ThreadGate.Edge(key: key, ownerFollowsViewer: follows)
         }

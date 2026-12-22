@@ -60,7 +60,7 @@ import Observation
                                                                 limit: ask.limit, now: cx.clock.now())
             }) { [weak self] answer in
                 guard let self else { return }
-                var reading = held ?? ChallengeDiscovery.Reading(on: true)
+                var reading = ChallengeDiscovery.Reading(on: true)
                 reading.land(answer.items, answered: answer.answered, failed: answer.failed)
                 held = reading
                 heldFor = ask.viewerDid
@@ -84,7 +84,8 @@ import Observation
     @ObservationIgnored private let discovery: ChallengeDiscoveryModel
     @ObservationIgnored private let watch = SocialWatch()
     @ObservationIgnored private let reads = LatestRead()
-    private var including: (uri: String, name: String)?
+    /// The first person this account follows who is in one.
+    private var including: (did: String?, uri: String, name: String)?
 
     /// - Parameter entries: every challenge you can see.
     public init(_ cx: SocialContext, entries: @escaping @MainActor () -> [ChallengeEntry]) {
@@ -98,7 +99,7 @@ import Observation
         guard cx.store.ownRecords == .known else { return nil }
         if let own = FriendsGroups.featuredChallenge(entries()) { return own }
         guard var found else { return nil }
-        if let including, including.uri == found.uri { found.including = including.name }
+        if let including, including.uri == found.uri, including.did == cx.store.did { found.including = including.name }
         return found
     }
 
@@ -133,7 +134,7 @@ import Observation
                 let profile = await cx.services.bsky.getProfiles([did])[did]
                 return FriendsGroups.firstName(displayName: profile?.displayName, handle: profile?.handle)
             }) { [weak self] name in
-                if !name.isEmpty { self?.including = (uri, name) }
+                if !name.isEmpty { self?.including = (ask.did, uri, name) }
             }
         }
     }

@@ -16,8 +16,6 @@ public enum ProfilePictureDraft: Sendable {
 }
 
 @MainActor @Observable public final class ProfileDraftModel {
-    public var avatar = ProfilePictureDraft.unchanged
-    public var banner = ProfilePictureDraft.unchanged
     /// Saving, or copying Bluesky's.
     public private(set) var isBusy = false
     /// There is a Bluesky profile to copy, and none here yet.
@@ -26,13 +24,25 @@ public enum ProfilePictureDraft: Sendable {
     @ObservationIgnored private let cx: SocialContext
     @ObservationIgnored private let watch = SocialWatch()
     @ObservationIgnored private let reads = LatestRead()
-    /// As typed; nil while it follows the saved one.
-    private var typedName: String?
-    private var typedBio: String?
+    private var held = Draft()
     /// The account whose Bluesky profile was found.
     private var hasBluesky: String?
 
+    /// What was typed and picked, and by whom: it is never saved to another
+    /// account.
+    private struct Draft {
+        var did: String?
+        /// As typed; nil while it follows the saved one.
+        var name: String?, bio: String?
+        var avatar = ProfilePictureDraft.unchanged, banner = ProfilePictureDraft.unchanged
+    }
+
     public init(_ cx: SocialContext) { self.cx = cx }
+
+    private var draft: Draft {
+        get { held.did == cx.store.did ? held : Draft(did: cx.store.did) }
+        set { held = newValue }
+    }
 
     /// Your profile as it shows now.
     public var effective: EffectiveProfile {
@@ -45,12 +55,20 @@ public enum ProfilePictureDraft: Sendable {
     private var savedBio: String { Analytics.truthyString(cx.store.profile?.value["description"]) ?? "" }
 
     public var displayName: String {
-        get { typedName ?? savedName }
-        set { typedName = newValue }
+        get { draft.name ?? savedName }
+        set { draft.name = newValue }
     }
     public var description: String {
-        get { typedBio ?? savedBio }
-        set { typedBio = newValue }
+        get { draft.bio ?? savedBio }
+        set { draft.bio = newValue }
+    }
+    public var avatar: ProfilePictureDraft {
+        get { draft.avatar }
+        set { draft.avatar = newValue }
+    }
+    public var banner: ProfilePictureDraft {
+        get { draft.banner }
+        set { draft.banner = newValue }
     }
 
     private var isNameChanged: Bool { !JSText.utf8Equal(displayName, savedName) }
@@ -114,7 +132,7 @@ public enum ProfilePictureDraft: Sendable {
             }
             guard cx.holds(ticket) else { return false }
             guard await cx.store.saveProfile(fields).ok, cx.holds(ticket) else { return false }
-            (typedName, typedBio, self.avatar, self.banner) = (nil, nil, .unchanged, .unchanged)
+            held = Draft(did: did)
             cx.toasts.push("Profile saved", .success, ttl: .milliseconds(2000))
             return true
         } catch {

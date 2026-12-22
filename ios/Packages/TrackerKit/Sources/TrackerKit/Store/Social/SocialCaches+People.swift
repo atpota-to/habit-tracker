@@ -53,8 +53,10 @@ import Observation
         let key = "\(viewer) \(owner)"
         if let edge = known[key] { return edge }
         return await reads.value(for: key) { [self] in
-            let edge = await feed.loadRelationship(viewerDid: viewer, ownerDid: owner).ownerFollowsViewer
-            if let edge { known[key] = edge }
+            let failure = HeardError()
+            let edge = await feed.loadRelationship(viewerDid: viewer, ownerDid: owner, onError: failure.note).ownerFollowsViewer
+            guard let edge, !failure.failed else { return nil }
+            known[key] = edge
             return edge
         }
     }

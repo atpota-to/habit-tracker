@@ -1,0 +1,289 @@
+// 13-screens-social-you.md §2.5, §2.8, §3: Friends' feed, who logged today for
+// Home, and the entry behind an activity address.
+
+import Foundation
+import Testing
+@testable import TrackerKit
+
+private let me = StoreVectors.me, mira = "did:plc:mira", jonas = "did:plc:jonas"
+private let entries = "trackerapp_entry_records", trackers = "trackerapp_tracker_records", blocks = "trackerapp_block_records"
+private let follows = "trackerapp_follow_records", likes = "trackerapp_like_records", getRecord = "com.atproto.repo.getRecord"
+
+@MainActor struct FriendsFeedModelTests {
+    private static func uri(_ did: String, _ rkey: String) -> String { "at://\(did)/\(TrackerCollection.entry.nsid)/\(rkey)" }
+    private static func swim(_ did: String) -> String { "at://\(did)/\(TrackerCollection.number.nsid)/swim" }
+
+    private func entry(_ did: String, _ rkey: String, day: String = "2026-10-18", at time: String = "08:00", tracker: String? = nil, value: Int = 1) -> JSONValue {
+        let when = "\(day)T\(time):00.000Z", tracker = tracker ?? Self.swim(did)
+        return ["uri": .string(Self.uri(did, rkey)), "rkey": .string(rkey), "did": .string(did), "handle": .string("\(did.suffix(4)).test"), "tracker_uri": .string(tracker),
+                "tracker_kind": "number", "entry_date": .string(day), "value": .int(value), "created_at": .string(when), "indexed_at": .string(when),
+                "visibility": "public", "backfill": false,
+                "record": ["tracker": .string(tracker), "trackerKind": "number", "date": .string(day), "value": .int(value), "createdAt": .string(when)]]
+    }
+
+    private func tracker(_ did: String, engagement: String? = nil) -> JSONValue {
+        ["uri": .string(Self.swim(did)), "did": .string(did), "name": "Swim", "unit": "", "scale": 0, "color": "slate", "icon": "",
+         "engagement": engagement.map(JSONValue.string) ?? .null, "input_method": "toggle", "kind": "number", "visibility": "public",
+         "record": ["name": "Swim", "inputMethod": "toggle", "color": "slate"]]
+    }
+
+    private func world(_ people: [String] = [mira, jonas]) async throws -> SocialWorld {
+        let social = try await SocialWorld()
+        social.net.rows(trackers, people.map { tracker($0) })
+        return social
+    }
+
+    // MARK: The scopes
+
+    @Test func followingIsWhoYouFollow() async throws {
+        let social = try await world()
+        social.net.rows(entries, [entry(mira, "a"), entry(jonas, "b"), entry("did:plc:c", "c")])
+        await social.world.signIn()
+        social.store.followUser(mira)
+        let feed = FriendsFeedModel(social.cx)
+        #expect(!feed.isSettled && feed.cards.isEmpty)
+        feed.start()
+        await social.until { feed.isSettled }
+        #expect(feed.cards.map(\.card.actorDid) == [mira] && feed.followingCount == 1 && !feed.hasMore && feed.isLive)
+        // A follow just tapped is asked about at once.
+        social.store.followUser(jonas)
+        await social.until { feed.cards.count == 2 }
+        #expect(feed.followingCount == 2)
+        feed.stop()
+    }
+
+    @Test func allIsEveryoneButBothSidesOfABlock() async throws {
+        let social = try await world([mira, jonas, "did:plc:c"])
+        social.net.rows(entries, [entry(mira, "a"), entry(jonas, "b", at: "09:00"), entry("did:plc:c", "c", at: "10:00")])
+        social.net.rows(blocks, [["did": .string(jonas), "subject_did": .string(me)]])
+        await social.world.signIn()
+        let feed = FriendsFeedModel(social.cx, scope: .all)
+        feed.start()
+        await social.until { feed.isSettled }
+        #expect(feed.cards.map(\.card.actorDid) == ["did:plc:c", mira] && !feed.isOwnOnly)
+        let gate = social.net.hold(entries)
+        social.store.blockUser("did:plc:c")
+        #expect(feed.cards.map(\.card.actorDid) == [mira])
+        gate.open()
+        await social.settle()
+        #expect(feed.cards.map(\.card.actorDid) == [mira])
+        feed.stop()
+    }
+
+    /// A feed that can't say whom to leave out shows nobody.
+    @Test func aBlockReadThatFailedIsAFailedPage() async throws {
+        let social = try await world()
+        social.net.rows(entries, [entry(mira, "a")])
+        social.net.fail(blocks)
+        await social.world.signIn()
+        let feed = FriendsFeedModel(social.cx, scope: .all)
+        feed.start()
+        await social.until { feed.hasFailed }
+        #expect(feed.cards.isEmpty && feed.isSettled && !feed.isOwnOnly && !feed.isLive)
+        social.net.mend(blocks)
+        await social.set(online: false)
+        await social.set(online: true)
+        await social.until { !feed.cards.isEmpty }
+        // A refresh that failed keeps what was shown.
+        social.net.fail(entries)
+        await feed.refresh()
+        #expect(feed.hasFailed && feed.cards.count == 1)
+        feed.stop()
+    }
+
+    @Test func aSwitchOfScopeNeverShowsTheLastOnes() async throws {
+        let social = try await world()
+        social.net.rows(entries, [entry(mira, "a"), entry(jonas, "b")])
+        await social.world.signIn()
+        social.store.followUser(mira)
+        let feed = FriendsFeedModel(social.cx)
+        feed.start()
+        await social.until { feed.cards.count == 1 }
+        let gate = social.net.hold(entries)
+        feed.scope = .all
+        #expect(!feed.isSettled && feed.cards.isEmpty)
+        gate.open()
+        await social.until { feed.cards.count == 2 }
+        feed.stop()
+    }
+
+    // MARK: Older
+
+    @Test func olderPages() async throws {
+        let social = try await world()
+        let hours = (0 ..< 45).map { String(format: "%02d:%02d", 23 - $0 / 4, 59 - ($0 % 4) * 10) }
+        social.net.rows(entries, hours.enumerated().map { entry($0 % 2 == 0 ? mira : jonas, "e\($0)", day: "2026-10-17", at: $1) })
+        await social.world.signIn()
+        let feed = FriendsFeedModel(social.cx, scope: .all)
+        feed.start()
+        await social.until { feed.isSettled }
+        func shown() -> Int { feed.cards.reduce(0) { $0 + $1.card.items.count } }
+        #expect(shown() == 40 && feed.hasMore && feed.moreNeedsNet)
+        social.net.fail(entries)
+        feed.loadMore()
+        #expect(feed.isLoadingMore)
+        await social.until { feed.hasOlderFailed }
+        #expect(shown() == 40 && feed.hasMore && !feed.isLoadingMore)
+        social.net.mend(entries)
+        feed.loadMore()
+        await social.until { shown() == 45 }
+        #expect(!feed.hasMore && !feed.hasOlderFailed)
+        feed.stop()
+    }
+
+    /// With the AppView dark, All is your own: a week, then a week more.
+    @Test func yourOwnWhileItIsDark() async throws {
+        let social = try await SocialWorld(dark: true)
+        await social.world.signIn()
+        let run = StoreVectors.row("number", "run", ["name": "Run", "inputMethod": "toggle", "visibility": "public"])
+        social.store.trackers = [run]
+        var log: [RepoRecord] = []
+        for day in ["2026-10-18", "2026-10-12", "2026-10-08", "2026-09-20"] {
+            log.append(StoreVectors.row("entry", "e\(day)", ["tracker": .string(run.uri), "trackerKind": "number", "date": .string(day), "value": 1,
+                                                            "visibility": "public", "createdAt": .string("\(day)T08:00:00.000Z")]))
+        }
+        social.store.entriesByTracker = [run.uri: log.inEntryOrder()]
+        let feed = FriendsFeedModel(social.cx, scope: .all)
+        feed.start()
+        #expect(!feed.isConfigured && feed.isSettled && feed.isOwnOnly && feed.cards.count == 2 && feed.hasMore && !feed.moreNeedsNet)
+        feed.loadMore()
+        #expect(feed.cards.count == 3)
+        feed.loadMore()
+        feed.loadMore()
+        feed.loadMore()
+        #expect(feed.cards.count == 4 && !feed.hasMore)
+        #expect(feed.cards.allSatisfy { $0.card.actorDid == me } && feed.cards[0].card.lead.actorName == "Sam Reed")
+        feed.scope = .following
+        #expect(feed.cards.isEmpty && !feed.isOwnOnly)
+        feed.scope = .all
+        #expect(feed.cards.count == 2)
+        // Off your profile, or in a space, it is never here.
+        social.store.trackers = [StoreVectors.row("number", "run", ["name": "Run", "visibility": "unlisted"])]
+        #expect(feed.cards.isEmpty)
+        feed.stop()
+    }
+
+    // MARK: Who may answer
+
+    @Test func eachCardsGate() async throws {
+        let social = try await SocialWorld()
+        social.net.rows(trackers, [tracker(mira, engagement: "following"), tracker(jonas, engagement: "following"), tracker("did:plc:c", engagement: "nobody")])
+        social.net.rows(entries, [entry(mira, "a"), entry(jonas, "b", at: "07:00"), entry("did:plc:c", "c", at: "06:00")])
+        social.net.rows(follows, [["did": .string(mira), "subject_did": .string(me)]])
+        await social.world.signIn()
+        let feed = FriendsFeedModel(social.cx, scope: .all)
+        feed.start()
+        await social.until { feed.cards.count == 3 && feed.cards[0].gate.allowed }
+        #expect(feed.cards.map(\.gate.allowed) == [true, false, false] && feed.cards[2].gate.reason == "Responses are turned off here.")
+        await social.settle()
+        #expect(feed.cards[1].gate.reason == "Only people the owner follows can respond here.")
+        feed.stop()
+    }
+
+    // MARK: Another account
+
+    @Test func anotherAccountStartsOver() async throws {
+        let social = try await world()
+        social.net.rows(entries, [entry(mira, "a"), entry(jonas, "b")])
+        social.net.rows(blocks, [["did": .string(mira), "subject_did": "did:plc:two"]])
+        await social.world.signIn()
+        social.store.followUser(mira)
+        let feed = FriendsFeedModel(social.cx), home = HomeFriendsModel(social.cx), all = FriendsFeedModel(social.cx, scope: .all)
+        for start in [feed.start, home.start, all.start] { start() }
+        await social.until { feed.cards.count == 1 && home.items.count == 1 && all.cards.count == 2 }
+        let gate = social.net.hold(entries)
+        await all.refreshing(social, until: gate)
+        await social.change(to: "did:plc:two")
+        #expect(feed.cards.isEmpty && home.items.isEmpty && all.cards.isEmpty && feed.followingCount == 0 && home.followingCount == 0)
+        #expect(!all.isSettled && !social.appView.live)
+        gate.open()
+        await social.until { all.isSettled }
+        await social.settle()
+        // Mira blocked the next account, which follows nobody.
+        #expect(all.cards.map(\.card.actorDid) == [jonas] && feed.cards.isEmpty && home.items.isEmpty)
+        for stop in [feed.stop, home.stop, all.stop] { stop() }
+    }
+
+    // MARK: Home
+
+    @Test func homeReadsOnlyOnceYouFollowSomeone() async throws {
+        let social = try await world()
+        social.net.rows(entries, [entry(mira, "a"), entry(jonas, "b")])
+        await social.world.signIn()
+        let home = HomeFriendsModel(social.cx)
+        home.start()
+        await social.settle()
+        #expect(social.net.asked(entries).isEmpty && !home.isLoading && home.items.isEmpty && !home.isLive)
+        social.store.followUser(mira)
+        await social.until { home.items.count == 1 }
+        #expect(home.items[0].actorDid == mira && home.isLive && home.followingCount == 1)
+        social.net.fail(entries)
+        await home.retry()
+        #expect(home.hasFailed && home.items.count == 1)
+        home.stop()
+    }
+
+    // MARK: One entry
+
+    @Test func anEntryByItsAddress() async throws {
+        let social = try await SocialWorld(dark: true)
+        social.net.put(mira, .entry, "a", ["tracker": .string(Self.swim(mira)), "trackerKind": "number", "date": "2026-10-18", "value": 1,
+                                          "createdAt": "2026-10-18T08:00:00.000Z"])
+        social.net.put(mira, .number, "swim", ["name": "Swim", "inputMethod": "toggle"])
+        social.net.answer("app.bsky.actor.getProfiles") { _ in ["profiles": [["did": .string(mira), "handle": "mira.test", "displayName": "Mira"]]] }
+        await social.world.signIn()
+        let page = ActivityItemModel(social.cx, did: mira, rkey: "a")
+        #expect(page.uri == Self.uri(mira, "a") && page.isLoading)
+        page.start()
+        await social.until { page.item != nil }
+        #expect(page.item?.name == "Swim" && page.item?.actorName == "Mira" && !page.isLoading && !page.hasFailed)
+        page.stop()
+
+        let gone = ActivityItemModel(social.cx, did: mira, rkey: "b")
+        gone.start()
+        await social.until { !gone.isLoading }
+        #expect(gone.item == nil && !gone.hasFailed)
+        gone.stop()
+
+        social.net.fail(getRecord)
+        let failing = ActivityItemModel(social.cx, did: mira, rkey: "a")
+        failing.start()
+        await social.until { failing.hasFailed }
+        #expect(failing.item == nil && !failing.isRetrying)
+        social.net.mend(getRecord)
+        await social.set(online: false)
+        await social.set(online: true)
+        await social.until { failing.item != nil }
+        // Once found, a later failure takes nothing away.
+        social.net.fail(getRecord)
+        failing.retry()
+        await social.settle()
+        #expect(failing.item != nil && !failing.hasFailed)
+        failing.stop()
+    }
+
+    @Test func yourOwnEntryReadsOffline() async throws {
+        let social = try await SocialWorld()
+        await social.world.signInThenOffline()
+        let run = social.world.create(.number, "run", name: "Run"), row = social.world.log(run, 1)
+        let page = ActivityItemModel(social.cx, did: me, rkey: row.rkey)
+        page.start()
+        await social.settle()
+        #expect(page.item?.uri == row.uri && page.item?.name == "Run" && !page.isLoading && social.net.count == 0)
+        // It was opened from a card.
+        let given = ActivityItemModel(social.cx, did: mira, rkey: "a", given: page.item)
+        given.start()
+        await social.settle()
+        #expect(given.item == page.item && social.net.count == 0)
+        page.stop()
+        given.stop()
+    }
+}
+
+private extension FriendsFeedModel {
+    /// Sets a refresh going that waits at the gate.
+    func refreshing(_ social: SocialWorld, until gate: SocialWorld.Net.Gate) async {
+        Task { await refresh() }
+        await social.until { gate.waiting == 1 }
+    }
+}
