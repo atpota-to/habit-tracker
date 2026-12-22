@@ -83,8 +83,11 @@ public final class AuthSession {
     /// The last change of who is signed in, and what a sign-out under way will answer.
     @ObservationIgnored private var changing: Task<Void, Never>?
     @ObservationIgnored private var leaving: Task<SignOutResult, Never>?
-    /// Reads of the client's status begun: only the last one is taken.
+    /// Reads of the client's status begun, and the last begun of those taken in.
     @ObservationIgnored private var statusReads = 0
+    @ObservationIgnored private var statusTaken = 0
+    /// Trips to a host begun: only the last one opens a sheet and is spoken of.
+    @ObservationIgnored private var trips = 0
     /// The account the stores were last bound to. It outlives a session that
     /// ended under it, so whoever signs in next is still swapped in for it.
     @ObservationIgnored private var storesDid: String?
@@ -153,12 +156,16 @@ public final class AuthSession {
 
     /// Takes in the client as it is now. An update only says that something
     /// changed, so one left over from the last account can't be taken for
-    /// this one's; and of two reads at once the later begun is the one that counts.
+    /// this one's; and a read never undoes one begun after it. Once this
+    /// returns, this read or a later one has been taken in, so whoever asked
+    /// for news (`revalidate`) finds it here.
     private func follow() async {
         statusReads += 1
         let read = statusReads
         let s = await client.status()
-        guard read == statusReads, isAuthenticated, let now = s.session, now.did == session?.did else { return }
+        guard read == statusReads else { return } // OLD
+        statusTaken = read
+        guard isAuthenticated, let now = s.session, now.did == session?.did else { return }
         let wasOffline = offline
         offline = s.offline
         needsSignIn = s.needsSignIn
@@ -173,6 +180,8 @@ public final class AuthSession {
         let status = await client.status()
         let error = await client.authError
         let list = await client.accounts()
+        // Reads begun before now are about what this replaces.
+        statusTaken = statusReads
         let did = result.authenticated ? result.session?.did : nil
         let back = did != nil && isAuthenticated && offline && did == session?.did && !status.offline
         // A warning about a clock was about the account it was given for.
@@ -225,23 +234,44 @@ public final class AuthSession {
     /// go after it, which nothing here needs: the sheet comes back to the app
     /// as it was. Coming back as another account than the one you're in adds
     /// it and moves the app to it.
+    ///
+    /// Cancel the task that calls it to give the trip up: no sheet opens then,
+    /// and nothing is said. Once the sheet is up it is the person's to close,
+    /// whatever becomes of the page under it. A trip begun over another takes
+    /// its place.
     public func login(_ handle: String, redirectPath: String? = nil) async {
+        let trip = beginTrip()
+        authError = nil
         do {
             let url = try await client.resolveAuthURL(handle: handle)
-            let back = try await authenticate(url)
+            try stillWanted(trip)
+            let back = try await Task { try await self.authenticate(url) }.value
             await arrive(back)
-        } catch WebAuthError.cancelled {
-            authError = Self.cancelledError
-        } catch is CancellationError {
-            authError = Self.cancelledError
         } catch {
-            authError = Self.words(error)
+            guard trip == trips, !Task.isCancelled else { return }
+            switch error {
+            case WebAuthError.cancelled, is CancellationError: authError = Self.cancelledError
+            default: authError = Self.words(error)
+            }
         }
+    }
+
+    private func beginTrip() -> Int {
+        trips += 1
+        return trips
+    }
+
+    /// Before a sheet opens: throws for a trip given up, or overtaken by
+    /// another, while its address was being asked for.
+    private func stillWanted(_ trip: Int) throws {
+        if trip != trips || Task.isCancelled { throw CancellationError() }
     }
 
     private func authenticate(_ url: URL) async throws -> URL {
         guard let callback = client.config.nativeCallback else { throw WebAuthError.failed("The sign-in has no address to return to.") }
-        return try await web.authenticate(url: url, callback: callback)
+        let back = try await web.authenticate(url: url, callback: callback)
+        guard client.config.isOAuthCallback(back) else { throw WebAuthError.failed("The sign-in came back to another address.") }
+        return back
     }
 
     /// Takes the address a sheet came back to, and moves the stores when it
@@ -271,13 +301,15 @@ public final class AuthSession {
     /// server. What comes back is always taken in: a new session with the
     /// wider grant, or an error, after which the old one is checked again.
     public func requestAccess(_ collections: [String]) async -> RequestAccessOutcome {
+        let trip = beginTrip()
         do {
             guard case .authURL(let url) = try await client.requestAccess(collections: collections) else { return .already }
+            try stillWanted(trip)
             let back = try await authenticate(url)
-            let trip = CallbackQuery.read(url: back)
+            let answer = CallbackQuery.read(url: back)
             await arrive(back)
-            if !trip.session.isEmpty, !trip.did.isEmpty { return .granted }
-            return trip.error.isEmpty ? .failed(XRPCError(status: nil, code: nil, message: "")) : .refused(trip.error)
+            if !answer.session.isEmpty, !answer.did.isEmpty { return .granted }
+            return answer.error.isEmpty ? .failed(XRPCError(status: nil, code: nil, message: "")) : .refused(answer.error)
         } catch WebAuthError.cancelled {
             return .cancelled
         } catch is CancellationError {
