@@ -87,16 +87,23 @@ public extension TrackerStore {
     /// goes on instead, and this one doesn't start.
     ///
     /// - Parameter at: when it was started, for one asked for while the app
-    ///   was closed; nil: now.
+    ///   was closed; nil: now. Before the clock that runs began, it is a clock
+    ///   that ended there: its session is logged and that one goes on, as when
+    ///   a load finds two (`ClockResolution`).
     /// - Returns: what stopping the other said; nil when none ran, or when it
     ///   had nothing to log.
     @discardableResult
     func startClock(_ tracker: RepoRecord, category: String? = nil, note: String? = nil, at: Date? = nil) -> OkResult? {
         guard did != nil, !tracker.uri.isEmpty else { return nil }
+        let next = RunningClock(trackerUri: tracker.uri, startedAt: ISOTime.string(at ?? clock.now()), category: category,
+                                note: note)
+        if let running = runningTimer, began(running, after: at) {
+            commitClock(next, endedAt: running.startedAt)
+            return nil
+        }
         let prior = stopClock(at: at)
         guard runningTimer == nil else { return prior }
-        run(RunningClock(trackerUri: tracker.uri, startedAt: ISOTime.string(at ?? clock.now()), category: category,
-                         note: note))
+        run(next)
         return prior
     }
 
@@ -104,12 +111,13 @@ public extension TrackerStore {
     /// nothing. One whose tracker is archived, or hasn't loaded, goes on, and a
     /// toast says why; one whose tracker is gone for good is let go.
     ///
-    /// - Parameter at: when it was stopped; nil: now.
+    /// - Parameter at: when it was stopped; nil: now. Before the clock that
+    ///   runs began, it was another that was stopped, and this one goes on.
     /// - Returns: nil when nothing was logged and nothing went wrong with it.
     @discardableResult
     func stopClock(at: Date? = nil) -> OkResult? {
         // A stop never runs inside another, whatever logging one sets off.
-        guard !isStoppingClock, let running = runningTimer else { return nil }
+        guard !isStoppingClock, let running = runningTimer, !began(running, after: at) else { return nil }
         isStoppingClock = true
         defer { isStoppingClock = false }
         let end = at ?? clock.now()
@@ -189,6 +197,13 @@ extension TrackerStore {
 }
 
 private extension TrackerStore {
+    /// Whether a clock started after the moment something was asked for, by a
+    /// request that waited while the app was closed.
+    func began(_ running: RunningClock, after at: Date?) -> Bool {
+        guard let at, let start = JSDate.parseMs(running.startedAt, cal: clock.cal) else { return false }
+        return start > Double(JSEpoch.ms(at))
+    }
+
     /// `putRunningTimer`, with the state: `running` runs from now on, and other
     /// devices hear of it unless it is this one's alone.
     func run(_ running: RunningClock) {
