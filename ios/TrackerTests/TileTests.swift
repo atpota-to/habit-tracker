@@ -164,27 +164,13 @@ import TrackerKit
         let worded = TileAction(label: "Track this too: Water", icon: .plus, text: "Track this too, and all that goes with it") {}
         #expect(try height(tile(worded)) > 100)
         #expect(try Measured(tile(worded)).size.width == 170)
+        // However many lines it takes, its corner is a capsule's of 44, which the
+        // words stay inside of.
+        let tall = try Painted(tile(worded).environment(\.colorScheme, .light))
+        #expect(isNear(tall.colour(16 + 8, try height(tile(worded)) - 14 - 8), NeutralTokens.surface.light, within: 1.5))
         var busy = worded
         busy.busy = true
         #expect(try height(tile(busy)) == height(tile(worded)), "busy keeps its place")
-    }
-
-    /// A worded action's lines are 18 apart, under the font's own height, and
-    /// at the accessibility sizes as far apart as any words that size: two of
-    /// them at 18's proportion would not hold the letters.
-    @Test func aWordedActionsLinesGrow() throws {
-        func line(_ size: DynamicTypeSize) throws -> CGFloat {
-            func tall(_ text: String) throws -> CGFloat {
-                try height(
-                    Tile(color: .slate, title: "Water", action: TileAction(label: text, text: text) {}, size: .auto)
-                        .dynamicTypeSize(size), in: size == .large ? 110 : 230)
-            }
-            return try tall("Track Track Track") - tall("Track Track")
-        }
-        #expect(try line(.large) == 18)
-        let grown = UIFontMetrics(forTextStyle: .subheadline).scaledValue(
-            for: 20, compatibleWith: UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge))
-        #expect(abs(try line(.accessibility5) - grown) < 1)
     }
 
     /// The block for a figure on its way is as tall as the figure.

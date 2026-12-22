@@ -486,7 +486,6 @@ private struct TilePlateStyle: ButtonStyle {
 private struct TileActionButton: View {
     let action: TileAction
     @Environment(\.trackerLabel) private var label
-    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         Button {
@@ -511,11 +510,7 @@ private struct TileActionButton: View {
         if let text = action.text, !text.isEmpty {
             HStack(spacing: 6) {
                 if let icon = action.icon { ConceptIconView(icon, size: 14, relativeTo: .subheadline).doneTick() }
-                // Its two lines stand close, under the font's own height, until
-                // the text is large enough to need all of it.
-                Text(verbatim: text)
-                    .type(.rowSm, weight: .heavy, line: textSize.isAccessibilitySize ? nil : 18)
-                    .multilineTextAlignment(.leading)
+                Text(verbatim: text).type(.rowSm, weight: .heavy, line: 18).multilineTextAlignment(.leading)
             }
             .padding(.horizontal, Space.s3)
             .padding(.vertical, 4)
@@ -535,7 +530,9 @@ private struct TileActionStyle: ButtonStyle {
     @Environment(\.trackerLabel) private var label
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = Capsule()
+        // A capsule until its words make it taller. Rounder than this, its curve
+        // would cut across the end of the last line.
+        let shape = RoundedRectangle.rounded(Size.target / 2)
         if isOn {
             configuration.label
                 .background(label.palette.solid, in: shape)
