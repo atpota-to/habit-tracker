@@ -154,7 +154,9 @@ public actor IdentityResolver {
                          cid: text("cid"), value: data?["value"]?.objectValue ?? [:])
     }
 
-    /// One page of a collection, read signed out: the PDS's `{ records, cursor? }` as it is.
+    /// One page of a collection, read signed out: the PDS's `{ records, cursor? }`
+    /// as it is. An answer with no list in it throws, where the web's callers
+    /// read it as an empty page; `null` is some hosts' empty one.
     public func listRecordsFromPds(pdsEndpoint: String, did: String, collection: String,
                                    cursor: String? = nil, limit: Int = 100) async throws -> JSONObject {
         let page = cursor.flatMap { $0.isEmpty ? nil : $0 }
@@ -166,7 +168,11 @@ public actor IdentityResolver {
         guard response.ok else {
             throw HTTPStatusError(status: response.status, message: "listRecords \(response.status) for \(did)/\(collection)")
         }
-        return try Self.answer(response)
+        let answer = try Self.answer(response)
+        guard let records = answer["records"], records.isNull || records.arrayValue != nil else {
+            throw Self.unreadable("The page has no records")
+        }
+        return answer
     }
 
     // MARK: Pieces

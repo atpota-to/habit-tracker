@@ -6,6 +6,11 @@
 // stores are rebound in process (`SignOutCoordinator.switchStores`, 02 §3.10),
 // always in that order: the client first, then the stores, then what this
 // object says, so nothing drawn for one account reads another's.
+//
+// A page that reloads can't be asked for two changes at once; this object
+// can. They run one after another (`oneAtATime`), each whole: a second one
+// starts on the account the first ended on, and a screen that goes away
+// doesn't leave a change half made.
 
 import Foundation
 import Observation
@@ -73,6 +78,14 @@ public final class AuthSession {
     @ObservationIgnored private let coordinator: any SignOutCoordinator
     @ObservationIgnored private let clock: any StoreClock
     @ObservationIgnored private var starting: Task<Void, Never>?
+    /// The last change of who is signed in, and what a sign-out under way will answer.
+    @ObservationIgnored private var changing: Task<Void, Never>?
+    @ObservationIgnored private var leaving: Task<SignOutResult, Never>?
+    /// Reads of the client's status begun: only the last one is taken.
+    @ObservationIgnored private var statusReads = 0
+    /// The account the stores were last bound to. It outlives a session that
+    /// ended under it, so whoever signs in next is still swapped in for it.
+    @ObservationIgnored private var storesDid: String?
     @ObservationIgnored private var clockWarnedAt: Date?
 
     private static let sessionHint = "tracker-had-session"
@@ -91,6 +104,20 @@ public final class AuthSession {
         self.clock = clock
     }
 
+    // MARK: One change at a time
+
+    /// Runs a change of who is signed in once the one before it is over, to
+    /// its end whatever becomes of the caller. Never call it inside itself.
+    private func oneAtATime<T: Sendable>(_ change: @escaping @MainActor () async -> T) async -> T {
+        let before = changing
+        let task = Task {
+            await before?.value
+            return await change()
+        }
+        changing = Task { _ = await task.value }
+        return await task.value
+    }
+
     // MARK: Launch
 
     /// `ensureInit`: checks the saved session, once, and starts following the
@@ -99,8 +126,7 @@ public final class AuthSession {
         if let starting { return await starting.value }
         watch()
         let task = Task {
-            let result = await self.client.initialize()
-            await self.publish(result)
+            await self.oneAtATime { await self.publish(await self.client.initialize()) }
         }
         starting = task
         await task.value
@@ -109,12 +135,10 @@ public final class AuthSession {
     private func watch() {
         let statuses = client.statusUpdates
         let accountLists = client.accountUpdates
-        // An update says something changed; what is read is the client as it
-        // is now, so one left over from the last account can't be taken for this one's.
         Task { [weak self] in
             for await _ in statuses {
                 guard let self else { return }
-                self.follow(await self.client.status())
+                await self.follow()
             }
         }
         Task { [weak self] in
@@ -125,8 +149,14 @@ public final class AuthSession {
         }
     }
 
-    private func follow(_ s: AuthStatus) {
-        guard isAuthenticated, let now = s.session, now.did == session?.did else { return }
+    /// Takes in the client as it is now. An update only says that something
+    /// changed, so one left over from the last account can't be taken for
+    /// this one's; and of two reads at once the later begun is the one that counts.
+    private func follow() async {
+        statusReads += 1
+        let read = statusReads
+        let s = await client.status()
+        guard read == statusReads, isAuthenticated, let now = s.session, now.did == session?.did else { return }
         let wasOffline = offline
         offline = s.offline
         needsSignIn = s.needsSignIn
@@ -139,8 +169,15 @@ public final class AuthSession {
     /// The state after a launch, a trip or a change of account.
     private func publish(_ result: InitializeResult) async {
         let status = await client.status()
-        authError = await client.authError
-        accounts = await client.accounts()
+        let error = await client.authError
+        let list = await client.accounts()
+        let did = result.authenticated ? result.session?.did : nil
+        let back = did != nil && isAuthenticated && offline && did == session?.did && !status.offline
+        // A warning about a clock was about the account it was given for.
+        if did != session?.did { clockWarnedAt = nil }
+        if let did { storesDid = did }
+        authError = error
+        accounts = list
         remember(result.authenticated)
         session = result.session
         offline = result.authenticated && status.offline
@@ -148,6 +185,10 @@ public final class AuthSession {
         signInReason = result.authenticated ? status.signInReason : nil
         isAuthenticated = result.authenticated
         isReady = true
+        // Back online by signing in again: what `follow` does when a check brings it back.
+        if back { coordinator.spacesNeedRefresh() }
+        // What the client said since it was read, while there was nobody here to follow it for.
+        await follow()
     }
 
     private func remember(_ signedIn: Bool) {
@@ -171,7 +212,8 @@ public final class AuthSession {
 
     /// Asks the backend about the session now.
     public func revalidate() async {
-        follow(await client.revalidate())
+        await client.revalidate()
+        await follow()
     }
 
     // MARK: The trips
@@ -201,21 +243,24 @@ public final class AuthSession {
     }
 
     /// Takes the address a sheet came back to, and moves the stores when it
-    /// came back as another account.
+    /// came back as another account than the one they are on.
     private func arrive(_ callbackURL: URL) async {
-        let left = isAuthenticated ? session?.did : nil
-        let result = await client.completeSignIn(callbackURL: callbackURL)
-        if let left, let did = result.session?.did, did != left { await coordinator.switchStores(to: did) }
-        await publish(result)
+        await oneAtATime {
+            let result = await self.client.completeSignIn(callbackURL: callbackURL)
+            if let left = self.storesDid, let did = result.session?.did, did != left { await self.coordinator.switchStores(to: did) }
+            await self.publish(result)
+        }
     }
 
-    /// An error as the raw text `authError` holds.
+    /// An error as the raw text `authError` holds. Of one from the system only
+    /// its own words: printed whole it names the address it was about, and
+    /// the address a sheet comes back to carries a session.
     private static func words(_ error: any Error) -> String {
         let text = switch error {
         case let e as XRPCError: e.message
         case WebAuthError.failed(let text): text
         case is URLError: noAnswerError
-        default: String(describing: error)
+        default: error.localizedDescription
         }
         return text.isEmpty ? "error" : text
     }
@@ -232,6 +277,8 @@ public final class AuthSession {
             if !trip.session.isEmpty, !trip.did.isEmpty { return .granted }
             return trip.error.isEmpty ? .failed(XRPCError(status: nil, code: nil, message: "")) : .refused(trip.error)
         } catch WebAuthError.cancelled {
+            return .cancelled
+        } catch is CancellationError {
             return .cancelled
         } catch let error as XRPCError {
             return .failed(error)
@@ -257,7 +304,29 @@ public final class AuthSession {
     /// A clock running only on this device is saved first. When it can't be,
     /// the first call refuses (`"clock"`), and a second within a minute, or
     /// `discardClock`, signs out and loses it.
+    ///
+    /// Asked again while it is under way, it is the same sign-out, never the
+    /// next account's too; and when the app has moved to another account by
+    /// the time it runs, it does nothing (`ok` false, no reason).
     public func logout(discardClock: Bool = false) async -> SignOutResult {
+        while let leaving {
+            let result = await leaving.value
+            // Only a refusal over a clock this call is ready to lose goes on.
+            if result.ok || !discardClock { return result }
+        }
+        let did = session?.did
+        let task = Task {
+            let result = await self.oneAtATime {
+                self.session?.did == did ? await self.leave(discardClock: discardClock) : SignOutResult(ok: false)
+            }
+            self.leaving = nil
+            return result
+        }
+        leaving = task
+        return await task.value
+    }
+
+    private func leave(discardClock: Bool) async -> SignOutResult {
         if !coordinator.settleLocalClock() {
             let now = clock.now()
             let again = clockWarnedAt.map { now.timeIntervalSince($0) < Self.discardClockWindow } ?? false
@@ -270,6 +339,7 @@ public final class AuthSession {
         let carryOn = await client.nextAccount() != nil
         let next = await client.signOut()
         await coordinator.resetAfterSignOut(carryOn: carryOn)
+        storesDid = nil
         // The next account opens as at a launch; its session may turn out to be over too.
         let result = next == nil ? InitializeResult(authenticated: false) : await client.initialize()
         let did = result.session?.did
@@ -293,6 +363,10 @@ public final class AuthSession {
     /// changes wait on this device for that account). `path` is where the
     /// app lands, else Home.
     public func switchAccount(_ did: String, leavePending: Bool = false, to path: String? = nil) async -> AccountSwitch {
+        await oneAtATime { await self.move(to: did, leavePending: leavePending, path: path) }
+    }
+
+    private func move(to did: String, leavePending: Bool, path: String?) async -> AccountSwitch {
         let from = await client.userDid
         guard !did.isEmpty, did != from else { return AccountSwitch(ok: true, same: true) }
         if from != nil, !leavePending {
@@ -325,21 +399,25 @@ public final class AuthSession {
     /// but its queued writes. `"clock"`: its snapshot holds a clock running
     /// only on this device; `discardClock` loses it.
     public func signOutAccount(_ did: String, discardClock: Bool = false) async -> SignOutResult {
-        guard !did.isEmpty, did != (await client.userDid) else { return SignOutResult(ok: false) }
-        if !discardClock, coordinator.deviceClock(of: did) { return SignOutResult(ok: false, reason: "clock") }
-        await client.signOutAccount(did)
-        await coordinator.forgetAccountOnDevice(did)
-        accounts = await client.accounts()
-        return SignOutResult(ok: true)
+        await oneAtATime {
+            guard !did.isEmpty, did != (await self.client.userDid) else { return SignOutResult(ok: false) }
+            if !discardClock, self.coordinator.deviceClock(of: did) { return SignOutResult(ok: false, reason: "clock") }
+            await self.client.signOutAccount(did)
+            await self.coordinator.forgetAccountOnDevice(did)
+            self.accounts = await self.client.accounts()
+            return SignOutResult(ok: true)
+        }
     }
 
     /// Takes a signed-out account off this device, with what it left here.
     /// False for one still signed in.
     public func forgetAccount(_ did: String) async -> Bool {
-        guard await client.forgetAccount(did) else { return false }
-        await coordinator.forgetAccountOnDevice(did)
-        accounts = await client.accounts()
-        return true
+        await oneAtATime {
+            guard await self.client.forgetAccount(did) else { return false }
+            await self.coordinator.forgetAccountOnDevice(did)
+            self.accounts = await self.client.accounts()
+            return true
+        }
     }
 
     /// Asks the backend which saved sessions still stand.
