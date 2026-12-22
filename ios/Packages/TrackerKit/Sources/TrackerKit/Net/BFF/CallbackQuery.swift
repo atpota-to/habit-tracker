@@ -33,6 +33,17 @@ public struct CallbackTrip: Sendable, Hashable {
     }
 }
 
+/// Printed, dumped or logged, a trip says whether it brought a session, never which.
+extension CallbackTrip: CustomStringConvertible, CustomReflectable {
+    public var description: String {
+        "CallbackTrip(did: \(did), session: \(session.isEmpty ? "none" : "taken"), error: \(error))"
+    }
+
+    public var customMirror: Mirror {
+        Mirror(self, children: ["trip": description])
+    }
+}
+
 public enum CallbackQuery {
     /// `CALLBACK_PARAMS`, in order.
     public static let params = ["session", "did", "signin", "error"]

@@ -1,7 +1,10 @@
 // Net/BFF/AtprotoOutputs.swift (owner 03; docs/ios/port/03-services.md §3.5,
 // §2.4.5): what the repo and space calls answer, as much of it as the app
 // reads. A field an answer lacks is nil (the web's `res?.data?.uri || …`), so
-// a host that leaves one out never fails a write that went through.
+// a host that leaves one out never fails a write that went through. A read is
+// stricter: a record without its value, or a page without its list, throws
+// (`XRPCError` with no status: Try again can help), where the web reads it as
+// none. `null` for the list is some hosts' empty one.
 
 import Foundation
 
@@ -32,9 +35,9 @@ public struct GetRecordOutput: Sendable, Hashable {
         self.value = value
     }
 
-    init(json: JSONValue) {
-        let o = json.objectValue
-        self.init(uri: o?["uri"]?.stringValue, cid: o?["cid"]?.stringValue, value: o?["value"]?.objectValue)
+    init(json: JSONValue) throws {
+        let o = try json.record()
+        self.init(uri: o["uri"]?.stringValue, cid: o["cid"]?.stringValue, value: o["value"]?.objectValue)
     }
 }
 
@@ -67,8 +70,8 @@ public struct ListRecordsOutput: Sendable, Hashable {
         self.cursor = cursor
     }
 
-    init(json: JSONValue) {
-        self.init(records: json.rows("records").compactMap(ListedRecord.init(json:)), cursor: json.nextCursor)
+    init(json: JSONValue) throws {
+        self.init(records: try json.page("records", of: "listRecords").compactMap(ListedRecord.init(json:)), cursor: json.nextCursor)
     }
 }
 
@@ -103,8 +106,8 @@ public struct SpaceListRecordsOutput: Sendable, Hashable {
         self.cursor = cursor
     }
 
-    init(json: JSONValue) {
-        self.init(records: json.rows("records").compactMap(SpaceListedRecord.init(json:)), cursor: json.nextCursor)
+    init(json: JSONValue) throws {
+        self.init(records: try json.page("records", of: "listRecords").compactMap(SpaceListedRecord.init(json:)), cursor: json.nextCursor)
     }
 }
 
@@ -127,9 +130,34 @@ public struct SpaceMember: Sendable, Hashable, Codable {
 }
 
 extension JSONValue {
-    /// An answer's array under `key`; `[]` when it has none.
-    func rows(_ key: String) -> [JSONValue] {
-        objectValue?[key]?.arrayValue ?? []
+    /// An answer's array under `key`; `[]` when it is `null`, nil when there is none.
+    func rows(_ key: String) -> [JSONValue]? {
+        guard let value = objectValue?[key] else { return nil }
+        return value.isNull ? [] : value.arrayValue
+    }
+
+    /// One page's rows; throws when the answer isn't a page.
+    func page(_ key: String, of method: String) throws -> [JSONValue] {
+        guard let rows = rows(key) else { throw Self.unanswered(method) }
+        return rows
+    }
+
+    /// A read's answer as the object it should be.
+    func answered(_ method: String) throws -> JSONObject {
+        guard let objectValue else { throw Self.unanswered(method) }
+        return objectValue
+    }
+
+    /// `getRecord`'s answer. A record that isn't there is refused as such, so
+    /// one without its value was not read, and must not be written over.
+    func record() throws -> JSONObject {
+        let o = try answered("getRecord")
+        guard o["value"]?.objectValue != nil else { throw Self.unanswered("getRecord") }
+        return o
+    }
+
+    private static func unanswered(_ method: String) -> XRPCError {
+        XRPCError(status: nil, code: nil, message: "\(method) wasn't answered")
     }
 
     /// An answer's `cursor`; nil when missing or empty (the web pages `while (cursor)`).

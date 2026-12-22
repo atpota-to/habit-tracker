@@ -293,10 +293,11 @@ public struct SpaceReadResult: Sendable, Hashable, Codable {
         self.failures = failures
     }
 
-    init(json: JSONValue?) {
-        let o = json?.objectValue ?? [:]
+    /// nil for an answer with no `records` in it: nothing was read, which is not "nothing there".
+    init?(json: JSONValue?) {
+        guard let o = json?.objectValue, let records = json?.rows("records") else { return nil }
         self.init(space: o["space"]?.stringValue,
-                  records: o["records"]?.arrayValue?.compactMap(SpaceReadRecord.init(json:)) ?? [],
+                  records: records.compactMap(SpaceReadRecord.init(json:)),
                   members: o["members"]?.arrayValue?.compactMap(\.stringValue) ?? [],
                   partial: jsTruthy(o["partial"]),
                   failures: o["failures"]?.arrayValue?.compactMap { row in
