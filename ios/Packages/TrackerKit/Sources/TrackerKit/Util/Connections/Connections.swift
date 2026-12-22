@@ -213,6 +213,14 @@ public enum Connections {
         return direction == .read || direction == .both
     }
 
+    /// The same over the link this device goes by (25 §9.4): the record's, or
+    /// a sensitive type's kept in `HealthDeviceStore`. `device` is this
+    /// tracker's entry there, nil when it has none; it is always asked for,
+    /// since leaving it out would log over a tracker that fills in here.
+    public static func logsItself(_ t: TrackerRef?, device: HealthDeviceEntry?) -> Bool {
+        logsItself(t, link: HealthGate.effectiveLink(record: t?.tracker.health, device: device)?.link)
+    }
+
     /// `countsRecords(tracker)`: connected, and it counts records (how many,
     /// or how many new ones) rather than adding up a number.
     public static func countsRecords(_ t: TrackerRef?) -> Bool {

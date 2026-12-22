@@ -353,4 +353,27 @@ import Testing
         posts.value["connection"] = ["collection": "app.bsky.feed.post", "metric": "count"]
         #expect(!TrackerSettings.goalMeasure(posts, [], goal: Goal(raw: ["type": "reach"]), viewer: Self.imperial).measured)
     }
+
+    // MARK: What it is
+
+    @Test func whatATrackerIs() {
+        let ctx = ProjectContext(trackers: fx.trackers, entriesByTracker: fx.entriesByTracker)
+        func line(_ t: TrackerRef, _ substrate: Substrate, _ method: InputMethod?, _ ctx: ProjectContext? = nil,
+                  _ viewer: UnitsViewer = Self.metric, _ log: LogSink = .silent) -> ConfigLine {
+            TrackerSettings.configLine(t, substrate: substrate, method: method, ctx: ctx, viewer: viewer, now: fx.now, cal: cal, log: log)
+        }
+        let kitchen = fx.tracker("kitchen"), water = fx.tracker("water")
+        let met = GoalEngine(cal: cal, viewer: Self.metric)
+            .deriveGoalStatus(water, entries: fx.entries(of: water), now: fx.now).met == true
+        #expect(line(kitchen, .project, nil, ctx) == ConfigLine(config: ["Project"], status: [met ? "3 of 4 done" : "2 of 4 done"]))
+        // Without the trackers a linked step reads as not done, and says so.
+        let heard = BenchFixtures.Heard()
+        #expect(line(kitchen, .project, nil, nil, Self.metric, heard.sink).status == ["2 of 4 done"])
+        #expect(heard.said.count == 1 && heard.said[0].hasPrefix("trackerSettings.configLine:"))
+        #expect(line(fx.tracker("run"), .number, .value) == ConfigLine(config: ["Number", "Value", "km"]))
+        #expect(line(fx.tracker("reading"), .time, .clock).config == ["Time", "Clock", "3 categories"])
+        // A measured one in its reader's unit, never its base unit.
+        #expect(line(Self.measured, .number, .value) == ConfigLine(config: ["Number", "Value", "km"]))
+        #expect(line(Self.measured, .number, .value, nil, Self.imperial) == ConfigLine(config: ["Number", "Value", "mi"]))
+    }
 }

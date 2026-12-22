@@ -115,6 +115,18 @@ public struct CategoryRows: Sendable, Hashable {
     }
 }
 
+/// What a tracker is, in up to three clauses ("Number", "Value", "km"), and a
+/// project's progress ("3 of 5 done").
+public struct ConfigLine: Sendable, Hashable {
+    public var config: [String]
+    public var status: [String]
+
+    public init(config: [String], status: [String] = []) {
+        self.config = config
+        self.status = status
+    }
+}
+
 public enum TrackerSettings {
     // MARK: Words
 
@@ -475,6 +487,39 @@ public enum TrackerSettings {
             || (Units.isString(out["type"], "reach") && (Units.isString(out["basis"], "count") || adds))
         if jsTruthy(out["cadence"]), ignored { out["cadence"] = nil }
         return out
+    }
+
+    // MARK: What it is
+
+    /// `configLine(tracker, entries, substrate, method, ctx)`: its kind, its
+    /// input where that says more, and its unit (a measured one in the unit its
+    /// reader reads) or its categories; a project's steps done. `ctx` works out
+    /// a project's linked steps, which read as not done without it. The entries
+    /// the JS takes are never read.
+    public static func configLine(_ tracker: TrackerRef, substrate: Substrate?, method: InputMethod?,
+                                  ctx: ProjectContext? = nil, viewer: UnitsViewer, now: Date, cal: JSCalendar,
+                                  log: LogSink = .silent) -> ConfigLine {
+        let v = tracker.value
+        let kind = substrate.flatMap { Kinds.substrateMeta[$0]?.label }
+        var config = [kind].compactMap(\.self)
+        if let input = method.flatMap({ Kinds.inputMethodMeta[$0]?.label }), input != kind { config.append(input) }
+        if substrate == .project {
+            let steps = v["milestones"]?.arrayValue ?? []
+            guard !steps.isEmpty else { return ConfigLine(config: config) }
+            let project = ProjectModel(engine: GoalEngine(cal: cal, viewer: viewer), log: log)
+            let done = project.projectSteps(tracker, ctx: ctx, where: "trackerSettings.configLine", now: now).done
+            return ConfigLine(config: config, status: ["\(done) of \(steps.count) done"])
+        }
+        let holder = FigureHolder(tracker)
+        let categories = v["categories"]?.arrayValue?.count ?? 0
+        if Figures.isMeasured(holder) {
+            config.append(Figures.figureUnit(holder, viewer: viewer))
+        } else if let unit = Analytics.truthyString(v["unit"]) {
+            config.append(unit)
+        } else if categories > 0 {
+            config.append("\(categories) \(categories == 1 ? "category" : "categories")")
+        }
+        return ConfigLine(config: Array(config.prefix(3)))
     }
 
     /// `stable(a) === stable(b)`: the same values under the same keys, in any
