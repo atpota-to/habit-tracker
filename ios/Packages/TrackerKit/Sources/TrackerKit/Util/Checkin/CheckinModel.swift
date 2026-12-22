@@ -106,8 +106,8 @@ public struct CheckinWindow: Sendable, Hashable, Codable {
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         func text(_ key: CodingKeys) -> String? { try? c.decodeIfPresent(String.self, forKey: key) }
-        from = text(.start) ?? text(.from)
-        to = text(.end) ?? text(.to)
+        from = text(.from) ?? text(.start)
+        to = text(.to) ?? text(.end)
     }
 
     public func encode(to encoder: any Encoder) throws {
