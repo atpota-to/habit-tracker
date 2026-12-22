@@ -165,7 +165,8 @@ struct ConceptField<Trailing: View>: View {
 
     @ViewBuilder private func input(isOff: Bool) -> some View {
         if readOnly {
-            Text(verbatim: text)
+            // An empty one keeps its line, which the unit stands on.
+            Text(verbatim: text.isEmpty ? " " : text)
                 .type(.row, weight: .semibold)
                 .foregroundStyle(isOff ? Palette.dim : Palette.ink)
                 .textSelection(.enabled)
