@@ -246,7 +246,10 @@ public enum ExportData {
     /// isn't a time.
     private static func localTime(_ v: JSONValue?, _ cal: JSCalendar) -> String {
         guard jsTruthy(v) else { return "" }
-        let ms = v?.stringValue.map { JSDate.parseMs($0, cal: cal) } ?? jsNumber(v)
+        let ms: Double? = switch v {
+        case .string, .array, .object: JSDate.parseMs(jsString(v), cal: cal)
+        default: jsNumber(v)
+        }
         guard let ms, abs(ms) <= JSEpoch.maxMs else { return "Invalid " }
         let p = cal.parts(of: JSEpoch.date(ms: Int(ms)))
         return "\(JSEpoch.pad2(p.hour)):\(JSEpoch.pad2(p.minute)):\(JSEpoch.pad2(p.second))"

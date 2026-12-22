@@ -19,6 +19,9 @@
 //   -cold                     no saved snapshot
 //   -units <system>, -units device:<system>
 //   -unread                   last night's notifications are still new
+//   -push <granted|default|denied|system>   whether the app may notify
+//                             (`?push=`): allowed, as the artboards draw it,
+//                             unless said; `system` asks the phone itself
 
 #if DEBUG
 import Foundation
@@ -62,6 +65,10 @@ public struct PreviewArguments: Sendable, Hashable {
         }
     }
 
+    /// `?push=`: how a stand-in for the notification centre answers, or the
+    /// phone's own.
+    public enum Push: String, Sendable, CaseIterable { case granted, notAsked = "default", denied, system }
+
     /// `--units`: the account's own choice, or only the device's region.
     public struct Units: Sendable, Hashable {
         public var system: UnitSystem
@@ -92,12 +99,13 @@ public struct PreviewArguments: Sendable, Hashable {
     public var cold: Bool
     public var units: Units?
     public var unread: Bool
+    public var push: Push
 
     /// `variant` as `-fixture` takes it: `default`, `evening:3`, `signed-out`.
     public init(_ variant: String = "default", route: String? = nil, now: String? = nil, clock: String? = nil, social: Bool = false,
                 appView: AppViewMode? = nil, spaces: Spaces = .unset, host: HostFailure? = nil, offline: Bool = false,
                 booting: Bool = false, firstLoad: FirstLoad? = nil, cold: Bool = false, units: Units? = nil,
-                unread: Bool = false) {
+                unread: Bool = false, push: Push = .granted) {
         var flags = variant.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
         signedOut = flags.contains("signed-out")
         flags = flags.compactMap { flag in
@@ -123,6 +131,7 @@ public struct PreviewArguments: Sendable, Hashable {
         self.cold = cold
         self.units = units
         self.unread = unread
+        self.push = push
     }
 
     /// The arguments of a launch, the app's own name first or not. nil when
@@ -164,13 +173,14 @@ public struct PreviewArguments: Sendable, Hashable {
         self.init(value(.fixture) ?? "default", route: value(.route), now: value(.now), clock: value(.clock), social: has(.social),
                   appView: try one(.social, AppViewMode.self), spaces: spaces, host: try value(.pds).map(Self.hostFailure),
                   offline: has(.offline), booting: has(.booting), firstLoad: try one(.firstLoad, FirstLoad.self),
-                  cold: has(.cold), units: try value(.units).map(Self.units), unread: has(.unread))
+                  cold: has(.cold), units: try value(.units).map(Self.units), unread: has(.unread),
+                  push: try one(.push, Push.self) ?? .granted)
     }
 
     private enum Flag: String {
         case fixture = "-fixture", route = "-route", now = "-now", clock = "-clock", social = "-social", spaces = "-spaces", pds = "-pds"
         case offline = "-offline", booting = "-booting", firstLoad = "-first-load", cold = "-cold", units = "-units"
-        case unread = "-unread"
+        case unread = "-unread", push = "-push"
 
         var takesValue: Bool {
             switch self {

@@ -26,14 +26,15 @@ nonisolated enum BackgroundTasks {
         }
     }
 
-    /// `to.atpota.tracker.refresh`: sends what is queued and reads the
-    /// notifications, then asks for the next turn.
+    /// `to.atpota.tracker.refresh`: sends what is queued, reads the
+    /// notifications and plans the reminders, then asks for the next turn.
     @MainActor static func refresh(_ container: AppContainer) async {
         await scheduleRefresh()
         await container.start()
         guard container.auth.isAuthenticated, container.store.did != nil else { return }
         await withBackgroundTime(refreshID) { await container.store.flush() }
         await container.notifications.refresh()
+        await container.reminderSync.sync()
         container.store.persistNow()
     }
 
