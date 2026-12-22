@@ -75,6 +75,116 @@ nonisolated final class PrimitivesTests: XCTestCase {
         people.typeText("sam")
         XCTAssertEqual(people.value as? String, "sam")
     }
+
+    // MARK: Lists
+
+    /// A row is one element, its words read once: the title, then the rest.
+    @MainActor func testARowIsOneElement() {
+        let app = open("lists", "Settings rows")
+        let row = app.buttons["Check-ins"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30))
+        XCTAssertEqual(row.valueText, "3")
+        XCTAssertEqual(app.buttons["Who can like and reply"].firstMatch.valueText, "People you follow")
+    }
+
+    @MainActor func testADisclosureOpensInPlace() {
+        let app = open("lists", "Disclosure")
+        let metric = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "This week’s distance")).firstMatch
+        XCTAssertTrue(metric.waitForExistence(timeout: 30))
+        XCTAssertTrue(metric.valueText.contains("Collapsed"), metric.valueText)
+        metric.tap()
+        XCTAssertTrue(app.staticTexts["The metric’s settings, drawn by the screen."].waitForExistence(timeout: 5))
+        XCTAssertTrue(metric.valueText.contains("Expanded"), metric.valueText)
+    }
+
+    // MARK: The check-in's inputs
+
+    /// The figure and the field that takes its place, by the same name.
+    @MainActor private func amount(_ app: XCUIApplication, _ name: String) -> (figure: XCUIElement, field: XCUIElement) {
+        let figure = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@ AND elementType != %d", name, XCUIElement.ElementType.textField.rawValue))
+        return (figure.firstMatch, app.textFields[name].firstMatch)
+    }
+
+    /// A tap opens the figure with all of it chosen, so that typing takes its
+    /// place; Return keeps it.
+    @MainActor func testAFigureIsTyped() {
+        let app = open("checkin", "Long figures")
+        let (figure, field) = amount(app, "Distance in km")
+        XCTAssertTrue(figure.waitForExistence(timeout: 30))
+        for (typed, kept) in [("5.9", "5.90 km"), ("12", "12.00 km"), ("7.35", "7.35 km")] {
+            figure.tap()
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            field.typeText(typed)
+            XCTAssertEqual(field.valueText, typed)
+            field.typeText("\n")
+            XCTAssertTrue(figure.wait(for: \.valueText, toEqual: kept, timeout: 5), "\(typed): \(figure.valueText)")
+        }
+    }
+
+    /// Sideways the figure moves and the page stays; up and down the page
+    /// moves and the figure stays.
+    @MainActor func testAFigureIsDragged() {
+        let app = open("checkin", "The inputs on a page")
+        let figure = amount(app, "The run in km").figure
+        XCTAssertTrue(figure.waitForExistence(timeout: 30))
+        XCTAssertEqual(figure.valueText, "5.9 km")
+        let before = figure.frame
+        let middle = figure.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.press(
+            forDuration: 0, thenDragTo: middle.withOffset(CGVector(dx: 80, dy: 6)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertTrue(app.staticTexts["Value: 6.9 km"].waitForExistence(timeout: 5), figure.valueText)
+        XCTAssertEqual(figure.frame.minY, before.minY, accuracy: 1)
+
+        middle.press(
+            forDuration: 0, thenDragTo: middle.withOffset(CGVector(dx: 30, dy: -160)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertEqual(figure.valueText, "6.9 km")
+        XCTAssertLessThan(figure.frame.minY, before.minY - 60, "the page scrolled")
+    }
+
+    @MainActor func testAnAnswerIsOneTap() {
+        let app = open("checkin", "The inputs on a page")
+        // The cards over it ask the same.
+        let mood = app.otherElements["Mood today"].buttons, stretch = app.otherElements["Stretch today"].buttons
+        let (good, great) = (mood["4, Good"], mood["5, Great"])
+        XCTAssertTrue(great.waitForExistence(timeout: 30))
+        XCTAssertTrue(good.isSelected)
+        great.tap()
+        XCTAssertTrue(great.isSelected)
+        XCTAssertFalse(good.isSelected)
+        XCTAssertTrue(stretch["Yes"].isSelected)
+        stretch["No, not today"].tap()
+        XCTAssertTrue(stretch["No, not today"].isSelected)
+        XCTAssertFalse(stretch["Yes"].isSelected)
+    }
+
+    // MARK: Friends
+
+    @MainActor func testALikeAndAReply() {
+        let app = open("social", "FeedCard on iPad")
+        // A toggle, so not among the buttons.
+        func like(_ count: Int) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Like, \(count) likes")).firstMatch
+        }
+        XCTAssertTrue(like(3).waitForExistence(timeout: 30))
+        XCTAssertTrue(like(3).isSelected)
+        like(3).tap()
+        XCTAssertTrue(like(2).waitForExistence(timeout: 5))
+        XCTAssertFalse(like(2).isSelected)
+
+        let field = app.textFields["Reply to Mira"]
+        XCTAssertFalse(app.buttons["Reply"].isEnabled, "nothing to send yet")
+        field.tap()
+        field.typeText("Yes, at seven")
+        app.buttons["Reply"].tap()
+        let sent = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Yes, at seven")).firstMatch
+        XCTAssertTrue(sent.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Replies, 2"].exists)
+        // The thread folds away under its button.
+        app.buttons["Replies, 2"].tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["Replies, 2"].valueText, "Collapsed")
+    }
 }
 
 extension XCUIElement {
