@@ -52,7 +52,8 @@ final class FakeStoreServices: StoreServices {
             for call in waiting { call.resume(returning: answer) }
         }
 
-        fileprivate func wait() async throws {
+        /// For a call's side: waits until the gate opens.
+        func wait() async throws {
             let answer = await withCheckedContinuation { call in
                 let answer = state.withLock { state in
                     if state.answer == nil { state.waiting.append(call) }
@@ -66,8 +67,10 @@ final class FakeStoreServices: StoreServices {
 
     private struct Script {
         var calls: [Call] = []
+        var landed: [Call] = []
         var posts: [ComposedPost] = []
         var rule: Rule = { _ in nil }
+        var lost: Rule = { _ in nil }
         var holds: [(matches: @Sendable (Call) -> Bool, gate: Gate)] = []
     }
 
@@ -90,6 +93,12 @@ final class FakeStoreServices: StoreServices {
         fail { _ in nil }
     }
 
+    /// What a write is answered with once the host has taken it: it landed,
+    /// and an error says it didn't.
+    func loseAnswers(_ rule: @escaping Rule) {
+        script.withLock { $0.lost = rule }
+    }
+
     /// The next call that matches waits until its gate opens.
     func hold(_ matches: @escaping @Sendable (Call) -> Bool) -> Gate {
         let gate = Gate()
@@ -100,11 +109,13 @@ final class FakeStoreServices: StoreServices {
     /// Every call so far, in the order made, those that failed too.
     var calls: [Call] { script.withLock { $0.calls } }
     var writes: [Call] { calls.filter(\.writes) }
+    /// The writes the host took, in order.
+    var landed: [Call] { script.withLock { $0.landed } }
     /// Every post asked for, in order, those that failed too.
     var posts: [ComposedPost] { script.withLock { $0.posts } }
 
     func forgetCalls() {
-        script.withLock { $0.calls = [] }
+        script.withLock { $0.calls = []; $0.landed = [] }
     }
 
     private func ask(_ call: Call) async throws {
@@ -114,6 +125,14 @@ final class FakeStoreServices: StoreServices {
         }
         if let gate { return try await gate.wait() }
         if let error = script.withLock({ $0.rule })(call) { throw error }
+    }
+
+    /// A write: asked, taken by the host, and its answer perhaps lost.
+    private func write(_ call: Call, _ take: () async throws -> Void) async throws {
+        try await ask(call)
+        try await take()
+        script.withLock { $0.landed.append(call) }
+        if let error = script.withLock({ $0.lost })(call) { throw error }
     }
 
     private func read(_ did: String, _ collection: String, _ rkey: String? = nil, space: String? = nil) async throws {
@@ -153,23 +172,27 @@ final class FakeStoreServices: StoreServices {
     }
 
     func putRecord(did: String, collection: String, rkey: String, record: JSONObject) async throws {
-        try await ask(Call(kind: .put, did: did, collection: collection, rkey: rkey, record: record))
-        try await host.putRecord(did: did, collection: collection, rkey: rkey, record: record)
+        try await write(Call(kind: .put, did: did, collection: collection, rkey: rkey, record: record)) {
+            try await host.putRecord(did: did, collection: collection, rkey: rkey, record: record)
+        }
     }
 
     func deleteRecord(did: String, collection: String, rkey: String) async throws {
-        try await ask(Call(kind: .delete, did: did, collection: collection, rkey: rkey))
-        try await host.deleteRecord(did: did, collection: collection, rkey: rkey)
+        try await write(Call(kind: .delete, did: did, collection: collection, rkey: rkey)) {
+            try await host.deleteRecord(did: did, collection: collection, rkey: rkey)
+        }
     }
 
     func spacePutRecord(space: String, did: String, collection: String, rkey: String, record: JSONObject) async throws {
-        try await ask(Call(kind: .put, did: did, collection: collection, rkey: rkey, space: space, record: record))
-        try await host.spacePutRecord(space: space, did: did, collection: collection, rkey: rkey, record: record)
+        try await write(Call(kind: .put, did: did, collection: collection, rkey: rkey, space: space, record: record)) {
+            try await host.spacePutRecord(space: space, did: did, collection: collection, rkey: rkey, record: record)
+        }
     }
 
     func spaceDeleteRecord(space: String, did: String, collection: String, rkey: String) async throws {
-        try await ask(Call(kind: .delete, did: did, collection: collection, rkey: rkey, space: space))
-        try await host.spaceDeleteRecord(space: space, did: did, collection: collection, rkey: rkey)
+        try await write(Call(kind: .delete, did: did, collection: collection, rkey: rkey, space: space)) {
+            try await host.spaceDeleteRecord(space: space, did: did, collection: collection, rkey: rkey)
+        }
     }
 
     func listForeignRecords(did: String, collection: String, maxPages: Int) async throws
