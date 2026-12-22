@@ -272,6 +272,12 @@ import Testing
         #expect(later.config.roundFields?.map(\.id) == games.config.roundFields?.map(\.id) && later.name == "Darts night")
         let run = X.draft(Self.run)
         #expect(F.keepRowIds(run, run) == run && F.keepRowIds(nil, run) == run)
+
+        // A row with no key keeps nothing, and without totals before, the ones read stay.
+        let before = TrackerDraft(#"{"config":{"fields":[{"id":"x1","label":"A"},{"id":"x2","key":"b"}]}}"#)
+        let after = TrackerDraft(#"{"config":{"fields":[{"id":"n1","key":"b"},{"id":"n2","key":"a"}],"rollups":[{"id":"r1","key":"v"}]},"name":"N"}"#)
+        #expect(F.keepRowIds(before, after)
+            == TrackerDraft(#"{"config":{"fields":[{"id":"x2","key":"b"},{"id":"n2","key":"a"}],"rollups":[{"id":"r1","key":"v"}]},"name":"N"}"#))
     }
 
     @Test func aPrecisionMovesEveryFigure() {
@@ -279,7 +285,13 @@ import Testing
             Goal(raw: X.object(#"{"type":"reach","aggregation":"sum","targetValue":\#(target),"startValue":\#(start),"checkpoints":[{"value":\#(a),"name":"a"},{"value":\#(b)}]}"#))
         }
         #expect(F.rescaleGoal(goal(240, 10, 100, 200), from: 1, to: 2) == goal(2400, 100, 1000, 2000))
+        #expect(F.rescaleGoal(goal(2400, 100, 1000, 2000), from: 2, to: 1) == goal(240, 10, 100, 200))
         #expect(F.rescaleGoal(goal(240, 10, 100, 200), from: 1, to: 1) == goal(240, 10, 100, 200))
+        // Half up, and a checkpoint keeps its day.
+        func dated(_ target: Int, _ value: Int) -> Goal {
+            Goal(raw: X.object(#"{"type":"reach","aggregation":"sum","targetValue":\#(target),"checkpoints":[{"value":\#(value),"date":"2026-06-30T12:00:00.000Z"}]}"#))
+        }
+        #expect(F.rescaleGoal(dated(2405, 155), from: 1, to: 0) == dated(241, 16))
         #expect(F.rescaleGoal(nil, from: 1, to: 2) == nil)
         #expect(F.precisionOptions().map(\.label) == ["5", "5.2", "5.25"])
         #expect(F.precisionOptions(current: 4).map(\.value) == [0, 1, 2, 4])
@@ -287,6 +299,10 @@ import Testing
         let run = X.pick(.amount).with(#"{"name":"Run","config":{"unit":"km","scale":1},"goal":{"type":"reach","targetValue":200}}"#)
         let two = F.setPrecision(run, 2, viewer: X.metric)
         #expect(two.config.scale == 2 && two.goal?.targetValue == 2000)
+        var planned = run
+        planned.goal = dated(2405, 1000)
+        let finer = F.setPrecision(planned, 2, viewer: X.metric)
+        #expect(finer.config.scale == 2 && finer.goal == dated(24050, 10000))
         let range = run.with(#"{"goal":{"type":"range","min":70,"max":90}}"#)
         let one = F.setPrecision(range, 0, viewer: X.metric).goal
         #expect(one?.min == 7 && one?.max == 9)

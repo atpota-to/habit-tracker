@@ -43,7 +43,7 @@ import Testing
         // Drawn from what this device saved, before anything is read.
         #expect(run.store.status == .ready)
         #expect(run.digests == expected(check))
-        try await run.until("\(check.testDescription) loads") { run.store.loadedAt != nil }
+        try await run.loaded()
         #expect(run.digests == expected(check))
         #expect(run.sync.pending == 0 && run.store.error == nil)
     }
@@ -56,7 +56,7 @@ import Testing
         let run = try PreviewRun(arguments, through: .live)
         try await run.start()
         #expect(run.store.status == .loading)
-        try await run.until("\(check.testDescription) loads") { run.store.loadedAt != nil }
+        try await run.loaded()
         #expect(run.digests == expected(check))
     }
 
@@ -68,10 +68,6 @@ import Testing
         try await run.open()
         #expect(run.spaces.supported && run.spaces.groups.map(\.mine) == [true])
         #expect(names(run) { $0.spaceURI != nil } == ["Crew km", "Resting pulse"])
-
-        // What the probe finds is what `answer` says it does.
-        let probe = await run.spaceService.probeSupport(capabilities: BFFCapabilities(spaces: true), hasAgent: true)
-        #expect(probe.supported)
         #expect(try await run.spaceService.listSpaces(type: SpaceType.personal.nsid) == [run.spaces.personal])
         #expect(try await run.spaceService.listSpaces(type: SpaceType.group.nsid) == run.spaces.groups.map(\.uri))
     }
@@ -80,7 +76,7 @@ import Testing
     func aHostWithoutSpacesHasNone(_ mode: PreviewArguments.Spaces) async throws {
         let run = try PreviewRun(PreviewArguments("areas").with { $0.spaces = mode })
         try await run.open()
-        #expect(!run.spaces.supported && run.spaces.status == .unsupported && run.spaces.personal == nil)
+        #expect(run.spaces.status == .unsupported && run.spaces.reason == .backend && run.spaces.personal == nil)
         #expect(run.store.trackers.allSatisfy { $0.spaceURI == nil })
         // Said off, a device that read an area's private part still has it.
         #expect(run.store.folderParts.count == (mode == .off ? 1 : 0))

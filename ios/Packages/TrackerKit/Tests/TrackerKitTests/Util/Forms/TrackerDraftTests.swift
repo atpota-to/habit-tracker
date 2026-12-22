@@ -549,6 +549,37 @@ import Testing
         #expect(Self.built(d)["unitOverride"] == "mi" && Self.built(d)["goal"]?.objectValue?["targetValue"] == 20000)
     }
 
+    /// A measured paste with a pick, in each system, and a column's pin.
+    @Test func aPastedMeasure() throws {
+        let text = "name: Run\ninput: value\nmeasures: distance\npreset: Easy = 5000\ngoal: reach 20000 sum per week"
+        let goal = Self.object(#"{"type":"reach","aggregation":"sum","period":"week","targetValue":20000000}"#)
+        for (system, viewer, unit, pick, shown) in [
+            (UnitSystem.metric, Self.metric, "km", "5", "5"),
+            (.imperial, UnitsViewer(system: .imperial, did: Self.metric.did), "mi", "3.1068559611866697", "3.11"),
+        ] {
+            let d = try Self.fromSpec(text, system)
+            #expect(d.config.dimension == "distance" && d.config.unitPick == unit && d.config.scale == 2 && d.config.unit == nil)
+            #expect(d.config.presets?.map { [$0.label, $0.value, $0.op.rawValue] } == [["Easy", pick, "set"]])
+            #expect(d.goal?.raw == goal)
+            let rows = Drafts.specReadBack(d, viewer: viewer, cal: Self.cal, locale: Self.locale)
+            #expect(rows.map { [$0.key, $0.value] } == [
+                ["name", "Run"], ["kind", "number · value"], ["unit", "\(unit) · distance"], ["quick picks", shown],
+                ["goal", "reach 20000 sum per week"], ["colour", "None"], ["who sees it", "Your default"],
+            ])
+        }
+        var built = try Self.built(Self.fromSpec(text)), picks = try #require(built["presets"]?.arrayValue)
+        #expect(picks.count == 1)
+        var pick = try #require(picks.popLast()?.objectValue)
+        pick["id"] = nil
+        #expect(pick == ["value": 5_000_000, "op": "set", "label": "Easy"])
+        built["presets"] = nil
+        #expect(built == ["name": "Run", "inputMethod": "value", "dimension": "distance", "unit": "m", "scale": 3, "goal": .object(goal)])
+
+        let row = try #require(Self.fromSpec("name: X\nsubstrate: dataset\ncolumn: Weight - number g (1 dp) measures mass pin lb").config.fields?.first)
+        #expect(row.key == "weight" && row.label == "Weight" && row.type == "number" && row.unit == "")
+        #expect(row.scale == 1 && row.dimension == "mass" && row.unitPick == "lb")
+    }
+
     // MARK: - An amount given a measure (generated, `vec/form.mjs`)
 
     /// `amount`: the Run of §5.2's second table.

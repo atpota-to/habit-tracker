@@ -214,14 +214,25 @@ extension TrackerForm {
     /// `sameValue(a, b)`: the same once serialized: key order doesn't count, a
     /// list's does, and an absent value isn't `null`.
     public static func sameValue(_ a: JSONValue?, _ b: JSONValue?) -> Bool {
-        switch (a, b) {
-        case (.object(let x)?, .object(let y)?):
-            x.count == y.count && x.allSatisfy { key, value in y[key].map { sameValue(value, $0) } ?? false }
-        case (.array(let x)?, .array(let y)?):
-            x.count == y.count && zip(x, y).allSatisfy { sameValue($0, $1) }
-        default:
-            Units.jsSame(a, b)
+        // What is still to compare is kept here, not on the call stack: a
+        // Darwin secondary thread has 512 KB, too little for a deep value.
+        var open = [(a, b)]
+        while let pair = open.popLast() {
+            switch pair {
+            case (.object(let x)?, .object(let y)?):
+                guard x.count == y.count else { return false }
+                for (key, value) in x {
+                    guard let other = y[key] else { return false }
+                    open.append((value, other))
+                }
+            case (.array(let x)?, .array(let y)?):
+                guard x.count == y.count else { return false }
+                for (value, other) in zip(x, y) { open.append((value, other)) }
+            default:
+                guard Units.jsSame(pair.0, pair.1) else { return false }
+            }
         }
+        return true
     }
 
     /// The settings a draft saves, by key: what `settingsPatch` and
