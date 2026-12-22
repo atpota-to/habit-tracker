@@ -294,4 +294,16 @@ import Testing
         await world.refuse()
         #expect(world.kept(rkey) == World.Kept(host: 150, row: 150))
     }
+
+    /// The same with the part written again beside it, the two in one batch.
+    @Test func aClockSetBackBeforeABatch() async throws {
+        let world = await World.signedIn(), rkey = await world.landedRow()
+        let tag = try #require(world.op("entryPart", rkey)?.versions?.last?.tag)
+        world.app.clock.advance(seconds: -3600)
+        world.edit(rkey, [("km", 11), ("hr", 199)])
+        let since = try #require(world.op("entry", rkey)?.since)
+        #expect(since > tag && world.op("entryPart", rkey)?.versions?.map(\.tag) == [tag, since])
+        await world.refuse()
+        #expect(world.kept(rkey) == World.Kept(host: 150, row: 150))
+    }
 }

@@ -41,6 +41,9 @@ struct PreviewArgumentsTests {
         }
         #expect(try read("-fixture default -social -referrals 12") == PreviewArguments(social: true, referrals: 12))
         #expect(try read("-fixture first-run -referral Mira -bsky-profile") == PreviewArguments("first-run", referral: "Mira", bskyProfile: true))
+        #expect(try read("-fixture first-run -bsky-profile hold") == PreviewArguments("first-run", bskyProfile: true, bskyLookup: .hold))
+        #expect(try read("-fixture first-run -bsky-profile error -offline")
+            == PreviewArguments("first-run", offline: true, bskyProfile: true, bskyLookup: .error))
         // A flag with nothing after it takes the next one for a flag.
         #expect(try read("-fixture default -spaces -social -offline") == PreviewArguments(social: true, spaces: .on, offline: true))
     }
@@ -146,11 +149,16 @@ struct PreviewArgumentsTests {
             #expect(try pending("did:plc:preview7friend7mira") == "did:plc:preview7friend7mira")
             #expect(try pending(nil) == nil)
 
-            let world = try PreviewRig.world(PreviewArguments("first-run", bskyProfile: true)), did = try #require(world.did)
-            let probe = await FirstRunProfile.probeBskyProfile(BFFClient(config: world.config, transport: world.transport, tokens: world.tokens,
-                                                                         kv: world.kv, isKnownOffline: { false }, clock: world.clock).agent(as: did), did: did)
-            #expect(probe.status == .found && probe.record?["displayName"] == .string(world.displayName))
-            #expect(probe.record?["description"] == "Runner, lifter, slow gardener.")
+            func probe(_ lookup: PreviewArguments.HostMode?) async throws -> (ProfileProbe, name: String?) {
+                let world = try PreviewRig.world(PreviewArguments("first-run", bskyProfile: true, bskyLookup: lookup)), did = try #require(world.did)
+                let client = BFFClient(config: world.config, transport: world.transport, tokens: world.tokens, kv: world.kv,
+                                       isKnownOffline: { false }, clock: world.clock)
+                return (await FirstRunProfile.probeBskyProfile(client.agent(as: did), did: did), world.displayName)
+            }
+            let (found, name) = try await probe(nil)
+            #expect(found.status == .found && found.record?["displayName"]?.stringValue == name)
+            #expect(found.record?["description"] == "Runner, lifter, slow gardener.")
+            #expect(try await probe(.error).0.status == .failed)
         }
 
         @Test func whoseHostIsLookedUpAsTheWebDoes() throws {
