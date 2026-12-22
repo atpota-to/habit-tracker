@@ -35,7 +35,8 @@ import UIKit
         func sheet(_ opening: LogSheetState.Opening = .init()) -> LogSheetViewModel {
             LogSheetViewModel(
                 opening, store: store, sync: container.sync, toasts: container.toasts, clock: container.clock,
-                work: .init { drafts in
+                work: .init { drafts, did in
+                    #expect(did == self.store.did)
                     self.uploads.append(drafts)
                     await self.meanwhile()
                     if !self.failures.isEmpty { throw self.failures.removeFirst() }

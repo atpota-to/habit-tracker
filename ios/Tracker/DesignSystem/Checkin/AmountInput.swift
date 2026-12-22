@@ -23,6 +23,7 @@ struct AmountInput: View {
     private let color: TrackerLabel?
     private let dragStep: CGFloat
     private let onLog: ((Double) -> Void)?
+    private let onTyping: ((Double?) -> Void)?
 
     @State private var draft: String?
     @State private var changes = 0
@@ -43,12 +44,16 @@ struct AmountInput: View {
     ///     take the card's.
     ///   - onLog: What Log does with the figure; `nil` draws no Log.
     ///   - format: Another way to print the figure.
+    ///   - onTyping: Told the figure being typed, once it is one, and `nil`
+    ///     when it is kept or let go: a sheet's own Log, which a press reaches
+    ///     before the field gives up its focus.
     init(
         value: Binding<Double>, step: Double = 1, decimals: Int? = nil, range: ClosedRange<Double>? = nil,
         unit: String? = nil, label: String, picks: [PickOption<Double>] = [], picksLabel: String = DesignStrings.quickPicks,
         logLabel: String? = nil, showLog: Bool = true, hint: String? = nil, lessLabel: String? = nil,
         moreLabel: String? = nil, surface: InputSurface = .card, color: TrackerLabel? = nil,
-        onLog: ((Double) -> Void)? = nil, format: ((Double) -> String)? = nil, dragStep: CGFloat = 8
+        onLog: ((Double) -> Void)? = nil, format: ((Double) -> String)? = nil, dragStep: CGFloat = 8,
+        onTyping: ((Double?) -> Void)? = nil
     ) {
         _value = value
         model = StepperModel(step: step, decimals: decimals, range: range, format: format)
@@ -65,6 +70,7 @@ struct AmountInput: View {
         self.color = color
         self.dragStep = dragStep
         self.onLog = onLog
+        self.onTyping = onTyping
     }
 
     var body: some View {
@@ -95,6 +101,7 @@ struct AmountInput: View {
         }
         .modifier(InputColor(color: color))
         .haptic(.select, trigger: changes)
+        .onChange(of: draft) { onTyping?(model.committed(draft)) }
     }
 
     /// What Log would log: the figure being typed, once it is one.

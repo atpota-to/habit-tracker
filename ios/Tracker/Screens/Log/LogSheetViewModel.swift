@@ -12,11 +12,17 @@ import UIKit
 @MainActor @Observable final class LogSheetViewModel {
     /// What it does outside the app's own stores.
     struct Work {
-        /// `ImageService.uploadEntryImages`, as the account.
-        var upload: (_ drafts: [EntryImageDraft]) async throws -> [EntryImage]
+        /// Uploads new photos as the account whose entry they go on.
+        var upload: (_ drafts: [EntryImageDraft], _ did: String) async throws -> [EntryImage]
+        /// Where a photo the entry has can be read.
+        var address: (_ image: EntryImage, _ did: String) async -> URL? = { _, _ in nil }
 
         static func live(_ services: AppServices) -> Work {
-            Work { try await services.images.uploadEntryImages($0) }
+            Work {
+                try await services.images(of: $1).uploadEntryImages($0)
+            } address: {
+                await services.images.resolveImageUrl(did: $1, image: $0)
+            }
         }
     }
 
@@ -83,12 +89,29 @@ import UIKit
     /// The minute moved on.
     func refresh() { state.update(reading) }
 
+    /// Keeps the day, and what Today means, as the minutes go.
+    func keepTime() async {
+        while !Task.isCancelled {
+            do { try await Task.sleep(for: .seconds(60)) } catch { return }
+            refresh()
+        }
+    }
+
+    /// Where a tracker stands, under its name in the picker.
+    func reading(of tracker: TrackerRef) -> String {
+        BoardTiles.rowReading(
+            tracker, store.entriesByTracker[tracker.uri] ?? [], now: clock.now(), device: health?.state.trackers[tracker.uri],
+            viewer: store.unitsViewer, cal: clock.cal, locale: clock.locale)
+    }
+
     /// Follows the store and the network until the sheet goes.
     func keepUp() async {
         for await reading in Observations({ [store, sync, health, clock] in Self.reading(store, sync, health, clock) }) {
             state.update(reading)
         }
     }
+
+    func shown() { isGone = false }
 
     /// It was closed or swiped away. A save whose photos are on their way goes
     /// on, and says how it went.
@@ -103,6 +126,56 @@ import UIKit
         store.toggleArchive(tracker)
         refresh()
     }
+
+    // MARK: - The day
+
+    var day: DayChoice {
+        get { state.day }
+        set { state.choose(newValue) }
+    }
+
+    /// The date under Pick a day.
+    var pickedDate: Date {
+        get { state.picked.flatMap { clock.cal.parseLocal(day: $0) } ?? clock.now() }
+        set { state.choose(date: clock.cal.dayKey(newValue)) }
+    }
+
+    var today: Date { clock.now() }
+
+    // MARK: - A session's times
+
+    /// A time of day as a date picker holds one: on a day when no clock changes.
+    var start: Date {
+        get { timeOfDay(state.session.start) }
+        set { state.setStart(minute(of: newValue)) }
+    }
+
+    var end: Date {
+        get { timeOfDay(state.session.end) }
+        set { state.setEnd(minute(of: newValue)) }
+    }
+
+    private func timeOfDay(_ minute: Int) -> Date { clock.cal.make(2001, 0, 1, minute / 60, minute % 60) }
+
+    private func minute(of date: Date) -> Int {
+        let parts = clock.cal.parts(of: date)
+        return parts.hour * 60 + parts.minute
+    }
+
+    // MARK: - A form's columns
+
+    /// What a column is typed in: the reader's unit for a measured one.
+    func unit(of column: FieldDef) -> String? {
+        let holder = state.tracker.map { FigureHolder($0) }
+        let unit = Figures.figureUnit(holder, FigureOpts(field: .column(DatasetSchema.keyText(column))), viewer: store.unitsViewer)
+        return unit.isEmpty ? nil : unit
+    }
+
+    func text(_ key: String) -> String {
+        if case .text(let text)? = state.draft[key] { text } else { "" }
+    }
+
+    func isOn(_ key: String) -> Bool { state.draft[key] == .flag(true) }
 
     // MARK: - The foot
 
@@ -122,6 +195,12 @@ import UIKit
     var canSave: Bool { typedIn.canSave }
 
     // MARK: - Photos
+
+    /// Where a photo the entry has can be read; nil while its host can't be found.
+    func address(of photo: EntryPhotos.Kept) async -> URL? {
+        guard let did = store.did else { return nil }
+        return await work.address(photo.image, did)
+    }
 
     /// Whether a photo can be picked now.
     var canAddPhotos: Bool { !state.photos.isFull && sync.online }
@@ -199,7 +278,7 @@ import UIKit
             }
             saving = Task {
                 do {
-                    let photos = try await upload()
+                    let photos = try await upload(as: did)
                     // Another account came in meanwhile, and closed the sheet.
                     guard store.did == did else { return }
                     finish(perform(write, photos: photos))
@@ -216,14 +295,14 @@ import UIKit
         let errorDescription: String?
     }
 
-    private func upload() async throws -> [EntryImage] {
+    private func upload(as did: String) async throws -> [EntryImage] {
         guard sync.online else { throw Refused(errorDescription: EntryPhotos.offlineWords) }
         var going: [EntryImageDraft] = []
         for draft in state.photos.drafts {
             guard let picture = pictures[draft.id] else { continue }
             going.append(EntryImageDraft(image: try await picture.reading.value, alt: draft.alt))
         }
-        return try await work.upload(going)
+        return try await work.upload(going, did)
     }
 
     /// What went wrong, where it has words of its own for a person.
