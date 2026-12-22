@@ -218,14 +218,13 @@ public struct TrackerService: Sendable {
 
     /// Each page of a collection as it is read.
     private func eachPage(_ did: String, _ collection: String, _ body: ([RepoRecord]) -> Void) async throws {
-        var cursor: String?
-        repeat {
+        try await eachCursor { cursor in
             let page = try await agent.listRecords(repo: did, collection: collection, cursor: cursor)
             body(page.records.map { row in
                 RepoRecord(uri: row.uri, rkey: lastSegment(row.uri), cid: row.cid, collection: collection, value: row.value)
             })
-            cursor = page.cursor
-        } while cursor != nil
+            return page.cursor
+        }
     }
 
     /// JS `uri.split('/').pop()`.

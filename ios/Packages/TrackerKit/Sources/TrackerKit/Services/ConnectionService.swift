@@ -58,14 +58,15 @@ public struct ConnectionService: Sendable {
         -> (records: [JSONValue], capped: Bool) {
         guard let collection, !collection.isEmpty else { return ([], false) }
         var out: [JSONValue] = []
-        var (cursor, pages): (String?, Int) = (nil, 0)
-        repeat {
+        var (pages, capped) = (0, false)
+        try await eachCursor { cursor in
             let page = try await agent.listRecords(repo: did, collection: collection, limit: Self.page, cursor: cursor)
             out += page.records.map { .object($0.value) }
-            cursor = page.cursor
             pages += 1
-        } while cursor != nil && pages < maxPages
-        return (out, cursor != nil)
+            capped = page.cursor != nil && pages >= maxPages
+            return capped ? nil : page.cursor
+        }
+        return (out, capped)
     }
 
     /// The collections in the account's repo; nil when they couldn't be read,
