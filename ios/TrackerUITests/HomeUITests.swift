@@ -26,7 +26,7 @@ nonisolated final class HomeUITests: XCTestCase {
     }
 
     @MainActor func testLastNightIsLetGoAndPutBack() {
-        let app = open("evening:2", "-now", "2026-10-19T07:30")
+        let app = open("evening:2", "-clock", "2026-10-19T07:30")
         let letGo = app.buttons["Let it go"]
         XCTAssertTrue(letGo.waitForExistence(timeout: 60))
         letGo.tap()
@@ -40,21 +40,22 @@ nonisolated final class HomeUITests: XCTestCase {
         let start = app.buttons["Start"].firstMatch
         XCTAssertTrue(start.waitForExistence(timeout: 60))
         start.tap()
-        XCTAssertTrue(start.waitForNonExistence(timeout: 10))
+        // The flow covers Home, which stays under it.
+        XCTAssertTrue(app.buttons["Leave"].waitForExistence(timeout: 10))
     }
 
-    @MainActor func testTheBellAndLogOpen() {
+    /// They are You's, so Back goes there.
+    @MainActor func testTheBellOpensNotifications() {
         let app = open("default")
         XCTAssertTrue(app.buttons["Notifications"].waitForExistence(timeout: 60))
         app.buttons["Notifications"].tap()
         XCTAssertTrue(app.staticTexts["Notifications"].waitForExistence(timeout: 10))
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.buttons["Notifications"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.tabBars.buttons["You"].isSelected)
     }
 
     @MainActor func testHomePassesTheSystemsAudit() throws {
         let states = [
-            ["default"], ["default", "-social"], ["default", "-now", "2026-10-19T07:30"], ["no-checkins", "-spaces", "-social"], ["no-trackers"],
+            ["default"], ["default", "-social"], ["evening:2", "-clock", "2026-10-19T07:30"], ["no-checkins", "-spaces", "-social"], ["no-trackers"],
             ["all-archived"], ["default", "-first-load", "fail"],
         ]
         for state in states {

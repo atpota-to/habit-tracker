@@ -38,7 +38,7 @@ import TrackerKit
     @Test func theDayIsReadFromTheStore() async throws {
         let container = try await launch("-fixture default")
         let hero = try #require(day(container).checkins.lead)
-        #expect(hero.name == "Evening check-in" && hero.headline == "6 to go")
+        #expect(hero.name == "Evening check-in" && hero.state == .due && hero.toGo == 6)
         #expect(hero.queue.count == 6 && !day(container).soFar.isEmpty)
         let ledger = try #require(day(container, .wide).ledger)
         #expect(!ledger.isEmpty && day(container).ledger == nil, "the week is a table on iPad only")
@@ -111,7 +111,7 @@ import TrackerKit
         model.appear()
         try await wait { if case .people = model.friendsShown(now: now) { true } else { false } }
         guard case .people(let people) = model.friendsShown(now: now) else { return }
-        #expect(people.contains { $0.name == "Mira" } && people.allSatisfy { $0.did != container.store.did })
+        #expect(people.contains { $0.name == "Mira Okafor" } && people.allSatisfy { $0.did != container.store.did })
         model.disappear()
     }
 
