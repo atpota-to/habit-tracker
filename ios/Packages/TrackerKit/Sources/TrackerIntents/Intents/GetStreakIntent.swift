@@ -24,11 +24,9 @@ public struct GetStreakIntent: AppIntent {
 
     public func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesDialog {
         let tracker = self.tracker
-        let days = try await backend.service.streak(trackerID: tracker.id, now: .now)
-        let dialog: IntentDialog = days == 0
-            ? "\(tracker.name) has no streak going."
-            : "\(tracker.name): \(JSFormat.pluralize(days, "day"))."
-        return .result(value: days, dialog: dialog)
+        let streak = try await backend.service.streak(trackerID: tracker.id, now: .now)
+        let dialog: IntentDialog = streak.words.map { "\(tracker.name): \($0)." } ?? "\(tracker.name) has no streak going."
+        return .result(value: streak.count, dialog: dialog)
     }
 }
 #endif

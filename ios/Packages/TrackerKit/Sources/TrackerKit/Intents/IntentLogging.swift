@@ -15,8 +15,9 @@ public enum IntentLogRefusal: Error, Sendable, Hashable {
     case notItsUnit(name: String, units: [String])
     /// It counts in its own unit, or in none, and converts nothing.
     case noUnits(name: String, own: String?)
-    /// The column is kept where it can't be written from here.
-    case privateColumn(label: String)
+    /// The column is kept where it can't be written from here: why its input is
+    /// locked (`FieldPrivacy.lockWords`).
+    case privateColumn(label: String, locked: String)
     /// The workout doesn't keep that column.
     case notOn(name: String, column: String)
     case movingTime
@@ -36,7 +37,7 @@ public enum IntentLogRefusal: Error, Sendable, Hashable {
         case .notItsUnit(let name, let units): "\(name) takes \(JSFormat.orWords(units))."
         case .noUnits(let name, let own?): "\(name) counts \(own) and doesn’t convert units."
         case .noUnits(let name, nil): "\(name) has no unit and doesn’t convert units."
-        case .privateColumn(let label): "\(label) is kept in your private space, which isn’t available here."
+        case .privateColumn(let label, let locked): "\(label) is \(locked.prefix(1).lowercased())\(locked.dropFirst())"
         case .notOn(let name, let column): "\(name) doesn’t keep \(column.lowercased())."
         case .movingTime: DatasetSchema.movingErrorText
         case .nothingToLog: "Say a distance or a time to log."
@@ -122,7 +123,7 @@ public enum IntentLogging {
                 throw .notOn(name: name, column: known)
             }
             let label = raw["label"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } ?? known
-            if locks[key.rawValue] != nil { throw .privateColumn(label: label) }
+            if let locked = locks[key.rawValue] { throw .privateColumn(label: label, locked: locked) }
             return (raw, label)
         }
         func figure(_ key: WorkoutKey, _ value: Double, _ unit: String?) throws(IntentLogRefusal) -> FieldValue {

@@ -182,6 +182,21 @@ public struct ClockChange: Sendable, Hashable, Codable {
     }
 }
 
+/// A tracker's streak, in the periods its goal counts.
+public struct StreakReading: Sendable, Hashable, Codable {
+    public var count: Int
+    /// "day", "week", "month".
+    public var period: String
+
+    public init(count: Int, period: String = "day") {
+        self.count = count
+        self.period = period
+    }
+
+    /// "12 days"; nil with none going.
+    public var words: String? { count > 0 ? JSFormat.pluralize(count, period) : nil }
+}
+
 /// Today's trackers, as Home counts them.
 public struct DayProgressSnapshot: Sendable, Hashable, Codable {
     public var done: Int
@@ -281,7 +296,8 @@ public protocol TrackerIntentService: Sendable {
     func addListEntry(trackerID: String, text: String, title: String?, choice: String?) async throws
 
     func todayProgress(now: Date) async throws -> DayProgressSnapshot
-    func streak(trackerID: String, now: Date) async throws -> Int
+    /// Of a tracker with a streak goal; none of anything else.
+    func streak(trackerID: String, now: Date) async throws -> StreakReading
 
     /// The ones the account made or joined.
     func challenges() async throws -> [ChallengeSnapshot]

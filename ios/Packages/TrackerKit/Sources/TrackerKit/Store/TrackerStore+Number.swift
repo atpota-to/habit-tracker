@@ -42,6 +42,7 @@ public extension TrackerStore {
         let isNewDay = self.entry(on: date, of: tracker.uri) == nil
         putDay(tracker, date, entry)
         if isNewDay { maybeAutoShare(tracker, note: note, number: (next, date)) }
+        didLog?(tracker, next)
         return OkResult(ok: true)
     }
 
@@ -153,6 +154,7 @@ public extension TrackerStore {
         putDay(tracker, date, entry)
         // Only the day's first tap: a climbing count shares once.
         if held == nil { maybeAutoShare(tracker, note: note, number: (next, date)) }
+        didLog?(tracker, next)
         return CounterResult(ok: true, value: next)
     }
 }
