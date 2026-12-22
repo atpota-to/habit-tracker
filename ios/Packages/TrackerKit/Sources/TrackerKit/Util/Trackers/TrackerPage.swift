@@ -1,8 +1,11 @@
 // Why a record isn't here (docs/ios/port/05-utils-trackers.md §2.5.8, §5.5;
-// `src/utils/trackerPage.js#missingState`). A failed load is never read as
-// none: only a whole load may say a record is gone.
+// `src/utils/trackerPage.js#missingState`, `#remoteReadFailure`). A failed load
+// is never read as none: only a whole load may say a record is gone.
 
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// The store's own fields a screen reads an absence from (02): `loadedAt` is
 /// set only by a load whose every read answered, `settledAt` by any load that
@@ -45,5 +48,45 @@ public enum TrackerPage {
         if !online { return .offline }
         // A load that came back failed or partial proves nothing by absence.
         return facts.settledAt != nil ? .failed : .wait
+    }
+    /// `remoteReadFailure`: someone else's record whose public read threw. An
+    /// answer of no is `.missing`: its PDS has no such record, the directory
+    /// no such account, the handle resolves to nobody. No answer at all (the
+    /// network, a server failing, a page that isn't JSON) is `.failed`.
+    public static func remoteReadFailure(_ error: any Error) -> RemoteReadFailure {
+        let (status, message): (Int?, String) = switch error {
+        case let e as XRPCError: (e.status, e.message)
+        case let e as HTTPStatusError: (e.status, e.message)
+        default: (nil, String(describing: error))
+        }
+        if let answered = [status, statusNamed(in: message)].compactMap(\.self).first(where: { $0 != 0 }) {
+            return isTransientStatus(answered) ? .failed : .missing
+        }
+        switch error {
+        case is URLError, is CancellationError, is DecodingError, is OrderedJSON.ParseError: return .failed
+        default: return .missing
+        }
+    }
+
+    /// `/HTTP (\d{3})\b/`: the resolver's errors carry their status in words.
+    private static func statusNamed(in message: String) -> Int? {
+        var rest = Array(message.utf8)[...]
+        let mark = Array("HTTP ".utf8)
+        while let found = rest.firstRange(of: mark) {
+            rest = rest[found.upperBound...]
+            let digits = rest.prefix(3)
+            guard digits.count == 3, digits.allSatisfy({ (0x30...0x39).contains($0) }) else { continue }
+            if let next = rest.dropFirst(3).first, isWordByte(next) { continue }
+            return digits.reduce(0) { $0 * 10 + Int($1 - 0x30) }
+        }
+        return nil
+    }
+
+    /// `\w`, as JS reads it.
+    private static func isWordByte(_ b: UInt8) -> Bool {
+        switch b {
+        case 0x30...0x39, 0x41...0x5A, 0x5F, 0x61...0x7A: true
+        default: false
+        }
     }
 }

@@ -1,0 +1,34 @@
+// Copy this file to Local.xcconfig (git ignores it) and set what you need:
+//
+//     cp ios/Config/Local.xcconfig.example ios/Config/Local.xcconfig
+//
+// Copied as it is, it changes nothing and a Debug build runs: with no backend the app says sign-in
+// isn't set up, and with no Supabase the social pages say they are coming online.
+//
+// `//` starts a comment in an xcconfig, so write a URL as https:/$()/host. No quotes.
+
+// The backend that signs you in: the web's VITE_BACKEND_URL.
+// TRACKER_BACKEND_URL = https:/$()/backend.example.com
+
+// The AppView: the web's VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY (the anon key, never the service role's).
+// TRACKER_SUPABASE_URL = https:/$()/project.supabase.co
+// TRACKER_SUPABASE_ANON_KEY = the-anon-key
+
+// The web app's deployed origin, the backend's FRONTEND_URL, and its host. A Release build fails without the first.
+// TRACKER_WEB_APP_URL = https:/$()/app.example.com
+// TRACKER_WEB_HOST = app.example.com
+
+// The published privacy policy. A Release build fails without it. The terms default to Apple's standard licence.
+// TRACKER_PRIVACY_POLICY_URL = https:/$()/app.example.com/privacy
+
+// Your Apple developer team id, for a build on a device. The simulator needs none.
+// DEVELOPMENT_TEAM = ABCDE12345
+
+// The sign-in's callback. The default is the app's own scheme, which the backend must list in
+// NATIVE_REDIRECT_URIS. A release build sets the https address, character for character the backend's
+// NATIVE_HTTPS_REDIRECTS entry.
+// TRACKER_OAUTH_CALLBACK_URL = https:/$()/app.example.com/oauth/native
+
+// Where book and film searches go. Left out, they are bookhive.buzz and Wikidata's own endpoint.
+// TRACKER_BOOKHIVE_URL = https:/$()/bookhive.buzz
+// TRACKER_WIKIDATA_SPARQL_URL = https:/$()/query.wikidata.org/sparql
