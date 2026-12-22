@@ -157,7 +157,7 @@ private struct TrackItToo: View {
 
     var body: some View {
         switch model.copying(tracker) {
-        case .none: EmptyView()
+        case .notOffered: EmptyView()
         case .have(let copy):
             Button(RemoteTrackerWords.trackingIt) { router.openTracker(copy.uri) }
                 .buttonStyle(.concept(.secondary, icon: .check))

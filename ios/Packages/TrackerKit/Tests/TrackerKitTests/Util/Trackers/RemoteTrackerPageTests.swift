@@ -99,13 +99,13 @@ import Testing
         // The one that names it, held already, whatever else is still to come.
         let other = PageBench.record("number", "a", ["source": ["uri": "at://did:plc:b/x/y"]]), copy = PageBench.record("number", "b", ["source": ["uri": .string(Self.run.uri)]])
         #expect(copying(Self.run, yours: [Self.run, other, copy], own: .failed) == .have(copy))
-        #expect(copying(Self.run, yours: [copy], signedIn: false) == .none && copying(Self.run, signedIn: false) == .none)
+        #expect(copying(Self.run, yours: [copy], signedIn: false) == .notOffered && copying(Self.run, signedIn: false) == .notOffered)
     }
 
     @Test func aCopyOfOneInASpaceStaysInIt() {
-        #expect(copying(Self.crewKm) == .none)
+        #expect(copying(Self.crewKm) == .notOffered)
         #expect(copying(Self.crewKm, inYourGroup: true) == .offer(
             note: "Track this too makes your own copy in this group: the same setup, none of their entries.", waits: nil, isLoading: false))
-        #expect(copying(Self.crewKm, yours: [PageBench.record("number", "b", ["source": ["uri": .string(Self.crewKm.uri)]])]) != .none)
+        #expect(copying(Self.crewKm, yours: [PageBench.record("number", "b", ["source": ["uri": .string(Self.crewKm.uri)]])]) != .notOffered)
     }
 }

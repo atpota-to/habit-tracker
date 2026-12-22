@@ -259,7 +259,7 @@ private let blocks = "trackerapp_block_records", record = "com.atproto.repo.getR
         #expect(page.eyebrow == "Tracker")
         gate.open()
         await social.until { page.eyebrow == "Mira Okafor’s tracker" }
-        #expect(page.copying(tracker) == .none && page.reportTarget(tracker) == nil && page.trackThisToo(tracker) == nil)
+        #expect(page.copying(tracker) == .notOffered && page.reportTarget(tracker) == nil && page.trackThisToo(tracker) == nil)
         #expect(social.net.asked(blocks).isEmpty && page.tiles(of: tracker, now: social.cx.clock.now()).map(\.reading) == ["8 km"])
         page.stop()
 
