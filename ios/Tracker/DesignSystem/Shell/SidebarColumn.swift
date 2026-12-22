@@ -149,7 +149,7 @@ struct SidebarColumn<Sync: View>: View {
     private var newTrackerButton: some View {
         Button(action: newTracker.run) {
             HStack(spacing: 10) {
-                ConceptIconView(.plus, size: 18)
+                ConceptIconView(.plus, size: 18, scales: false)
                 Text(verbatim: newTracker.label).type(.rowSm, weight: .bold)
                     .lineLimit(1).minimumScaleFactor(0.6)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -188,10 +188,12 @@ struct SidebarColumn<Sync: View>: View {
 
 private struct SidebarCheckinBlock: View {
     let checkin: SidebarCheckin
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(verbatim: checkin.name).type(.micro, weight: .bold).foregroundStyle(Palette.dim).lineLimit(1)
+            Text(verbatim: checkin.name).type(.micro, weight: .bold).foregroundStyle(Palette.dim)
+                .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
                 .padding(.leading, Space.s1)
                 .accessibilityHidden(true)
             Button(action: checkin.run) {

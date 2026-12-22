@@ -17,8 +17,7 @@ import TrackerKit
     private let km = StepperModel(step: 0.1, decimals: 2, range: nil)
 
     @Test func eightPointsAreAStep() {
-        let drag = AmountDrag(from: 5.9, translation: CGSize(width: 5, height: 1))
-        #expect(drag.isSideways)
+        let drag = AmountDrag(from: 5.9)
         #expect(drag.value(at: 5, model: km, dragStep: 8) == 6.0)
         #expect(drag.value(at: 3, model: km, dragStep: 8) == 5.9)
         #expect(drag.value(at: 80, model: km, dragStep: 8) == 6.9)
@@ -27,12 +26,13 @@ import TrackerKit
         #expect(drag.value(at: -9000, model: km, dragStep: 8) == 0, "never past the least")
     }
 
-    /// A drag that starts up or down is the page's scroll, however far it then
-    /// goes sideways.
-    @Test func aVerticalDragIsThePages() {
-        let drag = AmountDrag(from: 5.9, translation: CGSize(width: 2, height: -5))
-        #expect(!drag.isSideways)
-        #expect(drag.value(at: 80, model: km, dragStep: 8) == nil)
+    /// It is one drag or the other from its first four points: sideways the
+    /// figure's, up or down the page's.
+    @Test func aDragIsDecidedAtItsStart() {
+        #expect(SidewaysDrag.isSideways(CGSize(width: 3, height: 1)) == nil, "still a tap")
+        #expect(SidewaysDrag.isSideways(CGSize(width: -5, height: 1)) == true)
+        #expect(SidewaysDrag.isSideways(CGSize(width: 2, height: -5)) == false)
+        #expect(SidewaysDrag.isSideways(CGSize(width: 4, height: 4)) == true)
     }
 
     // MARK: Keys

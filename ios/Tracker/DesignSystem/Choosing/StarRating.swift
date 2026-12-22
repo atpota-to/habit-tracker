@@ -171,7 +171,8 @@ extension StarKey {
         case .pageDown: self = .pageDown
         case .home: self = .home
         case .end: self = .end
-        case .delete, .deleteForward, "0": self = .clear
+        // Forward delete arrives as U+007F, which `.deleteForward` isn't.
+        case .delete, .deleteForward, "\u{7F}", "0": self = .clear
         default:
             guard let digit = key.character.wholeNumberValue, (1...5).contains(digit) else { return nil }
             self = .digit(digit)

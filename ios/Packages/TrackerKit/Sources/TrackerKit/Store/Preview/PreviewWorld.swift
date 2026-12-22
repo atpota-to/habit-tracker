@@ -63,6 +63,9 @@ public struct PreviewWorld: Sendable {
         guard let now = PreviewRecordsAt.moment(arguments.now ?? records.built, cal: cal) else {
             throw PreviewArgumentError("-now \(arguments.now ?? ""): not a date-time")
         }
+        guard let shown = PreviewRecordsAt.moment(arguments.clock ?? arguments.now ?? records.built, cal: cal) else {
+            throw PreviewArgumentError("-clock \(arguments.clock ?? ""): not a date-time")
+        }
         let owner = records.owner
         did = arguments.signedOut ? nil : owner.did
         handle = owner.handle
@@ -71,8 +74,8 @@ public struct PreviewWorld: Sendable {
         // Signed out there is no account to keep a choice, so it is the device's.
         let units = arguments.units
         let ofDevice = units.map { $0.device || arguments.signedOut } ?? false
-        clock = FixedStoreClock(now: now, timeZone: timeZone, locale: Locale(identifier: ofDevice && units?.system == .imperial ? "en_US" : "en_GB"))
-        ids = PreviewIDSource(now: now)
+        clock = FixedStoreClock(now: shown, timeZone: timeZone, locale: Locale(identifier: ofDevice && units?.system == .imperial ? "en_US" : "en_GB"))
+        ids = PreviewIDSource(now: shown)
         connectivity = PreviewConnectivity()
 
         // The records, and what goes wrong with them.

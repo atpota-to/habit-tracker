@@ -1,7 +1,9 @@
-// Which account the store holds, and when it reads it again (docs/ios/port/
-// 02-store.md §1.3, §2.1, §3.6, §3.7, §3.9, vectors §5.21;
+// Which account the store holds, when it reads it again, and what it can say
+// and forget of one it doesn't hold (docs/ios/port/02-store.md §1.3, §2.1,
+// §2.30, §3.6, §3.7, §3.9, vectors §5.21, §5.37;
 // `src/state/trackerStore.js#initTrackers`, `#resetTrackers`, `#resync`,
-// `#startForegroundResync`).
+// `#startForegroundResync`, `#deviceClockOf`, `#forgetAccountOnDevice`;
+// `src/hooks/useAuth.js#unsyncedChanges`).
 
 import Foundation
 
@@ -167,5 +169,53 @@ public extension TrackerStore {
         guard did != nil, isOnline else { return }
         if let lastResyncAt, timers.now - lastResyncAt < .seconds(minInterval) { return }
         startResync()
+    }
+}
+
+// MARK: - Several accounts on one device
+
+public extension TrackerStore {
+    /// `unsyncedChanges()`: sends what is queued, waiting at most `limit`, and
+    /// answers how many writes are left: what leaving the account would hold
+    /// back until it is bound again. The pass itself goes on past `limit`. 0
+    /// with no account.
+    func unsyncedChanges(limit: Duration = .seconds(4)) async -> Int {
+        guard let did else { return 0 }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            // Whichever comes first, once.
+            var waiting: CheckedContinuation<Void, Never>? = continuation
+            let goOn: @MainActor () -> Void = {
+                waiting?.resume()
+                waiting = nil
+            }
+            let timer = timers.after(limit, goOn)
+            Task {
+                await flush()
+                timer.cancel()
+                goOn()
+            }
+        }
+        return outbox.count(for: did)
+    }
+
+    /// `deviceClockOf(did)`: whether a clock of that account's runs on a
+    /// tracker in a space, which only this device knows of. The bound account's
+    /// is the state's; another's is the one field of its snapshot, whatever the
+    /// rest of the file says, and one that can't be read is none.
+    func deviceClock(of other: String) -> Bool {
+        if other.isEmpty { return false }
+        if other == did { return isLocalClock() }
+        guard let uri = snapshots.json(did: other)?["runningTimer"]?.objectValue?["trackerUri"]?.stringValue else { return false }
+        return SpaceURI.isSpace(uri)
+    }
+
+    /// `forgetAccountOnDevice(did)`: another account was signed out of here, or
+    /// taken off the list. Its snapshot goes, with its check-in times and Later.
+    /// The writes it never sent stay in the outbox, for when it signs in here
+    /// again. Nothing for the bound account, whose way out is `reset`.
+    func forgetAccountOnDevice(_ other: String) {
+        guard !other.isEmpty, other != did else { return }
+        snapshots.remove(did: other)
+        device.forgetAccount(other)
     }
 }

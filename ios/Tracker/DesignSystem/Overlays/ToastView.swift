@@ -82,6 +82,7 @@ struct ToastView: View {
                     words
                     dismissButton
                 }
+                .padding(.trailing, onDismiss == nil ? Space.s3 : 0)
                 actionButton.padding(.leading, -Space.s3)
             }
         } else {
@@ -137,6 +138,7 @@ private struct ToastActionStyle: ButtonStyle {
             // underline, so it is drawn.
             .overlay(alignment: .bottom) { Rectangle().frame(height: 2) }
             .padding(.horizontal, Space.s3)
+            .padding(.vertical, Space.s2)
             .frame(minHeight: Size.target)
             .contentShape(shape)
             .pressState(configuration.isPressed, in: shape)

@@ -49,8 +49,9 @@ private struct GallerySheets: View {
         ) {
             VStack(alignment: .leading, spacing: Space.s5) {
                 GalleryCountItWith()
-                Text(verbatim: "Joining is public: your name and November km show on the board. Leave any time; your runs stay yours.")
-                    .type(.secondary, weight: .medium)
+                PrivacyNote(kind: .public, size: .md, tone: .ink) {
+                    Text(verbatim: "Joining is public: your name and November km show on the board. Leave any time; your runs stay yours.")
+                }
             }
         } footer: {
             cancel
@@ -59,13 +60,13 @@ private struct GallerySheets: View {
     }
 
     private var leave: some View {
-        SheetScaffold(
-            title: "Leave Autumn kilometres?", description: "Your name comes off the board. Your runs stay yours.",
-            escapeCloses: false
-        ) {
-            cancel
-            Button { open = nil } label: { ButtonLabel("Leave") }.buttonStyle(.concept(.primary, full: true))
-        }
+        ConfirmSheet(
+            title: "Leave Autumn kilometres?", message: "Your name comes off the board. Your runs stay yours.",
+            keep: ConfirmAnswer(DesignStrings.cancel) { open = nil },
+            confirm: ConfirmAnswer("Leave") {
+                try? await Task.sleep(for: .seconds(1))
+                open = nil
+            }, busyLabel: "Leaving")
     }
 
     private var cancel: some View {
@@ -89,9 +90,15 @@ private struct GalleryLogSheet: View {
         ) {
             VStack(alignment: .leading, spacing: Space.s5) {
                 DayPicker(day: $day, date: $date, range: ...Date.now)
-                ConceptStepper(value: $km, step: 0.1, range: 0...200, unit: "km", label: "Distance", surface: .page)
-                ConceptField(label: "Note", text: $note, prompt: "How did it go?")
-                GalleryNote("Run is public, so this entry and its note will be too.")
+                AmountInput(
+                    value: $km, step: 0.1, unit: "km", label: "Distance in km", picks: GalleryInputs.runPicks,
+                    showLog: false, surface: .page)
+                VStack(alignment: .leading, spacing: Space.s2) {
+                    ConceptField(label: "Note", text: $note, prompt: "How did it go?")
+                    PrivacyNote(kind: .public) {
+                        Text(verbatim: "Run is public, so this entry and its note will be too.")
+                    }
+                }
             }
         } footer: {
             Button(action: close) { ButtonLabel(DesignStrings.cancel) }
