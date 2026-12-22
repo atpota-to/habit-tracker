@@ -37,6 +37,8 @@ import TrackerKit
                 store: container.store, clocks: container.clocks, router: container.router, clock: container.clock)
             await container.start()
             try await until { self.store.loadedAt != nil }
+            // The root view's, which isn't up here.
+            container.router.gate(.ready)
         }
 
         func tracker(_ name: String) throws -> TrackerRef { try #require(store.trackers.first { $0.tracker.name == name }) }

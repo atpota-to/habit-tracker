@@ -99,6 +99,9 @@ struct TrackersListView: View {
                 .padding(.top, (list.sections.isEmpty ? 0 : 10) + Space.s6)
             }
         }
+        // A list with no heading of its own still has a name.
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: TrackersList.untitled), isEnabled: list.sections.contains { $0.title == nil })
         .modifier(ListCard(isDrawn: layout == .desktop))
     }
 
