@@ -70,12 +70,8 @@ public struct CheckinsPage: Sendable, Equatable {
 
     /// Dragged to stand before `next`, or last; nil when it is there already.
     public func dropping(_ id: String, before next: String?) -> Move? {
-        guard let from = rows.firstIndex(where: { JSText.utf8Equal($0.id, id) }), next.map({ !JSText.utf8Equal($0, id) }) ?? true else { return nil }
-        var ids = rows.map(\.id)
-        ids.remove(at: from)
-        let to = next.flatMap { next in ids.firstIndex { JSText.utf8Equal($0, next) } } ?? ids.count
-        guard to != from else { return nil }
-        ids.insert(id, at: to)
-        return Move(ids: ids, said: CheckinSetup.movedWords(rows[from].title, delta: to < from ? -1 : 1, index: to, total: ids.count))
+        guard let row = rows.first(where: { JSText.utf8Equal($0.id, id) }),
+              let to = CheckinSetup.dropIn(rows.map(\.id), uri: id, before: next) else { return nil }
+        return Move(ids: to.list, said: CheckinSetup.movedWords(row.title, delta: to.delta, index: to.index, total: to.total))
     }
 }

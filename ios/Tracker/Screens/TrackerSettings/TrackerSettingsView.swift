@@ -96,7 +96,7 @@ private struct TrackerSettingsForm: View {
     let section: TrackerSettingsSection?
     /// What Save would remove, while it asks.
     @State private var removing: RemovedParts?
-    @State private var leaving = LeaveQuestion()
+    @State private var leaving = LeaveQuestion<TrackerSettingsDraft.Leaving>()
     /// The tracker's page asked for a goal with a checkpoint added.
     @State private var addsCheckpoint = false
     @Environment(TrackerStore.self) private var store
@@ -279,36 +279,10 @@ private struct SaveBar: View {
 
 // MARK: - Leaving
 
-/// A page's question, waiting for its answer.
-@MainActor @Observable private final class LeaveQuestion {
-    private(set) var asked: TrackerSettingsDraft.Leaving?
-    @ObservationIgnored private var waiting: CheckedContinuation<Bool, Never>?
-
-    /// Puts it, and waits; true goes. An account changing under it answers no.
-    func ask(_ kind: TrackerSettingsDraft.Leaving) async -> Bool {
-        settle(false)
-        asked = kind
-        return await withTaskCancellationHandler {
-            await withCheckedContinuation { waiting = $0 }
-        } onCancel: {
-            Task { @MainActor in self.settle(false) }
-        }
-    }
-
-    func settle(_ goes: Bool) {
-        asked = nil
-        let waiting = waiting
-        self.waiting = nil
-        waiting?.resume(returning: goes)
-    }
-
-    isolated deinit { waiting?.resume(returning: false) }
-}
-
 private struct LeaveSheet: View {
     let model: TrackerSettingsViewModel
     let asked: TrackerSettingsDraft.Leaving
-    let question: LeaveQuestion
+    let question: LeaveQuestion<TrackerSettingsDraft.Leaving>
 
     var body: some View {
         let at = model.standing, name = SettingsWords.name(at.tracker)
