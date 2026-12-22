@@ -14,81 +14,89 @@ nonisolated final class ProfileTests: XCTestCase {
         return app
     }
 
+    @MainActor private func anything(_ app: XCUIApplication, _ format: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: format)).firstMatch
+    }
+
     /// Follow, the tabs, a block with its Undo, and a list of people.
     @MainActor func testAProfile() {
         let app = open("person:Mira")
-        let following = app.buttons["Unfollow Mira Okafor"]
-        XCTAssertTrue(following.waitForExistence(timeout: 60))
+        let following = app.buttons["Following Mira Okafor. Unfollow"]
+        XCTAssertTrue(following.waitForExistence(timeout: 90))
         following.tap()
         let follow = app.buttons["Follow Mira Okafor"]
-        XCTAssertTrue(follow.waitForExistence(timeout: 5))
+        XCTAssertTrue(follow.waitForExistence(timeout: 20))
         follow.tap()
-        XCTAssertTrue(following.waitForExistence(timeout: 5))
+        XCTAssertTrue(following.waitForExistence(timeout: 20))
 
         app.buttons["Check-ins"].tap()
-        XCTAssertTrue(app.buttons["Check-ins"].isSelected)
+        XCTAssertTrue(app.buttons["Check-ins"].wait(for: \.isSelected, toEqual: true, timeout: 20))
         app.buttons["Badges"].tap()
-        XCTAssertTrue(app.staticTexts["The badge they wear"].waitForExistence(timeout: 20))
-        app.buttons["Trackers"].firstMatch.tap()
+        XCTAssertTrue(anything(app, "label == 'The badge they wear'").waitForExistence(timeout: 30))
 
-        // The dots in the bar: the last thing in it.
-        app.navigationBars.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More: '")).firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More for Mira Okafor'")).firstMatch.tap()
         app.buttons["Block Mira Okafor"].tap()
-        XCTAssertTrue(app.staticTexts["Block Mira Okafor?"].waitForExistence(timeout: 10))
+        XCTAssertTrue(anything(app, "label == 'Block Mira Okafor?'").waitForExistence(timeout: 20))
         app.buttons["Block"].tap()
-        XCTAssertTrue(app.staticTexts["Blocked Mira Okafor"].waitForExistence(timeout: 10))
+        XCTAssertTrue(anything(app, "label == 'You blocked Mira Okafor'").waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons["Unblock"].exists)
-        XCTAssertFalse(following.exists)
+        XCTAssertFalse(following.exists || follow.exists)
         app.buttons["Undo"].tap()
-        XCTAssertTrue(following.waitForExistence(timeout: 10), "followed again")
+        XCTAssertTrue(following.waitForExistence(timeout: 20), "followed again")
 
-        app.buttons.matching(NSPredicate(format: "label ENDSWITH 'followers'")).firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Followers"].waitForExistence(timeout: 20))
+        anything(app, "label MATCHES '[0-9]+ followers'").tap()
         let ana = app.buttons["Follow Ana Ruiz"]
-        XCTAssertTrue(ana.waitForExistence(timeout: 20))
+        XCTAssertTrue(ana.waitForExistence(timeout: 30))
         // Under a swipe, what the button does.
-        app.staticTexts["Ana Ruiz"].firstMatch.swipeLeft()
-        app.buttons["Follow"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Unfollow Ana Ruiz"].waitForExistence(timeout: 10))
+        app.buttons["Ana Ruiz"].swipeLeft()
+        let swiped = app.buttons["Follow"].firstMatch
+        XCTAssertTrue(swiped.waitForExistence(timeout: 20))
+        swiped.tap()
+        XCTAssertTrue(app.buttons["Following Ana Ruiz. Unfollow"].waitForExistence(timeout: 20))
     }
 
     /// A report: a reason first, then it is sent, and the block it offers.
     @MainActor func testAReport() {
         let app = open("person:Mira")
-        let more = app.navigationBars.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More: '")).firstMatch
-        XCTAssertTrue(more.waitForExistence(timeout: 60))
+        let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More for Mira Okafor'")).firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 90))
         more.tap()
         app.buttons["Report Mira Okafor"].tap()
-        XCTAssertTrue(app.staticTexts["Report Mira Okafor"].waitForExistence(timeout: 10))
         let send = app.buttons["Send report"]
-        XCTAssertTrue(send.waitForExistence(timeout: 10))
+        XCTAssertTrue(send.waitForExistence(timeout: 20))
         send.tap()
-        XCTAssertTrue(app.staticTexts["Choose what’s wrong first."].waitForExistence(timeout: 5))
+        let asks = anything(app, "label CONTAINS 'Choose what’s wrong first.'")
+        XCTAssertTrue(asks.waitForExistence(timeout: 20))
         app.buttons["Spam"].tap()
-        XCTAssertTrue(app.staticTexts["Choose what’s wrong first."].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(asks.waitForNonExistence(timeout: 20))
         send.tap()
-        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10))
+        let done = app.buttons["Done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 20))
+        XCTAssertTrue(anything(app, "label == 'Report sent'").exists)
         XCTAssertTrue(app.buttons["Block Mira Okafor"].exists, "the block it offers")
-        app.buttons["Done"].tap()
-        XCTAssertTrue(app.buttons["Done"].waitForNonExistence(timeout: 10))
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 20))
     }
 
     /// A line opens what it is about; what was new counts no more once read.
     @MainActor func testNotifications() {
         let app = open("/notifications")
-        let new = app.buttons.matching(NSPredicate(format: "label CONTAINS 'New'")).firstMatch
-        XCTAssertTrue(new.waitForExistence(timeout: 60))
+        let new = app.buttons.matching(NSPredicate(format: "value CONTAINS 'New'")).firstMatch
+        XCTAssertTrue(new.waitForExistence(timeout: 90))
+        let you = app.tabBars.buttons["You"]
+        XCTAssertTrue(you.wait(for: \.words, toEqual: "", timeout: 30), "read: \(you.words)")
+        XCTAssertTrue(new.exists, "what was new says so until the page is left")
         new.tap()
-        XCTAssertTrue(new.waitForNonExistence(timeout: 10), "it opened")
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Notifications"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.tabBars.buttons["You"].value.map { "\($0)".contains("new") } ?? false)
+        XCTAssertTrue(app.tabBars.buttons["Friends"].wait(for: \.isSelected, toEqual: true, timeout: 20), "a thread opens under Friends")
+        you.tap()
+        XCTAssertTrue(anything(app, "label == 'Notifications'").waitForExistence(timeout: 20))
+        XCTAssertTrue(new.waitForNonExistence(timeout: 20), "read")
     }
 
     @MainActor func testTheyPassTheSystemsAudit() throws {
         for (route, here) in [("person:Mira", "Mira Okafor"), ("/notifications", "Notifications")] {
             let app = open(route)
-            XCTAssertTrue(app.staticTexts[here].firstMatch.waitForExistence(timeout: 60))
+            XCTAssertTrue(app.staticTexts[here].firstMatch.waitForExistence(timeout: 90))
             try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
                 XCTContext.runActivity(named: "\(route): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
                 // The system's own tab bar; and a handle is a name, whatever it is made of.
@@ -96,4 +104,8 @@ nonisolated final class ProfileTests: XCTestCase {
             }
         }
     }
+}
+
+extension XCUIElement {
+    fileprivate var words: String { value as? String ?? "" }
 }

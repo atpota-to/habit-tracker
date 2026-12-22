@@ -14,6 +14,7 @@ struct BlockedAccountsView: View {
         ScreenScaffold("Blocked accounts", isRoot: false) {
             if let social { Blocked(social: social, again: LoadRetry(center: loadErrors, store: store)) }
         }
+        .environment(\.pageColumn, SettingsMeasure.column)
     }
 }
 

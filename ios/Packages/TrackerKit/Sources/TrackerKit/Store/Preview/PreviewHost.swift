@@ -32,6 +32,8 @@ final class PreviewHost: Sendable {
         var account: String?
         var firstLoad: PreviewArguments.FirstLoad?
         var booting = false
+        /// The account's Bluesky profile, `-bsky-profile hold|error`.
+        var bskyProfile: PreviewArguments.HostMode?
         var people: PreviewArguments.HostMode?
         /// The one person `people` is, and the one read; nil for every one.
         var person: String?

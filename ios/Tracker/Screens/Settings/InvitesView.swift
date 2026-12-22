@@ -14,6 +14,7 @@ struct InvitesView: View {
         ScreenScaffold("Invite friends", isRoot: false) {
             if let social { Invites(model: InvitesViewModel(social, sync: sync, locale: locale)) }
         }
+        .environment(\.pageColumn, SettingsMeasure.column)
     }
 }
 
@@ -103,7 +104,7 @@ private struct Joined: View {
                     // A second failure is said again.
                     .id(model.stats.settled)
                 case .figure(let figure, let noun, let xp):
-                    FlowLayout(spacing: Space.s2, lineSpacing: 0) {
+                    HStack(alignment: .firstTextBaseline, spacing: Space.s2) {
                         Text(verbatim: figure).type(.title).foregroundStyle(Palette.ink)
                         Text(verbatim: noun).type(.row).foregroundStyle(Palette.ink2)
                     }
