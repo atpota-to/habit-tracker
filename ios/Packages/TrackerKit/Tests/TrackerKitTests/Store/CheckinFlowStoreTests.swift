@@ -14,6 +14,8 @@ import Testing
     @MainActor final class Desk: CheckinFlowEffects {
         let run: PreviewRun
         var engine: CheckinFlowEngine
+        /// The trackers Apple Health fills in here.
+        var health: [String: HealthDeviceEntry] = [:]
         /// Where it went when it was over.
         var done: (rkey: String?, last: CarriedUndo?)?
         var store: TrackerStore { run.store }
@@ -34,7 +36,7 @@ import Testing
             send(.update)
         }
 
-        func reading() -> CheckinFlowEngine.Reading { store.checkinReading(for: "evening", waited: false) }
+        func reading() -> CheckinFlowEngine.Reading { store.checkinReading(for: "evening", waited: false, health: health) }
 
         func perform(_ effect: CheckinFlowEngine.Effect) -> OkResult? {
             switch effect {
@@ -175,7 +177,7 @@ import Testing
         ])
 
         // The summary reads it back; Later is this device's alone.
-        let (state, summary) = desk.store.checkinSummary(for: "evening", rkey: desk.done?.rkey, now: desk.run.world.clock.now(), desktop: false)
+        let (state, summary) = desk.store.checkinSummary(for: "evening", rkey: desk.done?.rkey, now: desk.run.world.clock.now(), desktop: false, health: [:])
         #expect(state == .ready)
         #expect(summary?.rows.map(\.name) == ["Water", "Stretch", "Mood", "Run", "Strength", "Garden log"])
         #expect(summary?.rows.map(\.kind) == [.answered, .answered, .later, .skipped, .answered, .skipped])
@@ -229,6 +231,20 @@ import Testing
         let steps = queued[project.tracker.rkey]?.objectValue?["milestones"]?.arrayValue?.compactMap(\.objectValue) ?? []
         #expect(steps.count == 12 && steps.filter { $0["done"] == true }.last?["title"] == "Splashback" && steps[6]["done"] == false)
         #expect(queued.count == 4 && queued["self"] != nil)
+    }
+
+    /// A tracker Apple Health fills in on this device isn't asked, nor on the
+    /// summary, though its record says nothing of it.
+    @Test func whatAppleHealthFillsIn() async throws {
+        let desk = try await Desk()
+        let run = try #require(desk.store.trackers.first { $0.tracker.name == "Run" })
+        desk.health = [run.uri: CheckinHealthTests.linked(run, "read", .device).health[run.uri]!]
+        desk.send(.update)
+        #expect(desk.engine.sequence.map(\.tracker.tracker.name) == ["Water", "Stretch", "Mood", "Strength", "Garden log"])
+        while desk.done == nil { desk.send(.skip(try desk.card())) }
+        let (_, summary) = desk.store.checkinSummary(for: "evening", rkey: desk.done?.rkey, now: desk.run.world.clock.now(), desktop: false,
+                                                     health: desk.health)
+        #expect(summary?.rows.map(\.name) == ["Water", "Stretch", "Mood", "Strength", "Garden log"])
     }
 
     @Test func theClockAndAChoice() async throws {

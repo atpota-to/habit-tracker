@@ -16,13 +16,15 @@ public extension TrackerStore {
 
     /// What the engine reads.
     ///
-    /// - Parameter waited: `CheckinFlowEngine.loadWait` has passed since the
-    ///   screen opened.
-    func checkinReading(for id: String, waited: Bool) -> CheckinFlowEngine.Reading {
+    /// - Parameters:
+    ///   - waited: `CheckinFlowEngine.loadWait` has passed since the screen
+    ///     opened.
+    ///   - health: `HealthDeviceStore`'s entries, by tracker URI.
+    func checkinReading(for id: String, waited: Bool, health: [String: HealthDeviceEntry]) -> CheckinFlowEngine.Reading {
         CheckinFlowEngine.Reading(
             flow: checkinFlow, now: clock.now(), status: status, settledAt: settledAt, checkinsKnown: checkinsKnown,
             online: sync.online, waited: waited, checkins: checkins?.checkins, records: checkinRecords.map(OccurrenceRecord.init),
-            trackers: trackers, entriesByTracker: entriesByTracker, running: runningTimer, partsWritable: privatePartSpace != nil,
+            trackers: trackers, health: health, entriesByTracker: entriesByTracker, running: runningTimer, partsWritable: privatePartSpace != nil,
             device: device.settings(for: id), laterFor: device.laterReading, letGo: device.letGoSet)
     }
 
@@ -72,9 +74,12 @@ public extension TrackerStore {
 
     /// A check-in's summary, and what to say while there is none.
     ///
-    /// - Parameter rkey: the occurrence it was opened for; else, or once that
-    ///   one is gone, the newest of today's or yesterday's.
-    func checkinSummary(for id: String, rkey: String?, now: Date, desktop: Bool) -> (state: CheckinSummaryState, summary: CheckinSummary?) {
+    /// - Parameters:
+    ///   - rkey: the occurrence it was opened for; else, or once that one is
+    ///     gone, the newest of today's or yesterday's.
+    ///   - health: `HealthDeviceStore`'s entries, by tracker URI.
+    func checkinSummary(for id: String, rkey: String?, now: Date, desktop: Bool,
+                        health: [String: HealthDeviceEntry]) -> (state: CheckinSummaryState, summary: CheckinSummary?) {
         let flow = checkinFlow, checkin = checkin(byId: id), records = checkinRecords.map(OccurrenceRecord.init)
         let given = rkey.flatMap { rkey in records.first { $0.rkey.map { JSText.utf8Equal($0, rkey) } ?? false } }
         let occurrence = given ?? flow.summaryOccurrence(checkinId: id, records: records, today: flow.model.dayKey(now))
@@ -83,7 +88,8 @@ public extension TrackerStore {
         guard state == .ready, let checkin, let occurrence else { return (state, nil) }
         let date = flow.model.readOccurrence(occurrence)?.date, setup = checkins?.checkins
         return (state, CheckinSummary(flow, CheckinSummary.Reading(
-            checkin: checkin, occurrence: occurrence, records: records, trackers: trackers, entriesByTracker: entriesByTracker,
+            checkin: checkin, occurrence: occurrence, records: records, trackers: CheckinModel.askable(trackers, health: health),
+            entriesByTracker: entriesByTracker,
             later: date.map { device.later(for: id, date: $0) } ?? [],
             streak: CheckinOptions(pausedUntil: setup?.pausedUntil, pauses: setup?.pauses, device: device.settings(for: id)),
             running: runningTimer, now: now, partsState: partsState, desktop: desktop)))
