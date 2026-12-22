@@ -261,10 +261,11 @@ struct TrackerHistory: Hashable {
     /// All of it, the first `first` rows of it.
     func history(_ t: TrackerRef, now: Date, first: Int, explains: Bool = true) -> TrackerHistory {
         let rows = entries(of: t)
-        let all = TrackerPage.historyItems(t, rows, now: now, cal: cal, locale: locale, viewer: viewer)
-        let note = explains && !all.isEmpty
+        // Only the rows shown are written out: a tracker may hold thousands.
+        let items = TrackerPage.historyItems(t, rows, now: now, limit: first, cal: cal, locale: locale, viewer: viewer)
+        let note = explains && !items.isEmpty
             ? TrackerPage.privateHistoryNote(t, hold: store.privatePartsHold(for: t, entries: rows)) : nil
-        return TrackerHistory(items: Array(all.prefix(first)), total: all.count, note: note)
+        return TrackerHistory(items: items, total: TrackerPage.historyCount(rows), note: note)
     }
 
     /// A long note in the inspector: "Slept badly, then a slow start…".
@@ -345,36 +346,42 @@ struct TrackerHistory: Hashable {
     }
 
     /// The quick pick.
-    func pick(_ quick: FootAction, of t: TrackerRef) {
+    ///
+    /// - Returns: Whether it logged with nothing felt yet: a yes or no and a
+    ///   counter have the store's own haptic.
+    @discardableResult func pick(_ quick: FootAction, of t: TrackerRef) -> Bool {
         let name = name(of: t, or: "Tracker")
         switch quick.kind {
         case .preset:
-            guard let preset = quick.preset else { return }
+            guard let preset = quick.preset else { return false }
             // Under a weekly total "5 km" adds to the day, as the sheet does.
             let write = TrackerPageLog.presetWrite(t, preset)
             let adds = write.op == .add
-            guard store.logNumber(t, value: write.value, op: adds ? .add : .set, note: write.note).ok else { return }
+            guard store.logNumber(t, value: write.value, op: adds ? .add : .set, note: write.note).ok else { return false }
             say(adds ? "Added \(quick.label) to \(name)" : "Logged \(quick.label) for \(name)")
+            return true
         case .step:
             let delta = quick.step.flatMap { toStored($0, scale: t.tracker.effectiveScale) } ?? 0
             store.stepCounter(t, delta: delta == 0 ? 1 : delta)
         case .toggle: store.tapToggle(t, entries: store.entries(for: t.uri))
-        case .repeat: logAgain(t)
+        case .repeat: return logAgain(t)
         case .sheet: router.openLogSheet(trackerUri: t.uri)
         case .unarchive, .start, .stop, .milestone, .library: break
         }
+        return false
     }
 
     /// The last session's rows again. A private column that can't be written
     /// here is said once, not once a row.
-    private func logAgain(_ t: TrackerRef) {
+    private func logAgain(_ t: TrackerRef) -> Bool {
         let last = DatasetSchema.lastSession(store.entries(for: t.uri)).rows
-        guard !last.isEmpty else { return }
+        guard !last.isEmpty else { return false }
         let rows = RowLocks.lockedOnce(last.map { $0.value["fields"]?.arrayValue ?? [] }, store.privateInputLocks(for: t))
         for fields in rows { store.addRow(t, fields: fields.compactMap(\.objectValue).map(FieldValue.init(raw:))) }
         let sport = Workout.sportOf(t)
         say(last.count == 1 ? "Logged the same \(sport?.noun ?? "row") again"
             : "Logged the same \(last.count) \(sport?.plural ?? "rows") again")
+        return true
     }
 
     private func say(_ words: String) { toasts.push(words, .success, ttl: .milliseconds(2500)) }

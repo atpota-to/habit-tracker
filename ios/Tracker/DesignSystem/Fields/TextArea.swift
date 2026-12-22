@@ -19,8 +19,12 @@ struct ConceptTextArea: View {
     private let active: Bool
     private let disabled: Bool
     private let readOnly: Bool
+    private let writesOn: Bool
 
     @FocusState private var isFocused: Bool
+    /// The caret, where `writesOn`: after what is written until a touch puts it
+    /// elsewhere.
+    @State private var selection: TextSelection?
     @Environment(\.isEnabled) private var isEnabled
     /// The room it keeps while empty: its lines of 22, or three of the body's
     /// 21 where it asks for fewer.
@@ -32,10 +36,12 @@ struct ConceptTextArea: View {
     ///     it stays whole until it is edited down.
     ///   - showCount: Says how much room is left from the start, not only in
     ///     the last fifth.
+    ///   - writesOn: Typing starts after what is already written: a draft that
+    ///     was put in.
     init(
         label: String, note: String? = nil, hideLabel: Bool = false, text: Binding<String>, prompt: String? = nil,
         hint: String? = nil, error: String? = nil, minLines: Int = 3, maxLength: Int? = nil, showCount: Bool = false,
-        active: Bool = false, disabled: Bool = false, readOnly: Bool = false
+        active: Bool = false, disabled: Bool = false, readOnly: Bool = false, writesOn: Bool = false
     ) {
         self.label = label
         self.note = note
@@ -50,6 +56,8 @@ struct ConceptTextArea: View {
         self.active = active
         self.disabled = disabled
         self.readOnly = readOnly
+        self.writesOn = writesOn
+        _selection = State(initialValue: writesOn ? TextSelection(insertionPoint: text.wrappedValue.endIndex) : nil)
         _minHeight = ScaledMetric(
             wrappedValue: max(CGFloat(minLines) * TypeRole.row.spec.line, 3 * TypeRole.body.spec.line),
             relativeTo: TypeRole.row.spec.style ?? .body)
@@ -81,12 +89,31 @@ struct ConceptTextArea: View {
             Text(verbatim: text).type(.row, weight: .regular).textSelection(.enabled)
                 .accessibilityValue(Text(verbatim: text))
         } else {
-            TextField(text: $text, prompt: FieldPrompt.text(prompt ?? ""), axis: .vertical) { Text(verbatim: label) }
+            field
                 .type(.row, weight: .regular)
                 .lineLimit(max(minLines, 1)...)
                 .focused($isFocused)
                 .disabled(isOff)
         }
+    }
+
+    @ViewBuilder private var field: some View {
+        let prompt = FieldPrompt.text(prompt ?? "")
+        if writesOn {
+            TextField(text: $text, selection: caret, prompt: prompt, axis: .vertical) { Text(verbatim: label) }
+                // Another draft: after that one.
+                .onChange(of: text) { if !isFocused { selection = TextSelection(insertionPoint: text.endIndex) } }
+        } else {
+            TextField(text: $text, prompt: prompt, axis: .vertical) { Text(verbatim: label) }
+        }
+    }
+
+    /// Never a place in words that have gone.
+    private var caret: Binding<TextSelection?> {
+        Binding {
+            guard case .selection(let range)? = selection?.indices, range.upperBound > text.endIndex else { return selection }
+            return nil
+        } set: { selection = $0 }
     }
 
     private var count: String? {

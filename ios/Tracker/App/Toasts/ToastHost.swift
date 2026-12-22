@@ -124,6 +124,7 @@ private struct ToastRegion: View {
     /// The bottom of the window without the keyboard.
     @State private var container: CGFloat = 0
     @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -162,7 +163,8 @@ private struct ToastRegion: View {
             safeTop: safe.top, safeBottom: safe.bottom, keyboard: safe.bottom > container ? safe.bottom : 0,
             layout: widthClass == .regular ? .desktop : .phone, isSheetOpen: edges.isSheetOpen,
             checkinBar: inFlow ? edges.checkinBar : nil, bottomInset: edges.inset(inFlow: inFlow),
-            footTop: edges.footTop(inFlow: inFlow), columnMaxX: (inFlow ? edges.flowColumn : edges.pageColumn).frame?.maxX)
+            footTop: edges.footTop(inFlow: inFlow), columnMaxX: (inFlow ? edges.flowColumn : edges.pageColumn).frame?.maxX,
+            isLargeText: typeSize.isAccessibilitySize)
     }
 
     /// The ones that hold a place: one on its way out asks for nothing.
