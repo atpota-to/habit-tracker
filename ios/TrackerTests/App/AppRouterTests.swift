@@ -435,16 +435,16 @@ import TrackerKit
 
     /// A page's sheet answers the question the router waits on.
     @Test func thePagesQuestion() async {
-        let question = LeaveQuestion()
+        let question = LeaveQuestion<Void>()
         async let first = question.ask()
         await settle { question.isUp }
-        question.answer(true)
+        question.settle(true)
         #expect(await first && !question.isUp)
         // Dragged down after an answer: nothing is waiting any more.
-        question.answer(false)
+        question.settle(false)
         async let second = question.ask()
         await settle { question.isUp }
-        question.answer(false)
+        question.settle(false)
         #expect(await !second && !question.isUp)
     }
 

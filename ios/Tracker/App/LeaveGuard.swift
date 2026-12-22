@@ -18,30 +18,42 @@ import SwiftUI
     var ask: () async -> Bool
 }
 
-/// The sheet a page asks its question in: `ask` puts it up, and the sheet's
-/// buttons `answer` it.
-@MainActor @Observable final class LeaveQuestion {
-    /// Whether the sheet is up.
-    private(set) var isUp = false
+/// A page's question, waiting for its answer. `ask` puts its sheet up, and the
+/// sheet's buttons `settle` it.
+@MainActor @Observable final class LeaveQuestion<Kind: Sendable> {
+    /// What it asks, while the sheet is up.
+    private(set) var asked: Kind?
     @ObservationIgnored private var waiting: CheckedContinuation<Bool, Never>?
 
-    /// True once it lets the page go. Asked again meanwhile, the first is a no.
-    func ask() async -> Bool {
-        waiting?.resume(returning: false)
-        return await withCheckedContinuation {
-            waiting = $0
-            isUp = true
+    /// Whether the sheet is up.
+    var isUp: Bool { asked != nil }
+
+    /// Puts it, and waits; true lets the page go. Asked again meanwhile, the
+    /// first is a no, and so is an account changing under it.
+    func ask(_ kind: Kind) async -> Bool {
+        settle(false)
+        asked = kind
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { waiting = $0 }
+        } onCancel: {
+            Task { @MainActor in self.settle(false) }
         }
     }
 
-    func answer(_ goes: Bool) {
-        isUp = false
+    func settle(_ goes: Bool) {
+        asked = nil
+        let waiting = waiting
+        self.waiting = nil
         waiting?.resume(returning: goes)
-        waiting = nil
     }
 
     /// The page went from under it.
     isolated deinit { waiting?.resume(returning: false) }
+}
+
+extension LeaveQuestion where Kind == Void {
+    /// The one question a page has.
+    func ask() async -> Bool { await ask(()) }
 }
 
 /// The screens that can hold one: a page on a stack, or the flow over them.

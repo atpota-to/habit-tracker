@@ -35,30 +35,15 @@ struct CheckinsPanel<Content: View>: View {
     }
 }
 
-/// The check-ins record couldn't be read, which is never told as none. Offline
-/// there is no Try again: they load by themselves when the device is back.
+/// The check-ins record couldn't be read, which is never told as none.
 struct CheckinsUnloadedCard: View {
     /// The page's, which outlives the card.
     let retry: LoadRetry
-    @Environment(TrackerStore.self) private var store
-    @Environment(SyncStatus.self) private var sync
 
     var body: some View {
-        // A read that fails again puts up a new card, which is announced again.
-        card.id(retry.attempt).saysLoadError(true)
-    }
-
-    @ViewBuilder private var card: some View {
-        let title = "Your check-ins haven’t loaded yet"
-        if sync.online {
-            EmptyState(title: title, message: "This device couldn’t read them just now.", icon: .alert, live: true) {
-                Button("Try again") { retry.press() }
-                    .buttonStyle(.concept(
-                        .secondary, size: .sm, busy: retry.isBusy(storeRetrying: store.retrying), busyLabel: "Loading"))
-            }
-        } else {
-            EmptyState(title: title, message: "You’re offline, so this device can’t read them yet.", icon: .alert, live: true)
-        }
+        LoadFailedCard(
+            title: "Your check-ins haven’t loaded yet", message: "This device couldn’t read them just now.",
+            offlineMessage: "You’re offline, so this device can’t read them yet.", size: .sm, retry: retry)
     }
 }
 

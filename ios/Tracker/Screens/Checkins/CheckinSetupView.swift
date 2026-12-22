@@ -30,7 +30,7 @@ struct CheckinSetupView: View {
 private struct CheckinSetupPage: View {
     @State private var model: CheckinSetupViewModel
     @State private var retry: LoadRetry
-    @State private var question = LeaveQuestion()
+    @State private var question = LeaveQuestion<Void>()
     /// The page goes by its own button: it has nothing to ask.
     @State private var isLeaving = false
     @FocusState private var isNaming: Bool
@@ -53,7 +53,7 @@ private struct CheckinSetupPage: View {
                 }
                 .pageMeasure(checkinsMeasure)
                 .onChange(of: model.stop) { if !question.isUp { show(model.stop, scroller) } }
-                .sheet(isPresented: Binding { question.isUp } set: { if !$0 { question.answer(false) } }, onDismiss: {
+                .sheet(isPresented: Binding { question.isUp } set: { if !$0 { question.settle(false) } }, onDismiss: {
                     // Its Save was refused: the page is back to say why.
                     show(model.stop, scroller)
                 }) { CheckinLeaveSheet(model: model, question: question) }
@@ -189,7 +189,7 @@ private struct CheckinEndSection: View {
 /// "Save your changes?"
 private struct CheckinLeaveSheet: View {
     let model: CheckinSetupViewModel
-    let question: LeaveQuestion
+    let question: LeaveQuestion<Void>
 
     var body: some View {
         let isNew = model.state.isNew
@@ -199,10 +199,10 @@ private struct CheckinLeaveSheet: View {
                 : "Your changes to the \(model.name) check-in aren’t saved yet.",
             keep: ConfirmAnswer("Discard") {
                 model.discard()
-                question.answer(true)
+                question.settle(true)
             },
-            confirm: ConfirmAnswer(isNew ? "Create" : "Save") { question.answer(await model.save()) },
-            busyLabel: "Saving", closeLabel: "Keep editing", onClose: { question.answer(false) })
+            confirm: ConfirmAnswer(isNew ? "Create" : "Save") { question.settle(await model.save()) },
+            busyLabel: "Saving", closeLabel: "Keep editing", onClose: { question.settle(false) })
     }
 }
 

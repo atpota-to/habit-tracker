@@ -55,9 +55,9 @@ nonisolated final class CheckinsUITests: XCTestCase {
         // Nothing is typed yet, so there is nothing to ask about.
         create.tap()
         XCTAssertTrue(app.staticTexts["Give it a name, like Midday."].waitForExistence(timeout: 5))
-        let name = app.textFields["Name"]
-        XCTAssertTrue(name.wait(for: \.hasFocus, toEqual: true, timeout: 5))
-        name.typeText("Lunch")
+        // The field that is wrong has the keyboard.
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        app.typeText("Lunch")
         let run = starting("Run", in: app)
         bring(run, in: app)
         run.tap()
@@ -80,6 +80,13 @@ nonisolated final class CheckinsUITests: XCTestCase {
 
         // The question, and staying.
         back(app)
+        XCTAssertTrue(app.staticTexts["Save your changes?"].waitForExistence(timeout: 5))
+        app.buttons["Keep editing"].tap()
+        XCTAssertTrue(app.staticTexts["Save your changes?"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Save changes"].exists)
+
+        // The place it is in, pressed again, would leave it too.
+        app.tabBars.buttons["You"].tap()
         XCTAssertTrue(app.staticTexts["Save your changes?"].waitForExistence(timeout: 5))
         app.buttons["Keep editing"].tap()
         XCTAssertTrue(app.staticTexts["Save your changes?"].waitForNonExistence(timeout: 5))
