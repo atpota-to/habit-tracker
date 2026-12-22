@@ -104,8 +104,8 @@ public enum TrackerList {
         return [FolderWord(id: "all", label: "All")] + list.map { FolderWord(id: $0.uri, label: areaName($0)) }
     }
 
-    /// A nameless folder reads "Area" (08 `AreaWords.one`).
+    /// A nameless folder reads "Area".
     private static func areaName(_ f: FolderRef) -> String {
-        f.folder.name.isEmpty ? "Area" : f.folder.name
+        f.folder.name.isEmpty ? AreaWords.one : f.folder.name
     }
 }

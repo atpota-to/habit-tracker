@@ -1,24 +1,73 @@
 // Finding a book or a film to keep (docs/ios/port/14-books-and-films.md §2.8,
-// §3.7; vectors §5.1.5; `src/services/catalogService.js`): Bookhive's own
-// catalogue for books, Wikidata for films. Both are public and need no
-// account and no key.
-//
-// Here so far is the half with no network, which `LibraryTests` reads the
-// catalogue through: the SPARQL query a film search sends, and its answer's
-// rows as films. The searches themselves (§3.7's `init`, `searchBooks` and
-// `searchFilms`) join with 14 §4's L5.
+// §3.7; vectors §5.1.5, §5.2; `src/services/catalogService.js`): Bookhive's
+// own catalogue for books, Wikidata for films. Both are public, need no
+// account and no key, and are asked directly, never through the backend.
+// Network only: the sheets say so offline.
 //
 // Wikidata is the keyless stand-in for TMDB (spec §10.34): it gives the ids
-// Popfeed matches a film by, but no posters.
+// Popfeed matches a film by, but no posters. Its query service asks callers
+// to stay light: one query a search, after a pause in typing
+// (`CatalogSearchState`).
 
 import Foundation
 
 public struct CatalogService: Sendable {
+    /// The shortest search worth sending, in UTF-16 units.
+    public static let minQuery = 2
+    /// How many a search asks for.
+    public static let defaultLimit = 12
+
+    private let transport: any HTTPTransport
+    private let config: AppConfig
+
+    public init(transport: any HTTPTransport, config: AppConfig) {
+        self.transport = transport
+        self.config = config
+    }
+
+    /// Books in Bookhive's catalogue matching a title, an author or an ISBN,
+    /// one per hiveId, in its order. Throws `HTTPStatusError` for an answer of
+    /// no, a `DecodingError` for one that isn't JSON, and `CancellationError`
+    /// once the caller has given up.
+    @concurrent public func searchBooks(_ query: String, limit: Int = defaultLimit) async throws -> [CatalogBook] {
+        guard let q = Self.words(query) else { return [] }
+        let data = try await answer("\(config.bookhiveURL)/xrpc/buzz.bookhive.searchBooks",
+                                    [("q", .string(q)), ("limit", .int(limit))])
+        var seen: Set<String> = []
+        return (data.objectValue?["books"]?.arrayValue ?? []).compactMap(Library.catalogBook)
+            .filter { seen.insert($0.hiveId).inserted }
+    }
+
+    /// Films matching a title, with the ids Popfeed keeps a diary by. Throws
+    /// as `searchBooks` does.
+    @concurrent public func searchFilms(_ query: String, limit: Int = defaultLimit) async throws -> [FilmWork] {
+        guard let q = Self.words(query) else { return [] }
+        return Self.filmsFromSparql(try await answer(
+            "\(config.wikidataSparqlURL)", [("query", .string(Self.filmQuery(q, limit: limit))), ("format", .string("json"))],
+            headers: ["Accept": "application/sparql-results+json"]))
+    }
+
+    /// What was typed, trimmed; nil when it is too short to send.
+    private static func words(_ query: String) -> String? {
+        let q = JSText.trim(query)
+        return q.utf16.count < minQuery ? nil : q
+    }
+
+    private func answer(_ address: String, _ params: QueryItems, headers: [String: String] = [:]) async throws -> JSONValue {
+        guard let url = URL(string: "\(address)?\(FormURLEncoding.query(items: params))") else { throw URLError(.badURL) }
+        let response = try await transport.send(HTTPRequest(method: .GET, url: url, headers: headers))
+        try Task.checkCancellation()
+        guard response.ok else {
+            throw HTTPStatusError(status: response.status, message: "Search failed (\(response.status))")
+        }
+        return try response.json()
+    }
+
     /// The query a film search sends: films with a TMDB id (P4947), their
     /// IMDb id (P345), first release (P577) and directors (P57), in
     /// Wikidata's own search order. A limit is held to 1…30; 0 is 12, as the
     /// JS `Number(limit) || 12` reads it.
-    public static func filmQuery(_ q: String, limit: Int = 12) -> String {
+    public static func filmQuery(_ q: String, limit: Int = defaultLimit) -> String {
         """
         SELECT ?item ?title ?tmdb (SAMPLE(?imdb0) AS ?imdb) (MIN(?date) AS ?released) (GROUP_CONCAT(DISTINCT ?dirName; separator="|") AS ?directors) (MIN(?ord) AS ?rank) WHERE {
           SERVICE wikibase:mwapi {
@@ -34,7 +83,7 @@ public struct CatalogService: Sendable {
         }
         GROUP BY ?item ?title ?tmdb
         ORDER BY ?rank
-        LIMIT \(limit == 0 ? 12 : min(30, max(1, limit)))
+        LIMIT \(limit == 0 ? defaultLimit : min(30, max(1, limit)))
         """
     }
 
