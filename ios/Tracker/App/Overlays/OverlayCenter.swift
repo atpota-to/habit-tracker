@@ -41,6 +41,9 @@ typealias AppOverlay = OverlayQueue.Overlay<OverlayPayload>
     @ObservationIgnored var route: () -> String? = { nil }
     /// Nobody is signed in: every overlay acts as the account, so none is drawn.
     @ObservationIgnored var isSignedOut: () -> Bool = { false }
+    /// A post the composer won't take (nothing in it, or something in a private
+    /// space): it never comes up, and this says why.
+    @ObservationIgnored var refuses: (SharePayload) -> Bool = { _ in false }
 
     var open: [AppOverlay] { stack.open }
     var held: [AppOverlay] { stack.held }
@@ -82,16 +85,31 @@ typealias AppOverlay = OverlayQueue.Overlay<OverlayPayload>
     }
 
     /// The composer's requests (`ComposeRequests.setHandler`).
-    func compose(_ payload: SharePayload) {
+    func openCompose(_ payload: SharePayload) {
         stack.hold(.compose(payload))
         settle()
     }
+
+    /// The web's `setOverlayBusy`, which holds off an update of the app while a
+    /// sheet has work in it. An App Store update never reloads a running app, so
+    /// this does nothing; it stays a no-op so a screen can be ported line by
+    /// line (C-186).
+    func setOverlayBusy(_ id: String?, _ isBusy: Bool) {}
 
     // MARK: Closing
 
     func close(_ id: String) {
         stack.close(id)
         settle()
+    }
+
+    /// What a sheet was to show couldn't be made: it goes, and a toast says so
+    /// (`OverlayBoundary`).
+    func closeUnopened(_ id: String, online: Bool, toasts: ToastCenter) {
+        close(id)
+        let words = online ? "Couldn’t open that. Try again."
+            : "That needs a connection the first time. Try again when you’re back online."
+        toasts.push(words, .error, ttl: .seconds(5))
     }
 
     /// A sign-out and every change of account: a request held for one account
@@ -103,8 +121,12 @@ typealias AppOverlay = OverlayQueue.Overlay<OverlayPayload>
     func settle() {
         if isSignedOut() {
             stack.closeSignedOut()
-        } else if !stack.held.isEmpty, !stack.holdsCompose(route: route()) {
-            stack.release()
+        } else {
+            while !stack.held.isEmpty, !stack.holdsCompose(route: route()) {
+                stack.release()
+                guard let next = stack.open.last, case .compose(let payload) = next.payload, refuses(payload) else { return }
+                stack.close(next.id)
+            }
         }
     }
 }
