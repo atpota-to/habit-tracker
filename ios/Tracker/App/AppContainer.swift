@@ -46,6 +46,8 @@ import TrackerKit
     let signOut: StoreSignOut
     let hub: AccountChangeHub
     let clocks: ClockActions
+    /// A game's writes.
+    let matches: MatchActions
     let social: SocialContext
     let leveling: LevelingModel
     /// What says a goal met, a level reached, a clock stopped twice.
@@ -125,7 +127,8 @@ import TrackerKit
         }
         libraries = LibraryStore(environment: .live(store: store, client: services.client))
 
-        clocks = ClockActions(store: store, toasts: toasts, clock: parts.clock)
+        clocks = ClockActions(store: store, toasts: toasts, clock: parts.clock, memory: ClockMemory(store: parts.kv))
+        matches = MatchActions(store: store, toasts: toasts, clock: parts.clock)
         actors = ActorDirectory { try await services.identity.resolveHandleToDid($0) }
 
         // The session, and what changing it does.
