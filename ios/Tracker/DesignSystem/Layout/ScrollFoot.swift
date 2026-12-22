@@ -38,29 +38,32 @@ private struct ScrollFootPlacement<Bar: View>: ViewModifier {
     let isShown: Bool
     let bar: Bar
     @State private var over = false
+    @Environment(\.pageEdges) private var edges
 
     func body(content: Content) -> some View {
-        let endPadding = endPadding
+        let endPadding = endPadding, room = edges?.room ?? 0
         content
-            .onScrollGeometryChange(for: Bool.self) { $0.runsUnderFoot(endPadding: endPadding) } action: { _, over in
+            // A toast that stays sits over the bar: the page's end clears it.
+            .safeAreaPadding(.bottom, room)
+            .onScrollGeometryChange(for: Bool.self) { $0.runsUnderFoot(endPadding: endPadding, room: room) } action: { _, over in
                 self.over = over
             }
             .scrollIndicatorsFlash(onAppear: hint != nil)
             .scrollIndicatorsFlash(trigger: hint)
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if isShown { ScrollFoot(background: background, over: over) { bar } }
+                if isShown { ScrollFoot(background: background, over: over) { bar }.pageFoot() }
             }
     }
 }
 
 extension ScrollGeometry {
-    /// Whether a bar at the foot, which is the bottom inset, covers any of the
-    /// content.
-    nonisolated func runsUnderFoot(endPadding: CGFloat) -> Bool {
+    /// Whether a bar at the foot, which is the bottom inset but for `room` over
+    /// it, covers any of the content.
+    nonisolated func runsUnderFoot(endPadding: CGFloat, room: CGFloat = 0) -> Bool {
         ScrollEdgeState.footOver(
             hidden: ScrollEdgeState.footHidden(
                 contentEnd: contentSize.height, endPadding: endPadding,
-                barTop: visibleRect.maxY - contentInsets.bottom))
+                barTop: visibleRect.maxY - contentInsets.bottom + room))
     }
 }
 

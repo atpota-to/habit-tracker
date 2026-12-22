@@ -16,15 +16,13 @@ struct PauseAllSection: View {
 private struct PauseAllPanel: View {
     @State private var model: PauseCheckinsViewModel
     @Environment(\.layoutMode) private var layout
-    @Environment(\.storeClock) private var clock
 
     init(model: PauseCheckinsViewModel) { _model = State(initialValue: model) }
 
     var body: some View {
         CheckinsPanel(title: "Pause check-ins") {
             // The day turns, and a pause ends, while the page is open.
-            TimelineView(.everyMinute) { _ in
-                let now = clock.now()
+            MinuteClock { now in
                 if let line = model.pausedLine(at: now) { paused(line) } else { offer(from: model.firstDay(at: now)) }
             }
         }

@@ -60,7 +60,7 @@ public struct HostSettings: Sendable {
     }
 
     /// `s.replace(/\/+$/, '')`.
-    static func withoutTrailingSlashes(_ s: String) -> String {
+    public static func withoutTrailingSlashes(_ s: String) -> String {
         var bytes = s.utf8[...]
         while bytes.last == UInt8(ascii: "/") { bytes.removeLast() }
         return String(decoding: bytes, as: UTF8.self)
