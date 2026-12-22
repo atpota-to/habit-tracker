@@ -125,7 +125,7 @@ import TrackerKit
         try await wait { c.reminders.isLive && !c.reminders.waiting.isEmpty }
         let glance = Glance(c.store)
         c.hub[.glance] = glance
-        let reading = try #require(c.store.trackers.first { $0.tracker.substrate == .time })
+        let reading = try #require(c.store.trackers.first { $0.uri.contains("/to.atpota.tracker.time/") })
         c.store.startClock(reading)
         #expect(c.store.runningTimer?.trackerUri == reading.uri)
 

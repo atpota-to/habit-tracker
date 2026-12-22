@@ -99,13 +99,13 @@ import Testing
     @Test func aLookupThatFindsNobody() {
         var flow = adding("sam.test")
         _ = flow.submit(online: true)
-        #expect(flow.looked(up: "sam.test", .notFound))
+        #expect(flow.looked(up: "sam.test", .notFound) == true)
         #expect(flow.step == .add && flow.problem == SignInIdentity.notFoundWords("sam.test") && flow.notice == nil)
         #expect(flow.submit(online: true) == .lookUp("sam.test") && flow.problem.isEmpty)
         #expect(flow.looked(up: "sam.test", .failed) == false)
         #expect(flow.notice == SignInFlow.Notice(text: SignInIdentity.lookupFailedWords("sam.test"), anyway: "sam.test"))
         // Continue anyway, with what was typed.
-        #expect(flow.leave(by: .typed("sam.test"), online: true))
+        #expect(flow.leave(by: .typed("sam.test"), online: true) == true)
         #expect(flow.isLeaving(from: .typed) && flow.isContinuing && flow.continueBusyWords == "Taking you to the account")
         #expect(flow.notice?.anyway == "sam.test")
         // Typing takes it away.
@@ -132,7 +132,7 @@ import Testing
         #expect(other.standing(in: Self.accounts) == .here(Self.mira))
         #expect(other.departure(in: Self.accounts) == .switching(Self.mira))
         // Its switch refused, its button keeps its words while the trip is on.
-        #expect(other.leave(by: .switching(Self.mira), online: true))
+        #expect(other.leave(by: .switching(Self.mira), online: true) == true)
         let ended = [Self.accounts[0], DeviceAccount(entry: Self.mira, signedIn: false, active: false)]
         #expect(other.refused(online: true) && other.standing(in: ended) == .here(Self.mira))
         other.cameBack(error: "")
@@ -144,13 +144,14 @@ import Testing
 
     // MARK: Leaving
 
+    /// Node's answers. An account signs in by its DID, whatever its handle is now.
     @Test func theQuestionsWords() {
         let nameless = AccountEntry(did: "did:plc:x"), host = SignInIdentity(did: "did:plc:x", handle: nil, displayName: "Sam", host: nil)
         let rows: [(AccountsFlow.Departure, String, String, String)] = [
-            (.switching(Self.mira), "Switch to @mira.test?", "Switch", "mira.test"),
-            (.back(Self.jonas), "Sign in as @jonas.test?", "Continue", "jonas.test"),
+            (.switching(Self.mira), "Switch to @mira.test?", "Switch", "did:plc:mira"),
+            (.back(Self.jonas), "Sign in as @jonas.test?", "Continue", "did:plc:jonas"),
             (.back(nameless), "Sign in as did:plc:x?", "Continue", "did:plc:x"),
-            (.found(Self.sam), "Sign in as @sam.test?", "Continue at bsky.social", "sam.test"),
+            (.found(Self.sam), "Sign in as @sam.test?", "Continue at bsky.social", "did:plc:sam"),
             (.found(host), "Sign in as Sam?", SignInIdentity.continueWords(nil), "did:plc:x"),
             (.typed("https://pds.example"), "Add an account?", "Continue", "https://pds.example"),
         ]
@@ -163,7 +164,7 @@ import Testing
         var flow = AccountsFlow()
         #expect(flow.busyWords(did: Self.mira.did) == nil && !flow.isSwitching)
         // It can start offline: a session this device holds needs no answer.
-        #expect(flow.leave(by: .switching(Self.mira), online: false))
+        #expect(flow.leave(by: .switching(Self.mira), online: false) == true)
         #expect(flow.busyWords(did: Self.mira.did) == "Switching" && flow.busyWords(did: Self.jonas.did) == nil && flow.isSwitching)
         #expect(flow.leave(by: .back(Self.jonas), online: true) == false)
         #expect(flow.sent(leaving: 0, by: .switching(Self.mira)) && flow.isSwitching)
@@ -178,7 +179,7 @@ import Testing
     @Test func signingBackIn() {
         var flow = AccountsFlow()
         #expect(flow.leave(by: .back(Self.jonas), online: false) == false && flow.leaving == nil && flow.notice?.text == Self.offline)
-        #expect(flow.leave(by: .back(Self.jonas), online: true))
+        #expect(flow.leave(by: .back(Self.jonas), online: true) == true)
         #expect(flow.busyWords(did: Self.jonas.did) == "Opening your host" && !flow.isSwitching)
         flow.found(host: "elsewhere.example", for: Self.mira.did)
         #expect(flow.busyWords(did: Self.jonas.did) == "Opening your host")
