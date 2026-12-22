@@ -140,7 +140,11 @@ private struct AboutLine: View {
     #endif
 
     var body: some View {
-        let line = Text(verbatim: SettingsRows.versionLine(version: AppVersion.current.version, build: AppVersion.build))
+        let words = SettingsRows.versionLine(version: AppVersion.current.version, build: AppVersion.build)
+        // Rethink Sans joins "(1)" into one circled figure; a joiner that
+        // draws nothing keeps the three apart.
+        let line = Text(verbatim: words.replacing("(", with: "(\u{200C}"))
+            .accessibilityLabel(Text(verbatim: words))
             .type(.secondary, weight: .semibold)
             .foregroundStyle(Palette.dim)
             .frame(maxWidth: .infinity, alignment: .leading)

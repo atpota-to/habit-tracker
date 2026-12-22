@@ -49,10 +49,9 @@ nonisolated final class SettingsTests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 60))
         row.tap()
         app.buttons["A week from now"].firstMatch.tap()
-        // The row is under the sheet; the foot's button is the later one.
-        app.buttons.matching(identifier: "Pause check-ins").allElementsBoundByIndex.last?.tap()
+        app.button("Pause check-ins", beside: app.buttons["Cancel"])?.tap()
         XCTAssertTrue(app.buttons["Cancel"].waitForNonExistence(timeout: 10))
-        XCTAssertTrue(row.valueWords.hasPrefix("Until "), row.valueWords)
+        XCTAssertTrue(row.wait(for: \.isPaused, toEqual: true, timeout: 10), row.valueWords)
         row.tap()
         XCTAssertTrue(app.buttons["Resume now"].waitForExistence(timeout: 10))
         app.buttons["Resume now"].tap()
@@ -69,7 +68,7 @@ nonisolated final class SettingsTests: XCTestCase {
         XCTAssertTrue(stay.waitForNonExistence(timeout: 10))
         app.buttons["Sign out"].tap()
         XCTAssertTrue(stay.waitForExistence(timeout: 10))
-        app.buttons.matching(identifier: "Sign out").allElementsBoundByIndex.last?.tap()
+        app.button("Sign out", beside: stay)?.tap()
         XCTAssertTrue(app.buttons["Create an account"].waitForExistence(timeout: 20))
     }
 
@@ -98,4 +97,16 @@ nonisolated final class SettingsTests: XCTestCase {
         XCTAssertTrue(app.buttons[name].waitForExistence(timeout: 10))
         XCTAssertEqual(unblock.count, before)
     }
+}
+
+private extension XCUIApplication {
+    /// A sheet's own button, where the page under it has one of the same name.
+    @MainActor func button(_ name: String, beside other: XCUIElement) -> XCUIElement? {
+        let line = other.frame.midY
+        return buttons.matching(identifier: name).allElementsBoundByIndex.first { abs($0.frame.midY - line) < 2 }
+    }
+}
+
+private extension XCUIElement {
+    var isPaused: Bool { valueWords.hasPrefix("Until ") }
 }

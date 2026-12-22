@@ -45,6 +45,41 @@ import TrackerKit
         #expect(!router.hints.takeReconcile(Self.run))
     }
 
+    /// First run leaves to a page, with its first check-in over it.
+    @Test func firstRunLeavesToAPageAndACheckin() {
+        let router = router(.onboarding)
+        router.leaveFirstRun(to: "/", checkin: "evening")
+        #expect(router.flow == nil)
+        router.gate(.ready)
+        #expect(router.flow == .checkin(id: "evening") && router.selectedTab == .home && router.homePath.isEmpty)
+        // Once: the next time the gate opens it is only the app.
+        router.goBack()
+        router.gate(.onboarding)
+        router.leaveFirstRun(to: "/profile/did:plc:mira/to.atpota.tracker.number/3kswim")
+        router.gate(.ready)
+        #expect(router.flow == nil)
+        #expect(router.path(of: router.selectedTab).last == .tracker(uri: Self.theirs, suffix: nil))
+        // The check-in is over the shared page the app was opened at.
+        router.gate(.onboarding)
+        router.leaveFirstRun(to: "/profile/did:plc:mira/to.atpota.tracker.number/3kswim", checkin: "morning")
+        router.gate(.ready)
+        #expect(router.flow == .checkin(id: "morning"))
+        #expect(router.path(of: router.selectedTab).last == .tracker(uri: Self.theirs, suffix: nil))
+    }
+
+    @Test func anAddressSinceTakesTheFirstCheckinsPlace() {
+        let router = router(.onboarding)
+        router.leaveFirstRun(to: "/", checkin: "evening")
+        router.open(address: "/notifications")
+        router.gate(.ready)
+        #expect(router.flow == nil && router.currentPath == "/notifications")
+        router.gate(.onboarding)
+        router.leaveFirstRun(to: "/", checkin: "evening")
+        router.startOver()
+        router.gate(.ready)
+        #expect(router.flow == nil)
+    }
+
     @Test func anAddressWaitsForTheGate() {
         let router = router(nil)
         router.open(address: "/trackers/new/goal")
