@@ -8,6 +8,7 @@ struct WeekLedgerCard: View {
     let ledger: WeekLedger
     @Environment(AppRouter.self) private var router
     /// Room for DD1's columns at their widest.
+    nonisolated static let wideFrom: CGFloat = 680
     @State private var isWide = false
 
     var body: some View {
@@ -17,7 +18,7 @@ struct WeekLedgerCard: View {
                 footnoteKind: ledger.footnoteKind == .public ? .public : .offProfile, minWidth: isWide ? 620 : 572,
                 nameWidth: isWide ? 132 : 112, summaryWidth: isWide ? 118 : 100, words: ledger.words,
                 scrollLabel: "This week, scrolls sideways")
-                .onGeometryChange(for: Bool.self) { $0.size.width >= 680 } action: { isWide = $0 }
+                .onGeometryChange(for: Bool.self) { $0.size.width >= Self.wideFrom } action: { isWide = $0 }
         }
     }
 
