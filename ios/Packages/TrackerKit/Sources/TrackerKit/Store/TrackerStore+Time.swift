@@ -176,6 +176,18 @@ public extension TrackerStore {
     }
 }
 
+extension TrackerStore {
+    /// `clearRunningTimer`. A clock of this device's alone deletes nothing: the
+    /// public record, if there is one, is another device's running clock.
+    func endClock() {
+        let local = isLocalClock()
+        timerEpoch += 1
+        runningTimer = nil
+        persist()
+        if !local { enqueueDelete(.timer, "self") }
+    }
+}
+
 private extension TrackerStore {
     /// `putRunningTimer`, with the state: `running` runs from now on, and other
     /// devices hear of it unless it is this one's alone.
@@ -189,16 +201,6 @@ private extension TrackerStore {
         if let category = running.category, !category.isEmpty { value["category"] = .string(category) }
         if let note = running.note, !note.isEmpty { value["note"] = .string(note) }
         enqueuePut(.timer, "self", value)
-    }
-
-    /// `clearRunningTimer`. A clock of this device's alone deletes nothing: the
-    /// public record, if there is one, is another device's running clock.
-    func endClock() {
-        let local = isLocalClock()
-        timerEpoch += 1
-        runningTimer = nil
-        persist()
-        if !local { enqueueDelete(.timer, "self") }
     }
 
     /// A clock whose tracker isn't here. It is let go only once the tracker is

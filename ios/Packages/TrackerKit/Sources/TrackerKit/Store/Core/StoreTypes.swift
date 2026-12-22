@@ -225,15 +225,18 @@ public struct MilestoneStatus: Sendable, Hashable {
     /// The linked tracker is missing, or has no goal.
     public var broken: Bool
     public var indeterminate: Bool
+    /// Why the goal waits for its private parts (D-26); nil when it doesn't.
+    public var held: PartsHold?
 
     public init(milestone: Milestone, done: Bool, linked: Bool, goalStatus: GoalStatus? = nil, broken: Bool = false,
-                indeterminate: Bool = false) {
+                indeterminate: Bool = false, held: PartsHold? = nil) {
         self.milestone = milestone
         self.done = done
         self.linked = linked
         self.goalStatus = goalStatus
         self.broken = broken
         self.indeterminate = indeterminate
+        self.held = held
     }
 }
 

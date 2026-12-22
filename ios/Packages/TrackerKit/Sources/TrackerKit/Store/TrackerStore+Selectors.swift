@@ -103,6 +103,39 @@ public extension TrackerStore {
     }
 }
 
+// MARK: - What yours start from
+
+public extension TrackerStore {
+    /// Who may like and reply on a new tracker: everyone, unless you said.
+    var defaultEngagement: String {
+        let mode = preferences?.value["defaultEngagement"]
+        return jsTruthy(mode) ? jsString(mode) : "everyone"
+    }
+
+    /// Who sees a new tracker (D-6): off your profile, unless you said public.
+    var defaultVisibility: String {
+        let given = preferences?.value["defaultVisibility"]
+        return (given == .string("public") ? TrackerVisibility.public : .unlisted).rawValue
+    }
+
+    /// Whether your profile shows your streak (D-10): off, unless you said.
+    var showStreak: Bool { preferences?.value["showStreak"] == .bool(true) }
+}
+
+// MARK: - Folders and challenges
+
+public extension TrackerStore {
+    /// The folders whose record lists `uri`.
+    func foldersContaining(_ uri: String) -> [RepoRecord] {
+        folders.filter { lists($0, uri) }
+    }
+
+    /// `participationForChallenge`: your record of having joined it.
+    func participation(forChallenge uri: String) -> RepoRecord? {
+        participations.first { $0.value["challenge"] == .string(uri) }
+    }
+}
+
 // MARK: - The private parts
 
 public extension TrackerStore {
