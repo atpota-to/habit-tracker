@@ -28,6 +28,11 @@ import TrackerKit
         previewing = nil
     }
 
+    /// It is back, from another tab: a preview left half read is read again.
+    func resume() {
+        if previewing == nil, state.preview.status == .loading { retryPreview() }
+    }
+
     func retryRepo() { make(state.retryRepo()) }
     func suggest() { make(state.suggest()) }
     func retryPreview() { make(state.retryPreview()) }
