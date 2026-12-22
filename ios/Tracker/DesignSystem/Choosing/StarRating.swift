@@ -108,8 +108,10 @@ struct StarRating: View {
                 @unknown default: break
                 }
             }
-            // A double tap would otherwise press the middle of the row.
+            // A double tap would otherwise press the middle of the row. With
+            // nothing for it to do, this isn't a button either.
             .accessibilityAction {}
+            .accessibilityRemoveTraits(.isButton)
             .disabled(isOff)
             .haptic(.select, trigger: changes)
     }

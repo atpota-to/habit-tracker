@@ -70,6 +70,7 @@ struct CheckinScheduleSection: View {
                 value: whole(\.draws), range: 1...Double(CheckinModel.maxCount), label: "Times a day",
                 lessLabel: "One time fewer a day", moreLabel: "One more time a day")
         }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private var window: some View {
