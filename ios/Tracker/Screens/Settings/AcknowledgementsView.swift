@@ -27,6 +27,7 @@ struct AcknowledgementsView: View {
                 }
             }
         }
+        .environment(\.pageColumn, SettingsMeasure.column)
     }
 }
 

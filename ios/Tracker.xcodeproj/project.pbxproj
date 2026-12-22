@@ -529,6 +529,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Tracker-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "$(TRACKER_DISPLAY_NAME)";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Takes the photos you add to an entry.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Reads the Apple Health data you link to a tracker, such as steps, sleep or a run and its route, so that tracker fills in on its own. What it reads stays on this device unless you choose to copy it into your account.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Saves what you log in a linked tracker, such as water or weight, to Apple Health.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
@@ -646,6 +647,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Tracker-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "$(TRACKER_DISPLAY_NAME)";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Takes the photos you add to an entry.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Reads the Apple Health data you link to a tracker, such as steps, sleep or a run and its route, so that tracker fills in on its own. What it reads stays on this device unless you choose to copy it into your account.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Saves what you log in a linked tracker, such as water or weight, to Apple Health.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;

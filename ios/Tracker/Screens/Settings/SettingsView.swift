@@ -10,5 +10,6 @@ struct SettingsView: View {
         ScreenScaffold("Settings", isRoot: false) {
             SettingsRowsView(layout: .sections, full: true)
         }
+        .environment(\.pageColumn, SettingsMeasure.column)
     }
 }
