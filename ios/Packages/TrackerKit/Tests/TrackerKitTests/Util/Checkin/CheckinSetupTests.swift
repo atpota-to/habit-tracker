@@ -238,12 +238,13 @@ import Testing
             == DraftSlotPatch(times: [""], spare: [false], timesCount: 1))
     }
 
-    /// The bench's seeded walk over add, take out and type, from 35 shapes.
+    /// The bench's seeded walk over add, take out and type, from 35 shapes. The
+    /// seed is a `Double`: the web's product passes 2^53 and rounds.
     @Test func noWalkAsksMoreOftenForTakingATimeOut() throws {
-        var seed = 7
+        var seed = 7.0
         func rand(_ n: Int) -> Int {
-            seed = (seed * 1_103_515_245 + 12345) % 2_147_483_648
-            return seed % n
+            seed = (seed * 1_103_515_245 + 12345).truncatingRemainder(dividingBy: 2_147_483_648)
+            return Int(seed) % n
         }
         let pool = ["06:00", "07:30", "09:15", "12:30", "15:00", "18:45", "20:30", "22:00", ""]
         var steps = 0
@@ -281,7 +282,8 @@ import Testing
                 #expect(S.draftKey(u) == S.draftKey(start), "count \(count), \(have) here")
             }
         }
-        #expect(steps == 1400)
+        // Node: where the web's own walk ends, so this one took the same steps.
+        #expect(steps == 1400 && seed == 188_191_744)
     }
 
     @Test func turnedIntoTimes() {
