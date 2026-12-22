@@ -168,4 +168,20 @@ import Testing
         #expect(jsLocaleCompareBase("Água", "agua") == 0 && jsLocaleCompare("Água", "agua") != 0)
         #expect(jsLocaleCompareBase("Run 9", "run 10") == 1 && jsLocaleCompareBase("agua", "Água fria") == -1)
     }
+
+    /// Two days or timestamps that first differ in a digit skip their keys;
+    /// the answer is the keys' own.
+    @Test func daysAreComparedByTheirDigits() {
+        let texts = ["", "2026-10-18", "2026-10-19", "2026-1-8", "2026-10-18T08:00:00.000Z", "2026-10-18T08:00:00Z", "2026-10-18T10:00:00.000Z",
+                     "2025-12-31T23:59:59.999+01:00", "20261018", "1é", "2é", "é1", "é2", "1\u{301}", "2\u{20E3}", "3\u{E40}\u{E01}", "a1", "a2", "1", "2", "10", "２"]
+        for a in texts {
+            for b in texts {
+                let keys = JSCollation.key(a).compare(JSCollation.key(b))
+                #expect(jsLocaleCompare(a, b) == keys, "\(a) \(b)")
+                if let quick = JSCollation.digits(a, b) { #expect(quick == keys, "\(a) \(b)") }
+            }
+        }
+        #expect(JSCollation.digits("2026-10-18", "2026-10-19") == -1)
+        #expect(JSCollation.digits("é1", "é2") == nil && JSCollation.digits("2026-10-18", "2026-10-18T") == nil)
+    }
 }

@@ -28,19 +28,9 @@ public enum MilestoneOps {
     }
 
     /// `stepsInOrder`: by `order`, a step without a number there by its place,
-    /// ties by place.
+    /// ties by place (`ProjectModel`'s, over the raw steps).
     public static func stepsInOrder(_ milestones: [JSONValue]) -> [JSONValue] {
-        milestones.enumerated()
-            .map { i, m in (step: m, rank: rank(m, at: i)) }
-            .stableSorted { $0.rank < $1.rank }
-            .map(\.step)
-    }
-
-    private static func rank(_ m: JSONValue, at i: Int) -> Double {
-        let order = m.objectValue?["order"]
-        if order == nil || order == .null || order == .string("") { return Double(i) }
-        let n = jsNumber(order)
-        return n.isFinite ? n : Double(i)
+        ProjectModel.stepsInOrder(milestones) { $0.objectValue?["order"] }
     }
 
     /// `moveMilestone`: the step `id` changes places with the one `by` slots

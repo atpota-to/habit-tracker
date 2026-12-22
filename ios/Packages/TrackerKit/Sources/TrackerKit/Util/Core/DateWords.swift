@@ -6,8 +6,14 @@
 // default, never a calendar the iOS Calendar setting adds), and from the
 // locale's identifier alone (never a `Locale`'s user preferences, which JS
 // never sees). `DateFormatter` is not `Sendable`, so formatters are cached per
-// (locale identifier, zone, template) behind a `Mutex` (C-78) and used inside
-// the lock (00 §6.4 pitfall 11).
+// (locale identifier, template) behind a `Mutex` (C-78) and used inside the
+// lock (00 §6.4 pitfall 11).
+//
+// The zone never reaches a formatter: each one reads GMT and is handed the
+// date's local wall time. Linux's `DateFormatter` traps on a zone id its
+// system keeps no file for (`America/Godthab`, `Asia/Calcutta` and tzdata's
+// other old names), and one source of offsets keeps the words on the day
+// `JSCalendar` gives. No template prints a zone.
 //
 // Linux and Darwin ICU differ in punctuation (`Monday, 4 January 2027` or
 // `Monday 4 January 2027`; U+202F or a space before `PM`): assert date words
@@ -68,34 +74,42 @@ public struct DateWords: Sendable {
         // doesn't show (`Locale.current`'s 24-hour override), so the formatter
         // is built from the identifier and the key names every input.
         let id = DateWords.webLocaleIdentifier(self.locale.identifier)
-        let zone = cal.timeZone
-        let key = "\(id)|\(zone.identifier)|\(template.rawValue)"
+        let key = "\(id)|\(template.rawValue)"
+        let utc = JSEpoch.ms(date)
+        let wall = JSEpoch.date(ms: utc + cal.offsetMs(atUTC: utc))
         return DateWords.formatters.withLock { cache in
             let formatter: DateFormatter
             if let cached = cache[key] {
                 formatter = cached
             } else {
-                formatter = DateWords.makeFormatter(identifier: id, zone: zone, template: template)
+                formatter = DateWords.makeFormatter(identifier: id, template: template)
                 cache[key] = formatter
             }
-            return formatter.string(from: date)
+            return formatter.string(from: wall)
         }
     }
 
     private static let formatters = Mutex<[String: DateFormatter]>([:])
 
-    /// The formatter for a web locale identifier (`webLocaleIdentifier`), a
-    /// zone and a template: its inputs are the cache key's, so a cached one is
-    /// always the one this would build.
-    static func makeFormatter(identifier id: String, zone: TimeZone, template: DateTemplate) -> DateFormatter {
+    /// Before JS's first date (-271821-04-20), so a Gregorian calendar never
+    /// turns Julian: JS dates are Gregorian all the way back. It has to be this
+    /// early: `Date.distantPast` is in the year 1.
+    private static let alwaysGregorian = Date(timeIntervalSince1970: -8.64e12 - 864e3)
+
+    /// The formatter for a web locale identifier (`webLocaleIdentifier`) and a
+    /// template, reading GMT: its inputs are the cache key's, so a cached one
+    /// is always the one this would build. Other calendars keep their own
+    /// rules, as in V8 (a Buddhist year still turns Julian in 1582).
+    static func makeFormatter(identifier id: String, template: DateTemplate) -> DateFormatter {
         let locale = Locale(identifier: id)
         let formatter = DateFormatter()
         var calendar = Calendar(identifier: locale.calendar.identifier)
-        calendar.timeZone = zone
+        calendar.timeZone = .gmt
         calendar.locale = locale
         formatter.calendar = calendar
         formatter.locale = locale
-        formatter.timeZone = zone
+        formatter.timeZone = .gmt
+        formatter.gregorianStartDate = alwaysGregorian
         formatter.setLocalizedDateFormatFromTemplate(template.rawValue)
         if template.rawValue.contains("j") {
             formatter.dateFormat = DateWords.numericHour(formatter.dateFormat)

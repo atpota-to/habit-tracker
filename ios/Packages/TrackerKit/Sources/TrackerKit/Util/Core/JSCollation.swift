@@ -56,7 +56,7 @@ import Foundation
 /// compare 0, as in JS.
 public func jsLocaleCompare(_ a: String, _ b: String) -> Int {
     if JSText.utf8Equal(a, b) { return 0 }
-    return JSCollation.key(a).compare(JSCollation.key(b))
+    return JSCollation.digits(a, b) ?? JSCollation.key(a).compare(JSCollation.key(b))
 }
 
 /// `a.localeCompare(b, 'en', { sensitivity: 'base' })`: the letters alone,
@@ -67,6 +67,19 @@ public func jsLocaleCompareBase(_ a: String, _ b: String) -> Int {
 }
 
 enum JSCollation {
+    /// The answer for two days or two timestamps, without their keys: the same
+    /// ASCII up to a digit in each, and those digits differ (a digit's primary
+    /// is its own and in the digits' order, and nothing before it differs).
+    /// nil says nothing.
+    static func digits(_ a: String, _ b: String) -> Int? {
+        for (x, y) in zip(a.utf8, b.utf8) {
+            if x == y, x < 0x80 { continue }
+            guard (0x30 ... 0x39).contains(x), (0x30 ... 0x39).contains(y) else { return nil }
+            return x < y ? -1 : 1
+        }
+        return nil
+    }
+
     struct Element {
         var primary: UInt64
         var secondary: UInt16

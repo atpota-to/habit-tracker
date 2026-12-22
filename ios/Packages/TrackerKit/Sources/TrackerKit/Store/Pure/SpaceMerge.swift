@@ -12,13 +12,6 @@
 
 import Foundation
 
-extension ParsedSpaceURI {
-    /// Is this `did`'s personal space?
-    func isPersonal(of did: String) -> Bool {
-        SpaceType(nsid: type) == .personal && skey == personalSkey && JSText.utf8Equal(authority, did)
-    }
-}
-
 public enum SpaceMerge {
     /// What `SpaceStore` knows as a load merges.
     public struct Facts: Sendable, Hashable {
@@ -131,7 +124,7 @@ public enum SpaceMerge {
             out.slices.participations += bundle.participations + kept(held.participations)
             out.slices.entryParts += bundle.parts + kept(held.entryParts)
             out.slices.folderParts += bundle.folderParts + kept(held.folderParts)
-            if SpaceURI.parse(bundle.space)?.isPersonal(of: did) == true {
+            if FieldPrivacy.isPersonalSpaceURI(bundle.space, did: did) {
                 if !failed.contains(part) { out.partsRead = true }
                 if !failed.contains(folderPart) { out.folderPartsRead = true }
             }
@@ -144,7 +137,7 @@ public enum SpaceMerge {
             out.slices.entriesByTracker.merge(bundle.entriesByTracker) { _, read in read }
         }
         out.slices.trackers = out.slices.trackers.stableSorted(by: byNewest)
-        if !facts.spaces.contains(where: { SpaceURI.parse($0)?.isPersonal(of: did) == true }) {
+        if !facts.spaces.contains(where: { FieldPrivacy.isPersonalSpaceURI($0, did: did) }) {
             // Spaces work and none is the personal one: no area part can be,
             // unless it is only that the listing failed.
             if facts.listingFailed {
