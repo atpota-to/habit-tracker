@@ -31,6 +31,7 @@ import TrackerKit
     let toasts: ToastCenter
     let device: CheckinDeviceStore
     let notifications: NotificationStore
+    let libraries: LibraryStore
     let onboarding: OnboardingState
     let compose: ComposeRequests
     let celebrations: CelebrationCenter
@@ -119,13 +120,14 @@ import TrackerKit
             return await services.notifications.loadNotificationsResult(did: did, blockedDids: own.blockedDids,
                                                                         localOutgoing: own.localOutgoing)
         }
+        libraries = LibraryStore(environment: .live(store: store, client: services.client))
 
         clocks = ClockActions(store: store, toasts: toasts, clock: parts.clock)
         actors = ActorDirectory { try await services.identity.resolveHandleToDid($0) }
 
         // The session, and what changing it does.
         signOut = StoreSignOut(store: store, spaces: spaces, device: device, notifications: notifications, toasts: toasts,
-                               compose: compose, celebrations: celebrations, onboarding: onboarding)
+                               compose: compose, celebrations: celebrations, onboarding: onboarding, libraries: libraries)
         auth = AuthSession(client: services.client, web: parts.web, kv: parts.kv, coordinator: signOut, clock: parts.clock)
 
         // Other people's things.
@@ -185,7 +187,7 @@ import TrackerKit
         }
         let network = NetworkMonitor()
         let container = AppContainer(Parts(
-            config: .infoPlist, transport: URLSessionTransport(), tokens: InMemorySessionTokenStore(), web: NoWebAuthenticator(),
+            config: .infoPlist, transport: URLSessionTransport(), tokens: KeychainTokenStore(), web: ASWebAuthenticator(),
             kv: UserDefaultsKeyValueStore(suiteName: SharedContainer.groupID), clock: SystemStoreClock(), ids: SystemIDSource(),
             connectivity: network, isKnownOffline: { network.isKnownOffline }, outbox: openOutbox(files, log),
             snapshots: SnapshotCache(files: files, log: log)))
@@ -253,6 +255,13 @@ import TrackerKit
             for await account in Observations({ Account(auth) }) { self?.bind(account) }
         })
         watches.append(Task { [weak self] in
+            var waiting: String?
+            for await did in Observations({ auth.isAuthenticated && auth.needsSignIn ? auth.session?.did : nil }) {
+                if let waiting, did == nil { self?.signedInAgain(waiting) }
+                waiting = did
+            }
+        })
+        watches.append(Task { [weak self] in
             for await _ in NotificationCenter.default.notifications(named: NSLocale.currentLocaleDidChangeNotification).map({ _ in () }) {
                 self?.store.localeChanged()
             }
@@ -268,7 +277,7 @@ import TrackerKit
         guard let did = account.did else {
             // A trip that came back refused: nobody is signed in, and the
             // stores are still the account's.
-            if store.did != nil { Task { await signOut.sessionEnded() } } else { reminderSync.bound(nil) }
+            if let left = store.did { Task { await letGo(of: left) } } else { reminderSync.bound(nil) }
             return
         }
         guard store.did == nil || store.did == did else { return }
@@ -277,6 +286,28 @@ import TrackerKit
         notifications.initialize(did: did)
         spaces.start(did: did)
         notificationsReadAt = clock.now()
+    }
+
+    /// The session of the account the stores hold ended, and nobody took its
+    /// place. Someone may sign in while its parts are still being told: another
+    /// account goes through `switchStores`, and the same one was found bound,
+    /// so it is bound again here once they have let go.
+    private func letGo(of left: String) async {
+        guard store.did == left else { return }
+        await signOut.sessionEnded()
+        let now = Account(auth)
+        guard now.did != nil else { return }
+        told = nil
+        bind(now)
+    }
+
+    /// The account you're in was signed out of by its host, and is signed in
+    /// again. The stores never let go of it, so what waited is sent and the
+    /// account read again here, where the web's page loads afresh.
+    private func signedInAgain(_ did: String) {
+        guard auth.isAuthenticated, auth.session?.did == did, store.did == did else { return }
+        signOut.spacesNeedRefresh()
+        Task { await store.refresh() }
     }
 
     // MARK: The device
@@ -326,13 +357,5 @@ import TrackerKit
         } else {
             router.open(address: path + (parts.percentEncodedQuery.map { "?\($0)" } ?? ""))
         }
-    }
-}
-
-/// Stands where the system's sign-in sheet goes (`ASWebAuthenticator`): says
-/// that signing in isn't there, rather than hanging.
-struct NoWebAuthenticator: WebAuthenticator {
-    func authenticate(url: URL, callback: NativeCallback) async throws -> URL {
-        throw WebAuthError.failed("Signing in isn’t set up in this build.")
     }
 }

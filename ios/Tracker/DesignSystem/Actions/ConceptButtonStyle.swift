@@ -13,7 +13,7 @@ import TrackerKit
 nonisolated enum ButtonVariant: Sendable, CaseIterable {
     /// Ink: the one per screen (Next, Join).
     case primary
-    /// The quiet fill: Back, Cancel, Invite.
+    /// The quiet fill: Back, Cancel, Invite; the queue chip's on the check-in.
     case secondary
     /// The tracker's solid: "Log Run".
     case label
@@ -260,7 +260,10 @@ private struct ButtonDrawing<Label: View>: View {
         return switch style.variant {
         case .primary: isEnabled ? Look(fill: Palette.ink, ink: Palette.onInk) : Look(fill: Palette.fillOn, ink: Palette.dim)
         case .label: isEnabled ? Look(fill: l.solid, ink: l.onSolid) : Look(fill: Palette.fillOn, ink: Palette.dim)
-        case .secondary: Look(fill: secondaryFill, ink: isEnabled ? Palette.ink : Palette.dim)
+        case .secondary:
+            surface == .checkin
+                ? Look(fill: Palette.checkinChip, ink: isEnabled ? Palette.checkinInk : Palette.checkinDim)
+                : Look(fill: secondaryFill, ink: isEnabled ? Palette.ink : Palette.dim)
         case .outline: Look(fill: Palette.surface, ink: isEnabled ? Palette.ink : Palette.dim, line: Palette.lineField)
         case .onDark:
             isEnabled

@@ -30,6 +30,7 @@ struct CheckinHero: View {
     private let startLabel: String
     private let start: ActionTarget
     private let startKey: String?
+    private let startFocus: AccessibilityFocusState<Bool>.Binding?
     private let layout: LayoutMode?
     private let headingLevel: Int
 
@@ -43,12 +44,13 @@ struct CheckinHero: View {
     ///   - line: Under it: "About 2 minutes".
     ///   - streak: "23-day streak"; `streakTarget` makes it a link.
     ///   - startKey: The key that starts it, on iPad with a keyboard: "Space".
+    ///   - startFocus: Puts VoiceOver on Start, when the card over it has gone.
     init(
         name: String, state: A11yText.HeroState = .due, remaining: Int = 0, done: Int = 0, total: Int = 0,
         nextTime: String? = nil, headline: String? = nil, line: String? = nil, streak: String? = nil,
         streakTarget: ActionTarget? = nil, queue: [QueueChip] = [], queueLabel: String = DesignStrings.heroQueue,
-        startLabel: String? = nil, start: ActionTarget, startKey: String? = nil, layout: LayoutMode? = nil,
-        headingLevel: Int = 2
+        startLabel: String? = nil, start: ActionTarget, startKey: String? = nil,
+        startFocus: AccessibilityFocusState<Bool>.Binding? = nil, layout: LayoutMode? = nil, headingLevel: Int = 2
     ) {
         self.name = name
         self.state = state
@@ -63,6 +65,7 @@ struct CheckinHero: View {
         self.startLabel = startLabel ?? A11yText.heroStartLabel(state: state)
         self.start = start
         self.startKey = startKey
+        self.startFocus = startFocus
         self.layout = layout
         self.headingLevel = headingLevel
     }
@@ -197,6 +200,7 @@ struct CheckinHero: View {
         }
         .buttonStyle(StartStyle())
         .modifier(StartKey(key: startKey))
+        .voiceOverFocused(startFocus)
     }
 }
 
@@ -260,6 +264,11 @@ private struct StreakStyle: ButtonStyle {
 }
 
 extension View {
+    /// `accessibilityFocused`, for a caller that keeps where VoiceOver is.
+    @ViewBuilder func voiceOverFocused(_ state: AccessibilityFocusState<Bool>.Binding?) -> some View {
+        if let state { accessibilityFocused(state) } else { self }
+    }
+
     /// 44 points to touch round a line of 18, which moves nothing beside it.
     fileprivate func streakTarget(undoing: Bool = false) -> some View {
         padding(.vertical, undoing ? -13 : 13).padding(.horizontal, undoing ? -6 : 6)
