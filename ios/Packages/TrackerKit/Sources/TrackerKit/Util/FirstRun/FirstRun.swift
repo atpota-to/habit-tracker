@@ -2,8 +2,8 @@
 // `src/utils/firstRun.js`; vectors §5.13.2): from what was picked and
 // answered to what gets written. Which check-in asks what and the line that
 // says so, and the check-ins to make or extend (a replay never makes a
-// second Evening). `seedItemsFor`, `firstCheckin` and `areaWrites` join it
-// with `Drafts`, `HomeModel` and `Areas`.
+// second Evening). `firstCheckin` and `areaWrites` join it with `HomeModel`
+// and `Areas`.
 
 import Foundation
 
@@ -250,6 +250,26 @@ public enum FirstRun {
         }
         parts.append(checkins.reduce(0) { $0 + $1.ideas.count } == 1 ? "You can move it later." : "You can move any of them later.")
         return parts.joined(separator: " ")
+    }
+
+    // MARK: The trackers
+
+    /// `seedItemsFor(ideas, visibility, { now, skip })`: a tracker for every
+    /// idea, for `seedOnboarding`, each once and in the order picked. `skip`
+    /// holds the ideas already tracked. An idea with no visibility chosen has
+    /// none, so `createTracker` gives it the account's default.
+    public static func seedItems(_ ideas: [FirstRunIdea?], visibility: [String: TrackerVisibility] = [:], skip: Set<String> = [],
+                                 now: Date, system: UnitSystem, cal: JSCalendar) -> [SeedItem] {
+        var seen = Set<CodeUnits>()
+        return ideas.compactMap { idea -> SeedItem? in
+            guard let idea, !skip.contains(idea.id), seen.insert(CodeUnits(idea.id)).inserted,
+                  var draft = Drafts.draftFromPreset(idea.preset, now: now, system: system, cal: cal) else { return nil }
+            draft.name = idea.label
+            if let prompt = idea.prompt, !prompt.isEmpty { draft.prompt = prompt }
+            if let chosen = visibility[idea.id] { draft.visibility = chosen }
+            return SeedItem(id: idea.id, substrate: idea.preset.substrate,
+                            fields: Drafts.buildFields(draft, now: now, system: system, cal: cal))
+        }
     }
 
     // MARK: The check-ins

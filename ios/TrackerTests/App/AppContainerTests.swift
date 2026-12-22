@@ -1,0 +1,227 @@
+// The app's parts together, over a sample account
+// (docs/ios/port/00-conventions.md §3.15, C-41, C-127, C-129;
+// 02-store.md §3.9, §3.10; 11-screens-home-checkin.md §1.2, §2.1, §7.4): the
+// launch arguments, the gate they lead to, what an address does, and an
+// account change.
+
+import Foundation
+import Testing
+import TrackerKit
+
+@testable import Tracker
+
+@MainActor struct AppContainerTests {
+    private static let london = TimeZone(identifier: "Europe/London") ?? .gmt
+
+    /// The app as the launch arguments start it.
+    private func launch(_ words: String) throws -> AppContainer {
+        let arguments = try #require(try PreviewArguments(launch: ["Tracker"] + words.split(separator: " ").map(String.init)))
+        return .preview(try PreviewFixture.world(arguments, timeZone: Self.london))
+    }
+
+    private func phase(_ container: AppContainer) -> GatePhase {
+        let auth = container.auth
+        return .of(auth: GatePhase.Auth(isReady: auth.isReady, isAuthenticated: auth.isAuthenticated, offline: auth.offline),
+                   store: container.store.onboardingFacts, sync: GatePhase.Sync(online: container.sync.online),
+                   onboardingOpen: container.onboarding.open)
+    }
+
+    /// Waits for `isDone`, at most ten seconds: the machine is shared.
+    private func wait(_ isDone: () -> Bool) async throws {
+        for _ in 0..<1000 where !isDone() { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(isDone())
+    }
+
+    // MARK: The launch arguments (A4.3)
+
+    /// Without `-fixture` it is an ordinary launch.
+    @Test func anOrdinaryLaunchHasNoFixture() throws {
+        #expect(try PreviewArguments(launch: ["Tracker", "-route", "/trackers"]) == nil)
+        #expect(throws: PreviewArgumentError.self) { try PreviewArguments(launch: ["Tracker", "-fixture"]) }
+    }
+
+    @Test func aFixtureStartsOnItsRoute() async throws {
+        let container = try launch("-fixture default -route detail:Run -now 2026-10-18T14:00")
+        await container.start()
+        try await wait { phase(container) == .ready }
+        container.router.gate(phase(container))
+        let run = try #require(container.store.trackers.first { $0.tracker.name == "Run" })
+        #expect(container.router.trackersPath == [.tracker(uri: run.uri, suffix: nil)])
+        #expect(container.auth.session?.did == container.store.did)
+        // The moment asked for, and it stays.
+        #expect(container.clock.cal.dayKey(container.clock.now()) == "2026-10-18")
+        #expect(container.clock.cal.parts(of: container.clock.now()).hour == 14)
+        try await wait { container.store.loadedAt != nil }
+    }
+
+    /// `-booting`: the session check never answers, in the shape of the page.
+    @Test func bootingNeverAnswers() async throws {
+        let container = try launch("-fixture default -booting -route /friends")
+        let start = Task { await container.start() }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(!container.auth.isReady && phase(container) == .booting)
+        #expect(container.router.gatePath == "/friends")
+        start.cancel()
+    }
+
+    /// `-first-load hold`: signed in, and the account never comes.
+    @Test func aFirstLoadThatHolds() async throws {
+        let container = try launch("-fixture default -first-load hold")
+        await container.start()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(container.auth.isAuthenticated && container.store.loadedAt == nil)
+        #expect(phase(container) == .booting)
+    }
+
+    /// `-first-load fail`: it fails once, and the app opens to say so.
+    @Test func aFirstLoadThatFails() async throws {
+        let container = try launch("-fixture default -first-load fail")
+        await container.start()
+        try await wait { container.store.status == .error }
+        #expect(phase(container) == .ready)
+        await container.store.refresh()
+        #expect(container.store.status == .ready && !container.store.trackers.isEmpty)
+    }
+
+    /// `-offline`: the network goes once the account is in.
+    @Test func offline() async throws {
+        let container = try launch("-fixture default -offline")
+        await container.start()
+        try await wait { !container.sync.online }
+        #expect(container.store.loadedAt != nil && phase(container) == .ready)
+        #expect(SyncWords.text(online: container.sync.online, pending: 0, syncing: false, unreachable: container.auth.offline) == "Offline")
+    }
+
+    @Test func signedOut() async throws {
+        let container = try launch("-fixture signed-out -route /settings")
+        await container.start()
+        #expect(phase(container) == .signedOut)
+        container.router.gate(.signedOut)
+        #expect(container.router.visitor == [.signIn(from: "/settings")])
+        #expect(container.store.did == nil)
+    }
+
+    @Test func firstRunOpensForAnEmptyAccount() async throws {
+        let container = try launch("-fixture first-run")
+        await container.start()
+        try await wait { phase(container) == .onboarding }
+    }
+
+    // MARK: Launch
+
+    /// Asked twice, the session is checked once and the stores bound once.
+    @Test func startIsOnce() async throws {
+        let container = try launch("-fixture default")
+        async let first: Void = container.start()
+        async let second: Void = container.start()
+        _ = await (first, second)
+        #expect(container.store.did == container.auth.session?.did)
+        #expect(container.store.did != nil)
+    }
+
+    // MARK: Addresses (C-96)
+
+    @Test func anAddressIsReadForWhatItIs() throws {
+        let rows: [(String, String)] = [
+            ("https://tracker.atpota.to/friends", "/friends"),
+            ("https://tracker.atpota.to", "/"),
+            ("https://tracker.atpota.to/trackers?group=folder", "/trackers?group=folder"),
+            ("https://tracker.atpota.to/profile/mira.test?ref=mira.test", "/profile/mira.test?ref=mira.test"),
+            // A sign-in's own parameters are never read from a link.
+            ("https://tracker.atpota.to/friends?session=abc&did=did:plc:x&signin=n", "/friends"),
+        ]
+        for (url, address) in rows {
+            let container = try launch("-fixture default")
+            container.open(try #require(URL(string: url)))
+            #expect(container.router.address == address, "\(url)")
+        }
+    }
+
+    /// The invite in a link is kept until someone is signed in to be asked.
+    @Test func anInviteIsKept() throws {
+        let container = try launch("-fixture signed-out")
+        container.open(try #require(URL(string: "https://tracker.atpota.to/?ref=mira.test")))
+        #expect(container.services.referrals.pendingRef() == "mira.test")
+    }
+
+    // MARK: Another account (C-129)
+
+    /// Records what it hears, in one list for every place.
+    private final class Listener: AccountChangeHandler {
+        let name: String
+        let heard: (String) -> Void
+
+        init(_ name: String, _ heard: @escaping (String) -> Void) {
+            self.name = name
+            self.heard = heard
+        }
+
+        func leaving(_ did: String, _ why: StoreSignOut.Leaving) async {
+            await Task.yield()
+            heard("\(name) \(why) \(did)")
+        }
+
+        func arrived(_ did: String) async { heard("\(name) arrived \(did)") }
+    }
+
+    /// Every part hears in one order, each after the one before is done, and
+    /// the stores are the next account's by the time one arrives.
+    @Test func everyPartHearsInOrder() async throws {
+        let container = try launch("-fixture default")
+        await container.start()
+        try await wait { container.store.loadedAt != nil }
+        let left = try #require(container.store.did)
+        var heard: [String] = [], bound: [String?] = []
+        for place in AccountChangeHub.Place.allCases.reversed() {
+            container.hub[place] = Listener("\(place)") { [weak container] in
+                heard.append($0)
+                bound.append(container?.store.did)
+            }
+        }
+        let places = AccountChangeHub.Place.allCases.map { "\($0)" }
+        #expect(places == ["intentInbox", "shell", "glance", "reminders", "health", "intelligence", "support", "social"])
+
+        await container.signOut.switchStores(to: "did:plc:next")
+        #expect(heard == places.map { "\($0) switched \(left)" } + places.map { "\($0) arrived did:plc:next" })
+        #expect(bound == Array(repeating: left, count: 8) + Array(repeating: "did:plc:next", count: 8))
+
+        // An account taken off this device while another is in it.
+        heard = []
+        await container.signOut.forgetAccountOnDevice(left)
+        #expect(heard == places.map { "\($0) forgotten \(left)" })
+        #expect(container.store.did == "did:plc:next")
+
+        // Signed out: nothing arrives.
+        heard = []
+        await container.signOut.resetAfterSignOut(carryOn: false)
+        #expect(heard == places.map { "\($0) signedOut did:plc:next" })
+        #expect(container.store.did == nil)
+    }
+
+    /// The shell starts over with the account, and keeps its place when an
+    /// account you aren't in is taken off the device.
+    @Test func theShellStartsOver() async throws {
+        let container = try launch("-fixture default")
+        await container.start()
+        container.router.gate(.ready)
+        container.router.openSettings()
+        await container.signOut.forgetAccountOnDevice("did:plc:other")
+        #expect(container.router.youPath == [.settings])
+        await container.signOut.switchStores(to: "did:plc:next")
+        #expect(container.router.youPath.isEmpty && container.router.selectedTab == .home)
+    }
+
+    /// A host that ends the session under the account: the stores let go, and
+    /// what the device has of it stays.
+    @Test func aSessionThatEnds() async throws {
+        let container = try launch("-fixture default")
+        await container.start()
+        try await wait { container.store.loadedAt != nil }
+        let did = try #require(container.store.did)
+        container.store.persistNow()
+        await container.signOut.sessionEnded()
+        #expect(container.store.did == nil && container.store.trackers.isEmpty)
+        container.store.initialize(did: did, handle: nil)
+        #expect(!container.store.trackers.isEmpty)
+    }
+}
