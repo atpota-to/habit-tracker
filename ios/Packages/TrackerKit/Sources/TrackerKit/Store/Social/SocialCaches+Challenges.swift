@@ -8,7 +8,8 @@ import Observation
 
 /// Every challenge in a group's space, read across its members' repos
 /// (`useGroupsChallenges.js`): a member who isn't the group's owner holds none
-/// of them in their own.
+/// of them in their own. What an account read is that account's alone: another
+/// signed in here may not be in the group.
 @MainActor @Observable public final class GroupChallenges {
     public enum Status: String, Sendable { case ready, error }
 
@@ -27,30 +28,36 @@ import Observation
 
     /// Up by one each time a read lands or a challenge is forgotten.
     public private(set) var version = 0
-    private var known: [String: Read] = [:]
-    /// The groups being read now.
-    public private(set) var reading: Set<String> = []
-    @ObservationIgnored private let reads = SharedReads<String, Read>()
+    /// Who read which group.
+    private struct Key: Hashable, Sendable { var did: String?, space: String }
+
+    private var known: [Key: Read] = [:]
+    private var reading: Set<Key> = []
+    @ObservationIgnored private let reads = SharedReads<Key, Read>()
     /// The groups whose name and members were asked for this session.
-    @ObservationIgnored private var asked: Set<String> = []
+    @ObservationIgnored private var asked: Set<Key> = []
     @ObservationIgnored private let spaces: SpaceService
 
     init(_ spaces: SpaceService) { self.spaces = spaces }
 
     /// `groupChallengesOf`: what the last read held; nil when there was none.
-    public func of(_ space: String) -> Read? { known[space] }
+    public func of(_ space: String, did: String?) -> Read? { known[Key(did: did, space: space)] }
+
+    /// `isGroupReadInflight`.
+    public func isReading(_ space: String, did: String?) -> Bool { reading.contains(Key(did: did, space: space)) }
 
     /// `groupChallengeByUri`.
-    public func byUri(_ uri: String) -> RepoRecord? {
-        SpaceURI.spaceOf(uri).flatMap { known[$0] }?.challenges.first { $0.uri == uri }
+    public func byUri(_ uri: String, did: String?) -> RepoRecord? {
+        SpaceURI.spaceOf(uri).flatMap { of($0, did: did) }?.challenges.first { $0.uri == uri }
     }
 
     /// Never throws: a failed read keeps what was read before and says so.
     /// Once a session, unless `force`.
-    @discardableResult public func load(_ space: String, force: Bool = false) async -> Read {
-        if !force, let held = known[space], held.status == .ready { return held }
-        reading.insert(space)
-        return await reads.value(for: space) { [self] in
+    @discardableResult public func load(_ space: String, did: String?, force: Bool = false) async -> Read {
+        let key = Key(did: did, space: space)
+        if !force, let held = known[key], held.status == .ready { return held }
+        reading.insert(key)
+        return await reads.value(for: key) { [self] in
             let collection = TrackerCollection.challenge.nsid
             let read: Read
             do {
@@ -61,10 +68,10 @@ import Observation
                 }
                 read = Read(status: .ready, challenges: challenges, partial: answer.partial)
             } catch {
-                read = Read(status: .error, challenges: known[space]?.challenges ?? [], partial: true)
+                read = Read(status: .error, challenges: known[key]?.challenges ?? [], partial: true)
             }
-            known[space] = read
-            reading.remove(space)
+            known[key] = read
+            reading.remove(key)
             version += 1
             return read
         }
@@ -72,14 +79,14 @@ import Observation
 
     /// `forgetGroupChallenge`: one just deleted, so its group stops naming it.
     public func forget(_ uri: String) {
-        guard let space = SpaceURI.spaceOf(uri), known[space] != nil else { return }
-        known[space]?.challenges.removeAll { $0.uri == uri }
+        guard let space = SpaceURI.spaceOf(uri) else { return }
+        for key in known.keys where key.space == space { known[key]?.challenges.removeAll { $0.uri == uri } }
         version += 1
     }
 
     /// True the first time this session: a group's name and members are asked
     /// for once, however many lists show it.
-    func isFirstAsk(_ space: String) -> Bool { asked.insert(space).inserted }
+    func isFirstAsk(_ space: String, did: String?) -> Bool { asked.insert(Key(did: did, space: space)).inserted }
 }
 
 /// Challenges read from outside the store (`useChallengeRecord.js`): one you
@@ -96,13 +103,18 @@ import Observation
         case loading, unread
     }
 
+    /// Who asked for which: one in a group is only that account's to open.
+    private struct Key: Hashable, Sendable { var did: String?, uri: String }
+
     /// A nil value: it is gone.
-    private var known: [String: RepoRecord?] = [:]
-    private var unreachable: Set<String> = []
-    private var reading: Set<String> = []
-    /// The public ones read on an earlier visit, by account.
+    private var known: [Key: RepoRecord?] = [:]
+    private var unreachable: Set<Key> = []
+    private var reading: Set<Key> = []
+    /// The public ones read since this was made, with the ones kept before.
     private var stored: [String: [String: JSONValue]] = [:]
-    @ObservationIgnored private let reads = SharedReads<String, RepoRecord?>()
+    /// The public ones kept on an earlier visit, by account, as first looked up.
+    @ObservationIgnored private var before: [String: [String: JSONValue]] = [:]
+    @ObservationIgnored private let reads = SharedReads<Key, RepoRecord?>()
     @ObservationIgnored private let identity: IdentityResolver
     @ObservationIgnored private let groups: GroupChallenges
     @ObservationIgnored private let kv: any KeyValueStore
@@ -114,17 +126,21 @@ import Observation
     }
 
     /// `readState`, for a challenge that isn't in the store.
-    public func readState(_ uri: String) -> State {
-        if reading.contains(uri) { return .loading }
-        if let read = known[uri] { return read == nil ? .gone : .ready }
-        return unreachable.contains(uri) ? .unreachable : .unread
+    public func readState(_ uri: String, did: String?) -> State {
+        let key = Key(did: did, uri: uri)
+        if reading.contains(key) { return .loading }
+        if let read = known[key] { return read == nil ? .gone : .ready }
+        return unreachable.contains(key) ? .unreachable : .unread
     }
+
+    /// One read this session, leaving out what this device kept from before.
+    func readThisSession(_ uri: String, did: String?) -> RepoRecord? { known[Key(did: did, uri: uri)] ?? nil }
 
     /// `cachedChallenge`: one read earlier, this session or, for a public one,
     /// kept on this device for `did`. nil when it is gone or was never read.
     public func cachedChallenge(_ uri: String, did: String?) -> RepoRecord? {
-        if let read = known[uri] { return read }
-        if SpaceURI.isSpace(uri) { return groups.byUri(uri) }
+        if let read = known[Key(did: did, uri: uri)] { return read }
+        if SpaceURI.isSpace(uri) { return groups.byUri(uri, did: did) }
         guard let did, !did.isEmpty else { return nil }
         return (stored[did] ?? onDevice(did))[uri]?.objectValue.map { Self.record(uri, $0) }
     }
@@ -134,54 +150,55 @@ import Observation
     /// copy a public one is kept in.
     @discardableResult public func readChallenge(_ uri: String, did: String?, force: Bool = false) async -> RepoRecord? {
         guard !uri.isEmpty else { return nil }
-        if !force, let read = known[uri] { return read }
+        let key = Key(did: did, uri: uri)
+        if !force, let read = known[key] { return read }
         if let space = SpaceURI.spaceOf(uri) {
-            return await share(uri) { [self] in
-                let read = await groups.load(space, force: force)
+            return await share(key) { [self] in
+                let read = await groups.load(space, did: did, force: force)
                 if let found = read.challenges.first(where: { $0.uri == uri }) {
-                    keep(uri, found)
+                    keep(key, found)
                     return found
                 }
                 // Only a whole read of the group may say it is gone.
-                if read.status == .ready, !read.partial { keep(uri, nil) } else { unreachable.insert(uri) }
+                if read.status == .ready, !read.partial { keep(key, nil) } else { unreachable.insert(key) }
                 return nil
             }
         }
         guard let at = Permalinks.splitAtUri(uri), at.space == nil else {
-            keep(uri, nil)
+            keep(key, nil)
             return nil
         }
-        return await share(uri) { [self] in
+        return await share(key) { [self] in
             do {
                 let read = try await identity.getRecordFromPds(at.did, collection: at.collection, rkey: at.rkey)
                 let record = read.value.isEmpty ? nil : Self.record(read.uri, read.value, cid: read.cid)
-                keep(uri, record)
+                keep(key, record)
                 store(uri, record?.value, for: did)
                 return record
             } catch let answer as HTTPStatusError where [400, 404].contains(answer.status) && answer.message.hasPrefix("getRecord ") {
                 // The owner's host says there is no such record. The same
                 // answer about the account itself is one that may pass.
-                keep(uri, nil)
+                keep(key, nil)
                 store(uri, nil, for: did)
             } catch {
-                unreachable.insert(uri)
+                unreachable.insert(key)
             }
             return nil
         }
     }
 
-    private func share(_ uri: String, _ read: @escaping @MainActor () async -> RepoRecord?) async -> RepoRecord? {
-        reading.insert(uri)
-        return await reads.value(for: uri) { [self] in
+    private func share(_ key: Key, _ read: @escaping @MainActor () async -> RepoRecord?) async -> RepoRecord? {
+        reading.insert(key)
+        return await reads.value(for: key) { [self] in
             let record = await read()
-            reading.remove(uri)
+            reading.remove(key)
             return record
         }
     }
 
-    private func keep(_ uri: String, _ record: RepoRecord?) {
-        known.updateValue(record, forKey: uri)
-        unreachable.remove(uri)
+    private func keep(_ key: Key, _ record: RepoRecord?) {
+        known.updateValue(record, forKey: key)
+        unreachable.remove(key)
     }
 
     private static func record(_ uri: String, _ value: JSONObject, cid: String? = nil) -> RepoRecord {
@@ -191,7 +208,10 @@ import Observation
     // MARK: The device's copy
 
     private func onDevice(_ did: String) -> [String: JSONValue] {
-        kv.string(forKey: Self.keyPrefix + did).flatMap { try? TrackerJSON.decode(Data($0.utf8)) }?.objectValue ?? [:]
+        if let held = before[did] { return held }
+        let kept = kv.string(forKey: Self.keyPrefix + did).flatMap { try? TrackerJSON.decode(Data($0.utf8)) }?.objectValue ?? [:]
+        before[did] = kept
+        return kept
     }
 
     private func store(_ uri: String, _ value: JSONObject?, for did: String?) {
@@ -276,6 +296,8 @@ public struct KeptNote: Sendable, Hashable {
     public static let kept = 30
 
     private var byDid: [String: JSONObject] = [:]
+    /// What an earlier visit kept, by account, as first looked up.
+    @ObservationIgnored private var before: [String: JSONObject] = [:]
     @ObservationIgnored private let kv: any KeyValueStore
 
     init(kv: any KeyValueStore) { self.kv = kv }
@@ -302,7 +324,10 @@ public struct KeptNote: Sendable, Hashable {
     }
 
     private func onDevice(_ did: String) -> JSONObject {
-        kv.string(forKey: Self.keyPrefix + did).flatMap { try? TrackerJSON.decode(Data($0.utf8)) }?.objectValue ?? [:]
+        if let held = before[did] { return held }
+        let kept = kv.string(forKey: Self.keyPrefix + did).flatMap { try? TrackerJSON.decode(Data($0.utf8)) }?.objectValue ?? [:]
+        before[did] = kept
+        return kept
     }
 }
 

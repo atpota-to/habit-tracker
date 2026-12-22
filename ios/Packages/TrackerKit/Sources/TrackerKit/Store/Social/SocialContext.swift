@@ -21,10 +21,13 @@ public struct SocialServices: Sendable {
     public let spaces: SpaceService
     public let identity: IdentityResolver
     public let images: ImageService
+    /// The calls of an account signed in here, as that one (00 C-128).
+    public let agent: @Sendable (_ did: String) -> any RepoAgent
 
     public init(feed: FeedService, levels: LevelingService, levelCache: UserLevelCache, challenges: ChallengeService,
                 discovery: DiscoveryService, friends: FriendsService, bsky: BskyService, referrals: ReferralService,
-                supporters: SupporterService, spaces: SpaceService, identity: IdentityResolver, images: ImageService) {
+                supporters: SupporterService, spaces: SpaceService, identity: IdentityResolver, images: ImageService,
+                agent: @escaping @Sendable (_ did: String) -> any RepoAgent) {
         self.feed = feed
         self.levels = levels
         self.levelCache = levelCache
@@ -37,6 +40,7 @@ public struct SocialServices: Sendable {
         self.spaces = spaces
         self.identity = identity
         self.images = images
+        self.agent = agent
     }
 }
 
@@ -49,17 +53,22 @@ public struct SocialServices: Sendable {
     public let appView: AppViewTrust
     public let caches: SocialCaches
     public let services: SocialServices
+    /// The signed-in account's own profile as its session has it: the handle,
+    /// and what Bluesky says of it.
+    public let me: @MainActor () -> ProfileSessionLite?
     public let clock: any StoreClock
     let timers: any StoreTimers
 
     public init(store: TrackerStore, spaces: SpaceStore, sync: SyncStatus, toasts: ToastCenter, appView: AppViewTrust,
-                caches: SocialCaches, services: SocialServices, clock: any StoreClock) {
+                caches: SocialCaches, services: SocialServices, clock: any StoreClock,
+                me: @escaping @MainActor () -> ProfileSessionLite?) {
         self.init(store: store, spaces: spaces, sync: sync, toasts: toasts, appView: appView, caches: caches,
-                  services: services, clock: clock, timers: SystemStoreTimers())
+                  services: services, clock: clock, me: me, timers: SystemStoreTimers())
     }
 
     init(store: TrackerStore, spaces: SpaceStore, sync: SyncStatus, toasts: ToastCenter, appView: AppViewTrust,
-         caches: SocialCaches, services: SocialServices, clock: any StoreClock, timers: any StoreTimers) {
+         caches: SocialCaches, services: SocialServices, clock: any StoreClock,
+         me: @escaping @MainActor () -> ProfileSessionLite?, timers: any StoreTimers) {
         self.store = store
         self.spaces = spaces
         self.sync = sync
@@ -68,6 +77,7 @@ public struct SocialServices: Sendable {
         self.caches = caches
         self.services = services
         self.clock = clock
+        self.me = me
         self.timers = timers
     }
 
