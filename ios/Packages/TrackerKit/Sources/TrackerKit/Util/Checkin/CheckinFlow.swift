@@ -54,7 +54,9 @@ public enum AnswerStatus: String, Sendable {
 }
 
 /// One tracker of an occurrence and where it stands.
-public struct SequenceItem: Sendable, Hashable {
+public struct SequenceItem: Sendable, Hashable, Identifiable {
+    /// The tracker's: a check-in asks about each once.
+    public var id: String { uri }
     public var uri: String
     public var tracker: TrackerRef
     public var status: QueueStatus
@@ -524,12 +526,14 @@ extension CheckinFlow {
     /// `String(x || '').trim()`.
     static func trimmed(_ v: JSONValue?) -> String { JSText.trim(Connections.text(v)) }
 
-    static func nameOf(_ t: TrackerRef) -> String {
+    /// Its name; "This tracker" without one.
+    public static func nameOf(_ t: TrackerRef) -> String {
         let name = trimmed(t.value["name"])
         return name.isEmpty ? "This tracker" : name
     }
 
-    static func unitOf(_ t: TrackerRef) -> String { trimmed(t.value["unit"]) }
+    /// What it counts, as its owner wrote it; `""` for nothing.
+    public static func unitOf(_ t: TrackerRef) -> String { trimmed(t.value["unit"]) }
 
     static func fields(_ t: TrackerRef) -> [FieldDef] {
         (t.value["fields"]?.arrayValue ?? []).compactMap { $0.objectValue.map(FieldDef.init(raw:)) }

@@ -36,6 +36,7 @@ struct PreviewArgumentsTests {
         #expect(try read("-fixture default -first-load fail") == PreviewArguments(firstLoad: .fail))
         #expect(try read("-fixture default -units imperial") == PreviewArguments(units: .init(.imperial)))
         #expect(try read("-fixture default -units device:metric") == PreviewArguments(units: .init(.metric, device: true)))
+        #expect(try read("-fixture first-run -referral Mira -bsky-profile") == PreviewArguments("first-run", referral: "Mira", bskyProfile: true))
         // A flag with nothing after it takes the next one for a flag.
         #expect(try read("-fixture default -spaces -social -offline") == PreviewArguments(social: true, spaces: .on, offline: true))
     }
@@ -64,6 +65,7 @@ struct PreviewArgumentsTests {
     @Test(arguments: [
         ("-fixture", "-fixture needs a value"),
         ("-fixture default -now -social", "-now needs a value"),
+        ("-fixture default -referral", "-referral needs a value"),
         ("-fixture default -social often", "-social often: want hold | error | empty"),
         ("-fixture default -spaces on", "-spaces on: want off"),
         ("-fixture default -first-load slow", "-first-load slow: want hold | fail"),
@@ -95,6 +97,7 @@ struct PreviewArgumentsTests {
             #expect(refusal(PreviewArguments(clock: "teatime"))?.contains("-clock teatime") == true)
             #expect(refusal(PreviewArguments(host: .init(mode: .error))) == "-pds needs -social or -fixture signed-out")
             #expect(refusal(PreviewArguments(social: true, host: .init(mode: .error, who: "nobody")))?.contains("alex, mira") == true)
+            #expect(refusal(PreviewArguments("first-run", referral: "nobody"))?.hasPrefix("-referral nobody: not one of the fixture people (mira, ") == true)
             let nothing = try #require(refusal(PreviewArguments(route: "detail:Nothing")))
             #expect(nothing.hasPrefix("No tracker named Nothing in the fixture. Have: ") && nothing.contains("Run") && nothing.contains("Water"))
             #expect(refusal(PreviewArguments(route: "detail:Mira/Run"))?.contains("-social") == true)
@@ -124,6 +127,22 @@ struct PreviewArgumentsTests {
             #expect(home.route == nil && home.did == "did:plc:preview7harness7fixturez")
             #expect(try PreviewRig.world(PreviewArguments(route: "/trackers?group=folder")).route == "/trackers?group=folder")
             #expect(try PreviewRig.world(PreviewArguments(route: "person:Mira", social: true)).route == "/profile/did:plc:preview7friend7mira")
+        }
+
+        /// As `socialFixture.mjs#referrerRef` and `flags.mjs#bskyProfileRecord` have them.
+        @Test func firstRunsInviteAndProfile() async throws {
+            func pending(_ who: String?) throws -> String? {
+                try PreviewRig.world(PreviewArguments("first-run", referral: who)).kv.string(forKey: ReferralService.pendingRefKey)
+            }
+            #expect(try pending("Mira") == pending("mira") && pending("mira")?.contains("mira") == true)
+            #expect(try pending("did:plc:preview7friend7mira") == "did:plc:preview7friend7mira")
+            #expect(try pending(nil) == nil)
+
+            let world = try PreviewRig.world(PreviewArguments("first-run", bskyProfile: true)), did = try #require(world.did)
+            let probe = await FirstRunProfile.probeBskyProfile(BFFClient(config: world.config, transport: world.transport, tokens: world.tokens,
+                                                                         kv: world.kv, isKnownOffline: { false }, clock: world.clock).agent(as: did), did: did)
+            #expect(probe.status == .found && probe.record?["displayName"] == .string(world.displayName))
+            #expect(probe.record?["description"] == "Runner, lifter, slow gardener.")
         }
 
         @Test func whoseHostIsLookedUpAsTheWebDoes() throws {
