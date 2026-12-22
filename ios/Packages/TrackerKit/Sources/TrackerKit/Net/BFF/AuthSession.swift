@@ -16,7 +16,9 @@ import Foundation
 import Observation
 
 /// What a sign-out and an account change do beyond the session itself: 02's
-/// `StoreSignOut`.
+/// `StoreSignOut`. These run inside a change, and changes run one at a time,
+/// so none of them may wait for another one (`login`, `logout`,
+/// `switchAccount`…).
 public protocol SignOutCoordinator: Sendable {
     /// Commits a clock running only on this device. False when it can't be saved yet.
     @MainActor func settleLocalClock() -> Bool
