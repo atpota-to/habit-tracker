@@ -1,8 +1,10 @@
 // A tracker's page (docs/ios/port/05-utils-trackers.md §2.5;
 // `src/utils/trackerPage.js`). Here so far: the Goal row's words (2.5.1), which
-// 04's `ProjectSteps` lists a step's trackers by, and why a record isn't here
-// (2.5.8). A failed load is never read as none: only a whole load may say a
-// record is gone.
+// 04's `ProjectSteps` lists a step's trackers by; why a record isn't here
+// (2.5.8, §5.5; `#missingState`, `#remoteReadFailure`), where a failed load is
+// never read as none and only a whole load may say a record is gone; and a
+// history line's types, ahead of `historyItems` (K2.5), because `EntryActions`
+// takes one.
 
 import Foundation
 #if canImport(FoundationNetworking)
@@ -41,6 +43,65 @@ public enum MissingState: String, Sendable, CaseIterable {
 /// answered (so Try again can help).
 public enum RemoteReadFailure: String, Sendable, CaseIterable { case missing, failed }
 
+/// What fills an entry in, as a line of History says it: "" when you did.
+public enum HistoryFlag: String, Sendable, CaseIterable {
+    case none = "", automatic = "Automatic", imported = "Imported"
+}
+
+/// A stored route ready to draw.
+public struct RouteDrawing: Sendable, Hashable {
+    /// Google's encoded polyline.
+    public var polyline: String
+    /// "Route of the run on Saturday, 10.2 km".
+    public var label: String
+    /// It is kept in the private part (the JS's `private`).
+    public var isPrivate: Bool
+
+    public init(polyline: String, label: String, isPrivate: Bool) {
+        self.polyline = polyline
+        self.label = label
+        self.isPrivate = isPrivate
+    }
+}
+
+/// One line of a tracker's history (§2.5.6). `TrackerPage.historyItems`
+/// makes them; `EntryActions` reads one's day.
+public struct HistoryItem: Sendable, Hashable, Identifiable {
+    /// The entry's rkey, else its day.
+    public var id: String
+    public var entry: EntryRef
+    /// "YYYY-MM-DD".
+    public var date: String
+    /// "Today", "Thu 15".
+    public var day: String
+    /// The clock time the line shows; "" where the reading carries it.
+    public var time: String
+    /// The time that tells two entries of a day apart; "" for a number.
+    public var at: String
+    public var reading: String
+    public var title: String
+    public var text: String
+    public var flag: HistoryFlag
+    public var images: [EntryImage]
+    public var route: RouteDrawing?
+
+    public init(id: String, entry: EntryRef, date: String, day: String, time: String, at: String, reading: String,
+                title: String, text: String, flag: HistoryFlag, images: [EntryImage], route: RouteDrawing? = nil) {
+        self.id = id
+        self.entry = entry
+        self.date = date
+        self.day = day
+        self.time = time
+        self.at = at
+        self.reading = reading
+        self.title = title
+        self.text = text
+        self.flag = flag
+        self.images = images
+        self.route = route
+    }
+}
+
 public enum TrackerPage {
     /// `goalRowWords(tracker)` (2.5.1): the Goal row's value, the goal in a
     /// few words: "20 km a week", "24 books in all by Dec 31", "No goal" for
@@ -74,6 +135,14 @@ public enum TrackerPage {
         // A load that came back failed or partial proves nothing by absence.
         return facts.settledAt != nil ? .failed : .wait
     }
+
+    /// `sourceName(collection)`: what a connected tracker counts, "your Bluesky
+    /// posts", or "another app" for a collection the app can't name. A
+    /// check-in's setup says it too.
+    public static func sourceName(_ collection: String?) -> String {
+        Connections.knownSource(collection).map { "your \($0.name)" } ?? "another app"
+    }
+
     /// `remoteReadFailure`: someone else's record whose public read threw. An
     /// answer of no is `.missing`: its PDS has no such record, the directory
     /// no such account, the handle resolves to nobody. No answer at all (the

@@ -140,4 +140,23 @@ public enum JSText {
     public static func utf8Equal(_ a: String, _ b: String) -> Bool {
         a.utf8.elementsEqual(b.utf8)
     }
+
+    /// `s.includes(t)`: by code units, so a letter is found whatever mark
+    /// follows it (`contains` compares characters); everything includes `""`.
+    public static func includes(_ s: String, _ t: String) -> Bool {
+        let pattern = Array(t.utf8)
+        guard let first = pattern.first else { return true }
+        let bytes = Array(s.utf8)
+        guard pattern.count <= bytes.count else { return false }
+        for i in 0 ... bytes.count - pattern.count where bytes[i] == first {
+            if bytes[i ..< i + pattern.count].elementsEqual(pattern) { return true }
+        }
+        return false
+    }
+
+    /// `s.split(/\s+/)` of a trimmed string: its words, in order (`[]` for a
+    /// blank one, where the JS would give `[""]`).
+    public static func words(_ s: String) -> [String] {
+        s.unicodeScalars.split(whereSeparator: isWhitespace).map { String($0) }
+    }
 }

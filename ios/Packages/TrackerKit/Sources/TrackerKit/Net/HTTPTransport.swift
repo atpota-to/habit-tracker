@@ -70,6 +70,21 @@ public struct HTTPRequest: Sendable {
     }
 }
 
+/// Printed, dumped or logged, a request names its method and where it goes,
+/// and the names of its headers: `Authorization` holds a session's token.
+extension HTTPRequest: CustomStringConvertible, CustomReflectable {
+    public var description: String {
+        var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        parts?.query = nil
+        parts?.fragment = nil
+        return "\(method.rawValue) \(parts?.string ?? "")"
+    }
+
+    public var customMirror: Mirror {
+        Mirror(self, children: ["request": description, "headers": headers.keys.sorted(), "body": body?.count ?? 0])
+    }
+}
+
 public struct HTTPResponse: Sendable {
     public var status: Int
     /// Keys lowercased (`init` lowercases them).
@@ -196,13 +211,17 @@ public final class URLSessionTransport: HTTPTransport, @unchecked Sendable {
         return r
     }
 
-    /// The request a redirect leads to: the session's own, without the
-    /// `Authorization` header once it leaves the origin (the fetch standard's
+    /// The request a redirect leads to: the session's own, with the
+    /// `Authorization` of the request that was redirected when it stays on
+    /// that origin and without one when it leaves it (the fetch standard's
     /// HTTP-redirect rule), so a token never follows a link off its host.
-    static func redirected(_ next: URLRequest, from original: URL?) -> URLRequest {
-        guard let original, let target = next.url, !sameOrigin(original, target) else { return next }
+    /// `URLSession` drops the header from every redirect, so an address that
+    /// moved within the backend would read as a session that ended.
+    static func redirected(_ next: URLRequest, from last: URLRequest?) -> URLRequest {
+        var token: String?
+        if let from = last?.url, let to = next.url, sameOrigin(from, to) { token = last?.value(forHTTPHeaderField: "Authorization") }
         var r = next
-        r.setValue(nil, forHTTPHeaderField: "Authorization")
+        r.setValue(token, forHTTPHeaderField: "Authorization")
         return r
     }
 
@@ -224,7 +243,7 @@ public final class URLSessionTransport: HTTPTransport, @unchecked Sendable {
         func urlSession(_ session: URLSession, task: URLSessionTask,
                         willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
                         completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
-            completionHandler(follow ? URLSessionTransport.redirected(request, from: response.url) : nil)
+            completionHandler(follow ? URLSessionTransport.redirected(request, from: task.currentRequest) : nil)
         }
     }
 }

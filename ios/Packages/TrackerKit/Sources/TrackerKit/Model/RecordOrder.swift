@@ -13,42 +13,60 @@ private func sortKey(_ v: JSONValue?) -> String {
     jsTruthy(v) ? jsString(v) : ""
 }
 
-/// The first non-zero `jsLocaleCompare` of the key pairs, as the JS `||`
+/// The first non-zero `jsLocaleCompare` of two records' keys, as the JS `||`
 /// chain of `localeCompare`s.
-private func compareKeys(_ pairs: [(String, String)]) -> Int {
-    for (a, b) in pairs {
-        let c = jsLocaleCompare(a, b)
+private func compareKeys(_ a: [String], _ b: [String]) -> Int {
+    for (x, y) in zip(a, b) {
+        let c = jsLocaleCompare(x, y)
         if c != 0 { return c }
     }
     return 0
 }
 
+private func entryKeys(_ r: RepoRecord) -> [String] {
+    [sortKey(r.value["date"]), sortKey(r.value["createdAt"])]
+}
+
+private func occurrenceKeys(_ r: RepoRecord) -> [String] {
+    [sortKey(r.value["date"]), sortKey(r.value["startedAt"]), r.rkey]
+}
+
+private func newestKeys(_ r: RepoRecord) -> [String] {
+    [jsTruthy(r.value["updatedAt"]) ? jsString(r.value["updatedAt"]) : sortKey(r.value["createdAt"])]
+}
+
 /// Chronological entry order: the civil `date`, then `createdAt` within a
 /// day (`""` when absent). A strict "a before b".
 public func byEntryTime(_ a: EntryRef, _ b: EntryRef) -> Bool {
-    compareKeys([
-        (sortKey(a.value["date"]), sortKey(b.value["date"])),
-        (sortKey(a.value["createdAt"]), sortKey(b.value["createdAt"])),
-    ]) < 0
+    compareKeys(entryKeys(a), entryKeys(b)) < 0
 }
 
 /// Chronological occurrence order: `date`, then `startedAt` (a morning
 /// check-in before the evening one), then the rkey.
 public func byOccurrence(_ a: OccurrenceRef, _ b: OccurrenceRef) -> Bool {
-    compareKeys([
-        (sortKey(a.value["date"]), sortKey(b.value["date"])),
-        (sortKey(a.value["startedAt"]), sortKey(b.value["startedAt"])),
-        (a.rkey, b.rkey),
-    ]) < 0
+    compareKeys(occurrenceKeys(a), occurrenceKeys(b)) < 0
 }
 
 /// Newest first: `updatedAt || createdAt || ''`, descending.
 public func byNewest(_ a: RepoRecord, _ b: RepoRecord) -> Bool {
-    func key(_ r: RepoRecord) -> String {
-        if jsTruthy(r.value["updatedAt"]) { return jsString(r.value["updatedAt"]) }
-        return sortKey(r.value["createdAt"])
+    compareKeys(newestKeys(b), newestKeys(a)) < 0
+}
+
+/// The same orders for a whole read: each record's keys are looked up once,
+/// not once a comparison.
+extension [RepoRecord] {
+    /// `stableSorted(by: byEntryTime)`.
+    func inEntryOrder() -> [RepoRecord] { sorted(on: entryKeys) { compareKeys($0, $1) < 0 } }
+    /// `stableSorted(by: byOccurrence)`.
+    func inOccurrenceOrder() -> [RepoRecord] { sorted(on: occurrenceKeys) { compareKeys($0, $1) < 0 } }
+    /// `stableSorted(by: byNewest)`.
+    func newestFirst() -> [RepoRecord] { sorted(on: newestKeys) { compareKeys($1, $0) < 0 } }
+
+    private func sorted(on keys: (RepoRecord) -> [String], by before: ([String], [String]) -> Bool) -> [RepoRecord] {
+        let keyed = map { (record: $0, keys: keys($0)) }
+        guard zip(keyed.dropFirst(), keyed).contains(where: { before($0.keys, $1.keys) }) else { return self }
+        return keyed.stableSorted { before($0.keys, $1.keys) }.map(\.record)
     }
-    return jsLocaleCompare(key(b), key(a)) < 0
 }
 
 public extension Array {

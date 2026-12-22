@@ -307,6 +307,21 @@ import Testing
         #expect(w.count == 1 && w[0].points.count == 1 && w[0].name?.hasPrefix("a < b a < b") == true)
     }
 
+    /// The rest of `check-routes`' unmatched texts (09 §2.2.2): an opening
+    /// once, then what repeats after it, 256 KiB of each (minutes for a reader
+    /// that looks again at every `<`).
+    @Test func unmatchedTextAfterAnOpeningIsLinear() {
+        let rows = [("", "<a/ "), ("", "<a b='x'"), ("", "<a \"<a '"), ("<!--", "<a"), ("<![CDATA[", "<a"), ("<?", "<a"),
+                    ("<a b=\"", "<a "), ("<", "a")]
+        let took = ContinuousClock().measure {
+            for (open, row) in rows {
+                let text = "<gpx>" + open + String(repeating: row, count: (1 << 18) / row.utf8.count)
+                #expect(problem(text) == .damaged, "\(open), then \(row)")
+            }
+        }
+        #expect(took < .seconds(20))
+    }
+
     /// 09 §2.2's porting note: one pass, allocating per point.
     @Test func fiftyThousandPoints() throws {
         var text = "<?xml version=\"1.0\"?><gpx><trk><type>running</type><trkseg>\n"

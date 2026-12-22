@@ -1,0 +1,94 @@
+// Two devices, one occurrence: `src/utils/checkinFlowMerge.js` (docs/ios/port/
+// 04-utils-core.md §2.3, §3.11; vectors §5.5, from
+// `scripts/check-checkin-flow.mjs` "two devices, one occurrence"). The zone
+// only matters to a datetime that names none; Europe/London here.
+
+import Foundation
+import Testing
+@testable import TrackerKit
+
+@Suite struct CheckinFlowMergeTests {
+    static func T(_ k: String) -> String { "at://did:example/to.atpota.tracker.number/\(k)" }
+    static func E(_ k: String) -> String { "at://did:example/to.atpota.tracker.entry/\(k)" }
+
+    /// The desktop finished tonight.
+    static let desktop: JSONObject = [
+        "checkin": "evening", "date": "2026-10-18", "n": 1,
+        "answered": [T("water"), T("run"), T("strength")].json, "skipped": [T("mood")].json, "entries": [E("s1"), E("s2")].json,
+        "startedAt": "2026-10-18T19:30:00.000Z", "finishedAt": "2026-10-18T19:34:00.000Z", "createdAt": "2026-10-18T19:30:00.000Z",
+    ]
+    /// The phone opened it from a stale snapshot.
+    static let phone: JSONObject = [
+        "checkin": "evening", "date": "2026-10-18", "n": 1, "answered": [], "skipped": [],
+        "startedAt": "2026-10-18T20:20:00.000Z", "createdAt": "2026-10-18T20:20:00.000Z",
+    ]
+
+    static func merge(_ local: JSONObject?, _ server: JSONObject?, _ base: JSONObject?) -> JSONObject? {
+        OccurrenceMerge.merge(local: local, server: server, base: base, cal: CheckinBench.london)
+    }
+
+    static func with(_ v: JSONObject, _ patch: JSONObject) -> JSONObject { v.merging(patch) { $1 } }
+
+    // MARK: No base
+
+    @Test func nothingOfTheDesktopsIsLost() throws {
+        let m = try #require(Self.merge(Self.phone, Self.desktop, nil))
+        for key in ["answered", "skipped", "entries", "startedAt", "finishedAt"] { #expect(m[key] == Self.desktop[key], "\(key)") }
+    }
+
+    @Test func thePhonesOwnAnswerJoins() {
+        let m = Self.merge(Self.with(Self.phone, ["answered": [Self.T("garden")].json, "entries": [Self.E("g1")].json]), Self.desktop, nil)
+        #expect(m?["answered"] == ["garden", "water", "run", "strength"].map(Self.T).json)
+        #expect(m?["entries"] == ["g1", "s1", "s2"].map(Self.E).json)
+    }
+
+    @Test func thisDevicesChoiceWins() {
+        let m = Self.merge(Self.with(Self.phone, ["skipped": [Self.T("run")].json]), Self.desktop, nil)
+        #expect(m?["skipped"] == ["run", "mood"].map(Self.T).json && m?["answered"] == ["water", "strength"].map(Self.T).json)
+    }
+
+    @Test func capsItsLists() {
+        let many = (0 ..< 70).map { Self.E("e\($0)") }
+        let m = Self.merge(Self.with(Self.phone, ["entries": Array(many[..<40]).json]),
+                           Self.with(Self.desktop, ["entries": Array(many[30...]).json]), nil)
+        #expect(OccurrenceMerge.maxList == 64 && m?["entries"] == Array(many[..<64]).json)
+    }
+
+    // MARK: With the copy this device last wrote
+
+    @Test func anUndoStaysUndone() throws {
+        let undone = Self.with(Self.desktop, ["answered": ["water", "run"].map(Self.T).json, "entries": [], "updatedAt": "x"])
+        let m = try #require(Self.merge(undone, Self.desktop, Self.desktop))
+        #expect(m["answered"] == undone["answered"] && m["entries"] == nil)
+        #expect(OccurrenceMerge.same(m, undone))
+    }
+
+    @Test func aRemovalOnTheOtherSideIsKept() {
+        let remote = Self.with(Self.desktop, ["answered": ["water", "run"].map(Self.T).json, "entries": [Self.E("s1")].json])
+        let local = Self.with(Self.desktop, ["answered": ["water", "run", "strength", "garden"].map(Self.T).json])
+        let m = Self.merge(local, remote, Self.desktop)
+        #expect(m?["answered"] == ["water", "run", "garden"].map(Self.T).json && m?["entries"] == [Self.E("s1")].json)
+    }
+
+    @Test func aReopenStands() throws {
+        var reopened = Self.desktop
+        reopened["finishedAt"] = nil
+        #expect(try #require(Self.merge(reopened, Self.desktop, Self.desktop))["finishedAt"] == nil)
+    }
+
+    @Test func oneCopyIsWrittenAsItIs() {
+        #expect(Self.merge(Self.desktop, nil, nil) == Self.desktop)
+        #expect(Self.merge(nil, Self.desktop, nil) == Self.desktop && Self.merge(nil, nil, nil) == nil)
+    }
+
+    // MARK: The same
+
+    /// Node: the lists compare as sets, and `updatedAt` never counts.
+    @Test func whatIsTheSame() {
+        #expect(OccurrenceMerge.same(Self.desktop, Self.with(Self.desktop, ["updatedAt": "y"])))
+        #expect(OccurrenceMerge.same(Self.desktop, Self.with(Self.desktop, ["answered": ["run", "water", "strength"].map(Self.T).json])))
+        #expect(!OccurrenceMerge.same(Self.desktop, Self.with(Self.desktop, ["answered": ["run", "water"].map(Self.T).json])))
+        #expect(!OccurrenceMerge.same(Self.desktop, Self.with(Self.desktop, ["finishedAt": "2026-10-18T19:35:00.000Z"])))
+        #expect(!OccurrenceMerge.same(Self.desktop, Self.phone))
+    }
+}
