@@ -193,6 +193,11 @@ public struct CheckinFlow: Sendable {
     /// from its name and kind, a workout's from its sport. `day` is
     /// `dayWord`'s for a card about another day.
     public func question(_ t: TrackerRef, kind: CardKind? = nil, day: String? = nil) -> String {
+        Self.question(t, kind: kind, day: day, viewer: viewer)
+    }
+
+    /// The same without a flow, for a card's preview.
+    public static func question(_ t: TrackerRef, kind: CardKind? = nil, day: String? = nil, viewer: UnitsViewer) -> String {
         let when = Self.when(day)
         let own = Self.trimmed(t.value["prompt"])
         if !own.isEmpty {

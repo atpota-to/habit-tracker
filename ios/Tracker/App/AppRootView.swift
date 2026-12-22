@@ -1,0 +1,128 @@
+// The app's one screen (docs/ios/port/11-screens-home-checkin.md §2.1;
+// `src/app/AppRoot.jsx`): the gate, the flow over it, the sheets and toasts
+// over both, and what is on hand to every view.
+//
+// The gate's change draws at once. It never re-makes the app for another
+// account: the same stores are bound again, and the router starts over.
+
+import SwiftUI
+import TrackerKit
+
+struct AppRootView: View {
+    let container: AppContainer
+    @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var mainColumn = MainColumnFrame()
+
+    var body: some View {
+        // Read here, so each change is a new gate.
+        let phase = phase, isSignedOut = container.auth.isReady && !container.auth.isAuthenticated
+        Gate(phase: phase, container: container)
+            .onChange(of: phase, initial: true) { _, next in container.router.gate(next) }
+            .appSheets(container.config, inFlow: false)
+            .editProfileSheet()
+            .flowCover(container.config)
+            .modifier(AppEffects(container: container))
+            .preferredColorScheme(container.theme.colorScheme)
+            .environment(\.pageColorScheme, container.theme.colorScheme ?? colorScheme)
+            .environment(\.layoutMode, widthClass == .regular ? .desktop : .phone)
+            .environment(\.mainColumnFrame, mainColumn)
+            .environment(\.isSignedOut, isSignedOut)
+            .appEnvironment(container)
+    }
+
+    private var phase: GatePhase {
+        let auth = container.auth, store = container.store
+        return GatePhase.of(
+            auth: GatePhase.Auth(isReady: auth.isReady, isAuthenticated: auth.isAuthenticated, offline: auth.offline),
+            store: store.onboardingFacts, sync: GatePhase.Sync(online: container.sync.online),
+            onboardingOpen: container.onboarding.open)
+    }
+}
+
+extension TrackerStore {
+    /// What the gate reads of the account.
+    var onboardingFacts: OnboardingFacts {
+        OnboardingFacts(load: loadFacts, onboardedAt: preferences?.preferences.onboardedAt,
+                        hasTrackers: !trackers.isEmpty, hasFolders: !folders.isEmpty)
+    }
+}
+
+extension View {
+    /// Every store and service a screen reads, and the clock its words are in.
+    func appEnvironment(_ container: AppContainer) -> some View {
+        environment(container.router)
+            .environment(container.auth)
+            .environment(container.store)
+            .environment(container.spaces)
+            .environment(container.sync)
+            .environment(container.toasts)
+            .environment(container.device)
+            .environment(container.notifications)
+            .environment(container.onboarding)
+            .environment(container.celebrations)
+            .environment(container.support)
+            .environment(container.theme)
+            .environment(container.loadErrors)
+            .environment(container.clocks)
+            .environment(\.services, container.services)
+            .environment(\.actorDirectory, container.actors)
+            .environment(\.storeClock, container.clock)
+            .environment(\.locale, container.clock.locale)
+            .environment(\.timeZone, container.clock.cal.timeZone)
+    }
+}
+
+private struct Gate: View {
+    let phase: GatePhase
+    let container: AppContainer
+    @Environment(\.layoutMode) private var layout
+
+    var body: some View {
+        switch phase {
+        case .booting: booting
+        case .signedOut: PublicLayout()
+        case .onboarding: FirstRunView()
+        case .ready:
+            if layout == .phone { PhoneShell() } else { PadShell() }
+        }
+    }
+
+    /// The shell's chrome once someone is known to be in the app, a flow as the
+    /// flow, and otherwise the page alone: it may be first run that comes next.
+    @ViewBuilder private var booting: some View {
+        let auth = container.auth, path = container.router.gatePath
+        let offline = auth.isReady && !container.sync.online
+        let shape = GatePhase.bootShape(path: path)
+        switch GatePhase.flowBootShape(authReady: auth.isReady, isFlow: RouteParser.flowOf(path) != nil, offline: offline,
+                                       hadSession: auth.hadSession) {
+        case .neutral?: BootView(shape: .neutral)
+        case .flow?: BootView(shape: shape)
+        case nil:
+            let chrome = GatePhase.bootChrome(authReady: auth.isReady, onboardedAt: container.store.onboardingFacts.onboardedAt,
+                                              offline: offline, hadSession: auth.hadSession)
+            switch chrome {
+            case .shell:
+                if layout == .phone { BootingPhoneShell(shape: shape) } else { BootingPadShell(shape: shape) }
+            case .bare:
+                BootView(shape: shape, offline: offline)
+            }
+        }
+    }
+}
+
+private struct EditProfileSheet: ViewModifier {
+    @Environment(AppRouter.self) private var router
+
+    func body(content: Content) -> some View {
+        @Bindable var router = router
+        content.sheet(isPresented: $router.isEditingProfile) {
+            EditProfileView().presentationSizing(.form)
+        }
+    }
+}
+
+private extension View {
+    /// Edit profile, over You (13 §12).
+    func editProfileSheet() -> some View { modifier(EditProfileSheet()) }
+}

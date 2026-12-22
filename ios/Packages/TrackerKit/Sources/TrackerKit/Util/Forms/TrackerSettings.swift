@@ -471,7 +471,7 @@ public enum TrackerSettings {
     public static func goalEquals(_ a: Goal?, _ b: Goal?) -> Bool {
         switch (canonical(a), canonical(b)) {
         case (nil, nil): true
-        case (let x?, let y?): same(.object(x), .object(y))
+        case (let x?, let y?): TrackerForm.sameValue(.object(x), .object(y))
         default: false
         }
     }
@@ -520,19 +520,5 @@ public enum TrackerSettings {
             config.append("\(categories) \(categories == 1 ? "category" : "categories")")
         }
         return ConfigLine(config: Array(config.prefix(3)))
-    }
-
-    /// `stable(a) === stable(b)`: the same values under the same keys, in any
-    /// key order (a list's order counts); a whole number is one number however
-    /// it is held, and text is its code units.
-    private static func same(_ a: JSONValue, _ b: JSONValue) -> Bool {
-        switch (a, b) {
-        case (.object(let x), .object(let y)):
-            x.count == y.count && x.allSatisfy { key, value in y[key].map { same(value, $0) } ?? false }
-        case (.array(let x), .array(let y)):
-            x.count == y.count && zip(x, y).allSatisfy(same)
-        default:
-            Units.jsSame(a, b)
-        }
     }
 }

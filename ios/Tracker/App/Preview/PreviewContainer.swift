@@ -1,0 +1,77 @@
+// The app over a sample account (docs/ios/port/00-conventions.md §3.15): the
+// real stores, services and router, with a host, an AppView, a clock and files
+// of their own. `#Preview`s, the screenshots and the UI tests run in it.
+
+#if DEBUG
+import Foundation
+import Synchronization
+import SwiftUI
+import TrackerKit
+
+extension AppContainer {
+    static func preview(_ world: PreviewWorld) -> AppContainer {
+        guard let outbox = try? Outbox(log: OutboxLog(url: world.files.outboxLog)) else {
+            preconditionFailure("The preview's folder can't be written")
+        }
+        let connectivity = world.connectivity
+        let container = AppContainer(Parts(
+            config: world.config, transport: world.transport, tokens: world.tokens, web: world.authenticator, kv: world.kv,
+            clock: world.clock, ids: SystemIDSource(), connectivity: connectivity, isKnownOffline: { false }, outbox: outbox,
+            snapshots: SnapshotCache(files: world.files), storeServices: world.services,
+            images: PreviewImages.session(world.transport)))
+        container.theme.sample = .light
+        world.answer(container.spaces)
+        if let route = world.route { container.router.open(address: route) }
+        Task { await world.follow(container.store) }
+        return container
+    }
+
+    /// The account a variant of the harness's holds, for a `#Preview`.
+    static func preview(_ variant: String = "default", route: String? = nil, social: Bool = false) -> AppContainer {
+        do {
+            return preview(try PreviewFixture.world(PreviewArguments(variant, route: route, social: social)))
+        } catch {
+            preconditionFailure("\(error)")
+        }
+    }
+}
+
+/// Pictures over the preview's transport, so an avatar's address reaches no
+/// server either. One world at a time: the last one made.
+nonisolated final class PreviewImages: URLProtocol, @unchecked Sendable {
+    private static let transport = Mutex<(any HTTPTransport)?>(nil)
+    private let loading = Mutex<Task<Void, Never>?>(nil)
+
+    static func session(_ transport: any HTTPTransport) -> URLSession {
+        self.transport.withLock { $0 = transport }
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [PreviewImages.self]
+        return URLSession(configuration: config)
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let task = Task { await load() }
+        loading.withLock { $0 = task }
+    }
+
+    private func load() async {
+        do {
+            guard let url = request.url, let transport = Self.transport.withLock({ $0 }) else { throw URLError(.badURL) }
+            let answer = try await transport.send(HTTPRequest(method: .GET, url: url))
+            guard let head = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: nil, headerFields: answer.headers) else {
+                throw URLError(.badServerResponse)
+            }
+            client?.urlProtocol(self, didReceive: head, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: answer.body)
+            client?.urlProtocolDidFinishLoading(self)
+        } catch {
+            client?.urlProtocol(self, didFailWithError: error)
+        }
+    }
+
+    override func stopLoading() { loading.withLock { $0?.cancel() } }
+}
+#endif
