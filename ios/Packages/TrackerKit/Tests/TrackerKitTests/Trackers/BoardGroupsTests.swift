@@ -1,6 +1,7 @@
 // TrackerList: `src/utils/trackers.js` (docs/ios/port/05-utils-trackers.md
-// §2.1, vectors §5.17; check-tracker-models.mjs' 'trackers and folders').
-// 05's K2.6 adds `BoardGroups`' rows.
+// §2.1, vectors §5.17; check-tracker-models.mjs' 'trackers and folders'), and
+// `BoardGroups`: `src/utils/boardGroups.js` (§2.10, vectors §5.9;
+// check-trackers.mjs' groups, over its UTC fixture).
 
 import Foundation
 import Testing
@@ -91,5 +92,203 @@ import Testing
         let words = TrackerList.folderWords(Self.folders)
         #expect(words.map(\.label) == ["All", "Health", "Gone", "Area"])
         #expect(words.map(\.id) == ["all"] + grouping.map(\.uri))
+    }
+
+    // MARK: The list grouped by check-in (§5.9, the UTC fixture)
+
+    /// check-trackers' `checkinGroups` call.
+    static func groups(_ s: PageAccount) -> [BoardGroup] {
+        BoardGroups.checkinGroups(s.trackers, checkins: s.config, records: s.records, entriesByTracker: s.entriesByTracker,
+                                  now: PageBench.metric.now, cal: PageBench.utc, device: { s.devices[$0] })
+    }
+    static func names(_ g: BoardGroup) -> String { g.trackers.map { $0.nameWord(or: "Untitled") }.joined(separator: ",") }
+
+    @Test func groupsByCheckin() throws {
+        let s = try PageAccount.load("default")
+        let groups = Self.groups(s)
+        #expect(groups.map(\.title) == ["Evening check-in", "Morning check-in", "Not in a check-in"])
+        #expect(groups[0].meta == "20:30 · 6 to go" && groups[0].toGo == 6 && groups[0].state == .active)
+        #expect(groups[1].meta == "Done 07:12 · 2" && groups[1].doneAt == "07:12" && groups[1].state == .done)
+        #expect(Self.names(groups[0]) == "Water,Stretch,Mood,Run,Strength,Garden log")
+        #expect(Self.names(groups[2]) == "Reading,Kitchen reno")
+        #expect(groups[2].kind == .none && groups[2].key == "none" && groups[2].checkinId == nil && groups[2].meta == "")
+        #expect(groups.map(\.checkinId) == ["evening", "morning", nil])
+        // Mood is in two check-ins, and counts once.
+        #expect(BoardGroups.countTrackers(groups) == 10)
+    }
+
+    @Test func noCheckinsIsOneUntitledGroup() throws {
+        let s = try PageAccount.load("default")
+        let none = BoardGroups.checkinGroups(s.trackers, checkins: nil, now: PageBench.metric.now, cal: PageBench.utc)
+        #expect(none.count == 1 && none[0].title == nil && none[0].trackers.count == 10)
+        #expect(BoardGroups.checkinGroups([], checkins: nil, now: PageBench.metric.now, cal: PageBench.utc) == [])
+    }
+
+    @Test func searchingTheGroups() throws {
+        let groups = Self.groups(try PageAccount.load("default"))
+        // Names and descriptions, not entries.
+        #expect(BoardGroups.countTrackers(BoardGroups.filterGroups(groups, "garlic")) == 0)
+        let slugs = BoardGroups.filterGroups(groups, "slugs")
+        #expect(BoardGroups.countTrackers(slugs) == 1 && Self.names(slugs[0]) == "Garden log")
+        #expect(BoardGroups.filterGroups(groups, " ") == groups && BoardGroups.filterGroups(groups, nil) == groups)
+    }
+
+    @Test func pausedAndWeekly() throws {
+        let s = try PageAccount.load("default")
+        func groups(_ patch: (inout JSONObject) -> Void) -> [BoardGroup] {
+            var raw = s.config?.raw ?? [:]
+            patch(&raw)
+            return BoardGroups.checkinGroups(s.trackers, checkins: CheckinsValue(raw: raw), records: s.records, entriesByTracker: s.entriesByTracker,
+                                             now: PageBench.metric.now, cal: PageBench.utc, device: { s.devices[$0] })
+        }
+        let paused = groups { $0["pausedUntil"] = "2026-10-25T00:00:00.000Z" }
+        #expect(paused.map(\.meta) == ["Paused", "Paused", ""] && paused.map(\.state) == [.paused, .paused, .none])
+        // Back in the record's order.
+        #expect(paused.map(\.title) == ["Morning check-in", "Evening check-in", "Not in a check-in"])
+        let weekly = groups { raw in
+            raw["checkins"] = [["id": "gym", "name": "", "trackers": [.string(s.trackers[0].uri)], "schedule": ["kind": "count", "count": 2, "period": "week"]]]
+        }
+        #expect(weekly[0].title == "Your check-in" && weekly[0].state == .active)
+        #expect(weekly[0].meta.hasPrefix("Twice a week · "))
+    }
+
+    // MARK: The list grouped by area
+
+    static func area(_ rkey: String, _ value: JSONObject) -> FolderRef {
+        FolderRef(uri: "at://did:plc:x/to.atpota.tracker.folder/\(rkey)", rkey: rkey, collection: "to.atpota.tracker.folder", value: value)
+    }
+    /// `title:trackers`, as the bench prints them.
+    static func words(_ groups: [BoardGroup]) -> String {
+        groups.map { "\($0.title ?? "null"):\($0.trackers.count)" }.joined(separator: ",")
+    }
+
+    @Test func groupsByArea() throws {
+        let s = try PageAccount.load("default")
+        let groups = BoardGroups.folderGroups(s.trackers, s.folders)
+        #expect(Self.words(groups) == "Body:7,Home:3")
+        #expect(groups[0].kind == .folder && groups[0].state == .folder && groups[0].meta == "7 trackers" && groups[0].key == s.folders[0].uri)
+        let crew = FolderRef(uri: "at://x/space/to.atpota.tracker.group/abc/did:x/to.atpota.tracker.folder/1", rkey: "1", collection: "to.atpota.tracker.folder",
+                             space: "x", value: ["name": "Crew", "members": try [.string(s.t("Run").uri)]])
+        #expect(!BoardGroups.folderGroups(s.trackers, s.folders + [crew]).contains { $0.title == "Crew" })
+        #expect(BoardGroups.folderGroups(s.trackers, [], withEmpty: true).map(\.title) == [nil])
+        let twice = try s.folders + [Self.area("mind", ["name": "Mind", "members": [.string(s.t("Meditate").uri), .string(s.t("Mood").uri)]])]
+        #expect(BoardGroups.countTrackers(BoardGroups.folderGroups(s.trackers, twice)) == s.trackers.count)
+        #expect(try BoardGroups.folderGroups(s.trackers, [Self.area("anon", ["members": [.string(s.t("Run").uri)]])])[0].title == "Area")
+    }
+
+    @Test func emptyAreasKeepTheirPlaceOnTheList() throws {
+        let s = try PageAccount.load("default")
+        let gone = try s.t("Run").uri + "-archived"
+        let archived = PageBench.record("number", "old", ["name": "Old run", "archivedAt": "2026-10-01T00:00:00Z"])
+        var trackers = s.trackers.filter { $0.value["name"] != "Weight" }
+        trackers.append(TrackerRef(uri: gone, rkey: "old", collection: archived.collection, value: archived.value))
+        let folders = s.folders + [Self.area("empty", ["name": "Later", "members": []]), Self.area("old", ["name": "Old", "members": [.string(gone)]])]
+        #expect(BoardGroups.folderGroups(trackers, folders).map(\.title) == ["Body", "Home"])
+        let list = BoardGroups.folderGroups(trackers, folders, withEmpty: true)
+        #expect(list.map(\.title) == ["Body", "Home", "Later", "Old"])
+        #expect(list[2].trackers.isEmpty && list[2].empty == "Nothing in it yet." && list[2].meta == "")
+        #expect(list[3].empty == "Its trackers are archived." && list[0].empty == nil)
+
+        let loose = PageBench.record("number", "loose", ["name": "Loose"])
+        let last = try #require(BoardGroups.folderGroups(s.trackers + [loose], folders, withEmpty: true).last)
+        #expect(last.kind == .none && last.title == "In no area" && last.key == "ungrouped")
+
+        // One holding only challenges counts them, and has no trackers yet.
+        func together(_ members: [String], _ trackers: [TrackerRef], withEmpty: Bool = true) -> BoardGroup? {
+            let area = Self.area("chal", ["name": "Together", "members": .array(members.map(JSONValue.string))])
+            return BoardGroups.folderGroups(trackers, s.folders + [area], withEmpty: withEmpty).first { $0.title == "Together" }
+        }
+        let x = "at://did/to.atpota.tracker.challenge/x", y = "at://did/to.atpota.tracker.challenge/y"
+        let one = try #require(together([x], s.trackers))
+        #expect(one.meta == "1 challenge" && one.empty == "No trackers in it yet." && one.trackers.isEmpty)
+        #expect(together([x, y], s.trackers)?.meta == "2 challenges")
+        #expect(together([x, x], s.trackers)?.meta == "1 challenge")
+        let both = try #require(together([x, gone], trackers))
+        #expect(both.meta == "1 challenge" && both.empty == "Its trackers are archived.")
+        #expect(together([x], s.trackers, withEmpty: false) == nil)
+    }
+
+    // MARK: An area's private part (D-27)
+
+    @Test func privateMembersUnderTheirArea() throws {
+        let s = try PageAccount.load("default")
+        let did = try #require(s.folders[0].uri.split(separator: "/").dropFirst().first.map(String.init))
+        let personal = "at://\(did)/space/to.atpota.tracker.personal/self", group = "at://\(did)/space/to.atpota.tracker.group/3kgroup"
+        let someone = "did:plc:someoneelse", theirs = "at://\(someone)/space/to.atpota.tracker.personal/self"
+        let pulse = TrackerRef(uri: "\(personal)/\(did)/to.atpota.tracker.number/3kpulse", rkey: "3kpulse", collection: "to.atpota.tracker.number",
+                               space: personal, value: ["name": "Resting pulse", "inputMethod": "value"])
+        func part(_ f: FolderRef, _ members: [String], space: String? = nil, owner: String? = nil) -> FolderPartRef {
+            let space = space ?? personal
+            return FolderPartRef(uri: "\(space)/\(owner ?? did)/to.atpota.tracker.folderPart/\(f.rkey)", rkey: f.rkey, collection: "to.atpota.tracker.folderPart",
+                                 space: space, value: ["$type": "to.atpota.tracker.folderPart", "folder": .string(f.uri), "members": .array(members.map(JSONValue.string)),
+                                                       "createdAt": "2026-10-18T20:20:00.000Z", "updatedAt": "2026-10-18T20:20:00.000Z"])
+        }
+        let body = s.folders[0], members = body.folder.members ?? []
+        let bodyPart = part(body, [members[0], pulse.uri] + members.dropFirst())
+        let withPulse = s.trackers + [pulse]
+        let vitals = FolderRef(uri: "at://\(did)/to.atpota.tracker.folder/3kvitals", rkey: "3kvitals", collection: "to.atpota.tracker.folder", value: ["name": "Vitals", "members": []])
+        let vitalsPart = part(vitals, [pulse.uri]), more = s.folders + [vitals]
+
+        // Without parts, or with one for an area not here, the groups are a folder's.
+        let plain = BoardGroups.folderGroups(s.trackers, s.folders, withEmpty: true)
+        #expect(BoardGroups.folderGroups(s.trackers, s.folders, withEmpty: true, parts: []) == plain)
+        #expect(BoardGroups.folderGroups(s.trackers, s.folders, withEmpty: true, parts: nil) == plain)
+        #expect(Self.words(BoardGroups.folderGroups(s.trackers, s.folders, parts: [])) == "Body:7,Home:3")
+        #expect(BoardGroups.folderGroups(s.trackers, s.folders, withEmpty: true, parts: [vitalsPart]) == plain)
+
+        // In the part's order, under its area rather than in none.
+        #expect(Self.words(BoardGroups.folderGroups(withPulse, s.folders, withEmpty: true)) == "Body:7,Home:3,In no area:1")
+        let joined = BoardGroups.folderGroups(withPulse, s.folders, withEmpty: true, parts: [bodyPart])
+        #expect(Self.words(joined) == "Body:8,Home:3" && joined[0].trackers[1].uri == pulse.uri && joined[0].meta == "8 trackers")
+        #expect(Self.words(BoardGroups.folderGroups(withPulse, s.folders, parts: [bodyPart])) == "Body:8,Home:3")
+        #expect(BoardGroups.countTrackers(joined) == 11)
+
+        // An area holding only private trackers is drawn like any other.
+        let only = BoardGroups.folderGroups(withPulse, more, withEmpty: true, parts: [vitalsPart])
+        let v = try #require(only.first { $0.title == "Vitals" })
+        #expect(v.trackers.count == 1 && v.empty == nil && v.meta == "1 tracker" && !only.contains { $0.kind == .none })
+        #expect(BoardGroups.folderGroups(withPulse, more, parts: [vitalsPart]).contains { $0.title == "Vitals" })
+
+        // One whose only members this device can't draw says so.
+        func away(_ trackers: [TrackerRef], privateRead: Bool = false, partsLoading: Bool = false) throws -> BoardGroup {
+            try #require(BoardGroups.folderGroups(trackers, more, withEmpty: true, parts: [vitalsPart], privateRead: privateRead, partsLoading: partsLoading)
+                .first { $0.title == "Vitals" })
+        }
+        let unavailable = try away(s.trackers)
+        #expect(unavailable.trackers.isEmpty && unavailable.empty == "1 private tracker isn’t available here." && unavailable.meta == "")
+        #expect(unavailable.empty == Areas.areaPrivateWords(1, .unavailable))
+        #expect(try away(s.trackers, partsLoading: true).empty == "1 private tracker hasn’t loaded yet.")
+        // Read whole and not there: gone, so the area is empty.
+        let read = try away(s.trackers, privateRead: true)
+        #expect(read.empty == "Nothing in it yet." && read.meta == "")
+        #expect(!BoardGroups.folderGroups(s.trackers, more, parts: [vitalsPart]).contains { $0.title == "Vitals" })
+        var old = pulse
+        old.value["archivedAt"] = "2026-10-01T00:00:00Z"
+        #expect(try away(s.trackers + [old]).empty == "Its trackers are archived.")
+
+        // Only a part of yours, in your personal space, is joined.
+        for stray in [part(body, [pulse.uri], space: theirs, owner: someone), part(body, [pulse.uri], space: group)] {
+            #expect(Self.words(BoardGroups.folderGroups(withPulse, s.folders, withEmpty: true, parts: [stray])) == "Body:7,Home:3,In no area:1")
+        }
+        // A group's descriptor is never an area, part or no part.
+        let crew = FolderRef(uri: "\(group)/\(did)/to.atpota.tracker.folder/3kdesc", rkey: "3kdesc", collection: "to.atpota.tracker.folder", space: group,
+                             value: ["name": "Crew", "members": try [.string(s.t("Run").uri), .string(pulse.uri)]])
+        for parts in [[], [bodyPart], [part(crew, [pulse.uri])]] {
+            #expect(!BoardGroups.folderGroups(withPulse, s.folders + [crew], withEmpty: true, parts: parts).contains { $0.title == "Crew" || $0.key == crew.uri })
+        }
+        // New area and a tracker's settings offer public trackers only.
+        #expect(BoardGroups.folderPickList(withPulse) == s.trackers)
+    }
+
+    @Test func aFoldersMembers() {
+        let space = TrackerRef(uri: "at://did:plc:x/space/to.atpota.tracker.personal/self/did:plc:x/to.atpota.tracker.number/9", rkey: "9",
+                               collection: "to.atpota.tracker.number", space: "s", value: ["name": "Pulse"])
+        #expect(BoardGroups.folderPickList(Self.f.trackers + [space]) == Self.f.live)
+        // Chosen first, in order, then what it held that the sheet didn't list.
+        #expect(BoardGroups.folderMembersToSave(["c1", "a", "chal", "b"], ["b", "a", "n"], ["a", "b", "n"]) == ["b", "a", "n", "c1", "chal"])
+        #expect(BoardGroups.folderMembersToSave([], ["a", "a", ""], ["a"]) == ["a"])
+        #expect(BoardGroups.moveMember(["a", "b", "c"], uri: "c", dir: -1) == ["a", "c", "b"])
+        #expect(BoardGroups.moveMember(["a", "b"], uri: "a", dir: -1) == ["a", "b"])
+        #expect(BoardGroups.moveMember(["a", "b"], uri: "b", dir: 1) == ["a", "b"] && BoardGroups.moveMember(["a", "b"], uri: "z", dir: 1) == ["a", "b"])
     }
 }
