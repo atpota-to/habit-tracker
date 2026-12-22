@@ -119,7 +119,7 @@ public struct PreviewWorld: Sendable {
             }
         }
         transport = PreviewTransport(host: host, account: owner, servesSpaces: arguments.spaces == .on, people: records.directory,
-                                     members: arguments.spaces == .on ? records.group : [], appView: appView, catalogues: catalogues)
+                                     members: arguments.spaces == .on ? records.group : [], appView: appView, catalogues: catalogues, stripe: arguments.stripe)
         config = AppConfig(backendURL: URL(string: PreviewTransport.backend), supabaseURL: arguments.social ? URL(string: PreviewTransport.appView) : nil,
                            supabaseAnonKey: arguments.social ? "preview-harness-anon-key" : nil, webAppURL: URL(string: PreviewTransport.webApp),
                            oauthCallbackURL: AppConfig.defaultOAuthCallback)

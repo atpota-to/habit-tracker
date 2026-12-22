@@ -49,3 +49,25 @@ struct SheetNote: View {
             .padding(.horizontal, 6)
     }
 }
+
+/// A line of a settings page's section, in line with a row's words.
+struct SectionLine: View {
+    private let words: String
+
+    init(_ words: String) { self.words = words }
+
+    var body: some View {
+        Text(verbatim: words).type(.secondary, weight: .semibold).foregroundStyle(Palette.dim)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(EdgeInsets(top: Space.s1, leading: 6, bottom: 0, trailing: 6))
+    }
+}
+
+/// A section's buttons, under its lines.
+struct SectionActions<Buttons: View>: View {
+    @ViewBuilder let buttons: () -> Buttons
+
+    var body: some View {
+        FlowLayout { buttons() }.padding(EdgeInsets(top: Space.s3, leading: 6, bottom: 0, trailing: 6))
+    }
+}

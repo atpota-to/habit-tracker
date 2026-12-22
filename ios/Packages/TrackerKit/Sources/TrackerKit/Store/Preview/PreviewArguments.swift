@@ -20,6 +20,8 @@
 //   -push <granted|default|denied|system>   whether the app may notify
 //                             (`?push=`): allowed, as the artboards draw it,
 //                             unless said; `system` asks the phone itself
+//   -stripe <off|configured|supporter|appstore>   what the backend says of
+//                             supporting the app; left out, that it can't say
 
 #if DEBUG
 import Foundation
@@ -67,6 +69,10 @@ public struct PreviewArguments: Sendable, Hashable {
     /// phone's own.
     public enum Push: String, Sendable, CaseIterable { case granted, notAsked = "default", denied, system }
 
+    /// `--stripe`: nothing sold here, sold on the web, or already given, on
+    /// the web or in the app.
+    public enum Stripe: String, Sendable, CaseIterable { case off, configured, supporter, appstore }
+
     /// `--units`: the account's own choice, or only the device's region.
     public struct Units: Sendable, Hashable {
         public var system: UnitSystem
@@ -96,12 +102,13 @@ public struct PreviewArguments: Sendable, Hashable {
     public var units: Units?
     public var unread: Bool
     public var push: Push
+    public var stripe: Stripe?
 
     /// `variant` as `-fixture` takes it: `default`, `evening:3`, `signed-out`.
     public init(_ variant: String = "default", route: String? = nil, now: String? = nil, social: Bool = false,
                 appView: AppViewMode? = nil, spaces: Spaces = .unset, host: HostFailure? = nil, offline: Bool = false,
                 booting: Bool = false, firstLoad: FirstLoad? = nil, cold: Bool = false, units: Units? = nil,
-                unread: Bool = false, push: Push = .granted) {
+                unread: Bool = false, push: Push = .granted, stripe: Stripe? = nil) {
         var flags = variant.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
         signedOut = flags.contains("signed-out")
         flags = flags.compactMap { flag in
@@ -127,6 +134,7 @@ public struct PreviewArguments: Sendable, Hashable {
         self.units = units
         self.unread = unread
         self.push = push
+        self.stripe = stripe
     }
 
     /// The arguments of a launch, the app's own name first or not. nil when
@@ -169,13 +177,13 @@ public struct PreviewArguments: Sendable, Hashable {
                   appView: try one(.social, AppViewMode.self), spaces: spaces, host: try value(.pds).map(Self.hostFailure),
                   offline: has(.offline), booting: has(.booting), firstLoad: try one(.firstLoad, FirstLoad.self),
                   cold: has(.cold), units: try value(.units).map(Self.units), unread: has(.unread),
-                  push: try one(.push, Push.self) ?? .granted)
+                  push: try one(.push, Push.self) ?? .granted, stripe: try one(.stripe, Stripe.self))
     }
 
     private enum Flag: String {
         case fixture = "-fixture", route = "-route", now = "-now", social = "-social", spaces = "-spaces", pds = "-pds"
         case offline = "-offline", booting = "-booting", firstLoad = "-first-load", cold = "-cold", units = "-units"
-        case unread = "-unread", push = "-push"
+        case unread = "-unread", push = "-push", stripe = "-stripe"
 
         var takesValue: Bool {
             switch self {

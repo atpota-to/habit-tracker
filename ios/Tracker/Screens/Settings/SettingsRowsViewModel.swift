@@ -62,13 +62,13 @@ import TrackerKit
     }
 
     private func inputs(_ page: Page) -> SettingsRows.Inputs {
-        let store = parts.store, referrer = store.pendingReferrer
+        let store = parts.store, notifications = parts.notifications, referrer = store.pendingReferrer
         return SettingsRows.Inputs(
             full: page.full, ready: store.status == .ready, preferences: store.preferences?.preferences,
             checkins: store.checkins?.checkins, checkinsKnown: store.checkinsKnown, spaces: parts.spaces.gateInput,
             theme: parts.theme.choice, keyboardShortcuts: parts.device.keyboardShortcuts, hasKeyboard: page.hasKeyboard,
             canVibrate: page.canVibrate, signedInAccounts: parts.auth.accounts.count(where: \.signedIn),
-            unread: parts.notifications.unreadCount, blocked: store.blocks.count, ownRecords: store.ownRecords,
+            unread: NotificationStore.unreadCount(notifications.items, lastSeen: notifications.lastSeen), blocked: store.blocks.count, ownRecords: store.ownRecords,
             support: parts.support.inputs(online: parts.sync.online, signedIn: true, backendConfigured: parts.config?.backendURL != nil),
             supporterInHead: page.supporterInHead, referrerDid: referrer?.did,
             referrerName: invite?.referrer == referrer ? invite?.name ?? "" : "", legal: legal)

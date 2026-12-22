@@ -39,6 +39,7 @@ struct PreviewTransport: HTTPTransport {
     /// The AppView, with `-social`.
     let appView: Later<PreviewAppView>?
     let catalogues: PreviewCatalogues
+    var stripe: PreviewArguments.Stripe?
 
     /// Made when it is first asked for, once: indexing four thousand records
     /// has no place in a launch that never reads them.
@@ -125,10 +126,23 @@ struct PreviewTransport: HTTPTransport {
             return Self.ok(readSpace(ask.body))
         case let path where path.hasPrefix("/moderation/"):
             return .previewJSON(["success": true, "report": ["id": "preview-report"]])
+        case "/api/stripe/status" where stripe != nil:
+            return support
         default:
-            // Support and reminders aren't set up here.
+            // Reminders aren't set up here.
             return Self.ok([:])
         }
+    }
+
+    /// `flags.mjs#bffExtra`'s `/api/stripe/status`.
+    private var support: HTTPResponse {
+        let supporter: JSONValue = switch stripe {
+        case .supporter: ["active": true, "tier": "monthly", "source": "stripe", "sources": ["stripe"]]
+        case .appstore: ["active": true, "tier": "yearly", "source": "apple", "sources": ["apple"]]
+        case .off, .configured, nil: .null
+        }
+        return .previewJSON(["success": true, "authenticated": true, "stripeConfigured": .bool(stripe != .off),
+                             "appStoreConfigured": .bool(stripe == .appstore), "supporter": supporter])
     }
 
     /// The round trip with no account's host in between: the consent page is

@@ -177,9 +177,10 @@ extension ListRow where Subtitle == ListRowSubtitle, Value == ListRowValueText {
         @ViewBuilder trailing: () -> Trailing = { EmptyView() }
     ) {
         self.title = title
-        let isSetting = density == .setting
-        a11yValue = [isSetting ? nil : subtitle, value?.words].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
-        a11yHint = isSetting ? subtitle ?? "" : ""
+        // A hint is what a press is about, so a row that does nothing has none.
+        let isHint = density == .setting && target != nil
+        a11yValue = [isHint ? nil : subtitle, value?.words].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+        a11yHint = isHint ? subtitle ?? "" : ""
         hasSubtitle = !(subtitle ?? "").isEmpty
         isDrawn = false
         self.chevron = chevron ?? (target != nil && Trailing.self == EmptyView.self)
