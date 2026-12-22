@@ -93,6 +93,7 @@ import Observation
     public func unblock() { blocks.unblock(did) }
 
     public func name(of tracker: TrackerRef) -> String { Analytics.truthyString(tracker.value["name"]) ?? "Untitled" }
+    public func description(of tracker: TrackerRef) -> String? { Analytics.truthyString(tracker.value["description"]) }
     public var eyebrow: String { RemoteTrackerWords.eyebrow(person, signedOut: !isSignedIn) }
 
     /// What More may report; nil where there is no More: on your own, and
