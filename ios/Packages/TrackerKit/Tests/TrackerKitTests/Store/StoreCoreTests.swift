@@ -266,6 +266,8 @@ import Testing
         await store.savePreferences(["theme": .set("dark")])
         await store.setUnits(.imperial)
         #expect(await store.syncConnectedTracker(run()) == ConnectionSyncResult(ok: false))
+        await noSingletons()
+        await noCheckins()
         await store.load()
         await store.flush()
         await store.refresh()
@@ -311,12 +313,51 @@ import Testing
         #expect(store.runningTimer == nil && store.timerConflicts.isEmpty && store.deletedRows.isEmpty)
     }
 
+    private func noSingletons() async {
+        #expect(await store.saveProfile(["displayName": .set("Al")]) == OkResult(ok: false))
+        #expect(await store.getBskyProfileRecord() == nil)
+        #expect(await store.importBskyProfile() == ProfileImportResult(ok: false, empty: true))
+        await store.saveProgress(["claimedLevel": .set(3)])
+        await store.equipBadge("first-week")
+        await store.markLevelClaimed(3)
+        #expect(await store.recordReferral("did:plc:mira") == ReferralResult(ok: false, reason: .signedOut))
+        #expect(await store.acceptReferral() == ReferralResult(ok: false, reason: .noPending))
+        store.declineReferral()
+        await store.completeOnboarding()
+        await store.saveQuickLog(QuickLogState(removed: [V.uri("number", "run")]))
+        await store.setQuickLogMode(V.uri("number", "run"), .square)
+    }
+
+    /// The setup's actions toast on the web; here nothing signed out speaks
+    /// (C-97).
+    private func noCheckins() async {
+        #expect(await store.createCheckin(name: "Evening") == nil && store.startOccurrence("evening") == nil)
+        await store.saveCheckins(["checkins": .set([])])
+        #expect(await store.updateCheckin("evening", ["name": .set("X")]) == nil)
+        await store.deleteCheckin("evening")
+        await store.reorderCheckins(["evening"])
+        #expect(await store.reorderCheckinTrackers("evening", orderedUris: []) == nil)
+        #expect(await store.moveCheckinTracker("evening", trackerUri: V.uri("number", "run"), to: 0) == nil)
+        #expect(await store.toggleCheckinTracker("evening", trackerUri: V.uri("number", "run")) == nil)
+        #expect(await store.setCheckinPaused("evening", true) == nil)
+        #expect(await store.pauseCheckins(until: .distantFuture) == OkResult(ok: false))
+        await store.resumeCheckins()
+        let rkey = "evening-2026-10-18-1", run = V.uri("number", "run")
+        #expect(store.answerOccurrence(rkey, trackerUri: run) == OkResult(ok: false))
+        #expect(store.skipOccurrence(rkey, trackerUri: run) == OkResult(ok: false))
+        #expect(store.unanswerOccurrence(rkey, trackerUri: run) == OkResult(ok: false))
+        #expect(store.finishOccurrence(rkey) == OkResult(ok: false))
+    }
+
     /// Nothing asked of a signed-out store reads back as yours.
     @Test func signedOutReads() {
         #expect(!store.isFollowing("did:plc:mira") && !store.isLiked(V.uri("entry", "e")) && !store.isBlocked("did:plc:mira"))
         #expect(store.blockedDids.isEmpty && store.privatePartSpace == nil && store.partsState == PartsState(read: false, reachable: false))
         #expect(store.loadFacts == LoadFacts(status: .idle, loadedAt: nil, settledAt: nil) && store.ownRecords != .known)
         #expect(store.ownBlockRead().localOutgoing == false && !store.trackersReady && store.tracker(byUri: V.uri("number", "run")) == nil)
+        #expect(store.checkinList.isEmpty && !store.checkinsKnown && store.checkin(byId: "evening") == nil && !store.checkinsPaused(now: .now))
+        #expect(store.occurrence(byRkey: "evening-2026-10-18-1") == nil && store.occurrences(for: "evening").isEmpty)
+        #expect(store.quickLog() == QuickLogState() && store.quickLogMode(V.uri("number", "run")) == .full)
     }
 
     // MARK: Own records (C-98, C-99)
