@@ -314,6 +314,12 @@ private typealias K = HealthCase
         #expect(section(.paused(summary), water) == HealthSection(rows: [HealthRowWords("Apple Health", "Paused while archived")]))
     }
 
+    /// §6: what the review screen says of Apple Health's own list, word for word.
+    @Test func whatAppleHealthAllows() {
+        #expect(W.allowsText == "Apple Health decides what this app may read and save. Stopping a tracker here doesn’t change that; only you can, in Settings › Privacy & Security › Health, or in Apple Health: tap Summary, then your picture or initials, then Apps.")
+        #expect(W.healthAppPath == "in Apple Health, tap Summary, then your picture or initials, then Apps")
+    }
+
     @Test func otherWords() {
         let water = K.preset("water"), run = K.preset("workout-run")
         #expect(W.readLine(water, saves: false, hasManualEntries: true, heartRate: false, .iPhone)
@@ -558,6 +564,12 @@ private typealias K = HealthCase
             "Apple Health needs to ask this iPhone again. Do that in Steps’s settings, or pick a new tracker."))
         #expect(card(Self.active("alcoholicDrinks", .device(locked: true)), "alcoholicDrinks", "Drinks")
             == HealthJoinConsent.Card(disabledReason: "Its figures from Apple Health never leave this iPhone, so it can’t count."))
+        // One a record names (an older build's) never counts from any device, so none is sent to another.
+        let drinks = HealthLinkSummary(preset: "alcoholicDrinks", read: true, save: false, figures: .device(locked: true))
+        for state in [HealthLinkState.elsewhere(drinks), .unavailableHere(drinks), .needsAccess(drinks)] {
+            #expect(card(state, "alcoholicDrinks", "Drinks").disabledReason
+                == "Its figures from Apple Health never leave this iPhone, so it can’t count.")
+        }
         #expect(card(Self.active("water", .notApplicable, read: false, save: true), "water", "Water") == unchanged)
         // No board reads a public form (C-234); a group's reads every substrate.
         let run = Self.active("workout-run", .device(locked: false))
@@ -580,5 +592,26 @@ private typealias K = HealthCase
         #expect(consent(nil).from == "2026-10-20" && consent(nil).copyPast == false)
         #expect(consent("2026-10-20").from == "2026-10-20" && consent("2026-10-20").copyPast == false)
         #expect(consent(nil, .groupSpace, K.d).scope == K.d)
+    }
+
+    /// A challenge is someone else's record: a start that isn't a day must
+    /// never agree to copy every day there is.
+    @Test func aStartThatIsntADay() {
+        for start in ["", " ", "2026", "2026-10-01T12:00:00.000Z", "soon", "٢٠٢٦-١٠-٠١"] {
+            let consent = HealthJoinConsent.consent(challengeStart: start, today: K.today, repo: .publicRepo, scope: nil, now: K.now)
+            #expect(consent.from == K.today && !consent.copyPast && consent.pastFrom == nil, "\(start)")
+            let days = K.base.with { $0.copy = consent }
+            #expect(days.publish("2019-01-01", .copyPast) == .hold(.beforeFrom), "\(start)")
+            #expect(card(Self.active("steps", .device(locked: false)), start: start).checkbox?.description
+                == "Each day’s steps from October 20 becomes public data, like an unlisted link.", "\(start)")
+        }
+    }
+
+    /// §10.2: with copying off in this build there is no box to agree in.
+    @Test func noBoxWithCopyingOff() {
+        let off = HealthJoinConsent.card(state: Self.active("steps", .device(locked: false)), preset: K.preset("steps"),
+                                         trackerName: "Steps", challengeStart: nil, today: K.today, isGroup: false,
+                                         device: .iPhone, words: K.words, flags: HealthFlags(copying: false, minimumWordsVersion: 1))
+        #expect(off == HealthJoinConsent.Card(disabledReason: "Its figures from Apple Health never leave this iPhone, so it can’t count."))
     }
 }

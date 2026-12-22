@@ -890,7 +890,8 @@ extension CheckinModel {
         return (start, end <= start ? end + 1440 : end)
     }
 
-    private static func lastSegment(_ uri: String) -> String {
+    /// `rkeyOfUri`: what follows a URI's last slash.
+    static func lastSegment(_ uri: String) -> String {
         uri.utf8.lastIndex(of: UInt8(ascii: "/")).map { String(uri[uri.utf8.index(after: $0)...]) } ?? uri
     }
 

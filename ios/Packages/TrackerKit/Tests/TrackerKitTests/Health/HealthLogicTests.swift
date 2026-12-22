@@ -172,6 +172,12 @@ import Testing
         #expect(MoodMapping.rating(valence: 0.24, lo: 1, hi: 5) == 3)
         #expect(MoodMapping.rating(valence: .nan, lo: 1, hi: 5) == 1)
         #expect(MoodMapping.rating(valence: 1, lo: 3, hi: 3) == 3)
+        // A record's range can be anything: too wide to count is no range.
+        #expect(MoodMapping.valence(rating: 3, lo: .min, hi: .max) == 0)
+        #expect(MoodMapping.rating(valence: 1, lo: .min, hi: .max) == .min)
+        #expect(MoodMapping.rating(valence: 1, lo: 0, hi: .max) == 0)
+        #expect(MoodMapping.valence(rating: .max, lo: 5, hi: 1) == 0)
+        #expect(MoodMapping.rating(valence: 1, lo: .max - 4, hi: .max) == .max)
     }
 
     // MARK: Units (§5.2)
