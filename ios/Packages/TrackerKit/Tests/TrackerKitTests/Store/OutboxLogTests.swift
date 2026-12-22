@@ -19,14 +19,18 @@ import Testing
     /// 6: a put, a put, a delete and half a line.
     @Test func replay() throws {
         let k1 = V.op("1", "entry", "k1", ["value": 1], ts: 1), k2 = V.op("2", "entry", "k2", ["value": 2], ts: 2)
-        let whole = try put(k1) + put(k2) + line(["del": .string(k1.key)])
-        let file = MemoryOutboxLog(whole + #"{"put":{"key":"did:plc:me::to.at"#)
+        let torn = #"{"put":{"key":"did:plc:me::to.at"#
+        let file = MemoryOutboxLog(try put(k1) + put(k2) + line(["del": .string(k1.key)]) + torn)
+        file.failsWrites = true
         let outbox = try file.open()
-        #expect(outbox.ops(for: V.me) == [k2])
-        #expect(file.text == whole, "the torn line is cut off")
+        #expect(outbox.ops(for: V.me) == [k2], "read, whatever can be written")
+        file.failsWrites = false
         let k3 = V.op("3", "entry", "k3", ts: 3)
         try outbox.add(k3)
-        #expect(try file.open().ops(for: V.me) == [k2, k3], "and the next one never runs into it")
+        #expect(file.lines[3] == torn && file.lines.count == 5, "the next one never runs into it")
+        try outbox.add(V.op("4", "entry", "k4", ts: 4))
+        #expect(!file.text.contains("\n\n"))
+        #expect(try file.open().ops(for: V.me).map(\.id) == ["2", "3", "4"])
     }
 
     /// The last line whole but for its line break: kept.
@@ -188,8 +192,8 @@ import Testing
             try (whole + Data(#"{"puts":[{"#.utf8)).write(to: url)
             let outbox = try Outbox(log: OutboxLog(url: url))
             #expect(outbox.ops(for: V.me) == [a])
-            #expect(try Data(contentsOf: url) == whole)
             try outbox.add(b)
+            #expect(try Data(contentsOf: url).starts(with: whole))
             #expect(try Outbox(log: OutboxLog(url: url)).ops(for: V.me) == [a, b])
         }
     }

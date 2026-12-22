@@ -9,10 +9,10 @@
 //   {"del": "<key>"}       the op under that key is gone
 //
 // Replaying the lines in order gives the live ops. A crash can cut only the
-// last line short: opening the log cuts such a tail off, so the next line
-// never runs into it. A line in the middle that can't be read is skipped,
-// never the whole log. The file is written anew with just the live ops when
-// it has grown well past them.
+// last line short: the next line then begins on a line of its own, never run
+// into it, and opening the log writes nothing. A line that can't be read is
+// skipped, never the whole log. The file is written anew with just the live
+// ops when it has grown well past them.
 //
 // An append returns once the line is the file's, which outlives this process;
 // it is not forced to the disk, as the web's isn't. The log is on the main
@@ -37,6 +37,8 @@ import Foundation
     private let file: any OutboxLogFile
     /// The lines in the file now, dead ones and all.
     private(set) var lineCount = 0
+    /// The file ends inside a line, so the next one starts with a line break.
+    private var endsMidLine = false
 
     public init(file: any OutboxLogFile) {
         self.file = file
@@ -80,29 +82,18 @@ import Foundation
 
     // MARK: Reading
 
-    /// The live ops, by key. Cuts a torn last line off the file. Throws when
-    /// the file is there and can't be read: starting empty would lose every
-    /// change waiting in it.
+    /// The live ops, by key. Throws when the file is there and can't be read:
+    /// starting empty would lose every change waiting in it.
     func replay() throws -> [String: OutboxOp] {
         lineCount = 0
-        guard let data = try file.read(), !data.isEmpty else { return [:] }
+        endsMidLine = false
+        guard let data = try file.read(), let last = data.last else { return [:] }
         let newline = UInt8(ascii: "\n")
+        endsMidLine = last != newline
         var ops: [String: OutboxOp] = [:]
-        // Any line break ends a line, so only the bytes after the last one can
-        // be a line cut short. One whole but for its break is kept.
-        var lines = data.split(separator: newline, omittingEmptySubsequences: false)
-        let tail = lines.removeLast()
-        for line in lines where !line.isEmpty {
+        for line in data.split(separator: newline) {
             lineCount += 1
             if let line = Line(Data(line)) { apply(line, to: &ops) }
-        }
-        guard !tail.isEmpty else { return ops }
-        if let whole = Line(Data(tail)) {
-            lineCount += 1
-            apply(whole, to: &ops)
-            try file.append(Data([newline]))
-        } else {
-            try file.replace(with: Data(data.dropLast(tail.count)))
         }
         return ops
     }
@@ -120,7 +111,9 @@ import Foundation
     /// Adds the lines in one write.
     func append(_ lines: [Line]) throws {
         guard !lines.isEmpty else { return }
-        try file.append(Self.bytes(lines))
+        let bytes = try Self.bytes(lines)
+        try file.append(endsMidLine ? Data([UInt8(ascii: "\n")]) + bytes : bytes)
+        endsMidLine = false
         lineCount += lines.count
     }
 
@@ -132,6 +125,7 @@ import Foundation
         let lines = Outbox.ordered(ops.values).map(Line.put)
         guard let data = try? Self.bytes(lines), (try? file.replace(with: data)) != nil else { return }
         lineCount = lines.count
+        endsMidLine = false
     }
 
     private static func bytes(_ lines: [Line]) throws -> Data {
