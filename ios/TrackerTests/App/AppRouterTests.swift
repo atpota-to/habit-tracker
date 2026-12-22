@@ -241,6 +241,19 @@ import TrackerKit
         #expect(router.trackersPath == [.tracker(uri: Self.read, suffix: nil), .tracker(uri: Self.run, suffix: nil)])
     }
 
+    /// A group that is deleted leaves for Groups, which it was opened from: once.
+    @Test func replacingWithThePageUnderneathGoesBackToIt() {
+        let router = router(), group = "at://did:plc:me/space/to.atpota.tracker.group/3kcrew"
+        router.openGroups()
+        router.openGroup(group)
+        #expect(router.friendsPath == [.groups, .group(uri: group)])
+        router.openGroups(replace: true)
+        #expect(router.friendsPath == [.groups])
+        router.openGroup(group, replace: true)
+        router.openGroups(replace: true)
+        #expect(router.friendsPath == [.groups])
+    }
+
     /// `…/log` opens its sheet, then becomes the tracker's page.
     @Test func theLogAddressBecomesThePage() {
         let router = router()

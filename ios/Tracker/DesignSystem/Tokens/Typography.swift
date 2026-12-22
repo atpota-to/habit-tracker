@@ -121,6 +121,8 @@ nonisolated enum TypeRole: Sendable, CaseIterable {
     case repeatAction
     /// A sheet's title when an icon leads it.
     case sheetTitleWithIcon
+    /// A flow's step ("Make a private group") on iPhone, and on iPad.
+    case flowTitle, flowTitlePad
     /// An avatar's initials, by the circle's size. These never grow: the
     /// circle is fixed.
     case initials32, initials36, initials40, initials44, initials60, initials76
@@ -184,6 +186,8 @@ extension TypeRole {
         case .cardName: .init(size: 17, line: 22, face: .text, weight: .bold, style: .headline)
         case .repeatAction: .init(size: 19, line: 24, face: .display, weight: .heavy, style: .title3)
         case .sheetTitleWithIcon: .init(size: 24, line: 28, face: .display, weight: .heavy, tracking: -0.01, style: .title2)
+        case .flowTitle: .init(size: 32, line: 36, face: .display, weight: .heavy, tracking: tight, style: .largeTitle)
+        case .flowTitlePad: .init(size: 36, line: 42, face: .display, weight: .heavy, tracking: tight, style: .largeTitle)
         case .initials32: .init(size: 12, line: 12, face: .text, weight: .heavy)
         case .initials36: .init(size: 13, line: 13, face: .text, weight: .heavy)
         case .initials40: .init(size: 14, line: 14, face: .text, weight: .heavy)
