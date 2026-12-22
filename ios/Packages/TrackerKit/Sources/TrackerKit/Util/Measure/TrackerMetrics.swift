@@ -1326,7 +1326,9 @@ public struct TrackerMetrics: Sendable {
         if substrate == .number {
             words = sup.map { alone ? $0 : "\($0) day" } ?? (most ? "Best day" : "Lowest day")
         } else if substrate == .time {
-            words = "\(sup ?? "") \(session)"
+            // No superlative only when the metric is broken, where the web
+            // prints "Undefined session".
+            words = sup.map { "\($0) \(session)" } ?? session
         } else if let sup {
             // A form's own name reads best: "Longest ride", else the column's.
             let name = JSText.trim(Connections.text(t?.value["name"]))
