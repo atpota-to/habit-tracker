@@ -18,7 +18,7 @@ struct NewGroupFlow: View {
 
 private struct NewGroupPage: View {
     @State private var model: NewGroupModel
-    @State private var question = LeaveQuestion()
+    @State private var question = LeaveQuestion<Void>()
     @Environment(AppRouter.self) private var router
     @Environment(SyncStatus.self) private var sync
 
@@ -53,11 +53,11 @@ private struct NewGroupPage: View {
             }
         }
         .asksBeforeLeaving(when: { [model] in model.state.hasDraft }, ask: { [question] in await question.ask() })
-        .sheet(isPresented: Binding(get: { question.isUp }, set: { if !$0 { question.answer(false) } })) {
+        .sheet(isPresented: Binding(get: { question.isUp }, set: { if !$0 { question.settle(false) } })) {
             ConfirmSheet(
                 title: model.state.leaveTitle, message: NewChallengeState.leaveLine,
-                keep: ConfirmAnswer(NewChallengeState.leaveKeep) { question.answer(false) },
-                confirm: ConfirmAnswer(NewChallengeState.leaveGo) { question.answer(true) }, closeLabel: NewChallengeState.leaveClose)
+                keep: ConfirmAnswer(NewChallengeState.leaveKeep) { question.settle(false) },
+                confirm: ConfirmAnswer(NewChallengeState.leaveGo) { question.settle(true) }, closeLabel: NewChallengeState.leaveClose)
         }
     }
 
@@ -75,29 +75,6 @@ private struct NewGroupPage: View {
         guard case .open(let uri, let waiting, let name) = next else { return }
         router.openGroup(uri, handoff: waiting.isEmpty && name == nil ? nil : GroupHandoff(people: waiting, name: name), replace: true)
     }
-}
-
-/// The page's question before it is left, waiting for its answer.
-@Observable private final class LeaveQuestion {
-    private(set) var isUp = false
-    @ObservationIgnored private var waiting: CheckedContinuation<Bool, Never>?
-
-    /// True lets the page go. Asked again meanwhile, the first is a no.
-    func ask() async -> Bool {
-        waiting?.resume(returning: false)
-        return await withCheckedContinuation {
-            waiting = $0
-            isUp = true
-        }
-    }
-
-    func answer(_ goes: Bool) {
-        isUp = false
-        waiting?.resume(returning: goes)
-        waiting = nil
-    }
-
-    isolated deinit { waiting?.resume(returning: false) }
 }
 
 // MARK: - The form
