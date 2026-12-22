@@ -121,4 +121,20 @@ import Testing
             }
         }
     }
+
+    /// Every tracker of the sample has something to say, and Run reads as the
+    /// artboard draws it.
+    @Test func everyTrackerHasAReading() throws {
+        let readings = Readings(cal: Self.cal, locale: Locale(identifier: "en_US"),
+                                words: DateWords(locale: Locale(identifier: "en_US"), cal: Self.cal),
+                                viewer: UnitsViewer(system: .metric, did: nil))
+        let at = LandingSample.moment(Self.moments[2], cal: Self.cal)
+        let w = LandingSample.buildWeek(at, cal: Self.cal)
+        for t in w.trackers {
+            let reading = readings.trackerReading(t, entries: w.entriesByTracker[t.uri] ?? [], now: at,
+                                                  ctx: ProjectContext(trackers: w.trackers, entriesByTracker: w.entriesByTracker))
+            #expect(!reading.isEmpty, "\(t.tracker.name)")
+            if t.rkey == "run" { #expect(reading == "14.1 of 20 km") }
+        }
+    }
 }

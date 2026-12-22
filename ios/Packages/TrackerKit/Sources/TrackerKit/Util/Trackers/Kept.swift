@@ -1,7 +1,7 @@
 // "Kept" (docs/ios/port/05-utils-trackers.md §2.16; `src/utils/kept.js`): a
 // tracker's per-day benchmark, and whether its goal was met on a given day.
-// Here are the two functions 04's `Readings` reads (04 §2.11.6): the week's
-// counts and the desktop ledger's rows join with the rest of 05's `Kept`.
+// Here are the two functions 04's `Readings` reads (04 §2.11.6); the week's
+// counts and the desktop ledger's rows are in `KeptLedger.swift`.
 //
 // A project's day reads its steps through `ProjectModel.projectSteps`, so
 // one whose linked goals are met now reads as kept.
