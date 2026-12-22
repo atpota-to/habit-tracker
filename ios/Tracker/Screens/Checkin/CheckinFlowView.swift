@@ -85,8 +85,7 @@ private struct CheckinScreen: View {
         // One screen for every phase, so only what is in it changes when the
         // occurrence opens.
         FocusScreen(
-            session.name, surface: .checkin, exit: exit, title: isAsking ? nil : session.name, step: step,
-            context: isAsking ? session.name : nil
+            session.name, surface: .checkin, exit: exit, step: step, context: isAsking ? session.name : nil
         ) {
             if isAsking, let current = session.engine.current {
                 CheckinCards(session: session, current: current, isAtQuestion: $isAtQuestion)
@@ -94,7 +93,11 @@ private struct CheckinScreen: View {
                 CheckinNotAskingView(session: session)
             }
         } progress: {
-            if isAsking, let progress { SegmentedProgress(total: progress.total, current: progress.current, states: segments, color: color) }
+            if isAsking, let progress {
+                SegmentedProgress(total: progress.total, current: progress.current, states: segments, color: color)
+            } else {
+                Text(verbatim: session.name).type(.buttonSm).lineLimit(1)
+            }
         }
         .sheet(item: $session.noteItem) { item in
             NoteSheet(session: session, item: item)

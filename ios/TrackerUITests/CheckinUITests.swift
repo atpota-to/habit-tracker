@@ -6,10 +6,11 @@
 import XCTest
 
 nonisolated final class CheckinUITests: XCTestCase {
-    @MainActor private func open(_ route: String = "/check-in/evening", fixture: String = "default", _ arguments: String...) -> XCUIApplication {
+    /// - Parameter offline: The network goes once the account has loaded.
+    @MainActor private func open(_ route: String = "/check-in/evening", fixture: String = "default", offline: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-fixture", fixture, "-route", route] + arguments
+        app.launchArguments = ["-fixture", fixture, "-route", route] + (offline ? ["-offline"] : [])
         app.launch()
         return app
     }
@@ -32,7 +33,7 @@ nonisolated final class CheckinUITests: XCTestCase {
 
     /// Every tracker the evening asks about, one after another, to the summary.
     @MainActor func testAWholeCheckIn() {
-        let app = open("-offline")
+        let app = open(offline: true)
         asks("How many glasses of water today?", in: app, 60)
         XCTAssertTrue(app.staticTexts["1 of 6"].exists)
         press("Log 5 glasses", in: app)
@@ -56,7 +57,7 @@ nonisolated final class CheckinUITests: XCTestCase {
 
     /// A note, Undo, No, Later, a skip and Back.
     @MainActor func testTheWaysRoundAnAnswer() {
-        let app = open("-offline")
+        let app = open(offline: true)
         asks("How many glasses of water today?", in: app, 60)
         press("Log 5 glasses", in: app)
         asks("Did you stretch today?", in: app)
@@ -143,7 +144,8 @@ nonisolated final class CheckinUITests: XCTestCase {
             XCTAssertTrue(app.descendants(matching: .any)[first].firstMatch.waitForExistence(timeout: 60))
             try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
                 XCTContext.runActivity(named: "\(fixture): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-                return false
+                // How far along it is: there is nothing there to press.
+                return issue.auditType == .hitRegion && issue.element?.label == "Check-in progress"
             }
         }
     }
