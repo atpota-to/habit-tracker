@@ -14,8 +14,10 @@ struct PhoneShell: View {
         let running = RunningClockStrip.shown(store.runningTimer, at: router.path(showing: router.selectedTab))
         TabView(selection: Binding(get: { router.selectedTab }, set: { router.select($0) })) {
             ForEach(Place.allCases, id: \.self) { place in
-                Tab(place.label, systemImage: place.symbol, value: place) { PlaceStack(place: place).asksOnTabPress() }
-                    .badge(place == .you ? unread : nil)
+                Tab(value: place) { PlaceStack(place: place).asksOnTabPress() } label: {
+                    PlaceLabel(place: place, isCurrent: place == router.selectedTab)
+                }
+                .badge(place == .you ? unread : nil)
             }
         }
         .tint(Palette.ink)
@@ -30,6 +32,21 @@ struct PhoneShell: View {
         let count = NotificationStore.unreadCount(notifications.items, lastSeen: notifications.lastSeen)
         guard count > 0 else { return nil }
         return Text(verbatim: A11yText.badgeText(count)).accessibilityLabel(Text(verbatim: UnreadWords.badge(count)))
+    }
+}
+
+/// A place in the tab bar: its glyph in outline, filled for the one you are in.
+/// Left to itself the system fills all four.
+private struct PlaceLabel: View {
+    let place: Place
+    let isCurrent: Bool
+
+    var body: some View {
+        Label {
+            Text(verbatim: place.label)
+        } icon: {
+            Image(systemName: isCurrent ? place.currentSymbol : place.symbol).environment(\.symbolVariants, .none)
+        }
     }
 }
 
@@ -48,8 +65,10 @@ struct BootingPhoneShell: View {
         let place = RouteParser.tabForPath(router.gatePath, me: router.me()) ?? .home
         TabView(selection: .constant(place)) {
             ForEach(Place.allCases, id: \.self) { each in
-                Tab(each.label, systemImage: each.symbol, value: each) {
+                Tab(value: each) {
                     NavigationStack { BootView(shape: shape) }
+                } label: {
+                    PlaceLabel(place: each, isCurrent: each == place)
                 }
             }
         }

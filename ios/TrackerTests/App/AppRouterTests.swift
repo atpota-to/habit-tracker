@@ -800,4 +800,17 @@ import TrackerKit
         router.openTracker(Self.read)
         #expect(router.focus.returning == nil)
     }
+
+    /// A page under a flow, and an iPad's place behind another, stay in the
+    /// window: neither names the scene, nor takes focus.
+    @Test func onlyThePageShowingIsInFront() {
+        let router = router()
+        router.openTracker(Self.run)
+        #expect(router.isShowing(.trackers) && !router.isShowing(.home) && router.isShowing(nil))
+        #expect(router.isInFront(place: .trackers, isInFlow: false) && !router.isInFront(place: .home, isInFlow: false))
+        router.openCheckin("evening")
+        #expect(router.isInFront(place: nil, isInFlow: true) && !router.isInFront(place: .trackers, isInFlow: false))
+        router.endFlow()
+        #expect(router.isInFront(place: .trackers, isInFlow: false) && !router.isInFront(place: nil, isInFlow: true))
+    }
 }

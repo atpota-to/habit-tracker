@@ -2,8 +2,9 @@
 // `src/app/AppRoot.jsx`): the gate, the flow over it, the sheets and toasts
 // over both, and what is on hand to every view.
 //
-// The gate's change draws at once. It never re-makes the app for another
-// account: the same stores are bound again, and the router starts over.
+// The gate's change draws at once. Another account is bound in the same stores,
+// and the router starts over; the shell and first run are made again for it, as
+// the web's reload makes them, so nothing a screen kept is the last account's.
 
 import SwiftUI
 import TrackerKit
@@ -18,7 +19,11 @@ struct AppRootView: View {
         // Read here, so each change is a new gate.
         let phase = phase, isSignedOut = container.auth.isReady && !container.auth.isAuthenticated
         Gate(phase: phase, container: container)
-            .onChange(of: phase, initial: true) { _, next in container.router.gate(next) }
+            // Where a link opens the app is there at once, as the web's first
+            // page is: a flow never rises over a Home nobody asked for.
+            .onChange(of: phase, initial: true) { _, next in
+                withTransaction(\.disablesAnimations, true) { container.router.gate(next) }
+            }
             .appSheets(container.config, inFlow: false)
             .editProfileSheet()
             .flowCover(container.config)
@@ -90,9 +95,14 @@ private struct Gate: View {
         switch phase {
         case .booting: booting
         case .signedOut: PublicLayout()
-        case .onboarding: FirstRunView()
+        // The next account may be here before a frame is drawn without one, and
+        // the phase then never leaves `.ready`.
+        case .onboarding: FirstRunView().id(container.store.did)
         case .ready:
-            if layout == .phone { PhoneShell() } else { PadShell() }
+            Group {
+                if layout == .phone { PhoneShell() } else { PadShell() }
+            }
+            .id(container.store.did)
         }
     }
 
