@@ -266,6 +266,7 @@ import Testing
         await store.savePreferences(["theme": .set("dark")])
         await store.setUnits(.imperial)
         #expect(await store.syncConnectedTracker(run()) == ConnectionSyncResult(ok: false))
+        await noConnections()
         await noSingletons()
         await noCheckins()
         await noThings()
@@ -312,6 +313,28 @@ import Testing
         store.restoreEntry(garden, entry: entry)
         #expect(store.setEntryVisibility(garden, entry: entry, visibility: .public) == no)
         #expect(store.runningTimer == nil && store.timerConflicts.isEmpty && store.deletedRows.isEmpty)
+    }
+
+    /// Counting another app's records, and sharing.
+    private func noConnections() async {
+        let no = ConnectionSyncResult(ok: false), run = run(), posts = ConnectionConfig(raw: ["collection": "app.bsky.feed.post"])
+        #expect(await store.syncLibraryCount(run, records: []) == no)
+        #expect(await store.refreshConnection(run) == no)
+        #expect(await store.backfillConnectedTracker(run) == no)
+        #expect(await store.backfillWithFeedback(run) == no)
+        #expect(await store.previewConnection(posts) == nil)
+        #expect(await store.fetchRepoCollections() == [])
+        #expect(await store.fetchSampleFields("app.bsky.feed.post") == SampleFields())
+        await store.connectTracker(run, connection: posts)
+        store.disconnectTracker(run)
+        store.saveShareConfig(run, ShareConfig(raw: ["enabled": true]))
+        store.markTrackerShared(run.uri)
+        store.maybeAutoShare(run, number: (5, "2026-10-18"))
+        store.maybeAutoShareMilestone(V.row("project", "move", ["share": ["enabled": true]]))
+        await store.setAutoShareEnabled(false)
+        await store.setHaptics(false)
+        #expect(store.isAutoShareEnabled && world.compose.pendingCount == 0)
+        #expect(world.device.kv.string(forKey: ShareLedger.key(did: V.me)) == nil)
     }
 
     private func noSingletons() async {

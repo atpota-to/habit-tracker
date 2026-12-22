@@ -58,6 +58,8 @@ import Testing
     }
 
     static let me = StoreVectors.me
+    /// Where the links of a post lead.
+    static let webApp = "https://app.test"
 
     let device: Device
     let clock: Clock
@@ -70,6 +72,9 @@ import Testing
     let sync: SyncStatus
     let toasts: ToastCenter
     let spaces = SpaceStore()
+    let shares: ShareLedger
+    /// What was asked of the composer waits here until a test takes it.
+    let compose = ComposeRequests()
     let haptics = Haptics()
     let store: TrackerStore
 
@@ -79,9 +84,11 @@ import Testing
     ///   - services: the host of an earlier world, kept.
     ///   - launch: which launch this is, so its ids don't repeat an earlier
     ///     one's.
+    ///   - webApp: where the links of a post lead; nil in a build with no web
+    ///     address.
     init(on device: Device? = nil, services: FakeStoreServices? = nil, now: String = "2026-10-18T19:20:00.000Z",
          timeZone: String = "Europe/London", locale: String = "en_GB", handles: [String: String] = [:],
-         launch: Int = 0) {
+         launch: Int = 0, webApp: String? = StoreWorld.webApp) {
         let device = device ?? Device()
         self.device = device
         clock = Clock(now, timeZone: timeZone, locale: locale)
@@ -92,11 +99,12 @@ import Testing
         snapshots = SnapshotCache(files: device.files, timers: timers)
         sync = SyncStatus(timers: timers)
         toasts = ToastCenter(timers: timers)
+        shares = ShareLedger(kv: device.kv)
         // Spaces don't work here until a test says they do.
         spaces.update { $0.status = .unsupported; $0.reason = .pds }
         store = TrackerStore(services: self.services, outbox: outbox, snapshots: snapshots, kv: device.kv, sync: sync,
                              toasts: toasts, spaces: spaces, device: CheckinDeviceStore(kv: device.kv, clock: clock, timers: timers),
-                             shares: ShareLedger(kv: device.kv), compose: ComposeRequests(), clock: clock, ids: ids,
+                             shares: shares, compose: compose, links: AppLinks(origin: webApp), clock: clock, ids: ids,
                              connectivity: network, timers: timers, haptic: { [haptics] in haptics.felt.append($0) })
     }
 

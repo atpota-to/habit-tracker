@@ -91,6 +91,8 @@ import Observation
     @ObservationIgnored let device: CheckinDeviceStore
     @ObservationIgnored let shares: ShareLedger
     @ObservationIgnored let compose: ComposeRequests
+    /// Where a post's link leads: the web app.
+    @ObservationIgnored let links: AppLinks
     @ObservationIgnored let clock: any StoreClock
     @ObservationIgnored let ids: any IDSource
     @ObservationIgnored let connectivity: any ConnectivityProvider
@@ -171,18 +173,18 @@ import Observation
 
     public convenience init(services: any StoreServices, outbox: Outbox, snapshots: SnapshotCache,
                             kv: any KeyValueStore, sync: SyncStatus, toasts: ToastCenter, spaces: SpaceStore,
-                            device: CheckinDeviceStore, shares: ShareLedger, compose: ComposeRequests,
+                            device: CheckinDeviceStore, shares: ShareLedger, compose: ComposeRequests, links: AppLinks,
                             clock: any StoreClock, ids: any IDSource, connectivity: any ConnectivityProvider,
                             haptic: @escaping @MainActor (HapticIntent) -> Void) {
         self.init(services: services, outbox: outbox, snapshots: snapshots, kv: kv, sync: sync, toasts: toasts,
-                  spaces: spaces, device: device, shares: shares, compose: compose, clock: clock, ids: ids,
-                  connectivity: connectivity, timers: SystemStoreTimers(), haptic: haptic)
+                  spaces: spaces, device: device, shares: shares, compose: compose, links: links, clock: clock,
+                  ids: ids, connectivity: connectivity, timers: SystemStoreTimers(), haptic: haptic)
     }
 
     init(services: any StoreServices, outbox: Outbox, snapshots: SnapshotCache, kv: any KeyValueStore,
          sync: SyncStatus, toasts: ToastCenter, spaces: SpaceStore, device: CheckinDeviceStore, shares: ShareLedger,
-         compose: ComposeRequests, clock: any StoreClock, ids: any IDSource, connectivity: any ConnectivityProvider,
-         timers: any StoreTimers, haptic: @escaping @MainActor (HapticIntent) -> Void) {
+         compose: ComposeRequests, links: AppLinks, clock: any StoreClock, ids: any IDSource,
+         connectivity: any ConnectivityProvider, timers: any StoreTimers, haptic: @escaping @MainActor (HapticIntent) -> Void) {
         self.services = services
         self.outbox = outbox
         self.snapshots = snapshots
@@ -193,6 +195,7 @@ import Observation
         self.device = device
         self.shares = shares
         self.compose = compose
+        self.links = links
         self.clock = clock
         self.ids = ids
         self.connectivity = connectivity
