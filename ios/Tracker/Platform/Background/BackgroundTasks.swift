@@ -66,7 +66,8 @@ nonisolated enum BackgroundTasks {
         // Nobody is signed in: whoever next is has their last days read.
         guard store.did != nil else { return container.auth.isReady }
         await hasLoaded(container)
-        let isDone = await store.healthChanged(change.metrics, days: change.days, deleted: change.deleted)
+        let isDone = change.isOfRoutes ? await store.healthRoutesChanged(days: change.days, wereDeleted: !change.deleted.isEmpty)
+            : await store.healthChanged(change.metrics, days: change.days, deleted: change.deleted)
         if UIApplication.shared.applicationState == .background {
             store.persistNow()
             Task { await withBackgroundTime(healthRefreshID) { await store.flush() } }
