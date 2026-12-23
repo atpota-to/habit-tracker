@@ -88,7 +88,7 @@ private struct TotalCard: View {
         let shape: RoundedRectangle = .rounded(Radius.card)
         let card = VStack(alignment: .leading, spacing: 0) {
             Text(verbatim: total.who).type(.secondary, weight: .bold).lineLimit(1)
-            Text(verbatim: total.figure).partFigure(compact: false)
+            PartFigure(total.figure)
             if let note = total.note { Text(verbatim: note).type(.caption, weight: .semibold) }
         }
         .padding(EdgeInsets(top: Space.s3, leading: Space.s4, bottom: Space.s3, trailing: Space.s4))
@@ -145,6 +145,7 @@ private struct RoundsTable: View {
                 line(TableLine(first: isCricket ? "Turn" : "Round", mine: "You", opponent: opponent, number: number, side: side, isHead: true))
                     // Each row says whose score is whose.
                     .accessibilityHidden(true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .hairline(.bottom)
                 ForEach(rows, id: \.index) { row in
                     HStack(spacing: 0) {
