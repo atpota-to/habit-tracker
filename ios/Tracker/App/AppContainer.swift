@@ -83,6 +83,8 @@ import TrackerKit
         var storeServices: (any StoreServices)?
         /// What pictures are read through.
         var images = ImageSession.shared
+        /// Apple Health; none until there is an engine behind it.
+        var health: StoreHealth?
         /// Where the reminders are kept.
         var notifications: any NotificationSystem = SystemNotifications()
     }
@@ -115,7 +117,7 @@ import TrackerKit
                                  outbox: parts.outbox, snapshots: parts.snapshots, kv: parts.kv, sync: sync, toasts: toasts,
                                  spaces: spaces, device: device, shares: ShareLedger(kv: parts.kv), compose: compose,
                                  links: AppLinks(origin: parts.config.webAppURL?.absoluteString), clock: parts.clock,
-                                 ids: parts.ids, connectivity: parts.connectivity, haptic: Haptics.fire)
+                                 ids: parts.ids, connectivity: parts.connectivity, health: parts.health, haptic: Haptics.fire)
         self.store = store
         notifications = NotificationStore(kv: parts.kv, connectivity: parts.connectivity) { [weak store] did in
             // Whom the account has blocked, as far as this device knows.
@@ -156,6 +158,7 @@ import TrackerKit
         hub = AccountChangeHub()
         hub[.shell] = ShellAccountHandler(router: router, watchers: watchers)
         hub[.reminders] = reminderSync
+        hub[.health] = HealthAccountHandler(store)
         hub[.support] = SupportAccountHandler(support)
         hub[.social] = SocialAccountHandler(social)
         hub.attach(to: signOut)
@@ -332,12 +335,14 @@ import TrackerKit
     /// read again.
     func becameActive() {
         store.localeChanged()
+        store.reloadHealth()
         auth.didBecomeActive()
         guard store.did != nil else { return }
         // Allowed or not in Settings meanwhile, and a day may have gone by.
         Task { await reminderSync.sync() }
         Task { await badge.sync() }
         store.foregroundResync()
+        Task { await store.reconcileRecentDays() }
         let now = clock.now()
         if notificationsReadAt.map({ now.timeIntervalSince($0) >= 60 }) ?? true {
             notificationsReadAt = now

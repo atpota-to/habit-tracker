@@ -18,16 +18,9 @@ public extension TrackerStore {
                       note: String? = nil, durationSeconds: Double? = nil) -> OkResult {
         guard did != nil, tracker.substrate == .time else { return OkResult(ok: false) }
         if refuseArchived(tracker) { return OkResult(ok: false, refusal: .archived) }
-        guard let times = SessionTimes(startedAt, endedAt, cal: clock.cal) else { return OkResult(ok: false) }
-        let rkey = ids.tid()
-        var value = entryValue(tracker, .time, date: "")
-        times.write(to: &value)
-        if let durationSeconds, durationSeconds.isFinite { value["value"] = SessionTimes.seconds(durationSeconds) }
-        value["choice"] = JSONValue.trimmed(category)
-        value["note"] = JSONValue.trimmed(note)
-        putEntry(tracker, rkey, value)
-        maybeAutoShare(tracker, note: value["note"]?.stringValue)
-        return OkResult(ok: true, rkey: rkey)
+        if let refusal = refuseFilledIn(tracker) { return OkResult(ok: false, refusal: refusal) }
+        return logSession(tracker, startedAt: startedAt, endedAt: endedAt, category: category, note: note,
+                          durationSeconds: durationSeconds)
     }
 
     /// Edits a session in place. A new start or end recomputes its length and
@@ -96,6 +89,7 @@ public extension TrackerStore {
     @discardableResult
     func startClock(_ tracker: RepoRecord, category: String? = nil, note: String? = nil, at: Date? = nil) -> OkResult? {
         guard did != nil, !tracker.uri.isEmpty else { return nil }
+        if let refusal = refuseFilledIn(tracker) { return OkResult(ok: false, refusal: refusal) }
         let next = RunningClock(trackerUri: tracker.uri, startedAt: ISOTime.string(at ?? clock.now()), category: category,
                                 note: note)
         if let running = runningTimer, began(running, after: at) {
@@ -137,8 +131,9 @@ public extension TrackerStore {
             sayClock(.clockArchived)
             return nil
         }
-        let result = addTimeEntry(tracker, startedAt: running.startedAt, endedAt: ISOTime.string(end),
-                                  category: running.category, note: running.note)
+        // One that ran before its tracker began to fill in is logged all the same.
+        let result = logSession(tracker, startedAt: running.startedAt, endedAt: ISOTime.string(end),
+                                category: running.category, note: running.note)
         if result.ok { endClock() }
         return result
     }
@@ -186,6 +181,22 @@ public extension TrackerStore {
 }
 
 extension TrackerStore {
+    /// `addTimeEntry`, once the tracker is known to take one.
+    @discardableResult
+    func logSession(_ tracker: RepoRecord, startedAt: String, endedAt: String, category: String?, note: String?,
+                    durationSeconds: Double? = nil) -> OkResult {
+        guard tracker.substrate == .time, let times = SessionTimes(startedAt, endedAt, cal: clock.cal) else { return OkResult(ok: false) }
+        let rkey = ids.tid()
+        var value = entryValue(tracker, .time, date: "")
+        times.write(to: &value)
+        if let durationSeconds, durationSeconds.isFinite { value["value"] = SessionTimes.seconds(durationSeconds) }
+        value["choice"] = JSONValue.trimmed(category)
+        value["note"] = JSONValue.trimmed(note)
+        putEntry(tracker, rkey, value)
+        maybeAutoShare(tracker, note: value["note"]?.stringValue)
+        return OkResult(ok: true, rkey: rkey)
+    }
+
     /// `clearRunningTimer`. A clock of this device's alone deletes nothing: the
     /// public record, if there is one, is another device's running clock.
     func endClock() {

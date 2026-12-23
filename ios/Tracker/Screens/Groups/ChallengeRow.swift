@@ -73,7 +73,7 @@ private struct ChallengeRowDrawing: View {
     var body: some View {
         let row = ChallengeRowReading(
             challenge, tracker: item.tracker, joined: item.participation != nil, board: board,
-            entries: item.tracker.map { store.entries(for: $0.uri) }, trackers: store.trackers, now: now,
+            entries: item.tracker.map { store.readEntries(for: $0.uri) }, trackers: store.trackers, now: now,
             words: DateWords(locale: clock.locale, cal: clock.cal), cal: clock.cal, viewer: store.unitsViewer)
         ListRow(
             title: row.title,

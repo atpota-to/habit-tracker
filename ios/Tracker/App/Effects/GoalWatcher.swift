@@ -40,7 +40,7 @@ import TrackerKit
     func run() async {
         let store = store, celebrations = celebrations
         let readings = Observations {
-            Reading(status: store.status, trackers: store.trackers, entries: store.entriesByTracker, partsState: store.partsState,
+            Reading(status: store.status, trackers: store.trackers, entries: store.effectiveEntriesByTracker, partsState: store.partsState,
                     viewer: store.unitsViewer, held: celebrations.held)
         }
         for await reading in readings { read(reading) }
