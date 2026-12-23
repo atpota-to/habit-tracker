@@ -31,6 +31,28 @@ struct AppConfigTests {
         #expect(try config(callback: "https:/oauth").nativeCallback == nil)
     }
 
+    /// Only the address itself, with what the backend adds to it.
+    @Test func whatIsTheCallback() throws {
+        func takes(_ callback: String, _ address: String) throws -> Bool {
+            try config(callback: callback).isOAuthCallback(#require(URL(string: address)))
+        }
+        let scheme = "to.atpota.tracker://oauth/callback", web = "https://app.example/oauth/native"
+        for own in [scheme, web] {
+            for more in ["", "?session=x&did=did%3Aplc%3Aa", "?error=Denied", "?", "#x", "?session=x#x"] {
+                #expect(try takes(own, own + more), "\(own)\(more)")
+            }
+            for other in ["/", "/x", "%20", ".x", "/?session=x"] { #expect(try !takes(own, own + other), "\(own)\(other)") }
+        }
+        for other in ["to.atpota.tracker://elsewhere/callback", "to.atpota.tracker://oauth", "to.atpota.tracker:/oauth/callback",
+                      "to.atpota.tracker://oauth/./callback", web] {
+            #expect(try !takes(scheme, "\(other)?session=x"), "\(other)")
+        }
+        for other in ["http://app.example/oauth/native", "https://app.example:444/oauth/native", "https://evil.example/oauth/native",
+                      "https://me@app.example/oauth/native", scheme] {
+            #expect(try !takes(web, "\(other)?session=x"), "\(other)")
+        }
+    }
+
     @Test func nothingSet() {
         for empty in ["", "  ", nil] {
             let c = AppConfig(values: { _ in empty })

@@ -170,6 +170,36 @@ struct BFFFaultTests {
         #expect(rig.tokens.tokenDids().isEmpty && rig.tokens.activeDid() == nil)
     }
 
+    /// An address a page in the sheet made up: b's own session under a's
+    /// name, or one that is nobody's. a stays signed in as it was, its token
+    /// with it, and nothing of b's is kept.
+    @Test func anAddressSomebodyMadeUp() async {
+        for answer in [MockTransport.Answer.json(BFFRig.session(b)), .status(401), .json(["authenticated": false])] {
+            let rig = await BFFRig.signedIn(a, token: "tok-a", grants: BFFRig.base)
+            rig.net.enqueue(answer, .json(BFFRig.session(a)))
+            let result = await rig.client.completeSignIn(callbackURL: URL(string: "\(home)?session=tok-x&did=\(a)")!)
+            #expect(result.session?.did == a && result.authenticated)
+            #expect(rig.net.requests.suffix(2).map(\.bearer) == ["tok-x", "tok-a"])
+            #expect(rig.tokens.token(for: a) == "tok-a" && rig.tokens.tokenDids() == [a] && rig.tokens.activeDid() == a)
+            #expect(await rig.client.sessionToken == "tok-a" && rig.list.map(\.did) == [a])
+        }
+        // Signed out there is nobody to go back to, and it says so.
+        let out = BFFRig(.json(BFFRig.session(b)))
+        #expect(await out.client.completeSignIn(callbackURL: URL(string: "\(home)?session=tok-x&did=\(a)")!) == InitializeResult(authenticated: false))
+        #expect(out.tokens.tokenDids().isEmpty && out.tokens.activeDid() == nil && out.list.isEmpty)
+        #expect(AuthWords.signInErrorWords(await out.client.authError) == AuthWords.generic)
+    }
+
+    /// One that couldn't be asked about is taken, and found out as soon as it can be.
+    @Test func aSessionFoundOutLater() async {
+        let rig = BFFRig(.offline, .json(BFFRig.session(b)), .json(BFFRig.session(b)))
+        #expect(await rig.client.completeSignIn(callbackURL: URL(string: "\(home)?session=tok-x&did=\(a)")!).offline == true)
+        let status = await rig.client.revalidate()
+        #expect(status.needsSignIn && status.signInReason == .expired && status.session?.did == a)
+        #expect(await rig.client.initialize() == InitializeResult(authenticated: false))
+        #expect(rig.tokens.tokenDids().isEmpty)
+    }
+
     // MARK: Calls that overlap
 
     /// Answers held until they are let go, one gate per path and token.
