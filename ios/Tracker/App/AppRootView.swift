@@ -19,11 +19,7 @@ struct AppRootView: View {
         // Read here, so each change is a new gate.
         let phase = phase, isSignedOut = container.auth.isReady && !container.auth.isAuthenticated
         Gate(phase: phase, container: container)
-            // Where a link opens the app is there at once, as the web's first
-            // page is: a flow never rises over a Home nobody asked for.
-            .onChange(of: phase, initial: true) { _, next in
-                withTransaction(\.disablesAnimations, true) { container.router.gate(next) }
-            }
+            .onChange(of: phase, initial: true) { _, next in container.router.gate(next) }
             .appSheets(container.config, inFlow: false)
             .editProfileSheet()
             .flowCover(container.config)
@@ -104,6 +100,12 @@ private struct Gate: View {
                 if layout == .phone { PhoneShell() } else { PadShell() }
             }
             .id(container.store.did)
+            // Opened at a flow, the web draws no page under it first. The
+            // cover rises over its own shape, never over Home.
+            .accessibilityHidden(container.router.isOpeningAtFlow)
+            .overlay {
+                if container.router.isOpeningAtFlow { BootView(shape: GatePhase.bootShape(path: container.router.gatePath)) }
+            }
         }
     }
 

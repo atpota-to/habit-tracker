@@ -44,6 +44,8 @@ import TrackerKit
     private(set) var address: String?
     /// The check-in first run finishes with, over the page it leaves to.
     @ObservationIgnored private var firstCheckin: String?
+    /// The app was opened at a flow whose cover isn't all the way up yet.
+    private var isRaisingFlow = false
 
     @ObservationIgnored let hints = RouteHints()
     @ObservationIgnored let focus = RouteFocus()
@@ -116,6 +118,15 @@ import TrackerKit
     /// waits, else the page showing.
     var gatePath: String { address ?? currentPath }
 
+    /// The app is opening at a flow, and the place under it hasn't been covered
+    /// yet: from before the gate lets the link through until the cover is up.
+    var isOpeningAtFlow: Bool {
+        isRaisingFlow || (phase != .ready && address.map { RouteParser.flowOf($0) != nil } == true)
+    }
+
+    /// The flow's cover is all the way up (`FlowCover`).
+    func flowIsUp() { isRaisingFlow = false }
+
     /// Whether a page is still on a stack, or the flow up.
     func isAlive(_ screen: GuardedScreen) -> Bool {
         switch screen {
@@ -176,6 +187,7 @@ import TrackerKit
             guard let waiting = address else { break }
             address = nil
             apply(DeepLink.resolve(waiting, me: me()))
+            isRaisingFlow = flow != nil
             if let checkin = firstCheckin { openCheckin(checkin) }
             firstCheckin = nil
         case .booting, .onboarding: break
@@ -240,6 +252,7 @@ import TrackerKit
         guards = [:]
         kept = [:]
         flow = nil
+        isRaisingFlow = false
         isEditingProfile = false
         legalPage = nil
         for place in Place.allCases { setPath([], of: place) }
@@ -412,6 +425,7 @@ import TrackerKit
     private func setFlow(_ next: FlowRoute?) {
         guard next != flow else { return }
         flow = next
+        if next == nil { isRaisingFlow = false }
         guards[.flow] = nil
         overlays.settle()
     }
