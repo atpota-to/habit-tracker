@@ -18,7 +18,7 @@ private let down = XRPCError(status: 503, code: nil, message: "down")
         let social = try await SocialWorld()
         await social.world.signIn()
         var run = social.world.create(.number, "run", name: "Run")
-        run.value.merge(["inputMethod": "value", "unit": "km", "scale": 1, "color": "brick"]) { $1 }
+        run.value.merge(["inputMethod": "value", "unit": "km", "scale": 1, "color": "brick", "visibility": "public"]) { $1 }
         social.store.trackers = [run]
         if spaces { await social.startSpaces() }
         return (social, run)
