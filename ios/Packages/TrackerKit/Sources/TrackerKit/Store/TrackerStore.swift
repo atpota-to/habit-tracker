@@ -100,6 +100,9 @@ import Observation
     @ObservationIgnored let timers: any StoreTimers
     /// Apple Health, and what this device keeps about it.
     @ObservationIgnored let health: StoreHealth
+    /// Told of every log made by hand, with a number's own value: what Siri
+    /// may suggest again (21 §9).
+    @ObservationIgnored public var didLog: ((_ tracker: RepoRecord, _ value: Int?) -> Void)?
 
     // MARK: The session (the web's module variables, §1.1)
 

@@ -51,10 +51,10 @@ struct HealthLinked {
     /// Its link reads Apple Health, on whichever device.
     var reads: Bool { link.direction == .read || link.direction == .both }
     var saves: Bool { link.direction == .write || link.direction == .both }
-    /// Each sample is an entry of its own.
-    var isEvent: Bool {
-        HealthPresets.preset(of: link, trackerURI: tracker.uri, sport: Workout.storedSportOf(tracker)).isEvent
-    }
+    /// What it reads are entries of their own rather than one figure a day: a
+    /// session, a workout, a blood pressure reading, a day's line of a choice.
+    /// Only a number tracker takes a figure.
+    var isEvent: Bool { tracker.substrate != .number }
     /// One entry a day, filled in from Apple Health and typed into: the day is
     /// Apple Health's total, with what was typed saved there.
     var isTypedThrough: Bool { link.direction == .both && tracker.substrate == .number }

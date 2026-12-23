@@ -249,7 +249,11 @@ extension TrackerStore {
                 if let sample = try await contribution(source, linked, typed: entry.entry.value ?? 0, day: day, now: now) {
                     // One edited or deleted meanwhile has been noted again.
                     guard generation == self.generation, stillSaves(linked), self.entry(rkey, of: uri) == entry else { continue }
-                    try await source.save(dayEntry(sample, of: linked.tracker, on: day), of: linked.tracker, link: linked.link, editedAt: clock.now())
+                    // Its own entry, with its own `createdAt`: that is how the
+                    // source knows it for the one it saved before.
+                    var own = entry
+                    own.value["value"] = .int(sample)
+                    try await source.save(own, of: linked.tracker, link: linked.link, editedAt: clock.now())
                 }
             } catch {
                 health.log(.info, "health: an entry not saved, tried again after a load")

@@ -56,6 +56,7 @@ import FoundationNetworking
             var tables: [String: [JSONObject]] = [:]
             var answers: [String: Answer] = [:]
             var failing: Set<String> = []
+            var refusals: [String: (status: Int, body: JSONValue)] = [:]
             var isOffline = false
             var gates: [String: Gate] = [:]
             var records: [String: JSONObject] = [:]
@@ -74,6 +75,8 @@ import FoundationNetworking
         /// A 500 from each until it is `mended`.
         func fail(_ names: String...) { state.withLock { $0.failing.formUnion(names) } }
         func mend(_ names: String...) { state.withLock { $0.failing.subtract(names) } }
+        /// A refusal in its own words from `name`, until nil.
+        func refuse(_ name: String, _ answer: (status: Int, body: JSONValue)?) { state.withLock { $0.refusals[name] = answer } }
         func set(offline: Bool) { state.withLock { $0.isOffline = offline } }
 
         /// Everything asked of `name` from now on waits for the gate.
@@ -131,9 +134,10 @@ import FoundationNetworking
             await gate?.pass()
             state.withLock { $0.busy += 1 }
             defer { state.withLock { $0.busy -= 1 } }
-            let now = state.withLock { (offline: $0.isOffline, fails: $0.failing.contains(name), answer: $0.answers[name]) }
+            let now = state.withLock { (offline: $0.isOffline, fails: $0.failing.contains(name), refusal: $0.refusals[name], answer: $0.answers[name]) }
             if now.offline { throw URLError(.notConnectedToInternet) }
             if now.fails { return try MockTransport.Answer.json(["message": "down"], status: 500).get() }
+            if let no = now.refusal { return try MockTransport.Answer.json(no.body, status: no.status).get() }
             if let answer = now.answer { return try MockTransport.Answer.json(answer(request)).get() }
             return try (name.hasPrefix("trackerapp_") ? table(request, name) : host(request, name)).get()
         }

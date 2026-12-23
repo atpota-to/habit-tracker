@@ -56,19 +56,39 @@ public extension TrackerStore {
     ///   - metrics: `HealthMetric` ids.
     ///   - days: the local days the samples added and deleted fall on. nil: it
     ///     can't be told which, so the last ones are read.
+    ///   - deleted: the UUIDs of samples deleted, which say nothing of their
+    ///     day. One that made an entry here is told by that entry's key; one
+    ///     that was part of a day's figure can't be, so the last days are read.
     /// - Returns: false when it isn't all dealt with: Apple Health couldn't be
     ///   read, or the account's records aren't whole yet. What isn't is still
     ///   to come while the app runs; to have it after a relaunch, the caller
     ///   says it again (it doesn't move its place in Apple Health's changes).
     @discardableResult
-    func healthChanged(_ metrics: Set<String>, days: Set<String>?) async -> Bool {
+    func healthChanged(_ metrics: Set<String>, days: Set<String>?, deleted: Set<String> = []) async -> Bool {
         guard did != nil, health.isAvailable, !health.device.isHeld else { return false }
-        let generation = generation
         let due = days.map { HealthDue(days: $0, vouched: $0) } ?? HealthDue(days: healthDays(Self.healthWindow))
-        let uris = filledIn.filter { metrics.contains(healthLinked($0)?.link.metric ?? "") }.map(\.uri)
-        await syncHealth(uris, due)
-        guard generation == self.generation, loadedAt != nil else { return false }
-        return uris.allSatisfy { healthSession.unread[$0] == nil && healthSession.awaitingLoad[$0] == nil }
+        let generation = generation, changed = filledIn.compactMap(healthLinked).filter { metrics.contains($0.link.metric ?? "") }
+        for linked in changed {
+            var due = due
+            if linked.isEvent {
+                let gone = deletedDays(of: linked, deleted)
+                due.add(HealthDue(days: gone, vouched: gone))
+            } else if !deleted.isEmpty {
+                due.add(HealthDue(days: healthDays(Self.healthWindow)))
+            }
+            await syncHealth(linked.tracker.uri, due)
+            guard generation == self.generation else { return false }
+        }
+        return loadedAt != nil && changed.map(\.tracker.uri).allSatisfy {
+            healthSession.unread[$0] == nil && healthSession.awaitingLoad[$0] == nil
+        }
+    }
+
+    /// `HealthGate.save` for what is logged by hand on this tracker, asked at
+    /// the moment a sample of it is saved: whatever was agreed may have been
+    /// taken back since the save was asked for.
+    func maySaveToHealth(_ trackerURI: String) -> Bool {
+        healthLinked(trackerURI).map { savesToHealth($0, isAuto: false) } ?? false
     }
 }
 
@@ -82,6 +102,15 @@ extension TrackerStore {
     /// not give its own when the rest of the load comes back.
     func hasReadEntries(of tracker: RepoRecord) -> Bool {
         loadedAt != nil && (tracker.spaceURI.map(spaceEntryReads.contains) ?? true)
+    }
+
+    /// The days of the entries those samples made in one tracker.
+    private func deletedDays(of linked: HealthLinked, _ uuids: Set<String>) -> Set<String> {
+        guard !uuids.isEmpty else { return [] }
+        let uri = linked.tracker.uri
+        let rkeys = Set(uuids.map { HealthDerivation.eventRkey(trackerURI: uri, uuid: $0) })
+        let held = entries(for: uri) + (health.overlay.entriesByTracker[uri] ?? [])
+        return Set(held.filter { rkeys.contains($0.rkey) }.compactMap { $0.value["date"]?.stringValue })
     }
 
     /// Today and the days before it, `count` in all.
