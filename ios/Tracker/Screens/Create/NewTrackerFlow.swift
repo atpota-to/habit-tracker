@@ -193,7 +193,7 @@ private struct NewTrackerPage: View {
             case .todo: .todo
             }
             let target = NewTrackerStep(rawValue: row.id.rawValue) ?? .kind
-            return FlowStep(id: row.id.rawValue, title: row.title, value: row.value, state: state,
+            return FlowStep(id: row.id.rawValue, title: row.title, value: row.value.flatMap { $0.isEmpty ? nil : $0 }, state: state,
                             onSelect: row.state == .done ? { go(.open(target)) } : nil)
         }
     }

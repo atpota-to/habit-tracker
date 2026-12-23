@@ -57,7 +57,7 @@ import TrackerKit
         let now: String
         let says: JSONObject
 
-        var testDescription: String { text("name") ?? "" }
+        var testDescription: String { text("title") ?? "" }
         func text(_ key: String) -> String? { says[key]?.stringValue }
         func labels(_ key: String) -> [String] { (says[key]?.arrayValue ?? []).compactMap(\.stringValue) }
 
@@ -140,12 +140,12 @@ import TrackerKit
         #expect(model.state.isLast && model.state.primary == "Create Run far")
         await model.create()
         let made = try rig.made("Run far")
-        #expect(rig.app.router.flow == nil && rig.app.router.selectedTab == .home)
-        #expect(rig.app.router.path(of: .home) == [.tracker(uri: made.uri, suffix: nil)])
+        #expect(rig.app.router.flow == nil && rig.app.router.selectedTab == .trackers)
+        #expect(rig.app.router.path(of: .trackers) == [.tracker(uri: made.uri, suffix: nil)])
         #expect(rig.toasts.last?.message == "Run far is ready.")
-        // Back is where New tracker was opened, never New tracker.
+        // Back is the list, never New tracker.
         rig.app.router.goBack()
-        #expect(rig.app.router.currentPath == "/")
+        #expect(rig.app.router.currentPath == "/trackers")
         // Pressed again, there is only the one.
         await model.create()
         #expect(rig.store.trackers.count { $0.tracker.name == "Run far" } == 1)
