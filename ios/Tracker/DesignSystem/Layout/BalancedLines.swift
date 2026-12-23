@@ -1,6 +1,6 @@
 // A headline broken into even lines (docs/ios/port/10-design-system.md §4.2,
-// "Text wrapping"; the web's `text-wrap: balance`): the landing's, and first
-// run's questions.
+// "Text wrapping"; the web's `text-wrap: balance`): the landing's, first run's
+// questions, a check-in card's question and its hero's words.
 
 import SwiftUI
 
@@ -26,9 +26,13 @@ nonisolated struct BalancedLines: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard let text = subviews.first else { return }
-        let width = Self.narrowest(proposal.width ?? bounds.width) {
-            text.sizeThatFits(ProposedViewSize(width: $0, height: nil)).height
-        }
-        text.place(at: bounds.origin, proposal: ProposedViewSize(width: width, height: nil))
+        let width = proposal.width ?? bounds.width
+        let height = { text.sizeThatFits(ProposedViewSize(width: $0, height: nil)).height }
+        // One line has nothing to even out, and a figure held to its line would
+        // only shrink in a narrower measure.
+        let isOneLine = height(width) <= height(.infinity)
+        text.place(
+            at: bounds.origin,
+            proposal: ProposedViewSize(width: isOneLine ? width : Self.narrowest(width, height: height), height: nil))
     }
 }

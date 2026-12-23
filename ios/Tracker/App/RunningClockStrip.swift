@@ -149,7 +149,7 @@ private struct PulsingDot: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let dot = Circle().fill(label.palette.solid).frame(width: 10, height: 10)
+        let dot = Circle().fill(label.palette.solid).solidRing(in: .circle).frame(width: 10, height: 10)
         Group {
             if reduceMotion {
                 dot
