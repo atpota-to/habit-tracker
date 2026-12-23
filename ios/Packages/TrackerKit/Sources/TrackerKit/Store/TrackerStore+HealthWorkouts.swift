@@ -21,7 +21,8 @@ extension TrackerStore {
 
     /// One question to Apple Health, and what its answer changes.
     func readHealthWorkouts(_ uri: String, _ due: HealthDue) async {
-        guard let source = health.source, !health.ledger.isHeld, let linked = healthLinked(uri), readsHealth(linked),
+        guard !health.ledger.isHeld else { return stillUnread(uri, due) }
+        guard let source = health.source, let linked = healthLinked(uri), readsHealth(linked),
               let sport = Workout.storedSportOf(linked.tracker).flatMap(SportID.init(rawValue:)) else { return }
         let first = healthWindowStart(linked), routes = healthRoutes(linked.tracker), generation = generation, cal = clock.cal
         guard let since = JSDate.parse("\(first)T00:00:00", cal: cal) else { return }
@@ -34,10 +35,13 @@ extension TrackerStore {
                 for i in found.indices where new.contains(found[i].uuid) {
                     found[i].route = try await source.route(of: found[i].uuid, visibility: routes)
                     guard generation == self.generation else { return }
+                    // Turned off, or its routes were, meanwhile: no more is read.
+                    guard let now = healthLinked(uri), linked.isSame(as: now), healthRoutes(now.tracker) == routes else { break }
                 }
             }
         } catch {
             health.log(.info, "health: workouts not read, tried again later")
+            if generation == self.generation { stillUnread(uri, due) }
             return
         }
         guard let now = healthLinked(uri), readsHealth(now) else { return }

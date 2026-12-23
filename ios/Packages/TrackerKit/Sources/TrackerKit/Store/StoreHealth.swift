@@ -64,6 +64,12 @@ struct HealthLinked {
         guard let other else { return false }
         return tracker.value == other.tracker.value && link == other.link && source == other.source && entry == other.entry
     }
+
+    /// Does a figure worked out for this one mean the same of the other: the
+    /// same type of Apple Health's, in the same measure?
+    func isMeasured(as other: HealthLinked) -> Bool {
+        link.metric == other.link.metric && ["scale", "unit", "dimension"].allSatisfy { tracker.value[$0] == other.tracker.value[$0] }
+    }
 }
 
 /// The days a tracker's figures are to be read again for.
@@ -90,6 +96,9 @@ struct HealthSession {
     /// Read before the account's records were whole, so nothing of them was
     /// copied: copied after the load.
     var awaitingLoad: [String: HealthDue] = [:]
+    /// Asked for while Apple Health couldn't be read, as on a locked phone:
+    /// asked again with the next pass.
+    var unread: [String: HealthDue] = [:]
     /// When today's figure last went to the tracker, on the store's timers.
     var todayCopiedAt: [String: Duration] = [:]
     var todayTimers: [String: StoreTimer] = [:]

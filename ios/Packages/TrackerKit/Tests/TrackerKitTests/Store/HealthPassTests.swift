@@ -73,6 +73,39 @@ import Testing
         #expect(w.shown(steps) == ["18 = 100 auto"] && world.queued == queued)
     }
 
+    /// The year a tracker is first read, asked while the phone was locked: the
+    /// next pass that can asks for it, not for the last days alone.
+    @Test func whatALockedPhoneMissedIsAskedForAgain() async {
+        await start()
+        let steps = w.link("steps", "steps", copiesFrom: "2026-10-01")
+        w.health.set("steps", ["2026-10-18": 300, "2026-10-02": 20, "2026-02-01": 5])
+        w.health.setLocked(true)
+        await store.syncHealth(steps.uri, HealthDue(days: store.healthDays(365)))
+        #expect(await !store.healthChanged(["steps"], days: ["2026-10-02"]), "not read, so to be said again")
+        #expect(w.health.takeAsked().count == 2 && w.shown(steps).isEmpty)
+        w.health.setLocked(false)
+        await pass()
+        #expect(w.health.takeAsked() == ["days steps 2025-10-19 365"])
+        #expect(w.shown(steps) == ["01 = 5 auto", "02 = 20 auto", "18 = 300 auto"])
+        #expect(w.queued(steps) == ["02 = 20 auto", "18 = 300 auto"])
+        // Once.
+        #expect(await store.healthChanged(["steps"], days: ["2026-10-18"]))
+        #expect(w.health.takeAsked() == ["days steps 2026-10-18 1"])
+    }
+
+    /// A day seen to change is still known to have when it is read later: one
+    /// with nothing left in it goes.
+    @Test func aDeletedDayMissedGoesLater() async {
+        await start()
+        let steps = w.link("steps", "steps", copiesFrom: "2026-10-01")
+        w.entry(steps, "2026-10-05", 10, auto: true)
+        w.health.setLocked(true)
+        await store.healthChanged(["steps"], days: ["2026-10-05"])
+        w.health.setLocked(false)
+        await pass()
+        #expect(w.stored(steps).isEmpty && w.queued(steps) == ["- 05"])
+    }
+
     // MARK: Copied (step 2)
 
     @Test func copiesFromTheDayAgreed() async throws {
@@ -201,7 +234,7 @@ import Testing
         // As the last launch's snapshot would have it.
         store.trackers = [steps]
         store.entriesByTracker = [:]
-        await store.healthChanged(["steps"], days: ["2026-10-05", "2026-10-18"])
+        #expect(await !store.healthChanged(["steps"], days: ["2026-10-05", "2026-10-18"]), "not copied yet")
         #expect(w.shown(steps) == ["05 = 70 auto", "18 = 300 auto"])
         #expect(world.queued.isEmpty && store.loadedAt == nil)
         world.services.fail { $0.kind == .put ? StoreWorld.error(503) : nil }

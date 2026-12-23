@@ -244,4 +244,106 @@ import Testing
         w.health.setSaveStatus(.denied)
         #expect(store.logNumber(water, value: 5).refusal == .logsItself("Water"))
     }
+
+    // MARK: What changes while it is on its way
+
+    /// Stopped, or an account forgotten, before Apple Health answered: the
+    /// figure isn't saved, and nothing of it is shown again.
+    @Test(arguments: ["saving", "stopped", "forgotten", "another type"])
+    func takenBackWhileTyping(_ how: String) async {
+        await start()
+        let water = w.link("water", "water", .both)
+        w.health.set("water", ["2026-10-18": 500])
+        await store.reconcileRecentDays()
+        let gate = w.health.hold()
+        #expect(store.logNumber(water, value: 900).ok)
+        await world.settle()
+        #expect(w.health.takeAsked().last == "days water 2026-10-18 1")
+        switch how {
+        case "saving": store.applyHealth(HealthApply(choice: HealthChoice(preset: "water", read: true, save: false, destination: .device,
+                                                                          copyPast: false), linkIn: .record), to: water.uri)
+        case "stopped": store.applyHealth(HealthApply(choice: nil, linkIn: .record), to: water.uri)
+        case "forgotten": store.forgetHealth(did: StoreWorld.me)
+        default: store.applyHealth(HealthApply(choice: HealthChoice(preset: "caffeine", read: true, save: true, destination: .device,
+                                                                    copyPast: false), linkIn: .record), to: water.uri)
+        }
+        w.health.letGo()
+        gate.open()
+        await world.settle()
+        #expect(w.health.saved(for: water.uri).isEmpty)
+        #expect(!w.health.takeAsked().contains { $0.hasPrefix("save ") })
+        #expect(w.shown(water) == (how == "saving" ? ["18 = 500 auto"] : []))
+        #expect(how == "saving" || w.overlay.entriesByTracker.isEmpty)
+        #expect(world.messages.isEmpty)
+    }
+
+    /// The same when Apple Health couldn't be asked: the figure from before
+    /// isn't put back under a link that is no more.
+    @Test func stoppedAndNotSaved() async {
+        await start()
+        let water = w.link("water", "water", .both)
+        w.health.set("water", ["2026-10-18": 500])
+        await store.reconcileRecentDays()
+        w.health.setLocked(true)
+        let gate = w.health.hold()
+        store.logNumber(water, value: 900)
+        await world.settle()
+        store.applyHealth(HealthApply(choice: nil, linkIn: .record), to: water.uri)
+        w.health.letGo()
+        gate.open()
+        await world.settle()
+        #expect(w.overlay.entriesByTracker.isEmpty && world.messages.isEmpty)
+    }
+
+    /// Two typed one after the other, neither saved: the day is what it was,
+    /// not the first of them.
+    @Test func twoTypedAndNeitherSaved() async {
+        await start()
+        let water = w.link("water", "water", .both)
+        w.health.set("water", ["2026-10-18": 500])
+        await store.reconcileRecentDays()
+        w.health.setLocked(true)
+        store.logNumber(water, value: 700)
+        store.logNumber(water, value: 900)
+        await world.settle()
+        #expect(w.shown(water) == ["18 = 500 auto"] && world.messages == [HealthWords.notSaved, HealthWords.notSaved])
+    }
+
+    /// A day's own entry on a tracker that both fills in and saves waits for
+    /// Apple Health twice before it is saved.
+    @Test func takenBackWhileSaving() async {
+        await start()
+        let water = w.link("water", "water", .both)
+        w.entry(water, Self.today, 300)
+        w.health.set("water", ["2026-10-18": 100])
+        let gate = w.health.hold()
+        store.editDay(water, date: Self.today, value: 400)
+        await world.settle()
+        store.applyHealth(HealthApply(choice: nil, linkIn: .record), to: water.uri)
+        w.health.letGo()
+        gate.open()
+        await world.settle()
+        #expect(w.health.saved(for: water.uri).isEmpty && w.stored(water) == ["18 = 400"])
+    }
+
+    /// "Also remove what was saved" takes out a figure that was on its way.
+    @Test func removedWhileTyping() async {
+        await start()
+        let water = w.link("water", "water", .both)
+        w.health.set("water", ["2026-10-18": 500])
+        await store.reconcileRecentDays()
+        store.logNumber(water, value: 600)
+        await world.settle()
+        #expect(w.health.saved(for: water.uri) == ["2026-10-18 = 100"])
+        // The save itself has begun by the time it is turned off.
+        let gate = w.health.hold("save ")
+        store.logNumber(water, value: 900)
+        await world.settle()
+        store.applyHealth(HealthApply(choice: nil, linkIn: .record, removeSaved: true), to: water.uri)
+        await world.settle()
+        gate.open()
+        await world.settle()
+        #expect(w.health.saved(for: water.uri).isEmpty)
+        #expect(world.messages == [JSText.trim(HealthWords.removedSamples(1))])
+    }
 }

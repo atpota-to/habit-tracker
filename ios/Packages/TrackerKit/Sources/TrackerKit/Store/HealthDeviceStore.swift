@@ -21,6 +21,10 @@ extension HealthDeviceState: HealthFileState {
 
     public var state: HealthDeviceState { held.state }
 
+    /// The file is there and can't be read yet (the phone hasn't been unlocked
+    /// since it was turned on), so an empty `state` proves nothing.
+    public var isHeld: Bool { held.isHeld }
+
     /// Reads the file now: the observers start from it at launch. No file
     /// keeps everything in memory.
     public init(file: (any HealthDeviceFile)?, log: LogSink) {

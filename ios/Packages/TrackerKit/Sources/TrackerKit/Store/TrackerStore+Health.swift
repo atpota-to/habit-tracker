@@ -9,6 +9,10 @@
 // another account bound, the tracker deleted, or the link changed, what it was
 // told is of no use to anyone.
 //
+// A DAY NOT READ IS STILL OWED. A phone that is locked answers nothing at all:
+// those days are asked for again with the next pass, however old they are, and
+// whoever said that they changed is told to say so again.
+//
 // AN EMPTY ANSWER PROVES NOTHING. Apple Health doesn't say that it won't
 // share a type; it says there is nothing. So a copied day goes only when other
 // days did come back, or when its sample was seen to go (`vouched`).
@@ -52,10 +56,19 @@ public extension TrackerStore {
     ///   - metrics: `HealthMetric` ids.
     ///   - days: the local days the samples added and deleted fall on. nil: it
     ///     can't be told which, so the last ones are read.
-    func healthChanged(_ metrics: Set<String>, days: Set<String>?) async {
-        guard did != nil, health.isAvailable else { return }
+    /// - Returns: false when it isn't all dealt with: Apple Health couldn't be
+    ///   read, or the account's records aren't whole yet. What isn't is still
+    ///   to come while the app runs; to have it after a relaunch, the caller
+    ///   says it again (it doesn't move its place in Apple Health's changes).
+    @discardableResult
+    func healthChanged(_ metrics: Set<String>, days: Set<String>?) async -> Bool {
+        guard did != nil, health.isAvailable, !health.device.isHeld else { return false }
+        let generation = generation
         let due = days.map { HealthDue(days: $0, vouched: $0) } ?? HealthDue(days: healthDays(Self.healthWindow))
-        await syncHealth(filledIn.filter { metrics.contains(healthLinked($0)?.link.metric ?? "") }.map(\.uri), due)
+        let uris = filledIn.filter { metrics.contains(healthLinked($0)?.link.metric ?? "") }.map(\.uri)
+        await syncHealth(uris, due)
+        return generation == self.generation && loadedAt != nil
+            && uris.allSatisfy { healthSession.unread[$0] == nil && healthSession.awaitingLoad[$0] == nil }
     }
 }
 
@@ -153,6 +166,7 @@ extension TrackerStore {
         health.ledger.remove(uri)
         healthSession.due[uri] = nil
         healthSession.awaitingLoad[uri] = nil
+        healthSession.unread[uri] = nil
         healthSession.unsaved[uri] = nil
         healthSession.todayCopiedAt[uri] = nil
         healthSession.todayTimers.removeValue(forKey: uri)?.cancel()
@@ -174,6 +188,7 @@ extension TrackerStore {
         guard did != nil else { return }
         healthSession.due[uri, default: HealthDue()].add(due)
         if let pass = healthSession.passes[uri] { return await pass.value }
+        if let unread = healthSession.unread.removeValue(forKey: uri) { healthSession.due[uri, default: HealthDue()].add(unread) }
         let generation = generation
         let pass = Task {
             while generation == self.generation, let due = healthSession.due.removeValue(forKey: uri) {
@@ -215,6 +230,8 @@ extension TrackerStore {
             }
         } catch {
             health.log(.info, "health: not read, tried again later")
+            // The past is asked for again until it is copied.
+            if mode == .forward, generation == self.generation { stillUnread(uri, due) }
             return nil
         }
         guard generation == self.generation, let now = healthLinked(uri), readsHealth(now) else { return nil }
@@ -231,6 +248,12 @@ extension TrackerStore {
             copyHealth(now, derived, on: days, due, mode)
         }
         return derived.count
+    }
+
+    /// Asked for again with the next pass, while the tracker still reads here.
+    func stillUnread(_ uri: String, _ due: HealthDue) {
+        guard healthLinked(uri).map(readsHealth) == true else { return }
+        healthSession.unread[uri, default: HealthDue()].add(due)
     }
 
     /// What this device shows for those days is now this.

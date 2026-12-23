@@ -35,10 +35,11 @@ enum HealthCase {
         return link
     }
 
-    /// To copy steps, or workouts when it has a scope.
-    static func consent(_ metric: String? = nil, from: String = today, copyPast: Bool = false, pastFrom: String? = nil,
+    /// To copy steps, or runs when it has a scope.
+    static func consent(_ metric: String? = nil, sport: String? = nil, from: String = today, copyPast: Bool = false, pastFrom: String? = nil,
                         version: Int = 1, repo: HealthRepo = .publicRepo, scope: HealthCopyScope? = nil) -> CopyConsent {
-        CopyConsent(metric: metric ?? (scope == nil ? "steps" : "workout"), confirmedAt: "2026-10-20T09:12:01.000Z",
+        CopyConsent(metric: metric ?? (scope == nil ? "steps" : "workout"), sport: sport ?? (scope == nil ? nil : "run"),
+                    confirmedAt: "2026-10-20T09:12:01.000Z",
                     wordsVersion: version, from: from, copyPast: copyPast, pastFrom: pastFrom, repo: repo,
                     origin: .settings, scope: scope)
     }
@@ -444,10 +445,25 @@ enum HealthScopeTrackers {
         #expect(K.workout.with { $0.tracker.scope = K.b }.scopeStart(.unnecessary) != nil)
     }
 
+    /// And for the sport it names: another device, or the web, may make a
+    /// tracker of runs one of rides, and nobody here agreed to copy those.
+    @Test func aConsentNamesItsSport() {
+        #expect(K.workout.publish() == .publish(backfill: false))
+        for sport in ["ride", nil] {
+            let changed = K.workout.with { $0.tracker.sport = sport }
+            #expect(changed.publish() == .hold(.noConsentHere))
+            #expect(changed.publish("2026-10-19", .copyPast) == .hold(.noConsentHere))
+            #expect(changed.scopeStart(.unnecessary) == nil)
+        }
+        #expect(K.workout.with { $0.tracker.sport = "ride" }.with { $0.copy?.sport = "ride" }.publish() == .publish(backfill: false))
+        // One that names none was given for no sport.
+        #expect(K.workout.with { $0.copy?.sport = nil }.publish() == .hold(.noConsentHere))
+    }
+
     /// A tracker nothing reads here: `read` and the section agree.
     @Test func whatNothingReadsHere() {
         // A sport this build doesn't know has no reader, not even itself.
-        let kayak = K.workout.with { $0.tracker.sport = "kayak"; $0.tracker.reader = nil }
+        let kayak = K.workout.with { $0.tracker.sport = "kayak"; $0.tracker.reader = nil; $0.copy?.sport = "kayak" }
         let summary = HealthLinkSummary(preset: "workout-kayak", read: true, save: false, figures: .copied(since: K.today))
         #expect(kayak.read() == .skip(.notReader))
         #expect(kayak.state() == .notRead(summary))
@@ -540,7 +556,7 @@ enum HealthScopeTrackers {
       "at://did:plc:abc/to.atpota.tracker.dataset/3l2z":{"syncHere":true,"metric":"workout","localLink":null,
         "limitedFrom":null,"receipt":{"explainedAt":"2026-12-16T08:30:02.000Z","wordsVersion":1,
           "requestedRead":["workout"],"requestedSave":[],"requestedAt":"2026-12-16T08:30:06.000Z",
-          "copy":{"metric":"workout","confirmedAt":"2026-12-16T08:30:00.000Z","wordsVersion":1,"from":"2026-12-16","copyPast":false,
+          "copy":{"metric":"workout","sport":"run","confirmedAt":"2026-12-16T08:30:00.000Z","wordsVersion":1,"from":"2026-12-16","copyPast":false,
             "pastFrom":null,"repo":"publicRepo","origin":"settings",
             "scope":{"entry":["distance","moving","elevation"],"part":["calories"],"route":"entry"}}}},
       "at://did:plc:abc/to.atpota.tracker.list/3l2y":{"syncHere":true,"metric":"menstrualFlow",
