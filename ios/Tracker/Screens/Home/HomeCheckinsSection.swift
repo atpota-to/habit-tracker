@@ -104,6 +104,7 @@ private struct HomeHero: View {
             queue: d.queue.map { QueueChip(id: $0.id, name: $0.name, color: $0.color) }, startLabel: d.startLabel,
             start: .perform { router.start(d) }, startKey: DesignStrings.spaceKey, startFocus: $isFocused)
             .onChange(of: focus.count) { if focus.settle(on: .start) { isFocused = true } }
+            .shortcuts([Shortcut("Space", "Start check-in") { router.start(d) }])
     }
 }
 
