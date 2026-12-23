@@ -6,11 +6,15 @@
 import XCTest
 
 nonisolated final class CheckinUITests: XCTestCase {
+    @MainActor private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
     /// - Parameter offline: The network goes once the account has loaded.
-    @MainActor private func open(_ route: String = "/check-in/evening", fixture: String = "default", offline: Bool = false) -> XCUIApplication {
+    @MainActor private func open(
+        _ route: String = "/check-in/evening", fixture: String = "default", offline: Bool = false, arguments: [String] = []
+    ) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-fixture", fixture, "-route", route] + (offline ? ["-offline"] : [])
+        app.launchArguments = ["-fixture", fixture, "-route", route] + (offline ? ["-offline"] : []) + arguments
         // The sample account's own time zone, wherever the simulator is.
         app.launchEnvironment["TZ"] = "Europe/London"
         app.launch()
@@ -91,7 +95,7 @@ nonisolated final class CheckinUITests: XCTestCase {
         asks("Anything from the garden today?", in: app)
         press("Nothing today", in: app)
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", "one for later. Tap any to change it.")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", "one for later. \(isPad ? "Choose" : "Tap") any to change it.")).firstMatch.exists)
     }
 
     /// Leaving writes nothing more, and the check-in carries on from there.
@@ -102,7 +106,106 @@ nonisolated final class CheckinUITests: XCTestCase {
         asks("Did you stretch today?", in: app)
         press("Leave the check-in. Answers so far are saved", in: app)
         XCTAssertTrue(app.staticTexts["Did you stretch today?"].waitForNonExistence(timeout: 10))
-        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 10))
+        // Home, under it, says the rest is to do.
+        let carryOn = app.buttons["Continue"].firstMatch
+        XCTAssertTrue(carryOn.waitForExistence(timeout: 10))
+        carryOn.tap()
+        asks("Did you stretch today?", in: app)
+        XCTAssertTrue(app.staticTexts["2 of 6"].exists)
+    }
+
+    /// The keyboard never stands over the card's own button, and a form's field
+    /// is whole above it.
+    @MainActor func testTypingKeepsTheButtonInReach() {
+        var app = open(fixture: "evening:3")
+        asks("How far did you run?", in: app, 60)
+        app.descendants(matching: .any)["Distance in km"].firstMatch.tap()
+        let figure = field(in: app)
+        XCTAssertTrue(figure.waitForExistence(timeout: 10))
+        figure.typeText("7.5")
+        inReach(app.buttons["Log 7.5 km"], in: app)
+        app.buttons["Log 7.5 km"].tap()
+        // The next card starts at its question.
+        asks("Did you train today?", in: app)
+        XCTAssertTrue(app.staticTexts["Did you train today?"].isHittable)
+        press("Change it first", in: app)
+        press("Add a row", in: app)
+        let exercise = app.textFields.matching(NSPredicate(format: "label BEGINSWITH 'Exercise'")).element(boundBy: 2)
+        XCTAssertTrue(exercise.waitForExistence(timeout: 10))
+        if !exercise.isHittable { app.swipeUp(velocity: .slow) }
+        exercise.tap()
+        exercise.typeText("Deadlift")
+        inReach(exercise, in: app, clearance: 10)
+
+        app = open(fixture: "evening:5")
+        asks("Anything from the garden today?", in: app, 60)
+        field(in: app).tap()
+        field(in: app).typeText("First frost")
+        inReach(app.buttons["Log the note"], in: app)
+    }
+
+    /// Whole above the keyboard, where there is one on the screen.
+    @MainActor private func inReach(_ element: XCUIElement, in app: XCUIApplication, clearance: CGFloat = 0) {
+        XCTAssertTrue(element.waitForExistence(timeout: 10))
+        let keyboard = app.keyboards.firstMatch
+        if keyboard.waitForExistence(timeout: 5) {
+            let isClear = NSPredicate { _, _ in element.frame.maxY + clearance <= keyboard.frame.minY }
+            let waited = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: isClear, object: nil)], timeout: 5)
+            keep(app.screenshot(), "\(element.label) over the keyboard")
+            XCTAssertEqual(waited, .completed, "\(element.frame) is over \(keyboard.frame)")
+        }
+        XCTAssertTrue(element.isHittable)
+    }
+
+    @MainActor private func keep(_ screenshot: XCUIScreenshot, _ name: String) {
+        let shot = XCTAttachment(screenshot: screenshot)
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    /// The single keys and the arrow, on a hardware keyboard.
+    @MainActor func testTheKeysOnIPad() throws {
+        try XCTSkipUnless(isPad)
+        let app = open(fixture: "evening:2")
+        asks("How was today, overall?", in: app, 60)
+        app.typeKey("4", modifierFlags: [])
+        asks("How far did you run?", in: app)
+        app.typeKey(.leftArrow, modifierFlags: [])
+        asks("How was today, overall?", in: app)
+        app.typeKey("l", modifierFlags: [])
+        asks("How far did you run?", in: app)
+        app.typeKey("n", modifierFlags: [])
+        XCTAssertTrue(app.buttons["Keep the note"].waitForExistence(timeout: 10))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(app.buttons["Keep the note"].waitForNonExistence(timeout: 10))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(app.staticTexts["How far did you run?"].waitForNonExistence(timeout: 10))
+    }
+
+    /// A page opened from a check-in has it behind it.
+    @MainActor func testBackFromAPageIsTheSummaryAgain() {
+        let app = open("/check-in/evening/done", fixture: "evening:done")
+        let race = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Autumn kilometres'")).firstMatch
+        XCTAssertTrue(race.waitForExistence(timeout: 60))
+        race.tap()
+        XCTAssertTrue(app.buttons["Done"].waitForNonExistence(timeout: 10))
+        let back = app.buttons["BackButton"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 10))
+        back.tap()
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10))
+        XCTAssertTrue(race.waitForExistence(timeout: 10))
+    }
+
+    /// Answers given after midnight are yesterday's.
+    @MainActor func testLastNightIsFinishedInTheMorning() {
+        let app = open(fixture: "evening:4", arguments: ["-clock", "2026-10-19T07:30"])
+        asks("Did you train yesterday?", in: app, 60)
+        press("Log the same again", in: app)
+        asks("Anything from the garden yesterday?", in: app)
+        press("Nothing yesterday", in: app)
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10))
+        keep(app.screenshot(), "Last night, finished in the morning")
     }
 
     /// An answer on the summary opens its card again, and Leave goes back to it.
@@ -120,7 +223,7 @@ nonisolated final class CheckinUITests: XCTestCase {
     /// Wide enough, an iPad has the evening's list and the week beside the card,
     /// and what is answered there opens again.
     @MainActor func testTheColumnsBesideTheCardOnIPad() throws {
-        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        try XCTSkipUnless(isPad)
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
         let app = open(fixture: "evening:2")
@@ -129,9 +232,7 @@ nonisolated final class CheckinUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["Mood, this week"].firstMatch.exists)
         let water = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Water'")).firstMatch
         XCTAssertTrue(water.exists)
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.lifetime = .keepAlways
-        add(shot)
+        keep(app.screenshot(), "The columns beside the card")
         water.tap()
         asks("How many glasses of water today?", in: app)
     }

@@ -129,7 +129,14 @@ private struct CheckinCards: View {
     @Environment(\.layoutMode) private var layout
     @Environment(\.keyboardHintsVisible) private var hintsVisible
     @Environment(\.storeClock) private var clock
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var size = CGSize.zero
+    @State private var scroll = ScrollPosition()
+    @State private var isScrolled = false
+
+    /// What a field written in keeps between it and the keyboard: its own edge
+    /// is outside the words the system scrolls to.
+    private static let clearance: CGFloat = Space.s3
 
     private var isPad: Bool { layout == .desktop }
     private var engine: CheckinFlowEngine { session.engine }
@@ -143,10 +150,21 @@ private struct CheckinCards: View {
             }
             // A scroll view is as wide as what is in it, and its width says
             // whether the side columns fit.
-            .frame(maxWidth: .infinity, minHeight: size.height)
+            .frame(maxWidth: .infinity, minHeight: max(0, size.height - Self.clearance))
         }
+        .safeAreaPadding(.bottom, Self.clearance)
+        .scrollPosition($scroll)
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 1 } action: { isScrolled = $1 }
+        // A long form's Log is at its end; the next card starts at its question.
+        .onChange(of: current.id) { if isScrolled { scroll.scrollTo(edge: .top) } }
+        // A number pad has no Return, so the card's own button comes up with it.
+        // A form's rows go on: there the system brings up the field.
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+            guard session.noteItem == nil, [.amount, .count, .note].contains(ask.face.kind) else { return }
+            withAnimation(reduceMotion ? nil : Motion.quick) { scroll.scrollTo(edge: .bottom) }
+        }
         .background {
             // The card keeps its height while the keyboard is up.
             Color.clear.ignoresSafeArea(.keyboard).onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
@@ -169,7 +187,7 @@ private struct CheckinCards: View {
             }
         }
         .padding(.top, 10)
-        .padding([.horizontal, .bottom], Space.s3)
+        .padding(.horizontal, Space.s3)
     }
 
     // MARK: iPad
@@ -196,7 +214,8 @@ private struct CheckinCards: View {
                     .accessibilityHidden(true)
             }
         }
-        .padding(.vertical, Space.s5)
+        .padding(.top, Space.s5)
+        .padding(.bottom, Space.s5 - Self.clearance)
         .padding(.horizontal, gutter)
     }
 

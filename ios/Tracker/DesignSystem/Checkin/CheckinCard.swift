@@ -121,16 +121,18 @@ struct CheckinCard<Context: View, Input: View>: View {
     }
 
     @ViewBuilder private var questionWords: some View {
-        Text(verbatim: question)
-            .type(isPad ? .hero : .question, line: isPad ? 52 : nil)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .heading(headingLevel)
-            .accessibilityValue(Text(verbatim: position ?? ""))
-            // The foot's ways on, from where VoiceOver lands.
-            .accessibilityActions { foot.actions }
-            .accessibilityFocused(questionFocus ?? $ownFocus)
-            .padding(.top, isPad ? 26 : 22)
+        BalancedLines {
+            Text(verbatim: question)
+                .type(isPad ? .hero : .question, line: isPad ? 52 : nil)
+                .fixedSize(horizontal: false, vertical: true)
+                .heading(headingLevel)
+                .accessibilityValue(Text(verbatim: position ?? ""))
+                // The foot's ways on, from where VoiceOver lands.
+                .accessibilityActions { foot.actions }
+                .accessibilityFocused(questionFocus ?? $ownFocus)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, isPad ? 26 : 22)
         if let hint { CardHint(text: hint, isPad: isPad).padding(.top, Space.s2) }
     }
 

@@ -44,6 +44,9 @@ import TrackerKit
     private(set) var address: String?
     /// The check-in first run finishes with, over the page it leaves to.
     @ObservationIgnored private var firstCheckin: String?
+    /// The check-in, or its summary, that opened a page. Back from that page is
+    /// back in it, as the web's history has it.
+    @ObservationIgnored private var cameFrom: (checkin: FlowRoute, page: AppRoute)?
 
     @ObservationIgnored let hints = RouteHints()
     @ObservationIgnored let focus = RouteFocus()
@@ -125,9 +128,13 @@ import TrackerKit
     private func changed(from old: [AppRoute], to new: [AppRoute]) {
         guard old != new else { return }
         // The page a Back left, once its stack is shorter by it.
-        if new.count < old.count, let left = old.last, old.starts(with: new) { focus.left(left) }
+        let left = new.count < old.count && old.starts(with: new) ? old.last : nil
+        if let left { focus.left(left) }
         guards = guards.filter { isAlive($0.key) }
         overlays.settle()
+        guard let from = cameFrom, old.contains(from.page), !new.contains(from.page) else { return }
+        cameFrom = nil
+        if flow == nil, from.page == left { setFlow(from.checkin) }
     }
 
     // MARK: The gate
@@ -184,6 +191,7 @@ import TrackerKit
             legalPage = legal
             return
         }
+        cameFrom = nil
         let place = link.place ?? selectedTab
         switch link.trackers {
         case .list(let grouping)?: trackersView.openList(grouping: grouping)
@@ -205,6 +213,7 @@ import TrackerKit
         asking = nil
         overlays.closeAll()
         guards = [:]
+        cameFrom = nil
         flow = nil
         isEditingProfile = false
         legalPage = nil
@@ -261,10 +270,16 @@ import TrackerKit
     /// The tab bar and the sidebar. The current place pops to its own page.
     func select(_ place: Place) {
         guard place != selectedTab else {
-            if !path(of: place).isEmpty { asked(movingTo: rootPath(of: place)) { self.setPath([], of: place) } }
+            if !path(of: place).isEmpty {
+                asked(movingTo: rootPath(of: place)) {
+                    self.cameFrom = nil
+                    self.setPath([], of: place)
+                }
+            }
             return
         }
         let change = {
+            self.cameFrom = nil
             self.selectedTab = place
             self.overlays.settle()
         }
@@ -296,6 +311,7 @@ import TrackerKit
         let place = route.place(me: me()) ?? selectedTab
         let kind = PageTransition.kind(from: currentPath, to: route.path ?? "/", action: replace ? .replace : .push, me: me())
         var stack = path(of: place)
+        let from = flow
         if replace, flow == nil {
             // The page showing goes, wherever it is.
             if place == selectedTab { _ = stack.popLast() } else { setPath(path(of: selectedTab).dropLast(), of: selectedTab) }
@@ -309,10 +325,13 @@ import TrackerKit
         } else if stack.last != route {
             stack.append(route)
         }
+        // Going up to a page is not Back from one.
+        if let page = cameFrom?.page, !stack.contains(page) { cameFrom = nil }
         selectedTab = place
         setPath(stack, of: place)
         setFlow(nil)
         isEditingProfile = false
+        if let from, from.isCheckin { cameFrom = (from, route) }
     }
 
     /// A place's own page.
@@ -322,6 +341,7 @@ import TrackerKit
         if phase == .signedOut { return visitSignIn(rootPath(of: place)) }
         asked(movingTo: rootPath(of: place)) {
             before()
+            self.cameFrom = nil
             self.selectedTab = place
             self.setPath([], of: place)
             self.setFlow(nil)
@@ -332,6 +352,7 @@ import TrackerKit
 
     private func setFlow(_ next: FlowRoute?) {
         guard next != flow else { return }
+        if next != nil { cameFrom = nil }
         flow = next
         guards[.flow] = nil
         overlays.settle()
@@ -398,6 +419,7 @@ import TrackerKit
     /// Takes a page off the top of its stack where a move left it there: it has
     /// asked already, and what it was for is done.
     func drop(_ route: AppRoute) {
+        cameFrom = nil
         for place in Place.allCases where path(of: place).last == route { setPath(path(of: place).dropLast(), of: place) }
     }
 
