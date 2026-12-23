@@ -62,8 +62,8 @@ import TrackerKit
         for (status, title, line) in [
             (RecordUriFacts.Status.missing, "No account has that handle", "The link may be mistyped, or the handle may have changed."),
             (.offline, "This area needs a connection", "It opens once you’re back online."),
-            (.failed, "This area didn’t load", nil),
-        ] as [(RecordUriFacts.Status, String, String?)] {
+            (.failed, "This area didn’t load", "The server didn’t answer. Check the connection and try again."),
+        ] as [(RecordUriFacts.Status, String, String)] {
             guard case .unresolved(let missing) = state(record(nil, status)) else {
                 Issue.record("\(status) isn't unresolved"); continue
             }
