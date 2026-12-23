@@ -506,7 +506,7 @@ public enum ChallengePage {
 
     public static func notes(_ f: Facts, now: Date, cal: JSCalendar) -> NotesSection {
         let canPost = !f.signedOut && (f.joined || f.owner)
-        let privacy = Groups.notesPrivacy(visibility: f.value.raw["visibility"]?.stringValue, space: f.inSpace)
+        let privacy = GroupsNotes.notesPrivacy(visibility: f.value.raw["visibility"]?.stringValue, space: f.inSpace)
         let asks = !canPost && !f.signedOut && !f.placeUnknown && Groups.joinable(f.value, now: now, cal: cal) && f.counted
         return NotesSection(
             canPost: canPost,

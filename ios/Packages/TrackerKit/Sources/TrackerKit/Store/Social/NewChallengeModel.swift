@@ -65,7 +65,7 @@ import Observation
     /// Private groups work here, so there is a choice of where it runs.
     public var hasGroups: Bool { cx.spaces.supported }
     /// Your groups, for Which group.
-    public var groups: [GroupChoice] {
+    public var groups: [Groups.GroupChoice] {
         let spaces = cx.spaces
         return Groups.groupChoices(spaces.groups.filter(\.mine).map { ($0.uri, spaces.labelsBySpace[$0.uri] ?? nil, $0.skey) }, words: words)
     }
@@ -90,6 +90,12 @@ import Observation
     }
 
     public func back(to step: DraftStep? = nil) { state.back(to: step) }
+
+    /// Whether the foot's button leads back, to an earlier step it stops at.
+    public func goesBack(now: Date) -> Bool {
+        guard let problem = state.problem(trackers: trackers, now: now, cal: cal) else { return false }
+        return DraftStep.allCases.firstIndex(of: problem.step).map { $0 + 1 < state.position } ?? false
+    }
 
     /// The foot's button: on, back to what is wrong, or `.create`, which
     /// `create()` then does.

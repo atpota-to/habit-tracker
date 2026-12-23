@@ -11,7 +11,7 @@ private let crew = StoreVectors.group
 private let putMember = "com.atproto.simplespace.putMember"
 
 @MainActor struct ChallengePageModelTests {
-    private var now: Date { ISOTime.date("2026-10-18T19:20:00.000Z")! }
+    private var now: Date { JSDate.parse("2026-10-18T19:20:00.000Z", cal: StoreVectors.london)! }
     private let hers = "at://did:plc:mira/to.atpota.tracker.challenge/3kc1"
 
     /// Reach 100 km, in km at scale 1.
@@ -25,7 +25,7 @@ private let putMember = "com.atproto.simplespace.putMember"
 
     private func run(_ social: SocialWorld, _ more: JSONObject = [:]) -> RepoRecord {
         var run = social.world.create(.number, "run", name: "Run")
-        run.value.merge(["inputMethod": "value", "unit": "km", "scale": 1].merging(more) { $1 }) { $1 }
+        run.value.merge(["inputMethod": "value", "unit": "km", "scale": 1, "visibility": "public"].merging(more) { $1 }) { $1 }
         social.store.trackers = [run]
         return run
     }
@@ -92,7 +92,8 @@ private let putMember = "com.atproto.simplespace.putMember"
         await social.store.createCheckin(name: "Evening")
         model.openJoin()
         model.choose(JoinModel.copyValue)
-        #expect(model.joining?.offersCheckin(model.joinModel(try #require(shown(model))), inSpace: false) == true)
+        let asked = model.joinModel(try #require(shown(model)))
+        #expect(model.joining?.offersCheckin(asked, inSpace: false) == true)
         await model.join()
         let copy = try #require(model.tracker)
         #expect(copy.value["color"] == "plum" && said(social).last == "You joined Autumn km with a new tracker.")
@@ -131,7 +132,8 @@ private let putMember = "com.atproto.simplespace.putMember"
     @Test func inviting() async throws {
         let (social, model, _) = try await mine(["allowlist": [.string(me), .string(jonas)]])
         await social.until { model.invited.first?.handle == "" || !model.invited.isEmpty }
-        #expect(model.invited.map(\.did) == [jonas] && model.reportTarget(try #require(shown(model))) == nil && model.isOwner)
+        let mine = try #require(shown(model))
+        #expect(model.invited.map(\.did) == [jonas] && model.reportTarget(mine) == nil && model.isOwner)
         model.openInvite()
         #expect(model.sheet == .invite && model.picker.state.verb == .invite)
         #expect(await model.invite() == .search && model.sheet == .invite)
@@ -152,7 +154,8 @@ private let putMember = "com.atproto.simplespace.putMember"
         let model = ChallengePageModel(social.cx, uri: made.uri)
         model.start()
         await social.settle()
-        #expect(model.picker.state.verb == .add && (try facts(model)).inSpace && model.invited.isEmpty)
+        let inSpace = try facts(model).inSpace
+        #expect(model.picker.state.verb == .add && inSpace && model.invited.isEmpty)
         model.openInvite()
         model.picker.hold([PickedPerson(did: jonas, handle: "jonas.test", displayName: "Jonas")])
         #expect(await model.invite() == .stay && model.sheet == nil)
@@ -169,18 +172,21 @@ private let putMember = "com.atproto.simplespace.putMember"
         await model.join()
         model.openEdit(try facts(model), now: now)
         model.edit(.name, " ")
-        #expect(model.saveEdit(try facts(model), now: now) == .name && model.editing?.error(.name) == "Give it a name." && model.sheet == .edit)
+        let nameless = model.saveEdit(try facts(model), now: now)
+        #expect(nameless == .name && model.editing?.error(.name) == "Give it a name." && model.sheet == .edit)
         model.edit(.name, "October km")
         model.edit(.about, "Any pace.")
         model.edit(.end, "2026-11-08")
-        #expect(model.saveEdit(try facts(model), now: now) == nil && model.sheet == nil && said(social).last == "October km is saved.")
+        let named = model.saveEdit(try facts(model), now: now)
+        #expect(named == nil && model.sheet == nil && said(social).last == "October km is saved.")
         let saved = try #require(shown(model)).value
         #expect(saved["name"] == "October km" && saved["description"] == "Any pace." && saved["endDate"]?.stringValue?.hasPrefix("2026-11-08") == true)
         #expect(saved["goal"] == km()["goal"] && saved["startDate"] == km()["startDate"])
         // Emptied, what it is about goes.
         model.openEdit(try facts(model), now: now)
         model.edit(.about, "")
-        #expect(model.saveEdit(try facts(model), now: now) == nil && shown(model)?.value["description"] == nil)
+        let plain = model.saveEdit(try facts(model), now: now)
+        #expect(plain == nil && shown(model)?.value["description"] == nil)
         model.stop()
     }
 
