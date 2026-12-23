@@ -22,13 +22,15 @@ struct FlowCover: View {
         .environment(\.isInFlow, true)
         .environment(\.mainColumnFrame, edges?.flowColumn)
         .animation(reduceMotion ? nil : Motion.step, value: router.flow?.isSummary)
-        .background { WhenUp { router.flowIsUp() }.accessibilityHidden(true) }
+        .background { CoverWatch { router.flowIsUp() }.accessibilityHidden(true) }
         .onChange(of: router.flow, initial: true) { _, flow in if let flow { last = flow } }
     }
 }
 
-/// Says when the cover has finished coming up: `onAppear` runs as it starts.
-private struct WhenUp: UIViewControllerRepresentable {
+/// Says when the cover has finished coming up (`onAppear` runs as it starts),
+/// and keeps VoiceOver off what is under it, which stays in the window. The tab
+/// bar is UIKit's, so SwiftUI's `accessibilityHidden` doesn't reach it.
+private struct CoverWatch: UIViewControllerRepresentable {
     let action: () -> Void
 
     func makeUIViewController(context: Context) -> Controller { Controller() }
@@ -40,6 +42,16 @@ private struct WhenUp: UIViewControllerRepresentable {
         override func loadView() {
             view = UIView()
             view.isUserInteractionEnabled = false
+        }
+
+        override func viewIsAppearing(_ animated: Bool) {
+            super.viewIsAppearing(animated)
+            presentingViewController?.view.accessibilityElementsHidden = true
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            presentingViewController?.view.accessibilityElementsHidden = false
         }
 
         override func viewDidAppear(_ animated: Bool) {
@@ -84,8 +96,6 @@ private struct FlowCoverHost: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            // The page under a flow stays in the window, and in VoiceOver's reach.
-            .accessibilityHidden(router.flow != nil)
             .fullScreenCover(isPresented: Binding(get: { router.flow != nil }, set: { if !$0 { router.endFlow() } })) {
                 FlowCover().appSheets(config, inFlow: true)
             }

@@ -36,7 +36,9 @@ nonisolated final class ShellTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Invite friends"].waitForExistence(timeout: 10), "its stack was kept")
 
         place("You", in: app).tap()
-        XCTAssertTrue(app.staticTexts["Invite friends"].waitForNonExistence(timeout: 10), "pressed again, it goes to its own page")
+        // You has a row of that name too.
+        XCTAssertTrue(app.staticTexts["Your link"].waitForNonExistence(timeout: 10), "pressed again, it goes to its own page")
+        XCTAssertTrue(app.staticTexts["Alex Rivera"].exists)
     }
 
     @MainActor func testALinkIsOpenedOverThePageItsBackGoesTo() {
@@ -51,8 +53,8 @@ nonisolated final class ShellTests: XCTestCase {
         let app = open("default", "-route", "/trackers/new")
         let cancel = app.buttons["Cancel"]
         XCTAssertTrue(cancel.waitForExistence(timeout: 60))
-        XCTAssertTrue(app.staticTexts["Good evening"].waitForNonExistence(timeout: 10), "VoiceOver reads nothing under a flow")
-        XCTAssertFalse(place("Home", in: app).exists, "a flow has no tabs")
+        XCTAssertTrue(place("Home", in: app).waitForNonExistence(timeout: 10), "a flow has no tabs")
+        XCTAssertFalse(app.staticTexts["Good evening"].exists, "VoiceOver reads nothing under a flow")
         cancel.tap()
         XCTAssertTrue(cancel.waitForNonExistence(timeout: 10))
         XCTAssertTrue(place("Home", in: app).waitForExistence(timeout: 10))
