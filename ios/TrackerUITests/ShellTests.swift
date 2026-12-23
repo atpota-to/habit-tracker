@@ -78,6 +78,14 @@ nonisolated final class ShellTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Logged 42m of Reading"].waitForExistence(timeout: 5))
     }
 
+    /// A page a place's own page opened has the clock too.
+    @MainActor func testTheRunningClockIsOnAPageFurtherIn() {
+        let app = open("legacy-extra", "-route", "/settings")
+        XCTAssertTrue(app.buttons["Stop Reading"].waitForExistence(timeout: 60))
+        XCTAssertTrue(app.buttons["Stop Reading"].isHittable)
+        XCTAssertTrue(app.staticTexts["Settings"].exists)
+    }
+
     @MainActor func testAVisitorReadsAPageWithTheWayInUnderIt() {
         let app = open("signed-out", "-route", "/profile/mira.bsky.social")
         XCTAssertTrue(app.buttons["Create an account"].waitForExistence(timeout: 60))
