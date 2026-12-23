@@ -212,13 +212,13 @@ nonisolated final class FakeHealthKit: HealthKitStore {
         try await save([Workouts.of(activity, time, metadata.dictionary)])
     }
 
-    /// One with the same identifier gives way to a greater version, and stays
-    /// for any other.
+    /// One with the same identifier stays for a lower version, and gives way to
+    /// any other.
     private static func keep(_ sample: HKSample, in state: inout State) {
         let version = { (sample: HKSample) in (sample.metadata?[HKMetadataKeySyncVersion] as? NSNumber)?.intValue ?? 0 }
         let isSame = { (kept: Kept) in kept.isOurs && kept.sample.sampleType == sample.sampleType && sample.syncID != nil && kept.sample.syncID == sample.syncID }
         if let held = state.kept.first(where: isSame) {
-            guard version(sample) > version(held.sample) else { return }
+            guard version(sample) >= version(held.sample) else { return }
             _ = remove(from: &state, where: isSame)
         }
         state.kept.append(Kept(sample: sample, isOurs: true))
@@ -239,11 +239,21 @@ nonisolated final class FakeHealthKit: HealthKitStore {
 
     // MARK: Changes
 
-    func changes(_ type: HKSampleType, since anchor: HKQueryAnchor?) async throws -> HealthChanges {
+    func anchor(_ type: HKSampleType, from first: Date) async throws -> HKQueryAnchor? {
+        try ask("anchor \(type.identifier)")
+        return state.withLock { state in
+            state.events.lastIndex {
+                if case .added(let sample) = $0 { sample.sampleType == type && sample.endDate >= first } else { false }
+            }.map { HKQueryAnchor(fromValue: $0 + 1) }
+        }
+    }
+
+    func changes(_ type: HKSampleType, since anchor: HKQueryAnchor) async throws -> HealthChanges {
         try ask("changes \(type.identifier)")
         return state.withLock { state in
-            var changes = HealthChanges(anchor: HKQueryAnchor(fromValue: state.events.count))
-            guard let anchor, let from = (0 ... state.events.count).first(where: { HKQueryAnchor(fromValue: $0) == anchor }) else { return changes }
+            var changes = HealthChanges(anchor: anchor)
+            guard let from = (0 ... state.events.count).first(where: { HKQueryAnchor(fromValue: $0) == anchor }) else { return changes }
+            changes.anchor = HKQueryAnchor(fromValue: state.events.count)
             for event in state.events[from...] where event.type == type {
                 switch event {
                 case .added(let sample): changes.added.append(sample)
