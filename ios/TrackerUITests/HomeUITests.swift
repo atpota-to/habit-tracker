@@ -5,6 +5,9 @@
 import XCTest
 
 nonisolated final class HomeUITests: XCTestCase {
+    /// The sidebar in place of the tab bar, and wider words.
+    @MainActor private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
     @MainActor private func open(_ arguments: String...) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -35,13 +38,23 @@ nonisolated final class HomeUITests: XCTestCase {
         XCTAssertTrue(letGo.waitForExistence(timeout: 10))
     }
 
+    private let leave = "Leave the check-in. Answers so far are saved"
+
     @MainActor func testStartOpensTheCheckin() {
         let app = open("default")
         let start = app.buttons["Start"].firstMatch
         XCTAssertTrue(start.waitForExistence(timeout: 60))
         start.tap()
         // The flow covers Home, which stays under it.
-        XCTAssertTrue(app.buttons["Leave"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons[leave].waitForExistence(timeout: 10))
+    }
+
+    /// "or press Space", beside an iPad's Start.
+    @MainActor func testSpaceStartsTheCheckin() {
+        let app = open("default")
+        XCTAssertTrue(app.buttons["Start"].firstMatch.waitForExistence(timeout: 60))
+        app.typeKey(.space, modifierFlags: [])
+        XCTAssertTrue(app.buttons[leave].waitForExistence(timeout: 10))
     }
 
     /// They are You's, so Back goes there.
@@ -50,7 +63,36 @@ nonisolated final class HomeUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Notifications"].waitForExistence(timeout: 60))
         app.buttons["Notifications"].tap()
         XCTAssertTrue(app.staticTexts["Notifications"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.tabBars.buttons["You"].isSelected)
+        let places = isPad ? app.buttons : app.tabBars.buttons
+        XCTAssertTrue(places["You"].firstMatch.isSelected)
+    }
+
+    /// Every card and row that leads somewhere does.
+    @MainActor func testEachWayOut() {
+        let morning = ["evening:2", "-clock", "2026-10-19T07:30"]
+        let phone = [
+            (["default"], "23-day streak"), (["default"], "Friends’ check-ins are coming online."), (["no-checkins"], "Stretch"),
+            (["no-checkins"], "Set up a check-in"), (["all-archived"], "See archived trackers"), (["no-trackers"], "New tracker"),
+            (morning, "Answer it now"),
+        ]
+        let pad = [
+            (["default"], "All trackers"), (["default"], "Water"), (["default"], "Autumn kilometres"), (["default", "-social"], "Mira Okafor"),
+            (["default", "-social"], "See all"),
+        ]
+        for (state, name) in isPad ? pad : phone {
+            let app = XCUIApplication()
+            app.launchArguments = ["-fixture"] + state
+            app.launch()
+            let greeting = app.staticTexts[state == morning ? "Good morning" : "Good evening"]
+            XCTAssertTrue(greeting.waitForExistence(timeout: 60), name)
+            let way = app.scrollViews.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+            XCTAssertTrue(way.waitForExistence(timeout: 10), name)
+            // Clear of the tab bar, and of the window's foot.
+            for _ in 0..<5 where way.frame.maxY > app.frame.height - 120 { app.swipeUp(velocity: .slow) }
+            way.tap()
+            let gone = expectation(for: NSPredicate(format: "exists == false OR isHittable == false"), evaluatedWith: greeting)
+            XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 10), .completed, name)
+        }
     }
 
     @MainActor func testHomePassesTheSystemsAudit() throws {
@@ -63,7 +105,7 @@ nonisolated final class HomeUITests: XCTestCase {
             let app = XCUIApplication()
             app.launchArguments = ["-fixture"] + state
             app.launch()
-            XCTAssertTrue(app.buttons["Log"].firstMatch.waitForExistence(timeout: 60))
+            XCTAssertTrue(app.buttons[isPad ? "Log something" : "Log"].firstMatch.waitForExistence(timeout: 60))
             try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
                 XCTContext.runActivity(named: "\(state): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
                 // The system's own tab bar and its accessory's edges.
