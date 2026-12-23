@@ -72,6 +72,7 @@ extension View {
             .environment(container.theme)
             .environment(container.loadErrors)
             .environment(container.clocks)
+            .environment(container.matches)
             .environment(\.services, container.services)
             .environment(\.social, container.social)
             .environment(\.actorDirectory, container.actors)

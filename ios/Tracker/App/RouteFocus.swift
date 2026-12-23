@@ -49,6 +49,16 @@ import TrackerKit
         toTitle += 1
     }
 
+    /// Bumped when the page's main action at its foot is to take focus: what
+    /// focus was on has gone, and the action is what comes next (a discarded
+    /// clock, then Start).
+    private(set) var toFoot = 0
+
+    func focusFoot() {
+        settled()
+        toFoot += 1
+    }
+
     func clear() { settled() }
 
     /// Whether a row opening `route` is where Back from `left` lands: the same
@@ -105,10 +115,27 @@ private struct PageTitle: ViewModifier {
     }
 }
 
+private struct TakesFootFocus: ViewModifier {
+    @Environment(AppRouter.self) private var router: AppRouter?
+    @AccessibilityFocusState private var focused: Bool
+    @State private var isShown = false
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityFocused($focused)
+            .onAppear { isShown = true }
+            .onDisappear { isShown = false }
+            .onChange(of: router?.focus.toFoot) { if isShown { focused = true } }
+    }
+}
+
 extension View {
     /// This control opens `route`: Back from there puts VoiceOver on it again.
     func opens(_ route: AppRoute) -> some View { modifier(OpensRoute(route: route)) }
 
     /// The page's title: where Back lands when nothing here opened the page left.
     func pageTitle() -> some View { modifier(PageTitle()) }
+
+    /// The page's main action: where `focusFoot` lands.
+    func footAction() -> some View { modifier(TakesFootFocus()) }
 }
