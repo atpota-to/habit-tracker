@@ -114,7 +114,7 @@ private struct RemotePage: View {
 /// drawing again leaves an open menu, and the finger on it, alone.
 private struct RemoteMore: View {
     let target: ReportTarget
-    let person: Person
+    let person: PersonRef
     let name: String
     let moderation: ModerationController
     @Environment(AppRouter.self) private var router
