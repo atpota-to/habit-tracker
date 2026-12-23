@@ -47,7 +47,7 @@ import TrackerKit
     /// or the account not read yet.
     private var unread: Set<HKSampleType> = []
     private var changed: Set<HKSampleType> = []
-    private var unanswered: [ObserverAck] = []
+    private var unanswered: [HealthAnswer] = []
     private var work: Task<Void, Never>?
     private var watch: Task<Void, Never>?
 
@@ -148,7 +148,7 @@ import TrackerKit
         let known = types.filter { self.types[$0] != nil }
         guard !known.isEmpty else { return ack() }
         changed.formUnion(known)
-        unanswered.append(ack)
+        unanswered.append(HealthAnswer(ack, within: patience))
         drain()
     }
 
@@ -158,16 +158,11 @@ import TrackerKit
         guard work == nil else { return }
         work = Task {
             while !changed.isEmpty {
-                let types = changed, answer = HealthAnswer(unanswered)
+                let types = changed, answers = unanswered
                 changed = []
                 unanswered = []
-                let late = Task {
-                    try await Task.sleep(for: patience)
-                    answer.give()
-                }
                 for type in types.sorted(by: { $0.identifier < $1.identifier }) { await read(type) }
-                late.cancel()
-                answer.give()
+                answers.forEach { $0.give() }
             }
             work = nil
         }
@@ -197,15 +192,24 @@ import TrackerKit
     }
 }
 
-/// HealthKit's wait, ended once.
+/// The word HealthKit waits for, given once: when the work is done, or when it
+/// has waited long enough.
 @MainActor private final class HealthAnswer {
-    private var acks: [ObserverAck]
+    private var ack: ObserverAck?
+    private var late: Task<Void, any Error>?
 
-    init(_ acks: [ObserverAck]) { self.acks = acks }
+    init(_ ack: ObserverAck, within patience: Duration) {
+        self.ack = ack
+        late = Task {
+            try await Task.sleep(for: patience)
+            give()
+        }
+    }
 
     func give() {
-        let acks = acks
-        self.acks = []
-        acks.forEach { $0() }
+        late?.cancel()
+        late = nil
+        ack?()
+        ack = nil
     }
 }

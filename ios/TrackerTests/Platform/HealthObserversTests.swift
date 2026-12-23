@@ -221,10 +221,14 @@ import TrackerKit
         rig.observers.start()
         rig.b.kit.fire(Self.steps)
         try await wait { rig.b.kit.acks == 1 }
+        // Nor is what it says meanwhile.
+        rig.b.kit.fire(Self.steps)
+        try await wait { rig.b.kit.acks == 2 }
+        #expect(rig.told.count == 1)
         #expect(try AnchorStore(rig.anchors).types().isEmpty)
         go.finish()
         try await wait { (try? AnchorStore(rig.anchors).types()) == [Self.steps.identifier] }
-        #expect(rig.b.kit.acks == 1)
+        try await wait { rig.told.count == 1 && rig.b.kit.acks == 2 }
     }
 
     /// An observer ends with its first error, and starts again when the app is
@@ -291,11 +295,12 @@ import TrackerKit
         kit.setRequestStatus(nil)
         #expect(await probe.requestStatus(read: ["steps"], save: [], workouts: []) == .unknown)
 
-        #expect(probe.saveStatus(["steps"]) == .notDetermined && probe.saveStatus(["sleep"]) == .notApplicable && probe.saveStatus([]) == .notApplicable)
-        kit.setShare(.sharingAuthorized, Self.steps)
-        #expect(probe.saveStatus(["steps"]) == .allowed && probe.saveStatus(["steps", "water"]) == .notDetermined)
-        kit.setShare(.sharingDenied, Self.water)
-        #expect(probe.saveStatus(["steps", "water"]) == .denied)
+        // Steps and sleep are never saved.
+        #expect(probe.saveStatus(["water"]) == .notDetermined && probe.saveStatus(["steps", "sleep"]) == .notApplicable && probe.saveStatus([]) == .notApplicable)
+        kit.setShare(.sharingAuthorized, Self.water)
+        #expect(probe.saveStatus(["steps", "water"]) == .allowed && probe.saveStatus(["bodyMass", "water"]) == .notDetermined)
+        kit.setShare(.sharingDenied, HKQuantityType(.bodyMass))
+        #expect(probe.saveStatus(["bodyMass", "water"]) == .denied)
         kit.setAvailable(false)
         #expect(await probe.requestStatus(read: ["steps"], save: [], workouts: []) == .unknown && !probe.isAvailable())
     }

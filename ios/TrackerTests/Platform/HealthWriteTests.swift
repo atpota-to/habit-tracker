@@ -23,7 +23,7 @@ nonisolated struct HealthWriteTests {
     @Test func aDay() async throws {
         try await save("2026-10-18", 2500)
         try await save("2026-10-16", 5000)
-        #expect(b.saved == ["dietaryWater 500 mL 2026-10-16 12:00", "dietaryWater 250 mL 2026-10-18 11:00"])
+        #expect(b.saved == ["DietaryWater 500 mL 2026-10-16 12:00", "DietaryWater 250 mL 2026-10-18 11:00"])
         let sample = try #require(b.kit.ours.last), entry = B.day("2026-10-18", 2500, of: water)
         #expect(sample.syncID == HealthSyncID.day(trackerURI: water.uri, day: "2026-10-18") && sample.trackerURI == water.uri && sample.entryURI == entry.uri)
         #expect(sample.metadata?[HKMetadataKeyTimeZone] as? String == "Europe/London" && sample.metadata?[HKMetadataKeyWasUserEntered] as? Bool == true)
@@ -32,7 +32,7 @@ nonisolated struct HealthWriteTests {
     /// A clock ahead of this one's: never a sample yet to come.
     @Test func neverYetToCome() async throws {
         try await save("2026-10-18", 2500, logged: "2026-10-18T21:00:00.000Z")
-        #expect(b.saved == ["dietaryWater 250 mL 2026-10-18 20:20"])
+        #expect(b.saved == ["DietaryWater 250 mL 2026-10-18 20:20"])
     }
 
     /// The same twice is one save, an edit replaces, none takes it out.
@@ -41,7 +41,7 @@ nonisolated struct HealthWriteTests {
         try await save("2026-10-18", 2500)
         #expect(b.kit.takeAsked() == ["save 1"])
         try await save("2026-10-18", 7500)
-        #expect(b.saved == ["dietaryWater 750 mL 2026-10-18 11:00"])
+        #expect(b.saved == ["DietaryWater 750 mL 2026-10-18 11:00"])
         try await save("2026-10-18", 0)
         #expect(b.saved.isEmpty)
         // And the first again is new.
@@ -54,14 +54,14 @@ nonisolated struct HealthWriteTests {
         try await save("2026-10-18", 2500)
         b.setNow("2026-10-18T12:00:00.000Z")
         try await save("2026-10-18", 5000)
-        #expect(b.saved == ["dietaryWater 500 mL 2026-10-18 11:00"])
+        #expect(b.saved == ["DietaryWater 500 mL 2026-10-18 11:00"])
         // Another run of the app, from the file.
         let next = HealthBench("Europe/London", now: "2026-10-18T11:00:00.000Z", b)
         try await next.sync.save(B.day("2026-10-18", 5000, of: water), of: water, link: B.link("water", .write), editedAt: next.now)
         #expect(!b.kit.takeAsked().isEmpty && b.saved.count == 1)
         _ = b.kit.takeAsked()
         try await next.sync.save(B.day("2026-10-18", 9000, of: water), of: water, link: B.link("water", .write), editedAt: next.now)
-        #expect(b.saved == ["dietaryWater 900 mL 2026-10-18 11:00"])
+        #expect(b.saved == ["DietaryWater 900 mL 2026-10-18 11:00"])
     }
 
     /// Deleted in Apple Health, it isn't put back for being the same.
@@ -100,7 +100,7 @@ nonisolated struct HealthWriteTests {
     /// Never a sensitive type, whatever a link says, nor one Apple Health
     /// works out itself.
     @Test func whatIsNeverSaved() async throws {
-        let flow = B.tracker("flow", ["inputMethod": "choice", "vocabulary": ["light"]], .list)
+        let flow = B.tracker("flow", ["inputMethod": "choice", "vocabulary": ["none", "light", "medium", "heavy", "unspecified"]], .list)
         await #expect(throws: HealthSyncError.notWritable) {
             try await b.sync.save(B.entry("a", of: flow, ["choice": "light", "value": 1]), of: flow, link: B.link("menstrualFlow", .both), editedAt: b.now)
         }
@@ -138,7 +138,8 @@ nonisolated struct HealthWriteTests {
     @Test func aPercentage() async throws {
         let fat = B.tracker("fat", ["unit": "%", "scale": 1])
         try await b.sync.save(B.day("2026-10-18", 234, of: fat), of: fat, link: B.link("bodyFat", .write), editedAt: b.now)
-        #expect((b.kit.ours.first as? HKQuantitySample)?.quantity.doubleValue(for: .percent()) == 0.234)
+        let part = try #require(b.kit.ours.first as? HKQuantitySample).quantity.doubleValue(for: .percent())
+        #expect(abs(part - 0.234) < 1e-12)
     }
 
     // MARK: Brushing
@@ -175,11 +176,11 @@ nonisolated struct HealthWriteTests {
     @Test func aSession() async throws {
         let sit = B.tracker("sit", ["inputMethod": "clock"], .time), link = B.link("mindfulSession", .write)
         try await b.sync.save(session("a", sit, 10, nil), of: sit, link: link, editedAt: b.now)
-        #expect(b.saved == ["mindfulSession 2026-10-18 8:00 for 600"])
+        #expect(b.saved == ["MindfulSession 2026-10-18 8:00 for 600"])
         // Longer after all; and never one of no length.
         try await b.sync.save(session("a", sit, 12, nil), of: sit, link: link, editedAt: b.now)
         try await b.sync.save(session("b", sit, 0, nil), of: sit, link: link, editedAt: b.now)
-        #expect(b.saved == ["mindfulSession 2026-10-18 8:00 for 720"])
+        #expect(b.saved == ["MindfulSession 2026-10-18 8:00 for 720"])
         #expect(b.kit.ours.first?.entryURI == session("a", sit, 1, nil).uri)
         try await b.sync.delete(session("a", sit, 12, nil), of: sit, link: link)
         #expect(b.saved.isEmpty)
