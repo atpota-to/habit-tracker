@@ -1,0 +1,118 @@
+// What the store is built with for Apple Health (docs/ios/port/
+// 00-conventions.md §3.17, C-81; 25-health-opt-in.md §9.4, §9.5), and what it
+// remembers of it while an account is bound. The actions are
+// `TrackerStore+Health*.swift`.
+
+import Foundation
+
+@MainActor public struct StoreHealth {
+    /// Apple Health itself; nil where there is none, and then nothing is ever
+    /// read, saved or copied.
+    public var source: (any HealthSource)?
+    public var access: (any HealthAccess)?
+    /// Which trackers use it on this device, and what was agreed.
+    public var device: HealthDeviceStore
+    /// The figures it shows here.
+    public var overlay: HealthOverlay
+    /// The workouts this device copied or paired.
+    public var ledger: HealthWorkoutLedgerStore
+    public var flags: HealthFlags
+    /// What this device is called in a sentence.
+    public var word: DeviceWord
+    public var log: LogSink
+
+    /// Whatever isn't given is kept in memory and starts empty.
+    public init(source: (any HealthSource)? = nil, access: (any HealthAccess)? = nil, device: HealthDeviceStore? = nil,
+                overlay: HealthOverlay? = nil, ledger: HealthWorkoutLedgerStore? = nil, flags: HealthFlags = .shipping,
+                word: DeviceWord = .iPhone, log: LogSink = .silent) {
+        self.source = source
+        self.access = access
+        self.device = device ?? HealthDeviceStore(file: nil, log: log)
+        self.overlay = overlay ?? HealthOverlay(cacheURL: nil)
+        self.ledger = ledger ?? HealthWorkoutLedgerStore(file: nil, log: log)
+        self.flags = flags
+        self.word = word
+        self.log = log
+    }
+
+    var isAvailable: Bool { source != nil && access?.isAvailable() != false }
+}
+
+/// A tracker and the link it goes by on this device (`HealthGate`'s arguments
+/// but the tracker's facts).
+struct HealthLinked {
+    var tracker: RepoRecord
+    var link: HealthLink
+    var source: HealthLinkSource
+    /// nil when this device keeps nothing about it.
+    var entry: HealthDeviceEntry?
+
+    var isWorkout: Bool { Workout.isWorkout(tracker) }
+    /// Its link reads Apple Health, on whichever device.
+    var reads: Bool { link.direction == .read || link.direction == .both }
+    var saves: Bool { link.direction == .write || link.direction == .both }
+    /// What it reads are entries of their own rather than one figure a day: a
+    /// session, a workout, a blood pressure reading, a day's line of a choice.
+    /// Only a number tracker takes a figure.
+    var isEvent: Bool { tracker.substrate != .number }
+    /// One entry a day, filled in from Apple Health and typed into: the day is
+    /// Apple Health's total, with what was typed saved there.
+    var isTypedThrough: Bool { link.direction == .both && tracker.substrate == .number }
+
+    /// Is this still what it was, record and device both?
+    func isSame(as other: HealthLinked?) -> Bool {
+        guard let other else { return false }
+        return tracker.value == other.tracker.value && link == other.link && source == other.source && entry == other.entry
+    }
+}
+
+/// The days a tracker's figures are to be read again for.
+struct HealthDue {
+    var days: Set<String> = []
+    /// Those of `days` a sample was seen to be added to or deleted from, so a
+    /// day with no figure has none; otherwise it may only not be shared.
+    var vouched: Set<String> = []
+    /// Today's copy goes now, however lately it last went.
+    var force = false
+
+    mutating func add(_ other: HealthDue) {
+        days.formUnion(other.days)
+        vouched.formUnion(other.vouched)
+        force = force || other.force
+    }
+}
+
+/// While one account is bound: `forgetSession` starts another.
+struct HealthSession {
+    /// By tracker URI, as the rest.
+    var due: [String: HealthDue] = [:]
+    var passes: [String: Task<Void, Never>] = [:]
+    /// Read before the account's records were whole, so nothing of them was
+    /// copied: copied after the load.
+    var awaitingLoad: [String: HealthDue] = [:]
+    /// When today's figure last went to the tracker, on the store's timers.
+    var todayCopiedAt: [String: Duration] = [:]
+    var todayTimers: [String: StoreTimer] = [:]
+    /// Figures being typed through, one after another.
+    var typing: [String: Task<Void, Never>] = [:]
+    /// Entries to save to Apple Health, by tracker URI and rkey.
+    var unsaved: [String: Set<String>] = [:]
+    /// An entry was deleted, of whichever tracker.
+    var sawDelete = false
+    var saving: Task<Void, Never>?
+    /// The drain left ops queued until a load says whether their trackers are
+    /// still there.
+    var heldForLoad = false
+}
+
+/// `effectiveEntriesByTracker` and `glanceEntriesByTracker` as last worked out,
+/// and from what.
+struct HealthView {
+    var revision: Int
+    var overlayRevision: Int
+    var trackers: [RepoRecord]
+    var device: HealthDeviceState
+    var ledger: HealthWorkoutLedger
+    var effective: [String: [RepoRecord]]
+    var glance: [String: [RepoRecord]]
+}

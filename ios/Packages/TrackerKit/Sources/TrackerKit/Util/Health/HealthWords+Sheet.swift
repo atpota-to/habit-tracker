@@ -463,6 +463,15 @@ extension HealthWords {
         "Couldn’t save that on \(self.device(device)). Try again."
     }
 
+    // MARK: Logging into Apple Health (20 §7.2)
+
+    /// A day can't be made less than what other apps have in it.
+    public static func holdsMore(_ tracker: String) -> String {
+        "Apple Health already has more than that from other apps, so \(named(tracker)) stays as it is."
+    }
+
+    public static let notSaved = "Couldn’t save that to Apple Health. Try again."
+
     static func entries(_ n: Int) -> String { count(n, "entry", "entries") }
 
     /// "12 runs", "1 ride" (09 `workout.countWords`).

@@ -139,6 +139,16 @@ import Foundation
                                            "fields": .set(Self.workout("", sport, routes: nil, private: hidden)["fields"] ?? [])])
     }
 
+    /// A tracker that fills in from Apple Health here, its workouts copied
+    /// since the new year as it stands now.
+    func linkToHealth(_ uri: String) {
+        store.updateTracker(tracker(uri), ["health": .set(.object(HealthCase.link("workout", .read, publish: true, from: "2026-01-01").raw))])
+        let consent = HealthCase.consent(from: "2026-01-01", copyPast: true, pastFrom: "2026-01-01", scope: HealthCopyScope.of(tracker: tracker(uri)))
+        store.health.device.update(uri) {
+            $0 = HealthDeviceEntry(syncHere: true, metric: "workout", receipt: HealthReceipt(wordsVersion: 1, copy: consent))
+        }
+    }
+
     /// Two private rides imported and sent, on the phone and the host.
     func importRides() async { await imports([Self.ride2, Self.ride3], to: Self.cycling, at: "2026-10-20T09:00:00Z") }
 }
