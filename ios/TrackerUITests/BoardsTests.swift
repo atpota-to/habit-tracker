@@ -88,7 +88,9 @@ nonisolated final class BoardsTests: XCTestCase {
         share.tap()
         // The chart's sheet has gone, and the composer has its figure.
         XCTAssertTrue(app.buttons["Save"].waitForNonExistence(timeout: 10))
-        let post = app.textViews.matching(NSPredicate(format: "value CONTAINS '163.4 km'")).firstMatch
+        // Its message is a text view to one system and a field to another.
+        let post = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == 'Message' AND value CONTAINS '163.4 km'")).firstMatch
         wait(post, 10)
     }
 
