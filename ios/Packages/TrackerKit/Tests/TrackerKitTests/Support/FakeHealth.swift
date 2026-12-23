@@ -20,6 +20,7 @@ final class FakeHealth: HealthSource, HealthAccess {
         var isLocked = false
         var isAvailable = true
         var saveStatus = HealthSaveStatus.allowed
+        var requestStatus = HealthRequestStatus.unnecessary
         var limits: [String: String] = [:]
         var gate: FakeStoreServices.Gate?
         /// Holds only the questions that begin with this.
@@ -43,6 +44,7 @@ final class FakeHealth: HealthSource, HealthAccess {
     func setLocked(_ isLocked: Bool) { state.withLock { $0.isLocked = isLocked } }
     func setAvailable(_ isAvailable: Bool) { state.withLock { $0.isAvailable = isAvailable } }
     func setSaveStatus(_ status: HealthSaveStatus) { state.withLock { $0.saveStatus = status } }
+    func setRequestStatus(_ status: HealthRequestStatus) { state.withLock { $0.requestStatus = status } }
     func setLimit(_ metric: String, _ day: String?) { state.withLock { $0.limits[metric] = day } }
     /// Holds every question from now on until it is opened.
     func hold() -> FakeStoreServices.Gate {
@@ -157,7 +159,9 @@ final class FakeHealth: HealthSource, HealthAccess {
     // MARK: HealthAccess
 
     func isAvailable() -> Bool { state.withLock { $0.isAvailable } }
-    func requestStatus(read: Set<String>, save: Set<String>, workouts: [HealthWorkoutReads]) async -> HealthRequestStatus { .unnecessary }
+    func requestStatus(read: Set<String>, save: Set<String>, workouts: [HealthWorkoutReads]) async -> HealthRequestStatus {
+        state.withLock { $0.requestStatus }
+    }
     func saveStatus(_ metrics: Set<String>) -> HealthSaveStatus { state.withLock { $0.saveStatus } }
     func limitedFrom(_ metrics: Set<String>, cal: JSCalendar) async -> [String: String] {
         state.withLock { state in state.limits.filter { metrics.contains($0.key) } }
