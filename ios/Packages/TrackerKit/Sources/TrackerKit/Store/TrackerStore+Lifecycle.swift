@@ -115,6 +115,7 @@ public extension TrackerStore {
         confirming = [:]
         lastSpaceKey = nil
         spaceTrackerReads = [:]
+        spaceEntryReads = []
         spaceStreaks = SpaceMerge.Streaks()
         ledger.resetForSignOut()
         refusedWrites = RefusedWrites()

@@ -104,7 +104,8 @@ struct TrackersListView: View {
         // A list with no heading of its own still has a name.
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: TrackersList.untitled), isEnabled: list.sections.contains { $0.title == nil })
-        .modifier(ListCard(isDrawn: layout == .desktop))
+        .listCard()
+        .padding(.top, layout == .desktop ? Space.s2 : 2)
     }
 
     @ViewBuilder private func section(_ group: BoardGroup, isFirst: Bool) -> some View {
@@ -246,22 +247,5 @@ private struct GroupHead: View {
 
     @ViewBuilder private var detail: some View {
         if !meta.isEmpty { Text(verbatim: meta).type(.caption, weight: .semibold).foregroundStyle(Palette.dim) }
-    }
-}
-
-/// On iPad's canvas the list sits on a surface card.
-private struct ListCard: ViewModifier {
-    let isDrawn: Bool
-
-    func body(content: Content) -> some View {
-        if isDrawn {
-            content
-                .padding(EdgeInsets(top: Space.s3, leading: Space.s5, bottom: Space.s3, trailing: Space.s5))
-                .background(Palette.surface, in: .rounded(Radius.card))
-                .outerRing(Palette.fill2, width: 1, in: .rounded(Radius.card))
-                .padding(.top, Space.s2)
-        } else {
-            content.padding(.top, 2)
-        }
     }
 }
