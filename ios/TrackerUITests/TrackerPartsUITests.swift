@@ -119,10 +119,12 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
         let relink = app.buttons["Relink Water the herbs"]
         reach(relink, in: app)
         relink.tap()
-        let unlink = app.buttons["Unlink it"].firstMatch
-        XCTAssertTrue(unlink.waitForExistence(timeout: 10))
+        let none = starting("Not linked", in: app)
+        XCTAssertTrue(none.waitForExistence(timeout: 10))
         try audit(app)
-        unlink.tap()
+        reach(none, in: app)
+        none.tap()
+        app.buttons["Unlink it"].firstMatch.tap()
         XCTAssertTrue(relink.waitForNonExistence(timeout: 10))
     }
 

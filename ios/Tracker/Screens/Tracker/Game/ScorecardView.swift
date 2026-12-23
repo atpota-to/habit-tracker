@@ -143,8 +143,7 @@ private struct RoundsTable: View {
             let side = (width - number - menu) / sides
             VStack(alignment: .leading, spacing: 0) {
                 line(TableLine(first: isCricket ? "Turn" : "Round", mine: "You", opponent: opponent, number: number, side: side, isHead: true))
-                    // Each row says whose score is whose.
-                    .accessibilityHidden(true)
+                    .accessibilityElement(children: .combine)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .hairline(.bottom)
                 ForEach(rows, id: \.index) { row in

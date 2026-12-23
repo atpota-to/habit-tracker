@@ -65,7 +65,7 @@ struct CricketBoardView: View {
             Spacer(minLength: 0)
             headWord(opponent, isThrowing: turn.thrower == .opp).frame(width: width * CricketRow.side)
         }
-        .accessibilityHidden(true)
+        .accessibilityElement(children: .combine)
     }
 
     private func headWord(_ words: String, isThrowing: Bool) -> some View {

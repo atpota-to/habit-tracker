@@ -13,6 +13,8 @@ struct PhotoViewerSheet: View {
     let when: String
     @State private var state: PhotoViewerState
     @State private var width: CGFloat = 0
+    /// What stands in for each photo that isn't drawn.
+    @State private var waits: [Int: String] = [:]
     @FocusState private var hasKeys: Bool
     @Environment(\.dismiss) private var dismiss
 
@@ -28,11 +30,21 @@ struct PhotoViewerSheet: View {
         SheetScaffold(title: state.title, description: when.isEmpty ? nil : when, escapeCloses: !single) {
             VStack(alignment: .leading, spacing: Space.s3) {
                 pages
-                // Its words are the photo's own name too, which VoiceOver has heard.
                 Text(verbatim: state.caption).type(.body, weight: .medium)
                     .foregroundStyle(state.hasDescription ? Palette.ink2 : Palette.dim)
                     .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityHidden(true)
+            }
+            // The caption is the photo's own name, so the two are heard once, as one.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: waits[state.index] == nil ? state.label : state.waitingLabel))
+            .accessibilityValue(Text(verbatim: waits[state.index] ?? ""))
+            .accessibilityAddTraits(.isImage)
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: step(1)
+                case .decrement: step(-1)
+                @unknown default: break
+                }
             }
         } footer: {
             if single {
@@ -61,7 +73,7 @@ struct PhotoViewerSheet: View {
     private var pages: some View {
         TabView(selection: Binding { state.index } set: { state.show($0) }) {
             ForEach(Array(photos.enumerated()), id: \.offset) { index, photo in
-                PhotoPage(did: did, photo: photo, state: PhotoViewerState(photos: photos, index: index), isShown: index == state.index)
+                PhotoPage(did: did, photo: photo, isShown: index == state.index) { waits[index] = $0 }
                     .tag(index)
             }
         }
@@ -71,13 +83,6 @@ struct PhotoViewerSheet: View {
         .frame(height: min(520, max(220, width * 1.25)))
         .background(Palette.sunken)
         .clipShape(.rounded(Radius.card))
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: step(1)
-            case .decrement: step(-1)
-            @unknown default: break
-            }
-        }
     }
 
     private func step(_ dir: Int) {
@@ -88,18 +93,15 @@ struct PhotoViewerSheet: View {
 private struct PhotoPage: View {
     let did: String
     let photo: EntryImage
-    /// This photo's words.
-    let state: PhotoViewerState
     let isShown: Bool
+    /// Says what stands in for the photo, or that it is drawn (nil).
+    let waits: (String?) -> Void
 
     var body: some View {
         StoredPhoto(did: did, image: photo) { phase in
             switch phase {
             case .shown(let picture):
-                ZoomedPicture(picture: picture, isShown: isShown)
-                    .accessibilityElement()
-                    .accessibilityLabel(Text(verbatim: state.label))
-                    .accessibilityAddTraits(.isImage)
+                ZoomedPicture(picture: picture, isShown: isShown).onAppear { waits(nil) }
             case .loading: waiting(PhotoViewerState.loadingWords)
             case .failed: waiting(PhotoViewerState.failedWords)
             }
@@ -114,10 +116,7 @@ private struct PhotoPage: View {
         }
         .foregroundStyle(Palette.dim)
         .padding(Space.s6)
-        .accessibilityElement()
-        .accessibilityLabel(Text(verbatim: state.waitingLabel))
-        .accessibilityValue(Text(verbatim: words))
-        .accessibilityAddTraits(.isImage)
+        .onAppear { waits(words) }
     }
 }
 
