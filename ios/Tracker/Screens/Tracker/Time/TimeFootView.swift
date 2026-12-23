@@ -66,7 +66,7 @@ private struct CategoryChoiceControl: View {
                            selection: Binding { category } set: { onChange($0) })
             }
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { track = $0 }
         .background { rulers }
     }

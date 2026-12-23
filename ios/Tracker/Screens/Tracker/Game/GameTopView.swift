@@ -13,6 +13,7 @@ struct GameTopView: View {
     var compact = false
     @TrackerPageModel private var page
     @Environment(MatchActions.self) private var matches
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var isChangingWho = false
 
     var body: some View {
@@ -46,7 +47,9 @@ struct GameTopView: View {
     }
 
     private func actions(_ session: EntryRef) -> some View {
-        HStack(spacing: Space.s1) {
+        // The two never fit one line at the largest text sizes.
+        let wraps = textSize.isAccessibilitySize
+        return (wraps ? AnyLayout(FlowLayout(spacing: Space.s1, lineSpacing: 0)) : AnyLayout(HStackLayout(spacing: Space.s1))) {
             if Scorecard.isVersus(tracker) {
                 Button("Change") { isChangingWho = true }
                     .accessibilityLabel(Text(verbatim: "Change who you are playing"))
@@ -59,7 +62,8 @@ struct GameTopView: View {
             .accessibilityLabel(Text(verbatim: "Discard this match"))
         }
         .buttonStyle(.concept(.text, size: .sm))
-        .fixedSize()
+        .fixedSize(horizontal: !wraps, vertical: true)
         .padding(.trailing, -Space.s1)
+        .padding(.leading, wraps ? -Space.s2 : 0)
     }
 }
