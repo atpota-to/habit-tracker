@@ -20,7 +20,7 @@ nonisolated final class LibraryUITests: XCTestCase {
     /// shelf.
     @MainActor func testABookIsFoundAndAdded() {
         let app = open("detail:Books", "-sheet", "library:Books")
-        let search = app.textFields["Find a book"]
+        let search = app.searchFields["Find a book"]
         XCTAssertTrue(search.waitForExistence(timeout: 60))
         search.tap()
         search.typeText("ishiguro")
@@ -81,7 +81,7 @@ nonisolated final class LibraryUITests: XCTestCase {
     /// stays.
     @MainActor func testAWrongPageIsSaid() {
         let app = open("detail:Books", "-sheet", "library:Books/Piranesi")
-        let page = app.textFields["On page"]
+        let page = app.textFields["On page, optional"]
         XCTAssertTrue(page.waitForExistence(timeout: 60))
         page.tap()
         page.typeText("9")

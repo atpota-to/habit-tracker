@@ -74,7 +74,10 @@ import TrackerKit
                                   record: body["record"]?.objectValue ?? [:], swap: body["swapRecord"]?.stringValue)
                 state.withLock { $0.writes.append(write) }
             default:
-                if request.url.host() == "covers.example" { state.withLock { $0.covers.append(request.url) } }
+                if request.url.host() == "covers.example" {
+                    state.withLock { $0.covers.append(request.url) }
+                    return HTTPResponse(status: 200, headers: ["content-type": "image/jpeg"], body: Data([0xFF, 0xD8, 0xFF]))
+                }
                 if path.contains("searchBooks") || request.url.host()?.contains("wikidata") == true {
                     state.withLock { $0.searches += 1 }
                     if state.withLock({ $0.isSearchDown }) { throw URLError(.timedOut) }
@@ -166,13 +169,13 @@ import TrackerKit
 
     private func book(_ query: String, _ title: String, in model: BookSheetModel) async throws -> CatalogBook {
         model.sheet.searchChanged(query, online: true)
-        try await until { !model.sheet.books.results.isEmpty }
+        try await until { model.sheet.books.status == .done }
         return try #require(model.sheet.books.results.first { $0.title == title })
     }
 
     private func film(_ query: String, _ title: String, year: String, in model: FilmSheetModel) async throws -> FilmWork {
         model.sheet.searchChanged(query, online: true)
-        try await until { !model.sheet.films.results.isEmpty }
+        try await until { model.sheet.films.status == .done }
         return try #require(model.sheet.films.results.first { $0.title == title && Library.catalogFilmLine($0).hasPrefix(year) })
     }
 
@@ -313,7 +316,8 @@ import TrackerKit
         let log = try #require(desk.writes.first { $0.collection == Library.Popfeed.log })
         #expect(log.record["experiencedOn"] == "2026-10-17" && log.record["rating"]?.intValue == 10)
         #expect(desk.writes.contains { $0.collection == Library.Popfeed.review && $0.method == "createRecord" })
-        #expect(desk.writes.contains { $0.method == "deleteRecord" && $0.collection == Library.Popfeed.listItem } == comesOff)
+        // It moves to the films watched, or is one of them beside.
+        #expect(desk.writes.last?.collection == Library.Popfeed.listItem && desk.writes.last?.method == (comesOff ? "putRecord" : "createRecord"))
         let rows = Library.filmWatchlist(
             items: desk.records(.films, Library.Popfeed.listItem), lists: desk.records(.films, Library.Popfeed.list))
         #expect(rows.contains { $0.title == "Tokyo Story" } != comesOff)
@@ -402,7 +406,7 @@ import TrackerKit
     @Test func aFilmHalfSavedIsTakenBack() async throws {
         let desk = try await Desk(), model = try await desk.films(from: try await desk.queued("Close-Up"))
         let before = desk.records(.films, Library.Popfeed.log).count
-        desk.host.state.withLock { $0.refusals = [("deleteRecord", "UpstreamFailure")] }
+        desk.host.state.withLock { $0.refusals = [("putRecord", "UpstreamFailure")] }
         #expect(!(await model.save()))
         #expect(!model.sheet.state.error.isEmpty)
         #expect(desk.records(.films, Library.Popfeed.log).count == before)
