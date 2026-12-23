@@ -9,7 +9,9 @@ nonisolated final class AccountsUITests: XCTestCase {
     @MainActor private func open(_ route: String, _ arguments: String...) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-fixture", "default", "-accounts", "-route", route] + arguments
+        // At a size of its own: a shared simulator keeps the last one it was given.
+        app.launchArguments = ["-fixture", "default", "-accounts", "-route", route,
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"] + arguments
         app.launch()
         return app
     }
@@ -44,7 +46,7 @@ nonisolated final class AccountsUITests: XCTestCase {
     @MainActor func testEditingSignsOutAndForgets() {
         let app = open("/settings")
         openSheet(app)
-        app.buttons["Edit"].tap()
+        app.switches["Edit"].tap()
         XCTAssertFalse(app.buttons["Add an account"].isEnabled)
         let mira = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sign out of @mira'")).firstMatch
         mira.tap()
@@ -54,8 +56,8 @@ nonisolated final class AccountsUITests: XCTestCase {
         forget.element(boundBy: 0).tap()
         XCTAssertTrue(forget.element(boundBy: 1).waitForNonExistence(timeout: 10))
         forget.element(boundBy: 0).tap()
-        XCTAssertTrue(app.buttons["Done"].waitForNonExistence(timeout: 10), "nothing left to edit")
-        XCTAssertFalse(app.buttons["Edit"].exists)
+        XCTAssertTrue(app.switches["Done"].waitForNonExistence(timeout: 10), "nothing left to edit")
+        XCTAssertFalse(app.switches["Edit"].exists)
         XCTAssertTrue(app.buttons["Add an account"].isEnabled)
     }
 
@@ -73,9 +75,9 @@ nonisolated final class AccountsUITests: XCTestCase {
         app.buttons["Not you?"].tap()
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         app.buttons["Back"].tap()
-        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.switches["Edit"].waitForExistence(timeout: 10))
         app.buttons["Close"].tap()
-        XCTAssertTrue(app.buttons["Edit"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.switches["Edit"].waitForNonExistence(timeout: 10))
     }
 
     /// A tracker's settings with something unsaved, in another tab: they ask
@@ -110,9 +112,9 @@ nonisolated final class AccountsUITests: XCTestCase {
         let app = open("/settings", "-social"), kinds: XCUIAccessibilityAuditType = [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]
         openSheet(app)
         try app.performAccessibilityAudit(for: kinds)
-        app.buttons["Edit"].tap()
+        app.switches["Edit"].tap()
         try app.performAccessibilityAudit(for: kinds)
-        app.buttons["Done"].tap()
+        app.switches["Done"].tap()
         app.buttons["Add an account"].tap()
         XCTAssertTrue(app.textFields["Your handle"].waitForExistence(timeout: 10))
         try app.performAccessibilityAudit(for: kinds)
