@@ -113,7 +113,7 @@ struct Segmented<Value: Hashable>: View {
         .background { plate }
         .padding(Space.s1)
         .background(trackFill, in: .rounded(layout == .desktop ? Radius.field : Radius.pick))
-        .onGeometryChange(for: Bool.self) { $0.size.width < narrowTrack } action: { isNarrow = $0 }
+        .onGeometryChange(for: Bool.self) { $0.size.width - 2 * Space.s1 <= narrowTrack } action: { isNarrow = $0 }
         .animation(Motion.quick.reduced(reduceMotion), value: selection)
         .haptic(.select, trigger: choices)
     }
@@ -183,7 +183,8 @@ struct Segmented<Value: Hashable>: View {
     private var unchosenInk: Color { isSmall ? Palette.ink3 : Palette.dim }
 }
 
-/// A track narrower than this gives its words the room round them.
+/// A track with no more than this inside its padding gives its words the room
+/// round them.
 private nonisolated let narrowTrack: CGFloat = 360
 
 private struct SegmentStyle: ButtonStyle {

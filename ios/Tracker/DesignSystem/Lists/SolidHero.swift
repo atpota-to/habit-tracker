@@ -134,7 +134,6 @@ private struct SolidBand: ViewModifier {
             words
                 .padding(EdgeInsets(top: 22, leading: Space.s8, bottom: 28, trailing: Space.s8))
                 .background(l.solid, in: shape)
-                .solidRing(in: shape)
         }
     }
 }

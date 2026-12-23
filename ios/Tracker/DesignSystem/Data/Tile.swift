@@ -324,8 +324,8 @@ private struct TileContent<Chart: View>: View {
     }
 
     private func number(_ value: String) -> some View {
-        Text(verbatim: value)
-            .tracking(0)
+        // The small figure borrows a title's size and not its tightness.
+        (valueSize == .sm ? Text(verbatim: value).tracking(0) : Text(verbatim: value))
             .type(valueSize.role)
             // A long one shrinks before it is ever cut, and only for its width:
             // a row of tiles shares out its height, and it is not to give way.

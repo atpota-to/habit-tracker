@@ -121,16 +121,18 @@ struct CheckinCard<Context: View, Input: View>: View {
     }
 
     @ViewBuilder private var questionWords: some View {
-        Text(verbatim: question)
-            .type(isPad ? .hero : .question, line: isPad ? 52 : nil)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .heading(headingLevel)
-            .accessibilityValue(Text(verbatim: position ?? ""))
-            // The foot's ways on, from where VoiceOver lands.
-            .accessibilityActions { foot.actions }
-            .accessibilityFocused(questionFocus ?? $ownFocus)
-            .padding(.top, isPad ? 26 : 22)
+        BalancedLines {
+            Text(verbatim: question)
+                .type(isPad ? .hero : .question, line: isPad ? 52 : nil)
+                .heading(headingLevel)
+                .accessibilityValue(Text(verbatim: position ?? ""))
+                // The foot's ways on, from where VoiceOver lands.
+                .accessibilityActions { foot.actions }
+                .accessibilityFocused(questionFocus ?? $ownFocus)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, isPad ? 26 : 22)
         if let hint { CardHint(text: hint, isPad: isPad).padding(.top, Space.s2) }
     }
 
@@ -252,6 +254,7 @@ private struct CheckinCardFoot: View {
     let laterLabel: String
     let keys: Bool
     @Environment(\.layoutMode) private var layout
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var isEmpty: Bool { onBack == nil && onNote == nil && no == nil && onLater == nil }
 
@@ -279,7 +282,8 @@ private struct CheckinCardFoot: View {
                 gap
             }
             if onNote != nil || no != nil {
-                FlowLayout(spacing: Space.s2, lineSpacing: 0, lines: .center) {
+                // One over another at the largest text, where they share an edge.
+                FlowLayout(spacing: Space.s2, lineSpacing: 0, lines: textSize.isAccessibilitySize ? .leading : .center) {
                     if let onNote {
                         Button(action: onNote) {
                             HStack(spacing: 6) {
@@ -322,14 +326,17 @@ private struct CardFootStyle: ButtonStyle {
     /// card's own edge.
     var edge: HorizontalEdge?
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var isHovered = false
 
     func makeBody(configuration: Configuration) -> some View {
         let shape: RoundedRectangle = .rounded(Radius.chip)
         configuration.label
-            .padding(.leading, edge == .leading ? 2 : 6)
+            .padding(.leading, edge == .leading || textSize.isAccessibilitySize ? 2 : 6)
             .padding(.trailing, edge == .trailing ? 2 : 6)
-            .frame(minWidth: Size.cardFootButton, minHeight: Size.cardFootButton)
+            .frame(
+                minWidth: Size.cardFootButton, minHeight: Size.cardFootButton,
+                alignment: textSize.isAccessibilitySize ? .leading : .center)
             .background(isEnabled && (configuration.isPressed || isHovered) ? Palette.onSolidWash : .clear, in: shape)
             .contentShape(shape)
             .opacity(isEnabled ? 1 : 0.55)
