@@ -88,9 +88,12 @@ import Testing
     ///     address.
     ///   - spaces: an account's spaces, for a store that asks its host; none
     ///     says only what a test tells it.
+    ///   - health: Apple Health, over this world's timers; none where there is
+    ///     no Apple Health.
     init(on device: Device? = nil, services: FakeStoreServices? = nil, now: String = "2026-10-18T19:20:00.000Z",
          timeZone: String = "Europe/London", locale: String = "en_GB", handles: [String: String] = [:],
-         launch: Int = 0, webApp: String? = StoreWorld.webApp, spaces service: (@MainActor (_ did: String) -> SpaceService)? = nil) {
+         launch: Int = 0, webApp: String? = StoreWorld.webApp, spaces service: (@MainActor (_ did: String) -> SpaceService)? = nil,
+         health: (@MainActor (ManualStoreTimers) -> StoreHealth)? = nil) {
         let device = device ?? Device()
         self.device = device
         clock = Clock(now, timeZone: timeZone, locale: locale)
@@ -112,7 +115,7 @@ import Testing
         store = TrackerStore(services: self.services, outbox: outbox, snapshots: snapshots, kv: device.kv, sync: sync,
                              toasts: toasts, spaces: spaces, device: CheckinDeviceStore(kv: device.kv, clock: clock, timers: timers),
                              shares: shares, compose: compose, links: AppLinks(origin: webApp), clock: clock, ids: ids,
-                             connectivity: network, timers: timers, haptic: { [haptics] in haptics.felt.append($0) })
+                             connectivity: network, timers: timers, health: health?(timers), haptic: { [haptics] in haptics.felt.append($0) })
     }
 
     /// Lets everything that can run do so: nothing here waits for real time.
@@ -143,6 +146,7 @@ import Testing
 
     /// The toasts up, those on their way out left out.
     var messages: [String] { toasts.toasts.filter { !$0.leaving }.map(\.message) }
+    func dismissToasts() { toasts.toasts.forEach { toasts.dismiss($0.id) } }
     var queued: [OutboxOp] { outbox.ops(for: StoreWorld.me) }
     var queuedKeys: [String] { queued.map { "\($0.type.rawValue) \($0.collection.dropFirst(StoreVectors.ns.count + 1))/\($0.rkey)" } }
 

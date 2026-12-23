@@ -29,6 +29,8 @@ private struct SignInSteps: View {
     let isRoot: Bool
     @State private var flow: SignInFlow
     @State private var lookup = IdentityLookup()
+    /// The trip to a host, until its sheet is up.
+    @State private var trip: Task<Void, Never>?
     @FocusState private var isTyping: Bool
     @Environment(AuthSession.self) private var auth
     @Environment(AppRouter.self) private var router
@@ -66,13 +68,13 @@ private struct SignInSteps: View {
                 .authInset()
             }
         }
-        .onDisappear { lookup.cancel() }
+        .onDisappear(perform: giveUp)
         .onChange(of: flow.problemRepeats) { AccessibilityNotification.Announcement(flow.problem).post() }
     }
 
     private var wayBack: AuthWayBack {
         if let previous = flow.previous(hasAccounts: !auth.accounts.isEmpty) {
-            return .step { flow.step == .found ? notMe() : step { $0.go(previous, back: true) } }
+            return .step { go(previous, back: true) }
         }
         return isRoot ? .landing { router.openLanding() } : .system
     }
@@ -108,7 +110,7 @@ private struct SignInSteps: View {
                 ForEach(auth.accounts, id: \.entry.did) { row($0) }
             }
         }
-        Button("Use another account") { step { $0.go(.handle) } }
+        Button("Use another account") { go(.handle) }
             .buttonStyle(.concept(.secondary, full: true))
             .disabled(flow.isEditing)
     }
@@ -153,7 +155,7 @@ private struct SignInSteps: View {
                                   busyLabel: SignInIdentity.openingWords(identity.host)))
             AuthNote(SignInIdentity.hostPageWords(identity.host))
         }
-        Button("Not you?", action: notMe)
+        Button("Not you?") { go(.handle, back: true) }
             .buttonStyle(.concept(.text, size: .sm))
             .padding(.leading, -Space.s2)
             .authInset()
@@ -166,9 +168,17 @@ private struct SignInSteps: View {
         withAnimation(Motion.step.unless(reduceMotion)) { change(&flow) }
     }
 
-    private func notMe() {
+    private func go(_ next: SignInFlow.Step, back: Bool = false) {
+        giveUp()
+        step { $0.go(next, back: back) }
+    }
+
+    /// Drops what the step on show was waiting for, so that no page turns and
+    /// no host's sheet opens for one that was left.
+    private func giveUp() {
         lookup.cancel()
-        step { $0.go(.handle, back: true) }
+        trip?.cancel()
+        flow.giveUp()
     }
 
     private func submit() {
@@ -190,10 +200,11 @@ private struct SignInSteps: View {
     /// To an account's host, whose own page signs in.
     private func leave(_ id: String?, from source: SignInFlow.Source, host: String? = nil) {
         guard let id, flow.leave(from: source, host: host, online: sync.online) else { return }
-        Task {
+        let number = flow.trip
+        trip = Task {
             await auth.login(id, redirectPath: from)
             guard !auth.isAuthenticated else { return }
-            flow.cameBack(error: AuthWords.signInErrorWords(auth.authError))
+            flow.cameBack(from: number, error: AuthWords.signInErrorWords(auth.authError))
         }
     }
 
@@ -205,7 +216,10 @@ private struct SignInSteps: View {
         Task {
             if account.signedIn {
                 flow.switchAccount(from: source, host: host)
+                let number = flow.trip
                 if await auth.switchAccount(entry.did, to: from).ok { return }
+                // Refused, but the page or the step was left meanwhile.
+                guard number == flow.trip else { return }
             }
             leave(SignInIdentity.signInIdOf(SignInIdentity(did: entry.did, handle: entry.handle)), from: source, host: host)
             // Its host, for the busy words, while the browser is on its way.
