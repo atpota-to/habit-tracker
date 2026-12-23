@@ -32,7 +32,7 @@ import TrackerKit
         case .checkin:
             return BoardGroups.checkinGroups(
                 store.trackers, checkins: store.checkins.map { CheckinsValue(raw: $0.value) },
-                records: store.checkinRecords.map { OccurrenceRecord($0) }, entriesByTracker: store.entriesByTracker,
+                records: store.checkinRecords.map { OccurrenceRecord($0) }, entriesByTracker: store.effectiveEntriesByTracker,
                 health: health?.state.trackers ?? [:], now: now, cal: clock.cal,
                 device: { device.settings(for: $0) }, later: { device.later(for: $0, date: $1) })
         case .folder:
@@ -55,7 +55,7 @@ import TrackerKit
         switch view.grouping {
         case .checkin:
             .checkin(
-                trackers: store.trackers, entries: store.entriesByTracker, checkins: store.checkins, records: store.checkinRecords,
+                trackers: store.trackers, entries: store.effectiveEntriesByTracker, checkins: store.checkins, records: store.checkinRecords,
                 device: device.checkins, later: device.later, health: health?.state.trackers ?? [:], minute: Self.minute(now), cal: clock.cal)
         case .folder:
             .folder(trackers: store.trackers, folders: store.folders, parts: store.folderParts, state: store.areaPartsState, withEmpty: withEmpty)
@@ -104,10 +104,10 @@ import TrackerKit
     func facts(_ t: TrackerRef, now: Date, clock reading: ClockReading? = nil, week: TrackersViewState.Week = .this) -> Facts {
         let runsHere = reading?.running?.trackerUri == t.uri
         return Facts(
-            tracker: t, entries: store.entries(for: t.uri), minute: Self.minute(now),
+            tracker: t, entries: store.readEntries(for: t.uri), minute: Self.minute(now),
             running: runsHere ? reading?.running : nil, liveSeconds: runsHere ? reading?.liveSeconds ?? 0 : 0, parts: store.partsState,
             device: health?.entry(t.uri), viewer: store.unitsViewer, week: week,
-            others: t.substrate == .project ? Facts.Others(trackers: store.trackers, entries: store.entriesByTracker) : nil)
+            others: t.substrate == .project ? Facts.Others(trackers: store.trackers, entries: store.effectiveEntriesByTracker) : nil)
     }
 
     /// A row's words: the reading under its name, its metrics, and its one tap.

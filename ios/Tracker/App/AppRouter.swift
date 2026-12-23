@@ -259,8 +259,11 @@ import TrackerKit
     /// draws with the same screen (another settings section) never asks.
     /// - Parameter stacks: the stacks `move` changes, as it leaves them. A page
     ///   it takes off one that isn't showing is brought to the front to ask.
-    private func asked(movingTo next: String?, leaving stacks: [Place: [AppRoute]] = [:], _ move: @escaping () -> Void) {
-        let unsaved = unsaved(movingTo: next, leaving: stacks)
+    /// - Parameter keepsPage: the page showing stays where it is: Edit profile
+    ///   comes and goes over it.
+    private func asked(movingTo next: String?, leaving stacks: [Place: [AppRoute]] = [:], keepsPage: Bool = false,
+                       _ move: @escaping () -> Void) {
+        let unsaved = unsaved(movingTo: next, leaving: stacks, keepsPage: keepsPage)
         if unsaved.isEmpty { return move() }
         guard asking == nil else { return }
         asking = Task {
@@ -275,15 +278,14 @@ import TrackerKit
 
     /// The screens with something unsaved that a move takes away, the front one
     /// first: the one showing, wherever the move goes, and what comes off a stack.
-    private func unsaved(movingTo next: String?, leaving stacks: [Place: [AppRoute]]) -> [GuardedScreen] {
+    private func unsaved(movingTo next: String?, leaving stacks: [Place: [AppRoute]], keepsPage: Bool = false) -> [GuardedScreen] {
         var screens: [GuardedScreen] = []
         if next != Paths.editProfilePath, isDirty(.editProfile) { screens.append(.editProfile) }
-        if flow != nil {
-            if isDirty(.flow) { screens.append(.flow) }
-        } else if let top = path(of: selectedTab).last, isDirty(.page(top)) {
-            screens.append(.page(top))
+        let front: GuardedScreen? = flow != nil ? .flow : keepsPage ? nil : path(of: selectedTab).last.map(GuardedScreen.page)
+        if let front, isDirty(front) {
+            if let next, PageTransition.sameScreen(currentPath, next) { return screens }
+            screens.append(front)
         }
-        if let next, !screens.isEmpty, PageTransition.sameScreen(currentPath, next) { return [] }
         for (place, stack) in stacks.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
             let kept = zip(path(of: place), stack).prefix { $0 == $1 }.count
             for route in path(of: place).dropFirst(kept).reversed() where isDirty(.page(route)) {
@@ -439,7 +441,7 @@ import TrackerKit
         if flow != nil {
             asked(movingTo: nil) { self.setFlow(nil) }
         } else if isEditingProfile {
-            asked(movingTo: nil) { self.isEditingProfile = false }
+            asked(movingTo: nil, keepsPage: true) { self.isEditingProfile = false }
         } else if !path(of: selectedTab).isEmpty {
             let place = selectedTab, under = path(of: place).dropLast().last?.path ?? rootPath(of: place)
             asked(movingTo: under) { self.setPath(self.path(of: place).dropLast(), of: place) }
@@ -545,7 +547,7 @@ import TrackerKit
     func openEditProfile() -> Bool {
         guard let phase else { return false }
         if phase == .signedOut { return visitSignIn(Paths.editProfilePath) }
-        asked(movingTo: Paths.editProfilePath) {
+        asked(movingTo: Paths.editProfilePath, keepsPage: true) {
             self.setFlow(nil)
             self.selectedTab = .you
             self.isEditingProfile = true

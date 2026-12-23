@@ -109,9 +109,13 @@ public struct CopyConsent: Sendable, Hashable, Codable {
     /// For a workout tracker, what goes where, as the confirmation said it
     /// (§2.6); nil for the rest.
     public var scope: HealthCopyScope?
+    /// When this device finished copying those earlier days, which it does
+    /// once; nil until then, and in the file only once it is said.
+    public var pastCopiedAt: String?
 
     public init(metric: String, confirmedAt: String, wordsVersion: Int, from: String, copyPast: Bool,
-                pastFrom: String? = nil, repo: HealthRepo, origin: ConsentOrigin, scope: HealthCopyScope? = nil) {
+                pastFrom: String? = nil, repo: HealthRepo, origin: ConsentOrigin, scope: HealthCopyScope? = nil,
+                pastCopiedAt: String? = nil) {
         self.metric = metric
         self.confirmedAt = confirmedAt
         self.wordsVersion = wordsVersion
@@ -121,6 +125,7 @@ public struct CopyConsent: Sendable, Hashable, Codable {
         self.repo = repo
         self.origin = origin
         self.scope = scope
+        self.pastCopiedAt = pastCopiedAt
     }
 }
 
@@ -243,7 +248,7 @@ public struct HealthDeviceState: Sendable, Hashable, Codable {
 
     /// Is the record this account's? A tracker in a group's space is in its
     /// author's name, not the space owner's.
-    private static func isOwn(_ uri: String, _ did: String) -> Bool {
+    static func isOwn(_ uri: String, _ did: String) -> Bool {
         Units.didOfUri(uri).map { JSText.utf8Equal($0, did) } ?? false
     }
 }
@@ -314,9 +319,13 @@ extension HealthReceipt {
 
 extension CopyConsent {
     var json: JSONValue {
-        ["metric": .string(metric), "confirmedAt": .string(confirmedAt), "wordsVersion": .int(wordsVersion),
-         "from": .string(from), "copyPast": .bool(copyPast), "pastFrom": .init(text: pastFrom),
-         "repo": .string(repo.rawValue), "origin": .string(origin.rawValue), "scope": scope?.json ?? .null]
+        var out: JSONObject = [
+            "metric": .string(metric), "confirmedAt": .string(confirmedAt), "wordsVersion": .int(wordsVersion),
+            "from": .string(from), "copyPast": .bool(copyPast), "pastFrom": .init(text: pastFrom),
+            "repo": .string(repo.rawValue), "origin": .string(origin.rawValue), "scope": scope?.json ?? .null,
+        ]
+        if let pastCopiedAt { out["pastCopiedAt"] = .string(pastCopiedAt) }
+        return .object(out)
     }
 
     /// nil when any part that says what was agreed is missing or unknown.
@@ -328,7 +337,7 @@ extension CopyConsent {
               let origin = o["origin"]?.stringValue.flatMap(ConsentOrigin.init(rawValue:)) else { return nil }
         self.init(metric: metric, confirmedAt: confirmedAt, wordsVersion: version, from: from,
                   copyPast: o["copyPast"] == .bool(true), pastFrom: o.localDay("pastFrom"), repo: repo, origin: origin,
-                  scope: o["scope"].flatMap(HealthCopyScope.init(json:)))
+                  scope: o["scope"].flatMap(HealthCopyScope.init(json:)), pastCopiedAt: o["pastCopiedAt"]?.stringValue)
     }
 
     public init(from decoder: any Decoder) throws {
@@ -368,7 +377,7 @@ private extension JSONValue {
     init(text: String?) { self = text.map(JSONValue.string) ?? .null }
 }
 
-private extension JSONObject {
+extension JSONObject {
     func strings(_ key: String) -> [String] { (self[key]?.arrayValue ?? []).compactMap(\.stringValue) }
 
     func localDay(_ key: String) -> String? {
@@ -376,7 +385,7 @@ private extension JSONObject {
     }
 }
 
-private extension DecodingError {
+extension DecodingError {
     static func notHealthObject(_ decoder: any Decoder) -> DecodingError {
         .dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "not a Health device record"))
     }

@@ -58,8 +58,8 @@ extension LeaveQuestion where Kind == Void {
     func ask() async -> Bool { await ask(()) }
 }
 
-/// The screens that can hold one: a page on a stack, the flow over them, or the
-/// Edit profile sheet.
+/// The screens that can hold one: a page on a stack, the flow over them, or
+/// Edit profile's sheet.
 nonisolated enum GuardedScreen: Hashable, Sendable {
     case page(AppRoute)
     case flow
@@ -72,7 +72,7 @@ extension EnvironmentValues {
     @Entry var appRoute: AppRoute?
     /// In a flow's cover.
     @Entry var isInFlow = false
-    /// In the Edit profile sheet.
+    /// In Edit profile's sheet.
     @Entry var isInEditProfile = false
 }
 
@@ -102,10 +102,7 @@ private struct AsksBeforeLeaving: ViewModifier {
             }
     }
 
-    private var screen: GuardedScreen? {
-        if isInEditProfile { return .editProfile }
-        return isInFlow ? .flow : route.map(GuardedScreen.page)
-    }
+    private var screen: GuardedScreen? { isInEditProfile ? .editProfile : isInFlow ? .flow : route.map(GuardedScreen.page) }
 }
 
 extension View {

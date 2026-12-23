@@ -65,6 +65,7 @@ extension View {
             .environment(container.sync)
             .environment(container.toasts)
             .environment(container.device)
+            .environment(container.store.healthDevice)
             .environment(container.reminders)
             .environment(container.notifications)
             .environment(container.libraries)
