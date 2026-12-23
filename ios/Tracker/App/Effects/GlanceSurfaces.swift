@@ -216,7 +216,7 @@ import WidgetKit
 }
 
 /// The challenge you're in that ends soonest, for its widget: read as Home's
-/// rail reads it, and only while one is placed.
+/// rail reads it, off the network only while one is placed.
 @MainActor final class GlanceChallenge {
     private let social: SocialContext
     private let joined: JoinedChallengeModel
