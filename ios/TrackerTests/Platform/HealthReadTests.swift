@@ -254,8 +254,10 @@ nonisolated struct HealthReadTests {
         #expect(shown == WorkoutRoute.storedRoute(points, visibility: .public)?.raw)
         for other in [UUID().uuidString, ""] { #expect(try await b.sync.route(of: other, visibility: .public) == nil) }
         // Not shared is no route; a locked phone is asked again.
-        b.kit.setError(FakeHealthKit.notAsked)
-        #expect(try await b.sync.route(of: uuid.uuidString, visibility: .public) == nil)
+        for error in [FakeHealthKit.notAsked, HKError(.errorNoData), HKError(.errorInvalidArgument)] {
+            b.kit.setError(error)
+            #expect(try await b.sync.route(of: uuid.uuidString, visibility: .public) == nil)
+        }
         b.kit.setError(FakeHealthKit.locked)
         await #expect(throws: HKError.self) { try await b.sync.route(of: uuid.uuidString, visibility: .public) }
     }

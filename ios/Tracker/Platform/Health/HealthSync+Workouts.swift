@@ -37,8 +37,9 @@ extension HealthSync {
         guard let uuid = UUID(uuidString: uuid) else { return nil }
         do {
             return WorkoutRoute.storedRoute(try await kit.track(of: uuid), visibility: visibility)?.raw
-        } catch HKError.errorAuthorizationNotDetermined, HKError.errorAuthorizationDenied, HKError.errorNoData {
-            // Its routes aren't shared: it has none that can be given.
+        } catch let error as HKError where error.code != .errorDatabaseInaccessible {
+            // Its routes aren't shared, or it has none that can be given. Only
+            // a locked phone is asked again.
             return nil
         }
     }
