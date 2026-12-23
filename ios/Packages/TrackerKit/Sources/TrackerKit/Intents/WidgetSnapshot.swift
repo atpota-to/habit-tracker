@@ -51,6 +51,39 @@ public struct WidgetSnapshot: Sendable, Hashable, Codable {
         encoder.outputFormatting = .sortedKeys
         return try encoder.encode(self)
     }
+
+    /// Puts it at `StoreFiles.widgetSnapshot`, in one step.
+    public func write(to url: URL) throws { try StoreFiles.replace(url, with: encoded()) }
+}
+
+extension WidgetSnapshot {
+    /// Was it written on `now`'s day? One from yesterday still names the
+    /// trackers, and nothing in it is done today.
+    public func isOfDay(_ now: Date, cal: JSCalendar) -> Bool {
+        JSDate.parse(writtenAt, cal: cal).map { cal.dayKey($0) == cal.dayKey(now) } ?? false
+    }
+
+    /// Whether it says what `other` does. When it was written only counts by
+    /// its day.
+    public func says(whatIsIn other: WidgetSnapshot, cal: JSCalendar) -> Bool {
+        var same = other
+        same.writtenAt = writtenAt
+        return same == self && (JSDate.parse(other.writtenAt, cal: cal).map { isOfDay($0, cal: cal) } ?? false)
+    }
+
+    /// Is a tracker done today, as far as the app has said?
+    public func isDone(_ trackerID: String, now: Date, cal: JSCalendar) -> Bool {
+        isOfDay(now, cal: cal) && doneToday.contains(trackerID)
+    }
+
+    /// Today's trackers. A day the app hasn't been open on yet starts with all
+    /// of them to do, but for those that fill themselves in.
+    public func progress(now: Date, cal: JSCalendar) -> DayProgressSnapshot {
+        if isOfDay(now, cal: cal) { return today }
+        let left = Set(today.remaining.map(\.id))
+        let rest = trackers.filter { !left.contains($0.id) && !$0.isConnected && $0.substrate != .project }
+        return DayProgressSnapshot(done: 0, total: today.remaining.count + rest.count, remaining: today.remaining + rest)
+    }
 }
 
 /// The check-in Home's hero is about, in the words the shell has for it.
