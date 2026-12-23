@@ -164,6 +164,10 @@ import TrackerKit
         let worded = TileAction(label: "Track this too: Water", icon: .plus, text: "Track this too, and all that goes with it") {}
         #expect(try height(tile(worded)) > 100)
         #expect(try Measured(tile(worded)).size.width == 170)
+        // However many lines it takes, its corner is a capsule's of 44, which the
+        // words stay inside of.
+        let tall = try Painted(tile(worded).environment(\.colorScheme, .light))
+        #expect(isNear(tall.colour(16 + 8, try height(tile(worded)) - 14 - 8), NeutralTokens.surface.light, within: 1.5))
         var busy = worded
         busy.busy = true
         #expect(try height(tile(busy)) == height(tile(worded)), "busy keeps its place")

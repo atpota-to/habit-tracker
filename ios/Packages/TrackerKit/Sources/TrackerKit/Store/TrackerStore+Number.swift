@@ -27,6 +27,12 @@ public extension TrackerStore {
         if refuseArchived(tracker) { return OkResult(ok: false, refusal: .archived) }
         if refuseConnected(tracker) { return OkResult(ok: false, refusal: .connected) }
         let date = entryDay(date, at: at)
+        switch healthInput(tracker, on: date) {
+        case .refused(let refusal): return OkResult(ok: false, refusal: refusal)
+        case .throughHealth(let linked):
+            return typeIntoHealth(linked, op == .add ? .add(value) : .total(value), on: date)
+        case .stored: break
+        }
         let next = op == .add ? Self.sum(storedValue(of: tracker.uri, on: date), value) : value
         if let refusal = refuseOutOfBounds(tracker, next) { return OkResult(ok: false, refusal: refusal) }
         var entry = entryValue(tracker, .number, date: date, at: at)
@@ -36,6 +42,7 @@ public extension TrackerStore {
         let isNewDay = self.entry(on: date, of: tracker.uri) == nil
         putDay(tracker, date, entry)
         if isNewDay { maybeAutoShare(tracker, note: note, number: (next, date)) }
+        didLog?(tracker, next)
         return OkResult(ok: true)
     }
 
@@ -53,9 +60,18 @@ public extension TrackerStore {
     func clearDay(_ tracker: RepoRecord, date: String? = nil) {
         guard did != nil, tracker.substrate?.usesDayRkey == true, !isConnected(tracker) else { return }
         let date = entryDay(date)
+        switch healthInput(tracker, on: date, isLogging: false) {
+        case .refused: return
+        case .throughHealth(let linked):
+            typeIntoHealth(linked, .nothing, on: date)
+            return
+        case .stored: break
+        }
         dropEntries(of: tracker.uri) { $0.value["date"]?.stringValue == date }
         persist()
         enqueueDelete(.entry, deterministicEntryRkey(trackerUri: tracker.uri, date: date), space: tracker.spaceURI)
+        // What was saved of it to Apple Health would come back as the day's.
+        if case .throughHealth(let linked) = healthInput(tracker, on: date, isLogging: false) { typeIntoHealth(linked, .nothing, on: date) }
     }
 
     /// Edits a day in place: its value, and its note when one is given (`nil`
@@ -66,6 +82,11 @@ public extension TrackerStore {
     func editDay(_ tracker: RepoRecord, date: String, value: Int, note: String?? = .none) -> OkResult {
         guard did != nil, tracker.substrate?.usesDayRkey == true else { return OkResult(ok: false) }
         if refuseConnected(tracker) { return OkResult(ok: false, refusal: .connected) }
+        switch healthInput(tracker, on: date) {
+        case .refused(let refusal): return OkResult(ok: false, refusal: refusal)
+        case .throughHealth(let linked): return typeIntoHealth(linked, .total(value), on: date)
+        case .stored: break
+        }
         let held = entry(on: date, of: tracker.uri)?.value
         if let refusal = refuseOutOfBounds(tracker, value) { return OkResult(ok: false, refusal: refusal) }
         var entry = entryValue(tracker, .number, date: date)
@@ -114,8 +135,16 @@ public extension TrackerStore {
     func stepCounter(_ tracker: RepoRecord, delta: Int = 1, date: String? = nil, note: String? = nil) -> CounterResult {
         guard did != nil, tracker.substrate?.usesDayRkey == true, !refuseArchived(tracker), !refuseConnected(tracker)
         else { return CounterResult(ok: false) }
-        haptic(.light)
         let date = entryDay(date)
+        switch healthInput(tracker, on: date) {
+        case .refused: return CounterResult(ok: false)
+        case .throughHealth(let linked):
+            haptic(.light)
+            let next = max(0, Self.sum(shownValue(of: tracker.uri, on: date), delta))
+            return CounterResult(ok: typeIntoHealth(linked, .add(delta), on: date).ok, value: next)
+        case .stored: break
+        }
+        haptic(.light)
         let next = max(0, Self.sum(storedValue(of: tracker.uri, on: date), delta))
         var entry = entryValue(currentTracker(tracker.uri) ?? tracker, .number, date: date)
         entry["value"] = .int(next)
@@ -125,21 +154,20 @@ public extension TrackerStore {
         putDay(tracker, date, entry)
         // Only the day's first tap: a climbing count shares once.
         if held == nil { maybeAutoShare(tracker, note: note, number: (next, date)) }
+        didLog?(tracker, next)
         return CounterResult(ok: true, value: next)
     }
 }
 
-private extension TrackerStore {
-    func isConnected(_ tracker: RepoRecord) -> Bool {
-        Connections.hasConnection(currentTracker(tracker.uri) ?? tracker)
+extension TrackerStore {
+    /// `a + b`, stopping at the ends of `Int`: a stored number can be any size.
+    static func sum(_ a: Int, _ b: Int) -> Int {
+        let (sum, overflow) = a.addingReportingOverflow(b)
+        return overflow ? (b < 0 ? .min : .max) : sum
     }
 
-    /// A tracker that logs itself takes nothing by hand, and says so: the next
-    /// sync would write over it.
-    func refuseConnected(_ tracker: RepoRecord) -> Bool {
-        guard isConnected(tracker) else { return false }
-        toasts.push(StoreRefusal.connected.message)
-        return true
+    func isConnected(_ tracker: RepoRecord) -> Bool {
+        Connections.hasConnection(currentTracker(tracker.uri) ?? tracker)
     }
 
     /// A day outside the tracker's own bounds is never saved.
@@ -150,6 +178,16 @@ private extension TrackerStore {
                                                 locale: clock.locale).message else { return nil }
         toasts.push(words)
         return .guardrail(words)
+    }
+}
+
+private extension TrackerStore {
+    /// A tracker that logs itself takes nothing by hand, and says so: the next
+    /// sync would write over it.
+    func refuseConnected(_ tracker: RepoRecord) -> Bool {
+        guard isConnected(tracker) else { return false }
+        toasts.push(StoreRefusal.connected.message)
+        return true
     }
 
     func entry(on date: String, of trackerUri: String) -> RepoRecord? {
@@ -168,11 +206,5 @@ private extension TrackerStore {
         entriesByTracker[tracker.uri] = (others + [record(.entry, rkey, value, space: tracker.spaceURI)]).inEntryOrder()
         persist()
         enqueuePut(.entry, rkey, value)
-    }
-
-    /// `a + b`, stopping at the ends of `Int`: a stored number can be any size.
-    static func sum(_ a: Int, _ b: Int) -> Int {
-        let (sum, overflow) = a.addingReportingOverflow(b)
-        return overflow ? (b < 0 ? .min : .max) : sum
     }
 }

@@ -80,6 +80,9 @@ public struct SignInFlow: Sendable, Equatable {
     public private(set) var identity: SignInIdentity?
     public private(set) var isFinding = false
     public private(set) var leaving: Leaving?
+    /// The trip begun last, counted. One given up has an earlier number, and
+    /// what it comes to is no longer this page's.
+    public private(set) var trip = 0
     public private(set) var isEditing = false
     /// What went wrong at the host, in the page's words.
     public private(set) var error: String?
@@ -149,7 +152,9 @@ public struct SignInFlow: Sendable, Equatable {
         }
     }
 
+    /// To another step, which gives up a trip on its way: it was this step's.
     public mutating func go(_ next: Step, back: Bool = false) {
+        giveUp()
         error = nil
         notice = nil
         wentBack = back
@@ -220,13 +225,25 @@ public struct SignInFlow: Sendable, Equatable {
             return false
         }
         error = nil
-        leaving = Leaving(source: source, host: host, isSwitching: false)
+        begin(Leaving(source: source, host: host, isSwitching: false))
         return true
     }
 
     /// Before moving to an account still signed in on this device.
     public mutating func switchAccount(from source: Source, host: String? = nil) {
-        leaving = Leaving(source: source, host: host, isSwitching: true)
+        begin(Leaving(source: source, host: host, isSwitching: true))
+    }
+
+    private mutating func begin(_ leaving: Leaving) {
+        self.leaving = leaving
+        trip += 1
+    }
+
+    /// The person left the step or the page before the trip was under way.
+    public mutating func giveUp() {
+        guard leaving != nil else { return }
+        leaving = nil
+        trip += 1
     }
 
     /// The host a trip is on its way to, told while it waits.
@@ -235,10 +252,10 @@ public struct SignInFlow: Sendable, Equatable {
     }
 
     /// The trip is over and nobody is signed in: `error` says why, `""` when
-    /// there is nothing to say.
-    public mutating func cameBack(error: String) {
+    /// there is nothing to say. One that was given up changes nothing.
+    public mutating func cameBack(from trip: Int, error: String) {
+        guard trip == self.trip else { return }
         leaving = nil
-        isFinding = false
         self.error = error.isEmpty ? nil : error
     }
 
@@ -273,6 +290,8 @@ public struct SignInFlow: Sendable, Equatable {
 public struct CreateAccountFlow: Sendable, Equatable {
     /// The host on its way, whose row says so while the rest are locked.
     public private(set) var leaving: PDSHost?
+    /// The trip begun last, counted, as `SignInFlow.trip`.
+    public private(set) var trip = 0
     public private(set) var error: String?
     /// Counts the presses made offline: each says so again.
     public private(set) var offlineTries = 0
@@ -290,12 +309,21 @@ public struct CreateAccountFlow: Sendable, Equatable {
         }
         error = nil
         leaving = host
+        trip += 1
         return true
     }
 
+    /// The person left the page before the trip was under way.
+    public mutating func giveUp() {
+        guard leaving != nil else { return }
+        leaving = nil
+        trip += 1
+    }
+
     /// The trip is over and nobody is signed in. `raw` is what the session
-    /// says of it, nil when it says nothing.
-    public mutating func cameBack(_ raw: String?) {
+    /// says of it, nil when it says nothing. One given up changes nothing.
+    public mutating func cameBack(from trip: Int, _ raw: String?) {
+        guard trip == self.trip else { return }
         leaving = nil
         error = AuthWords.createAccountErrorWords(raw)
     }

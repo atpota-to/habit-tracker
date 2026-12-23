@@ -1,0 +1,83 @@
+// Where you stand in a challenge, as Siri says it
+// (docs/ios/port/13-screens-social-you.md §18).
+
+import Foundation
+import Testing
+@testable import TrackerKit
+
+@Suite struct ChallengeSpokenTests {
+    private func spoken(_ rank: Int? = nil, of: Int? = nil, _ figure: String = "", gap: String? = nil, starts: String? = nil) -> String {
+        ChallengeStandingSnapshot(challenge: ChallengeSnapshot(id: "a", name: "Autumn kilometres", ruleLine: "100 km by Sunday"), rank: rank, of: of,
+                                  figure: figure, gapLine: gap, startsLine: starts).spoken
+    }
+
+    @Test func onABoard() {
+        #expect(spoken(3, of: 6, "47.6 km", gap: "4.4 km to 2nd") == "3rd of 6 in Autumn kilometres. 47.6 km, 4.4 km to 2nd.")
+        #expect(spoken(1, of: 6, "52 km") == "1st of 6 in Autumn kilometres. 52 km.")
+        #expect(spoken(11, of: 12) == "11th of 12 in Autumn kilometres.")
+    }
+
+    @Test func onYourOwn() {
+        #expect(spoken(nil, of: nil, "47.6 of 100 km") == "47.6 of 100 km in Autumn kilometres.")
+        #expect(spoken(3, of: nil, "47.6 of 100 km") == "47.6 of 100 km in Autumn kilometres.", "a rank of nobody knows how many")
+        #expect(spoken() == "There’s nothing to read in Autumn kilometres yet.")
+    }
+
+    @Test func beforeItStarts() {
+        #expect(spoken(nil, of: nil, "0 of 100 km", starts: "Starts Sunday 1 November") == "Autumn kilometres starts Sunday 1 November.")
+    }
+
+    // MARK: From the challenge's own board
+
+    private static let space = "at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/space/to.atpota.tracker.group/3aaaaaaaaaaaa"
+
+    private func standing(_ ranked: [(name: String, current: Double, you: Bool)] = [], status: GoalStatus? = HomeChallengeCardTests.status,
+                          measure: Groups.BoardMeasure? = .total, inSpace: Bool = false, viewer: UnitsViewer = HomeBench.metric,
+                          _ value: JSONObject = [:]) -> ChallengeStandingSnapshot {
+        let record: JSONObject = [
+            "name": "October distance", "substrate": "number", "visibility": "public",
+            "goal": ["type": "reach", "aggregation": "sum", "targetValue": 100_000_000],
+            "template": ["unit": "m", "scale": 3, "dimension": "distance", "inputMethod": "value"],
+            "startDate": "2026-10-01T12:00:00.000Z", "endDate": "2026-10-31T12:00:00.000Z",
+        ]
+        let challenge = ChallengeRef(uri: inSpace ? "\(Self.space)/did:plc:me/to.atpota.tracker.challenge/c" : "at://did:plc:me/to.atpota.tracker.challenge/c",
+                                     rkey: "c", collection: "to.atpota.tracker.challenge", space: inSpace ? Self.space : nil,
+                                     value: record.merging(value) { $1 })
+        let rows = ranked.enumerated().map {
+            RankedRow(id: $1.name, did: $1.name, name: $1.name, current: $1.current, you: $1.you, rank: $0 + 1)
+        }
+        return ChallengeStandingSnapshot(challenge, board: ChallengeBoard(kind: inSpace ? .group : .public, ranked: rows, measure: measure, status: status),
+                                         now: HomeBench.at("2026-10-18T20:20"), words: DateWords(locale: HomeBench.en, cal: HomeBench.cal),
+                                         viewer: viewer)
+    }
+
+    private static let far = GoalStatus(type: "reach", met: false, progress: 0.476, current: 47600, target: 100_000, unit: "m", direction: "increase")
+
+    /// Never who else is on it.
+    @Test func yourPlace() {
+        let board = [("Mira", 58300.0, false), ("Alex", 52000, false), ("me", 47600, true), ("Rowan", 12, false)]
+        let mine = standing(board, status: Self.far)
+        #expect(mine.rank == 3 && mine.of == 4 && mine.challenge.ruleLine == "Reach 100 km between 1 and October 31")
+        #expect(mine.spoken == "3rd of 4 in October distance. 47.60 km, 4.40 km to 2nd.")
+        #expect(standing(board, status: Self.far, viewer: HomeBench.imperial).spoken == "3rd of 4 in October distance. 29.58 mi, 2.73 mi to 2nd.")
+        #expect(!mine.spoken.contains("Alex") && mine.endsAt == HomeBench.at("2026-10-31T12:00"))
+        let days = standing([("me", 9, true), ("Alex", 8, false)], measure: .days)
+        #expect(days.figure == "9 days" && days.gapLine == "1 day ahead of 2nd" && days.rank == 1)
+    }
+
+    /// Alone on an open board there is no place to say; a group of one is a
+    /// board of its own.
+    @Test func alone() {
+        let one = [("me", 47600.0, true)]
+        #expect(standing(one, status: Self.far).spoken == "47.60 of 100 km in October distance.")
+        #expect(standing(one, status: Self.far, inSpace: true).spoken == "1st of 1 in October distance. 47.60 km.")
+        #expect(standing([("Alex", 9, false), ("Mira", 8, false)], status: Self.far).rank == nil, "you aren't on it")
+        #expect(standing(status: nil).spoken == "There’s nothing to read in October distance yet.")
+    }
+
+    @Test func notYet() {
+        let next = standing([("me", 0, true), ("Alex", 0, false)], ["startDate": "2026-11-01T12:00:00.000Z", "endDate": "2026-11-30T12:00:00.000Z"])
+        #expect(next.rank == nil && next.figure.isEmpty && next.startsLine == "Starts Sunday, November 1")
+        #expect(next.spoken == "October distance starts Sunday, November 1.")
+    }
+}

@@ -103,14 +103,24 @@ struct FormGroup<Content: View>: View {
     }
 }
 
-/// Two controls side by side while each has its room, else one over the other.
-struct FormPair: Layout {
+/// Two controls side by side while each has its room, else one over the other,
+/// as they always are at the accessibility sizes.
+struct FormPair<Content: View>: View {
+    var gap: CGFloat = Space.s3
+    @ViewBuilder let content: Content
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View { FormPairLayout(gap: gap, stacks: textSize.isAccessibilitySize) { content } }
+}
+
+struct FormPairLayout: Layout {
     /// The width a control asks for, and its share of what is left.
     struct Share: LayoutValueKey {
         nonisolated static let defaultValue: (least: CGFloat, weight: CGFloat) = (140, 1)
     }
 
-    var gap: CGFloat = Space.s3
+    var gap: CGFloat
+    var stacks: Bool
 
     nonisolated func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width.flatMap { $0.isFinite ? $0 : nil }
@@ -131,12 +141,12 @@ struct FormPair: Layout {
         // A control too large for its share (the largest text) takes the row.
         let least = zip(subviews, shares).map { max($0.0.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width, $0.1.least) }
         let gaps = gap * CGFloat(max(subviews.count - 1, 0))
+        let spare = width - gaps - shares.map(\.least).reduce(0, +), weights = max(shares.map(\.weight).reduce(0, +), 1)
+        let widths = shares.map { $0.least + spare * $0.weight / weights }
         var frames: [CGRect] = []
-        if least.reduce(0, +) + gaps <= width {
-            let spare = width - gaps - shares.map(\.least).reduce(0, +), weights = max(shares.map(\.weight).reduce(0, +), 1)
+        if !stacks, spare >= 0, zip(widths, least).allSatisfy({ $0 >= $1 }) {
             var x: CGFloat = 0
-            for (subview, share) in zip(subviews, shares) {
-                let mine = share.least + spare * share.weight / weights
+            for (subview, mine) in zip(subviews, widths) {
                 frames.append(CGRect(x: x, y: 0, width: mine, height: subview.sizeThatFits(ProposedViewSize(width: mine, height: nil)).height))
                 x += mine + gap
             }
@@ -154,7 +164,7 @@ struct FormPair: Layout {
 
 extension View {
     /// How wide a control of a `FormPair` asks to be, and its share of the rest.
-    func formShare(least: CGFloat, weight: CGFloat = 1) -> some View { layoutValue(key: FormPair.Share.self, value: (least, weight)) }
+    func formShare(least: CGFloat, weight: CGFloat = 1) -> some View { layoutValue(key: FormPairLayout.Share.self, value: (least, weight)) }
 }
 
 // MARK: - Words round the fields
@@ -261,6 +271,7 @@ struct ItemCard<Actions: View, Content: View>: View {
     private let onCard: Bool
     private let actions: Actions
     private let content: Content
+    @Environment(\.dynamicTypeSize) private var textSize
 
     /// - Parameter onCard: Inside a chosen `ChoiceCard`, which is sunken
     ///   already.
@@ -277,7 +288,10 @@ struct ItemCard<Actions: View, Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s3) {
-            HStack(spacing: Space.s2) {
+            // Beside its actions the largest text has no room for a whole word.
+            let layout = textSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: Space.s2))
+            layout {
                 Text(verbatim: title).type(.rowSm, weight: .heavy).heading(headingLevel)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 actions
@@ -403,11 +417,14 @@ struct OptionalDateField: View {
     /// What names it for VoiceOver, where the label alone doesn't say whose.
     var name: String?
     @Environment(\.storeClock) private var clock
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         let cal = clock.cal
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s1)) : AnyLayout(HStackLayout(spacing: Space.s2))
         FieldStack(label: label, note: note, hideLabel: false, hint: hint, error: error) {
-            HStack(spacing: Space.s2) {
+            layout {
                 if let date = Dates(cal: cal, words: DateWords(locale: clock.locale, cal: cal)).parseDayKey(day) {
                     let picked = Binding { date } set: { day = cal.dayKey($0) }
                     Group {
@@ -423,6 +440,9 @@ struct OptionalDateField: View {
                     }
                     .datePickerStyle(.compact)
                     .labelsHidden()
+                    // The system's picker never wraps its day: any larger is
+                    // wider than a card on a phone.
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility3)
                     .frame(minHeight: Size.target)
                     if canClear {
                         IconButton(label: "Clear \(spoken)", icon: .close, variant: .bare, iconSize: 16) { day = "" }

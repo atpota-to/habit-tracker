@@ -69,6 +69,8 @@ struct Standings: View {
                         .modifier(StandingWords(row: row, name: name(row), unit: row.unit ?? unit))
                 } else {
                     drawing(row)
+                        // The row, not the words in it.
+                        .contentShape(.accessibility, .rect)
                         .accessibilityElement(children: .ignore)
                         .modifier(StandingWords(row: row, name: name(row), unit: row.unit ?? unit))
                 }
