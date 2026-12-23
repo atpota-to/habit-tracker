@@ -169,4 +169,20 @@ import Testing
         // Across the clocks going back it is still half past eight.
         #expect(next.slots.contains(HomeBench.at("2026-10-21T20:30")) && next.slots == next.slots.sorted())
     }
+
+    /// A widget drawn after midnight, before the app has been opened: nothing is
+    /// done yet, and what fills itself in was never to do.
+    @Test func theDayAfter() async {
+        await world.signInThenOffline()
+        let teeth = add("Teeth", ["inputMethod": "toggle"]), water = add("Water", ["inputMethod": "counter"])
+        _ = add("Posts", ["connection": ["collection": "app.bsky.feed.post"]])
+        world.log(teeth, 1)
+        let snapshot = store.widgetSnapshot(now: now), cal = world.clock.cal
+        #expect(snapshot.isDone(teeth.uri, now: now, cal: cal) && !snapshot.isDone(water.uri, now: now, cal: cal))
+        #expect(snapshot.progress(now: now, cal: cal) == snapshot.today && snapshot.today.done == 1)
+        let next = HomeBench.at("2026-10-19T00:05")
+        #expect(!snapshot.isOfDay(next, cal: cal) && !snapshot.isDone(teeth.uri, now: next, cal: cal))
+        let fresh = snapshot.progress(now: next, cal: cal)
+        #expect(fresh.done == 0 && Set(fresh.remaining.map(\.id)) == [teeth.uri, water.uri] && fresh.total == 2)
+    }
 }

@@ -236,8 +236,13 @@ public struct GatedCard: Sendable, Hashable, Identifiable {
     public func start() { feed.start() }
     public func stop() { feed.stop() }
 
-    /// What the people you follow shared lately, newest first.
-    public var items: [FeedItem] { feed.items }
+    /// What the people you follow shared lately, newest first. Whoever you
+    /// block goes at once, whether or not the read that leaves them out comes
+    /// back.
+    public var items: [FeedItem] {
+        let blocked = Set(cx.store.blockedDids)
+        return blocked.isEmpty ? feed.items : feed.items.filter { !blocked.contains($0.actorDid ?? "") }
+    }
     public var isConfigured: Bool { cx.appView.configured }
     /// An empty day means no one checked in only once it is.
     public var isLive: Bool { cx.appView.live }
