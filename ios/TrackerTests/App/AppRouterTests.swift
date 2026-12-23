@@ -320,6 +320,47 @@ import UIKit
         #expect(router.flow == nil && router.trackersPath.count == 1)
     }
 
+    /// A page opened from a card has the check-in behind it: Back is back in it,
+    /// however far on the page went.
+    @Test func backFromACardsPageIsTheCheckin() {
+        let router = router()
+        router.openCheckin("evening")
+        router.openTracker(Self.run)
+        #expect(router.flow == nil && router.currentPath != "/check-in/evening")
+        router.openTrackerSettings(Self.run)
+        router.goBack()
+        #expect(router.flow == nil && router.trackersPath == [.tracker(uri: Self.run)])
+        router.goBack()
+        #expect(router.flow == .checkin(id: "evening") && router.trackersPath.isEmpty)
+        // Once: leaving it again is Home, or whatever it stands over.
+        router.goBack()
+        #expect(router.flow == nil)
+
+        // The summary's rows as well.
+        router.openCheckinDone("evening", rkey: "evening-2026-10-18-1")
+        router.openTracker(Self.run)
+        router.trackersPath = []
+        #expect(router.flow == .checkinDone(id: "evening", rkey: "evening-2026-10-18-1"))
+    }
+
+    /// Going anywhere else lets go of it.
+    @Test(arguments: [
+        { $0.select(.home); $0.select(.trackers); $0.goBack() },
+        { $0.select(.trackers) },
+        { $0.openTrackers() },
+        { $0.drop(.tracker(uri: Self.run)) },
+        { $0.openNewChallenge(); $0.endFlow(); $0.goBack() },
+        { $0.openTrackerSettings(Self.run); $0.trackersPath = [] },
+        { $0.startOver() },
+    ] as [@MainActor @Sendable (AppRouter) -> Void])
+    func leavingACardsPageAnotherWay(_ leave: @MainActor @Sendable (AppRouter) -> Void) {
+        let router = router()
+        router.openCheckin("evening")
+        router.openTracker(Self.run)
+        leave(router)
+        #expect(router.flow == nil && router.trackersPath.isEmpty)
+    }
+
     /// The board and the grouping a link names (12 §1.3).
     @Test func trackersAsTheAddressSays() {
         let router = router()

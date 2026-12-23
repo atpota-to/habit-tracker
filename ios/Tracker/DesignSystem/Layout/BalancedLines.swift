@@ -1,6 +1,6 @@
 // A headline broken into even lines (docs/ios/port/10-design-system.md §4.2,
-// "Text wrapping"; the web's `text-wrap: balance`): the landing's, and first
-// run's questions.
+// "Text wrapping"; the web's `text-wrap: balance`): the landing's, first run's
+// questions, a check-in card's, and Home's next check-in.
 
 import SwiftUI
 
