@@ -122,18 +122,22 @@ struct CheckinCard<Context: View, Input: View>: View {
 
     @ViewBuilder private var questionWords: some View {
         BalancedLines {
-            Text(verbatim: question)
-                .type(isPad ? .hero : .question, line: isPad ? 52 : nil)
+            questionText(question)
                 .heading(headingLevel)
                 .accessibilityValue(Text(verbatim: position ?? ""))
                 // The foot's ways on, from where VoiceOver lands.
                 .accessibilityActions { foot.actions }
                 .accessibilityFocused(questionFocus ?? $ownFocus)
+            questionText(BalancedLines.stacked(question)).hidden()
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, isPad ? 26 : 22)
         if let hint { CardHint(text: hint, isPad: isPad).padding(.top, Space.s2) }
+    }
+
+    private func questionText(_ words: String) -> some View {
+        Text(verbatim: words).type(isPad ? .hero : .question, line: isPad ? 52 : nil)
     }
 
     /// The input stands at the foot; the context has the free space over it to

@@ -125,8 +125,11 @@ struct CheckinHero: View {
 
     private var words: some View {
         VStack(alignment: .leading, spacing: isPad ? 4 : 2) {
-            BalancedLines { Text(verbatim: headline).type(headlineRole) }
-                .fixedSize(horizontal: false, vertical: true)
+            BalancedLines {
+                Text(verbatim: headline).type(headlineRole)
+                Text(verbatim: BalancedLines.stacked(headline)).type(headlineRole).hidden()
+            }
+            .fixedSize(horizontal: false, vertical: true)
             if let line {
                 Text(verbatim: line).type(isPad ? .row : .body, weight: .medium).foregroundStyle(Palette.checkinDim)
             }

@@ -151,6 +151,7 @@ private struct Headline: View {
                     .foregroundStyle(Palette.checkinInk)
                     .heading(1)
                     .pageTitle()
+                Text(verbatim: BalancedLines.stacked(AppInfo.tagline)).type(layout == .phone ? .title : .hero).hidden()
             }
             Spacer(minLength: layout == .phone ? Space.s6 : Space.s8)
             VStack(alignment: .leading, spacing: layout == .phone ? Space.s3 : Space.s4) {

@@ -146,6 +146,7 @@ private struct FirstRunPage<Foot: View>: View {
                     .heading(1)
                     .pageTitle()
                     .accessibilityFocused($isTitleFocused)
+                FirstRunTitle(words: BalancedLines.stacked(title(step))).hidden()
             }
             if let lede = lede(step) {
                 Text(verbatim: lede).type(.body, weight: .medium).foregroundStyle(Palette.dim)

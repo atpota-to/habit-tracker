@@ -59,5 +59,9 @@ import Testing
         #expect(abs(BalancedLines.narrowest(130, height: height) - 80) <= 0.5)
         // One line stays one, at its own width.
         #expect(abs(BalancedLines.narrowest(300, height: height) - 140) <= 0.5)
+        // No word is broken to get there, even where that takes no line more.
+        #expect(BalancedLines.narrowest(130, word: 100, height: height) == 100)
+        #expect(BalancedLines.narrowest(130, word: 150, height: height) == 130)
+        #expect(BalancedLines.stacked("Anything in the  garden?") == "Anything\nin\nthe\ngarden?")
     }
 }
