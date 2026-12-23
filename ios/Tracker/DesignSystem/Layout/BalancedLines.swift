@@ -9,9 +9,11 @@ import SwiftUI
 /// is no shorter than it has to be.
 nonisolated struct BalancedLines: Layout {
     /// The narrowest width, to half a point, at which `height` is no more than
-    /// at `width`.
-    static func narrowest(_ width: CGFloat, height: (CGFloat) -> CGFloat) -> CGFloat {
+    /// at `width`. Words that take one line have nothing to even out, and words
+    /// held to one ("6 to go") are never cut to it.
+    static func narrowest(_ width: CGFloat, oneLine: CGFloat = 0, height: (CGFloat) -> CGFloat) -> CGFloat {
         let most = height(width)
+        if most <= oneLine + 0.5 { return width }
         var (tooNarrow, fits) = (CGFloat.zero, width)
         while fits - tooNarrow > 0.5 {
             let middle = (tooNarrow + fits) / 2
@@ -26,7 +28,7 @@ nonisolated struct BalancedLines: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard let text = subviews.first else { return }
-        let width = Self.narrowest(proposal.width ?? bounds.width) {
+        let width = Self.narrowest(proposal.width ?? bounds.width, oneLine: text.sizeThatFits(.unspecified).height) {
             text.sizeThatFits(ProposedViewSize(width: $0, height: nil)).height
         }
         text.place(at: bounds.origin, proposal: ProposedViewSize(width: width, height: nil))
