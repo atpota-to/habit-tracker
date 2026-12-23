@@ -45,15 +45,19 @@ import Testing
         var problem: HoldReason?
     }
 
-    static func consents(_ metric: String?, _ scope: HealthCopyScope?) -> [Consent] {
+    static func consents(_ metric: String?, _ sport: String?, _ scope: HealthCopyScope?) -> [Consent] {
         func entry(_ copy: CopyConsent?) -> HealthDeviceEntry {
             HealthDeviceEntry(syncHere: true, receipt: HealthReceipt(wordsVersion: 1, copy: copy))
         }
         func consent(to other: String? = nil, from: String = "2026-10-12", version: Int = 1,
                      repo: HealthRepo = .publicRepo, scope: HealthCopyScope?) -> CopyConsent {
-            K.consent(other ?? metric ?? "", from: from, copyPast: true, pastFrom: "2026-10-01", version: version,
-                      repo: repo, scope: scope)
+            var copy = K.consent(other ?? metric ?? "", from: from, copyPast: true, pastFrom: "2026-10-01", version: version,
+                                 repo: repo, scope: scope)
+            copy.sport = sport
+            return copy
         }
+        var otherSport = consent(scope: scope)
+        otherSport.sport = sport == nil ? "run" : "ride"
         var away = entry(consent(scope: scope))
         away.syncHere = false
         return [
@@ -63,6 +67,7 @@ import Testing
             Consent(name: "no receipt", entry: HealthDeviceEntry(syncHere: true), problem: .noConsentHere),
             Consent(name: "no copy", entry: entry(nil), problem: .noConsentHere),
             Consent(name: "another type", entry: entry(consent(to: "sleep", scope: scope)), problem: .noConsentHere),
+            Consent(name: "another sport", entry: entry(otherSport), problem: .noConsentHere),
             Consent(name: "older words", entry: entry(consent(version: 0, scope: scope)), problem: .staleConsent),
             Consent(name: "before copying came back", entry: entry(consent(from: "2026-10-11", scope: scope)),
                     problem: .staleConsent),
@@ -126,7 +131,7 @@ import Testing
         for l in Self.links {
             let link = l.link
             for t in Self.trackers {
-                for c in Self.consents(l.metric, t.agreed) {
+                for c in Self.consents(l.metric, t.facts.sport, t.agreed) {
                     for source in Self.sources {
                         for bits in 0..<8 {
                             let (exists, archived, copying) = (bits & 1 == 0, bits & 2 != 0, bits & 4 == 0)
@@ -196,7 +201,7 @@ import Testing
         for l in Self.links {
             let link = l.link
             for t in Self.trackers {
-                for c in Self.consents(l.metric, t.agreed) {
+                for c in Self.consents(l.metric, t.facts.sport, t.agreed) {
                     for source in Self.sources {
                         for bits in 0..<8 {
                             let (copying, available) = (bits & 1 == 0, bits & 2 == 0)

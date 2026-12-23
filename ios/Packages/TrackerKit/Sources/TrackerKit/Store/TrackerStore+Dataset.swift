@@ -59,6 +59,7 @@ public extension TrackerStore {
         persist()
         enqueueBatch(items)
         maybeAutoShare(tracker, note: value["note"]?.stringValue)
+        didLog?(tracker, nil)
         return OkResult(ok: true, rkey: rkey)
     }
 
