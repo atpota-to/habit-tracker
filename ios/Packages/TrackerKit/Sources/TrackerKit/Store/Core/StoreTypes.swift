@@ -59,6 +59,8 @@ public enum StoreRefusal: Sendable, Hashable {
     case archived
     /// A tracker that pulls its own data takes no manual log.
     case connected
+    /// So does one Apple Health fills in on some device: its name (C-8).
+    case logsItself(String)
     /// `checkGuardrail(...).message`.
     case guardrail(String)
     case linkedMilestone
@@ -79,6 +81,7 @@ public enum StoreRefusal: Sendable, Hashable {
         switch self {
         case .archived: "This tracker is archived. Unarchive it to log."
         case .connected: "It logs itself from another app, so there’s nothing to log by hand."
+        case .logsItself(let name): HealthWords.logsItself(name)
         case .guardrail(let words), .space(let words), .unsavedPrivate(let words): words
         case .linkedMilestone: "This milestone completes automatically from its linked tracker."
         case .clockOrphaned: "This clock’s tracker is gone, so its session wasn’t saved."

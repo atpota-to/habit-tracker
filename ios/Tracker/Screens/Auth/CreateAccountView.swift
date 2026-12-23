@@ -12,6 +12,8 @@ struct CreateAccountView: View {
     /// Over nothing: a link opened it, and there is no page to go back to.
     let isRoot: Bool
     @State private var flow = CreateAccountFlow()
+    /// The trip to a host, until its sheet is up.
+    @State private var trip: Task<Void, Never>?
     @Environment(AuthSession.self) private var auth
     @Environment(AppRouter.self) private var router
     @Environment(SyncStatus.self) private var sync
@@ -35,6 +37,11 @@ struct CreateAccountView: View {
                 Button("Sign in") { router.openSignIn() }.buttonStyle(.concept(.secondary, full: true))
             }
         }
+        .onDisappear {
+            // Its sheet isn't to open over the page after this one.
+            trip?.cancel()
+            flow.giveUp()
+        }
     }
 
     private func row(_ host: PDSHost) -> some View {
@@ -47,9 +54,10 @@ struct CreateAccountView: View {
 
     private func pick(_ host: PDSHost) {
         guard flow.pick(host, online: sync.online) else { return }
-        Task {
+        let number = flow.trip
+        trip = Task {
             await auth.login(host.host, redirectPath: from)
-            if !auth.isAuthenticated { flow.cameBack(auth.authError) }
+            if !auth.isAuthenticated { flow.cameBack(from: number, auth.authError) }
         }
     }
 }

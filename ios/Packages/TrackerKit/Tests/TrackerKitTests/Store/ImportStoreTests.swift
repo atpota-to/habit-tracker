@@ -382,13 +382,17 @@ import Testing
     /// visible as asked, and marked in the queue.
     @Test func fromHealth() async {
         let world = await World.signedIn()
+        world.linkToHealth(Self.running)
+        world.linkToHealth(Self.cycling)
+        await world.parts.drain()
         var run = World.run
         run.backfill = true
         let (_, step) = await world.imports([run], to: Self.running, at: "2026-10-10T09:00:00Z", visibility: "unlisted", origin: "health")
         #expect(step.record("entry")?["backfill"] == true && step.record("entry")?["visibility"] == "unlisted" && step.queued.map(\.origin) == ["health"])
         run.backfill = nil
         let again = await world.imports([run], to: Self.running, at: "2026-10-10T09:00:00Z")
-        #expect(again.step.record("entry")?["backfill"] == true && again.step.record("entry")?["visibility"] == "public" && again.step.queued.map(\.origin) == [nil])
+        #expect(again.step.record("entry")?["backfill"] == true && again.step.record("entry")?["visibility"] == "public"
+            && again.step.queued.map(\.origin) == [nil])
         let rides = await world.imports([World.ride2], to: Self.cycling, at: "2026-10-20T09:00:00Z", origin: "health")
         #expect(rides.step.queued.map(\.origin) == ["health", "health"], "the part's too")
     }
