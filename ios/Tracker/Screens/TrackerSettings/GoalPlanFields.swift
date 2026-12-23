@@ -133,7 +133,7 @@ struct GoalPlanFields: View {
 @MainActor final class FormScroll {
     fileprivate(set) var page: ScrollViewProxy?
 
-    func reveal(_ id: some Hashable) { page?.scrollTo(id) }
+    func reveal(_ id: some Hashable, anchor: UnitPoint? = nil) { page?.scrollTo(id, anchor: anchor) }
 }
 
 extension EnvironmentValues {
