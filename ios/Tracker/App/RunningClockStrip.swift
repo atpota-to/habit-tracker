@@ -144,12 +144,13 @@ private struct ClockRow: View {
 }
 
 /// The clock's dot, breathing while it runs.
-private struct PulsingDot: View {
+struct PulsingDot: View {
+    var size: CGFloat = 10
     @Environment(\.trackerLabel) private var label
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let dot = Circle().fill(label.palette.solid).solidRing(in: .circle).frame(width: 10, height: 10)
+        let dot = Circle().fill(label.palette.solid).solidRing(in: Circle()).frame(width: size, height: size)
         Group {
             if reduceMotion {
                 dot

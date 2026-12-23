@@ -114,6 +114,19 @@ import Testing
             == "to.atpota.tracker:at://did:plc:me/to.atpota.tracker.number/3l1k|2026-10-20")
     }
 
+    /// All Apple Health keeps of a sample that was deleted.
+    @Test func theDayInASyncId() {
+        let day = HealthSyncID.day(trackerURI: "at://did:plc:me/to.atpota.tracker.number/3l1k", day: "2026-10-20")
+        #expect(HealthSyncID.day(in: day) == "2026-10-20" && HealthSyncID.day(in: day + "|3") == "2026-10-20")
+        for other in ["", "to.atpota.tracker:", "to.atpota.tracker:at://did:plc:me/to.atpota.tracker.entry/e1", "com.other:x|2026-10-20",
+                      "to.atpota.tracker:x|", "to.atpota.tracker:x|today", "to.atpota.tracker:x|2026-1-02"] {
+            #expect(HealthSyncID.day(in: other) == nil, "\(other)")
+        }
+        let uri = "at://did:plc:me/to.atpota.tracker.entry/e1"
+        #expect(HealthSyncID.entryURI(in: HealthSyncID.entry(uri)) == uri)
+        #expect(HealthSyncID.entryURI(in: day) == nil && HealthSyncID.entryURI(in: "com.other:" + uri) == nil)
+    }
+
     @Test func syncVersions() {
         #expect(HealthSyncID.version(Self.at("2026-10-20T07:41:12.120Z")) == 1_792_482_072_120)
         // Part of a millisecond is dropped, and a later save is always a greater version.

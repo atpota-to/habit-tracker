@@ -97,8 +97,9 @@ struct SectionHead<End: View>: View {
     var body: some View {
         let stacks = textSize.isAccessibilitySize
         // With more than an action at its end the line wraps where it's full;
-        // a quiet one's words wrap in their own place.
-        let wraps = !stacks && !compact && End.self != EmptyView.self
+        // a quiet one's words wrap in their own place, and a meta goes under
+        // its title first.
+        let wraps = !stacks && !compact && meta == nil && End.self != EmptyView.self
         let layout = stacks
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
             : wraps ? AnyLayout(FlowLayout(spacing: Space.s3, lineSpacing: 2, lines: .spread)) : AnyLayout(HStackLayout(spacing: Space.s3))

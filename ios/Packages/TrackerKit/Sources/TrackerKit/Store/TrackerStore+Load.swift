@@ -200,6 +200,7 @@ private extension TrackerStore {
         let now = clock.now()
         known.formUnion(reads.confirmed)
         spaceTrackerReads = merged.trackersRead
+        spaceEntryReads = merged.entriesRead
         if merged.partsRead {
             partsDecidedAway = partsDecidedAway.filter { !$0.hasPrefix("\(TrackerCollection.entryPart.nsid)::") }
             partsDropped = []

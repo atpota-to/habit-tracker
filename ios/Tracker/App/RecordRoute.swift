@@ -103,6 +103,7 @@ struct RecordPage<Content: View>: View {
         ActorReader(actor: parts?.did ?? "") { lookup, retry in
             let facts = Self.facts(parts, lookup: lookup)
             content(RecordUriState(uri: facts.uri, status: facts.status, retry: retry))
+                .preference(key: NamesNobody.self, value: facts.status == .missing)
         }
     }
 

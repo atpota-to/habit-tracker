@@ -95,6 +95,10 @@ public struct CopyConsent: Sendable, Hashable, Codable {
     /// The type agreed to, a `HealthMetric` id. A link changed to another one,
     /// here or on another device, has no consent until the person is asked again.
     public var metric: String
+    /// For a workout tracker, the sport agreed to (`HealthTrackerFacts.sport`);
+    /// nil for the rest. A tracker changed to another one, on the web or
+    /// another device, has no consent either: its rides aren't its runs.
+    public var sport: String?
     public var confirmedAt: String
     public var wordsVersion: Int
     /// The consent day (a local day key): days from it on are copied as they come.
@@ -113,10 +117,11 @@ public struct CopyConsent: Sendable, Hashable, Codable {
     /// once; nil until then, and in the file only once it is said.
     public var pastCopiedAt: String?
 
-    public init(metric: String, confirmedAt: String, wordsVersion: Int, from: String, copyPast: Bool,
+    public init(metric: String, sport: String? = nil, confirmedAt: String, wordsVersion: Int, from: String, copyPast: Bool,
                 pastFrom: String? = nil, repo: HealthRepo, origin: ConsentOrigin, scope: HealthCopyScope? = nil,
                 pastCopiedAt: String? = nil) {
         self.metric = metric
+        self.sport = sport
         self.confirmedAt = confirmedAt
         self.wordsVersion = wordsVersion
         self.from = from
@@ -324,6 +329,7 @@ extension CopyConsent {
             "from": .string(from), "copyPast": .bool(copyPast), "pastFrom": .init(text: pastFrom),
             "repo": .string(repo.rawValue), "origin": .string(origin.rawValue), "scope": scope?.json ?? .null,
         ]
+        if let sport { out["sport"] = .string(sport) }
         if let pastCopiedAt { out["pastCopiedAt"] = .string(pastCopiedAt) }
         return .object(out)
     }
@@ -335,7 +341,7 @@ extension CopyConsent {
               let from = o.localDay("from"),
               let repo = o["repo"]?.stringValue.flatMap(HealthRepo.init(rawValue:)),
               let origin = o["origin"]?.stringValue.flatMap(ConsentOrigin.init(rawValue:)) else { return nil }
-        self.init(metric: metric, confirmedAt: confirmedAt, wordsVersion: version, from: from,
+        self.init(metric: metric, sport: o["sport"]?.stringValue, confirmedAt: confirmedAt, wordsVersion: version, from: from,
                   copyPast: o["copyPast"] == .bool(true), pastFrom: o.localDay("pastFrom"), repo: repo, origin: origin,
                   scope: o["scope"].flatMap(HealthCopyScope.init(json:)), pastCopiedAt: o["pastCopiedAt"]?.stringValue)
     }
