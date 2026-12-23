@@ -21,6 +21,7 @@ public extension TrackerStore {
         let line = JSONValue.trimmed(text), pick = JSONValue.trimmed(choice)
         guard line != nil || pick != nil else { return OkResult(ok: false) }
         if refuseArchived(tracker) { return OkResult(ok: false, refusal: .archived) }
+        if let refusal = refuseFilledIn(tracker) { return OkResult(ok: false, refusal: refusal) }
         let rkey = ids.tid()
         var value = entryValue(tracker, .list, date: entryDay(date, at: at), at: at)
         value["value"] = 1
@@ -30,6 +31,7 @@ public extension TrackerStore {
         value["images"] = Self.keptImages(images)
         putEntry(tracker, rkey, value)
         maybeAutoShare(tracker, note: line?.stringValue)
+        didLog?(tracker, nil)
         return OkResult(ok: true, rkey: rkey)
     }
 

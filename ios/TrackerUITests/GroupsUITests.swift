@@ -35,7 +35,7 @@ nonisolated final class GroupsUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(says(app, "103 km together").waitForExistence(timeout: 20))
         add.tap()
-        let field = app.textFields["Who to add"].firstMatch
+        let field = app.searchFields["Who to add"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Add them"].isEnabled)
         field.tap()
@@ -61,11 +61,21 @@ nonisolated final class GroupsUITests: XCTestCase {
         XCTAssertTrue(remove.waitForNonExistence(timeout: 20))
     }
 
-    /// A name is asked for, then the group is made and its page opens.
+    /// Someone is found, a name is asked for, then the group is made and its
+    /// page opens.
     @MainActor func testANewGroup() {
         let app = open("/friends/groups/new-group")
         let create = app.buttons["Create the group"].firstMatch
         XCTAssertTrue(create.waitForExistence(timeout: 60))
+        // Return in the search adds the top match and never makes the group.
+        let people = app.searchFields["Who’s in it"].firstMatch
+        people.tap()
+        people.typeText("mira")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add ' AND label CONTAINS 'Mira'")).firstMatch
+            .waitForExistence(timeout: 20))
+        people.typeText("\n")
+        XCTAssertTrue(app.buttons["Remove Mira Okafor"].waitForExistence(timeout: 10))
+        XCTAssertFalse(says(app, "Give the group a name.").exists)
         create.tap()
         XCTAssertTrue(says(app, "Give the group a name.").waitForExistence(timeout: 5))
         let name = app.textFields["Name"].firstMatch
@@ -88,7 +98,9 @@ nonisolated final class GroupsUITests: XCTestCase {
     }
 
     @MainActor func testTheyPassTheSystemsAudit() throws {
-        for (route, here) in [("/friends/groups", "Your challenges"), ("/friends/groups/new-group", "Make a private group"), ("/leaderboard", "Leaderboard")] {
+        let group = "/friends/groups?group=at://did:plc:preview7harness7fixturez/space/to.atpota.tracker.group/3mvs7x7u722k2"
+        for (route, here) in [("/friends/groups", "Your challenges"), (group, "103 km together"),
+                              ("/friends/groups/new-group", "Make a private group"), ("/leaderboard", "Leaderboard")] {
             let app = open(route)
             XCTAssertTrue(says(app, here).waitForExistence(timeout: 60))
             try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
