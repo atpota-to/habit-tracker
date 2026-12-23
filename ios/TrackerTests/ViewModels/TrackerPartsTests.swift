@@ -13,10 +13,11 @@ import TrackerKit
 @MainActor struct TrackerPartsTests {
     typealias Desk = TrackerPageViewModelTests.Desk
 
-    /// The last toast up, and its Undo.
+    /// Presses the last toast's Undo, which takes it down; what it said.
     private func undo(_ desk: Desk) throws -> String {
         let toast = try #require(desk.toasts.last), action = try #require(toast.action)
         #expect(action.label == "Undo")
+        desk.container.toasts.dismiss(toast.id)
         action.perform()
         return toast.message
     }

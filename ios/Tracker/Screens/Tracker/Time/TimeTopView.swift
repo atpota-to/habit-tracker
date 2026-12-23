@@ -16,30 +16,29 @@ struct TimeTopView: View {
     @TrackerPageModel private var page
 
     var body: some View {
-        // Whichever clock runs: one elsewhere has its time here too.
-        ClockReader { reading in
-            let clock = page.clockModel(reading, on: tracker)
-            TopParts(isEmpty: clock == nil && (!conflicts || page.conflicts(of: tracker).isEmpty)) {
-                if conflicts { TimeConflicts(tracker: tracker, headingLevel: headingLevel, compact: compact) }
-                if let clock, let running = reading.running {
-                    if clock.mine {
-                        RunningHere(tracker: tracker, clock: clock, running: running, headingLevel: headingLevel, compact: compact)
-                    } else if clock.known, !page.isArchived(tracker) {
-                        RunningElsewhere(tracker: tracker, clock: clock)
+        let hasConflicts = conflicts && !page.conflicts(of: tracker).isEmpty
+        // Nothing at all with neither, or the page keeps a gap for it.
+        if hasConflicts || shows(ClockReading(running: page.store.runningTimer, liveSeconds: 0)) {
+            // Whichever clock runs: one elsewhere has its time here too.
+            ClockReader { reading in
+                VStack(alignment: .leading, spacing: Space.s6) {
+                    if hasConflicts { TimeConflicts(tracker: tracker, headingLevel: headingLevel, compact: compact) }
+                    if shows(reading), let running = reading.running, let clock = page.clockModel(reading, on: tracker) {
+                        if clock.mine {
+                            RunningHere(tracker: tracker, clock: clock, running: running, headingLevel: headingLevel, compact: compact)
+                        } else {
+                            RunningElsewhere(tracker: tracker, clock: clock)
+                        }
                     }
                 }
             }
         }
     }
-}
 
-/// The parts under one another, and no gap in the page for none.
-private struct TopParts<Parts: View>: View {
-    let isEmpty: Bool
-    @ViewBuilder let parts: Parts
-
-    var body: some View {
-        if !isEmpty { VStack(alignment: .leading, spacing: Space.s6) { parts } }
+    /// Its own clock, or one elsewhere that a Start here would stop.
+    private func shows(_ reading: ClockReading) -> Bool {
+        guard let clock = page.clockModel(reading, on: tracker) else { return false }
+        return clock.mine || clock.known && !page.isArchived(tracker)
     }
 }
 
@@ -83,8 +82,7 @@ private struct RunningHere: View {
 
     private var time: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(verbatim: A11yText.formatElapsed(seconds: Double(clock.seconds)))
-                .partFigure(compact: compact)
+            PartFigure(A11yText.formatElapsed(seconds: Double(clock.seconds)), compact: compact)
                 .monospacedDigit()
                 .accessibilityLabel(Text(verbatim: ClockWords.running(clock.name, seconds: clock.seconds)))
                 .accessibilityAddTraits(.updatesFrequently)

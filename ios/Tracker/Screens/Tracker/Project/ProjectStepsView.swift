@@ -78,6 +78,7 @@ struct ProjectStepsView: View {
                     if canChange, step.broken {
                         Button("Relink") { linking = .step(row) }
                             .buttonStyle(.concept(.text, size: .sm))
+                            .foregroundStyle(Palette.dim)
                             .accessibilityLabel(Text(verbatim: "Relink \(row.title.isEmpty ? "this step" : row.title)"))
                     }
                 }
