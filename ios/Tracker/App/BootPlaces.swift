@@ -268,6 +268,8 @@ private extension View {
 // MARK: Home
 
 struct HomeBoot: View {
+    /// The week's wide columns, as `WeekLedgerCard` has them.
+    @State private var isWeekWide = false
     @Environment(\.layoutMode) private var layout
     @Environment(\.keyboardHintsVisible) private var hints
     @Environment(\.storeClock) private var clock
@@ -360,8 +362,8 @@ struct HomeBoot: View {
         VStack(alignment: .leading, spacing: 0) {
             CardHeadShape(width: 96, end: 84)
             weekRow { Color.clear.frame(height: 11) } day: { BootBlock(height: 11).frame(maxWidth: 40) } end: { BootBlock(width: 64, height: 11) }
-            BootBlock(width: 112, height: 12).padding(EdgeInsets(top: 20, leading: 4, bottom: 10, trailing: 0))
-            VStack(spacing: 6) {
+            BootBlock(width: 112, height: 12).padding(EdgeInsets(top: 24, leading: 4, bottom: 11, trailing: 0))
+            VStack(spacing: 12) {
                 ForEach(0..<5, id: \.self) { r in
                     weekRow {
                         HStack(spacing: 8) {
@@ -377,6 +379,7 @@ struct HomeBoot: View {
                 }
             }
         }
+        .onGeometryChange(for: Bool.self) { $0.size.width >= WeekLedgerCard.wideFrom } action: { isWeekWide = $0 }
         .padding(Space.s6)
         .deskCard()
     }
@@ -385,9 +388,9 @@ struct HomeBoot: View {
         @ViewBuilder name: () -> some View, @ViewBuilder day: @escaping () -> some View, @ViewBuilder end: () -> some View
     ) -> some View {
         HStack(spacing: 6) {
-            name().frame(width: 112, alignment: .leading)
+            name().frame(width: isWeekWide ? 132 : 112, alignment: .leading)
             ForEach(0..<7, id: \.self) { _ in day().frame(maxWidth: .infinity) }
-            end().frame(width: 100, alignment: .trailing)
+            end().frame(width: isWeekWide ? 118 : 100, alignment: .trailing)
         }
     }
 }

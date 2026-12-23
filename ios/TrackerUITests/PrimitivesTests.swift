@@ -81,8 +81,10 @@ nonisolated final class PrimitivesTests: XCTestCase {
     // XCTest lists the words inside an element that ignores them, and hidden
     // ones, so that nothing reads them alone can't be asserted here.
 
-    @MainActor private func element(_ name: String, in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any)[name].firstMatch
+    // The page holds all of its groups at once, and Alex's trackers come up in
+    // several, so a name is looked for in the board or the table it is on.
+    @MainActor private func element(_ name: String, in place: XCUIElement) -> XCUIElement {
+        place.descendants(matching: .any)[name].firstMatch
     }
 
     @MainActor func testAChartIsOneImageWithItsWords() {
@@ -110,13 +112,14 @@ nonisolated final class PrimitivesTests: XCTestCase {
 
     @MainActor func testATileIsReadWholeAndItsActionApart() {
         let app = open("tiles", "Tile on a Board, phone")
-        let water = element("Water", in: app)
+        let board = app.otherElements["Board, this week"]
+        let water = element("Water", in: board)
         XCTAssertTrue(water.waitForExistence(timeout: 30))
         XCTAssertEqual(water.value as? String, "5 of 8 glasses today")
-        app.buttons["Add a glass of water"].tap()
+        board.buttons["Add a glass of water"].tap()
         XCTAssertTrue(water.wait(for: \.valueText, toEqual: "6 of 8 glasses today", timeout: 5))
         XCTAssertEqual(
-            element("Meditate", in: app).value as? String, "13 days, 13 days running", "its figure, then its chart")
+            element("Meditate", in: board).value as? String, "13 days, 13 days running", "its figure, then its chart")
         XCTAssertTrue(app.buttons["Run, 14.1 of 20 km this week, 5.9 to go. Open Run"].exists)
     }
 
@@ -124,9 +127,9 @@ nonisolated final class PrimitivesTests: XCTestCase {
         let app = open("tiles", "Tile actions: held and busy")
         let meditate = app.switches["Meditate done today"]
         XCTAssertTrue(meditate.waitForExistence(timeout: 30))
-        XCTAssertFalse(meditate.isSelected)
+        XCTAssertFalse(meditate.isOn)
         meditate.tap()
-        XCTAssertTrue(meditate.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        XCTAssertTrue(meditate.wait(for: \.isOn, toEqual: true, timeout: 5))
         let said = app.staticTexts["Pressed: 0"]
         XCTAssertTrue(said.exists)
         app.buttons["Track this too: Stretch (your trackers are still loading)"].tap()
@@ -149,14 +152,15 @@ nonisolated final class PrimitivesTests: XCTestCase {
 
     @MainActor func testALedgerRowIsOneElementAndOpens() {
         let app = open("tiles", "Ledger, in a Card")
-        let run = element("Run", in: app)
+        let table = app.otherElements["Every tracker, Monday to today, grouped by check-in"]
+        let run = element("Run", in: table)
         XCTAssertTrue(run.waitForExistence(timeout: 30))
         XCTAssertEqual(
             run.value as? String,
             "Monday Nothing, Tuesday Nothing, Wednesday Nothing, Thursday 8.0, Friday Nothing, Saturday 6.1, "
                 + "Today Still to come tonight. This week: 14.1 of 20 km")
         XCTAssertGreaterThan(run.frame.width, 500)
-        XCTAssertEqual(element("Mood, off your profile", in: app).exists, true)
+        XCTAssertEqual(element("Mood, off your profile", in: table).exists, true)
         run.tap()
         XCTAssertTrue(app.staticTexts["Run is a link. Presses so far: 1"].waitForExistence(timeout: 5))
     }
@@ -167,7 +171,9 @@ nonisolated final class PrimitivesTests: XCTestCase {
         XCTAssertTrue(run.waitForExistence(timeout: 30))
         run.tap()
         XCTAssertTrue(app.staticTexts["Run opened 1 times, logged 0"].waitForExistence(timeout: 5))
-        app.buttons["Log a run"].tap()
+        // The last on the page: the board's inspector and the list have a Run too.
+        let logs = app.buttons.matching(identifier: "Log a run")
+        logs.element(boundBy: logs.count - 1).tap()
         XCTAssertTrue(app.staticTexts["Run opened 1 times, logged 1"].waitForExistence(timeout: 5))
         // Under the words, on a metric line.
         run.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1)).withOffset(CGVector(dx: 0, dy: 20)).tap()
@@ -178,9 +184,9 @@ nonisolated final class PrimitivesTests: XCTestCase {
         let app = open("tiles", "TrackerRow, Disclosure, SelectMenu")
         let stretch = app.switches["Stretch done today"].firstMatch
         XCTAssertTrue(stretch.waitForExistence(timeout: 30))
-        XCTAssertFalse(stretch.isSelected)
+        XCTAssertFalse(stretch.isOn)
         stretch.tap()
-        XCTAssertTrue(stretch.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        XCTAssertTrue(stretch.wait(for: \.isOn, toEqual: true, timeout: 5))
         XCTAssertTrue(element("Stretch, 6-day streak", in: app).exists)
     }
 

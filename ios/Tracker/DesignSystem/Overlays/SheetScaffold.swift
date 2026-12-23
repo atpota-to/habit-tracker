@@ -136,6 +136,12 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
 
     // MARK: Middle and foot
 
+    /// Room for a field and its label. The keyboard takes its height from a
+    /// sheet as tall as what is in it, and a middle left with none loses the
+    /// field being typed in, and the keyboard with it. Asked for this much, the
+    /// system raises the sheet instead.
+    private static var leastMiddle: CGFloat { 120 }
+
     private var middle: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -150,6 +156,7 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
             .padding(.horizontal, side)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         }
+        .frame(minHeight: min(contentHeight, Self.leastMiddle))
         .scrollBounceBehavior(.basedOnSize)
         .scrollEdges()
         .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height > $0.visibleRect.height + 1 } action: {
