@@ -34,9 +34,7 @@ import TrackerKit
     }
 
     /// The files the import sheet opens on, as if they had been picked.
-    static var uploads: [URL] {
-        (value("-upload", in: ProcessInfo.processInfo.arguments) ?? "").split(separator: ",").map { URL(filePath: String($0)) }
-    }
+    static var uploads = (value("-upload", in: ProcessInfo.processInfo.arguments) ?? "").split(separator: ",").map { URL(filePath: String($0)) }
 
     private static func value(_ flag: String, in arguments: [String]) -> String? {
         arguments.firstIndex(of: flag).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }

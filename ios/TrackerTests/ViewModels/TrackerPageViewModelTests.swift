@@ -552,12 +552,18 @@ private let idle = ClockReading(running: nil, liveSeconds: 0)
         #expect(plain.page.route(try plain.tracker("Running"), now: plain.now) == nil)
     }
 
-    /// While the parts are out only a private route is waited for.
+    /// While the parts are out only a private route is waited for, and only
+    /// where there may be one.
     @Test func aPrivateRouteWaitsForItsPart() async throws {
-        let desk = try await Desk("routes", "-spaces", "-first-load", "hold", waits: false)
-        try await desk.until { !desk.store.trackers.isEmpty }
-        #expect(desk.page.route(try desk.tracker("Cycling"), now: desk.now) == .loading)
-        #expect(desk.page.route(try desk.tracker("Running"), now: desk.now).map { $0 != .loading } == true)
+        func waits(_ t: TrackerRef, _ rows: [EntryRef]) -> Bool {
+            TrackerPageViewModel.waitsForRoute(FieldPrivacy.routeHold(t, entries: rows), rows)
+        }
+        // No parts yet, as on a device that has just signed in.
+        let desk = try await Desk("routes")
+        let cycling = try desk.tracker("Cycling"), rides = try desk.entries("Cycling")
+        #expect(waits(cycling, rides))
+        #expect(!waits(cycling, rides.filter { $0.value["auto"] != true }))
+        #expect(!waits(try desk.tracker("Running"), try desk.entries("Running")))
     }
 
     /// The best of a workout, less what a tile over it says.

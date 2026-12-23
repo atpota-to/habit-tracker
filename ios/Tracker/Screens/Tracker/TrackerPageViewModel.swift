@@ -259,12 +259,17 @@ struct TrackerHistory: Hashable {
     }
 
     /// The newest route of a workout that keeps them; nil without one, and
-    /// where private ones can't be read. One not read yet is waited for only
-    /// where there may be one: only an import carries a route.
+    /// where private ones can't be read.
     func route(_ t: TrackerRef, now: Date) -> RouteHead? {
         let rows = entries(of: t)
-        if store.routeHold(for: t, entries: rows) == .loading, rows.contains(where: { jsTruthy($0.value["auto"]) }) { return .loading }
+        if Self.waitsForRoute(store.routeHold(for: t, entries: rows), rows) { return .loading }
         return TrackerPage.latestRoute(t, rows, now: now, cal: cal, locale: locale, viewer: viewer).map { .route($0.route) }
+    }
+
+    /// Private routes not read yet are waited for only where there may be one:
+    /// only an import carries a route.
+    nonisolated static func waitsForRoute(_ hold: PartsHold?, _ rows: [EntryRef]) -> Bool {
+        hold == .loading && rows.contains { jsTruthy($0.value["auto"]) }
     }
 
     // MARK: - History
