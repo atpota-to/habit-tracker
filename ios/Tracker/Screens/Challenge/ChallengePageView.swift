@@ -92,6 +92,9 @@ struct ChallengePageView: View {
         guard !isLinkTaken, !isSignedOut else { return }
         isLinkTaken = true
         if router.hints.takeJoin(model.uri) { model.joinFromLink(facts, now: now) }
+#if DEBUG
+        PreviewChallenge.open(model, facts, now: now)
+#endif
     }
 
     private func post() {
