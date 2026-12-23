@@ -1,0 +1,139 @@
+// 13-screens-social-you.md §8.5: making a challenge, in public and in a group,
+// and taking part in it. The steps, the rules and the words are
+// `NewChallengeStateTests`'.
+
+import Foundation
+import Testing
+@testable import TrackerKit
+
+private let me = StoreVectors.me, mira = "did:plc:mira", rowan = "did:plc:rowan"
+private let crew = StoreVectors.group
+private let createSpace = "com.atproto.simplespace.createSpace", putMember = "com.atproto.simplespace.putMember"
+private let down = XRPCError(status: 503, code: nil, message: "down")
+
+@MainActor struct NewChallengeModelTests {
+    private var now: Date { ISOTime.date("2026-10-18T19:20:00.000Z")! }
+
+    private func world(spaces: Bool = false) async throws -> (SocialWorld, RepoRecord) {
+        let social = try await SocialWorld()
+        await social.world.signIn()
+        var run = social.world.create(.number, "run", name: "Run")
+        run.value.merge(["inputMethod": "value", "unit": "km", "scale": 1, "color": "brick"]) { $1 }
+        social.store.trackers = [run]
+        if spaces { await social.startSpaces() }
+        return (social, run)
+    }
+
+    /// On its last step: a total of Run's, by that name.
+    private func ready(_ model: NewChallengeModel, _ run: RepoRecord, name: String = "Autumn km") {
+        model.start()
+        model.edit(.source(.tracker))
+        model.edit(.tracker(run.uri))
+        #expect(model.submit(now: now) == .next(.rules))
+        model.edit(.win("most"))
+        model.edit(.name(name))
+        #expect(model.submit(now: now) == .next(.who))
+    }
+
+    private func said(_ social: SocialWorld) -> [String] { social.cx.toasts.toasts.map(\.message) }
+    private func called(_ social: SocialWorld, _ nsid: String) -> [String] {
+        social.repo.calls.filter { $0.nsid == nsid }.map { $0.input["did"]?.stringValue ?? "" }
+    }
+
+    @Test func aPublicOneCountingYourTracker() async throws {
+        let (social, run) = try await world()
+        let model = NewChallengeModel(social.cx, invitees: [PersonRef(did: mira, name: "Mira Okafor", handle: "mira.test")])
+        #expect(model.picker.state.chosen.map(\.did) == [mira] && model.picker.state.verb == .invite && !model.hasGroups)
+        ready(model, run)
+        #expect(model.preview?.title == "Autumn km" && model.who.takePart == "Take part, counting Run")
+        #expect(model.submit(now: now) == .create && model.state.busy)
+        await model.create()
+        let made = try #require(model.state.made)
+        #expect(!model.state.busy && model.state.end?.main == "Write the invite post" && social.store.challenges.map(\.uri) == [made.uri])
+        #expect(made.value["allowlist"]?.arrayValue?.compactMap(\.stringValue).sorted() == [me, mira].sorted())
+        let mine = try #require(social.store.participation(forChallenge: made.uri))
+        #expect(mine.value["tracker"] == .string(run.uri) && mine.value["joinedVia"] == "bind" && mine.value["displayName"] == "Sam Reed")
+        #expect(social.store.trackers.count == 1 && said(social).isEmpty)
+        model.stop()
+    }
+
+    @Test func somethingNewGetsATrackerInItsColour() async throws {
+        let (social, _) = try await world()
+        let model = NewChallengeModel(social.cx)
+        model.edit(.source(.scratch))
+        model.edit(.kind("count"))
+        _ = model.submit(now: now)
+        model.edit(.win("most"))
+        model.edit(.name("Press-ups"))
+        _ = model.submit(now: now)
+        #expect(model.submit(now: now) == .create)
+        await model.create()
+        let made = try #require(model.state.made)
+        let mine = try #require(social.store.participation(forChallenge: made.uri)), copy = try #require(social.store.trackers.first)
+        #expect(mine.value["joinedVia"] == "clone" && mine.value["tracker"] == .string(copy.uri) && copy.value["name"] == "Press-ups")
+        #expect(copy.value["color"] == .string(Groups.challengeColor(made)))
+
+        // Not taking part makes nothing beside it.
+        let other = NewChallengeModel(social.cx)
+        other.edit(.source(.scratch))
+        other.edit(.kind("count"))
+        _ = other.submit(now: now)
+        other.edit(.win("most"))
+        other.edit(.name("Sit-ups"))
+        other.edit(.takePart(false))
+        _ = other.submit(now: now)
+        _ = other.submit(now: now)
+        await other.create()
+        #expect(other.state.made != nil && social.store.participations.count == 1 && social.store.trackers.count == 2)
+    }
+
+    @Test func inANewGroup() async throws {
+        let (social, run) = try await world(spaces: true)
+        let model = NewChallengeModel(social.cx)
+        #expect(model.hasGroups)
+        ready(model, run)
+        model.edit(.where(.group))
+        #expect(model.picker.state.verb == .add && model.who.pickerLabel == "Add people")
+        #expect(model.submit(now: now) == .fix(.group) && model.error(.group, now: now) == "Name the new group, or pick one.")
+        #expect(model.footLine(now: now) == "Name the new group, or pick one." && model.error(.name, now: now) == nil)
+        model.edit(.groupName(" Night runs "))
+        model.picker.hold([PickedPerson(did: mira), PickedPerson(did: rowan)])
+        #expect(model.submit(now: now) == .create)
+
+        // A group that can't be made makes nothing else.
+        social.repo.fail(createSpace, with: down)
+        await model.create()
+        #expect(model.state.made == nil && !model.state.busy && social.store.challenges.isEmpty && said(social) == ["Couldn’t create the group space."])
+        #expect(model.submit(now: now) == .create)
+        await model.create()
+        let made = try #require(model.state.made), space = try #require(made.spaceURI)
+        #expect(social.cx.spaces.groups.map(\.uri).contains(space) && social.cx.spaces.labelsBySpace[space] == "Night runs")
+        #expect(called(social, putMember).suffix(2) == [mira, rowan] && made.value["allowlist"] == nil)
+        // Run is public, so what counts in the group is a new one kept there.
+        let mine = try #require(social.store.participation(forChallenge: made.uri))
+        #expect(mine.value["joinedVia"] == "clone" && SpaceURI.spaceOf(mine.value["tracker"]?.stringValue) == space)
+        #expect(model.state.end?.shares == false)
+        model.stop()
+    }
+
+    @Test func inAGroupOfYoursAndOffline() async throws {
+        let social = try await SocialWorld.inGroups([SocialWorld.Net.row(crew, me, .folder, "self", ["name": "Crew", "members": []])])
+        var run = social.world.create(.number, "run", name: "Run")
+        run.value.merge(["inputMethod": "value", "unit": "km", "scale": 1]) { $1 }
+        social.store.trackers = [run]
+        let model = NewChallengeModel(social.cx, group: crew)
+        #expect(model.draft.where == .group && model.draft.group == crew && model.picker.state.verb == .add)
+        ready(model, run)
+        await social.until { model.groups.contains { $0.label == "Crew" } }
+        #expect(model.submit(now: now) == .create)
+        await social.set(online: false)
+        await model.create()
+        #expect(model.state.made == nil && !model.state.busy && said(social).last == NewChallengeState.offlineToast)
+        await social.set(online: true)
+        model.picker.hold([PickedPerson(did: rowan)])
+        #expect(model.submit(now: now) == .create)
+        await model.create()
+        #expect(model.state.made?.spaceURI == crew && called(social, putMember) == [rowan])
+        model.stop()
+    }
+}
