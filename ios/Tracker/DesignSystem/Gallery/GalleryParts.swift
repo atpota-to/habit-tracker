@@ -59,6 +59,7 @@ struct GalleryGroup<Content: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .id(GalleryGroupID(title))
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { GalleryWalk.launch?.groups[title] = $0 }
     }
 
     @ViewBuilder private var staged: some View {
