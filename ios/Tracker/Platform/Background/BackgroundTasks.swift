@@ -4,6 +4,7 @@
 // which raises at launch. This asks for the turns and does the work.
 
 import BackgroundTasks
+import Observation
 import TrackerKit
 import UIKit
 
@@ -13,11 +14,15 @@ nonisolated enum BackgroundTasks {
 
     /// Asks for a turn, no sooner than in a quarter of an hour. The system
     /// picks when, and one request stands at a time.
-    @concurrent static func scheduleRefresh() async { await submit(refreshID) }
+    @concurrent static func scheduleRefresh() async { await submit(refreshID, after: 15 * 60) }
 
-    private static func submit(_ id: String) async {
+    /// The same for Apple Health's days, in six hours (20 §5.5): the system
+    /// wakes the app for a change when it likes, or not at all.
+    @concurrent static func scheduleHealthRefresh() async { await submit(healthRefreshID, after: 6 * 3600) }
+
+    private static func submit(_ id: String, after seconds: TimeInterval) async {
         let request = BGAppRefreshTaskRequest(identifier: id)
-        request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: seconds)
         do {
             try await BGTaskScheduler.shared.submitTaskRequest(request)
         } catch {
@@ -39,12 +44,41 @@ nonisolated enum BackgroundTasks {
         container.store.persistNow()
     }
 
-    /// `to.atpota.tracker.health-refresh`: the linked trackers' days, once
+    /// `to.atpota.tracker.health-refresh`: the linked trackers' days, while
     /// there are any. The turn itself sends what is queued.
     @MainActor static func healthRefresh(_ container: AppContainer) async {
+        if !container.store.healthDevice.state.linkedMetrics().isEmpty { await scheduleHealthRefresh() }
         await container.start()
+        await hasLoaded(container)
         await container.store.reconcileRecentDays()
         await refresh(container)
+    }
+
+    /// Something changed in Apple Health, which may be why the app was started
+    /// (20 §5.4). What comes of it is queued by the end of this, and sent in
+    /// time of its own.
+    ///
+    /// - Returns: whether it needn't be said again. While the account's records
+    ///   aren't read, nothing could be written to them.
+    @MainActor static func healthChanged(_ change: HealthChange, _ container: AppContainer) async -> Bool {
+        await container.start()
+        let store = container.store
+        // Nobody is signed in: whoever next is has their last days read.
+        guard store.did != nil else { return container.auth.isReady }
+        await hasLoaded(container)
+        await store.healthChanged(change.metrics, days: change.days, deleted: change.deleted)
+        if UIApplication.shared.applicationState == .background {
+            store.persistNow()
+            Task { await withBackgroundTime(healthRefreshID) { await store.flush() } }
+        }
+        return store.loadedAt != nil
+    }
+
+    /// Waits for the account's first read, however it ends; not for one that
+    /// can't be made.
+    @MainActor private static func hasLoaded(_ container: AppContainer) async {
+        let store = container.store, sync = container.sync
+        for await isOver in Observations({ store.settledAt != nil || store.did == nil || !sync.online }) where isOver { return }
     }
 
     /// Runs `work` in time of its own, so a turn ending in the middle of a
