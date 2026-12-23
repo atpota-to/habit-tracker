@@ -91,6 +91,28 @@ nonisolated final class PublicPagesUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Share profile"].waitForExistence(timeout: 30))
     }
 
+    /// The page and its history are one page, whoever's the tracker is.
+    @MainActor func testATracker() {
+        for route in ["detail:Mira/Run", "history:Mira/Run"] {
+            let app = open(route)
+            XCTAssertTrue(anything(app, "label CONTAINS 'Mira Okafor’s tracker'").waitForExistence(timeout: 90), route)
+            let whose = anything(app, "label == 'Whose it is'")
+            XCTAssertTrue(whose.waitForExistence(timeout: 30))
+            readsOnly(app, route)
+            XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More'")).count, 0, "\(route): no report, no block")
+            XCTAssertFalse(anything(app, "label CONTAINS 'your own copy' OR label BEGINSWITH 'Tracking it'").exists, "\(route): nothing to copy it into")
+
+            app.navigationBars.buttons["Profile"].tap()
+            XCTAssertTrue(app.buttons["Share profile"].waitForExistence(timeout: 30), "opened by its link, its owner is under it")
+        }
+        let app = open("detail:Mira/Run")
+        let whose = anything(app, "label == 'Whose it is'")
+        XCTAssertTrue(whose.waitForExistence(timeout: 90))
+        whose.tap()
+        XCTAssertTrue(app.buttons["Share profile"].waitForExistence(timeout: 30))
+        readsOnly(app, "Whose it is")
+    }
+
     /// The page the way in was pressed on is where it comes back to, on the tab
     /// it had, with what an account may do.
     @MainActor func testSigningInComesBackToThePage() {
@@ -125,7 +147,7 @@ nonisolated final class PublicPagesUITests: XCTestCase {
     }
 
     @MainActor func testTheyPassTheSystemsAudit() throws {
-        for (route, here) in [("person:Mira", "Mira Okafor"), ("activity:Mira", "Mira Okafor’s check-in")] {
+        for (route, here) in [("person:Mira", "Mira Okafor"), ("activity:Mira", "Mira Okafor’s check-in"), ("detail:Mira/Run", "Run")] {
             let app = open(route)
             XCTAssertTrue(app.staticTexts[here].firstMatch.waitForExistence(timeout: 90))
             try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
