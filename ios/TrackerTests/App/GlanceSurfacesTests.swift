@@ -126,7 +126,10 @@ import TrackerKit
         try await wait { container.store.loadedAt != nil }
         let store = container.store, did = try #require(store.did)
         let weight = try #require(store.trackers.first { $0.tracker.name == "Weight" })
-        func value() -> Int? { store.readEntries(for: weight.uri).last { $0.value["date"]?.stringValue == today }?.dayValue.value }
+        func value() -> Int? {
+            let entries: [EntryRef] = store.readEntries(for: weight.uri)
+            return entries.last { $0.value["date"]?.stringValue == today }?.value["value"]?.intValue
+        }
 
         try ask("one", .logNumber(trackerID: weight.uri, stored: 733), as: did)
         try ask("two", .logNumber(trackerID: weight.uri, stored: 1), as: "did:plc:next")

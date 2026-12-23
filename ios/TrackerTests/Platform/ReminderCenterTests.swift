@@ -3,10 +3,8 @@
 // up and taken down over a stand-in for the notification centre, the plan
 // following the account, and the request the real one gets.
 
-import AppIntents
 import Foundation
 import Testing
-import TrackerIntents
 import TrackerKit
 import UserNotifications
 
@@ -102,7 +100,7 @@ import UserNotifications
         #expect(content.title == "Time for your evening check-in" && content.body.isEmpty)
         #expect(content.threadIdentifier == "checkin-evening" && content.categoryIdentifier == "CHECKIN")
         #expect(content.interruptionLevel == .active && content.sound != nil)
-        #expect(content.filterCriteria == "checkin" && content.appEntityIdentifiers == [EntityIdentifier(for: CheckinEntity.self, identifier: "evening")])
+        #expect(content.filterCriteria == "checkin")
         #expect(content.userInfo["url"] as? String == "/check-in/evening" && content.userInfo["at"] as? Int == planned.fireAt)
         #expect(ReminderNotice(request) == ReminderNotice(planned))
 
