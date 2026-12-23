@@ -12,6 +12,7 @@ struct FilmSheet: View {
     let close: () -> Void
     @FocusState private var isSearching: Bool
     @AccessibilityFocusState private var isAtSave: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppRouter.self) private var router
     @Environment(\.storeClock) private var clock
 
@@ -71,7 +72,7 @@ struct FilmSheet: View {
                 }
                 .trackerLabel(color)
             } footer: {
-                foot(said) { scroll.scrollTo(LibraryProblem.id, anchor: .bottom) }
+                foot(said) { LibraryProblem.show(in: scroll, reduceMotion: reduceMotion) }
             }
         }
         .sheet(isPresented: $model.isConfirming) {
@@ -151,7 +152,11 @@ struct FilmSheet: View {
             .accessibilityFocused($isAtSave)
         } else {
             Button(model.saveLabel) {
-                Task { if await model.save() { close() } else { showProblem() } }
+                let takesRow = model.takesRow
+                Task {
+                    guard await model.save() else { return showProblem() }
+                    if takesRow { leave() } else { close() }
+                }
             }
             .buttonStyle(.concept(.primary, full: true, busy: isSaving, busyLabel: "Saving"))
             .accessibilityHint(Text(verbatim: said))
