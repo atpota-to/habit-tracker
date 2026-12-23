@@ -194,6 +194,11 @@ struct SessionResponse: Decodable, Sendable, Hashable {
         self.init(json: try JSONValue(from: decoder))
     }
 
+    /// Whether the session is live, and that account's: a body that names nobody is taken at its word.
+    func isSignedIn(as did: String) -> Bool {
+        authenticated && (user?.did ?? did) == did
+    }
+
     /// `data.user || { did }` as the session the app keeps.
     func session(orDid did: String) -> BFFSessionInfo {
         BFFSessionInfo(did: user?.did ?? did, handle: user?.handle, displayName: user?.displayName, avatar: user?.avatar)

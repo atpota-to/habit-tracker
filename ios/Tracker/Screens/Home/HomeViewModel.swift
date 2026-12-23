@@ -93,7 +93,7 @@ extension HomeFacts {
                     now: Date, clock: any StoreClock) {
         self.init(
             config: store.checkins.map { CheckinsValue(raw: $0.value) }, records: store.checkinRecords.map { OccurrenceRecord($0) },
-            trackers: store.trackers, entriesByTracker: store.entriesByTracker,
+            trackers: store.trackers, entriesByTracker: store.effectiveEntriesByTracker,
             devices: Dictionary(uniqueKeysWithValues: device.checkins.keys.map { ($0, device.settings(for: $0)) }), later: device.later,
             letGo: device.letGoSet, reminding: reminding, health: health?.state.trackers ?? [:], running: store.runningTimer,
             partsState: store.partsState, now: now, cal: clock.cal, locale: clock.locale, viewer: store.unitsViewer)
