@@ -12,7 +12,7 @@ private let createSpace = "com.atproto.simplespace.createSpace", putMember = "co
 private let down = XRPCError(status: 503, code: nil, message: "down")
 
 @MainActor struct NewChallengeModelTests {
-    private var now: Date { ISOTime.date("2026-10-18T19:20:00.000Z")! }
+    private var now: Date { JSDate.parse("2026-10-18T19:20:00.000Z", cal: StoreVectors.london)! }
 
     private func world(spaces: Bool = false) async throws -> (SocialWorld, RepoRecord) {
         let social = try await SocialWorld()
@@ -42,7 +42,7 @@ private let down = XRPCError(status: 503, code: nil, message: "down")
 
     @Test func aPublicOneCountingYourTracker() async throws {
         let (social, run) = try await world()
-        let model = NewChallengeModel(social.cx, invitees: [PersonRef(did: mira, name: "Mira Okafor", handle: "mira.test")])
+        let model = NewChallengeModel(social.cx, invitees: [PersonRef(did: mira, handle: "mira.test", name: "Mira Okafor")])
         #expect(model.picker.state.chosen.map(\.did) == [mira] && model.picker.state.verb == .invite && !model.hasGroups)
         ready(model, run)
         #expect(model.preview?.title == "Autumn km" && model.who.takePart == "Take part, counting Run")
@@ -96,7 +96,12 @@ private let down = XRPCError(status: 503, code: nil, message: "down")
         #expect(model.picker.state.verb == .add && model.who.pickerLabel == "Add people")
         #expect(model.submit(now: now) == .fix(.group) && model.error(.group, now: now) == "Name the new group, or pick one.")
         #expect(model.footLine(now: now) == "Name the new group, or pick one." && model.error(.name, now: now) == nil)
+        #expect(!model.goesBack(now: now))
         model.edit(.groupName(" Night runs "))
+        // A name cleared since is on the step before.
+        model.edit(.name(""))
+        #expect(model.goesBack(now: now))
+        model.edit(.name("Autumn km"))
         model.picker.hold([PickedPerson(did: mira), PickedPerson(did: rowan)])
         #expect(model.submit(now: now) == .create)
 
