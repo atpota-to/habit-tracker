@@ -155,6 +155,7 @@ private struct NewGroupStatePage<Beside: View>: View {
     let isOnline: Bool
     let act: () async -> Void
     @ViewBuilder let beside: Beside
+    @Environment(\.layoutMode) private var layout
 
     init(words: NewGroupState.StatePage, isBusy: Bool, isOnline: Bool, act: @escaping () async -> Void,
          @ViewBuilder beside: () -> Beside = { EmptyView() }) {
@@ -171,7 +172,7 @@ private struct NewGroupStatePage<Beside: View>: View {
                 NewGroupTitle(words.title)
                 Text(verbatim: words.line).type(.body, weight: .medium).foregroundStyle(Palette.dim)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, layout == .phone ? 6 : 0)
             }
         } foot: {
             NewGroupFoot(status: words.status) {
@@ -248,6 +249,13 @@ private struct NewGroupColumns<Content: View, Foot: View, Beside: View>: View {
     @ViewBuilder let foot: Foot
     @ViewBuilder let beside: Beside
     @Environment(\.layoutMode) private var layout
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    /// Side by side, or at the largest text sizes, where half the page holds a
+    /// word or two to the line, one under the other.
+    private var columns: AnyLayout {
+        textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s4)) : AnyLayout(FormBesideLayout())
+    }
 
     init(@ViewBuilder content: () -> Content, @ViewBuilder foot: () -> Foot = { EmptyView() },
          @ViewBuilder beside: () -> Beside = { EmptyView() }) {
@@ -273,7 +281,7 @@ private struct NewGroupColumns<Content: View, Foot: View, Beside: View>: View {
             }
         } else {
             ScrollView {
-                FormBesideLayout {
+                columns {
                     VStack(alignment: .leading, spacing: 0) {
                         content
                         foot.padding(.top, 28).padding(.bottom, Space.s6)

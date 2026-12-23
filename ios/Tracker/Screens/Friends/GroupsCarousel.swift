@@ -89,6 +89,7 @@ private struct ChallengeCard: View {
     let entry: ChallengeEntry
     let strip: ChallengeRowReading
     @Environment(AppRouter.self) private var router
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         let kicker = [entry.space == nil ? entry.kind : "Group", entry.when].filter { !$0.isEmpty }.joined(separator: " · ")
@@ -96,7 +97,7 @@ private struct ChallengeCard: View {
         StripCard(label: [kicker, entry.name, strip.value == .notJoined ? "" : strip.spokenValue], fill: palette.solid, ink: palette.onSolid, isSolid: true) {
             router.openChallenge(entry.uri, value: entry.challenge.challenge)
         } words: {
-            Text(verbatim: kicker).type(.micro).lineLimit(1)
+            Text(verbatim: kicker).type(.micro).lineLimit(textSize.isAccessibilitySize ? 2 : 1).multilineTextAlignment(.leading)
             CardName(entry.name)
         } foot: {
             switch strip.value {
