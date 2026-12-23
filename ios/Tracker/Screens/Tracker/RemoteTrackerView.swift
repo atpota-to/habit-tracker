@@ -88,18 +88,18 @@ private struct RemotePage: View {
             )
             .pageTitle()
         } panel: {
-            VStack(alignment: .leading, spacing: Space.s6) {
-                MinuteClock { now in
+            MinuteClock { now in
+                VStack(alignment: .leading, spacing: Space.s6) {
                     MetricTilesView(
                         tiles: model.tiles(of: tracker, now: now), tracker: tracker, hold: model.tilesHold.map(MetricHold.init),
                         busy: model.isRetryingTiles, onRetry: model.retryTiles)
                     RemoteAbout(model: model, tracker: tracker, now: now)
+                    if model.space != nil {
+                        PrivacyNote(kind: .space(notEncrypted: SpaceCopy.notEncrypted), size: .md) { Text(verbatim: RemoteTrackerWords.membersOnly) }
+                            .padding(.horizontal, 6)
+                    }
+                    TrackItToo(model: model, tracker: tracker, name: name)
                 }
-                if model.space != nil {
-                    PrivacyNote(kind: .space(notEncrypted: SpaceCopy.notEncrypted), size: .md) { Text(verbatim: RemoteTrackerWords.membersOnly) }
-                        .padding(.horizontal, 6)
-                }
-                TrackItToo(model: model, tracker: tracker, name: name)
             }
             .padding(.bottom, layout == .phone ? Space.s6 : 0)
         }
