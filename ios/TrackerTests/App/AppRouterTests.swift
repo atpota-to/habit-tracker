@@ -617,10 +617,10 @@ import TrackerKit
         let router = router(.booting)
         router.open(address: "/profile/mira.test")
         router.gate(.signedOut)
-        router.replaceTop(mira, with: .profile(actor: "mira.test", tab: .checkins))
+        router.replaceTop(mira, with: .profile(actor: "mira.test", tab: .checkIns))
         // A page that isn't the one showing changes nothing.
         router.replaceTop(mira, with: .profile(actor: "mira.test", tab: .followers))
-        router.replaceTop(.profile(actor: "mira.test", tab: .checkins), with: badges)
+        router.replaceTop(.profile(actor: "mira.test", tab: .checkIns), with: badges)
         #expect(router.visitor == [.page(mira)])
         #expect(router.currentPath == "/profile/mira.test/badges" && router.visitorReturnPath == "/profile/mira.test/badges")
 

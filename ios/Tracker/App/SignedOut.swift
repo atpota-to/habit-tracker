@@ -24,6 +24,7 @@ struct NamesNobody: PreferenceKey {
 /// "What is [App name]?": a visitor's way on from a link that shows nothing.
 /// Nothing where the bar over the page has it, and nothing signed in.
 struct LandingLink: View {
+    var size: ButtonSize = .sm
     @Environment(\.isSignedOut) private var isSignedOut
     @Environment(\.barLeadsToLanding) private var isInBar
     @Environment(AppRouter.self) private var router
@@ -33,7 +34,7 @@ struct LandingLink: View {
 
     var body: some View {
         if isSignedOut, !isInBar {
-            Button(Self.title) { router.openLanding() }.buttonStyle(.concept(.secondary, size: .sm))
+            Button(Self.title) { router.openLanding() }.buttonStyle(.concept(.secondary, size: size))
         }
     }
 }
