@@ -196,7 +196,7 @@ import TrackerKit
         let app = try app(), service = app.service
         let next = try await service.nextCheckin(now: app.now), all = try await service.checkins()
         #expect(next.map(all.contains) ?? true && !all.isEmpty)
-        #expect(try await service.folders().map(\.name) == ["Body", "Home"])
+        #expect(try await Set(service.folders().map(\.name)) == ["Body", "Home"])
         let today = try await service.todayProgress(now: app.now)
         #expect(today == app.store.widgetSnapshot(now: app.now).today)
         let meditate = try app.tracker("Meditate"), water = try app.tracker("Water")

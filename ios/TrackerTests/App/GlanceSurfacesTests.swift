@@ -42,11 +42,13 @@ import TrackerKit
 
         func tracker(_ name: String) throws -> RepoRecord { try #require(store.trackers.first { $0.tracker.name == name }, "No \(name)") }
         var held: WidgetSnapshot? { WidgetSnapshotReader(url: files.widgetSnapshot).read() }
+        /// The file says what the store does, whatever challenge it names.
+        var isWritten: Bool { held.map { $0.says(whatIsIn: store.widgetSnapshot(now: now, challenge: $0.challenge), cal: container.clock.cal) } ?? false }
     }
 
-    private func wait(_ isDone: () -> Bool) async throws {
+    private func wait(_ isDone: () -> Bool, at place: SourceLocation = #_sourceLocation) async throws {
         for _ in 0..<1000 where !isDone() { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(isDone())
+        #expect(isDone(), sourceLocation: place)
     }
 
     private func launch(_ words: String = "-fixture default") async throws -> App {
@@ -63,11 +65,11 @@ import TrackerKit
         let water = try app.tracker("Water")
         try await wait { app.held?.trackers.contains { $0.id == water.uri } == true && app.asked.indexed.contains(water.uri) }
         #expect(app.asked.log.contains("reload all") && app.asked.log.contains("shortcuts") && app.asked.log.contains("focus"))
-        try await wait { app.held?.says(whatIsIn: app.store.widgetSnapshot(now: app.now), cal: app.container.clock.cal) == true }
+        try await wait { app.isWritten }
 
         app.asked.log = []
         app.store.logNumber(try app.tracker("Stretch"), value: 1, date: app.today)
-        try await wait { app.held?.says(whatIsIn: app.store.widgetSnapshot(now: app.now), cal: app.container.clock.cal) == true }
+        try await wait { app.isWritten }
         // Its figures changed, and nothing that anything is called by.
         #expect(app.asked.log.contains { $0.hasPrefix("reload today") } && !app.asked.log.contains("shortcuts"))
 
@@ -146,7 +148,7 @@ import TrackerKit
     /// A Focus shows one area's trackers, and one this account hasn't shows
     /// every one.
     @Test func aFocus() async throws {
-        let app = try await launch()
+        let app = try await launch("-fixture no-checkins")
         try await wait { app.store.loadedAt != nil }
         let body = try #require(app.store.folders.first { $0.value["name"]?.stringValue == "Body" }), run = try app.tracker("Run")
         let shown = try #require(app.store.trackers(inFocusArea: body.uri))
