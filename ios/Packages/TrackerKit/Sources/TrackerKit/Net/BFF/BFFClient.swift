@@ -67,6 +67,7 @@ public actor BFFClient {
     private static let sessionCheckTimeout: TimeInterval = 8
     private static let profilePrefix = "tracker-backend-profile-"
     static let notConfigured = "VITE_BACKEND_URL is not set."
+    static let notItsSession = "The sign-in came back without a session of its account."
 
     /// `isKnownOffline` is JS `navigator.onLine === false`.
     public init(config: AppConfig, transport: any HTTPTransport, tokens: any SessionTokenStore, kv: any KeyValueStore,
@@ -121,7 +122,7 @@ public actor BFFClient {
             return token == sessionToken ? enterOffline(did) : current
         }
         guard token == sessionToken else { return current }
-        guard response.ok, answer.authenticated else {
+        guard response.ok, answer.isSignedIn(as: did) else {
             // The session is over. Its queued writes stay in the outbox, keyed
             // by DID, and the account stays on the list, signed out.
             tokens.clearToken(for: did)
@@ -139,16 +140,33 @@ public actor BFFClient {
     /// The address the web auth sheet came back to: takes its session (or its
     /// error), then checks it as a launch does. Nothing else may call this
     /// with an address the app was handed (`CallbackQuery`).
+    ///
+    /// Any page the sheet passed through can send it back with an address of
+    /// its own making, and a native address has no nonce to tell by. So the
+    /// session is filed under the account it came with only once the backend
+    /// has been asked whose it is: one that is somebody else's, or over, never
+    /// takes the place of one already here, whose queue would go out on it.
     public func completeSignIn(callbackURL: URL) async -> InitializeResult {
-        if config.backendURL != nil {
-            let trip = CallbackQuery.read(url: callbackURL)
-            authError = trip.error.isEmpty ? nil : trip.error
-            if !trip.session.isEmpty, !trip.did.isEmpty {
-                tokens.setToken(trip.session, for: trip.did)
-                moveIn(did: trip.did, token: trip.session)
-            }
+        guard config.backendURL != nil else { return await initialize() }
+        let trip = CallbackQuery.read(url: callbackURL)
+        authError = trip.error.isEmpty ? nil : trip.error
+        guard !trip.session.isEmpty, !trip.did.isEmpty else { return await initialize() }
+        let result = isKnownOffline() ? nil : try? await checkSession(trip.session)
+        guard let (response, answer) = result, !isTransientStatus(response.status) else {
+            tokens.setToken(trip.session, for: trip.did)
+            moveIn(did: trip.did, token: trip.session)
+            return enterOffline(trip.did)
         }
-        return await initialize()
+        guard response.ok, answer.isSignedIn(as: trip.did) else {
+            if authError == nil { authError = Self.notItsSession }
+            return await initialize()
+        }
+        tokens.setToken(trip.session, for: trip.did)
+        moveIn(did: trip.did, token: trip.session)
+        apply(answer, for: trip.did)
+        // An error the trip brought back is stale once the session checks out.
+        authError = nil
+        return InitializeResult(authenticated: true, session: session, offline: false)
     }
 
     /// Asks about the saved session again: after an offline launch, when the
@@ -169,7 +187,7 @@ public actor BFFClient {
         if revalidating?.token == token { revalidating = nil }
         guard let (response, answer) = result, !isTransientStatus(response.status), token == sessionToken,
               let did = userDid else { return status() }
-        if response.ok, answer.authenticated {
+        if response.ok, answer.isSignedIn(as: did) {
             apply(answer, for: did)
         } else {
             offline = false

@@ -118,8 +118,10 @@ nonisolated struct DeepLink: Sendable, Equatable {
         case .settings(let written):
             let section = written.flatMap(TrackerSettingsSection.init(rawValue:))
             let adds = section == .goal && value("add", query) == "checkpoint"
-            return DeepLink(place: place,
-                            stack: [.tracker(uri: uri, suffix: nil), .trackerSettings(uri: uri, section: section)],
+            // A section's Back is the whole page, and the whole page's the
+            // tracker (`TrackerSettings.jsx`'s two `useBack`s).
+            let whole: [AppRoute] = [.tracker(uri: uri, suffix: nil), .trackerSettings(uri: uri, section: nil)]
+            return DeepLink(place: place, stack: section == nil ? whole : whole + [.trackerSettings(uri: uri, section: section)],
                             addCheckpoint: adds ? uri : nil)
         case .challenge: return DeepLink(place: place, stack: [.groups, .challenge(uri: uri)])
         case .activity: return DeepLink(place: place, stack: [.activity(uri: uri)])
@@ -134,7 +136,8 @@ nonisolated struct DeepLink: Sendable, Equatable {
 
     /// What a visitor who opens an address reads (`GatePhase.signedOutView`,
     /// 11 §2.15), from its root. A tracker or a check-in is opened over its
-    /// owner's profile; a profile and a challenge are the root of their link.
+    /// owner's profile (a tracker's history is the tracker's page); a profile
+    /// and a challenge are the root of their link.
     static func visitor(_ address: String) -> [VisitorRoute] {
         let from = AuthWords.returnPathFor(address)
         switch GatePhase.signedOutView(address) {
@@ -148,7 +151,7 @@ nonisolated struct DeepLink: Sendable, Equatable {
             switch last {
             case .tracker(let uri, _), .activity(let uri):
                 guard let owner = Permalinks.splitAtUri(uri)?.did else { return [.page(last)] }
-                return [.page(.profile(actor: owner, tab: nil))] + page.stack.map(VisitorRoute.page)
+                return [.page(.profile(actor: owner, tab: nil)), .page(last)]
             case .challenge: return [.page(last)]
             default: return page.stack.map(VisitorRoute.page)
             }

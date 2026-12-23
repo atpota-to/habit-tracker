@@ -98,6 +98,11 @@ import Observation
     @ObservationIgnored let connectivity: any ConnectivityProvider
     @ObservationIgnored let haptic: @MainActor (HapticIntent) -> Void
     @ObservationIgnored let timers: any StoreTimers
+    /// Apple Health, and what this device keeps about it.
+    @ObservationIgnored let health: StoreHealth
+    /// Told of every log made by hand, with a number's own value: what Siri
+    /// may suggest again (21 §9).
+    @ObservationIgnored public var didLog: ((_ tracker: RepoRecord, _ value: Int?) -> Void)?
 
     // MARK: The session (the web's module variables, §1.1)
 
@@ -126,6 +131,8 @@ import Observation
     /// The tracker collections the last load read whole, by space. An area's
     /// screen draws by it, so it is watched.
     var spaceTrackerReads: [String: Set<String>] = [:]
+    /// The spaces whose entries it read whole.
+    @ObservationIgnored var spaceEntryReads: Set<String> = []
     @ObservationIgnored var spaceStreaks = SpaceMerge.Streaks()
 
     // The drain.
@@ -168,10 +175,14 @@ import Observation
     /// A clock being stopped: `stopClock` must not start again inside itself.
     @ObservationIgnored var isStoppingClock = false
     /// Ticks with every assignment of `entriesByTracker`; what
-    /// `heldRkeys` was built at.
+    /// `heldRkeys` and `lastHealthView` were built at.
     @ObservationIgnored private(set) var entriesRevision = 0
     /// `heldEntryRkeys`' cache: rkey to the tracker holding it.
     @ObservationIgnored var heldRkeys: (revision: Int, map: [String: String])?
+
+    // Apple Health.
+    @ObservationIgnored var healthSession = HealthSession()
+    @ObservationIgnored var lastHealthView: HealthView?
 
     // MARK: Building it
 
@@ -179,16 +190,17 @@ import Observation
                             kv: any KeyValueStore, sync: SyncStatus, toasts: ToastCenter, spaces: SpaceStore,
                             device: CheckinDeviceStore, shares: ShareLedger, compose: ComposeRequests, links: AppLinks,
                             clock: any StoreClock, ids: any IDSource, connectivity: any ConnectivityProvider,
-                            haptic: @escaping @MainActor (HapticIntent) -> Void) {
+                            health: StoreHealth? = nil, haptic: @escaping @MainActor (HapticIntent) -> Void) {
         self.init(services: services, outbox: outbox, snapshots: snapshots, kv: kv, sync: sync, toasts: toasts,
                   spaces: spaces, device: device, shares: shares, compose: compose, links: links, clock: clock,
-                  ids: ids, connectivity: connectivity, timers: SystemStoreTimers(), haptic: haptic)
+                  ids: ids, connectivity: connectivity, timers: SystemStoreTimers(), health: health, haptic: haptic)
     }
 
     init(services: any StoreServices, outbox: Outbox, snapshots: SnapshotCache, kv: any KeyValueStore,
          sync: SyncStatus, toasts: ToastCenter, spaces: SpaceStore, device: CheckinDeviceStore, shares: ShareLedger,
          compose: ComposeRequests, links: AppLinks, clock: any StoreClock, ids: any IDSource,
-         connectivity: any ConnectivityProvider, timers: any StoreTimers, haptic: @escaping @MainActor (HapticIntent) -> Void) {
+         connectivity: any ConnectivityProvider, timers: any StoreTimers, health: StoreHealth? = nil,
+         haptic: @escaping @MainActor (HapticIntent) -> Void) {
         self.services = services
         self.outbox = outbox
         self.snapshots = snapshots
@@ -204,6 +216,7 @@ import Observation
         self.ids = ids
         self.connectivity = connectivity
         self.timers = timers
+        self.health = health ?? StoreHealth()
         self.haptic = haptic
         spaces.onChange { [weak self] in self?.spacesChanged() }
     }
@@ -297,8 +310,10 @@ import Observation
     /// the whole account is made from.
     public var snapshot: StoreSnapshot { StoreSnapshot(slices, runningTimer: runningTimer, known: known) }
 
-    /// Writes the snapshot now: the app is leaving the screen.
+    /// Writes the snapshot, and Apple Health's figures, now: the app is
+    /// leaving the screen.
     public func persistNow() {
         snapshots.persistNow()
+        health.overlay.persistNow()
     }
 }

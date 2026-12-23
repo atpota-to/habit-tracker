@@ -95,6 +95,10 @@ public struct CopyConsent: Sendable, Hashable, Codable {
     /// The type agreed to, a `HealthMetric` id. A link changed to another one,
     /// here or on another device, has no consent until the person is asked again.
     public var metric: String
+    /// For a workout tracker, the sport agreed to (`HealthTrackerFacts.sport`);
+    /// nil for the rest. A tracker changed to another one, on the web or
+    /// another device, has no consent either: its rides aren't its runs.
+    public var sport: String?
     public var confirmedAt: String
     public var wordsVersion: Int
     /// The consent day (a local day key): days from it on are copied as they come.
@@ -109,10 +113,15 @@ public struct CopyConsent: Sendable, Hashable, Codable {
     /// For a workout tracker, what goes where, as the confirmation said it
     /// (§2.6); nil for the rest.
     public var scope: HealthCopyScope?
+    /// When this device finished copying those earlier days, which it does
+    /// once; nil until then, and in the file only once it is said.
+    public var pastCopiedAt: String?
 
-    public init(metric: String, confirmedAt: String, wordsVersion: Int, from: String, copyPast: Bool,
-                pastFrom: String? = nil, repo: HealthRepo, origin: ConsentOrigin, scope: HealthCopyScope? = nil) {
+    public init(metric: String, sport: String? = nil, confirmedAt: String, wordsVersion: Int, from: String, copyPast: Bool,
+                pastFrom: String? = nil, repo: HealthRepo, origin: ConsentOrigin, scope: HealthCopyScope? = nil,
+                pastCopiedAt: String? = nil) {
         self.metric = metric
+        self.sport = sport
         self.confirmedAt = confirmedAt
         self.wordsVersion = wordsVersion
         self.from = from
@@ -121,6 +130,7 @@ public struct CopyConsent: Sendable, Hashable, Codable {
         self.repo = repo
         self.origin = origin
         self.scope = scope
+        self.pastCopiedAt = pastCopiedAt
     }
 }
 
@@ -243,7 +253,7 @@ public struct HealthDeviceState: Sendable, Hashable, Codable {
 
     /// Is the record this account's? A tracker in a group's space is in its
     /// author's name, not the space owner's.
-    private static func isOwn(_ uri: String, _ did: String) -> Bool {
+    static func isOwn(_ uri: String, _ did: String) -> Bool {
         Units.didOfUri(uri).map { JSText.utf8Equal($0, did) } ?? false
     }
 }
@@ -314,9 +324,14 @@ extension HealthReceipt {
 
 extension CopyConsent {
     var json: JSONValue {
-        ["metric": .string(metric), "confirmedAt": .string(confirmedAt), "wordsVersion": .int(wordsVersion),
-         "from": .string(from), "copyPast": .bool(copyPast), "pastFrom": .init(text: pastFrom),
-         "repo": .string(repo.rawValue), "origin": .string(origin.rawValue), "scope": scope?.json ?? .null]
+        var out: JSONObject = [
+            "metric": .string(metric), "confirmedAt": .string(confirmedAt), "wordsVersion": .int(wordsVersion),
+            "from": .string(from), "copyPast": .bool(copyPast), "pastFrom": .init(text: pastFrom),
+            "repo": .string(repo.rawValue), "origin": .string(origin.rawValue), "scope": scope?.json ?? .null,
+        ]
+        if let sport { out["sport"] = .string(sport) }
+        if let pastCopiedAt { out["pastCopiedAt"] = .string(pastCopiedAt) }
+        return .object(out)
     }
 
     /// nil when any part that says what was agreed is missing or unknown.
@@ -326,9 +341,9 @@ extension CopyConsent {
               let from = o.localDay("from"),
               let repo = o["repo"]?.stringValue.flatMap(HealthRepo.init(rawValue:)),
               let origin = o["origin"]?.stringValue.flatMap(ConsentOrigin.init(rawValue:)) else { return nil }
-        self.init(metric: metric, confirmedAt: confirmedAt, wordsVersion: version, from: from,
+        self.init(metric: metric, sport: o["sport"]?.stringValue, confirmedAt: confirmedAt, wordsVersion: version, from: from,
                   copyPast: o["copyPast"] == .bool(true), pastFrom: o.localDay("pastFrom"), repo: repo, origin: origin,
-                  scope: o["scope"].flatMap(HealthCopyScope.init(json:)))
+                  scope: o["scope"].flatMap(HealthCopyScope.init(json:)), pastCopiedAt: o["pastCopiedAt"]?.stringValue)
     }
 
     public init(from decoder: any Decoder) throws {
@@ -368,7 +383,7 @@ private extension JSONValue {
     init(text: String?) { self = text.map(JSONValue.string) ?? .null }
 }
 
-private extension JSONObject {
+extension JSONObject {
     func strings(_ key: String) -> [String] { (self[key]?.arrayValue ?? []).compactMap(\.stringValue) }
 
     func localDay(_ key: String) -> String? {
@@ -376,7 +391,7 @@ private extension JSONObject {
     }
 }
 
-private extension DecodingError {
+extension DecodingError {
     static func notHealthObject(_ decoder: any Decoder) -> DecodingError {
         .dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "not a Health device record"))
     }

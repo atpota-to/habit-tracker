@@ -3,9 +3,10 @@
 // `src/app/AppRoot.jsx`): the movers, what an address does at each phase of the
 // gate, the question an unsaved page asks, and an account change.
 
-import Foundation
+import SwiftUI
 import Testing
 import TrackerKit
+import UIKit
 
 @testable import Tracker
 
@@ -521,6 +522,62 @@ import TrackerKit
         #expect(router.flow == nil && question.asked == 1)
     }
 
+    /// Edit profile is a sheet over You, so its question comes before a page's:
+    /// a tapped notification, a link and an account change would take it away.
+    @Test func editProfileIsAskedFirst() async {
+        let router = router(), profile = Question(), setup = Question()
+        router.openCheckinSetup("evening")
+        router.guards[.page(.checkinSetup(id: "evening"))] = setup.leaveGuard(onTabChange: true)
+        router.isEditingProfile = true
+        router.guards[.editProfile] = profile.leaveGuard()
+        // Where it is already.
+        router.openEditProfile()
+        #expect(profile.asked == 0 && router.isEditingProfile)
+
+        router.open(address: "/trackers")
+        await settle { profile.asked == 1 }
+        #expect(profile.asked == 1 && router.isEditingProfile && router.selectedTab == .you)
+        #expect(await !router.canLeave())
+        #expect(profile.asked == 2 && setup.asked == 0 && router.isEditingProfile)
+
+        // Let go, the sheet is out of the way of the page's own.
+        profile.answer = true
+        #expect(await !router.canLeave())
+        #expect(profile.asked == 3 && setup.asked == 1 && !router.isEditingProfile)
+    }
+
+    @Test func aLinkTakesEditProfileAwayOnceItLetsGo() async {
+        let router = router(), profile = Question()
+        router.openEditProfile()
+        router.guards[.editProfile] = profile.leaveGuard()
+        profile.answer = true
+        router.open(address: "/trackers")
+        await settle { !router.isEditingProfile }
+        #expect(!router.isEditingProfile && router.selectedTab == .trackers && profile.asked == 1)
+    }
+
+    /// A view asks for the screen it is drawn in.
+    @Test func aViewAsksForItsOwnScreen() async throws {
+        let router = router(), asks = Color.clear.asksBeforeLeaving(when: { true }) { false }
+        router.isEditingProfile = true
+        let windows = try [
+            hosted(asks.environment(\.isInEditProfile, true).environment(router)), hosted(asks.environment(\.isInFlow, true).environment(router)),
+            hosted(asks.environment(\.appRoute, .achievements).environment(router)), hosted(asks.environment(router)),
+        ]
+        defer { for window in windows { window.isHidden = true } }
+        for _ in 0..<100 where router.guards.count < 3 { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(Set(router.guards.keys) == [.editProfile, .flow, .page(.achievements)])
+    }
+
+    private func hosted(_ view: some View) throws -> UIWindow {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: view)
+        window.isHidden = false
+        window.layoutIfNeeded()
+        return window
+    }
+
     /// Before an account change every place's unsaved page is shown and asks.
     @Test func everyPlaceIsAskedBeforeAnAccountChange() async {
         let router = router(), settings = Question(), setup = Question()
@@ -575,7 +632,7 @@ import TrackerKit
             ("/profile/mira.test/following", [.page(.profile(actor: "mira.test", tab: nil)), .page(.profile(actor: "mira.test", tab: .following))]),
             ("/profile/did:plc:mira/to.atpota.tracker.number/3kswim", [mira, .page(.tracker(uri: Self.theirs, suffix: nil))]),
             ("/profile/did:plc:mira/to.atpota.tracker.number/3kswim/history",
-             [mira, .page(.tracker(uri: Self.theirs, suffix: nil)), .page(.tracker(uri: Self.theirs, suffix: .history))]),
+             [mira, .page(.tracker(uri: Self.theirs, suffix: .history))]),
             ("/activity/did:plc:mira/3kone", [mira, .page(.activity(uri: Self.entry))]),
             ("/challenge/did:plc:mira/3krides", [.page(.challenge(uri: Self.challenge))]),
             // An area and anything in a space need an account.
@@ -608,6 +665,45 @@ import TrackerKit
         #expect(router.gatePath == "/settings")
         router.gate(.ready)
         #expect(router.youPath == [.settings])
+    }
+
+    /// A profile's tab swaps the address in place: the page isn't another one,
+    /// and the sign-in returns to the tab.
+    @Test func aVisitorsTabIsWhereTheSignInReturns() {
+        let mira = AppRoute.profile(actor: "mira.test", tab: nil), badges = AppRoute.profile(actor: "mira.test", tab: .badges)
+        let router = router(.booting)
+        router.open(address: "/profile/mira.test")
+        router.gate(.signedOut)
+        router.replaceTop(mira, with: .profile(actor: "mira.test", tab: .checkIns))
+        // A page that isn't the one showing changes nothing.
+        router.replaceTop(mira, with: .profile(actor: "mira.test", tab: .followers))
+        router.replaceTop(.profile(actor: "mira.test", tab: .checkIns), with: badges)
+        #expect(router.visitor == [.page(mira)])
+        #expect(router.currentPath == "/profile/mira.test/badges" && router.visitorReturnPath == "/profile/mira.test/badges")
+
+        // It is still there under another page, and so is what that one returns to.
+        router.openTracker(Self.theirs)
+        #expect(router.visitorReturnPath == "/profile/did:plc:mira/to.atpota.tracker.number/3kswim")
+        router.goBack()
+        #expect(router.focus.returning == .tracker(uri: Self.theirs, suffix: nil), "VoiceOver goes back to the row that opened it")
+        router.openLanding()
+        #expect(router.visitor == [.page(mira), .landing(from: "/profile/mira.test/badges")])
+        router.goBack()
+        router.gate(.booting)
+        #expect(router.gatePath == "/profile/mira.test/badges")
+        router.gate(.ready)
+        #expect(router.currentPath == "/profile/mira.test/badges")
+    }
+
+    /// Another link's page is not the one a tab was changed on.
+    @Test func aVisitorsTabIsItsOwnPages() {
+        let router = router(.signedOut)
+        router.open(address: "/profile/mira.test")
+        router.replaceTop(.profile(actor: "mira.test", tab: nil), with: .profile(actor: "mira.test", tab: .badges))
+        router.open(address: "/profile/sam.test")
+        #expect(router.currentPath == "/profile/sam.test")
+        router.open(address: "/profile/mira.test")
+        #expect(router.currentPath == "/profile/mira.test")
     }
 
     @Test func theLandingKeepsWhereTheSignInReturns() {

@@ -78,7 +78,7 @@ import UIKit
         _ store: TrackerStore, _ sync: SyncStatus, _ health: HealthDeviceStore?, _ clock: any StoreClock
     ) -> LogSheetState.Reading {
         LogSheetState.Reading(
-            context: ProjectContext(trackers: store.trackers, entriesByTracker: store.entriesByTracker, partsState: store.partsState),
+            context: ProjectContext(trackers: store.trackers, entriesByTracker: store.typedEntriesByTracker, partsState: store.partsState),
             load: store.loadFacts, checkinsKnown: store.checkinsKnown, online: sync.online,
             writable: store.privatePartSpace != nil, health: health?.state.trackers ?? [:], now: clock.now(), cal: clock.cal,
             locale: clock.locale, viewer: store.unitsViewer)
@@ -100,7 +100,7 @@ import UIKit
     /// Where a tracker stands, under its name in the picker.
     func reading(of tracker: TrackerRef) -> String {
         BoardTiles.rowReading(
-            tracker, store.entriesByTracker[tracker.uri] ?? [], now: clock.now(), device: health?.state.trackers[tracker.uri],
+            tracker, store.readEntries(for: tracker.uri), now: clock.now(), device: health?.state.trackers[tracker.uri],
             viewer: store.unitsViewer, cal: clock.cal, locale: clock.locale)
     }
 

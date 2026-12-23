@@ -35,7 +35,16 @@ import TrackerKit
     var trackersView = TrackersViewState()
 
     /// Signed out: the visitor's pages, root first; never empty then.
-    private(set) var visitor: [VisitorRoute] = [.landing(from: Paths.homePath)]
+    private(set) var visitor: [VisitorRoute] = [.landing(from: Paths.homePath)] {
+        didSet {
+            visitorNow = visitorNow.filter { at, _ in at < visitor.count && oldValue.indices.contains(at) && oldValue[at] == visitor[at] }
+            if visitor.count < oldValue.count, case .page(let left)? = oldValue.last, oldValue.starts(with: visitor) { focus.left(left) }
+        }
+    }
+    /// What a visitor's page became in place (a profile's tab), by where it is
+    /// on the stack. The stack keeps the page as it was opened: one of its
+    /// routes changed would be another page, read again.
+    @ObservationIgnored private var visitorNow: [Int: AppRoute] = [:]
 
     /// What the gate shows; nil before the app's first frame.
     private(set) var phase: GatePhase?
@@ -103,8 +112,7 @@ import TrackerKit
     /// The page showing, as the web's `location.pathname` (and a group page's query).
     var currentPath: String {
         if phase == .signedOut {
-            guard case .page(let route)? = visitor.last else { return Paths.homePath }
-            return route.path ?? Paths.homePath
+            return visitorPage?.path ?? Paths.homePath
         }
         return flow?.path ?? path(showing: selectedTab)
     }
@@ -117,6 +125,7 @@ import TrackerKit
     func isAlive(_ screen: GuardedScreen) -> Bool {
         switch screen {
         case .flow: flow != nil
+        case .editProfile: isEditingProfile
         case .page(let route): Place.allCases.contains { path(of: $0).contains(route) }
         }
     }
@@ -136,10 +145,8 @@ import TrackerKit
         let was = phase
         guard next != was else { return }
         phase = next
-        if was == .signedOut, address == nil, let from = visitor.last?.returnsTo {
-            // The page the sign-in was started from, whichever way it was done.
-            address = from
-        }
+        // The page the sign-in was started from, whichever way it was done.
+        if was == .signedOut, address == nil { address = visitorReturnPath }
         switch next {
         case .signedOut:
             visitor = DeepLink.visitor(address ?? Paths.homePath)
@@ -224,9 +231,10 @@ import TrackerKit
     /// draws with the same screen (another settings section) never asks.
     private func asked(movingTo next: String?, _ move: @escaping () -> Void) {
         let place = selectedTab
-        let screen: GuardedScreen? = flow != nil ? .flow : path(of: place).last.map(GuardedScreen.page)
+        let screen: GuardedScreen? = isEditingProfile ? .editProfile : flow != nil ? .flow : path(of: place).last.map(GuardedScreen.page)
+        let from = isEditingProfile ? Paths.editProfilePath : currentPath
         guard let screen, let ours = guards[screen], ours.isDirty(),
-              next.map({ !PageTransition.sameScreen(currentPath, $0) }) ?? true else { return move() }
+              next.map({ !PageTransition.sameScreen(from, $0) }) ?? true else { return move() }
         guard asking == nil else { return }
         asking = Task {
             let goes = await ours.ask()
@@ -239,6 +247,11 @@ import TrackerKit
     /// Before an account change empties every stack (I-79): each place's top
     /// screen with unsaved changes is shown and asks. False keeps the account.
     func canLeave() async -> Bool {
+        if isEditingProfile {
+            if let ours = guards[.editProfile], ours.isDirty(), await !ours.ask() { return false }
+            // Over every page, so none of theirs could be put.
+            isEditingProfile = false
+        }
         if flow != nil, let ours = guards[.flow], ours.isDirty(), await !ours.ask() { return false }
         for place in Place.allCases {
             guard let top = path(of: place).last, let ours = guards[.page(top)], ours.isDirty() else { continue }
@@ -355,7 +368,7 @@ import TrackerKit
         if flow != nil {
             asked(movingTo: nil) { self.setFlow(nil) }
         } else if isEditingProfile {
-            isEditingProfile = false
+            asked(movingTo: nil) { self.isEditingProfile = false }
         } else if !path(of: selectedTab).isEmpty {
             let place = selectedTab, under = path(of: place).dropLast().last?.path ?? rootPath(of: place)
             asked(movingTo: under) { self.setPath(self.path(of: place).dropLast(), of: place) }
@@ -380,6 +393,10 @@ import TrackerKit
     /// Swaps the top page's route in place, for the same screen (`…/log`
     /// becoming the tracker's page once its sheet is open).
     func replaceTop(_ old: AppRoute, with new: AppRoute) {
+        if phase == .signedOut {
+            if visitorPage == old { visitorNow[visitor.count - 1] = new }
+            return
+        }
         for place in Place.allCases {
             var stack = path(of: place)
             guard stack.last == old else { continue }
@@ -409,10 +426,16 @@ import TrackerKit
         return true
     }
 
+    /// The public page a visitor is on, as it is now.
+    private var visitorPage: AppRoute? {
+        guard case .page(let route)? = visitor.last else { return nil }
+        return visitorNow[visitor.count - 1] ?? route
+    }
+
     /// The address a sign-in started on this page returns to.
     var visitorReturnPath: String {
         switch visitor.last {
-        case .page(let route)?: AuthWords.returnPathFor(route.path)
+        case .page?: AuthWords.returnPathFor(visitorPage?.path)
         case .landing(let from)?, .createAccount(let from)?, .signIn(let from)?: from
         case nil: Paths.homePath
         }
@@ -606,15 +629,5 @@ import TrackerKit
         guard phase != nil else { return false }
         overlays.openLogSheet(trackerUri: trackerUri, date: date, rkey: rkey, edit: edit)
         return true
-    }
-}
-
-extension VisitorRoute {
-    /// Where a sign-in done from this page returns.
-    nonisolated var returnsTo: String {
-        switch self {
-        case .landing(let from), .createAccount(let from), .signIn(let from): from
-        case .page(let route): AuthWords.returnPathFor(route.path)
-        }
     }
 }

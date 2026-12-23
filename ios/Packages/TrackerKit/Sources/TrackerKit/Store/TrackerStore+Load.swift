@@ -200,6 +200,7 @@ private extension TrackerStore {
         let now = clock.now()
         known.formUnion(reads.confirmed)
         spaceTrackerReads = merged.trackersRead
+        spaceEntryReads = merged.entriesRead
         if merged.partsRead {
             partsDecidedAway = partsDecidedAway.filter { !$0.hasPrefix("\(TrackerCollection.entryPart.nsid)::") }
             partsDropped = []
@@ -229,6 +230,7 @@ private extension TrackerStore {
             guard generation == self.generation else { return }
             await syncAllConnections(landed.trackers)
         }
+        healthLoadLanded(whole: !partial)
     }
 
     // MARK: Spaces
@@ -290,8 +292,7 @@ extension TrackerStore {
         guard let tracker = currentTracker(running.trackerUri), !isArchived(tracker),
               let start = JSDate.parseMs(running.startedAt, cal: clock.cal),
               let end = JSDate.parseMs(endedAt, cal: clock.cal), end - start >= 1000 else { return }
-        addTimeEntry(tracker, startedAt: running.startedAt, endedAt: endedAt, category: running.category,
-                     note: running.note)
+        logSession(tracker, startedAt: running.startedAt, endedAt: endedAt, category: running.category, note: running.note)
     }
 }
 

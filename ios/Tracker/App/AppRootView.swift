@@ -60,6 +60,7 @@ extension View {
             .environment(container.sync)
             .environment(container.toasts)
             .environment(container.device)
+            .environment(container.store.healthDevice)
             .environment(container.reminders)
             .environment(container.notifications)
             .environment(container.libraries)
@@ -125,7 +126,7 @@ private struct EditProfileSheet: ViewModifier {
     func body(content: Content) -> some View {
         @Bindable var router = router
         content.sheet(isPresented: $router.isEditingProfile) {
-            EditProfileView().presentationSizing(.form).marksSheet()
+            EditProfileView().presentationSizing(.form).marksSheet().environment(\.isInEditProfile, true)
         }
     }
 }

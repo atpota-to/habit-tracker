@@ -1,0 +1,159 @@
+// What a widget, a control or an intent outside the app asked for while the
+// store wasn't there to do it (docs/ios/port/00-conventions.md §3.17, C-16,
+// C-219, C-223): lines in one file of the App Group, each a request with the
+// time it was made and the account it was made as. The app does them through
+// the store's own actions, in order, as if they had just been tapped then.
+//
+// A request is another account's once that one has left: it is dropped, never
+// done as whoever came after. What is logged about one never says what it asked.
+
+import Foundation
+
+public struct InboxRequest: Sendable, Hashable, Codable {
+    /// Every write of `TrackerIntentService` but `logWorkout`: a row may hold
+    /// a private figure, so only the app logs one.
+    public enum Kind: Sendable, Hashable, Codable {
+        /// The integer the entry holds, worked out when it was asked for.
+        case logNumber(trackerID: String, stored: Int)
+        case setDone(trackerID: String, done: Bool)
+        case clearDay(trackerID: String)
+        case startClock(trackerID: String, category: String?)
+        case stopClock
+        case addListEntry(trackerID: String, text: String, title: String?, choice: String?)
+    }
+
+    public var id: String
+    /// When it was asked for, ISO 8601.
+    public var at: String
+    /// The local day it is about.
+    public var day: String
+    public var kind: Kind
+    /// The account you were in then.
+    public var did: String
+
+    public init(id: String, at: String, day: String, kind: Kind, did: String) {
+        self.id = id
+        self.at = at
+        self.day = day
+        self.kind = kind
+        self.did = did
+    }
+
+    /// The request's line in the file, without its line break.
+    public func encoded() throws -> Data { try JSONEncoder().encode(self) }
+}
+
+/// The file. The app's and its extensions' is one coordinated between them.
+public protocol InboxFile: Sendable {
+    func append(_ line: Data) throws
+    /// Every line, and the file empty, as one step.
+    func drainAll() throws -> [Data]
+}
+
+@MainActor public final class IntentInbox {
+    private let file: any InboxFile
+    private let store: TrackerStore
+    private let log: LogSink
+
+    public init(file: any InboxFile, store: TrackerStore, log: LogSink) {
+        self.file = file
+        self.store = store
+        self.log = log
+    }
+
+    /// Does what was asked for since, oldest first. For the app to call once
+    /// an account is bound, when it comes to the front, and as one leaves.
+    ///
+    /// Nothing is taken out of the file while the account's records haven't
+    /// been read at all, since no request could find its tracker.
+    public func drain() {
+        guard store.did == nil || store.trackersReady else { return }
+        let lines: [Data]
+        do {
+            lines = try file.drainAll()
+        } catch {
+            log(.warning, "intent inbox: not read")
+            return
+        }
+        guard !lines.isEmpty else { return }
+        let read = lines.compactMap { try? JSONDecoder().decode(InboxRequest.self, from: $0) }
+        let mine = read.filter { request in store.did.map { JSText.utf8Equal($0, request.did) } ?? false }
+        if read.count < lines.count { log(.warning, "intent inbox: \(lines.count - read.count) unreadable, dropped") }
+        if mine.count < read.count { log(.info, "intent inbox: \(read.count - mine.count) of another account, dropped") }
+        replay(mine)
+    }
+
+    private func replay(_ requests: [InboxRequest]) {
+        let timed = requests.compactMap { request in
+            JSDate.parse(request.at, cal: store.clock.cal).map { (request: request, at: $0) }
+        }
+        if timed.count < requests.count { log(.warning, "intent inbox: \(requests.count - timed.count) with no time, dropped") }
+        /// A stop done with the start before it.
+        var done: Set<Int> = []
+        var missing = 0
+        for (i, (request, at)) in timed.enumerated() where !done.contains(i) {
+            switch request.kind {
+            case .stopClock:
+                store.stopClock(at: at)
+                continue
+            case .startClock(let id, let category):
+                guard let tracker = store.tracker(byUri: id) else { break }
+                let next = timed.indices.dropFirst(i + 1).first { timed[$0].request.isClock }
+                if let next, let running = store.runningTimer, began(running, after: timed[next].at) {
+                    // Started and stopped before the clock that runs now
+                    // began, on this device or another: a session that is over.
+                    logSession(tracker, category, from: at, to: timed[next].at)
+                    if timed[next].request.kind == .stopClock { done.insert(next) }
+                } else {
+                    store.startClock(tracker, category: category, at: at)
+                }
+                continue
+            case .logNumber(let id, let stored):
+                guard let tracker = store.tracker(byUri: id) else { break }
+                store.logNumber(tracker, value: stored, date: request.day, at: at)
+                continue
+            case .setDone(let id, let isDone):
+                guard let tracker = store.tracker(byUri: id) else { break }
+                setDone(tracker, isDone, on: request.day, at: at)
+                continue
+            case .clearDay(let id):
+                guard let tracker = store.tracker(byUri: id) else { break }
+                store.clearDay(tracker, date: request.day)
+                continue
+            case .addListEntry(let id, let text, let title, let choice):
+                guard let tracker = store.tracker(byUri: id) else { break }
+                store.addListEntry(tracker, text: text, title: title, choice: choice, date: request.day, at: at)
+                continue
+            }
+            missing += 1
+        }
+        if missing > 0 { log(.info, "intent inbox: \(missing) for a tracker that is gone, dropped") }
+    }
+
+    /// `tapToggle` and `untapToggle`, without the tap: it was felt when it was
+    /// made. One already as asked stays as it is.
+    private func setDone(_ tracker: RepoRecord, _ isDone: Bool, on day: String, at: Date) {
+        let held = store.readEntries(for: tracker.uri).last { $0.value["date"]?.stringValue == day }
+        if (held?.dayValue.value ?? 0 >= 1) == isDone { return }
+        if isDone { store.logNumber(tracker, value: 1, date: day, at: at) } else { store.clearDay(tracker, date: day) }
+    }
+
+    /// One under a second logs nothing, as a clock stopped at once doesn't.
+    private func logSession(_ tracker: RepoRecord, _ category: String?, from start: Date, to end: Date) {
+        guard jsRound(end.timeIntervalSince(start)) >= 1 else { return }
+        store.addTimeEntry(tracker, startedAt: ISOTime.string(start), endedAt: ISOTime.string(end), category: category)
+    }
+
+    private func began(_ running: RunningClock, after at: Date) -> Bool {
+        JSDate.parse(running.startedAt, cal: store.clock.cal).map { $0 > at } ?? false
+    }
+}
+
+private extension InboxRequest {
+    var isClock: Bool {
+        switch kind {
+        case .startClock, .stopClock: true
+        case .logNumber, .setDone, .clearDay, .addListEntry: false
+        }
+    }
+}
