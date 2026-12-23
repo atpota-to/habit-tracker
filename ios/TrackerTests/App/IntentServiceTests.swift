@@ -152,7 +152,7 @@ import TrackerKit
         let before = app.store.readEntries(for: running.uri).count
         let row = try await service.logWorkout(trackerID: running.uri, distance: 10.2, distanceUnit: nil, moving: "52:10", elevation: nil,
                                                elevationUnit: nil, day: app.now)
-        #expect(row.text == "10.2 km · 52:10 · 5:07 /km" && app.store.readEntries(for: running.uri).count == before + 1)
+        #expect(row.line == "10.2 km · 52:10 · 5:07 /km" && app.store.readEntries(for: running.uri).count == before + 1)
         #expect(await said {
             _ = try await service.logWorkout(trackerID: swims.uri, distance: 1, distanceUnit: "km", moving: nil, elevation: 12, elevationUnit: nil,
                                              day: app.now)
