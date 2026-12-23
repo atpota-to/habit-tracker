@@ -545,7 +545,9 @@ private struct TileActionStyle: ButtonStyle {
     @Environment(\.trackerLabel) private var label
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = Capsule()
+        // A capsule until its words make it taller. Rounder than this, its curve
+        // would cut across the end of the last line.
+        let shape = RoundedRectangle.rounded(Size.target / 2)
         if isOn {
             configuration.label
                 .background(label.palette.solid, in: shape)

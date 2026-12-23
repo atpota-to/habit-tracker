@@ -29,7 +29,8 @@ extension StoreFiles {
     }
 
     /// Leaves a folder and everything in it out of backups. The flag is the
-    /// folder's, since a file replaced loses its own.
+    /// folder's, since a file replaced loses its own; a file that lives beside
+    /// ones that are backed up is given it after each write.
     static func leaveOutOfBackups(_ folder: URL) throws {
         #if canImport(Darwin)
         var values = URLResourceValues()

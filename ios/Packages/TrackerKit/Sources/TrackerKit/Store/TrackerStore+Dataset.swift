@@ -25,6 +25,7 @@ public extension TrackerStore {
                 images: [EntryImage]? = nil) -> OkResult {
         guard let did else { return OkResult(ok: false) }
         if refuseArchived(tracker) { return OkResult(ok: false, refusal: .archived) }
+        if let refusal = refuseFilledIn(tracker) { return OkResult(ok: false, refusal: refusal) }
         let cells = Self.cells(fields)
         guard !cells.isEmpty else { return OkResult(ok: false) }
         let current = currentTracker(tracker.uri) ?? tracker
@@ -58,6 +59,7 @@ public extension TrackerStore {
         persist()
         enqueueBatch(items)
         maybeAutoShare(tracker, note: value["note"]?.stringValue)
+        didLog?(tracker, nil)
         return OkResult(ok: true, rkey: rkey)
     }
 
