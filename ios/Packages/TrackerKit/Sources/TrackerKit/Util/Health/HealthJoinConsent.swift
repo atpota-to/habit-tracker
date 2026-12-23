@@ -95,7 +95,7 @@ public enum HealthJoinConsent {
                                scope: HealthCopyScope?, now: Date) -> CopyConsent {
         let first = start(challengeStart) ?? today
         let begun = !HealthGate.isOnOrAfter(first, today)
-        return CopyConsent(metric: preset.metric, confirmedAt: ISOTime.string(now),
+        return CopyConsent(metric: preset.metric, sport: preset.sport, confirmedAt: ISOTime.string(now),
                            wordsVersion: HealthWords.consentVersion, from: begun ? today : first, copyPast: begun,
                            pastFrom: begun ? first : nil, repo: repo, origin: .challengeJoin, scope: scope)
     }

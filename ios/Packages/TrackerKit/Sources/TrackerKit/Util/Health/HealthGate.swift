@@ -282,8 +282,9 @@ public enum HealthGate {
         guard flags.copying else { return held(.copyingOff) }
         guard link.publish == true else { return held(.deviceOnly) }
         guard let entry, entry.syncHere else { return held(.notSyncedHere) }
-        // One for another type is none: the link has changed since, here or on another device.
-        guard let copy = entry.receipt?.copy, JSText.utf8Equal(copy.metric, link.metric ?? "") else {
+        // One for another type is none: the link, or a workout tracker's sport, has changed since, here or on
+        // another device.
+        guard let copy = entry.receipt?.copy, JSText.utf8Equal(copy.metric, link.metric ?? ""), copy.sport == tracker.sport else {
             return held(.noConsentHere)
         }
         guard copy.wordsVersion >= flags.minimumWordsVersion else { return held(.staleConsent) }

@@ -143,7 +143,8 @@ import Foundation
     /// since the new year as it stands now.
     func linkToHealth(_ uri: String) {
         store.updateTracker(tracker(uri), ["health": .set(.object(HealthCase.link("workout", .read, publish: true, from: "2026-01-01").raw))])
-        let consent = HealthCase.consent(from: "2026-01-01", copyPast: true, pastFrom: "2026-01-01", scope: HealthCopyScope.of(tracker: tracker(uri)))
+        let consent = HealthCase.consent(sport: Workout.storedSportOf(tracker(uri)), from: "2026-01-01", copyPast: true, pastFrom: "2026-01-01",
+                                         scope: HealthCopyScope.of(tracker: tracker(uri)))
         store.health.device.update(uri) {
             $0 = HealthDeviceEntry(syncHere: true, metric: "workout", receipt: HealthReceipt(wordsVersion: 1, copy: consent))
         }

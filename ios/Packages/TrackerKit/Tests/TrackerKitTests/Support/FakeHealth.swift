@@ -22,6 +22,8 @@ final class FakeHealth: HealthSource, HealthAccess {
         var saveStatus = HealthSaveStatus.allowed
         var limits: [String: String] = [:]
         var gate: FakeStoreServices.Gate?
+        /// Holds only the questions that begin with this.
+        var only: (question: String, gate: FakeStoreServices.Gate)?
     }
 
     private let state = Mutex(State())
@@ -49,6 +51,12 @@ final class FakeHealth: HealthSource, HealthAccess {
         return gate
     }
     func letGo() { state.withLock { $0.gate = nil } }
+    /// The same for the questions that begin with `question` alone.
+    func hold(_ question: String) -> FakeStoreServices.Gate {
+        let gate = FakeStoreServices.Gate()
+        state.withLock { $0.only = (question, gate) }
+        return gate
+    }
 
     /// Every question since it was last read, in order.
     func takeAsked() -> [String] {
@@ -63,9 +71,10 @@ final class FakeHealth: HealthSource, HealthAccess {
     }
 
     private func ask(_ question: String) async throws {
-        let (gate, isLocked) = state.withLock {
-            $0.asked.append(question)
-            return ($0.gate, $0.isLocked)
+        let (gate, isLocked) = state.withLock { state -> (FakeStoreServices.Gate?, Bool) in
+            state.asked.append(question)
+            if let only = state.only, question.hasPrefix(only.question) { return (only.gate, state.isLocked) }
+            return (state.gate, state.isLocked)
         }
         try await gate?.wait()
         if isLocked { throw Locked() }
@@ -204,7 +213,7 @@ final class FakeHealth: HealthSource, HealthAccess {
                 $0.syncHere = true
                 $0.metric = metric
                 $0.receipt = HealthReceipt(wordsVersion: 1, copy: from.map {
-                    HealthCase.consent(metric, from: $0, copyPast: pastFrom != nil, pastFrom: pastFrom)
+                    HealthCase.consent(metric, sport: Workout.storedSportOf(tracker), from: $0, copyPast: pastFrom != nil, pastFrom: pastFrom)
                 })
             }
         }

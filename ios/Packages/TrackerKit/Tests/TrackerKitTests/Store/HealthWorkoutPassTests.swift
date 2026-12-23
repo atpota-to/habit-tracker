@@ -202,6 +202,28 @@ import Testing
         #expect(next.store.entries(for: t.uri).count == 1)
     }
 
+    /// The sport can be changed on the web, where the tracker's link locks
+    /// nothing: the runs agreed to aren't rides, and none of those is copied
+    /// until this device is asked again.
+    @Test func anotherSportIsNotAgreedTo() async throws {
+        await world.signInThenOffline()
+        let t = running(copiesFrom: "2026-10-01")
+        let ride = HealthWorkout(uuid: "R", sport: .ride, startedAt: "2026-10-05T07:00:00.000Z", endedAt: "2026-10-05T08:00:00.000Z",
+                                 summary: WorkoutSummary(sport: .ride, sportNamed: true, distance: 30_000, moving: 3600))
+        w.health.setWorkouts([run("A", "2026-10-16"), ride])
+        await pass()
+        #expect(stored(t).count == 1)
+        store.updateTracker(try #require(store.currentTracker(t.uri)), ["sport": .set("ride")])
+        await pass()
+        #expect(shown(t).count == 2 && stored(t).count == 1 && entryOps.map(\.rkey) == [rkey(run("A", "2026-10-16"))])
+        let linked = try #require(store.healthLinked(t.uri))
+        #expect(HealthGate.copyHold(link: linked.link, source: linked.source, entry: linked.entry, tracker: store.healthFacts(linked.tracker),
+                                    flags: HealthCase.flags) == .noConsentHere)
+        // Nor is the run sent, under a tracker that says rides now.
+        await goOnline()
+        #expect(world.host.records(did: V.me, collection: "\(V.ns).entry").isEmpty)
+    }
+
     // MARK: Routes
 
     @Test func aRouteOnce() async {
@@ -226,6 +248,21 @@ import Testing
         #expect(w.health.takeAsked().filter { $0.hasPrefix("route") } == ["route A public"])
         // The one copied keeps the route it has.
         #expect(store.entries(for: t.uri).first { $0.rkey == rkey(b) }?.value["route"] == .object(Self.line))
+    }
+
+    /// Stopped while they are read, one after another: no more are asked for.
+    @Test func stoppedWhileRoutesAreRead() async {
+        await world.signInThenOffline()
+        let t = running(copiesFrom: "2026-10-17", routes: .public)
+        w.health.setWorkouts([run("A", "2026-10-17"), run("B", "2026-10-18")], routes: ["A": Self.line, "B": Self.line])
+        let gate = w.health.hold("route ")
+        Task { await store.reconcileRecentDays() }
+        await world.settle()
+        store.applyHealth(HealthApply(choice: nil, linkIn: .record), to: t.uri)
+        gate.open()
+        await world.settle()
+        #expect(w.health.takeAsked().filter { $0.hasPrefix("route") } == ["route A public"])
+        #expect(shown(t).isEmpty && entryOps.isEmpty && w.overlay.entriesByTracker.isEmpty)
     }
 
     @Test func aRouteOnItsWay() async {
