@@ -4,9 +4,10 @@
  "now": "2026-12-17T12:00",
  "runs": [
   {
-   "name": "Glasses",
+   "title": "A count, green, a goal, the evening check-in, on your profile",
    "fixture": "default",
    "kind": "count",
+   "name": "Glasses",
    "color": "moss",
    "goal": "reach",
    "checkins": [
@@ -92,9 +93,10 @@
    ]
   },
   {
-   "name": "Vitamins",
+   "title": "A yes or no, as it comes",
    "fixture": "default",
    "kind": "yesno",
+   "name": "Vitamins",
    "writes": [
     {
      "collection": "to.atpota.tracker.number",
@@ -119,7 +121,7 @@
    ]
   },
   {
-   "name": "A run, a distance a week",
+   "title": "A run, a distance a week",
    "fixture": "default",
    "kind": "workout",
    "sport": "run",
@@ -220,9 +222,10 @@
    ]
   },
   {
-   "name": "Guitar",
+   "title": "Time spent",
    "fixture": "default",
    "kind": "time",
+   "name": "Guitar",
    "writes": [
     {
      "collection": "to.atpota.tracker.time",
@@ -241,9 +244,10 @@
    ]
   },
   {
-   "name": "Shed",
+   "title": "A project with no steps yet",
    "fixture": "default",
    "kind": "project",
+   "name": "Shed",
    "writes": [
     {
      "collection": "to.atpota.tracker.project",
@@ -262,7 +266,7 @@
    ]
   },
   {
-   "name": "The first idea for a search",
+   "title": "The first idea for a search",
    "fixture": "default",
    "search": "sleep",
    "writes": [
@@ -292,7 +296,7 @@
    ]
   },
   {
-   "name": "Books",
+   "title": "Books",
    "fixture": "default",
    "kind": "books",
    "writes": [
@@ -328,9 +332,10 @@
    ]
   },
   {
-   "name": "Knees",
+   "title": "A rating in an area that has a private part",
    "fixture": "areas -spaces",
    "kind": "rating",
+   "name": "Knees",
    "areas": [
     "Body"
    ],
@@ -399,9 +404,10 @@
    ]
   },
   {
-   "name": "Meals",
+   "title": "A count in your private space, in an area",
    "fixture": "areas -spaces",
    "kind": "count",
+   "name": "Meals",
    "audience": "space",
    "areas": [
     "Body"
