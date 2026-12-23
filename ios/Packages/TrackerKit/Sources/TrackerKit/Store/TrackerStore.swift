@@ -128,6 +128,8 @@ import Observation
     /// The tracker collections the last load read whole, by space. An area's
     /// screen draws by it, so it is watched.
     var spaceTrackerReads: [String: Set<String>] = [:]
+    /// The spaces whose entries it read whole.
+    @ObservationIgnored var spaceEntryReads: Set<String> = []
     @ObservationIgnored var spaceStreaks = SpaceMerge.Streaks()
 
     // The drain.

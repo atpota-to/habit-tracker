@@ -813,7 +813,9 @@ enum HealthScopeTrackers {
         // A sport this build doesn't know: nothing reads it here, and the line says so.
         var kayak = run("Paddles", "r3", "2026-10-01T00:00:00.000Z")
         kayak.value["sport"] = "kayak"
-        #expect(Self.rows([kayak], [kayak.uri: agreed]).here.map(\.line)
+        var paddled = agreed
+        paddled.receipt?.copy?.sport = "kayak"
+        #expect(Self.rows([kayak], [kayak.uri: paddled]).here.map(\.line)
             == ["Reads workouts · Copied into the tracker · Not read here"])
         // One that isn't synced here reads nothing here.
         let alone = Self.rows(trackers, [trackers[0].uri: agreed])

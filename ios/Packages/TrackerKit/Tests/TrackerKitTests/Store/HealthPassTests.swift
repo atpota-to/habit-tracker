@@ -245,6 +245,27 @@ import Testing
         #expect(w.queued(steps) == ["18 = 300 auto"])
     }
 
+    /// A private space may not give its entries when the rest comes back: one
+    /// logged by hand there, not known here, isn't written over.
+    @Test func waitsForASpacesEntries() async {
+        let (uri, rkey) = w.linkInSpace("steps", "steps", copiesFrom: "2026-10-01", day: "2026-10-17", 5)
+        w.health.set("steps", ["2026-10-17": 70, "2026-10-18": 300])
+        world.services.fail { $0.space != nil && $0.reads(.entry) ? StoreWorld.error(503) : nil }
+        await world.signIn()
+        await world.settle()
+        #expect(store.loadedAt != nil && store.tracker(byUri: uri) != nil && store.readEntries(for: uri).count == 2)
+        #expect(await !store.healthChanged(["steps"], days: ["2026-10-18"]))
+        await world.flush()
+        #expect(world.host.record(did: StoreWorld.me, collection: TrackerCollection.entry.nsid, rkey: rkey, space: StoreVectors.personal)?.value["value"] == 5)
+        #expect(store.entries(for: uri).isEmpty && world.queued.isEmpty)
+        // Read whole: the day by hand is known, and the other is copied.
+        world.services.fail { _ in nil }
+        await store.load()
+        await world.settle()
+        await world.flush()
+        #expect(store.entries(for: uri).map { $0.value["value"] } == [5, 300])
+    }
+
     // MARK: What changes meanwhile
 
     @Test func aTrackerDeletedMeanwhile() async {

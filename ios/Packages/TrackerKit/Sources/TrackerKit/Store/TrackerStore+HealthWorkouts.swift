@@ -53,8 +53,8 @@ extension TrackerStore {
         let plan = HealthWorkouts.plan(found, tracker: now.tracker, routes: routes, rows: entries(for: uri), held: heldEntryRkeys,
                                        ledger: health.ledger.entry(uri), windowStart: first, now: clock.now(), cal: cal)
         var written: Set<String> = []
-        if loadedAt == nil {
-            // What the tracker holds isn't known whole yet (rule 9).
+        if !hasReadEntries(of: now.tracker) {
+            // What the tracker holds isn't known whole yet.
             healthSession.awaitingLoad[uri, default: HealthDue()].add(due)
         } else {
             health.ledger.pair(plan.sameAs, in: uri)

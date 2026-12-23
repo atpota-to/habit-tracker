@@ -220,6 +220,33 @@ final class FakeHealth: HealthSource, HealthAccess {
         return tracker
     }
 
+    /// The same in the personal space, on the host alone until the account is
+    /// read, with an entry of someone's own on `day`.
+    func linkInSpace(_ rkey: String, _ metric: String, _ direction: HealthLinkDirection = .read, copiesFrom from: String? = nil,
+                     day: String, _ value: Int) -> (tracker: String, entry: String) {
+        world.spaces.update {
+            $0.status = .ready
+            $0.supported = true
+            $0.reason = nil
+            $0.personal = V.personal
+        }
+        let uri = V.uri(in: V.personal, "number", rkey), entry = deterministicEntryRkey(trackerUri: uri, date: day)
+        world.host.put(["$type": .string("\(V.ns).number"), "name": .string(rkey.capitalized), "scale": 0, "inputMethod": "value",
+                        "createdAt": "2026-10-01T08:00:00.000Z",
+                        "health": .object(HealthCase.link(metric, direction, publish: from == nil ? nil : true, from: from,
+                                                          linkedAt: "2026-10-01T08:00:00.000Z").raw)],
+                       did: V.me, collection: "\(V.ns).number", rkey: rkey, space: V.personal)
+        world.host.put(["$type": .string("\(V.ns).entry"), "tracker": .string(uri), "trackerKind": "number", "date": .string(day),
+                        "value": .int(value), "createdAt": .string("\(day)T08:00:00.000Z")],
+                       did: V.me, collection: "\(V.ns).entry", rkey: entry, space: V.personal)
+        device.update(uri) {
+            $0.syncHere = true
+            $0.metric = metric
+            $0.receipt = HealthReceipt(wordsVersion: 1, copy: from.map { HealthCase.consent(metric, from: $0, repo: .personalSpace) })
+        }
+        return (uri, entry)
+    }
+
     /// An entry of someone's own, or one copied before.
     @discardableResult
     func entry(_ tracker: RepoRecord, _ day: String, _ value: Int, auto: Bool = false) -> RepoRecord {

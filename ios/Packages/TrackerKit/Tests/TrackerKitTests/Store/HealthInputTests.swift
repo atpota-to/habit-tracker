@@ -7,6 +7,7 @@ import Testing
 @testable import TrackerKit
 
 @MainActor @Suite struct HealthInputTests {
+    typealias V = StoreVectors
     static let today = HealthWorld.today
     static let refusal = "Steps logs itself from Apple Health"
 
@@ -345,5 +346,28 @@ import Testing
         await world.settle()
         #expect(w.health.saved(for: water.uri).isEmpty)
         #expect(world.messages == [JSText.trim(HealthWords.removedSamples(1))])
+    }
+
+    /// Entries of a private space that couldn't be read aren't entries deleted:
+    /// what was saved of them to Apple Health stays.
+    @Test func whatASpaceDidNotGiveIsNotGone() async throws {
+        let (uri, rkey) = w.linkInSpace("water", "water", .write, day: Self.today, 100)
+        await world.signIn()
+        await world.settle()
+        #expect(store.entries(for: uri).count == 1 && w.health.saved(for: uri) == ["2026-10-18 = 100"])
+        // The host answers for the space, but for its entries, load after load.
+        world.services.fail { $0.space != nil && $0.reads(.entry) ? StoreWorld.error(503) : nil }
+        for _ in 0 ... StoreLimits.spaceFailLimit {
+            await store.load()
+            await world.settle()
+        }
+        #expect(store.entries(for: uri).isEmpty, "taken as it reads")
+        #expect(w.health.saved(for: uri) == ["2026-10-18 = 100"])
+        // Read again, and deleted there: now it is gone.
+        world.services.fail { _ in nil }
+        world.host.remove(did: V.me, collection: "\(V.ns).entry", rkey: rkey, space: V.personal)
+        await store.load()
+        await world.settle()
+        #expect(w.health.saved(for: uri).isEmpty)
     }
 }

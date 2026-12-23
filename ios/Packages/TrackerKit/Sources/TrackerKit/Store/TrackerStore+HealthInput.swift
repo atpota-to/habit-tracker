@@ -258,18 +258,18 @@ extension TrackerStore {
     }
 
     /// Takes out of Apple Health what was saved for entries that are gone. Only
-    /// after a whole load: an entry not read isn't one deleted. A day typed
-    /// through has no entry to miss.
+    /// after a whole load: an entry not read isn't one deleted, nor is one in
+    /// a space that didn't give its entries. A day typed through has no entry
+    /// to miss.
     private func deleteGoneFromHealth() async {
-        guard loadedAt != nil else { return }
         let generation = generation
         for uri in trackers.map(\.uri) {
             guard generation == self.generation, let source = health.source, let linked = healthLinked(uri), !linked.isTypedThrough,
-                  savesToHealth(linked, isAuto: false) else { continue }
+                  savesToHealth(linked, isAuto: false), hasReadEntries(of: linked.tracker) else { continue }
             do {
                 for saved in try await source.saved(for: linked.tracker, link: linked.link) {
                     guard generation == self.generation else { return }
-                    guard entry(saved.rkey, of: uri) == nil else { continue }
+                    guard entry(saved.rkey, of: uri) == nil, hasReadEntries(of: linked.tracker) else { continue }
                     try await source.delete(saved, of: linked.tracker, link: linked.link)
                 }
             } catch {

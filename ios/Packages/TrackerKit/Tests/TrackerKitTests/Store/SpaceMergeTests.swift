@@ -87,7 +87,7 @@ import Testing
         #expect(Set(merged.slices.entriesByTracker.keys) == [V.uri(in: Self.p, "time", "nap")])
         #expect(names(merged.slices.entryParts) == ["r2"] && merged.slices.folderParts.isEmpty)
         #expect(merged.partsRead && merged.folderPartsRead && !merged.partial)
-        #expect(merged.trackersRead == [Self.p: Set(Substrate.allCases.map(\.collection.nsid))])
+        #expect(merged.trackersRead == [Self.p: Set(Substrate.allCases.map(\.collection.nsid))] && merged.entriesRead == [Self.p])
         #expect(merged.slices.preferences == base.preferences)
     }
 
