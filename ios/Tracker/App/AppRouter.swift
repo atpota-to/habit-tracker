@@ -45,7 +45,7 @@ import TrackerKit
     /// The check-in first run finishes with, over the page it leaves to.
     @ObservationIgnored private var firstCheckin: String?
     /// The check-in, or its summary, that opened a page. Back from that page is
-    /// back in it, as the web's history has it.
+    /// back in it, as the web's history has it; going anywhere else forgets it.
     @ObservationIgnored private var cameFrom: (checkin: FlowRoute, page: AppRoute)?
 
     @ObservationIgnored let hints = RouteHints()
@@ -77,8 +77,9 @@ import TrackerKit
         }
     }
 
-    private func setPath(_ path: [AppRoute], of place: Place) {
+    private func setPath(_ path: [AppRoute], of place: Place, isBack: Bool = false) {
         guard path != self.path(of: place) else { return }
+        if !isBack, let page = cameFrom?.page, self.path(of: place).contains(page), !path.contains(page) { cameFrom = nil }
         switch place {
         case .home: homePath = path
         case .trackers: trackersPath = path
@@ -128,13 +129,12 @@ import TrackerKit
     private func changed(from old: [AppRoute], to new: [AppRoute]) {
         guard old != new else { return }
         // The page a Back left, once its stack is shorter by it.
-        let left = new.count < old.count && old.starts(with: new) ? old.last : nil
-        if let left { focus.left(left) }
+        if new.count < old.count, let left = old.last, old.starts(with: new) { focus.left(left) }
         guards = guards.filter { isAlive($0.key) }
         overlays.settle()
         guard let from = cameFrom, old.contains(from.page), !new.contains(from.page) else { return }
         cameFrom = nil
-        if flow == nil, from.page == left { setFlow(from.checkin) }
+        if flow == nil, old.last == from.page, old.starts(with: new) { setFlow(from.checkin) }
     }
 
     // MARK: The gate
@@ -191,7 +191,6 @@ import TrackerKit
             legalPage = legal
             return
         }
-        cameFrom = nil
         let place = link.place ?? selectedTab
         switch link.trackers {
         case .list(let grouping)?: trackersView.openList(grouping: grouping)
@@ -213,7 +212,6 @@ import TrackerKit
         asking = nil
         overlays.closeAll()
         guards = [:]
-        cameFrom = nil
         flow = nil
         isEditingProfile = false
         legalPage = nil
@@ -270,12 +268,7 @@ import TrackerKit
     /// The tab bar and the sidebar. The current place pops to its own page.
     func select(_ place: Place) {
         guard place != selectedTab else {
-            if !path(of: place).isEmpty {
-                asked(movingTo: rootPath(of: place)) {
-                    self.cameFrom = nil
-                    self.setPath([], of: place)
-                }
-            }
+            if !path(of: place).isEmpty { asked(movingTo: rootPath(of: place)) { self.setPath([], of: place) } }
             return
         }
         let change = {
@@ -325,8 +318,6 @@ import TrackerKit
         } else if stack.last != route {
             stack.append(route)
         }
-        // Going up to a page is not Back from one.
-        if let page = cameFrom?.page, !stack.contains(page) { cameFrom = nil }
         selectedTab = place
         setPath(stack, of: place)
         setFlow(nil)
@@ -341,7 +332,6 @@ import TrackerKit
         if phase == .signedOut { return visitSignIn(rootPath(of: place)) }
         asked(movingTo: rootPath(of: place)) {
             before()
-            self.cameFrom = nil
             self.selectedTab = place
             self.setPath([], of: place)
             self.setFlow(nil)
@@ -386,7 +376,7 @@ import TrackerKit
             asked(movingTo: nil) { self.isEditingProfile = false }
         } else if !path(of: selectedTab).isEmpty {
             let place = selectedTab, under = path(of: place).dropLast().last?.path ?? rootPath(of: place)
-            asked(movingTo: under) { self.setPath(self.path(of: place).dropLast(), of: place) }
+            asked(movingTo: under) { self.setPath(self.path(of: place).dropLast(), of: place, isBack: true) }
         } else {
             apply(DeepLink.resolve(fallback, me: me()))
         }
@@ -419,7 +409,6 @@ import TrackerKit
     /// Takes a page off the top of its stack where a move left it there: it has
     /// asked already, and what it was for is done.
     func drop(_ route: AppRoute) {
-        cameFrom = nil
         for place in Place.allCases where path(of: place).last == route { setPath(path(of: place).dropLast(), of: place) }
     }
 
