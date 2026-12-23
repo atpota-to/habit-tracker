@@ -38,7 +38,7 @@ struct CreateColumnsTests {
     func thePreviewGoesUnder(_ window: CGFloat) {
         let columns = CreateColumns().columns(in: window), pad = Space.mainPad(width: window)
         #expect(columns.wraps && columns.preview.minX == columns.form.minX)
-        #expect(columns.steps.minX == pad && columns.form.maxX <= window - pad + 0.01)
+        #expect(abs(columns.steps.minX - pad) < 0.01 && columns.form.maxX <= window - pad + 0.01)
         #expect(columns.form.width >= 360 && columns.preview.width == min(columns.form.width, 360))
     }
 
