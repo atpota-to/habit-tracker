@@ -20,10 +20,11 @@ struct ConceptTextArea: View {
     private let disabled: Bool
     private let readOnly: Bool
     private let writesOn: Bool
+    private let startsTyping: Bool
 
     @FocusState private var isFocused: Bool
-    /// The caret, where `writesOn`: after what is written until a touch puts it
-    /// elsewhere.
+    /// The caret, where `writesOn`. A touch in the words puts it there; the
+    /// field sets it as it is first drawn, so it can't be given beforehand.
     @State private var selection: TextSelection?
     @Environment(\.isEnabled) private var isEnabled
     /// The room it keeps while empty: its lines of 22, or three of the body's
@@ -36,12 +37,14 @@ struct ConceptTextArea: View {
     ///     it stays whole until it is edited down.
     ///   - showCount: Says how much room is left from the start, not only in
     ///     the last fifth.
-    ///   - writesOn: Typing starts after what is already written: a draft that
-    ///     was put in.
+    ///   - writesOn: Typing starts after what is already written, a draft that
+    ///     was put in, unless a touch in the words says where.
+    ///   - startsTyping: The field takes the keys as it comes up.
     init(
         label: String, note: String? = nil, hideLabel: Bool = false, text: Binding<String>, prompt: String? = nil,
         hint: String? = nil, error: String? = nil, minLines: Int = 3, maxLength: Int? = nil, showCount: Bool = false,
-        active: Bool = false, disabled: Bool = false, readOnly: Bool = false, writesOn: Bool = false
+        active: Bool = false, disabled: Bool = false, readOnly: Bool = false, writesOn: Bool = false,
+        startsTyping: Bool = false
     ) {
         self.label = label
         self.note = note
@@ -57,7 +60,7 @@ struct ConceptTextArea: View {
         self.disabled = disabled
         self.readOnly = readOnly
         self.writesOn = writesOn
-        _selection = State(initialValue: writesOn ? TextSelection(insertionPoint: text.wrappedValue.endIndex) : nil)
+        self.startsTyping = startsTyping
         _minHeight = ScaledMetric(
             wrappedValue: max(CGFloat(minLines) * TypeRole.row.spec.line, 3 * TypeRole.body.spec.line),
             relativeTo: TypeRole.row.spec.style ?? .body)
@@ -76,12 +79,19 @@ struct ConceptTextArea: View {
                 .modifier(
                     FieldBox(
                         isFocused: isFocused || active, isInvalid: error != nil, isReadOnly: readOnly, isDisabled: isOff
-                    ) { isFocused = true })
+                    ) { startTyping() })
         } after: {
             // The field's own hint says it while it shows.
             CharCount(length: text.utf16.count, max: maxLength, always: showCount).accessibilityHidden(true)
         }
         .textCap(maxLength, on: $text, isEditing: isFocused)
+        .onAppear { if startsTyping, !isOff { startTyping() } }
+    }
+
+    /// The blank part was touched, or the field takes the keys by itself.
+    private func startTyping() {
+        isFocused = true
+        if writesOn { selection = TextSelection(insertionPoint: text.endIndex) }
     }
 
     @ViewBuilder private func input(isOff: Bool) -> some View {
@@ -101,8 +111,6 @@ struct ConceptTextArea: View {
         let prompt = FieldPrompt.text(prompt ?? "")
         if writesOn {
             TextField(text: $text, selection: caret, prompt: prompt, axis: .vertical) { Text(verbatim: label) }
-                // Another draft: after that one.
-                .onChange(of: text) { if !isFocused { selection = TextSelection(insertionPoint: text.endIndex) } }
         } else {
             TextField(text: $text, prompt: prompt, axis: .vertical) { Text(verbatim: label) }
         }
