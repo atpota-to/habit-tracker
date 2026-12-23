@@ -11,7 +11,7 @@ import TrackerKit
 
     init(_ file: any HealthDeviceFile) { table = HealthTable(file) }
 
-    /// nil when a type was never read. Throws while the file can't be.
+    /// nil for a type that was never read. Throws while the file can't be.
     func anchor(of type: HKSampleType) throws -> HKQueryAnchor? {
         try table.rows()[type.identifier].flatMap { try? NSKeyedUnarchiver.unarchivedObject(ofClass: HKQueryAnchor.self, from: $0) }
     }
@@ -22,7 +22,14 @@ import TrackerKit
         try table.change { $0[type.identifier] = data }
     }
 
-    /// The identifiers of the types read so far.
+    /// A type is watched from now on, whether or not it is ever read: what is
+    /// turned on for it has to be turned off again, by a later launch if need be.
+    func watch(_ type: HKSampleType) throws {
+        guard try table.rows()[type.identifier] == nil else { return }
+        try table.change { $0[type.identifier] = Data() }
+    }
+
+    /// The identifiers of the types watched.
     func types() throws -> Set<String> { Set(try table.rows().keys) }
 
     /// A type linked again later starts afresh.

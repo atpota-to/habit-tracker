@@ -23,6 +23,8 @@ import TrackerKit
         kit = FakeHealthKit(world.clock.cal)
         engine = HealthEngine(kit: kit, folder: folder, word: .iPhone, clock: world.clock, log: .silent)
         container = .preview(world, health: engine)
+        // As the app's launch does.
+        engine.observers.start()
     }
 
     private var store: TrackerStore { container.store }
@@ -38,6 +40,8 @@ import TrackerKit
         await container.start()
         try await wait { store.loadedAt != nil }
         let weight = try #require(store.trackers.first { $0.tracker.name == "Weight" })
+        // What is logged by hand stands: these days are Apple Health's to say.
+        for day in ["2026-10-16", "2026-10-17", "2026-10-18"] { store.clearDay(weight, date: day) }
         kit.setShare(.sharingAuthorized, HKQuantityType(.bodyMass))
         let consent = from.map {
             CopyConsent(metric: "bodyMass", confirmedAt: "2026-10-18T19:00:00.000Z", wordsVersion: HealthWords.consentVersion, from: $0, copyPast: false,
@@ -68,7 +72,7 @@ import TrackerKit
         try await wait { days(store.effectiveEntriesByTracker, weight).contains("17 = 714000 auto") }
         #expect(days(store.entriesByTracker, weight) == stored)
         // One more, and HealthKit says so.
-        #expect(kit.watched == [HKQuantityType(.bodyMass).identifier])
+        try await wait { kit.watched == [HKQuantityType(.bodyMass).identifier] }
         kit.fire(HKQuantityType(.bodyMass))
         try await wait { kit.acks == 1 }
         try add(71.2, "2026-10-18", 7)
@@ -120,7 +124,7 @@ import TrackerKit
     /// Signing out ends it all, and leaves nothing of the account's here.
     @Test func signedOut() async throws {
         _ = try await link((true, true))
-        #expect(!kit.watched.isEmpty)
+        try await wait { !kit.watched.isEmpty }
         _ = await container.auth.logout()
         try await wait { kit.watched.isEmpty }
         #expect(store.healthDevice.state.trackers.isEmpty && store.healthOverlay.entriesByTracker.isEmpty)

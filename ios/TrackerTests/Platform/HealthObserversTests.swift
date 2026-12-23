@@ -124,8 +124,12 @@ import TrackerKit
         try AnchorStore(anchors).set(HKQueryAnchor(fromValue: 1), of: Self.steps)
         let rig = Rig(["at://b": "water"], anchors: anchors)
         rig.observers.start()
-        #expect(try AnchorStore(anchors).types().isEmpty)
+        #expect(try AnchorStore(anchors).types() == [Self.water.identifier])
         #expect(rig.unlinked == 0)
+        // Watched, and unlinked before it was ever read.
+        rig.device.remove("at://b")
+        try await wait { rig.unlinked > 0 && rig.b.kit.delivery.isEmpty }
+        #expect(try AnchorStore(anchors).types().isEmpty)
     }
 
     /// Before the phone's first unlock the file can't be read: not the same as
@@ -225,9 +229,9 @@ import TrackerKit
         rig.b.kit.fire(Self.steps)
         try await wait { rig.b.kit.acks == 2 }
         #expect(rig.told.count == 1)
-        #expect(try AnchorStore(rig.anchors).types().isEmpty)
+        #expect(try AnchorStore(rig.anchors).anchor(of: Self.steps) == nil)
         go.finish()
-        try await wait { (try? AnchorStore(rig.anchors).types()) == [Self.steps.identifier] }
+        try await wait { (try? AnchorStore(rig.anchors).anchor(of: Self.steps)) != nil }
         try await wait { rig.told.count == 1 && rig.b.kit.acks == 2 }
     }
 

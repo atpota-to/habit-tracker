@@ -110,6 +110,11 @@ import TrackerKit
                 self.heard(types, error, ack)
             }
         }
+        do {
+            try anchors.watch(type)
+        } catch {
+            log(.info, "health: anchors not read yet")
+        }
         deliver(type, HealthLinkRegistry.frequency(type))
     }
 
