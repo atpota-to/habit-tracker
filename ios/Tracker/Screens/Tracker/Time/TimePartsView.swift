@@ -17,16 +17,22 @@ struct TimePartsView: View {
     @TrackerPageModel private var page
 
     var body: some View {
-        ClockReader(of: tracker.uri) { reading in
-            let week = page.weekByCategory(tracker, entries, clock: reading)
-            if !week.isEmpty {
-                SectionBlock(title: "This week by category", headingLevel: headingLevel) {
-                    HBar(segments: week, layout: .rows, tone: .surface).padding(.horizontal, compact ? 0 : 6)
+        // Nothing at all without a week, or the page keeps a gap for it.
+        let running = page.store.runningTimer
+        if running?.trackerUri == tracker.uri || !week(ClockReading(running: running, liveSeconds: 0)).isEmpty {
+            ClockReader(of: tracker.uri) { reading in
+                let week = week(reading)
+                if !week.isEmpty {
+                    SectionBlock(title: "This week by category", headingLevel: headingLevel) {
+                        HBar(segments: week, layout: .rows, tone: .surface).padding(.horizontal, compact ? 0 : 6)
+                    }
                 }
             }
         }
         if !compact { TodaySessions(tracker: tracker, rows: page.todaySessions(entries, now: now), headingLevel: headingLevel) }
     }
+
+    private func week(_ reading: ClockReading) -> [HBarSegment] { page.weekByCategory(tracker, entries, clock: reading) }
 }
 
 private struct TodaySessions: View {
