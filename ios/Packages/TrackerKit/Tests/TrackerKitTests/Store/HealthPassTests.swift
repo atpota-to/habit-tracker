@@ -128,6 +128,20 @@ import Testing
 
     // MARK: Taken away
 
+    /// A sample of another app's says only that it is gone: the last days are
+    /// read again, and the one it was in loses it.
+    @Test func aSampleDeletedOfADaysFigure() async {
+        await start()
+        let steps = w.link("steps", "steps")
+        w.health.set("steps", ["2026-10-17": 200, "2026-10-18": 300])
+        await pass()
+        w.health.set("steps", ["2026-10-17": 150, "2026-10-18": 300])
+        await store.healthChanged(["steps"], days: [])
+        #expect(w.shown(steps) == ["17 = 200 auto", "18 = 300 auto"])
+        await store.healthChanged(["steps"], days: [], deleted: ["A"])
+        #expect(w.shown(steps) == ["17 = 150 auto", "18 = 300 auto"])
+    }
+
     @Test func aDayGoesOnlyOnEvidence() async {
         await start()
         let steps = w.link("steps", "steps", copiesFrom: "2026-10-01")

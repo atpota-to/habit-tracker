@@ -134,7 +134,8 @@ nonisolated struct HealthReadTests {
         add(.asleepCore, "2026-10-17", 19, 2)
         #expect(try await b.values(B.link("sleep"), of: sleep, "2026-10-16", "2026-10-17", "2026-10-18") == ["2026-10-17 = 9", "2026-10-18 = 2"])
         #expect(LocalDay.night(of: b.at("2026-10-17", 17, 59), b.cal) == "2026-10-17" && LocalDay.night(of: b.at("2026-10-17", 18), b.cal) == "2026-10-18")
-        #expect(LocalDay.night("2026-10-25", b.cal)?.duration == 25 * 3600)
+        let long = try #require(LocalDay.night("2026-10-25", b.cal))
+        #expect(long.start == b.at("2026-10-24", 18) && long.end == b.at("2026-10-25", 18) && long.duration == 25 * 3600)
     }
 
     // MARK: Samples counted

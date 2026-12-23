@@ -71,7 +71,9 @@ nonisolated final class HealthBench: Sendable {
     }
 
     func category(_ id: HKCategoryTypeIdentifier, _ value: Int = 0, _ start: Date, for seconds: TimeInterval = 0) -> HKSample {
-        HKCategorySample(type: HKCategoryType(id), value: value, start: start, end: start + seconds)
+        HKCategorySample(type: HKCategoryType(id), value: value, start: start, end: start + seconds,
+                         // HealthKit makes none without it.
+                         metadata: id == .menstrualFlow ? [HKMetadataKeyMenstrualCycleStart: false] : nil)
     }
 
     func water(_ ml: Double, _ start: Date) -> HKSample { quantity(.dietaryWater, ml, .literUnit(with: .milli), start) }
@@ -85,7 +87,7 @@ nonisolated final class HealthBench: Sendable {
 
     static func short(_ value: Double) -> String { jsString(.double((value * 1e6).rounded() / 1e6)) }
 
-    /// What this app saved: "dietaryWater 250 mL 2026-10-18 11:00".
+    /// What this app saved: "DietaryWater 250 mL 2026-10-18 11:00".
     var saved: [String] {
         kit.ours.map { sample in
             let at = cal.parts(of: sample.startDate), type = sample.sampleType.identifier.replacing(/HK(Quantity|Category)TypeIdentifier/, with: "")
