@@ -200,9 +200,9 @@ nonisolated final class FakeHealthKit: HealthKitStore {
         }
     }
 
-    func track(of workout: UUID) async throws -> [GeoPoint] {
-        try ask("track")
-        return state.withLock { $0.tracks[workout] ?? [] }
+    func line<Line: Sendable>(of workout: UUID, _ line: @Sendable ([GeoPoint]) -> Line) async throws -> Line {
+        try ask("track", of: HKSeriesType.workoutRoute())
+        return line(state.withLock { $0.tracks[workout] ?? [] })
     }
 
     func save(_ samples: [HKSample]) async throws {
