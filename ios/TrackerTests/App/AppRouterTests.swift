@@ -669,6 +669,34 @@ import UIKit
         #expect(router.youPath == [.checkins, .checkinSetup(id: "evening")] || router.youPath == [.checkinSetup(id: "evening")])
     }
 
+    /// Opened at a flow, the page under it isn't drawn until the cover is up;
+    /// a flow opened from a page comes up over that page.
+    @Test func openedAtAFlow() {
+        let router = AppRouter(overlays: OverlayCenter())
+        router.gate(.booting)
+        router.open(address: "/check-in/evening")
+        #expect(router.isOpeningAtFlow, "the gate draws a pass before the router follows it")
+        router.gate(.ready)
+        #expect(router.flow == .checkin(id: "evening") && router.isOpeningAtFlow)
+        router.flowIsUp()
+        #expect(!router.isOpeningAtFlow)
+        router.endFlow()
+        router.openCheckin("evening")
+        #expect(router.flow != nil && !router.isOpeningAtFlow)
+
+        // Left before it was up; and a page is only a page.
+        let left = AppRouter(overlays: OverlayCenter())
+        left.open(address: "/trackers/new")
+        left.gate(.ready)
+        left.endFlow()
+        #expect(!left.isOpeningAtFlow)
+        let page = AppRouter(overlays: OverlayCenter())
+        page.open(address: "/friends")
+        #expect(!page.isOpeningAtFlow)
+        page.gate(.ready)
+        #expect(!page.isOpeningAtFlow && page.selectedTab == .friends)
+    }
+
     /// A view asks for the screen it is drawn in.
     @Test func aViewAsksForItsOwnScreen() async throws {
         let router = router(), asks = Color.clear.asksBeforeLeaving(when: { true }) { false }

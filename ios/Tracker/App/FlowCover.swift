@@ -6,6 +6,7 @@
 
 import SwiftUI
 import TrackerKit
+import UIKit
 
 struct FlowCover: View {
     @Environment(AppRouter.self) private var router
@@ -21,7 +22,30 @@ struct FlowCover: View {
         .environment(\.isInFlow, true)
         .environment(\.mainColumnFrame, edges?.flowColumn)
         .animation(reduceMotion ? nil : Motion.step, value: router.flow?.isSummary)
+        .background { WhenUp { router.flowIsUp() }.accessibilityHidden(true) }
         .onChange(of: router.flow, initial: true) { _, flow in if let flow { last = flow } }
+    }
+}
+
+/// Says when the cover has finished coming up: `onAppear` runs as it starts.
+private struct WhenUp: UIViewControllerRepresentable {
+    let action: () -> Void
+
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) { controller.action = action }
+
+    final class Controller: UIViewController {
+        var action: () -> Void = {}
+
+        override func loadView() {
+            view = UIView()
+            view.isUserInteractionEnabled = false
+        }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            action()
+        }
     }
 }
 
