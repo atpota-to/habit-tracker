@@ -74,9 +74,6 @@ private struct RemotePage: View {
     let model: RemoteTrackerModel
     let tracker: TrackerRef
     let moderation: ModerationController
-    @Environment(AppRouter.self) private var router
-    @Environment(TrackerStore.self) private var store
-    @Environment(\.services) private var services
     @Environment(\.layoutMode) private var layout
 
     var body: some View {
@@ -105,17 +102,28 @@ private struct RemotePage: View {
         }
         .toolbar {
             if let target = model.reportTarget(tracker) {
-                ToolbarItem(placement: .topBarTrailing) { more(target) }
+                ToolbarItem(placement: .topBarTrailing) { RemoteMore(target: target, person: model.person, name: name, moderation: moderation) }
             }
         }
     }
 
     private var name: String { model.name(of: tracker) }
+}
 
-    private func more(_ target: ReportTarget) -> some View {
-        let person = model.person
+/// Report it, or block whoever it belongs to. A view of its own, so the page
+/// drawing again leaves an open menu, and the finger on it, alone.
+private struct RemoteMore: View {
+    let target: ReportTarget
+    let person: Person
+    let name: String
+    let moderation: ModerationController
+    @Environment(AppRouter.self) private var router
+    @Environment(TrackerStore.self) private var store
+    @Environment(\.services) private var services
+
+    var body: some View {
         let report = ReportItems.item(target: target, viewerDid: store.did, label: RemoteTrackerWords.report, services: services, router: router)
-        return MoreMenu(
+        MoreMenu(
             label: RemoteTrackerWords.more(name, person, canReport: report != nil),
             items: [report, moderation.blockItem(person)].compactMap(\.self))
     }
