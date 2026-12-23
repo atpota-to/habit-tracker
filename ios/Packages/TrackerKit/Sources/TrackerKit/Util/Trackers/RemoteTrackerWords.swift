@@ -38,6 +38,16 @@ public enum RemoteTrackerWords {
 
     public static let report = "Report this tracker"
     public static let theirProfile = "See their profile"
+
+    // MARK: A block either way
+
+    public static func youBlocked(_ who: String) -> String { "You blocked \(who)" }
+    public static let youBlockedLine = "You won’t see each other’s check-ins, likes or replies here."
+    public static let unavailable = "This tracker isn’t available"
+    public static let unavailableLine = "You and this account can’t see each other’s check-ins, likes or replies here."
+
+    // MARK: In a space, and your own copy
+
     /// In a space, over `SpaceCopy.notEncrypted`.
     public static let membersOnly = "Only the group’s members can ask for it."
 

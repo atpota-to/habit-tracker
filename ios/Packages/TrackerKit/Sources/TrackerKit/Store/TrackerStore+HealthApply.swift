@@ -1,0 +1,256 @@
+// What the Apple Health sheet settles on, done (docs/ios/port/
+// 25-health-opt-in.md §9.5 steps 4, 5, 7 and 9; C-47, C-88, C-210, C-216).
+//
+// THE CONSENT GOES FIRST. It is on this device's disk before the tracker's
+// record says that anything is copied, and nothing is turned on when it can't
+// be: a copy must never rest on an agreement a relaunch would lose. What is
+// turned off is never held up by that.
+//
+// STOPPING REACHES THE QUEUE. What was queued under an agreement that no
+// longer holds is taken out of it, and the drain asks the gate again before
+// each one it sends.
+
+import Foundation
+
+public extension TrackerStore {
+    /// Does what the sheet settled on. The sheet says that it did; what comes
+    /// later (samples removed) or goes wrong is said here.
+    ///
+    /// - Returns: false when it couldn't be kept on this device, and then
+    ///   nothing was turned on.
+    @discardableResult
+    func applyHealth(_ change: HealthApply, to trackerURI: String) -> Bool {
+        guard !noAccount, let tracker = currentTracker(trackerURI) else { return false }
+        let before = healthLinked(tracker)
+        let held = before?.source == change.linkIn || change.keepsRecord ? before?.link : nil
+        let link = change.keepsRecord ? before?.link : HealthLink(settling: change, on: tracker, over: held, now: nowIso)
+        guard keepHealth(change, link, of: tracker, before) else {
+            toasts.push(HealthWords.notKept(health.word), .error)
+            return false
+        }
+        // Before the link goes, which says what was copied and saved.
+        let copied = change.deleteCopied ? copiedFromHealth(tracker) : []
+        if !change.keepsRecord { putHealthLink(change.choice == nil || change.linkIn == .device ? nil : link, on: tracker) }
+
+        let after = healthLinked(tracker.uri), isSameType = after?.link.metric == before?.link.metric
+        let readsHere = after?.reads == true && after?.entry?.syncHere == true
+        if before?.reads == true, !readsHere || !isSameType || change.stopCopying { purgeHealthPuts(of: tracker.uri) }
+        if !readsHere || !isSameType { health.overlay.forget(trackerURI: tracker.uri) }
+        deleteCopied(copied, of: tracker)
+        health.ledger.uncopied(Set(copied.map(\.rkey)), from: tracker.uri)
+        if !readsHere || !isSameType { health.ledger.remove(tracker.uri) }
+        if change.removeSaved, let before { removeSavedToHealth(before) }
+        guard after != nil else { return true }
+        let generation = generation
+        Task {
+            guard generation == self.generation else { return }
+            if readsHere { await syncHealth(tracker.uri, HealthDue(days: healthDays(Self.healthFirstRead), force: true)) }
+            guard generation == self.generation else { return }
+            saveRecentToHealth()
+        }
+        return true
+    }
+}
+
+extension TrackerStore {
+    // MARK: On this device
+
+    /// This device's side of it: what it syncs, a link that never leaves it,
+    /// and what was agreed. False when something was to be turned on and it
+    /// isn't on disk.
+    private func keepHealth(_ change: HealthApply, _ link: HealthLink?, of tracker: RepoRecord, _ before: HealthLinked?) -> Bool {
+        let uri = tracker.uri
+        guard change.choice != nil, let link else {
+            if health.device.entry(uri) != nil { health.device.remove(uri) }
+            return true
+        }
+        let isLocal = change.linkIn == .device
+        let write: (inout HealthDeviceEntry) -> Void = { entry in
+            let isSameType = entry.metric == link.metric
+            entry.syncHere = true
+            entry.metric = link.metric
+            entry.localLink = isLocal ? link.raw : nil
+            // One for another type is none.
+            var copy = change.stopCopying || !isSameType ? nil : entry.receipt?.copy
+            if let consent = change.consent { copy = consent }
+            if var asked = change.receiptRequest {
+                asked.copy = copy
+                entry.receipt = asked
+                entry.limitedFrom = change.limitedFrom
+            } else {
+                if !isSameType { entry.limitedFrom = nil }
+                if let first = change.limitedFrom { entry.limitedFrom = first }
+                if entry.receipt == nil, let copy { entry.receipt = HealthReceipt(wordsVersion: copy.wordsVersion) }
+                entry.receipt?.copy = copy
+            }
+        }
+        let after = HealthLinked(tracker: tracker, link: link, source: change.linkIn, entry: nil)
+        let turnsOn = before?.entry?.syncHere != true || change.consent != nil || before?.link.metric != link.metric
+            || after.reads && before?.reads != true || after.saves && before?.saves != true
+        if turnsOn { return health.device.updateOnDisk(uri, write) }
+        health.device.update(uri, write)
+        return true
+    }
+
+    // MARK: In the record
+
+    private func putHealthLink(_ link: HealthLink?, on tracker: RepoRecord) {
+        guard tracker.value["health"] != link.map({ .object($0.raw) }) else { return }
+        updateTracker(tracker, ["health": link.map { .set(.object($0.raw)) } ?? .remove])
+    }
+
+    // MARK: Stopping
+
+    /// Takes its queued copies out of the queue, each with its private part.
+    /// One the drain has already sent can't be called back.
+    func purgeHealthPuts(of uri: String) {
+        guard let did, let tracker = currentTracker(uri) else { return }
+        let isWorkout = Workout.isWorkout(tracker), queued = outbox.ops(for: did)
+        let puts = queued.filter { isHealthPut($0, isWorkout: isWorkout) && $0.record?["tracker"]?.stringValue == uri }
+        guard !puts.isEmpty else { return }
+        let parts = queued.filter { op in puts.contains { op.isPart(of: $0) } }
+        let gone = Set((puts + parts).map(\.id))
+        do {
+            try outbox.removeQueued { gone.contains($0.id) }
+        } catch {
+            // The drain asks the gate before it sends any of them.
+            return health.log(.warning, "health: queued copies not removed")
+        }
+        for op in puts { journal.flushed(op, dropped: true) }
+        for part in parts { dropHeldPart(part) }
+        health.ledger.uncopied(Set(puts.map(\.rkey)), from: uri)
+        bumpPending()
+        health.log(.info, "health: \(puts.count) queued copies removed")
+        reloadSoon()
+    }
+
+    /// The private part of a write that isn't sent: this device's copy of it
+    /// says no more what the host has.
+    private func dropHeldPart(_ part: OutboxOp) {
+        journal.flushed(part, dropped: true)
+        partsDecidedAway.insert("\(part.collection)::\(part.rkey)")
+        unholdDroppedPart(part)
+    }
+
+    /// The state shows what the host doesn't have.
+    private func reloadSoon() {
+        let generation = generation
+        Task {
+            guard generation == self.generation else { return }
+            await load()
+        }
+    }
+
+    /// The stored entries that came from Apple Health; a workout tracker's are
+    /// the ones this device copied, since a file's rows are `auto` too.
+    func copiedFromHealth(_ tracker: RepoRecord) -> [RepoRecord] {
+        let rows = entries(for: tracker.uri)
+        guard Workout.isWorkout(tracker) else { return rows.filter { jsTruthy($0.value["auto"]) } }
+        let copied = Set(health.ledger.entry(tracker.uri).copied)
+        return rows.filter { copied.contains($0.rkey) }
+    }
+
+    private func deleteCopied(_ copied: [RepoRecord], of tracker: RepoRecord) {
+        guard !copied.isEmpty else { return }
+        // A row's private part goes with it.
+        if tracker.substrate == .dataset { return copied.forEach { deleteRow(tracker, entry: $0) } }
+        let gone = Set(copied.map(\.rkey))
+        dropEntries(of: tracker.uri) { gone.contains($0.rkey) }
+        if tracker.substrate == .time { findTimerConflicts() }
+        persist()
+        enqueueBatch(copied.map {
+            BatchItem(type: .delete, collection: TrackerCollection.entry.nsid, rkey: $0.rkey, space: tracker.spaceURI,
+                      origin: Self.healthOrigin)
+        })
+    }
+
+    // MARK: The drain asks again
+
+    /// What the drain does with a queued copy that it may not send now.
+    enum HealthHold: Equatable {
+        /// Never: it is dropped.
+        case drop(HoldReason)
+        /// Its tracker hasn't been read yet, which says nothing about it.
+        case wait
+    }
+
+    /// Is this a figure copied from Apple Health? On a workout tracker a file's
+    /// rows and an edited one are `auto` too, so only what the pass queued is.
+    private func isHealthPut(_ op: OutboxOp, isWorkout: Bool) -> Bool {
+        guard op.type == .put, op.collection == TrackerCollection.entry.nsid, let record = op.record, jsTruthy(record["auto"]) else { return false }
+        return !isWorkout || op.origin == Self.healthOrigin
+    }
+
+    /// The gate's answer for a queued write as things are now; nil when it may
+    /// go. Deletes always may.
+    func healthHold(_ op: OutboxOp) -> HealthHold? {
+        guard op.type == .put, op.collection == TrackerCollection.entry.nsid, let record = op.record, jsTruthy(record["auto"]),
+              let uri = record["tracker"]?.stringValue else { return nil }
+        let isOurs = op.origin == Self.healthOrigin
+        guard let tracker = currentTracker(uri) else {
+            guard isOurs else { return nil }
+            return trackersReady ? .drop(.notLinked) : .wait
+        }
+        guard isHealthPut(op, isWorkout: Workout.isWorkout(tracker)) else { return nil }
+        guard let linked = healthLinked(tracker) else { return isOurs ? .drop(.notLinked) : nil }
+        // Its own connection's, on a tracker whose link only saves.
+        guard isOurs || linked.reads else { return nil }
+        let decision = HealthGate.publish(link: linked.link, source: linked.source, entry: linked.entry, tracker: healthFacts(tracker),
+                                          day: record["date"]?.stringValue ?? "", mode: jsTruthy(record["backfill"]) ? .copyPast : .forward,
+                                          flags: health.flags)
+        if case .hold(let reason) = decision { return .drop(reason) }
+        return nil
+    }
+
+    /// Drops a copy the drain may no longer send, and its private part.
+    ///
+    /// - Returns: the keys of the parts dropped.
+    func dropHealthPut(_ op: OutboxOp, _ reason: HoldReason, parts: [OutboxOp]) -> [String] {
+        // An edit since, or a stop, has taken it out already.
+        guard outbox.op(forKey: op.key)?.id == op.id else { return parts.map(\.key) }
+        health.log(.info, "health: a queued copy dropped (\(reason.rawValue))")
+        for part in parts {
+            try? outbox.deleteIf(key: part.key, matching: part)
+            dropHeldPart(part)
+        }
+        try? outbox.deleteIf(key: op.key, matching: op)
+        journal.flushed(op, dropped: true)
+        if let uri = op.record?["tracker"]?.stringValue { health.ledger.uncopied([op.rkey], from: uri) }
+        return parts.map(\.key)
+    }
+
+    // MARK: What was saved to Apple Health
+
+    /// Takes out all of it, and says how that went. It was the link before that
+    /// saved it.
+    private func removeSavedToHealth(_ linked: HealthLinked) {
+        guard let source = health.source else { return }
+        let generation = generation, uri = linked.tracker.uri
+        healthSession.unsaved[uri] = nil
+        let saving = healthSession.saving, typing = healthSession.typing[uri]
+        Task {
+            // One being saved now, logged or typed, is one more to take out.
+            await saving?.value
+            await typing?.value
+            let words: String
+            var kind = ToastKind.success
+            do {
+                let count = try await source.deleteAll(savedFor: linked.tracker, link: linked.link)
+                guard count > 0 else { return }
+                words = JSText.trim(HealthWords.removedSamples(count))
+            } catch {
+                words = HealthWords.removeFailed
+                kind = .error
+            }
+            guard generation == self.generation else { return }
+            toasts.push(words, kind)
+        }
+    }
+
+    /// An account leaves this device, or is forgotten here (C-47, C-216).
+    public func forgetHealth(did: String) {
+        health.device.removeAll(did: did)
+        health.overlay.removeAll(did: did)
+        health.ledger.removeAll(did: did)
+    }
+}

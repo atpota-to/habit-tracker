@@ -252,6 +252,7 @@ public extension TrackerStore {
         if gone.held { entryParts.removeAll { $0.value["tracker"]?.stringValue == t.uri } }
         persist()
         forgetRefused(t.uri)
+        forgetHealth(of: t.uri)
         // A clock running on it would have nowhere to log.
         if runningTimer?.trackerUri == t.uri { endClock() }
         enqueueDelete(collection, t.rkey, space: space)

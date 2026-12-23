@@ -20,14 +20,14 @@ import TrackerKit
     /// nil for one that takes nothing from a row: archived, or filled in by
     /// another app or by Apple Health.
     func action(for t: TrackerRef, now: Date) -> OneTapAction? {
-        OneTap.action(for: t, entries: store.entries(for: t.uri), running: store.runningTimer, device: health?.entry(t.uri),
+        OneTap.action(for: t, entries: store.readEntries(for: t.uri), running: store.runningTimer, device: health?.entry(t.uri),
                       now: now, cal: clock.cal)
     }
 
     /// The store plays the haptic; the clock says what it logged.
     func press(_ tap: OneTapAction, on t: TrackerRef) {
         switch tap.kind {
-        case .toggle: store.tapToggle(t, entries: store.entries(for: t.uri))
+        case .toggle: store.tapToggle(t, entries: store.readEntries(for: t.uri))
         case .step: store.stepCounter(t, delta: tap.step ?? 1)
         // One running elsewhere is stopped and logged first.
         case .start: clocks.start(t)
