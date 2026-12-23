@@ -18,7 +18,7 @@ struct DeepLinkTests {
 
     /// The page a link's Back goes to is under it, and its place is chosen.
     @Test func aLinkOpensOverThePageAboveIt() {
-        let run = "at://did:plc:me/to.atpota.tracker.number/3krun"
+        let run = "at://did:plc:me/to.atpota.tracker.number/3krun", crew = "at://did:plc:rowan/space/to.atpota.tracker.group/3kcrew"
         let rows: [(String, Place?, [AppRoute])] = [
             ("/check-ins/evening", .you, [.checkins, .checkinSetup(id: "evening")]),
             ("/settings/invites", .you, [.settings, .invites]),
@@ -33,7 +33,16 @@ struct DeepLinkTests {
              [.tracker(uri: run, suffix: nil), .trackerSettings(uri: run, section: nil), .trackerSettings(uri: run, section: .goal)]),
             ("/profile/did:plc:me/to.atpota.tracker.number/3krun/edit", .trackers,
              [.tracker(uri: run, suffix: nil), .trackerSettings(uri: run, section: nil)]),
-            ("/profile/did:plc:mira/to.atpota.tracker.number/3k", .friends, [.tracker(uri: "at://did:plc:mira/to.atpota.tracker.number/3k", suffix: nil)]),
+            ("/profile/did:plc:mira/to.atpota.tracker.number/3k", .friends,
+             [.profile(actor: "did:plc:mira", tab: nil), .tracker(uri: "at://did:plc:mira/to.atpota.tracker.number/3k", suffix: nil)]),
+            ("/profile/mira.test/to.atpota.tracker.number/3k/history", .friends,
+             [.profile(actor: "mira.test", tab: nil), .tracker(uri: "at://mira.test/to.atpota.tracker.number/3k", suffix: nil),
+              .tracker(uri: "at://mira.test/to.atpota.tracker.number/3k", suffix: .history)]),
+            // A member's tracker is on their group's page, and on no profile.
+            ("/space/did:plc:rowan/to.atpota.tracker.group/3kcrew/did:plc:mira/to.atpota.tracker.number/km", .friends,
+             [.groups, .group(uri: crew), .tracker(uri: "\(crew)/did:plc:mira/to.atpota.tracker.number/km", suffix: nil)]),
+            ("/space/did:plc:rowan/to.atpota.tracker.group/3kcrew/did:plc:me/to.atpota.tracker.number/km", .trackers,
+             [.tracker(uri: "\(crew)/did:plc:me/to.atpota.tracker.number/km", suffix: nil)]),
             ("/friends/groups/new-group", .friends, [.groups]),
             ("/check-in/evening", .home, []),
             ("/trackers/new/goal", .trackers, []),
