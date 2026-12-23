@@ -108,12 +108,11 @@ struct SidebarColumn<Sync: View>: View {
 
     private var brand: some View {
         HStack(spacing: 10) {
-            AppMark()
+            AppMark().accessibilityHidden(true)
             Text(verbatim: appName).type(.buttonSm).foregroundStyle(Palette.ink)
                 .lineLimit(1).minimumScaleFactor(0.6)
         }
         .padding(.horizontal, Space.s2)
-        .accessibilityHidden(true)
     }
 
     private func row(_ place: Place) -> some View {

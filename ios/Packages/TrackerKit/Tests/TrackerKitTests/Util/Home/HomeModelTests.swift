@@ -85,6 +85,7 @@ import Testing
         #expect(Self.rankLine(km, "km", (false, 10), (false, 10), (true, 7)) == "3.0 km to 1st.")
         #expect(Self.rankLine(km, "km", (true, 10), (false, 10)) == "Level with 1st.")
         #expect(Self.rankLine(km, "km", (true, 10), (false, 10), (false, 4)) == "6.0 km ahead of 3rd.")
+        #expect(Self.rankLine(km, "km", (false, 50), (true, 50), (false, 40)) == "10.0 km ahead of 3rd.")
         // Counted in days, never the template's unit.
         let streak = try Self.challenge(#"{"substrate":"number","template":{"unit":"km","scale":1},"goal":{"type":"streak"}}"#)
         #expect(Self.rankLine(streak, "", days: true, (false, 7), (true, 5)) == "2 days to 1st.")
@@ -99,6 +100,7 @@ import Testing
         // Time is a duration with no unit after it.
         let time = try Self.challenge(#"{"substrate":"time","goal":{"type":"reach","aggregation":"sum","targetValue":36000}}"#)
         #expect(Self.rankLine(time, "h", (false, 5400), (true, 3000)) == "40m to 1st.")
+        #expect(Self.rankLine(time, "", (false, 3600), (true, 1800)) == "30m to 1st.")
     }
 
     @Test func daysAreWhole() {
@@ -533,6 +535,17 @@ import Testing
         #expect(line(200, scale: 1, 50, "de_DE") == "5.0 of 20 steps · last week 5.0")
         #expect(line(205, scale: 1, 50, "de_DE") == "5.0 of 20.5 steps · last week 5.0")
         #expect(line(100_000, scale: 2, 0, "de_DE") == "0 of 1000 steps · last week 0.00")
+    }
+
+    /// A weekly total of time.
+    @Test func aNewWeekOnTheClock() {
+        let t = CheckinBench.tracker("time", "reading", [
+            "name": "Reading",
+            "goal": ["type": "reach", "aggregation": "sum", "targetValue": 7200, "cadence": ["frequency": "weekly"]],
+        ])
+        let rows = HomeModel.newWeekReadings(trackers: [t], entriesByTracker: [t.uri: [CheckinBench.entry(t, "2026-10-13", 5400)]],
+                                             now: CheckinBench.MON_AM, cal: HomeBench.cal, locale: B.en, viewer: B.metric)
+        #expect(rows.map(\.value) == ["0m of 2h · last week 1h 30m"])
     }
 
     /// One another app fills in is never "to log", and the split holds still
