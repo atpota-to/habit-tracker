@@ -51,7 +51,8 @@ nonisolated final class ShellTests: XCTestCase {
         let app = open("default", "-route", "/trackers/new")
         let cancel = app.buttons["Cancel"]
         XCTAssertTrue(cancel.waitForExistence(timeout: 60))
-        XCTAssertFalse(place("Home", in: app).isHittable, "a flow has no tabs")
+        XCTAssertTrue(app.staticTexts["Good evening"].waitForNonExistence(timeout: 10), "VoiceOver reads nothing under a flow")
+        XCTAssertFalse(place("Home", in: app).exists, "a flow has no tabs")
         cancel.tap()
         XCTAssertTrue(cancel.waitForNonExistence(timeout: 10))
         XCTAssertTrue(place("Home", in: app).waitForExistence(timeout: 10))

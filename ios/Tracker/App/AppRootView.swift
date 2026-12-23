@@ -102,7 +102,6 @@ private struct Gate: View {
             .id(container.store.did)
             // Opened at a flow, the web draws no page under it first. The
             // cover rises over its own shape, never over Home.
-            .accessibilityHidden(container.router.isOpeningAtFlow)
             .overlay {
                 if container.router.isOpeningAtFlow { BootView(shape: GatePhase.bootShape(path: container.router.gatePath)) }
             }

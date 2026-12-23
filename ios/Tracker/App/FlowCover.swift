@@ -83,9 +83,12 @@ private struct FlowCoverHost: ViewModifier {
     @Environment(AppRouter.self) private var router
 
     func body(content: Content) -> some View {
-        content.fullScreenCover(isPresented: Binding(get: { router.flow != nil }, set: { if !$0 { router.endFlow() } })) {
-            FlowCover().appSheets(config, inFlow: true)
-        }
+        content
+            // The page under a flow stays in the window, and in VoiceOver's reach.
+            .accessibilityHidden(router.flow != nil)
+            .fullScreenCover(isPresented: Binding(get: { router.flow != nil }, set: { if !$0 { router.endFlow() } })) {
+                FlowCover().appSheets(config, inFlow: true)
+            }
     }
 }
 
