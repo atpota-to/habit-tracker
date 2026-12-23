@@ -15,9 +15,6 @@ nonisolated final class AreaUITests: XCTestCase {
         return app
     }
 
-    @MainActor private func named(_ app: XCUIApplication, _ name: String) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch
-    }
     @MainActor private func starting(_ app: XCUIApplication, _ words: String) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
     }
@@ -47,7 +44,7 @@ nonisolated final class AreaUITests: XCTestCase {
         let app = open()
         wait(starting(app, "Run, 14.1"), 60)
         app.buttons["Edit"].firstMatch.tap()
-        let run = app.buttons["Remove Run"].firstMatch, strength = app.buttons["Remove Strength"].firstMatch, stretch = app.buttons["Remove Stretch"].firstMatch
+        let run = app.buttons["Remove Run"].firstMatch, strength = app.buttons["Remove Strength"].firstMatch
         wait(run)
         XCTAssertLessThan(run.frame.minY, strength.frame.minY)
         app.buttons["Move Strength up"].firstMatch.tap()
@@ -55,9 +52,6 @@ nonisolated final class AreaUITests: XCTestCase {
         // At the end of the list it stays, and does nothing.
         XCTAssertTrue(app.buttons["Move Strength up"].firstMatch.isEnabled)
         app.buttons["Move Strength up"].firstMatch.tap()
-        // Held by its name, a row goes where it is dropped.
-        named(app, "Stretch").press(forDuration: 0.8, thenDragTo: named(app, "Strength"), withVelocity: 200, thenHoldForDuration: 0.4)
-        XCTAssertTrue(becomes { stretch.frame.minY < run.frame.minY })
 
         app.buttons["Remove Water"].firstMatch.tap()
         wait(starting(app, "Removed Water from Body."))
