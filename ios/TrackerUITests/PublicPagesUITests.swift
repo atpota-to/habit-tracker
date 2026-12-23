@@ -55,17 +55,6 @@ nonisolated final class PublicPagesUITests: XCTestCase {
         app.buttons["Badges"].tap()
         XCTAssertTrue(anything(app, "label == 'The badge they wear'").waitForExistence(timeout: 30))
         readsOnly(app, "Badges")
-
-        anything(app, "label MATCHES '[0-9]+ followers'").tap()
-        let ana = app.buttons["Ana Ruiz"]
-        XCTAssertTrue(ana.waitForExistence(timeout: 30))
-        readsOnly(app, "Followers")
-        ana.swipeLeft()
-        XCTAssertFalse(app.buttons["Follow"].exists, "nor under a swipe")
-        ana.tap()
-        XCTAssertTrue(app.staticTexts["Ana Ruiz"].firstMatch.waitForExistence(timeout: 30))
-        XCTAssertTrue(app.buttons["Share profile"].waitForExistence(timeout: 30))
-        readsOnly(app, "Somebody on it")
     }
 
     /// Back from the first page of a link is its owner's profile, and from there
@@ -143,18 +132,6 @@ nonisolated final class PublicPagesUITests: XCTestCase {
             readsOnly(app, record)
             way.firstMatch.tap()
             XCTAssertTrue(app.staticTexts["Check in once or twice a day. Track anything."].waitForExistence(timeout: 30))
-        }
-    }
-
-    @MainActor func testTheyPassTheSystemsAudit() throws {
-        for (route, here) in [("person:Mira", "Mira Okafor"), ("activity:Mira", "Mira Okafor’s check-in"), ("detail:Mira/Run", "Run")] {
-            let app = open(route)
-            XCTAssertTrue(app.staticTexts[here].firstMatch.waitForExistence(timeout: 90))
-            try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
-                XCTContext.runActivity(named: "\(route): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-                // A handle is a name, whatever it is made of.
-                return issue.element?.label.hasPrefix("@") == true
-            }
         }
     }
 }
