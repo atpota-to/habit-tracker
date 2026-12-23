@@ -632,7 +632,7 @@ import UIKit
             ("/profile/mira.test/following", [.page(.profile(actor: "mira.test", tab: nil)), .page(.profile(actor: "mira.test", tab: .following))]),
             ("/profile/did:plc:mira/to.atpota.tracker.number/3kswim", [mira, .page(.tracker(uri: Self.theirs, suffix: nil))]),
             ("/profile/did:plc:mira/to.atpota.tracker.number/3kswim/history",
-             [mira, .page(.tracker(uri: Self.theirs, suffix: nil)), .page(.tracker(uri: Self.theirs, suffix: .history))]),
+             [mira, .page(.tracker(uri: Self.theirs, suffix: .history))]),
             ("/activity/did:plc:mira/3kone", [mira, .page(.activity(uri: Self.entry))]),
             ("/challenge/did:plc:mira/3krides", [.page(.challenge(uri: Self.challenge))]),
             // An area and anything in a space need an account.
@@ -665,6 +665,45 @@ import UIKit
         #expect(router.gatePath == "/settings")
         router.gate(.ready)
         #expect(router.youPath == [.settings])
+    }
+
+    /// A profile's tab swaps the address in place: the page isn't another one,
+    /// and the sign-in returns to the tab.
+    @Test func aVisitorsTabIsWhereTheSignInReturns() {
+        let mira = AppRoute.profile(actor: "mira.test", tab: nil), badges = AppRoute.profile(actor: "mira.test", tab: .badges)
+        let router = router(.booting)
+        router.open(address: "/profile/mira.test")
+        router.gate(.signedOut)
+        router.replaceTop(mira, with: .profile(actor: "mira.test", tab: .checkIns))
+        // A page that isn't the one showing changes nothing.
+        router.replaceTop(mira, with: .profile(actor: "mira.test", tab: .followers))
+        router.replaceTop(.profile(actor: "mira.test", tab: .checkIns), with: badges)
+        #expect(router.visitor == [.page(mira)])
+        #expect(router.currentPath == "/profile/mira.test/badges" && router.visitorReturnPath == "/profile/mira.test/badges")
+
+        // It is still there under another page, and so is what that one returns to.
+        router.openTracker(Self.theirs)
+        #expect(router.visitorReturnPath == "/profile/did:plc:mira/to.atpota.tracker.number/3kswim")
+        router.goBack()
+        #expect(router.focus.returning == .tracker(uri: Self.theirs, suffix: nil), "VoiceOver goes back to the row that opened it")
+        router.openLanding()
+        #expect(router.visitor == [.page(mira), .landing(from: "/profile/mira.test/badges")])
+        router.goBack()
+        router.gate(.booting)
+        #expect(router.gatePath == "/profile/mira.test/badges")
+        router.gate(.ready)
+        #expect(router.currentPath == "/profile/mira.test/badges")
+    }
+
+    /// Another link's page is not the one a tab was changed on.
+    @Test func aVisitorsTabIsItsOwnPages() {
+        let router = router(.signedOut)
+        router.open(address: "/profile/mira.test")
+        router.replaceTop(.profile(actor: "mira.test", tab: nil), with: .profile(actor: "mira.test", tab: .badges))
+        router.open(address: "/profile/sam.test")
+        #expect(router.currentPath == "/profile/sam.test")
+        router.open(address: "/profile/mira.test")
+        #expect(router.currentPath == "/profile/mira.test")
     }
 
     @Test func theLandingKeepsWhereTheSignInReturns() {
