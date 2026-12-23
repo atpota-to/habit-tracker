@@ -16,6 +16,11 @@ nonisolated final class FirstRunTests: XCTestCase {
         return app
     }
 
+    /// Home, in a phone's tab bar or an iPad's sidebar.
+    @MainActor private func home(_ app: XCUIApplication) -> XCUIElement {
+        UIDevice.current.userInterfaceIdiom == .pad ? app.buttons["Home"].firstMatch : app.tabBars.buttons["Home"]
+    }
+
     @MainActor func testANewAccountIsSetUp() {
         let app = open("first-run")
         XCTAssertTrue(app.staticTexts["1 of 3"].exists)
@@ -54,7 +59,7 @@ nonisolated final class FirstRunTests: XCTestCase {
         XCTAssertTrue(done.waitForExistence(timeout: 5), "no check-in to open")
         done.tap()
         XCTAssertTrue(app.staticTexts["When should we check in?"].waitForNonExistence(timeout: 20))
-        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 20))
+        XCTAssertTrue(home(app).waitForExistence(timeout: 20))
     }
 
     @MainActor func testItEndsInTheFirstCheckin() {
@@ -67,7 +72,7 @@ nonisolated final class FirstRunTests: XCTestCase {
         XCTAssertTrue(first.waitForExistence(timeout: 10))
         first.tap()
         XCTAssertTrue(first.waitForNonExistence(timeout: 20))
-        XCTAssertFalse(app.tabBars.buttons["Home"].isHittable, "the check-in covers the places")
+        XCTAssertFalse(home(app).isHittable, "the check-in covers the places")
     }
 
     @MainActor func testSkippingAsksOnceSomethingWouldBeLost() {
@@ -84,7 +89,7 @@ nonisolated final class FirstRunTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Nothing picked yet"].waitForExistence(timeout: 5))
         skip.tap()
         XCTAssertTrue(skip.waitForNonExistence(timeout: 20), "nothing to lose, so nothing to ask")
-        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 20))
+        XCTAssertTrue(home(app).waitForExistence(timeout: 20))
     }
 
     @MainActor func testTheStepsPassTheSystemsAudit() throws {
