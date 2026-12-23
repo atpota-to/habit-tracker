@@ -78,7 +78,7 @@ struct AreaView: View {
         }
         .toolbar { tools(content) }
         .subPage(area.name, saysSync: false)
-        .refreshable { await store.refresh() }
+        .modifier(TryRefresh())
         .sheet(item: $sheet, onDismiss: sayAdded) { sheet in
             switch sheet {
             case .add: AddToAreaSheet(model: model, area: area.name) { added = $0 }
@@ -295,9 +295,7 @@ private struct AreaEditRow: View {
         .foregroundStyle(Palette.ink)
         .padding(EdgeInsets(top: 7, leading: 6, bottom: 7, trailing: 0))
         .frame(minHeight: 58)
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button("Remove", role: .destructive, action: remove).accessibilityLabel(Text(verbatim: "Remove \(row.name)"))
-        }
+        .modifier(TrySwipe(row: row, remove: remove))
     }
 
     private var icon: RowIcon {
@@ -310,5 +308,24 @@ private struct AreaEditRow: View {
                 color: ChallengeRowReading.color(challenge, tracker: item.tracker, trackers: store.trackers), size: .s32)
         case .loading, .unread: RowIcon(icon: .trophy, size: .s32, tone: .neutral)
         }
+    }
+}
+
+// EXPERIMENT, never committed.
+private struct TrySwipe: ViewModifier {
+    let row: AreaRow
+    let remove: () -> Void
+    func body(content: Content) -> some View {
+        if ProcessInfo.processInfo.arguments.contains("-tryNoSwipe") { content } else {
+            content.swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                Button("Remove", role: .destructive, action: remove).accessibilityLabel(Text(verbatim: "Remove \(row.name)"))
+            }
+        }
+    }
+}
+private struct TryRefresh: ViewModifier {
+    @Environment(TrackerStore.self) private var store
+    func body(content: Content) -> some View {
+        if ProcessInfo.processInfo.arguments.contains("-tryNoRefresh") { content } else { content.refreshable { await store.refresh() } }
     }
 }
