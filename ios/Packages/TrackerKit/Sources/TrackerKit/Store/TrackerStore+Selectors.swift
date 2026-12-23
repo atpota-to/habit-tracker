@@ -152,7 +152,7 @@ public extension TrackerStore {
     /// - Returns: nil when you aren't in it, or the tracker isn't here.
     func challengeSelfProgress(_ c: RepoRecord) -> GoalStatus? {
         guard let uri = participation(forChallenge: c.uri)?.value["tracker"]?.stringValue, let tracker = currentTracker(uri) else { return nil }
-        return Challenge.progress(ChallengeValue(raw: c.value), tracker: tracker, entries: entries(for: uri), now: clock.now(),
+        return Challenge.progress(ChallengeValue(raw: c.value), tracker: tracker, entries: readEntries(for: uri), now: clock.now(),
                                   engine: GoalEngine(cal: clock.cal, viewer: unitsViewer))
     }
 }

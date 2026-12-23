@@ -131,6 +131,9 @@ public extension TrackerStore {
         syncing = []
         isStoppingClock = false
         heldRkeys = nil
+        healthSession.todayTimers.values.forEach { $0.cancel() }
+        healthSession = HealthSession()
+        lastHealthView = nil
     }
 
     // MARK: Reading it again
