@@ -59,7 +59,7 @@ nonisolated final class FriendsUITests: XCTestCase {
         let field = app.searchFields["Find people"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         app.typeText("mira")
-        let mira = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Mira Okafor' AND label CONTAINS '@'")).firstMatch
+        let mira = app.buttons.matching(NSPredicate(format: "label == 'Mira Okafor' AND value BEGINSWITH '@'")).firstMatch
         XCTAssertTrue(mira.waitForExistence(timeout: 20))
         app.buttons["Cancel"].tap()
         XCTAssertTrue(field.waitForNonExistence(timeout: 5))

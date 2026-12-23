@@ -95,6 +95,15 @@ public struct AppConfig: Sendable, Hashable {
         return .https(host: host, path: oauthCallbackURL.path())
     }
 
+    /// Whether an address the web auth sheet came back to is the one it was
+    /// sent to, letter for letter up to the query the backend adds. The system
+    /// knows a scheme's address by its scheme alone, so a page in the sheet
+    /// could name any host or path under it.
+    public func isOAuthCallback(_ url: URL) -> Bool {
+        let ends = [UInt8(ascii: "?"), UInt8(ascii: "#")]
+        return url.absoluteString.utf8.prefix { !ends.contains($0) }.elementsEqual(oauthCallbackURL.absoluteString.utf8)
+    }
+
     /// `url.replace(/\/+$/, '')`.
     private static func withoutTrailingSlashes(_ url: URL) -> URL {
         let text = url.absoluteString

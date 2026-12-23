@@ -128,7 +128,7 @@ private struct EditProfileSheet: ViewModifier {
     func body(content: Content) -> some View {
         @Bindable var router = router
         content.sheet(isPresented: $router.isEditingProfile) {
-            EditProfileView().presentationSizing(.form).marksSheet()
+            EditProfileView().presentationSizing(.form).marksSheet().environment(\.isInEditProfile, true)
         }
     }
 }
