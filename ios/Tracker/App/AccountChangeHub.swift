@@ -64,6 +64,21 @@ import TrackerKit
     }
 }
 
+/// What a widget or an intent asked for goes in as the account that asked.
+@MainActor final class InboxAccountHandler: AccountChangeHandler {
+    private let inbox: IntentInbox
+    private let donations: IntentDonations
+
+    init(_ inbox: IntentInbox, _ donations: IntentDonations) {
+        self.inbox = inbox
+        self.donations = donations
+    }
+
+    func leaving(_ did: String, _ why: StoreSignOut.Leaving) async {
+        if why != .forgotten { donations.withoutDonating { inbox.drain() } }
+    }
+}
+
 /// Apple Health's part: what an account's trackers read, and what was agreed,
 /// go with it, and its figures here. The next account's are asked for at once.
 @MainActor final class HealthAccountHandler: AccountChangeHandler {
