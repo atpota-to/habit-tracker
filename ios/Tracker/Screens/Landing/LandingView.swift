@@ -117,7 +117,7 @@ struct LandingView: View {
                 + "and it moves with you if you change hosts.")
                 .type(.body, weight: .medium)
                 .foregroundStyle(Palette.ink2)
-                .frame(maxWidth: 520, alignment: .leading)
+                .frame(maxWidth: 531, alignment: .leading)
                 .landingInset()
             DataLevelsView()
         }
@@ -151,6 +151,7 @@ private struct Headline: View {
                     .foregroundStyle(Palette.checkinInk)
                     .heading(1)
                     .pageTitle()
+                Text(verbatim: BalancedLines.stacked(AppInfo.tagline)).type(layout == .phone ? .title : .hero).hidden()
             }
             Spacer(minLength: layout == .phone ? Space.s6 : Space.s8)
             VStack(alignment: .leading, spacing: layout == .phone ? Space.s3 : Space.s4) {

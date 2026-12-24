@@ -132,7 +132,9 @@ nonisolated final class PublicPagesUITests: XCTestCase {
         readsOnly(app, "Its notes")
         XCTAssertFalse(anything(app, "label CONTAINS 'Join it to add a note.'").exists)
 
-        app = open("/challenge/did:plc:nobody/3knone")
+        // Gone: the way on is in the card on iPad, and in the bar on a phone.
+        app = open("/challenge/did:plc:preview7friend7ana/3knone")
+        XCTAssertTrue(anything(app, "label == 'This challenge is gone'").waitForExistence(timeout: 90))
         let way = app.buttons.matching(NSPredicate(format: "label == 'What is [App name]?'"))
         XCTAssertTrue(way.firstMatch.waitForExistence(timeout: 90))
         XCTAssertEqual(way.count, 1)
