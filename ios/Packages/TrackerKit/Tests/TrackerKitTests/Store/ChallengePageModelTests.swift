@@ -115,6 +115,55 @@ private let putMember = "com.atproto.simplespace.putMember"
         model.stop()
     }
 
+    /// 25 §3.5: figures that stay on this device can't count until they are
+    /// copied in, which only the box says yes to.
+    @Test func joiningWithOneAppleHealthFillsIn() async throws {
+        let apple = FakeHealth(), social = try await SocialWorld(health: { _ in StoreHealth(source: apple, access: apple, flags: HealthCase.flags) })
+        await social.world.signIn()
+        let store = social.store
+        _ = run(social)
+        var steps = social.world.create(.number, "steps", name: "Steps")
+        steps.value.merge(["inputMethod": "value", "unit": "steps", "scale": 0, "visibility": "public"]) { $1 }
+        store.trackers = [steps]
+        #expect(store.applyHealth(HealthApply(choice: HealthChoice(preset: "steps", read: true, save: false, destination: .device, copyPast: false),
+                                              linkIn: .record), to: steps.uri))
+        apple.set("steps", ["2026-10-18": 300, "2026-10-14": 900])
+        let made = km(["name": "Step up", "startDate": "2026-10-14T12:00:00.000Z", "goal": ["type": "reach", "aggregation": "sum", "targetValue": 90000],
+                       "template": ["inputMethod": "value", "unit": "steps", "scale": 0]])
+        social.net.put(mira, .challenge, "3kc1", made)
+        let model = ChallengePageModel(social.cx, uri: hers)
+        model.start()
+        await social.until { self.shown(model) != nil }
+        await social.settle()
+
+        // Apple Health would ask again: it can't be picked, and the copy is.
+        apple.setRequestStatus(.shouldRequest)
+        model.openJoin()
+        await social.settle()
+        let challenge = try #require(shown(model))
+        #expect(model.joinCards(challenge)[steps.uri]?.disabledReason != nil && model.joining?.choice == JoinModel.copyValue)
+        model.choose(steps.uri)
+        #expect(model.joining?.choice == JoinModel.copyValue)
+
+        apple.setRequestStatus(.unnecessary)
+        model.sheet = nil
+        model.openJoin()
+        await social.settle()
+        let cards = model.joinCards(challenge)
+        #expect(model.joining?.choice == steps.uri && model.joining?.blocker(cards) == cards[steps.uri]?.blocker && cards[steps.uri]?.checkbox != nil)
+        // It waits for the box.
+        await model.join()
+        #expect(model.participation == nil && model.sheet == .join && store.healthStanding(steps).link?.publish != true)
+        model.copiesHealth(steps.uri, true)
+        await model.join()
+        await social.settle()
+        #expect(model.sheet == nil && model.participation?.value["trackerUri"] == .string(steps.uri) && model.joining?.busy != true)
+        let now = try #require(store.tracker(byUri: steps.uri))
+        #expect(store.healthStanding(now).link?.publish == true && store.healthStanding(now).entry?.receipt?.copy?.origin == .challengeJoin)
+        #expect(store.entries(for: steps.uri).compactMap(\.entry.date).sorted() == ["2026-10-14", "2026-10-18"])
+        model.stop()
+    }
+
     @Test func leavingKeepsYourTracker() async throws {
         let (social, model, run) = try await open()
         model.openJoin()
