@@ -124,6 +124,22 @@ import TrackerKit
         #expect(try settings("Run") !== page)
     }
 
+    /// Nothing but the stack holds it while a window made narrow draws the page
+    /// again; off the stack, it goes.
+    @Test func aDraftStaysWhileItsPageIsOnAStack() throws {
+        let uri = try tracker("Run").uri, router = container.router
+        router.openTrackerSettings(uri)
+        weak var draft = try settings("Run")
+        #expect(draft != nil)
+        draft?.draft.name = "Runs"
+        router.select(.home)
+        #expect(try settings("Run").draft.name == "Runs")
+        router.select(.trackers)
+        router.openTrackers()
+        #expect(draft == nil)
+        #expect(try settings("Run").draft.name == "Run")
+    }
+
     /// Another device's edit is followed while nothing here is unsaved, and
     /// never written over an edit.
     @Test func theDraftFollowsTheStoreUntilItIsEdited() throws {

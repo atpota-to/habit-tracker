@@ -5,9 +5,11 @@
 // account change.
 
 import Foundation
+import SwiftUI
 import Synchronization
 import Testing
 import TrackerKit
+import UIKit
 
 @testable import Tracker
 
@@ -233,6 +235,36 @@ import TrackerKit
         #expect(container.router.youPath == [.settings])
         await container.signOut.switchStores(to: "did:plc:next")
         #expect(container.router.youPath.isEmpty && container.router.selectedTab == .home)
+    }
+
+    /// The next account's snapshot can be up before a frame is drawn without
+    /// one. The shell is made again all the same: what its screens kept was the
+    /// last account's.
+    @Test func theShellIsMadeAgainForAnotherAccount() async throws {
+        let container = try launch("-fixture default")
+        await container.start()
+        try await wait { phase(container) == .ready }
+        let first = try #require(container.store.did)
+        container.store.persistNow()
+
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: AppRootView(container: container))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        /// A place's stack, on a phone or an iPad.
+        func stack(in controller: UIViewController?) -> UINavigationController? {
+            guard let controller else { return nil }
+            return controller as? UINavigationController ?? controller.children.lazy.compactMap { stack(in: $0) }.first
+        }
+        try await wait { stack(in: window.rootViewController) != nil }
+        let before = try #require(stack(in: window.rootViewController))
+
+        // Out and straight back in: the first account's snapshot is the next's.
+        await container.signOut.switchStores(to: "did:plc:next")
+        await container.signOut.switchStores(to: first)
+        #expect(phase(container) == .ready)
+        try await wait { stack(in: window.rootViewController).map { $0 !== before } ?? false }
     }
 
     /// What was read of other people for the account left goes with it, and

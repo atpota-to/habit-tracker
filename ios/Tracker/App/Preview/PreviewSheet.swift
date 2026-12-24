@@ -8,6 +8,7 @@
 //     -sheet compose:long       over the limit
 //     -sheet log  log:Run  report  import:Running  accounts  accounts:add  library:Books
 //     -sheet log:Run/2026-10-10       that day's
+//     -sheet import:Running -upload <path>[,<path>…]   the import sheet over these files of the Mac's (`--upload`)
 //     -sheet "log:Garden log/edit"    History's Edit, on its newest entry
 //     -sheet library:Books/Piranesi   that book, or a film in the diary or on
 //                                     the watchlist
@@ -33,6 +34,9 @@ import TrackerKit
         }
         if let toast { say(toast, container.toasts) }
     }
+
+    /// The files the import sheet opens on, as if they had been picked.
+    static var uploads = (value("-upload", in: ProcessInfo.processInfo.arguments) ?? "").split(separator: ",").map { URL(filePath: String($0)) }
 
     private static func value(_ flag: String, in arguments: [String]) -> String? {
         arguments.firstIndex(of: flag).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }

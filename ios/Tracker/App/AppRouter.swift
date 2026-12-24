@@ -53,6 +53,8 @@ import TrackerKit
     private(set) var address: String?
     /// The check-in first run finishes with, over the page it leaves to.
     @ObservationIgnored private var firstCheckin: String?
+    /// The app was opened at a flow whose cover isn't all the way up yet.
+    private var isRaisingFlow = false
 
     @ObservationIgnored let hints = RouteHints()
     @ObservationIgnored let focus = RouteFocus()
@@ -65,6 +67,8 @@ import TrackerKit
     @ObservationIgnored var me: () -> RouteParser.Me? = { nil }
     /// The unsaved-changes questions of the screens that are alive.
     @ObservationIgnored var guards: [GuardedScreen: LeaveGuard] = [:]
+    /// What the pages on the stacks are editing, by page.
+    @ObservationIgnored private var kept: [AppRoute: AnyObject] = [:]
     /// A question that is up, so a second move doesn't put it twice.
     @ObservationIgnored private var asking: Task<Void, Never>?
 
@@ -72,6 +76,7 @@ import TrackerKit
         self.overlays = overlays
         overlays.route = { [weak self] in self?.currentPath }
         overlays.isSignedOut = { [weak self] in self?.phase == .signedOut }
+        settingsDrafts.isOpen = { [weak self] uri in self?.isEditing(uri) == true }
     }
 
     // MARK: Where the app is
@@ -123,6 +128,15 @@ import TrackerKit
     /// waits, else the page showing.
     var gatePath: String { address ?? currentPath }
 
+    /// The app is opening at a flow, and the place under it hasn't been covered
+    /// yet: from before the gate lets the link through until the cover is up.
+    var isOpeningAtFlow: Bool {
+        isRaisingFlow || (phase != .ready && address.map { RouteParser.flowOf($0) != nil } == true)
+    }
+
+    /// The flow's cover is all the way up (`FlowCover`).
+    func flowIsUp() { isRaisingFlow = false }
+
     /// Whether a page is still on a stack, or the flow up.
     func isAlive(_ screen: GuardedScreen) -> Bool {
         switch screen {
@@ -132,11 +146,34 @@ import TrackerKit
         }
     }
 
+    /// A page's model, the same one until the page leaves its stack: a window
+    /// made narrower swaps the iPad's shell for the phone's, which draws every
+    /// page again.
+    func keep<Model: AnyObject>(_ route: AppRoute?, _ make: () -> Model) -> Model {
+        guard let route, isAlive(.page(route)) else { return make() }
+        if let model = kept[route] as? Model { return model }
+        let model = make()
+        kept[route] = model
+        return model
+    }
+
+    /// Whether a tracker's settings, any section of them, are on a stack.
+    private func isEditing(_ uri: String) -> Bool {
+        Place.allCases.contains { place in
+            path(of: place).contains { route in
+                guard case .trackerSettings(uri, _) = route else { return false }
+                return true
+            }
+        }
+    }
+
     private func changed(from old: [AppRoute], to new: [AppRoute]) {
         guard old != new else { return }
         // The page a Back left, once its stack is shorter by it.
         if new.count < old.count, let left = old.last, old.starts(with: new) { focus.left(left) }
         guards = guards.filter { isAlive($0.key) }
+        kept = kept.filter { isAlive(.page($0.key)) }
+        settingsDrafts.settle()
         overlays.settle()
     }
 
@@ -158,6 +195,7 @@ import TrackerKit
             guard let waiting = address else { break }
             address = nil
             apply(DeepLink.resolve(waiting, me: me()))
+            isRaisingFlow = flow != nil
             if let checkin = firstCheckin { openCheckin(checkin) }
             firstCheckin = nil
         case .booting, .onboarding: break
@@ -170,7 +208,7 @@ import TrackerKit
     func open(address next: String) {
         firstCheckin = nil
         switch phase {
-        case .ready: asked(movingTo: nil) { self.apply(DeepLink.resolve(next, me: self.me())) }
+        case .ready: follow(DeepLink.resolve(next, me: me()))
         case .signedOut:
             // A legal page is a sheet over what is showing.
             if let legal = LegalPage.of(path: next) { legalPage = legal } else { visitor = DeepLink.visitor(next) }
@@ -184,6 +222,13 @@ import TrackerKit
     func leaveFirstRun(to landing: String, checkin: String? = nil) {
         open(address: landing)
         firstCheckin = checkin
+    }
+
+    /// Puts a link's page up, once nothing unsaved is in its way. A legal page
+    /// is a sheet, which takes nothing away.
+    private func follow(_ link: DeepLink) {
+        if link.legal != nil { return apply(link) }
+        asked(movingTo: link.editsProfile ? Paths.editProfilePath : nil, leaving: [link.place ?? selectedTab: link.stack]) { self.apply(link) }
     }
 
     /// Puts a link's page up over the page its Back goes to.
@@ -213,7 +258,9 @@ import TrackerKit
         asking = nil
         overlays.closeAll()
         guards = [:]
+        kept = [:]
         flow = nil
+        isRaisingFlow = false
         isEditingProfile = false
         legalPage = nil
         for place in Place.allCases { setPath([], of: place) }
@@ -229,38 +276,76 @@ import TrackerKit
 
     // MARK: Asking first
 
-    /// Runs `move`, or puts the unsaved-changes question of the screen it
-    /// would take away and runs it once that lets go. A move to a page the web
+    /// Runs `move`, or puts the unsaved-changes question of each screen it would
+    /// take away and runs it once they all let go. A move to a page the web
     /// draws with the same screen (another settings section) never asks.
-    private func asked(movingTo next: String?, _ move: @escaping () -> Void) {
-        let place = selectedTab
-        let screen: GuardedScreen? = isEditingProfile ? .editProfile : flow != nil ? .flow : path(of: place).last.map(GuardedScreen.page)
-        let from = isEditingProfile ? Paths.editProfilePath : currentPath
-        guard let screen, let ours = guards[screen], ours.isDirty(),
-              next.map({ !PageTransition.sameScreen(from, $0) }) ?? true else { return move() }
+    /// - Parameter stacks: the stacks `move` changes, as it leaves them. A page
+    ///   it takes off one that isn't showing is brought to the front to ask.
+    /// - Parameter keepsPage: the page showing stays where it is: Edit profile
+    ///   comes and goes over it.
+    private func asked(movingTo next: String?, leaving stacks: [Place: [AppRoute]] = [:], keepsPage: Bool = false,
+                       _ move: @escaping () -> Void) {
+        let unsaved = unsaved(movingTo: next, leaving: stacks, keepsPage: keepsPage)
+        if unsaved.isEmpty { return move() }
         guard asking == nil else { return }
         asking = Task {
-            let goes = await ours.ask()
-            let isStillAsked = !Task.isCancelled
+            var goes = true
+            for screen in unsaved where goes && !Task.isCancelled { goes = await ask(screen) }
+            // An account change has ended this one, and may have begun another.
+            if Task.isCancelled { return }
             asking = nil
-            if goes, isStillAsked { move() }
+            if goes { move() }
         }
     }
 
-    /// Before an account change empties every stack (I-79): each place's top
-    /// screen with unsaved changes is shown and asks. False keeps the account.
-    func canLeave() async -> Bool {
-        if isEditingProfile {
-            if let ours = guards[.editProfile], ours.isDirty(), await !ours.ask() { return false }
-            // Over every page, so none of theirs could be put.
-            isEditingProfile = false
+    /// The screens with something unsaved that a move takes away, the front one
+    /// first: the one showing, wherever the move goes, and what comes off a stack.
+    private func unsaved(movingTo next: String?, leaving stacks: [Place: [AppRoute]], keepsPage: Bool = false) -> [GuardedScreen] {
+        var screens: [GuardedScreen] = []
+        if next != Paths.editProfilePath, isDirty(.editProfile) { screens.append(.editProfile) }
+        let front: GuardedScreen? = flow != nil ? .flow : keepsPage ? nil : path(of: selectedTab).last.map(GuardedScreen.page)
+        if let front, isDirty(front) {
+            if let next, PageTransition.sameScreen(currentPath, next) { return screens }
+            screens.append(front)
         }
-        if flow != nil, let ours = guards[.flow], ours.isDirty(), await !ours.ask() { return false }
-        for place in Place.allCases {
-            guard let top = path(of: place).last, let ours = guards[.page(top)], ours.isDirty() else { continue }
+        for (place, stack) in stacks.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
+            let kept = zip(path(of: place), stack).prefix { $0 == $1 }.count
+            for route in path(of: place).dropFirst(kept).reversed() where isDirty(.page(route)) {
+                // Two sections of one tracker's settings are one form.
+                let isAsked = screens.contains { screen in
+                    guard case .page(let other) = screen else { return false }
+                    return other == route || PageTransition.sameScreen(other.path ?? "", route.path ?? "/")
+                }
+                if !isAsked { screens.append(.page(route)) }
+            }
+        }
+        return screens
+    }
+
+    private func isDirty(_ screen: GuardedScreen) -> Bool { isAlive(screen) && guards[screen]?.isDirty() == true }
+
+    /// Puts a screen's question, with the screen in front to put it on.
+    private func ask(_ screen: GuardedScreen) async -> Bool {
+        guard isDirty(screen) else { return true }
+        if case .page(let route) = screen, let place = Place.allCases.first(where: { path(of: $0).contains(route) }) {
             setFlow(nil)
+            isEditingProfile = false
             selectedTab = place
-            if await !ours.ask() { return false }
+            // What is over it goes too, and holds nothing.
+            if let at = path(of: place).lastIndex(of: route) { setPath(Array(path(of: place)[...at]), of: place) }
+        }
+        // The page is drawn again when the shell was swapped under it, and only
+        // the new one can put its question. Until it is there, nothing goes.
+        for _ in 0..<40 where guards[screen]?.isShown() == false { try? await Task.sleep(for: .milliseconds(50)) }
+        guard let ours = guards[screen], ours.isShown() else { return !isDirty(screen) }
+        return await ours.ask()
+    }
+
+    /// Before an account change empties every stack (I-79): each screen with
+    /// unsaved changes is shown and asks. False keeps the account.
+    func canLeave() async -> Bool {
+        for screen in unsaved(movingTo: nil, leaving: Dictionary(uniqueKeysWithValues: Place.allCases.map { ($0, []) })) {
+            if await !ask(screen) { return false }
         }
         return true
     }
@@ -270,7 +355,7 @@ import TrackerKit
     /// The tab bar and the sidebar. The current place pops to its own page.
     func select(_ place: Place) {
         guard place != selectedTab else {
-            if !path(of: place).isEmpty { asked(movingTo: rootPath(of: place)) { self.setPath([], of: place) } }
+            if !path(of: place).isEmpty { asked(movingTo: rootPath(of: place), leaving: [place: []]) { self.setPath([], of: place) } }
             return
         }
         let change = {
@@ -288,8 +373,10 @@ import TrackerKit
     /// Whether `select` would put the question of the page showing first. The
     /// place it is in, pressed again, takes it away; another leaves it alive.
     func asks(beforeSelecting place: Place) -> Bool {
-        guard flow == nil, let top = path(of: selectedTab).last, let ours = guards[.page(top)], ours.isDirty() else { return false }
-        return place == selectedTab || ours.onTabChange
+        guard flow == nil else { return false }
+        let pages = path(of: selectedTab)
+        if place == selectedTab { return pages.contains { isDirty(.page($0)) } }
+        return pages.last.map { isDirty(.page($0)) && guards[.page($0)]?.onTabChange == true } ?? false
     }
 
     /// Puts a page up. `replace` swaps the page showing for it.
@@ -297,17 +384,25 @@ import TrackerKit
     private func go(_ route: AppRoute, replace: Bool = false) -> Bool {
         guard let phase else { return false }
         if phase == .signedOut { return visit(route, replace: replace) }
-        asked(movingTo: route.path) { self.move(to: route, replace: replace) }
+        asked(movingTo: route.path, leaving: stacks(goingTo: route, replace: replace)) {
+            let stacks = self.stacks(goingTo: route, replace: replace)
+            self.selectedTab = route.place(me: self.me()) ?? self.selectedTab
+            for (place, stack) in stacks { self.setPath(stack, of: place) }
+            self.setFlow(nil)
+            self.isEditingProfile = false
+        }
         return true
     }
 
-    private func move(to route: AppRoute, replace: Bool) {
+    /// The stacks a page going up changes, as it leaves them.
+    private func stacks(goingTo route: AppRoute, replace: Bool) -> [Place: [AppRoute]] {
         let place = route.place(me: me()) ?? selectedTab
-        let kind = PageTransition.kind(from: currentPath, to: route.path ?? "/", action: replace ? .replace : .push, me: me())
-        var stack = path(of: place)
+        // Up or further in goes by the stack it lands on, whichever place shows.
+        let kind = PageTransition.kind(from: self.path(showing: place), to: route.path ?? "/", action: replace ? .replace : .push, me: me())
+        var stack = path(of: place), others: [Place: [AppRoute]] = [:]
         if replace, flow == nil {
             // The page showing goes, wherever it is.
-            if place == selectedTab { _ = stack.popLast() } else { setPath(path(of: selectedTab).dropLast(), of: selectedTab) }
+            if place == selectedTab { _ = stack.popLast() } else { others[selectedTab] = path(of: selectedTab).dropLast() }
             // Under it already: the group it was opened from is gone.
             if stack.last != route { stack.append(route) }
         } else if kind == .back || kind == nil, let at = stack.lastIndex(of: route) {
@@ -318,10 +413,8 @@ import TrackerKit
         } else if stack.last != route {
             stack.append(route)
         }
-        selectedTab = place
-        setPath(stack, of: place)
-        setFlow(nil)
-        isEditingProfile = false
+        others[place] = stack
+        return others
     }
 
     /// A place's own page.
@@ -329,7 +422,7 @@ import TrackerKit
     private func show(_ place: Place, _ before: @escaping () -> Void = {}) -> Bool {
         guard let phase else { return false }
         if phase == .signedOut { return visitSignIn(rootPath(of: place)) }
-        asked(movingTo: rootPath(of: place)) {
+        asked(movingTo: rootPath(of: place), leaving: [place: []]) {
             before()
             self.selectedTab = place
             self.setPath([], of: place)
@@ -342,6 +435,7 @@ import TrackerKit
     private func setFlow(_ next: FlowRoute?) {
         guard next != flow else { return }
         flow = next
+        if next == nil { isRaisingFlow = false }
         guards[.flow] = nil
         overlays.settle()
     }
@@ -371,12 +465,12 @@ import TrackerKit
         if flow != nil {
             asked(movingTo: nil) { self.setFlow(nil) }
         } else if isEditingProfile {
-            asked(movingTo: nil) { self.isEditingProfile = false }
+            asked(movingTo: nil, keepsPage: true) { self.isEditingProfile = false }
         } else if !path(of: selectedTab).isEmpty {
             let place = selectedTab, under = path(of: place).dropLast().last?.path ?? rootPath(of: place)
             asked(movingTo: under) { self.setPath(self.path(of: place).dropLast(), of: place) }
         } else {
-            apply(DeepLink.resolve(fallback, me: me()))
+            follow(DeepLink.resolve(fallback, me: me()))
         }
         return true
     }
@@ -487,7 +581,7 @@ import TrackerKit
     func openEditProfile() -> Bool {
         guard let phase else { return false }
         if phase == .signedOut { return visitSignIn(Paths.editProfilePath) }
-        asked(movingTo: Paths.editProfilePath) {
+        asked(movingTo: Paths.editProfilePath, keepsPage: true) {
             self.setFlow(nil)
             self.selectedTab = .you
             self.isEditingProfile = true
