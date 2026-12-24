@@ -156,7 +156,9 @@ struct LogProblem: View {
     }
 }
 
+#if DEBUG
 #Preview("Log something") {
     @Previewable @State var container = AppContainer.preview()
     LogSheet(trackerUri: nil, date: nil, rkey: nil, edit: false) {}.appEnvironment(container)
 }
+#endif

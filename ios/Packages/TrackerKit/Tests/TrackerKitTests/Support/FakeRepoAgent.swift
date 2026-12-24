@@ -26,6 +26,7 @@ final class FakeRepoAgent: RepoAgent {
         var members: [String: [String: SpaceMember]] = [:]
         var calls: [Call] = []
         var failures: [String: [any Error]] = [:]
+        var gates: [String: FakeStoreServices.Gate] = [:]
         var written = 0
     }
 
@@ -56,6 +57,13 @@ final class FakeRepoAgent: RepoAgent {
     /// `nsid:collection` is only the next one about that collection.
     func fail(_ nsid: String, with errors: any Error...) {
         state.withLock { $0.failures[nsid, default: []] += errors }
+    }
+
+    /// Every procedure `nsid` waits until the gate is opened.
+    func hold(_ nsid: String) -> FakeStoreServices.Gate {
+        let gate = FakeStoreServices.Gate()
+        state.withLock { $0.gates[nsid] = gate }
+        return gate
     }
 
     var calls: [Call] { state.withLock { $0.calls } }
@@ -89,7 +97,9 @@ final class FakeRepoAgent: RepoAgent {
     }
 
     func procedure(_ nsid: String, input: JSONObject) async throws -> JSONValue {
-        try answer(nsid, input)
+        let gate = state.withLock { $0.gates[nsid] }
+        try await gate?.wait()
+        return try answer(nsid, input)
     }
 
     func uploadBlob(_ bytes: Data, encoding: String?) async throws -> JSONValue {

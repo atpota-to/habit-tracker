@@ -96,7 +96,7 @@ private final class ToastController: UIHostingController<ToastRegion> {
 
     private var front: UIViewController? {
         var controller = view.window?.windowScene?.windows.first { !($0 is ToastWindow) }?.rootViewController
-        while let next = controller?.presentedViewController, !next.isBeingDismissed, next.modalPresentationStyle == .fullScreen {
+        while let next = controller?.presentedViewController, !next.isBeingDismissed, next.isCover {
             controller = next
         }
         return controller
