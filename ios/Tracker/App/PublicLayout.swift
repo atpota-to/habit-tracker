@@ -25,9 +25,16 @@ struct PublicLayout: View {
             VisitorDestination(route: router.visitor.first ?? .landing(from: Paths.homePath), isRoot: true)
                 .navigationDestination(for: VisitorRoute.self) { VisitorDestination(route: $0, isRoot: false) }
         }
-        .environment(\.opensPage) { if let route = $0.base as? AppRoute { router.visit(route) } }
+        .environment(\.pageOpener, router)
         // A link that opens another page starts the stack over.
         .id(router.visitor.first)
+    }
+}
+
+/// The visitor's stack holds more than pages, so a link's page goes on it here.
+extension AppRouter: PageOpener {
+    func openPage(_ value: AnyHashable) {
+        if let route = value.base as? AppRoute { visit(route) }
     }
 }
 
