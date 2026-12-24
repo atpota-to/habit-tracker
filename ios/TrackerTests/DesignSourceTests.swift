@@ -32,6 +32,14 @@ import Testing
         }
     }
 
+    /// 10 §5.5: a movement asks Reduce Motion first, a page's scroll and a row
+    /// changing places among them. A fade of the colour alone is `.animation(_:value:)`'s.
+    @Test func movementsAskReduceMotion() throws {
+        for (path, line, code) in try SourceFiles.lines(under: "Tracker") where code.contains("withAnimation(") {
+            #expect(code.contains("reduceMotion"), "\(path):\(line) moves whatever the setting: \(code)")
+        }
+    }
+
     /// The sample account is a Debug build's: a preview over it outside
     /// `#if DEBUG` stops a Release build, which nothing builds by itself.
     @Test func theSampleAccountIsDebugs() throws {

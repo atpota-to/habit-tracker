@@ -60,7 +60,7 @@ struct GallerySocial: View {
 
     private var levels: some View {
         GalleryGroup("LevelCard", note: "The bar is the only ink on it. One with a chevron opens the achievements.") {
-            GalleryGrid(minimum: 300) {
+            GallerySpecimens(minimum: 300) {
                 LevelCard(level: 9, title: "Committed", xpToNext: 340, nextLevel: 10, progress: 0.62, note: "23 days checked in")
                 LevelCard(
                     level: 14, title: "Dedicated", xpToNext: 1240, nextLevel: 15, progress: 0.18, note: "12 badges",

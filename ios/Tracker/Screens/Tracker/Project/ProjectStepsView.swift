@@ -198,6 +198,7 @@ private struct StepEditRow: View {
     let onRemove: () -> Void
     @State private var text: String
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The label over the box, and the 6 between them.
     @ScaledMetric(relativeTo: .footnote) private var labelHeight: CGFloat = 18
 
@@ -272,6 +273,6 @@ private struct StepEditRow: View {
     }
 
     private func move(_ dir: Int) {
-        withAnimation(Motion.quick) { actions.move(id, by: dir) }
+        withAnimation(Motion.quick.unless(reduceMotion)) { actions.move(id, by: dir) }
     }
 }

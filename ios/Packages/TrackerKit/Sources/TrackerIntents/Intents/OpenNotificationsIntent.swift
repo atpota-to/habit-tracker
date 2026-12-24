@@ -6,17 +6,19 @@ import AppIntents
 import Foundation
 import TrackerKit
 
-public struct OpenNotificationsIntent: AppIntent, TargetContentProvidingIntent {
+public struct OpenNotificationsIntent: AppIntent {
     public static let title: LocalizedStringResource = "Open Notifications"
     public static let description = IntentDescription("Opens your notifications and says how many are new.", categoryName: "Friends")
     public static let supportedModes: IntentModes = .foreground(.immediate)
     public static var allowedExecutionTargets: IntentExecutionTargets { .main }
 
     @Dependency private var backend: TrackerBackend
+    @Dependency private var navigator: TrackerNavigator
 
     public init() {}
 
     public func perform() async throws -> some IntentResult & ProvidesDialog {
+        await navigator.open(Paths.notificationsPath)
         let words = Self.words(try await backend.service.newNotifications())
         return .result(dialog: "\(words)")
     }

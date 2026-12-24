@@ -79,7 +79,9 @@ struct ConfirmSheet<Details: View>: View {
                 .buttonStyle(.concept(.secondary, waits: keep.waits))
                 .disabled(isBusy || keep.isDisabled)
             Button(confirm.label) {
-                guard !isBusy else { return }
+                // As it is now, not as it was when the button was drawn: a second
+                // press can come first.
+                guard !busy, !isRunning else { return }
                 isRunning = true
                 Task {
                     await confirm.action()

@@ -22,7 +22,6 @@ struct PageColumns<Content: View>: View {
     }
 
     var body: some View {
-        // Under the main column, a phone's rail is as wide as the page.
         PageColumnsLayout(gap: gap.length, railMax: layout == .phone ? nil : Size.railWMax, mainMin: mainMin) { content }
     }
 }
@@ -38,7 +37,8 @@ nonisolated struct PageColumnsLayout: Layout {
     static let mainMin: CGFloat = 560
 
     var gap: CGFloat
-    /// The widest the rail gets; `nil` for as wide as there is room.
+    /// The widest the rail gets beside the main column; `nil` for as wide as
+    /// there is room.
     var railMax: CGFloat?
     /// The narrowest the main column gets beside it.
     var mainMin = Self.mainMin
@@ -46,7 +46,10 @@ nonisolated struct PageColumnsLayout: Layout {
     /// The two widths, and whether they stand side by side.
     func columns(in width: CGFloat) -> (main: CGFloat, rail: CGFloat, isSplit: Bool) {
         let spare = width - gap - mainMin - Size.railWMin
-        guard spare >= 0 else { return (width, min(railMax ?? width, width), false) }
+        // Under the main column the rail is as wide as the page. A window
+        // on the web is seldom this narrow with its sidebar; an iPad held
+        // upright always is, and 340 left half the page empty.
+        guard spare >= 0 else { return (width, width, false) }
         // Every thousandth point of what is left over is the rail's.
         let rail = min(Size.railWMin + spare / 1000, railMax ?? .infinity)
         return (width - gap - rail, rail, true)
@@ -115,7 +118,7 @@ extension EnvironmentValues {
 /// The page's own content. One to a screen.
 struct MainColumn<Content: View>: View {
     private let content: Content
-    @State private var place = Place()
+    @State private var place = Sighting()
     @Environment(\.mainColumnFrame) private var report
 
     init(@ViewBuilder content: () -> Content) { self.content = content() }
@@ -138,7 +141,7 @@ struct MainColumn<Content: View>: View {
             }
     }
 
-    private final class Place {
+    private final class Sighting {
         var frame: CGRect?
         var isShown = false
     }

@@ -17,6 +17,7 @@ struct PhotoViewerSheet: View {
     @State private var waits: [Int: String] = [:]
     @FocusState private var hasKeys: Bool
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(did: String, photos: [EntryImage], index: Int, when: String) {
         self.did = did
@@ -86,7 +87,7 @@ struct PhotoViewerSheet: View {
     }
 
     private func step(_ dir: Int) {
-        withAnimation(Motion.quick) { state.step(dir) }
+        withAnimation(Motion.quick.unless(reduceMotion)) { state.step(dir) }
     }
 }
 

@@ -299,7 +299,7 @@ private struct ChoiceFace: View {
 
     private func words(gap: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: gap) {
-            FlowLayout(spacing: Space.s2, lineSpacing: Space.s1) {
+            FlowLayout(spacing: Space.s2) {
                 HStack(spacing: Space.s2) {
                     if layout == .row { titleIcon }
                     Text(verbatim: title).type(.row, weight: .heavy)
