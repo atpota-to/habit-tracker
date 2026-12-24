@@ -3,7 +3,8 @@
 //
 // `XCUIElement.typeKey` drops Page Up, Page Down, Home, End and the two Delete
 // keys on an iOS 27.2 simulator: no press reaches the app, whatever has the
-// focus. XCTest's own event does, so this sends that. It isn't in its headers,
+// focus, nor do Return and Esc while a field is written in. XCTest's own event
+// does, so this sends that. It isn't in its headers,
 // so a key says whether it went.
 
 import XCTest
@@ -11,6 +12,8 @@ import XCTest
 nonisolated enum HardwareKey: UInt32 {
     // The keys' usages on the HID keyboard page.
     case four = 0x21
+    case enter = 0x28
+    case escape = 0x29
     case delete = 0x2A
     case home = 0x4A
     case pageUp = 0x4B

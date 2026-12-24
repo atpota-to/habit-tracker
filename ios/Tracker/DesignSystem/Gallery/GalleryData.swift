@@ -375,20 +375,26 @@ struct GalleryData: View {
 // MARK: - Frames
 
 /// Specimens side by side, as many as fit. Built all at once, unlike
-/// `GalleryGrid`: the largest-text audit resizes the words as it looks, and a
-/// lazy grid's guess at what is off the screen then moves what is on it.
+/// `GalleryGrid`: a lazy grid's guess at what is off the screen moves what is on
+/// it, as the largest-text audit resizes the words and as a figure is dragged.
 struct GallerySpecimens<Content: View>: View {
+    private let spacing: CGFloat
     private let content: Content
     @ScaledMetric private var column: CGFloat
 
     /// - Parameter minimum: A column's least width at the default text size.
-    init(minimum: CGFloat, @ViewBuilder content: () -> Content) {
+    init(minimum: CGFloat, spacing: CGFloat = Space.s3, @ViewBuilder content: () -> Content) {
         _column = ScaledMetric(wrappedValue: minimum, relativeTo: .footnote)
+        self.spacing = spacing
         self.content = content()
     }
 
     var body: some View {
-        BoardLayout(columns: .fitting(column, least: 1), gap: Space.s3) { content }
+        BoardLayout(columns: .fitting(column, least: 1), gap: spacing) {
+            // As tall as each is: held to its row's height, as a tile is, words
+            // that wrap are cut to a line.
+            ForEach(subviews: content) { $0.fixedSize(horizontal: false, vertical: true) }
+        }
     }
 }
 

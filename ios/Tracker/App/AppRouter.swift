@@ -339,7 +339,9 @@ import TrackerKit
     private func isDirty(_ screen: GuardedScreen) -> Bool { isAlive(screen) && guards[screen]?.isDirty() == true }
 
     /// Puts a screen's question, with the screen in front to put it on.
-    private func ask(_ screen: GuardedScreen) async -> Bool {
+    /// - Parameter afterSheets: another question or a sheet standing aside may
+    ///   still be going down. This one is a sheet too, and waits for it.
+    private func ask(_ screen: GuardedScreen, afterSheets: Bool = false) async -> Bool {
         guard isDirty(screen) else { return true }
         if case .page(let route) = screen, let place = Place.allCases.first(where: { path(of: $0).contains(route) }) {
             setFlow(nil)
@@ -348,6 +350,7 @@ import TrackerKit
             // What is over it goes too, and holds nothing.
             if let at = path(of: place).lastIndex(of: route) { setPath(Array(path(of: place)[...at]), of: place) }
         }
+        if afterSheets { await PresentedSheets.areDown() }
         // The page is drawn again when the shell was swapped under it, and only
         // the new one can put its question. Until it is there, nothing goes.
         for _ in 0..<40 where guards[screen]?.isShown() == false { try? await Task.sleep(for: .milliseconds(50)) }
@@ -356,10 +359,26 @@ import TrackerKit
     }
 
     /// Before an account change empties every stack (I-79): each screen with
-    /// unsaved changes is shown and asks. False keeps the account.
-    func canLeave() async -> Bool {
-        for screen in unsaved(movingTo: nil, leaving: Dictionary(uniqueKeysWithValues: Place.allCases.map { ($0, []) })) {
-            if await !ask(screen) { return false }
+    /// unsaved changes is shown and asks, and false keeps the account. `sheet`
+    /// is the id of the overlay the press was on: no page can ask under a sheet,
+    /// so it stands aside. A yes comes back to where the press was; a no stays
+    /// on the page that asked, and the sheet closes.
+    func canLeave(under sheet: String? = nil) async -> Bool {
+        let unsaved = unsaved(movingTo: nil, leaving: Dictionary(uniqueKeysWithValues: Place.allCases.map { ($0, []) }))
+        if unsaved.isEmpty { return true }
+        let place = selectedTab
+        if let sheet { overlays.standAside(sheet) }
+        for screen in unsaved {
+            if await ask(screen, afterSheets: true) { continue }
+            if let sheet { overlays.close(sheet) }
+            return false
+        }
+        selectedTab = place
+        if flow == nil { await PresentedSheets.areDown() }
+        if let sheet {
+            overlays.comeBack(sheet)
+            // What follows may take it down again.
+            await PresentedSheets.isUp()
         }
         return true
     }

@@ -132,6 +132,7 @@ private struct SportGrid: View {
     let model: NewTrackerViewModel
     @AccessibilityFocusState private var isAtFirst: Bool
     @Environment(\.formScroll) private var scroll
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let sports = Workout.sports
@@ -147,7 +148,7 @@ private struct SportGrid: View {
             guard model.state.needsSport else { return }
             // Once it has been laid out.
             try? await Task.sleep(for: .milliseconds(50))
-            withAnimation(.snappy) { scroll?.reveal(Self.place) }
+            withAnimation(Motion.step.unless(reduceMotion)) { scroll?.reveal(Self.place) }
         }
         .onChange(of: model.stop) { _, stop in
             guard stop.missing == .sport else { return }

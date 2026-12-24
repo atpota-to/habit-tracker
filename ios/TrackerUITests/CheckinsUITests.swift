@@ -47,9 +47,10 @@ nonisolated final class CheckinsUITests: XCTestCase {
         up.tap()
         XCTAssertTrue(app.buttons["Move Evening up"].wait(for: \.isEnabled, toEqual: false, timeout: 5))
 
-        // And back, by hand.
+        // And back, by hand. The row takes a moment to lift, longer on a busy
+        // Mac: a finger gone before it has puts it back where it was.
         let from = app.staticTexts["Evening"].firstMatch, to = app.staticTexts["Mood"].firstMatch
-        from.press(forDuration: 1.2, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 1)
+        from.press(forDuration: 1.5, thenDragTo: to, withVelocity: 100, thenHoldForDuration: 1.5)
         XCTAssertTrue(app.buttons["Move Morning up"].wait(for: \.isEnabled, toEqual: false, timeout: 5), "Morning is first again")
         app.buttons["Done"].tap()
         XCTAssertTrue(app.buttons["New check-in"].waitForExistence(timeout: 5))
@@ -136,9 +137,10 @@ nonisolated final class CheckinsUITests: XCTestCase {
     }
 
     @MainActor func testTheyPassTheSystemsAudit() throws {
-        for route in ["/check-ins", "/check-ins/evening"] {
+        for (route, words) in [("/check-ins", "New check-in"), ("/check-ins/evening", "Delete this check-in")] {
             let app = open(route)
-            XCTAssertTrue(app.staticTexts.firstMatch.waitForExistence(timeout: 60))
+            // The page, not what opens it.
+            XCTAssertTrue(app.buttons[words].waitForExistence(timeout: 60))
             try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
                 XCTContext.runActivity(named: "\(route): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
                 return issue.element?.elementType == .tabBar

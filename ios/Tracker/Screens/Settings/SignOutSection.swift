@@ -1,7 +1,8 @@
 // Sign out, under the rows on You and on Settings (docs/ios/port/
 // 13-screens-social-you.md §12.10; `src/screens/settings/SignOut.jsx`). It asks
 // first whenever signing out would lose or hold back something, or lands in
-// another account, and says what; otherwise it signs out at once.
+// another account, and says what; otherwise it signs out at once. A page left
+// with unsaved changes, in any tab, asks about them before that.
 
 import SwiftUI
 import TrackerKit
@@ -10,6 +11,7 @@ struct SignOutSection: View {
     /// The page's head prints the handle already (You).
     var handleInHead = false
     @Environment(AuthSession.self) private var auth
+    @Environment(AppRouter.self) private var router
     @Environment(SyncStatus.self) private var sync
     @Environment(CheckinDeviceStore.self) private var device
     @Environment(ToastCenter.self) private var toasts
@@ -20,7 +22,7 @@ struct SignOutSection: View {
     var body: some View {
         let warning = warning
         FlowLayout(spacing: Space.s4, lineSpacing: Space.s2) {
-            Button("Sign out") { if warning.isEmpty { Task { await leave() } } else { isAsking = true } }
+            Button("Sign out") { Task { await signOut() } }
                 .buttonStyle(.concept(.secondary, size: .sm, busy: isLeaving && !isAsking, busyLabel: "Signing out"))
             if let handle = auth.session?.handle, !handle.isEmpty, !handleInHead {
                 Text(verbatim: "Signed in as @\(handle)").type(.caption, weight: .semibold).foregroundStyle(Palette.dim)
@@ -44,6 +46,12 @@ struct SignOutSection: View {
             sync.pending, YouSettings.hasDeviceCheckinSettings(checkins: device.checkins, later: device.later),
             hasHealth: auth.session.flatMap { health?.state.hasLinks(did: $0.did) } == true,
             next: auth.accounts.first { $0.signedIn && !$0.active }?.entry)
+    }
+
+    private func signOut() async {
+        guard !isLeaving, await router.canLeave(under: nil) else { return }
+        // What a page just saved may be waiting to sync.
+        if warning.isEmpty { await leave() } else { isAsking = true }
     }
 
     private func leave() async {

@@ -177,9 +177,24 @@ nonisolated final class CheckinUITests: XCTestCase {
         asks("How far did you run?", in: app)
         app.typeKey("n", modifierFlags: [])
         XCTAssertTrue(app.buttons["Keep the note"].waitForExistence(timeout: 10))
-        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(HardwareKey.escape.press())
         XCTAssertTrue(app.buttons["Keep the note"].waitForNonExistence(timeout: 10))
-        app.typeKey(.escape, modifierFlags: [])
+        // A figure written keeps the arrows; Esc puts it back before it leaves.
+        let log = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Log '")).firstMatch
+        app.descendants(matching: .any)["Run, in km"].firstMatch.tap()
+        app.typeText("7.5")
+        XCTAssertTrue(HardwareKey.enter.press())
+        XCTAssertTrue(app.textFields["Run, in km"].waitForNonExistence(timeout: 10))
+        // Whatever would take the focus from it has had its turn.
+        sleep(1)
+        XCTAssertTrue(HardwareKey.leftArrow.press())
+        XCTAssertTrue(log.wait(for: \.label, toEqual: "Log 7.4 km", timeout: 5), log.label)
+        app.descendants(matching: .any)["Run, in km"].firstMatch.tap()
+        app.typeText("9")
+        XCTAssertTrue(HardwareKey.escape.press())
+        XCTAssertTrue(app.textFields["Run, in km"].waitForNonExistence(timeout: 10))
+        XCTAssertEqual(log.label, "Log 7.4 km")
+        XCTAssertTrue(HardwareKey.escape.press())
         XCTAssertTrue(app.staticTexts["How far did you run?"].waitForNonExistence(timeout: 10))
     }
 

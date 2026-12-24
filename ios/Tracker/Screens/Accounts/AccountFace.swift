@@ -32,7 +32,6 @@ struct AccountFace: View {
 struct AccountRow<Trailing: View>: View {
     private let account: AccountEntry
     private let subtitle: String?
-    private let value: String?
     private let busy: String?
     private let isCurrent: Bool
     private let action: (() -> Void)?
@@ -42,15 +41,14 @@ struct AccountRow<Trailing: View>: View {
     /// - Parameters:
     ///   - subtitle: In place of the handle and when it was last used.
     ///   - busy: What it says while it is on its way: "Opening bsky.social".
-    ///   - isCurrent: The account the app is in.
+    ///   - isCurrent: The account the app is in, which has a check at its end.
     ///   - action: What a press does; nil while the list is edited.
     init(
-        _ account: AccountEntry, subtitle: String? = nil, value: String? = nil, busy: String? = nil, isCurrent: Bool = false,
-        action: (() -> Void)? = nil, @ViewBuilder trailing: () -> Trailing = { EmptyView() }
+        _ account: AccountEntry, subtitle: String? = nil, busy: String? = nil, isCurrent: Bool = false, action: (() -> Void)? = nil,
+        @ViewBuilder trailing: () -> Trailing = { EmptyView() }
     ) {
         self.account = account
         self.subtitle = subtitle
-        self.value = value
         self.busy = busy
         self.isCurrent = isCurrent
         self.action = action
@@ -58,16 +56,31 @@ struct AccountRow<Trailing: View>: View {
     }
 
     var body: some View {
-        let name = AccountList.accountName(account)
-        ListRow(
-            title: name, subtitle: subtitle ?? AccountList.accountMeta(account, clock.now(), cal: clock.cal),
-            value: (busy ?? value).map { ListRowValue($0) },
-            chevron: busy == nil && action != nil && Trailing.self == EmptyView.self,
-            target: action.map { .perform($0) }, size: .lg, current: isCurrent
-        ) {
-            Avatar(name: name, size: .s40, imageURL: account.avatar.flatMap(URL.init(string:)))
-        } trailing: {
-            trailing
+        let subtitle = subtitle ?? AccountList.accountMeta(account, clock.now(), cal: clock.cal)
+        if isCurrent {
+            ListRow(title: name, a11yValue: subtitle, size: .lg, current: true) {
+                avatar
+            } subtitle: {
+                ListRowSubtitle(text: subtitle)
+            } value: {
+                ConceptIconView(.check, size: 18, relativeTo: .callout)
+            }
+        } else {
+            ListRow(
+                title: name, subtitle: subtitle, value: busy.map { ListRowValue($0) },
+                chevron: busy == nil && action != nil && Trailing.self == EmptyView.self,
+                target: action.map { .perform($0) }, size: .lg
+            ) {
+                avatar
+            } trailing: {
+                trailing
+            }
         }
+    }
+
+    private var name: String { AccountList.accountName(account) }
+
+    private var avatar: some View {
+        Avatar(name: name, size: .s40, imageURL: account.avatar.flatMap(URL.init(string:)))
     }
 }

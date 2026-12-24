@@ -28,6 +28,16 @@ nonisolated final class HomeUITests: XCTestCase {
         XCTAssertEqual(plus.frame.minY, before, accuracy: 1, "a log never moves a row from under the finger")
     }
 
+    /// A row's done button is a switch, and reads as on once pressed.
+    @MainActor func testARowsDoneIsASwitch() {
+        let app = open("no-checkins")
+        let stretch = app.switches["Stretch done today"].firstMatch
+        XCTAssertTrue(stretch.waitForExistence(timeout: 60))
+        XCTAssertFalse(stretch.isOn)
+        stretch.tap()
+        XCTAssertTrue(stretch.wait(for: \.isOn, toEqual: true, timeout: 10))
+    }
+
     @MainActor func testLastNightIsLetGoAndPutBack() {
         let app = open("evening:2", "-clock", "2026-10-19T07:30")
         let letGo = app.buttons["Let it go"]

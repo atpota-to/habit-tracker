@@ -100,14 +100,14 @@ nonisolated struct HealthReadTests {
     // MARK: The clocks change
 
     @Test func daysOf23And25Hours() async throws {
-        let long = try #require(LocalDay("2026-10-25", b.cal)), short = try #require(LocalDay("2026-03-29", b.cal))
+        let long = try #require(HealthDay("2026-10-25", b.cal)), short = try #require(HealthDay("2026-03-29", b.cal))
         #expect(long.time.duration == 25 * 3600 && short.time.duration == 23 * 3600)
-        #expect(LocalDay("2026-02-30", b.cal) == nil && LocalDay("", b.cal) == nil)
+        #expect(HealthDay("2026-02-30", b.cal) == nil && HealthDay("", b.cal) == nil)
         // Midnight itself is skipped in Santiago, and the day starts at one.
         let santiago = JSCalendar(timeZone: TimeZone(identifier: "America/Santiago")!)
-        let late = try #require(LocalDay("2026-09-06", santiago))
+        let late = try #require(HealthDay("2026-09-06", santiago))
         #expect(late.time.duration == 23 * 3600 && santiago.parts(of: late.time.start).hour == 1)
-        #expect(LocalDay("2026-09-05", santiago)?.time.end == late.time.start)
+        #expect(HealthDay("2026-09-05", santiago)?.time.end == late.time.start)
 
         let water = B.tracker("water", measuredWater)
         b.setNow("2026-10-26T12:00:00.000Z")
@@ -133,8 +133,8 @@ nonisolated struct HealthReadTests {
         add(.asleepDeep, "2026-10-17", 15, 1)
         add(.asleepCore, "2026-10-17", 19, 2)
         #expect(try await b.values(B.link("sleep"), of: sleep, "2026-10-16", "2026-10-17", "2026-10-18") == ["2026-10-17 = 9", "2026-10-18 = 2"])
-        #expect(LocalDay.night(of: b.at("2026-10-17", 17, 59), b.cal) == "2026-10-17" && LocalDay.night(of: b.at("2026-10-17", 18), b.cal) == "2026-10-18")
-        let long = try #require(LocalDay.night("2026-10-25", b.cal))
+        #expect(HealthDay.night(of: b.at("2026-10-17", 17, 59), b.cal) == "2026-10-17" && HealthDay.night(of: b.at("2026-10-17", 18), b.cal) == "2026-10-18")
+        let long = try #require(HealthDay.night("2026-10-25", b.cal))
         #expect(long.start == b.at("2026-10-24", 18) && long.end == b.at("2026-10-25", 18) && long.duration == 25 * 3600)
     }
 

@@ -22,7 +22,7 @@ struct GalleryInputs: View {
 
     var body: some View {
         GalleryGroup("The inputs on a page", note: "The same inputs off a card: a log sheet, a tracker’s page.") {
-            GalleryGrid(minimum: 320, spacing: Space.s4) {
+            GallerySpecimens(minimum: 320, spacing: Space.s4) {
                 light("AmountInput, its Log in the sheet’s foot", .brick, title: "Log a run") {
                     AmountInput(
                         value: $km, step: 0.1, unit: "km", label: "The run in km", picks: Self.runPicks, showLog: false, surface: .page)
@@ -85,7 +85,7 @@ struct GalleryLongFigures: View {
             "Long figures",
             note: "A figure that would run under a nudge steps down to fit; a short one keeps the full size. A measured distance keeps two places."
         ) {
-            GalleryGrid(minimum: 340, spacing: Space.s4) {
+            GallerySpecimens(minimum: 340, spacing: Space.s4) {
                 GalleryLongFigure(start: 157.4, unit: "lb", label: "Weight in lb")
                 GalleryLongFigure(start: 10, decimals: 2, unit: "km", label: "Distance in km")
                 GalleryLongFigure(start: 100, decimals: 2, unit: "km", label: "Distance in km")

@@ -117,7 +117,7 @@ struct NoteInput: View {
         let count = maxLength.flatMap {
             A11yText.countShows(length: length, max: $0) ? A11yText.charCountText(length: length, max: $0) : nil
         }
-        return [hint, count].compactMap { $0 }.joined(separator: ". ")
+        return FieldHint.join(hint, count)
     }
 }
 
