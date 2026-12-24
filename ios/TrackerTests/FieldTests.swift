@@ -64,8 +64,11 @@ import TrackerKit
 
         words.resignFirstResponder()
         try await settle { !words.isFirstResponder }
-        words.selectedRange = NSRange(location: 3, length: 0)
+        // SwiftUI hears of it a moment later. Then as a touch does it: the
+        // keyboard first, and the caret where the finger is.
+        try await Task.sleep(for: .milliseconds(200))
         words.becomeFirstResponder()
+        words.selectedRange = NSRange(location: 3, length: 0)
         try await Task.sleep(for: .milliseconds(200))
         words.insertText("ning")
         try await settle { draft.text == "Running today n" }

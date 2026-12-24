@@ -138,7 +138,7 @@ import TrackerKit
 
     /// The flow's cover is all the way up, or all the way down (`FlowCover`).
     func flowIsUp() { (isRaisingFlow, isCoverUp) = (false, true) }
-    func flowIsDown() { isCoverUp = false }
+    func flowIsDown() { if isCoverUp { isCoverUp = false } }
 
     /// Where a sheet goes up: over the flow, or over the page once its cover has
     /// gone. UIKit drops one asked for while the cover and a sheet over it go.
