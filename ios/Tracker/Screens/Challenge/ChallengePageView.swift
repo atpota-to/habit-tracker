@@ -198,10 +198,13 @@ struct ChallengeFootView: View {
                     page.act(main, on: tracker)
                 }
                 .buttonStyle(.concept(.label, size: size, full: true))
+                .keyboardShortcut(.defaultAction)
                 .accessibilityFocused($isOnMain)
             }
             if let join = foot.join {
-                Button(join.label) { model.openJoin() }.buttonStyle(.concept(.label, size: size, full: true))
+                Button(join.label) { model.openJoin() }
+                    .buttonStyle(.concept(.label, size: size, full: true))
+                    .keyboardShortcut(.defaultAction)
             }
         }
         .frame(maxWidth: .infinity)
