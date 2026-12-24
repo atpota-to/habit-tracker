@@ -87,7 +87,8 @@ import UIKit
             config: world.config, transport: network, tokens: world.tokens, web: network, kv: world.kv, clock: world.clock,
             ids: SystemIDSource(), connectivity: world.connectivity, isKnownOffline: { false },
             outbox: try Outbox(log: OutboxLog(url: world.files.outboxLog)), snapshots: SnapshotCache(files: world.files),
-            images: PreviewImages.session(world.transport), notifications: system, files: world.files, glance: lockScreen.system))
+            images: PreviewImages.session(world.transport), health: PreviewHealth.engine(world), notifications: system, files: world.files,
+            glance: lockScreen.system))
         await container.start()
         try await wait { container.store.loadedAt != nil }
         container.router.gate(.ready)
@@ -175,6 +176,45 @@ import UIKit
         // The last one signs out to the landing.
         #expect(await c.auth.logout().ok)
         #expect(!c.auth.isAuthenticated && c.store.did == nil)
+    }
+
+    /// Apple asks once for the phone, not for each account; what a tracker
+    /// reads is its account's. A switch keeps both, and an account signed out
+    /// takes its own and leaves the other's watched (README N6.3b).
+    @Test func eachAccountKeepsItsAppleHealth() async throws {
+        let app = try await launch("-fixture default -accounts -health samples"), c = app.container
+        let health = try #require(c.health), device = c.store.healthDevice
+        health.observers.start()
+
+        /// Fills in Run from Apple Health, and whether that was asked about.
+        func link() async throws -> (uri: String, wasAsked: Bool) {
+            let run = try #require(c.store.trackers.first { $0.tracker.name == "Run" })
+            let tools = HealthTools(store: c.store, spaces: c.spaces, toasts: c.toasts, clock: c.clock, engine: health)
+            let sheet = try #require(HealthLinkModel(.use, for: run, tools: tools))
+            await sheet.askFirst()
+            let wasAsked = sheet.flow.step == .explain
+            if wasAsked { sheet.send(.continueToSystem) }
+            try await wait { sheet.flow.step == .outcome }
+            sheet.send(.done)
+            try await wait { device.entry(run.uri)?.syncHere == true && c.sync.pending == 0 }
+            return (run.uri, wasAsked)
+        }
+
+        let alexs = try await link()
+        #expect(alexs.wasAsked && alexs.uri.contains(app.alex))
+        try await wait { !health.observers.types.isEmpty }
+        app.sheet().leave(by: .switching(try #require(app.other)))
+        try await wait { c.store.did == Self.mira && c.store.loadedAt != nil && c.store.trackersReady }
+        #expect(device.entry(alexs.uri)?.syncHere == true && !health.observers.types.isEmpty)
+        let miras = try await link()
+        #expect(!miras.wasAsked && miras.uri.contains(Self.mira))
+        #expect(device.entry(alexs.uri)?.syncHere == true)
+
+        #expect(await c.auth.logout().ok)
+        #expect(c.store.did == app.alex && device.entry(miras.uri) == nil && device.entry(alexs.uri)?.syncHere == true)
+        // It watches from the file, and has had time to follow it.
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(!health.observers.types.isEmpty)
     }
 
     // MARK: Asking first
@@ -325,8 +365,9 @@ import UIKit
         #expect(overlays.presented?.id == id && hold.keep { Kept() } === kept)
         overlays.standAside(id)
         overlays.close(id)
-        overlays.comeBack(id)
         #expect(overlays.presented?.kind == .compose && overlays.held.isEmpty)
+        overlays.comeBack(id)
+        #expect(overlays.presented?.kind == .compose)
         #expect(hold.keep { Kept() } !== kept)
     }
 

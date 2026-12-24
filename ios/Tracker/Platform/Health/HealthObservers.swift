@@ -42,7 +42,7 @@ import TrackerKit
     var unlinked: () -> Void = {}
 
     /// The types watched, each with its metrics.
-    private var types: [HKSampleType: Set<String>] = [:]
+    private(set) var types: [HKSampleType: Set<String>] = [:]
     private var stops: [HKSampleType: @Sendable () -> Void] = [:]
     /// To ask again about when the app is in front: Apple Health was locked,
     /// or the account not read yet.

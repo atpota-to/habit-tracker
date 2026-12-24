@@ -145,7 +145,7 @@ typealias AppOverlay = OverlayQueue.Overlay<OverlayPayload>
         } else {
             while !stack.held.isEmpty, !stack.holdsCompose(route: route()) {
                 stack.release()
-                guard let next = stack.open.last, case .compose(let payload) = next.payload, refuses(payload) else { return }
+                guard let next = stack.open.last, case .compose(let payload) = next.payload, refuses(payload) else { break }
                 stack.close(next.id)
             }
         }
