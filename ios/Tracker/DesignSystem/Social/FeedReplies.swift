@@ -141,7 +141,8 @@ private struct FeedReplyField: View {
         let arrangement = textSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 0)) : AnyLayout(HStackLayout(spacing: Space.s2))
         arrangement {
-            TextField(text: $text, prompt: prompt) { Text(verbatim: label) }
+            let wraps = WrappedPrompt.isNeeded(for: label, at: textSize)
+            TextField(text: $text, prompt: wraps ? Text(verbatim: "") : prompt) { Text(verbatim: label) }
                 .type(.body)
                 .focused($isFocused)
                 .modifier(AlsoFocused(by: focus))
@@ -153,6 +154,7 @@ private struct FeedReplyField: View {
                 .frame(minHeight: Size.target)
                 .accessibilityLabel(Text(verbatim: label))
                 .accessibilityHint(Text(verbatim: note ?? ""))
+                .modifier(WrappedPrompt(words: wraps ? label : nil, role: .body, isShown: text.isEmpty))
             Button(action: send) { Text(verbatim: sendLabel) }
                 .buttonStyle(FeedSendStyle())
                 .disabled(isEmpty)
