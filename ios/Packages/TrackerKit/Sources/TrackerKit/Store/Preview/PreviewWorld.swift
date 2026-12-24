@@ -232,8 +232,8 @@ public struct PreviewWorld: Sendable {
 
     // MARK: As it runs
 
-    /// `-offline`: the network goes once the account's first load is in, or has
-    /// failed, as a device's does. Returns at once without it.
+    /// `-offline`: the network goes once the account's first load is over: in, as
+    /// a device's does, or failed (`-first-load fail`). Returns at once without it.
     @MainActor public func follow(_ store: TrackerStore) async {
         guard arguments.offline else { return }
         while did != nil, store.loadedAt == nil, store.status != .error {
