@@ -158,8 +158,8 @@ extension HealthWords {
     public static func removeSaved(count n: Int?, allowed: Bool) -> HealthCardWords {
         HealthCardWords(
             title: "Also remove the \(n.map(entries) ?? "entries") this app saved to Apple Health",
-            description: allowed ? "Left off, they stay in Apple Health."
-                : "Apple Health no longer lets this app change them. You can remove them in Apple Health.")
+            description: allowed ? "Left off, \(n == 1 ? "it stays" : "they stay") in Apple Health."
+                : "Apple Health no longer lets this app change \(n == 1 ? "it" : "them"). You can remove \(n == 1 ? "it" : "them") in Apple Health.")
     }
 
     // MARK: The copy confirmation (§4.4)
