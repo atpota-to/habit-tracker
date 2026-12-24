@@ -28,16 +28,14 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
     /// the least room there has to be over them.
     @MainActor private func keysTop(in app: XCUIApplication) -> CGFloat { app.keyboards.firstMatch.frame.minY - 17 - 8 }
 
-    /// Drags the page a little by its margin, which puts the keyboard away.
-    @MainActor private func putKeysAway(in app: XCUIApplication) {
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.985, dy: 0.3)).press(
-            forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.985, dy: 0.45)))
-    }
-
     /// Scrolls the page until the element can be pressed: by its middle, which
     /// one half under the page's foot can't, though it says that it is hittable.
+    /// At the largest text the foot takes the last third of the screen.
     @MainActor private func reach(_ element: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<16 where !element.exists || !element.isHittable || element.frame.midY > app.frame.height * 0.8 { app.swipeUp(velocity: .slow) }
+        for _ in 0..<16 where !element.exists || !element.isHittable { app.swipeUp(velocity: .slow) }
+        for _ in 0..<4 where element.frame.midY > app.frame.height * 0.6 {
+            drag(app, by: -160)
+        }
         XCTAssertTrue(element.isHittable, "\(element)")
     }
 
@@ -171,7 +169,7 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
             XCTAssertTrue(starting("Round 3. You 9.", in: app).waitForExistence(timeout: 5))
             // Ready for the next round, until the page is moved.
             XCTAssertFalse(end.exists)
-            putKeysAway(in: app)
+            drag(app, by: 130, from: 0.3)
         }
         XCTAssertTrue(end.waitForExistence(timeout: 5))
         end.tap()
@@ -194,7 +192,7 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
             XCTAssertTrue(starting("End ", in: app).waitForNonExistence(timeout: 5))
             XCTAssertTrue(first.isHittable)
             XCTAssertLessThan(first.frame.maxY, keysTop(in: app))
-            putKeysAway(in: app)
+            drag(app, by: 130, from: 0.3)
         }
         XCTAssertTrue(starting("End ", in: app).waitForExistence(timeout: 5))
     }
