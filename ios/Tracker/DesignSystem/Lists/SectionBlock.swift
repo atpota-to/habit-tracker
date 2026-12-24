@@ -70,6 +70,37 @@ private struct SectionHeadInset: ViewModifier {
     }
 }
 
+/// An action's words, on one line wherever that fits. Measured on one line and
+/// then given a hair less, a plain text wraps in the height of that line, over
+/// what stands above and below it.
+struct SectionActionWords: View {
+    private let words: String
+
+    init(_ words: String) { self.words = words }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(verbatim: words).fixedSize()
+            Text(verbatim: words)
+        }
+    }
+}
+
+/// Where a section's action stands: its words end at the content's edge, near
+/// enough, or start where the title does once it is under it.
+struct SectionActionInset: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    func body(content: Content) -> some View {
+        let stacks = textSize.isAccessibilitySize
+        // Moved, not padded by less than nothing: the words keep the width they
+        // were measured at.
+        content
+            .padding(.trailing, stacks ? 0 : -Space.s1)
+            .offset(x: stacks ? -Space.s2 : 0)
+    }
+}
+
 /// A section's heading and its action, on a line 44 high at the least. The
 /// action goes under the heading at the largest text sizes.
 struct SectionHead<End: View>: View {
@@ -108,12 +139,10 @@ struct SectionHead<End: View>: View {
             Group {
                 end
                 if let action {
-                    ActionLink(target: action.target) { Text(verbatim: action.label) }
+                    ActionLink(target: action.target) { SectionActionWords(action.label) }
                         .buttonStyle(.concept(.text, size: .sm))
                         .accessibilityLabel(Text(verbatim: A11yText.sectionActionName(label: action.label, title: title)))
-                        // Its words end at the content's edge, near enough.
-                        .padding(.trailing, -Space.s1)
-                        .padding(.leading, stacks ? -Space.s2 : 0)
+                        .modifier(SectionActionInset())
                 }
             }
             // A quiet title keeps its own line's height: a button reaches over

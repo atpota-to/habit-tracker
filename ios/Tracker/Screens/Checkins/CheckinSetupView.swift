@@ -42,6 +42,7 @@ private struct CheckinSetupPage: View {
     @Environment(AppRouter.self) private var router
     @Environment(\.appRoute) private var route
     @Environment(\.layoutMode) private var layout
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(model: CheckinSetupViewModel, retry: LoadRetry) {
         _model = State(initialValue: model)
@@ -110,7 +111,7 @@ private struct CheckinSetupPage: View {
     /// To the first thing that stops it saving, its words in view.
     private func show(_ stop: CheckinSetupViewModel.Stop?, _ scroller: ScrollViewProxy) {
         guard let field = stop?.field, model.state.errors[field] != nil else { return }
-        withAnimation(Motion.step) { scroller.scrollTo(CheckinErrorLine.id(field), anchor: .center) }
+        withAnimation(Motion.step.unless(reduceMotion)) { scroller.scrollTo(CheckinErrorLine.id(field), anchor: .center) }
         if field == "name" { isNaming = true } else { stoppedAt = field }
     }
 

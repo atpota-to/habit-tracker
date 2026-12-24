@@ -19,6 +19,7 @@ struct GoalPlanFields: View {
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.storeClock) private var clock
     @Environment(\.formScroll) private var scroll
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private enum Spot: Hashable {
         case amount(Int)
@@ -48,7 +49,7 @@ struct GoalPlanFields: View {
         .onChange(of: form.shown) { _, shown in
             guard let shown else { return }
             focused = .amount(shown.row)
-            withAnimation(Motion.quick) { scroll?.reveal(CheckpointID(row: shown.row)) }
+            withAnimation(Motion.quick.unless(reduceMotion)) { scroll?.reveal(CheckpointID(row: shown.row)) }
         }
         .task {
             guard let addOnOpen else { return }
