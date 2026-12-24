@@ -99,6 +99,7 @@ struct FollowSwipe: View {
     }
 }
 
+#if DEBUG
 #Preview("FollowButton") {
     VStack(spacing: Space.s3) {
         FollowButton(did: "did:plc:mira", name: "Mira", full: true)
@@ -107,3 +108,4 @@ struct FollowSwipe: View {
     .padding()
     .appEnvironment(.preview())
 }
+#endif

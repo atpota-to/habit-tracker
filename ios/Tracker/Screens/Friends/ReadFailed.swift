@@ -60,6 +60,7 @@ struct QuietNote: View {
     }
 }
 
+#if DEBUG
 #Preview("ReadFailed") {
     VStack(alignment: .leading, spacing: Space.s5) {
         ReadFailed("Couldn’t load the replies.") {}
@@ -68,3 +69,4 @@ struct QuietNote: View {
     .padding()
     .appEnvironment(.preview())
 }
+#endif

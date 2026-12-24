@@ -19,6 +19,9 @@ import Foundation
     public var flags: HealthFlags
     /// What this device is called in a sentence.
     public var word: DeviceWord
+    /// Is the app on the screen, or coming to it? In the background there are
+    /// seconds, so a workout tracker reads its last month alone.
+    public var isInFront: () -> Bool = { true }
     public var log: LogSink
 
     /// Whatever isn't given is kept in memory and starts empty.
@@ -80,11 +83,18 @@ struct HealthDue {
     var vouched: Set<String> = []
     /// Today's copy goes now, however lately it last went.
     var force = false
+    /// The days whose workouts' routes are asked for again, those known to
+    /// have none too.
+    var routes: Set<String> = []
+    /// Every one of them is.
+    var allRoutes = false
 
     mutating func add(_ other: HealthDue) {
         days.formUnion(other.days)
         vouched.formUnion(other.vouched)
         force = force || other.force
+        routes.formUnion(other.routes)
+        allRoutes = allRoutes || other.allRoutes
     }
 }
 

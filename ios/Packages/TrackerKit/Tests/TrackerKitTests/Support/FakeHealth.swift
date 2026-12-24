@@ -18,6 +18,7 @@ final class FakeHealth: HealthSource, HealthAccess {
         var routes: [String: JSONObject] = [:]
         var asked: [String] = []
         var isLocked = false
+        var routesNotAsked = false
         var isAvailable = true
         var saveStatus = HealthSaveStatus.allowed
         var limits: [String: String] = [:]
@@ -41,6 +42,8 @@ final class FakeHealth: HealthSource, HealthAccess {
         }
     }
     func setLocked(_ isLocked: Bool) { state.withLock { $0.isLocked = isLocked } }
+    /// Apple's sheet never asked for routes.
+    func setRoutesNotAsked(_ isNotAsked: Bool) { state.withLock { $0.routesNotAsked = isNotAsked } }
     func setAvailable(_ isAvailable: Bool) { state.withLock { $0.isAvailable = isAvailable } }
     func setSaveStatus(_ status: HealthSaveStatus) { state.withLock { $0.saveStatus = status } }
     func setLimit(_ metric: String, _ day: String?) { state.withLock { $0.limits[metric] = day } }
@@ -151,7 +154,10 @@ final class FakeHealth: HealthSource, HealthAccess {
 
     func route(of uuid: String, visibility: RouteVisibility) async throws -> JSONObject? {
         try await ask("route \(uuid) \(visibility.rawValue)")
-        return state.withLock { $0.routes[uuid] }
+        return try state.withLock {
+            if $0.routesNotAsked { throw HealthSourceError.notAsked }
+            return $0.routes[uuid]
+        }
     }
 
     // MARK: HealthAccess
@@ -176,6 +182,13 @@ final class FakeHealth: HealthSource, HealthAccess {
     let device: HealthDeviceStore
     let overlay: HealthOverlay
     let ledger: HealthWorkoutLedgerStore
+    /// Whether the app is on the screen.
+    var isInFront: Bool {
+        get { screen.isInFront }
+        set { screen.isInFront = newValue }
+    }
+    private final class Screen { var isInFront = true }
+    private let screen = Screen()
     var store: TrackerStore { world.store }
 
     /// - Parameter earlier: the same phone, launched again.
@@ -186,10 +199,12 @@ final class FakeHealth: HealthSource, HealthAccess {
         device = HealthDeviceStore(file: file, log: .silent)
         ledger = HealthWorkoutLedgerStore(file: ledgerFile, log: .silent)
         var made: HealthOverlay?
-        world = StoreWorld(on: earlier?.world.device, services: earlier?.world.services, now: now, launch: launch, health: { [health, device, ledger] timers in
+        world = StoreWorld(on: earlier?.world.device, services: earlier?.world.services, now: now, launch: launch, health: { [health, device, ledger, screen] timers in
             let overlay = HealthOverlay(cacheURL: url, timers: timers)
             made = overlay
-            return StoreHealth(source: health, access: health, device: device, overlay: overlay, ledger: ledger, flags: HealthCase.flags)
+            var parts = StoreHealth(source: health, access: health, device: device, overlay: overlay, ledger: ledger, flags: HealthCase.flags)
+            parts.isInFront = { screen.isInFront }
+            return parts
         })
         guard let made else { preconditionFailure("the store took no health") }
         overlay = made
