@@ -81,6 +81,7 @@ struct CheckboxRow<Trailing: View>: View {
     @Binding private var isOn: Bool
     private let isRow: Bool
     private let air: CGFloat
+    private let indents: Bool
     private let trailing: Trailing
     @State private var isPressed = false
 
@@ -88,10 +89,13 @@ struct CheckboxRow<Trailing: View>: View {
     ///   - note: As `CheckboxLabel`'s.
     ///   - row: In a `CheckboxList`.
     ///   - air: More room over and under a row of several lines.
+    ///   - indents: At the largest text, where what trails goes under the
+    ///     words: whether it starts where they do. A picture does; a control
+    ///     needs the whole width.
     ///   - trailing: The control, with a name of its own.
     init(
         _ title: String, description: String? = nil, note: String? = nil, isOn: Binding<Bool>, row: Bool = true,
-        air: CGFloat = 0, @ViewBuilder trailing: () -> Trailing
+        air: CGFloat = 0, indents: Bool = false, @ViewBuilder trailing: () -> Trailing
     ) {
         self.title = title
         self.description = description
@@ -99,11 +103,12 @@ struct CheckboxRow<Trailing: View>: View {
         _isOn = isOn
         isRow = row
         self.air = air
+        self.indents = indents
         self.trailing = trailing()
     }
 
     var body: some View {
-        CheckboxFrame(isRow: isRow, isPressed: isPressed, indents: false, air: air) {
+        CheckboxFrame(isRow: isRow, isPressed: isPressed, indents: indents, air: air) {
             Toggle(isOn: $isOn) { CheckboxLabel(title, description: description, note: note) }
                 .toggleStyle(CheckboxTextStyle(isRow: isRow, isPressed: $isPressed))
         } trailing: {
