@@ -88,6 +88,8 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
         .presentationDetents(detents)
         .presentationSizing(DialogSizing())
         .interactiveDismissDisabled(closeDisabled)
+        // A page's own sheet; one the app opens is marked already.
+        .marksSheet()
     }
 
     // MARK: Head

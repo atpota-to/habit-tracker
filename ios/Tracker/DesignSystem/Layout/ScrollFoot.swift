@@ -22,14 +22,12 @@ extension View {
     ///     page running on says so.
     ///   - isShown: A bar that comes and goes (Save, while something is
     ///     unsaved): the page keeps its place, and what is being typed its focus.
-    ///   - isFolded: A bar out of the way of what is being typed. Unlike one not
-    ///     shown it is still there: a sheet its button opened stays open.
     ///   - bar: Its controls, with their own padding and hairline.
     func scrollFoot<Bar: View>(
         background: Color = Palette.page, endPadding: CGFloat = 0, hint: AnyHashable? = nil,
-        isShown: Bool = true, isFolded: Bool = false, @ViewBuilder _ bar: () -> Bar
+        isShown: Bool = true, @ViewBuilder _ bar: () -> Bar
     ) -> some View {
-        modifier(ScrollFootPlacement(background: background, endPadding: endPadding, hint: hint, isShown: isShown, isFolded: isFolded, bar: bar()))
+        modifier(ScrollFootPlacement(background: background, endPadding: endPadding, hint: hint, isShown: isShown, bar: bar()))
     }
 }
 
@@ -38,7 +36,6 @@ private struct ScrollFootPlacement<Bar: View>: ViewModifier {
     let endPadding: CGFloat
     let hint: AnyHashable?
     let isShown: Bool
-    let isFolded: Bool
     let bar: Bar
     @State private var over = false
     @Environment(\.pageEdges) private var edges
@@ -54,12 +51,7 @@ private struct ScrollFootPlacement<Bar: View>: ViewModifier {
             .scrollIndicatorsFlash(onAppear: hint != nil)
             .scrollIndicatorsFlash(trigger: hint)
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if isShown {
-                    ScrollFoot(background: background, over: over && !isFolded) {
-                        bar.frame(height: isFolded ? 0 : nil).opacity(isFolded ? 0 : 1).accessibilityHidden(isFolded).allowsHitTesting(!isFolded)
-                    }
-                    .pageFoot()
-                }
+                if isShown { ScrollFoot(background: background, over: over) { bar }.pageFoot() }
             }
     }
 }
