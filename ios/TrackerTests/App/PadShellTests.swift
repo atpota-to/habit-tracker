@@ -30,11 +30,17 @@ import UIKit
             split = Self.split(in: window.rootViewController)
         }
         let columns = try #require(split)
-        try await Task.sleep(for: .milliseconds(500))
+        // Each way it has them, and when: a busy machine lays them out late.
+        var modes: [String] = []
+        for turn in 0..<100 {
+            let mode = "\(columns.displayMode.rawValue)/\(columns.splitBehavior.rawValue)/\(columns.isCollapsed)/\(Int(columns.view.bounds.width))"
+            if modes.last?.hasSuffix(mode) != true { modes.append("\(turn): \(mode)") }
+            try await Task.sleep(for: .milliseconds(20))
+        }
         let sidebar = try #require(columns.viewController(for: .primary)?.view), page = try #require(columns.viewController(for: .secondary)?.view)
         let beside = sidebar.convert(sidebar.bounds, to: window), at = page.convert(page.bounds, to: window)
         #expect(window.bounds.width == width)
-        #expect(columns.displayMode == .oneBesideSecondary && !columns.isCollapsed, "\(columns.displayMode.rawValue)")
+        #expect(columns.displayMode == .oneBesideSecondary && !columns.isCollapsed, "\(modes)")
         #expect(beside.minX >= 0 && beside.width >= DesignMetrics.Size.sidebarWMin, "\(beside)")
         #expect(at.maxX <= width + 1 && at.maxX - beside.maxX >= 320, "the page has room: \(at)")
     }
