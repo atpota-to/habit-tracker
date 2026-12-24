@@ -13,7 +13,7 @@
 //                             fails or knows nobody (`--appview`)
 //   -spaces [off]             private spaces, served or not
 //   -pds <mode>[:<who>|:<method>|:<who>/<method>]   someone's host goes wrong
-//   -offline                  the network goes once the account has loaded
+//   -offline                  the network goes once the account has loaded, or failed to
 //   -booting                  the session check never answers
 //   -first-load <hold|fail>   nor does the first load, or it fails once
 //   -cold                     no saved snapshot
