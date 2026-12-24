@@ -15,6 +15,7 @@ struct CategoryEditor: View {
     @State private var editor: CategoryListEditor
     @FocusState private var focused: Int?
     @Environment(ToastCenter.self) private var toasts
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(hint: String?, sessions: Int = 0, words: Binding<[String]>) {
         self.hint = hint
@@ -73,7 +74,7 @@ struct CategoryEditor: View {
     }
 
     private func move(_ index: Int, by dir: Int) {
-        withAnimation(Motion.quick) { editor.move(index, by: dir, in: &words) }
+        withAnimation(Motion.quick.unless(reduceMotion)) { editor.move(index, by: dir, in: &words) }
     }
 
     private func remove(_ index: Int) {

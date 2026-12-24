@@ -18,7 +18,7 @@ struct GalleryCheckinCards: View {
 
     var body: some View {
         GalleryGroup("CheckinCard", note: "The card fills the page under the bar; the next one peeks out behind it.") {
-            GalleryGrid(minimum: 340, spacing: Space.s4) {
+            GallerySpecimens(minimum: 340, spacing: Space.s4) {
                 moodCard
                 runCard
                 strengthCard
@@ -28,7 +28,7 @@ struct GalleryCheckinCards: View {
             }
         }
         GalleryGroup("CheckinCard, a running clock", note: "It ticks. What the time is spent on is locked until Stop.") {
-            GalleryGrid(minimum: 340, spacing: Space.s4) { readingCard }
+            GallerySpecimens(minimum: 340, spacing: Space.s4) { readingCard }
         }
     }
 

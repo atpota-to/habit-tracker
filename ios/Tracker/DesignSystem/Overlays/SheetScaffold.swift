@@ -163,6 +163,7 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
         .frame(minHeight: min(contentHeight, Self.leastMiddle))
         .scrollBounceBehavior(.basedOnSize)
         .scrollEdges()
+        .keepsTypingInView()
         .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height > $0.visibleRect.height + 1 } action: {
             scrolls = $1
         }

@@ -93,9 +93,9 @@ private struct GalleryDetails: View {
     @State private var unit = "km"
     @State private var step = "0.1"
     /// Return goes from the name to the question.
-    @FocusState private var focus: Place?
+    @FocusState private var focus: FocusedField?
 
-    private enum Place { case name, asks }
+    private enum FocusedField { case name, asks }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s4) {
