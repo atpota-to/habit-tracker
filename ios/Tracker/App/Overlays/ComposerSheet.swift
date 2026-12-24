@@ -22,6 +22,7 @@ struct ComposerSheet: View {
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.services) private var services
     @Environment(\.openURL) private var openURL
+    @Environment(\.overlayHold) private var hold
     @State private var model: ComposerViewModel?
 
     var body: some View {
@@ -31,8 +32,10 @@ struct ComposerSheet: View {
         .onChange(of: payload, initial: true) { _, payload in
             if let model { return model.open(payload) }
             guard let services else { return }
-            model = ComposerViewModel(
-                payload, store: store, auth: auth, sync: sync, toasts: toasts, work: .live(services) { openURL($0) }, close: close)
+            model = hold.keep {
+                ComposerViewModel(
+                    payload, store: store, auth: auth, sync: sync, toasts: toasts, work: .live(services) { openURL($0) }, close: close)
+            }
         }
     }
 }
@@ -96,7 +99,7 @@ struct ComposerForm: View {
         @Bindable var model = model
         return ConceptTextArea(
             label: "Message", text: $model.message, hint: model.state.budgetWords, error: model.state.overWords, minLines: 5,
-            readOnly: model.state.isPosting, writesOn: true,
+            readOnly: model.state.isPosting,
             // With a keyboard there, typing adds to what is written; on a touch
             // screen the keys never rise by themselves.
             startsTyping: hasKeyboard && layout == .desktop

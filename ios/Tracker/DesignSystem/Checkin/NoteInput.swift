@@ -21,6 +21,7 @@ struct NoteInput: View {
     private let onLog: ((String) -> Void)?
 
     @FocusState private var ownFocus: Bool
+    @State private var placing: Task<Void, Never>?
     @Environment(\.trackerLabel) private var trackerLabel
     @ScaledMetric(relativeTo: .callout) private var line: CGFloat = 22
 
@@ -82,7 +83,9 @@ struct NoteInput: View {
         let isOnCard = surface == .card
         return TextField(text: $text, prompt: promptText, axis: .vertical) { Text(verbatim: label) }
             .type(.row, weight: .medium)
-            .lineLimit(max(minLines, 1)...)
+            // As high as its words, as `ConceptTextArea`'s: what is under them is
+            // the box's, which writes on.
+            .lineLimit(1...)
             .focused(focus ?? $ownFocus)
             .foregroundStyle(surface.ink(trackerLabel))
             .tint(surface.ink(trackerLabel))
@@ -96,8 +99,12 @@ struct NoteInput: View {
                 isOnCard ? (isFocused ? l.onSolid : l.onSolidLine) : (isFocused ? Palette.ink : Palette.lineField),
                 width: isOnCard ? (isFocused ? 2.5 : 1.5) : (isFocused ? 2 : 1), in: shape)
             .contentShape(shape)
-            // Anywhere in the box, not only on a line of it.
-            .simultaneousGesture(TapGesture().onEnded { (focus ?? $ownFocus).wrappedValue = true })
+            .onTapGesture {
+                (focus ?? $ownFocus).wrappedValue = true
+                placing?.cancel()
+                placing = Task { await FirstResponder.writeOn { text } }
+            }
+            .onChange(of: isFocused) { _, isFocused in if !isFocused { placing?.cancel() } }
     }
 
     private var promptText: Text {
