@@ -110,6 +110,8 @@ private struct ChallengeWayOn: View {
     }
 }
 
+#if DEBUG
 #Preview("ChallengeView, loading") {
     ChallengeFrame { ChallengeLoading() }.appEnvironment(.preview())
 }
+#endif
