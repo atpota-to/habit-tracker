@@ -110,6 +110,54 @@ extension CreateColumnsTests {
             #expect(page.colour(300, 450).b > 200 && page.colour(300, 450).r < 60, "the foot")
         }
 
+        /// The foot loses its line as a name is typed, which moves the page. The
+        /// field keeps what was typed meanwhile.
+        @Test func typingGoesOnAsItsHeightChanges() async throws {
+            let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+            let was = scene.keyWindow, window = UIWindow(windowScene: scene), typed = Typed()
+            window.rootViewController = UIHostingController(rootView: NamePage(typed: typed))
+            window.frame = CGRect(x: 0, y: 0, width: 600, height: 500)
+            window.makeKeyAndVisible()
+            defer {
+                window.isHidden = true
+                was?.makeKey()
+            }
+            func field(_ view: UIView) -> UITextField? { view as? UITextField ?? view.subviews.lazy.compactMap(field).first }
+            for _ in 0..<100 where field(window) == nil { try await Task.sleep(for: .milliseconds(20)) }
+            let name = try #require(field(window))
+            name.becomeFirstResponder()
+            try await Task.sleep(for: .milliseconds(300))
+            for letter in "Winter miles" {
+                name.insertText(String(letter))
+                try await Task.sleep(for: .milliseconds(1))
+            }
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(typed.name == "Winter miles")
+            #expect(name.text == "Winter miles")
+        }
+
+        @Observable final class Typed { var name = "" }
+
+        /// Its field reads the name as it was when the page was last drawn.
+        private struct NamePage: View {
+            let typed: Typed
+
+            var body: some View {
+                let name = typed.name
+                StickyPage {
+                    VStack(spacing: 0) {
+                        ConceptField(label: "Name", text: Binding { name } set: { typed.name = $0 }, error: name.isEmpty ? "Give it a name." : nil)
+                        VStack(spacing: 0) {
+                            if name.isEmpty { Text(verbatim: "Give it a name.") }
+                            Color.blue.frame(height: 60)
+                        }
+                        .modifier(PadFoot())
+                    }
+                    .padding(.horizontal, 50)
+                }
+            }
+        }
+
         @Test func itFollowsAShortForm() async throws {
             let page = try await page(form: 200)
             #expect(page.colour(300, 230).b > 200 && page.colour(300, 230).r < 60)
