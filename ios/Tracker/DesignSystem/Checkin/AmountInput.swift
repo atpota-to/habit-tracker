@@ -248,8 +248,10 @@ private struct AmountFigure: View {
     }
 
     private func finish(keeping: Bool, returning: Bool) {
-        guard draft != nil else { return }
-        if keeping { keep() } else { draft = nil }
+        // Return takes the focus from the field before it says it was pressed.
+        if draft != nil {
+            if keeping { keep() } else { draft = nil }
+        }
         guard returning else { return }
         (focus ?? $isRead).wrappedValue = true
         Task { isFocused = true }
@@ -337,8 +339,7 @@ private struct AmountField: View {
             .foregroundStyle(surface.ink(trackerLabel))
             .tint(surface.ink(trackerLabel))
             .background(surface.fieldFill, in: .rounded(Radius.choice))
-            .keyboardType(.decimalPad)
-            .autocorrectionDisabled()
+            .numberKeyboard()
             .submitLabel(.done)
             .focused($isFocused)
             .onSubmit { keep(true) }

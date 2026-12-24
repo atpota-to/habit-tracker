@@ -80,7 +80,8 @@ nonisolated struct ToastPlacement: Equatable, Sendable {
             } else {
                 self.width = min(most, max(Self.bandMin, Self.band(page) ?? Self.widest))
             }
-            if page.checkinBar != nil, !page.isSheetOpen {
+            if page.isSheetOpen ? page.isLargeText : page.checkinBar != nil {
+                // Too wide to lie beside the dialog, it keeps off its foot.
                 (edge, inset) = (.top, page.safeTop + Space.s3)
             } else {
                 (edge, inset) = (.bottom, page.keyboard + Space.s6)

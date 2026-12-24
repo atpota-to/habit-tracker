@@ -104,14 +104,22 @@ struct ButtonLabel: View {
                 Text(verbatim: sub).type(.micro, weight: .semibold).opacity(0.82)
             }
             .setsOwnType()
-            .padding(.vertical, Space.s2)
-            .frame(minHeight: 60)
+            // 60 high, 8 over and under, with the button's own.
+            .padding(.vertical, Space.s2 - ButtonRoom.words)
+            .frame(minHeight: 60 - 2 * ButtonRoom.words)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: "\(title), \(sub)"))
         } else {
             Text(verbatim: title)
         }
     }
+}
+
+/// The room over and under a button's words, seen where they wrap in larger
+/// text: two lines of the web's size leave its button as high as it is.
+private nonisolated enum ButtonRoom {
+    static let words = Space.s1
+    static let smallWords: CGFloat = 2
 }
 
 /// How a button sets its words.
@@ -179,6 +187,7 @@ private struct ButtonDrawing<Label: View>: View {
             .modifier(HiddenWhileBusy(isBusy: style.busy))
             .padding(.leading, padding(besideIcon: style.icon != nil))
             .padding(.trailing, padding(besideIcon: false))
+            .padding(.vertical, style.size == .sm ? ButtonRoom.smallWords : ButtonRoom.words)
             .frame(minWidth: Size.target, minHeight: minHeight)
             .frame(maxWidth: style.full ? .infinity : nil)
             .overlay {

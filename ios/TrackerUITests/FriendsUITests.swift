@@ -72,7 +72,7 @@ nonisolated final class FriendsUITests: XCTestCase {
         app.typeText("mira")
         XCTAssertTrue(mira.waitForExistence(timeout: 20))
         mira.tap()
-        XCTAssertTrue(app.buttons["Unfollow Mira Okafor"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Following Mira Okafor. Unfollow"].waitForExistence(timeout: 20))
     }
 
     /// Someone's tracker becomes yours, once.

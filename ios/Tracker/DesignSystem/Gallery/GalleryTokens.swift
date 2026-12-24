@@ -209,7 +209,7 @@ private struct GalleryShadows: View {
 }
 
 private struct GalleryMeasures: View {
-    private struct Measure: Identifiable {
+    private struct NamedLength: Identifiable {
         var name: String
         var value: CGFloat
         var id: String { name }
@@ -220,7 +220,7 @@ private struct GalleryMeasures: View {
         }
     }
 
-    private let radii: [Measure] = [
+    private let radii: [NamedLength] = [
         .init("checkinCard", Radius.checkinCard), .init("sheet", Radius.sheet), .init("hero", Radius.hero),
         .init("heroDesk", Radius.heroDesk), .init("cardLarge", Radius.cardLarge), .init("card", Radius.card),
         .init("choice", Radius.choice), .init("button", Radius.button), .init("pick", Radius.pick),
@@ -228,14 +228,14 @@ private struct GalleryMeasures: View {
         .init("segment", Radius.segment), .init("cell", Radius.cell), .init("kbd", Radius.kbd),
     ]
 
-    private let spaces: [Measure] = [
+    private let spaces: [NamedLength] = [
         .init("s1", Space.s1), .init("s2", Space.s2), .init("s3", Space.s3), .init("s4", Space.s4),
         .init("s5", Space.s5), .init("s6", Space.s6), .init("s7", Space.s7), .init("s8", Space.s8),
         .init("s10", Space.s10), .init("s12", Space.s12), .init("s14", Space.s14), .init("s16", Space.s16),
         .init("gutter", Space.gutter), .init("gutterTitle", Space.gutterTitle),
     ]
 
-    private let sizes: [Measure] = [
+    private let sizes: [NamedLength] = [
         .init("target", Size.target), .init("buttonH", Size.buttonH), .init("buttonHPanel", Size.buttonHPanel),
         .init("buttonHSmall", Size.buttonHSmall), .init("fieldH", Size.fieldH), .init("rowHMin", Size.rowHMin),
         .init("rowH", Size.rowH), .init("chipH", Size.chipH), .init("cell", Size.cell), .init("swatch", Size.swatch),
@@ -261,7 +261,7 @@ private struct GalleryMeasures: View {
         GalleryGroup("Sizes", note: "Heights and boxes, drawn to scale.") { bars(sizes) }
     }
 
-    private func bars(_ measures: [Measure]) -> some View {
+    private func bars(_ measures: [NamedLength]) -> some View {
         GalleryGrid(minimum: 158) {
             ForEach(measures) { measure in
                 VStack(alignment: .leading, spacing: Space.s1) {
@@ -273,7 +273,7 @@ private struct GalleryMeasures: View {
         }
     }
 
-    private func caption(_ measure: Measure) -> some View {
+    private func caption(_ measure: NamedLength) -> some View {
         Text(verbatim: "\(measure.name) \(Int(measure.value))").type(.caption, weight: .bold)
     }
 }

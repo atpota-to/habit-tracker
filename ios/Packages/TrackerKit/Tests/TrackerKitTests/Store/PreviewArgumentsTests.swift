@@ -44,6 +44,7 @@ struct PreviewArgumentsTests {
         #expect(try read("-fixture first-run -bsky-profile hold") == PreviewArguments("first-run", bskyProfile: true, bskyLookup: .hold))
         #expect(try read("-fixture first-run -bsky-profile error -offline")
             == PreviewArguments("first-run", offline: true, bskyProfile: true, bskyLookup: .error))
+        #expect(try read("-fixture default -accounts -social") == PreviewArguments(social: true, accounts: true))
         // A flag with nothing after it takes the next one for a flag.
         #expect(try read("-fixture default -spaces -social -offline") == PreviewArguments(social: true, spaces: .on, offline: true))
     }
@@ -159,6 +160,33 @@ struct PreviewArgumentsTests {
             #expect(found.status == .found && found.record?["displayName"]?.stringValue == name)
             #expect(found.record?["description"] == "Runner, lifter, slow gardener.")
             #expect(try await probe(.error).0.status == .failed)
+        }
+
+        /// `shoot.mjs#deviceAccounts`: three on this device, two signed in.
+        @Test func theOtherAccounts() async throws {
+            func client(_ words: PreviewArguments) throws -> (PreviewWorld, BFFClient) {
+                let world = try PreviewRig.world(words)
+                return (world, BFFClient(config: world.config, transport: world.transport, tokens: world.tokens, kv: world.kv,
+                                         isKnownOffline: { false }, clock: world.clock))
+            }
+            let (world, here) = try client(PreviewArguments(accounts: true))
+            #expect(await here.initialize().session?.did == world.did)
+            let accounts = await here.accounts(), mira = "did:plc:preview7friend7mira"
+            #expect(accounts.map(\.entry.displayName) == ["Alex Rivera", "Mira Okafor", "Jonas Berg"])
+            #expect(accounts.map(\.signedIn) == [true, true, false] && accounts.map(\.active) == [true, false, false])
+            let now = world.clock.now(), cal = world.clock.cal
+            #expect(accounts.map { AccountList.lastHereWords($0.entry.lastUsed, now, cal: cal) } == ["here today", "here yesterday", "here a week ago"])
+            // Mira's token opens as her, on her own records.
+            #expect(await here.switchTo(mira).ok)
+            #expect(await here.open(mira).session?.did == mira)
+            let (theirs, visitor) = try client(PreviewArguments("signed-out", accounts: true))
+            #expect(theirs.did == nil)
+            #expect(await visitor.initialize().session == nil)
+            #expect(await visitor.accounts().map(\.signedIn) == [false, false, false])
+            // And without it, nobody else is on this device.
+            let (_, alone) = try client(PreviewArguments())
+            _ = await alone.initialize()
+            #expect(await alone.accounts().count == 1)
         }
 
         @Test func whoseHostIsLookedUpAsTheWebDoes() throws {

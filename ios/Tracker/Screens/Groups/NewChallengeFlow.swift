@@ -204,6 +204,8 @@ private struct NewChallengePage: View {
                         .heading(1)
                         .pageTitle()
                         .accessibilityFocused($isTitleFocused)
+                    Text(verbatim: BalancedLines.stacked(model.state.heading))
+                        .type(layout == .phone ? .flowTitle : .flowTitlePad).hidden()
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, layout == .phone ? Space.gutterTitle - Space.gutter : 0)

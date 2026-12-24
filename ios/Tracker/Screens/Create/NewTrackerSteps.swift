@@ -78,11 +78,12 @@ private struct Ideas: View {
     }
 }
 
-/// The kinds as cards, From another app across them, and under them a workout's
-/// sport once that is chosen.
+/// The kinds as cards, From another app and From Apple Health across them, and
+/// under them a workout's sport once that is chosen.
 private struct KindGrid: View {
     let model: NewTrackerViewModel
     var legend = "Kind of tracker"
+    @Environment(TrackerStore.self) private var store
     @AccessibilityFocusState private var isAtFirst: Bool
     @Environment(\.formScroll) private var scroll
 
@@ -100,26 +101,27 @@ private struct KindGrid: View {
                     }
                 }
                 card(auto, .wide, outline: true)
+                if store.healthIsAvailable { card(TrackerForm.healthKind, .wide, outline: true) }
             }
         }
-        .accessibilityHint(Text(verbatim: model.draft.substrate == nil ? model.reason : ""))
+        .accessibilityHint(Text(verbatim: model.state.hasDraft ? "" : model.reason))
         .onChange(of: model.stop) { _, stop in
             guard stop.missing == .kind else { return }
             scroll?.reveal(FirstKind())
             isAtFirst = true
         }
-        if TrackerForm.kindOf(model.draft) == .workout { SportGrid(model: model) }
+        if TrackerForm.pickedKind(model.draft) == .workout { SportGrid(model: model) }
     }
 
     private struct FirstKind: Hashable {}
 
     private var selection: Binding<KindID?> {
-        Binding { TrackerForm.kindOf(model.draft) } set: { if let kind = $0 { model.pickKind(kind) } }
+        Binding { TrackerForm.pickedKind(model.draft) } set: { if let kind = $0 { model.pickKind(kind) } }
     }
 
     private func card(_ kind: KindDef, _ layout: ChoiceLayout, outline: Bool = false) -> some View {
         ChoiceCard(
-            value: KindID?.some(kind.id), layout: layout, title: kind.title, description: kind.sub, icon: ConceptIcon(rawValue: kind.icon),
+            value: kind.id, layout: layout, title: kind.title, description: kind.sub, icon: ConceptIcon(rawValue: kind.icon),
             outline: outline)
     }
 }
@@ -130,12 +132,13 @@ private struct SportGrid: View {
     let model: NewTrackerViewModel
     @AccessibilityFocusState private var isAtFirst: Bool
     @Environment(\.formScroll) private var scroll
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let sports = Workout.sports
         ChoiceGroup(legend: "Sport", layout: .grid, selection: selection) {
             ForEach(sports, id: \.label) { sport in
-                let card = ChoiceCard(value: sport.id?.rawValue, layout: .word, title: sport.label)
+                let card = ChoiceCard(value: sport.id?.rawValue ?? "", layout: .word, title: sport.label)
                 if sport.id == sports.first?.id { card.accessibilityFocused($isAtFirst) } else { card }
             }
         }
@@ -145,7 +148,7 @@ private struct SportGrid: View {
             guard model.state.needsSport else { return }
             // Once it has been laid out.
             try? await Task.sleep(for: .milliseconds(50))
-            withAnimation(.snappy) { scroll?.reveal(Self.place) }
+            withAnimation(Motion.step.unless(reduceMotion)) { scroll?.reveal(Self.place) }
         }
         .onChange(of: model.stop) { _, stop in
             guard stop.missing == .sport else { return }
@@ -170,6 +173,15 @@ private struct DetailsStep: View {
     var body: some View {
         let at = model.standing, form = model.form(at), kind = form.kind
         switch kind {
+        // What it reads settles the rest, so it comes first.
+        case _ where model.draft.health != nil:
+            HealthPresetPicker(form: form, asked: model.askedForPreset)
+            if TrackerForm.healthPreset(model.draft) != nil {
+                HealthSaveField(form: form)
+                HealthMeasureField(form: form)
+                MissingName(model: model) { NameField(form: form, focus: $0) }
+                ColourField(form: form)
+            }
         // It logs itself: its name, its colour, and what is already there.
         case .books, .films:
             MissingName(model: model) { NameField(form: form, focus: $0) }
@@ -261,6 +273,7 @@ private struct WhoStep: View {
         } else {
             AudienceField(model: model, at: at)
         }
+        HealthDraftDestination(form: model.form(at), repo: model.state.healthRepo(at))
         RepliesField(model: model, at: at)
         AreaPicker(model: model, at: at)
     }
@@ -314,13 +327,24 @@ private struct OnePage: View {
     var body: some View {
         let at = model.standing, form = model.form(at), draft = model.draft, isProject = draft.substrate == .project
         VStack(alignment: .leading, spacing: Space.s8) {
-            SettingsSection("What it tracks") { KindGrid(model: model, legend: "What it tracks") }
+            SettingsSection("What it tracks") {
+                KindGrid(model: model, legend: "What it tracks")
+                if draft.health != nil { HealthPresetPicker(form: form, asked: model.askedForPreset) }
+            }
             if model.state.isReady {
                 MissingName(model: model) { name in
                     DetailsSection(form: form, nameFocus: name) { AreaPicker(model: model, at: at) }
                 }
                 SettingsSection(.input, project: isProject, bare: false) {
-                    if form.kind == .books || form.kind == .films { LibraryFields(model: model) } else { InputFields(form: form) }
+                    if draft.health != nil {
+                        HowLogged(form: form)
+                        HealthMeasureField(form: form)
+                        HealthSaveField(form: form)
+                    } else if form.kind == .books || form.kind == .films {
+                        LibraryFields(model: model)
+                    } else {
+                        InputFields(form: form)
+                    }
                 }
                 if !isProject {
                     SettingsSection(.goal, bare: false) { GoalStep(model: model) }
@@ -330,6 +354,7 @@ private struct OnePage: View {
                 }
                 SettingsSection("Who can see it") {
                     AudienceField(model: model, at: at, hideLegend: true)
+                    HealthDraftDestination(form: form, repo: model.state.healthRepo(at))
                     RepliesField(model: model, at: at)
                 }
             }
