@@ -176,8 +176,10 @@ private struct CheckboxText: View {
 
     var body: some View {
         Button {
-            changes += 1
-            configuration.isOn.toggle()
+            let was = configuration.isOn
+            configuration.isOn = !was
+            // One that can't be ticked by hand stays as it is, and is not felt.
+            if configuration.isOn != was { changes += 1 }
         } label: {
             HStack(alignment: isTop ? .top : .center, spacing: Space.s3) {
                 CheckboxMark(isOn: configuration.isOn)

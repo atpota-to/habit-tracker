@@ -84,10 +84,10 @@ struct TrackerHistory: Hashable {
         ProjectContext(trackers: store.trackers, entriesByTracker: store.effectiveEntriesByTracker, now: now, partsState: store.partsState)
     }
 
-    private var dates: Dates { Dates(cal: cal, words: DateWords(locale: locale, cal: cal)) }
+    var dates: Dates { Dates(cal: cal, words: DateWords(locale: locale, cal: cal)) }
 
     /// A project's words.
-    private var projectSteps: ProjectSteps {
+    var projectSteps: ProjectSteps {
         ProjectSteps(project: ProjectModel(engine: GoalEngine(cal: cal, viewer: viewer), log: .silent), words: dates.words, dates: dates)
     }
 
@@ -291,6 +291,11 @@ struct TrackerHistory: Hashable {
     /// Whether its rows can be opened to change: not one that logs itself, nor
     /// an archived one.
     func canEdit(_ t: TrackerRef) -> Bool { TrackerPageLog.refusal(for: t, device: device(t)).isEmpty }
+
+    /// A list's entries by day, the newest `limit` of them.
+    func journal(_ entries: [EntryRef], now: Date, limit: Int) -> JournalPage {
+        Journal(cal: cal, words: DateWords(locale: locale, cal: cal)).journalDays(entries, now: now, limit: limit)
+    }
 
     /// Whether its rows can be changed at all. A connected number's follow
     /// their source.

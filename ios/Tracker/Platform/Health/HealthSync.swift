@@ -78,6 +78,10 @@ actor HealthSync: HealthSource {
         try saved.change { $0[syncID] = nil }
     }
 
+    func savedIDs(of tracker: String) throws -> [String] {
+        try saved.rows().filter { $0.value.tracker == tracker }.map(\.key)
+    }
+
     func forgetSaved(of tracker: String) throws {
         guard try saved.rows().values.contains(where: { $0.tracker == tracker }) else { return }
         try saved.change { $0 = $0.filter { $0.value.tracker != tracker } }

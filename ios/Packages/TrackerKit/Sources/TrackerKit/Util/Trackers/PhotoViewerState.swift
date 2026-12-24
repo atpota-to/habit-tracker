@@ -23,6 +23,7 @@ public struct PhotoViewerState: Sendable, Hashable {
     /// "Photo 2 of 3".
     public var title: String { Journal.photoLabel(index, count) }
 
+    public var hasDescription: Bool { !description.isEmpty }
     /// The line under the photo.
     public var caption: String { description.isEmpty ? "No description" : description }
     /// The photo's accessibility label once it is drawn.
