@@ -76,32 +76,36 @@ struct FocusBar<Progress: View>: View {
             .padding(EdgeInsets(top: 10, leading: 6, bottom: 0, trailing: 12))
         } else if surface == .checkin {
             HStack(spacing: Space.s6) {
-                exitButton.fixedSize().frame(minWidth: Self.checkinSide, maxWidth: .infinity, alignment: .leading)
+                side(.leading, least: Self.checkinSide) { exitButton.fixedSize() }
                 HStack(spacing: Space.s3) {
                     centre(progress)
                     count(besides: progress)
                 }
                 .frame(maxWidth: 640).layoutPriority(1)
-                // Kept where there is no name to say, or the middle moves over.
-                HStack(spacing: 0) { contextWords }.frame(minWidth: Self.checkinSide, maxWidth: .infinity, alignment: .trailing)
+                side(.trailing, least: Self.checkinSide) { contextWords }
             }
             .padding(.top, Space.s6)
             .padding(.horizontal, Space.s10)
         } else {
             HStack(spacing: Space.s4) {
-                exitButton.fixedSize().frame(maxWidth: .infinity, alignment: .leading)
+                side(.leading) { exitButton.fixedSize() }
                 centre(progress)
-                HStack(spacing: Space.s3) {
+                side(.trailing) {
                     contextWords
                     count(besides: progress)
                 }
-                .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .padding(.horizontal, Space.s6)
             .frame(minHeight: 64)
             .background { Palette.surface.ignoresSafeArea(edges: .top) }
             .hairline()
         }
+    }
+
+    /// An end of the iPad's bar, as wide as the other with nothing in it too,
+    /// so the middle stays in the middle.
+    private func side(_ edge: Alignment, least: CGFloat? = nil, @ViewBuilder _ content: () -> some View) -> some View {
+        HStack(spacing: Space.s3, content: content).frame(minWidth: least, maxWidth: .infinity, alignment: edge)
     }
 
     /// Room each side of a check-in's progress for "Evening check-in": an iPad

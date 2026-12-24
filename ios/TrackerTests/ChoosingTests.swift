@@ -35,6 +35,14 @@ import TrackerKit
         #expect(SegmentLayout.squeezed([], into: 90) == [])
     }
 
+    /// 12 at either side of the words, less where they need it, 4 at least.
+    @Test func theRoomRoundTheWords() {
+        let room = SegmentRoom(side: 12)
+        #expect(room.side(words: 40, in: 90) == 12)
+        #expect(room.side(words: 70, in: 90) == 10)
+        #expect(room.side(words: 88, in: 90) == 4)
+    }
+
     /// At the largest text they stand in a column before a word is broken.
     @Test func aColumnWhenTight() {
         let equal = SegmentLayout(gap: 4, fills: true, stacksWhenTight: true)
@@ -84,6 +92,13 @@ import TrackerKit
         let words = try Measured(segmented(["List", "Board"], stretch: false), in: CGSize(width: 353, height: 200))
         #expect(words.size.height == 52)
         #expect(words.size.width < 200)
+    }
+
+    /// Four in a phone's row or a sheet's: a word gets the room round it
+    /// before it is broken.
+    @Test(arguments: [370, 354, 343]) func aWordIsNotBroken(width: Double) throws {
+        let kinds = segmented(["Line", "Bars", "Calendar", "Figure"], stretch: true)
+        #expect(try Measured(kinds, in: CGSize(width: width, height: 200)).size == CGSize(width: width, height: 52))
     }
 
     /// The owner's line of ink under the chosen words, which colour alone
