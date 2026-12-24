@@ -133,7 +133,7 @@ nonisolated final class NewTrackerTests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
         func keep(_ app: XCUIApplication, _ name: String) {
-            let shot = XCTAttachment(screenshot: app.screenshot())
+            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             (shot.name, shot.lifetime) = (name, .keepAlways)
             add(shot)
         }
@@ -145,6 +145,10 @@ nonisolated final class NewTrackerTests: XCTestCase {
             XCTAssertLessThan(name.frame.maxY, app.frame.midY, "from its top")
             keep(app, step)
         }
+        let kinds = open("/trackers/new", "-new-tracker", "workout")
+        XCTAssertTrue(choice("Yes or no", in: kinds).waitForExistence(timeout: 60))
+        XCTAssertEqual(choice("Yes or no", in: kinds).frame.minY, choice("An amount", in: kinds).frame.minY, accuracy: 1, "three across")
+        keep(kinds, "/")
         let app = open("/trackers/new/all", "-new-tracker", "amount:Run;unit=km;color=brick;goal")
         let create = app.buttons["Create Run"].firstMatch
         XCTAssertTrue(create.waitForExistence(timeout: 60))

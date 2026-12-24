@@ -10,15 +10,19 @@ struct NewTrackerStepView: View {
     let model: NewTrackerViewModel
     let step: NewTrackerStep
     let onIdea: (TrackerDraft) -> Void
+    @Environment(\.layoutMode) private var layout
 
     var body: some View {
-        switch step {
-        case .kind: KindStep(model: model, onIdea: onIdea)
-        case .details: DetailsStep(model: model)
-        case .goal: GoalStep(model: model)
-        case .who: WhoStep(model: model)
-        case .all: OnePage(model: model)
+        Group {
+            switch step {
+            case .kind: KindStep(model: model, onIdea: onIdea)
+            case .details: DetailsStep(model: model)
+            case .goal: GoalStep(model: model)
+            case .who: WhoStep(model: model)
+            case .all: OnePage(model: model)
+            }
         }
+        .environment(\.leastChoiceColumns, layout == .phone ? 1 : 3)
     }
 }
 
