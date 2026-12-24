@@ -62,8 +62,46 @@ nonisolated final class LogSheetTests: XCTestCase {
         let app = open("log:Garden log")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 60))
         app.typeText("First frost.")
-        app.buttons["Log it"].tap()
+        press(app.buttons["Log it"])
         XCTAssertTrue(app.staticTexts["Added to Garden log"].waitForExistence(timeout: 10))
+    }
+
+    /// The keyboard takes its height from the sheet: the field being typed in
+    /// is still all there, between the sheet's title and its foot. An iPad on
+    /// its side has the least room.
+    @MainActor func testWhatIsTypedStaysInView() {
+        if UIDevice.current.userInterfaceIdiom == .pad { XCUIDevice.shared.orientation = .landscapeLeft }
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for (sheet, title, name, log) in [
+            ("log:Garden log", "Add a note to Garden log", "Entry", "Log it"), ("log:Strength", "Log Strength", "Note", "Log the row"),
+        ] {
+            let app = open(sheet)
+            let field = app.descendants(matching: .any)[name].firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 60))
+            for _ in 0..<4 where !field.isHittable { app.swipeUp(velocity: 400) }
+            field.tap()
+            app.typeText("First")
+            let foot = app.buttons[log]
+            holdStill(foot)
+            XCTAssertGreaterThanOrEqual(field.frame.minY, app.staticTexts[title].frame.maxY, sheet)
+            XCTAssertLessThanOrEqual(field.frame.maxY, foot.frame.minY, sheet)
+        }
+    }
+
+    /// Once the sheet stands still: a test's keys put an iPad's keyboard away
+    /// for a second or two, and the sheet falls and rises with it.
+    @MainActor private func press(_ button: XCUIElement) {
+        holdStill(button)
+        button.tap()
+    }
+
+    @MainActor private func holdStill(_ element: XCUIElement) {
+        var frame = CGRect.null, still = 0
+        for _ in 0..<20 where still < 3 {
+            still = element.frame == frame ? still + 1 : 0
+            frame = element.frame
+            sleep(1)
+        }
     }
 
     @MainActor func testTheSheetsPassTheSystemsAudit() throws {
