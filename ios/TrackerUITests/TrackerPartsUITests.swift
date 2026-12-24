@@ -24,6 +24,12 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
     }
 
+    /// Drags the page a little by its margin, which puts the keyboard away.
+    @MainActor private func putKeysAway(in app: XCUIApplication) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.985, dy: 0.3)).press(
+            forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.985, dy: 0.45)))
+    }
+
     /// Scrolls the page until the element can be pressed.
     @MainActor private func reach(_ element: XCUIElement, in app: XCUIApplication) {
         for _ in 0..<16 where !element.exists || !element.isHittable { app.swipeUp(velocity: .slow) }
@@ -160,8 +166,7 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
             XCTAssertTrue(starting("Round 3. You 9.", in: app).waitForExistence(timeout: 5))
             // Ready for the next round, until the page is moved.
             XCTAssertFalse(end.exists)
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.985, dy: 0.3)).press(
-                forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.985, dy: 0.45)))
+            putKeysAway(in: app)
         }
         XCTAssertTrue(end.waitForExistence(timeout: 5))
         end.tap()
@@ -176,6 +181,16 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
         who.tap()
         who.typeText("Rowan\n")
         XCTAssertTrue(app.buttons["Discard this match"].waitForExistence(timeout: 10))
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            // A match started goes straight to its first round: the keys come up
+            // with the button that adds it over them, and the foot is away.
+            let first = app.buttons["Add round 1"], keys = app.keyboards.firstMatch
+            XCTAssertTrue(keys.waitForExistence(timeout: 5))
+            XCTAssertTrue(starting("End ", in: app).waitForNonExistence(timeout: 5))
+            XCTAssertTrue(first.isHittable)
+            XCTAssertLessThan(first.frame.maxY, keys.frame.minY)
+            putKeysAway(in: app)
+        }
         XCTAssertTrue(starting("End ", in: app).waitForExistence(timeout: 5))
     }
 
