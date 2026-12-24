@@ -302,9 +302,11 @@ struct PadFoot: ViewModifier {
             .background { if over { Palette.canvas.padding(.bottom, -Self.under) } }
             .padding(.horizontal, -Self.side)
             .pageFoot()
+            .staysAtFoot()
+            // Outside the shift, which what is inside it is measured with: where
+            // the foot would be, against the end of the window.
             .onGeometryChange(for: Bool.self) { proxy in
                 proxy.bounds(of: .scrollView(axis: .vertical)).map { $0.maxY < proxy.size.height - 1 } ?? false
             } action: { over = $0 }
-            .staysAtFoot()
     }
 }
