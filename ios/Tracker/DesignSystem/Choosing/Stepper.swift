@@ -106,6 +106,8 @@ struct ConceptStepper: View {
                     .focused($isTyping)
                     .submitLabel(.done)
                     .onSubmit(commit)
+                    // Return keeps the figure; it never submits the form it is in.
+                    .submitScope()
                     .onKeyPress(keys: StepperKey.keys, action: press)
                     .accessibilityLabel(Text(verbatim: label))
                     .accessibilityValue(Text(verbatim: spoken))

@@ -54,8 +54,10 @@ nonisolated final class ImportSheetTests: XCTestCase {
     }
 
     /// Every word can be read at the largest text, where the sheet covers the
-    /// page.
+    /// page. On an iPad it never does, and the audit counts the page's own words
+    /// round it, which nothing can reach while it is up.
     @MainActor func testEveryWordOnTheSheetIsRead() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "The page's words show round the dialog")
         try audit(for: .elementDetection, "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
     }
 

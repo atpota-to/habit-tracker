@@ -3,8 +3,9 @@
 //     -fixture <variant>  -route <web path>  -now <iso>
 //     -social [hold|error|empty]  -spaces [off]  -pds <mode>  -offline  -booting
 //     -first-load <hold|fail>  -cold  -units <system>  -unread
+//     -health <system|samples|linked|empty|limited|refused|restricted>
 //
-// each what the flag of its name is to the web's harness
+// each but the last what the flag of its name is to the web's harness
 // (`scripts/preview/shoot.mjs`; TrackerKit's `PreviewArguments` reads them).
 // The app starts at the moment asked for, on the route asked for, over an
 // account and a network kept in memory: nothing leaves the device.
