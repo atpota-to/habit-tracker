@@ -34,8 +34,10 @@ struct JournalView: View {
                 LazyVStack(alignment: .leading, spacing: Space.s4) {
                     ForEach(journal.days, id: \.date) { day in
                         JournalDayView(
-                            tracker: tracker, day: day, headingLevel: headingLevel + 1, canEdit: editable && page.canEdit(tracker),
-                            canDelete: editable, focus: $focus, onEdit: { page.edit($0.entry, of: tracker) }, onDelete: delete
+                            tracker: tracker, day: day, headingLevel: headingLevel + 1,
+                            canEdit: { editable && page.canEdit($0.entry, of: tracker) },
+                            canDelete: { editable && page.canDelete($0.entry, of: tracker) },
+                            focus: $focus, onEdit: { page.edit($0.entry, of: tracker) }, onDelete: delete
                         ) { item, index in
                             viewer = OpenPhoto(item: item, day: day.heading, index: index)
                         }
@@ -112,8 +114,8 @@ private struct JournalDayView: View {
     let tracker: TrackerRef
     let day: JournalDay
     let headingLevel: Int
-    let canEdit: Bool
-    let canDelete: Bool
+    let canEdit: (JournalItem) -> Bool
+    let canDelete: (JournalItem) -> Bool
     let focus: AccessibilityFocusState<JournalFocus?>.Binding
     let onEdit: (JournalItem) -> Void
     let onDelete: (JournalItem) -> Void
@@ -129,16 +131,17 @@ private struct JournalDayView: View {
                 .padding(.horizontal, 6)
             ForEach(day.items, id: \.id) { item in
                 JournalEntryView(tracker: tracker, item: item, headingLevel: headingLevel + 1, actions: actions(on: item),
-                                 menuLabel: "\(canEdit ? "Change" : "More for") \(item.name)", focus: focus) { onPhoto(item, $0) }
+                                 menuLabel: "\(canEdit(item) ? "Change" : "More for") \(item.name)", focus: focus) { onPhoto(item, $0) }
                     .hairline(.bottom, item.id == day.items.last?.id ? .clear : Palette.rule)
             }
         }
     }
 
     private func actions(on item: JournalItem) -> [MenuItem] {
+        let canEdit = canEdit(item)
         var actions: [MenuItem] = []
         if canEdit { actions.append(MenuItem(title: "Edit") { onEdit(item) }) }
-        if canDelete { actions.append(MenuItem(title: "Delete", role: .destructive, separated: canEdit) { onDelete(item) }) }
+        if canDelete(item) { actions.append(MenuItem(title: "Delete", role: .destructive, separated: canEdit) { onDelete(item) }) }
         return actions
     }
 }

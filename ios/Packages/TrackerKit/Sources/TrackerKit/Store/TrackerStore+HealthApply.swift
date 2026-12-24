@@ -83,11 +83,12 @@ extension TrackerStore {
             if health.device.entry(uri) != nil { health.device.remove(uri) }
             return true
         }
-        let isLocal = change.linkIn == .device
+        let isLocal = change.linkIn == .device, isSaveTaken = isSaveTaken(link)
         let write: (inout HealthDeviceEntry) -> Void = { entry in
             let isSameType = entry.metric == link.metric
             entry.syncHere = true
             entry.metric = link.metric
+            entry.savesHere = isSaveTaken
             entry.localLink = isLocal ? link.raw : nil
             // One for another type is none.
             var copy = change.stopCopying || !isSameType ? nil : entry.receipt?.copy
