@@ -37,7 +37,6 @@ import UIKit
             if modes.last?.hasSuffix(mode) != true { modes.append("\(turn): \(mode)") }
             try await Task.sleep(for: .milliseconds(20))
         }
-        print("sidebar at \(Int(width)): \(modes)")
         let sidebar = try #require(columns.viewController(for: .primary)?.view), page = try #require(columns.viewController(for: .secondary)?.view)
         let beside = sidebar.convert(sidebar.bounds, to: window), at = page.convert(page.bounds, to: window)
         #expect(window.bounds.width == width)
