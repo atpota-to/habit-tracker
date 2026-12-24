@@ -43,7 +43,7 @@ import UIKit
 
     @Test func fileKeys() throws {
         #expect(info("UIBackgroundModes") == ["fetch"])
-        #expect(info("NSUserActivityTypes") == ["to.atpota.tracker.viewTracker", "to.atpota.tracker.checkin"])
+        #expect(info("NSUserActivityTypes") == OnscreenActivity.allCases.map(\.rawValue))
         #expect(info("BGTaskSchedulerPermittedIdentifiers")
             == ["to.atpota.tracker.refresh", "to.atpota.tracker.health-refresh"])
         #expect(info("UILaunchScreen") == ["UIColorName": "LaunchBackground"])

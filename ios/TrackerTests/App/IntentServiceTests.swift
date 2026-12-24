@@ -222,6 +222,19 @@ import TrackerKit
         #expect(export.file == ExportData.exportAllFile(app.store.snapshot, now: app.now))
     }
 
+    // MARK: What is on screen (§9)
+
+    /// Said to Siri by its entity, and opened by its address on another device.
+    @Test func onscreen() {
+        let activity = NSUserActivity(activityType: OnscreenActivity.tracker.rawValue), uri = "at://did:plc:me/to.atpota.tracker.number/3krun"
+        #expect(OnscreenActivity.tracker.address(activity) == nil)
+        OnscreenActivity.tracker.describe(activity, uri, called: "Run")
+        #expect(activity.title == "Run" && activity.appEntityIdentifier == EntityIdentifier(for: TrackerEntity.self, identifier: uri))
+        #expect(OnscreenActivity.tracker.address(activity) == Paths.trackerPath(uri))
+        OnscreenActivity.checkin.describe(activity, "evening", called: "Evening")
+        #expect(OnscreenActivity.checkin.address(activity) == "/check-in/evening" && activity.requiredUserInfoKeys == ["id"])
+    }
+
     // MARK: What is told of your own logging (§9)
 
     /// Your own log is, and what Siri just did isn't.
