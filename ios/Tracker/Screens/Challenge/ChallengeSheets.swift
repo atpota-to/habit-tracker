@@ -20,7 +20,7 @@ struct JoinChallengeSheet: View {
     var body: some View {
         let join = model.joinModel(challenge), v = challenge.challenge, inSpace = challenge.spaceURI != nil
         let words = DateWords(locale: clock.locale, cal: clock.cal), viewer = store.unitsViewer
-        let state = model.joining, busy = state?.busy == true
+        let state = model.joining, busy = state?.busy == true, cards = model.joinCards(challenge), blocker = state?.blocker(cards) ?? ""
         SheetScaffold(
             title: JoinChallengeState.title(v), description: "\(Groups.ruleLine(v, words: words, cal: clock.cal, viewer: viewer)).",
             showClose: false, closeDisabled: busy
@@ -28,9 +28,21 @@ struct JoinChallengeSheet: View {
             VStack(alignment: .leading, spacing: Space.s4) {
                 ChoiceGroup(legend: JoinChallengeState.legend, selection: choice) {
                     ForEach(join.options) { option in
+                        let health = cards[option.value]
                         ChoiceCard(
-                            value: option.value, title: option.title, description: option.description,
-                            icon: ConceptIcon(TrackerGlyph.name(for: option.tracker)), color: TrackerLabels.colorIdOf(option.tracker))
+                            value: option.value, title: option.title,
+                            description: health?.disabledReason ?? option.description + (health?.descriptionSuffix ?? ""),
+                            icon: ConceptIcon(TrackerGlyph.name(for: option.tracker)), color: TrackerLabels.colorIdOf(option.tracker),
+                            disabled: health?.disabledReason != nil
+                        ) {
+                            if let box = health?.checkbox {
+                                Toggle(isOn: Binding { state?.consents.contains(option.value) == true } set: { model.copiesHealth(option.value, $0) }) {
+                                    CheckboxLabel(box.label, description: box.description)
+                                }
+                                .toggleStyle(.conceptCheckbox(top: true))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
                     }
                     ChoiceCard(value: JoinModel.copyValue, title: join.copyTitle, description: join.copyDescription) {
                         if let checkin = join.checkin, state?.offersCheckin(join, inSpace: inSpace) == true {
@@ -46,14 +58,17 @@ struct JoinChallengeSheet: View {
                     Text(verbatim: Groups.joinSentence(challenge, words: words, cal: clock.cal, viewer: viewer))
                 }
                 .padding(.horizontal, 6)
+                if !blocker.isEmpty { FormNote(blocker) }
             }
         } footer: {
             Button("Cancel") { model.sheet = nil }
                 .buttonStyle(.concept(.secondary))
                 .keyboardShortcut(.cancelAction)
             Button(JoinChallengeState.button) { Task { await model.join() } }
-                .buttonStyle(.concept(.primary, full: true, busy: busy, busyLabel: JoinChallengeState.busyLabel))
+                .buttonStyle(.concept(.primary, full: true, busy: busy, busyLabel: JoinChallengeState.busyLabel, waits: !blocker.isEmpty))
+                .accessibilityHint(Text(verbatim: blocker))
         }
+        .onChange(of: blocker) { if !blocker.isEmpty { AccessibilityNotification.Announcement(blocker).post() } }
     }
 
     private var choice: Binding<String> {

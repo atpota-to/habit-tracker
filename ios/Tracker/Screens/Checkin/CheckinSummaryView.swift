@@ -15,6 +15,7 @@ struct CheckinSummaryView: View {
     @Environment(AuthSession.self) private var auth
     @Environment(HealthDeviceStore.self) private var health: HealthDeviceStore?
     @Environment(\.layoutMode) private var layout
+    @Environment(\.dynamicTypeSize) private var textSize
     /// What Undo here takes back, and the card it came back from: handed over
     /// once, with the route.
     @State private var last: CarriedUndo?
@@ -98,7 +99,9 @@ struct CheckinSummaryView: View {
     }
 
     private func foot(_ summary: CheckinSummary, undo: CarriedUndo?) -> some View {
-        VStack(spacing: 10) {
+        // One over the other at the largest text, and then as wide as each other.
+        let other: ConceptButtonStyle = .concept(.secondary, full: textSize.isAccessibilitySize)
+        return VStack(spacing: 10) {
             if let undo {
                 UndoStrip(text: undo.text, name: undo.name, onUndo: {
                     router.openCheckin(id, start: CheckinStart(rkey: summary.rkey, card: undo.plan.uri, undo: undo))
@@ -107,9 +110,9 @@ struct CheckinSummaryView: View {
             ButtonRow(spacing: Space.s2) {
                 if summary.hasOpen {
                     Button("Carry on") { router.openCheckin(id, start: CheckinStart(rkey: summary.rkey)) }
-                        .buttonStyle(.concept(.secondary))
+                        .buttonStyle(other)
                 } else if let post = store.checkinShare(summary, session: ShareSession(did: auth.session?.did, handle: auth.session?.handle)) {
-                    Button("Share to Bluesky") { router.overlays.openCompose(post) }.buttonStyle(.concept(.secondary))
+                    Button("Share to Bluesky") { router.overlays.openCompose(post) }.buttonStyle(other)
                 }
                 Button("Done") { router.openHome() }
                     .buttonStyle(.concept(.primary, full: true))
