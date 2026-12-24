@@ -423,7 +423,7 @@ struct OptionalDateField: View {
         let cal = clock.cal
         let layout = textSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s1)) : AnyLayout(HStackLayout(spacing: Space.s2))
-        FieldStack(label: label, note: note, hideLabel: false, hint: hint, error: error) {
+        FieldStack(label: label, note: note, hideLabel: false, isLabelRead: true, hint: hint, error: error) {
             layout {
                 if let date = Dates(cal: cal, words: DateWords(locale: clock.locale, cal: cal)).parseDayKey(day) {
                     let picked = Binding { date } set: { day = cal.dayKey($0) }
