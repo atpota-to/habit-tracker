@@ -23,7 +23,7 @@ struct TrackerListRow: View {
                 target: .navigate(route), action: words.tap.map(button), details: words.details
             )
             .hairline(.bottom, isLast ? .clear : Palette.rule)
-            .swipeActions(edge: .trailing) { swipes(words.tap) }
+            .swipeActions(if: words.tap.map { $0.kind != .open } ?? false) { if let tap = words.tap { swipes(tap) } }
         }
         .opens(route)
         .contextMenu {
@@ -52,18 +52,16 @@ struct TrackerListRow: View {
         }
     }
 
-    @ViewBuilder private func swipes(_ tap: OneTapAction?) -> some View {
-        if let tap, tap.kind != .open {
-            let word = tap.kind == .sheet ? OneTap.sheetWord(for: tracker).ariaLabel : tap.ariaLabel
-            Button { oneTap.press(tap, on: tracker) } label: {
-                Label { Text(verbatim: word) } icon: { ConceptIconView(TrackerListRow.icon(tap.kind)) }
-            }
-            .tint(TrackerLabels.colorIdOf(tracker).palette.solid)
-            if tap.kind == .toggle || tap.kind == .step {
-                // An exact amount, or another day.
-                Button { oneTap.openLog(tracker) } label: { Label { Text(verbatim: "Log \(name)") } icon: { ConceptIconView(.pencil) } }
-                    .tint(Palette.ink3)
-            }
+    @ViewBuilder private func swipes(_ tap: OneTapAction) -> some View {
+        let word = tap.kind == .sheet ? OneTap.sheetWord(for: tracker).ariaLabel : tap.ariaLabel
+        Button { oneTap.press(tap, on: tracker) } label: {
+            Label { Text(verbatim: word) } icon: { ConceptIconView(TrackerListRow.icon(tap.kind)) }
+        }
+        .tint(TrackerLabels.colorIdOf(tracker).palette.solid)
+        if tap.kind == .toggle || tap.kind == .step {
+            // An exact amount, or another day.
+            Button { oneTap.openLog(tracker) } label: { Label { Text(verbatim: "Log \(name)") } icon: { ConceptIconView(.pencil) } }
+                .tint(Palette.ink3)
         }
     }
 
