@@ -71,6 +71,20 @@ struct DeepLinkTests {
         }
     }
 
+    /// Someone's profile is under a tab nobody has, and it says so in the
+    /// profile's words; any other lost address is just not found.
+    @Test func aTabNobodyHasIsAPageOfTheProfile() {
+        let link = DeepLink.resolve("/profile/mira.test/nonsense", me: Self.me)
+        #expect(link.stack == [.profile(actor: "mira.test", tab: nil), .notFound(path: "/profile/mira.test/nonsense")])
+        for address in ["/profile/mira.test/nonsense", "/Profile/did:plc:mira/x/?ref=a"] {
+            #expect(DeepLink.isUnknownProfileTab(address), "\(address)")
+        }
+        for address in ["/nope", "/settings/nope", "/profile/mira.test/badges", "/profile/mira.test", "/profile/@/x",
+                        "/profile/mira.test/to.atpota.tracker.number/3k", "/profile/%/x"] {
+            #expect(!DeepLink.isUnknownProfileTab(address), "\(address)")
+        }
+    }
+
     @Test func theLegalPages() {
         #expect(Self.page("/privacy") == "Legal privacy")
         #expect(Self.page("/Terms/?x=1#top") == "Legal terms")

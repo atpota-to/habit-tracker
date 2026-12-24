@@ -86,6 +86,13 @@ nonisolated struct DeepLink: Sendable, Equatable {
         DeepLink(place: route.place, stack: route.parent, flow: route)
     }
 
+    /// Someone's profile at a tab nobody has: a page of its own (`NoSuchPage`
+    /// in `src/screens/profile/Profile.jsx`), with the profile under it.
+    static func isUnknownProfileTab(_ path: String) -> Bool {
+        guard let words = words(split(path).path), words.count == 3, words[0].lower == "profile" else { return false }
+        return FriendsProfile.profileTab(words[2].text) == nil && !RecordUriRule.actor(words[1].text).isEmpty
+    }
+
     private static func missing(_ path: String, me: RouteParser.Me?) -> DeepLink {
         DeepLink(place: RouteParser.tabForPath(path, me: me), stack: [.notFound(path: path)])
     }
