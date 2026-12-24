@@ -4,15 +4,21 @@
 #if canImport(AppIntents) && os(iOS)
 import AppIntents
 import Foundation
+import TrackerKit
 
 @AppIntent(schema: .system.open)
-public struct OpenTrackerIntent: OpenIntent, TargetContentProvidingIntent {
+public struct OpenTrackerIntent: OpenIntent {
     public static var allowedExecutionTargets: IntentExecutionTargets { .main }
 
     public var target: TrackerEntity
 
+    @Dependency private var navigator: TrackerNavigator
+
     public init() {}
 
-    public func perform() async throws -> some IntentResult { .result() }
+    public func perform() async throws -> some IntentResult {
+        await navigator.open(Paths.trackerPath(target.id))
+        return .result()
+    }
 }
 #endif
