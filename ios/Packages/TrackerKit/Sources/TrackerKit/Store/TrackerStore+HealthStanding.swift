@@ -53,6 +53,26 @@ public struct HealthStanding: Sendable, Hashable {
     /// link, and where one could be made here.
     public var hasSection: Bool { link != nil || offer != .noOffer }
 
+    /// Figures of Apple Health's show here that may not leave the device.
+    public var staysHere: Bool {
+        isUsedHere && !HealthGate.mayLeaveDevice(link: link, source: source, flags: flags)
+    }
+
+    /// In place of posting to Bluesky: why there is nothing to post as it is
+    /// logged (§7). nil for one that is logged by hand, a workout tracker with
+    /// a link too.
+    public var noPosts: String? {
+        guard !Connections.hasConnection(tracker), Connections.logsItself(tracker, link: link) else { return nil }
+        return HealthWords.noPosts(copies: !staysHere, device)
+    }
+
+    /// The note under Export, which says what the file leaves out.
+    public func exportNote(_ export: SettingsWords.Export) -> String {
+        guard staysHere else { return export.note }
+        let left = HealthWords.notInExport(device)
+        return facts.hasManualEntries || facts.copiedCount > 0 || export.csv || export.json ? "\(export.note) \(left)" : left
+    }
+
     public func state(_ facts: HealthDeviceFacts) -> HealthLinkState {
         HealthGate.state(link: link, source: source, entry: entry, tracker: self.facts, facts: facts, offer: offer, flags: flags)
     }
@@ -73,6 +93,18 @@ public struct HealthAnswer: Sendable, Hashable {
     }
 }
 
+/// What a tracker saved to Apple Health (§4.3).
+public struct HealthSaved: Sendable, Hashable {
+    /// nil when it couldn't be read.
+    public var count: Int?
+    public var canRemove: Bool
+
+    public init(count: Int?, canRemove: Bool) {
+        self.count = count
+        self.canRemove = canRemove
+    }
+}
+
 public extension TrackerStore {
     /// Is there Apple Health here at all?
     var healthIsAvailable: Bool { health.isAvailable }
@@ -83,6 +115,10 @@ public extension TrackerStore {
     /// Every tracker of this account with a link this device knows, its
     /// record's or its own.
     var healthTrackers: [RepoRecord] { trackers.filter { healthLinked($0) != nil } }
+
+    /// The name of the workout tracker that already reads a sport on this
+    /// device, which another one then can't.
+    func healthReaderName(_ sport: SportID) -> String? { healthReader(sport)?.tracker.name }
 
     func healthStanding(_ tracker: TrackerRef) -> HealthStanding {
         let linked = healthLinked(tracker), stored = entries(for: tracker.uri), copied = copiedFromHealth(tracker).count
@@ -159,6 +195,14 @@ public extension TrackerStore {
     func savedToHealth(_ trackerURI: String) async -> Int? {
         guard let source = health.source, let linked = healthLinked(trackerURI), linked.saves else { return 0 }
         return try? await source.saved(for: linked.tracker, link: linked.link).count
+    }
+
+    /// The same, and whether it could still take them out.
+    func healthSaved(_ trackerURI: String) async -> HealthSaved {
+        guard let metric = healthLinked(trackerURI)?.link.metric else { return HealthSaved(count: 0, canRemove: false) }
+        async let count = savedToHealth(trackerURI)
+        async let status = askHealth(read: [], save: [metric]).save
+        return await HealthSaved(count: count, canRemove: status == .allowed)
     }
 
     /// Reads today again for one tracker, and returns once whatever was being

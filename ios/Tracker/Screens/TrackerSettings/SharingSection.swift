@@ -35,6 +35,8 @@ struct SharingSection: View {
                 ) { model.draft.engagement = $0.rawValue }
                 if Connections.hasConnection(tracker) {
                     FormNote(WhoWords.connectedNeverPosts)
+                } else if let noPosts = store.healthStanding(tracker).noPosts {
+                    FormNote(noPosts)
                 } else {
                     PostingFields(model: model, tracker: tracker)
                 }

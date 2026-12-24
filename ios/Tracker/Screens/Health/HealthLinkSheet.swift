@@ -88,10 +88,10 @@ private struct HealthChooseStep: View {
 
     @ViewBuilder private func uses(_ preset: HealthPreset) -> some View {
         if model.isPresetFixed {
-            HealthRows(rows: [HealthRowWords(HealthWords.usesLegend, preset.title, lock: HealthWords.usesLock)])
+            HealthRows(rows: [HealthRowWords(HealthWords.usesLegend, HealthWords.title(preset), lock: HealthWords.usesLock)])
         } else if !model.candidates.isEmpty {
             ChoiceGroup(legend: HealthWords.usesLegend, selection: Binding { model.flow.choice.preset } set: { model.send(.setPreset($0)) }) {
-                ForEach(model.candidates) { ChoiceCard(value: $0.id, title: $0.title, description: $0.line) }
+                ForEach(model.candidates) { ChoiceCard(value: $0.id, title: HealthWords.title($0), description: HealthWords.description($0)) }
             }
         }
     }
@@ -111,7 +111,7 @@ private struct HealthChooseStep: View {
     @ViewBuilder private func save(_ preset: HealthPreset) -> some View {
         if preset.isSensitive {
             HealthRows(rows: [HealthRowWords(HealthWords.savesRow, HealthWords.savingValue(.off), lock: HealthWords.saveLock(preset))])
-        } else if let line = preset.saveLine {
+        } else if let line = HealthWords.saveLine(preset) {
             Toggle(isOn: Binding { model.flow.choice.save } set: { model.send(.setSave($0)) }) {
                 CheckboxLabel(HealthWords.saveTitle, description: line)
             }
@@ -324,7 +324,9 @@ struct HealthRows: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(rows, id: \.self) { row in
-                ReadRow(title: row.title, value: row.value, isLast: row == rows.last || row.lock != nil)
+                ReadRow(
+                    title: row.title, value: row.value, isLast: row == rows.last || row.lock != nil,
+                    isRefused: row.value == HealthWords.savingValue(.notAllowed))
                 if let lock = row.lock {
                     LockLine(lock).padding(.bottom, Space.s2).hairline(.bottom, row == rows.last ? .clear : Palette.rule)
                 }

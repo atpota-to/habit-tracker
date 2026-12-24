@@ -20,15 +20,14 @@ struct TrackerSettingsView: View {
     @Environment(HealthDeviceStore.self) private var health: HealthDeviceStore?
     @Environment(\.storeClock) private var clock
 
-    /// A `section` this page has no part for shows them all.
     init(record: RecordUriState, section: TrackerSettingsSection?) {
         self.record = record
-        self.section = section == .health ? nil : section
+        self.section = section
     }
 
     var body: some View {
         if let model {
-            TrackerSettingsForm(model: model, section: section).onAppear { shown = model }
+            TrackerSettingsForm(model: model, asked: section).onAppear { shown = model }
         } else {
             absent
         }
@@ -93,17 +92,34 @@ struct TrackerSettingsView: View {
 
 private struct TrackerSettingsForm: View {
     let model: TrackerSettingsViewModel
-    let section: TrackerSettingsSection?
+    /// The section its address asks for.
+    let asked: TrackerSettingsSection?
     /// What Save would remove, while it asks.
     @State private var removing: RemovedParts?
     @State private var leaving = LeaveQuestion<TrackerSettingsDraft.Leaving>()
     /// The tracker's page asked for a goal with a checkpoint added.
     @State private var addsCheckpoint = false
+    /// What Apple Health has to ask or tell after a Save.
+    @State private var health: HealthLinkModel?
     @Environment(TrackerStore.self) private var store
     @Environment(SyncStatus.self) private var sync
     @Environment(AppRouter.self) private var router
     @Environment(\.storeClock) private var clock
     @Environment(\.layoutMode) private var layout
+    @Environment(\.healthEngine) private var engine
+
+    /// One this tracker has no part for shows them all.
+    private var section: TrackerSettingsSection? {
+        guard asked == .health || asked == .connection else { return asked }
+        let tracker = model.tracker, health = store.healthStanding(tracker)
+        return asked == .health && !health.hasSection || asked == .connection && !offersConnection(tracker, health) ? nil : asked
+    }
+
+    /// A record never holds a connection beside a link to Apple Health: one
+    /// that has the link is counted from another app only once that is stopped.
+    private func offersConnection(_ tracker: TrackerRef, _ health: HealthStanding) -> Bool {
+        Connections.hasConnection(tracker) || health.link == nil
+    }
 
     var body: some View {
         let at = model.standing, changes = model.changes(at), spec = model.spec(at, changes)
@@ -147,11 +163,12 @@ private struct TrackerSettingsForm: View {
                 ConfirmSheet(
                     title: ask.title, message: ask.detail, keep: ConfirmAnswer(ask.keep) { self.removing = nil },
                     confirm: ConfirmAnswer(ask.go) {
-                        _ = await model.save(confirmed: true)
+                        await save(confirmed: true)
                         self.removing = nil
                     }, busyLabel: "Saving")
             }
         }
+        .sheet(item: $health) { HealthLinkSheet(model: $0) }
         .sheet(isPresented: Binding { leaving.asked != nil } set: { if !$0 { leaving.settle(false) } }) {
             if let asked = leaving.asked { LeaveSheet(model: model, asked: asked, question: leaving) }
         }
@@ -195,9 +212,13 @@ private struct TrackerSettingsForm: View {
             // another app says so.
             if shows(.checkins), bare || !Connections.hasConnection(tracker) { CheckinsSection(model: model, standing: at, bare: bare) }
             if shows(.sharing) { SharingSection(model: model, standing: at, bare: bare) }
+            let health = store.healthStanding(tracker)
             // A library's import has a section of its own.
-            if shows(.connection), tracker.substrate?.isConnectable == true, Library.libraryOf(tracker) == nil {
+            if shows(.connection), tracker.substrate?.isConnectable == true, Library.libraryOf(tracker) == nil, offersConnection(tracker, health) {
                 ConnectionSection(model: model, pageIsDirty: changes.any, bare: bare)
+            }
+            if shows(.health), health.hasSection {
+                HealthSettingsSection(standing: health, tools: model.healthTools(engine), bare: bare)
             }
             if shows(.more) { MoreSection(model: model, bare: bare) }
         }
@@ -207,6 +228,7 @@ private struct TrackerSettingsForm: View {
         DraftForm(
             draft: Binding { model.draft } set: { model.draft = $0 }, standing: at, visibility: model.draft.visibility,
             isInSpace: at.tracker.spaceURI != nil, privateOffered: at.privateOffered,
+            healthLocks: TrackerForm.healthLocks(at.tracker, device: model.health),
             categoryNote: SettingsWords.categoryNote(at.tracker, entries: model.entries, now: clock.now(), cal: clock.cal))
     }
 
@@ -220,9 +242,14 @@ private struct TrackerSettingsForm: View {
 
     // MARK: Saving and leaving
 
-    private func save() {
-        Task {
-            if case .asks(let removed) = await model.save(confirmed: false) { removing = removed }
+    private func save() { Task { await save(confirmed: false) } }
+
+    private func save(confirmed: Bool) async {
+        let before = store.healthStanding(model.tracker).facts
+        switch await model.save(confirmed: confirmed) {
+        case .asks(let removed): removing = removed
+        case .stopped: break
+        case .done: health = await HealthLinkModel.widened(model.tracker, from: before, tools: model.healthTools(engine))
         }
     }
 

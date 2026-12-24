@@ -1,0 +1,83 @@
+// A tracker's Apple Health, in its settings (docs/ios/port/25-health-opt-in.md
+// §3.3, §5): what it does here now, and the ways to change that. It is written
+// at once by the sheet a button opens, not with the page's Save. Every row,
+// note and button is `HealthWords.section`'s.
+
+import SwiftUI
+import TrackerKit
+
+struct HealthSettingsSection: View {
+    let standing: HealthStanding
+    let tools: HealthTools
+    let bare: Bool
+    /// What Apple Health says; nil until it has.
+    @State private var said: HealthDeviceFacts?
+    @State private var sheet: HealthLinkModel?
+    @State private var isOpening = false
+    @Environment(AppRouter.self) private var router
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        if let words = HealthWords.section(state, tracker: standing.facts, tools.words) {
+            SettingsSection(.health, bare: bare) {
+                HealthRows(rows: words.rows)
+                ForEach(words.notes, id: \.self) { HealthNote(note: $0) }
+                if !words.actions.isEmpty {
+                    FlowLayout(spacing: Space.s2, lineSpacing: Space.s2) {
+                        ForEach(words.actions, id: \.self) { action in
+                            Button(HealthWords.actionLabel(action, standing.device)) { press(action) }
+                                .buttonStyle(.concept(.secondary, size: .sm, busy: isOpening && action == .reviewCopied))
+                        }
+                    }
+                }
+            }
+            .task(id: Question(link: standing.link, entry: standing.entry, isActive: scenePhase == .active)) {
+                said = await tools.store.healthDeviceFacts(for: standing.tracker)
+            }
+            .sheet(item: $sheet) { HealthLinkSheet(model: $0) }
+        }
+    }
+
+    /// Asked again when the link changes and when the app comes back, since
+    /// what is allowed is changed in Settings.
+    private struct Question: Hashable {
+        var link: HealthLink?
+        var entry: HealthDeviceEntry?
+        var isActive: Bool
+    }
+
+    private var state: HealthLinkState {
+        var facts = said ?? HealthDeviceFacts(available: tools.store.healthIsAvailable, request: .unknown, save: .notApplicable,
+                                              hasFigures: true, device: standing.device)
+        // Figures come in after it was asked.
+        if said != nil { facts.hasFigures = standing.hasFigures }
+        return standing.state(facts)
+    }
+
+    private func press(_ action: HealthSectionAction) {
+        switch action {
+        case .newTracker: router.openCreate(kind: .health)
+        case .reviewCopied:
+            guard !isOpening else { return }
+            isOpening = true
+            Task {
+                sheet = await HealthLinkModel.scope(of: standing.tracker, tools: tools)
+                isOpening = false
+            }
+        default: sheet = HealthLinkModel(action, for: standing.tracker, tools: tools)
+        }
+    }
+}
+
+/// A note of the section's, with who can read what it says is copied.
+private struct HealthNote: View {
+    let note: HealthSectionNote
+
+    var body: some View {
+        switch note.kind {
+        case .plain: FormNote(note.text)
+        case .offProfile: PrivacyNote(kind: .offProfile) { Text(verbatim: note.text) }
+        case .space: PrivacyNote(kind: .space(notEncrypted: SpaceCopy.notEncrypted)) { Text(verbatim: note.text) }
+        }
+    }
+}
