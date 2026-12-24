@@ -93,6 +93,8 @@ nonisolated final class ProfileTests: XCTestCase {
         you.tap()
         XCTAssertTrue(anything(app, "label == 'Notifications'").waitForExistence(timeout: 20))
         XCTAssertTrue(new.waitForNonExistence(timeout: 20), "read")
+        places["Friends"].firstMatch.tap()
+        XCTAssertTrue(anything(app, "label == 'Your check-in'").waitForExistence(timeout: 20), "a place keeps the page open in it")
     }
 
     @MainActor func testTheyPassTheSystemsAudit() throws {
