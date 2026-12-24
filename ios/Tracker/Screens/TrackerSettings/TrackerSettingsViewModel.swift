@@ -24,17 +24,30 @@ import TrackerKit
 @MainActor final class TrackerSettingsDrafts {
     private struct Held { weak var model: TrackerSettingsViewModel? }
     private var held: [String: Held] = [:]
+    /// Those with a page on a stack: a shell swapped for the other draws the
+    /// page again, over the same draft.
+    private var open: [String: TrackerSettingsViewModel] = [:]
+    /// Whether a tracker's settings are on one, the router's to say.
+    var isOpen: (_ uri: String) -> Bool = { _ in false }
 
     func model(for tracker: TrackerRef, tools: TrackerSettingsTools) -> TrackerSettingsViewModel {
-        if let model = held[tracker.uri]?.model { return model }
+        let model = held[tracker.uri]?.model ?? make(tracker, tools)
+        if isOpen(tracker.uri) { open[tracker.uri] = model }
+        return model
+    }
+
+    private func make(_ tracker: TrackerRef, _ tools: TrackerSettingsTools) -> TrackerSettingsViewModel {
         let model = TrackerSettingsViewModel(tracker, tools: tools)
         held = held.filter { $0.value.model != nil }
         held[tracker.uri] = Held(model: model)
         return model
     }
 
+    /// The stacks changed: a draft whose pages are gone goes with them.
+    func settle() { open = open.filter { isOpen($0.key) } }
+
     /// Another account's from now on.
-    func clear() { held = [:] }
+    func clear() { (held, open) = ([:], [:]) }
 }
 
 @MainActor @Observable final class TrackerSettingsViewModel {

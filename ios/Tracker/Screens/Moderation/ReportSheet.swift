@@ -180,6 +180,7 @@ private struct ReportProblem: View {
     }
 }
 
+#if DEBUG
 #Preview("ReportSheet") {
     Color.clear.sheet(isPresented: .constant(true)) {
         ReportSheet(
@@ -187,3 +188,4 @@ private struct ReportProblem: View {
     }
     .appEnvironment(.preview())
 }
+#endif

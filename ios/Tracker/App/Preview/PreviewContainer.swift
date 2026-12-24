@@ -19,7 +19,7 @@ extension AppContainer {
         let connectivity = world.connectivity
         let container = AppContainer(Parts(
             config: world.config, transport: world.transport, tokens: world.tokens, web: world.authenticator, kv: world.kv,
-            clock: world.clock, ids: SystemIDSource(), connectivity: connectivity, isKnownOffline: { false }, outbox: outbox,
+            clock: world.clock, ids: world.ids, connectivity: connectivity, isKnownOffline: { false }, outbox: outbox,
             snapshots: SnapshotCache(files: world.files), storeServices: world.services,
             images: PreviewImages.session(world.transport), health: health ?? PreviewHealth.engine(world),
             notifications: world.arguments.push == .system ? SystemNotifications()

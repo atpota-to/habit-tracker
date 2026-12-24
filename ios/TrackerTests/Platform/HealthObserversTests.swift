@@ -27,13 +27,19 @@ import TrackerKit
         var linked = 0
         var unlinked = 0
 
-        init(_ links: [String: String] = [:], file: FakeHealthFile? = nil, anchors: FakeHealthFile = FakeHealthFile(), patience: Duration = .seconds(20)) {
+        let overlay: HealthOverlay
+
+        /// - Parameter routes: the overlay's file: the trackers whose routes
+        ///   an earlier launch read.
+        init(_ links: [String: String] = [:], file: FakeHealthFile? = nil, anchors: FakeHealthFile = FakeHealthFile(), routes: URL? = nil,
+             patience: Duration = .seconds(20)) {
+            overlay = HealthOverlay(cacheURL: routes)
             self.file = file ?? FakeHealthFile()
             self.anchors = anchors
             device = HealthDeviceStore(file: self.file, log: .silent)
             for (tracker, metric) in links { Self.link(device, tracker, metric) }
             let clock = BenchClock(b)
-            observers = HealthObservers(kit: b.kit, device: device, anchors: AnchorStore(anchors), clock: clock, log: .silent, patience: patience)
+            observers = HealthObservers(kit: b.kit, device: device, overlay: overlay, anchors: AnchorStore(anchors), clock: clock, log: .silent, patience: patience)
             observers.handle = { [unowned self] change in
                 told.append(change)
                 await hold?.value
@@ -104,6 +110,40 @@ import TrackerKit
         rig.observers.start()
         try await wait { rig.b.kit.delivery.count == 3 }
         #expect(rig.b.kit.delivery == [Self.steps.identifier: .hourly, HKCategoryType(.sleepAnalysis).identifier: .immediate, HKWorkoutType.workoutType().identifier: .immediate])
+    }
+
+    /// Routes too while a workout tracker's are read here, from the moment the
+    /// app starts, and no longer than that.
+    @Test func routesWhileTheyAreRead() async throws {
+        let route = HKSeriesType.workoutRoute(), workout = HKWorkoutType.workoutType()
+        let folder = FileManager.default.temporaryDirectory.appending(path: "routes-\(UUID().uuidString).json")
+        let file = Data(#"{"version":1,"entries":{},"knownFrom":{},"heartRate":{},"routes":{"at://r":"public","at://gone":"private"}}"#.utf8)
+        try file.write(to: folder)
+        let rig = Rig(["at://r": "workout", "at://w": "workout"], routes: folder)
+        rig.observers.start()
+        #expect(rig.b.kit.watched == [workout.identifier, route.identifier])
+        try await wait { rig.b.kit.delivery == [workout.identifier: .immediate, route.identifier: .immediate] }
+        // Whatever is said of them first is the last days', and of routes only.
+        rig.b.kit.fire(route)
+        try await wait { rig.b.kit.acks == 1 }
+        #expect(rig.told == [HealthChange(metrics: ["workout"], days: nil, isOfRoutes: true)])
+        // They are turned off; the workouts are watched on.
+        rig.overlay.forget(trackerURI: "at://r")
+        try await wait { rig.b.kit.watched == [workout.identifier] && rig.b.kit.delivery == [workout.identifier: .immediate] }
+        #expect(rig.unlinked == 0)
+        // One nobody syncs here any more, left in the cache, watches nothing.
+        #expect(rig.overlay.trackersWithRoutes == ["at://gone"])
+    }
+
+    /// A route saved says of which day its workout is, as well as any sample;
+    /// one deleted says nothing, and is no word about its workout.
+    @Test func whichRoutes() {
+        let b = HealthBench(), run = Workouts.other(.running, DateInterval(start: b.at("2026-10-17", 23, 30), duration: 3600))
+        let saved = HealthChange(HealthChanges(added: [run]), of: HKSeriesType.workoutRoute(), metrics: ["workout"], now: b.now, cal: b.cal)
+        #expect(saved == HealthChange(metrics: ["workout"], days: ["2026-10-17"], isOfRoutes: true))
+        let gone = HealthChange(HealthChanges(deleted: [.init(uuid: "A")]), of: HKSeriesType.workoutRoute(), metrics: ["workout"], now: b.now, cal: b.cal)
+        #expect(gone.isOfRoutes && !gone.isEmpty && gone.days == [] && gone.deleted == ["A"])
+        #expect(!HealthChange(HealthChanges(added: [run]), of: .workoutType(), metrics: ["workout"], now: b.now, cal: b.cal).isOfRoutes)
     }
 
     /// Linked and unlinked while the app runs; the last one gone, everything
@@ -361,5 +401,38 @@ import TrackerKit
         #expect(asked.share == [Self.water] && asked.read == [Self.water])
         b.kit.setAvailable(false)
         await #expect(throws: HealthSyncError.unavailable) { try await b.sync.requestAccess(read: ["water"], save: []) }
+    }
+
+    /// A workout tracker asks for the type of each column it has on, and of no
+    /// other; and for routes only while it keeps them (20 §4, C-213).
+    @Test func whatAWorkoutTrackerAsksFor() async throws {
+        func types(_ sport: String, _ columns: [WorkoutKey], route: Bool = false) -> Set<HKObjectType> {
+            HealthTypes.read(["workout"], workouts: [HealthWorkoutReads(sport: sport, columns: columns.map(\.rawValue), route: route)]).subtracting([.workoutType()])
+        }
+        let distances: [(SportID, HKQuantityTypeIdentifier)] = [
+            (.run, .distanceWalkingRunning), (.ride, .distanceCycling), (.swim, .distanceSwimming), (.walk, .distanceWalkingRunning),
+            (.hike, .distanceWalkingRunning), (.row, .distanceRowing),
+        ]
+        #expect(distances.map(\.0) == SportID.allCases)
+        for (sport, distance) in distances {
+            let id = sport.rawValue
+            #expect(types(id, []).isEmpty && types(id, [.moving, .elevation]).isEmpty)
+            #expect(types(id, [.distance]) == [HKQuantityType(distance)])
+            #expect(types(id, [.calories]) == [HKQuantityType(.activeEnergyBurned)])
+            #expect(types(id, [.hr]) == [HKQuantityType(.heartRate)] && types(id, [.hrMax]) == types(id, [.hr]))
+            #expect(types(id, [.cadence]) == (sport == .ride ? [HKQuantityType(.cyclingCadence)] : []))
+            #expect(types(id, [], route: true) == [HKSeriesType.workoutRoute()])
+        }
+        // Another app's sport, or a column still to come: the workouts alone.
+        #expect(types("kite", [.distance], route: true).isEmpty)
+        #expect(HealthTypes.read([], workouts: [HealthWorkoutReads(sport: "run", columns: ["power"], route: false)]) == [.workoutType()])
+
+        let b = HealthBench(), reads = HealthWorkoutReads(sport: "run", columns: ["distance", "hr"], route: true)
+        #expect(await HealthAccessProbe(kit: b.kit).requestStatus(read: ["workout"], save: [], workouts: [reads]) == .unnecessary)
+        #expect(b.kit.takeAsked() == ["status 0 4"])
+        try await b.sync.requestAccess(read: ["workout"], save: ["workout"], workouts: [reads])
+        let asked = try #require(b.kit.askedFor)
+        #expect(asked.read == [.workoutType(), HKQuantityType(.distanceWalkingRunning), HKQuantityType(.heartRate), HKSeriesType.workoutRoute()])
+        #expect(asked.share == HealthTypes.share(["workout"]))
     }
 }

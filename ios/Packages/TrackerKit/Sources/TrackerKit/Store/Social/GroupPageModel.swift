@@ -126,8 +126,13 @@ import Observation
         case .ignored: return
         case .offline: waits(AddMembersState.offline)
         case .add(let dids):
+            let ticket = cx.ticket
             var added: [String] = []
-            for did in dids where await cx.spaces.addMember(uri, did: did) { added.append(did) }
+            for did in dids {
+                if await cx.spaces.addMember(uri, did: did) { added.append(did) }
+                // The rest aren't another account's to add.
+                guard cx.holds(ticket) else { return add = AddMembersState() }
+            }
             let words = add.added(added, group: label)
             if !words.isEmpty { cx.toasts.push(words, .success) }
             if sheet == .add { sheet = nil }

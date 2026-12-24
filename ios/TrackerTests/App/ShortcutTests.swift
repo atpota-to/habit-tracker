@@ -15,7 +15,7 @@ import UIKit
 
     init() {
         center.focus = { .page }
-        center.isSheetOpen = { false }
+        center.isSheetOpen = { _ in false }
     }
 
     private func layer(_ shortcuts: [Shortcut], inFlow: Bool = false) -> ShortcutSource {
@@ -65,7 +65,7 @@ import UIKit
         center.focus = { .control }
         #expect(!center.press("Space") && center.press("n"))
         center.focus = { .page }
-        center.isSheetOpen = { true }
+        center.isSheetOpen = { _ in true }
         #expect(!center.press("n") && ran == 1)
     }
 
@@ -80,6 +80,27 @@ import UIKit
         isUp = true
         #expect(center.press("n") && !center.press("Space") && ran == ["create", "note"])
         #expect(center.commands.map(\.title) == ["Add a note"])
+    }
+
+    /// SwiftUI's cover is `.overFullScreen`: a flow's leaves the keys on, and
+    /// what comes up over it, or an alert, takes them.
+    @Test func aFlowsCoverIsNoSheet() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene), root = UIViewController(), flow = UIHostingController(rootView: Text(verbatim: "Mood"))
+        window.rootViewController = root
+        window.isHidden = false
+        defer { window.isHidden = true }
+        #expect(!KeyboardFocus.isSheetOpen(over: root, inFlow: false) && !KeyboardFocus.isSheetOpen(over: root, inFlow: true))
+        flow.modalPresentationStyle = .overFullScreen
+        root.present(flow, animated: false)
+        #expect(!KeyboardFocus.isSheetOpen(over: root, inFlow: true))
+        #expect(KeyboardFocus.isSheetOpen(over: root, inFlow: false), "a cover that is not the flow's")
+        let alert = UIAlertController(title: "Delete?", message: nil, preferredStyle: .alert)
+        #expect(!alert.isCover)
+        // UIKit refuses to put anything over a cover that isn't in the window yet.
+        for _ in 0..<100 where flow.viewIfLoaded?.window == nil { try await Task.sleep(for: .milliseconds(20)) }
+        flow.present(alert, animated: false)
+        #expect(KeyboardFocus.isSheetOpen(over: root, inFlow: true))
     }
 
     /// Every key a screen binds has one on the keyboard.

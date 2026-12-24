@@ -95,6 +95,34 @@ private let group = StoreVectors.group
         model.stop()
     }
 
+    /// What Apple Health shows here moves your row as soon as it is read, with
+    /// nothing logged (25 §9.5 step 3).
+    @Test func yourRowMovesWithAppleHealth() async throws {
+        let apple = FakeHealth()
+        let social = try await SocialWorld(health: { _ in StoreHealth(source: apple, access: apple, flags: HealthCase.flags) })
+        await social.world.signIn()
+        var steps = social.world.create(.number, "steps", name: "Steps")
+        steps.value.merge(["inputMethod": "value", "scale": 0, "health": .object(HealthCase.link("steps", .read, publish: true, from: "2026-10-01").raw)]) { $1 }
+        social.store.trackers = [steps]
+        social.store.healthDevice.update(steps.uri) {
+            $0.syncHere = true
+            $0.metric = "steps"
+        }
+        let challenge = km(public1, ["goal": ["type": "reach", "aggregation": "sum", "targetValue": 100_000],
+                                     "template": ["inputMethod": "value", "scale": 0]])
+        social.store.joinChallenge(challengeUri: challenge.uri, trackerUri: steps.uri, substrate: "number")
+        social.net.rows(standings, [standing(jonas, 5000)])
+        let model = ChallengeBoardModel(social.cx, challenge: challenge)
+        model.start()
+        await social.until { model.board.kind == .public }
+        #expect(model.board.ranked.map(\.did) == [jonas, me] && model.board.you?.current == 0 && model.board.status?.current == 0)
+        let walked = StoreVectors.row("entry", "walked", ["tracker": .string(steps.uri), "date": "2026-10-18", "value": 8200, "auto": true])
+        social.store.healthOverlay.replace(trackerURI: steps.uri, entries: [walked], knownFrom: nil)
+        #expect(social.store.entries(for: steps.uri).isEmpty && social.store.readEntries(for: steps.uri).count == 1)
+        #expect(model.board.ranked.map(\.did) == [me, jonas] && model.board.you?.current == 8200 && model.board.status?.current == 8200)
+        model.stop()
+    }
+
     @Test func aBoardNobodyAsksFor() async throws {
         let social = try await SocialWorld()
         await social.world.signIn()
@@ -211,6 +239,26 @@ private let group = StoreVectors.group
         social.store.entriesByTracker[run.uri]?.append(StoreVectors.row("entry", "e2", space: group, ["tracker": .string(run.uri), "date": "2026-10-17", "value": 400]))
         #expect(model.board.ranked.map(\.did) == [me, mira, jonas])
         model.stop()
+    }
+
+    /// Your own progress moves with Apple Health's figures; the group's board
+    /// ranks what is in the group.
+    @Test func yourProgressInAGroupMovesWithAppleHealth() async throws {
+        let apple = FakeHealth()
+        let social = try await SocialWorld(dark: true, health: { _ in StoreHealth(source: apple, access: apple, flags: HealthCase.flags) })
+        let (challenge, joined) = await crew(social)
+        var run = joined
+        run.value["health"] = .object(HealthCase.link("steps", .read).raw)
+        social.store.trackers = [run]
+        social.store.healthDevice.update(run.uri) {
+            $0.syncHere = true
+            $0.metric = "steps"
+        }
+        let model = ChallengeBoardModel(social.cx, challenge: challenge)
+        #expect(model.board.status?.current == 0)
+        let walked = StoreVectors.row("entry", "walked", space: group, ["tracker": .string(run.uri), "date": "2026-10-18", "value": 82, "auto": true])
+        social.store.healthOverlay.replace(trackerURI: run.uri, entries: [walked], knownFrom: nil)
+        #expect(model.board.status?.current == 8.2)
     }
 
     /// The others' figures are read again once your writes are up and have

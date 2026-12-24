@@ -213,9 +213,13 @@ private struct TrackerSettingsForm: View {
             if shows(.checkins), bare || !Connections.hasConnection(tracker) { CheckinsSection(model: model, standing: at, bare: bare) }
             if shows(.sharing) { SharingSection(model: model, standing: at, bare: bare) }
             let health = store.healthStanding(tracker)
-            // A library's import has a section of its own.
-            if shows(.connection), tracker.substrate?.isConnectable == true, Library.libraryOf(tracker) == nil, offersConnection(tracker, health) {
-                ConnectionSection(model: model, pageIsDirty: changes.any, bare: bare)
+            if shows(.connection), tracker.substrate?.isConnectable == true {
+                // Books and Films keep the connection they were made with.
+                if Library.libraryOf(tracker) != nil {
+                    LibrarySectionView(tracker: tracker, bare: bare)
+                } else if offersConnection(tracker, health) {
+                    ConnectionSection(model: model, pageIsDirty: changes.any, bare: bare)
+                }
             }
             if shows(.health), health.hasSection {
                 HealthSettingsSection(standing: health, tools: model.healthTools(engine), bare: bare)
