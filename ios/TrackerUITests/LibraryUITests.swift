@@ -102,6 +102,9 @@ nonisolated final class LibraryUITests: XCTestCase {
         page.tap()
         page.typeText("9")
         press(app.buttons["Save"])
+        // iPad's digits are in a popover, which the first press outside it only
+        // puts away.
+        if UIDevice.current.userInterfaceIdiom == .pad { press(app.buttons["Save"]) }
         let said = app.staticTexts["The page is past the last one, 272."]
         XCTAssertTrue(said.waitForExistence(timeout: 10))
         XCTAssertTrue(said.isHittable)
