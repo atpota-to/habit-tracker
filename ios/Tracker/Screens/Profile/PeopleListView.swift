@@ -104,6 +104,8 @@ private struct PersonRow: View {
     }
 }
 
+#if DEBUG
 #Preview("PeopleListView") {
     NavigationStack { PeopleListView(actor: "did:plc:mira", list: .followers) }.appEnvironment(.preview())
 }
+#endif

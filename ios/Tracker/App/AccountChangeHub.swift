@@ -62,8 +62,6 @@ import TrackerKit
         router.startOver()
         watchers.startOver()
     }
-
-    func arrived(_ did: String) async { router.beginTurn() }
 }
 
 /// Apple Health's part: what an account's trackers read, and what was agreed,

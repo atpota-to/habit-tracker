@@ -154,6 +154,7 @@ public extension TrackerStore {
         if let i = trackers.firstIndex(where: { $0.uri == t.uri }) { trackers[i].value = value }
         persist()
         enqueuePut(made.collection, t.rkey, value, space: space)
+        healthFollows(cur)
     }
 
     /// The same through the record's lens (C-30): what `mutate` changed is the
