@@ -21,7 +21,7 @@ struct EmptyState<Actions: View>: View {
     private let headingLevel: Int
     private let live: Bool
     private let actions: Actions
-    @ScaledMetric(relativeTo: .subheadline) private var measure: CGFloat = 270
+    @ScaledMetric(relativeTo: .subheadline) private var measure: CGFloat = 281
 
     /// - Parameter live: It took the place of what was there (a search that
     ///   found nothing), so VoiceOver says it.
@@ -49,7 +49,7 @@ struct EmptyState<Actions: View>: View {
             }
             Text(verbatim: title).type(.section).foregroundStyle(Palette.ink).heading(headingLevel)
             if let message {
-                // About 34 characters: a line you read without turning back.
+                // 34 of the font’s own zeros, the web’s `34ch`: a line you read without turning back.
                 Text(verbatim: message).type(.secondary, weight: .medium).foregroundStyle(Palette.dim)
                     .frame(maxWidth: measure)
             }

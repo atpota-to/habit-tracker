@@ -40,6 +40,17 @@ import TrackerKit
         #expect(try height(.checkin, .desktop) == 68)
     }
 
+    /// An iPad's bar stands in by a share of its width, as the web's does.
+    @Test func focusBarSides() {
+        let checkin = BarInset(share: 0.04, most: Space.s10)
+        #expect(checkin.inset(in: 320) == 16)
+        #expect(abs(checkin.inset(in: 820) - 32.8) < 0.01)
+        #expect(checkin.inset(in: 1180) == 40)
+        let light = BarInset(share: 0.03, most: Space.s8)
+        #expect(abs(light.inset(in: 820) - 24.6) < 0.01)
+        #expect(light.inset(in: 1180) == 32)
+    }
+
     /// The iPad's alone, 60 to a step and 4 between.
     @Test func stepList() throws {
         let steps = StepList(steps: [

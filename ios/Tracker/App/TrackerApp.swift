@@ -22,7 +22,7 @@ struct TrackerApp: App {
     var body: some Scene {
         WindowGroup {
             #if DEBUG
-            if let place = GalleryPlace.launch { DesignGallery(place) } else { root }
+            if let walk = GalleryWalk.launch { GalleryWalkView(walk: walk) } else if let place = GalleryPlace.launch { DesignGallery(place) } else { root }
             #else
             root
             #endif
