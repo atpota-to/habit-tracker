@@ -27,6 +27,17 @@ import TrackerKit
         #expect(try height(ConceptSearchField(text: .constant("mira"), size: .sm, onClear: {})) == 44)
     }
 
+    /// At the largest text sizes a prompt that doesn't fit takes another line:
+    /// the system would shrink it to fit one.
+    @Test func aLongPromptWrapsWhereWordsAreLargest() throws {
+        func height(_ prompt: String, _ size: DynamicTypeSize) throws -> CGFloat {
+            let field = ConceptField(label: "Idea", hideLabel: true, text: .constant(""), prompt: prompt)
+            return try Measured(field.dynamicTypeSize(size), in: CGSize(width: 320, height: 2000)).size.height
+        }
+        #expect(try height("Something else? Type it", .large) == height("Run", .large))
+        #expect(try height("Something else? Type it", .accessibility5) > height("Run", .accessibility5) + 40)
+    }
+
     /// Its lines of 22 and 12 above and below, and never less than 87.
     @Test func textAreaGrows() throws {
         func height(_ text: String, minLines: Int = 3) throws -> CGFloat {

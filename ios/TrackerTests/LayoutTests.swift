@@ -39,7 +39,7 @@ import TrackerKit
         #expect(md.columns(in: 884).rail == 300)
         #expect(!md.columns(in: 883).isSplit)
         #expect(md.columns(in: 883).main == 883)
-        #expect(md.columns(in: 883).rail == 340)
+        #expect(md.columns(in: 883).rail == 883, "under the main column, as wide as the page")
         let wide = md.columns(in: 1120)
         #expect(abs(wide.rail - 300.236) < 0.001)
         #expect(abs(wide.main + 24 + wide.rail - 1120) < 0.001)

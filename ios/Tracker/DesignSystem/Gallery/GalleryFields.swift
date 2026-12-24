@@ -108,13 +108,13 @@ private struct GalleryDetails: View {
             ConceptField(label: "Unit", text: $unit)
             VStack(alignment: .leading, spacing: 6) {
                 FieldLabel("How precise", note: "fixed once you log")
-                PickGroup(
-                    label: "How precise",
-                    options: [
-                        PickOption(value: "1", title: "5"), PickOption(value: "0.1", title: "5.2"),
-                        PickOption(value: "0.01", title: "5.25"),
+                Segmented(
+                    kind: .radio,
+                    items: [
+                        SegmentItem(value: "1", title: "5"), SegmentItem(value: "0.1", title: "5.2"),
+                        SegmentItem(value: "0.01", title: "5.25"),
                     ],
-                    selection: step, onChange: { step = $0 })
+                    selection: step, onChange: { step = $0 }, label: "How precise, fixed once you log")
             }
         }
     }
