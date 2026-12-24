@@ -13,7 +13,7 @@
 //                             fails or knows nobody (`--appview`)
 //   -spaces [off]             private spaces, served or not
 //   -pds <mode>[:<who>|:<method>|:<who>/<method>]   someone's host goes wrong
-//   -offline                  the network goes once the account has loaded
+//   -offline                  the network goes once the account has loaded, or failed to
 //   -booting                  the session check never answers
 //   -first-load <hold|fail>   nor does the first load, or it fails once
 //   -cold                     no saved snapshot
@@ -78,6 +78,13 @@ public struct PreviewArguments: Sendable, Hashable {
     /// phone's own.
     public enum Push: String, Sendable, CaseIterable { case granted, notAsked = "default", denied, system }
 
+    /// Apple Health (25), which the web's harness has none of: the phone's own,
+    /// or one kept in memory with a few weeks of samples. `linked` has some of
+    /// the account's trackers using it already; `empty` holds nothing,
+    /// `limited` shares ten days, `refused` lets nothing be saved, and
+    /// `restricted` can't be asked.
+    public enum Health: String, Sendable, CaseIterable { case system, samples, linked, empty, limited, refused, restricted }
+
     /// `--stripe`: nothing sold here, sold on the web, or already given, on
     /// the web or in the app.
     public enum Stripe: String, Sendable, CaseIterable { case off, configured, supporter, appstore }
@@ -121,13 +128,15 @@ public struct PreviewArguments: Sendable, Hashable {
     public var bskyProfile: Bool
     /// How a read of that profile goes wrong; nil: it answers.
     public var bskyLookup: HostMode?
+    /// nil: there is no Apple Health.
+    public var health: Health?
 
     /// `variant` as `-fixture` takes it: `default`, `evening:3`, `signed-out`.
     public init(_ variant: String = "default", route: String? = nil, now: String? = nil, clock: String? = nil, social: Bool = false,
                 appView: AppViewMode? = nil, spaces: Spaces = .unset, host: HostFailure? = nil, offline: Bool = false,
                 booting: Bool = false, firstLoad: FirstLoad? = nil, cold: Bool = false, units: Units? = nil,
                 unread: Bool = false, push: Push = .granted, stripe: Stripe? = nil, referrals: Int = 0, referral: String? = nil,
-                accounts: Bool = false, bskyProfile: Bool = false, bskyLookup: HostMode? = nil) {
+                accounts: Bool = false, bskyProfile: Bool = false, bskyLookup: HostMode? = nil, health: Health? = nil) {
         var flags = variant.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
         signedOut = flags.contains("signed-out")
         flags = flags.compactMap { flag in
@@ -160,6 +169,7 @@ public struct PreviewArguments: Sendable, Hashable {
         self.accounts = accounts
         self.bskyProfile = bskyProfile
         self.bskyLookup = bskyLookup
+        self.health = health
     }
 
     /// The arguments of a launch, the app's own name first or not. nil when
@@ -204,14 +214,14 @@ public struct PreviewArguments: Sendable, Hashable {
                   cold: has(.cold), units: try value(.units).map(Self.units), unread: has(.unread),
                   push: try one(.push, Push.self) ?? .granted, stripe: try one(.stripe, Stripe.self),
                   referrals: try value(.referrals).map(Self.referrals) ?? 0, referral: value(.referral), accounts: has(.accounts),
-                  bskyProfile: has(.bskyProfile), bskyLookup: try one(.bskyProfile, HostMode.self))
+                  bskyProfile: has(.bskyProfile), bskyLookup: try one(.bskyProfile, HostMode.self), health: try one(.health, Health.self))
     }
 
     private enum Flag: String {
         case fixture = "-fixture", route = "-route", now = "-now", clock = "-clock", social = "-social", spaces = "-spaces", pds = "-pds"
         case offline = "-offline", booting = "-booting", firstLoad = "-first-load", cold = "-cold", units = "-units"
         case unread = "-unread", push = "-push", stripe = "-stripe", referrals = "-referrals", referral = "-referral"
-        case accounts = "-accounts", bskyProfile = "-bsky-profile"
+        case accounts = "-accounts", bskyProfile = "-bsky-profile", health = "-health"
 
         var takesValue: Bool {
             switch self {

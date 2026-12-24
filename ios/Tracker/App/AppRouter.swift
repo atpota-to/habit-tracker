@@ -53,6 +53,9 @@ import TrackerKit
     private(set) var address: String?
     /// The check-in first run finishes with, over the page it leaves to.
     @ObservationIgnored private var firstCheckin: String?
+    /// The check-in, or its summary, that opened a page. Back from that page is
+    /// back in it, as the web's history has it; going anywhere else forgets it.
+    @ObservationIgnored private var cameFrom: (checkin: FlowRoute, page: AppRoute)?
     /// The app was opened at a flow whose cover isn't all the way up yet.
     private var isRaisingFlow = false
 
@@ -90,8 +93,9 @@ import TrackerKit
         }
     }
 
-    private func setPath(_ path: [AppRoute], of place: Place) {
+    private func setPath(_ path: [AppRoute], of place: Place, isBack: Bool = false) {
         guard path != self.path(of: place) else { return }
+        if !isBack, let page = cameFrom?.page, self.path(of: place).contains(page), !path.contains(page) { cameFrom = nil }
         switch place {
         case .home: homePath = path
         case .trackers: trackersPath = path
@@ -175,6 +179,9 @@ import TrackerKit
         kept = kept.filter { isAlive(.page($0.key)) }
         settingsDrafts.settle()
         overlays.settle()
+        guard let from = cameFrom, old.contains(from.page), !new.contains(from.page) else { return }
+        cameFrom = nil
+        if flow == nil, old.last == from.page, old.starts(with: new) { setFlow(from.checkin) }
     }
 
     // MARK: The gate
@@ -378,6 +385,7 @@ import TrackerKit
             return
         }
         let change = {
+            self.cameFrom = nil
             self.selectedTab = place
             self.overlays.settle()
         }
@@ -404,11 +412,12 @@ import TrackerKit
         guard let phase else { return false }
         if phase == .signedOut { return visit(route, replace: replace) }
         asked(movingTo: route.path, leaving: stacks(goingTo: route, replace: replace)) {
-            let stacks = self.stacks(goingTo: route, replace: replace)
+            let stacks = self.stacks(goingTo: route, replace: replace), from = self.flow
             self.selectedTab = route.place(me: self.me()) ?? self.selectedTab
             for (place, stack) in stacks { self.setPath(stack, of: place) }
             self.setFlow(nil)
             self.isEditingProfile = false
+            if let from, from.isCheckin { self.cameFrom = (from, route) }
         }
         return true
     }
@@ -453,6 +462,7 @@ import TrackerKit
 
     private func setFlow(_ next: FlowRoute?) {
         guard next != flow else { return }
+        if next != nil { cameFrom = nil }
         flow = next
         if next == nil { isRaisingFlow = false }
         guards[.flow] = nil
@@ -487,7 +497,7 @@ import TrackerKit
             asked(movingTo: nil, keepsPage: true) { self.isEditingProfile = false }
         } else if !path(of: selectedTab).isEmpty {
             let place = selectedTab, under = path(of: place).dropLast().last?.path ?? rootPath(of: place)
-            asked(movingTo: under) { self.setPath(self.path(of: place).dropLast(), of: place) }
+            asked(movingTo: under) { self.setPath(self.path(of: place).dropLast(), of: place, isBack: true) }
         } else {
             follow(DeepLink.resolve(fallback, me: me()))
         }
