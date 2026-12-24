@@ -2,7 +2,7 @@
 // 20-healthkit.md §5.4; 25-health-opt-in.md §4.7, §9.5; 00-conventions.md
 // C-41, C-47, C-216).
 //
-// THEY START BEFORE LAUNCH ENDS, from this device's own file and nothing else:
+// THEY START BEFORE LAUNCH ENDS, from this device's own files and nothing else:
 // the system may have started the app to say one thing, and says it to
 // whoever is listening by then. With no tracker linked, HealthKit is never
 // touched.
@@ -27,6 +27,7 @@ import TrackerKit
 
     private let kit: any HealthKitStore
     private let device: HealthDeviceStore
+    private let overlay: HealthOverlay
     private let anchors: AnchorStore
     private let clock: any StoreClock
     private let log: LogSink
@@ -51,10 +52,11 @@ import TrackerKit
     private var work: Task<Void, Never>?
     private var watch: Task<Void, Never>?
 
-    init(kit: any HealthKitStore, device: HealthDeviceStore, anchors: AnchorStore, clock: any StoreClock, log: LogSink,
+    init(kit: any HealthKitStore, device: HealthDeviceStore, overlay: HealthOverlay, anchors: AnchorStore, clock: any StoreClock, log: LogSink,
          patience: Duration = HealthObservers.patience) {
         self.kit = kit
         self.device = device
+        self.overlay = overlay
         self.anchors = anchors
         self.clock = clock
         self.log = log
@@ -67,9 +69,9 @@ import TrackerKit
     func start() {
         guard watch == nil else { return }
         follow()
-        let device = device
+        let device = device, overlay = overlay
         watch = Task { [weak self] in
-            for await _ in Observations({ device.state.linkedMetrics() }) { self?.follow() }
+            for await _ in Observations({ Self.linked(device, overlay) }) { self?.follow() }
         }
     }
 
@@ -84,9 +86,16 @@ import TrackerKit
         drain()
     }
 
+    /// Routes are watched from the first time a workout tracker's were read on
+    /// this device, which is once they are on and Apple's sheet has asked for
+    /// them, until they are turned off.
+    private static func linked(_ device: HealthDeviceStore, _ overlay: HealthOverlay) -> HealthLinkRegistry.Linked {
+        .init(metrics: device.state.linkedMetrics(), routes: overlay.trackersWithRoutes.contains { device.entry($0)?.syncHere == true })
+    }
+
     /// Watches the types linked now, and no other.
     private func follow() {
-        let wanted = HealthLinkRegistry.types(device.state.linkedMetrics()), wasIdle = types.isEmpty
+        let wanted = HealthLinkRegistry.types(Self.linked(device, overlay)), wasIdle = types.isEmpty
         types = wanted
         guard kit.isAvailable else { return }
         for (type, stop) in stops where wanted[type] == nil {
@@ -185,7 +194,7 @@ import TrackerKit
                 // tracker's past itself. With nothing lately, the next change
                 // is a first time again.
                 next = try await kit.anchor(type, from: cal.addingDays(-TrackerStore.healthWindow, to: cal.startOfDay(now)))
-                change = HealthChange(metrics: types[type] ?? [], days: nil)
+                change = HealthChange(metrics: types[type] ?? [], days: nil, isOfRoutes: type == HealthLinkRegistry.routes)
             }
             guard types[type] != nil else { return }
             if !change.isEmpty {
