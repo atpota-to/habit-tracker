@@ -11,6 +11,8 @@ import XCTest
 nonisolated enum HardwareKey: UInt32 {
     // The keys' usages on the HID keyboard page.
     case four = 0x21
+    case enter = 0x28
+    case escape = 0x29
     case delete = 0x2A
     case home = 0x4A
     case pageUp = 0x4B

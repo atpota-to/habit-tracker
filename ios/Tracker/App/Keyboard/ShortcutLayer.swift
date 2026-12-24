@@ -183,6 +183,49 @@ extension View {
     func shortcutSearch(_ isFocused: FocusState<Bool>.Binding) -> some View { modifier(ShortcutSearch(isFocused: isFocused)) }
 }
 
+extension View {
+    /// The left and right arrows among this screen's keys. The system keeps an
+    /// arrow pressed alone for moving the focus, so no menu command is sent
+    /// one: a view with the focus has to take it. One nobody sees holds the
+    /// focus while nothing else does, and again on each new `page`.
+    func arrowShortcuts(page: some Equatable) -> some View { modifier(ArrowShortcuts(page: page)) }
+}
+
+private struct ArrowShortcuts<Page: Equatable>: ViewModifier {
+    let page: Page
+    @Environment(\.shortcutCenter) private var center
+    @Environment(\.keyboardHintsVisible) private var hasKeyboard
+    @FocusState private var isHeld: Bool
+    /// Something of the screen's own has the focus: a figure just written.
+    @FocusState private var isWithin: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focused($isWithin)
+            .background {
+                Color.clear.frame(width: 1, height: 1).focusable().focusEffectDisabled().focused($isHeld).accessibilityHidden(true)
+            }
+            // From whatever holds the focus that has no use for them itself.
+            .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
+                guard press.modifiers.isDisjoint(with: [.command, .option, .control, .shift]) else { return .ignored }
+                return center?.press(press.key == .leftArrow ? "ArrowLeft" : "ArrowRight") == true ? .handled : .ignored
+            }
+            .onAppear { isHeld = true }
+            .onChange(of: page) { hold() }
+            .onChange(of: hasKeyboard) { hold() }
+            .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidEndEditingNotification)) { _ in hold() }
+            .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidEndEditingNotification)) { _ in hold() }
+    }
+
+    /// Once the next field or control has had its turn to take the focus.
+    private func hold() {
+        Task {
+            try? await Task.sleep(for: .milliseconds(100))
+            if !isWithin, !KeyboardFocus.isTaken { isHeld = true }
+        }
+    }
+}
+
 private struct ShortcutLayer: ViewModifier {
     let shortcuts: [Shortcut]
     let isOn: Bool
@@ -294,6 +337,11 @@ extension KeyEquivalent {
         case let item as NSObject where !item.accessibilityTraits.isDisjoint(with: [.button, .link, .adjustable]): return .control
         default: return .page
         }
+    }
+
+    /// Something has the focus, whatever it does with keys.
+    static var isTaken: Bool {
+        now != .page || window.flatMap { UIFocusSystem.focusSystem(for: $0)?.focusedItem } != nil
     }
 
     /// A sheet, an alert or a menu over the page or the flow: it owns its keys.
