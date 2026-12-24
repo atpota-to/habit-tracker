@@ -51,6 +51,8 @@ extension EnvironmentValues {
     }
 
     private(set) var flow: HealthLinkFlow
+    /// The step that is drawn: once closed, the last one, while the sheet goes.
+    private(set) var page: HealthLinkFlow.Step
     /// Apple Health is being asked something that takes a moment.
     private(set) var isBusy = false
     private(set) var ask = Ask()
@@ -73,13 +75,14 @@ extension EnvironmentValues {
     /// What a workout tracker's settings added that Apple Health never was
     /// asked for (origin `.scope`).
     @ObservationIgnored private let added: HealthWorkoutReads?
-    /// The tracker as it was when the sheet opened, should it go.
+    /// The tracker as it was last seen, should it go, and while the sheet does.
     @ObservationIgnored private var last: HealthStanding?
     @ObservationIgnored private var receipt: HealthReceipt?
     @ObservationIgnored private var isApplied = false
 
     init(_ flow: HealthLinkFlow, _ subject: Subject, tools: HealthTools, added: HealthWorkoutReads? = nil) {
         self.flow = flow
+        page = flow.step
         self.subject = subject
         self.tools = tools
         self.added = added
@@ -137,7 +140,7 @@ extension EnvironmentValues {
     var standing: HealthStanding? {
         switch subject {
         case .tracker(let uri):
-            guard let tracker = tools.store.tracker(byUri: uri) else { return last }
+            guard !isClosed, let tracker = tools.store.tracker(byUri: uri) else { return last }
             let at = tools.store.healthStanding(tracker)
             last = at
             return at
@@ -166,6 +169,7 @@ extension EnvironmentValues {
         for effect in effects {
             guard perform(effect) else { return finish() }
         }
+        if flow.step != .closed { page = flow.step }
         guard flow.step != was, !isClosed else { return }
         if flow.step == .confirmStop { countSaved() }
         AccessibilityNotification.ScreenChanged().post()
@@ -286,7 +290,7 @@ extension EnvironmentValues {
 
 extension HealthLinkModel {
     var title: String {
-        switch flow.step {
+        switch page {
         case .choose: HealthWords.sheetTitle(tracker: facts.name, takeOver: flow.origin == .takeOver, device)
         case .confirmStop: stop.title
         case .confirmCopy: copy.title

@@ -76,6 +76,8 @@ import TrackerKit
         let steps = try #require(rig.made.first), link = try #require(steps.value["health"]?.objectValue)
         #expect(link["metric"] == "steps" && link["direction"] == "read" && link["publish"] != true)
         #expect(rig.store.healthStanding(steps).isUsedHere)
+        // No outcome is drawn while the sheet goes: the toast says it.
+        #expect(model.linking?.isClosed == true && model.linking?.page == .waiting)
         #expect(rig.toast == "Steps is ready. It fills in from Apple Health on this iPhone.")
         #expect(rig.app.router.flow == nil && rig.app.router.path(of: .trackers) == [.tracker(uri: steps.uri, suffix: nil)])
         // Read into this device's file, and not into the account.
