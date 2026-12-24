@@ -73,6 +73,7 @@ private struct CardBody: View {
     let metaInHeading: Bool
     let moderation: ModerationController?
     let onDeleted: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isSignedOut) private var isSignedOut
     @Environment(\.services) private var services
     @Environment(TrackerStore.self) private var store
@@ -174,7 +175,10 @@ private struct CardBody: View {
         case .button(let count)?:
             switch replies {
             case .page: FeedReplies(count: count) { router.openActivity(card.lead.uri ?? "", card: card) }
-            case .inline: FeedReplies(count: count, expanded: isExpanded) { withAnimation(Motion.sheet) { isExpanded.toggle() } }
+            case .inline:
+                FeedReplies(count: count, expanded: isExpanded) {
+                    withAnimation(Motion.sheet.unless(reduceMotion)) { isExpanded.toggle() }
+                }
             case .open: FeedReplies(count: count) { isReplying = true }
             }
         }
