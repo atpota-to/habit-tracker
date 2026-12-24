@@ -182,7 +182,8 @@ nonisolated final class NewTrackerTests: XCTestCase {
             XCTAssertTrue(app.staticTexts.firstMatch.waitForExistence(timeout: 60))
             try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
                 XCTContext.runActivity(named: "\(step) \(draft): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-                return false
+                // How far along it is: there is nothing there to press.
+                return issue.auditType == .hitRegion && issue.element?.label == "New tracker progress"
             }
         }
     }
