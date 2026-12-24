@@ -215,6 +215,7 @@ private struct AmountFigure: View {
             .contentShape(.rounded(Radius.choice))
             .focusable()
             .focused($isFocused)
+            .onChange(of: isFocused) { NSLog("ZZF figure focused \(isFocused)") }
             .onKeyPress(phases: [.down, .repeat], action: press)
             .onTapGesture { write() }
             .gesture(dragging)
@@ -248,14 +249,27 @@ private struct AmountFigure: View {
     }
 
     private func finish(keeping: Bool, returning: Bool) {
-        guard draft != nil else { return }
-        if keeping { keep() } else { draft = nil }
+        NSLog("ZZF ending keeping \(keeping) returning \(returning) draft \(draft ?? "none")")
+        // Return takes the focus from the field before it says it was pressed.
+        if draft != nil {
+            if keeping { keep() } else { draft = nil }
+        }
         guard returning else { return }
         (focus ?? $isRead).wrappedValue = true
-        Task { isFocused = true }
+        NSLog("ZZF finish")
+        Task {
+            isFocused = true
+            NSLog("ZZF asked, focused \(isFocused)")
+            for i in 1 ... 6 {
+                try? await Task.sleep(for: .milliseconds(60))
+                NSLog("ZZF \(i * 60) focused \(isFocused) now \(KeyboardFocus.now) taken \(KeyboardFocus.isTaken)")
+                if i == 5, !isFocused { isFocused = true; NSLog("ZZF asked again") }
+            }
+        }
     }
 
     private func press(_ key: KeyPress) -> KeyPress.Result {
+        NSLog("ZZF figure press \(key.key)")
         switch AmountKeys.action(for: key, model: model, from: value) {
         case .set(let new): set(new)
         case .write(let seed): write(from: seed)
