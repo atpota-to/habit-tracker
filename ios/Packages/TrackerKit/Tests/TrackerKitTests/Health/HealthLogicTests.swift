@@ -122,6 +122,9 @@ import Testing
                       "to.atpota.tracker:x|", "to.atpota.tracker:x|today", "to.atpota.tracker:x|2026-1-02"] {
             #expect(HealthSyncID.day(in: other) == nil, "\(other)")
         }
+        let uri = "at://did:plc:me/to.atpota.tracker.entry/e1"
+        #expect(HealthSyncID.entryURI(in: HealthSyncID.entry(uri)) == uri)
+        #expect(HealthSyncID.entryURI(in: day) == nil && HealthSyncID.entryURI(in: "com.other:" + uri) == nil)
     }
 
     @Test func syncVersions() {

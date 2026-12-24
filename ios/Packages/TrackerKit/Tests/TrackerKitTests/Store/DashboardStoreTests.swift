@@ -68,4 +68,41 @@ import Testing
         #expect(world.queued == queued && store.widgets == [line])
         #expect(world.messages == [LeakRefusal.widget.message, LeakRefusal.widget.message])
     }
+
+    /// The composer's post of a board, and of one chart: what may be posted,
+    /// and nothing Apple Health keeps on this device (C-87).
+    @Test func posts() async throws {
+        let run = try PreviewRun(try #require(try PreviewArguments(launch: ["Tracker", "-fixture", "dashboards", "-now", "2026-10-18T20:20"])))
+        try await run.open()
+        let store = run.store, now = run.world.clock.now(), session = ShareSession(did: store.did, handle: "alex.bsky.social")
+        let board = try #require(store.dashboards.first { $0.value["title"] == "Weekly review" })
+        func chart(of name: String) throws -> WidgetRef {
+            let tracker = try #require(store.trackers.first { $0.value["name"] == .string(name) })
+            return try #require(store.widgetsForDashboard(board.uri).first { $0.widget.tracker == tracker.uri })
+        }
+        let post = try #require(store.boardShare(board, session: session, now: now))
+        #expect(post.message.hasPrefix("Weekly review:\nRun: 163.4 km (total, the last 90 days)") && post.omitted == ["Mood"])
+        #expect(post.ogImageUrl.contains("/api/og?"))
+        let ran = try chart(of: "Run"), mood = try chart(of: "Mood")
+        let one = try #require(store.chartShare(ran, session: session, now: now))
+        #expect(one.message.contains("163.4 km") && one.subject == ran.widget.tracker)
+        #expect(store.chartShare(mood, session: session, now: now) == nil)
+
+        // Read from Apple Health and kept here: left out, and named.
+        let uri = try #require(one.subject)
+        let device: (String) -> HealthDeviceEntry? = {
+            $0 == uri ? HealthDeviceEntry(localLink: ["metric": "distanceWalkingRunning", "direction": "read"]) : nil
+        }
+        #expect(store.chartShare(ran, session: session, now: now, device: device) == nil)
+        let rest = try #require(store.boardShare(board, session: session, now: now, device: device))
+        #expect(!rest.message.contains("163.4") && rest.omitted == ["Run", "Mood"])
+    }
+
+    /// A build that names no web app has nowhere for a link to lead (C-35).
+    @Test func noPostWithoutAWebApp() async throws {
+        let world = StoreWorld(webApp: "")
+        await world.signInThenOffline()
+        let board = try #require(world.store.createDashboard(["title": "Week"]))
+        #expect(world.store.boardShare(board, session: nil, now: world.clock.now()) == nil)
+    }
 }

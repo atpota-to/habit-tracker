@@ -21,7 +21,7 @@ import Foundation
 
 extension TrackerStore {
     /// How far back a pass of its own accord reads (20 §7.3).
-    static let healthWindow = 7
+    public static let healthWindow = 7
     /// How far back a tracker is first read: a year, which its page can show.
     static let healthFirstRead = 365
     /// Today's figure moves all day: it is copied at most this often.

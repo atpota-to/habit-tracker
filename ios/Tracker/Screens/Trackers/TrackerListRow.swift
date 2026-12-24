@@ -22,7 +22,7 @@ struct TrackerListRow: View {
                 color: TrackerLabels.colorIdOf(tracker), icon: ConceptIcon(TrackerGlyph.name(for: tracker)), name: name, subtitle: words.reading,
                 target: .navigate(route), action: words.tap.map(button), details: words.details
             )
-            .hairline(.bottom, isLast ? .clear : Palette.line)
+            .hairline(.bottom, isLast ? .clear : Palette.rule)
             .swipeActions(edge: .trailing) { swipes(words.tap) }
         }
         .opens(route)

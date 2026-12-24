@@ -112,6 +112,19 @@ import Testing
         #expect(a.move(Self.loading, up: true) == nil && a.move("at://gone", up: true) == nil)
     }
 
+    /// The same by hand: before the row it is dropped on, or last.
+    @Test func dragging() {
+        let a = Self.area([X.run.uri, Self.loading, X.water.uri, X.plan.uri])
+        let last = a.drop(X.run.uri, before: nil)
+        #expect(last?.order == [X.water.uri, Self.loading, X.plan.uri, X.run.uri] && last?.said == "Run moved to 3 of 3.")
+        #expect(a.drop(X.run.uri, before: X.plan.uri) == a.move(X.run.uri, up: false))
+        #expect(a.drop(X.plan.uri, before: X.run.uri)?.order == [X.plan.uri, Self.loading, X.run.uri, X.water.uri])
+        // Where it was already, or beside nothing drawn.
+        #expect(a.drop(X.run.uri, before: X.water.uri) == nil && a.drop(X.plan.uri, before: nil) == nil)
+        #expect(a.drop(X.run.uri, before: X.run.uri) == nil && a.drop(X.run.uri, before: Self.loading) == nil)
+        #expect(a.drop(Self.loading, before: nil) == nil)
+    }
+
     /// Before a whole load a member the store doesn't hold may only be unread,
     /// so an edit keeps it.
     @Test func beforeAWholeLoad() {

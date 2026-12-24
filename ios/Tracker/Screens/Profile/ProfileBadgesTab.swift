@@ -33,8 +33,10 @@ struct ProfileBadgesTab: View {
                 nextLevel: words.left > 0 ? level.level + 1 : nil, progress: Double(words.pct) / 100, note: "From their public activity")
             SectionBlock(title: "The badge they wear") {
                 if let badge = Leveling.badgesById[theirs.equippedBadge] {
+                    // Said and drawn as You and Achievements have it (13 §10.4).
+                    let look = YouSettings.badgeLook(badge.id)
                     ConceptList(label: "Badge") {
-                        ListRow(title: badge.name, subtitle: badge.desc, leading: { BadgeIcon(badge.id, size: .large) })
+                        ListRow(title: look.name, subtitle: look.how, leading: { BadgeIcon(badge.id, size: .large) })
                     }
                 } else {
                     Text(verbatim: ProfilePage.noBadge(who: page.who)).type(.secondary).foregroundStyle(Palette.dim)

@@ -65,12 +65,18 @@ import TrackerKit
         #expect(isDone(), sourceLocation: location)
     }
 
-    /// A type read once, so that its next changes are told apart.
-    private func primed(_ rig: Rig, _ type: HKSampleType) async throws {
+    /// A type with something lately, read once, so that its next changes are
+    /// told apart.
+    private func primed(_ rig: Rig, _ type: HKSampleType, with sample: HKSample) async throws {
+        rig.b.kit.add(sample)
         rig.observers.start()
         rig.b.kit.fire(type)
         try await wait { rig.b.kit.acks == 1 }
         rig.told = []
+    }
+
+    private func lately(_ rig: Rig) -> HKSample {
+        rig.b.quantity(.stepCount, 10, .count(), rig.b.at("2026-10-14", 9))
     }
 
     // MARK: What is watched
@@ -104,7 +110,7 @@ import TrackerKit
     /// goes with it.
     @Test func followsTheFile() async throws {
         let rig = Rig(["at://a": "steps"])
-        try await primed(rig, Self.steps)
+        try await primed(rig, Self.steps, with: lately(rig))
         Rig.link(rig.device, "at://did:plc:other/n/b", "water")
         try await wait { rig.b.kit.watched.count == 2 }
         rig.device.remove("at://a")
@@ -154,7 +160,7 @@ import TrackerKit
     /// First where to go on from, then only what is new, by its day.
     @Test func whatChanged() async throws {
         let rig = Rig(["at://a": "steps"]), b = rig.b
-        b.kit.add(b.quantity(.stepCount, 10, .count(), b.at("2026-10-10", 9)))
+        b.kit.add(lately(rig))
         rig.observers.start()
         b.kit.fire(Self.steps)
         try await wait { b.kit.acks == 1 }
@@ -170,9 +176,33 @@ import TrackerKit
         #expect(rig.told.count == 2)
     }
 
+    /// HealthKit's own first anchor would then be the start of everything, and
+    /// the next change years of samples.
+    @Test func nothingLately() async throws {
+        let rig = Rig(["at://a": "steps"]), b = rig.b, first = HealthChange(metrics: ["steps"], days: nil)
+        for day in 1 ... 9 { b.kit.add(b.quantity(.stepCount, 10, .count(), b.at("2026-10-0\(day)", 9))) }
+        rig.observers.start()
+        b.kit.fire(Self.steps)
+        try await wait { b.kit.acks == 1 }
+        #expect(rig.told == [first])
+        #expect(try AnchorStore(rig.anchors).anchor(of: Self.steps) == nil)
+        // Still watched, and asked for once a change, not at every turn.
+        #expect(try AnchorStore(rig.anchors).types() == [Self.steps.identifier])
+        rig.observers.resume()
+        b.kit.add(b.quantity(.stepCount, 10, .count(), b.at("2026-10-18", 9)))
+        b.kit.fire(Self.steps)
+        try await wait { b.kit.acks == 2 }
+        #expect(rig.told == [first, first])
+        b.kit.add(b.quantity(.stepCount, 10, .count(), b.at("2026-10-18", 10)))
+        b.kit.fire(Self.steps)
+        try await wait { b.kit.acks == 3 }
+        #expect(rig.told.count == 3 && rig.told.last?.days == ["2026-10-18"])
+        #expect(b.kit.takeAsked().filter { $0.hasPrefix("changes") }.count == 1)
+    }
+
     @Test func aNightIsTheDayWokenUpOn() async throws {
         let rig = Rig(["at://a": "sleep"]), b = rig.b, sleep = HKCategoryType(.sleepAnalysis)
-        try await primed(rig, sleep)
+        try await primed(rig, sleep, with: b.category(.sleepAnalysis, HKCategoryValueSleepAnalysis.asleepCore.rawValue, b.at("2026-10-15", 23), for: 3600))
         b.kit.add(b.category(.sleepAnalysis, HKCategoryValueSleepAnalysis.asleepCore.rawValue, b.at("2026-10-16", 23), for: 3600))
         b.kit.fire(sleep)
         try await wait { b.kit.acks == 2 }
@@ -183,9 +213,8 @@ import TrackerKit
     @Test func whatWasDeleted() async throws {
         let rig = Rig(["at://a": "water"]), b = rig.b, water = B.tracker("water", measuredWater)
         let other = b.water(100, b.at("2026-10-18", 9))
-        b.kit.add(other)
         try await b.sync.save(B.day("2026-10-15", 1000, of: water), of: water, link: B.link("water", .write), editedAt: b.now)
-        try await primed(rig, Self.water)
+        try await primed(rig, Self.water, with: other)
         b.kit.remove { _ in true }
         b.kit.fire(Self.water)
         try await wait { b.kit.acks == 2 }
@@ -198,7 +227,7 @@ import TrackerKit
     /// answered, and the same changes come again.
     @Test func askedAgain() async throws {
         let rig = Rig(["at://a": "steps"]), b = rig.b
-        try await primed(rig, Self.steps)
+        try await primed(rig, Self.steps, with: lately(rig))
         b.kit.add(b.quantity(.stepCount, 10, .count(), b.at("2026-10-18", 9)))
         rig.isHandled = false
         b.kit.fire(Self.steps)
@@ -222,6 +251,7 @@ import TrackerKit
     @Test func answeredInTime() async throws {
         let rig = Rig(["at://a": "steps"], patience: .milliseconds(50)), (stream, go) = AsyncStream<Void>.makeStream()
         rig.hold = Task { for await _ in stream {} }
+        rig.b.kit.add(lately(rig))
         rig.observers.start()
         rig.b.kit.fire(Self.steps)
         try await wait { rig.b.kit.acks == 1 }

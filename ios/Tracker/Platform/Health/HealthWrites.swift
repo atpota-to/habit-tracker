@@ -69,14 +69,13 @@ extension HealthSync {
             let count = tracker.tracker.inputMethod == .toggle ? 1 : stored
             guard count <= Self.mostCounted else { throw HealthSyncError.tooMany }
             let at = logged(on: day, entry, editedAt, cal) ?? day.midday, type = HKCategoryType(.toothbrushingEvent)
-            let held = try await kit.samples(HealthQuery(type: type, savedFor: tracker.uri, syncIDs: Self.dayIDs(id)))
             let version = try version(id, editedAt), ids = Self.dayIDs(id).prefix(count)
             try await gated(tracker)
             try await kit.save(ids.map {
                 HKCategorySample(type: type, value: HKCategoryValue.notApplicable.rawValue, start: at, end: at,
                                  metadata: metadata($0, version, tracker, of).dictionary)
             })
-            let gone = held.compactMap(\.syncID).filter { !ids.contains($0) }
+            let gone = Array(Self.dayIDs(id).dropFirst(count))
             if !gone.isEmpty { _ = try await kit.delete(HealthQuery(type: type, savedFor: tracker.uri, syncIDs: gone)) }
             return try noteSaved(id, hash, version: version, tracker: tracker.uri)
         }
@@ -89,8 +88,8 @@ extension HealthSync {
         if logged == nil, HealthDerivation.aggregation(link) == .latest {
             // A day gone by, whose figure is its last one: what is typed is
             // that, so it goes after what the scale said that evening.
-            let others = try await kit.samples(HealthQuery(type: type, from: day.time.start, until: day.time.end, isByStart: true)).filter { $0.syncID != id }
-            if let last = others.last?.startDate, last >= at { at = min(last + 1, day.time.end - 1) }
+            let that = try await shared(HealthQuery(type: type, from: day.time.start, until: day.time.end, isByStart: true)) ?? []
+            if let last = that.last(where: { $0.syncID != id })?.startDate, last >= at { at = min(last + 1, day.time.end - 1) }
         }
         let version = try version(id, editedAt)
         let sample = HKQuantitySample(type: type, quantity: HKQuantity(unit: unit.unit, doubleValue: unit.write(figure)), start: at, end: at,
@@ -179,6 +178,16 @@ extension HealthSync {
 
     // MARK: What was saved
 
+    /// Samples, or nil for a type the person was never asked to share: of a
+    /// link that only saves, Apple Health may not say even what this app saved.
+    private func shared(_ query: HealthQuery) async throws -> [HKSample]? {
+        do {
+            return try await kit.samples(query)
+        } catch HKError.errorAuthorizationNotDetermined {
+            return nil
+        }
+    }
+
     func contribution(_ link: HealthLink, of tracker: TrackerRef, day: String, cal: JSCalendar) async throws -> Double {
         let metric = try metric(link, of: tracker)
         guard HealthPolicy.maySave(metric.rawValue), tracker.substrate == .number else { return 0 }
@@ -196,13 +205,21 @@ extension HealthSync {
         guard let metric = try saves(link) else { return [] }
         let cal = calendar()
         var entries: [String: EntryRef] = [:]
+        func add(_ syncID: String?, _ entryURI: String?, _ start: Date?) {
+            let day = syncID.flatMap(HealthSyncID.day(in:))
+            guard let rkey = entryURI?.split(separator: "/").last.map(String.init)
+                ?? day.map({ deterministicEntryRkey(trackerUri: tracker.uri, date: $0) }) else { return }
+            var value: JSONObject = ["tracker": .string(tracker.uri)]
+            if let day = day ?? start.map(cal.dayKey) { value["date"] = .string(day) }
+            entries[rkey] = EntryRef(uri: entryURI ?? Self.entryURI(rkey, of: tracker), rkey: rkey, collection: TrackerCollection.entry.nsid,
+                                     space: tracker.spaceURI, value: value)
+        }
         for type in metric.shareTypes {
-            for sample in try await kit.samples(HealthQuery(type: type, savedFor: tracker.uri)) {
-                let named = sample.entryURI.flatMap { $0.split(separator: "/").last.map(String.init) }
-                let day = sample.syncID.flatMap(HealthSyncID.day(in:))
-                guard let rkey = named ?? day.map({ deterministicEntryRkey(trackerUri: tracker.uri, date: $0) }) else { continue }
-                entries[rkey] = EntryRef(uri: sample.entryURI ?? Self.entryURI(rkey, of: tracker), rkey: rkey, collection: TrackerCollection.entry.nsid,
-                                         space: tracker.spaceURI, value: ["tracker": .string(tracker.uri), "date": .string(day ?? cal.dayKey(sample.startDate))])
+            if let samples = try await shared(HealthQuery(type: type, savedFor: tracker.uri)) {
+                for sample in samples { add(sample.syncID, sample.entryURI, sample.startDate) }
+            } else {
+                // Then what this device remembers saving.
+                for id in try savedIDs(of: tracker.uri) { add(id, HealthSyncID.entryURI(in: id), nil) }
             }
         }
         return entries.values.sorted { $0.rkey < $1.rkey }
