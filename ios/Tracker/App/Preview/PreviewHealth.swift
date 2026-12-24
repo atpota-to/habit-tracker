@@ -79,7 +79,8 @@ enum PreviewHealth {
 nonisolated final class PreviewHealthKit: HealthKitStore {
     private struct State {
         var samples: [HKSample] = []
-        var asked: Set<HKObjectType> = []
+        /// What it was asked to share, and to save.
+        var read: Set<HKObjectType> = [], saved: Set<HKSampleType> = []
     }
 
     private let mode: PreviewArguments.Health
@@ -93,7 +94,7 @@ nonisolated final class PreviewHealthKit: HealthKitStore {
         self.cal = cal
         if mode != .empty { state.withLock { $0.samples = Self.month(before: now, cal) } }
         // What is linked was asked for.
-        if mode == .linked { state.withLock { $0.asked = Set(HealthMetric.allCases.flatMap(\.readTypes)) } }
+        if mode == .linked { state.withLock { $0.read = Set(HealthMetric.allCases.flatMap(\.readTypes)) } }
     }
 
     // MARK: The samples
@@ -133,15 +134,18 @@ nonisolated final class PreviewHealthKit: HealthKitStore {
 
     func requestAuthorization(share: Set<HKSampleType>, read: Set<HKObjectType>) async throws {
         if mode == .restricted { throw HKError(.errorHealthDataRestricted) }
-        state.withLock { $0.asked.formUnion(read.union(share)) }
+        state.withLock {
+            $0.read.formUnion(read)
+            $0.saved.formUnion(share)
+        }
     }
 
     func requestStatus(share: Set<HKSampleType>, read: Set<HKObjectType>) async throws -> HKAuthorizationRequestStatus {
-        state.withLock { $0.asked.isSuperset(of: read.union(share)) } ? .unnecessary : .shouldRequest
+        state.withLock { $0.read.isSuperset(of: read) && $0.saved.isSuperset(of: share) } ? .unnecessary : .shouldRequest
     }
 
     func shareStatus(of type: HKSampleType) -> HKAuthorizationStatus {
-        guard state.withLock({ $0.asked.contains(type) }) else { return .notDetermined }
+        guard state.withLock({ $0.saved.contains(type) }) else { return .notDetermined }
         return mode == .refused ? .sharingDenied : .sharingAuthorized
     }
 
