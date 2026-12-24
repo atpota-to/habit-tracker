@@ -8,6 +8,7 @@
 // or anything else is open, and the oldest comes out once nothing is in its way.
 
 import Observation
+import SwiftUI
 import TrackerKit
 
 /// What an overlay was opened with.
@@ -114,7 +115,10 @@ typealias AppOverlay = OverlayQueue.Overlay<OverlayPayload>
 
     /// A sign-out and every change of account: a request held for one account
     /// never opens as the next.
-    func closeAll() { stack.closeAll() }
+    func closeAll() {
+        stack.closeAll()
+        kept = [:]
+    }
 
     /// After a change of page, or of what is open: lets out the oldest held
     /// request once nothing is in its way.
@@ -128,5 +132,41 @@ typealias AppOverlay = OverlayQueue.Overlay<OverlayPayload>
                 stack.close(next.id)
             }
         }
+        kept = kept.filter { id, _ in open.contains { $0.id == id } }
     }
+
+    // MARK: What a sheet holds
+
+    @ObservationIgnored private(set) var kept: [String: AnyObject] = [:]
+
+    /// The model of the sheet for the overlay `id`, the same one until it closes.
+    fileprivate func keep<Model: AnyObject>(_ id: String, _ make: () -> Model) -> Model {
+        if let model = kept[id] as? Model { return model }
+        let model = make()
+        if open.contains(where: { $0.id == id }) { kept[id] = model }
+        return model
+    }
+}
+
+/// The overlay a sheet draws. A flow that comes up under it, or goes, has it
+/// drawn again over what is in front now, so what was typed stays with the
+/// overlay and not with the drawing.
+struct OverlayHold {
+    let id: String
+    let center: OverlayCenter
+
+    /// False once it was closed or swiped away.
+    var isOpen: Bool { center.open.contains { $0.id == id } }
+}
+
+extension OverlayHold? {
+    /// The sheet's model, the overlay's own where there is one.
+    func keep<Model: AnyObject>(_ make: () -> Model) -> Model {
+        if let self { self.center.keep(self.id, make) } else { make() }
+    }
+}
+
+extension EnvironmentValues {
+    /// nil in a sheet that isn't one of the app-wide ones.
+    @Entry var overlayHold: OverlayHold?
 }

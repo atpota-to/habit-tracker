@@ -22,6 +22,11 @@ nonisolated final class HealthUITests: XCTestCase {
         XCTAssertTrue(element.waitForExistence(timeout: seconds), "\(element)", line: line)
     }
 
+    /// A choice's name begins with its title and goes on with its line.
+    @MainActor private func starting(_ title: String, _ among: XCUIElementQuery) -> XCUIElement {
+        among.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+    }
+
     /// Scrolls it clear of what is over the page.
     @MainActor private func press(_ element: XCUIElement, in app: XCUIApplication, line: UInt = #line) {
         waitFor(element, line: line)
@@ -35,7 +40,7 @@ nonisolated final class HealthUITests: XCTestCase {
         waitFor(app.staticTexts["Not used"].firstMatch, 60)
         press(app.buttons["Use Apple Health"].firstMatch, in: app)
 
-        let fill = app.switches["Fill it in from Apple Health"].firstMatch, next = app.buttons["Next"].firstMatch
+        let fill = starting("Fill it in from Apple Health", app.switches), next = app.buttons["Next"].firstMatch
         waitFor(fill)
         XCTAssertEqual(fill.value as? String, "1")
         // With neither on it stays, and says what is missing.
@@ -56,7 +61,7 @@ nonisolated final class HealthUITests: XCTestCase {
 
         // Copying is agreed to before it starts.
         press(app.buttons["Change it"].firstMatch, in: app)
-        press(app.radioButtons.matching(NSPredicate(format: "label BEGINSWITH 'Copied into the tracker'")).firstMatch, in: app)
+        press(starting("Copied into the tracker", app.buttons), in: app)
         press(app.buttons["Next"].firstMatch, in: app)
         waitFor(app.buttons["Copy them"].firstMatch)
         XCTAssertTrue(app.buttons["Keep on this iPhone"].exists || app.buttons["Keep on this iPad"].exists)
@@ -76,7 +81,7 @@ nonisolated final class HealthUITests: XCTestCase {
     /// From its row in Settings: it has no address.
     @MainActor private func openReview() -> XCUIApplication {
         let app = open("/settings", health: "linked")
-        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Apple Health'")).firstMatch
+        let row = starting("Apple Health", app.buttons)
         waitFor(row, 60)
         press(row, in: app)
         waitFor(app.staticTexts["What Apple Health allows"].firstMatch)
@@ -85,18 +90,57 @@ nonisolated final class HealthUITests: XCTestCase {
 
     @MainActor func testTheAppleHealthScreenOpensOneAndStopsThemAll() {
         let app = openReview()
-        let run = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Run'")).firstMatch
+        let run = starting("Run", app.buttons)
         waitFor(run, 60)
         press(run, in: app)
         waitFor(app.buttons["Change it"].firstMatch)
-        app.navigationBars.buttons.firstMatch.tap()
+        // A tracker's pages are Trackers', so the list is still in You.
+        app.buttons["You"].firstMatch.tap()
 
         press(app.buttons["Stop everything"].firstMatch, in: app)
         waitFor(app.buttons["Keep using it"].firstMatch)
         XCTAssertTrue(app.staticTexts["Anything linked only on another device stays linked there."].firstMatch.exists)
-        app.buttons.matching(identifier: "Stop everything").allElementsBoundByIndex.last?.tap()
+        // The page's own is under it.
+        let answers = app.buttons.matching(NSPredicate(format: "label == 'Stop everything'")).allElementsBoundByIndex
+        answers.first { $0.frame.minX > app.buttons["Keep using it"].firstMatch.frame.maxX }?.tap()
         waitFor(app.staticTexts["None of your trackers use Apple Health now."].firstMatch)
         waitFor(app.buttons["New tracker from Apple Health"].firstMatch)
+    }
+
+    /// New tracker's way in: what it reads, then Apple Health is asked, then it
+    /// is made.
+    @MainActor func testANewTrackerFromAppleHealth() {
+        let app = open("/trackers/new", health: "samples")
+        waitFor(app.staticTexts["What do you want to track?"].firstMatch, 60)
+        let kind = starting("From Apple Health", app.buttons)
+        press(kind, in: app)
+        XCTAssertTrue(kind.isSelected)
+        press(starting("Next", app.buttons), in: app)
+        waitFor(app.staticTexts["What it reads"].firstMatch)
+        // Next says what is missing.
+        press(starting("Next", app.buttons), in: app)
+        waitFor(app.staticTexts["Pick what it reads to continue"].firstMatch)
+        let steps = starting("Steps", app.buttons)
+        press(steps, in: app)
+        XCTAssertTrue(steps.isSelected)
+        let name = app.textFields["Name"].firstMatch
+        waitFor(name)
+        XCTAssertEqual(name.value as? String, "Steps")
+        press(starting("Next", app.buttons), in: app)
+        waitFor(app.staticTexts["Want a goal?"].firstMatch)
+        press(starting("Next", app.buttons), in: app)
+        waitFor(app.staticTexts["When, and who sees it"].firstMatch)
+        press(starting("Copied into the tracker", app.buttons), in: app)
+        press(app.buttons["Create Steps"].firstMatch, in: app)
+        waitFor(app.buttons["Copy them"].firstMatch)
+        press(starting("Keep on this", app.buttons), in: app)
+        waitFor(app.staticTexts["Apple Health asks next"].firstMatch)
+        press(app.buttons["Continue"].firstMatch, in: app)
+        // It goes in a few seconds, so it is looked for first.
+        waitFor(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Steps is ready. It fills in from Apple Health'")).firstMatch)
+        XCTAssertTrue(app.staticTexts["When, and who sees it"].waitForNonExistence(timeout: 15))
+        waitFor(app.staticTexts["Steps"].firstMatch)
+        waitFor(app.staticTexts["Its figures"].firstMatch)
     }
 
     @MainActor func testFirstRunAsksOnlyForWhatWasTicked() {
@@ -145,8 +189,11 @@ nonisolated final class HealthUITests: XCTestCase {
     }
 
     @MainActor func testItPassesTheSystemsAudit() throws {
-        func audit(_ app: XCUIApplication, _ what: String) throws {
-            try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
+        // Words it reads off the picture are looked for on a page alone: round
+        // a sheet it finds the page's own.
+        func audit(_ app: XCUIApplication, _ what: String, isSheet: Bool = false) throws {
+            let kinds: XCUIAccessibilityAuditType = [.hitRegion, .sufficientElementDescription, .trait]
+            try app.performAccessibilityAudit(for: isSheet ? kinds : kinds.union(.elementDetection)) { issue in
                 XCTContext.runActivity(named: "\(what): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
                 return issue.element?.elementType == .tabBar
             }
@@ -160,12 +207,12 @@ nonisolated final class HealthUITests: XCTestCase {
         try audit(app, "the section")
         press(app.buttons["Use Apple Health"].firstMatch, in: app)
         waitFor(app.buttons["Next"].firstMatch)
-        try audit(app, "the choices")
+        try audit(app, "the choices", isSheet: true)
         press(app.buttons["Next"].firstMatch, in: app)
         waitFor(app.buttons["Continue"].firstMatch)
-        try audit(app, "the explainer")
+        try audit(app, "the explainer", isSheet: true)
         press(app.buttons["Continue"].firstMatch, in: app)
         waitFor(app.buttons["Done"].firstMatch)
-        try audit(app, "the outcome")
+        try audit(app, "the outcome", isSheet: true)
     }
 }
