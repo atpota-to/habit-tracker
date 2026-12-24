@@ -135,7 +135,7 @@ nonisolated final class AccountsUITests: XCTestCase {
         openSheet(app)
         account("Mira Okafor", in: app).tap()
         XCTAssertTrue(title.waitForExistence(timeout: 10))
-        let discard = app.button("Discard", beside: app.buttons["Keep editing"])
+        let discard = app.button("Discard", beside: app.buttons["Save"])
         XCTAssertNotNil(discard)
         discard?.tap()
         XCTAssertTrue(title.waitForNonExistence(timeout: 10))
@@ -158,7 +158,9 @@ nonisolated final class AccountsUITests: XCTestCase {
         account("Mira Okafor", in: app).tap()
         let title = app.staticTexts["Switch to @miraokafor.bsky.social?"]
         XCTAssertTrue(title.waitForExistence(timeout: 15))
-        title.swipeDown(velocity: .fast)
+        // As far as a sheet has to go before it would leave.
+        let from = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 400)))
         XCTAssertTrue(app.buttons["Add an account"].waitForExistence(timeout: 10))
         XCTAssertFalse(title.exists)
 
