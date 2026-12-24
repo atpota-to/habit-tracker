@@ -143,7 +143,7 @@ import UIKit
         #expect(router.overlays.open.isEmpty && router.overlays.held.isEmpty)
         #expect(router.flow == nil && router.selectedTab == .home && router.path(of: .trackers).isEmpty)
         // Trackers comes back as the list by check-in, with no board or search.
-        #expect(router.trackersView == TrackersViewState())
+        #expect(router.trackersView == TrackersViewState() && router.turn == 1)
         #expect(glance.ended == ["\(app.alex) true"] && !glance.isUp)
         #expect(c.toasts.toasts.isEmpty && c.device.did == Self.mira)
         #expect(c.store.runningTimer?.trackerUri != reading.uri)

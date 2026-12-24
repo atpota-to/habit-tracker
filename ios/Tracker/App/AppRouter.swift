@@ -46,6 +46,9 @@ import TrackerKit
     /// routes changed would be another page, read again.
     @ObservationIgnored private var visitorNow: [Int: AppRoute] = [:]
 
+    /// Goes up as another account arrives: each place's own page is a new one
+    /// then, as after the web's reload, with nothing typed or opened in it.
+    private(set) var turn = 0
     /// What the gate shows; nil before the app's first frame.
     private(set) var phase: GatePhase?
     /// The address to open once the app is ready: the link it was launched by,
@@ -226,6 +229,9 @@ import TrackerKit
         address = nil
         firstCheckin = nil
     }
+
+    /// The next account's stores are bound: its pages are drawn afresh.
+    func beginTurn() { turn += 1 }
 
     // MARK: Asking first
 

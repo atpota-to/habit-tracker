@@ -65,7 +65,7 @@ struct PlaceStack: View {
     var body: some View {
         @Bindable var router = router
         NavigationStack(path: path($router)) {
-            PlaceRoot(place: place).pageEnd().navigationDestination(for: AppRoute.self) { RouteDestination(route: $0) }
+            PlaceRoot(place: place).id(router.turn).pageEnd().navigationDestination(for: AppRoute.self) { RouteDestination(route: $0) }
         }
         .environment(\.place, place)
     }

@@ -43,6 +43,39 @@ nonisolated final class AccountsUITests: XCTestCase {
         XCTAssertTrue(place("Home", in: app).isSelected)
     }
 
+    /// The places' own pages stay alive behind each other, and an account that
+    /// has been here opens at once, from what this device kept of it: what was
+    /// chosen as the one before isn't on them.
+    @MainActor func testNothingChosenSurvives() {
+        let app = open("/settings", "-social")
+        openSheet(app)
+        account("Mira Okafor", in: app).tap()
+        XCTAssertTrue(app.buttons["Add an account"].waitForNonExistence(timeout: 20))
+        let kind = app.buttons["Kind"].firstMatch
+        discover(kind, in: app)
+        kind.tap()
+        app.buttons["Time spent"].firstMatch.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == 'Kind' AND value == 'Time spent'")).firstMatch.waitForExistence(timeout: 10))
+
+        place("You", in: app).tap()
+        openSheet(app)
+        account("Alex Rivera", in: app).tap()
+        XCTAssertTrue(app.buttons["Add an account"].waitForNonExistence(timeout: 20))
+        XCTAssertTrue(place("Home", in: app).isSelected)
+        discover(kind, in: app)
+        XCTAssertEqual(kind.value as? String, "Any kind")
+    }
+
+    /// Friends' Discover, whose Kind stays as it was left while the app runs.
+    @MainActor private func discover(_ kind: XCUIElement, in app: XCUIApplication) {
+        XCTAssertTrue(place("Friends", in: app).waitForExistence(timeout: 60))
+        place("Friends", in: app).tap()
+        let discover = app.buttons["Discover"].firstMatch
+        XCTAssertTrue(discover.waitForExistence(timeout: 60))
+        discover.tap()
+        XCTAssertTrue(kind.waitForExistence(timeout: 20))
+    }
+
     @MainActor func testEditingSignsOutAndForgets() {
         let app = open("/settings")
         openSheet(app)
