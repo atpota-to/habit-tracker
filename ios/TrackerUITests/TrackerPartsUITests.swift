@@ -34,9 +34,10 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
             forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.985, dy: 0.45)))
     }
 
-    /// Scrolls the page until the element can be pressed.
+    /// Scrolls the page until the element can be pressed: by its middle, which
+    /// one half under the page's foot can't, though it says that it is hittable.
     @MainActor private func reach(_ element: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<16 where !element.exists || !element.isHittable { app.swipeUp(velocity: .slow) }
+        for _ in 0..<16 where !element.exists || !element.isHittable || element.frame.midY > app.frame.height * 0.8 { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(element.isHittable, "\(element)")
     }
 
