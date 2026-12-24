@@ -8,17 +8,30 @@ import HealthKit
 import TrackerKit
 
 nonisolated enum HealthLinkRegistry {
+    /// What is linked on this device, of every account.
+    struct Linked: Sendable, Hashable {
+        /// `HealthMetric` ids.
+        var metrics: Set<String>
+        /// A workout tracker reads its workouts' routes.
+        var routes = false
+    }
+
     /// The types to watch, each with the metrics it is part of. Every link's,
     /// one that only saves too: a sample deleted in Apple Health is news of
     /// both. An id this build doesn't know watches nothing.
-    static func types(_ metrics: Set<String>) -> [HKSampleType: Set<String>] {
-        metrics.compactMap(HealthMetric.init(rawValue:)).reduce(into: [:]) { types, metric in
+    static func types(_ linked: Linked) -> [HKSampleType: Set<String>] {
+        var types = linked.metrics.compactMap(HealthMetric.init(rawValue:)).reduce(into: [HKSampleType: Set<String>]()) { types, metric in
             for type in metric.sampleTypes { types[type, default: []].insert(metric.rawValue) }
         }
+        // A route is news of its workout: it can be saved after it.
+        if linked.routes { types[routes] = [HealthMetric.workout.rawValue] }
+        return types
     }
 
+    static let routes: HKSampleType = HKSeriesType.workoutRoute()
+
     /// Every type this build ever watches.
-    static let all = Set(HealthMetric.allCases.flatMap(\.sampleTypes))
+    static let all = Set(HealthMetric.allCases.flatMap(\.sampleTypes) + [routes])
 
     /// How soon the system may start the app: a total by the hour, as Apple
     /// keeps steps to anyway; a night, a session or a mood when it comes.
@@ -27,7 +40,8 @@ nonisolated enum HealthLinkRegistry {
     }
 }
 
-/// What changed, as the store asks for it (`TrackerStore.healthChanged`).
+/// What changed, as the store asks for it (`TrackerStore.healthChanged`, and
+/// `healthRoutesChanged` for the routes of workouts).
 nonisolated struct HealthChange: Sendable, Hashable {
     /// `HealthMetric` ids.
     var metrics: Set<String>
@@ -35,14 +49,17 @@ nonisolated struct HealthChange: Sendable, Hashable {
     var days: Set<String>?
     /// Samples deleted that say no day.
     var deleted: Set<String> = []
+    /// Routes, which say nothing of whether their workouts are there.
+    var isOfRoutes = false
 
     /// No older day is ever shown or copied by a change (25 §9.5).
     private static let oldest = 365
 
-    init(metrics: Set<String>, days: Set<String>?, deleted: Set<String> = []) {
+    init(metrics: Set<String>, days: Set<String>?, deleted: Set<String> = [], isOfRoutes: Bool = false) {
         self.metrics = metrics
         self.days = days
         self.deleted = deleted
+        self.isOfRoutes = isOfRoutes
     }
 
     init(_ changes: HealthChanges, of type: HKSampleType, metrics: Set<String>, now: Date, cal: JSCalendar) {
@@ -53,7 +70,7 @@ nonisolated struct HealthChange: Sendable, Hashable {
             // One of this app's own says its day; of another's, only that it is gone.
             if let day = gone.syncID.flatMap(HealthSyncID.day(in:)) { days.insert(day) } else { deleted.insert(gone.uuid) }
         }
-        self.init(metrics: metrics, days: days.filter { $0 >= first }, deleted: deleted)
+        self.init(metrics: metrics, days: days.filter { $0 >= first }, deleted: deleted, isOfRoutes: type == HealthLinkRegistry.routes)
     }
 
     /// Nothing to ask again.

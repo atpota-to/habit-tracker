@@ -71,24 +71,28 @@ struct FollowButton: View {
     }
 }
 
-/// Follow or Unfollow under a swipe of someone's row, doing what the row's
-/// button does. Nothing while that button would do nothing.
-struct FollowSwipe: View {
+extension View {
+    /// Follow or Unfollow under a swipe of someone's row, doing what the row's
+    /// button does. No swipe while that button would do nothing, nor for `nil`,
+    /// your own row.
+    @ViewBuilder func followSwipe(_ did: String?) -> some View {
+        if let did { modifier(FollowSwipe(did: did)) } else { self }
+    }
+}
+
+private struct FollowSwipe: ViewModifier {
     let did: String
     @Environment(TrackerStore.self) private var store
     @Environment(\.isSignedOut) private var isSignedOut
 
-    var body: some View {
-        switch ProfilePage.Follow.of(did, store: store, signedOut: isSignedOut) {
-        case .follow: Button("Follow") { act(store.followUser) }
-        case .following: Button("Unfollow") { act(store.unfollowUser) }
-        case .waits, .blocked, nil: EmptyView()
+    func body(content: Content) -> some View {
+        let state = ProfilePage.Follow.of(did, store: store, signedOut: isSignedOut)
+        content.swipeActions(if: state == .follow || state == .following) {
+            Button(state == .following ? "Unfollow" : "Follow") {
+                if state == .following { store.unfollowUser(did) } else { store.followUser(did) }
+                Haptics.fire(.light)
+            }
         }
-    }
-
-    private func act(_ change: (String) -> Void) {
-        change(did)
-        Haptics.fire(.light)
     }
 }
 
@@ -99,6 +103,7 @@ struct FollowSwipe: View {
     }
 }
 
+#if DEBUG
 #Preview("FollowButton") {
     VStack(spacing: Space.s3) {
         FollowButton(did: "did:plc:mira", name: "Mira", full: true)
@@ -107,3 +112,4 @@ struct FollowSwipe: View {
     .padding()
     .appEnvironment(.preview())
 }
+#endif

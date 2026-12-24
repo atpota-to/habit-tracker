@@ -25,6 +25,7 @@ struct NotFoundView: View {
     }
 }
 
+#if DEBUG
 #Preview("NotFoundView") {
     NotFoundView(path: "/nowhere").appEnvironment(.preview())
 }
@@ -32,3 +33,4 @@ struct NotFoundView: View {
 #Preview("A tab nobody has") {
     NotFoundView(path: "/profile/mira.test/nonsense").appEnvironment(.preview())
 }
+#endif

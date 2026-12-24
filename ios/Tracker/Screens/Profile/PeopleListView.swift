@@ -93,7 +93,7 @@ private struct PersonRow: View {
             }
         )
         .opens(.profile(actor: person.did, tab: nil))
-        .swipeActions(edge: .trailing) { if !person.you { FollowSwipe(did: person.did) } }
+        .followSwipe(person.you ? nil : person.did)
     }
 
     private var target: ActionTarget {
@@ -104,6 +104,8 @@ private struct PersonRow: View {
     }
 }
 
+#if DEBUG
 #Preview("PeopleListView") {
     NavigationStack { PeopleListView(actor: "did:plc:mira", list: .followers) }.appEnvironment(.preview())
 }
+#endif

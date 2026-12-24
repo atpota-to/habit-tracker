@@ -100,6 +100,7 @@ import UserNotifications
         #expect(content.title == "Time for your evening check-in" && content.body.isEmpty)
         #expect(content.threadIdentifier == "checkin-evening" && content.categoryIdentifier == "CHECKIN")
         #expect(content.interruptionLevel == .active && content.sound != nil)
+        #expect(content.filterCriteria == "checkin")
         #expect(content.userInfo["url"] as? String == "/check-in/evening" && content.userInfo["at"] as? Int == planned.fireAt)
         #expect(ReminderNotice(request) == ReminderNotice(planned))
 

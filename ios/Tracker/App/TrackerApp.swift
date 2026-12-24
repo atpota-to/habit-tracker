@@ -5,7 +5,9 @@
 // `.backgroundTask` is what registers those turns. Registering an identifier
 // again with `BGTaskScheduler` raises at launch.
 
+import AppIntents
 import SwiftUI
+import TrackerIntents
 import TrackerKit
 
 @main
@@ -17,6 +19,10 @@ struct TrackerApp: App {
         #if DEBUG
         FontCheck.run()
         #endif
+        // An intent may be what is launching the app, and runs once this has.
+        let backend = TrackerBackend(service: container.intentService)
+        AppDependencyManager.shared.add(dependency: backend)
+        TrackerShortcuts.updateAppShortcutParameters()
     }
 
     var body: some Scene {
@@ -37,5 +43,7 @@ struct TrackerApp: App {
         AppRootView(container: container)
             .asyncImageURLSession(container.imageSession)
             .onOpenURL { container.open($0) }
+            .continuesOnscreen(container.router)
+            .opensForIntents(container.router, container.intentService)
     }
 }
