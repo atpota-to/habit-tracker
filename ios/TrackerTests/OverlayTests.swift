@@ -77,7 +77,7 @@ import TrackerKit
                 column.fixedSize(horizontal: false, vertical: true).dynamicTypeSize(size), in: CGSize(width: width, height: 3000)
             ).size.height
         }
-        #expect(try height("Next at 20:30", .accessibility5) > height("6 to go", .accessibility5))
+        #expect(try height("One is waiting for you tonight", .accessibility5) > height("6 to go", .accessibility5) + 20)
         #expect(try height("6 to go", .xxxLarge) > height("6 to go", .xxLarge) + 20)
         #expect(try height("Next at 20:30", .large) == height("6 to go", .large))
     }
