@@ -194,7 +194,6 @@ private struct SidebarCheckinBlock: View {
             Text(verbatim: checkin.name).type(.micro, weight: .bold).foregroundStyle(Palette.dim)
                 .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
                 .padding(.leading, Space.s1)
-                .accessibilityHidden(true)
             Button(action: checkin.run) {
                 HStack(spacing: Space.s2) {
                     Text(verbatim: checkin.text).type(.secondary, weight: .heavy)
@@ -217,10 +216,16 @@ private struct SidebarCheckinBlock: View {
                 .solidRing(in: .rounded(Radius.nav))
             }
             .buttonStyle(SidebarButtonStyle())
-            .accessibilityLabel(
-                Text(verbatim: A11yText.sidebarCheckinLabel(
-                    text: checkin.text, startLabel: checkin.startLabel, name: checkin.name)))
         }
+        // One button, its name's frame too: words on the screen that VoiceOver
+        // can't find are a fault.
+        .contentShape(.accessibility, .rect)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            Text(verbatim: A11yText.sidebarCheckinLabel(
+                text: checkin.text, startLabel: checkin.startLabel, name: checkin.name)))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default, checkin.run)
         .padding(.horizontal, Space.s1)
     }
 }
