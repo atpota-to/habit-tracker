@@ -51,6 +51,20 @@ import TrackerKit
         #expect(light.inset(in: 1180) == 32)
     }
 
+    /// The check-in's name has its place on an iPad held upright, where the
+    /// progress once took all there was; and the progress is in the middle.
+    @Test func focusBarColumns() {
+        let bar = BarColumns(gap: 24, centreMax: 640)
+        let upright = bar.columns(in: 754, start: 83, end: 118)
+        #expect(upright.side == 118 && upright.centre == 470)
+        let across = bar.columns(in: 1100, start: 83, end: 118)
+        #expect(across.side == 206 && across.centre == 640)
+        // A long name takes no more than a quarter, and no name leaves the
+        // progress what the way out does.
+        #expect(bar.columns(in: 754, start: 83, end: 400).side == 176.5)
+        #expect(bar.columns(in: 754, start: 83, end: 0).centre == 540)
+    }
+
     /// The iPad's alone, 60 to a step and 4 between.
     @Test func stepList() throws {
         let steps = StepList(steps: [
