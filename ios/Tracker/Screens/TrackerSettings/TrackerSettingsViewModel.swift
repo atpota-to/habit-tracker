@@ -266,7 +266,8 @@ import TrackerKit
             cardValue: SettingsWords.cardStart(TrackerForm.kindOf(state.draft), t, entries: entries, flow: flow, now: now, cal: cal, viewer: viewer),
             details: BoardTiles.metricLines(
                 t, entries, now: now, cal: cal, locale: locale,
-                wait: waits ? { FieldPrivacy.metricReadsPrivate(t, $0) } : nil, viewer: viewer))
+                wait: waits ? { FieldPrivacy.metricReadsPrivate(t, $0) } : nil, viewer: viewer),
+            isFilledIn: !Connections.hasConnection(t) && Connections.logsItself(t, device: health))
     }
 
     /// The tracker as Save would leave it.
