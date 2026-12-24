@@ -62,6 +62,7 @@ import UIKit
         let container: AppContainer
         let network: Network
         let system: PreviewNotifications
+        let lockScreen: LockScreen
         let alex: String
 
         var router: AppRouter { container.router }
@@ -81,16 +82,16 @@ import UIKit
     private func launch(_ words: String = "-fixture default -accounts") async throws -> App {
         let arguments = try #require(try PreviewArguments(launch: ["Tracker"] + words.split(separator: " ").map(String.init)))
         let world = try PreviewFixture.world(arguments, timeZone: Self.london)
-        let network = Network(world), system = PreviewNotifications(arguments.push)
+        let network = Network(world), system = PreviewNotifications(arguments.push), lockScreen = LockScreen()
         let container = AppContainer(AppContainer.Parts(
             config: world.config, transport: network, tokens: world.tokens, web: network, kv: world.kv, clock: world.clock,
             ids: SystemIDSource(), connectivity: world.connectivity, isKnownOffline: { false },
             outbox: try Outbox(log: OutboxLog(url: world.files.outboxLog)), snapshots: SnapshotCache(files: world.files),
-            images: PreviewImages.session(world.transport), notifications: system))
+            images: PreviewImages.session(world.transport), notifications: system, files: world.files, glance: lockScreen.system))
         await container.start()
         try await wait { container.store.loadedAt != nil }
         container.router.gate(.ready)
-        return App(container: container, network: network, system: system, alex: try #require(container.store.did))
+        return App(container: container, network: network, system: system, lockScreen: lockScreen, alex: try #require(container.store.did))
     }
 
     /// Waits for `isDone`, at most twenty seconds: the machine is shared.
@@ -99,22 +100,20 @@ import UIKit
         #expect(isDone())
     }
 
-    /// Something on the Lock Screen that lasts as long as its account does.
-    private final class Glance: AccountChangeHandler {
-        let store: TrackerStore
-        private(set) var isUp = true
+    /// The Lock Screen: one running clock, and the account it is.
+    private final class LockScreen {
+        private(set) var did: String?
         private(set) var ended: [String] = []
 
-        init(_ store: TrackerStore) { self.store = store }
-
-        func leaving(_ did: String, _ why: StoreSignOut.Leaving) async {
-            guard why != .forgotten else { return }
-            // The clock is still this account's to read.
-            ended.append("\(did) \(store.runningTimer != nil)")
-            isUp = false
+        var system: GlanceSystem {
+            var system = GlanceSystem()
+            system.showClock = { [self] clock, did in self.did = clock == nil ? nil : did }
+            system.endClock = { [self] did in
+                ended.append(did)
+                if self.did == did { self.did = nil }
+            }
+            return system
         }
-
-        func arrived(_ did: String) async {}
     }
 
     // MARK: What goes with the account
@@ -124,11 +123,11 @@ import UIKit
     @Test func nothingOfTheLastAccountSurvives() async throws {
         let app = try await launch(), c = app.container, router = app.router
         try await wait { c.reminders.isLive && !c.reminders.waiting.isEmpty }
-        let glance = Glance(c.store)
-        c.hub[.glance] = glance
         let reading = try #require(c.store.trackers.first { $0.uri.contains("/to.atpota.tracker.time/") })
         c.store.startClock(reading)
         #expect(c.store.runningTimer?.trackerUri == reading.uri)
+        await c.glance?.clockChanged()
+        #expect(app.lockScreen.did == app.alex)
 
         router.openTracker(reading.uri)
         router.trackersView.openBoard(key: "3kweek", grouping: .folder)
@@ -144,11 +143,13 @@ import UIKit
         #expect(router.flow == nil && router.selectedTab == .home && router.path(of: .trackers).isEmpty)
         // Trackers comes back as the list by check-in, with no board or search.
         #expect(router.trackersView == TrackersViewState())
-        #expect(glance.ended == ["\(app.alex) true"] && !glance.isUp)
+        #expect(app.lockScreen.ended == [app.alex] && app.lockScreen.did == nil)
         #expect(c.toasts.toasts.isEmpty && c.device.did == Self.mira)
         #expect(c.store.runningTimer?.trackerUri != reading.uri)
         #expect(c.store.trackers.allSatisfy { !$0.uri.contains(app.alex) })
         try await wait { c.store.loadedAt != nil }
+        await c.glance?.clockChanged()
+        #expect(app.lockScreen.did == nil)
         await c.reminderSync.sync()
         #expect(c.reminders.waiting.isEmpty)
         #expect(await app.system.waiting().isEmpty)

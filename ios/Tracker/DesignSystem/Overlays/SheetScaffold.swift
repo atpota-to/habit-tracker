@@ -15,18 +15,6 @@
 import SwiftUI
 import TrackerKit
 
-extension View {
-    /// Keeps the sheet of the `SheetScaffold` or `ConfirmSheet` this is put on
-    /// from being swiped away; its × and its buttons still close it.
-    /// `.interactiveDismissDisabled()` does nothing there: the scaffold sets its
-    /// own inside, and SwiftUI takes the inner one.
-    func holdsSheet(_ holds: Bool = true) -> some View { environment(\.sheetIsHeld, holds) }
-}
-
-private extension EnvironmentValues {
-    @Entry var sheetIsHeld = false
-}
-
 struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     private let title: String
     private let description: String?
@@ -49,7 +37,6 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.layoutMode) private var layout
     @Environment(\.dynamicTypeSize) private var textSize
-    @Environment(\.sheetIsHeld) private var isHeld
 
     /// - Parameters:
     ///   - privacy: Who can see what is sent from it, under the description and
@@ -100,9 +87,7 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
         .presentationDragIndicator(layout == .phone ? .visible : .hidden)
         .presentationDetents(detents)
         .presentationSizing(DialogSizing())
-        .interactiveDismissDisabled(closeDisabled || isHeld)
-        // A sheet put up from this one is swiped away as ever.
-        .environment(\.sheetIsHeld, false)
+        .interactiveDismissDisabled(closeDisabled)
     }
 
     // MARK: Head
