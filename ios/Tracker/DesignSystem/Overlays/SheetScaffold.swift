@@ -33,6 +33,7 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     @State private var footHeight: CGFloat = 0
     @State private var safeBottom: CGFloat = 0
     @State private var scrolls = false
+    @State private var canBePulled = false
     @AccessibilityFocusState private var isAtTitle: Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(\.layoutMode) private var layout
@@ -81,6 +82,7 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
         .foregroundStyle(Palette.ink)
         .surfaceTone(.page)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { safeBottom = $0 }
+        .onChange(of: [scrolls, isTyping]) { if !isTyping { canBePulled = scrolls } }
         .accessibilityDefaultFocus($isAtTitle, true)
         .presentationBackground(Palette.surface)
         .presentationCornerRadius(layout == .phone ? Radius.sheet : Radius.cardLarge)
@@ -186,12 +188,17 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     // MARK: Size
 
     /// As tall as what is in it. One with more than the screen holds can be
-    /// pulled to its full height.
+    /// pulled to its full height. A middle the keyboard squeezes scrolls too,
+    /// and the system would pull its sheet up at once.
     private var detents: Set<PresentationDetent> {
         let height = (headScrolls ? 0 : headHeight) + contentHeight + footHeight + bottom
         guard height > bottom else { return [.medium] }
-        return scrolls ? [.height(height), .large] : [.height(height)]
+        return canBePulled ? [.height(height), .large] : [.height(height)]
     }
+
+    /// Only a keyboard takes this much of a sheet's foot. Its notifications come
+    /// after the room has gone.
+    private var isTyping: Bool { safeBottom > 100 }
 
     private func has<Part: View>(_ part: Part.Type) -> Bool { part != EmptyView.self }
 }

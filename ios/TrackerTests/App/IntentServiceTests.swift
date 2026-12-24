@@ -222,6 +222,31 @@ import TrackerKit
         #expect(export.file == ExportData.exportAllFile(app.store.snapshot, now: app.now))
     }
 
+    /// An intent that opens the app moves it as a link does; one that launches
+    /// it waits for the gate.
+    @Test func openingAPage() throws {
+        let run = "at://did:plc:me/to.atpota.tracker.number/3krun", router = AppRouter(overlays: OverlayCenter())
+        router.me = { RouteParser.Me(did: "did:plc:me", handle: "alex.test") }
+        let navigator = TrackerNavigator(router)
+        navigator.open(Paths.trackerPath(run))
+        #expect(router.currentPath == "/")
+        router.gate(.ready)
+        #expect(router.currentPath == Paths.trackerPath(run))
+        navigator.open(Paths.checkinPath("evening"))
+        #expect(router.currentPath == "/check-in/evening")
+        navigator.search("water")
+        #expect(router.currentPath == Paths.trackersPath && router.trackersView.query == "water")
+    }
+
+    /// The search too.
+    @Test func searchingAsItLaunches() {
+        let router = AppRouter(overlays: OverlayCenter())
+        router.me = { RouteParser.Me(did: "did:plc:me", handle: "alex.test") }
+        TrackerNavigator(router).search("water")
+        router.gate(.ready)
+        #expect(router.currentPath == Paths.trackersPath && router.trackersView.query == "water")
+    }
+
     // MARK: What is on screen (§9)
 
     /// Said to Siri by its entity, and opened by its address on another device.

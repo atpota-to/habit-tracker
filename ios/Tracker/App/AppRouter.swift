@@ -443,11 +443,17 @@ import TrackerKit
 
     private func setFlow(_ next: FlowRoute?) {
         guard next != flow else { return }
+        // New tracker's steps are one screen, which goes on asking.
+        if !isStep(next) { guards[.flow] = nil }
         if next != nil { cameFrom = nil }
         flow = next
         if next == nil { isRaisingFlow = false }
-        guards[.flow] = nil
         overlays.settle()
+    }
+
+    /// Whether `next` is another step of the New tracker that is up.
+    private func isStep(_ next: FlowRoute?) -> Bool {
+        if case .newTracker? = flow, case .newTracker? = next { true } else { false }
     }
 
     /// Puts a flow up over the places, or changes the one that is up.
@@ -455,7 +461,8 @@ import TrackerKit
     private func start(_ next: FlowRoute) -> Bool {
         guard let phase else { return false }
         if phase == .signedOut { return visitSignIn(next.path) }
-        guard flow != nil else {
+        // Moving between its own steps never asks.
+        guard flow != nil, !isStep(next) else {
             setFlow(next)
             return true
         }
