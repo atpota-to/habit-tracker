@@ -30,6 +30,10 @@ import Synchronization
     /// read; none for one whose routes are off.
     private(set) var routes: [String: RouteVisibility] = [:]
 
+    /// The workout trackers whose routes are read here, by URI: a route saved
+    /// in Apple Health after its workout is news of them.
+    public var trackersWithRoutes: Set<String> { Set(routes.keys) }
+
     /// Ticks with every change, for what is worked out from this.
     @ObservationIgnored private(set) var revision = 0
     @ObservationIgnored private let url: URL?
