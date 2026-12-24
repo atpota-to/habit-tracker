@@ -74,14 +74,13 @@ struct FocusBar<Progress: View>: View {
             .padding(EdgeInsets(top: 10, leading: 6, bottom: 0, trailing: 12))
         } else if surface == .checkin {
             BarInset(share: 0.04, most: Space.s10) {
-                HStack(spacing: Space.s6) {
-                    exitButton.fixedSize().frame(maxWidth: .infinity, alignment: .leading)
+                BarColumns(gap: Space.s6, centreMax: 640) {
+                    HStack(spacing: 0) { exitButton }
                     HStack(spacing: Space.s3) {
                         centre
                         count
                     }
-                    .frame(maxWidth: 640).layoutPriority(1)
-                    contextWords.frame(maxWidth: .infinity, alignment: .trailing)
+                    HStack(spacing: 0) { contextWords }
                 }
             }
             .padding(.top, Space.s6)
@@ -175,6 +174,44 @@ nonisolated struct BarInset: Layout {
         let inset = inset(in: bounds.width)
         let room = ProposedViewSize(width: max(bounds.width - 2 * inset, 0), height: bounds.height)
         subviews.first?.place(at: CGPoint(x: bounds.minX + inset, y: bounds.minY), proposal: room)
+    }
+}
+
+/// The way out, the middle and the check-in's name, the middle in the bar's
+/// own middle. It gives way before the name does: on an iPad held upright the
+/// bar has no room for both at their widest.
+nonisolated struct BarColumns: Layout {
+    let gap: CGFloat
+    let centreMax: CGFloat
+
+    /// How wide each side and the middle are. A long name takes a quarter of
+    /// the room and is cut there.
+    func columns(in width: CGFloat, start: CGFloat, end: CGFloat) -> (side: CGFloat, centre: CGFloat) {
+        let room = max(width - 2 * gap, 0)
+        let centre = min(centreMax, max(room - 2 * max(start, min(end, room / 4)), 0))
+        return ((room - centre) / 2, centre)
+    }
+
+    private func columns(in width: CGFloat, _ subviews: Subviews) -> [ProposedViewSize] {
+        let ideals = subviews.map { $0.sizeThatFits(.unspecified).width }
+        let columns = columns(in: width, start: ideals[0], end: ideals[2])
+        return [columns.side, columns.centre, columns.side].map { ProposedViewSize(width: $0, height: nil) }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard subviews.count == 3 else { return .zero }
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil }
+            ?? subviews.reduce(2 * gap) { $0 + $1.sizeThatFits(.unspecified).width }
+        let heights = zip(subviews, columns(in: width, subviews)).map { $0.sizeThatFits($1).height }
+        return CGSize(width: width, height: heights.max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 3 else { return }
+        let sizes = columns(in: bounds.width, subviews)
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: sizes[0])
+        subviews[1].place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: sizes[1])
+        subviews[2].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: sizes[2])
     }
 }
 

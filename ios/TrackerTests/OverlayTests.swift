@@ -51,6 +51,37 @@ import TrackerKit
         #expect(light.inset(in: 1180) == 32)
     }
 
+    /// The check-in's name has its place on an iPad held upright, where the
+    /// progress once took all there was; and the progress is in the middle.
+    @Test func focusBarColumns() {
+        let bar = BarColumns(gap: 24, centreMax: 640)
+        let upright = bar.columns(in: 754, start: 83, end: 118)
+        #expect(upright.side == 118 && upright.centre == 470)
+        let across = bar.columns(in: 1100, start: 83, end: 118)
+        #expect(across.side == 206 && across.centre == 640)
+        // A long name takes no more than a quarter, and no name leaves the
+        // progress what the way out does.
+        #expect(bar.columns(in: 754, start: 83, end: 400).side == 176.5)
+        #expect(bar.columns(in: 754, start: 83, end: 0).centre == 540)
+    }
+
+    /// The sidebar's check-in says when it asks in full at the largest text: its
+    /// words wrap over Start, never cut beside it.
+    @Test func theSidebarsCheckinKeepsItsWords() throws {
+        func height(_ text: String, _ size: DynamicTypeSize) throws -> CGFloat {
+            let column = SidebarColumn(
+                selection: .constant(.trackers), newTracker: ("New tracker", "N", {}),
+                checkin: SidebarCheckin(name: "Evening check-in", text: text) {})
+            let width: CGFloat = size.isAccessibilitySize ? 332 : 232
+            return try Measured(
+                column.fixedSize(horizontal: false, vertical: true).dynamicTypeSize(size), in: CGSize(width: width, height: 3000)
+            ).size.height
+        }
+        #expect(try height("Next at 20:30", .accessibility5) > height("6 to go", .accessibility5))
+        #expect(try height("6 to go", .xxxLarge) > height("6 to go", .xxLarge) + 20)
+        #expect(try height("Next at 20:30", .large) == height("6 to go", .large))
+    }
+
     /// The iPad's alone, 60 to a step and 4 between.
     @Test func stepList() throws {
         let steps = StepList(steps: [

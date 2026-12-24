@@ -173,8 +173,8 @@ struct SidebarColumn<Sync: View>: View {
                     Text(verbatim: account.name).type(.secondary, weight: .heavy).foregroundStyle(Palette.ink)
                         .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
                     if !account.handle.isEmpty {
-                        Text(verbatim: account.handle).type(.micro, weight: .medium).foregroundStyle(Palette.dim)
-                            .lineLimit(1)
+                        Text(verbatim: HandleBreaks.text(account.handle)).type(.micro, weight: .medium).foregroundStyle(Palette.dim)
+                            .lineLimit(textSize.isAccessibilitySize ? 3 : 1)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -196,9 +196,15 @@ private struct SidebarCheckinBlock: View {
                 .padding(.leading, Space.s1)
                 .accessibilityHidden(true)
             Button(action: checkin.run) {
-                HStack(spacing: Space.s2) {
+                // Large words go over Start and wrap: beside it "Next at 20:30"
+                // was cut to its first.
+                let stacks = textSize >= .xxxLarge
+                let layout = stacks
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: Space.s2))
+                layout {
                     Text(verbatim: checkin.text).type(.secondary, weight: .heavy)
-                        .lineLimit(1).minimumScaleFactor(0.6)
+                        .lineLimit(stacks ? nil : 1).minimumScaleFactor(stacks ? 1 : 0.6)
+                        .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     HStack(spacing: Space.s1) {
                         Text(verbatim: checkin.startLabel).type(.secondary, weight: .bold).fixedSize()
@@ -208,8 +214,9 @@ private struct SidebarCheckinBlock: View {
                     .padding(.horizontal, 6)
                     .frame(minHeight: 28)
                     .background(Palette.checkinSidebarGo, in: .capsule)
-                    .padding(.trailing, -6)
+                    .padding(stacks ? .leading : .trailing, -6)
                 }
+                .padding(.vertical, stacks ? Space.s2 : 0)
                 .foregroundStyle(Palette.checkinInk)
                 .padding(.horizontal, Space.s3)
                 .frame(maxWidth: .infinity, minHeight: Size.target)
