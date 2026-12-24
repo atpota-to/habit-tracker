@@ -85,7 +85,7 @@ private struct LogRefusal: View {
             VStack(alignment: .leading, spacing: Space.s4) {
                 LogLine(state.refusal)
                 if state.kind == .steps, let tracker = state.tracker {
-                    Button("Open \(tracker.nameWord(or: "tracker"))") {
+                    Button("Open \(tracker.nameWord(or: "Tracker"))") {
                         close()
                         router.openTracker(tracker.uri)
                     }
