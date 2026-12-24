@@ -2,8 +2,9 @@
 // `src/app/AppRoot.jsx`): the gate, the flow over it, the sheets and toasts
 // over both, and what is on hand to every view.
 //
-// The gate's change draws at once. It never re-makes the app for another
-// account: the same stores are bound again, and the router starts over.
+// The gate's change draws at once. Another account is bound in the same stores,
+// and the router starts over; the shell and first run are made again for it, as
+// the web's reload makes them, so nothing a screen kept is the last account's.
 
 import SwiftUI
 import TrackerKit
@@ -94,9 +95,19 @@ private struct Gate: View {
         switch phase {
         case .booting: booting
         case .signedOut: PublicLayout()
-        case .onboarding: FirstRunView()
+        // The next account may be here before a frame is drawn without one, and
+        // the phase then never leaves `.ready`.
+        case .onboarding: FirstRunView().id(container.store.did)
         case .ready:
-            if layout == .phone { PhoneShell() } else { PadShell() }
+            Group {
+                if layout == .phone { PhoneShell() } else { PadShell() }
+            }
+            .id(container.store.did)
+            // Opened at a flow, the web draws no page under it first. The
+            // cover rises over its own shape, never over Home.
+            .overlay {
+                if container.router.isOpeningAtFlow { BootView(shape: GatePhase.bootShape(path: container.router.gatePath)) }
+            }
         }
     }
 

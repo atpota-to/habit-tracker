@@ -53,6 +53,7 @@ struct OwnUnknown: View {
     }
 }
 
+#if DEBUG
 #Preview("OwnUnknown") {
     VStack(alignment: .leading, spacing: Space.s6) {
         OwnUnknown(own: .wait)
@@ -61,3 +62,4 @@ struct OwnUnknown: View {
     .padding()
     .appEnvironment(.preview())
 }
+#endif

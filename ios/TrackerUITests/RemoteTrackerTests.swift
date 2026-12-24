@@ -17,6 +17,15 @@ nonisolated final class RemoteTrackerTests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: format)).firstMatch
     }
 
+    /// Out of a tracker of yours, whose page has no tab bar on an iPhone, and
+    /// to Friends by the tab bar or the iPad's sidebar.
+    @MainActor private func backToFriends(_ app: XCUIApplication) {
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let place = UIDevice.current.userInterfaceIdiom == .pad ? app.buttons["Friends"].firstMatch : app.tabBars.buttons["Friends"]
+        XCTAssertTrue(place.waitForExistence(timeout: 20))
+        place.tap()
+    }
+
     @MainActor private func keep(_ app: XCUIApplication, _ name: String) {
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = name
@@ -34,14 +43,16 @@ nonisolated final class RemoteTrackerTests: XCTestCase {
         track.tap()
         XCTAssertTrue(app.buttons["Edit Run"].waitForExistence(timeout: 30), "a tracker of yours")
         XCTAssertTrue(anything(app, "label CONTAINS 'Run is in your trackers now.'").waitForExistence(timeout: 10))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        // Yours is in Trackers; theirs is still where it was.
+        backToFriends(app)
         let tracking = app.buttons["Tracking it. Open your copy of Run"]
         XCTAssertTrue(tracking.waitForExistence(timeout: 30))
         XCTAssertFalse(track.exists, "never a second copy")
         keep(app, "tracking it")
         tracking.tap()
         XCTAssertTrue(app.buttons["Edit Run"].waitForExistence(timeout: 30))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        backToFriends(app)
+        XCTAssertTrue(tracking.waitForExistence(timeout: 30))
 
         anything(app, "label == 'Whose it is'").tap()
         XCTAssertTrue(app.staticTexts["Mira Okafor"].firstMatch.waitForExistence(timeout: 30))
