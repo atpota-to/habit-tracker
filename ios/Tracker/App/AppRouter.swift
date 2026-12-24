@@ -414,7 +414,8 @@ import TrackerKit
     // MARK: Signed out
 
     /// A page a visitor may read, else the sign-in returning to it.
-    private func visit(_ route: AppRoute, replace: Bool) -> Bool {
+    @discardableResult
+    func visit(_ route: AppRoute, replace: Bool = false) -> Bool {
         guard route.isPublic else { return visitSignIn(route.path ?? Paths.homePath) }
         if replace, !visitor.isEmpty { visitor.removeLast() }
         visitor.append(.page(route))
