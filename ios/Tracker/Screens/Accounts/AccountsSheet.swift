@@ -42,8 +42,8 @@ private struct AccountsSteps: View {
                     keep: ConfirmAnswer("Stay") { model.stay() },
                     confirm: ConfirmAnswer(asking.departure.confirm) { model.confirm() })
                     // Swiped down, it is a Stay: the accounts are behind it.
-                    .holdsSheet()
-                    .onDismissAttempt { model.stay() }
+                    .modifier(TrialHold())
+                    .onDismissAttempt { print("TRIAL attempt"); model.stay() }
             } else {
                 sheet(flow)
             }
@@ -196,5 +196,11 @@ private struct AccountsSteps: View {
                 .buttonStyle(.concept(.primary, full: true, iconEnd: .arrowRight, busy: flow.isLeaving(from: .found),
                                       busyLabel: SignInIdentity.openingWords(identity.host)))
         }
+    }
+}
+
+private struct TrialHold: ViewModifier {
+    func body(content: Content) -> some View {
+        if ProcessInfo.processInfo.arguments.contains("-plainHold") { content.interactiveDismissDisabled() } else { content.holdsSheet() }
     }
 }
