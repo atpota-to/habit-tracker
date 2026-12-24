@@ -51,7 +51,7 @@ nonisolated final class TrackerIntentsTests: XCTestCase {
     @MainActor func testOpeningFromSiri() async throws {
         let app = open("default")
         try await definitions.intents["OpenFriendsIntent"].makeIntent().run()
-        XCTAssertTrue(app.descendants(matching: .any)["Friends"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Friends’ check-ins are coming online"].waitForExistence(timeout: 20))
         try await definitions.intents["StartCheckinIntent"].makeIntent().run()
         XCTAssertTrue(app.buttons["Leave the check-in. Answers so far are saved"].waitForExistence(timeout: 20))
     }
