@@ -14,8 +14,11 @@ struct GameFootView: View {
     @State private var sheet: FootSheet?
 
     private enum FootSheet: Identifiable {
-        case who, end
-        var id: Self { self }
+        case who
+        /// The match it ends, which its words still need as the sheet goes.
+        case end(EntryRef)
+
+        var id: Int { if case .who = self { 0 } else { 1 } }
     }
 
     var body: some View {
@@ -30,12 +33,12 @@ struct GameFootView: View {
             switch sheet {
             case .who:
                 WhoSheet(tracker: tracker, purpose: .start, onClose: { self.sheet = nil }, onSave: start)
-            case .end:
-                if let live {
-                    EndSheet(words: page.endWords(tracker, live), onClose: { self.sheet = nil }) { end(live, as: $0) }.trackerLabel(color)
-                }
+            case .end(let match):
+                EndSheet(words: page.endWords(tracker, match), onClose: { self.sheet = nil }) { end(match, as: $0) }.trackerLabel(color)
             }
         }
+        // Ended or discarded on another device: nothing is left to ask.
+        .onChange(of: live == nil) { _, isOver in if isOver, case .end = sheet { sheet = nil } }
     }
 
     // MARK: - Starting one
@@ -67,7 +70,7 @@ struct GameFootView: View {
         let mode = GameModel.resultModeOf(tracker), picksResult = mode == "manual"
         let words = picksResult
             ? "End the match" : GameModel.endButton(resultMode: mode, picked: nil, derived: GameModel.derivedResult(tracker, live.entry)).label
-        return Button(words) { if picksResult { sheet = .end } else { end(live) } }
+        return Button(words) { if picksResult { sheet = .end(live) } else { end(live) } }
             .buttonStyle(.concept(.label, size: size, full: true))
     }
 
