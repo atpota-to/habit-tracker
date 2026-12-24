@@ -117,7 +117,7 @@ struct LandingView: View {
                 + "and it moves with you if you change hosts.")
                 .type(.body, weight: .medium)
                 .foregroundStyle(Palette.ink2)
-                .frame(maxWidth: 520, alignment: .leading)
+                .frame(maxWidth: 531, alignment: .leading)
                 .landingInset()
             DataLevelsView()
         }
