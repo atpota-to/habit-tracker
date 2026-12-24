@@ -24,7 +24,7 @@ struct HealthLinkSheet: View {
 
     /// Each step is a sheet of its own, so its title is read first.
     @ViewBuilder private var step: some View {
-        switch model.flow.step {
+        switch model.page {
         case .choose: HealthChooseStep(model: model)
         case .confirmStop: HealthStopStep(model: model)
         case .confirmCopy: HealthCopyStep(model: model)
@@ -266,7 +266,7 @@ private struct HealthExplainStep: View {
             }
         } footer: {
             Button(HealthWords.continueLabel) { model.send(.continueToSystem) }
-                .buttonStyle(.concept(.primary, full: true, busy: model.flow.step == .waiting))
+                .buttonStyle(.concept(.primary, full: true, busy: model.page == .waiting))
                 .accessibilityHint(Text(verbatim: HealthWords.continueHint))
         }
         .interactiveDismissDisabled(true)

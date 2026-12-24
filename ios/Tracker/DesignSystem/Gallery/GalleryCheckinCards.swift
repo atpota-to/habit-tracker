@@ -18,7 +18,7 @@ struct GalleryCheckinCards: View {
 
     var body: some View {
         GalleryGroup("CheckinCard", note: "The card fills the page under the bar; the next one peeks out behind it.") {
-            GalleryGrid(minimum: 340, spacing: Space.s4) {
+            GallerySpecimens(minimum: 340, spacing: Space.s4) {
                 moodCard
                 runCard
                 strengthCard
@@ -28,7 +28,7 @@ struct GalleryCheckinCards: View {
             }
         }
         GalleryGroup("CheckinCard, a running clock", note: "It ticks. What the time is spent on is locked until Stop.") {
-            GalleryGrid(minimum: 340, spacing: Space.s4) { readingCard }
+            GallerySpecimens(minimum: 340, spacing: Space.s4) { readingCard }
         }
     }
 
@@ -175,6 +175,8 @@ struct GalleryCheckinPage<Card: View>: View {
                 FocusBar(surface: .checkin, layout: .phone, exit: galleryLeave, step: "\(current) of 6") {
                     SegmentedProgress(total: 6, current: current, color: color, layout: .phone)
                 }
+                // As `App/FocusScreen.swift` holds it.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 VStack(spacing: 10) {
                     if let undo { UndoStrip(text: undo, onUndo: {}, onNote: {}, layout: .phone) }
                     card
@@ -203,6 +205,7 @@ struct GalleryDeskCheckin: View {
                 }
                 // The bar keeps the page's own edges.
                 .padding(.horizontal, -Space.s5)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 UndoStrip(text: "Stretch: done", onUndo: {}, layout: .desktop)
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .top, spacing: Space.s8) {

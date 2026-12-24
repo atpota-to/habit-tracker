@@ -100,9 +100,8 @@ struct PlaceStack: View {
     }
 }
 
-/// An iPad's running clock, at the top of every page. Each page has its own: a
-/// page opened over another covers the split view's whole column, and a clock
-/// drawn above the stack with it.
+/// An iPad's running clock, at the top of every page. Each page has its own,
+/// under its bar and over what scrolls.
 private struct ClockOnTop: ViewModifier {
     let path: String
     @Environment(\.layoutMode) private var layout

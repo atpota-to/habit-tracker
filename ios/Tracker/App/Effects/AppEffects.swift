@@ -95,7 +95,7 @@ private struct ConnectionAnnouncer: ViewModifier {
 /// hints are drawn while this device's shortcuts are on (§2.12).
 private struct KeyboardWatch: ViewModifier {
     let device: CheckinDeviceStore
-    @State private var isConnected = GCKeyboard.coalesced != nil
+    @State private var isConnected = Self.isThere
 
     func body(content: Content) -> some View {
         content
@@ -105,7 +105,15 @@ private struct KeyboardWatch: ViewModifier {
             .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidDisconnect)) { _ in read() }
     }
 
-    private func read() { isConnected = GCKeyboard.coalesced != nil }
+    private func read() { isConnected = Self.isThere }
+
+    private static var isThere: Bool {
+        #if DEBUG
+        // A simulator has none until its own window lends the Mac's.
+        if ProcessInfo.processInfo.arguments.contains("-keyboard") { return true }
+        #endif
+        return GCKeyboard.coalesced != nil
+    }
 }
 
 /// The shell's own keys, under every screen's: N makes a tracker, / goes to the

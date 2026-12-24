@@ -24,6 +24,7 @@ struct MetricsEditor: View {
     @Environment(TrackerStore.self) private var store
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.storeClock) private var clock
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// What VoiceOver goes to once the last metric is removed.
     private static let add = "add a metric"
@@ -126,7 +127,7 @@ struct MetricsEditor: View {
         let to = index + delta
         guard metrics.indices.contains(to) else { return }
         said = MetricRow(metrics[index], spec: spec, system: system).movedWords(to: to, of: metrics.count)
-        withAnimation(Motion.quick) { metrics = MetricForm.moveMetric(metrics, index: index, delta: delta) }
+        withAnimation(Motion.quick.unless(reduceMotion)) { metrics = MetricForm.moveMetric(metrics, index: index, delta: delta) }
     }
 
     private func remove(_ id: String) {

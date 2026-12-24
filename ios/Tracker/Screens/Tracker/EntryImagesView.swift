@@ -35,7 +35,7 @@ private struct EntryPhoto: View {
     var body: some View {
         AsyncImage(url: url) { phase in
             if let picture = phase.image {
-                picture.resizable().scaledToFill()
+                picture.resizable().scaledToFill().accessibilityIgnoresInvertColors()
                     .accessibilityLabel(Text(verbatim: alt))
                     .accessibilityHidden(alt.isEmpty)
             } else {

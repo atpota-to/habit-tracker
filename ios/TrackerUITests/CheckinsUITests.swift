@@ -136,9 +136,10 @@ nonisolated final class CheckinsUITests: XCTestCase {
     }
 
     @MainActor func testTheyPassTheSystemsAudit() throws {
-        for route in ["/check-ins", "/check-ins/evening"] {
+        for (route, words) in [("/check-ins", "New check-in"), ("/check-ins/evening", "Delete this check-in")] {
             let app = open(route)
-            XCTAssertTrue(app.staticTexts.firstMatch.waitForExistence(timeout: 60))
+            // The page, not what opens it.
+            XCTAssertTrue(app.buttons[words].waitForExistence(timeout: 60))
             try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
                 XCTContext.runActivity(named: "\(route): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
                 return issue.element?.elementType == .tabBar

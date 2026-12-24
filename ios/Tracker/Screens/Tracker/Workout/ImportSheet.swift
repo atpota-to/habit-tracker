@@ -15,6 +15,7 @@ struct ImportSheet: View {
     @Environment(TrackerStore.self) private var store
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.storeClock) private var clock
+    @Environment(\.overlayHold) private var hold
     @State private var model: WorkoutImportViewModel?
 
     var body: some View {
@@ -23,13 +24,15 @@ struct ImportSheet: View {
         }
         .onAppear {
             guard model == nil else { return }
-            let model = WorkoutImportViewModel(trackerUri: trackerUri, store: store, toasts: toasts, clock: clock)
-            #if DEBUG
-            model.choose(PreviewSheet.uploads)
-            #endif
-            self.model = model
+            model = hold.keep {
+                let model = WorkoutImportViewModel(trackerUri: trackerUri, store: store, toasts: toasts, clock: clock)
+                #if DEBUG
+                model.choose(PreviewSheet.uploads)
+                #endif
+                return model
+            }
         }
-        .onDisappear { model?.close() }
+        .onDisappear { if hold?.isOpen != true { model?.close() } }
     }
 }
 
