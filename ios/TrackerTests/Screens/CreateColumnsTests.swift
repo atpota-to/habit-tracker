@@ -55,15 +55,27 @@ extension CreateColumnsTests {
     /// The iPad's foot over a red form, in a window of 600 by 500 whose last 20
     /// points are the system's.
     @MainActor @Suite struct Foot {
-        private func page(form height: CGFloat) async throws -> Painted {
+        /// - Parameter mark: Black, 40 high, the form as high again after it,
+        ///   and scrolled into view.
+        private func page(form height: CGFloat, mark: Bool = false) async throws -> Painted {
             let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
             let window = UIWindow(windowScene: scene), size = CGSize(width: 600, height: 500)
-            let host = UIHostingController(rootView: StickyPage {
-                VStack(spacing: 0) {
-                    Color(red: 1, green: 0, blue: 0).frame(height: height)
-                    Color(red: 0, green: 0, blue: 1).frame(height: 60).modifier(PadFoot())
+            let host = UIHostingController(rootView: ScrollViewReader { scroll in
+                StickyPage {
+                    VStack(spacing: 0) {
+                        Color(red: 1, green: 0, blue: 0).frame(height: height)
+                        if mark {
+                            Color.black.frame(height: 40).id("mark")
+                            Color(red: 1, green: 0, blue: 0).frame(height: height)
+                        }
+                        Color(red: 0, green: 0, blue: 1).frame(height: 60).modifier(PadFoot())
+                    }
+                    .padding(.horizontal, 50)
                 }
-                .padding(.horizontal, 50)
+                .task {
+                    guard mark, (try? await Task.sleep(for: .milliseconds(300))) != nil else { return }
+                    scroll.scrollTo("mark")
+                }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 20) }
             .environment(\.colorScheme, .light))
@@ -88,6 +100,14 @@ extension CreateColumnsTests {
             #expect(green(300, 404) > 60 && green(300, 418) > green(300, 392) + 40)
             #expect(green(300, 490) > 200)
             #expect(green(46, 450) > 200)
+        }
+
+        /// What is scrolled into view stops 16 over it, as the web's does.
+        @Test func whatIsScrolledToIsClearOfIt() async throws {
+            let page = try await page(form: 600, mark: true)
+            #expect(page.colour(300, 384).r < 60 && page.colour(300, 384).b < 60)
+            #expect(page.colour(300, 350).r > 200, "its top is at 364")
+            #expect(page.colour(300, 450).b > 200 && page.colour(300, 450).r < 60, "the foot")
         }
 
         @Test func itFollowsAShortForm() async throws {

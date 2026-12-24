@@ -148,6 +148,10 @@ nonisolated final class NewTrackerTests: XCTestCase {
         let kinds = open("/trackers/new", "-new-tracker", "workout")
         XCTAssertTrue(choice("Yes or no", in: kinds).waitForExistence(timeout: 60))
         XCTAssertEqual(choice("Yes or no", in: kinds).frame.minY, choice("An amount", in: kinds).frame.minY, accuracy: 1, "three across")
+        // A workout's sports come into view clear of the foot.
+        let last = kinds.buttons["Row"].firstMatch, next = kinds.buttons["Next"].firstMatch
+        for _ in 0..<25 where last.frame.maxY > next.frame.minY { Thread.sleep(forTimeInterval: 0.2) }
+        XCTAssertLessThanOrEqual(last.frame.maxY, next.frame.minY)
         keep(kinds, "/")
         let app = open("/trackers/new/all", "-new-tracker", "amount:Run;unit=km;color=brick;goal")
         let create = app.buttons["Create Run"].firstMatch
