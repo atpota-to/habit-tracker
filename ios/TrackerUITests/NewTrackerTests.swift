@@ -116,6 +116,46 @@ nonisolated final class NewTrackerTests: XCTestCase {
         XCTAssertTrue(cancel.waitForNonExistence(timeout: 10))
     }
 
+    /// Offline it is made here all the same, and opens on its page.
+    @MainActor func testOneIsMadeOffline() {
+        let app = open("/trackers/new/who", "-offline", "-new-tracker", "count:Glasses")
+        let create = app.buttons["Create Glasses"].firstMatch
+        XCTAssertTrue(create.waitForExistence(timeout: 60))
+        create.tap()
+        XCTAssertTrue(app.staticTexts["When, and who sees it"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Glasses"].firstMatch.waitForExistence(timeout: 10), "its page")
+    }
+
+    /// Wide enough, an iPad has the steps, the form and how it will look side by
+    /// side, and the foot stays in the window however long the form is.
+    @MainActor func testTheThreeColumnsOnAWideIPad() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        func keep(_ app: XCUIApplication, _ name: String) {
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            (shot.name, shot.lifetime) = (name, .keepAlways)
+            add(shot)
+        }
+        for step in ["/details", "/goal"] {
+            let app = open("/trackers/new" + step, "-new-tracker", "amount:Run;unit=km;color=brick;goal")
+            let name = app.staticTexts["How it will look"].firstMatch, back = app.buttons["Back"].firstMatch
+            XCTAssertTrue(name.waitForExistence(timeout: 60))
+            XCTAssertGreaterThan(name.frame.minX, back.frame.maxX, "beside the form")
+            XCTAssertLessThan(name.frame.maxY, app.frame.midY, "from its top")
+            keep(app, step)
+        }
+        let app = open("/trackers/new/all", "-new-tracker", "amount:Run;unit=km;color=brick;goal")
+        let create = app.buttons["Create Run"].firstMatch
+        XCTAssertTrue(create.waitForExistence(timeout: 60))
+        for part in 1...4 {
+            XCTAssertTrue(create.isHittable, "part \(part)")
+            XCTAssertLessThanOrEqual(create.frame.maxY, app.frame.maxY)
+            keep(app, "/all \(part)")
+            app.scrollViews.firstMatch.swipeUp(velocity: .slow)
+        }
+    }
+
     /// At the largest text a page still scrolls one way: nothing is past its side.
     @MainActor func testNothingRunsOffTheSideAtTheLargestText() throws {
         for step in ["", "/details", "/goal", "/who", "/all"] {
