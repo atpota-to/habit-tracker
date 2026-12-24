@@ -178,18 +178,21 @@ extension TrackerStore {
         }
     }
 
-    /// Trackers deleted on another device, and links that changed there: what
-    /// this one keeps of them goes. One in a space may only not have been read.
+    /// Trackers deleted on another device, and links that changed or stopped
+    /// reading there: what this one keeps of them goes, as it does when they
+    /// change here. One in a space may only not have been read.
     private func forgetGoneHealth(_ did: String) {
         for (uri, entry) in health.device.state.trackers where HealthDeviceState.isOwn(uri, did) {
             guard currentTracker(uri) != nil else {
                 if !SpaceURI.isSpace(uri) { forgetHealth(of: uri) }
                 continue
             }
-            let metric = healthLinked(uri)?.link.metric
-            if let metric, let held = entry.metric, JSText.utf8Equal(metric, held) { continue }
+            let linked = healthLinked(uri), metric = linked?.link.metric
+            let isSameType = metric.map { JSText.utf8Equal($0, entry.metric ?? "") } ?? false
+            if isSameType, linked?.reads == true { continue }
             health.overlay.forget(trackerURI: uri)
-            if let metric { health.device.update(uri) { $0.metric = metric } }
+            health.ledger.remove(uri)
+            if let metric, !isSameType { health.device.update(uri) { $0.metric = metric } }
         }
     }
 
