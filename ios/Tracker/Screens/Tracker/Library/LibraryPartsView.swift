@@ -336,6 +336,7 @@ private struct TakesArrival: ViewModifier {
     }
 }
 
+#if DEBUG
 #Preview("Books") {
     @Previewable @State var container = AppContainer.preview("library", route: "detail:Books")
     AppRootView(container: container)
@@ -345,3 +346,4 @@ private struct TakesArrival: ViewModifier {
     @Previewable @State var container = AppContainer.preview("library", route: "detail:Films")
     AppRootView(container: container)
 }
+#endif

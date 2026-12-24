@@ -78,6 +78,11 @@ import TrackerKit
     var entries: [EntryRef] { store.entries(for: uri) }
     var health: HealthDeviceEntry? { tools.health?.entry(uri) }
 
+    /// The same, for what changes its Apple Health.
+    func healthTools(_ engine: HealthEngine?) -> HealthTools {
+        HealthTools(store: store, spaces: tools.spaces, toasts: tools.toasts, clock: tools.clock, engine: engine)
+    }
+
     /// What the tracker holds, which the form is measured against.
     var standing: TrackerSettingsStanding {
         let tracker = tracker
@@ -220,7 +225,8 @@ import TrackerKit
         var record = tracker.value
         record["name"] = .string(TrackerForm.copyName(tracker.tracker.name))
         guard let copy = store.copyTracker(substrate, record: record, source: nil, space: tracker.spaceURI) else { return }
-        let toast = tools.toasts.push(SettingsWords.duplicated(copy.tracker.name))
+        let usesHealth = store.healthStanding(tracker).link != nil
+        let toast = tools.toasts.push(usesHealth ? HealthWords.duplicated(copy.tracker.name) : SettingsWords.duplicated(copy.tracker.name))
         tools.router.openTracker(copy.uri, replace: true, madeToast: toast)
     }
 
@@ -230,9 +236,11 @@ import TrackerKit
         tools.toasts.push(SettingsWords.archived(name, !jsTruthy(tracker.value["archivedAt"])))
     }
 
-    /// Leaves for Trackers, then deletes it.
-    func delete() {
+    /// Leaves for Trackers, then deletes it, and what it saved to Apple Health
+    /// first when that goes too.
+    func delete(removingSaved: Bool = false) {
         let tracker = tracker, store = store, toasts = tools.toasts
+        if removingSaved { store.removeSavedToHealth(from: uri) }
         isGoing = true
         tools.router.openTrackers()
         Task {
@@ -258,7 +266,8 @@ import TrackerKit
             cardValue: SettingsWords.cardStart(TrackerForm.kindOf(state.draft), t, entries: entries, flow: flow, now: now, cal: cal, viewer: viewer),
             details: BoardTiles.metricLines(
                 t, entries, now: now, cal: cal, locale: locale,
-                wait: waits ? { FieldPrivacy.metricReadsPrivate(t, $0) } : nil, viewer: viewer))
+                wait: waits ? { FieldPrivacy.metricReadsPrivate(t, $0) } : nil, viewer: viewer),
+            isFilledIn: !Connections.hasConnection(t) && Connections.logsItself(t, device: health))
     }
 
     /// The tracker as Save would leave it.
