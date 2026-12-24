@@ -44,6 +44,19 @@ struct FieldLabel: View {
     }
 }
 
+/// A label over a control that says the same: VoiceOver hears it once, as the
+/// control's name. Where controls share a line it is read as well, as the web's
+/// label is: the system's audit takes one hidden there for words left unread.
+private struct NamesItsControl: ViewModifier {
+    @Environment(\.controlsShareALine) private var sharesLine
+
+    func body(content: Content) -> some View { content.accessibilityHidden(!sharesLine) }
+}
+
+extension View {
+    func namesItsControl() -> some View { modifier(NamesItsControl()) }
+}
+
 /// The lines under a field: a hint, an error, or both. VoiceOver hears an error
 /// when it comes.
 struct FieldMessages: View {
@@ -261,7 +274,7 @@ struct FieldStack<Box: View, After: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if !hideLabel { FieldLabel(label, note: note).accessibilityHidden(true) }
+            if !hideLabel { FieldLabel(label, note: note).namesItsControl() }
             box
             FieldMessages(hint: hint, error: error)
             after

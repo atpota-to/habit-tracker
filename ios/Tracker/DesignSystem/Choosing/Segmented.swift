@@ -46,7 +46,6 @@ struct Segmented<Value: Hashable>: View {
     private let surface: SegmentedSurface
 
     @State private var choices = 0
-    @State private var isNarrow = false
     @Namespace private var places
     @Environment(\.layoutMode) private var layout
     @Environment(\.dynamicTypeSize) private var textSize
@@ -113,7 +112,6 @@ struct Segmented<Value: Hashable>: View {
         .background { plate }
         .padding(Space.s1)
         .background(trackFill, in: .rounded(layout == .desktop ? Radius.field : Radius.pick))
-        .onGeometryChange(for: Bool.self) { $0.size.width - 2 * Space.s1 <= narrowTrack } action: { isNarrow = $0 }
         .animation(Motion.quick.reduced(reduceMotion), value: selection)
         .haptic(.select, trigger: choices)
     }
@@ -121,15 +119,16 @@ struct Segmented<Value: Hashable>: View {
     private func segment(_ item: SegmentItem<Value>) -> some View {
         let isChosen = item.value == selection
         return Button { choose(item.value) } label: {
-            Text(verbatim: item.title)
-                .type(isSmall ? .rowSm : .row, weight: isChosen ? .heavy : .bold, face: .display)
-                .multilineTextAlignment(.center)
-                .padding(.vertical, 2)
-                .matchedGeometryEffect(id: Spot.words(item.value), in: places)
-                .padding(.horizontal, sidePadding)
-                .frame(minWidth: Size.target, maxWidth: .infinity, minHeight: Size.target, maxHeight: .infinity)
-                .contentShape(shape)
-                .matchedGeometryEffect(id: Spot.segment(item.value), in: places)
+            SegmentRoom(side: stretch || layout == .phone ? Space.s3 : 18) {
+                Text(verbatim: item.title)
+                    .type(isSmall ? .rowSm : .row, weight: isChosen ? .heavy : .bold, face: .display)
+                    .multilineTextAlignment(.center)
+                    .padding(.vertical, 2)
+                    .matchedGeometryEffect(id: Spot.words(item.value), in: places)
+            }
+            .frame(minWidth: Size.target, maxWidth: .infinity, minHeight: Size.target, maxHeight: .infinity)
+            .contentShape(shape)
+            .matchedGeometryEffect(id: Spot.segment(item.value), in: places)
         }
         .buttonStyle(SegmentStyle(shape: shape, ink: isChosen ? Palette.ink : unchosenInk))
         .disabled(item.disabled)
@@ -170,11 +169,6 @@ struct Segmented<Value: Hashable>: View {
     private var shape: RoundedRectangle { .rounded(layout == .desktop ? Radius.segment : Radius.chip) }
     private var isSmall: Bool { surface == .sunken || layout == .desktop }
 
-    private var sidePadding: CGFloat {
-        if stretch { return isNarrow ? Space.s1 : Space.s3 }
-        return layout == .desktop ? 18 : Space.s3
-    }
-
     private var trackFill: Color {
         if surface == .sunken { return Palette.fill3 }
         return layout == .desktop ? Palette.fill2 : Palette.fill
@@ -182,10 +176,6 @@ struct Segmented<Value: Hashable>: View {
 
     private var unchosenInk: Color { isSmall ? Palette.ink3 : Palette.dim }
 }
-
-/// A track with no more than this inside its padding gives its words the room
-/// round them.
-private nonisolated let narrowTrack: CGFloat = 360
 
 private struct SegmentStyle: ButtonStyle {
     let shape: RoundedRectangle
@@ -208,6 +198,33 @@ private struct SegmentDrawing<Label: View>: View {
             .pressState(isPressed, in: shape)
             .foregroundStyle(ink)
             .opacity(isEnabled ? 1 : 0.55)
+    }
+}
+
+/// The room round a segment's words, which they are given, down to 4, before
+/// one of them is broken.
+nonisolated struct SegmentRoom: Layout {
+    var side: CGFloat
+
+    func side(words: CGFloat, in width: CGFloat) -> CGFloat { min(side, max(4, (width - words) / 2)) }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let words = subviews.first else { return .zero }
+        let natural = words.sizeThatFits(.unspecified)
+        guard let width = proposal.width, width < natural.width + 2 * side else {
+            return CGSize(width: natural.width + 2 * side, height: natural.height)
+        }
+        let side = side(words: natural.width, in: width)
+        let size = words.sizeThatFits(ProposedViewSize(width: max(width - 2 * side, 0), height: nil))
+        return CGSize(width: size.width + 2 * side, height: size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let words = subviews.first else { return }
+        let side = side(words: words.sizeThatFits(.unspecified).width, in: bounds.width)
+        words.place(
+            at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center,
+            proposal: ProposedViewSize(width: max(bounds.width - 2 * side, 0), height: bounds.height))
     }
 }
 

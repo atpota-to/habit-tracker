@@ -89,19 +89,24 @@ struct FocusBar<Progress: View>: View {
         } else {
             BarInset(share: 0.03, most: Space.s8) {
                 HStack(spacing: Space.s4) {
-                    exitButton.fixedSize().frame(maxWidth: .infinity, alignment: .leading)
+                    side(.leading) { exitButton.fixedSize() }
                     centre(progress)
-                    HStack(spacing: Space.s3) {
+                    side(.trailing) {
                         contextWords
                         count(besides: progress)
                     }
-                    .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
             .frame(minHeight: 64)
             .background { Palette.surface.ignoresSafeArea(edges: .top) }
             .hairline()
         }
+    }
+
+    /// An end of a light flow's bar, as wide as the other with nothing in it
+    /// too, so the middle stays in the middle.
+    private func side(_ edge: Alignment, @ViewBuilder _ content: () -> some View) -> some View {
+        HStack(spacing: Space.s3, content: content).frame(maxWidth: .infinity, alignment: edge)
     }
 
     private var isPhone: Bool { (layout ?? screenLayout) == .phone }
