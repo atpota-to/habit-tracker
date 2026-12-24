@@ -194,7 +194,7 @@ nonisolated final class PreviewHealthKit: HealthKitStore {
         return days
     }
 
-    func track(of workout: UUID) async throws -> [GeoPoint] { [] }
+    func line<Line: Sendable>(of workout: UUID, _ line: @Sendable ([GeoPoint]) -> Line) async throws -> Line { line([]) }
 
     // MARK: Saving, and changes: none are kept.
 
