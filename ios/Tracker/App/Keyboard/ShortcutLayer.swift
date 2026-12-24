@@ -283,7 +283,7 @@ extension KeyEquivalent {
 /// What the system says of the keyboard's focus, at the moment of a press.
 @MainActor enum KeyboardFocus {
     static var now: KeyboardRules.Focus {
-        guard let window else { return .page }
+        guard let window = UIWindow.inFront else { return .page }
         FirstResponder.found = nil
         UIApplication.shared.sendAction(#selector(UIResponder.reportFirstResponder), to: nil, from: nil, for: nil)
         if let text = FirstResponder.found as? any UITextInput {
@@ -300,17 +300,12 @@ extension KeyEquivalent {
 
     /// A sheet, an alert or a menu over the page or the flow: it owns its keys.
     static var isSheetOpen: Bool {
-        var controller = window?.rootViewController
+        var controller = UIWindow.inFront?.rootViewController
         while let next = controller?.presentedViewController {
             if !next.isBeingDismissed, next.modalPresentationStyle != .fullScreen { return true }
             controller = next
         }
         return false
-    }
-
-    private static var window: UIWindow? {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        return (scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.keyWindow
     }
 }
 

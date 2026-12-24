@@ -6,12 +6,12 @@
 import XCTest
 
 nonisolated final class AccountsUITests: XCTestCase {
-    @MainActor private func open(_ route: String, _ arguments: String...) -> XCUIApplication {
+    @MainActor private func open(_ route: String, _ arguments: String..., size: String = "UICTContentSizeCategoryL") -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         // At a size of its own: a shared simulator keeps the last one it was given.
         app.launchArguments = ["-fixture", "default", "-accounts", "-route", route,
-                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"] + arguments
+                               "-UIPreferredContentSizeCategoryName", size] + arguments
         app.launch()
         return app
     }
@@ -109,14 +109,38 @@ nonisolated final class AccountsUITests: XCTestCase {
     }
 
     @MainActor func testTheStepsPassTheSystemsAudit() throws {
-        let app = open("/settings", "-social"), kinds: XCUIAccessibilityAuditType = [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]
-        openSheet(app)
-        try app.performAccessibilityAudit(for: kinds)
-        app.switches["Edit"].tap()
-        try app.performAccessibilityAudit(for: kinds)
+        try audit(open("/settings", "-social"), for: [.hitRegion, .sufficientElementDescription, .trait])
+    }
+
+    /// Every word on it can be read. At the largest text, where the sheet
+    /// covers the page: at the usual one the page's own words show round it,
+    /// dimmed, and the audit takes them for words that can't be reached.
+    @MainActor func testEveryWordIsRead() throws {
+        try audit(open("/settings", "-social", "-sheet", "accounts", size: "UICTContentSizeCategoryAccessibilityXXXL"), for: .elementDetection)
+    }
+
+    @MainActor private func audit(_ app: XCUIApplication, for kinds: XCUIAccessibilityAuditType) throws {
+        func look(_ step: String) throws {
+            try app.performAccessibilityAudit(for: kinds) { issue in
+                XCTContext.runActivity(named: "\(step): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
+                // The system's own tab bar and keyboard; and a handle is a name, whatever it is made of.
+                return [.tabBar, .key, .keyboard].contains(issue.element?.elementType) || issue.element?.label.hasPrefix("@") == true
+            }
+        }
+        let edit = app.switches["Edit"]
+        if kinds != .elementDetection { openSheet(app) }
+        XCTAssertTrue(edit.waitForExistence(timeout: 60))
+        try look("list")
+        edit.tap()
+        try look("editing")
         app.switches["Done"].tap()
         app.buttons["Add an account"].tap()
-        XCTAssertTrue(app.textFields["Your handle"].waitForExistence(timeout: 10))
-        try app.performAccessibilityAudit(for: kinds)
+        let field = app.textFields["Your handle"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        try look("add")
+        field.tap()
+        field.typeText("samlee.bsky.social\n")
+        XCTAssertTrue(app.buttons["Not you?"].waitForExistence(timeout: 20))
+        try look("found")
     }
 }
