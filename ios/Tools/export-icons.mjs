@@ -19,9 +19,10 @@
  * use changes: `currentColor` becomes #000 (the app tints it), React's
  * accessibility attributes go, and the root gains its xmlns.
  *
- * What it writes, under ios/Tracker/Resources/Assets.xcassets/Icons/:
+ * What it writes, under ios/Tracker/Resources/Icons.xcassets/, a catalogue
+ * of its own that the app and its widgets both compile:
  *
- *   Contents.json                         the folder (no namespace)
+ *   Contents.json                         the catalogue
  *   Icon-<name>.imageset/Icon-<name>.svg  the glyph on its 24-point grid
  *   Icon-<name>.imageset/Contents.json    "Preserve Vector Data" and "Render
  *                                         As: Template Image"
@@ -42,7 +43,7 @@ const SELF = fileURLToPath(import.meta.url)
 const ROOT = resolve(dirname(SELF), '../..')
 const ICONS_JSX = 'src/ui/icons.jsx'
 const GLYPHS_JS = 'src/utils/trackerGlyph.js'
-const OUT = 'ios/Tracker/Resources/Assets.xcassets/Icons'
+const OUT = 'ios/Tracker/Resources/Icons.xcassets'
 const PREFIX = 'Icon-'
 const SIZE = 24
 

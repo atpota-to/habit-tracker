@@ -45,6 +45,8 @@ targets:
     sources:
       - path: Tracker
         type: syncedFolder
+      - path: TrackerGlance             # the widgets' views, for the tests that draw them; Release leaves them out
+        type: syncedFolder
     dependencies:
       - package: TrackerKit
         products: [TrackerKit, TrackerIntents, TrackerIntelligence]
@@ -121,7 +123,7 @@ targets:
         ENABLE_PREVIEWS: YES
       configs:
         Release:
-          EXCLUDED_SOURCE_FILE_NAMES: fixture-*.json   # Resources/Preview/ stays out of Release (00 §4.3)
+          EXCLUDED_SOURCE_FILE_NAMES: "fixture-*.json *GlanceView.swift"   # Resources/Preview/ and TrackerGlance/ stay out of Release (00 §4.3)
 
   TrackerWidgets:
     type: app-extension
@@ -129,6 +131,37 @@ targets:
     sources:
       - path: TrackerWidgets
         type: syncedFolder
+      - path: TrackerGlance
+        type: syncedFolder
+      # The app's own colours, type, sizes, icons and fonts (10 §3 to §7): one copy, compiled into both.
+      - path: Tracker/DesignSystem/Tokens/Color+Tokens.swift
+        type: file
+      - path: Tracker/DesignSystem/Tokens/Typography.swift
+        type: file
+      - path: Tracker/DesignSystem/Tokens/Metrics.swift
+        type: file
+      - path: Tracker/DesignSystem/Tokens/Shapes.swift
+        type: file
+      - path: Tracker/DesignSystem/Tokens/Environment+Design.swift
+        type: file
+      - path: Tracker/DesignSystem/Icons/ConceptIcon.swift
+        type: file
+      - path: Tracker/Resources/Icons.xcassets
+        type: file
+      - path: Tracker/Resources/Fonts/Gabarito-Bold.ttf
+        type: file
+      - path: Tracker/Resources/Fonts/Gabarito-ExtraBold.ttf
+        type: file
+      - path: Tracker/Resources/Fonts/RethinkSans-Regular.ttf
+        type: file
+      - path: Tracker/Resources/Fonts/RethinkSans-Medium.ttf
+        type: file
+      - path: Tracker/Resources/Fonts/RethinkSans-SemiBold.ttf
+        type: file
+      - path: Tracker/Resources/Fonts/RethinkSans-Bold.ttf
+        type: file
+      - path: Tracker/Resources/Fonts/RethinkSans-ExtraBold.ttf
+        type: file
     dependencies:
       - package: TrackerKit
         products: [TrackerKit, TrackerIntents]   # the widget's AppIntentsPackage includes TrackerIntentsPackage (21 §3)
@@ -137,6 +170,14 @@ targets:
       properties:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UIAppFonts:                     # the app's own (10 §4.1)
+          - Gabarito-Bold.ttf
+          - Gabarito-ExtraBold.ttf
+          - RethinkSans-Regular.ttf
+          - RethinkSans-Medium.ttf
+          - RethinkSans-SemiBold.ttf
+          - RethinkSans-Bold.ttf
+          - RethinkSans-ExtraBold.ttf
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     entitlements:

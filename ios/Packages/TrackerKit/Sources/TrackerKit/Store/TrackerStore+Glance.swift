@@ -14,7 +14,8 @@ public extension TrackerStore {
         guard let did, trackersReady else { return WidgetSnapshot(did: did, writtenAt: ISOTime.string(now)) }
         let links = health.device.state.trackers
         return WidgetSnapshot.build(WidgetSnapshot.Reading(
-            did: did, trackers: trackers, entriesByTracker: glanceEntriesByTracker,
+            did: did, isRead: !trackers.isEmpty || loadedAt != nil || settledAt != nil, checkinsRead: checkins != nil || checkinsKnown,
+            trackers: trackers, entriesByTracker: glanceEntriesByTracker,
             areas: folders.filter { Areas.isAreaFolder($0, did: did) }.map { ($0, areaMembers(of: $0)) },
             checkins: checkins?.checkins, moments: checkinMoments(now: now, health: links), health: links,
             challenge: challenge, viewer: unitsViewer, now: now, cal: clock.cal))

@@ -20,6 +20,8 @@ public struct WidgetSnapshot: Sendable, Hashable, Codable {
     /// Has anything of the account been read on this device? Until it has, an
     /// empty list says nothing.
     public var isRead: Bool
+    /// The same of its check-ins.
+    public var checkinsRead: Bool
     /// Those not archived, in the store's order.
     public var trackers: [TrackerSnapshot]
     public var folders: [FolderSnapshot]
@@ -30,25 +32,29 @@ public struct WidgetSnapshot: Sendable, Hashable, Codable {
     /// What `nextCheckin` is from now on, while nothing more is logged: soonest
     /// first, for a week. Empty with no check-in set up.
     public var checkinMoments: [CheckinMoment]
+    /// Until when every check-in is paused.
+    public var pausedUntil: Date?
     public var today: DayProgressSnapshot
     /// The one you are in that ends soonest.
     public var challenge: ChallengeStandingSnapshot?
 
-    public init(version: Int = WidgetSnapshot.currentVersion, did: String?, writtenAt: String, isRead: Bool = false,
+    public init(version: Int = WidgetSnapshot.currentVersion, did: String?, writtenAt: String, isRead: Bool = false, checkinsRead: Bool = false,
                 trackers: [TrackerSnapshot] = [], folders: [FolderSnapshot] = [], checkins: [CheckinSnapshot] = [], doneToday: [String] = [],
-                nextCheckin: NextCheckinSnapshot? = nil, checkinMoments: [CheckinMoment] = [],
+                nextCheckin: NextCheckinSnapshot? = nil, checkinMoments: [CheckinMoment] = [], pausedUntil: Date? = nil,
                 today: DayProgressSnapshot = DayProgressSnapshot(done: 0, total: 0, remaining: []),
                 challenge: ChallengeStandingSnapshot? = nil) {
         self.version = version
         self.did = did
         self.writtenAt = writtenAt
         self.isRead = isRead
+        self.checkinsRead = checkinsRead
         self.trackers = trackers
         self.folders = folders
         self.checkins = checkins
         self.doneToday = doneToday
         self.nextCheckin = nextCheckin
         self.checkinMoments = checkinMoments
+        self.pausedUntil = pausedUntil
         self.today = today
         self.challenge = challenge
     }
@@ -166,6 +172,8 @@ extension WidgetSnapshot {
     /// What a snapshot is made from: the store as it stands.
     struct Reading {
         var did: String
+        var isRead = true
+        var checkinsRead = true
         var trackers: [TrackerRef] = []
         /// `glanceEntriesByTracker`.
         var entriesByTracker: [String: [EntryRef]] = [:]
@@ -191,11 +199,12 @@ extension WidgetSnapshot {
                                             cal: r.cal) { r.health[$0] }
         let key = r.cal.dayKey(r.now)
         return WidgetSnapshot(
-            did: r.did, writtenAt: ISOTime.string(r.now), isRead: true, trackers: live.map(snapshot),
+            did: r.did, writtenAt: ISOTime.string(r.now), isRead: r.isRead, checkinsRead: r.checkinsRead, trackers: live.map(snapshot),
             folders: r.areas.map { FolderSnapshot($0.folder, $0.members) },
             checkins: (r.checkins?.checkins ?? []).compactMap { CheckinSnapshot($0, trackers: live, health: r.health, cal: r.cal) },
             doneToday: live.filter { isDone($0, r.entriesByTracker[$0.uri] ?? [], key) }.map(\.uri),
             nextCheckin: r.moments.first?.checkin, checkinMoments: r.moments,
+            pausedUntil: JSDate.parse(r.checkins?.pausedUntil, cal: r.cal),
             today: DayProgressSnapshot(done: today.done.count, total: today.all.count, remaining: today.todo.map(snapshot)),
             challenge: r.challenge)
     }
