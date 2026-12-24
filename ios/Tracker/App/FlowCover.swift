@@ -22,22 +22,25 @@ struct FlowCover: View {
         .environment(\.isInFlow, true)
         .environment(\.mainColumnFrame, edges?.flowColumn)
         .animation(reduceMotion ? nil : Motion.step, value: router.flow?.isSummary)
-        .background { CoverWatch { router.flowIsUp() }.accessibilityHidden(true) }
+        .background { CoverWatch(isUp: router.flowIsUp, isDown: router.flowIsDown).accessibilityHidden(true) }
         .onChange(of: router.flow, initial: true) { _, flow in if let flow { last = flow } }
     }
 }
 
-/// Says when the cover has finished coming up (`onAppear` runs as it starts),
-/// and keeps VoiceOver off what is under it, which stays in the window. The tab
-/// bar is UIKit's, so SwiftUI's `accessibilityHidden` doesn't reach it.
+/// Says when the cover has finished coming up (`onAppear` runs as it starts)
+/// and going down, and keeps VoiceOver off what is under it, which stays in the
+/// window. The tab bar is UIKit's, so SwiftUI's `accessibilityHidden` doesn't
+/// reach it.
 private struct CoverWatch: UIViewControllerRepresentable {
-    let action: () -> Void
+    let isUp: () -> Void, isDown: () -> Void
 
     func makeUIViewController(context: Context) -> Controller { Controller() }
-    func updateUIViewController(_ controller: Controller, context: Context) { controller.action = action }
+    func updateUIViewController(_ controller: Controller, context: Context) { (controller.isUp, controller.isDown) = (isUp, isDown) }
+    /// Taken out whole, it never says that it went.
+    static func dismantleUIViewController(_ controller: Controller, coordinator: ()) { controller.isDown() }
 
     final class Controller: UIViewController {
-        var action: () -> Void = {}
+        var isUp: () -> Void = {}, isDown: () -> Void = {}
 
         override func loadView() {
             view = UIView()
@@ -56,7 +59,12 @@ private struct CoverWatch: UIViewControllerRepresentable {
 
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
-            action()
+            isUp()
+        }
+
+        override func viewDidDisappear(_ animated: Bool) {
+            super.viewDidDisappear(animated)
+            isDown()
         }
     }
 }
@@ -116,9 +124,8 @@ private struct AppSheets: ViewModifier {
     @Environment(AppRouter.self) private var router
 
     func body(content: Content) -> some View {
-        let isInFront = (router.flow != nil) == inFlow
         content
-            .overlayHost(isInFront: isInFront)
-            .legalSheet(config, isInFront: isInFront)
+            .overlayHost(inFlow: inFlow)
+            .legalSheet(config, isInFront: router.holdsSheets(inFlow: inFlow))
     }
 }

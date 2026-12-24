@@ -23,6 +23,7 @@ struct NewTrackerFlow: View {
     @Environment(AppRouter.self) private var router
     @Environment(\.storeClock) private var clock
     @Environment(\.layoutMode) private var layout
+    @Environment(\.healthEngine) private var engine
     @State private var model: NewTrackerViewModel?
 
     var body: some View {
@@ -33,7 +34,7 @@ struct NewTrackerFlow: View {
         .onAppear {
             guard model == nil else { return }
             let tools = TrackerSettingsTools(store: store, spaces: spaces, sync: sync, toasts: toasts, router: router, clock: clock)
-            let made = NewTrackerViewModel(step: step, kind: kind, startIn: startIn, tools: tools)
+            let made = NewTrackerViewModel(step: step, kind: kind, startIn: startIn, tools: tools, engine: engine)
 #if DEBUG
             PreviewNewTracker.answer(made, opening: step)
 #endif
@@ -221,6 +222,7 @@ private struct NewTrackerPage: View {
                 .padding(.horizontal, layout == .phone ? Space.gutterTitle - Space.gutter : 0)
                 .padding(.bottom, layout == .phone ? 0 : 2)
                 NewTrackerStepView(model: model, step: step) { go(.idea($0)) }
+                    .sheet(item: Binding { model.linking } set: { model.linking = $0 }) { HealthLinkSheet(model: $0) }
                 if layout == .phone || textSize.isAccessibilitySize { onePageLink }
             }
             .id(step)

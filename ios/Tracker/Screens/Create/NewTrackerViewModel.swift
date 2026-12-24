@@ -21,19 +21,27 @@ import TrackerKit
     var query = ""
     /// The figures of a connection's preview, for "How it will look".
     var facts: PreviewFacts?
+    /// What Apple Health has to ask before the tracker is made.
+    var linking: HealthLinkModel?
     /// The flow was left: nothing is made after that.
     @ObservationIgnored private var isLeft = false
     @ObservationIgnored let tools: TrackerSettingsTools
+    @ObservationIgnored private let engine: HealthEngine?
 
     private var store: TrackerStore { tools.store }
     private var cal: JSCalendar { tools.clock.cal }
     private var viewer: UnitsViewer { store.unitsViewer }
 
     /// - Parameters:
-    ///   - kind: From another app, Books or Films, already chosen.
+    ///   - kind: From another app, From Apple Health, Books or Films, already
+    ///     chosen.
     ///   - startIn: `.personal` starts who can see it on your private space.
-    init(step: NewTrackerStep = .kind, kind: KindID? = nil, startIn: TrackerDestination? = nil, tools: TrackerSettingsTools) {
+    init(step: NewTrackerStep = .kind, kind: KindID? = nil, startIn: TrackerDestination? = nil, tools: TrackerSettingsTools,
+         engine: HealthEngine? = nil) {
         self.tools = tools
+        self.engine = engine
+        // One From Apple Health is any other where there is none.
+        let kind = kind == .health && !tools.store.healthIsAvailable ? nil : kind
         state = CreateTrackerState(kind: kind?.rawValue, inPersonal: startIn == .personal, viewer: tools.store.unitsViewer)
         state.open(step, cal: tools.clock.cal)
     }
@@ -64,7 +72,7 @@ import TrackerKit
     func form(_ at: CreateTrackerStanding) -> DraftForm {
         DraftForm(
             draft: Binding { self.draft } set: { self.draft = $0 }, visibility: state.visibility(at), isInSpace: state.inSpace(at),
-            privateOffered: at.spacesSupported, tries: state.tried ? stop.count : 0, onPreview: { [weak self] in self?.facts = $0 })
+            privateOffered: at.spacesSupported, healthLocks: TrackerForm.healthLocks(draft), tries: state.tried ? stop.count : 0, onPreview: { [weak self] in self?.facts = $0 })
     }
 
     var draft: TrackerDraft {
@@ -95,8 +103,13 @@ import TrackerKit
     /// stops the next.
     var reason: String { state.tried ? state.blocker(cal: cal) : "" }
 
-    /// The connection's own row and tile, once its preview is read.
+    /// The presses stopped for want of what it reads.
+    var askedForPreset: Int { stop.missing == .preset ? stop.count : 0 }
+
+    /// The connection's own row and tile, once its preview is read, or those of
+    /// one Apple Health will fill in.
     var autoTile: AutoPreviewTile? {
+        if draft.health != nil { return TrackerForm.healthPreviewTile(draft) }
         guard TrackerForm.kindOf(draft) == .auto else { return nil }
         return TrackerForm.autoPreviewTile(
             facts, connection: draft.connection, unit: draft.config.unit ?? "", importPast: draft.connectionBackfill, locale: tools.clock.locale)
@@ -171,19 +184,54 @@ import TrackerKit
         switch state.create(at, areas: areas(at), system: viewer.system, cal: cal) {
         case .busy: break
         case .blocked(let why, let isError): tools.toasts.push(why, isError ? .error : .info)
-        case .make(let plan):
-            let tracker = await make(plan, at)
-            state.finished(made: tracker != nil)
-            guard let tracker else { return }
-            // If the server refuses it, its page says it wasn't saved, and
-            // takes this down.
-            let toast = tools.toasts.push(plan.made(tracker.tracker.name))
-            Haptics.fire(.success)
-            tools.router.openTracker(tracker.uri, replace: true, madeToast: toast)
+        case .make(let plan): if let health = plan.health { await ask(health, plan, at) } else { await finish(plan, at) }
         }
     }
 
-    private func make(_ plan: CreateTrackerState.Plan, _ at: CreateTrackerStanding) async -> RepoRecord? {
+    /// What Apple Health came to, before the tracker was made: `change` is its
+    /// link, none when it can't be used here.
+    private struct Asked {
+        var change: HealthApply?
+        var outcome: HealthOutcome
+    }
+
+    /// The copy is agreed to and Apple Health asked first, so nothing is made
+    /// when that is put away.
+    private func ask(_ choice: HealthChoice, _ plan: CreateTrackerState.Plan, _ at: CreateTrackerStanding) async {
+        let draft = plan.written(personal: at.personalSpace)
+        guard let substrate = draft.substrate else { return state.finished(made: false) }
+        let tracker = store.healthDraft(substrate, fields: fields(draft), in: plan.destination)
+        let flow = HealthLinkFlow(origin: .newTracker, original: nil, choice: choice, device: store.healthDeviceWord)
+        let health = HealthTools(store: store, spaces: tools.spaces, toasts: tools.toasts, clock: tools.clock, engine: engine)
+        let sheet = HealthLinkModel(flow, .draft(tracker, finish: { [weak self] change, outcome in
+            guard let self, !isLeft else { return }
+            guard let outcome else { return state.finished(made: false) }
+            Task { await self.finish(plan, at, Asked(change: change, outcome: outcome)) }
+        }), tools: health)
+        await sheet.askFirst()
+        // Nothing to ask: it is made already.
+        if !sheet.isClosed, !isLeft { linking = sheet }
+    }
+
+    private func finish(_ plan: CreateTrackerState.Plan, _ at: CreateTrackerStanding, _ asked: Asked? = nil) async {
+        let tracker = await make(plan, at, health: asked?.change)
+        state.finished(made: tracker != nil)
+        guard let tracker else { return }
+        let name = tracker.tracker.name
+        // If the server refuses it, its page says it wasn't saved, and takes
+        // this down.
+        let toast = tools.toasts.push(asked.map {
+            plan.made(name, settled: $0.change?.choice, outcome: $0.outcome, store.healthDeviceWord)
+        } ?? plan.made(name))
+        Haptics.fire(.success)
+        tools.router.openTracker(tracker.uri, replace: true, madeToast: toast)
+    }
+
+    private func fields(_ draft: TrackerDraft) -> JSONObject {
+        Drafts.buildFields(draft, now: tools.clock.now(), system: viewer.system, cal: cal)
+    }
+
+    private func make(_ plan: CreateTrackerState.Plan, _ at: CreateTrackerStanding, health: HealthApply?) async -> RepoRecord? {
         let did = store.did
         var personal = at.personalSpace
         if plan.destination == .newPersonalSpace || plan.readyPrivateSpace {
@@ -191,10 +239,9 @@ import TrackerKit
             guard personal != nil, store.did == did, !isLeft else { return nil }
         }
         let draft = plan.written(personal: personal), store = store
-        guard let substrate = draft.substrate,
-              let tracker = store.createTracker(
-                substrate, fields: Drafts.buildFields(draft, now: tools.clock.now(), system: viewer.system, cal: cal), space: draft.space)
+        guard let substrate = draft.substrate, let tracker = store.createTracker(substrate, fields: fields(draft), space: draft.space)
         else { return nil }
+        if let health { store.applyHealth(health, to: tracker.uri) }
         if plan.isAutomatic {
             if plan.importsPast { tools.toasts.push(CreateTrackerState.Plan.importing) }
             Task {

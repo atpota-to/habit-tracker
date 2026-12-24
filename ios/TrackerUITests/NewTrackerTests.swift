@@ -59,14 +59,17 @@ nonisolated final class NewTrackerTests: XCTestCase {
         XCTAssertTrue(next.waitForExistence(timeout: 60))
         next.tap()
         XCTAssertTrue(app.staticTexts["Pick a kind to continue"].waitForExistence(timeout: 10))
-        press(choice("A workout", in: app), in: app)
+        let workout = choice("A workout", in: app)
+        press(workout, in: app)
         XCTAssertTrue(app.staticTexts["Pick a kind to continue"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(workout.isSelected)
         // Its sports come into view by themselves.
         let run = app.buttons["Run"].firstMatch
         XCTAssertTrue(run.wait(for: \.isHittable, toEqual: true, timeout: 10))
         next.tap()
         XCTAssertTrue(app.staticTexts["Pick a sport to continue"].waitForExistence(timeout: 10))
         run.tap()
+        XCTAssertTrue(run.isSelected)
         next.tap()
         let name = app.textFields["Name"]
         XCTAssertTrue(name.waitForExistence(timeout: 10))

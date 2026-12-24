@@ -86,14 +86,11 @@ struct CheckinQueue: View {
 
     private func words(_ item: Row) -> some View {
         RowLayout(gap: 10) {
-            Group {
-                if item.state == .done {
-                    ConceptIconView(.check, size: 16, relativeTo: .subheadline).foregroundStyle(Palette.checkinInk)
-                } else {
-                    TrackerDot().trackerLabel(item.color)
-                }
-            }
-            .frame(width: 16)
+            // A dot stands where the tick will, whose room grows with the words.
+            ConceptIconView(.check, size: 16, relativeTo: .subheadline).foregroundStyle(Palette.checkinInk)
+                .opacity(item.state == .done ? 1 : 0)
+                .frame(minWidth: 16)
+                .overlay { if item.state != .done { TrackerDot().trackerLabel(item.color) } }
             Text(verbatim: item.name)
                 .type(.rowSm, weight: item.state == .current ? .heavy : .semibold)
                 .multilineTextAlignment(.leading)

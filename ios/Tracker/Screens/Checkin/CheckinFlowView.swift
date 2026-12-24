@@ -175,6 +175,7 @@ private struct CheckinCards: View {
             Color.clear.ignoresSafeArea(.keyboard).onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         }
         .shortcuts(keys(ask), isEnabled: session.noteItem == nil)
+        .arrowShortcuts(page: current.id)
     }
 
     // MARK: iPhone
