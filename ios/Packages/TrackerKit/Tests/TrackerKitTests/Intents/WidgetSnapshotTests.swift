@@ -68,6 +68,7 @@ import Testing
         for folder in snapshot.folders {
             let area = try #require(store.folders.first { $0.uri == folder.id })
             #expect(folder.memberIDs == store.areaMembers(of: area).members.filter { $0.kind != .challenge }.map(\.uri))
+            #expect(folder.reading == Areas.areaReading(store.areaMembers(of: area)) && !folder.reading.isEmpty)
         }
         var later = snapshot
         later.version = 2

@@ -17,16 +17,17 @@ public struct FolderEntity: AppEntity, SyncableEntity {
 
     /// Its trackers, in its own order.
     public let memberIDs: [String]
+    let reading: String
 
     public init(_ f: FolderSnapshot) {
         id = f.id
         memberIDs = f.memberIDs
+        reading = f.reading
         name = f.name
     }
 
     public var displayRepresentation: DisplayRepresentation {
-        let words = memberIDs.isEmpty ? "No trackers yet" : JSFormat.pluralize(memberIDs.count, "tracker")
-        return DisplayRepresentation(title: "\(name)", subtitle: "\(words)", image: .init(systemName: "square.grid.2x2"))
+        DisplayRepresentation(title: "\(name)", subtitle: reading.isEmpty ? nil : "\(reading)", image: .init(systemName: "square.grid.2x2"))
     }
 }
 #endif

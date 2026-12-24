@@ -102,6 +102,7 @@ private struct CheckinScreen: View {
         .sheet(item: $session.noteItem) { item in
             NoteSheet(session: session, item: item)
         }
+        .isCheckin(session.id, called: session.name)
         .onChange(of: session.engine.current?.uri) { old, new in
             // A new card's question is where VoiceOver starts; the first card
             // leaves it where the screen's opening put it.
