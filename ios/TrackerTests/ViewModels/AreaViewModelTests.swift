@@ -19,7 +19,9 @@ import TrackerKit
         var store: TrackerStore { container.store }
         var toasts: [ToastCenter.Toast] { container.toasts.toasts.filter { !$0.leaving } }
 
-        init(_ name: String = "Body", _ variant: String = "areas", _ more: String...) async throws {
+        /// - Parameter loads: false to stop as the first load sets out: what the
+        ///   last launch saved is what there is.
+        init(_ name: String = "Body", _ variant: String = "areas", _ more: String..., loads: Bool = true) async throws {
             let words = ["Tracker", "-fixture", variant, "-now", "2026-10-18T20:20"] + (more.isEmpty ? ["-spaces"] : more)
             let arguments = try #require(try PreviewArguments(launch: words))
             let container = AppContainer.preview(
@@ -30,7 +32,7 @@ import TrackerKit
             let folder = try #require(container.store.folders.first { $0.value["name"]?.stringValue == name })
             page = AreaViewModel(container.social, uri: folder.uri)
             page.start()
-            try await until { container.store.loadedAt != nil }
+            if loads { try await until { container.store.loadedAt != nil } }
         }
 
         func content() throws -> AreaContent { try #require(page.content) }
@@ -113,6 +115,27 @@ import TrackerKit
         let after = try desk.content()
         #expect(after.rows.map(\.name) == ["Run", "Strength", "Stretch", "Water", "Meditate", "Mood", "Weight"])
         #expect(after.area.order.firstIndex(of: hidden) == order.firstIndex(of: hidden) && after.setAside == content.setAside)
+    }
+
+    /// Until the personal space is read its tracker is counted, in its slot. An
+    /// area with no part here may have one on the host, so nothing private is
+    /// offered for it.
+    @Test func beforeThePartsAreRead() async throws {
+        let desk = try await Desk("Body", loads: false), store = desk.store, content = try desk.content()
+        try #require(store.loadedAt == nil)
+        #expect(store.areaGate(for: content.folder) == .ready, "its part was saved")
+        #expect(try desk.names() == Self.body.filter { $0 != "Resting pulse" })
+        #expect(content.setAside == "1 private tracker hasn’t loaded yet." && content.area.reading == "7 trackers")
+        let hidden = try #require(content.area.unavailable.first), slot = content.area.order.firstIndex(of: hidden)
+        #expect(desk.page.move(try desk.uri("Mood"), up: true) == "Mood moved to 6 of 7.")
+        #expect(try desk.content().area.order.firstIndex(of: hidden) == slot)
+
+        let home = try #require(store.folders.first { $0.value["name"]?.stringValue == "Home" })
+        #expect(store.areaGate(for: home) == .loading)
+        let page = AreaViewModel(desk.container.social, uri: home.uri)
+        #expect(!page.candidates().isEmpty && page.candidates().allSatisfy { !$0.isPrivate })
+        try await desk.until { store.loadedAt != nil && page.candidates().contains(where: \.isPrivate) }
+        #expect(try desk.names() == ["Run", "Strength", "Stretch", "Water", "Meditate", "Mood", "Resting pulse", "Weight"])
     }
 
     // MARK: - Its members (§3.5)

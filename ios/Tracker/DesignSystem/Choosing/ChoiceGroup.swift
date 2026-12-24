@@ -42,6 +42,19 @@ struct ChoiceGroup<Cards: View>: View {
         self.init(legend, hideLegend, hint, layout, set, cards())
     }
 
+    /// One of them, or none yet. The cards' `value` is what is chosen, never an
+    /// optional of it, which would not equal it.
+    init<Value: Hashable>(
+        legend: String, hideLegend: Bool = false, hint: String? = nil, layout: ChoiceArrangement = .stack,
+        selection: Binding<Value?>, @ViewBuilder cards: () -> Cards
+    ) {
+        let set = ChoiceSet(type: .radio, chosen: Set(selection.wrappedValue.map { [AnyHashable($0)] } ?? [])) { value in
+            guard let value = value.base as? Value, value != selection.wrappedValue else { return }
+            selection.wrappedValue = value
+        }
+        self.init(legend, hideLegend, hint, layout, set, cards())
+    }
+
     /// Any number of them, chosen by the cards' `value`.
     init<Value: Hashable>(
         legend: String, hideLegend: Bool = false, hint: String? = nil, layout: ChoiceArrangement = .stack,
