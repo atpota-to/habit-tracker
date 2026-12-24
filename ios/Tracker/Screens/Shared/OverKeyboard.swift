@@ -29,12 +29,7 @@ private struct OverKeyboard: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            // What the page moves to is a line under this, so that it stands
-            // clear of the keys, which are drawn some 12 points higher than the
-            // system says. (Padding round the id is left out of the move.)
-            .background(alignment: .bottom) {
-                Color.clear.frame(height: 1).alignmentGuide(.bottom) { $0[.bottom] - Space.s6 }.id(name)
-            }
+            .id(name)
             .task(id: typing) {
                 guard typing.isTyping, let scroller else { return }
                 // Once the keys are up, and the system has moved the page its way.

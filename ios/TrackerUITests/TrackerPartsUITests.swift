@@ -24,6 +24,10 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
     }
 
+    /// Where the keys begin, which is 17 points over the frame they say, less
+    /// the least room there has to be over them.
+    @MainActor private func keysTop(in app: XCUIApplication) -> CGFloat { app.keyboards.firstMatch.frame.minY - 17 - 8 }
+
     /// Drags the page a little by its margin, which puts the keyboard away.
     @MainActor private func putKeysAway(in app: XCUIApplication) {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.985, dy: 0.3)).press(
@@ -161,7 +165,7 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
             // Over the number pad, where the foot's End was: it has gone.
             XCTAssertTrue(app.buttons["End as a draw"].waitForNonExistence(timeout: 5))
             XCTAssertTrue(add.isHittable)
-            XCTAssertLessThan(add.frame.maxY, app.keyboards.firstMatch.frame.minY)
+            XCTAssertLessThan(add.frame.maxY, keysTop(in: app))
             add.tap()
             XCTAssertTrue(starting("Round 3. You 9.", in: app).waitForExistence(timeout: 5))
             // Ready for the next round, until the page is moved.
@@ -188,7 +192,7 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
             XCTAssertTrue(keys.waitForExistence(timeout: 5))
             XCTAssertTrue(starting("End ", in: app).waitForNonExistence(timeout: 5))
             XCTAssertTrue(first.isHittable)
-            XCTAssertLessThan(first.frame.maxY, keys.frame.minY)
+            XCTAssertLessThan(first.frame.maxY, keysTop(in: app))
             putKeysAway(in: app)
         }
         XCTAssertTrue(starting("End ", in: app).waitForExistence(timeout: 5))

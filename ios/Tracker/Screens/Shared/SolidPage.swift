@@ -27,6 +27,7 @@ struct SolidPage<Head: View, Panel: View>: View {
     @Environment(\.colorScheme) private var scheme
     @State private var headHeight: CGFloat = .infinity
     @State private var isOverSolid = true
+    @State private var hasKeys = false
 
     /// - Parameters:
     ///   - title: What the back button of the page after this one says.
@@ -70,6 +71,10 @@ struct SolidPage<Head: View, Panel: View>: View {
         .swipeActionsContainer()
         // A number pad has no key that puts it away.
         .scrollDismissesKeyboard(.immediately)
+        // What is brought up over the keys would touch them.
+        .safeAreaPadding(.bottom, hasKeys ? Space.s3 : 0)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in hasKeys = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in hasKeys = false }
         .onScrollGeometryChange(for: Bool.self) { scroll in
             // Half of the bar's own height still over the colour.
             scroll.contentOffset.y + scroll.contentInsets.top < headEnd + Size.target / 2
