@@ -56,7 +56,7 @@ import TrackerKit
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let was = scene.keyWindow, window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(
-            rootView: ConceptTextArea(label: "Message", text: Bindable(draft).text, writesOn: true, startsTyping: true))
+            rootView: ConceptTextArea(label: "Message", text: Bindable(draft).text, startsTyping: true))
         window.makeKeyAndVisible()
         defer {
             window.isHidden = true
@@ -68,14 +68,18 @@ import TrackerKit
         func field(_ view: UIView) -> UITextView? { view as? UITextView ?? view.subviews.lazy.compactMap(field).first }
         try await settle { field(window)?.isFirstResponder == true && field(window)?.selectedRange.location == 9 }
         let words = try #require(field(window))
+        #expect(words.bounds.height < 44, "the blank lines under one line are the box's, which writes on")
         words.insertText(" n")
         try await settle { draft.text == "Run today n" }
         #expect(draft.text == "Run today n")
 
         words.resignFirstResponder()
         try await settle { !words.isFirstResponder }
-        words.selectedRange = NSRange(location: 3, length: 0)
+        // SwiftUI hears of it a moment later. Then as a touch does it: the
+        // keyboard first, and the caret where the finger is.
+        try await Task.sleep(for: .milliseconds(200))
         words.becomeFirstResponder()
+        words.selectedRange = NSRange(location: 3, length: 0)
         try await Task.sleep(for: .milliseconds(200))
         words.insertText("ning")
         try await settle { draft.text == "Running today n" }
