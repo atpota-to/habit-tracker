@@ -37,10 +37,13 @@ nonisolated final class BoardsTests: XCTestCase {
         make.tap()
         let name = app.textFields["Name"]
         wait(name, 10)
+        // As tall as what is in it, with its keyboard up.
+        wait(app.keyboards.keys.firstMatch, 10)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertGreaterThan(app.staticTexts["New board"].firstMatch.frame.minY, 200)
         app.buttons["Make the board"].tap()
         wait(starting(app, "Give the board a name"), 10)
-        name.typeText("Strength block")
-        app.buttons["Make the board"].tap()
+        name.typeText("Strength block\n")
         XCTAssertTrue(name.waitForNonExistence(timeout: 10))
         isOn(app, "Strength block")
         wait(app.staticTexts["No charts on Strength block yet"], 10)
@@ -108,10 +111,13 @@ nonisolated final class BoardsTests: XCTestCase {
         app.buttons["Rename the board"].tap()
         let name = app.textFields["Name"]
         wait(name, 10)
-        name.typeText(" 2")
+        // The key itself: `typeText` puts the keyboard away for a second, and
+        // the sheet moves under the next press.
+        wait(app.keys["s"], 10)
+        app.keys["s"].tap()
         app.buttons["Save"].tap()
-        isOn(app, "Weekly review 2")
-        app.buttons["More for Weekly review 2"].tap()
+        isOn(app, "Weekly reviews")
+        app.buttons["More for Weekly reviews"].tap()
         wait(app.buttons["Delete the board"], 10)
         app.buttons["Delete the board"].tap()
         wait(starting(app, "Its 5 charts go with it."), 10)
