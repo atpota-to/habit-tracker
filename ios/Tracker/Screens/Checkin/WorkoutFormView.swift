@@ -277,7 +277,7 @@ private struct CellKeyboard: ViewModifier {
 
     func body(content: Content) -> some View {
         switch input {
-        case .number: content.keyboardType(.decimalPad).autocorrectionDisabled().textInputAutocapitalization(.never)
+        case .number: content.numberKeyboard().textInputAutocapitalization(.never)
         // A clock's colons aren't on a number pad.
         case .movingTime: content.keyboardType(.numbersAndPunctuation).autocorrectionDisabled().textInputAutocapitalization(.never)
         default: content

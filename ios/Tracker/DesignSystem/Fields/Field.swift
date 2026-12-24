@@ -277,7 +277,7 @@ private struct Typing: ViewModifier {
         switch kind {
         case .text: content
         case .number:
-            content.keyboardType(.decimalPad).autocorrectionDisabled().textInputAutocapitalization(.never)
+            content.numberKeyboard().textInputAutocapitalization(.never)
         case .email:
             content.keyboardType(.emailAddress).textContentType(.emailAddress)
                 .autocorrectionDisabled().textInputAutocapitalization(.never)
