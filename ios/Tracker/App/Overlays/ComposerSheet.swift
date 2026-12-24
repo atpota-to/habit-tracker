@@ -198,7 +198,7 @@ private struct ComposerLinkCard: View {
     private func thumb(_ picture: Image) -> some View {
         Palette.sunken
             .aspectRatio(1200.0 / 630, contentMode: .fit)
-            .overlay { picture.resizable().scaledToFill() }
+            .overlay { picture.resizable().scaledToFill().accessibilityIgnoresInvertColors() }
             .clipped()
             .overlay(alignment: .bottom) { Rectangle().fill(Palette.rule).frame(height: 1).offset(y: 1) }
     }
