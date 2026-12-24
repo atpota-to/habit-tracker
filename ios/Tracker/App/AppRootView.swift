@@ -71,6 +71,7 @@ extension View {
             .environment(container.theme)
             .environment(container.loadErrors)
             .environment(container.clocks)
+            .environment(container.matches)
             .environment(container.focus)
             .environment(container.siriTip)
             .environment(\.services, container.services)

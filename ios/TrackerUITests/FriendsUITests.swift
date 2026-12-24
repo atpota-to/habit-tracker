@@ -18,12 +18,15 @@ nonisolated final class FriendsUITests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
     }
 
+    @MainActor private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
     /// The buttons of a card that stay down, a like among them, are switches here.
     @MainActor private func toggle(_ app: XCUIApplication, starting words: String) -> XCUIElement {
         app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
     }
 
-    /// A like goes and comes back, and a reply is left on the check-in's page.
+    /// A like goes and comes back, and a reply is left: on a phone on the
+    /// check-in's page, on iPad under its card.
     @MainActor func testALikeAndAReply() {
         let app = open()
         XCTAssertTrue(app.buttons["Mira Okafor"].firstMatch.waitForExistence(timeout: 60))
@@ -42,7 +45,7 @@ nonisolated final class FriendsUITests: XCTestCase {
         let field = app.descendants(matching: .any).matching(
             NSPredicate(format: "label == 'Reply to Mira' AND elementType IN %@", [XCUIElement.ElementType.textField, .textView].map(\.rawValue))).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 20))
-        XCTAssertTrue(app.staticTexts["Mira Okafor’s check-in"].firstMatch.exists)
+        XCTAssertEqual(app.staticTexts["Mira Okafor’s check-in"].firstMatch.exists, !isPad)
         field.tap()
         field.typeText("Well run")
         app.buttons["Reply"].firstMatch.tap()
@@ -50,21 +53,22 @@ nonisolated final class FriendsUITests: XCTestCase {
             .waitForExistence(timeout: 10))
     }
 
-    /// The search opens under the title, finds people, and lets go.
+    /// The search finds people and lets go. A phone's opens under the title;
+    /// iPad's is always there, beside it.
     @MainActor func testFindingPeople() {
         let app = open()
-        let find = app.buttons["Find people"].firstMatch
+        let field = app.searchFields["Find people"].firstMatch
+        let find = isPad ? field : app.buttons["Find people"].firstMatch
         XCTAssertTrue(find.waitForExistence(timeout: 60))
         find.tap()
-        let field = app.searchFields["Find people"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         app.typeText("mira")
         let mira = app.buttons.matching(NSPredicate(format: "label == 'Mira Okafor' AND value BEGINSWITH '@'")).firstMatch
         XCTAssertTrue(mira.waitForExistence(timeout: 20))
-        app.buttons["Cancel"].tap()
-        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+        app.buttons[isPad ? "Clear search" : "Cancel"].tap()
+        XCTAssertTrue((isPad ? mira : field).waitForNonExistence(timeout: 5))
 
-        find.tap()
+        if !isPad { find.tap() }
         app.typeText("mira")
         XCTAssertTrue(mira.waitForExistence(timeout: 20))
         mira.tap()

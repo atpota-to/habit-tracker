@@ -7,7 +7,7 @@ import UIKit
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        _ = AppContainer.shared
+        AppContainer.shared.health?.observers.start()
         return true
     }
 }

@@ -152,9 +152,23 @@ public struct AreaEdit: Sendable, Hashable {
     /// One place up or down among the drawn members; the others keep their
     /// slots. nil at the end of the list.
     public func move(_ uri: String, up: Bool) -> Move? {
+        moved(uri) { from, _ in up ? from - 1 : from + 1 }
+    }
+
+    /// Dragged to stand before the drawn member `next`, or last without one; nil
+    /// where it was already.
+    public func drop(_ uri: String, before next: String?) -> Move? {
+        moved(uri) { from, run in
+            guard let next else { return run.count - 1 }
+            guard let at = run.firstIndex(of: next) else { return from }
+            return from < at ? at - 1 : at
+        }
+    }
+
+    private func moved(_ uri: String, to place: (_ from: Int, _ run: [String]) -> Int) -> Move? {
         let shown = Set(drawn.map(\.uri)), run = order.filter(shown.contains)
         guard let from = run.firstIndex(of: uri), let m = drawn.first(where: { $0.uri == uri }) else { return nil }
-        let to = up ? from - 1 : from + 1
+        let to = place(from, run)
         let next = FolderMembers.moveMember(order, from: from, to: to, isShown: shown.contains)
         return next == order ? nil : Move(order: next, said: "\(rowName(m)) moved to \(to + 1) of \(run.count).")
     }

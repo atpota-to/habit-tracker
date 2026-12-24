@@ -21,7 +21,8 @@ extension TrackerStore {
 
     /// One question to Apple Health, and what its answer changes.
     func readHealthWorkouts(_ uri: String, _ due: HealthDue) async {
-        guard let source = health.source, !health.ledger.isHeld, let linked = healthLinked(uri), readsHealth(linked),
+        guard !health.ledger.isHeld else { return stillUnread(uri, due) }
+        guard let source = health.source, let linked = healthLinked(uri), readsHealth(linked),
               let sport = Workout.storedSportOf(linked.tracker).flatMap(SportID.init(rawValue:)) else { return }
         let first = healthWindowStart(linked), routes = healthRoutes(linked.tracker), generation = generation, cal = clock.cal
         guard let since = JSDate.parse("\(first)T00:00:00", cal: cal) else { return }
@@ -34,10 +35,13 @@ extension TrackerStore {
                 for i in found.indices where new.contains(found[i].uuid) {
                     found[i].route = try await source.route(of: found[i].uuid, visibility: routes)
                     guard generation == self.generation else { return }
+                    // Turned off, or its routes were, meanwhile: no more is read.
+                    guard let now = healthLinked(uri), linked.isSame(as: now), healthRoutes(now.tracker) == routes else { break }
                 }
             }
         } catch {
             health.log(.info, "health: workouts not read, tried again later")
+            if generation == self.generation { stillUnread(uri, due) }
             return
         }
         guard let now = healthLinked(uri), readsHealth(now) else { return }
@@ -49,8 +53,8 @@ extension TrackerStore {
         let plan = HealthWorkouts.plan(found, tracker: now.tracker, routes: routes, rows: entries(for: uri), held: heldEntryRkeys,
                                        ledger: health.ledger.entry(uri), windowStart: first, now: clock.now(), cal: cal)
         var written: Set<String> = []
-        if loadedAt == nil {
-            // What the tracker holds isn't known whole yet (rule 9).
+        if !hasReadEntries(of: now.tracker) {
+            // What the tracker holds isn't known whole yet.
             healthSession.awaitingLoad[uri, default: HealthDue()].add(due)
         } else {
             health.ledger.pair(plan.sameAs, in: uri)

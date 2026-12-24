@@ -51,10 +51,10 @@ struct HealthLinked {
     /// Its link reads Apple Health, on whichever device.
     var reads: Bool { link.direction == .read || link.direction == .both }
     var saves: Bool { link.direction == .write || link.direction == .both }
-    /// Each sample is an entry of its own.
-    var isEvent: Bool {
-        HealthPresets.preset(of: link, trackerURI: tracker.uri, sport: Workout.storedSportOf(tracker)).isEvent
-    }
+    /// What it reads are entries of their own rather than one figure a day: a
+    /// session, a workout, a blood pressure reading, a day's line of a choice.
+    /// Only a number tracker takes a figure.
+    var isEvent: Bool { tracker.substrate != .number }
     /// One entry a day, filled in from Apple Health and typed into: the day is
     /// Apple Health's total, with what was typed saved there.
     var isTypedThrough: Bool { link.direction == .both && tracker.substrate == .number }
@@ -63,6 +63,12 @@ struct HealthLinked {
     func isSame(as other: HealthLinked?) -> Bool {
         guard let other else { return false }
         return tracker.value == other.tracker.value && link == other.link && source == other.source && entry == other.entry
+    }
+
+    /// Does a figure worked out for this one mean the same of the other: the
+    /// same type of Apple Health's, in the same measure?
+    func isMeasured(as other: HealthLinked) -> Bool {
+        link.metric == other.link.metric && ["scale", "unit", "dimension"].allSatisfy { tracker.value[$0] == other.tracker.value[$0] }
     }
 }
 
@@ -90,6 +96,9 @@ struct HealthSession {
     /// Read before the account's records were whole, so nothing of them was
     /// copied: copied after the load.
     var awaitingLoad: [String: HealthDue] = [:]
+    /// Asked for while Apple Health couldn't be read, as on a locked phone:
+    /// asked again with the next pass.
+    var unread: [String: HealthDue] = [:]
     /// When today's figure last went to the tracker, on the store's timers.
     var todayCopiedAt: [String: Duration] = [:]
     var todayTimers: [String: StoreTimer] = [:]

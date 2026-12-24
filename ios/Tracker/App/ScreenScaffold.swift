@@ -211,6 +211,11 @@ private struct HeaderWords: View {
     }
 }
 
+extension EnvironmentValues {
+    /// What Back says on the page after this one, where that isn't its title.
+    @Entry var backTitle: String?
+}
+
 extension View {
     /// A place's own page: its names, and no navigation bar.
     func placePage(_ title: String, sceneTitle: String? = nil) -> some View {
@@ -235,10 +240,11 @@ private struct SubPage: ViewModifier {
     let saysSync: Bool
     let titleInBar: Bool
     @Environment(\.layoutMode) private var layout
+    @Environment(\.backTitle) private var backTitle
 
     func body(content: Content) -> some View {
         content
-            .navigationTitle(Text(verbatim: title))
+            .navigationTitle(Text(verbatim: backTitle ?? title))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // The page draws its title large; the bar keeps its place empty.

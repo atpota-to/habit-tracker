@@ -15,11 +15,14 @@ import TrackerKit
     /// and the Live Activity follows (21 §9, C-73).
     @ObservationIgnored var didStart: ((_ tracker: RepoRecord, _ category: String?) -> Void)?
     @ObservationIgnored var didStop: (() -> Void)?
+    /// Which timer this device started last.
+    @ObservationIgnored private let memory: ClockMemory
 
-    init(store: TrackerStore, toasts: ToastCenter, clock: any StoreClock) {
+    init(store: TrackerStore, toasts: ToastCenter, clock: any StoreClock, memory: ClockMemory) {
         self.store = store
         self.toasts = toasts
         self.clock = clock
+        self.memory = memory
     }
 
     /// Stops the running clock: "Logged 1h 06m of Reading". nil when none runs
@@ -65,6 +68,10 @@ import TrackerKit
         return store.entries(for: tracker.uri).lazy.reversed()
             .compactMap { $0.value["choice"]?.stringValue }.first { !$0.isEmpty && categories.contains($0) }
     }
+
+    /// Remembers `tracker` as the timer started last on this device, as Start on
+    /// its own page does.
+    func remember(_ tracker: RepoRecord) { memory.writeLastClock(did: store.did, uri: tracker.uri) }
 
     private func elapsed(_ running: RunningClock) -> Int {
         Clocks.elapsedSeconds(running.startedAt, now: clock.now(), cal: clock.cal)
