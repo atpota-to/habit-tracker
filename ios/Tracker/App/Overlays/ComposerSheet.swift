@@ -42,7 +42,6 @@ struct ComposerForm: View {
     let isOpen: () -> Bool
     @Environment(\.hardwareKeyboard) private var hasKeyboard
     @Environment(\.layoutMode) private var layout
-    @FocusState private var isWriting: Bool
     @AccessibilityFocusState private var voiceOver: Place?
 
     private enum Place: Hashable {
@@ -90,9 +89,6 @@ struct ComposerForm: View {
         .onChange(of: state.error) { _, words in
             if !words.isEmpty { AccessibilityNotification.Announcement(words).post() }
         }
-        // With a keyboard there, typing adds to what is written; on a touch
-        // screen the keys never rise by themselves.
-        .onAppear { if hasKeyboard, layout == .desktop { isWriting = true } }
         .onDisappear { if !isOpen() { model.dismiss() } }
     }
 
@@ -100,9 +96,11 @@ struct ComposerForm: View {
         @Bindable var model = model
         return ConceptTextArea(
             label: "Message", text: $model.message, hint: model.state.budgetWords, error: model.state.overWords, minLines: 5,
-            readOnly: model.state.isPosting, writesOn: true
+            readOnly: model.state.isPosting, writesOn: true,
+            // With a keyboard there, typing adds to what is written; on a touch
+            // screen the keys never rise by themselves.
+            startsTyping: hasKeyboard && layout == .desktop
         )
-        .focused($isWriting)
         .accessibilityFocused($voiceOver, equals: .message)
     }
 

@@ -70,8 +70,19 @@ import TrackerKit
     }
 }
 
+extension AppRouter {
+    /// Whether a page on `place`'s stack may take focus: an iPad keeps the
+    /// other places drawn behind the one showing.
+    func isShowing(_ place: Place?) -> Bool { place == nil || place == selectedTab }
+
+    /// Whether a page there is the one you are looking at: a flow's cover
+    /// leaves what is under it in the window.
+    func isInFront(place: Place?, isInFlow: Bool) -> Bool { isInFlow == (flow != nil) && (isInFlow || isShowing(place)) }
+}
+
 private struct OpensRoute: ViewModifier {
     @Environment(AppRouter.self) private var router: AppRouter?
+    @Environment(\.place) private var place
     @AccessibilityFocusState private var focused: Bool
     let route: AppRoute
 
@@ -83,14 +94,15 @@ private struct OpensRoute: ViewModifier {
     }
 
     private func take() {
-        guard let focus = router?.focus, let left = focus.returning, RouteFocus.opener(route, for: left) else { return }
+        guard let router, router.isShowing(place), let left = router.focus.returning, RouteFocus.opener(route, for: left) else { return }
         focused = true
-        focus.settled()
+        router.focus.settled()
     }
 }
 
 private struct PageTitle: ViewModifier {
     @Environment(AppRouter.self) private var router: AppRouter?
+    @Environment(\.place) private var place
     @AccessibilityFocusState private var focused: Bool
     @State private var isShown = false
 
@@ -99,7 +111,7 @@ private struct PageTitle: ViewModifier {
             .accessibilityFocused($focused)
             .onAppear { isShown = true }
             .onDisappear { isShown = false }
-            .onChange(of: router?.focus.toTitle) { if isShown { focused = true } }
+            .onChange(of: router?.focus.toTitle) { if isShown, router?.isShowing(place) != false { focused = true } }
     }
 }
 

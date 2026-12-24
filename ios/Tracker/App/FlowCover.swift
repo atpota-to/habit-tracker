@@ -6,6 +6,7 @@
 
 import SwiftUI
 import TrackerKit
+import UIKit
 
 struct FlowCover: View {
     @Environment(AppRouter.self) private var router
@@ -21,7 +22,42 @@ struct FlowCover: View {
         .environment(\.isInFlow, true)
         .environment(\.mainColumnFrame, edges?.flowColumn)
         .animation(reduceMotion ? nil : Motion.step, value: router.flow?.isSummary)
+        .background { CoverWatch { router.flowIsUp() }.accessibilityHidden(true) }
         .onChange(of: router.flow, initial: true) { _, flow in if let flow { last = flow } }
+    }
+}
+
+/// Says when the cover has finished coming up (`onAppear` runs as it starts),
+/// and keeps VoiceOver off what is under it, which stays in the window. The tab
+/// bar is UIKit's, so SwiftUI's `accessibilityHidden` doesn't reach it.
+private struct CoverWatch: UIViewControllerRepresentable {
+    let action: () -> Void
+
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) { controller.action = action }
+
+    final class Controller: UIViewController {
+        var action: () -> Void = {}
+
+        override func loadView() {
+            view = UIView()
+            view.isUserInteractionEnabled = false
+        }
+
+        override func viewIsAppearing(_ animated: Bool) {
+            super.viewIsAppearing(animated)
+            presentingViewController?.view.accessibilityElementsHidden = true
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            presentingViewController?.view.accessibilityElementsHidden = false
+        }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            action()
+        }
     }
 }
 
@@ -59,9 +95,10 @@ private struct FlowCoverHost: ViewModifier {
     @Environment(AppRouter.self) private var router
 
     func body(content: Content) -> some View {
-        content.fullScreenCover(isPresented: Binding(get: { router.flow != nil }, set: { if !$0 { router.endFlow() } })) {
-            FlowCover().appSheets(config, inFlow: true)
-        }
+        content
+            .fullScreenCover(isPresented: Binding(get: { router.flow != nil }, set: { if !$0 { router.endFlow() } })) {
+                FlowCover().appSheets(config, inFlow: true)
+            }
     }
 }
 
