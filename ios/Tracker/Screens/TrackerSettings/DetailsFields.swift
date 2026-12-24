@@ -12,11 +12,18 @@ struct NameField: View {
 
     let form: DraftForm
     var focus: FocusState<Bool>.Binding?
+    @Environment(TrackerStore.self) private var store
 
     var body: some View {
-        ConceptField(
-            label: "Name", text: form.binding(\.name), prompt: SettingsWords.nameExample(form.draft),
-            maxLength: Self.maxLength, focus: focus)
+        FormTight {
+            ConceptField(
+                label: "Name", text: form.binding(\.name), prompt: SettingsWords.nameExample(form.draft),
+                maxLength: Self.maxLength, focus: focus)
+            // What it reads from Apple Health may stay here; its name doesn't.
+            if TrackerForm.healthPreset(form.draft)?.isSensitive == true, !form.isInSpace {
+                FormNote(HealthWords.sensitiveNameNote(store.healthDeviceWord))
+            }
+        }
     }
 }
 

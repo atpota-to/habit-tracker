@@ -17,6 +17,7 @@ import TrackerKit
             let container = preview(fixture)
             Task { await PreviewSheet.open(in: container) }
             Task { await PreviewFirstRun.replay(in: container) }
+            Task { await PreviewHealth.link(in: container) }
             return container
         }
         #endif

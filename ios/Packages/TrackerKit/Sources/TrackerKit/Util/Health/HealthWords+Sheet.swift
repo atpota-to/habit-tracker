@@ -364,9 +364,9 @@ extension HealthWords {
     // MARK: The outcome (§4.7)
 
     private static let unavailableTitle = "Apple Health isn’t available"
-    static let didNotAnswer = "Apple Health didn’t answer"
+    public static let didNotAnswer = "Apple Health didn’t answer"
 
-    static func cannotUse(_ device: DeviceWord) -> String { "\(deviceStart(device)) can’t use Apple Health." }
+    public static func cannotUse(_ device: DeviceWord) -> String { "\(deviceStart(device)) can’t use Apple Health." }
 
     public static func outcomeTitle(_ outcome: HealthOutcome, name tracker: String, takeOver: Bool,
                                     _ device: DeviceWord) -> String {

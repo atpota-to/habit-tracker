@@ -35,8 +35,9 @@ extension EnvironmentValues {
         /// One of the account's trackers, by its AT-URI.
         case tracker(String)
         /// One New tracker is about to make, as it will be. What was settled
-        /// comes back, nil when Apple Health couldn't be used.
-        case draft(TrackerRef, finish: (HealthApply?, HealthOutcome) -> Void)
+        /// comes back, once: no change when Apple Health couldn't be used, and
+        /// no outcome either when the sheet was put away.
+        case draft(TrackerRef, finish: (HealthApply?, HealthOutcome?) -> Void)
         /// The trackers first run is about to make, by name. What was asked
         /// comes back.
         case firstRun([String], finish: (HealthReceipt?, HealthOutcome) -> Void)
@@ -65,13 +66,7 @@ extension EnvironmentValues {
     var keepsCopied = true
     var removesSaved = false
     /// What this app saved to Apple Health from it; nil until counted.
-    private(set) var saved: Saved?
-
-    struct Saved: Equatable {
-        /// nil when it couldn't be read.
-        var count: Int?
-        var canRemove: Bool
-    }
+    private(set) var saved: HealthSaved?
 
     @ObservationIgnored let tools: HealthTools
     @ObservationIgnored private let subject: Subject
@@ -129,6 +124,14 @@ extension EnvironmentValues {
         return HealthLinkModel(flow, .tracker(tracker.uri), tools: tools, added: request == .unnecessary ? nil : await store.healthReadsUnasked(reads))
     }
 
+    /// The same after a Save, when that changed what a workout tracker keeps
+    /// or reads: a name saved later doesn't ask again what "Not now" put off.
+    static func widened(_ tracker: TrackerRef, from before: HealthTrackerFacts, tools: HealthTools) async -> HealthLinkModel? {
+        let after = tools.store.healthStanding(tracker).facts
+        guard after.scope != before.scope || after.reads != before.reads else { return nil }
+        return await scope(of: tracker, tools: tools)
+    }
+
     // MARK: What it is about
 
     var standing: HealthStanding? {
@@ -168,22 +171,25 @@ extension EnvironmentValues {
         AccessibilityNotification.ScreenChanged().post()
     }
 
-    /// Next. Apple Health says first whether it would show its own sheet.
-    func next() {
+    /// Next, on the choices.
+    func next() { Task { await askFirst() } }
+
+    /// Apple Health says whether it would show its own sheet, which decides
+    /// the next step. First run and New tracker make their choices on pages of
+    /// their own, so they begin here.
+    func askFirst() async {
         guard !isBusy else { return }
         isBusy = true
-        Task {
-            let asks = flow.asks, answer: HealthAnswer
-            if asks.read.isEmpty, asks.save.isEmpty {
-                answer = HealthAnswer(request: .unnecessary)
-            } else {
-                answer = await said(asks)
-            }
-            isBusy = false
-            guard flow.step == .choose, !isClosed else { return }
-            send(.next(request: answer.request, save: answer.save, limitedFrom: answer.limitedFrom))
-            if flow.blocker != nil { stopped += 1 }
+        let asks = flow.asks, answer: HealthAnswer
+        if asks.read.isEmpty, asks.save.isEmpty {
+            answer = HealthAnswer(request: .unnecessary)
+        } else {
+            answer = await said(asks)
         }
+        isBusy = false
+        guard flow.step == .choose, !isClosed else { return }
+        send(.next(request: answer.request, save: answer.save, limitedFrom: answer.limitedFrom))
+        if flow.blocker != nil { stopped += 1 }
     }
 
     private func said(_ asks: (read: [String], save: [String])) async -> HealthAnswer {
@@ -215,7 +221,7 @@ extension EnvironmentValues {
         isClosed = true
         switch subject {
         case .tracker: break
-        case .draft(_, let finish): if !isApplied, let outcome = flow.outcome { finish(nil, outcome) }
+        case .draft(_, let finish): if !isApplied { finish(nil, flow.outcome) }
         case .firstRun(_, let finish): if let outcome = flow.outcome { finish(receipt, outcome) }
         }
     }
@@ -230,12 +236,8 @@ extension EnvironmentValues {
     }
 
     private func countSaved() {
-        guard case .tracker(let uri) = subject, let metric = standing?.link?.metric, flow.original?.save == true, saved == nil else { return }
-        Task {
-            let count = await tools.store.savedToHealth(uri)
-            let status = await tools.store.askHealth(read: [], save: [metric]).save
-            saved = Saved(count: count, canRemove: status == .allowed)
-        }
+        guard case .tracker(let uri) = subject, flow.original?.save == true, saved == nil else { return }
+        Task { saved = await tools.store.healthSaved(uri) }
     }
 
     // MARK: Apple's sheet
