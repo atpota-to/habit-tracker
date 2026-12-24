@@ -86,14 +86,20 @@ nonisolated final class ShellTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Settings"].exists)
     }
 
+    /// On a phone the page's bar leads to the landing, on an iPad the brand over
+    /// the page does (§2.15).
     @MainActor func testAVisitorReadsAPageWithTheWayInUnderIt() {
         let app = open("signed-out", "-route", "/profile/mira.bsky.social")
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        let landing = app.staticTexts["Check in once or twice a day. Track anything."]
         XCTAssertTrue(app.buttons["Create an account"].waitForExistence(timeout: 60))
         XCTAssertEqual(app.tabBars.count, 0, "none of the places is a visitor's")
-        app.buttons["What is [App name]?"].tap()
-        XCTAssertTrue(app.buttons["What is [App name]?"].waitForNonExistence(timeout: 10))
+        XCTAssertFalse(landing.exists)
+        app.buttons[isPad ? "[App name]" : "What is [App name]?"].firstMatch.tap()
+        XCTAssertTrue(landing.waitForExistence(timeout: 10))
         back(app)
-        XCTAssertTrue(app.buttons["What is [App name]?"].waitForExistence(timeout: 10))
+        XCTAssertTrue(landing.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Create an account"].exists)
     }
 
     @MainActor func testTheFramePassesTheSystemsAudit() throws {
