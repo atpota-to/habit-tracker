@@ -119,10 +119,11 @@ nonisolated struct DeepLink: Sendable, Equatable {
         }
         let place = RouteParser.tabForPath(path, me: me)
         switch target {
-        case .tracker(.history?):
+        case .tracker(.history?) where place != .friends:
             return DeepLink(place: place, stack: [.tracker(uri: uri, suffix: nil), .tracker(uri: uri, suffix: .history)])
+        // Someone else's has no history page of its own: it draws their tracker.
         case .tracker(let suffix):
-            return DeepLink(place: place, stack: [.tracker(uri: uri, suffix: suffix)])
+            return DeepLink(place: place, stack: above(uri, in: place) + [.tracker(uri: uri, suffix: suffix)])
         case .settings(let written):
             let section = written.flatMap(TrackerSettingsSection.init(rawValue:))
             let adds = section == .goal && value("add", query) == "checkpoint"
@@ -138,6 +139,15 @@ nonisolated struct DeepLink: Sendable, Equatable {
             return DeepLink(place: place, stack: [.area(uri: uri)], trackers: place == .trackers ? .list(.folder) : nil)
         case .notFound: return missing(path, me: me)
         }
+    }
+
+    /// What someone else's tracker opens over (`RemoteTracker.jsx`'s
+    /// `useBack`): the group whose space it is in, else its owner's profile.
+    /// Yours is over Trackers.
+    private static func above(_ uri: String, in place: Place?) -> [AppRoute] {
+        guard place == .friends else { return [] }
+        if let space = SpaceURI.parse(uri), space.type == SpaceType.group.nsid { return [.groups, .group(uri: space.spaceUri)] }
+        return Permalinks.splitAtUri(uri).map { [.profile(actor: $0.did, tab: nil)] } ?? []
     }
 
     // MARK: Signed out
