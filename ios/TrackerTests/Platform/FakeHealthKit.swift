@@ -287,6 +287,8 @@ nonisolated final class FakeHealthKit: HealthKitStore {
 /// store; a test has none. Behind a protocol, only this says so.
 nonisolated protocol MakesWorkouts {
     static func make(_ activity: HKWorkoutActivityType, _ time: DateInterval, _ metadata: [String: Any]?) -> HKWorkout
+    static func make(_ activity: HKWorkoutActivityType, _ time: DateInterval, moving: TimeInterval, _ metres: Double, _ kcal: Double,
+                     _ metadata: [String: Any]?) -> HKWorkout
 }
 
 nonisolated enum Workouts: MakesWorkouts {
@@ -294,12 +296,23 @@ nonisolated enum Workouts: MakesWorkouts {
     static func make(_ activity: HKWorkoutActivityType, _ time: DateInterval, _ metadata: [String: Any]?) -> HKWorkout {
         HKWorkout(activityType: activity, start: time.start, end: time.end, workoutEvents: nil, totalEnergyBurned: nil, totalDistance: nil, metadata: metadata)
     }
+    @available(iOS, deprecated: 17) @available(macOS, deprecated: 14)
+    static func make(_ activity: HKWorkoutActivityType, _ time: DateInterval, moving: TimeInterval, _ metres: Double, _ kcal: Double,
+                     _ metadata: [String: Any]?) -> HKWorkout {
+        HKWorkout(activityType: activity, start: time.start, end: time.end, duration: moving, totalEnergyBurned: HKQuantity(unit: .kilocalorie(), doubleValue: kcal),
+                  totalDistance: HKQuantity(unit: .meter(), doubleValue: metres), metadata: metadata)
+    }
 }
 
 nonisolated extension MakesWorkouts {
     static func of(_ activity: HKWorkoutActivityType, _ time: DateInterval, _ metadata: [String: Any]?) -> HKWorkout { make(activity, time, metadata) }
     /// Another app's.
     static func other(_ activity: HKWorkoutActivityType, _ time: DateInterval) -> HKWorkout { make(activity, time, nil) }
+    /// Another app's, with its figures: each is under the type its sport's
+    /// distance has.
+    static func other(_ activity: HKWorkoutActivityType, _ time: DateInterval, moving: TimeInterval, metres: Double, kcal: Double, up: Double) -> HKWorkout {
+        make(activity, time, moving: moving, metres, kcal, [HKMetadataKeyElevationAscended: HKQuantity(unit: .meter(), doubleValue: up)])
+    }
 }
 
 /// A file in memory that a locked phone can't read.
