@@ -108,6 +108,8 @@ import TrackerKit
         var files: StoreFiles?
         /// What else shows the account outside the app.
         var glance = GlanceSystem()
+        /// The widgets' file, where it isn't among `files`.
+        var widgetSnapshot: URL?
     }
 
     init(_ parts: Parts) {
@@ -188,7 +190,7 @@ import TrackerKit
         let inbox = parts.files.map { IntentInbox(file: CoordinatedInboxFile(url: $0.intentInbox), store: store, log: .system("intents")) }
         self.inbox = inbox
         let social = social
-        glance = parts.files.map { GlanceSurfaces(social, clock: parts.clock, file: $0.widgetSnapshot, system: parts.glance) }
+        glance = parts.files.map { GlanceSurfaces(social, clock: parts.clock, file: parts.widgetSnapshot ?? $0.widgetSnapshot, system: parts.glance) }
         clocks.didStart = { [weak glance] tracker, category in
             donations.startedClock(tracker, category: category)
             Task { await glance?.clockChanged() }
