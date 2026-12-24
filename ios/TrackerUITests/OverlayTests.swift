@@ -60,7 +60,8 @@ nonisolated final class OverlayTests: XCTestCase {
         let app = open("-sheet", "compose")
         let message = message(app)
         XCTAssertTrue(message.waitForExistence(timeout: 60))
-        message.tap()
+        // The blank lines under the words.
+        message.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1)).withOffset(CGVector(dx: 0, dy: 24)).tap()
         let before = try XCTUnwrap(message.value as? String)
         app.typeKey("n", modifierFlags: [])
         app.typeKey("/", modifierFlags: [])
@@ -86,7 +87,7 @@ nonisolated final class OverlayTests: XCTestCase {
     /// With a keyboard there, an iPad types on after the message at once.
     @MainActor func testAKeyboardAddsToTheMessage() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
-        let app = open("-sheet", "compose")
+        let app = open("-sheet", "compose", "-keyboard")
         let message = message(app)
         XCTAssertTrue(message.waitForExistence(timeout: 60))
         let before = try XCTUnwrap(message.value as? String)
