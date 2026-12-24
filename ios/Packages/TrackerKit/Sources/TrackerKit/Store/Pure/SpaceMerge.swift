@@ -62,6 +62,9 @@ public enum SpaceMerge {
         public var folderPartsRead = false
         /// By space, the tracker collections read whole in it.
         public var trackersRead: [String: Set<String>] = [:]
+        /// The spaces whose entries were read whole: in any other, one that
+        /// isn't here says nothing.
+        public var entriesRead: Set<String> = []
 
         init(_ slices: RecordSlices) {
             self.slices = slices
@@ -120,6 +123,7 @@ public enum SpaceMerge {
                 slice.filter { holding.contains($0.collection) && $0.isIn(bundle.space) }
             }
             out.trackersRead[bundle.space] = trackers.subtracting(failed)
+            if !failed.contains(TrackerCollection.entry.nsid) { out.entriesRead.insert(bundle.space) }
             if !accepted, failed.contains(folder) || !failed.isDisjoint(with: trackers) { out.partial = true }
 
             out.slices.trackers += bundle.trackers + kept(held.trackers)

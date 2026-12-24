@@ -73,6 +73,22 @@ public enum MilestoneOps {
         return next.count == milestones.count ? numbered(next) : nil
     }
 
+    /// The step `id` and its place, for `restore`; nil when it isn't there.
+    public static func find(_ milestones: [JSONValue], id: String) -> (step: JSONValue, index: Int)? {
+        let steps = stepsInOrder(milestones)
+        return steps.firstIndex { has(id, $0) }.map { (steps[$0], $0) }
+    }
+
+    /// `restoreStep`, then its places (`useProjectSteps#remove`'s Undo): a step
+    /// taken out goes back to the slot it had, or to the end of a shorter list.
+    /// nil when one with its id is there already.
+    public static func restore(_ milestones: [JSONValue], _ removed: JSONValue, at index: Int) -> [JSONValue]? {
+        var steps = stepsInOrder(milestones)
+        if let id = removed.objectValue?["id"]?.stringValue, steps.contains(where: { has(id, $0) }) { return nil }
+        steps.insert(removed, at: max(0, min(index, steps.count)))
+        return numbered(steps)
+    }
+
     private static func has(_ id: String, _ m: JSONValue) -> Bool {
         m.objectValue?["id"]?.stringValue.map { JSText.utf8Equal($0, id) } == true
     }

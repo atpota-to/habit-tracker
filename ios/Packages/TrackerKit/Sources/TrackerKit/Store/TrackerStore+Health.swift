@@ -9,6 +9,10 @@
 // another account bound, the tracker deleted, or the link changed, what it was
 // told is of no use to anyone.
 //
+// A DAY NOT READ IS STILL OWED. A phone that is locked answers nothing at all:
+// those days are asked for again with the next pass, however old they are, and
+// whoever said that they changed is told to say so again.
+//
 // AN EMPTY ANSWER PROVES NOTHING. Apple Health doesn't say that it won't
 // share a type; it says there is nothing. So a copied day goes only when other
 // days did come back, or when its sample was seen to go (`vouched`).
@@ -17,7 +21,7 @@ import Foundation
 
 extension TrackerStore {
     /// How far back a pass of its own accord reads (20 §7.3).
-    static let healthWindow = 7
+    public static let healthWindow = 7
     /// How far back a tracker is first read: a year, which its page can show.
     static let healthFirstRead = 365
     /// Today's figure moves all day: it is copied at most this often.
@@ -55,11 +59,16 @@ public extension TrackerStore {
     ///   - deleted: the UUIDs of samples deleted, which say nothing of their
     ///     day. One that made an entry here is told by that entry's key; one
     ///     that was part of a day's figure can't be, so the last days are read.
-    func healthChanged(_ metrics: Set<String>, days: Set<String>?, deleted: Set<String> = []) async {
-        guard did != nil, health.isAvailable else { return }
+    /// - Returns: false when it isn't all dealt with: Apple Health couldn't be
+    ///   read, or the account's records aren't whole yet. What isn't is still
+    ///   to come while the app runs; to have it after a relaunch, the caller
+    ///   says it again (it doesn't move its place in Apple Health's changes).
+    @discardableResult
+    func healthChanged(_ metrics: Set<String>, days: Set<String>?, deleted: Set<String> = []) async -> Bool {
+        guard did != nil, health.isAvailable, !health.device.isHeld else { return false }
         let due = days.map { HealthDue(days: $0, vouched: $0) } ?? HealthDue(days: healthDays(Self.healthWindow))
-        let generation = generation
-        for linked in filledIn.compactMap(healthLinked) where metrics.contains(linked.link.metric ?? "") {
+        let generation = generation, changed = filledIn.compactMap(healthLinked).filter { metrics.contains($0.link.metric ?? "") }
+        for linked in changed {
             var due = due
             if linked.isEvent {
                 let gone = deletedDays(of: linked, deleted)
@@ -68,7 +77,10 @@ public extension TrackerStore {
                 due.add(HealthDue(days: healthDays(Self.healthWindow)))
             }
             await syncHealth(linked.tracker.uri, due)
-            guard generation == self.generation else { return }
+            guard generation == self.generation else { return false }
+        }
+        return loadedAt != nil && changed.map(\.tracker.uri).allSatisfy {
+            healthSession.unread[$0] == nil && healthSession.awaitingLoad[$0] == nil
         }
     }
 
@@ -84,6 +96,12 @@ extension TrackerStore {
     /// The trackers this device fills in.
     private var filledIn: [RepoRecord] {
         trackers.filter { t in healthLinked(t).map(readsHealth) ?? false }
+    }
+
+    /// Is every entry the tracker has known here (rule 9)? A private space may
+    /// not give its own when the rest of the load comes back.
+    func hasReadEntries(of tracker: RepoRecord) -> Bool {
+        loadedAt != nil && (tracker.spaceURI.map(spaceEntryReads.contains) ?? true)
     }
 
     /// The days of the entries those samples made in one tracker.
@@ -183,6 +201,7 @@ extension TrackerStore {
         health.ledger.remove(uri)
         healthSession.due[uri] = nil
         healthSession.awaitingLoad[uri] = nil
+        healthSession.unread[uri] = nil
         healthSession.unsaved[uri] = nil
         healthSession.todayCopiedAt[uri] = nil
         healthSession.todayTimers.removeValue(forKey: uri)?.cancel()
@@ -204,6 +223,7 @@ extension TrackerStore {
         guard did != nil else { return }
         healthSession.due[uri, default: HealthDue()].add(due)
         if let pass = healthSession.passes[uri] { return await pass.value }
+        if let unread = healthSession.unread.removeValue(forKey: uri) { healthSession.due[uri, default: HealthDue()].add(unread) }
         let generation = generation
         let pass = Task {
             while generation == self.generation, let due = healthSession.due.removeValue(forKey: uri) {
@@ -245,6 +265,8 @@ extension TrackerStore {
             }
         } catch {
             health.log(.info, "health: not read, tried again later")
+            // The past is asked for again until it is copied.
+            if mode == .forward, generation == self.generation { stillUnread(uri, due) }
             return nil
         }
         guard generation == self.generation, let now = healthLinked(uri), readsHealth(now) else { return nil }
@@ -254,13 +276,19 @@ extension TrackerStore {
             return nil
         }
         showHealth(now, derived, on: days, limitedFrom: limit)
-        if loadedAt == nil {
-            // What the tracker holds isn't known whole yet (rule 9).
+        if !hasReadEntries(of: now.tracker) {
+            // What the tracker holds isn't known whole yet.
             healthSession.awaitingLoad[uri, default: HealthDue()].add(due)
         } else {
             copyHealth(now, derived, on: days, due, mode)
         }
         return derived.count
+    }
+
+    /// Asked for again with the next pass, while the tracker still reads here.
+    func stillUnread(_ uri: String, _ due: HealthDue) {
+        guard healthLinked(uri).map(readsHealth) == true else { return }
+        healthSession.unread[uri, default: HealthDue()].add(due)
     }
 
     /// What this device shows for those days is now this.
@@ -335,7 +363,8 @@ extension TrackerStore {
     /// once each time it is agreed. While nothing comes back it is asked again
     /// at the next pass.
     private func copyHealthPast(_ uri: String) async {
-        guard loadedAt != nil, let linked = healthLinked(uri), !linked.isWorkout, let copy = linked.entry?.receipt?.copy, copy.copyPast,
+        guard let linked = healthLinked(uri), !linked.isWorkout, hasReadEntries(of: linked.tracker),
+              let copy = linked.entry?.receipt?.copy, copy.copyPast,
               copy.pastCopiedAt == nil, let first = copy.pastFrom,
               publishesHealth(linked, healthFacts(linked.tracker), day: first, .copyPast) != nil else { return }
         let generation = generation

@@ -10,6 +10,10 @@
 // entry of its own, or it would be counted twice. A day already logged by hand
 // stays its owner's: it is edited as it always was, and saved like any other.
 //
+// THE GATE IS ASKED LAST. Apple Health is read before a figure is saved, and
+// saving may be turned off, or the tracker linked to something else, while it
+// answers: so the gate is asked again right before each save (25 §9.5 step 6).
+//
 // ONLY WHAT SOMEONE LOGGED IS SAVED, never an `auto` entry. A save the gate
 // holds, or that fails, is made up for after the next load: the source knows
 // what it has saved, so asking twice saves once.
@@ -85,15 +89,20 @@ extension TrackerStore {
         case .nothing: nil
         }
         if let total, let refusal = refuseOutOfBounds(tracker, total) { return OkResult(ok: false, refusal: refusal) }
-        let held = health.overlay.entriesByTracker[uri] ?? []
+        let shown = shownFromHealth(uri, on: day)
         showTyped(total, of: tracker, on: day)
         let generation = generation, before = healthSession.typing[uri]
         healthSession.typing[uri] = Task {
             await before?.value
             guard generation == self.generation else { return }
-            await saveTyped(typed, uri, on: day, over: held.filter { $0.value["date"]?.stringValue == day })
+            // What the one before it typed may not have been saved.
+            await saveTyped(typed, linked, on: day, over: before == nil ? shown : shownFromHealth(uri, on: day))
         }
         return OkResult(ok: true)
+    }
+
+    private func shownFromHealth(_ uri: String, on day: String) -> [RepoRecord] {
+        (health.overlay.entriesByTracker[uri] ?? []).filter { $0.value["date"]?.stringValue == day }
     }
 
     private func showTyped(_ total: Int?, of tracker: RepoRecord, on day: String) {
@@ -106,9 +115,28 @@ extension TrackerStore {
         health.overlay.replace(trackerURI: uri, entries: kept + entries, knownFrom: health.overlay.knownFrom[uri])
     }
 
-    private func saveTyped(_ typed: TypedFigure, _ uri: String, on day: String, over shown: [RepoRecord]) async {
-        guard let source = health.source, let linked = healthLinked(uri), linked.isTypedThrough, savesToHealth(linked, isAuto: false) else { return }
-        let generation = generation, tracker = linked.tracker, link = linked.link
+    /// Is what was typed, or logged, on `linked` still to be saved as things
+    /// are now?
+    private func stillSaves(_ linked: HealthLinked) -> Bool {
+        guard let now = healthLinked(linked.tracker.uri) else { return false }
+        return now.isTypedThrough && now.isMeasured(as: linked) && savesToHealth(now, isAuto: false)
+    }
+
+    /// The day as it was before it was typed over, where this device still
+    /// reads the same of it.
+    private func putBack(_ shown: [RepoRecord], _ linked: HealthLinked, on day: String) {
+        guard let now = healthLinked(linked.tracker.uri), now.isMeasured(as: linked), readsHealth(now) else { return }
+        show(shown, of: linked.tracker.uri, on: day)
+    }
+
+    private func saveTyped(_ typed: TypedFigure, _ linked: HealthLinked, on day: String, over shown: [RepoRecord]) async {
+        let generation = generation, tracker = linked.tracker, link = linked.link, uri = tracker.uri
+        /// Saving was turned off, or it is linked to something else.
+        func givenUp() async {
+            putBack(shown, linked, on: day)
+            await syncHealth(uri, HealthDue(days: [day], force: true))
+        }
+        guard let source = health.source, stillSaves(linked) else { return await givenUp() }
         var holdsMore = false
         do {
             let sample: Int?
@@ -121,6 +149,7 @@ extension TrackerStore {
                 sample = try await contribution(source, linked, typed: total, day: day, now: now)
             }
             guard generation == self.generation else { return }
+            guard stillSaves(linked) else { return await givenUp() }
             if let sample {
                 try await source.save(dayEntry(sample, of: tracker, on: day), of: tracker, link: link, editedAt: clock.now())
             } else {
@@ -129,11 +158,12 @@ extension TrackerStore {
             guard generation == self.generation else { return }
         } catch {
             guard generation == self.generation else { return }
-            show(shown, of: uri, on: day)
+            guard stillSaves(linked) else { return await givenUp() }
+            putBack(shown, linked, on: day)
             toasts.push(HealthWords.notSaved, .error)
         }
         await syncHealth(uri, HealthDue(days: [day], vouched: [day], force: true))
-        guard generation == self.generation else { return }
+        guard generation == self.generation, stillSaves(linked) else { return }
         if case .nothing = typed, HealthDerivation.addsUp(link), shownValue(of: uri, on: day) > 0 { holdsMore = true }
         if holdsMore { toasts.push(HealthWords.holdsMore(tracker.tracker.name)) }
     }
@@ -217,6 +247,8 @@ extension TrackerStore {
                 let read = try await source.dailyValues(linked.link, of: linked.tracker, days: [day], cal: clock.cal).first { $0.day == day }
                 let now = read.flatMap { HealthDerivation.stored($0.value, linked.link, of: linked.tracker) } ?? 0
                 if let sample = try await contribution(source, linked, typed: entry.entry.value ?? 0, day: day, now: now) {
+                    // One edited or deleted meanwhile has been noted again.
+                    guard generation == self.generation, stillSaves(linked), self.entry(rkey, of: uri) == entry else { continue }
                     // Its own entry, with its own `createdAt`: that is how the
                     // source knows it for the one it saved before.
                     var own = entry
@@ -230,18 +262,18 @@ extension TrackerStore {
     }
 
     /// Takes out of Apple Health what was saved for entries that are gone. Only
-    /// after a whole load: an entry not read isn't one deleted. A day typed
-    /// through has no entry to miss.
+    /// after a whole load: an entry not read isn't one deleted, nor is one in
+    /// a space that didn't give its entries. A day typed through has no entry
+    /// to miss.
     private func deleteGoneFromHealth() async {
-        guard loadedAt != nil else { return }
         let generation = generation
         for uri in trackers.map(\.uri) {
             guard generation == self.generation, let source = health.source, let linked = healthLinked(uri), !linked.isTypedThrough,
-                  savesToHealth(linked, isAuto: false) else { continue }
+                  savesToHealth(linked, isAuto: false), hasReadEntries(of: linked.tracker) else { continue }
             do {
                 for saved in try await source.saved(for: linked.tracker, link: linked.link) {
                     guard generation == self.generation else { return }
-                    guard entry(saved.rkey, of: uri) == nil else { continue }
+                    guard entry(saved.rkey, of: uri) == nil, hasReadEntries(of: linked.tracker) else { continue }
                     try await source.delete(saved, of: linked.tracker, link: linked.link)
                 }
             } catch {
