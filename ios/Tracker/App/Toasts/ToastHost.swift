@@ -66,18 +66,45 @@ final class ToastFrames {
     func contains(_ point: CGPoint) -> Bool { frames.values.contains { $0.contains(point) } }
 }
 
+/// How much of the window the keyboard covers. The toasts' window is never key,
+/// so its safe area doesn't have the keyboard in it.
+@Observable final class ToastKeyboard {
+    fileprivate(set) var height: CGFloat = 0
+
+    /// The part of a window a keyboard covers from its foot. One that floats, or
+    /// a number pad in a popover, covers none.
+    static func height(of keyboard: CGRect, in window: CGRect) -> CGFloat {
+        guard !keyboard.isEmpty, keyboard.maxY >= window.maxY, keyboard.minX <= window.minX, keyboard.maxX >= window.maxX else { return 0 }
+        return max(0, window.maxY - keyboard.minY)
+    }
+}
+
 private final class ToastWindow: UIWindow {
     private let frames = ToastFrames()
+    private let keyboard = ToastKeyboard()
 
     init(scene: UIWindowScene, toasts: ToastCenter, router: AppRouter, edges: PageEdges) {
         super.init(windowScene: scene)
         // Over the app and its sheets, under the system's alerts and keyboard.
         windowLevel = .normal + 1
         backgroundColor = .clear
-        let host = ToastController(rootView: ToastRegion(toasts: toasts, router: router, edges: edges, frames: frames))
+        let host = ToastController(rootView: ToastRegion(toasts: toasts, router: router, edges: edges, frames: frames, keyboard: keyboard))
         host.view.backgroundColor = .clear
         rootViewController = host
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(keyboardMoves), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(keyboardGoes), name: UIResponder.keyboardWillHideNotification, object: nil)
     }
+
+    /// The system says where in the screen's own points.
+    @objc private func keyboardMoves(_ note: Notification) {
+        guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
+              let screen = note.object as? UIScreen ?? windowScene?.screen else { return }
+        keyboard.height = ToastKeyboard.height(of: convert(end, from: screen.coordinateSpace), in: bounds)
+    }
+
+    @objc private func keyboardGoes() { keyboard.height = 0 }
 
     @available(*, unavailable) required init?(coder: NSCoder) { nil }
 
@@ -120,9 +147,8 @@ private struct ToastRegion: View {
     let router: AppRouter
     let edges: PageEdges
     let frames: ToastFrames
+    let keyboard: ToastKeyboard
     @State private var heights: [Int: CGFloat] = [:]
-    /// The bottom of the window without the keyboard.
-    @State private var container: CGFloat = 0
     @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -140,10 +166,6 @@ private struct ToastRegion: View {
                     withAnimation(Motion.sheet.unless(reduceMotion)) { (edges.room, edges.hold) = (room, hold) }
                 }
         }
-        .background {
-            Color.clear.ignoresSafeArea(.keyboard)
-                .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { container = $0 }
-        }
         .onChange(of: toasts.toasts.map(\.id)) { old, new in announce(new.filter { !old.contains($0) }) }
         .onChange(of: toasts.toasts.filter(\.leaving).map(\.id)) { old, new in
             if new.contains(where: { !old.contains($0) && hasVoiceOver($0) }) { landVoiceOver() }
@@ -160,7 +182,7 @@ private struct ToastRegion: View {
         let safe = proxy.safeAreaInsets, inFlow = router.flow != nil
         return ToastPlacement.Page(
             size: CGSize(width: proxy.size.width + safe.leading + safe.trailing, height: proxy.size.height + safe.top + safe.bottom),
-            safeTop: safe.top, safeBottom: safe.bottom, keyboard: safe.bottom > container ? safe.bottom : 0,
+            safeTop: safe.top, safeBottom: max(safe.bottom, keyboard.height), keyboard: keyboard.height,
             layout: widthClass == .regular ? .desktop : .phone, isSheetOpen: edges.isSheetOpen,
             checkinBar: inFlow ? edges.checkinBar : nil, bottomInset: edges.inset(inFlow: inFlow),
             footTop: edges.footTop(inFlow: inFlow), columnMaxX: (inFlow ? edges.flowColumn : edges.pageColumn).frame?.maxX,
@@ -191,6 +213,7 @@ private struct ToastRegion: View {
             }
         }
         .animation(Motion.sheet.reduced(reduceMotion), value: drawn.map(\.id))
+        .animation(Motion.sheet.unless(reduceMotion), value: keyboard.height)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: "Messages"))
         .padding(placement.edge == .top ? .top : .bottom, placement.inset)
