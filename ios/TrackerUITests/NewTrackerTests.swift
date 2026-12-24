@@ -175,7 +175,8 @@ nonisolated final class NewTrackerTests: XCTestCase {
     }
 
     @MainActor func testEveryStepPassesTheSystemsAudit() throws {
-        try audit([("", "workout"), ("/details", "auto"), ("/goal", "amount:Run;goal"), ("/who", "count:Water"), ("/all", "form:Meals")])
+        try audit([("", "workout"), ("/details", "auto"), ("/goal", "amount:Run;goal"), ("/goal", "time:Reading;goal"), ("/goal", "rating:Mood;goal"),
+                   ("/who", "count:Water"), ("/all", "form:Meals")])
     }
 
     /// Each kind has details of its own.

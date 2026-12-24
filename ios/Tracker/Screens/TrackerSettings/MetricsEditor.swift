@@ -233,7 +233,7 @@ private struct MetricAmount: View {
         set: @escaping (Double) -> Void
     ) -> some View {
         VStack(spacing: Space.s1) {
-            MiniLabel(title).accessibilityHidden(true)
+            MiniLabel(title).namesItsControl()
             ConceptStepper(
                 value: Binding { value } set: { set($0) }, step: step, range: range, unit: unit, label: "\(name), \(title.lowercased())",
                 lessLabel: "\(nudge) less", moreLabel: "\(nudge) more")

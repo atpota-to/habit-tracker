@@ -53,6 +53,9 @@ extension EnvironmentValues {
     /// A hardware keyboard is connected: a page that scrolls under a bar fades
     /// instead of standing on its flashing indicator alone (§6.5).
     @Entry var hardwareKeyboard: Bool = false
+    /// Controls share a line here, so the label over each is read too
+    /// (`.namesItsControl()`).
+    @Entry var controlsShareALine: Bool = false
 }
 
 extension View {

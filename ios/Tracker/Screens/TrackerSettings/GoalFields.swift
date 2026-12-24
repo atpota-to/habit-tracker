@@ -155,7 +155,7 @@ private struct GoalParams: View {
         _ title: String, _ label: String, _ value: Double, _ look: GoalStepper, set: @escaping (inout GoalFormState, Double) -> Goal
     ) -> some View {
         VStack(spacing: Space.s1) {
-            MiniLabel(title).accessibilityHidden(true)
+            MiniLabel(title).namesItsControl()
             GoalStepperView(label: label, value: value, look: look) { v in form.edit { set(&$0, v) } }
         }
         .frame(maxWidth: .infinity)
@@ -236,7 +236,7 @@ struct HoursAndMinutes: View {
         set: @escaping (Double) -> Void
     ) -> some View {
         VStack(spacing: Space.s1) {
-            MiniLabel(title).accessibilityHidden(true)
+            MiniLabel(title).namesItsControl()
             ConceptStepper(
                 value: Binding { value } set: { set($0) }, step: step, range: range, unit: unit, label: "\(label), \(name)",
                 lessLabel: "\(nudge) less", moreLabel: "\(nudge) more", surface: surface)
