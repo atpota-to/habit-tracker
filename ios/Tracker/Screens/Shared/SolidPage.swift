@@ -24,6 +24,7 @@ struct SolidPage<Head: View, Panel: View>: View {
     private let head: Head
     private let panel: Panel
     @Environment(\.layoutMode) private var layout
+    @Environment(\.colorScheme) private var scheme
     @State private var headHeight: CGFloat = .infinity
     @State private var isOverSolid = true
 
@@ -79,7 +80,9 @@ struct SolidPage<Head: View, Panel: View>: View {
             }
         }
         .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
-        .toolbarColorScheme(isPhone && isOverSolid ? label?.barScheme : nil, for: .navigationBar)
+        // Said in both places: given nil, a bar keeps the white it had over the
+        // colour, on the page's white.
+        .toolbarColorScheme(isPhone ? (isOverSolid ? label?.barScheme : nil) ?? scheme : nil, for: .navigationBar)
     }
 
     private var measuredHead: some View {
