@@ -56,6 +56,18 @@ nonisolated final class TrackerIntentsTests: XCTestCase {
         XCTAssertTrue(app.buttons["Leave the check-in. Answers so far are saved"].waitForExistence(timeout: 20))
     }
 
+    /// Settings ends with the way to them in the Shortcuts app, clear of the
+    /// tab bar.
+    @MainActor func testSettingsOpensShortcuts() {
+        let app = open("default", "-route", "/settings")
+        let link = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Shortcuts'")).firstMatch
+        for _ in 0..<8 where !(link.exists && link.isHittable) { app.swipeUp() }
+        XCTAssertTrue(link.isHittable)
+        let picture = XCTAttachment(screenshot: app.screenshot())
+        picture.lifetime = .keepAlways
+        add(picture)
+    }
+
     @MainActor func testSignedOut() async throws {
         let app = XCUIApplication()
         app.launchArguments = ["-fixture", "signed-out"]
