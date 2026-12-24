@@ -17,9 +17,10 @@ struct AccountsSheet: View {
     @Environment(SyncStatus.self) private var sync
     @Environment(\.services) private var services
     @Environment(\.storeClock) private var clock
+    @Environment(\.overlayHold) private var hold
 
     var body: some View {
-        AccountsSteps(model: router.overlays.state(of: id) {
+        AccountsSteps(model: hold.keep {
             AccountsViewModel(intent: intent, id: id, auth: auth, router: router, sync: sync, people: services?.people, clock: clock)
         })
     }

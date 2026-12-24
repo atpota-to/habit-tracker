@@ -8,6 +8,7 @@
 // or anything else is open, and the oldest comes out once nothing is in its way.
 
 import Observation
+import SwiftUI
 import TrackerKit
 
 /// What an overlay was opened with.
@@ -47,8 +48,6 @@ typealias AppOverlay = OverlayQueue.Overlay<OverlayPayload>
 
     /// The sheet that is down while a page behind it asks something.
     private var aside: String?
-    /// What the open sheets keep, by their ids.
-    @ObservationIgnored private var kept: [String: AnyObject] = [:]
 
     var open: [AppOverlay] { stack.open }
     var held: [AppOverlay] { stack.held }
@@ -103,14 +102,6 @@ typealias AppOverlay = OverlayQueue.Overlay<OverlayPayload>
 
     // MARK: Standing aside
 
-    /// What a sheet keeps while it is open, drawn or not: made once.
-    func state<State: AnyObject>(of id: String, _ make: () -> State) -> State {
-        if let state = kept[id] as? State { return state }
-        let state = make()
-        kept[id] = state
-        return state
-    }
-
     /// Takes a sheet down for a page behind it to ask something, which it
     /// couldn't under one. It is still open: a held post waits for it.
     func standAside(_ id: String) {
@@ -126,13 +117,7 @@ typealias AppOverlay = OverlayQueue.Overlay<OverlayPayload>
 
     func close(_ id: String) {
         stack.close(id)
-        forget { $0 == id }
         settle()
-    }
-
-    private func forget(_ gone: (String) -> Bool) {
-        kept = kept.filter { !gone($0.key) }
-        if let aside, gone(aside) { self.aside = nil }
     }
 
     /// What a sheet was to show couldn't be made: it goes, and a toast says so
@@ -148,7 +133,8 @@ typealias AppOverlay = OverlayQueue.Overlay<OverlayPayload>
     /// never opens as the next.
     func closeAll() {
         stack.closeAll()
-        forget { _ in true }
+        aside = nil
+        kept = [:]
     }
 
     /// After a change of page, or of what is open: lets out the oldest held
@@ -156,7 +142,6 @@ typealias AppOverlay = OverlayQueue.Overlay<OverlayPayload>
     func settle() {
         if isSignedOut() {
             stack.closeSignedOut()
-            forget { id in !stack.open.contains { $0.id == id } }
         } else {
             while !stack.held.isEmpty, !stack.holdsCompose(route: route()) {
                 stack.release()
@@ -164,5 +149,42 @@ typealias AppOverlay = OverlayQueue.Overlay<OverlayPayload>
                 stack.close(next.id)
             }
         }
+        kept = kept.filter { id, _ in open.contains { $0.id == id } }
+        if let aside, !open.contains(where: { $0.id == aside }) { self.aside = nil }
     }
+
+    // MARK: What a sheet holds
+
+    @ObservationIgnored private(set) var kept: [String: AnyObject] = [:]
+
+    /// The model of the sheet for the overlay `id`, the same one until it closes.
+    fileprivate func keep<Model: AnyObject>(_ id: String, _ make: () -> Model) -> Model {
+        if let model = kept[id] as? Model { return model }
+        let model = make()
+        if open.contains(where: { $0.id == id }) { kept[id] = model }
+        return model
+    }
+}
+
+/// The overlay a sheet draws. A flow that comes up under it, or goes, has it
+/// drawn again over what is in front now, so what was typed stays with the
+/// overlay and not with the drawing.
+struct OverlayHold {
+    let id: String
+    let center: OverlayCenter
+
+    /// False once it was closed or swiped away.
+    var isOpen: Bool { center.open.contains { $0.id == id } }
+}
+
+extension OverlayHold? {
+    /// The sheet's model, the overlay's own where there is one.
+    func keep<Model: AnyObject>(_ make: () -> Model) -> Model {
+        if let self { self.center.keep(self.id, make) } else { make() }
+    }
+}
+
+extension EnvironmentValues {
+    /// nil in a sheet that isn't one of the app-wide ones.
+    @Entry var overlayHold: OverlayHold?
 }

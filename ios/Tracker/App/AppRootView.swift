@@ -139,8 +139,9 @@ private struct EditProfileSheet: ViewModifier {
     @Environment(AppRouter.self) private var router
 
     func body(content: Content) -> some View {
-        @Bindable var router = router
-        content.sheet(isPresented: $router.isEditingProfile) {
+        // Once a flow's cover has gone (`AppRouter.holdsSheets`).
+        let isShown = router.isEditingProfile && !router.isCoverUp
+        content.sheet(isPresented: Binding(get: { isShown }, set: { router.isEditingProfile = $0 })) {
             EditProfileView().presentationSizing(.form).marksSheet().environment(\.isInEditProfile, true)
         }
     }

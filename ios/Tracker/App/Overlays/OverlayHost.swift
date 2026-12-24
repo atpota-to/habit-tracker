@@ -7,24 +7,27 @@ import SwiftUI
 import TrackerKit
 
 extension View {
-    /// Shows `OverlayCenter`'s newest over this view while it is the one in front.
-    func overlayHost(isInFront: Bool) -> some View { modifier(OverlayHost(isInFront: isInFront)) }
+    /// Shows `OverlayCenter`'s newest over this view, a flow's or the page's,
+    /// while it is the one in front.
+    func overlayHost(inFlow: Bool) -> some View { modifier(OverlayHost(inFlow: inFlow)) }
 }
 
 struct OverlayHost: ViewModifier {
-    let isInFront: Bool
+    let inFlow: Bool
     @Environment(AppRouter.self) private var router
     @Environment(\.isSignedOut) private var isSignedOut
 
     func body(content: Content) -> some View {
         let overlays = router.overlays
         // Every one of them acts as the account.
-        let shown = isInFront && !isSignedOut ? overlays.presented : nil
+        let shown = router.holdsSheets(inFlow: inFlow) && !isSignedOut ? overlays.presented : nil
         content.sheet(item: Binding(get: { shown }, set: { next in
-            // The one swiped away, not one that took its place or that stands aside.
-            if next == nil, let shown, overlays.presented?.id == shown.id { overlays.close(shown.id) }
+            // The one swiped away, not one that took its place or that stands
+            // aside, nor one that goes on over the flow that came up, or over
+            // the page it left.
+            if next == nil, let shown, router.holdsSheets(inFlow: inFlow), overlays.presented?.id == shown.id { overlays.close(shown.id) }
         })) { overlay in
-            OverlaySheet(overlay: overlay, overlays: overlays)
+            OverlaySheet(overlay: overlay, overlays: overlays).environment(\.overlayHold, OverlayHold(id: overlay.id, center: overlays))
         }
     }
 }

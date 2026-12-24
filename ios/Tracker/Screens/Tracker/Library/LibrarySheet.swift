@@ -47,6 +47,7 @@ private struct LibrarySheetFace: View {
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.services) private var services
     @Environment(\.storeClock) private var clock
+    @Environment(\.overlayHold) private var hold
 
     private enum Draft {
         case book(BookSheetModel), film(FilmSheetModel)
@@ -74,10 +75,12 @@ private struct LibrarySheetFace: View {
         }
         .onAppear {
             guard draft == nil, let services else { return }
-            let sheet = LibrarySheetViewModel(
-                library, uri: uri, film: film, store: store, libraries: libraries, auth: auth, sync: sync,
-                transport: services.transport, catalog: services.catalog, toasts: toasts, ids: services.ids, clock: clock)
-            draft = library == .books ? .book(BookSheetModel(sheet)) : .film(FilmSheetModel(sheet))
+            @MainActor func sheet() -> LibrarySheetViewModel {
+                LibrarySheetViewModel(
+                    library, uri: uri, film: film, store: store, libraries: libraries, auth: auth, sync: sync,
+                    transport: services.transport, catalog: services.catalog, toasts: toasts, ids: services.ids, clock: clock)
+            }
+            draft = library == .books ? .book(hold.keep { BookSheetModel(sheet()) }) : .film(hold.keep { FilmSheetModel(sheet()) })
         }
     }
 }

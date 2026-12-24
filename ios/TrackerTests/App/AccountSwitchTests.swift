@@ -70,7 +70,7 @@ import UIKit
         /// The sheet, opened from Settings' row, and its presses.
         func sheet(_ intent: AccountsIntent? = nil) -> AccountsViewModel {
             let c = container, id = router.overlays.openAccounts(intent: intent)
-            return router.overlays.state(of: id) {
+            return OverlayHold?.some(OverlayHold(id: id, center: router.overlays)).keep {
                 AccountsViewModel(intent: intent, id: id, auth: c.auth, router: c.router, sync: c.sync, people: c.services.people, clock: c.clock)
             }
         }
@@ -313,7 +313,7 @@ import UIKit
     @Test func aSheetThatStandsAside() {
         final class Kept {}
         let overlays = OverlayCenter()
-        let id = overlays.openAccounts(), kept = overlays.state(of: id) { Kept() }
+        let id = overlays.openAccounts(), hold: OverlayHold? = OverlayHold(id: id, center: overlays), kept = hold.keep { Kept() }
         overlays.standAside("nothing")
         #expect(overlays.presented?.id == id)
         overlays.standAside(id)
@@ -322,12 +322,12 @@ import UIKit
         overlays.openCompose(SharePayload(kind: .log, message: "Ran 5 km", link: "", ogImageUrl: ""))
         #expect(overlays.presented == nil && overlays.held.count == 1)
         overlays.comeBack(id)
-        #expect(overlays.presented?.id == id && overlays.state(of: id) { Kept() } === kept)
+        #expect(overlays.presented?.id == id && hold.keep { Kept() } === kept)
         overlays.standAside(id)
         overlays.close(id)
         overlays.comeBack(id)
         #expect(overlays.presented?.kind == .compose && overlays.held.isEmpty)
-        #expect(overlays.state(of: id) { Kept() } !== kept)
+        #expect(hold.keep { Kept() } !== kept)
     }
 
     /// One sheet is down before the next goes up: a page's question over the
