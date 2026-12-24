@@ -98,7 +98,10 @@ nonisolated final class PreviewHealthKit: HealthKitStore {
         self.cal = cal
         if mode != .empty { state.withLock { $0.samples = Self.month(before: now, cal) } }
         // What is linked was asked for.
-        if mode == .linked { state.withLock { $0.read = Set(HealthMetric.allCases.flatMap(\.readTypes)) } }
+        let workouts = Workout.sports.compactMap(\.id).map {
+            HealthWorkoutReads(sport: $0.rawValue, columns: WorkoutKey.allCases.map(\.rawValue), route: true)
+        }
+        if mode == .linked { state.withLock { $0.read = HealthTypes.read(Set(HealthMetric.allCases.map(\.rawValue)), workouts: workouts) } }
     }
 
     // MARK: The samples
