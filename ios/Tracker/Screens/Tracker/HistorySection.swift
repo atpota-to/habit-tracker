@@ -122,7 +122,7 @@ struct HistoryList: View {
             ForEach(items) { item in
                 let actions = actions(on: item)
                 HistoryRow(tracker: tracker, item: item, compact: compact, actions: actions, focus: focus)
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    .swipeActions(if: !actions.isEmpty, allowsFullSwipe: false) {
                         // From the edge inwards.
                         ForEach(actions.reversed()) { action in
                             Button(action.title, role: action.isDelete ? .destructive : nil, action: action.run)

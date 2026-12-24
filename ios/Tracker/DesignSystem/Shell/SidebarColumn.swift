@@ -217,15 +217,12 @@ private struct SidebarCheckinBlock: View {
             }
             .buttonStyle(SidebarButtonStyle())
         }
-        // One button, its name's frame too: words on the screen that VoiceOver
-        // can't find are a fault.
-        .contentShape(.accessibility, .rect)
-        .accessibilityElement(children: .ignore)
+        // One button, by all its words: a name drawn above it and hidden would
+        // be text VoiceOver never finds.
+        .accessibilityElement(children: .combine)
         .accessibilityLabel(
             Text(verbatim: A11yText.sidebarCheckinLabel(
                 text: checkin.text, startLabel: checkin.startLabel, name: checkin.name)))
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction(.default, checkin.run)
         .padding(.horizontal, Space.s1)
     }
 }

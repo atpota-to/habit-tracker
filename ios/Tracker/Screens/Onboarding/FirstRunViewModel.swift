@@ -23,12 +23,18 @@ import UIKit
     /// The invite's question, for the whole of this first run: an answer
     /// clears the store's, and is said where the question was.
     private(set) var invite: ReferralInviteModel?
+    /// The sheet that asks Apple Health for the picks it fills in.
+    var healthSheet: HealthLinkModel?
+    /// Apple Health is being asked whether it would show its own.
+    private(set) var isAskingHealth = false
+    /// What was asked, for the trackers Finish makes.
+    @ObservationIgnored private var health: (receipt: HealthReceipt?, limitedFrom: String?) = (nil, nil)
     /// Finishing, or skipping.
     @ObservationIgnored private(set) var ending: Task<Void, Never>?
 
     @ObservationIgnored private let cx: SocialContext
     @ObservationIgnored private let did: String?
-    @ObservationIgnored private let device: CheckinDeviceStore
+    @ObservationIgnored private let checkinDevice: CheckinDeviceStore
     @ObservationIgnored private let onboarding: OnboardingState
     @ObservationIgnored private let router: AppRouter
     @ObservationIgnored private var asked: Ask?
@@ -37,7 +43,7 @@ import UIKit
 
     init(_ cx: SocialContext, device: CheckinDeviceStore, onboarding: OnboardingState, router: AppRouter) {
         self.cx = cx
-        self.device = device
+        checkinDevice = device
         self.onboarding = onboarding
         self.router = router
         did = cx.store.did
@@ -54,7 +60,8 @@ import UIKit
             trackers: store.trackers, checkins: store.checkins?.checkins, devices: .map(devices),
             defaultVisibility: store.preferences?.preferences.defaultVisibility,
             hasProfile: EffectiveProfile.resolve(store.profile?.profile, session: me).hasCustom,
-            sessionName: me?.displayName ?? "", sessionHandle: me?.handle ?? "", referrer: store.pendingReferrer)
+            sessionName: me?.displayName ?? "", sessionHandle: me?.handle ?? "", referrer: store.pendingReferrer,
+            hasHealth: store.healthIsAvailable)
     }
 
     /// When Bluesky is worth asking, or asking again.
@@ -67,8 +74,8 @@ import UIKit
         onboarding.show()
         invite?.start()
         defer { invite?.stop() }
-        for await now in Observations({ [cx, device] in
-            Now(reading: Self.reading(cx, device), ask: Ask(ready: cx.store.status == .ready, online: cx.sync.online))
+        for await now in Observations({ [cx, checkinDevice] in
+            Now(reading: Self.reading(cx, checkinDevice), ask: Ask(ready: cx.store.status == .ready, online: cx.sync.online))
         }) {
             state.update(now.reading)
             takeInvite()
@@ -86,6 +93,51 @@ import UIKit
     }
 
     var isOnline: Bool { cx.sync.online }
+
+    // MARK: - Apple Health
+
+    var device: DeviceWord { cx.store.healthDeviceWord }
+
+    /// Next on its step: asks Apple Health for what is ticked, then goes on.
+    /// The trackers aren't made yet, so nothing is said of what came of it but
+    /// that it can't be used, and then nothing is ticked; where it only didn't
+    /// answer, the step stays for another try.
+    func askHealth(_ engine: HealthEngine?, then goOn: @escaping @MainActor () -> Void) {
+        let filled = state.filled
+        guard !isAskingHealth else { return }
+        guard let flow = HealthLinkFlow.firstRun(filled.map(\.preset), device: device) else { return goOn() }
+        let tools = HealthTools(store: cx.store, spaces: cx.spaces, toasts: cx.toasts, clock: cx.clock, engine: engine)
+        let sheet = HealthLinkModel(flow, .firstRun(filled.map(\.idea.label)) { [weak self] receipt, outcome in
+            guard let self else { return }
+            switch outcome {
+            case .linked(_, let limitedFrom):
+                health = (receipt ?? health.receipt, limitedFrom)
+                goOn()
+            case .restricted, .unavailable:
+                for one in filled { state.fill(one.idea, false) }
+                cx.toasts.push(HealthWords.cannotUse(device), .error)
+                goOn()
+            case .failed:
+                cx.toasts.push(HealthWords.didNotAnswer, .error)
+            }
+        }, tools: tools)
+        isAskingHealth = true
+        Task {
+            await sheet.askFirst()
+            isAskingHealth = false
+            if !sheet.isClosed { healthSheet = sheet }
+        }
+    }
+
+    /// Its figures stay on this device. Copying is chosen later, in its settings.
+    private func link(_ preset: HealthPreset, to uri: String) {
+        cx.store.applyHealth(
+            HealthApply(
+                choice: HealthChoice(preset: preset.id, read: true, save: false, destination: .device, copyPast: false),
+                linkIn: HealthPolicy.linkLivesInRecord(preset.metric) ? .record : .device, receiptRequest: health.receipt,
+                limitedFrom: health.limitedFrom),
+            to: uri)
+    }
 
     // MARK: - The profile
 
@@ -228,14 +280,16 @@ import UIKit
     }
 
     private func makeTrackers(now: Date) throws {
-        let ideas = state.ideas
+        let ideas = state.ideas, filled = Dictionary(state.filled.map { ($0.idea.id, $0.preset) }) { $1 }
         let visibility = Dictionary(ideas.map { ($0.id, state.visibility(of: $0)) }) { $1 }
         // A replay keeps what it has, and a retry what it made.
         let items = FirstRun.seedItems(ideas, visibility: visibility, skip: Set(state.uris.keys), now: now,
                                        system: cx.store.unitsViewer.system, cal: cx.clock.cal)
         for item in items {
             guard let made = cx.store.seedOnboarding(items: [item], groups: []).first else { throw NotMade() }
-            if let idea = ideas.first(where: { JSText.utf8Equal($0.id, item.id ?? "") }) { state.made(idea, uri: made.uri) }
+            guard let idea = ideas.first(where: { JSText.utf8Equal($0.id, item.id ?? "") }) else { continue }
+            state.made(idea, uri: made.uri)
+            if let preset = filled[idea.id] { link(preset, to: made.uri) }
         }
     }
 
@@ -284,8 +338,8 @@ import UIKit
                     try check()
                 }
             }
-            if let times = FirstRun.deviceTimesWrite(write, existing: had, current: device.settings(for: id).times) {
-                device.setSettings(id, times: times)
+            if let times = FirstRun.deviceTimesWrite(write, existing: had, current: checkinDevice.settings(for: id).times) {
+                checkinDevice.setSettings(id, times: times)
             }
             ids[write.planId] = id
         }

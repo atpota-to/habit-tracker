@@ -381,7 +381,7 @@ struct LabelledStepper: View {
 
     var body: some View {
         VStack(spacing: Space.s1) {
-            MiniLabel(title).accessibilityHidden(true)
+            MiniLabel(title).namesItsControl()
             ConceptStepper(value: Binding { value } set: { onChange($0) }, step: step, range: range, label: label, surface: surface)
         }
         .frame(maxWidth: .infinity)

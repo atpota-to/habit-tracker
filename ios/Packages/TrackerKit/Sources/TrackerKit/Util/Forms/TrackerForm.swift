@@ -195,9 +195,12 @@ public enum TrackerForm {
         KindID(rawValue: id).flatMap(kind)
     }
 
-    /// The kind an id names; nil for From Apple Health, which is 25's card.
     static func kind(_ id: KindID) -> KindDef? {
-        id == .auto ? autoKind : kinds.first { $0.id == id }
+        switch id {
+        case .auto: autoKind
+        case .health: healthKind
+        default: kinds.first { $0.id == id }
+        }
     }
 
     /// `kindOf(draft)`: which kind a draft is; nil before one is picked. A
@@ -236,12 +239,13 @@ public enum TrackerForm {
     /// `pickKind(draft, id)`: the kind already picked keeps the draft, so
     /// going back to step 1 loses nothing; another one starts the kind's own
     /// settings afresh, with no goal and no connection, and keeps the name,
-    /// the colour and the question. `.health` changes nothing here: 25's
-    /// mapping fills that draft in.
+    /// the colour and the question. `.health` waits for what it reads
+    /// (`pickHealth`), and nothing it settled stays with another kind.
     public static func pickKind(_ d0: TrackerDraft, _ id: KindID, viewer: UnitsViewer) -> TrackerDraft {
-        let was = kindOf(d0)
-        if was == id || id == .health { return d0 }
-        var d = d0
+        let was = pickedKind(d0)
+        if was == id { return d0 }
+        if id == .health { return startHealth(d0) }
+        var d = was == .health ? kept(d0) : d0
         // A workout's metrics are its sport's: another kind drops them.
         if was == .workout { d.metrics = nil }
         switch id {
@@ -391,6 +395,8 @@ public enum TrackerForm {
     /// button's words, "" when nothing does: `Drafts.blocker`, and what the
     /// editors can leave half done.
     public static func createBlocker(_ d: TrackerDraft, goal: Bool = true, cal: JSCalendar) -> String {
+        let health = healthBlocker(d)
+        if !health.isEmpty { return health }
         let workout = workoutBlocker(d)
         if !workout.isEmpty { return workout }
         let kind = kindOf(d)
@@ -476,7 +482,7 @@ public enum TrackerForm {
     /// and the goal's only for a marked checkpoint.
     public static func stepBlocker(_ s: FormStep, _ d: TrackerDraft, cal: JSCalendar) -> String {
         switch s {
-        case .kind: d.substrate == nil ? "Pick a kind to continue" : workoutBlocker(d, columns: false)
+        case .kind: d.substrate == nil && d.health == nil ? "Pick a kind to continue" : workoutBlocker(d, columns: false)
         case .details: createBlocker(d, goal: false, cal: cal)
         case .goal: checkpointBlocker(d.goal, cal: cal)
         case .who: ""
@@ -496,7 +502,7 @@ public enum TrackerForm {
                                  locale: Locale) -> String {
         switch s {
         case .kind:
-            let kind = kindOf(d), title = kind.flatMap(Self.kind)?.title ?? ""
+            let kind = pickedKind(d), title = kind.flatMap(Self.kind)?.title ?? ""
             guard kind == .workout, let sport = Workout.getSport(d.config.sport) else { return title }
             return "\(title) · \(sport.label)"
         case .details:

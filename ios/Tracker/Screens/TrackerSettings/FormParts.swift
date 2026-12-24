@@ -96,7 +96,7 @@ struct FormGroup<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s2) {
-            FieldLabel(label, note: note).accessibilityHidden(true)
+            FieldLabel(label, note: note).namesItsControl()
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -110,7 +110,10 @@ struct FormPair<Content: View>: View {
     @ViewBuilder let content: Content
     @Environment(\.dynamicTypeSize) private var textSize
 
-    var body: some View { FormPairLayout(gap: gap, stacks: textSize.isAccessibilitySize) { content } }
+    var body: some View {
+        FormPairLayout(gap: gap, stacks: textSize.isAccessibilitySize) { content }
+            .environment(\.controlsShareALine, !textSize.isAccessibilitySize)
+    }
 }
 
 struct FormPairLayout: Layout {
@@ -238,6 +241,8 @@ struct ReadRow: View {
     let value: String
     /// The last thing in its group, with no line under it.
     var isLast = false
+    /// Something is in the way: the alert icon in ink before the value, never red.
+    var isRefused = false
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
@@ -247,9 +252,12 @@ struct ReadRow: View {
         layout {
             Text(verbatim: title).type(.rowSm, weight: .bold).foregroundStyle(Palette.ink)
                 .frame(maxWidth: textSize.isAccessibilitySize ? .infinity : nil, alignment: .leading)
-            Text(verbatim: value).type(.secondary, weight: .semibold).foregroundStyle(Palette.dim)
-                .multilineTextAlignment(textSize.isAccessibilitySize ? .leading : .trailing)
-                .frame(maxWidth: .infinity, alignment: textSize.isAccessibilitySize ? .leading : .trailing)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if isRefused { ConceptIconView(.alert, size: 14, relativeTo: .footnote).foregroundStyle(Palette.ink).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 } }
+                Text(verbatim: value).type(.secondary, weight: .semibold).foregroundStyle(isRefused ? Palette.ink : Palette.dim)
+                    .multilineTextAlignment(textSize.isAccessibilitySize ? .leading : .trailing)
+            }
+            .frame(maxWidth: .infinity, alignment: textSize.isAccessibilitySize ? .leading : .trailing)
         }
         .padding(.vertical, Space.s3)
         .padding(.horizontal, Space.s1)

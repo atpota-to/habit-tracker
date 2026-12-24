@@ -88,7 +88,7 @@ private struct CheckinScreen: View {
             session.name, surface: .checkin, exit: exit, step: step, context: isAsking ? session.name : nil
         ) {
             if isAsking, let current = session.engine.current {
-                CheckinCards(session: session, current: current, isAtQuestion: $isAtQuestion)
+                CheckinCards(session: session, current: current, isAtQuestion: $isAtQuestion).showsTracker(current.tracker)
             } else {
                 CheckinNotAskingView(session: session, isAtQuestion: $isAtQuestion)
             }
@@ -102,6 +102,7 @@ private struct CheckinScreen: View {
         .sheet(item: $session.noteItem) { item in
             NoteSheet(session: session, item: item)
         }
+        .isCheckin(session.id, called: session.name)
         .onChange(of: session.engine.current?.uri) { old, new in
             // A new card's question is where VoiceOver starts; the first card
             // leaves it where the screen's opening put it.
@@ -129,9 +130,20 @@ private struct CheckinCards: View {
     @Environment(\.layoutMode) private var layout
     @Environment(\.keyboardHintsVisible) private var hintsVisible
     @Environment(\.storeClock) private var clock
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var size = CGSize.zero
+    @State private var scroll = ScrollPosition()
+    @State private var isScrolled = false
+
+    /// What a field written in keeps between it and the keyboard: its own edge
+    /// is outside the words the system scrolls to.
+    private static let clearance: CGFloat = Space.s3
 
     private var isPad: Bool { layout == .desktop }
+    private var gutter: CGFloat { min(40, max(Space.s4, size.width * 0.04)) }
+    /// Whether the queue and the column about the tracker fit beside the card:
+    /// on an iPad on its side.
+    private var hasSides: Bool { isPad && size.width - 2 * gutter >= 520 + 2 * (Size.focusColW + Space.s8) }
     private var engine: CheckinFlowEngine { session.engine }
     private var keysOn: Bool { device.keyboardShortcuts }
 
@@ -143,10 +155,21 @@ private struct CheckinCards: View {
             }
             // A scroll view is as wide as what is in it, and its width says
             // whether the side columns fit.
-            .frame(maxWidth: .infinity, minHeight: size.height)
+            .frame(maxWidth: .infinity, minHeight: max(0, size.height - Self.clearance))
         }
+        .safeAreaPadding(.bottom, Self.clearance)
+        .scrollPosition($scroll)
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 1 } action: { isScrolled = $1 }
+        // A long form's Log is at its end; the next card starts at its question.
+        .onChange(of: current.id) { if isScrolled { scroll.scrollTo(edge: .top) } }
+        // A number pad has no Return, so the card's own button comes up with it.
+        // A form's rows go on: there the system brings up the field.
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+            guard session.noteItem == nil, [.amount, .count, .note].contains(ask.face.kind) else { return }
+            withAnimation(reduceMotion ? nil : Motion.quick) { scroll.scrollTo(edge: .bottom) }
+        }
         .background {
             // The card keeps its height while the keyboard is up.
             Color.clear.ignoresSafeArea(.keyboard).onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
@@ -169,15 +192,13 @@ private struct CheckinCards: View {
             }
         }
         .padding(.top, 10)
-        .padding([.horizontal, .bottom], Space.s3)
+        .padding(.horizontal, Space.s3)
     }
 
     // MARK: iPad
 
     private func pad(_ ask: CheckinCardAsk) -> some View {
-        let gutter = min(40, max(Space.s4, size.width * 0.04))
-        let hasSides = size.width - 2 * gutter >= 520 + 2 * (Size.focusColW + Space.s8)
-        return VStack(spacing: Space.s4) {
+        VStack(spacing: Space.s4) {
             strip
             Spacer(minLength: 0)
             HStack(alignment: .top, spacing: Space.s8) {
@@ -196,7 +217,8 @@ private struct CheckinCards: View {
                     .accessibilityHidden(true)
             }
         }
-        .padding(.vertical, Space.s5)
+        .padding(.top, Space.s5)
+        .padding(.bottom, Space.s5 - Self.clearance)
         .padding(.horizontal, gutter)
     }
 
@@ -218,10 +240,10 @@ private struct CheckinCards: View {
             onNote: strip?.noteItem.map { item in { session.noteItem = item } })
     }
 
-    /// A rating has the week over its answers on iPhone; on iPad it is in the
-    /// column beside the card.
+    /// A rating has the week over its answers, but where the column beside the
+    /// card draws it.
     @ViewBuilder private func card(_ ask: CheckinCardAsk) -> some View {
-        if !isPad, ask.face.kind == .rating {
+        if !hasSides, ask.face.kind == .rating {
             card(ask) { RatingWeekChart(ask: ask, tone: .solid) }
         } else {
             card(ask) { EmptyView() }
