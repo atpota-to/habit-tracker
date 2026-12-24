@@ -55,6 +55,8 @@ import TrackerKit
     @ObservationIgnored private var firstCheckin: String?
     /// The app was opened at a flow whose cover isn't all the way up yet.
     private var isRaisingFlow = false
+    /// The cover is in the window: on its way down it outlasts the flow.
+    private(set) var isCoverUp = false
 
     @ObservationIgnored let hints = RouteHints()
     @ObservationIgnored let focus = RouteFocus()
@@ -134,8 +136,13 @@ import TrackerKit
         isRaisingFlow || (phase != .ready && address.map { RouteParser.flowOf($0) != nil } == true)
     }
 
-    /// The flow's cover is all the way up (`FlowCover`).
-    func flowIsUp() { isRaisingFlow = false }
+    /// The flow's cover is all the way up, or all the way down (`FlowCover`).
+    func flowIsUp() { (isRaisingFlow, isCoverUp) = (false, true) }
+    func flowIsDown() { isCoverUp = false }
+
+    /// Where a sheet goes up: over the flow, or over the page once its cover has
+    /// gone. UIKit drops one asked for while the cover and a sheet over it go.
+    func holdsSheets(inFlow: Bool) -> Bool { inFlow ? flow != nil : flow == nil && !isCoverUp }
 
     /// Whether a page is still on a stack, or the flow up.
     func isAlive(_ screen: GuardedScreen) -> Bool {
