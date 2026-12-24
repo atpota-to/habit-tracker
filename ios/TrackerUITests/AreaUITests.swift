@@ -21,6 +21,9 @@ nonisolated final class AreaUITests: XCTestCase {
     @MainActor private func wait(_ element: XCUIElement, _ seconds: TimeInterval = 10, line: UInt = #line) {
         XCTAssertTrue(element.waitForExistence(timeout: seconds), "\(element)", line: line)
     }
+    @MainActor private func named(_ app: XCUIApplication, _ name: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch
+    }
     @MainActor private func more(_ app: XCUIApplication, _ item: String) {
         app.buttons["More for Body"].firstMatch.tap()
         wait(app.buttons[item].firstMatch)
@@ -31,7 +34,8 @@ nonisolated final class AreaUITests: XCTestCase {
     @MainActor func testItsRows() {
         let app = open()
         wait(starting(app, "Water, 5 of 8 glasses"), 60)
-        XCTAssertTrue(app.staticTexts["8 trackers"].firstMatch.exists)
+        // One is kept in the private space, which is read last.
+        wait(app.staticTexts["8 trackers"].firstMatch, 30)
         app.buttons["Add 1 to Water"].firstMatch.tap()
         wait(starting(app, "Water, 6 of 8 glasses"))
         starting(app, "Water, 6 of 8 glasses").tap()
@@ -52,6 +56,11 @@ nonisolated final class AreaUITests: XCTestCase {
         // At the end of the list it stays, and does nothing.
         XCTAssertTrue(app.buttons["Move Strength up"].firstMatch.isEnabled)
         app.buttons["Move Strength up"].firstMatch.tap()
+
+        // Held by its name, a row goes where it is dropped.
+        let water = app.buttons["Remove Water"].firstMatch
+        named(app, "Water").press(forDuration: 0.8, thenDragTo: named(app, "Run"), withVelocity: 200, thenHoldForDuration: 0.6)
+        XCTAssertTrue(becomes { water.frame.minY < run.frame.minY })
 
         app.buttons["Remove Water"].firstMatch.tap()
         wait(starting(app, "Removed Water from Body."))
