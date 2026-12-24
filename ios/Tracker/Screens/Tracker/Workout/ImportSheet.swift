@@ -163,9 +163,11 @@ private struct ImportPrivacy: View {
     }
 }
 
+#if DEBUG
 #Preview("Import runs") {
     @Previewable @State var container = AppContainer.preview("routes")
     if let running = container.store.trackers.first(where: { $0.tracker.name == "Running" }) {
         ImportSheet(trackerUri: running.uri) {}.appEnvironment(container)
     }
 }
+#endif
