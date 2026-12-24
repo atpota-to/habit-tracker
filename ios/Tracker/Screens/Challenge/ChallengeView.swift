@@ -99,14 +99,13 @@ private struct ChallengeUnavailable: View {
 private struct ChallengeWayOn: View {
     var size: ButtonSize = .lg
     @Environment(\.isSignedOut) private var isSignedOut
-    @Environment(\.layoutMode) private var layout
     @Environment(AppRouter.self) private var router
 
     var body: some View {
-        if !isSignedOut {
+        if isSignedOut {
+            LandingLink(size: size)
+        } else {
             Button("Groups and challenges") { router.openGroups(replace: true) }.buttonStyle(.concept(.secondary, size: size))
-        } else if layout == .desktop || router.visitor.count > 1 {
-            Button("What is \(AppInfo.name)?") { router.openLanding() }.buttonStyle(.concept(.secondary, size: size))
         }
     }
 }

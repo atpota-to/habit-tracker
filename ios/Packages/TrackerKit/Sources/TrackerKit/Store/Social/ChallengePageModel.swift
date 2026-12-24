@@ -153,11 +153,9 @@ import Observation
     /// Its colour, its tracker's or, before you join, one it could be counted
     /// with.
     public func color(_ challenge: ChallengeRef) -> String {
-        let like = Groups.colorTrackerFor(challenge, tracker: tracker, trackers: cx.store.trackers, spaceOf: Self.spaceOf)
+        let like = Groups.colorTrackerFor(challenge, tracker: tracker, trackers: cx.store.trackers)
         return Groups.challengeColor(challenge, tracker: like)
     }
-
-    private static func spaceOf(_ uri: String?, _ space: String?) -> String? { SpaceURI.spaceOf(uri) ?? space }
 
     /// The board's read again, and the count's with it.
     public func retryReads() {
@@ -196,8 +194,7 @@ import Observation
     /// What can count it: your trackers that measure the same, and a new one.
     public func joinModel(_ challenge: ChallengeRef) -> JoinModel {
         let words = DateWords(locale: cx.clock.locale, cal: cx.clock.cal)
-        return Groups.joinModel(challenge, trackers: cx.store.trackers, spaceOf: Self.spaceOf, checkins: cx.store.checkinList, words: words,
-                                cal: cx.clock.cal)
+        return Groups.joinModel(challenge, trackers: cx.store.trackers, checkins: cx.store.checkinList, words: words, cal: cx.clock.cal)
     }
 
     public func openJoin() {

@@ -98,22 +98,15 @@ nonisolated struct CreateColumns: Layout {
 
 // MARK: - Staying in view
 
-extension EnvironmentValues {
-    /// What the bars cover of the scrolling page, at its top and its foot.
-    @Entry fileprivate var pageInsets = EdgeInsets()
-}
-
 /// A scrolling page some of whose parts stay in view while it moves under them
 /// (CSS's `position: sticky`).
 struct StickyPage<Content: View>: View {
     @ViewBuilder let content: Content
-    @State private var insets = EdgeInsets()
 
     fileprivate nonisolated static var space: String { "StickyPage" }
 
     var body: some View {
-        ScrollView { content.coordinateSpace(.named(Self.space)).environment(\.pageInsets, insets) }
-            .onScrollGeometryChange(for: EdgeInsets.self) { $0.contentInsets } action: { insets = $1 }
+        ScrollView { content.coordinateSpace(.named(Self.space)) }
     }
 }
 
@@ -123,17 +116,17 @@ private struct StaysInView: ViewModifier {
     let distance: CGFloat
     /// The end of what it stays inside, up from the end of the page.
     let end: CGFloat
-    @Environment(\.pageInsets) private var insets
 
     func body(content: Content) -> some View {
-        let edge = edge, distance = distance, end = end, insets = insets
+        let edge = edge, distance = distance, end = end
         content.visualEffect { content, proxy in
             let own = proxy.size.height
+            // What the bars leave of the page.
             guard let window = proxy.bounds(of: .scrollView(axis: .vertical)), let page = proxy.bounds(of: .named(StickyPage<EmptyView>.space))
             else { return content.offset(y: 0) }
             let y = switch edge {
-            case .top: min(max(window.minY + insets.top + distance, 0), max(page.maxY - end - own, 0))
-            case .bottom: min(window.maxY - insets.bottom - distance - own, 0)
+            case .top: min(max(window.minY + distance, 0), max(page.maxY - end - own, 0))
+            case .bottom: min(window.maxY - distance - own, 0)
             }
             return content.offset(y: y)
         }

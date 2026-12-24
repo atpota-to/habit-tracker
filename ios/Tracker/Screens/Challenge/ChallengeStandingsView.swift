@@ -53,12 +53,12 @@ struct ChallengeStandingsView: View {
         ChallengeSection(title: "Standings") {
             VStack(alignment: .leading, spacing: 0) {
                 if section.loading {
-                    LoadingRegion(label: "Loading the standings") { SkeletonText(lines: 3) }.padding(.horizontal, inset)
+                    LoadingRegion(label: "Loading the standings") { SkeletonText(lines: 3) }
                 } else {
                     if !section.rows.isEmpty {
                         Standings(rows: section.rows.map(row), color: color, unit: section.unit.isEmpty ? nil : section.unit, label: "Standings")
                     }
-                    if let own = section.own { yours(own) }
+                    if let own = section.own { YourStanding(own: own).trackerLabel(color).padding(.top, 2) }
                     if let trouble = section.trouble { failed(trouble) }
                     ForEach(section.notes, id: \.self) { words in
                         Text(verbatim: words).type(.caption, weight: .medium).foregroundStyle(Palette.dim)
@@ -86,22 +86,29 @@ struct ChallengeStandingsView: View {
             target: row.href.map { did in .perform { router.openProfile(did, hint: PersonRef(did: did, name: row.name)) } })
     }
 
-    /// Your own figure, before there is a board to stand on.
-    private func yours(_ own: Groups.Standing) -> some View {
-        ConceptList(label: "Your standing") {
-            ListRow(title: "You", value: ListRowValue(strong: own.strong, own.rest.isEmpty ? "" : " \(own.rest)"), current: true) {
-                Avatar(name: "You", initials: "You", size: .s32, tone: .ink)
-            }
-        }
-        .trackerLabel(color)
-        .padding(.top, 2)
-    }
-
     private func failed(_ failure: ReadFailure) -> some View {
         ReadFailed(failure.online, offline: failure.offline, busy: model.board.board.loading) { model.retryReads() }
             .frame(minHeight: Size.target)
             .padding(.top, Space.s2)
             .padding(.horizontal, inset)
+    }
+}
+
+/// Your own figure, before there is a board to stand on: as the board draws
+/// your row.
+private struct YourStanding: View {
+    let own: Groups.Standing
+    @Environment(\.trackerLabel) private var label
+
+    var body: some View {
+        ConceptList(label: "Your standing") {
+            ListRow(title: "You", value: ListRowValue(strong: own.strong, own.rest.isEmpty ? "" : " \(own.rest)"), size: .md) {
+                Avatar(name: "You", initials: "You", size: .s32, tone: .ink)
+            }
+            .padding(.horizontal, 4)
+            .background(label.palette.tint, in: .rounded(Radius.field))
+            .accessibilityAddTraits(.isSelected)
+        }
     }
 }
 

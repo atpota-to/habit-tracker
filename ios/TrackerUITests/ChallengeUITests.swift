@@ -19,7 +19,17 @@ nonisolated final class ChallengeUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
     }
 
-    /// Joined with a new tracker, a note left, and left again.
+    /// A page's More menu, and one of its rows.
+    @MainActor private func choose(_ item: String, in app: XCUIApplication) {
+        let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More: '")).firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 20))
+        more.tap()
+        let row = app.buttons[item].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+    }
+
+    /// Joined with a tracker of yours, a note left, and left again.
     @MainActor func testJoiningAndLeaving() {
         let app = open("challenge:100 km in November")
         let join = app.buttons["Join"].firstMatch
@@ -27,23 +37,83 @@ nonisolated final class ChallengeUITests: XCTestCase {
         XCTAssertTrue(says(app, "Join it to add a note.").waitForExistence(timeout: 20))
         join.tap()
         XCTAssertTrue(app.staticTexts["Join 100 km in November"].firstMatch.waitForExistence(timeout: 10))
+        // One of yours comes first, and is what it starts on.
+        let mine = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Your Run tracker'")).firstMatch
         let copy = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'A new tracker for this'")).firstMatch
-        XCTAssertTrue(copy.exists)
+        let asks = NSPredicate(format: "label BEGINSWITH 'Add it to the Morning check-in'")
+        let ask = app.descendants(matching: .any).matching(asks).firstMatch
+        XCTAssertTrue(mine.exists && mine.isSelected && copy.exists && !copy.isSelected)
+        XCTAssertFalse(ask.exists)
         copy.tap()
+        XCTAssertTrue(ask.waitForExistence(timeout: 5), "a new one can go in a check-in")
+        XCTAssertFalse(mine.isSelected)
+        mine.tap()
+        XCTAssertTrue(ask.waitForNonExistence(timeout: 5))
         app.buttons.matching(NSPredicate(format: "label == 'Join'")).allElementsBoundByIndex.last?.tap()
-        XCTAssertTrue(says(app, "You joined 100 km in November with a new tracker.").waitForExistence(timeout: 20))
+        XCTAssertTrue(says(app, "You joined 100 km in November. Run counts for it.").waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Log Run"].firstMatch.waitForExistence(timeout: 10))
 
-        let note = app.textFields["Add a note"].firstMatch.exists ? app.textFields["Add a note"].firstMatch : app.textViews["Add a note"].firstMatch
+        let field = NSPredicate(format: "label BEGINSWITH 'Add a note'")
+        let note = app.textFields.matching(field).firstMatch.exists ? app.textFields.matching(field).firstMatch : app.textViews.matching(field).firstMatch
         XCTAssertTrue(note.waitForExistence(timeout: 10))
+        note.tap()
+        note.typeText("See you out there")
+        app.buttons["Post"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'See you out there'")).firstMatch.waitForExistence(timeout: 20))
 
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More'")).firstMatch.tap()
-        let leave = app.buttons["Leave"].firstMatch
-        XCTAssertTrue(leave.waitForExistence(timeout: 10))
-        leave.tap()
+        choose("Leave the challenge", in: app)
         let question = app.staticTexts["Leave 100 km in November?"].firstMatch
         XCTAssertTrue(question.waitForExistence(timeout: 10))
         app.buttons["Stay in"].firstMatch.tap()
         XCTAssertTrue(question.waitForNonExistence(timeout: 10))
+        choose("Leave the challenge", in: app)
+        XCTAssertTrue(app.buttons["Leave"].firstMatch.waitForExistence(timeout: 10))
+        app.buttons["Leave"].firstMatch.tap()
+        XCTAssertTrue(says(app, "You left 100 km in November. Run and everything in it stay yours.").waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Join"].firstMatch.waitForExistence(timeout: 10))
+    }
+
+    /// Your own takes a new name, and a name it can't do without, then goes
+    /// for everyone.
+    @MainActor func testChangingAndDeletingYours() {
+        let app = open("challenge:Autumn kilometres")
+        choose("Edit the challenge", in: app)
+        let name = app.textFields["Name"].firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        name.tap()
+        name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 17))
+        app.buttons["Save"].firstMatch.tap()
+        XCTAssertTrue(says(app, "Give it a name.").waitForExistence(timeout: 5))
+        name.typeText("Leaf miles")
+        app.buttons["Save"].firstMatch.tap()
+        XCTAssertTrue(says(app, "Leaf miles is saved.").waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Leaf miles"].firstMatch.waitForExistence(timeout: 10))
+
+        choose("Delete the challenge", in: app)
+        XCTAssertTrue(app.staticTexts["Delete Leaf miles?"].firstMatch.waitForExistence(timeout: 10))
+        app.buttons["Delete"].firstMatch.tap()
+        XCTAssertTrue(says(app, "Leaf miles is deleted.").waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Start something together"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["Leaf miles"].firstMatch.exists)
+    }
+
+    /// One in a group: from the group's page to its board, which only members
+    /// see, where Invite adds someone to the group and nothing is shared.
+    @MainActor func testAGroupsChallenge() {
+        let app = open("/friends/groups")
+        let crew = app.buttons["Morning run crew"].firstMatch
+        XCTAssertTrue(crew.waitForExistence(timeout: 60))
+        crew.tap()
+        let league = app.buttons["Crew 400 km"].firstMatch
+        XCTAssertTrue(league.waitForExistence(timeout: 20))
+        league.tap()
+        XCTAssertTrue(says(app, "Only the group’s members can see these standings and notes.").waitForExistence(timeout: 20))
+        XCTAssertTrue(says(app, "Behind the pace").exists)
+        XCTAssertTrue(app.buttons["Log Crew km"].firstMatch.exists)
+        XCTAssertFalse(app.buttons["Share this challenge"].exists)
+        app.buttons["Invite"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Add people to the group"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Add them"].firstMatch.exists)
     }
 
     /// What it counts, a rule that is missing, a name, then it is made and its
