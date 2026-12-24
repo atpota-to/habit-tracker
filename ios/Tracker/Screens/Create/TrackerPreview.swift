@@ -195,7 +195,9 @@ struct PreviewCheckinCard: View {
     private let model: PreviewModel
     private let glyph: GlyphSubject?
     private let hasBadge: Bool
+    @ScaledMetric(relativeTo: .subheadline) private var disc: CGFloat = 30
     @Environment(\.layoutMode) private var layout
+    @Environment(\.dynamicTypeSize) private var textSize
 
     /// - Parameter glyph: What its icon reads: the tracker, or the draft as it
     ///   would save, never its kind alone.
@@ -208,14 +210,20 @@ struct PreviewCheckinCard: View {
     var body: some View {
         let label = TrackerLabels.colorIdOf(model.color), colors = label.palette
         VStack(alignment: .leading, spacing: Space.s3) {
-            HStack(spacing: Space.s2) {
-                TrackerGlyphView(tracker: glyph, kind: model.card.kind.rawValue, size: 16, relativeTo: .subheadline)
-                    .frame(width: 30, height: 30)
-                    .background(Palette.onSolidWash, in: .circle)
-                Text(verbatim: model.name).type(.secondary, weight: .bold).lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            // The largest text has room for the name alone beside the icon.
+            let head = textSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s2)) : AnyLayout(HStackLayout(spacing: Space.s2))
+            head {
+                HStack(spacing: Space.s2) {
+                    TrackerGlyphView(tracker: glyph, kind: model.card.kind.rawValue, size: 16, relativeTo: .subheadline)
+                        .frame(width: disc, height: disc)
+                        .background(Palette.onSolidWash, in: .circle)
+                    Text(verbatim: model.name).type(.secondary, weight: .bold).lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 if hasBadge {
-                    Text("Preview").type(.micro, weight: .heavy)
+                    Text("Preview").type(.micro, weight: .heavy).lineLimit(1)
+                        .fixedSize()
                         .padding(.horizontal, 10)
                         .frame(minHeight: 24)
                         .background(Palette.onSolidWash2, in: .capsule)

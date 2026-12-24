@@ -21,7 +21,9 @@ struct TrackerApp: App {
         #endif
         // An intent may be what is launching the app, and runs once this has.
         let backend = TrackerBackend(service: container.intentService)
+        let navigator = TrackerNavigator(container.router)
         AppDependencyManager.shared.add(dependency: backend)
+        AppDependencyManager.shared.add(dependency: navigator)
         TrackerShortcuts.updateAppShortcutParameters()
     }
 
@@ -44,6 +46,5 @@ struct TrackerApp: App {
             .asyncImageURLSession(container.imageSession)
             .onOpenURL { container.open($0) }
             .continuesOnscreen(container.router)
-            .opensForIntents(container.router, container.intentService)
     }
 }
