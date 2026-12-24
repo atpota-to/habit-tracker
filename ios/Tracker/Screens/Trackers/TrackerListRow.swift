@@ -26,6 +26,7 @@ struct TrackerListRow: View {
             .swipeActions(edge: .trailing) { swipes(words.tap) }
         }
         .opens(route)
+        .showsTracker(tracker)
         .contextMenu {
             TrackerMenu(tracker: tracker)
         } preview: {
