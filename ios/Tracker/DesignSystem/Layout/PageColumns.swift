@@ -118,7 +118,7 @@ extension EnvironmentValues {
 /// The page's own content. One to a screen.
 struct MainColumn<Content: View>: View {
     private let content: Content
-    @State private var place = Place()
+    @State private var place = Sighting()
     @Environment(\.mainColumnFrame) private var report
 
     init(@ViewBuilder content: () -> Content) { self.content = content() }
@@ -141,7 +141,7 @@ struct MainColumn<Content: View>: View {
             }
     }
 
-    private final class Place {
+    private final class Sighting {
         var frame: CGRect?
         var isShown = false
     }

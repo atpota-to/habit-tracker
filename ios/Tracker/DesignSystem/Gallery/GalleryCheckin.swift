@@ -50,7 +50,7 @@ struct GalleryCheckin: View {
             "CheckinHero",
             note: "The one dark thing on Home, in every state the schedules need. The queue is in the order it will ask."
         ) {
-            GalleryGrid(minimum: 340, spacing: Space.s4) {
+            GallerySpecimens(minimum: 340, spacing: Space.s4) {
                 home("Due") {
                     CheckinHero(
                         name: "Evening check-in", remaining: 6, line: "About 2 minutes", streak: "23-day streak",
