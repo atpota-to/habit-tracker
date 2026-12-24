@@ -127,8 +127,7 @@ private struct RoundInputs: View {
 
     private func side(_ side: MatchSide, named name: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            // Each input says whose it is.
-            Text(verbatim: name).type(.secondary, weight: .heavy).lineLimit(1).foregroundStyle(Palette.ink).accessibilityHidden(true)
+            Text(verbatim: name).type(.secondary, weight: .heavy).lineLimit(1).foregroundStyle(Palette.ink)
             inputs(side, named: name)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
