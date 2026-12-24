@@ -1,7 +1,9 @@
 // The app's side of `UNUserNotificationCenter`
 // (docs/ios/port/03-services.md §2.9; 00-conventions.md C-12, C-41).
 
+import AppIntents
 import Foundation
+import TrackerIntents
 import TrackerKit
 import UserNotifications
 
@@ -78,6 +80,9 @@ nonisolated final class SystemNotifications: NotificationSystem {
         content.categoryIdentifier = category
         content.sound = .default
         content.interruptionLevel = .active
+        // A Focus may keep some quiet, and Siri knows which check-in it is about.
+        content.filterCriteria = NotificationKind.checkin.rawValue
+        content.appEntityIdentifiers = [EntityIdentifier(for: CheckinEntity.self, identifier: r.checkinId)]
         content.userInfo = r.userInfo.compactMapValues { value -> Any? in
             switch value {
             case .string(let s): s
