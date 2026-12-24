@@ -66,6 +66,7 @@ private struct NewChallengeScreen: View {
             model.start()
 #if DEBUG
             PreviewNewChallenge.answer(model, now: clock.now())
+            A513Trace.start()
 #endif
         }
         .onDisappear { model.stop() }
@@ -138,7 +139,7 @@ private struct NewChallengePage: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .submitLabel(model.state.step == .who ? .done : .next)
-        .onSubmit { go(.on) }
+        .onSubmit { A513Trace.say("onSubmit"); go(.on) }
         .onChange(of: page) {
             scroll?.reveal(Self.top, anchor: .top)
             isTitleFocused = true
@@ -301,7 +302,7 @@ private struct NewChallengeFoot: View {
                             .disabled(state.busy)
                             .fixedSize(horizontal: !isLarge, vertical: false)
                     }
-                    Button { go(.on) } label: { Text(verbatim: state.buttonLabel).lineLimit(isLarge ? nil : 1) }
+                    Button { A513Trace.say("button"); go(.on) } label: { Text(verbatim: state.buttonLabel).lineLimit(isLarge ? nil : 1) }
                         .buttonStyle(.concept(
                             .primary, full: true, kbd: layout == .phone ? nil : "Return", busy: state.busy, busyLabel: NewChallengeState.busyLabel))
                         .keyboardShortcut(.defaultAction)
