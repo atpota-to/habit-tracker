@@ -337,8 +337,7 @@ private struct AmountField: View {
             .foregroundStyle(surface.ink(trackerLabel))
             .tint(surface.ink(trackerLabel))
             .background(surface.fieldFill, in: .rounded(Radius.choice))
-            .keyboardType(.decimalPad)
-            .autocorrectionDisabled()
+            .numberKeyboard()
             .submitLabel(.done)
             .focused($isFocused)
             .onSubmit { keep(true) }
