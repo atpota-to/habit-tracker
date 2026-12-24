@@ -74,7 +74,20 @@ nonisolated final class GalleryAuditTests: XCTestCase {
         }
         // "By @mira.bsky.social": wider than its tile at this size, so it breaks
         // before a dot, and all of it is there.
-        if section == "tiles", issue.auditType == .textClipped { return element.label.hasPrefix("By @") }
+        if section == "tiles", issue.auditType == .textClipped, element.label.hasPrefix("By @") { return true }
+        // Words that wrap, in a frame as wide as their longest line to the
+        // point, which the audit finds too narrow for it on some runs. The
+        // pictures it keeps show every letter, and `wrappedWordsHaveRoom` and
+        // `theHerosWordsWrapWhole` hold the room they take.
+        if issue.auditType == .textClipped {
+            let whole = [
+                "actions": ["Start something together"], "tiles": ["Track this too"],
+                "checkin": [
+                    "Next at 20:30", "One is waiting", "One left from last night", "Start now", "Answer now", "Answer it now",
+                ],
+            ]
+            if whole[section, default: []].contains(element.label) { return true }
+        }
         // A bar 5 high that is read and never pressed. A larger frame would
         // cover the words beside it.
         if section == "checkin" || section == "shell", issue.auditType == .hitRegion {

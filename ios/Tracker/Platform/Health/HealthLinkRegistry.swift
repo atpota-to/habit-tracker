@@ -82,7 +82,7 @@ nonisolated struct HealthChange: Sendable, Hashable {
         let start = sample.startDate, end = max(start, sample.endDate)
         let day: (Date) -> String
         switch sample {
-        case let sample as HKCategorySample where sample.categoryType == HKCategoryType(.sleepAnalysis): day = { LocalDay.night(of: $0, cal) }
+        case let sample as HKCategorySample where sample.categoryType == HKCategoryType(.sleepAnalysis): day = { HealthDay.night(of: $0, cal) }
         case is HKQuantitySample: day = cal.dayKey
         default: return [cal.dayKey(start)]
         }

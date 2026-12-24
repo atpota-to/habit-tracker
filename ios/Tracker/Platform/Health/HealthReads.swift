@@ -20,7 +20,7 @@ extension HealthSync {
     func dailyValues(_ link: HealthLink, of tracker: TrackerRef, days: [String], cal: JSCalendar) async throws -> [HealthDayValue] {
         let metric = try metric(link, of: tracker)
         guard tracker.substrate == .number, let how = HealthDerivation.aggregation(link) else { throw HealthSyncError.doesNotFit }
-        let spans = days.compactMap { LocalDay($0, cal) }
+        let spans = days.compactMap { HealthDay($0, cal) }
         guard !spans.isEmpty else { return [] }
         let values: [String: Double] = switch metric {
         case .sleep: try await nights(spans, how, tracker, cal)
@@ -34,7 +34,7 @@ extension HealthSync {
         return spans.compactMap { day in values[day.key].map { HealthDayValue(day: day.key, value: $0) } }
     }
 
-    private func figures(_ metric: HealthMetric, _ days: [LocalDay], _ how: HealthAggregation, _ tracker: TrackerRef,
+    private func figures(_ metric: HealthMetric, _ days: [HealthDay], _ how: HealthAggregation, _ tracker: TrackerRef,
                          _ cal: JSCalendar) async throws -> [String: Double] {
         guard let type = metric.quantityType, how.suits(type) else { throw HealthSyncError.notQuantity }
         let unit = try HealthFigureUnit.of(metric, for: tracker)
@@ -53,7 +53,7 @@ extension HealthSync {
     }
 
     /// Hours stood in: two watches may each say so of one.
-    private func standHours(_ days: [LocalDay], _ how: HealthAggregation, _ tracker: TrackerRef, _ cal: JSCalendar) async throws -> [String: Double] {
+    private func standHours(_ days: [HealthDay], _ how: HealthAggregation, _ tracker: TrackerRef, _ cal: JSCalendar) async throws -> [String: Double] {
         guard how == .count || how == .sum else { throw HealthSyncError.notQuantity }
         let unit = try HealthFigureUnit.seconds(tracker)
         return try await started(HealthMetric.standHours, days, cal).compactMapValues { samples in
@@ -62,13 +62,13 @@ extension HealthSync {
         }
     }
 
-    private func counts(_ metric: HealthMetric, _ days: [LocalDay], _ how: HealthAggregation, _ cal: JSCalendar) async throws -> [String: Double] {
+    private func counts(_ metric: HealthMetric, _ days: [HealthDay], _ how: HealthAggregation, _ cal: JSCalendar) async throws -> [String: Double] {
         guard how == .count || how == .any else { throw HealthSyncError.notQuantity }
         return try await started(metric, days, cal).mapValues { how == .any ? 1 : Double($0.count) }
     }
 
     /// A session is wholly the day's it started on, as one timed here is.
-    private func sessions(_ metric: HealthMetric, _ days: [LocalDay], _ how: HealthAggregation, _ tracker: TrackerRef,
+    private func sessions(_ metric: HealthMetric, _ days: [HealthDay], _ how: HealthAggregation, _ tracker: TrackerRef,
                           _ cal: JSCalendar) async throws -> [String: Double] {
         guard how == .sum else { return try await counts(metric, days, how, cal) }
         let unit = try HealthFigureUnit.seconds(tracker)
@@ -78,10 +78,10 @@ extension HealthSync {
     }
 
     /// Time asleep, whichever device or app says so, counted once.
-    private func nights(_ days: [LocalDay], _ how: HealthAggregation, _ tracker: TrackerRef, _ cal: JSCalendar) async throws -> [String: Double] {
+    private func nights(_ days: [HealthDay], _ how: HealthAggregation, _ tracker: TrackerRef, _ cal: JSCalendar) async throws -> [String: Double] {
         guard how == .sum else { throw HealthSyncError.notQuantity }
         let unit = try HealthFigureUnit.seconds(tracker)
-        let nights = days.compactMap { day in LocalDay.night(day.key, cal).map { (day.key, $0) } }
+        let nights = days.compactMap { day in HealthDay.night(day.key, cal).map { (day.key, $0) } }
         let asleep = Set(HKCategoryValueSleepAnalysis.allAsleepValues.map(\.rawValue))
         let samples = try await kit.samples(HealthQuery(type: HKCategoryType(.sleepAnalysis), from: nights.map(\.1.start).min(),
                                                         until: nights.map(\.1.end).max()))
@@ -95,7 +95,7 @@ extension HealthSync {
 
     /// The day's mood as last logged, or the mean of its passing emotions: a
     /// person logs either, and the two are not one scale.
-    private func moods(_ days: [LocalDay], _ how: HealthAggregation, _ cal: JSCalendar) async throws -> [String: Double] {
+    private func moods(_ days: [HealthDay], _ how: HealthAggregation, _ cal: JSCalendar) async throws -> [String: Double] {
         guard how == .latest || how == .mean else { throw HealthSyncError.notQuantity }
         let kind: HKStateOfMind.Kind = how == .latest ? .dailyMood : .momentaryEmotion
         return try await started(.stateOfMind, days, cal).compactMapValues { samples in
@@ -106,7 +106,7 @@ extension HealthSync {
 
     /// The samples of a type that started on each of some days; a day with
     /// none isn't there.
-    private func started(_ metric: HealthMetric, _ days: [LocalDay], _ cal: JSCalendar) async throws -> [String: [HKSample]] {
+    private func started(_ metric: HealthMetric, _ days: [HealthDay], _ cal: JSCalendar) async throws -> [String: [HKSample]] {
         let wanted = Set(days.map(\.key))
         let query = HealthQuery(type: metric.sampleTypes[0], from: days.map(\.time.start).min(), until: days.map(\.time.end).max(), isByStart: true)
         return Dictionary(grouping: try await kit.samples(query)) { cal.dayKey($0.startDate) }.filter { wanted.contains($0.key) }
@@ -200,7 +200,7 @@ extension HealthSync {
 
 /// A local day and the stretch of time it is: 23 hours or 25 when the clocks
 /// change.
-nonisolated struct LocalDay: Sendable, Hashable {
+nonisolated struct HealthDay: Sendable, Hashable {
     /// `YYYY-MM-DD`.
     var key: String
     var time: DateInterval
