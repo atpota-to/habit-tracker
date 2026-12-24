@@ -43,11 +43,27 @@ private struct PauseAllPanel: View {
                 DatePicker(selection: $model.day, in: first..., displayedComponents: .date) { Text(verbatim: "Until") }
                     .datePickerStyle(.compact)
                     .labelsHidden()
+                    .modifier(ZZValue(day: model.day))
                     .frame(minHeight: Size.target)
                 Button("Pause all") { Task { await model.pause() } }
                     .buttonStyle(.concept(.secondary, busy: model.isBusy, busyLabel: "Pausing"))
             }
             FieldMessages(hint: "They come back that day. Paused days don’t count against a streak.", error: model.error)
+        }
+    }
+}
+
+// ZZ scratch, never committed.
+private struct ZZValue: ViewModifier {
+    let day: Date
+    func body(content: Content) -> some View {
+        let words = Text(day, format: .dateTime.day().month(.abbreviated).year())
+        if ProcessInfo.processInfo.arguments.contains("-zzvalue") {
+            content.accessibilityValue(words)
+        } else if ProcessInfo.processInfo.arguments.contains("-zzhidden") {
+            content.accessibilityHidden(true)
+        } else {
+            content
         }
     }
 }
