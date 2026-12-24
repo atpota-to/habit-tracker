@@ -145,7 +145,11 @@ struct FilmSheet: View {
             LibraryAccessButton(sheet: sheet) { isAtSave = true }
         } else if model.isQueuedOnly {
             Button("Take it off your watchlist") {
-                Task { if await model.takeOffWatchlist() { leave() } else { showProblem() } }
+                Task {
+                    guard await model.takeOffWatchlist() else { return showProblem() }
+                    // Found by searching, the button that opened the sheet is still there.
+                    if model.canGoBack { close() } else { leave() }
+                }
             }
             .buttonStyle(.concept(.primary, full: true, busy: isSaving, busyLabel: "Saving"))
             .disabled(!model.blocked.isEmpty)
