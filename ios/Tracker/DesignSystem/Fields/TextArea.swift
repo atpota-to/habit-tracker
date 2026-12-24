@@ -100,6 +100,7 @@ struct ConceptTextArea: View {
                 .type(.row, weight: .regular)
                 .lineLimit(1...)
                 .focused($isFocused)
+                .modifier(CaretByTouch(text: text, isFocused: isFocused))
                 .disabled(isOff)
         }
     }

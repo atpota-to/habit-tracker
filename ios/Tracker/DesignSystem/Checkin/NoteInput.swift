@@ -87,6 +87,7 @@ struct NoteInput: View {
             // the box's, which writes on.
             .lineLimit(1...)
             .focused(focus ?? $ownFocus)
+            .modifier(CaretByTouch(text: text, isFocused: isFocused))
             .foregroundStyle(surface.ink(trackerLabel))
             .tint(surface.ink(trackerLabel))
             .frame(maxWidth: .infinity, minHeight: max(line * CGFloat(minLines), 92), alignment: .topLeading)
