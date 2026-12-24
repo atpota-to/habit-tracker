@@ -110,7 +110,8 @@ struct ChoiceCard<Settings: View>: View {
             VStack(spacing: 0) {
                 head(isWhole: !holds)
                 if holds {
-                    VStack(spacing: 10) { settings }
+                    VStack(alignment: .leading, spacing: 10) { settings }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .padding([.horizontal, .bottom], Space.s4)
                         .accessibilityElement(children: .contain)
                         .accessibilityLabel(Text(verbatim: title))

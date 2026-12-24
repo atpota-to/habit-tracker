@@ -75,7 +75,7 @@ nonisolated final class NewTrackerTests: XCTestCase {
 
     @MainActor func testAnIdeaStartsAWholeDraft() {
         let app = open()
-        let search = app.textFields["Search tracker ideas"]
+        let search = app.searchFields["Search tracker ideas"]
         XCTAssertTrue(search.waitForExistence(timeout: 60))
         search.tap()
         search.typeText("sleep")

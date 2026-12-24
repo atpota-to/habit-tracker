@@ -5,6 +5,7 @@ import Foundation
 import SwiftUI
 import Testing
 import TrackerKit
+import UIKit
 
 @testable import Tracker
 
@@ -47,5 +48,52 @@ struct CreateColumnsTests {
         let columns = CreateColumns(stacks: true).columns(in: 1180)
         #expect(columns.form.width == 680 && columns.steps == columns.form && columns.form.midX == 590 && columns.wraps)
         #expect(CreateColumns(stacks: true).columns(in: 700).form.width == 700 - 2 * Space.mainPad(width: 700))
+    }
+}
+
+extension CreateColumnsTests {
+    /// The iPad's foot over a red form, in a window of 600 by 500 whose last 20
+    /// points are the system's.
+    @MainActor @Suite struct Foot {
+        private func page(form height: CGFloat) async throws -> Painted {
+            let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+            let window = UIWindow(windowScene: scene), size = CGSize(width: 600, height: 500)
+            let host = UIHostingController(rootView: StickyPage {
+                VStack(spacing: 0) {
+                    Color(red: 1, green: 0, blue: 0).frame(height: height)
+                    Color(red: 0, green: 0, blue: 1).frame(height: 60).modifier(PadFoot())
+                }
+                .padding(.horizontal, 50)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 20) }
+            .environment(\.colorScheme, .light))
+            host.safeAreaRegions = []
+            window.rootViewController = host
+            window.frame = CGRect(origin: .zero, size: size)
+            window.isHidden = false
+            defer { window.isHidden = true }
+            // The foot learns what is under it once it is laid out, and then fades in.
+            try await Task.sleep(for: .milliseconds(600))
+            return try .of(host.view, scale: 1)
+        }
+
+        @Test func itStaysAtTheWindowsFootWithTheFormFadingIntoIt() async throws {
+            let page = try await page(form: 900)
+            func green(_ x: Double, _ y: Double) -> Double { page.colour(x, y).g }
+            // Its bar, over the last 20.
+            #expect(page.colour(300, 450).b > 200 && page.colour(300, 450).r < 60)
+            // The form is whole well over it, half gone just over it, and nowhere
+            // under it or beside it.
+            #expect(green(300, 380) < 40 && page.colour(300, 380).r > 200)
+            #expect(green(300, 404) > 60 && green(300, 418) > green(300, 392) + 40)
+            #expect(green(300, 490) > 200)
+            #expect(green(46, 450) > 200)
+        }
+
+        @Test func itFollowsAShortForm() async throws {
+            let page = try await page(form: 200)
+            #expect(page.colour(300, 230).b > 200 && page.colour(300, 230).r < 60)
+            #expect(page.colour(300, 196).r > 200 && page.colour(300, 196).g < 40, "nothing to fade")
+        }
     }
 }

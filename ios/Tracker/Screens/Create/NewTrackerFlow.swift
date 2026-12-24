@@ -288,11 +288,19 @@ private struct NewTrackerFoot: View {
 
 /// The iPad's foot: under the form, and at the window's own foot while the form
 /// runs on under it.
-private struct PadFoot: ViewModifier {
+struct PadFoot: ViewModifier {
+    /// A chosen swatch's ring stands out to the form's side.
+    private static let side: CGFloat = 6
+    /// Past the foot of any iPad's safe area.
+    private static let under: CGFloat = 40
+
     @State private var over = false
 
     func body(content: Content) -> some View {
-        ScrollFoot(background: Palette.canvas, over: over) { content }
+        ScrollFoot(background: Palette.canvas, over: over) { content.padding(.horizontal, Self.side) }
+            // The page would show again between the foot and the window's edge.
+            .background { if over { Palette.canvas.padding(.bottom, -Self.under) } }
+            .padding(.horizontal, -Self.side)
             .pageFoot()
             .onGeometryChange(for: Bool.self) { proxy in
                 proxy.bounds(of: .scrollView(axis: .vertical)).map { $0.maxY < proxy.size.height - 1 } ?? false

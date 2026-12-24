@@ -76,31 +76,36 @@ struct FocusBar<Progress: View>: View {
             .padding(EdgeInsets(top: 10, leading: 6, bottom: 0, trailing: 12))
         } else if surface == .checkin {
             HStack(spacing: Space.s6) {
-                exitButton.fixedSize().frame(maxWidth: .infinity, alignment: .leading)
+                side(.leading) { exitButton.fixedSize() }
                 HStack(spacing: Space.s3) {
                     centre(progress)
                     count(besides: progress)
                 }
                 .frame(maxWidth: 640).layoutPriority(1)
-                contextWords.frame(maxWidth: .infinity, alignment: .trailing)
+                side(.trailing) { contextWords }
             }
             .padding(.top, Space.s6)
             .padding(.horizontal, Space.s10)
         } else {
             HStack(spacing: Space.s4) {
-                exitButton.fixedSize().frame(maxWidth: .infinity, alignment: .leading)
+                side(.leading) { exitButton.fixedSize() }
                 centre(progress)
-                HStack(spacing: Space.s3) {
+                side(.trailing) {
                     contextWords
                     count(besides: progress)
                 }
-                .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .padding(.horizontal, Space.s6)
             .frame(minHeight: 64)
             .background { Palette.surface.ignoresSafeArea(edges: .top) }
             .hairline()
         }
+    }
+
+    /// An end of the iPad's bar, as wide as the other with nothing in it too,
+    /// so the middle stays in the middle.
+    private func side(_ edge: Alignment, @ViewBuilder _ content: () -> some View) -> some View {
+        HStack(spacing: Space.s3, content: content).frame(maxWidth: .infinity, alignment: edge)
     }
 
     private var isPhone: Bool { (layout ?? screenLayout) == .phone }
