@@ -84,7 +84,7 @@ private struct WhatStep: View {
         }
         if asks.unit {
             FormPair {
-                ConceptField(label: "Unit", text: Binding { draft.unit } set: { model.edit(.unit($0)) }, prompt: asks.placeholder, maxLength: 32)
+                ConceptField(label: "Unit", text: Binding { model.draft.unit } set: { model.edit(.unit($0)) }, prompt: asks.placeholder, maxLength: 32)
                     .formShare(least: 150)
                 if asks.precision {
                     PrecisionField(scale: Int(draft.scale), note: nil) { model.edit(.scale(Double($0))) }.formShare(least: 180)
@@ -133,7 +133,7 @@ private struct RulesStep: View {
             .accessibilityFocused(heard, equals: .win)
         }
         ConceptField(
-            label: "Name", text: Binding { draft.name } set: { model.edit(.name($0)) }, prompt: "Autumn kilometres",
+            label: "Name", text: Binding { model.draft.name } set: { model.edit(.name($0)) }, prompt: "Autumn kilometres",
             error: model.error(.name, now: now), maxLength: 200
         )
         .focused(typing, equals: .name)
@@ -155,7 +155,7 @@ private struct RulesStep: View {
     private func target(_ draft: ChallengeDraft) -> some View {
         let field = model.target
         return ConceptField(
-            label: field.label, text: Binding { draft.target } set: { model.edit(.target($0)) }, error: model.error(.target, now: now),
+            label: field.label, text: Binding { model.draft.target } set: { model.edit(.target($0)) }, error: model.error(.target, now: now),
             unit: field.unit.isEmpty ? nil : field.unit, kind: .number
         )
         .focused(typing, equals: .target)
@@ -208,7 +208,7 @@ private struct WhoStep: View {
             }
             if draft.group == nil {
                 ConceptField(
-                    label: "Group name", text: Binding { draft.groupName } set: { model.edit(.groupName($0)) },
+                    label: "Group name", text: Binding { model.draft.groupName } set: { model.edit(.groupName($0)) },
                     error: model.error(.group, now: now), maxLength: 100
                 )
                 .focused(typing, equals: .group)

@@ -9,6 +9,17 @@ import TrackerKit
 
 @MainActor @Observable private final class Draft { var text = "Run today" }
 
+/// A page of one field, whose words are read as it is drawn or when asked for.
+private struct DraftPage: View {
+    let draft: Draft
+    let isCaptured: Bool
+
+    var body: some View {
+        let words = draft.text
+        ConceptField(label: "Name", text: Binding { isCaptured ? words : draft.text } set: { draft.text = $0 }, maxLength: 200)
+    }
+}
+
 @MainActor @Suite struct FieldTests {
     private let width = CGSize(width: 300, height: 1000)
 
@@ -69,6 +80,33 @@ import TrackerKit
         words.insertText("ning")
         try await settle { draft.text == "Running today n" }
         #expect(draft.text == "Running today n")
+    }
+
+    /// Letters that come faster than the page is drawn are all kept, also by a
+    /// page that binds to a draft it read as it was drawn.
+    @Test(arguments: [false, true]) func lettersThatComeTogetherAreKept(isCaptured: Bool) async throws {
+        let draft = Draft()
+        draft.text = ""
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let was = scene.keyWindow, window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: DraftPage(draft: draft, isCaptured: isCaptured))
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            was?.makeKey()
+        }
+        func settle(_ done: () -> Bool) async throws {
+            for _ in 0..<250 where !done() { try await Task.sleep(for: .milliseconds(20)) }
+        }
+        func field(_ view: UIView) -> UITextField? { view as? UITextField ?? view.subviews.lazy.compactMap(field).first }
+        try await settle { field(window) != nil }
+        let words = try #require(field(window))
+        words.becomeFirstResponder()
+        try await settle { words.isFirstResponder }
+        for letter in "Winter" { words.insertText(String(letter)) }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(draft.text == "Winter")
+        #expect(words.text == "Winter")
     }
 
     @Test func outlines() throws {

@@ -115,7 +115,6 @@ struct ConceptTextArea: View {
                 .type(.row, weight: .regular)
                 .lineLimit(max(minLines, 1)...)
                 .focused($isFocused)
-                .takesReturn()
                 .disabled(isOff)
         }
     }

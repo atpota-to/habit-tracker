@@ -10,7 +10,8 @@ nonisolated final class ChallengeUITests: XCTestCase {
     @MainActor private func open(_ route: String, _ arguments: [String] = ["-social", "-spaces"]) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-fixture", "default", "-route", route] + arguments
+        // The size a finger meets them at, whatever this device was left at.
+        app.launchArguments = ["-fixture", "default", "-route", route, "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"] + arguments
         app.launch()
         return app
     }
