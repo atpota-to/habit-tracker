@@ -51,7 +51,7 @@ nonisolated final class ShellTests: XCTestCase {
 
     @MainActor func testAFlowCoversThePlacesAndItsWayOutLeavesIt() {
         let app = open("default", "-route", "/trackers/new")
-        let cancel = app.buttons["Cancel"]
+        let cancel = app.buttons["Cancel the new tracker"]
         XCTAssertTrue(cancel.waitForExistence(timeout: 60))
         XCTAssertTrue(place("Home", in: app).waitForNonExistence(timeout: 10), "a flow has no tabs")
         XCTAssertFalse(app.staticTexts["Good evening"].exists, "VoiceOver reads nothing under a flow")
@@ -134,9 +134,12 @@ nonisolated final class ShellTests: XCTestCase {
     }
 
     @MainActor func testTheFramePassesTheSystemsAudit() throws {
-        for route in ["/", "/settings/invites", "/trackers/new"] {
+        for route in ["/", "/settings/blocked", "/settings/invites", "/trackers/new"] {
             let app = open("legacy-extra", "-route", route)
             XCTAssertTrue(app.staticTexts.firstMatch.waitForExistence(timeout: 60))
+            // Its end, where no line is half under the clock or the tab bar: the
+            // audit reads one that is off the picture, as words nothing says.
+            if route == "/settings/invites" { for _ in 0..<2 { app.swipeUp(velocity: .fast) } }
             try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
                 XCTContext.runActivity(named: "\(route): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
                 // The system's own tab bar and its accessory's edges.
