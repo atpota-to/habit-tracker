@@ -119,7 +119,7 @@ nonisolated final class CheckinUITests: XCTestCase {
     @MainActor func testTypingKeepsTheButtonInReach() {
         var app = open(fixture: "evening:3")
         asks("How far did you run?", in: app, 60)
-        app.descendants(matching: .any)["Distance in km"].firstMatch.tap()
+        app.descendants(matching: .any)["Run, in km"].firstMatch.tap()
         let figure = field(in: app)
         XCTAssertTrue(figure.waitForExistence(timeout: 10))
         figure.typeText("7.5")
