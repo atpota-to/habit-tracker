@@ -73,28 +73,30 @@ struct FocusBar<Progress: View>: View {
             }
             .padding(EdgeInsets(top: 10, leading: 6, bottom: 0, trailing: 12))
         } else if surface == .checkin {
-            HStack(spacing: Space.s6) {
-                exitButton.fixedSize().frame(maxWidth: .infinity, alignment: .leading)
-                HStack(spacing: Space.s3) {
-                    centre
-                    count
+            BarInset(share: 0.04, most: Space.s10) {
+                HStack(spacing: Space.s6) {
+                    exitButton.fixedSize().frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: Space.s3) {
+                        centre
+                        count
+                    }
+                    .frame(maxWidth: 640).layoutPriority(1)
+                    contextWords.frame(maxWidth: .infinity, alignment: .trailing)
                 }
-                .frame(maxWidth: 640).layoutPriority(1)
-                contextWords.frame(maxWidth: .infinity, alignment: .trailing)
             }
             .padding(.top, Space.s6)
-            .padding(.horizontal, Space.s10)
         } else {
-            HStack(spacing: Space.s4) {
-                exitButton.fixedSize().frame(maxWidth: .infinity, alignment: .leading)
-                centre
-                HStack(spacing: Space.s3) {
-                    contextWords
-                    count
+            BarInset(share: 0.03, most: Space.s8) {
+                HStack(spacing: Space.s4) {
+                    exitButton.fixedSize().frame(maxWidth: .infinity, alignment: .leading)
+                    centre
+                    HStack(spacing: Space.s3) {
+                        contextWords
+                        count
+                    }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
                 }
-                .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .padding(.horizontal, Space.s6)
             .frame(minHeight: 64)
             .background { Palette.surface.ignoresSafeArea(edges: .top) }
             .hairline()
@@ -138,8 +140,8 @@ struct FocusBar<Progress: View>: View {
                         KbdHint(DesignStrings.escapeKey)
                     }
                 }
-                .padding(.leading, isPhone ? 0 : 8)
-                .padding(.trailing, isPhone ? 0 : 12)
+                .padding(.leading, isPhone ? 0 : surface == .checkin ? 8 : 6)
+                .padding(.trailing, isPhone ? 0 : surface == .checkin ? 12 : 10)
             }
             .buttonStyle(BarButtonStyle())
             .keyboardShortcut(.cancelAction)
@@ -149,6 +151,30 @@ struct FocusBar<Progress: View>: View {
                 Text(verbatim: exit.label)
             }
         }
+    }
+}
+
+/// A bar's sides on iPad: a share of its width, from 16 up to the most it takes.
+nonisolated struct BarInset: Layout {
+    let share: CGFloat
+    let most: CGFloat
+
+    func inset(in width: CGFloat) -> CGFloat { min(most, max(Space.s4, width * share)) }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let bar = subviews.first else { return .zero }
+        guard let width = proposal.width, width.isFinite else {
+            let ideal = bar.sizeThatFits(.unspecified)
+            return CGSize(width: ideal.width + 2 * Space.s4, height: ideal.height)
+        }
+        let room = ProposedViewSize(width: max(width - 2 * inset(in: width), 0), height: proposal.height)
+        return CGSize(width: width, height: bar.sizeThatFits(room).height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let inset = inset(in: bounds.width)
+        let room = ProposedViewSize(width: max(bounds.width - 2 * inset, 0), height: bounds.height)
+        subviews.first?.place(at: CGPoint(x: bounds.minX + inset, y: bounds.minY), proposal: room)
     }
 }
 

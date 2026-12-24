@@ -183,6 +183,16 @@ import TrackerKit
 
     /// A placeholder has the height of what it stands for, so nothing moves
     /// when that arrives.
+    /// Its line is 34 of the font's zeros wide, the web's `34ch`: these words
+    /// just fit in one.
+    @Test func anEmptyStatesLineIsAsWideAsTheWebs() throws {
+        func height(_ message: String) throws -> CGFloat {
+            try Measured(EmptyState(title: "No match", message: message, tone: .plain), in: phone).size.height
+        }
+        #expect(try height("Check the spelling, or search ideas instead.") == height("Check it."))
+        #expect(try height("Check the spelling, or search the ideas instead.") > height("Check it."))
+    }
+
     @Test func skeletonsHoldTheirPlace() throws {
         #expect(try Measured(SkeletonBlock(height: 56), in: phone).size == CGSize(width: 362, height: 56))
         #expect(try Measured(SkeletonBlock(width: 32, height: 32, circle: true), in: phone).size == CGSize(width: 32, height: 32))
