@@ -59,6 +59,7 @@ private struct NotificationsList: View {
             if page.isStale {
                 ReadFailed("Couldn’t check for new ones. These are from earlier.", offline: "You’re offline. These are from earlier.",
                            busy: page.isLoading, onRetry: page.retry)
+                    .padding(.horizontal, 6)
             }
             // The words that change with the clock: which day is today.
             MinuteClock { now in

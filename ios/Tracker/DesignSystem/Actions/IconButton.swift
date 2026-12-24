@@ -37,6 +37,7 @@ struct IconButton: View {
     private let iconSize: CGFloat?
     private let badge: Bool
     private let pressed: Bool?
+    private let waits: Bool
     private let target: ActionTarget
 
     /// - Parameters:
@@ -45,19 +46,22 @@ struct IconButton: View {
     ///   - badge: A dot at its top edge: something is waiting.
     ///   - pressed: Whether it is on, for a button that turns something on and
     ///     off; `nil` for any other.
+    ///   - waits: Drawn as a disabled one, but focus stays on it (the web's
+    ///     `aria-disabled`), as Move up's at the top of a list: the action does
+    ///     nothing, and an `.accessibilityHint` says why.
     init(
         label: String, icon: ConceptIcon, variant: IconButtonVariant = .fill, size: IconButtonSize = .sm,
-        iconSize: CGFloat? = nil, badge: Bool = false, pressed: Bool? = nil, action: @escaping () -> Void
+        iconSize: CGFloat? = nil, badge: Bool = false, pressed: Bool? = nil, waits: Bool = false, action: @escaping () -> Void
     ) {
         self.init(
             label: label, icon: icon, variant: variant, size: size, iconSize: iconSize, badge: badge, pressed: pressed,
-            target: .perform(action))
+            waits: waits, target: .perform(action))
     }
 
     /// The same, opening a page.
     init(
         label: String, icon: ConceptIcon, variant: IconButtonVariant = .fill, size: IconButtonSize = .sm,
-        iconSize: CGFloat? = nil, badge: Bool = false, pressed: Bool? = nil, target: ActionTarget
+        iconSize: CGFloat? = nil, badge: Bool = false, pressed: Bool? = nil, waits: Bool = false, target: ActionTarget
     ) {
         self.label = label
         self.icon = icon
@@ -66,13 +70,14 @@ struct IconButton: View {
         self.iconSize = iconSize
         self.badge = badge
         self.pressed = pressed
+        self.waits = waits
         self.target = target
     }
 
     var body: some View {
         ActionLink(target: target) {
             IconButtonFace(
-                icon, variant: variant, size: size, iconSize: iconSize, badge: badge, pressed: pressed == true)
+                icon, variant: variant, size: size, iconSize: iconSize, badge: badge, pressed: pressed == true, waits: waits)
         }
         .buttonStyle(IconButtonStyle())
         .accessibilityLabel(Text(verbatim: label))
@@ -94,12 +99,13 @@ struct IconButtonFace: View {
     private let iconSize: CGFloat?
     private let badge: Bool
     private let pressed: Bool
-    @Environment(\.isEnabled) private var isEnabled
+    private let waits: Bool
+    @Environment(\.isEnabled) private var isNotDisabled
     @Environment(\.isHeldDown) private var isHeldDown
 
     init(
         _ icon: ConceptIcon, variant: IconButtonVariant = .fill, size: IconButtonSize = .sm, iconSize: CGFloat? = nil,
-        badge: Bool = false, pressed: Bool = false
+        badge: Bool = false, pressed: Bool = false, waits: Bool = false
     ) {
         self.icon = icon
         self.variant = variant
@@ -107,7 +113,10 @@ struct IconButtonFace: View {
         self.iconSize = iconSize
         self.badge = badge
         self.pressed = pressed
+        self.waits = waits
     }
+
+    private var isEnabled: Bool { isNotDisabled && !waits }
 
     var body: some View {
         let drawing = ConceptIconView(icon, size: iconSize ?? (icon == .dots ? 22 : Size.icon), scales: false)
@@ -123,7 +132,7 @@ struct IconButtonFace: View {
                         .padding(.trailing, 10)
                 }
             }
-            .pressState(isHeldDown, in: .circle, hover: .highlight)
+            .pressState(isHeldDown && !waits, in: .circle, hover: .highlight)
             .contentShape(.rect)
         if !isEnabled {
             drawing.foregroundStyle(Palette.iconDim)
@@ -168,6 +177,7 @@ private struct IconButtonStyle: ButtonStyle {
             IconButton(label: "More", icon: .dots, variant: .bare) {}
             IconButton(label: "0.1 km less", icon: .minus, variant: .outline, size: .md) {}
             IconButton(label: "0.1 km more", icon: .plus, size: .lg) {}
+            IconButton(label: "Move Run up", icon: .chevronDown, variant: .bare, waits: true) {}
         }
         IconButton(label: "0.1 km less", icon: .minus, variant: .wash) {}
             .foregroundStyle(TrackerLabel.brick.palette.onSolid)

@@ -150,6 +150,7 @@ import Testing
 
     @Test func anActorNobodyHas() {
         #expect(P.missingTitle("mira.test", resolving: true) == "@mira.test" && P.missingTitle("@mira.test", resolving: true) == "@mira.test")
+        #expect(P.unanswered == MissingRecord(.failed, "This profile didn’t load", MissingRecord.failedLine))
         #expect(P.missingTitle("", resolving: true) == "This account" && P.missingTitle("mira.test", resolving: false) == "Can’t find this account")
         #expect(P.missing("mira.test", online: true) == P.Words("@mira.test can’t be found", "The handle may have changed, or the account may be gone."))
         #expect(P.missing("", online: false) == P.Words("This account can’t be found", "Finding someone needs a connection. Try again once you’re back online."))

@@ -255,6 +255,24 @@ private let follows = "trackerapp_follow_records", likes = "trackerapp_like_reco
         home.stop()
     }
 
+    /// Someone you block goes from Home at once, whether or not the read that
+    /// leaves them out comes back.
+    @Test func homeLeavesOutWhomYouBlock() async throws {
+        let social = try await world()
+        social.net.rows(entries, [entry(mira, "a"), entry(jonas, "b")])
+        await social.world.signIn()
+        for did in [mira, jonas] { social.store.followUser(did) }
+        let home = HomeFriendsModel(social.cx)
+        home.start()
+        await social.until { home.items.count == 2 }
+        social.net.fail(entries)
+        social.store.blockUser(mira)
+        #expect(home.items.map(\.actorDid) == [jonas])
+        await social.until { home.hasFailed }
+        #expect(home.items.map(\.actorDid) == [jonas])
+        home.stop()
+    }
+
     // MARK: One entry
 
     @Test func anEntryByItsAddress() async throws {

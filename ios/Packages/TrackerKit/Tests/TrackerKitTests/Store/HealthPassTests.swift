@@ -73,6 +73,39 @@ import Testing
         #expect(w.shown(steps) == ["18 = 100 auto"] && world.queued == queued)
     }
 
+    /// The year a tracker is first read, asked while the phone was locked: the
+    /// next pass that can asks for it, not for the last days alone.
+    @Test func whatALockedPhoneMissedIsAskedForAgain() async {
+        await start()
+        let steps = w.link("steps", "steps", copiesFrom: "2026-10-01")
+        w.health.set("steps", ["2026-10-18": 300, "2026-10-02": 20, "2026-02-01": 5])
+        w.health.setLocked(true)
+        await store.syncHealth(steps.uri, HealthDue(days: store.healthDays(365)))
+        #expect(await !store.healthChanged(["steps"], days: ["2026-10-02"]), "not read, so to be said again")
+        #expect(w.health.takeAsked().count == 2 && w.shown(steps).isEmpty)
+        w.health.setLocked(false)
+        await pass()
+        #expect(w.health.takeAsked() == ["days steps 2025-10-19 365"])
+        #expect(w.shown(steps) == ["01 = 5 auto", "02 = 20 auto", "18 = 300 auto"])
+        #expect(w.queued(steps) == ["02 = 20 auto", "18 = 300 auto"])
+        // Once.
+        #expect(await store.healthChanged(["steps"], days: ["2026-10-18"]))
+        #expect(w.health.takeAsked() == ["days steps 2026-10-18 1"])
+    }
+
+    /// A day seen to change is still known to have when it is read later: one
+    /// with nothing left in it goes.
+    @Test func aDeletedDayMissedGoesLater() async {
+        await start()
+        let steps = w.link("steps", "steps", copiesFrom: "2026-10-01")
+        w.entry(steps, "2026-10-05", 10, auto: true)
+        w.health.setLocked(true)
+        await store.healthChanged(["steps"], days: ["2026-10-05"])
+        w.health.setLocked(false)
+        await pass()
+        #expect(w.stored(steps).isEmpty && w.queued(steps) == ["- 05"])
+    }
+
     // MARK: Copied (step 2)
 
     @Test func copiesFromTheDayAgreed() async throws {
@@ -127,6 +160,20 @@ import Testing
     }
 
     // MARK: Taken away
+
+    /// A sample of another app's says only that it is gone: the last days are
+    /// read again, and the one it was in loses it.
+    @Test func aSampleDeletedOfADaysFigure() async {
+        await start()
+        let steps = w.link("steps", "steps")
+        w.health.set("steps", ["2026-10-17": 200, "2026-10-18": 300])
+        await pass()
+        w.health.set("steps", ["2026-10-17": 150, "2026-10-18": 300])
+        await store.healthChanged(["steps"], days: [])
+        #expect(w.shown(steps) == ["17 = 200 auto", "18 = 300 auto"])
+        await store.healthChanged(["steps"], days: [], deleted: ["A"])
+        #expect(w.shown(steps) == ["17 = 150 auto", "18 = 300 auto"])
+    }
 
     @Test func aDayGoesOnlyOnEvidence() async {
         await start()
@@ -201,7 +248,7 @@ import Testing
         // As the last launch's snapshot would have it.
         store.trackers = [steps]
         store.entriesByTracker = [:]
-        await store.healthChanged(["steps"], days: ["2026-10-05", "2026-10-18"])
+        #expect(await !store.healthChanged(["steps"], days: ["2026-10-05", "2026-10-18"]), "not copied yet")
         #expect(w.shown(steps) == ["05 = 70 auto", "18 = 300 auto"])
         #expect(world.queued.isEmpty && store.loadedAt == nil)
         world.services.fail { $0.kind == .put ? StoreWorld.error(503) : nil }
@@ -210,6 +257,27 @@ import Testing
         // The day by hand was only not read yet.
         #expect(store.loadedAt != nil && w.shown(steps) == ["05 = 7", "18 = 300 auto"])
         #expect(w.queued(steps) == ["18 = 300 auto"])
+    }
+
+    /// A private space may not give its entries when the rest comes back: one
+    /// logged by hand there, not known here, isn't written over.
+    @Test func waitsForASpacesEntries() async {
+        let (uri, rkey) = w.linkInSpace("steps", "steps", copiesFrom: "2026-10-01", day: "2026-10-17", 5)
+        w.health.set("steps", ["2026-10-17": 70, "2026-10-18": 300])
+        world.services.fail { $0.space != nil && $0.reads(.entry) ? StoreWorld.error(503) : nil }
+        await world.signIn()
+        await world.settle()
+        #expect(store.loadedAt != nil && store.tracker(byUri: uri) != nil && store.readEntries(for: uri).count == 2)
+        #expect(await !store.healthChanged(["steps"], days: ["2026-10-18"]))
+        await world.flush()
+        #expect(world.host.record(did: StoreWorld.me, collection: TrackerCollection.entry.nsid, rkey: rkey, space: StoreVectors.personal)?.value["value"] == 5)
+        #expect(store.entries(for: uri).isEmpty && world.queued.isEmpty)
+        // Read whole: the day by hand is known, and the other is copied.
+        world.services.fail { _ in nil }
+        await store.load()
+        await world.settle()
+        await world.flush()
+        #expect(store.entries(for: uri).map { $0.value["value"] } == [5, 300])
     }
 
     // MARK: What changes meanwhile
@@ -325,6 +393,29 @@ import Testing
         w.health.setEvents("mindfulSession", [session("2026-10-16", "A", 600)])
         await store.healthChanged(["mindfulSession"], days: ["2026-10-17"])
         #expect(w.shown(mindful) == ["16 = 600 auto", "18 = 300"])
+        // One deleted says only its UUID: the entry it made here says its day.
+        w.health.setEvents("mindfulSession", [])
+        await store.healthChanged(["mindfulSession"], days: [], deleted: ["A", "someone else's"])
+        #expect(w.shown(mindful) == ["18 = 300"])
+    }
+
+    /// A reading is a row and a day's flow a line, never a figure for the day.
+    @Test func rowsAndLinesAreEntriesOfTheirOwn() async {
+        await start()
+        let pressure = w.link("pressure", "bloodPressure", value: ["inputMethod": "form"], collection: "dataset")
+        let flow = w.link("flow", "menstrualFlow", value: ["inputMethod": "choice"], collection: "list")
+        w.health.setEvents("bloodPressure", [AutoEntryDiff.Derived(rkey: HealthDerivation.eventRkey(trackerURI: pressure.uri, uuid: "A"), date: "2026-10-17", fields: [
+            "fields": [["key": "systolic", "value": 121], ["key": "diastolic", "value": 79]],
+        ])])
+        w.health.setEvents("menstrualFlow", [AutoEntryDiff.Derived(rkey: HealthDerivation.eventRkey(trackerURI: flow.uri, uuid: "B"), date: "2026-10-18", fields: [
+            "value": 1, "choice": "light",
+        ])])
+        await pass()
+        let row = store.readEntries(for: pressure.uri).first?.value
+        #expect(row?["value"] == nil && row?["trackerKind"] == "dataset" && row?["fields"]?.arrayValue?.count == 2)
+        #expect(store.readEntries(for: flow.uri).first?.value["choice"] == "light" && w.shown(flow) == ["18 = 1 auto"])
+        #expect(w.health.takeAsked().allSatisfy { !$0.hasPrefix("days") })
+        #expect(w.stored(pressure).isEmpty && w.stored(flow).isEmpty && world.queued.isEmpty)
     }
 
     // MARK: What is gone
