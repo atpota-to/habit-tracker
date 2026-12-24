@@ -46,18 +46,23 @@ struct SegmentedProgress: View {
 
     var body: some View {
         let isPad = (layout ?? screenLayout) == .desktop
+        let height = isPad ? Size.progressSegmentHPad : Size.progressSegmentH
+        // A few points high, and a finger looking for it needs a target's worth.
+        let around = (Size.target - height) / 2
         HStack(spacing: 14) {
             HStack(spacing: isPad ? 5 : 4) {
                 ForEach(Array(segments.states.enumerated()), id: \.offset) { _, state in
                     ProgressSegment(state: state, surface: surface)
                 }
             }
-            .frame(height: isPad ? Size.progressSegmentHPad : Size.progressSegmentH)
+            .frame(height: height)
             .animation(Motion.fade, value: segments)
+            .padding(.vertical, around)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: label))
             .accessibilityValue(
                 Text(verbatim: valueText ?? A11yText.progressValueText(current: segments.current, total: segments.total)))
+            .padding(.vertical, -around)
             if showCount {
                 Text(verbatim: countText ?? A11yText.progressCountText(current: segments.current, total: segments.total))
                     .type(.secondary, weight: .bold)
