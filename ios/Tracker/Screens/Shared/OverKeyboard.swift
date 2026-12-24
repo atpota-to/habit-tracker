@@ -26,6 +26,7 @@ private struct OverKeyboard: ViewModifier {
     let typing: Typing
     @Namespace private var name
     @Environment(\.pageScroller) private var scroller
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
@@ -34,7 +35,7 @@ private struct OverKeyboard: ViewModifier {
                 guard typing.isTyping, let scroller else { return }
                 // Once the keys are up, and the system has moved the page its way.
                 try? await Task.sleep(for: .milliseconds(450))
-                if !Task.isCancelled { withAnimation(Motion.quick) { scroller.scrollTo(name) } }
+                if !Task.isCancelled { withAnimation(Motion.quick.unless(reduceMotion)) { scroller.scrollTo(name) } }
             }
     }
 }
