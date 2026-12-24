@@ -28,13 +28,16 @@ struct FlowCover: View {
 }
 
 /// Says when the cover has finished coming up (`onAppear` runs as it starts)
-/// and going down, and keeps VoiceOver off what is under it, which stays in the window. The tab
-/// bar is UIKit's, so SwiftUI's `accessibilityHidden` doesn't reach it.
+/// and going down, and keeps VoiceOver off what is under it, which stays in the
+/// window. The tab bar is UIKit's, so SwiftUI's `accessibilityHidden` doesn't
+/// reach it.
 private struct CoverWatch: UIViewControllerRepresentable {
     let isUp: () -> Void, isDown: () -> Void
 
     func makeUIViewController(context: Context) -> Controller { Controller() }
     func updateUIViewController(_ controller: Controller, context: Context) { (controller.isUp, controller.isDown) = (isUp, isDown) }
+    /// Taken out whole, it never says that it went.
+    static func dismantleUIViewController(_ controller: Controller, coordinator: ()) { controller.isDown() }
 
     final class Controller: UIViewController {
         var isUp: () -> Void = {}, isDown: () -> Void = {}
