@@ -175,12 +175,22 @@ nonisolated final class NewTrackerTests: XCTestCase {
     }
 
     @MainActor func testEveryStepPassesTheSystemsAudit() throws {
-        let steps = [("", "workout"), ("/details", "amount:Run"), ("/details", "auto"), ("/details", "books"), ("/goal", "amount:Run;goal"),
-                     ("/who", "count:Water"), ("/all", "form:Meals")]
+        try audit([("", "workout"), ("/details", "auto"), ("/goal", "amount:Run;goal"), ("/who", "count:Water"), ("/all", "form:Meals")])
+    }
+
+    /// Each kind has details of its own.
+    @MainActor func testEveryKindsDetailsPassTheSystemsAudit() throws {
+        try audit([
+            "yesno:Meditate", "count:Water", "amount:Run", "rating:Mood", "time:Reading", "notes:Garden", "form:Meals", "workout/run",
+            "project:Shed", "game:Darts", "books",
+        ].map { ("/details", $0) })
+    }
+
+    @MainActor private func audit(_ steps: [(step: String, draft: String)]) throws {
         for (step, draft) in steps {
             let app = open("/trackers/new" + step, "-new-tracker", draft)
             XCTAssertTrue(app.staticTexts.firstMatch.waitForExistence(timeout: 60))
-            // Every step is heard from, whatever one of them has.
+            // Every one is heard from, whatever one of them has.
             continueAfterFailure = true
             try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
                 XCTContext.runActivity(named: "\(step) \(draft): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
