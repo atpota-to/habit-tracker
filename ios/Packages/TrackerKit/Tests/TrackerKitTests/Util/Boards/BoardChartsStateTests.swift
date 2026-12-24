@@ -28,6 +28,19 @@ import Testing
         #expect(BoardChartsState.noMatchText(query: " tea ", D.boards[0]) == "Nothing called “tea” on Garden.")
     }
 
+    /// A drag goes any distance; one that lands where it stood writes nothing.
+    @Test func dropping() {
+        var state = BoardChartsState(boardUri: D.boards[0].uri)
+        let last = state.drop("at://w/1", before: nil, heading: "Weekly km", order: Self.order)
+        #expect(last == ["at://w/2", "at://w/3", "at://w/1"] && state.said == "Weekly km moved to 3 of 3.")
+        let up = state.drop("at://w/3", before: "at://w/1", heading: "Water", order: Self.order)
+        #expect(up == ["at://w/3", "at://w/1", "at://w/2"] && state.said == "Water moved to 1 of 3.")
+        for (uri, next) in [("at://w/1", "at://w/2"), ("at://w/3", nil), ("at://w/1", "at://w/1"), ("at://w/9", nil)] as [(String, String?)] {
+            #expect(state.drop(uri, before: next, heading: "X", order: Self.order) == nil)
+        }
+        #expect(state.said == "Water moved to 1 of 3.")
+    }
+
     @Test func arranging() {
         var state = BoardChartsState(boardUri: D.boards[0].uri)
         state.toggleArrange(charts: 1, query: "")
