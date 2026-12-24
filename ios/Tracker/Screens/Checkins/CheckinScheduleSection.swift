@@ -9,6 +9,9 @@ struct CheckinScheduleSection: View {
     let model: CheckinSetupViewModel
     let draft: CheckinDraft
     let stoppedAt: AccessibilityFocusState<String?>.Binding
+    /// The time VoiceOver goes to: one just added, or the one before one taken
+    /// out with its button.
+    @AccessibilityFocusState private var atTime: Int?
 
     var body: some View {
         CheckinsPanel(title: "When it asks") {
@@ -46,19 +49,27 @@ struct CheckinScheduleSection: View {
                 }
                 HStack(spacing: Space.s2) {
                     ClockPicker(label: "Time \(i + 1)", clock: time, suggested: CheckinSetup.freeTime(draft.times))
+                        .accessibilityFocused($atTime, equals: i)
                     if draft.times.count > 1 {
                         IconButton(
                             label: "Remove \(draft.times[i].isEmpty ? "time \(i + 1)" : draft.times[i])", icon: .close, variant: .bare,
                             iconSize: 18
-                        ) { model.removeTime(at: i) }
+                        ) {
+                            model.removeTime(at: i)
+                            atTime = max(0, i - 1)
+                        }
                     }
                 }
             }
             if !hint.isEmpty { FieldMessages(hint: hint) }
             CheckinErrorLine(field: "times", error: error, stoppedAt: stoppedAt)
-            Button("Add a time") { model.addTime() }
-                .buttonStyle(.concept(.secondary, size: .sm, icon: .plus))
-                .disabled(draft.times.count >= CheckinSetup.maxTimes)
+            Button("Add a time") {
+                let added = draft.times.count
+                model.addTime()
+                atTime = added
+            }
+            .buttonStyle(.concept(.secondary, size: .sm, icon: .plus))
+            .disabled(draft.times.count >= CheckinSetup.maxTimes)
         }
     }
 

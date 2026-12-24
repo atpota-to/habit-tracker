@@ -22,6 +22,10 @@ struct PreviewTransport: HTTPTransport {
     /// `shoot.mjs#SESSION_TOKEN`: no real session's.
     static let sessionToken = "preview-harness-session-token"
 
+    /// `shoot.mjs#ACCOUNT_TOKENS`: another of this device's accounts has its own.
+    private static let personToken = "preview-account-"
+    static func token(of person: PreviewPerson) -> String { personToken + person.key }
+
     struct Account: Sendable {
         var did: String
         var handle: String
@@ -100,7 +104,7 @@ struct PreviewTransport: HTTPTransport {
         switch ask.path {
         case "/oauth/session":
             if host.faults.booting { return nil }
-            guard ask.header("authorization") == "Bearer \(Self.sessionToken)" else {
+            guard let account = holder(of: ask) else {
                 return .previewJSON(["success": false, "error": "Missing or invalid authorization header", "authenticated": false], status: 401)
             }
             return .previewJSON(["authenticated": true, "capabilities": ["spaces": .bool(servesSpaces)],
@@ -145,13 +149,27 @@ struct PreviewTransport: HTTPTransport {
                              "appStoreConfigured": .bool(stripe == .appstore), "supporter": supporter])
     }
 
+    /// Whose session a request carries: the sample account's, or another
+    /// person's who signed in on this device (`-accounts`).
+    private func holder(of ask: Ask) -> Account? {
+        guard let token = ask.header("authorization")?.split(separator: " ").last.map(String.init) else { return nil }
+        if token == Self.sessionToken { return account }
+        guard token.hasPrefix(Self.personToken) else { return nil }
+        let key = token.dropFirst(Self.personToken.count)
+        return people?.all.first { $0.key == key }.map { Account(did: $0.did, handle: $0.handle, displayName: $0.displayName) }
+    }
+
     /// The round trip with no account's host in between: the consent page is
     /// an address that already holds the way back (`PreviewAuthenticator`).
+    /// Whoever the handle belongs to comes back signed in; anything else is
+    /// the sample account.
     private func login(_ ask: Ask) -> HTTPResponse {
-        guard ask["handle"]?.isEmpty == false, let back = ask["redirect_uri"], !back.isEmpty else {
+        guard let handle = ask["handle"], !handle.isEmpty, let back = ask["redirect_uri"], !back.isEmpty else {
             return .previewJSON(["success": false, "error": "Missing handle or redirect_uri"], status: 400)
         }
-        let trip = FormURLEncoding.query(items: [("session", .string(Self.sessionToken)), ("did", .string(account.did))])
+        let person = people?.find(handle).flatMap { $0.isYou ? nil : $0 }
+        let session = person.map(Self.token(of:)) ?? Self.sessionToken
+        let trip = FormURLEncoding.query(items: [("session", .string(session)), ("did", .string(person?.did ?? account.did))])
         let returned = back + (back.contains("?") ? "&" : "?") + trip
         return .previewJSON(["authUrl": .string("\(Self.pds)/oauth/authorize?" + FormURLEncoding.query(items: [("return", .string(returned))]))])
     }
@@ -191,6 +209,7 @@ struct PreviewTransport: HTTPTransport {
 
     /// `com.atproto.repo.*`, on the account's own host.
     private func repo(_ method: String, _ ask: Ask) -> HTTPResponse? {
+        let account = holder(of: ask) ?? account
         let named = ask["repo"] ?? ask.body["repo"]?.stringValue ?? account.did
         guard named == account.did || named == account.handle || !method.hasPrefix("com.atproto.repo.") else {
             return Self.fail("Could not find repo: \(named)", "InvalidRequest", status: 400)
