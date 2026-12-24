@@ -318,5 +318,5 @@ nonisolated final class PrimitivesTests: XCTestCase {
 extension XCUIElement {
     fileprivate var valueText: String { value as? String ?? "" }
     /// A toggle says it is on by its value, and any other button by being selected.
-    fileprivate var isOn: Bool { isSelected || valueText == "1" }
+    var isOn: Bool { isSelected || valueText == "1" }
 }

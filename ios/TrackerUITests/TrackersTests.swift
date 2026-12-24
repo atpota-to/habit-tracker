@@ -40,6 +40,19 @@ nonisolated final class TrackersTests: XCTestCase {
         XCTAssertTrue(starting(app, "Run, 14.1").waitForNonExistence(timeout: 10))
     }
 
+    /// A row's done button is a switch that says how it stands, turned on and
+    /// off again. (A real tile's one action is a counter's plus.)
+    @MainActor func testARowsDoneIsASwitch() {
+        let app = open()
+        let stretch = app.switches["Stretch done today"].firstMatch
+        wait(stretch)
+        XCTAssertFalse(stretch.isOn)
+        stretch.tap()
+        XCTAssertTrue(stretch.wait(for: \.isOn, toEqual: true, timeout: 10))
+        stretch.tap()
+        XCTAssertTrue(stretch.wait(for: \.isOn, toEqual: false, timeout: 10))
+    }
+
     @MainActor func testADoneCheckinFoldsAndOpens() {
         let app = open()
         let morning = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Morning check-in'")).firstMatch
