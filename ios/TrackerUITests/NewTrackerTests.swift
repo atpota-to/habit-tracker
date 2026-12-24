@@ -180,6 +180,8 @@ nonisolated final class NewTrackerTests: XCTestCase {
         for (step, draft) in steps {
             let app = open("/trackers/new" + step, "-new-tracker", draft)
             XCTAssertTrue(app.staticTexts.firstMatch.waitForExistence(timeout: 60))
+            // Every step is heard from, whatever one of them has.
+            continueAfterFailure = true
             try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
                 XCTContext.runActivity(named: "\(step) \(draft): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
                 // How far along it is: there is nothing there to press.
