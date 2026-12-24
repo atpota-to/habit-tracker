@@ -87,6 +87,7 @@ struct NoteInput: View {
             // the box's, which writes on.
             .lineLimit(1...)
             .focused(focus ?? $ownFocus)
+            .modifier(CaretByTouch(text: text, isFocused: isFocused))
             .foregroundStyle(surface.ink(trackerLabel))
             .tint(surface.ink(trackerLabel))
             .frame(maxWidth: .infinity, minHeight: max(line * CGFloat(minLines), 92), alignment: .topLeading)
@@ -94,16 +95,15 @@ struct NoteInput: View {
             .accessibilityHint(Text(verbatim: spokenHint))
             .padding(.horizontal, Space.s4)
             .padding(.vertical, 14)
-            .background(isOnCard ? Palette.onSolidWash : Palette.surface, in: shape)
-            .innerRing(
-                isOnCard ? (isFocused ? l.onSolid : l.onSolidLine) : (isFocused ? Palette.ink : Palette.lineField),
-                width: isOnCard ? (isFocused ? 2.5 : 1.5) : (isFocused ? 2 : 1), in: shape)
-            .contentShape(shape)
-            .onTapGesture {
+            .onTapBehind {
                 (focus ?? $ownFocus).wrappedValue = true
                 placing?.cancel()
                 placing = Task { await FirstResponder.writeOn { text } }
             }
+            .background(isOnCard ? Palette.onSolidWash : Palette.surface, in: shape)
+            .innerRing(
+                isOnCard ? (isFocused ? l.onSolid : l.onSolidLine) : (isFocused ? Palette.ink : Palette.lineField),
+                width: isOnCard ? (isFocused ? 2.5 : 1.5) : (isFocused ? 2 : 1), in: shape)
             .onChange(of: isFocused) { _, isFocused in if !isFocused { placing?.cancel() } }
     }
 
