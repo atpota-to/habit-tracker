@@ -12,7 +12,8 @@ import Foundation
 
 /// The one sentence about who can see the answers.
 public struct PrivacySentence: Sendable, Hashable {
-    /// "public" while any of them is, else "off-profile".
+    /// "public" while any of them is, else "off-profile"; the log sheet's own
+    /// "space", and "device" for what stays on this one.
     public var kind: String
     public var text: String
 

@@ -330,6 +330,17 @@ struct TrackerHistory: Hashable {
     /// an archived one.
     func canEdit(_ t: TrackerRef) -> Bool { TrackerPageLog.refusal(for: t, device: device(t)).isEmpty }
 
+    /// Whether this one of them can. What Apple Health filled in among sessions
+    /// logged here follows Apple Health: the next reading would undo an edit. A
+    /// number's day is typed over, and a workout is edited beside it.
+    func canEdit(_ entry: EntryRef, of t: TrackerRef) -> Bool {
+        guard canEdit(t), isStored(entry, of: t) else { return false }
+        return t.substrate == .number || !jsTruthy(entry.value["auto"]) || !Connections.logsItself(t, device: device(t))
+    }
+
+    /// Whether this one can be deleted.
+    func canDelete(_ entry: EntryRef, of t: TrackerRef) -> Bool { canChange(t) && isStored(entry, of: t) }
+
     /// A list's entries by day, the newest `limit` of them.
     func journal(_ entries: [EntryRef], now: Date, limit: Int) -> JournalPage {
         Journal(cal: cal, words: DateWords(locale: locale, cal: cal)).journalDays(entries, now: now, limit: limit)
