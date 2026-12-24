@@ -29,6 +29,13 @@ public enum HealthSyncID {
         return String(parts[1])
     }
 
+    /// The entry a sample of this app's says it is of; nil for a day's, or
+    /// another app's.
+    public static func entryURI(in syncID: String) -> String? {
+        guard syncID.utf8.starts(with: prefix.utf8), !syncID.utf8.contains(UInt8(ascii: "|")) else { return nil }
+        return String(syncID.dropFirst(prefix.count))
+    }
+
     /// The version of a save made at `savedAt`: whole milliseconds since 1970.
     /// Pass the moment of the save, never the record's `createdAt`, which an
     /// edit keeps, so an edited sample would never replace the old one.

@@ -175,20 +175,26 @@ import TrackerKit
 
     private func read(_ type: HKSampleType) async {
         do {
-            let anchor = try anchors.anchor(of: type)
-            let changes = try await kit.changes(type, since: anchor)
-            guard let metrics = types[type] else { return }
-            // The first time, only where to go on from: a link reads its
-            // tracker's past itself.
-            let change = anchor == nil ? HealthChange(metrics: metrics, days: nil)
-                : HealthChange(changes, of: type, metrics: metrics, now: clock.now(), cal: clock.cal)
+            let now = clock.now(), cal = clock.cal, change: HealthChange, next: HKQueryAnchor?
+            if let anchor = try anchors.anchor(of: type) {
+                let changes = try await kit.changes(type, since: anchor)
+                next = changes.anchor
+                change = HealthChange(changes, of: type, metrics: types[type] ?? [], now: now, cal: cal)
+            } else {
+                // The first time, only where to go on from: a link reads its
+                // tracker's past itself. With nothing lately, the next change
+                // is a first time again.
+                next = try await kit.anchor(type, from: cal.addingDays(-TrackerStore.healthWindow, to: cal.startOfDay(now)))
+                change = HealthChange(metrics: types[type] ?? [], days: nil)
+            }
+            guard types[type] != nil else { return }
             if !change.isEmpty {
                 guard await handle(change) else {
                     if types[type] != nil { unread.insert(type) }
                     return
                 }
             }
-            guard types[type] != nil, let next = changes.anchor else { return }
+            guard types[type] != nil, let next else { return }
             try anchors.set(next, of: type)
         } catch {
             if types[type] != nil { unread.insert(type) }

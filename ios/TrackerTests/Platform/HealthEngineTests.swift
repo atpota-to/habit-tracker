@@ -121,6 +121,19 @@ import TrackerKit
         #expect(store.loadedAt != nil && kit.watched.isEmpty)
     }
 
+    /// Behind the lock screen HealthKit may say what changed and not what a day
+    /// comes to: that is to be said again, and then it is read.
+    @Test func lockedWhenItChanged() async throws {
+        let weight = try await link((true, false))
+        try add(71.4, "2026-10-17", 8)
+        kit.setError(FakeHealthKit.locked)
+        let change = HealthChange(metrics: ["bodyMass"], days: ["2026-10-17"])
+        #expect(await !BackgroundTasks.healthChanged(change, container))
+        kit.setError(nil)
+        #expect(await BackgroundTasks.healthChanged(change, container))
+        #expect(days(store.effectiveEntriesByTracker, weight).contains("17 = 714000 auto"))
+    }
+
     /// Signing out ends it all, and leaves nothing of the account's here.
     @Test func signedOut() async throws {
         _ = try await link((true, true))

@@ -58,20 +58,20 @@ nonisolated enum BackgroundTasks {
     /// (20 §5.4). What comes of it is queued by the end of this, and sent in
     /// time of its own.
     ///
-    /// - Returns: whether it needn't be said again. While the account's records
-    ///   aren't read, nothing could be written to them.
+    /// - Returns: whether it needn't be said again: Apple Health answered, and
+    ///   the account's records were there for what it said.
     @MainActor static func healthChanged(_ change: HealthChange, _ container: AppContainer) async -> Bool {
         await container.start()
         let store = container.store
         // Nobody is signed in: whoever next is has their last days read.
         guard store.did != nil else { return container.auth.isReady }
         await hasLoaded(container)
-        await store.healthChanged(change.metrics, days: change.days, deleted: change.deleted)
+        let isDone = await store.healthChanged(change.metrics, days: change.days, deleted: change.deleted)
         if UIApplication.shared.applicationState == .background {
             store.persistNow()
             Task { await withBackgroundTime(healthRefreshID) { await store.flush() } }
         }
-        return store.loadedAt != nil
+        return isDone
     }
 
     /// Waits for the account's first read, however it ends; not for one that
