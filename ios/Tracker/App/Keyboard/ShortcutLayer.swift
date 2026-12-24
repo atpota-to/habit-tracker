@@ -284,9 +284,7 @@ extension KeyEquivalent {
 @MainActor enum KeyboardFocus {
     static var now: KeyboardRules.Focus {
         guard let window else { return .page }
-        FirstResponder.found = nil
-        UIApplication.shared.sendAction(#selector(UIResponder.reportFirstResponder), to: nil, from: nil, for: nil)
-        if let text = FirstResponder.found as? any UITextInput {
+        if let text = FirstResponder.now as? any UITextInput {
             // A text shown to be selected takes no keys.
             if (text as? UITextView)?.isEditable != false { return .text }
         }
@@ -329,13 +327,4 @@ extension UIViewController {
         default: false
         }
     }
-}
-
-@MainActor private enum FirstResponder {
-    static weak var found: UIResponder?
-}
-
-private extension UIResponder {
-    /// Sent to no one in particular, which is whoever has the keyboard.
-    @objc func reportFirstResponder() { FirstResponder.found = self }
 }
