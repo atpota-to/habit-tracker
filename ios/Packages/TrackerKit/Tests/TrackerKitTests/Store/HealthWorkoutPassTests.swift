@@ -301,6 +301,20 @@ import Testing
         #expect(w.health.takeAsked().isEmpty && w.overlay.trackersWithRoutes.isEmpty && store.currentTracker(time.uri) != nil)
     }
 
+    /// Out over midnight, its track begun a little after it: the route is said
+    /// to be of the day after the run's.
+    @Test func aRouteOfTheNextDay() async {
+        await world.signInThenOffline()
+        let t = running(routes: .public), late = run("late", "2026-10-13", "22:59"), next = run("next", "2026-10-14")
+        w.health.setWorkouts([late, next])
+        await pass()
+        _ = w.health.takeAsked()
+        w.health.setWorkouts([late, next], routes: ["late": Self.line])
+        #expect(await store.healthRoutesChanged(days: ["2026-10-14"]))
+        #expect(w.health.takeAsked() == ["workouts run 2026-10-01", "route late public", "route next public"])
+        #expect(shown(t).map { $0.hasSuffix("+route") } == [true, false] && shown(t)[0].hasPrefix("13"))
+    }
+
     /// Routes turned on, and Apple's sheet not asked for them yet: the runs
     /// are here without, and their routes are asked for once it was.
     @Test func routesNeverAskedFor() async {

@@ -155,10 +155,12 @@ extension TrackerStore {
         if health.overlay.routes[uri] == routes, !due.allRoutes {
             let shown = Dictionary((health.overlay.entriesByTracker[uri] ?? []).map { ($0.rkey, $0) }, uniquingKeysWith: { _, last in last })
             for i in found.indices {
-                guard let rkey = HealthWorkouts.rkey(found[i], cal: cal), let row = shown[rkey],
-                      !due.routes.contains(row.value["date"]?.stringValue ?? "") else { continue }
-                found[i].route = row.value["route"]?.objectValue
+                guard let rkey = HealthWorkouts.rkey(found[i], cal: cal), let row = shown[rkey] else { continue }
                 let ended = JSDate.parseMs(found[i].endedAt ?? found[i].startedAt, cal: cal) ?? nowMs
+                // A track can start after midnight, a little later than its workout.
+                let days = [row.value["date"]?.stringValue ?? "", cal.dayKey(JSEpoch.date(ms: Int(ended)))]
+                guard due.routes.isDisjoint(with: days) else { continue }
+                found[i].route = row.value["route"]?.objectValue
                 if found[i].route != nil || nowMs - ended > Self.lateRoute { asked.insert(rkey) }
             }
         }

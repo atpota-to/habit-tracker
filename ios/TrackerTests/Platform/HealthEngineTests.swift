@@ -162,6 +162,11 @@ import TrackerKit
             let text = String(decoding: try Data(contentsOf: file), as: UTF8.self)
             #expect(!text.contains("51.5") && !text.contains("\"lat\""), "\(file.lastPathComponent)")
         }
+        // What was copied is remembered by its key alone, and stays here.
+        let ledger = test.folder.appending(path: "health-workouts.json")
+        let text = String(decoding: try Data(contentsOf: ledger), as: UTF8.self)
+        #expect(text.contains(copy.rkey) && !text.contains(run.uuid.uuidString) && !text.contains("polyline"))
+        #expect(try ledger.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
         // Turned off: they are no longer read, or watched.
         store.updateTracker(try #require(store.trackers.first { $0.uri == running.uri }), ["routes": .remove])
         try await wait { kit.watched == [HKWorkoutType.workoutType().identifier] }
