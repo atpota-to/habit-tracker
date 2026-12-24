@@ -118,8 +118,9 @@ nonisolated struct DeepLink: Sendable, Equatable {
         }
         let place = RouteParser.tabForPath(path, me: me)
         switch target {
-        case .tracker(.history?):
-            return DeepLink(place: place, stack: above(uri, in: place) + [.tracker(uri: uri, suffix: nil), .tracker(uri: uri, suffix: .history)])
+        case .tracker(.history?) where place != .friends:
+            return DeepLink(place: place, stack: [.tracker(uri: uri, suffix: nil), .tracker(uri: uri, suffix: .history)])
+        // Someone else's has no history page of its own: it draws their tracker.
         case .tracker(let suffix):
             return DeepLink(place: place, stack: above(uri, in: place) + [.tracker(uri: uri, suffix: suffix)])
         case .settings(let written):

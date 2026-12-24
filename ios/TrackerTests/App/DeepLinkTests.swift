@@ -36,8 +36,7 @@ struct DeepLinkTests {
             ("/profile/did:plc:mira/to.atpota.tracker.number/3k", .friends,
              [.profile(actor: "did:plc:mira", tab: nil), .tracker(uri: "at://did:plc:mira/to.atpota.tracker.number/3k", suffix: nil)]),
             ("/profile/mira.test/to.atpota.tracker.number/3k/history", .friends,
-             [.profile(actor: "mira.test", tab: nil), .tracker(uri: "at://mira.test/to.atpota.tracker.number/3k", suffix: nil),
-              .tracker(uri: "at://mira.test/to.atpota.tracker.number/3k", suffix: .history)]),
+             [.profile(actor: "mira.test", tab: nil), .tracker(uri: "at://mira.test/to.atpota.tracker.number/3k", suffix: .history)]),
             // A member's tracker is on their group's page, and on no profile.
             ("/space/did:plc:rowan/to.atpota.tracker.group/3kcrew/did:plc:mira/to.atpota.tracker.number/km", .friends,
              [.groups, .group(uri: crew), .tracker(uri: "\(crew)/did:plc:mira/to.atpota.tracker.number/km", suffix: nil)]),
