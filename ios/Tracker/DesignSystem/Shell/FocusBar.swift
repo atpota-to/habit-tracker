@@ -107,6 +107,12 @@ struct FocusBar<Progress: View>: View {
     /// upright has less than the progress would take.
     private static var checkinSide: CGFloat { 124 }
 
+    /// An end of the iPad's bar, as wide as the other with nothing in it too,
+    /// so the middle stays in the middle.
+    private func side(_ edge: Alignment, @ViewBuilder _ content: () -> some View) -> some View {
+        HStack(spacing: Space.s3, content: content).frame(maxWidth: .infinity, alignment: edge)
+    }
+
     private var isPhone: Bool { (layout ?? screenLayout) == .phone }
     private var dim: Color { surface == .checkin ? Palette.checkinDim : Palette.dim }
 
