@@ -52,7 +52,7 @@ private struct ReportForm: View {
                     if !sending, form.problem != nil { scroll.scrollTo(Self.problemID) }
                 }
         }
-        .interactiveDismissDisabled(form.isHolding)
+        .holdsSheet(form.isHolding)
         // The form is gone, and the button that sent it: to the one there is.
         .onChange(of: form.phase) { focus = .done }
         .onChange(of: form.asksReason) { _, asks in if asks { focus = .reasons } }

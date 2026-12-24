@@ -10,7 +10,7 @@ import UIKit
 extension View {
     /// Runs when someone tries to swipe away the sheet this is in, tap outside
     /// it or close it with the keyboard, while `.interactiveDismissDisabled()`
-    /// holds it.
+    /// holds it (`.holdsSheet()` round a `SheetScaffold`).
     func onDismissAttempt(perform action: @escaping () -> Void) -> some View {
         background { DismissAttempts(action: action).accessibilityHidden(true) }
     }
