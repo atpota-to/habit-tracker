@@ -61,6 +61,8 @@ import TrackerKit
     @ObservationIgnored let focus = RouteFocus()
     /// The tracker settings being edited, which its sections' pages share.
     @ObservationIgnored let settingsDrafts = TrackerSettingsDrafts()
+    /// The Undo of a chart just taken off a board, which a sheet over it drops.
+    @ObservationIgnored let boardUndo = BoardUndo()
     @ObservationIgnored let overlays: OverlayCenter
     /// The signed-in account, as a link may name it.
     @ObservationIgnored var me: () -> RouteParser.Me? = { nil }
@@ -227,6 +229,7 @@ import TrackerKit
         hints.clear()
         focus.clear()
         settingsDrafts.clear()
+        boardUndo.letGo()
         address = nil
         firstCheckin = nil
     }
