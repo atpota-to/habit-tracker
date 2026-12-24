@@ -213,11 +213,11 @@ private struct CardPreview: View {
 
     var body: some View {
         let model = TrackerForm.previewModel(draft, subtitle: "", viewer: store.unitsViewer, locale: clock.locale)
-        PreviewCheckinCard(model: model, glyph: TrackerGlyph.draftAsTracker(draft), hasBadge: true)
+        if !ProcessInfo.processInfo.arguments.contains("-nocard") { PreviewCheckinCard(model: model, glyph: TrackerGlyph.draftAsTracker(draft), hasBadge: true)
             .allowsHitTesting(false)
             // Its words are read one by one, in a group of this name.
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(Text(verbatim: "Preview of the check-in card"))
+            .accessibilityLabel(Text(verbatim: "Preview of the check-in card")) }
     }
 }
 

@@ -229,7 +229,7 @@ struct FieldStack<Box: View, After: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if !hideLabel { FieldLabel(label, note: note).accessibilityHidden(true) }
+            if !hideLabel { FieldLabel(label, note: note).accessibilityHidden(!ProcessInfo.processInfo.arguments.contains("-readfields")) }
             box
             FieldMessages(hint: hint, error: error)
             after

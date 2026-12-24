@@ -199,4 +199,18 @@ nonisolated final class NewTrackerTests: XCTestCase {
             }
         }
     }
+    @MainActor func testTemporary() throws {
+        for (flag, other, drafts) in [("-readlabels", "-readfields", ["count:Water", "amount:Run", "rating:Mood"]), ("-readlabels", "-nocard", ["count:Water", "amount:Run"])] {
+            for draft in drafts {
+                let app = open("/trackers/new/details", "-new-tracker", draft, flag, other)
+                XCTAssertTrue(app.staticTexts.firstMatch.waitForExistence(timeout: 60))
+                continueAfterFailure = true
+                try app.performAccessibilityAudit(for: [.elementDetection]) { issue in
+                    XCTContext.runActivity(named: "TEMP \(flag) \(other) \(draft): \(issue.compactDescription)") { _ in }
+                    return true
+                }
+                XCTContext.runActivity(named: "TEMP done \(other) \(draft)") { _ in }
+            }
+        }
+    }
 }
