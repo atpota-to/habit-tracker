@@ -244,6 +244,21 @@ nonisolated struct HealthReadTests {
         #expect(runs[0].summary.moving == 1800.5 && runs[0].summary.sportNamed && runs[0].summary.distance == nil && runs[0].summary.hr == nil && runs[0].route == nil)
     }
 
+    /// Its distance under the type of its sport, its time without the pauses,
+    /// and what a tracker of that sport keeps of it.
+    @Test(arguments: SportID.allCases) func aSportsFigures(_ sport: SportID) async throws {
+        let time = DateInterval(start: b.at("2026-10-17", 7), duration: 3600)
+        b.kit.add(Workouts.other(sport.activity, time, moving: 3130.4, metres: 10_200.4, kcal: 712.3, up: 84.25))
+        let found = try await b.sync.workouts(sport: sport, since: time.start, until: time.end, cal: b.cal), one = try #require(found.first)
+        #expect(found.count == 1 && one.sport == sport && SportID(sport.activity) == sport && !one.fromThisApp)
+        #expect(one.summary == WorkoutSummary(sport: sport, sportNamed: true, startedAt: "2026-10-17T06:00:00.000Z", endedAt: "2026-10-17T07:00:00.000Z",
+                                              distance: 10_200.4, moving: 3130.4, elevation: 84.25, calories: 712.3))
+        for other in SportID.allCases where other != sport {
+            #expect(try await b.sync.workouts(sport: other, since: time.start, until: time.end, cal: b.cal).isEmpty)
+        }
+        #expect(SportID(.yoga) == nil)
+    }
+
     /// A public route comes back with its ends off, a private one whole, and
     /// never a point more.
     @Test func aRoute() async throws {
@@ -254,11 +269,15 @@ nonisolated struct HealthReadTests {
         #expect(shown == WorkoutRoute.storedRoute(points, visibility: .public)?.raw)
         for other in [UUID().uuidString, ""] { #expect(try await b.sync.route(of: other, visibility: .public) == nil) }
         // Not shared is no route; a locked phone is asked again.
-        for error in [FakeHealthKit.notAsked, HKError(.errorNoData), HKError(.errorInvalidArgument)] {
+        for error in [HKError(.errorNoData), HKError(.errorInvalidArgument)] {
             b.kit.setError(error)
             #expect(try await b.sync.route(of: uuid.uuidString, visibility: .public) == nil)
         }
         b.kit.setError(FakeHealthKit.locked)
         await #expect(throws: HKError.self) { try await b.sync.route(of: uuid.uuidString, visibility: .public) }
+        // Turned on where Apple's sheet never asked for them.
+        b.kit.setError(nil)
+        b.kit.setNeverAsked(HKSeriesType.workoutRoute())
+        await #expect(throws: HealthSourceError.notAsked) { try await b.sync.route(of: uuid.uuidString, visibility: .public) }
     }
 }
