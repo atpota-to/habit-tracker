@@ -1,6 +1,6 @@
 // The iPad's shell (docs/ios/port/11-screens-home-checkin.md §2.3): the app's
 // own sidebar beside the place you are in. `.sidebarAdaptable` tabs can't hold
-// New tracker, the next check-in or the account, so it is a split view.
+// New tracker, the next check-in or the account.
 //
 // The four stacks are all alive, as a tab bar's are, so a place is found as it
 // was left. Another place crossfades in 160 ms (10 §5.5), and the sidebar and
@@ -51,21 +51,25 @@ struct BootingPadShell: View {
     }
 }
 
-/// The sidebar and the page. Too narrow for both, the sidebar slides over.
+/// The sidebar and the page, side by side. Not a `NavigationSplitView`: its
+/// detail column takes the pushes of every stack in it onto one of its own, so
+/// a page open under Friends stayed up when You was pressed, and a place lost
+/// its pages to the next one's.
 private struct PadColumns<Sidebar: View, Detail: View>: View {
     @ViewBuilder let sidebar: Sidebar
     @ViewBuilder let detail: Detail
-    @State private var visibility = NavigationSplitViewVisibility.all
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        // The largest text needs a wider column to say its four words in.
-        let extra: CGFloat = typeSize.isAccessibilitySize ? 100 : 0
-        NavigationSplitView(columnVisibility: $visibility) {
-            sidebar.navigationSplitViewColumnWidth(min: Size.sidebarWMin + extra, ideal: Size.sidebarW + extra, max: Size.sidebarWMax + extra)
-        } detail: {
-            detail
+        HStack(spacing: 0) {
+            sidebar
+                // The largest text needs a wider column to say its four words in.
+                .frame(width: Size.sidebarW + (typeSize.isAccessibilitySize ? 100 : 0))
+                // The keyboard is the page's: the account stays where it was.
+                .ignoresSafeArea(.keyboard)
+                .accessibilityElement(children: .contain)
+            detail.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .navigationSplitViewStyle(.balanced)
+        .background { Palette.canvas.ignoresSafeArea() }
     }
 }
