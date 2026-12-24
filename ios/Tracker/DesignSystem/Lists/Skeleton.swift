@@ -24,6 +24,8 @@ struct SkeletonBlock: View {
     private let radius: CGFloat
     private let circle: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.surfaceTone) private var surface
+    @Environment(\.trackerLabel) private var label
 
     /// - Parameter circle: Round, as wide as it is high.
     init(width: SkeletonWidth = .full, height: CGFloat = 14, radius: CGFloat = Radius.skeleton, circle: Bool = false) {
@@ -46,7 +48,8 @@ struct SkeletonBlock: View {
 
     private var block: some View {
         let shape: RoundedRectangle = .rounded(radius)
-        return shape.fill(Palette.fill2)
+        // On a solid, its glass: the page's grey would be a patch on the colour.
+        return shape.fill(surface == .solid ? label.palette.glass : Palette.fill2)
             .overlay { if !reduceMotion { SkeletonSweep() } }
             .clipShape(shape)
     }

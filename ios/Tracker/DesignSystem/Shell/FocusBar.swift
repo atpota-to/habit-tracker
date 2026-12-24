@@ -59,25 +59,27 @@ struct FocusBar<Progress: View>: View {
     }
 
     var body: some View {
-        arranged
+        // A flow may draw progress on a phone alone: with none, the middle is
+        // its words.
+        Group(subviews: progress) { arranged($0) }
             .foregroundStyle(surface == .checkin ? Palette.checkinInk : Palette.ink)
             .surfaceTone(surface == .checkin ? .checkin : .page)
     }
 
-    @ViewBuilder private var arranged: some View {
+    @ViewBuilder private func arranged(_ progress: SubviewsCollection) -> some View {
         if isPhone {
             HStack(spacing: Space.s2) {
                 exitButton.frame(minWidth: Size.target)
-                centre.frame(maxWidth: .infinity)
-                HStack(spacing: 0) { count }.frame(minWidth: Size.target, alignment: .trailing)
+                centre(progress).frame(maxWidth: .infinity)
+                HStack(spacing: 0) { count(besides: progress) }.frame(minWidth: Size.target, alignment: .trailing)
             }
             .padding(EdgeInsets(top: 10, leading: 6, bottom: 0, trailing: 12))
         } else if surface == .checkin {
             HStack(spacing: Space.s6) {
                 exitButton.fixedSize().frame(minWidth: Self.checkinSide, maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: Space.s3) {
-                    centre
-                    count
+                    centre(progress)
+                    count(besides: progress)
                 }
                 .frame(maxWidth: 640).layoutPriority(1)
                 // Kept where there is no name to say, or the middle moves over.
@@ -88,10 +90,10 @@ struct FocusBar<Progress: View>: View {
         } else {
             HStack(spacing: Space.s4) {
                 exitButton.fixedSize().frame(maxWidth: .infinity, alignment: .leading)
-                centre
+                centre(progress)
                 HStack(spacing: Space.s3) {
                     contextWords
-                    count
+                    count(besides: progress)
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
@@ -107,11 +109,10 @@ struct FocusBar<Progress: View>: View {
     private static var checkinSide: CGFloat { 124 }
 
     private var isPhone: Bool { (layout ?? screenLayout) == .phone }
-    private var hasProgress: Bool { Progress.self != EmptyView.self }
     private var dim: Color { surface == .checkin ? Palette.checkinDim : Palette.dim }
 
-    @ViewBuilder private var centre: some View {
-        if hasProgress {
+    @ViewBuilder private func centre(_ progress: SubviewsCollection) -> some View {
+        if !progress.isEmpty {
             progress
         } else if let title {
             Text(verbatim: title).type(.buttonSm).lineLimit(1)
@@ -120,10 +121,10 @@ struct FocusBar<Progress: View>: View {
         }
     }
 
-    @ViewBuilder private var count: some View {
+    @ViewBuilder private func count(besides progress: SubviewsCollection) -> some View {
         if let step {
             Text(verbatim: step).type(.secondary, weight: .bold).foregroundStyle(dim).lineLimit(1).fixedSize()
-                .accessibilityHidden(hasProgress)
+                .accessibilityHidden(!progress.isEmpty)
         }
     }
 

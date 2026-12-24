@@ -88,7 +88,7 @@ private struct CheckinScreen: View {
             session.name, surface: .checkin, exit: exit, step: step, context: isAsking ? session.name : nil
         ) {
             if isAsking, let current = session.engine.current {
-                CheckinCards(session: session, current: current, isAtQuestion: $isAtQuestion)
+                CheckinCards(session: session, current: current, isAtQuestion: $isAtQuestion).showsTracker(current.tracker)
             } else {
                 CheckinNotAskingView(session: session, isAtQuestion: $isAtQuestion)
             }
@@ -102,6 +102,7 @@ private struct CheckinScreen: View {
         .sheet(item: $session.noteItem) { item in
             NoteSheet(session: session, item: item)
         }
+        .isCheckin(session.id, called: session.name)
         .onChange(of: session.engine.current?.uri) { old, new in
             // A new card's question is where VoiceOver starts; the first card
             // leaves it where the screen's opening put it.

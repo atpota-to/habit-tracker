@@ -99,11 +99,15 @@ public struct FolderSnapshot: Sendable, Hashable, Codable, Identifiable {
     /// Its trackers in its own order, private ones too: this never leaves the
     /// device.
     public var memberIDs: [String]
+    /// "5 trackers and 1 challenge", "No trackers yet"; "" when all it holds is
+    /// private and isn't here.
+    public var reading: String
 
-    public init(id: String, name: String, memberIDs: [String]) {
+    public init(id: String, name: String, memberIDs: [String], reading: String) {
         self.id = id
         self.name = name
         self.memberIDs = memberIDs
+        self.reading = reading
     }
 }
 

@@ -73,6 +73,8 @@ extension View {
             .environment(container.loadErrors)
             .environment(container.clocks)
             .environment(container.matches)
+            .environment(container.focus)
+            .environment(container.siriTip)
             .environment(\.services, container.services)
             .environment(\.social, container.social)
             .environment(\.actorDirectory, container.actors)
