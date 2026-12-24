@@ -38,6 +38,7 @@ struct UnresolvedLink<Action: View>: View {
     }
 }
 
+#if DEBUG
 #Preview("UnresolvedLink") {
     VStack(spacing: Space.s4) {
         UnresolvedLink(RecordUriState(status: .missing) {}, what: "challenge")
@@ -46,3 +47,4 @@ struct UnresolvedLink<Action: View>: View {
     .padding()
     .appEnvironment(.preview())
 }
+#endif

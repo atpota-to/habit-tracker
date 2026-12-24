@@ -79,9 +79,11 @@ private struct DrawsModeration: ViewModifier {
     }
 }
 
+#if DEBUG
 #Preview("BlockConfirmSheet") {
     Color.clear.sheet(isPresented: .constant(true)) {
         BlockConfirmSheet(person: PersonRef(did: "did:plc:mira", handle: "miraokafor.bsky.social", name: "Mira Okafor")) {}
     }
     .appEnvironment(.preview())
 }
+#endif
