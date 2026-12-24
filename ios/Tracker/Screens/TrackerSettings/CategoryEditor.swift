@@ -42,6 +42,7 @@ struct CategoryEditor: View {
                             .focused($focused, equals: row.id)
                             .submitLabel(row.index == rows.count - 1 ? .next : .done)
                             .onSubmit { focus(editor.submit(row.index, in: &words)) }
+                            .submitScope()
                         }
                     }
                 }

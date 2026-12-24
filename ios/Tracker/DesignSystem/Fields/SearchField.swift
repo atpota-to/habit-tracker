@@ -49,26 +49,17 @@ struct ConceptSearchField: View {
     var body: some View {
         HStack(spacing: size == .md ? 10 : Space.s2) {
             ConceptIconView(.search, size: size == .md ? 20 : 18, relativeTo: .callout).foregroundStyle(Palette.dim)
-            ZStack(alignment: .leading) {
-                if wrapsPrompt {
-                    // Still there under what is typed, so that the box keeps its height.
-                    promptText(prompt ?? "").type(role, weight: .regular)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.vertical, Space.s2)
-                        .opacity(text.isEmpty ? 1 : 0)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-                TextField(text: $text, prompt: promptText(wrapsPrompt ? "" : prompt ?? "")) { Text(verbatim: label) }
-                    .type(role, weight: .regular)
-                    .foregroundStyle(isEnabled ? Palette.ink : Palette.dim)
-                    .focused($isFocused)
-                    .modifier(FocusedToo(focus: focus))
-                    .submitLabel(.search)
-                    .accessibilityLabel(Text(verbatim: label))
-                    .accessibilityHint(Text(verbatim: hint ?? ""))
-                    .accessibilityAddTraits(.isSearchField)
-            }
+            let wraps = WrappedPrompt.isNeeded(for: prompt, at: textSize)
+            TextField(text: $text, prompt: promptText(wraps ? "" : prompt ?? "")) { Text(verbatim: label) }
+                .type(role, weight: .regular)
+                .foregroundStyle(isEnabled ? Palette.ink : Palette.dim)
+                .focused($isFocused)
+                .modifier(FocusedToo(focus: focus))
+                .submitLabel(.search)
+                .accessibilityLabel(Text(verbatim: label))
+                .accessibilityHint(Text(verbatim: hint ?? ""))
+                .accessibilityAddTraits(.isSearchField)
+                .modifier(WrappedPrompt(words: wraps ? prompt : nil, role: role, isShown: text.isEmpty))
             if let kbd, !isFocused, text.isEmpty, layout == .desktop { KbdHint(kbd) }
             if let onClear, !text.isEmpty {
                 Button {
@@ -94,10 +85,6 @@ struct ConceptSearchField: View {
     }
 
     private var role: TypeRole { size == .md ? .row : .rowSm }
-
-    /// The system shrinks a prompt that doesn't fit its field. At the largest
-    /// text sizes it is drawn here instead, on as many lines as it takes.
-    private var wrapsPrompt: Bool { textSize.isAccessibilitySize && prompt?.isEmpty == false }
 
     private func promptText(_ words: String) -> Text {
         Text(verbatim: words).foregroundStyle(Palette.placeholder)

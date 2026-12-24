@@ -39,11 +39,10 @@ struct GroupsCarousel: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: Space.s2))
         return layout {
             SectionHead(title: "Groups and challenges")
-            Button { router.openGroups() } label: { Text(verbatim: "See all") }
+            Button { router.openGroups() } label: { SectionActionWords("See all") }
                 .buttonStyle(.concept(.text, size: .sm))
                 .accessibilityLabel(Text(verbatim: "See all groups and challenges"))
-                .padding(.leading, textSize.isAccessibilitySize ? -Space.s2 : 0)
-                .padding(.trailing, -Space.s1)
+                .modifier(SectionActionInset())
         }
         .padding(.leading, 6)
     }

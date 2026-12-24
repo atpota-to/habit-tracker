@@ -114,6 +114,35 @@ nonisolated final class PublicPagesUITests: XCTestCase {
         readsOnly(app, "Whose it is")
     }
 
+    /// The standings and the notes are there to read, and the people in it lead
+    /// to their profiles. One that can't be shown has one way on.
+    @MainActor func testAChallenge() {
+        var app = open("challenge:Autumn kilometres")
+        XCTAssertTrue(app.staticTexts["Standings"].firstMatch.waitForExistence(timeout: 90))
+        let jonas = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Jonas Berg'")).firstMatch
+        XCTAssertTrue(jonas.waitForExistence(timeout: 30))
+        readsOnly(app, "Its standings")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More' OR label BEGINSWITH 'Share'")).count, 0)
+        jonas.tap()
+        XCTAssertTrue(app.buttons["Share profile"].waitForExistence(timeout: 30))
+        readsOnly(app, "Somebody in it")
+
+        app = open("challenge:100 km in November")
+        XCTAssertTrue(anything(app, "label CONTAINS 'Canal loop on the 1st, anyone?'").waitForExistence(timeout: 90))
+        readsOnly(app, "Its notes")
+        XCTAssertFalse(anything(app, "label CONTAINS 'Join it to add a note.'").exists)
+
+        // Gone: the way on is in the card on iPad, and in the bar on a phone.
+        app = open("/challenge/did:plc:preview7friend7ana/3knone")
+        XCTAssertTrue(anything(app, "label == 'This challenge is gone'").waitForExistence(timeout: 90))
+        let way = app.buttons.matching(NSPredicate(format: "label == 'What is [App name]?'"))
+        XCTAssertTrue(way.firstMatch.waitForExistence(timeout: 90))
+        XCTAssertEqual(way.count, 1)
+        readsOnly(app, "One that isn't there")
+        way.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Check in once or twice a day. Track anything."].waitForExistence(timeout: 30))
+    }
+
     /// The page the way in was pressed on is where it comes back to, on the tab
     /// it had, with what an account may do.
     @MainActor func testSigningInComesBackToThePage() {
@@ -148,7 +177,7 @@ nonisolated final class PublicPagesUITests: XCTestCase {
     }
 
     @MainActor func testTheyPassTheSystemsAudit() throws {
-        for (route, here) in [("person:Mira", "Mira Okafor"), ("activity:Mira", "Mira Okafor’s check-in"), ("detail:Mira/Run", "Run")] {
+        for (route, here) in [("person:Mira", "Mira Okafor"), ("activity:Mira", "Mira Okafor’s check-in"), ("detail:Mira/Run", "Run"), ("challenge:Autumn kilometres", "Standings")] {
             let app = open(route)
             XCTAssertTrue(app.staticTexts[here].firstMatch.waitForExistence(timeout: 90))
             try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
