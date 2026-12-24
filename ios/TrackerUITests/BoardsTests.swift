@@ -61,6 +61,11 @@ nonisolated final class BoardsTests: XCTestCase {
         down.tap()
         XCTAssertTrue(app.buttons["Move Run up"].wait(for: \.isEnabled, toEqual: true, timeout: 10))
         XCTAssertGreaterThan(app.buttons["Edit Run"].frame.minY, app.buttons["Edit Mood"].frame.minY)
+        // By hand, any distance.
+        app.staticTexts["Run"].firstMatch.press(
+            forDuration: 0.8, thenDragTo: app.staticTexts["Strength volume"].firstMatch, withVelocity: 200, thenHoldForDuration: 0.4)
+        XCTAssertTrue(app.buttons["Move Mood up"].wait(for: \.isEnabled, toEqual: false, timeout: 10))
+        XCTAssertGreaterThan(app.buttons["Edit Run"].frame.minY, app.buttons["Edit Water"].frame.minY)
         app.buttons["Done"].tap()
         wait(app.buttons["Edit the chart Run"], 10)
     }
@@ -123,11 +128,15 @@ nonisolated final class BoardsTests: XCTestCase {
         try audit(app, "Arrange")
         app.buttons["Edit Run"].tap()
         wait(app.buttons["Save"], 10)
-        try audit(app, "the chart sheet")
+        try audit(app, "the chart sheet", isOverThePage: true)
     }
 
-    @MainActor private func audit(_ app: XCUIApplication, _ place: String) throws {
-        try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
+    /// An iPad's sheet leaves the page's words in sight, dimmed, and the audit
+    /// takes them for words that can't be reached.
+    @MainActor private func audit(_ app: XCUIApplication, _ place: String, isOverThePage: Bool = false) throws {
+        var kinds: XCUIAccessibilityAuditType = [.hitRegion, .sufficientElementDescription, .trait]
+        if !isOverThePage || UIDevice.current.userInterfaceIdiom == .phone { kinds.insert(.elementDetection) }
+        try app.performAccessibilityAudit(for: kinds) { issue in
             XCTContext.runActivity(named: "\(place): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
             // The system's own tab bar.
             return issue.element?.elementType == .tabBar

@@ -35,7 +35,12 @@ struct BoardNameSheet: View {
             Button(state.saveLabel, action: save)
                 .buttonStyle(.concept(.primary, full: true, busy: state.busy, busyLabel: "Saving"))
         }
-        .onAppear { isNaming = true }
+        .task {
+            // Once the sheet is as tall as what is in it: a keyboard that comes
+            // before then leaves it as tall as the screen.
+            guard (try? await Task.sleep(for: .milliseconds(100))) != nil else { return }
+            isNaming = true
+        }
     }
 
     private func close() { controls.isSheetUp = false }
