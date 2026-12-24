@@ -65,10 +65,8 @@ public extension TrackerStore {
     ///   says it again (it doesn't move its place in Apple Health's changes).
     @discardableResult
     func healthChanged(_ metrics: Set<String>, days: Set<String>?, deleted: Set<String> = []) async -> Bool {
-        guard did != nil, health.isAvailable, !health.device.isHeld else { return false }
         let due = days.map { HealthDue(days: $0, vouched: $0) } ?? HealthDue(days: healthDays(Self.healthWindow))
-        let generation = generation, changed = filledIn.compactMap(healthLinked).filter { metrics.contains($0.link.metric ?? "") }
-        for linked in changed {
+        return await readChanged({ metrics.contains($0.link.metric ?? "") }) { linked in
             var due = due
             if linked.isEvent {
                 let gone = deletedDays(of: linked, deleted)
@@ -76,12 +74,23 @@ public extension TrackerStore {
             } else if !deleted.isEmpty {
                 due.add(HealthDue(days: healthDays(Self.healthWindow)))
             }
-            await syncHealth(linked.tracker.uri, due)
-            guard generation == self.generation else { return false }
+            return due
         }
-        return loadedAt != nil && changed.map(\.tracker.uri).allSatisfy {
-            healthSession.unread[$0] == nil && healthSession.awaitingLoad[$0] == nil
-        }
+    }
+
+    /// Routes of workouts were saved in Apple Health, or deleted. It says
+    /// nothing of the workouts themselves, which only `healthChanged` does.
+    ///
+    /// - Parameters:
+    ///   - days: the local days those saved are of; nil when it can't be told,
+    ///     and then the last ones' are asked for again.
+    ///   - wereDeleted: a route that is gone doesn't say whose it was, so every
+    ///     one is asked for again.
+    /// - Returns: as `healthChanged`.
+    @discardableResult
+    func healthRoutesChanged(days: Set<String>?, wereDeleted: Bool = false) async -> Bool {
+        let due = HealthDue(routes: days ?? healthDays(Self.healthWindow), allRoutes: wereDeleted)
+        return await readChanged({ $0.isWorkout && healthRoutes($0.tracker) != nil }) { _ in due }
     }
 
     /// `HealthGate.save` for what is logged by hand on this tracker, asked at
@@ -93,6 +102,19 @@ public extension TrackerStore {
 }
 
 extension TrackerStore {
+    /// Reads again, one after another, the trackers something changed for.
+    private func readChanged(_ isAbout: (HealthLinked) -> Bool, _ due: (HealthLinked) -> HealthDue) async -> Bool {
+        guard did != nil, health.isAvailable, !health.device.isHeld else { return false }
+        let generation = generation, changed = filledIn.compactMap(healthLinked).filter(isAbout)
+        for linked in changed {
+            await syncHealth(linked.tracker.uri, due(linked))
+            guard generation == self.generation else { return false }
+        }
+        return loadedAt != nil && changed.map(\.tracker.uri).allSatisfy {
+            healthSession.unread[$0] == nil && healthSession.awaitingLoad[$0] == nil
+        }
+    }
+
     /// The trackers this device fills in.
     private var filledIn: [RepoRecord] {
         trackers.filter { t in healthLinked(t).map(readsHealth) ?? false }
@@ -178,18 +200,21 @@ extension TrackerStore {
         }
     }
 
-    /// Trackers deleted on another device, and links that changed there: what
-    /// this one keeps of them goes. One in a space may only not have been read.
+    /// Trackers deleted on another device, and links that changed or stopped
+    /// reading there: what this one keeps of them goes, as it does when they
+    /// change here. One in a space may only not have been read.
     private func forgetGoneHealth(_ did: String) {
         for (uri, entry) in health.device.state.trackers where HealthDeviceState.isOwn(uri, did) {
             guard currentTracker(uri) != nil else {
                 if !SpaceURI.isSpace(uri) { forgetHealth(of: uri) }
                 continue
             }
-            let metric = healthLinked(uri)?.link.metric
-            if let metric, let held = entry.metric, JSText.utf8Equal(metric, held) { continue }
+            let linked = healthLinked(uri), metric = linked?.link.metric
+            let isSameType = metric.map { JSText.utf8Equal($0, entry.metric ?? "") } ?? false
+            if isSameType, linked?.reads == true { continue }
             health.overlay.forget(trackerURI: uri)
-            if let metric { health.device.update(uri) { $0.metric = metric } }
+            health.ledger.remove(uri)
+            if let metric, !isSameType { health.device.update(uri) { $0.metric = metric } }
         }
     }
 
@@ -283,6 +308,21 @@ extension TrackerStore {
             copyHealth(now, derived, on: days, due, mode)
         }
         return derived.count
+    }
+
+    /// A tracker filled in here was changed, by hand: what Apple Health gives
+    /// it is worked out again where that depends on it. A workout tracker's
+    /// columns, sport and routes say what is read of a workout, and a number's
+    /// measure what its figures are in.
+    func healthFollows(_ before: RepoRecord) {
+        guard health.device.entry(before.uri)?.syncHere == true, let now = healthLinked(before.uri), readsHealth(now) else { return }
+        let keys = now.isWorkout ? ["sport", "fields", "routes"] : ["unit", "scale", "dimension"]
+        guard keys.contains(where: { before.value[$0] != now.tracker.value[$0] }) else { return }
+        let generation = generation, due = HealthDue(days: healthDays(Self.healthFirstRead), force: true)
+        Task {
+            guard generation == self.generation else { return }
+            await syncHealth(before.uri, due)
+        }
     }
 
     /// Asked for again with the next pass, while the tracker still reads here.

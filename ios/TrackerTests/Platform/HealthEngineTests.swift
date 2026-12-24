@@ -17,8 +17,10 @@ import TrackerKit
     private let engine: HealthEngine
     private let folder = FileManager.default.temporaryDirectory.appending(path: "health-\(UUID().uuidString)", directoryHint: .isDirectory)
 
-    init() throws {
-        let arguments = try #require(try PreviewArguments(launch: ["Tracker", "-fixture", "measured", "-now", "2026-10-18T20:20"]))
+    init() throws { try self.init("measured") }
+
+    private init(_ fixture: String) throws {
+        let arguments = try #require(try PreviewArguments(launch: ["Tracker", "-fixture", fixture, "-now", "2026-10-18T20:20"]))
         let world = try PreviewFixture.world(arguments, timeZone: TimeZone(identifier: "Europe/London") ?? .gmt)
         kit = FakeHealthKit(world.clock.cal)
         engine = HealthEngine(kit: kit, folder: folder, word: .iPhone, clock: world.clock, log: .silent)
@@ -111,6 +113,81 @@ import TrackerKit
         #expect(store.applyHealth(HealthApply(choice: nil, linkIn: .record, removeSaved: true), to: weight.uri))
         #expect(!store.maySaveToHealth(weight.uri))
         try await wait { kit.ours.isEmpty }
+    }
+
+    // MARK: A workout tracker
+
+    /// From a run on the Watch to a row here and a copy in the tracker: its
+    /// figures and the line of its route with the ends off, and nothing of the
+    /// track it came from.
+    @Test func aRunWithItsRoute() async throws {
+        let test = try HealthEngineTests("workouts"), kit = test.kit, store = test.store
+        await test.container.start()
+        try await wait { store.loadedAt != nil }
+        let running = try #require(store.trackers.first { $0.tracker.name == "Running" })
+        // Linked on another device, on the 15th.
+        let link: JSONObject = ["metric": "workout", "direction": "read", "linkedAt": "2026-10-15T08:00:00.000Z"]
+        store.updateTracker(running, ["routes": .set(["visibility": "public"]), "health": .set(.object(link))])
+        let run = try test.run("2026-10-18", at: 9), before = try test.run("2026-10-16", at: 9)
+        kit.add(before, run)
+        for one in [before, run] { kit.setTrack(Self.track, of: one.uuid) }
+        #expect(try test.linkRuns(running, from: "2026-10-18"))
+        let line = try #require(WorkoutRoute.storedRoute(Self.track, visibility: .public))
+        func rows(_ entries: [EntryRef]?, _ day: String) -> [EntryRef] {
+            (entries ?? []).filter { $0.value["startedAt"]?.stringValue == "\(day)T08:00:00.000Z" }
+        }
+        try await wait { rows(store.entriesByTracker[running.uri], "2026-10-18").count == 1 }
+
+        let copy = try #require(rows(store.entriesByTracker[running.uri], "2026-10-18").first)
+        #expect(copy.rkey == WorkoutRoute.importRkey("healthkit:\(run.uuid.uuidString)", startedAt: "2026-10-18T08:00:00.000Z", cal: kit.cal))
+        #expect(copy.value["route"] == .object(line.raw) && copy.value["visibility"] == "unlisted" && copy.value["auto"] == true)
+        #expect(copy.value["endedAt"] == "2026-10-18T08:30:00.500Z" && copy.value["value"] == nil)
+        #expect(copy.value["fields"] == [["key": "moving", "value": 1801], ["key": "elevation", "value": 62_500]])
+        // The one before the day agreed on is shown, and nowhere else.
+        #expect(rows(store.entriesByTracker[running.uri], "2026-10-16").isEmpty)
+        let shown = try #require(rows(store.effectiveEntriesByTracker[running.uri], "2026-10-16").first)
+        #expect(shown.value["route"] == .object(line.raw))
+
+        // Its routes are watched now, and one that was deleted is gone here.
+        try await wait { kit.watched == [HKWorkoutType.workoutType().identifier, HKSeriesType.workoutRoute().identifier] }
+        kit.setTrack([], of: before.uuid)
+        let gone = HealthChange(metrics: ["workout"], days: [], deleted: ["A"], isOfRoutes: true)
+        #expect(await BackgroundTasks.healthChanged(gone, test.container))
+        #expect(rows(store.effectiveEntriesByTracker[running.uri], "2026-10-16").first.map { $0.value["route"] == nil } == true)
+        #expect(rows(store.entriesByTracker[running.uri], "2026-10-18").first?.value["route"] == .object(line.raw))
+
+        // Not one point of the track is on this device or on its way out.
+        try await wait { FileManager.default.fileExists(atPath: test.folder.appending(path: "health-overlay.json").path) }
+        for file in try FileManager.default.contentsOfDirectory(at: test.folder, includingPropertiesForKeys: nil) {
+            let text = String(decoding: try Data(contentsOf: file), as: UTF8.self)
+            #expect(!text.contains("51.5") && !text.contains("\"lat\""), "\(file.lastPathComponent)")
+        }
+        // What was copied is remembered by its key alone, and stays here.
+        let ledger = test.folder.appending(path: "health-workouts.json")
+        let text = String(decoding: try Data(contentsOf: ledger), as: UTF8.self)
+        #expect(text.contains(copy.rkey) && !text.contains(run.uuid.uuidString) && !text.contains("polyline"))
+        #expect(try ledger.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+        // Turned off: they are no longer read, or watched.
+        store.updateTracker(try #require(store.trackers.first { $0.uri == running.uri }), ["routes": .remove])
+        try await wait { kit.watched == [HKWorkoutType.workoutType().identifier] }
+    }
+
+    /// Three kilometres north, a point every five seconds.
+    private static let track = (0 ... 300).map { GeoPoint(lat: 51.5 + Double($0) * 0.00009, lon: -0.1, t: 1_792_310_400_000 + Double($0) * 5000) }
+
+    /// Half an hour and half a second, and 62.5 m up.
+    private func run(_ day: String, at hour: Int) throws -> HKWorkout {
+        let start = try #require(kit.cal.parseLocal(day: day, hour: hour))
+        return Workouts.of(.running, DateInterval(start: start, duration: 1800.5),
+                           [HKMetadataKeyElevationAscended: HKQuantity(unit: .meter(), doubleValue: 62.5)])
+    }
+
+    private func linkRuns(_ running: RepoRecord, from day: String) throws -> Bool {
+        let tracker = try #require(store.trackers.first { $0.uri == running.uri })
+        let consent = CopyConsent(metric: "workout", sport: "run", confirmedAt: "2026-10-18T19:00:00.000Z", wordsVersion: HealthWords.consentVersion,
+                                  from: day, copyPast: false, repo: .publicRepo, origin: .settings, scope: HealthCopyScope.of(tracker: tracker))
+        let choice = HealthChoice(preset: "workout-run", read: true, save: false, destination: .tracker, copyPast: false)
+        return store.applyHealth(HealthApply(choice: choice, linkIn: .record, consent: consent), to: running.uri)
     }
 
     /// HealthKit started the app: the account is waited for, and what changed

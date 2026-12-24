@@ -31,6 +31,25 @@ import Testing
             #expect(code.firstMatch(of: app) == nil, "\(path):\(line) reaches into the app: \(code)")
         }
     }
+
+    /// The sample account is a Debug build's: a preview over it outside
+    /// `#if DEBUG` stops a Release build, which nothing builds by itself.
+    @Test func theSampleAccountIsDebugs() throws {
+        let sample = /(?:AppContainer|container: |appEnvironment\()\.preview\(/
+        var file = "", conditions: [Bool] = []
+        for (path, line, code) in try SourceFiles.lines(under: "Tracker") {
+            if path != file { (file, conditions) = (path, []) }
+            let word = code.drop { $0 == " " }
+            if word.hasPrefix("#if") {
+                conditions.append(word == "#if DEBUG")
+            } else if word.hasPrefix("#else"), !conditions.isEmpty {
+                conditions[conditions.count - 1] = false
+            } else if word.hasPrefix("#endif") {
+                _ = conditions.popLast()
+            }
+            #expect(code.firstMatch(of: sample) == nil || conditions.contains(true), "\(path):\(line) isn't in #if DEBUG: \(code)")
+        }
+    }
 }
 
 nonisolated private enum SourceFiles {

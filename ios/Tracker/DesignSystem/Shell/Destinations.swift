@@ -14,7 +14,10 @@ nonisolated extension Place {
         }
     }
 
-    /// Its symbol. The tab bar fills the current one itself.
+    /// Its symbol while you are in it.
+    var currentSymbol: String { "\(symbol).fill" }
+
+    /// Its symbol.
     var symbol: String {
         switch self {
         case .home: "house"

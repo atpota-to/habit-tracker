@@ -11,26 +11,19 @@ import TrackerKit
 
 struct PadShell: View {
     @Environment(AppRouter.self) private var router
-    @Environment(TrackerStore.self) private var store
 
     var body: some View {
         PadColumns {
             AppSidebar()
         } detail: {
-            VStack(spacing: 0) {
-                if let running = RunningClockStrip.shown(store.runningTimer, at: router.path(showing: router.selectedTab)) {
-                    // Over the page, which would draw across its rule.
-                    RunningClockBand(running: running).zIndex(1)
-                }
-                TabView(selection: Binding(get: { router.selectedTab }, set: { router.select($0) })) {
-                    ForEach(Place.allCases, id: \.self) { place in
-                        Tab(place.label, systemImage: place.symbol, value: place) {
-                            PlaceStack(place: place).toolbar(.hidden, for: .tabBar)
-                        }
+            TabView(selection: Binding(get: { router.selectedTab }, set: { router.select($0) })) {
+                ForEach(Place.allCases, id: \.self) { place in
+                    Tab(place.label, systemImage: place.symbol, value: place) {
+                        PlaceStack(place: place).toolbar(.hidden, for: .tabBar)
                     }
                 }
-                .tabViewStyle(.tabBarOnly)
             }
+            .tabViewStyle(.tabBarOnly)
         }
     }
 }

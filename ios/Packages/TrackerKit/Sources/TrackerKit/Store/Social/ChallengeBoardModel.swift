@@ -61,6 +61,8 @@ import Observation
         var blocked: Set<String>
         var did: String?
         var place: GroupBoard.Place?
+        /// Of the tracker you count it with, Apple Health's figures among them.
+        var entries: [RepoRecord]?
         var joined: Bool
         var day: String
         var viewer: UnitsViewer
@@ -74,12 +76,11 @@ import Observation
         let now = clock.now(), did = store.did
         let joined = store.participation(forChallenge: challenge.uri) != nil
         let key = Made(challenge: challenge, reading: standings.reading, measure: standings.measure, blocked: blocks.both, did: did,
-                       place: place, joined: joined, day: clock.cal.dayKey(now), viewer: store.unitsViewer)
+                       place: place, entries: place?.readEntries(store), joined: joined, day: clock.cal.dayKey(now), viewer: store.unitsViewer)
         return made.value(for: key) {
-            let tracker: TrackerRef? = if case .in(let mine) = place { mine.tracker } else { nil }
-            return .open(challenge.challenge, key.reading, measure: key.measure, blocked: key.blocked, myDid: did, joined: joined,
-                         counted: !Groups.notInvited(challenge, viewerDid: did), status: store.challengeSelfProgress(challenge),
-                         entries: tracker.map { store.readEntries(for: $0.uri) }, now: now, cal: clock.cal)
+            .open(challenge.challenge, key.reading, measure: key.measure, blocked: key.blocked, myDid: did, joined: joined,
+                  counted: !Groups.notInvited(challenge, viewerDid: did), status: store.challengeSelfProgress(challenge),
+                  entries: key.entries, now: now, cal: clock.cal)
         }
     }
 }
@@ -92,6 +93,15 @@ extension GroupBoard {
         guard let participation = store.participation(forChallenge: uri) else { return .out(did: did) }
         let tracker = Analytics.truthyString(participation.value["tracker"]).flatMap { store.tracker(byUri: $0) }
         return .in(Mine(did: did, participation: participation, tracker: tracker, entries: tracker.map { store.entries(for: $0.uri) } ?? []))
+    }
+}
+
+private extension GroupBoard.Place {
+    /// What your own progress counts, which moves when only Apple Health's
+    /// figures do; nil with no tracker.
+    @MainActor func readEntries(_ store: TrackerStore) -> [RepoRecord]? {
+        guard case .in(let mine) = self, let tracker = mine.tracker else { return nil }
+        return store.readEntries(for: tracker.uri)
     }
 }
 
@@ -286,7 +296,7 @@ extension GroupBoard {
         var challenge: RepoRecord, landed: Int, place: GroupBoard.Place, day: String, viewer: UnitsViewer
     }
     private struct Own: Equatable {
-        var challenge: RepoRecord, place: GroupBoard.Place?, day: String, viewer: UnitsViewer
+        var challenge: RepoRecord, place: GroupBoard.Place?, entries: [RepoRecord]?, day: String, viewer: UnitsViewer
     }
 
     /// Everyone in it by the challenge's rule, you marked.
@@ -303,7 +313,8 @@ extension GroupBoard {
     /// Your own progress in it.
     var ownStatus: GoalStatus? {
         guard let challenge = challenge() else { return nil }
-        let key = Own(challenge: challenge, place: GroupBoard.place(in: challenge.uri, cx.store),
+        let place = GroupBoard.place(in: challenge.uri, cx.store)
+        let key = Own(challenge: challenge, place: place, entries: place?.readEntries(cx.store),
                       day: cx.clock.cal.dayKey(cx.clock.now()), viewer: cx.store.unitsViewer)
         return progress.value(for: key) { cx.store.challengeSelfProgress(challenge) }
     }

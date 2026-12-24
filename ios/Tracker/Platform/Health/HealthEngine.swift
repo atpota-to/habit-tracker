@@ -5,6 +5,7 @@
 import Foundation
 import HealthKit
 import TrackerKit
+import UIKit
 
 @MainActor final class HealthEngine {
     let kit: any HealthKitStore
@@ -31,10 +32,12 @@ import TrackerKit
         self.kit = kit
         self.sync = sync
         store = box
-        health = StoreHealth(source: sync, access: HealthAccessProbe(kit: kit), device: device,
-                             overlay: HealthOverlay(cacheURL: file("health-overlay.json").url),
+        let overlay = HealthOverlay(cacheURL: file("health-overlay.json").url)
+        var health = StoreHealth(source: sync, access: HealthAccessProbe(kit: kit), device: device, overlay: overlay,
                              ledger: HealthWorkoutLedgerStore(file: file("health-workouts.json"), log: log), word: word, log: log)
-        observers = HealthObservers(kit: kit, device: device, anchors: AnchorStore(file("health-anchors.plist")), clock: clock, log: log)
+        health.isInFront = { UIApplication.shared.applicationState != .background }
+        self.health = health
+        observers = HealthObservers(kit: kit, device: device, overlay: overlay, anchors: AnchorStore(file("health-anchors.plist")), clock: clock, log: log)
         observers.unlinked = {
             Task {
                 do {

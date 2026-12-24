@@ -17,12 +17,16 @@ struct CheckinSetupView: View {
     @Environment(ToastCenter.self) private var toasts
     @Environment(ReminderCenter.self) private var reminders
     @Environment(LoadErrorCenter.self) private var loadErrors
+    @Environment(AppRouter.self) private var router
+    @Environment(\.appRoute) private var route
     @Environment(\.storeClock) private var clock
 
     var body: some View {
         CheckinSetupPage(
-            model: CheckinSetupViewModel(
-                id: id, store: store, device: device, health: health, sync: sync, toasts: toasts, reminders: reminders, clock: clock),
+            model: router.keep(route) {
+                CheckinSetupViewModel(
+                    id: id, store: store, device: device, health: health, sync: sync, toasts: toasts, reminders: reminders, clock: clock)
+            },
             retry: LoadRetry(center: loadErrors, store: store))
     }
 }
@@ -59,6 +63,7 @@ private struct CheckinSetupPage: View {
                 }) { CheckinLeaveSheet(model: model, question: question) }
         }
         .onAppear { model.read() }
+        .onDisappear { question.settle(false) }
         .task { await model.keepUp() }
         .asksBeforeLeaving(when: { model.state.dirty && !isLeaving }, onTabChange: true, ask: ask)
         .guardsBack(when: model.state.dirty && !isLeaving)
