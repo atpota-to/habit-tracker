@@ -69,6 +69,18 @@ public struct BoardChartsState: Sendable, Hashable {
         return next
     }
 
+    /// A row dragged to stand before `next`, or last with nil: the same, over
+    /// any distance (the web has only the buttons).
+    public mutating func drop(_ uri: String, before next: String?, heading: String, order: [String]) -> [String]? {
+        guard order.contains(uri), next != uri else { return nil }
+        var list = order.filter { $0 != uri }
+        let to = next.flatMap { list.firstIndex(of: $0) } ?? list.count
+        list.insert(uri, at: to)
+        guard list != order else { return nil }
+        said = "\(heading) moved to \(to + 1) of \(list.count)."
+        return list
+    }
+
     /// A row's line in Arrange: "Bars, each week · Tracker deleted".
     public static func arrangeMeta(_ tile: WidgetTile, tracker: TrackerRef?) -> String {
         [tile.kindWord, tracker == nil ? "Tracker deleted" : ""].filter { !$0.isEmpty }.joined(separator: " · ")

@@ -4,7 +4,8 @@
 // each chart is a record of its own, naming the board and the tracker it draws.
 //
 // Both are public records of yours, so no chart may name a tracker kept in a
-// space: it would publish the space, and the tracker.
+// space: it would publish the space, and the tracker. `boardShare` and
+// `chartShare` are what the composer is opened on (`shareBoard.js`).
 
 import Foundation
 
@@ -124,5 +125,44 @@ public extension TrackerStore {
         if LeakRule.canReference(dest: nil, uri: tracker?.stringValue) { return false }
         toasts.push(LeakRefusal.widget.message, .error)
         return true
+    }
+}
+
+// MARK: - Posts
+
+public extension TrackerStore {
+    /// A board as a post for the composer: each chart's figure as its tile
+    /// shows it. nil when no chart on it may be posted, or this build has no
+    /// web app for the link to open (C-35).
+    ///
+    /// - Parameter device: what this device keeps of a tracker's Apple Health
+    ///   link. A chart of figures that stay here is left out, and its tracker
+    ///   named, as one off your profile is (C-87).
+    func boardShare(_ board: DashboardRef, session: ShareSession?, now: Date,
+                    device: (String) -> HealthDeviceEntry? = { _ in nil }) -> SharePayload? {
+        guard !links.origin.isEmpty else { return nil }
+        let seen = trackers.map { tracker in
+            guard Self.staysOnDevice(tracker, device(tracker.uri)) else { return tracker }
+            var held = tracker
+            held.value["visibility"] = .string(TrackerVisibility.unlisted.rawValue)
+            return held
+        }
+        return ShareBoard.boardSharePayload(board: board, widgets: widgets, trackers: seen, entriesByTracker: entriesByTracker,
+                                            session: session, links: links, now: now, cal: clock.cal, locale: clock.locale,
+                                            viewer: unitsViewer)
+    }
+
+    /// One saved chart as a post, by the same rules.
+    func chartShare(_ chart: WidgetRef, session: ShareSession?, now: Date,
+                    device: (String) -> HealthDeviceEntry? = { _ in nil }) -> SharePayload? {
+        guard !links.origin.isEmpty, let uri = chart.widget.tracker, let tracker = trackers.first(where: { $0.uri == uri }),
+              !Self.staysOnDevice(tracker, device(uri)) else { return nil }
+        return ShareBoard.chartSharePayload(widget: chart, tracker: tracker, entries: entries(for: uri), session: session, links: links,
+                                            now: now, cal: clock.cal, locale: clock.locale, viewer: unitsViewer)
+    }
+
+    private static func staysOnDevice(_ tracker: TrackerRef, _ entry: HealthDeviceEntry?) -> Bool {
+        guard let (link, source) = HealthGate.effectiveLink(record: tracker.tracker.health, device: entry) else { return false }
+        return !HealthGate.mayLeaveDevice(link: link, source: source, flags: .shipping)
     }
 }
