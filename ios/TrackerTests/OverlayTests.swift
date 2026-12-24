@@ -40,6 +40,17 @@ import TrackerKit
         #expect(try height(.checkin, .desktop) == 68)
     }
 
+    /// A flow whose progress is a phone's alone has its words in the middle of
+    /// an iPad's bar.
+    @Test(arguments: [false, true]) func theBarsWordsStandInForProgress(isDrawn: Bool) throws {
+        let bar = FocusBar(layout: .desktop, exit: nil, title: "New tracker", step: "2 of 4") {
+            if isDrawn { Color.white.frame(width: 100, height: 20) }
+        }
+        let painted = try Painted.inWindow(bar.environment(\.colorScheme, .light), size: CGSize(width: 820, height: 64), scale: 2)
+        let middle = stride(from: 370.0, through: 450, by: 0.5).map { painted.colour($0, 32) }
+        #expect(middle.contains { $0.a > 0.9 && $0.r < 100 } == !isDrawn)
+    }
+
     /// The iPad's alone, 60 to a step and 4 between.
     @Test func stepList() throws {
         let steps = StepList(steps: [

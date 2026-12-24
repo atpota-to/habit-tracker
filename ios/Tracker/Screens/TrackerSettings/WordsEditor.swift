@@ -44,6 +44,7 @@ struct WordsEditor: View {
                 add()
                 isTyping = true
             }
+            .submitScope()
         }
     }
 
