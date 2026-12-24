@@ -44,6 +44,19 @@ struct FieldLabel: View {
     }
 }
 
+/// A label over a control that says the same: VoiceOver hears it once, as the
+/// control's name. Where controls share a line it is read as well, as the web's
+/// label is: the system's audit takes one hidden there for words left unread.
+private struct NamesItsControl: ViewModifier {
+    @Environment(\.controlsShareALine) private var sharesLine
+
+    func body(content: Content) -> some View { content.accessibilityHidden(!sharesLine) }
+}
+
+extension View {
+    func namesItsControl() -> some View { modifier(NamesItsControl()) }
+}
+
 /// The lines under a field: a hint, an error, or both. VoiceOver hears an error
 /// when it comes.
 struct FieldMessages: View {
@@ -96,6 +109,7 @@ struct ConceptField<Trailing: View>: View {
 
     @FocusState private var isFocused: Bool
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.dynamicTypeSize) private var textSize
 
     /// - Parameters:
     ///   - label: Its name, which VoiceOver reads even where `hideLabel` keeps
@@ -173,13 +187,15 @@ struct ConceptField<Trailing: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityValue(Text(verbatim: text))
         } else {
-            TextField(text: $text, prompt: FieldPrompt.text(prompt ?? "")) { Text(verbatim: label) }
+            let wraps = WrappedPrompt.isNeeded(for: prompt, at: textSize)
+            TextField(text: $text, prompt: FieldPrompt.text(wraps ? "" : prompt ?? "")) { Text(verbatim: label) }
                 .type(.row, weight: .semibold)
                 .foregroundStyle(isOff ? Palette.dim : Palette.ink)
                 .modifier(Typing(kind: kind))
                 .focused($isFocused)
                 .modifier(FocusedToo(focus: focus))
                 .disabled(isOff)
+                .modifier(WrappedPrompt(words: wraps ? prompt : nil, isShown: text.isEmpty))
         }
     }
 }
@@ -191,6 +207,35 @@ enum FieldPrompt {
     /// passes `""`, or SwiftUI shows its label there.
     static func text(_ words: String) -> Text {
         Text(verbatim: words).font(TypeRole.row.font(weight: .regular)).foregroundStyle(Palette.placeholder)
+    }
+}
+
+/// The prompt of a field of one line at the largest text sizes: the system
+/// shrinks one that doesn't fit, so it is drawn behind the field instead, on as
+/// many lines as it takes. It stays there under what is typed, so that the box
+/// keeps its height.
+struct WrappedPrompt: ViewModifier {
+    /// None where the field draws its own.
+    let words: String?
+    var role: TypeRole = .row
+    let isShown: Bool
+
+    nonisolated static func isNeeded(for prompt: String?, at size: DynamicTypeSize) -> Bool {
+        size.isAccessibilitySize && prompt?.isEmpty == false
+    }
+
+    func body(content: Content) -> some View {
+        ZStack(alignment: .leading) {
+            if let words {
+                Text(verbatim: words).type(role, weight: .regular).foregroundStyle(Palette.placeholder)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, Space.s2)
+                    .opacity(isShown ? 1 : 0)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            content
+        }
     }
 }
 
@@ -229,7 +274,7 @@ struct FieldStack<Box: View, After: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if !hideLabel { FieldLabel(label, note: note).accessibilityHidden(true) }
+            if !hideLabel { FieldLabel(label, note: note).namesItsControl() }
             box
             FieldMessages(hint: hint, error: error)
             after

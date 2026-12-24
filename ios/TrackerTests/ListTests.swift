@@ -24,6 +24,21 @@ import TrackerKit
         #expect(try abs(height(ListRow(title: "Keyboard shortcuts", subtitle: "On this device only", size: .sm, density: .setting)) - 52.6) < 0.5)
     }
 
+    /// At the largest text sizes a section's action goes under its title, on a
+    /// line of its own, and its words stay in it whatever the width leaves.
+    @Test(arguments: [320.0, 343, 361, 363.67, 377, 393])
+    func aSectionsActionStaysInItsLine(width: Double) throws {
+        let head = SectionHead(title: "Groups", action: SectionAction(label: "See all", target: .perform {}))
+            .frame(width: width)
+            .dynamicTypeSize(.accessibility5)
+        let height = try Measured(head).size.height
+        let page = VStack(spacing: 0) { head; Color.clear.frame(height: 120) }.environment(\.colorScheme, .light)
+        let ink = try #require(
+            try Painted.inWindow(page, size: CGSize(width: width, height: height + 120), scale: 2).ink)
+        #expect(ink.maxY < height)
+        #expect(ink.minX >= 0)
+    }
+
     /// A drawn subtitle and value are read as the words the row was given, and
     /// stand in the row's own type.
     @Test func aDrawnRowIsAsTallAsAWrittenOne() throws {
@@ -168,6 +183,16 @@ import TrackerKit
 
     /// A placeholder has the height of what it stands for, so nothing moves
     /// when that arrives.
+    /// Its line is 34 of the font's zeros wide, the web's `34ch`: these words
+    /// just fit in one.
+    @Test func anEmptyStatesLineIsAsWideAsTheWebs() throws {
+        func height(_ message: String) throws -> CGFloat {
+            try Measured(EmptyState(title: "No match", message: message, tone: .plain), in: phone).size.height
+        }
+        #expect(try height("Check the spelling, or search ideas instead.") == height("Check it."))
+        #expect(try height("Check the spelling, or search the ideas instead.") > height("Check it."))
+    }
+
     @Test func skeletonsHoldTheirPlace() throws {
         #expect(try Measured(SkeletonBlock(height: 56), in: phone).size == CGSize(width: 362, height: 56))
         #expect(try Measured(SkeletonBlock(width: 32, height: 32, circle: true), in: phone).size == CGSize(width: 32, height: 32))
