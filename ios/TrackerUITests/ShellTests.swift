@@ -14,7 +14,14 @@ nonisolated final class ShellTests: XCTestCase {
         return app
     }
 
-    @MainActor private func place(_ name: String, in app: XCUIApplication) -> XCUIElement { app.tabBars.buttons[name] }
+    /// One of the four, in a phone's tab bar or an iPad's sidebar.
+    @MainActor private func place(_ name: String, in app: XCUIApplication) -> XCUIElement {
+        UIDevice.current.userInterfaceIdiom == .pad ? app.buttons[name].firstMatch : app.tabBars.buttons[name]
+    }
+
+    @MainActor private func back(_ app: XCUIApplication) {
+        app.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch.tap()
+    }
 
     @MainActor func testAPlaceIsFoundAsItWasLeft() {
         let app = open("default", "-route", "/settings/invites")
@@ -29,13 +36,15 @@ nonisolated final class ShellTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Invite friends"].waitForExistence(timeout: 10), "its stack was kept")
 
         place("You", in: app).tap()
-        XCTAssertTrue(app.staticTexts["Invite friends"].waitForNonExistence(timeout: 10), "pressed again, it goes to its own page")
+        // You has a row of that name too.
+        XCTAssertTrue(app.staticTexts["Your link"].waitForNonExistence(timeout: 10), "pressed again, it goes to its own page")
+        XCTAssertTrue(app.staticTexts["Alex Rivera"].exists)
     }
 
     @MainActor func testALinkIsOpenedOverThePageItsBackGoesTo() {
         let app = open("default", "-route", "/settings/invites")
         XCTAssertTrue(app.staticTexts["Invite friends"].waitForExistence(timeout: 60))
-        app.navigationBars.buttons.firstMatch.tap()
+        back(app)
         XCTAssertTrue(app.staticTexts["Settings"].waitForExistence(timeout: 10))
         XCTAssertTrue(place("You", in: app).isSelected)
     }
@@ -44,7 +53,8 @@ nonisolated final class ShellTests: XCTestCase {
         let app = open("default", "-route", "/trackers/new")
         let cancel = app.buttons["Cancel"]
         XCTAssertTrue(cancel.waitForExistence(timeout: 60))
-        XCTAssertFalse(place("Home", in: app).isHittable, "a flow has no tabs")
+        XCTAssertTrue(place("Home", in: app).waitForNonExistence(timeout: 10), "a flow has no tabs")
+        XCTAssertFalse(app.staticTexts["Good evening"].exists, "VoiceOver reads nothing under a flow")
         cancel.tap()
         XCTAssertTrue(cancel.waitForNonExistence(timeout: 10))
         XCTAssertTrue(place("Home", in: app).waitForExistence(timeout: 10))
@@ -55,9 +65,12 @@ nonisolated final class ShellTests: XCTestCase {
         let stop = app.buttons["Stop Reading"]
         XCTAssertTrue(stop.waitForExistence(timeout: 60))
         app.buttons["Reading"].firstMatch.tap()
-        XCTAssertTrue(place("Trackers", in: app).wait(for: \.isSelected, toEqual: true, timeout: 10))
         XCTAssertTrue(stop.waitForNonExistence(timeout: 10), "its own page draws the clock itself")
 
+        // A tracker's page has no tab bar on a phone.
+        back(app)
+        XCTAssertTrue(place("Trackers", in: app).wait(for: \.isSelected, toEqual: true, timeout: 10), "its Back goes to Trackers")
+        XCTAssertTrue(stop.waitForExistence(timeout: 10))
         place("Home", in: app).tap()
         XCTAssertTrue(stop.waitForExistence(timeout: 10))
         stop.tap()
@@ -65,14 +78,28 @@ nonisolated final class ShellTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Logged 42m of Reading"].waitForExistence(timeout: 5))
     }
 
+    /// A page a place's own page opened has the clock too.
+    @MainActor func testTheRunningClockIsOnAPageFurtherIn() {
+        let app = open("legacy-extra", "-route", "/settings")
+        XCTAssertTrue(app.buttons["Stop Reading"].waitForExistence(timeout: 60))
+        XCTAssertTrue(app.buttons["Stop Reading"].isHittable)
+        XCTAssertTrue(app.staticTexts["Settings"].exists)
+    }
+
+    /// On a phone the page's bar leads to the landing, on an iPad the brand over
+    /// the page does (§2.15).
     @MainActor func testAVisitorReadsAPageWithTheWayInUnderIt() {
         let app = open("signed-out", "-route", "/profile/mira.bsky.social")
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        let landing = app.staticTexts["Check in once or twice a day. Track anything."]
         XCTAssertTrue(app.buttons["Create an account"].waitForExistence(timeout: 60))
         XCTAssertEqual(app.tabBars.count, 0, "none of the places is a visitor's")
-        app.buttons["What is [App name]?"].tap()
-        XCTAssertTrue(app.buttons["What is [App name]?"].waitForNonExistence(timeout: 10))
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.buttons["What is [App name]?"].waitForExistence(timeout: 10))
+        XCTAssertFalse(landing.exists)
+        app.buttons[isPad ? "[App name]" : "What is [App name]?"].firstMatch.tap()
+        XCTAssertTrue(landing.waitForExistence(timeout: 10))
+        back(app)
+        XCTAssertTrue(landing.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Create an account"].exists)
     }
 
     @MainActor func testTheFramePassesTheSystemsAudit() throws {

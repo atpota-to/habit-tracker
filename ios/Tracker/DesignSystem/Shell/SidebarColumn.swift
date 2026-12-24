@@ -120,7 +120,7 @@ struct SidebarColumn<Sync: View>: View {
         let badge = badges[place] ?? 0
         return Button { selection = place } label: {
             HStack(spacing: Space.s3) {
-                Image(systemName: isCurrent ? "\(place.symbol).fill" : place.symbol)
+                Image(systemName: isCurrent ? place.currentSymbol : place.symbol)
                     .font(.system(size: 17, weight: .semibold)).frame(width: Size.icon, height: Size.icon)
                     .accessibilityHidden(true)
                 Text(verbatim: place.label).type(.rowSm, weight: isCurrent ? .heavy : .bold)
