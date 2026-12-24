@@ -41,6 +41,9 @@ private struct AccountsSteps: View {
                     title: asking.departure.title, message: AccountList.switchPendingWords(asking.pending, model.listing.current),
                     keep: ConfirmAnswer("Stay") { model.stay() },
                     confirm: ConfirmAnswer(asking.departure.confirm) { model.confirm() })
+                    // Swiped down, it is a Stay: the accounts are behind it.
+                    .interactiveDismissDisabled()
+                    .onDismissAttempt { model.stay() }
             } else {
                 sheet(flow)
             }

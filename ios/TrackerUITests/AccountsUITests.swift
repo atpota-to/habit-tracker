@@ -108,6 +108,33 @@ nonisolated final class AccountsUITests: XCTestCase {
         XCTAssertTrue(place("Home", in: app).isSelected)
     }
 
+    /// Offline, with a change waiting: the question, which a swipe down answers
+    /// as Stay does, and Switch goes on from.
+    @MainActor func testUnsentChangesAskFirst() {
+        let app = open("/settings", "-offline")
+        let units = app.buttons["Units"].firstMatch
+        XCTAssertTrue(units.waitForExistence(timeout: 60))
+        units.tap()
+        app.buttons["Imperial"].firstMatch.tap()
+        app.buttons["Done"].tap()
+        openSheet(app)
+        account("Jonas Berg", in: app).tap()
+        XCTAssertTrue(app.staticTexts["You’re offline. Signing in needs a connection."].waitForExistence(timeout: 10))
+        account("Mira Okafor", in: app).tap()
+        let title = app.staticTexts["Switch to @miraokafor.bsky.social?"]
+        XCTAssertTrue(title.waitForExistence(timeout: 15))
+        title.swipeDown(velocity: .fast)
+        XCTAssertTrue(app.buttons["Add an account"].waitForExistence(timeout: 10))
+        XCTAssertFalse(title.exists)
+
+        account("Mira Okafor", in: app).tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 15))
+        app.buttons["Switch"].tap()
+        XCTAssertTrue(title.waitForNonExistence(timeout: 20))
+        XCTAssertTrue(place("Home", in: app).waitForExistence(timeout: 20))
+        XCTAssertTrue(place("Home", in: app).isSelected)
+    }
+
     @MainActor func testTheStepsPassTheSystemsAudit() throws {
         try audit(open("/settings", "-social"), for: [.hitRegion, .sufficientElementDescription, .trait])
     }
