@@ -7,19 +7,35 @@
 import XCTest
 
 nonisolated final class LibraryUITests: XCTestCase {
-    @MainActor private func open(_ route: String, _ more: String...) -> XCUIApplication {
+    /// At a text size of its own: the simulator may have been left at another.
+    @MainActor private func open(_ route: String?, sheet: String? = nil, size: String = "L") -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-fixture", "library", "-now", "2026-10-18T20:20", "-route", route] + more
+        app.launchArguments = [
+            "-fixture", "library", "-now", "2026-10-18T20:20", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)",
+        ]
+        if let route { app.launchArguments += ["-route", route] }
+        if let sheet { app.launchArguments += ["-sheet", sheet] }
         app.launch()
         return app
+    }
+
+    /// Presses it once it stays where it is: a keyboard on its way up takes the
+    /// sheet's foot with it.
+    @MainActor private func press(_ button: XCUIElement) {
+        var last = CGRect.null
+        for _ in 0 ..< 20 where button.frame != last {
+            last = button.frame
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        button.tap()
     }
 
     /// Found, chosen, back with the words and the keyboard where they were,
     /// then added: the sheet goes, a toast says so and the book is on the
     /// shelf.
     @MainActor func testABookIsFoundAndAdded() {
-        let app = open("detail:Books", "-sheet", "library:Books")
+        let app = open("detail:Books", sheet: "library:Books")
         let search = app.searchFields["Find a book"]
         XCTAssertTrue(search.waitForExistence(timeout: 60))
         search.tap()
@@ -80,12 +96,12 @@ nonisolated final class LibraryUITests: XCTestCase {
     /// A page past the last one is said under the form, in view, and the sheet
     /// stays.
     @MainActor func testAWrongPageIsSaid() {
-        let app = open("detail:Books", "-sheet", "library:Books/Piranesi")
+        let app = open("detail:Books", sheet: "library:Books/Piranesi")
         let page = app.textFields["On page, optional"]
         XCTAssertTrue(page.waitForExistence(timeout: 60))
         page.tap()
         page.typeText("9")
-        app.buttons["Save"].tap()
+        press(app.buttons["Save"])
         let said = app.staticTexts["The page is past the last one, 272."]
         XCTAssertTrue(said.waitForExistence(timeout: 10))
         XCTAssertTrue(said.isHittable)
@@ -93,20 +109,18 @@ nonisolated final class LibraryUITests: XCTestCase {
     }
 
     @MainActor func testTheSheetsPassTheSystemsAudit() throws {
-        try audit(for: [.hitRegion, .sufficientElementDescription, .trait])
+        try audit(for: [.hitRegion, .sufficientElementDescription, .trait], size: "L")
     }
 
     /// Every word can be read, at the largest text, where the sheet covers the
     /// page under it.
     @MainActor func testEveryWordOnTheSheetsIsRead() throws {
-        try audit(for: .elementDetection, "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
+        try audit(for: .elementDetection, size: "AccessibilityXXXL")
     }
 
-    @MainActor private func audit(for kinds: XCUIAccessibilityAuditType, _ more: String...) throws {
+    @MainActor private func audit(for kinds: XCUIAccessibilityAuditType, size: String) throws {
         for (sheet, button) in [("library:Books", "Cancel"), ("library:Books/Piranesi", "Save"), ("library:Films/Tokyo Story", "Log it")] {
-            let app = XCUIApplication()
-            app.launchArguments = ["-fixture", "library", "-now", "2026-10-18T20:20", "-sheet", sheet] + more
-            app.launch()
+            let app = open(nil, sheet: sheet, size: size)
             XCTAssertTrue(app.buttons[button].waitForExistence(timeout: 60))
             try app.performAccessibilityAudit(for: kinds) { issue in
                 XCTContext.runActivity(named: "\(sheet): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
