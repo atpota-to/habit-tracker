@@ -24,8 +24,9 @@ private struct LegalSheet: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(isPresented: Binding(get: { isInFront && address != nil }, set: { if !$0 { router.legalPage = nil } })) {
-                if let address { SafariSheet(url: address).ignoresSafeArea().marksSheet() }
+            // By item, so the page stays drawn while the sheet goes down.
+            .sheet(item: Binding(get: { isInFront ? address.map(Page.init) : nil }, set: { if $0 == nil { router.legalPage = nil } })) {
+                SafariSheet(url: $0.url).ignoresSafeArea().marksSheet()
             }
             .onChange(of: router.legalPage, initial: true) {
                 // Safari's sheet takes web addresses only, and a build may have none.
@@ -33,6 +34,11 @@ private struct LegalSheet: ViewModifier {
                 router.legalPage = nil
                 if let url = page.url(config) { openURL(url) }
             }
+    }
+
+    private struct Page: Identifiable {
+        let url: URL
+        var id: URL { url }
     }
 
     private var address: URL? {

@@ -13,9 +13,10 @@ public extension TrackerStore {
                                     startedAt: startedAt, labelID: TrackerLabels.colorIdOf(tracker))
     }
 
-    /// The streak a tracker's goal is on.
+    /// The streak a tracker's goal is on, from what may be said without
+    /// unlocking.
     func streakReading(of tracker: RepoRecord, now: Date) -> StreakReading {
-        StreakReading(tracker, entries: readEntries(for: tracker.uri), now: now, cal: clock.cal)
+        StreakReading(tracker, entries: glanceEntriesByTracker[tracker.uri] ?? [], now: now, cal: clock.cal)
     }
 
     /// The trackers of the area a Focus shows on Home; nil shows every one: with

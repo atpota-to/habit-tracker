@@ -530,6 +530,60 @@ private let idle = ClockReading(running: nil, liveSeconds: 0)
         #expect(off.page.recent(try off.tracker("Cycling"), now: off.now, compact: false).items.allSatisfy { $0.route == nil })
     }
 
+    /// The newest route first under a workout's head: a public one from its
+    /// entry, a private one from its part, and none where there is none.
+    @Test func theNewestRoute() async throws {
+        func label(_ desk: Desk, _ name: String) throws -> String? {
+            guard case .route(let route) = desk.page.route(try desk.tracker(name), now: desk.now) else { return nil }
+            return route.label
+        }
+        let desk = try await Desk("routes", "-spaces")
+        let cycling = try desk.tracker("Cycling")
+        try await desk.until { desk.page.route(cycling, now: desk.now).map { $0 != .loading } == true }
+        #expect(try label(desk, "Running") == "Route of the run yesterday, 6.1 km")
+        #expect(try label(desk, "Cycling") == "Route of the ride on Friday, 55.6 km")
+        #expect(try label(desk, "Run") == nil)
+
+        let off = try await Desk("routes", "-spaces", "off")
+        #expect(off.page.route(try off.tracker("Cycling"), now: off.now) == nil)
+        #expect(try label(off, "Running") == "Route of the run yesterday, 6.1 km")
+
+        let plain = try await Desk("workouts")
+        #expect(plain.page.route(try plain.tracker("Running"), now: plain.now) == nil)
+    }
+
+    /// While the parts are out only a private route is waited for, and only
+    /// where there may be one.
+    @Test func aPrivateRouteWaitsForItsPart() async throws {
+        func waits(_ t: TrackerRef, _ rows: [EntryRef]) -> Bool {
+            TrackerPageViewModel.waitsForRoute(FieldPrivacy.routeHold(t, entries: rows), rows)
+        }
+        // No parts yet, as on a device that has just signed in.
+        let desk = try await Desk("routes")
+        let cycling = try desk.tracker("Cycling"), rides = try desk.entries("Cycling")
+        #expect(waits(cycling, rides))
+        #expect(!waits(cycling, rides.filter { $0.value["auto"] != true }))
+        #expect(!waits(try desk.tracker("Running"), try desk.entries("Running")))
+    }
+
+    /// The best of a workout, less what a tile over it says.
+    @Test func aWorkoutsBest() async throws {
+        func best(_ desk: Desk, _ name: String, tiles: [MetricTile]? = nil) throws -> [[String]] {
+            desk.page.workoutBests(try desk.tracker(name), tiles: try tiles ?? desk.tiles(name), now: desk.now).map { [$0.label, $0.value, $0.meta] }
+        }
+        let desk = try await Desk("workouts")
+        #expect(try best(desk, "Running") == [["Fastest", "4:45 /km", "Oct 15"]])
+        #expect(try best(desk, "Cycling") == [["Fastest", "29.5 km/h", "Oct 12"]])
+        #expect(try best(desk, "Pool swims") == [["Fastest", "1:45 /100 m", "Oct 14"]])
+        #expect(try best(desk, "Running", tiles: []) == [["Longest", "21.1 km", "Oct 5"], ["Fastest", "4:45 /km", "Oct 15"]])
+        #expect(try best(desk, "Cycling", tiles: []).first == ["Longest", "80.2 km", "Oct 9"])
+        #expect(try best(desk, "Pool swims", tiles: []).first == ["Longest", "2,500 m", "Oct 7"])
+        #expect(try best(desk, "Run").isEmpty)
+
+        let imperial = try await Desk("workouts", "-units", "imperial")
+        #expect(try best(imperial, "Running") == [["Fastest", "7:39 /mi", "Oct 15"]])
+    }
+
     @Test func nothingLogged() async throws {
         let desk = try await Desk()
         #expect(desk.page.nothingWords(try desk.tracker("Run")) == "Nothing logged yet.")
