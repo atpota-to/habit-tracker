@@ -60,8 +60,9 @@ nonisolated protocol HealthKitStore: Sendable {
 
     /// Oldest first.
     func samples(_ query: HealthQuery) async throws -> [HKSample]
-    /// One figure over every app's samples in a stretch of time, two devices'
-    /// counted once. nil when there are none. `how` must suit the type
+    /// One figure over every app's samples in a stretch of time (a day at
+    /// most), two devices' counted once, a total's sample shared out over the
+    /// days it covers. nil when there are none. `how` must suit the type
     /// (`HealthAggregation.suits`): HealthKit raises for one that doesn't.
     func figure(_ type: HKQuantityType, _ how: HealthAggregation, in unit: HKUnit, _ time: DateInterval) async throws -> Double?
     /// The same for each day from `first` until `end`, by the start of the day.
@@ -79,9 +80,12 @@ nonisolated protocol HealthKitStore: Sendable {
 
     // MARK: Changes
 
-    /// What a type has had added and deleted since `anchor`, all of it. With no
-    /// anchor, only one to start from: a type's whole past is years of samples.
-    func changes(_ type: HKSampleType, since anchor: HKQueryAnchor?) async throws -> HealthChanges
+    /// What a type has had added and deleted since `anchor`, all of it.
+    func changes(_ type: HKSampleType, since anchor: HKQueryAnchor) async throws -> HealthChanges
+    /// An anchor to start from: that of the last sample saved that is no older
+    /// than `first`, or nil when there is none. A type's whole past is years of
+    /// samples.
+    func anchor(_ type: HKSampleType, from first: Date) async throws -> HKQueryAnchor?
     /// Calls `changed` whenever one of `types` changes, from any thread, once
     /// to begin with; each call must be acknowledged. An error ends it. Returns
     /// what stops it.
@@ -138,6 +142,10 @@ nonisolated struct SystemHealthKitStore: HealthKitStore {
 
     func figure(_ type: HKQuantityType, _ how: HealthAggregation, in unit: HKUnit, _ time: DateInterval) async throws -> Double? {
         guard let options = how.statisticsOptions else { throw HealthSyncError.notQuantity }
+        // One figure for a stretch of time counts a sample across midnight
+        // whole, on both days. A figure for each day shares it out, and is only
+        // doubted when it says nothing (20 §1, the iOS 27 report).
+        if how == .sum, let day = try await figures(type, how, in: unit, from: time.start, until: time.end)[time.start] { return day }
         let query = HKStatisticsQueryDescriptor(
             predicate: .quantitySample(type: type, predicate: HKQuery.predicateForSamples(withStart: time.start, end: time.end)), options: options)
         do {
@@ -153,7 +161,8 @@ nonisolated struct SystemHealthKitStore: HealthKitStore {
             predicate: .quantitySample(type: type, predicate: HKQuery.predicateForSamples(withStart: first, end: end)), options: options,
             anchorDate: first, intervalComponents: DateComponents(day: 1))
         do {
-            return try await query.result(for: store).statistics().reduce(into: [:]) { days, day in
+            // A sample across an end of it brings a part of the day beyond.
+            return try await query.result(for: store).statistics().filter { $0.startDate >= first && $0.startDate < end }.reduce(into: [:]) { days, day in
                 days[day.startDate] = how.quantity(in: day)?.doubleValue(for: unit)
             }
         } catch HKError.errorNoData {
@@ -207,14 +216,22 @@ nonisolated struct SystemHealthKitStore: HealthKitStore {
 
     // MARK: Changes
 
-    func changes(_ type: HKSampleType, since anchor: HKQueryAnchor?) async throws -> HealthChanges {
-        guard let anchor else {
-            // Nothing starts after the end of time, and the anchor is still the
-            // store's last one.
-            let none = HKQuery.predicateForSamples(withStart: .distantFuture, end: nil, options: .strictStartDate)
-            let query = HKAnchoredObjectQueryDescriptor(predicates: [.sample(type: type, predicate: none)], anchor: nil)
-            return HealthChanges(anchor: try await query.result(for: store).newAnchor)
+    func anchor(_ type: HKSampleType, from first: Date) async throws -> HKQueryAnchor? {
+        // An answer's anchor is that of the last thing in it, not the store's
+        // last: with no sample there, the next question would be about all of
+        // the past.
+        let recent = HKQuery.predicateForSamples(withStart: first, end: nil)
+        var last: HKQueryAnchor?, at: HKQueryAnchor?
+        while true {
+            let query = HKAnchoredObjectQueryDescriptor(predicates: [.sample(type: type, predicate: recent)], anchor: at, limit: 1000)
+            let next = try await query.result(for: store)
+            at = next.newAnchor
+            if !next.addedSamples.isEmpty { last = at }
+            if next.addedSamples.isEmpty, next.deletedObjects.isEmpty { return last }
         }
+    }
+
+    func changes(_ type: HKSampleType, since anchor: HKQueryAnchor) async throws -> HealthChanges {
         var changes = HealthChanges(anchor: anchor)
         while true {
             let query = HKAnchoredObjectQueryDescriptor(predicates: [.sample(type: type)], anchor: changes.anchor, limit: 1000)

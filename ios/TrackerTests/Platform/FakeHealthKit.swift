@@ -44,6 +44,7 @@ nonisolated final class FakeHealthKit: HealthKitStore {
         var nextObserver = 0
         var delivery: [String: HKUpdateFrequency] = [:]
         var error: HKError?
+        var neverAsked: Set<HKSampleType> = []
         var isAvailable = true
         var share: [HKSampleType: HKAuthorizationStatus] = [:]
         var requestStatus: HKAuthorizationRequestStatus? = .unnecessary
@@ -77,6 +78,9 @@ nonisolated final class FakeHealthKit: HealthKitStore {
     }
 
     func setError(_ error: HKError?) { state.withLock { $0.error = error } }
+    /// To share these was never asked: a question about them is an error, and
+    /// what may be saved can be.
+    func setNeverAsked(_ types: HKSampleType...) { state.withLock { $0.neverAsked = Set(types) } }
     func setAvailable(_ isAvailable: Bool) { state.withLock { $0.isAvailable = isAvailable } }
     func setShare(_ status: HKAuthorizationStatus, _ types: HKSampleType...) { state.withLock { for type in types { $0.share[type] = status } } }
     func setRequestStatus(_ status: HKAuthorizationRequestStatus?) { state.withLock { $0.requestStatus = status } }
@@ -110,10 +114,10 @@ nonisolated final class FakeHealthKit: HealthKitStore {
         }
     }
 
-    private func ask(_ question: String) throws {
+    private func ask(_ question: String, of type: HKSampleType? = nil) throws {
         let error = state.withLock {
             $0.asked.append(question)
-            return $0.error
+            return $0.error ?? (type.map($0.neverAsked.contains) == true ? Self.notAsked : nil)
         }
         if let error { throw error }
     }
@@ -141,7 +145,7 @@ nonisolated final class FakeHealthKit: HealthKitStore {
     }
 
     func samples(_ query: HealthQuery) async throws -> [HKSample] {
-        try ask("samples \(query.type.identifier)")
+        try ask("samples \(query.type.identifier)", of: query.type)
         return state.withLock { $0.kept.filter { Self.isIn(query, $0) }.map(\.sample).sorted { $0.startDate < $1.startDate } }
     }
 
@@ -159,14 +163,14 @@ nonisolated final class FakeHealthKit: HealthKitStore {
     }
 
     func figure(_ type: HKQuantityType, _ how: HealthAggregation, in unit: HKUnit, _ time: DateInterval) async throws -> Double? {
-        try ask("figure \(cal.dayKey(time.start))")
+        try ask("figure \(cal.dayKey(time.start))", of: type)
         // HealthKit raises here, and the app ends.
         precondition(how.suits(type), "\(how) of \(type)")
         return state.withLock { Self.figure($0.kept.map(\.sample), type, how, unit, time) }
     }
 
     func figures(_ type: HKQuantityType, _ how: HealthAggregation, in unit: HKUnit, from first: Date, until end: Date) async throws -> [Date: Double] {
-        try ask("figures \(cal.dayKey(first)) \(cal.dayKey(end))")
+        try ask("figures \(cal.dayKey(first)) \(cal.dayKey(end))", of: type)
         precondition(how.suits(type), "\(how) of \(type)")
         var days: [Date: Double] = [:], day = first
         while day < end {
@@ -212,13 +216,13 @@ nonisolated final class FakeHealthKit: HealthKitStore {
         try await save([Workouts.of(activity, time, metadata.dictionary)])
     }
 
-    /// One with the same identifier gives way to a greater version, and stays
-    /// for any other.
+    /// One with the same identifier stays for a lower version, and gives way to
+    /// any other.
     private static func keep(_ sample: HKSample, in state: inout State) {
         let version = { (sample: HKSample) in (sample.metadata?[HKMetadataKeySyncVersion] as? NSNumber)?.intValue ?? 0 }
         let isSame = { (kept: Kept) in kept.isOurs && kept.sample.sampleType == sample.sampleType && sample.syncID != nil && kept.sample.syncID == sample.syncID }
         if let held = state.kept.first(where: isSame) {
-            guard version(sample) > version(held.sample) else { return }
+            guard version(sample) >= version(held.sample) else { return }
             _ = remove(from: &state, where: isSame)
         }
         state.kept.append(Kept(sample: sample, isOurs: true))
@@ -239,11 +243,21 @@ nonisolated final class FakeHealthKit: HealthKitStore {
 
     // MARK: Changes
 
-    func changes(_ type: HKSampleType, since anchor: HKQueryAnchor?) async throws -> HealthChanges {
-        try ask("changes \(type.identifier)")
+    func anchor(_ type: HKSampleType, from first: Date) async throws -> HKQueryAnchor? {
+        try ask("anchor \(type.identifier)", of: type)
         return state.withLock { state in
-            var changes = HealthChanges(anchor: HKQueryAnchor(fromValue: state.events.count))
-            guard let anchor, let from = (0 ... state.events.count).first(where: { HKQueryAnchor(fromValue: $0) == anchor }) else { return changes }
+            state.events.lastIndex {
+                if case .added(let sample) = $0 { sample.sampleType == type && sample.endDate >= first } else { false }
+            }.map { HKQueryAnchor(fromValue: $0 + 1) }
+        }
+    }
+
+    func changes(_ type: HKSampleType, since anchor: HKQueryAnchor) async throws -> HealthChanges {
+        try ask("changes \(type.identifier)", of: type)
+        return state.withLock { state in
+            var changes = HealthChanges(anchor: anchor)
+            guard let from = (0 ... state.events.count).first(where: { HKQueryAnchor(fromValue: $0) == anchor }) else { return changes }
+            changes.anchor = HKQueryAnchor(fromValue: state.events.count)
             for event in state.events[from...] where event.type == type {
                 switch event {
                 case .added(let sample): changes.added.append(sample)

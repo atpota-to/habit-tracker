@@ -224,6 +224,33 @@ nonisolated struct HealthWriteTests {
         #expect(b.kit.ours.count == 2)
     }
 
+    /// A link that only saves never asked to read: it saves, and takes out,
+    /// all the same.
+    @Test func neverAskedToRead() async throws {
+        b.kit.setNeverAsked(HKQuantityType(.dietaryWater), HKQuantityType(.bodyMass), HKCategoryType(.toothbrushingEvent), HKCategoryType(.mindfulSession))
+        let weight = B.tracker("weight", ["unit": "kg", "scale": 1]), scale = B.link("bodyMass", .write)
+        try await b.sync.save(B.day("2026-10-17", 714, of: weight), of: weight, link: scale, editedAt: b.now)
+        #expect(b.kit.ours.map(\.startDate) == [b.at("2026-10-17", 12)])
+
+        let teeth = B.tracker("teeth", ["inputMethod": "counter"]), brush = B.link("toothbrushing", .write)
+        for count in [3, 1] { try await b.sync.save(B.day("2026-10-18", count, of: teeth), of: teeth, link: brush, editedAt: b.now) }
+        #expect(b.kit.ours.count == 2)
+        #expect(try await b.sync.saved(for: teeth, link: brush).map { $0.value["date"] } == ["2026-10-18"])
+
+        // What is saved is what this device remembers, by its own URI and day.
+        let calm = B.tracker("calm", ["inputMethod": "clock"], .time), mindful = B.link("mindfulSession", .write)
+        try await b.sync.save(session("s1", calm, 10, nil), of: calm, link: mindful, editedAt: b.now)
+        let sat = try #require(try await b.sync.saved(for: calm, link: mindful).first)
+        #expect(sat.rkey == "s1" && sat.uri == session("s1", calm, 10, nil).uri)
+        try await b.sync.delete(sat, of: calm, link: mindful)
+        let day = try #require(try await b.sync.saved(for: weight, link: scale).first)
+        #expect(day.rkey == deterministicEntryRkey(trackerUri: weight.uri, date: "2026-10-17"))
+        try await b.sync.delete(day, of: weight, link: scale)
+        #expect(b.kit.ours.map(\.trackerURI) == [teeth.uri])
+        #expect(try await b.sync.saved(for: weight, link: scale).isEmpty)
+        #expect(try await b.sync.deleteAll(savedFor: teeth, link: brush) == 1)
+    }
+
     /// A sample of a figure added to what others say names no entry (20 §7.2),
     /// and is found by its day all the same.
     @Test func typedThrough() async throws {

@@ -227,10 +227,11 @@ extension TrackerStore {
         guard let source = health.source else { return }
         let generation = generation, uri = linked.tracker.uri
         healthSession.unsaved[uri] = nil
-        let saving = healthSession.saving
+        let saving = healthSession.saving, typing = healthSession.typing[uri]
         Task {
-            // An entry being saved now is one more to take out.
+            // One being saved now, logged or typed, is one more to take out.
             await saving?.value
+            await typing?.value
             let words: String
             var kind = ToastKind.success
             do {
