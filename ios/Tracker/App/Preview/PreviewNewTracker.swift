@@ -10,7 +10,7 @@
 //     -new-tracker "amount:Run;unit=km;color=brick;goal"
 //     -new-tracker "count:;press"             Next, stopped for want of a name
 //     -new-tracker ";search=run"              ideas found on the first step
-//     -new-tracker "form:Meals;space"         A private space chosen
+//     -new-tracker "count:Meals;space"        A private space chosen
 //     -new-tracker "amount:Run;leave"         "Leave without making Run?"
 
 #if DEBUG

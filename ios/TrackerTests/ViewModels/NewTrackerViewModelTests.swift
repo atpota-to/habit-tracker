@@ -95,6 +95,9 @@ import TrackerKit
         #expect(model.state.step == .goal)
         if web.text("goal") == "reach" { model.draft.goal = TrackerForm.defaultGoal(
                 .reach, shape: TrackerForm.shapeOf(model.draft, system: rig.store.unitsViewer.system), viewer: rig.store.unitsViewer) }
+        // Its form writes the goal it opens on in its own words.
+        _ = try Painted.inWindow(
+            NewTrackerStepView(model: model, step: .goal) { _ in }.appEnvironment(rig.app), size: CGSize(width: 393, height: 852), scale: 1)
         model.make(.next)
         #expect(model.state.step == .who && model.state.isLast)
         for id in web.labels("checkins") { model.checkins.set(id, true) }
@@ -114,17 +117,18 @@ import TrackerKit
         }
         for write in try #require(web.says["writes"]?.arrayValue).compactMap(\.objectValue) {
             let collection = try #require(write["collection"]?.stringValue), theirs = try #require(write["record"]?.objectValue)
-            // The check-ins follow in their own time.
-            if collection == TrackerCollection.checkins.nsid {
-                try await rig.wait { store.checkinList.contains { $0.trackers?.contains(tracker.uri) == true } }
+            var ours: JSONValue? {
+                let record: RepoRecord? = switch collection {
+                case TrackerCollection.checkins.nsid: store.checkins
+                case TrackerCollection.folder.nsid: store.folders.first { $0.value["name"] == theirs["name"] }
+                case TrackerCollection.folderPart.nsid: store.folderParts.first { $0.value["folder"] == theirs["folder"] }
+                default: store.trackers.first { $0.uri == tracker.uri }
+                }
+                return record.map { named(.object($0.value)) }
             }
-            let ours: RepoRecord? = switch collection {
-            case TrackerCollection.checkins.nsid: store.checkins
-            case TrackerCollection.folder.nsid: store.folders.first { $0.value["name"] == theirs["name"] }
-            case TrackerCollection.folderPart.nsid: store.folderParts.first { $0.value["folder"] == theirs["folder"] }
-            default: tracker
-            }
-            #expect(ours.map { named(.object($0.value)) } == .object(theirs), "\(collection)")
+            // The check-ins, and the day an import ran, follow in their own time.
+            for _ in 0..<300 where ours != .object(theirs) { try await Task.sleep(for: .milliseconds(10)) }
+            #expect(ours == .object(theirs), "\(collection)")
             if collection == tracker.collection { #expect((tracker.space != nil) == (write["space"] == true)) }
         }
     }
