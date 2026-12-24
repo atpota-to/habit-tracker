@@ -209,18 +209,20 @@ struct FieldStack<Box: View, After: View>: View {
     let label: String
     let note: String?
     let hideLabel: Bool
+    var isLabelRead = false
     let hint: String?
     let error: String?
     @ViewBuilder let box: Box
     @ViewBuilder let after: After
 
     init(
-        label: String, note: String?, hideLabel: Bool, hint: String?, error: String?, @ViewBuilder box: () -> Box,
+        label: String, note: String?, hideLabel: Bool, isLabelRead: Bool = false, hint: String?, error: String?, @ViewBuilder box: () -> Box,
         @ViewBuilder after: () -> After = { EmptyView() }
     ) {
         self.label = label
         self.note = note
         self.hideLabel = hideLabel
+        self.isLabelRead = isLabelRead
         self.hint = hint
         self.error = error
         self.box = box()
@@ -229,7 +231,7 @@ struct FieldStack<Box: View, After: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if !hideLabel { FieldLabel(label, note: note).accessibilityHidden(true) }
+            if !hideLabel { FieldLabel(label, note: note).accessibilityHidden(!(ProcessInfo.processInfo.arguments.contains("-probeAll") || (isLabelRead && ProcessInfo.processInfo.arguments.contains("-probeDates")))) }
             box
             FieldMessages(hint: hint, error: error)
             after

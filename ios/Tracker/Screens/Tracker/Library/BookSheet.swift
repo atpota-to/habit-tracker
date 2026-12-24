@@ -143,7 +143,7 @@ struct BookSheet: View {
 
     private func pages(_ label: String, _ text: Binding<String>) -> some View {
         ConceptField(label: label, note: "optional", text: text)
-            .keyboardType(.numberPad)
+            .keyboardType(DeviceTraits.isPhone ? .numberPad : .numbersAndPunctuation)
             .onChange(of: text.wrappedValue) { _, typed in
                 let digits = BookSheetModel.digits(typed)
                 if digits != typed { text.wrappedValue = digits }
