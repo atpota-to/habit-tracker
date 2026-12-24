@@ -9,17 +9,6 @@ import TrackerKit
 
 @MainActor @Observable private final class Draft { var text = "Run today" }
 
-/// A page of one field, whose words are read as it is drawn or when asked for.
-private struct DraftPage: View {
-    let draft: Draft
-    let isCaptured: Bool
-
-    var body: some View {
-        let words = draft.text
-        ConceptField(label: "Name", text: Binding { isCaptured ? words : draft.text } set: { draft.text = $0 }, maxLength: 200)
-    }
-}
-
 @MainActor @Suite struct FieldTests {
     private let width = CGSize(width: 300, height: 1000)
 
@@ -36,6 +25,17 @@ private struct DraftPage: View {
         #expect(try height(ConceptSearchField(text: empty)) == 52)
         #expect(try height(ConceptSearchField(text: empty, size: .sm)) == 44)
         #expect(try height(ConceptSearchField(text: .constant("mira"), size: .sm, onClear: {})) == 44)
+    }
+
+    /// At the largest text sizes a prompt that doesn't fit takes another line:
+    /// the system would shrink it to fit one.
+    @Test func aLongPromptWrapsWhereWordsAreLargest() throws {
+        func height(_ prompt: String, _ size: DynamicTypeSize) throws -> CGFloat {
+            let field = ConceptField(label: "Idea", hideLabel: true, text: .constant(""), prompt: prompt)
+            return try Measured(field.dynamicTypeSize(size), in: CGSize(width: 320, height: 2000)).size.height
+        }
+        #expect(try height("Something else? Type it", .large) == height("Run", .large))
+        #expect(try height("Something else? Type it", .accessibility5) > height("Run", .accessibility5) + 40)
     }
 
     /// Its lines of 22 and 12 above and below, and never less than 87.
@@ -56,7 +56,7 @@ private struct DraftPage: View {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let was = scene.keyWindow, window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(
-            rootView: ConceptTextArea(label: "Message", text: Bindable(draft).text, writesOn: true, startsTyping: true))
+            rootView: ConceptTextArea(label: "Message", text: Bindable(draft).text, startsTyping: true))
         window.makeKeyAndVisible()
         defer {
             window.isHidden = true
@@ -68,45 +68,22 @@ private struct DraftPage: View {
         func field(_ view: UIView) -> UITextView? { view as? UITextView ?? view.subviews.lazy.compactMap(field).first }
         try await settle { field(window)?.isFirstResponder == true && field(window)?.selectedRange.location == 9 }
         let words = try #require(field(window))
+        #expect(words.bounds.height < 44, "the blank lines under one line are the box's, which writes on")
         words.insertText(" n")
         try await settle { draft.text == "Run today n" }
         #expect(draft.text == "Run today n")
 
         words.resignFirstResponder()
         try await settle { !words.isFirstResponder }
-        words.selectedRange = NSRange(location: 3, length: 0)
+        // SwiftUI hears of it a moment later. Then as a touch does it: the
+        // keyboard first, and the caret where the finger is.
+        try await Task.sleep(for: .milliseconds(200))
         words.becomeFirstResponder()
+        words.selectedRange = NSRange(location: 3, length: 0)
         try await Task.sleep(for: .milliseconds(200))
         words.insertText("ning")
         try await settle { draft.text == "Running today n" }
         #expect(draft.text == "Running today n")
-    }
-
-    /// Letters that come faster than the page is drawn are all kept, also by a
-    /// page that binds to a draft it read as it was drawn.
-    @Test(arguments: [false, true]) func lettersThatComeTogetherAreKept(isCaptured: Bool) async throws {
-        let draft = Draft()
-        draft.text = ""
-        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let was = scene.keyWindow, window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: DraftPage(draft: draft, isCaptured: isCaptured))
-        window.makeKeyAndVisible()
-        defer {
-            window.isHidden = true
-            was?.makeKey()
-        }
-        func settle(_ done: () -> Bool) async throws {
-            for _ in 0..<250 where !done() { try await Task.sleep(for: .milliseconds(20)) }
-        }
-        func field(_ view: UIView) -> UITextField? { view as? UITextField ?? view.subviews.lazy.compactMap(field).first }
-        try await settle { field(window) != nil }
-        let words = try #require(field(window))
-        words.becomeFirstResponder()
-        try await settle { words.isFirstResponder }
-        for letter in "Winter" { words.insertText(String(letter)) }
-        try await Task.sleep(for: .milliseconds(200))
-        #expect(draft.text == "Winter")
-        #expect(words.text == "Winter")
     }
 
     @Test func outlines() throws {

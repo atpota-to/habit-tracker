@@ -132,6 +132,8 @@ private struct RulesStep: View {
             .id(DraftField.win)
             .accessibilityFocused(heard, equals: .win)
         }
+        // The draft as it is now, not as it was drawn: on an iPad's keyboard the
+        // letters after the second were lost, and Return went on without them.
         ConceptField(
             label: "Name", text: Binding { model.draft.name } set: { model.edit(.name($0)) }, prompt: "Autumn kilometres",
             error: model.error(.name, now: now), maxLength: 200
