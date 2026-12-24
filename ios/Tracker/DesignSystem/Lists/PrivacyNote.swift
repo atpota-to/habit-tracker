@@ -11,12 +11,15 @@ nonisolated enum PrivacyKind: Hashable, Sendable {
     /// In a private space. It takes the sentence every mention of a space ends
     /// with, `SpaceCopy.notEncrypted`.
     case space(notEncrypted: String)
+    /// Never leaves this device.
+    case device(DeviceWord)
 
     var icon: ConceptIcon {
         switch self {
         case .public: .globe
         case .offProfile: .eyeOff
         case .space: .lock
+        case .device(let word): word == .iPhone ? .iphone : .ipad
         }
     }
 }
@@ -68,6 +71,7 @@ struct PrivacyNote: View {
         PrivacyNote(kind: .public) { Text(verbatim: "Your check-ins are public records.") }
         PrivacyNote(kind: .offProfile, size: .md, tone: .ink) { Text(verbatim: "Mood stays off your profile.") }
         PrivacyNote(kind: .space(notEncrypted: SpaceCopy.notEncrypted)) { Text(verbatim: "Kept in your private space.") }
+        PrivacyNote(kind: .device(.iPhone)) { Text(verbatim: "What the app reads stays on this iPhone.") }
     }
     .padding()
     .background(Palette.page)

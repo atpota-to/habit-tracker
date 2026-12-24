@@ -16,6 +16,8 @@ nonisolated enum ConceptIcon: String, Sendable, CaseIterable {
     case check, dash, plus, minus, close, arrowRight, chevronLeft, chevronRight, chevronDown,
          dots, search, invite, bell, share, globe, eyeOff, lock, pencil, edit, noteDoc, alert,
          calendar, bubble, heart, heartFilled, flag, block, leave, people, star, offline, play, stop
+    /// Apple Health, never drawn with its own icon (25 §2.4).
+    case health, iphone, ipad
 
     /// The icon of a tracker's glyph (`TrackerGlyph.name(for:kind:)`).
     init(_ glyph: GlyphName) {
@@ -60,6 +62,9 @@ nonisolated enum ConceptIcon: String, Sendable, CaseIterable {
         case .offline: "wifi.slash"
         case .play: "play.fill"
         case .stop: "stop.fill"
+        case .health: "heart.text.square"
+        case .iphone: "iphone"
+        case .ipad: "ipad"
         }
     }
 
