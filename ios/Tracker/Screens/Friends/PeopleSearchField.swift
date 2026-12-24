@@ -131,6 +131,7 @@ private struct PersonOption: View {
     let person: ActorSummary
     let isActive: Bool
     let choose: () -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         let named = PeopleSearch.named(person)
@@ -141,8 +142,9 @@ private struct PersonOption: View {
                     Text(verbatim: named.title).type(.rowSm).foregroundStyle(Palette.ink)
                     if let handle = named.handle { Text(verbatim: handle).type(.caption).foregroundStyle(Palette.dim) }
                 }
-                .lineLimit(1)
-                .truncationMode(.tail)
+                // At the largest text a cut handle would leave two people alike.
+                .lineLimit(textSize.isAccessibilitySize ? nil : 1)
+                .multilineTextAlignment(.leading)
             }
             .padding(EdgeInsets(top: 6, leading: Space.s2, bottom: 6, trailing: Space.s3))
             .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)

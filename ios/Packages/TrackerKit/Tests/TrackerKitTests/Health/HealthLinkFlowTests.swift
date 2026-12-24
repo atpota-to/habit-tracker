@@ -192,7 +192,7 @@ import Testing
         #expect(agreed.step == .closed)
         #expect(effects.dropFirst() == [.toast("Saved."), .close])
         #expect(Self.applied(effects)?.consent
-            == CopyConsent(metric: "workout", confirmedAt: "2026-10-20T09:12:04.000Z", wordsVersion: 1, from: "2026-10-20",
+            == CopyConsent(metric: "workout", sport: "run", confirmedAt: "2026-10-20T09:12:04.000Z", wordsVersion: 1, from: "2026-10-20",
                            copyPast: false, repo: .publicRepo, origin: .scope, scope: K.b))
         #expect(Self.applied(effects)?.keepsRecord == true)
         // F15
