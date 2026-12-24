@@ -136,8 +136,10 @@ private struct AreaNotHere: View {
     }
 }
 
+#if DEBUG
 #Preview("Its page") { AppRootView(container: .preview("areas", route: "area:Body")) }
 #Preview("It isn't here") {
     AreaNotHere(record: MissingRecord(.gone, "This area is gone", MissingRecord.goneLine), live: false).appEnvironment(.preview())
 }
 #Preview("Loading, dark") { AreaWaiting().appEnvironment(.preview()).preferredColorScheme(.dark) }
+#endif

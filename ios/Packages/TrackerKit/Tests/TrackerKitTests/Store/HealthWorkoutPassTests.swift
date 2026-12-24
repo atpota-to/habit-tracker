@@ -265,6 +265,174 @@ import Testing
         #expect(shown(t).isEmpty && entryOps.isEmpty && w.overlay.entriesByTracker.isEmpty)
     }
 
+    /// Saved long after its workout, as another app may, and said by Apple
+    /// Health; or deleted, which doesn't say whose it was.
+    @Test func aRouteThatChanged() async {
+        await world.signInThenOffline()
+        let t = running(copiesFrom: "2026-10-18", routes: .public), a = run("A", "2026-10-14"), b = run("B", "2026-10-15"), c = run("C", "2026-10-18")
+        // One tracker keeps no routes, and one isn't of workouts at all.
+        let time = w.link("time", "workout", collection: "time")
+        w.health.setWorkouts([a, b, c], routes: ["B": Self.line, "C": Self.line])
+        await pass()
+        _ = w.health.takeAsked()
+        await pass()
+        #expect(!w.health.takeAsked().contains { $0.hasPrefix("route") })
+        #expect(shown(t).map { $0.hasSuffix("+route") } == [false, true, true])
+        #expect(w.overlay.trackersWithRoutes == [t.uri])
+
+        w.health.setWorkouts([a, b, c], routes: ["A": Self.line, "B": Self.line, "C": Self.line])
+        #expect(await store.healthRoutesChanged(days: ["2026-10-14"]))
+        #expect(w.health.takeAsked() == ["workouts run 2026-10-01", "route A public"])
+        #expect(shown(t).allSatisfy { $0.hasSuffix("+route") })
+
+        w.health.setWorkouts([a, b, c], routes: ["A": Self.line])
+        #expect(await store.healthRoutesChanged(days: [], wereDeleted: true))
+        #expect(w.health.takeAsked() == ["workouts run 2026-10-01", "route A public", "route B public"])
+        // The row that was written keeps its own.
+        #expect(shown(t).map { $0.hasSuffix("+route") } == [true, false, true])
+        // The last days', when it can't be told which: never a session's.
+        #expect(await store.healthRoutesChanged(days: nil))
+        #expect(w.health.takeAsked() == ["workouts run 2026-10-01", "route A public", "route B public"])
+
+        store.updateTracker(store.currentTracker(t.uri)!, ["routes": .remove])
+        await world.settle()
+        _ = w.health.takeAsked()
+        #expect(await store.healthRoutesChanged(days: ["2026-10-14"], wereDeleted: true))
+        #expect(w.health.takeAsked().isEmpty && w.overlay.trackersWithRoutes.isEmpty && store.currentTracker(time.uri) != nil)
+    }
+
+    /// Out over midnight, its track begun a little after it: the route is said
+    /// to be of the day after the run's.
+    @Test func aRouteOfTheNextDay() async {
+        await world.signInThenOffline()
+        let t = running(routes: .public), late = run("late", "2026-10-13", "22:59"), next = run("next", "2026-10-14")
+        w.health.setWorkouts([late, next])
+        await pass()
+        _ = w.health.takeAsked()
+        w.health.setWorkouts([late, next], routes: ["late": Self.line])
+        #expect(await store.healthRoutesChanged(days: ["2026-10-14"]))
+        #expect(w.health.takeAsked() == ["workouts run 2026-10-01", "route late public", "route next public"])
+        #expect(shown(t).map { $0.hasSuffix("+route") } == [true, false] && shown(t)[0].hasPrefix("13"))
+    }
+
+    /// Routes turned on, and Apple's sheet not asked for them yet: the runs
+    /// are here without, and their routes are asked for once it was.
+    @Test func routesNeverAskedFor() async {
+        await world.signInThenOffline()
+        let t = running(routes: .public)
+        w.health.setRoutesNotAsked(true)
+        w.health.setWorkouts([run("A", "2026-10-14"), run("B", "2026-10-15")], routes: ["A": Self.line, "B": Self.line])
+        await pass()
+        #expect(w.health.takeAsked() == ["workouts run 2026-10-01", "route A public"])
+        #expect(shown(t).count == 2 && w.overlay.trackersWithRoutes.isEmpty)
+        w.health.setRoutesNotAsked(false)
+        await pass()
+        #expect(w.health.takeAsked() == ["workouts run 2026-10-01", "route A public", "route B public"])
+        #expect(shown(t).allSatisfy { $0.hasSuffix("+route") } && w.overlay.trackersWithRoutes == [t.uri])
+    }
+
+    // MARK: In the background
+
+    /// The last month alone; what is older stays as it was shown.
+    @Test func aMonthInTheBackground() async throws {
+        await world.signInThenOffline()
+        let t = running(copiesFrom: "2026-10-17", pastFrom: "2026-08-01")
+        // Agreed to and done, so that the window is all there is left of it.
+        w.device.update(t.uri) { $0.receipt?.copy?.pastCopiedAt = "2026-10-01T08:00:00.000Z" }
+        store.addRow(t, fields: PartsWorld.cells([("distance", 10_200_000)]), date: "2026-08-20")
+        let old = run("old", "2026-08-10"), hand = run("hand", "2026-08-20"), edge = run("edge", "2026-09-18"), near = run("near", "2026-09-19")
+        w.health.setWorkouts([old, hand, edge, near])
+        await pass()
+        let before = ["10", "20", "18", "19"].map { "\($0): distance 10200000" + ($0 == "20" ? "" : ", moving 3000") + ", hr 150" }
+        #expect(shown(t) == before)
+        _ = w.health.takeAsked()
+
+        w.isInFront = false
+        // All of it gone, the old and the near, and one more.
+        w.health.setWorkouts([run("new", "2026-10-18")])
+        #expect(await store.healthChanged(["workout"], days: ["2026-10-18"]))
+        #expect(w.health.takeAsked() == ["workouts run 2026-09-19"])
+        #expect(shown(t) == Array(before.dropLast()) + ["18: distance 10200000, moving 3000, hr 150"])
+        #expect(stored(t).count == 2, "what is new is copied")
+
+        w.isInFront = true
+        await pass()
+        #expect(w.health.takeAsked() == ["workouts run 2026-08-01"])
+        #expect(shown(t) == ["20: distance 10200000", "18: distance 10200000, moving 3000, hr 150"])
+    }
+
+    /// The earlier days agreed to are copied all at once, with the app open.
+    @Test func thePastWaitsForTheScreen() async {
+        await world.signInThenOffline()
+        let t = running(copiesFrom: "2026-10-17", pastFrom: "2026-08-01")
+        w.isInFront = false
+        w.health.setWorkouts([run("A", "2026-08-10"), run("B", "2026-10-10"), run("C", "2026-10-17")])
+        await pass()
+        #expect(stored(t).count == 1 && shown(t).count == 2 && w.device.entry(t.uri)?.receipt?.copy?.pastCopiedAt == nil)
+        w.isInFront = true
+        await pass()
+        #expect(stored(t).map { $0.hasSuffix(" past") } == [true, true, false] && w.device.entry(t.uri)?.receipt?.copy?.pastCopiedAt != nil)
+    }
+
+    /// The routes of what is older are drawn as they were, or not at all once
+    /// routes go elsewhere, and are asked for in front.
+    @Test func olderRoutesInTheBackground() async {
+        await world.signInThenOffline()
+        let t = running(copiesFrom: "2026-10-18", pastFrom: "2026-08-01", routes: .public)
+        w.device.update(t.uri) { $0.receipt?.copy = nil }
+        store.updateTracker(store.currentTracker(t.uri)!, ["health": .set(.object(HealthCase.link("workout", .read, linkedAt: "2026-08-01T08:00:00.000Z").raw))])
+        let runs = [run("A", "2026-08-10"), run("B", "2026-10-10")]
+        w.health.setWorkouts(runs, routes: ["A": Self.line, "B": Self.line])
+        await pass()
+        #expect(shown(t).allSatisfy { $0.hasSuffix("+route") } && shown(t).count == 2)
+        _ = w.health.takeAsked()
+
+        w.isInFront = false
+        w.health.setWorkouts(runs)
+        #expect(await !store.healthRoutesChanged(days: [], wereDeleted: true), "the older ones are still to be asked for")
+        #expect(w.health.takeAsked() == ["workouts run 2026-09-19", "route B public"])
+        #expect(shown(t).map { $0.hasSuffix("+route") } == [true, false])
+        w.isInFront = true
+        await pass()
+        #expect(w.health.takeAsked() == ["workouts run 2026-08-01", "route A public", "route B public"])
+        #expect(!shown(t).contains { $0.hasSuffix("+route") } && shown(t).count == 2)
+
+        w.health.setWorkouts(runs, routes: ["A": Self.line, "B": Self.line])
+        #expect(await store.healthRoutesChanged(days: ["2026-08-10", "2026-10-10"]))
+        #expect(shown(t).allSatisfy { $0.hasSuffix("+route") })
+        // Whole ones now, in the background: the older is left without.
+        w.isInFront = false
+        world.openSpaces()
+        store.updateTracker(store.currentTracker(t.uri)!, ["routes": .set(["visibility": "private"])])
+        w.health.setWorkouts(runs, routes: ["A": Self.whole, "B": Self.whole])
+        await pass()
+        #expect(store.readEntries(for: t.uri).map { $0.value["route"] } == [nil, .object(Self.whole)] && w.overlay.trackersWithRoutes.isEmpty)
+        w.isInFront = true
+        await pass()
+        #expect(store.readEntries(for: t.uri).map { $0.value["route"] } == [.object(Self.whole), .object(Self.whole)])
+    }
+
+    // MARK: Changed here
+
+    /// What is read of a run follows its columns at once; its name doesn't
+    /// matter.
+    @Test func aColumnTurnedOn() async throws {
+        await world.signInThenOffline()
+        let t = running()
+        var a = run("A", "2026-10-17")
+        a.summary.calories = 712.3
+        w.health.setWorkouts([a])
+        await pass()
+        _ = w.health.takeAsked()
+        store.updateTracker(try #require(store.currentTracker(t.uri)), ["name": .set("Mornings")])
+        await world.settle()
+        #expect(w.health.takeAsked().isEmpty)
+        let without = try #require(store.currentTracker(t.uri)?.value["fields"]?.arrayValue).filter { $0.objectValue?["key"] != "moving" }
+        store.updateTracker(try #require(store.currentTracker(t.uri)), ["fields": .set(.array(without))])
+        await world.settle()
+        #expect(w.health.takeAsked() == ["workouts run 2026-10-01"] && !shown(t)[0].contains("moving"))
+    }
+
     @Test func aRouteOnItsWay() async {
         await world.signInThenOffline()
         // It ended five minutes ago.
@@ -377,6 +545,42 @@ import Testing
         #expect(!world.services.calls.contains { $0.puts(.entryPart) } && w.ledger.entry(t.uri).copied.isEmpty)
         await pass()
         #expect(shown(t).count == 1 && stored(t).isEmpty)
+    }
+
+    /// Less is agreed to while a copy waits: what it holds goes no further than
+    /// the tracker's settings say by the time it is sent.
+    @Test(arguments: ["route off", "route private", "column private", "column off"])
+    func narrowedWhileItWaited(_ change: String) async throws {
+        await world.signInThenOffline()
+        world.openSpaces()
+        let t = running(copiesFrom: "2026-10-16", routes: .public)
+        w.health.setWorkouts([run("A", "2026-10-17")], routes: ["A": Self.line])
+        await pass()
+        #expect(entryOps.first?.record?["route"] != nil && entryOps.first?.record?["fields"]?.arrayValue?.count == 2)
+        let now = try #require(store.currentTracker(t.uri))
+        switch change {
+        case "route off": store.updateTracker(now, ["routes": .remove])
+        case "route private":
+            w.health.setWorkouts([run("A", "2026-10-17")], routes: ["A": Self.whole])
+            store.updateTracker(now, ["routes": .set(["visibility": "private"])])
+        default:
+            let columns = (now.value["fields"]?.arrayValue ?? []).compactMap { column -> JSONValue? in
+                guard var c = column.objectValue, c["key"] == "moving" else { return column }
+                if change == "column off" { return nil }
+                c["visibility"] = "private"
+                return .object(c)
+            }
+            store.updateTracker(now, ["fields": .set(.array(columns))])
+        }
+        await goOnline()
+        await pass()
+        await world.flush()
+        let sent = world.services.calls.filter { $0.puts(.entry) }.compactMap(\.record), last = try #require(sent.last)
+        for record in sent {
+            if change.hasPrefix("route") { #expect(record["route"] == nil) }
+            if change.hasPrefix("column") { #expect(PartsWorld.words(record["fields"]) == ["distance 10200000"]) }
+        }
+        #expect(last["tracker"] == .string(t.uri) && world.queued.isEmpty && stored(t).count == 1)
     }
 
     @Test func noMoreHere() async {

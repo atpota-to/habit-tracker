@@ -67,8 +67,10 @@ nonisolated protocol HealthKitStore: Sendable {
     func figure(_ type: HKQuantityType, _ how: HealthAggregation, in unit: HKUnit, _ time: DateInterval) async throws -> Double?
     /// The same for each day from `first` until `end`, by the start of the day.
     func figures(_ type: HKQuantityType, _ how: HealthAggregation, in unit: HKUnit, from first: Date, until end: Date) async throws -> [Date: Double]
-    /// A workout's track, in time order.
-    func track(of workout: UUID) async throws -> [GeoPoint]
+    /// What `line` makes of a workout's track, all of its routes' fixes in
+    /// order; the track itself goes no further. Of one with no route, or gone,
+    /// it is given none.
+    func line<Line: Sendable>(of workout: UUID, _ line: @Sendable ([GeoPoint]) -> Line) async throws -> Line
 
     // MARK: Saving
 
@@ -170,8 +172,8 @@ nonisolated struct SystemHealthKitStore: HealthKitStore {
         }
     }
 
-    func track(of workout: UUID) async throws -> [GeoPoint] {
-        guard let workout = try await samples(HealthQuery(type: .workoutType(), uuid: workout)).first as? HKWorkout else { return [] }
+    func line<Line: Sendable>(of workout: UUID, _ line: @Sendable ([GeoPoint]) -> Line) async throws -> Line {
+        guard let workout = try await samples(HealthQuery(type: .workoutType(), uuid: workout)).first as? HKWorkout else { return line([]) }
         let routes = try await HKSampleQueryDescriptor(predicates: [.workoutRoute(HKQuery.predicateForObjects(from: workout))],
                                                        sortDescriptors: [SortDescriptor(\.startDate)]).result(for: store)
         var points: [GeoPoint] = []
@@ -181,7 +183,7 @@ nonisolated struct SystemHealthKitStore: HealthKitStore {
                                        t: (at.timestamp.timeIntervalSince1970 * 1000).rounded(.down)))
             }
         }
-        return points
+        return line(points)
     }
 
     // MARK: Saving

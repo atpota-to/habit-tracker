@@ -8,9 +8,13 @@ import SwiftUI
 
 private struct SceneTitleView: UIViewRepresentable {
     let title: String
+    /// Whether the page is the one showing. A page under a flow, and an iPad's
+    /// place behind another, stay in the window.
+    let isInFront: Bool
 
     final class Probe: UIView {
         var title = "" { didSet { apply() } }
+        var isInFront = true { didSet { apply() } }
 
         /// Coming back to a page puts its view back in the window.
         override func didMoveToWindow() {
@@ -19,7 +23,7 @@ private struct SceneTitleView: UIViewRepresentable {
         }
 
         private func apply() {
-            guard let scene = window?.windowScene, scene.title != title else { return }
+            guard isInFront, let scene = window?.windowScene, scene.title != title else { return }
             scene.title = title
         }
     }
@@ -32,11 +36,23 @@ private struct SceneTitleView: UIViewRepresentable {
     }
 
     func updateUIView(_ view: Probe, context: Context) {
-        view.title = title
+        if view.isInFront != isInFront { view.isInFront = isInFront }
+        if view.title != title { view.title = title }
+    }
+}
+
+private struct SceneTitle: ViewModifier {
+    let title: String
+    @Environment(AppRouter.self) private var router: AppRouter?
+    @Environment(\.place) private var place
+    @Environment(\.isInFlow) private var isInFlow
+
+    func body(content: Content) -> some View {
+        content.background(SceneTitleView(title: title, isInFront: router?.isInFront(place: place, isInFlow: isInFlow) != false))
     }
 }
 
 extension View {
     /// Names the scene while this page is up.
-    func sceneTitle(_ title: String) -> some View { background(SceneTitleView(title: title)) }
+    func sceneTitle(_ title: String) -> some View { modifier(SceneTitle(title: title)) }
 }

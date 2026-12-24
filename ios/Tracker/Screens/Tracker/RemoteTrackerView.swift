@@ -74,9 +74,6 @@ private struct RemotePage: View {
     let model: RemoteTrackerModel
     let tracker: TrackerRef
     let moderation: ModerationController
-    @Environment(AppRouter.self) private var router
-    @Environment(TrackerStore.self) private var store
-    @Environment(\.services) private var services
     @Environment(\.layoutMode) private var layout
 
     var body: some View {
@@ -88,34 +85,45 @@ private struct RemotePage: View {
             )
             .pageTitle()
         } panel: {
-            VStack(alignment: .leading, spacing: Space.s6) {
-                MinuteClock { now in
+            MinuteClock { now in
+                VStack(alignment: .leading, spacing: Space.s6) {
                     MetricTilesView(
                         tiles: model.tiles(of: tracker, now: now), tracker: tracker, hold: model.tilesHold.map(MetricHold.init),
                         busy: model.isRetryingTiles, onRetry: model.retryTiles)
                     RemoteAbout(model: model, tracker: tracker, now: now)
+                    if model.space != nil {
+                        PrivacyNote(kind: .space(notEncrypted: SpaceCopy.notEncrypted), size: .md) { Text(verbatim: RemoteTrackerWords.membersOnly) }
+                            .padding(.horizontal, 6)
+                    }
+                    TrackItToo(model: model, tracker: tracker, name: name)
                 }
-                if model.space != nil {
-                    PrivacyNote(kind: .space(notEncrypted: SpaceCopy.notEncrypted), size: .md) { Text(verbatim: RemoteTrackerWords.membersOnly) }
-                        .padding(.horizontal, 6)
-                }
-                TrackItToo(model: model, tracker: tracker, name: name)
             }
             .padding(.bottom, layout == .phone ? Space.s6 : 0)
         }
         .toolbar {
             if let target = model.reportTarget(tracker) {
-                ToolbarItem(placement: .topBarTrailing) { more(target) }
+                ToolbarItem(placement: .topBarTrailing) { RemoteMore(target: target, person: model.person, name: name, moderation: moderation) }
             }
         }
     }
 
     private var name: String { model.name(of: tracker) }
+}
 
-    private func more(_ target: ReportTarget) -> some View {
-        let person = model.person
+/// Report it, or block whoever it belongs to. A view of its own, so the page
+/// drawing again leaves an open menu, and the finger on it, alone.
+private struct RemoteMore: View {
+    let target: ReportTarget
+    let person: PersonRef
+    let name: String
+    let moderation: ModerationController
+    @Environment(AppRouter.self) private var router
+    @Environment(TrackerStore.self) private var store
+    @Environment(\.services) private var services
+
+    var body: some View {
         let report = ReportItems.item(target: target, viewerDid: store.did, label: RemoteTrackerWords.report, services: services, router: router)
-        return MoreMenu(
+        MoreMenu(
             label: RemoteTrackerWords.more(name, person, canReport: report != nil),
             items: [report, moderation.blockItem(person)].compactMap(\.self))
     }

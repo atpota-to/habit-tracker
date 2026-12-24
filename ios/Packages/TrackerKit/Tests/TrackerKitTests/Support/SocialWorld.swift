@@ -191,8 +191,9 @@ import FoundationNetworking
     private let mine = Me()
 
     /// - Parameter dark: no AppView is set.
-    init(dark: Bool = false, now: String = "2026-10-18T19:20:00.000Z", timeZone: String = "Europe/London") async throws {
-        let hosts = Hosts(), world = StoreWorld(now: now, timeZone: timeZone, spaces: { _ in hosts.spaces }), net = net, repo = repo
+    init(dark: Bool = false, now: String = "2026-10-18T19:20:00.000Z", timeZone: String = "Europe/London",
+         health: (@MainActor (ManualStoreTimers) -> StoreHealth)? = nil) async throws {
+        let hosts = Hosts(), world = StoreWorld(now: now, timeZone: timeZone, spaces: { _ in hosts.spaces }, health: health), net = net, repo = repo
         self.world = world
         let transport = MockTransport { try await net.send($0) }
         let db = dark ? nil : try AppViewClientTests.client(transport)

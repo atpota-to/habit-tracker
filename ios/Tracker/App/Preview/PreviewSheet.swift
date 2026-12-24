@@ -8,7 +8,10 @@
 //     -sheet compose:long       over the limit
 //     -sheet log  log:Run  report  import:Running  accounts  accounts:add  library:Books
 //     -sheet log:Run/2026-10-10       that day's
+//     -sheet import:Running -upload <path>[,<path>…]   the import sheet over these files of the Mac's (`--upload`)
 //     -sheet "log:Garden log/edit"    History's Edit, on its newest entry
+//     -sheet library:Books/Piranesi   that book, or a film in the diary or on
+//                                     the watchlist
 //     -toast "Mood: Good"       with Undo;  -toast error  ;  -toast three
 
 #if DEBUG
@@ -32,6 +35,9 @@ import TrackerKit
         if let toast { say(toast, container.toasts) }
     }
 
+    /// The files the import sheet opens on, as if they had been picked.
+    static var uploads = (value("-upload", in: ProcessInfo.processInfo.arguments) ?? "").split(separator: ",").map { URL(filePath: String($0)) }
+
     private static func value(_ flag: String, in arguments: [String]) -> String? {
         arguments.firstIndex(of: flag).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
     }
@@ -52,9 +58,23 @@ import TrackerKit
             overlays.openReport(ReportTarget(type: "account", did: "did:plc:preview-mira", handle: "mira.bsky.social", name: "Mira"))
         case "import": if let tracker { overlays.openImportSheet(tracker.uri) }
         case "accounts": overlays.openAccounts(intent: detail == "add" ? .add : nil)
-        case "library": if let tracker { overlays.openLibrarySheet(tracker.uri) }
+        case "library": if let tracker { Task { await library(tracker, named.count > 1 ? named[1] : nil, container) } }
         default: fatalError("-sheet \(kind): not one of the app's")
         }
+    }
+
+    private static func library(_ tracker: TrackerRef, _ title: String?, _ container: AppContainer) async {
+        let overlays = container.router.overlays
+        var uri: String?, film: FilmWork?
+        if let title, let id = Library.libraryOf(tracker) {
+            await container.libraries.load(id)
+            let entry = container.libraries.entry(id), kept = id == .books ? Library.bookhiveBook : Library.Popfeed.log
+            uri = entry.records(kept)?.first { $0.value["title"]?.stringValue == title }?.uri
+            film = Library.filmWatchlist(
+                items: entry.records(Library.Popfeed.listItem) ?? [], lists: entry.records(Library.Popfeed.list) ?? []
+            ).first { $0.title == title }?.film
+        }
+        overlays.openLibrarySheet(tracker.uri, uri: uri, film: uri == nil ? film : nil)
     }
 
     private static func post(_ detail: String?, _ tracker: TrackerRef?, _ container: AppContainer) -> SharePayload {

@@ -36,6 +36,11 @@ private struct OverlaySheet: View {
 
     var body: some View {
         sized.marksSheet()
+            // The scaffold's own, held from the first frame. A sheet whose
+            // contents come a pass later (a log, a post, an import) would be
+            // given it on the way up, and the card would stand at its full
+            // height at once with only its contents rising.
+            .presentationBackground(Palette.surface)
     }
 
     @ViewBuilder private var sized: some View {
