@@ -141,17 +141,27 @@ import TrackerKit
     // MARK: Copying
 
     @Test func copyingIsAgreedToFirst() async throws {
-        let rig = try await Rig(), sheet = try rig.open(.use, "Weight"), uri = try rig.tracker("Weight").uri
+        let rig = try await Rig()
+        try await rig.linked()
+        let uri = try rig.tracker("Weight").uri
+        func logged(_ isAuto: Bool) -> [String] { rig.store.entries(for: uri).filter { jsTruthy($0.value["auto"]) == isAuto }.compactMap(\.entry.date).sorted() }
+        let byHand = logged(false)
+        try await rig.wait { rig.store.readEntries(for: uri).count > byHand.count }
+        let sheet = try rig.open(.change, "Weight")
         sheet.send(.setDestination(.tracker))
         await sheet.askFirst()
-        #expect(sheet.flow.step == .confirmCopy && !sheet.copy.lines.isEmpty)
+        #expect(sheet.flow.step == .confirmCopy && !sheet.copy.lines.isEmpty && sheet.copy.past != nil)
+        sheet.send(.setCopyPast(true))
         sheet.send(.confirmCopy)
-        try await rig.allow(sheet)
-        try await rig.wait { rig.store.entries(for: uri).contains { jsTruthy($0.value["auto"]) } }
+        // Apple Health was asked already.
+        #expect(sheet.isClosed && rig.toasts.last?.message == HealthWords.savedToast)
         let at = try rig.standing("Weight")
-        let weight = try #require(sheet.preset)
-        #expect(at.link?.publish == true && at.entry?.receipt?.copy != nil && sheet.outcome.rows.contains(HealthWords.copyingRow(weight)))
-        sheet.send(.done)
+        #expect(at.link?.publish == true && at.entry?.receipt?.copy?.copyPast == true)
+        // The sample account weighed in by hand on each of the last 24 days,
+        // and Apple Health holds 28.
+        try await rig.wait { logged(true).count == 4 }
+        // What was logged by hand stays, and nothing is written over it.
+        #expect(logged(false) == byHand && Set(logged(true)).isDisjoint(with: byHand))
 
         // Stopping, with what was copied taken out.
         let stop = try rig.open(.stop, "Weight")
@@ -159,14 +169,15 @@ import TrackerKit
         stop.keepsCopied = false
         stop.send(.confirmStop(keepCopied: stop.keepsCopied, removeSaved: stop.removesSaved))
         #expect(try stop.isClosed && rig.standing("Weight").link == nil)
-        #expect(rig.store.entries(for: uri).allSatisfy { !jsTruthy($0.value["auto"]) })
-        #expect(!rig.toasts.isEmpty)
+        try await rig.wait { logged(true).isEmpty }
+        #expect(logged(false) == byHand)
     }
 
     @Test func keptOnThisDeviceInstead() async throws {
         let rig = try await Rig(), sheet = try rig.open(.use, "Weight")
         sheet.send(.setDestination(.tracker))
         await sheet.askFirst()
+        #expect(sheet.flow.step == .confirmCopy)
         sheet.send(.keepOnDevice)
         try await rig.allow(sheet)
         #expect(try rig.standing("Weight").link?.publish != true)
@@ -196,7 +207,7 @@ import TrackerKit
         change.send(.done)
         let same = try rig.open(.change, "Weight")
         await same.askFirst()
-        #expect(same.isClosed || same.flow.step == .outcome)
+        #expect(same.flow.step == .choose && same.flow.blocker == HealthWords.unchangedBlocker)
     }
 
     // MARK: One New tracker is making

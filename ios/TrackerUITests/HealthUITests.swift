@@ -73,8 +73,18 @@ nonisolated final class HealthUITests: XCTestCase {
         waitFor(app.buttons["Use Apple Health"].firstMatch)
     }
 
+    /// From its row in Settings: it has no address.
+    @MainActor private func openReview() -> XCUIApplication {
+        let app = open("/settings", health: "linked")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Apple Health'")).firstMatch
+        waitFor(row, 60)
+        press(row, in: app)
+        waitFor(app.staticTexts["What Apple Health allows"].firstMatch)
+        return app
+    }
+
     @MainActor func testTheAppleHealthScreenOpensOneAndStopsThemAll() {
-        let app = open("/settings/health", health: "linked")
+        let app = openReview()
         let run = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Run'")).firstMatch
         waitFor(run, 60)
         press(run, in: app)
@@ -141,7 +151,7 @@ nonisolated final class HealthUITests: XCTestCase {
                 return issue.element?.elementType == .tabBar
             }
         }
-        let review = open("/settings/health", health: "linked")
+        let review = openReview()
         waitFor(review.buttons["Stop everything"].firstMatch, 60)
         try audit(review, "Apple Health")
 

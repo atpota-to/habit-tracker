@@ -10,6 +10,8 @@
 //     choose | both | copy | explain | outcome     first use; both: everything on
 //     everything                                   the outcome with both on
 //     stop                                         stopping one that uses it
+//
+// and `-health-sheet review` opens the Apple Health screen, which has no path.
 
 #if DEBUG
 import Foundation
@@ -33,7 +35,7 @@ enum PreviewHealth {
     }()
 
     @MainActor static func sheet(for tracker: TrackerRef, tools: HealthTools) async -> HealthLinkModel? {
-        guard let step else { return nil }
+        guard let step, step != "review" else { return nil }
         self.step = nil
         // Links made at launch are in first.
         try? await Task.sleep(for: .milliseconds(400))
@@ -54,11 +56,13 @@ enum PreviewHealth {
     /// `-health linked`: some of the account's trackers use it already, one of
     /// them only on another device.
     static func link(in container: AppContainer) async {
-        guard PreviewFixture.launch?.arguments.health == .linked else { return }
+        guard let mode = PreviewFixture.launch?.arguments.health else { return }
         let store = container.store
         while store.loadedAt == nil {
             guard (try? await Task.sleep(for: .milliseconds(20))) != nil else { return }
         }
+        defer { if step == "review" { container.router.openAppleHealth() } }
+        guard mode == .linked else { return }
         var isElsewhereTaken = false
         for tracker in store.trackers where !tracker.tracker.isArchived && tracker.spaceURI == nil {
             guard case .link(let presets) = store.healthStanding(tracker).offer, let id = presets.first, let preset = HealthPresets.preset(id) else { continue }
@@ -79,7 +83,8 @@ enum PreviewHealth {
 nonisolated final class PreviewHealthKit: HealthKitStore {
     private struct State {
         var samples: [HKSample] = []
-        var asked: Set<HKObjectType> = []
+        /// What it was asked to share, and to save.
+        var read: Set<HKObjectType> = [], saved: Set<HKSampleType> = []
     }
 
     private let mode: PreviewArguments.Health
@@ -93,7 +98,7 @@ nonisolated final class PreviewHealthKit: HealthKitStore {
         self.cal = cal
         if mode != .empty { state.withLock { $0.samples = Self.month(before: now, cal) } }
         // What is linked was asked for.
-        if mode == .linked { state.withLock { $0.asked = Set(HealthMetric.allCases.flatMap(\.readTypes)) } }
+        if mode == .linked { state.withLock { $0.read = Set(HealthMetric.allCases.flatMap(\.readTypes)) } }
     }
 
     // MARK: The samples
@@ -133,15 +138,18 @@ nonisolated final class PreviewHealthKit: HealthKitStore {
 
     func requestAuthorization(share: Set<HKSampleType>, read: Set<HKObjectType>) async throws {
         if mode == .restricted { throw HKError(.errorHealthDataRestricted) }
-        state.withLock { $0.asked.formUnion(read.union(share)) }
+        state.withLock {
+            $0.read.formUnion(read)
+            $0.saved.formUnion(share)
+        }
     }
 
     func requestStatus(share: Set<HKSampleType>, read: Set<HKObjectType>) async throws -> HKAuthorizationRequestStatus {
-        state.withLock { $0.asked.isSuperset(of: read.union(share)) } ? .unnecessary : .shouldRequest
+        state.withLock { $0.read.isSuperset(of: read) && $0.saved.isSuperset(of: share) } ? .unnecessary : .shouldRequest
     }
 
     func shareStatus(of type: HKSampleType) -> HKAuthorizationStatus {
-        guard state.withLock({ $0.asked.contains(type) }) else { return .notDetermined }
+        guard state.withLock({ $0.saved.contains(type) }) else { return .notDetermined }
         return mode == .refused ? .sharingDenied : .sharingAuthorized
     }
 
