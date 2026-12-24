@@ -66,6 +66,7 @@ import TrackerKit
         return SettingsRows.Inputs(
             full: page.full, ready: store.status == .ready, preferences: store.preferences?.preferences,
             checkins: store.checkins?.checkins, checkinsKnown: store.checkinsKnown, spaces: parts.spaces.gateInput,
+            health: SettingsRows.Health(available: store.healthIsAvailable, linked: store.healthTrackers.count),
             theme: parts.theme.choice, keyboardShortcuts: parts.device.keyboardShortcuts, hasKeyboard: page.hasKeyboard,
             canVibrate: page.canVibrate, signedInAccounts: parts.auth.accounts.count(where: \.signedIn),
             unread: NotificationStore.unreadCount(notifications.items, lastSeen: notifications.lastSeen), blocked: store.blocks.count, ownRecords: store.ownRecords,

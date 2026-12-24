@@ -92,7 +92,7 @@ extension TrackerStore {
     }
 
     /// The workout tracker that reads a sport on this device.
-    private func healthReader(_ sport: SportID) -> RepoRecord? {
+    func healthReader(_ sport: SportID) -> RepoRecord? {
         var links: [String: HealthLink] = [:]
         let live = trackers.filter { t in
             guard Workout.storedSportOf(t) == sport.rawValue, !t.tracker.isArchived, let linked = healthLinked(t),

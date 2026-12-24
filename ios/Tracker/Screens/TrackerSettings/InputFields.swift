@@ -43,7 +43,8 @@ struct HowLogged: View {
                     if let input = InputMethod(rawValue: raw) { form.edit { InputEditor.logged($0, as: input) } }
                 })
         } else {
-            let measures = form.locks?.dimension == true
+            // While Apple Health fills it in, its measure is with its unit.
+            let measures = form.locks?.dimension == true && !form.healthLocks.dimension
                 ? TrackerForm.draftMeasure(draft, system: store.unitsViewer.system).flatMap { MeasureDimension(rawValue: $0.dimension)?.label } : nil
             FormTight {
                 ReadRow(title: "How it's logged", value: words, isLast: measures == nil && why == nil)
@@ -87,15 +88,17 @@ struct UnitPrecision: View {
                         .accessibilityFocused($isAtMeasures)
                 }
                 if let measure {
-                    if form.healthLocks.unit {
-                        ReadRow(title: "Unit", value: measure.unit, isLast: true)
-                    } else {
-                        MeasuredUnit(dimension: measure.dimension, unit: measure.unit) { unit in
-                            form.edit { TrackerForm.setMeasureUnit($0, unit, system: system) }
-                        }
+                    if form.healthLocks.dimension, let measures = MeasureDimension(rawValue: measure.dimension)?.label {
+                        ReadRow(title: "Measures", value: measures)
+                        LockLine(HealthWords.filledInLock)
+                    }
+                    // Only how it reads, so a link leaves it open.
+                    MeasuredUnit(dimension: measure.dimension, unit: measure.unit) { unit in
+                        form.edit { TrackerForm.setMeasureUnit($0, unit, system: system) }
                     }
                 } else {
                     unitAndStep(kind)
+                    if form.healthLocks.unit { LockLine(HealthWords.filledInLock) }
                     if canMeasure {
                         MeasureOffer(unit: form.draft.config.unit) { dimension, unit in
                             measures(dimension, unit: unit, system: system)
@@ -129,7 +132,7 @@ struct UnitPrecision: View {
                 }
                 .formShare(least: 200, weight: 2)
             } else if kind == .amount || form.draft.connection?.metric == .sum {
-                PrecisionField(scale: form.draft.config.scale ?? 0, isLocked: form.locks?.scale == true) { scale in
+                PrecisionField(scale: form.draft.config.scale ?? 0, isLocked: form.locks?.scale == true || form.healthLocks.unit) { scale in
                     form.edit { TrackerForm.setPrecision($0, scale, viewer: store.unitsViewer) }
                 }
                 .formShare(least: 200, weight: 2)

@@ -27,7 +27,7 @@ enum TrackerRouteState: Hashable {
 
 /// One of the rows about a tracker (§7.3.2): "Asked in · Evening check-in".
 struct TrackerAboutRow: Hashable, Identifiable {
-    enum Kind: Hashable, CaseIterable { case askedIn, goal, finishBy, source, visibility }
+    enum Kind: Hashable, CaseIterable { case askedIn, goal, finishBy, source, figures, visibility }
 
     /// Where it is changed.
     enum Target: Hashable {
@@ -217,11 +217,24 @@ struct TrackerHistory: Hashable {
                                   target: .settings(.connection))
                 : TrackerAboutRow(id: .source, title: "Kept in", value: library, target: .settings(.connection)))
         }
+        // Where it fills in from, and where those figures are: yours alone.
+        if editable {
+            let standing = store.healthStanding(t)
+            if let counts = standing.counts {
+                rows.append(TrackerAboutRow(id: .source, title: HealthWords.countsRow, value: counts, target: .settings(.health)))
+            }
+            if let figures = standing.figures {
+                rows.append(TrackerAboutRow(id: .figures, title: HealthWords.figuresRow, value: figures, target: .settings(.health)))
+            }
+        }
         let visibility = TrackerPage.visibilityOf(t)
         rows.append(TrackerAboutRow(id: .visibility, title: "Who can see it", value: visibility.word,
                                     target: .settings(.sharing), visibility: visibility.kind))
         return rows
     }
+
+    /// Under the head of one Apple Health has nothing for yet.
+    func nothingFromHealth(_ t: TrackerRef) -> String? { store.healthStanding(t).nothingYet }
 
     private func goalWords(_ t: TrackerRef, now: Date) -> String? {
         TrackerPage.goalRowWords(t, now: now, cal: cal, locale: locale, viewer: viewer)
