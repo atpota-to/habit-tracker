@@ -227,7 +227,7 @@ extension TrackerSnapshot {
 extension FolderSnapshot {
     init(_ folder: FolderRef, _ members: AreaMembers) {
         self.init(id: folder.uri, name: folder.value["name"]?.stringValue ?? "",
-                  memberIDs: members.members.filter { $0.kind != .challenge }.map(\.uri))
+                  memberIDs: members.members.filter { $0.kind != .challenge }.map(\.uri), reading: Areas.areaReading(members))
     }
 }
 

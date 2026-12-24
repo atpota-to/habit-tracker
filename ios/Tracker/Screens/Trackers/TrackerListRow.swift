@@ -26,6 +26,7 @@ struct TrackerListRow: View {
             .swipeActions(if: words.tap.map { $0.kind != .open } ?? false) { if let tap = words.tap { swipes(tap) } }
         }
         .opens(route)
+        .showsTracker(tracker)
         .contextMenu {
             TrackerMenu(tracker: tracker)
         } preview: {
