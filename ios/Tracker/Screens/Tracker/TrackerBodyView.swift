@@ -63,7 +63,7 @@ private struct Parts: View {
                                  editable: editable, compact: compact)
             default: EmptyView()
             }
-            if !compact, Workout.isWorkout(tracker) { RouteHeadView(tracker: tracker, entries: entries, now: now) }
+            if !compact, Workout.isWorkout(tracker) { RouteHeadView(tracker: tracker, now: now) }
             MetricTilesView(tiles: tiles, tracker: tracker, compact: compact)
             if substrate != .project {
                 GoalPlanView(tracker: tracker, now: now, headingLevel: headingLevel, compact: compact, editable: editable)
@@ -92,8 +92,7 @@ private struct Parts: View {
         case .time: TimePartsView(tracker: tracker, entries: entries, now: now, headingLevel: headingLevel, compact: compact)
         case .dataset where !compact:
             if Workout.isWorkout(tracker) {
-                WorkoutPartsView(tracker: tracker, entries: entries, now: now, context: page.context(now: now), tiles: tiles,
-                                 headingLevel: headingLevel)
+                WorkoutPartsView(tracker: tracker, now: now, tiles: tiles, headingLevel: headingLevel)
             } else {
                 DatasetParts(tracker: tracker, tiles: tiles, headingLevel: headingLevel)
             }

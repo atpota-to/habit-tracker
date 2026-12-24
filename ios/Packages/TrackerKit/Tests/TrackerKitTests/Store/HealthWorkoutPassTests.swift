@@ -547,6 +547,42 @@ import Testing
         #expect(shown(t).count == 1 && stored(t).isEmpty)
     }
 
+    /// Less is agreed to while a copy waits: what it holds goes no further than
+    /// the tracker's settings say by the time it is sent.
+    @Test(arguments: ["route off", "route private", "column private", "column off"])
+    func narrowedWhileItWaited(_ change: String) async throws {
+        await world.signInThenOffline()
+        world.openSpaces()
+        let t = running(copiesFrom: "2026-10-16", routes: .public)
+        w.health.setWorkouts([run("A", "2026-10-17")], routes: ["A": Self.line])
+        await pass()
+        #expect(entryOps.first?.record?["route"] != nil && entryOps.first?.record?["fields"]?.arrayValue?.count == 2)
+        let now = try #require(store.currentTracker(t.uri))
+        switch change {
+        case "route off": store.updateTracker(now, ["routes": .remove])
+        case "route private":
+            w.health.setWorkouts([run("A", "2026-10-17")], routes: ["A": Self.whole])
+            store.updateTracker(now, ["routes": .set(["visibility": "private"])])
+        default:
+            let columns = (now.value["fields"]?.arrayValue ?? []).compactMap { column -> JSONValue? in
+                guard var c = column.objectValue, c["key"] == "moving" else { return column }
+                if change == "column off" { return nil }
+                c["visibility"] = "private"
+                return .object(c)
+            }
+            store.updateTracker(now, ["fields": .set(.array(columns))])
+        }
+        await goOnline()
+        await pass()
+        await world.flush()
+        let sent = world.services.calls.filter { $0.puts(.entry) }.compactMap(\.record), last = try #require(sent.last)
+        for record in sent {
+            if change.hasPrefix("route") { #expect(record["route"] == nil) }
+            if change.hasPrefix("column") { #expect(PartsWorld.words(record["fields"]) == ["distance 10200000"]) }
+        }
+        #expect(last["tracker"] == .string(t.uri) && world.queued.isEmpty && stored(t).count == 1)
+    }
+
     @Test func noMoreHere() async {
         await world.signInThenOffline()
         let t = running(copiesFrom: "2026-10-17")
