@@ -133,7 +133,7 @@ private struct RulesStep: View {
             .accessibilityFocused(heard, equals: .win)
         }
         ConceptField(
-            label: "Name", text: Binding { model.draft.name } set: { model.edit(.name($0)) }, prompt: "Autumn kilometres",
+            label: "Name", text: Binding { model.draft.name } set: { A513Trace.say("set \($0)"); model.edit(.name($0)) }, prompt: "Autumn kilometres",
             error: model.error(.name, now: now), maxLength: 200
         )
         .focused(typing, equals: .name)
