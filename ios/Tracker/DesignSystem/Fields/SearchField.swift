@@ -64,6 +64,7 @@ struct ConceptSearchField: View {
                     .foregroundStyle(isEnabled ? Palette.ink : Palette.dim)
                     .focused($isFocused)
                     .modifier(FocusedToo(focus: focus))
+                    .takesReturn()
                     .submitLabel(.search)
                     .accessibilityLabel(Text(verbatim: label))
                     .accessibilityHint(Text(verbatim: hint ?? ""))
