@@ -22,7 +22,7 @@ import Foundation
 
 /// `TRACKER_GLYPHS`, in the JS order: the glyphs a tracker can wear, each
 /// raw value the web's name for it. The drawings are 10's.
-public enum GlyphName: String, Sendable, CaseIterable {
+public enum GlyphName: String, Sendable, Codable, CaseIterable {
     case run, water, mood, stretch, strength, garden, book, meditate, weight, sleep,
          trophy, yesNo, count, amount, rating, time, notes, form, project, film, plug
 }

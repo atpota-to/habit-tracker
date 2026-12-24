@@ -11,6 +11,8 @@ public struct NextCheckin: Sendable, Hashable {
     public var name: String
     /// "6 to go", "Next at 20:30", "Not yet" or "One is waiting".
     public var text: String
+    /// "20:30", where `text` names it.
+    public var time: String?
     public var toGo: Int
     public var total: Int
 
@@ -33,15 +35,44 @@ public struct NextCheckin: Sendable, Hashable {
         let progress = model.progressFor(top.checkin, occurrence: next.record, trackers: CheckinModel.askable(trackers, health: health),
                                          entriesByTracker: entriesByTracker, later: later(id, day ?? ""), day: day)
         guard progress.toGo > 0 else { return nil }
-        var text = "\(progress.toGo) to go"
+        var text = "\(progress.toGo) to go", time: String?
         if next.state == .upcoming, !model.dueSoon(top.checkin, next, now: now) {
-            text = model.hhmm(next.slot.at).map { "Next at \($0)" } ?? "Not yet"
+            time = model.hhmm(next.slot.at)
+            text = time.map { "Next at \($0)" } ?? "Not yet"
         } else if next.state == .waiting {
             text = "One is waiting"
         }
         let own = top.checkin.name.flatMap { $0.isEmpty ? nil : $0 }
-        return NextCheckin(checkin: top.checkin, next: next, name: "\(own ?? "Your") check-in", text: text, toGo: progress.toGo,
-                           total: progress.total)
+        return NextCheckin(checkin: top.checkin, next: next, name: "\(own ?? "Your") check-in", text: text, time: time,
+                           toGo: progress.toGo, total: progress.total)
+    }
+
+    /// The times after `now` at which `summary` may say something else with
+    /// nothing more logged, soonest first: an occurrence opens, reads as due or
+    /// closes, a day begins, a pause ends. A widget is drawn again at them.
+    ///
+    /// - Parameter days: how far ahead; a week holds every day a schedule names.
+    public static func changes(_ checkins: CheckinsValue, devices: CheckinDeviceLookup?, records: [OccurrenceRecord], now: Date,
+                               days: Int = 7, cal: JSCalendar) -> [Date] {
+        let model = CheckinModel(cal: cal), today = cal.dayKey(now)
+        let options = CheckinOptions(pausedUntil: checkins.pausedUntil, pauses: checkins.pauses)
+        var out: Set<Date> = []
+        // Last night's is open into today.
+        for ahead in -1 ... days {
+            guard let day = model.addDays(today, Double(ahead)) else { continue }
+            if let begins = model.parseDay(day) { out.insert(begins) }
+            for checkin in checkins.checkins ?? [] {
+                let device = checkin.id.flatMap { devices?[$0] }
+                for slot in model.occurrenceStates(checkin, device: device, records: records, day: day, now: now, opts: options) {
+                    out.insert(slot.closesAt)
+                    guard let at = slot.slot.at else { continue }
+                    out.formUnion([at, at.addingTimeInterval(-CheckinModel.soonMinutes * 60)])
+                }
+            }
+        }
+        if let resumes = JSDate.parse(checkins.pausedUntil, cal: cal) { out.insert(resumes) }
+        let end = model.addDays(today, Double(days)).flatMap { model.parseDay($0) } ?? now
+        return out.filter { $0 > now && $0 <= end }.sorted()
     }
 }
 
