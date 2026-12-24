@@ -238,6 +238,8 @@ struct ReadRow: View {
     let value: String
     /// The last thing in its group, with no line under it.
     var isLast = false
+    /// Something is in the way: the alert icon in ink before the value, never red.
+    var isRefused = false
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
@@ -247,9 +249,12 @@ struct ReadRow: View {
         layout {
             Text(verbatim: title).type(.rowSm, weight: .bold).foregroundStyle(Palette.ink)
                 .frame(maxWidth: textSize.isAccessibilitySize ? .infinity : nil, alignment: .leading)
-            Text(verbatim: value).type(.secondary, weight: .semibold).foregroundStyle(Palette.dim)
-                .multilineTextAlignment(textSize.isAccessibilitySize ? .leading : .trailing)
-                .frame(maxWidth: .infinity, alignment: textSize.isAccessibilitySize ? .leading : .trailing)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if isRefused { ConceptIconView(.alert, size: 14, relativeTo: .footnote).foregroundStyle(Palette.ink).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 } }
+                Text(verbatim: value).type(.secondary, weight: .semibold).foregroundStyle(isRefused ? Palette.ink : Palette.dim)
+                    .multilineTextAlignment(textSize.isAccessibilitySize ? .leading : .trailing)
+            }
+            .frame(maxWidth: .infinity, alignment: textSize.isAccessibilitySize ? .leading : .trailing)
         }
         .padding(.vertical, Space.s3)
         .padding(.horizontal, Space.s1)

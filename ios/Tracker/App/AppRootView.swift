@@ -62,6 +62,7 @@ extension View {
             .environment(container.toasts)
             .environment(container.device)
             .environment(container.store.healthDevice)
+            .environment(\.healthEngine, container.health)
             .environment(container.reminders)
             .environment(container.notifications)
             .environment(container.libraries)
