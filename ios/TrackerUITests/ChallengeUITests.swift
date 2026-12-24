@@ -182,6 +182,9 @@ nonisolated final class ChallengeUITests: XCTestCase {
         app = open("challenge:Autumn kilometres")
         let note = app.textFields["Add a note"].firstMatch
         XCTAssertTrue(note.waitForExistence(timeout: 60))
+        // On a phone the foot is over the end of the page.
+        let foot = app.buttons["Log Run"].firstMatch.frame
+        for _ in 0 ..< 5 where foot.midY > app.frame.midY && note.frame.maxY > foot.minY - 8 { app.swipeUp(velocity: .slow) }
         note.tap()
         note.typeText("See you by the canal\n")
         XCTAssertTrue(says(app, "See you by the canal").waitForExistence(timeout: 10))
