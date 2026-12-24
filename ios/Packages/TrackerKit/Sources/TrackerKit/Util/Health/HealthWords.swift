@@ -334,6 +334,8 @@ public enum HealthWords {
         "\(start(tracker)) shows its figures only in the app."
     }
 
+    /// The page's rows about it.
+    public static let countsRow = "Counts", figuresRow = "Its figures"
     /// The page's "Counts" row.
     public static func countsValue(_ p: HealthPreset) -> String { "\(name) · \(title(p))" }
 

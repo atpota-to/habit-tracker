@@ -59,5 +59,9 @@ import Testing
         #expect(abs(BalancedLines.narrowest(130, height: height) - 80) <= 0.5)
         // One line stays one, at its own width.
         #expect(abs(BalancedLines.narrowest(300, height: height) - 140) <= 0.5)
+        // A figure held to one line is as high at any width.
+        #expect(BalancedLines.narrowest(300, oneLine: 40) { _ in 40 } == 300)
+        // No width at all is no measure.
+        #expect(BalancedLines.narrowest(.infinity, height: height) == .infinity)
     }
 }

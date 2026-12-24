@@ -14,10 +14,15 @@ enum ActionTarget {
     case navigate(AnyHashable)
 }
 
+/// Opens a link's page where the stack around it is not made of the links' own
+/// values, which such a stack would pass over without a word.
+@MainActor protocol PageOpener: AnyObject {
+    func openPage(_ value: AnyHashable)
+}
+
 extension EnvironmentValues {
-    /// Opens a link's page where the stack around it is not made of the links'
-    /// own values, which such a stack would pass over without a word.
-    @Entry var opensPage: ((AnyHashable) -> Void)?
+    /// Nil where the stack opens the links itself.
+    @Entry var pageOpener: (any PageOpener)?
 }
 
 /// A button or a navigation link, whichever its target asks for. It looks like
@@ -25,13 +30,13 @@ extension EnvironmentValues {
 struct ActionLink<Label: View>: View {
     let target: ActionTarget
     @ViewBuilder let label: () -> Label
-    @Environment(\.opensPage) private var opensPage
+    @Environment(\.pageOpener) private var opener
 
     var body: some View {
         switch target {
         case .perform(let action): Button(action: action, label: label)
         case .navigate(let value):
-            if let opensPage { Button { opensPage(value) } label: { label() } } else { link(value.wrapped) }
+            if let opener { Button { opener.openPage(value) } label: { label() } } else { link(value.wrapped) }
         }
     }
 

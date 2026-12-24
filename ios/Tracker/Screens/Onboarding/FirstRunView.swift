@@ -35,6 +35,7 @@ private struct FirstRunScreen: View {
     @State private var moves = 0
     @Environment(\.layoutMode) private var layout
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.healthEngine) private var healthEngine
 
     var body: some View {
         Group {
@@ -69,6 +70,7 @@ private struct FirstRunScreen: View {
                 title: FirstRunState.skipTitle, message: FirstRunState.skipDetail,
                 keep: ConfirmAnswer("Keep going") { model.state.answerSkip() }, confirm: ConfirmAnswer("Skip") { model.skipAnyway() })
         }
+        .sheet(item: Bindable(model).healthSheet) { HealthLinkSheet(model: $0) }
     }
 
     private static let name = "Welcome"
@@ -78,6 +80,11 @@ private struct FirstRunScreen: View {
     }
 
     private func go(back: Bool) {
+        guard !back, model.state.step == .health else { return move(back: back) }
+        model.askHealth(healthEngine) { move(back: false) }
+    }
+
+    private func move(back: Bool) {
         wentBack = back
         moves += 1
     }
@@ -130,8 +137,7 @@ private struct FirstRunPage<Foot: View>: View {
             head(step)
             switch step {
             case .ideas: IdeasStepView(state: Bindable(model).state)
-            // N6.3b's step stands here; nothing maps to it until then.
-            case .health: EmptyView()
+            case .health: HealthStepView(state: Bindable(model).state, device: model.device)
             case .you: ProfileStepView(model: model)
             case .setup: SetupStepView(model: model)
             }
@@ -158,7 +164,7 @@ private struct FirstRunPage<Foot: View>: View {
     private func title(_ step: FirstRunState.Step) -> String {
         switch step {
         case .ideas: IdeasStepView.title
-        case .health: ""
+        case .health: HealthWords.firstRunTitle
         case .you: model.state.youTitle
         case .setup: SetupStepView.title
         }
@@ -168,7 +174,8 @@ private struct FirstRunPage<Foot: View>: View {
         switch step {
         case .ideas: "Pick a few to start. You can change any of it later."
         case .you: model.state.asksProfile ? ProfileStepView.lede : nil
-        case .health, .setup: nil
+        case .health: HealthWords.firstRunLede
+        case .setup: nil
         }
     }
 }
@@ -288,12 +295,20 @@ private struct FirstRunFoot: View {
     private func next(_ state: FirstRunState) -> some View {
         HStack(spacing: layout == .phone ? Space.s2 : 10) {
             back(state)
-            Text(verbatim: state.step == .ideas ? state.pickedWords : "").type(.rowSm)
+            Text(verbatim: status(state)).type(.rowSm)
                 .contentTransition(.opacity)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, 6)
             Button { move(false) } label: { Text(verbatim: "Next").padding(.horizontal, 14) }
-                .buttonStyle(.concept(.primary))
+                .buttonStyle(.concept(.primary, busy: model.isAskingHealth))
+        }
+    }
+
+    private func status(_ state: FirstRunState) -> String {
+        switch state.step {
+        case .ideas: state.pickedWords
+        case .health: HealthWords.firstRunStatus(state.filled.count)
+        case .you, .setup: ""
         }
     }
 

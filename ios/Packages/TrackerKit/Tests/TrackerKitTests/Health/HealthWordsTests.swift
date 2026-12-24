@@ -191,6 +191,7 @@ private typealias K = HealthCase
             == "They leave your account. Apps that already read them may keep a copy. 3 runs from files or another device stay.")
         #expect(W.removeSaved(count: 58, allowed: true) == HealthCardWords(
             title: "Also remove the 58 entries this app saved to Apple Health", description: "Left off, they stay in Apple Health."))
+        #expect(W.removeSaved(count: 1, allowed: true).description == "Left off, it stays in Apple Health.")
         #expect(W.removeSaved(count: nil, allowed: false).title == "Also remove the entries this app saved to Apple Health")
         #expect(W.copiedLegend(214, trackers: 2) == "The 214 entries copied into 2 trackers")
     }

@@ -46,13 +46,17 @@ private struct Parts: View {
     let history: Bool
     let conflicts: Bool
     @TrackerPageModel private var page
+    /// Apple Health was asked since this was opened, so having nothing is so.
+    @State private var hasLooked = false
 
     var body: some View {
+        let nothingYet = editable ? page.nothingFromHealth(tracker) : nil
         let tiles = page.tiles(tracker, now: now, clock: clock)
         let yields = TrackerPage.metricYields(tracker, tiles)
         let substrate = tracker.substrate, isLibrary = Library.libraryOf(tracker) != nil
         VStack(alignment: .leading, spacing: compact ? Space.s5 : Space.s6) {
             if compact { TrackerFigure(hero: page.hero(tracker, now: now, clock: clock)) }
+            if hasLooked, let nothingYet { FormNote(nothingYet) }
             // What is happening now comes first: a double stop or the running
             // clock, the match in play, a project's steps.
             switch substrate {
@@ -81,6 +85,11 @@ private struct Parts: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .task(id: nothingYet != nil) {
+            guard nothingYet != nil else { return }
+            await page.store.readHealth(tracker.uri)
+            hasLooked = true
+        }
     }
 
     private var entries: [EntryRef] { page.entries(of: tracker) }

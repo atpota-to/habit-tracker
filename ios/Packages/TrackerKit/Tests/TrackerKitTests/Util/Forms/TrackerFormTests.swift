@@ -50,7 +50,7 @@ import Testing
         #expect(F.autoKind == KindDef(id: .auto, title: "From another app", sub: "Logs itself from Bluesky posts or teal.fm plays", icon: "plug"))
         #expect(F.kind(byId: "auto") == F.autoKind)
         // 25's card is the grid's own, not one of the web's kinds.
-        #expect(F.kind(byId: "health") == nil && F.kind(byId: "habit") == nil)
+        #expect(F.kind(byId: "health") == F.healthKind && !F.kinds.contains(F.healthKind) && F.kind(byId: "habit") == nil)
     }
 
     @Test func eachKindIsOneTrackerAndInput() {
@@ -70,9 +70,9 @@ import Testing
         #expect(X.pick(.auto).connection != nil)
         #expect(X.pick(.auto, from: X.pick(.yesno)).inputMethod == .value)
         #expect(F.kindOf(.empty) == nil)
-        // From Apple Health: step 2 seeds it (25), the draft is unchanged.
-        let run = X.pick(.amount).with(#"{"name":"Run"}"#)
-        #expect(X.pick(.health, from: run) == run)
+        // From Apple Health: no kind of tracker until step 2 says what it reads.
+        let health = X.pick(.health, from: X.pick(.amount).with(#"{"name":"Run"}"#))
+        #expect(health.substrate == nil && F.kindOf(health) == nil && F.pickedKind(health) == .health && health.name == "Run")
     }
 
     @Test func pickingKeepsWhatWasTyped() {
