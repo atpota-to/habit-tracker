@@ -38,6 +38,13 @@ public struct HealthWorkout: Sendable, Hashable {
     }
 }
 
+/// What `HealthSource` throws beside HealthKit's own errors.
+public enum HealthSourceError: Error, Hashable, Sendable {
+    /// The person was never asked to share the type, on this device: Apple
+    /// Health says nothing until they are.
+    case notAsked
+}
+
 public protocol HealthSource: Sendable {
     // MARK: Reading
 
@@ -85,8 +92,9 @@ public protocol HealthSource: Sendable {
     func workouts(sport: SportID, since: Date, until: Date, cal: JSCalendar) async throws -> [HealthWorkout]
 
     /// One workout's route as a record keeps it (`WorkoutRoute.storedRoute`);
-    /// nil when it has none, or none that can be given. It throws only while
-    /// Apple Health can't be read: the pass is then made again later. Its
-    /// points live only as long as the call.
+    /// nil when it has none, or none that can be given. It throws
+    /// `HealthSourceError.notAsked` where routes were never asked for, and any
+    /// other error only while Apple Health can't be read: the pass is then
+    /// made again later. Its points live only as long as the call.
     func route(of uuid: String, visibility: RouteVisibility) async throws -> JSONObject?
 }
