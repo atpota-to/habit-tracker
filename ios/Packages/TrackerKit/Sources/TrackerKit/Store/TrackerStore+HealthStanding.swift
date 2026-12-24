@@ -53,6 +53,52 @@ public struct HealthStanding: Sendable, Hashable {
     /// link, and where one could be made here.
     public var hasSection: Bool { link != nil || offer != .noOffer }
 
+    /// Figures of Apple Health's show here that may not leave the device.
+    public var staysHere: Bool {
+        isUsedHere && !HealthGate.mayLeaveDevice(link: link, source: source, flags: flags)
+    }
+
+    /// What its page says it counts; nil for one that is logged by hand here,
+    /// whether or not that is saved to Apple Health.
+    public var counts: String? {
+        guard choice?.read == true, let preset else { return nil }
+        return HealthWords.countsValue(preset)
+    }
+
+    /// Where its figures are, for its page; nil for the same ones.
+    public var figures: String? {
+        guard let link else { return nil }
+        let place = HealthGate.summary(link: link, source: source, entry: entry, tracker: facts, flags: flags).figures
+        // Its own figures are on the device that reads them.
+        if case .device = place, !isUsedHere { return HealthWords.pageFigures(.copiedElsewhere, device) }
+        return HealthWords.pageFigures(place, device)
+    }
+
+    /// Under the page's head once Apple Health has been read and there is
+    /// nothing in it (§4.7): it won't say whether that is so, or it isn't
+    /// shared. nil once a figure shows, and where only some days are shared.
+    public var nothingYet: String? {
+        guard isUsedHere, choice?.read == true, !hasFigures, entry?.limitedFrom == nil, let preset else { return nil }
+        return HealthWords.nothingYet(preset)
+    }
+
+    private var preset: HealthPreset? { (choice?.preset).flatMap(HealthPresets.preset) }
+
+    /// In place of posting to Bluesky: why there is nothing to post as it is
+    /// logged (§7). nil for one that is logged by hand, a workout tracker with
+    /// a link too.
+    public var noPosts: String? {
+        guard !Connections.hasConnection(tracker), Connections.logsItself(tracker, link: link) else { return nil }
+        return HealthWords.noPosts(copies: !staysHere, device)
+    }
+
+    /// The note under Export, which says what the file leaves out.
+    public func exportNote(_ export: SettingsWords.Export) -> String {
+        guard staysHere else { return export.note }
+        let left = HealthWords.notInExport(device)
+        return facts.hasManualEntries || facts.copiedCount > 0 || export.csv || export.json ? "\(export.note) \(left)" : left
+    }
+
     public func state(_ facts: HealthDeviceFacts) -> HealthLinkState {
         HealthGate.state(link: link, source: source, entry: entry, tracker: self.facts, facts: facts, offer: offer, flags: flags)
     }
@@ -73,6 +119,18 @@ public struct HealthAnswer: Sendable, Hashable {
     }
 }
 
+/// What a tracker saved to Apple Health (§4.3).
+public struct HealthSaved: Sendable, Hashable {
+    /// nil when it couldn't be read.
+    public var count: Int?
+    public var canRemove: Bool
+
+    public init(count: Int?, canRemove: Bool) {
+        self.count = count
+        self.canRemove = canRemove
+    }
+}
+
 public extension TrackerStore {
     /// Is there Apple Health here at all?
     var healthIsAvailable: Bool { health.isAvailable }
@@ -83,6 +141,21 @@ public extension TrackerStore {
     /// Every tracker of this account with a link this device knows, its
     /// record's or its own.
     var healthTrackers: [RepoRecord] { trackers.filter { healthLinked($0) != nil } }
+
+    /// The name of the workout tracker that already reads a sport on this
+    /// device, which another one then can't.
+    func healthReaderName(_ sport: SportID) -> String? { healthReader(sport)?.tracker.name }
+
+    /// A tracker about to be made, as its link's words and its consent have to
+    /// know it: what it is and where it goes. It is in nothing yet.
+    func healthDraft(_ substrate: Substrate, fields: JSONObject, in destination: CreateTrackerState.Plan.Destination) -> TrackerRef {
+        let space: String? = switch destination {
+        case .repo: nil
+        case .space(let uri): uri
+        case .newPersonalSpace: SpaceURI.build(authority: did, type: SpaceType.personal.nsid, skey: "self")
+        }
+        return record(substrate.collection, "new", fields, space: space)
+    }
 
     func healthStanding(_ tracker: TrackerRef) -> HealthStanding {
         let linked = healthLinked(tracker), stored = entries(for: tracker.uri), copied = copiedFromHealth(tracker).count
@@ -159,6 +232,20 @@ public extension TrackerStore {
     func savedToHealth(_ trackerURI: String) async -> Int? {
         guard let source = health.source, let linked = healthLinked(trackerURI), linked.saves else { return 0 }
         return try? await source.saved(for: linked.tracker, link: linked.link).count
+    }
+
+    /// The same, and whether it could still take them out.
+    func healthSaved(_ trackerURI: String) async -> HealthSaved {
+        guard let metric = healthLinked(trackerURI)?.link.metric else { return HealthSaved(count: 0, canRemove: false) }
+        async let count = savedToHealth(trackerURI)
+        async let status = askHealth(read: [], save: [metric]).save
+        return await HealthSaved(count: count, canRemove: status == .allowed)
+    }
+
+    /// Does this device show Apple Health's heart rate on a workout that is
+    /// logged without one (C-231)? An edit leaves it out, and says so.
+    func showsHealthHeartRate(on entry: EntryRef, of trackerURI: String) -> Bool {
+        health.overlay.heartRate[trackerURI]?[entry.rkey]?.isEmpty == false
     }
 
     /// Reads today again for one tracker, and returns once whatever was being

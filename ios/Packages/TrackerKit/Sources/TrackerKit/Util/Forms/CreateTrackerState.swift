@@ -57,10 +57,11 @@ public struct CreateTrackerState: Sendable, Hashable {
     private var isMade = false
     private var goalSeeded = false
 
-    /// `kind`: a link's `?kind=` (auto, books, films); `inPersonal`: its
-    /// `?in=personal`, which starts on your private space.
+    /// `kind`: a link's `?kind=` (auto, books, films, and health, which is only
+    /// asked for where there is Apple Health); `inPersonal`: its `?in=personal`,
+    /// which starts on your private space.
     public init(kind: String? = nil, inPersonal: Bool = false, step: NewTrackerStep = .kind, viewer: UnitsViewer) {
-        let id = kind.flatMap(KindID.init(rawValue:)).flatMap { [.auto, .books, .films].contains($0) ? $0 : nil }
+        let id = kind.flatMap(KindID.init(rawValue:)).flatMap { [.auto, .books, .films, .health].contains($0) ? $0 : nil }
         draft = id.map { TrackerForm.pickKind(.empty, $0, viewer: viewer) } ?? .empty
         chosen = inPersonal ? .space : nil
         self.step = step
@@ -82,7 +83,7 @@ public struct CreateTrackerState: Sendable, Hashable {
 
     /// What stops Next, or Create; `""` when nothing.
     public func blocker(cal: JSCalendar) -> String {
-        if isOnePage, draft.substrate == nil { return "Pick what it tracks to continue" }
+        if isOnePage, !hasDraft { return "Pick what it tracks to continue" }
         return isLast ? TrackerForm.createBlocker(draft, cal: cal) : step.formStep.map { TrackerForm.stepBlocker($0, draft, cal: cal) } ?? ""
     }
 
@@ -94,6 +95,8 @@ public struct CreateTrackerState: Sendable, Hashable {
         case kind, sport, name
         /// From another app: where it counts from, or the field with an error.
         case source, connection
+        /// From Apple Health: what it reads.
+        case preset
     }
 
     public enum Press: Sendable, Hashable {
@@ -126,9 +129,10 @@ public struct CreateTrackerState: Sendable, Hashable {
     }
 
     private var missing: Missing? {
-        if draft.substrate == nil { return .kind }
+        if !hasDraft { return .kind }
         if needsSport, step == .kind || isOnePage { return .sport }
         guard step == .details || isOnePage else { return nil }
+        if !TrackerForm.healthBlocker(draft).isEmpty { return .preset }
         if TrackerForm.kindOf(draft) == .auto, !ConnectionForm.connectionBlocker(draft.connection).isEmpty {
             return JSText.trim(Analytics.truthyString(draft.connection?.raw["collection"]) ?? "").isEmpty ? .source : .connection
         }
@@ -155,12 +159,13 @@ public struct CreateTrackerState: Sendable, Hashable {
         draft = Drafts.withDefaultGoal(draft)
     }
 
-    public var hasDraft: Bool { draft.substrate != nil }
+    public var hasDraft: Bool { draft.substrate != nil || draft.health != nil }
     /// Something would be lost by leaving; moving between the steps never asks,
     /// and neither does making it.
     public var asksToLeave: Bool { hasDraft && !isMade }
-    /// The one page's other parts are there: a kind, and a workout's sport.
-    public var isReady: Bool { hasDraft && !needsSport }
+    /// The one page's other parts are there: a kind, and a workout's sport or
+    /// what is read from Apple Health.
+    public var isReady: Bool { draft.substrate != nil && !needsSport }
 
     // MARK: - Who sees it
 
@@ -175,8 +180,12 @@ public struct CreateTrackerState: Sendable, Hashable {
 
     public func audience(_ at: CreateTrackerStanding) -> Audience {
         if let chosen, chosen != .space || spaces(at) != nil { return chosen }
-        return at.defaultVisibility == .public ? .public : .unlisted
+        return at.defaultVisibility == .public && !startsOffProfile ? .public : .unlisted
     }
+
+    /// A sensitive type of Apple Health's, whatever the account's default
+    /// (25 §3.2).
+    private var startsOffProfile: Bool { TrackerForm.healthPreset(draft)?.isSensitive == true }
 
     public func inSpace(_ at: CreateTrackerStanding) -> Bool { audience(at) == .space }
 
@@ -197,7 +206,18 @@ public struct CreateTrackerState: Sendable, Hashable {
     /// Why no check-in can ask about it; nil when one can.
     public func checkinsBlocked(_ at: CreateTrackerStanding) -> String? {
         if inSpace(at) { return SettingsWords.checkinsInSpace }
+        // A workout is logged by hand too, so one is still asked about.
+        if let preset = TrackerForm.healthPreset(draft), preset.sport == nil { return HealthWords.checkinBlocked }
         return TrackerForm.logsItself(kind: TrackerForm.kindOf(draft)) ? SettingsWords.checkinsAutomatic : nil
+    }
+
+    /// The repo its figures would be copied into.
+    public func healthRepo(_ at: CreateTrackerStanding) -> HealthRepo {
+        switch spaceKind(at) {
+        case nil: .publicRepo
+        case .personal?: .personalSpace
+        case .group?: .groupSpace
+        }
     }
 
     // MARK: - Its areas
@@ -242,6 +262,9 @@ public struct CreateTrackerState: Sendable, Hashable {
         /// (`importsPast`, said first), or from now on.
         public let isAutomatic: Bool
         public let importsPast: Bool
+        /// What Apple Health is to be asked before it is made, and its link
+        /// once it is.
+        public let health: HealthChoice?
 
         public static let importing = "Bringing in past history…"
 
@@ -256,6 +279,7 @@ public struct CreateTrackerState: Sendable, Hashable {
             self.checkins = checkins
             self.isAutomatic = isAutomatic
             importsPast = isAutomatic && draft.connectionBackfill
+            health = draft.health?.choice
         }
 
         /// The draft to write (`Drafts.buildFields`), its `space` where it goes.
@@ -275,6 +299,13 @@ public struct CreateTrackerState: Sendable, Hashable {
         public func made(_ name: String?) -> String {
             let name = name.flatMap { $0.isEmpty ? nil : $0 } ?? "Your tracker"
             return deferredImport ? "\(name) is ready. Bring in the past from its settings once you're back online." : "\(name) is ready."
+        }
+
+        /// The same for one From Apple Health: `settled` is what was agreed,
+        /// nil when it is made without a link, and `outcome` how that ended.
+        public func made(_ name: String, settled: HealthChoice?, outcome: HealthOutcome, _ device: DeviceWord) -> String {
+            guard let choice = settled ?? health, let preset = HealthPresets.preset(choice.preset) else { return made(name) }
+            return HealthWords.ready(preset, tracker: name, choice: choice, outcome: outcome, device)
         }
     }
 
@@ -313,15 +344,17 @@ public struct CreateTrackerState: Sendable, Hashable {
         made.visibility = switch chosen {
         case .public?: .public
         case .unlisted?: .unlisted
+        case nil where startsOffProfile: .unlisted
         default: nil
         }
         if deferred { made.connectionBackfill = false }
         let automatic = jsTruthy(draft.connection?.raw["collection"])
+        let isAsked = destination == .repo && checkinsBlocked(at) == nil && !automatic
         let known = Set(offered.map(\.uri))
         isCreating = true
         return .make(Plan(destination: destination, readyPrivateSpace: ready, draft: made, deferredImport: deferred,
                           areas: areas.ids.filter(known.contains), newArea: TrackerSettingsDraft.areaName(newArea),
-                          checkins: destination == .repo && !automatic ? checkins.ids : [], isAutomatic: automatic))
+                          checkins: isAsked ? checkins.ids : [], isAutomatic: automatic))
     }
 
     /// It is made (the flow ends), or it couldn't be: the draft stays.

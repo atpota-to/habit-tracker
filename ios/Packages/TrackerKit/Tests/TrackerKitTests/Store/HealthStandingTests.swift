@@ -99,6 +99,141 @@ import Testing
         #expect(await store.savedToHealth(w.link("steps", "steps").uri) == 0)
     }
 
+    /// What a delete or a stop may offer to take out.
+    @Test func whatItCouldTakeOut() async throws {
+        await world.signInThenOffline()
+        let water = w.link("water", "water", .both), row = w.entry(water, "2026-10-18", 250)
+        #expect(await store.healthSaved(water.uri) == HealthSaved(count: 0, canRemove: true))
+        try await w.health.save(row, of: water, link: #require(store.healthStanding(water).link), editedAt: .now)
+        #expect(await store.healthSaved(water.uri) == HealthSaved(count: 1, canRemove: true))
+        w.health.setSaveStatus(.denied)
+        #expect(await store.healthSaved(water.uri) == HealthSaved(count: 1, canRemove: false))
+        w.health.setLocked(true)
+        #expect(await store.healthSaved(water.uri).count == nil)
+        #expect(await store.healthSaved(plain("steps").uri) == HealthSaved(count: 0, canRemove: false))
+    }
+
+    /// Its posts and its files while its figures may not leave this device.
+    @Test func whatStaysHere() async {
+        await world.signInThenOffline()
+        let none = SettingsWords.Export(csv: false, json: false, note: "Nothing logged yet."), some = SettingsWords.Export(csv: true, json: true, note: "A file.")
+        let left = HealthWords.notInExport(.iPhone)
+        let steps = store.healthStanding(w.link("steps", "steps"))
+        #expect(steps.staysHere && steps.noPosts == HealthWords.noPosts(copies: false, .iPhone))
+        #expect(steps.exportNote(none) == left && steps.exportNote(some) == "A file. \(left)")
+        let copied = store.healthStanding(w.link("copied", "steps", copiesFrom: "2026-10-16"))
+        #expect(!copied.staysHere && copied.noPosts == HealthWords.noPosts(copies: true, .iPhone) && copied.exportNote(some) == some.note)
+        // Logged by hand and only saved, linked on another device, or not at all.
+        let saved = store.healthStanding(w.link("water", "water", .write))
+        #expect(saved.noPosts == nil)
+        #expect(!store.healthStanding(w.link("other", "steps", here: false)).staysHere)
+        let byHand = store.healthStanding(plain("plain"))
+        #expect(!byHand.staysHere && byHand.noPosts == nil && byHand.exportNote(none) == none.note)
+    }
+
+    /// What a tracker's page says of it (§7).
+    @Test func whatItsPageSays() async {
+        await world.signInThenOffline()
+        let steps = w.link("steps", "steps"), at = store.healthStanding(steps)
+        #expect(at.counts == "Apple Health · Steps" && at.figures == "On this iPhone only")
+        #expect(at.nothingYet == HealthPresets.preset("steps").map(HealthWords.nothingYet))
+        w.health.set("steps", "2026-10-18", 300)
+        await store.readHealth(steps.uri)
+        #expect(store.healthStanding(steps).nothingYet == nil)
+        let copied = w.link("copied", "steps", copiesFrom: "2026-10-16")
+        #expect(store.healthStanding(copied).figures == "Copied in")
+        // A type shared from a day on has earlier days it can say are blank.
+        w.device.update(copied.uri) { $0.limitedFrom = "2026-10-14" }
+        #expect(store.healthStanding(copied).nothingYet == nil)
+        let elsewhere = store.healthStanding(w.link("other", "steps", here: false))
+        #expect(elsewhere.counts == "Apple Health · Steps" && elsewhere.figures == "On another device" && elsewhere.nothingYet == nil)
+        let saved = store.healthStanding(w.link("water", "water", .write))
+        #expect(saved.counts == nil && saved.figures == nil && saved.nothingYet == nil)
+        let byHand = store.healthStanding(plain("plain"))
+        #expect(byHand.counts == nil && byHand.figures == nil)
+    }
+
+    /// New tracker's way in: one write, with its link in it.
+    @Test func linkedAsItIsMade() async throws {
+        await world.signInThenOffline()
+        let made = try #require(store.createTracker(.number, fields: ["name": "Steps", "inputMethod": "value", "unit": "steps", "scale": 0]))
+        let choice = HealthChoice(preset: "steps", read: true, save: false, destination: .device, copyPast: false)
+        #expect(store.applyHealth(HealthApply(choice: choice, linkIn: .record), to: made.uri))
+        let puts = store.outbox.ops(for: V.me).filter { $0.rkey == made.rkey }
+        #expect(puts.count == 1 && puts.first?.record?["health"]?.objectValue?["metric"] == "steps")
+        #expect(store.healthStanding(try #require(store.tracker(byUri: made.uri))).isUsedHere)
+    }
+
+    // MARK: Joining a challenge
+
+    private func challenge(_ start: String?, in space: String? = nil) -> ChallengeRef {
+        V.row("challenge", "c1", space: space, ["name": "Step up", "substrate": "number", "startDate": start.map(JSONValue.string) ?? .null])
+    }
+
+    /// The tracker as the store has it now.
+    private func now(_ tracker: TrackerRef) -> TrackerRef { store.tracker(byUri: tracker.uri) ?? tracker }
+
+    @Test func countsOnlyOnceItIsCopiedIn() async throws {
+        await world.signInThenOffline()
+        let steps = w.link("steps", "steps"), water = w.link("water", "water", copiesFrom: "2026-10-16"), byHand = plain("plain")
+        w.health.set("steps", ["2026-10-18": 300, "2026-10-17": 80, "2026-10-14": 5, "2026-10-13": 6])
+        let begun = challenge("2026-10-14T00:00:00.000Z"), all = [steps, water, byHand]
+        let cards = store.healthJoinCards(begun, all)
+        #expect(cards.keys.sorted() == [steps.uri] && cards[steps.uri]?.checkbox?.description
+            == "Each day’s steps from 14 October becomes public data, like an unlisted link.")
+        #expect(await store.healthJoinCards(begun, all, facts: store.healthJoinFacts(all)) == cards)
+
+        #expect(store.copyHealth(of: steps.uri, into: begun))
+        await world.settle()
+        let link = try #require(store.healthStanding(now(steps)).link), copy = try #require(w.device.entry(steps.uri)?.receipt?.copy)
+        #expect(link.publish == true && link.publishFrom == "2026-10-18" && link.direction == .read)
+        #expect(copy.origin == .challengeJoin && copy.copyPast && copy.pastFrom == "2026-10-14" && copy.from == "2026-10-18")
+        // From its first day, and not before.
+        #expect(w.stored(steps).filter { $0.contains("auto") } == ["14 = 5 auto past", "17 = 80 auto past", "18 = 300 auto"])
+        #expect(store.healthJoinCards(begun, all.map(now)).isEmpty)
+        // One that couldn't be read any more isn't agreed to.
+        #expect(!store.copyHealth(of: byHand.uri, into: begun) && !store.copyHealth(of: "at://gone", into: begun))
+    }
+
+    @Test func aLaterStartCopiesFromThen() async throws {
+        await world.signInThenOffline()
+        let steps = w.link("steps", "steps")
+        w.health.set("steps", "2026-10-18", 300)
+        #expect(store.copyHealth(of: steps.uri, into: challenge("2026-11-01")))
+        await world.settle()
+        #expect(store.healthStanding(now(steps)).link?.publishFrom == "2026-11-01" && w.stored(steps).isEmpty)
+    }
+
+    @Test func whatCantCountAsThingsAre() async {
+        await world.signInThenOffline()
+        let other = w.link("other", "steps", here: false), steps = w.link("steps", "steps")
+        let cards = store.healthJoinCards(challenge(nil), [other, steps])
+        #expect(cards[other.uri]?.disabledReason == HealthWords.joinElsewhere && cards[steps.uri]?.checkbox != nil)
+        // Apple Health is asked before it says that it would ask again.
+        w.health.setRequestStatus(.shouldRequest)
+        let facts = await store.healthJoinFacts([other, steps])
+        #expect(facts.keys.sorted() == [steps.uri])
+        #expect(store.healthJoinCards(challenge(nil), [steps], facts: facts)[steps.uri]?.disabledReason
+            == HealthWords.joinNeedsAccess(tracker: "Steps", .iPhone))
+        // A group's board reads what is in the group's space.
+        let group = store.healthJoinCards(challenge(nil, in: V.group), [steps])
+        #expect(group[steps.uri]?.checkbox?.description.hasSuffix("goes into the group’s space.") == true)
+    }
+
+    @Test func beforeItIsMade() async {
+        await world.signInThenOffline()
+        let run = HealthDraftTests.pick("workout-run"), fields = FormsFixture.built(run)
+        for (place, repo) in [(CreateTrackerState.Plan.Destination.repo, HealthRepo.publicRepo), (.newPersonalSpace, .personalSpace),
+                              (.space(V.group), .groupSpace)] {
+            let facts = store.healthStanding(store.healthDraft(.dataset, fields: fields, in: place)).facts
+            #expect(facts.repo == repo && facts.sport == "run" && facts.scope != nil && !facts.hasOtherReader && facts.name == run.name)
+        }
+        #expect(store.trackers.isEmpty)
+        w.link("long", "workout", value: ["name": "Long runs", "entryMode": "workout", "sport": "run"], collection: "dataset")
+        #expect(store.healthReaderName(.run) == "Long runs" && store.healthReaderName(.ride) == nil)
+        #expect(store.healthStanding(store.healthDraft(.dataset, fields: fields, in: .repo)).facts.hasOtherReader)
+    }
+
     @Test func namesOnlyWhatIsNew() async {
         await world.signInThenOffline()
         w.health.setUnasked(["calories", "route"])

@@ -369,6 +369,8 @@ extension TrackerForm {
         case .health?, nil:
             break
         }
+        // Apple Health fills it in; only a workout is logged by hand too.
+        if let preset = healthPreset(d), preset.sport == nil { action = "" }
         return PreviewModel(name: s.name, color: TrackerLabels.labelOf(d.color)?.rawValue ?? "grey",
                             question: prompt.isEmpty ? questionFor(s, viewer: viewer) : prompt,
                             card: card, row: .init(subtitle: subtitle, action: action), tile: tile)
