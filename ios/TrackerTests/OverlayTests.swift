@@ -26,6 +26,30 @@ import TrackerKit
     }
 }
 
+/// A sheet is as tall as what is in it, and holds still under a keyboard.
+@Suite struct SheetFitTests {
+    private func fit(_ needs: SheetFit.Need...) -> SheetFit { needs.reduce(into: SheetFit()) { $0.take($1) } }
+    private func need(_ height: CGFloat, scrolls: Bool = false, isTyping: Bool = false) -> SheetFit.Need {
+        SheetFit.Need(height: height, scrolls: scrolls, isTyping: isTyping)
+    }
+
+    @Test func asTallAsItNeeds() {
+        #expect(fit(need(300)).height == 300)
+        #expect(fit(need(300), need(240)).height == 240)
+        #expect(fit(need(900, scrolls: true)).canBePulled)
+        #expect(!fit(need(900, scrolls: true), need(300)).canBePulled)
+    }
+
+    /// An error comes and goes in it, and the keyboard squeezes its middle.
+    @Test func underAKeyboard() {
+        let typing = fit(need(300), need(284, scrolls: true, isTyping: true))
+        #expect(typing.height == 300)
+        #expect(!typing.canBePulled)
+        #expect(fit(need(300), need(324, isTyping: true), need(300, isTyping: true)).height == 324)
+        #expect(fit(need(300), need(324, isTyping: true), need(300)).height == 300)
+    }
+}
+
 @MainActor @Suite struct ShellPartTests {
     /// The drawn bars: 44 and what is over it on a phone, 64 on an iPad.
     @Test func focusBarHeights() throws {

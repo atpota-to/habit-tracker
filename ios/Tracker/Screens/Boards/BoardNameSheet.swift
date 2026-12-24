@@ -35,11 +35,9 @@ struct BoardNameSheet: View {
             Button(state.saveLabel, action: save)
                 .buttonStyle(.concept(.primary, full: true, busy: state.busy, busyLabel: "Saving"))
         }
-        .task {
-            // Once the sheet is as tall as what is in it: a keyboard that comes
-            // before then leaves it as tall as the screen.
-            guard (try? await Task.sleep(for: .milliseconds(100))) != nil else { return }
-            isNaming = true
+        .onAppear {
+            let ms = UserDefaults.standard.integer(forKey: "nameFocus")
+            if ms == 0 { isNaming = true } else { Task { try? await Task.sleep(for: .milliseconds(ms)); isNaming = true } }
         }
     }
 

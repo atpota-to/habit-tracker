@@ -33,6 +33,8 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     @State private var footHeight: CGFloat = 0
     @State private var safeBottom: CGFloat = 0
     @State private var scrolls = false
+    @State private var isTyping = false
+    @State private var fit = SheetFit()
     @AccessibilityFocusState private var isAtTitle: Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(\.layoutMode) private var layout
@@ -81,6 +83,13 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
         .foregroundStyle(Palette.ink)
         .surfaceTone(.page)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { safeBottom = $0 }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in isTyping = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in isTyping = false }
+        .onChange(of: SheetFit.Need(height: height, scrolls: scrolls, isTyping: isTyping), initial: true) {
+            fit.take($1)
+            SheetProbe.log("need \($1.height) scrolls \($1.scrolls) typing \($1.isTyping) -> \(fit.height) pulled \(fit.canBePulled) | head \(headHeight) content \(contentHeight) foot \(footHeight) safe \(safeBottom)")
+        }
+        .onAppear { SheetProbe.watch() }
         .accessibilityDefaultFocus($isAtTitle, true)
         .presentationBackground(Palette.surface)
         .presentationCornerRadius(layout == .phone ? Radius.sheet : Radius.cardLarge)
@@ -188,9 +197,14 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     /// As tall as what is in it. One with more than the screen holds can be
     /// pulled to its full height.
     private var detents: Set<PresentationDetent> {
-        let height = (headScrolls ? 0 : headHeight) + contentHeight + footHeight + bottom
-        guard height > bottom else { return [.medium] }
-        return scrolls ? [.height(height), .large] : [.height(height)]
+        guard fit.height > 0 else { return [.medium] }
+        return fit.canBePulled ? [.height(fit.height), .large] : [.height(fit.height)]
+    }
+
+    /// 0 until any of it has been measured.
+    private var height: CGFloat {
+        let parts = (headScrolls ? 0 : headHeight) + contentHeight + footHeight
+        return parts > 0 ? parts + bottom : 0
     }
 
     private func has<Part: View>(_ part: Part.Type) -> Bool { part != EmptyView.self }
@@ -207,6 +221,26 @@ extension SheetScaffold where Content == EmptyView {
             title: title, description: description, leading: leading, showClose: showClose, closeLabel: closeLabel,
             closeDisabled: closeDisabled, escapeCloses: escapeCloses, onClose: onClose, content: { EmptyView() },
             footer: footer)
+    }
+}
+
+/// What a sheet asks the system for. Under a keyboard it only grows: one that
+/// shrinks there, as when a field's error goes at the first letter, loses its
+/// keyboard for a second, and one that could be pulled to its full height is
+/// pulled there by the keyboard, which is what makes it scroll.
+nonisolated struct SheetFit: Equatable {
+    struct Need: Equatable {
+        var height: CGFloat
+        var scrolls: Bool
+        var isTyping: Bool
+    }
+
+    private(set) var height: CGFloat = 0
+    private(set) var canBePulled = false
+
+    mutating func take(_ need: Need) {
+        height = need.isTyping ? max(height, need.height) : need.height
+        if !need.isTyping { canBePulled = need.scrolls }
     }
 }
 
@@ -231,4 +265,35 @@ private struct DialogSizing: PresentationSizing {
                 Button("Leave") { isOpen = false }.buttonStyle(.concept(.primary, full: true))
             }
         }
+}
+
+
+@MainActor enum SheetProbe {
+    static let start = Date()
+    static var last = ""
+    static func log(_ words: String) {
+        let path = "/private/tmp/claude-501/s/285632413746/scratchpad/tmp/a57-boards/probe.txt"
+        let line = String(format: "%.2f ", Date().timeIntervalSince(start)) + words + "\n"
+        if let h = FileHandle(forWritingAtPath: path) { h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close() }
+    }
+    static func watch() {
+        log("== appear")
+        for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidShowNotification, UIResponder.keyboardWillHideNotification, UIResponder.keyboardDidHideNotification] {
+            _ = NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { note in
+                let words = "\(name.rawValue) \(note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] ?? "")"
+                MainActor.assumeIsolated { log(words) }
+            }
+        }
+        Task {
+            for _ in 0..<400 {
+                try? await Task.sleep(for: .milliseconds(30))
+                guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene, var top = scene.keyWindow?.rootViewController else { continue }
+                while let next = top.presentedViewController { top = next }
+                guard let sheet = top.sheetPresentationController else { continue }
+                let ids = sheet.detents.map { $0.identifier.rawValue }
+                let now = "sheet selected \(sheet.selectedDetentIdentifier?.rawValue ?? "nil") of \(ids) frame \(top.view.window.map { top.view.convert(top.view.bounds, to: $0) } ?? .zero) safe \(top.view.safeAreaInsets.bottom)"
+                if now != last { last = now; log(now) }
+            }
+        }
+    }
 }
