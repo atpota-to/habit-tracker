@@ -19,7 +19,9 @@ import TrackerKit
         var store: TrackerStore { container.store }
         var toasts: [ToastCenter.Toast] { container.toasts.toasts.filter { !$0.leaving } }
 
-        init(_ name: String = "Body", _ variant: String = "areas", _ more: String...) async throws {
+        /// - Parameter loads: false for a launch whose first load can't come back:
+        ///   what the last one saved is what there is.
+        init(_ name: String = "Body", _ variant: String = "areas", _ more: String..., loads: Bool = true) async throws {
             let words = ["Tracker", "-fixture", variant, "-now", "2026-10-18T20:20"] + (more.isEmpty ? ["-spaces"] : more)
             let arguments = try #require(try PreviewArguments(launch: words))
             let container = AppContainer.preview(
@@ -30,7 +32,7 @@ import TrackerKit
             let folder = try #require(container.store.folders.first { $0.value["name"]?.stringValue == name })
             page = AreaViewModel(container.social, uri: folder.uri)
             page.start()
-            try await until { container.store.loadedAt != nil }
+            if loads { try await until { container.store.loadedAt != nil } }
         }
 
         func content() throws -> AreaContent { try #require(page.content) }
@@ -113,6 +115,28 @@ import TrackerKit
         let after = try desk.content()
         #expect(after.rows.map(\.name) == ["Run", "Strength", "Stretch", "Water", "Meditate", "Mood", "Weight"])
         #expect(after.area.order.firstIndex(of: hidden) == order.firstIndex(of: hidden) && after.setAside == content.setAside)
+    }
+
+    /// Offline from the start, the area whose part the last launch saved is
+    /// whole and can be edited. One without a part may have one on the host, so
+    /// nothing private is offered for it, nor put back once it is out.
+    @Test func beforeThePartsAreRead() async throws {
+        let desk = try await Desk("Body", "areas", "-spaces", "-offline", loads: false), store = desk.store
+        #expect(store.loadedAt == nil)
+        #expect(store.areaGate(for: try desk.content().folder) == .ready)
+        #expect(try desk.names() == Self.body)
+        #expect(desk.page.move(try desk.uri("Mood"), up: true) == "Mood moved to 7 of 8.")
+
+        let home = try #require(store.folders.first { $0.value["name"]?.stringValue == "Home" })
+        #expect(store.areaGate(for: home) == .loading)
+        let offered = AreaViewModel(desk.container.social, uri: home.uri).candidates()
+        #expect(!offered.isEmpty && offered.allSatisfy { !$0.isPrivate })
+
+        #expect(desk.page.remove(try desk.uri("Resting pulse")) == .remove(6))
+        desk.toasts.last?.action?.perform()
+        #expect(try !desk.names().contains("Resting pulse"))
+        #expect(desk.toasts.last?.message
+            == "Resting pulse wasn’t saved in the area: it’s kept in your private space, which hasn’t loaded yet.")
     }
 
     // MARK: - Its members (§3.5)
