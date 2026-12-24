@@ -332,16 +332,20 @@ import UIKit
     /// One sheet is down before the next goes up: a page's question over the
     /// sheet that stood aside for it, and that sheet over the question.
     @Test func oneSheetAtATime() async throws {
+        // A window of its own: other tests put sheets up over the app's.
+        let window = UIWindow(windowScene: try #require(UIWindow.inFront?.windowScene)), page = UIViewController(), sheet = UIViewController()
+        window.rootViewController = page
+        window.isHidden = false
+        defer { window.isHidden = true }
         // Nothing is up: no wait to speak of.
         let clock = ContinuousClock()
-        #expect(await clock.measure { await PresentedSheets.areDown() } < .seconds(1))
-        let page = try #require(UIWindow.inFront?.rootViewController), sheet = UIViewController()
+        #expect(await clock.measure { await PresentedSheets.areDown(in: window) } < .seconds(1))
         page.present(sheet, animated: true)
-        await PresentedSheets.isUp()
+        await PresentedSheets.isUp(in: window)
         #expect(page.presentedViewController === sheet && !sheet.isBeingPresented)
         sheet.dismiss(animated: true)
         #expect(page.presentedViewController === sheet && sheet.isBeingDismissed)
-        await PresentedSheets.areDown()
+        await PresentedSheets.areDown(in: window)
         #expect(page.presentedViewController == nil)
     }
 }
