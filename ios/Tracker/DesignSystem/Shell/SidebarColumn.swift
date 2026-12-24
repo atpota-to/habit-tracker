@@ -196,8 +196,8 @@ private struct SidebarCheckinBlock: View {
                 .padding(.leading, Space.s1)
                 .accessibilityHidden(true)
             Button(action: checkin.run) {
-                // Large words go over Start and wrap: beside it "Next at 20:30"
-                // was cut to its first.
+                // Large words go over Start and wrap: beside it "6 to go" was
+                // cut to "6".
                 let stacks = textSize >= .xxxLarge
                 let layout = stacks
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: Space.s2))
