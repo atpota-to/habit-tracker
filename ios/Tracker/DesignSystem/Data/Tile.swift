@@ -18,11 +18,18 @@ struct TileAction {
     var held: Bool
     /// Working: a spinner over the words, and a press does nothing.
     var busy: Bool
+    /// The screen's own hold on VoiceOver's focus, and which button this is.
+    var focus: Focus?
     var run: () -> Void
+
+    struct Focus {
+        var on: AccessibilityFocusState<String?>.Binding
+        var id: String
+    }
 
     init(
         label: String, icon: ConceptIcon? = nil, text: String? = nil, pressed: Bool? = nil, held: Bool = false,
-        busy: Bool = false, run: @escaping () -> Void
+        busy: Bool = false, focus: Focus? = nil, run: @escaping () -> Void
     ) {
         self.label = label
         self.icon = icon
@@ -30,6 +37,7 @@ struct TileAction {
         self.pressed = pressed
         self.held = held
         self.busy = busy
+        self.focus = focus
         self.run = run
     }
 }
@@ -374,12 +382,19 @@ private struct TileContent<Chart: View>: View {
     }
 
     @ViewBuilder private var actionButton: some View {
-        if let action { TileActionButton(action: action) }
+        if let action {
+            if let focus = action.focus {
+                TileActionButton(action: action).accessibilityFocused(focus.on, equals: focus.id)
+            } else {
+                TileActionButton(action: action)
+            }
+        }
     }
 
     /// What it reads after its name, in the order it is drawn.
     private func spoken(_ charts: [String]) -> String {
-        let figure = valuePending || value?.isEmpty != false ? nil : A11yText.amountText(value: value ?? "", unit: unit)
+        let figure = valuePending ? DesignStrings.loading
+            : value?.isEmpty != false ? nil : A11yText.amountText(value: value ?? "", unit: unit)
         return ([meta, figure, note] + notes.map(\.words) + [layout == .row ? nil : caption] + charts)
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
