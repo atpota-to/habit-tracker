@@ -394,7 +394,8 @@ import TrackerKit
     /// The stacks a page going up changes, as it leaves them.
     private func stacks(goingTo route: AppRoute, replace: Bool) -> [Place: [AppRoute]] {
         let place = route.place(me: me()) ?? selectedTab
-        let kind = PageTransition.kind(from: currentPath, to: route.path ?? "/", action: replace ? .replace : .push, me: me())
+        // Up or further in goes by the stack it lands on, whichever place shows.
+        let kind = PageTransition.kind(from: self.path(showing: place), to: route.path ?? "/", action: replace ? .replace : .push, me: me())
         var stack = path(of: place), others: [Place: [AppRoute]] = [:]
         if replace, flow == nil {
             // The page showing goes, wherever it is.

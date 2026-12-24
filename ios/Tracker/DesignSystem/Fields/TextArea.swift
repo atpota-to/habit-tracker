@@ -4,6 +4,7 @@
 
 import SwiftUI
 import TrackerKit
+import UIKit
 
 struct ConceptTextArea: View {
     private let label: String
@@ -23,9 +24,6 @@ struct ConceptTextArea: View {
     private let startsTyping: Bool
 
     @FocusState private var isFocused: Bool
-    /// The caret, where `writesOn`. A touch in the words puts it there; the
-    /// field sets it as it is first drawn, so it can't be given beforehand.
-    @State private var selection: TextSelection?
     @Environment(\.isEnabled) private var isEnabled
     /// The room it keeps while empty: its lines of 22, or three of the body's
     /// 21 where it asks for fewer.
@@ -91,7 +89,21 @@ struct ConceptTextArea: View {
     /// The blank part was touched, or the field takes the keys by itself.
     private func startTyping() {
         isFocused = true
-        if writesOn { selection = TextSelection(insertionPoint: text.endIndex) }
+        if writesOn { Task { await goToTheEnd() } }
+    }
+
+    /// Puts the caret after the words once the field has the keyboard, which
+    /// SwiftUI gives it a moment later. Not through `TextField(selection:)`:
+    /// a place set as the field takes the keyboard is lost, or lands after the
+    /// first letter.
+    private func goToTheEnd() async {
+        for _ in 0..<50 {
+            if let field = FirstResponder.now as? UITextView, field.text == text {
+                field.selectedRange = NSRange(location: text.utf16.count, length: 0)
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
     }
 
     @ViewBuilder private func input(isOff: Bool) -> some View {
@@ -99,29 +111,12 @@ struct ConceptTextArea: View {
             Text(verbatim: text).type(.row, weight: .regular).textSelection(.enabled)
                 .accessibilityValue(Text(verbatim: text))
         } else {
-            field
+            TextField(text: $text, prompt: FieldPrompt.text(prompt ?? ""), axis: .vertical) { Text(verbatim: label) }
                 .type(.row, weight: .regular)
                 .lineLimit(max(minLines, 1)...)
                 .focused($isFocused)
                 .disabled(isOff)
         }
-    }
-
-    @ViewBuilder private var field: some View {
-        let prompt = FieldPrompt.text(prompt ?? "")
-        if writesOn {
-            TextField(text: $text, selection: caret, prompt: prompt, axis: .vertical) { Text(verbatim: label) }
-        } else {
-            TextField(text: $text, prompt: prompt, axis: .vertical) { Text(verbatim: label) }
-        }
-    }
-
-    /// Never a place in words that have gone.
-    private var caret: Binding<TextSelection?> {
-        Binding {
-            guard case .selection(let range)? = selection?.indices, range.upperBound > text.endIndex else { return selection }
-            return nil
-        } set: { selection = $0 }
     }
 
     private var count: String? {

@@ -719,7 +719,8 @@ import UIKit
         return window
     }
 
-    /// Before an account change every place's unsaved page is shown and asks.
+    /// Before an account change every place's unsaved page is shown and asks,
+    /// the one showing first.
     @Test func everyPlaceIsAskedBeforeAnAccountChange() async {
         let router = router(), settings = Question(), setup = Question()
         router.openTrackerSettings(Self.run)
@@ -732,10 +733,11 @@ import UIKit
         await settle { setup.asked == 1 }
         settings.answer = true
         #expect(await !router.canLeave())
-        #expect(settings.asked == 1 && setup.asked == 2)
+        #expect(settings.asked == 0 && setup.asked == 2)
         #expect(router.selectedTab == .you)
         setup.answer = true
         #expect(await router.canLeave())
+        #expect(settings.asked == 1 && setup.asked == 3)
     }
 
     // MARK: Another account

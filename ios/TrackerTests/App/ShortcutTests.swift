@@ -84,7 +84,7 @@ import UIKit
 
     /// SwiftUI's cover is `.overFullScreen`: a flow's leaves the keys on, and
     /// what comes up over it, or an alert, takes them.
-    @Test func aFlowsCoverIsNoSheet() throws {
+    @Test func aFlowsCoverIsNoSheet() async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene), root = UIViewController(), flow = UIHostingController(rootView: Text(verbatim: "Mood"))
         window.rootViewController = root
@@ -97,6 +97,8 @@ import UIKit
         #expect(KeyboardFocus.isSheetOpen(over: root, inFlow: false), "a cover that is not the flow's")
         let alert = UIAlertController(title: "Delete?", message: nil, preferredStyle: .alert)
         #expect(!alert.isCover)
+        // UIKit refuses to put anything over a cover that isn't in the window yet.
+        for _ in 0..<100 where flow.viewIfLoaded?.window == nil { try await Task.sleep(for: .milliseconds(20)) }
         flow.present(alert, animated: false)
         #expect(KeyboardFocus.isSheetOpen(over: root, inFlow: true))
     }
