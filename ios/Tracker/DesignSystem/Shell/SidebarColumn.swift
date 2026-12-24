@@ -96,12 +96,15 @@ struct SidebarColumn<Sync: View>: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text(verbatim: DesignStrings.places))
             newTrackerButton
-            if let checkin { SidebarCheckinBlock(checkin: checkin) }
+            // As tall as their words: the space between would take the lines of
+            // a name that wraps.
+            if let checkin { SidebarCheckinBlock(checkin: checkin).fixedSize(horizontal: false, vertical: true) }
             Spacer(minLength: 0)
             VStack(alignment: .leading, spacing: Space.s1) {
                 if let account { accountButton(account) }
                 sync
             }
+            .fixedSize(horizontal: false, vertical: true)
         }
         .padding(EdgeInsets(top: Space.s7, leading: Space.s4, bottom: Space.s6, trailing: Space.s4))
     }
