@@ -76,8 +76,9 @@ nonisolated enum HealthTypes {
         Set(metrics.filter(HealthPolicy.maySave).compactMap(HealthMetric.init(rawValue:)).flatMap(\.shareTypes))
     }
 
-    /// A workout tracker's: each column's type is asked for by name, since a
-    /// workout gives no figure of a type that isn't shared.
+    /// A workout tracker's: the type of each column that is on, and of no
+    /// other. iOS gives a workout's own figures whether or not their types were
+    /// asked for, or were refused; asking says which of them are read.
     static func read(_ tracker: HealthWorkoutReads) -> Set<HKObjectType> {
         var types: Set<HKObjectType> = [.workoutType()]
         guard let sport = SportID(rawValue: tracker.sport) else { return types }
