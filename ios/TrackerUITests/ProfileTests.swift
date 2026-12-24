@@ -83,11 +83,13 @@ nonisolated final class ProfileTests: XCTestCase {
         let app = open("/notifications")
         let new = app.buttons.matching(NSPredicate(format: "value CONTAINS 'New'")).firstMatch
         XCTAssertTrue(new.waitForExistence(timeout: 90))
-        let you = app.tabBars.buttons["You"]
+        // iPad's places are in its sidebar.
+        let places = UIDevice.current.userInterfaceIdiom == .pad ? app.buttons : app.tabBars.buttons
+        let you = places["You"].firstMatch
         XCTAssertTrue(you.wait(for: \.words, toEqual: "", timeout: 30), "read: \(you.words)")
         XCTAssertTrue(new.exists, "what was new says so until the page is left")
         new.tap()
-        XCTAssertTrue(app.tabBars.buttons["Friends"].wait(for: \.isSelected, toEqual: true, timeout: 20), "a thread opens under Friends")
+        XCTAssertTrue(places["Friends"].firstMatch.wait(for: \.isSelected, toEqual: true, timeout: 20), "a thread opens under Friends")
         you.tap()
         XCTAssertTrue(anything(app, "label == 'Notifications'").waitForExistence(timeout: 20))
         XCTAssertTrue(new.waitForNonExistence(timeout: 20), "read")

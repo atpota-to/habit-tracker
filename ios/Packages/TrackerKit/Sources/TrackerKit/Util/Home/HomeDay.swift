@@ -29,12 +29,15 @@ public struct HomeFacts: Sendable {
     public var cal: JSCalendar
     public var locale: Locale
     public var viewer: UnitsViewer
+    /// The trackers a Focus shows, by URI; nil for every one. A check-in asks
+    /// for all of its own whatever the Focus.
+    public var shown: Set<String>?
 
     public init(config: CheckinsValue? = nil, records: [OccurrenceRecord] = [], trackers: [TrackerRef] = [],
                 entriesByTracker: [String: [EntryRef]] = [:], devices: [String: CheckinDevice] = [:], later: [String: [String]] = [:],
                 letGo: Set<String> = [], reminding: Set<String> = [], health: [String: HealthDeviceEntry] = [:],
                 running: RunningClock? = nil, partsState: PartsState = PartsState(), now: Date, cal: JSCalendar, locale: Locale,
-                viewer: UnitsViewer) {
+                viewer: UnitsViewer, shown: Set<String>? = nil) {
         self.config = config
         self.records = records
         self.trackers = trackers
@@ -50,7 +53,11 @@ public struct HomeFacts: Sendable {
         self.cal = cal
         self.locale = locale
         self.viewer = viewer
+        self.shown = shown
     }
+
+    /// Those Home lists and reads.
+    var listed: [TrackerRef] { shown.map { shown in trackers.filter { shown.contains($0.uri) } } ?? trackers }
 
     /// The devices as the words read them: a reminder that can't come is off.
     var remindingDevices: [String: CheckinDevice] {
@@ -199,15 +206,15 @@ public struct HomeDay: Sendable, Hashable {
         self.init(checkins: checkins)
         if layout == .wide {
             let order = ([checkins.hero, checkins.upcoming] + checkins.others).compactMap { $0?.id }
-            ledger = HomeModel.weekLedger(trackers: f.trackers, entriesByTracker: f.entriesByTracker, config: f.config, order: order,
+            ledger = HomeModel.weekLedger(trackers: f.listed, entriesByTracker: f.entriesByTracker, config: f.config, order: order,
                                           pending: checkins.pending, pendingWord: checkins.pendingWord, now: f.now, cal: f.cal,
                                           partsState: f.partsState, locale: f.locale, viewer: f.viewer)
         } else {
-            newWeek = HomeModel.newWeekReadings(trackers: f.trackers, entriesByTracker: f.entriesByTracker, config: f.config, now: f.now,
+            newWeek = HomeModel.newWeekReadings(trackers: f.listed, entriesByTracker: f.entriesByTracker, config: f.config, now: f.now,
                                                 cal: f.cal, partsState: f.partsState, locale: f.locale, viewer: f.viewer)
         }
         if checkins.hero == nil {
-            today = HomeModel.todayTrackers(trackers: f.trackers, entriesByTracker: f.entriesByTracker, config: f.config, now: f.now,
+            today = HomeModel.todayTrackers(trackers: f.listed, entriesByTracker: f.entriesByTracker, config: f.config, now: f.now,
                                             cal: f.cal) { f.health[$0] }
             // The ledger's footnote says who sees what, so the rows don't repeat it.
             let offProfile = ledger?.isEmpty ?? true
@@ -221,7 +228,7 @@ public struct HomeDay: Sendable, Hashable {
                     action: OneTap.action(for: t, entries: entries, running: f.running, device: f.health[t.uri], now: f.now, cal: f.cal)))
             }) { first, _ in first }
         } else if layout == .phone {
-            soFar = HomeModel.soFarToday(trackers: f.trackers, entriesByTracker: f.entriesByTracker, config: f.config,
+            soFar = HomeModel.soFarToday(trackers: f.listed, entriesByTracker: f.entriesByTracker, config: f.config,
                                          pending: checkins.pending, now: f.now, cal: f.cal, partsState: f.partsState, locale: f.locale,
                                          viewer: f.viewer)
         }

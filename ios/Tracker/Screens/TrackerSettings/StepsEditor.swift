@@ -77,7 +77,7 @@ struct StepsEditor: View {
                 .object(["id": .string(step.id), "title": .string(step.title), "trackerUri": step.link.uri.map(JSONValue.string) ?? .null])
             })])
         let resolved = project.project.resolveMilestones(
-            holder, trackers: trackers, entriesByTracker: store.entriesByTracker, now: now,
+            holder, trackers: trackers, entriesByTracker: store.effectiveEntriesByTracker, now: now,
             partsState: store.partsState)
         return resolved.reduce(into: [:]) { notes, step in
             if step.linked, let id = step.milestone.id { notes[id] = project.stepNote(step, trackers: trackers) }

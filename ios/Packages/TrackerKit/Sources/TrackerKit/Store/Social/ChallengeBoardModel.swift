@@ -79,7 +79,7 @@ import Observation
             let tracker: TrackerRef? = if case .in(let mine) = place { mine.tracker } else { nil }
             return .open(challenge.challenge, key.reading, measure: key.measure, blocked: key.blocked, myDid: did, joined: joined,
                          counted: !Groups.notInvited(challenge, viewerDid: did), status: store.challengeSelfProgress(challenge),
-                         entries: tracker.map { store.entries(for: $0.uri) }, now: now, cal: clock.cal)
+                         entries: tracker.map { store.readEntries(for: $0.uri) }, now: now, cal: clock.cal)
         }
     }
 }

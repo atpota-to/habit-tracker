@@ -24,6 +24,7 @@ struct ConceptSearchField: View {
     @FocusState private var isFocused: Bool
     @Environment(\.layoutMode) private var layout
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.dynamicTypeSize) private var textSize
 
     /// - Parameters:
     ///   - kbd: The key that opens it, shown while it waits on iPad.
@@ -48,15 +49,26 @@ struct ConceptSearchField: View {
     var body: some View {
         HStack(spacing: size == .md ? 10 : Space.s2) {
             ConceptIconView(.search, size: size == .md ? 20 : 18, relativeTo: .callout).foregroundStyle(Palette.dim)
-            TextField(text: $text, prompt: promptText(prompt ?? "")) { Text(verbatim: label) }
-                .type(size == .md ? .row : .rowSm, weight: .regular)
-                .foregroundStyle(isEnabled ? Palette.ink : Palette.dim)
-                .focused($isFocused)
-                .modifier(FocusedToo(focus: focus))
-                .submitLabel(.search)
-                .accessibilityLabel(Text(verbatim: label))
-                .accessibilityHint(Text(verbatim: hint ?? ""))
-                .accessibilityAddTraits(.isSearchField)
+            ZStack(alignment: .leading) {
+                if wrapsPrompt {
+                    // Still there under what is typed, so that the box keeps its height.
+                    promptText(prompt ?? "").type(role, weight: .regular)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.vertical, Space.s2)
+                        .opacity(text.isEmpty ? 1 : 0)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                TextField(text: $text, prompt: promptText(wrapsPrompt ? "" : prompt ?? "")) { Text(verbatim: label) }
+                    .type(role, weight: .regular)
+                    .foregroundStyle(isEnabled ? Palette.ink : Palette.dim)
+                    .focused($isFocused)
+                    .modifier(FocusedToo(focus: focus))
+                    .submitLabel(.search)
+                    .accessibilityLabel(Text(verbatim: label))
+                    .accessibilityHint(Text(verbatim: hint ?? ""))
+                    .accessibilityAddTraits(.isSearchField)
+            }
             if let kbd, !isFocused, text.isEmpty, layout == .desktop { KbdHint(kbd) }
             if let onClear, !text.isEmpty {
                 Button {
@@ -80,6 +92,12 @@ struct ConceptSearchField: View {
                 radius: size == .md ? Radius.pick : Radius.chip
             ) { isFocused = true })
     }
+
+    private var role: TypeRole { size == .md ? .row : .rowSm }
+
+    /// The system shrinks a prompt that doesn't fit its field. At the largest
+    /// text sizes it is drawn here instead, on as many lines as it takes.
+    private var wrapsPrompt: Bool { textSize.isAccessibilitySize && prompt?.isEmpty == false }
 
     private func promptText(_ words: String) -> Text {
         Text(verbatim: words).foregroundStyle(Palette.placeholder)

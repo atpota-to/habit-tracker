@@ -140,12 +140,39 @@ import Testing
         #expect(flow.busyWords(did: "did:plc:mira") == "Opening bsky.social")
         #expect(flow.isLeaving(from: row) && !flow.isLeaving(from: .found))
         // Back with nobody signed in.
-        flow.cameBack(error: AuthWords.cancelled)
+        flow.cameBack(from: flow.trip, error: AuthWords.cancelled)
         #expect(flow.leaving == nil && flow.error == AuthWords.cancelled)
         flow.found(host: "bsky.social", for: row)
         #expect(flow.leaving == nil)
-        flow.cameBack(error: "")
+        flow.cameBack(from: flow.trip, error: "")
         #expect(flow.error == nil)
+    }
+
+    /// A step left while its trip was still being got ready: the next step
+    /// isn't held up by it, and says nothing of what it came to.
+    @Test func aTripGivenUp() {
+        var flow = typed("mira.test")
+        _ = flow.submit(online: true)
+        _ = flow.looked(up: "mira.test", .identity(SignInIdentity(did: "did:plc:mira", handle: "mira.test", host: "bsky.social")))
+        let went = flow.leave(from: .found, host: "bsky.social", online: true)
+        #expect(flow.step == .found && went)
+        let left = flow.trip
+        flow.go(.handle, back: true)
+        #expect(flow.leaving == nil && flow.trip != left)
+        flow.cameBack(from: left, error: AuthWords.unavailable)
+        #expect(flow.error == nil)
+        // Pressed again, that is another trip, which the first one's end doesn't end.
+        #expect(flow.submit(online: true) == .lookUp("mira.test"))
+        _ = flow.looked(up: "mira.test", .failed)
+        #expect(flow.leave(from: .typed, online: true) == true)
+        flow.cameBack(from: left, error: AuthWords.unavailable)
+        #expect(flow.isLeaving(from: .typed) && flow.error == nil)
+        flow.cameBack(from: flow.trip, error: AuthWords.unavailable)
+        #expect(flow.leaving == nil && flow.error == AuthWords.unavailable)
+        // With nothing on its way there is nothing to give up.
+        let rests = flow
+        flow.giveUp()
+        #expect(flow == rests)
     }
 
     // MARK: Forget
@@ -187,12 +214,19 @@ import Testing
         // One at a time.
         #expect(flow.pick(bluesky, online: true) == false)
         #expect(flow.leaving == blacksky)
-        flow.cameBack("access_denied")
+        flow.cameBack(from: flow.trip, "access_denied")
         #expect(flow.leaving == nil && flow.error == AuthWords.cancelled && !flow.isLocked(bluesky))
         #expect(flow.pick(bluesky, online: true) == true)
         #expect(flow.error == nil)
-        flow.cameBack(nil)
+        flow.cameBack(from: flow.trip, nil)
         #expect(flow.error == "Couldn’t reach that host. Try again, or pick another.")
+        // The page was left before the host's sheet was up.
+        #expect(flow.pick(bluesky, online: true) == true)
+        let left = flow.trip
+        flow.giveUp()
+        #expect(flow.leaving == nil && !flow.isLocked(blacksky))
+        flow.cameBack(from: left, "network request failed")
+        #expect(flow.error == nil)
     }
 }
 
