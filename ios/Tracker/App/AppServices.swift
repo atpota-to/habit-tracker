@@ -30,10 +30,13 @@ struct AppServices {
     let connections: ConnectionService
     let images: ImageService
     let posts: PostService
+    /// Where a book or a film to add is found.
+    let catalog: CatalogService
     /// What this device keeps for itself: the scope Friends was left on.
     let kv: any KeyValueStore
+    /// New records' keys.
+    let ids: any IDSource
     private let spaceSupport: SpaceSupportCache
-    private let ids: any IDSource
     private let clock: any StoreClock
 
     init(config: AppConfig, transport: any HTTPTransport, tokens: any SessionTokenStore, kv: any KeyValueStore,
@@ -65,6 +68,7 @@ struct AppServices {
         connections = ConnectionService(agent: agent, clock: clock)
         images = ImageService(agent: agent, identity: identity, clock: clock)
         posts = PostService(agent: agent, transport: transport, ids: ids, clock: clock)
+        catalog = CatalogService(transport: transport, config: config)
     }
 
     /// One account's spaces: every call goes as that one, whoever is signed in
