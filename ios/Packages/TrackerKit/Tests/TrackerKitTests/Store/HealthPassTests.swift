@@ -106,6 +106,19 @@ import Testing
         #expect(w.stored(steps).isEmpty && w.queued(steps) == ["- 05"])
     }
 
+    /// Siri says a streak from what may be read without unlocking (25 §3.6).
+    @Test func aStreakSaidAloudLeavesOutWhatStaysHere() async {
+        await start()
+        let goal: JSONObject = ["goal": ["type": "streak"]]
+        let steps = w.link("steps", "steps", value: goal), pulse = w.link("pulse", "restingHeartRate", value: goal)
+        w.health.set("steps", ["2026-10-18": 8200])
+        w.health.set("restingHeartRate", ["2026-10-18": 52])
+        await pass()
+        #expect(w.shown(pulse) == ["18 = 52 auto"])
+        #expect(store.streakReading(of: steps, now: world.clock.now()).count == 1)
+        #expect(store.streakReading(of: pulse, now: world.clock.now()).count == 0)
+    }
+
     // MARK: Copied (step 2)
 
     @Test func copiesFromTheDayAgreed() async throws {
@@ -432,6 +445,22 @@ import Testing
         #expect(w.device.entry(steps.uri)?.metric == "flightsClimbed" && w.overlay.entriesByTracker[steps.uri] == nil)
         #expect(w.device.entry(gone.uri) == nil && w.overlay.entriesByTracker[gone.uri] == nil)
         #expect(w.device.entry(kept.uri)?.syncHere == true && w.device.state.trackers.count == 3)
+    }
+
+    /// Turned to saving only on another device: nothing is read here any more,
+    /// so nothing that was read is kept, as when it is turned off here.
+    @Test func theOtherDeviceStoppedTheReading() async {
+        let weight = w.link("weight", "bodyMass", .both), still = w.link("still", "bodyMass", .both)
+        for tracker in [weight, still] {
+            w.overlay.replace(trackerURI: tracker.uri, entries: [w.entry(tracker, "2026-10-10", 5, auto: true)], knownFrom: "2026-10-01")
+            w.ledger.copied(["a"], into: tracker.uri)
+        }
+        w.health.setLocked(true)
+        await world.host.reset(weight, health: HealthCase.link("bodyMass", .write))
+        await world.signIn()
+        #expect(w.overlay.entriesByTracker[weight.uri] == nil && w.overlay.knownFrom[weight.uri] == nil)
+        #expect(w.ledger.state.trackers[weight.uri] == nil && w.device.entry(weight.uri)?.syncHere == true)
+        #expect(w.overlay.entriesByTracker[still.uri]?.count == 1 && w.ledger.state.trackers[still.uri] != nil)
     }
 
     // MARK: Signing out (C-47, C-216)

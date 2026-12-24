@@ -199,7 +199,24 @@ extension TrackerStore {
                                           day: record["date"]?.stringValue ?? "", mode: jsTruthy(record["backfill"]) ? .copyPast : .forward,
                                           flags: health.flags)
         if case .hold(let reason) = decision { return .drop(reason) }
-        return nil
+        return isWithinSettings(op, of: tracker) ? nil : .drop(.widened)
+    }
+
+    /// Whether a queued copy of a workout goes no further than its tracker says
+    /// now. A column turned off or made private while it waited, or the routes,
+    /// takes it back, and the next pass copies it as the settings are.
+    private func isWithinSettings(_ op: OutboxOp, of tracker: RepoRecord) -> Bool {
+        guard let now = HealthCopyScope.of(tracker: tracker) else { return true }
+        let copied = HealthCopyScope.copied(sport: Workout.storedSportOf(tracker) ?? "")
+        func columns(_ record: JSONObject?) -> [String] {
+            let held = Set((record?["fields"]?.arrayValue ?? []).compactMap { $0.objectValue?["key"]?.stringValue })
+            return copied.filter(held.contains)
+        }
+        let part = op.space == nil ? privatePartSpace.flatMap {
+            outbox.op(forKey: OutboxOp.key(did: op.did, collection: TrackerCollection.entryPart.nsid, rkey: op.rkey, space: $0))?.record
+        } : nil
+        let route: HealthCopyRoute = jsTruthy(op.record?["route"]) ? .entry : jsTruthy(part?["route"]) ? .part : .off
+        return now.covers(HealthCopyScope(entry: columns(op.record), part: columns(part), route: route))
     }
 
     /// Drops a copy the drain may no longer send, and its private part.

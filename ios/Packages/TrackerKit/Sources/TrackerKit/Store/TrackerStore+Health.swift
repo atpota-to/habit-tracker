@@ -186,10 +186,12 @@ extension TrackerStore {
                 if !SpaceURI.isSpace(uri) { forgetHealth(of: uri) }
                 continue
             }
-            let metric = healthLinked(uri)?.link.metric
-            if let metric, let held = entry.metric, JSText.utf8Equal(metric, held) { continue }
+            let linked = healthLinked(uri), metric = linked?.link.metric
+            let isSameType = metric.map { now in entry.metric.map { JSText.utf8Equal(now, $0) } ?? false } ?? false
+            if isSameType, linked?.reads == true { continue }
             health.overlay.forget(trackerURI: uri)
-            if let metric { health.device.update(uri) { $0.metric = metric } }
+            health.ledger.remove(uri)
+            if let metric, !isSameType { health.device.update(uri) { $0.metric = metric } }
         }
     }
 
