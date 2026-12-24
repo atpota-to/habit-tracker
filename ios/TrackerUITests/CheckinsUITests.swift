@@ -49,7 +49,7 @@ nonisolated final class CheckinsUITests: XCTestCase {
 
         // And back, by hand.
         let from = app.staticTexts["Evening"].firstMatch, to = app.staticTexts["Mood"].firstMatch
-        from.press(forDuration: 0.8, thenDragTo: to, withVelocity: 200, thenHoldForDuration: 0.4)
+        from.press(forDuration: 1.2, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 1)
         XCTAssertTrue(app.buttons["Move Morning up"].wait(for: \.isEnabled, toEqual: false, timeout: 5), "Morning is first again")
         app.buttons["Done"].tap()
         XCTAssertTrue(app.buttons["New check-in"].waitForExistence(timeout: 5))

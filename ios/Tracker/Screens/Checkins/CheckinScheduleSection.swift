@@ -93,7 +93,7 @@ struct CheckinScheduleSection: View {
         _ label: String, _ clock: String?, _ set: @escaping (inout CheckinWindow, String) -> Void
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            FieldLabel(label).accessibilityHidden(true)
+            FieldLabel(label)
             ClockPicker(label: label, clock: Binding { clock ?? "" } set: { new in model.edit { set(&$0.window, new) } }, suggested: "10:00")
         }
     }
