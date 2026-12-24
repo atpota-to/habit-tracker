@@ -67,7 +67,7 @@ struct EndSheet: View {
     var body: some View {
         SheetScaffold(title: "How did it end?", description: words.isEmpty ? nil : words, escapeCloses: false, onClose: onClose) {
             ChoiceGroup(legend: "The result", hideLegend: true, selection: $result) {
-                ForEach(Scorecard.results, id: \.value) { ChoiceCard(value: Optional($0.value), title: $0.label) }
+                ForEach(Scorecard.results, id: \.value) { ChoiceCard(value: $0.value, title: $0.label) }
             }
         } footer: {
             Button("Cancel", action: onClose).buttonStyle(.concept(.secondary)).keyboardShortcut(.cancelAction)

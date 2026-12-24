@@ -29,8 +29,9 @@ struct TrackerPageView: View {
                     columns(now, hasFoot: hasFoot)
                 }
             }
+            .isPage(of: tracker, called: name)
             .toolbar { bar }
-            .modifier(PageFootBar(tracker: tracker, isShown: hasFoot && layout == .phone))
+            .pageFootBar(isShown: hasFoot && layout == .phone) { TrackerFootView(tracker: tracker) }
         }
     }
 
@@ -84,36 +85,4 @@ private struct TrackerHead: View {
         // Its first words are the title.
         .pageTitle()
     }
-}
-
-/// The page's bottom bar, in the tab bar's place. It goes while something is
-/// typed on the page, as the web's lies under the keyboard: over the keys, "End
-/// the match" would stand where "Add round 3" does.
-private struct PageFootBar: ViewModifier {
-    let tracker: TrackerRef
-    let isShown: Bool
-    /// The home indicator's room, under the bar's own.
-    @State private var safeBottom: CGFloat = 0
-    @State private var hasKeyboard = false
-    @Environment(\.pageEdges) private var edges
-
-    func body(content: Content) -> some View {
-        if isShown {
-            content
-                .scrollFoot(endPadding: Space.s6, isShown: !isTyping) {
-                    TrackerFootView(tracker: tracker)
-                        .padding(EdgeInsets(top: Space.s3, leading: Space.gutter, bottom: max(30 - safeBottom, Space.s3), trailing: Space.gutter))
-                        .hairline(.top)
-                        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { safeBottom = $0 }
-                }
-                .hidesTabBar()
-                // More than the home indicator, or a hardware keyboard's bar.
-                .onGeometryChange(for: Bool.self) { $0.safeAreaInsets.bottom > 160 } action: { hasKeyboard = $0 }
-        } else {
-            content
-        }
-    }
-
-    /// Not while a sheet is up: it may be the foot's own, which would go with it.
-    private var isTyping: Bool { hasKeyboard && edges?.isSheetOpen != true }
 }
