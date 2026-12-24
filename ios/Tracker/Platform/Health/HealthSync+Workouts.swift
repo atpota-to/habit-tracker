@@ -36,7 +36,10 @@ extension HealthSync {
         guard kit.isAvailable else { throw HealthSyncError.unavailable }
         guard let uuid = UUID(uuidString: uuid) else { return nil }
         do {
-            return WorkoutRoute.storedRoute(try await kit.track(of: uuid), visibility: visibility)?.raw
+            return try await kit.line(of: uuid) { WorkoutRoute.storedRoute($0, visibility: visibility)?.raw }
+        } catch HKError.errorAuthorizationNotDetermined {
+            // Routes were turned on where Apple's sheet hasn't asked for them.
+            throw HealthSourceError.notAsked
         } catch let error as HKError where error.code != .errorDatabaseInaccessible {
             // Its routes aren't shared, or it has none that can be given. Only
             // a locked phone is asked again.

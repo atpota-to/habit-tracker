@@ -7,6 +7,8 @@ import TrackerKit
 
 @testable import Tracker
 
+@MainActor @Observable private final class Draft { var text = "Run today" }
+
 @MainActor @Suite struct FieldTests {
     private let width = CGSize(width: 300, height: 1000)
 
@@ -34,6 +36,39 @@ import TrackerKit
         #expect(try height("") == 90)
         #expect(try height("a\nb\nc") == 90)
         #expect(try height("a\nb\nc\nd\ne") == 134)
+    }
+
+    /// A draft that was put in is typed on after, and a caret put in its words
+    /// stays there.
+    @Test func aDraftIsWrittenOn() async throws {
+        let draft = Draft()
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let was = scene.keyWindow, window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(
+            rootView: ConceptTextArea(label: "Message", text: Bindable(draft).text, writesOn: true, startsTyping: true))
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            was?.makeKey()
+        }
+        func settle(_ done: () -> Bool) async throws {
+            for _ in 0..<250 where !done() { try await Task.sleep(for: .milliseconds(20)) }
+        }
+        func field(_ view: UIView) -> UITextView? { view as? UITextView ?? view.subviews.lazy.compactMap(field).first }
+        try await settle { field(window)?.isFirstResponder == true && field(window)?.selectedRange.location == 9 }
+        let words = try #require(field(window))
+        words.insertText(" n")
+        try await settle { draft.text == "Run today n" }
+        #expect(draft.text == "Run today n")
+
+        words.resignFirstResponder()
+        try await settle { !words.isFirstResponder }
+        words.selectedRange = NSRange(location: 3, length: 0)
+        words.becomeFirstResponder()
+        try await Task.sleep(for: .milliseconds(200))
+        words.insertText("ning")
+        try await settle { draft.text == "Running today n" }
+        #expect(draft.text == "Running today n")
     }
 
     @Test func outlines() throws {

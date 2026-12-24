@@ -61,6 +61,22 @@ private let down = XRPCError(status: 503, code: nil, message: "down")
         model.stop()
     }
 
+    /// Another account is in while the first is still on its way: the rest
+    /// aren't asked for in its name.
+    @Test func whoIsLeftIsNotAddedAsSomeoneElse() async throws {
+        let (social, model) = try await open()
+        model.take(waiting: [PickedPerson(did: rowan), PickedPerson(did: "did:plc:jonas")], name: nil)
+        let gate = social.repo.hold(putMember)
+        let sending = Task { await model.sendPeople() }
+        await social.until { gate.isWaiting }
+        await social.change(to: "did:plc:other")
+        await social.world.spaces.initialize(did: "did:plc:other")
+        gate.open()
+        await sending.value
+        #expect(called(social, putMember) == [rowan] && said(social).isEmpty)
+        model.stop()
+    }
+
     @Test func namingIt() async throws {
         let (social, model) = try await open(named: nil)
         model.take(waiting: [], name: "Crew")
