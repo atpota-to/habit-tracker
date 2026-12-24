@@ -32,8 +32,6 @@ struct AppSidebar: View {
             }
         }
         .allowsHitTesting(!booting)
-        .toolbar(removing: .sidebarToggle)
-        .toolbar(.hidden, for: .navigationBar)
         .task(id: profile?.avatarBlob?.cid) { ownAvatar = await avatar() }
     }
 
