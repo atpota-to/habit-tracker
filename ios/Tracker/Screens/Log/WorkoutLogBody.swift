@@ -10,6 +10,7 @@ import TrackerKit
 struct WorkoutLogBody: View {
     let model: LogSheetViewModel
     let focus: FocusState<LogField?>.Binding
+    @Environment(TrackerStore.self) private var store
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
@@ -23,6 +24,7 @@ struct WorkoutLogBody: View {
                         if line.count == 1, !isWide(model.state.columns[line[0]]) { Color.clear.frame(height: 0) }
                     }
                 }
+                if let heartRateNote { FormNote(heartRateNote) }
             }
         }
     }
@@ -48,6 +50,15 @@ struct WorkoutLogBody: View {
 
     private func isWide(_ column: FieldDef) -> Bool {
         textSize.isAccessibilitySize || !(column.raw["type"] == nil || [.number, .duration].contains(column.type))
+    }
+
+    /// An edit starts from what is stored, without the heart rate this device
+    /// draws on it from Apple Health.
+    private var heartRateNote: String? {
+        let keys = [WorkoutKey.hr, .hrMax].map(\.rawValue)
+        guard let entry = model.state.entry, let tracker = model.state.uri, model.state.columns.contains(where: { keys.contains(DatasetSchema.keyText($0)) }),
+              store.showsHealthHeartRate(on: entry, of: tracker) else { return nil }
+        return HealthWords.heartRateNotFilled(store.healthDeviceWord)
     }
 
     @ViewBuilder private func cell(_ column: FieldDef) -> some View {

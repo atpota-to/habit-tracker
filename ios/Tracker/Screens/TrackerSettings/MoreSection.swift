@@ -9,6 +9,9 @@ struct MoreSection: View {
     let model: TrackerSettingsViewModel
     let bare: Bool
     @State private var isDeleting = false
+    /// What it saved to Apple Health, counted as the question opens.
+    @State private var saved: HealthSaved?
+    @State private var removesSaved = false
     @Environment(TrackerStore.self) private var store
     @Environment(\.storeClock) private var clock
 
@@ -32,9 +35,9 @@ struct MoreSection: View {
                     ExportLink(title: "Export JSON", kind: .json, name: "\(name), JSON", make: files.json).disabled(!export.json)
                 }
                 .buttonStyle(.concept(.secondary, size: .sm))
-                FormNote(export.note)
+                FormNote(store.healthStanding(tracker).exportNote(export))
             }
-            Button("Delete \(name)") { isDeleting = true }
+            Button("Delete \(name)") { askToDelete() }
                 .buttonStyle(.concept(.secondary, size: .sm))
         }
         .sheet(isPresented: $isDeleting) {
@@ -43,9 +46,24 @@ struct MoreSection: View {
                 title: ask.title, message: ask.detail, keep: ConfirmAnswer(ask.keep) { isDeleting = false },
                 confirm: ConfirmAnswer(ask.go) {
                     isDeleting = false
-                    model.delete()
-                })
+                    model.delete(removingSaved: removesSaved)
+                },
+                body: {
+                    if let saved, saved.count != 0 {
+                        HealthSavedCheckbox(
+                            words: HealthWords.removeSaved(count: saved.count, allowed: saved.canRemove), canRemove: saved.canRemove,
+                            isOn: $removesSaved)
+                    }
+                }
+            )
         }
+    }
+
+    private func askToDelete() {
+        removesSaved = false
+        saved = nil
+        isDeleting = true
+        Task { saved = await store.healthSaved(model.uri) }
     }
 }
 

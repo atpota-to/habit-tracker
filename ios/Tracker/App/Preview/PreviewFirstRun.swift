@@ -6,6 +6,8 @@
 //     -first-run you | import | fresh         the profile step (the last two with -bsky-profile)
 //     -first-run setup | mornings             the check-ins step; with the morning on as well
 //     -first-run areas                        the same, with picks that make two areas
+//     -first-run health | filled              Apple Health's step, with -health samples; two of its picks ticked
+//     -first-run health-setup                 the check-ins step after those two
 //     -first-run skip                         "Skip setting up?"
 //
 // An account that has been through it opens it again, as Settings does.
@@ -34,7 +36,11 @@ import TrackerKit
     static func answer(_ model: FirstRunViewModel) async {
         guard let asked, asked != "more" else { return }
         if asked == "none" { _ = model.state.next(); return }
-        let picks = asked == "areas" ? ["Workout", "Strength log", "Sleep", "Read 20 minutes", "Bookshelf"] : ["Running", "Water", "Mood", "Journal"]
+        let picks = switch asked {
+        case "areas": ["Workout", "Strength log", "Sleep", "Read 20 minutes", "Bookshelf"]
+        case "health", "filled", "health-setup": ["Steps", "Sleep", "Meditation", "Weight", "Journal"]
+        default: ["Running", "Water", "Mood", "Journal"]
+        }
         let ideas = FirstRunIdeas.ideas + FirstRunIdeas.ideaGroups().flatMap(\.ideas)
         for label in picks {
             // One the account tracks can't be pressed.
@@ -44,7 +50,12 @@ import TrackerKit
         case "picked": break
         case "typed": model.state.type("Language practice")
         case "skip": model.skip()
-        case "you": _ = model.state.next()
+        case "you", "health": _ = model.state.next()
+        case "filled", "health-setup":
+            _ = model.state.next()
+            for one in model.state.healthIdeas.prefix(2) { model.state.fill(one.idea, true) }
+            guard asked == "health-setup" else { break }
+            while model.state.step != .setup, model.state.next() {}
         case "import", "fresh":
             _ = model.state.next()
             for await isFound in Observations({ model.state.bluesky != nil }) where isFound { break }

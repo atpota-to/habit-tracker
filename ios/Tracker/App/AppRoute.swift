@@ -39,6 +39,14 @@ nonisolated enum FlowRoute: Hashable, Codable, Sendable, Identifiable {
     case newChallenge, newGroup
 
     var id: Self { self }
+
+    /// A check-in's cards or its summary.
+    var isCheckin: Bool {
+        switch self {
+        case .checkin, .checkinDone: true
+        default: false
+        }
+    }
 }
 
 extension AppRoute {
