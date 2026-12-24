@@ -19,18 +19,14 @@ struct PadShell: View {
         PadColumns {
             AppSidebar()
         } detail: {
-            ZStack {
-                ForEach(Place.allCases.filter { opened.contains($0) || $0 == router.selectedTab }, id: \.self) { place in
-                    let isShown = place == router.selectedTab
-                    PlaceStack(place: place)
-                        .opacity(isShown ? 1 : 0)
-                        .allowsHitTesting(isShown)
-                        .accessibilityHidden(!isShown)
-                        .disabled(!isShown)
-                        .zIndex(isShown ? 1 : 0)
+            TabView(selection: Binding(get: { router.selectedTab }, set: { router.select($0) })) {
+                ForEach(Place.allCases, id: \.self) { place in
+                    Tab(place.label, systemImage: place.symbol, value: place) {
+                        PlaceStack(place: place).toolbar(.hidden, for: .tabBar)
+                    }
                 }
             }
-            .animation(reduceMotion ? nil : Motion.tab, value: router.selectedTab)
+            .tabViewStyle(.tabBarOnly)
         }
         .onChange(of: router.selectedTab, initial: true) { _, place in opened.insert(place) }
     }
@@ -54,11 +50,10 @@ private struct PadColumns<Sidebar: View, Detail: View>: View {
     var body: some View {
         // The largest text needs a wider column to say its four words in.
         let extra: CGFloat = typeSize.isAccessibilitySize ? 100 : 0
-        NavigationSplitView(columnVisibility: $visibility) {
-            sidebar.navigationSplitViewColumnWidth(min: Size.sidebarWMin + extra, ideal: Size.sidebarW + extra, max: Size.sidebarWMax + extra)
-        } detail: {
-            detail
+        HStack(spacing: 0) {
+            sidebar.frame(width: Size.sidebarW + extra).ignoresSafeArea(.keyboard).accessibilityElement(children: .contain)
+            detail.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .navigationSplitViewStyle(.balanced)
+        .background { Palette.canvas.ignoresSafeArea() }
     }
 }
