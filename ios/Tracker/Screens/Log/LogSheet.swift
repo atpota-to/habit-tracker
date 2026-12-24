@@ -22,6 +22,7 @@ struct LogSheet: View {
     @Environment(HealthDeviceStore.self) private var health: HealthDeviceStore?
     @Environment(\.services) private var services
     @Environment(\.storeClock) private var clock
+    @Environment(\.overlayHold) private var hold
     @State private var model: LogSheetViewModel?
 
     var body: some View {
@@ -30,9 +31,11 @@ struct LogSheet: View {
         }
         .onAppear {
             guard model == nil, let services else { return }
-            model = LogSheetViewModel(
-                .init(tracker: trackerUri, date: date, rkey: rkey, edit: edit), store: store, sync: sync, toasts: toasts,
-                health: health, clock: clock, work: .live(services), close: close)
+            model = hold.keep {
+                LogSheetViewModel(
+                    .init(tracker: trackerUri, date: date, rkey: rkey, edit: edit), store: store, sync: sync, toasts: toasts,
+                    health: health, clock: clock, work: .live(services), close: close)
+            }
         }
     }
 }

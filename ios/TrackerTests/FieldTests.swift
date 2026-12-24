@@ -45,7 +45,7 @@ import TrackerKit
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let was = scene.keyWindow, window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(
-            rootView: ConceptTextArea(label: "Message", text: Bindable(draft).text, writesOn: true, startsTyping: true))
+            rootView: ConceptTextArea(label: "Message", text: Bindable(draft).text, startsTyping: true))
         window.makeKeyAndVisible()
         defer {
             window.isHidden = true
@@ -57,6 +57,7 @@ import TrackerKit
         func field(_ view: UIView) -> UITextView? { view as? UITextView ?? view.subviews.lazy.compactMap(field).first }
         try await settle { field(window)?.isFirstResponder == true && field(window)?.selectedRange.location == 9 }
         let words = try #require(field(window))
+        #expect(words.bounds.height < 44, "the blank lines under one line are the box's, which writes on")
         words.insertText(" n")
         try await settle { draft.text == "Run today n" }
         #expect(draft.text == "Run today n")
