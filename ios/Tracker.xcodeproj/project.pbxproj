@@ -7,12 +7,26 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		00C8A59A1CEB2DAF2B45B3EC /* Gabarito-ExtraBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 381B857BD795F390D8A1787A /* Gabarito-ExtraBold.ttf */; };
 		0817E5E73E82725F2A36268A /* TrackerWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = CF8CBBA09E63D4E422EFCAEB /* TrackerWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		0B4490DEBAE55D47ED6F7213 /* Metrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = D87A04FF77BD02174B11F561 /* Metrics.swift */; };
 		251D981B4470C00C11D9DA3A /* TrackerIntents in Frameworks */ = {isa = PBXBuildFile; productRef = 743E13D089720519C739B8C2 /* TrackerIntents */; };
+		264A02C82BCD68F9022439DB /* RethinkSans-ExtraBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9801D8B2B1D1E8B6770E0547 /* RethinkSans-ExtraBold.ttf */; };
+		43FEC7571E27BF855F350A0A /* RethinkSans-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 269CB62E9395D1F06C4961C0 /* RethinkSans-Bold.ttf */; };
+		505273E59FD603E4603F2152 /* Color+Tokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18FDD62DA6AD86B11C90A1D /* Color+Tokens.swift */; };
 		58207F53A0E42F8768FCF3CE /* TrackerIntelligence in Frameworks */ = {isa = PBXBuildFile; productRef = A1F981F24A25755955BFB08F /* TrackerIntelligence */; };
 		6BC87932BB297E01C0AC2727 /* TrackerIntents in Frameworks */ = {isa = PBXBuildFile; productRef = AA10346BA88691F658F512C8 /* TrackerIntents */; };
 		901EDB8CE1A2815FEC2A0A54 /* TrackerKit in Frameworks */ = {isa = PBXBuildFile; productRef = 154DF24DA6672F3584BE062B /* TrackerKit */; };
+		9DB3E573D553716F6A00ABAC /* RethinkSans-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 45EB565901979D1E005DE592 /* RethinkSans-Regular.ttf */; };
+		B23EA3ED7F91F100CB4307CB /* Icons.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = CFD4EFE5FB5755DF7248532E /* Icons.xcassets */; };
+		BEA805F061952DE7798F32F5 /* Gabarito-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 34BBEB1C1AB48132A75345BD /* Gabarito-Bold.ttf */; };
+		C1BEDAA3E96E9F7FDADE692C /* Shapes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 972FEACE55A970E9E3C8E204 /* Shapes.swift */; };
 		C5BF0CA56DEA67BA82B6D48C /* TrackerKit in Frameworks */ = {isa = PBXBuildFile; productRef = D51D3A05C68E6D28C503043C /* TrackerKit */; };
+		CFC01789718E2FEB5368698D /* Typography.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF198763453F4D5E2F04DB91 /* Typography.swift */; };
+		EF79FBC7B88B5B00E08E0B6D /* Environment+Design.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78F4B0B18EE0E47112498BAD /* Environment+Design.swift */; };
+		EFFC284D5CC370BB0F804CF2 /* RethinkSans-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 6865923E6EF7E8286DEEC8D1 /* RethinkSans-Medium.ttf */; };
+		F304DC95B6C4B2FDD0195D77 /* ConceptIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF739E3972DE60EE721A7D68 /* ConceptIcon.swift */; };
+		FD02302509C252BB778B1131 /* RethinkSans-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F271D69CDA0ED280C4998A51 /* RethinkSans-SemiBold.ttf */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -55,12 +69,26 @@
 
 /* Begin PBXFileReference section */
 		241C5E92B0837A819C89946B /* TrackerUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = TrackerUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		269CB62E9395D1F06C4961C0 /* RethinkSans-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "RethinkSans-Bold.ttf"; sourceTree = "<group>"; };
+		34BBEB1C1AB48132A75345BD /* Gabarito-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Gabarito-Bold.ttf"; sourceTree = "<group>"; };
+		381B857BD795F390D8A1787A /* Gabarito-ExtraBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Gabarito-ExtraBold.ttf"; sourceTree = "<group>"; };
 		3F913BBA23FBEFA9CEDB0280 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
+		45EB565901979D1E005DE592 /* RethinkSans-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "RethinkSans-Regular.ttf"; sourceTree = "<group>"; };
+		6865923E6EF7E8286DEEC8D1 /* RethinkSans-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "RethinkSans-Medium.ttf"; sourceTree = "<group>"; };
+		78F4B0B18EE0E47112498BAD /* Environment+Design.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Environment+Design.swift"; sourceTree = "<group>"; };
+		972FEACE55A970E9E3C8E204 /* Shapes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shapes.swift; sourceTree = "<group>"; };
+		9801D8B2B1D1E8B6770E0547 /* RethinkSans-ExtraBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "RethinkSans-ExtraBold.ttf"; sourceTree = "<group>"; };
 		A03E2D82D6B5B46A149B2326 /* TrackerTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = TrackerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B6F84250A20E6D9273F6B0D5 /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
+		BF198763453F4D5E2F04DB91 /* Typography.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Typography.swift; sourceTree = "<group>"; };
 		C52EFE27F5DB93FEFDA0E236 /* Tracker.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Tracker.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		CF8CBBA09E63D4E422EFCAEB /* TrackerWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = TrackerWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		CFD4EFE5FB5755DF7248532E /* Icons.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Icons.xcassets; sourceTree = "<group>"; };
+		D87A04FF77BD02174B11F561 /* Metrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Metrics.swift; sourceTree = "<group>"; };
+		DF739E3972DE60EE721A7D68 /* ConceptIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConceptIcon.swift; sourceTree = "<group>"; };
 		E76027861D307DADABD4254F /* TrackerKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = TrackerKit; path = Packages/TrackerKit; sourceTree = SOURCE_ROOT; };
+		F18FDD62DA6AD86B11C90A1D /* Color+Tokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Color+Tokens.swift"; sourceTree = "<group>"; };
+		F271D69CDA0ED280C4998A51 /* RethinkSans-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "RethinkSans-SemiBold.ttf"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -89,6 +117,15 @@
 			explicitFolders = (
 			);
 			path = TrackerUITests;
+			sourceTree = "<group>";
+		};
+		B58D9845821FA3BCD610916A /* TrackerGlance */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = TrackerGlance;
 			sourceTree = "<group>";
 		};
 		BEAF2F52819D6283643D81D8 /* TrackerTests */ = {
@@ -125,6 +162,53 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		1CF0D7ADE0DEDC9B4D27319C /* Tracker */ = {
+			isa = PBXGroup;
+			children = (
+				21BFBBD6E74A906A07F40449 /* DesignSystem */,
+				496424855E679273F7EC762F /* Resources */,
+			);
+			path = Tracker;
+			sourceTree = "<group>";
+		};
+		21BFBBD6E74A906A07F40449 /* DesignSystem */ = {
+			isa = PBXGroup;
+			children = (
+				5529B42FB9BFAD2FF31C78DE /* Icons */,
+				5BBB766661722D980DDE7F40 /* Tokens */,
+			);
+			path = DesignSystem;
+			sourceTree = "<group>";
+		};
+		496424855E679273F7EC762F /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				CD1CE8F5537328A7C6A99AE7 /* Fonts */,
+				CFD4EFE5FB5755DF7248532E /* Icons.xcassets */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		5529B42FB9BFAD2FF31C78DE /* Icons */ = {
+			isa = PBXGroup;
+			children = (
+				DF739E3972DE60EE721A7D68 /* ConceptIcon.swift */,
+			);
+			path = Icons;
+			sourceTree = "<group>";
+		};
+		5BBB766661722D980DDE7F40 /* Tokens */ = {
+			isa = PBXGroup;
+			children = (
+				F18FDD62DA6AD86B11C90A1D /* Color+Tokens.swift */,
+				78F4B0B18EE0E47112498BAD /* Environment+Design.swift */,
+				D87A04FF77BD02174B11F561 /* Metrics.swift */,
+				972FEACE55A970E9E3C8E204 /* Shapes.swift */,
+				BF198763453F4D5E2F04DB91 /* Typography.swift */,
+			);
+			path = Tokens;
+			sourceTree = "<group>";
+		};
 		8160B2A39C457DD1EC615E5B /* Config */ = {
 			isa = PBXGroup;
 			children = (
@@ -153,12 +237,28 @@
 			path = Packages;
 			sourceTree = "<group>";
 		};
+		CD1CE8F5537328A7C6A99AE7 /* Fonts */ = {
+			isa = PBXGroup;
+			children = (
+				34BBEB1C1AB48132A75345BD /* Gabarito-Bold.ttf */,
+				381B857BD795F390D8A1787A /* Gabarito-ExtraBold.ttf */,
+				269CB62E9395D1F06C4961C0 /* RethinkSans-Bold.ttf */,
+				9801D8B2B1D1E8B6770E0547 /* RethinkSans-ExtraBold.ttf */,
+				6865923E6EF7E8286DEEC8D1 /* RethinkSans-Medium.ttf */,
+				45EB565901979D1E005DE592 /* RethinkSans-Regular.ttf */,
+				F271D69CDA0ED280C4998A51 /* RethinkSans-SemiBold.ttf */,
+			);
+			path = Fonts;
+			sourceTree = "<group>";
+		};
 		EB30B292397FF3ED5B325CA6 = {
 			isa = PBXGroup;
 			children = (
 				8160B2A39C457DD1EC615E5B /* Config */,
 				BC640CF3D147B6B9E3775202 /* Packages */,
+				1CF0D7ADE0DEDC9B4D27319C /* Tracker */,
 				0FC695AAE0377E8E166C2465 /* Tracker */,
+				B58D9845821FA3BCD610916A /* TrackerGlance */,
 				BEAF2F52819D6283643D81D8 /* TrackerTests */,
 				9C452E62F716754AFB39E76A /* TrackerUITests */,
 				95CAECE608C1E02AF2608793 /* TrackerWidgets */,
@@ -204,6 +304,7 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
+				B58D9845821FA3BCD610916A /* TrackerGlance */,
 				95CAECE608C1E02AF2608793 /* TrackerWidgets */,
 			);
 			name = TrackerWidgets;
@@ -233,6 +334,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				0FC695AAE0377E8E166C2465 /* Tracker */,
+				B58D9845821FA3BCD610916A /* TrackerGlance */,
 			);
 			name = Tracker;
 			packageProductDependencies = (
@@ -324,6 +426,14 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				BEA805F061952DE7798F32F5 /* Gabarito-Bold.ttf in Resources */,
+				00C8A59A1CEB2DAF2B45B3EC /* Gabarito-ExtraBold.ttf in Resources */,
+				B23EA3ED7F91F100CB4307CB /* Icons.xcassets in Resources */,
+				43FEC7571E27BF855F350A0A /* RethinkSans-Bold.ttf in Resources */,
+				264A02C82BCD68F9022439DB /* RethinkSans-ExtraBold.ttf in Resources */,
+				EFFC284D5CC370BB0F804CF2 /* RethinkSans-Medium.ttf in Resources */,
+				9DB3E573D553716F6A00ABAC /* RethinkSans-Regular.ttf in Resources */,
+				FD02302509C252BB778B1131 /* RethinkSans-SemiBold.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -417,6 +527,12 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				505273E59FD603E4603F2152 /* Color+Tokens.swift in Sources */,
+				F304DC95B6C4B2FDD0195D77 /* ConceptIcon.swift in Sources */,
+				EF79FBC7B88B5B00E08E0B6D /* Environment+Design.swift in Sources */,
+				0B4490DEBAE55D47ED6F7213 /* Metrics.swift in Sources */,
+				C1BEDAA3E96E9F7FDADE692C /* Shapes.swift in Sources */,
+				CFC01789718E2FEB5368698D /* Typography.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -525,7 +641,7 @@
 				CODE_SIGN_ENTITLEMENTS = Config/Tracker.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				ENABLE_PREVIEWS = YES;
-				EXCLUDED_SOURCE_FILE_NAMES = "fixture-*.json";
+				EXCLUDED_SOURCE_FILE_NAMES = "fixture-*.json *GlanceView.swift";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Tracker-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "$(TRACKER_DISPLAY_NAME)";

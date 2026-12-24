@@ -201,7 +201,8 @@ import TrackerKit
         intentService = IntentServiceAdapter(IntentServiceAdapter.Parts(
             store: store, social: social, notifications: notifications, links: AppLinks(origin: parts.config.webAppURL?.absoluteString),
             clock: parts.clock, session: { [weak auth] in auth?.session.map { ShareSession(did: $0.did, handle: $0.handle) } },
-            donations: donations, invite: { [weak auth] in share.inviteLink(auth?.session) }, start: { await launch.run() }))
+            donations: donations, invite: { [weak auth] in share.inviteLink(auth?.session) }, start: { await launch.run() },
+            logged: { [weak glance] in glance?.flush() }))
 
         hub = AccountChangeHub()
         if let inbox { hub[.intentInbox] = InboxAccountHandler(inbox, donations) }

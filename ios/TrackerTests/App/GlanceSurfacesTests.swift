@@ -81,6 +81,24 @@ import TrackerKit
         try await wait { !app.asked.indexed.contains(water.uri) }
     }
 
+    /// A widget's button is drawn again as its intent returns, so what it did
+    /// is in the file by then, with no pause to wait out.
+    @Test func anIntentIsInTheFileAsItReturns() async throws {
+        let app = try await launch(), service = app.container.intentService
+        try await wait { app.store.loadedAt != nil && app.isWritten }
+        let habit = try #require(app.held?.trackers.first { $0.isHabit && app.held?.isDone($0.id, now: app.now, cal: app.container.clock.cal) == false })
+        func isDone() -> Bool? { app.held?.isDone(habit.id, now: app.now, cal: app.container.clock.cal) }
+        try await service.setDone(trackerID: habit.id, done: true, day: app.now)
+        #expect(isDone() == true)
+        try await service.setDone(trackerID: habit.id, done: false, day: app.now)
+        #expect(isDone() == false)
+        app.store.cancelClock()
+        let reading = try app.tracker("Reading")
+        _ = try await service.startClock(trackerID: reading.uri, category: nil)
+        _ = try await service.stopClock()
+        #expect(app.isWritten)
+    }
+
     /// Signing out leaves nothing of the account behind it.
     @Test(arguments: [false, true]) func leaving(isSwitch: Bool) async throws {
         let app = try await launch()

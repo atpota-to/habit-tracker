@@ -118,6 +118,9 @@ import WidgetKit
     /// Called once whose app it is is known.
     func follow() { writer?.follow() }
 
+    /// Writes the file now, for a widget about to be drawn from it.
+    func flush() { writer?.write() }
+
     /// The clock the store has, wherever it was started: mirrored for the
     /// controls, and on the Lock Screen.
     func clockChanged() async {
