@@ -96,7 +96,7 @@ struct FormGroup<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s2) {
-            FieldLabel(label, note: note).accessibilityHidden(true)
+            FieldLabel(label, note: note).accessibilityHidden(!ProcessInfo.processInfo.arguments.contains("-readlabels"))
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
