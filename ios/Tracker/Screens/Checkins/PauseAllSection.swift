@@ -38,7 +38,7 @@ private struct PauseAllPanel: View {
 
     private func offer(from first: Date) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            FieldLabel("Until").accessibilityHidden(true)
+            FieldLabel("Until")
             ButtonRow(spacing: Space.s3) {
                 DatePicker(selection: $model.day, in: first..., displayedComponents: .date) { Text(verbatim: "Until") }
                     .datePickerStyle(.compact)

@@ -19,6 +19,8 @@ struct LivePreview {
     let cardValue: String?
     /// Its metrics, as the list draws them under the row.
     let details: TrackerRowDetails?
+    /// Apple Health fills it in, so its row in the list has no button.
+    let isFilledIn: Bool
 }
 
 struct TrackerPreview: View {
@@ -71,6 +73,7 @@ struct TrackerPreview: View {
             ?? SettingsWords.goalWords(draft, viewer: store.unitsViewer, now: clock.now(), cal: clock.cal, locale: clock.locale)
         var model = TrackerForm.previewModel(draft, subtitle: subtitle, viewer: store.unitsViewer, locale: clock.locale)
         if let value = live?.cardValue, model.card.value != nil { model.card.value = value }
+        if live?.isFilledIn == true { model.row.action = "" }
         return model
     }
 

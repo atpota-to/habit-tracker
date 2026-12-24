@@ -271,7 +271,8 @@ public enum SettingsWords {
     /// `nameExample(draft)`: the example a Name offers: what it counts from, a
     /// workout's template name ("Running", "Swimming"), else the kind's.
     public static func nameExample(_ d: TrackerDraft) -> String {
-        switch TrackerForm.kindOf(d) {
+        if let preset = TrackerForm.healthPreset(d) { return HealthWords.title(preset) }
+        return switch TrackerForm.kindOf(d) {
         case .auto?: ConnectionForm.namePlaceholderFor(d.connection)
         case .books?: Library.info(.books).name
         case .films?: Library.info(.films).name
@@ -284,6 +285,8 @@ public enum SettingsWords {
     /// check-in asks; nil for one that logs itself, which is never asked.
     public static func questionExample(_ d: TrackerDraft, viewer: UnitsViewer) -> String? {
         guard !TrackerForm.logsItself(kind: TrackerForm.kindOf(d)) else { return nil }
+        // A workout Apple Health fills in is logged by hand too.
+        if let preset = TrackerForm.healthPreset(d), preset.sport == nil { return nil }
         var shape = TrackerForm.shapeOf(d, system: viewer.system)
         shape.name = Drafts.nonBlank(d.name) ?? Drafts.namePlaceholder(d.substrate, d.inputMethod)
         return TrackerForm.questionFor(shape, viewer: viewer)

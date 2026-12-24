@@ -43,7 +43,8 @@ struct HowLogged: View {
                     if let input = InputMethod(rawValue: raw) { form.edit { InputEditor.logged($0, as: input) } }
                 })
         } else {
-            let measures = form.locks?.dimension == true
+            // While Apple Health fills it in, its measure is with its unit.
+            let measures = form.locks?.dimension == true && !form.healthLocks.dimension
                 ? TrackerForm.draftMeasure(draft, system: store.unitsViewer.system).flatMap { MeasureDimension(rawValue: $0.dimension)?.label } : nil
             FormTight {
                 ReadRow(title: "How it's logged", value: words, isLast: measures == nil && why == nil)
@@ -87,15 +88,17 @@ struct UnitPrecision: View {
                         .accessibilityFocused($isAtMeasures)
                 }
                 if let measure {
-                    if form.healthLocks.unit {
-                        ReadRow(title: "Unit", value: measure.unit, isLast: true)
-                    } else {
-                        MeasuredUnit(dimension: measure.dimension, unit: measure.unit) { unit in
-                            form.edit { TrackerForm.setMeasureUnit($0, unit, system: system) }
-                        }
+                    if form.healthLocks.dimension, let measures = MeasureDimension(rawValue: measure.dimension)?.label {
+                        ReadRow(title: "Measures", value: measures)
+                        LockLine(HealthWords.filledInLock)
+                    }
+                    // Only how it reads, so a link leaves it open.
+                    MeasuredUnit(dimension: measure.dimension, unit: measure.unit) { unit in
+                        form.edit { TrackerForm.setMeasureUnit($0, unit, system: system) }
                     }
                 } else {
                     unitAndStep(kind)
+                    if form.healthLocks.unit { LockLine(HealthWords.filledInLock) }
                     if canMeasure {
                         MeasureOffer(unit: form.draft.config.unit) { dimension, unit in
                             measures(dimension, unit: unit, system: system)
@@ -111,29 +114,35 @@ struct UnitPrecision: View {
         form.edit { TrackerForm.setMeasure($0, dimension, unit: unit, system: system) }
     }
 
-    private func unitAndStep(_ kind: KindID?) -> some View {
-        FormPair {
-            if form.healthLocks.unit {
-                ReadRow(title: "Unit", value: form.draft.config.unit ?? "", isLast: true).formShare(least: 96)
-            } else {
+    @ViewBuilder private func unitAndStep(_ kind: KindID?) -> some View {
+        if form.healthLocks.unit {
+            // Read, not typed, so a row of its own as the form's others are.
+            ReadRow(title: "Unit", value: form.draft.config.unit ?? "")
+            step(kind)
+        } else {
+            FormPair {
                 ConceptField(
                     label: "Unit", text: form.binding(\.config.unit, or: ""), prompt: InputEditor.unitExample(form.draft), maxLength: ColumnEditor.unitMax
                 )
                 .formShare(least: 96)
+                step(kind)
             }
-            if kind == .count {
-                FormGroup(label: "Each tap adds") {
-                    ConceptStepper(
-                        value: Binding { form.draft.config.step ?? 1 } set: { step in form.edit { $0.with(\.config.step, step) } },
-                        range: 1 ... 100, label: "Each tap adds", surface: .page)
-                }
-                .formShare(least: 200, weight: 2)
-            } else if kind == .amount || form.draft.connection?.metric == .sum {
-                PrecisionField(scale: form.draft.config.scale ?? 0, isLocked: form.locks?.scale == true) { scale in
-                    form.edit { TrackerForm.setPrecision($0, scale, viewer: store.unitsViewer) }
-                }
-                .formShare(least: 200, weight: 2)
+        }
+    }
+
+    @ViewBuilder private func step(_ kind: KindID?) -> some View {
+        if kind == .count {
+            FormGroup(label: "Each tap adds") {
+                ConceptStepper(
+                    value: Binding { form.draft.config.step ?? 1 } set: { step in form.edit { $0.with(\.config.step, step) } },
+                    range: 1 ... 100, label: "Each tap adds", surface: .page)
             }
+            .formShare(least: 200, weight: 2)
+        } else if kind == .amount || form.draft.connection?.metric == .sum {
+            PrecisionField(scale: form.draft.config.scale ?? 0, isLocked: form.locks?.scale == true || form.healthLocks.unit) { scale in
+                form.edit { TrackerForm.setPrecision($0, scale, viewer: store.unitsViewer) }
+            }
+            .formShare(least: 200, weight: 2)
         }
     }
 }

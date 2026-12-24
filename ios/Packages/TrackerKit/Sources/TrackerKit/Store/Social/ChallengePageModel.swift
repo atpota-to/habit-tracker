@@ -36,6 +36,8 @@ import Observation
     public var sheet: Sheet?
 
     public private(set) var joining: JoinChallengeState?
+    /// What Apple Health answered about the trackers it could count with.
+    private var joinFacts: [String: HealthDeviceFacts] = [:]
     public private(set) var inviting: InvitePeopleState?
     public private(set) var editing: EditChallengeState?
     /// The copy made for it goes too, once you leave.
@@ -201,8 +203,24 @@ import Observation
         guard let challenge, cx.store.did != nil else { return }
         if let leftToast { cx.toasts.dismiss(leftToast) }
         leftToast = nil
-        joining = JoinChallengeState(joinModel(challenge))
+        joinFacts = [:]
+        joining = JoinChallengeState(joinModel(challenge), cards: joinCards(challenge))
         sheet = .join
+        Task { await askHealth(challenge) }
+    }
+
+    /// What Apple Health adds to the cards (25 §3.5).
+    public func joinCards(_ challenge: ChallengeRef) -> JoinChallengeState.Cards {
+        cx.store.healthJoinCards(challenge, joinModel(challenge).options.map(\.tracker), facts: joinFacts)
+    }
+
+    /// One Apple Health would ask about again can't be picked, and only it
+    /// knows which that is.
+    private func askHealth(_ challenge: ChallengeRef) async {
+        let model = joinModel(challenge)
+        joinFacts = await cx.store.healthJoinFacts(model.options.map(\.tracker))
+        let cards = joinCards(challenge)
+        if let now = joining, !now.busy, cards[now.choice]?.disabledReason != nil { joining = JoinChallengeState(model, cards: cards) }
     }
 
     /// From a link that asks to: only one that Join would be offered for.
@@ -210,13 +228,15 @@ import Observation
         if ChallengePage.foot(facts, now: now, cal: cx.clock.cal).join == .join { openJoin() }
     }
 
-    public func choose(_ value: String) { joining?.choose(value) }
+    public func choose(_ value: String) { joining?.choose(value, cards: challenge.map(joinCards) ?? [:]) }
+    /// Its figures are to be copied in from Apple Health, so that they count.
+    public func copiesHealth(_ tracker: String, _ on: Bool) { joining?.consent(tracker, on) }
     public func addsToCheckin(_ on: Bool) { joining?.ask(on) }
 
     public func join() async {
         guard let challenge, var state = joining else { return }
         let store = cx.store, v = challenge.challenge, name = cx.me()?.displayName
-        guard let how = state.join(joinModel(challenge), inSpace: challenge.spaceURI != nil) else { return }
+        guard let how = state.join(joinModel(challenge), inSpace: challenge.spaceURI != nil, cards: joinCards(challenge)) else { return }
         // As the page has it now, before the copy is there to lend its own.
         let color = color(challenge)
         joining = state
@@ -230,7 +250,9 @@ import Observation
             if let color = JoinChallengeState.copyColor(color, copy: copy) { store.updateTracker(copy, ["color": .set(.string(color))]) }
             if let checkin { await store.toggleCheckinTracker(checkin, trackerUri: copy.uri) }
             cx.toasts.push(JoinChallengeState.joinedToast(v, with: nil))
-        case .bind(let uri, _):
+        case .bind(let uri, let copiesHealth):
+            // It says why when it can't.
+            if copiesHealth, !store.copyHealth(of: uri, into: challenge) { return }
             guard let tracker = store.tracker(byUri: uri),
                   store.joinChallenge(challengeUri: challenge.uri, trackerUri: uri, substrate: v.raw["substrate"]?.stringValue ?? "",
                                       joinedVia: "bind", displayName: name) != nil else { return }
