@@ -40,7 +40,7 @@ nonisolated final class ChallengeUITests: XCTestCase {
         // One of yours comes first, and is what it starts on.
         let mine = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Your Run tracker'")).firstMatch
         let copy = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'A new tracker for this'")).firstMatch
-        let asks = NSPredicate(format: "label BEGINSWITH 'Add it to the Morning check-in'")
+        let asks = NSPredicate(format: "label BEGINSWITH 'Add it to the Evening check-in'")
         let ask = app.descendants(matching: .any).matching(asks).firstMatch
         XCTAssertTrue(mine.exists && mine.isSelected && copy.exists && !copy.isSelected)
         XCTAssertFalse(ask.exists)
@@ -153,7 +153,9 @@ nonisolated final class ChallengeUITests: XCTestCase {
             XCTAssertTrue(says(app, here).waitForExistence(timeout: 60))
             try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
                 XCTContext.runActivity(named: "\(route): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-                return issue.element?.elementType == .tabBar
+                // How far along it is: read, never pressed.
+                let reads = issue.auditType == .hitRegion && issue.element?.label == "Start something together progress"
+                return reads || issue.element?.elementType == .tabBar
             }
         }
     }
