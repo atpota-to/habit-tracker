@@ -8,6 +8,7 @@ import Foundation
 import Synchronization
 import Testing
 import TrackerKit
+import UIKit
 
 @testable import Tracker
 
@@ -326,5 +327,21 @@ import TrackerKit
         overlays.comeBack(id)
         #expect(overlays.presented?.kind == .compose && overlays.held.isEmpty)
         #expect(overlays.state(of: id) { Kept() } !== kept)
+    }
+
+    /// One sheet is down before the next goes up: a page's question over the
+    /// sheet that stood aside for it, and that sheet over the question.
+    @Test func oneSheetAtATime() async throws {
+        // Nothing is up: no wait to speak of.
+        let clock = ContinuousClock()
+        #expect(await clock.measure { await PresentedSheets.areDown() } < .seconds(1))
+        let page = try #require(UIWindow.inFront?.rootViewController), sheet = UIViewController()
+        page.present(sheet, animated: true)
+        await PresentedSheets.isUp()
+        #expect(page.presentedViewController === sheet && !sheet.isBeingPresented)
+        sheet.dismiss(animated: true)
+        #expect(page.presentedViewController === sheet && sheet.isBeingDismissed)
+        await PresentedSheets.areDown()
+        #expect(page.presentedViewController == nil)
     }
 }

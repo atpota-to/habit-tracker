@@ -254,10 +254,12 @@ import TrackerKit
         }
         if flow != nil, let ours = guards[.flow], ours.isDirty(), await !ours.ask() { return false }
         for place in Place.allCases {
-            guard let top = path(of: place).last, let ours = guards[.page(top)], ours.isDirty() else { continue }
+            guard let top = path(of: place).last, guards[.page(top)]?.isDirty() == true else { continue }
             setFlow(nil)
             selectedTab = place
-            if await !ours.ask() { return false }
+            // Its question is a sheet, and so is what was over it.
+            await PresentedSheets.areDown()
+            if let ours = guards[.page(top)], ours.isDirty(), await !ours.ask() { return false }
         }
         return true
     }
@@ -283,7 +285,12 @@ import TrackerKit
             return false
         }
         selectedTab = place
-        if let sheet { overlays.comeBack(sheet) }
+        if flow == nil { await PresentedSheets.areDown() }
+        if let sheet {
+            overlays.comeBack(sheet)
+            // What follows may take it down again.
+            await PresentedSheets.isUp()
+        }
         return true
     }
 
