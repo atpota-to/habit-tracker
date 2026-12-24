@@ -44,18 +44,20 @@ extension SettingsSection {
 struct DetailsSection<Areas: View>: View {
     private let form: DraftForm
     private let bare: Bool
+    private let nameFocus: FocusState<Bool>.Binding?
     private let areas: Areas
 
     /// - Parameter areas: The areas it is in, last, where they are chosen here.
-    init(form: DraftForm, bare: Bool = false, @ViewBuilder areas: () -> Areas = { EmptyView() }) {
+    init(form: DraftForm, bare: Bool = false, nameFocus: FocusState<Bool>.Binding? = nil, @ViewBuilder areas: () -> Areas = { EmptyView() }) {
         self.form = form
         self.bare = bare
+        self.nameFocus = nameFocus
         self.areas = areas()
     }
 
     var body: some View {
         SettingsSection(.details, bare: bare) {
-            NameField(form: form)
+            NameField(form: form, focus: nameFocus)
             if form.isSettings, form.kind == .workout { SportField(form: form) }
             PromptField(form: form)
             DescriptionField(form: form)

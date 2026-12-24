@@ -89,13 +89,12 @@ struct FocusBar<Progress: View>: View {
             .padding(.horizontal, Space.s10)
         } else {
             HStack(spacing: Space.s4) {
-                exitButton.fixedSize().frame(maxWidth: .infinity, alignment: .leading)
+                side(.leading) { exitButton.fixedSize() }
                 centre(progress)
-                HStack(spacing: Space.s3) {
+                side(.trailing) {
                     contextWords
                     count(besides: progress)
                 }
-                .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .padding(.horizontal, Space.s6)
             .frame(minHeight: 64)
