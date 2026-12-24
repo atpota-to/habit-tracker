@@ -284,7 +284,8 @@ public enum ProfilePage {
 
     // MARK: An actor nobody has
 
-    /// `status`: the handle is still being looked up.
+    /// `resolving`: whose the handle is isn't known: it is still being looked
+    /// up, or nothing answered.
     public static func missingTitle(_ actor: String, resolving: Bool) -> String {
         resolving ? asker(actor) : "Can’t find this account"
     }
@@ -293,6 +294,10 @@ public enum ProfilePage {
         Words("\(asker(actor)) can’t be found", online ? "The handle may have changed, or the account may be gone."
             : "Finding someone needs a connection. Try again once you’re back online.")
     }
+
+    /// Nothing answered for the handle, which never reads as an account that is
+    /// gone (00 C-98; the web's page says it can't be found).
+    public static let unanswered = MissingRecord.unresolved(.failed, what: "profile")
 
     /// An address with a tab nobody has.
     public static let noSuchPage = Words("This page doesn’t exist", "Go back to the profile to see their trackers, check-ins and badges.")
