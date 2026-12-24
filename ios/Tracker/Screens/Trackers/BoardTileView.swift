@@ -30,6 +30,7 @@ struct BoardTileView: View {
         ) {
             if let chart = look.chart { TileChartView(chart: chart, barsHeight: look.barsHeight) }
         }
+        .showsTracker(tracker)
     }
 
     private var route: AppRoute { .tracker(uri: tracker.uri, suffix: nil) }

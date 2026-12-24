@@ -197,6 +197,27 @@ import Testing
         #expect(Self.standings(Self.facts(people: people)).countFailed == ReadFailure(online: "Couldn’t load how many people are in it.", offline: "How many people are in it shows when you’re back online."))
     }
 
+    // MARK: The notes
+
+    /// `Challenge.jsx`' `canNote` and `noteLine`, `Notes.jsx`' line under the
+    /// field.
+    @Test func whoWritesANote() {
+        func notes(_ f: P.Facts) -> P.NotesSection { P.notes(f, now: B.NOW, cal: B.cal) }
+        let open = "Notes are public, like the challenge."
+        #expect(notes(Self.facts()) == .init(canPost: true, fieldNote: open, line: ""))
+        #expect(notes(Self.facts(B.with(Self.october, [:], uri: B.autumn.uri), joined: false)).canPost, "whoever made it")
+        #expect(notes(Self.facts(online: false)).fieldNote == "\(open) Yours goes when you’re back online.")
+        #expect(notes(Self.facts(Self.inGroup)).fieldNote != open)
+
+        // Anyone else reads them, and is told how to write one while they can join.
+        #expect(notes(Self.facts(joined: false)) == .init(canPost: false, fieldNote: open, line: "Join it to add a note."))
+        for shut in [Self.facts(joined: false, signedOut: true), Self.facts(joined: false, own: .failed), Self.facts(Self.over, joined: false),
+                     Self.facts(Self.inviteOnly, joined: false)] {
+            #expect(!notes(shut).canPost && notes(shut).line.isEmpty)
+        }
+        #expect(P.noteMenu("Mira") == "More: Mira’s note")
+    }
+
     // MARK: Leaving, deleting, and one that can't be shown
 
     @Test func leaving() {

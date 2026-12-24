@@ -403,9 +403,8 @@ import TrackerKit
         await #expect(throws: HealthSyncError.unavailable) { try await b.sync.requestAccess(read: ["water"], save: []) }
     }
 
-    /// A workout gives no figure of a type that isn't shared, so a tracker of
-    /// them asks for the type of each column it has on, and of no other; and
-    /// for routes only while it keeps them (20 §4, C-213).
+    /// A workout tracker asks for the type of each column it has on, and of no
+    /// other; and for routes only while it keeps them (20 §4, C-213).
     @Test func whatAWorkoutTrackerAsksFor() async throws {
         func types(_ sport: String, _ columns: [WorkoutKey], route: Bool = false) -> Set<HKObjectType> {
             HealthTypes.read(["workout"], workouts: [HealthWorkoutReads(sport: sport, columns: columns.map(\.rawValue), route: route)]).subtracting([.workoutType()])
