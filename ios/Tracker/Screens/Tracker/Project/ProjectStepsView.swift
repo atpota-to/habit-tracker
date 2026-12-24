@@ -157,6 +157,8 @@ private struct StepsEditList: View {
     let actions: ProjectStepActions
     let onLink: (ProjectStepsEditor.Linking) -> Void
     @FocusState private var focused: String?
+    @AccessibilityFocusState private var read: String?
+    @Environment(\.hardwareKeyboard) private var hasKeyboard
 
     var body: some View {
         VStack(spacing: 10) {
@@ -164,13 +166,16 @@ private struct StepsEditList: View {
                 StepEditRow(row: row, index: index, isLast: index == rows.count - 1, actions: actions, focused: $focused, onLink: onLink) {
                     remove(row, at: index)
                 }
+                .accessibilityFocused($read, equals: row.editID)
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: "Steps, in order"))
     }
 
-    /// The field now in its place takes focus, else the one before.
+    /// The step now in its place takes focus, else the one before. Its field
+    /// does with a hardware keyboard only: on a screen the keys would come up,
+    /// over the Undo.
     private func remove(_ row: StepRow, at index: Int) {
         guard let id = row.resolved.milestone.id, actions.remove(id) != nil else { return }
         let left = rows.filter { $0.editID != row.editID }
@@ -178,7 +183,7 @@ private struct StepsEditList: View {
         let next = left[min(index, left.count - 1)].editID
         Task {
             try? await Task.sleep(for: .milliseconds(50))
-            focused = next
+            if hasKeyboard { focused = next } else { read = next }
         }
     }
 }

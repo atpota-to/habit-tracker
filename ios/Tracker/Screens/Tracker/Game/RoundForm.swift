@@ -15,6 +15,9 @@ struct RoundForm: View {
     @State private var state: RoundFormState
     @FocusState private var focus: RoundFormState.Input?
     @Environment(MatchActions.self) private var matches
+    @Environment(\.pageScroller) private var scroller
+
+    private static let foot = "round-form-foot"
 
     init(tracker: TrackerRef, session: EntryRef, label: String, onAdd: @escaping (GameRound) -> Bool) {
         self.tracker = tracker
@@ -31,6 +34,8 @@ struct RoundForm: View {
             VStack(alignment: .leading, spacing: Space.s3) {
                 RoundInputs(tracker: tracker, opponent: Scorecard.oppName(session.entry), state: $state, focus: $focus, onSubmit: add)
                 Button(label, action: add).buttonStyle(.concept(.secondary, size: .md, icon: .plus))
+                    // Its room over the keyboard, out of the layout.
+                    .padding(.bottom, Space.s3).id(Self.foot).padding(.bottom, -Space.s3)
             }
             .accessibilityElement(children: .contain)
             .task(id: session.rkey) {
@@ -39,7 +44,20 @@ struct RoundForm: View {
                 try? await Task.sleep(for: .milliseconds(320))
                 if !Task.isCancelled { focus = RoundInputs.first(of: tracker) }
             }
+            // A number pad has no Return: the button that adds the round comes
+            // up over it, and does again when a round added moves it down.
+            .task(id: Typing(isTyping: focus != nil, label: label)) {
+                guard focus != nil else { return }
+                try? await Task.sleep(for: .milliseconds(450))
+                guard !Task.isCancelled else { return }
+                withAnimation(Motion.quick) { scroller?.scrollTo(Self.foot, anchor: UserDefaults.standard.bool(forKey: "zzBottom") ? .bottom : nil) }
+            }
         }
+    }
+
+    private struct Typing: Equatable {
+        var isTyping: Bool
+        var label: String
     }
 
     private func add() {
@@ -127,8 +145,7 @@ private struct RoundInputs: View {
 
     private func side(_ side: MatchSide, named name: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            // Each input says whose it is.
-            Text(verbatim: name).type(.secondary, weight: .heavy).lineLimit(1).foregroundStyle(Palette.ink).accessibilityHidden(true)
+            Text(verbatim: name).type(.secondary, weight: .heavy).lineLimit(1).foregroundStyle(Palette.ink)
             inputs(side, named: name)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

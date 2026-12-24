@@ -24,6 +24,7 @@ struct SolidPage<Head: View, Panel: View>: View {
     private let head: Head
     private let panel: Panel
     @Environment(\.layoutMode) private var layout
+    @Environment(\.colorScheme) private var scheme
     @State private var headHeight: CGFloat = .infinity
     @State private var isOverSolid = true
 
@@ -44,8 +45,14 @@ struct SolidPage<Head: View, Panel: View>: View {
     }
 
     var body: some View {
+        ScrollViewReader { scroller in
+            page.environment(\.pageScroller, scroller)
+        }
+    }
+
+    private var page: some View {
         let isPhone = layout == .phone, headEnd = headHeight - (isPhone ? 24 : 0)
-        ScrollView {
+        return ScrollView {
             if isPhone {
                 VStack(spacing: 0) {
                     measuredHead
@@ -61,6 +68,8 @@ struct SolidPage<Head: View, Panel: View>: View {
             }
         }
         .swipeActionsContainer()
+        // A number pad has no key that puts it away.
+        .scrollDismissesKeyboard(.immediately)
         .onScrollGeometryChange(for: Bool.self) { scroll in
             // Half of the bar's own height still over the colour.
             scroll.contentOffset.y + scroll.contentInsets.top < headEnd + Size.target / 2
@@ -79,12 +88,19 @@ struct SolidPage<Head: View, Panel: View>: View {
             }
         }
         .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
-        .toolbarColorScheme(isPhone && isOverSolid ? label?.barScheme : nil, for: .navigationBar)
+        // Said in both places: given nil, a bar keeps the white it had over the
+        // colour, on the page's white.
+        .toolbarColorScheme(isPhone ? (isOverSolid ? label?.barScheme : nil) ?? scheme : nil, for: .navigationBar)
     }
 
     private var measuredHead: some View {
         head.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
     }
+}
+
+extension EnvironmentValues {
+    /// Moves the page to a view inside it, by the view's id; nil off a page.
+    @Entry var pageScroller: ScrollViewProxy? = nil
 }
 
 extension TrackerLabel {
