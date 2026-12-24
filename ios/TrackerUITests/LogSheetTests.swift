@@ -52,7 +52,7 @@ nonisolated final class LogSheetTests: XCTestCase {
         XCTAssertTrue(time.waitForExistence(timeout: 60))
         time.tap()
         time.typeText("fast")
-        app.buttons["Log the run"].tap()
+        press(app.buttons["Log the run"])
         XCTAssertTrue(app.staticTexts["Moving time needs h:mm:ss, mm:ss or minutes."].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Log a run"].exists)
     }
