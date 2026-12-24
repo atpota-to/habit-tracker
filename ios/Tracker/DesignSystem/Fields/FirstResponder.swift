@@ -1,6 +1,7 @@
 // Who has the keyboard. UIKit has no question for it, so an action sent to no
 // one in particular is answered by whoever would get the keys.
 
+import SwiftUI
 import UIKit
 
 @MainActor enum FirstResponder {
@@ -24,6 +25,17 @@ import UIKit
                 return
             }
             try? await Task.sleep(for: .milliseconds(20))
+        }
+    }
+}
+
+extension View {
+    /// What a touch beside or under a field's words does. It is behind the
+    /// field: a tap on what holds the field answers a touch in the words too,
+    /// and now and then takes the caret from where the finger put it.
+    func onTapBehind(isEnabled: Bool = true, _ action: @escaping () -> Void) -> some View {
+        background {
+            Color.clear.contentShape(.rect).onTapGesture(perform: action).allowsHitTesting(isEnabled).accessibilityHidden(true)
         }
     }
 }
