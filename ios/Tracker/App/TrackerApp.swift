@@ -43,6 +43,7 @@ struct TrackerApp: App {
         AppRootView(container: container)
             .asyncImageURLSession(container.imageSession)
             .onOpenURL { container.open($0) }
+            .continuesOnscreen(container.router)
             .opensForIntents(container.router, container.intentService)
     }
 }

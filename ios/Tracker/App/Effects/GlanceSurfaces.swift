@@ -51,6 +51,8 @@ import WidgetKit
     static var live: GlanceSystem {
         var system = GlanceSystem()
         system.reload = { kinds in
+            // What Siri has up is today's too.
+            TodaySnippetIntent.reload()
             guard let kinds else {
                 WidgetCenter.shared.reloadAllTimelines()
                 ControlCenter.shared.reloadAllControls()
