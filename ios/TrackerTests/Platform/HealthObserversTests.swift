@@ -402,4 +402,38 @@ import TrackerKit
         b.kit.setAvailable(false)
         await #expect(throws: HealthSyncError.unavailable) { try await b.sync.requestAccess(read: ["water"], save: []) }
     }
+
+    /// A workout gives no figure of a type that isn't shared, so a tracker of
+    /// them asks for the type of each column it has on, and of no other; and
+    /// for routes only while it keeps them (20 §4, C-213).
+    @Test func whatAWorkoutTrackerAsksFor() async throws {
+        func types(_ sport: String, _ columns: [WorkoutKey], route: Bool = false) -> Set<HKObjectType> {
+            HealthTypes.read(["workout"], workouts: [HealthWorkoutReads(sport: sport, columns: columns.map(\.rawValue), route: route)]).subtracting([.workoutType()])
+        }
+        let distances: [(SportID, HKQuantityTypeIdentifier)] = [
+            (.run, .distanceWalkingRunning), (.ride, .distanceCycling), (.swim, .distanceSwimming), (.walk, .distanceWalkingRunning),
+            (.hike, .distanceWalkingRunning), (.row, .distanceRowing),
+        ]
+        #expect(distances.map(\.0) == SportID.allCases)
+        for (sport, distance) in distances {
+            let id = sport.rawValue
+            #expect(types(id, []).isEmpty && types(id, [.moving, .elevation]).isEmpty)
+            #expect(types(id, [.distance]) == [HKQuantityType(distance)])
+            #expect(types(id, [.calories]) == [HKQuantityType(.activeEnergyBurned)])
+            #expect(types(id, [.hr]) == [HKQuantityType(.heartRate)] && types(id, [.hrMax]) == types(id, [.hr]))
+            #expect(types(id, [.cadence]) == (sport == .ride ? [HKQuantityType(.cyclingCadence)] : []))
+            #expect(types(id, [], route: true) == [HKSeriesType.workoutRoute()])
+        }
+        // Another app's sport, or a column still to come: the workouts alone.
+        #expect(types("kite", [.distance], route: true).isEmpty)
+        #expect(HealthTypes.read([], workouts: [HealthWorkoutReads(sport: "run", columns: ["power"], route: false)]) == [.workoutType()])
+
+        let b = HealthBench(), reads = HealthWorkoutReads(sport: "run", columns: ["distance", "hr"], route: true)
+        #expect(await HealthAccessProbe(kit: b.kit).requestStatus(read: ["workout"], save: [], workouts: [reads]) == .unnecessary)
+        #expect(b.kit.takeAsked() == ["status 0 4"])
+        try await b.sync.requestAccess(read: ["workout"], save: ["workout"], workouts: [reads])
+        let asked = try #require(b.kit.askedFor)
+        #expect(asked.read == [.workoutType(), HKQuantityType(.distanceWalkingRunning), HKQuantityType(.heartRate), HKSeriesType.workoutRoute()])
+        #expect(asked.share == HealthTypes.share(["workout"]))
+    }
 }
