@@ -102,6 +102,36 @@ nonisolated final class ShellTests: XCTestCase {
         XCTAssertTrue(app.buttons["Create an account"].exists)
     }
 
+    /// The page says the first load failed, and its button brings the account.
+    @MainActor func testAFailedFirstLoadIsTriedAgain() {
+        let app = open("default", "-first-load", "fail")
+        let again = app.buttons["Try again"], words = app.staticTexts["Your trackers didn’t load"]
+        XCTAssertTrue(again.waitForExistence(timeout: 60))
+        XCTAssertTrue(words.exists)
+        again.tap()
+        XCTAssertTrue(words.waitForNonExistence(timeout: 20))
+        let toGo = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '6 to go'")).firstMatch
+        XCTAssertTrue(toGo.waitForExistence(timeout: 20))
+    }
+
+    /// Turned, an iPad keeps the page, its way back and the sidebar.
+    @MainActor func testAnIPadTurnedKeepsItsPage() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        let app = open("default", "-route", "/settings/invites")
+        let link = app.staticTexts["Your link"]
+        XCTAssertTrue(link.waitForExistence(timeout: 60))
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for orientation in [UIDeviceOrientation.landscapeLeft, .portrait] {
+            XCUIDevice.shared.orientation = orientation
+            let isWide = NSPredicate { _, _ in (app.frame.width > app.frame.height) == (orientation == .landscapeLeft) }
+            wait(for: [XCTNSPredicateExpectation(predicate: isWide, object: nil)], timeout: 20)
+            XCTAssertTrue(link.isHittable, "\(orientation.rawValue)")
+            XCTAssertTrue(place("You", in: app).isSelected && place("Home", in: app).isHittable, "\(orientation.rawValue)")
+        }
+        back(app)
+        XCTAssertTrue(app.staticTexts["Settings"].waitForExistence(timeout: 10))
+    }
+
     @MainActor func testTheFramePassesTheSystemsAudit() throws {
         for route in ["/", "/settings/invites", "/trackers/new"] {
             let app = open("legacy-extra", "-route", route)
