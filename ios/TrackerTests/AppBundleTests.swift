@@ -7,6 +7,8 @@ import Testing
 import TrackerKit
 import UIKit
 
+@testable import Tracker
+
 @Suite struct AppBundleTests {
     private func info<T>(_ key: String, as type: T.Type = T.self) -> T? {
         Bundle.main.object(forInfoDictionaryKey: key) as? T
