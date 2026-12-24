@@ -26,6 +26,23 @@ import TrackerKit
         #expect(try Measured(two).size.height == 60)
     }
 
+    /// Words that wrap keep off the button's edges, and two lines of them in the
+    /// web's size leave it the height it has with one.
+    @Test func wrappedWordsHaveRoom() throws {
+        func height(_ size: ButtonSize, width: CGFloat, text: DynamicTypeSize) throws -> CGFloat {
+            try Measured(
+                button("Start something together", .primary, size, full: true).dynamicTypeSize(text),
+                in: CGSize(width: width, height: 1000)
+            ).size.height
+        }
+        for (size, width, high) in [(.lg, 210, 56), (.md, 190, 52), (.sm, 150, 44)] as [(ButtonSize, CGFloat, CGFloat)] {
+            #expect(try Measured(button("Start something together", .primary, size)).size.width > width)
+            #expect(try height(size, width: width, text: .large) == high)
+        }
+        let one = try Measured(button("Next").dynamicTypeSize(.accessibility5)).size.height - 8
+        #expect(abs(try height(.lg, width: 404, text: .accessibility5) - (3 * one + 8)) <= 1)
+    }
+
     /// A button beside a full one keeps its own width; the full one has the
     /// rest.
     @Test func aFullButtonLeavesTheOtherItsWidth() throws {

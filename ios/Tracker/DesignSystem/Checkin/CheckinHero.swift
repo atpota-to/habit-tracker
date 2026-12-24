@@ -125,8 +125,11 @@ struct CheckinHero: View {
 
     private var words: some View {
         VStack(alignment: .leading, spacing: isPad ? 4 : 2) {
-            Text(verbatim: headline).type(headlineRole)
-                .fixedSize(horizontal: false, vertical: true)
+            BalancedLines {
+                Text(verbatim: headline).type(headlineRole)
+                Text(verbatim: BalancedLines.stacked(headline)).type(headlineRole).hidden()
+            }
+            .fixedSize(horizontal: false, vertical: true)
             if let line {
                 Text(verbatim: line).type(isPad ? .row : .body, weight: .medium).foregroundStyle(Palette.checkinDim)
             }
@@ -194,7 +197,7 @@ struct CheckinHero: View {
                 Text(verbatim: startLabel).type(.button).multilineTextAlignment(.center)
                 ConceptIconView(.arrowRight, size: 20, relativeTo: .title3)
             }
-            .padding(.horizontal, isPad ? 34 : Space.s4)
+            .padding(.horizontal, isPad && !isNarrow ? 34 : Space.s4)
             .padding(.vertical, Space.s2)
             .frame(maxWidth: .infinity, minHeight: Size.startButton)
         }

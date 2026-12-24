@@ -134,7 +134,7 @@ private struct ImportRow: View {
     var body: some View {
         CheckboxRow(
             item.label, description: item.figure.isEmpty ? nil : item.figure, note: item.note,
-            isOn: Binding { isOn } set: { model.toggle(item.id, $0) }, air: Space.s2
+            isOn: Binding { isOn } set: { model.toggle(item.id, $0) }, air: Space.s2, indents: true
         ) {
             if drawsRoute, let route = item.route {
                 RouteFigureView(polyline: route.polyline, color: color, label: item.routeLabel, size: .sm)

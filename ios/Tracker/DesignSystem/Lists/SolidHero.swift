@@ -27,6 +27,17 @@ nonisolated struct SolidHeroAside: Hashable, Sendable {
     }
 }
 
+/// How large a phone's title and figure are; on iPad they are one size.
+nonisolated enum SolidHeroSize: Sendable {
+    /// 28 on 32, over a 56 figure.
+    case tracker
+    /// 34 on 38, over a 64 one: a challenge's name and your place in it.
+    case challenge
+
+    /// The figure's size and line on a phone.
+    var figure: (size: CGFloat, line: Double) { self == .tracker ? (56, 60) : (64, 60) }
+}
+
 struct SolidHero<Actions: View>: View {
     private let color: TrackerLabel?
     private let back: BackTarget?
@@ -35,11 +46,13 @@ struct SolidHero<Actions: View>: View {
     private let icon: ConceptIcon?
     private let title: String
     private let headingLevel: Int
+    private let size: SolidHeroSize
     private let description: String?
     private let figureLabel: String?
     private let value: String?
     private let unit: String?
     private let aside: SolidHeroAside?
+    private let loading: String?
     private let progress: (value: Double, max: Double, mark: Double?)?
     private let note: String?
     private let actions: Actions
@@ -50,13 +63,16 @@ struct SolidHero<Actions: View>: View {
     ///     "Public challenge · 6 people".
     ///   - unit: After the figure, on its line: "of 20 km".
     ///   - aside: In place of a unit, two lines at the figure's foot.
+    ///   - loading: The figure and its aside are still being read: their shapes
+    ///     hold the place, and VoiceOver hears this.
     ///   - progress: The figure as a bar. `mark` is a share of it, where the
     ///     pace toward a goal's date stands today.
     ///   - backActions: At the end of the way back's line: Edit, share, more.
     init(
         color: TrackerLabel? = nil, back: BackTarget? = nil, eyebrow: String? = nil, eyebrowIcon: ConceptIcon? = nil,
-        icon: ConceptIcon? = nil, title: String, headingLevel: Int = 1, description: String? = nil,
-        figureLabel: String? = nil, value: String? = nil, unit: String? = nil, aside: SolidHeroAside? = nil,
+        icon: ConceptIcon? = nil, title: String, headingLevel: Int = 1, size: SolidHeroSize = .tracker,
+        description: String? = nil, figureLabel: String? = nil, value: String? = nil, unit: String? = nil,
+        aside: SolidHeroAside? = nil, loading: String? = nil,
         progress: (value: Double, max: Double, mark: Double?)? = nil, note: String? = nil,
         @ViewBuilder backActions: () -> Actions = { EmptyView() }
     ) {
@@ -67,11 +83,13 @@ struct SolidHero<Actions: View>: View {
         self.icon = icon
         self.title = title
         self.headingLevel = headingLevel
+        self.size = size
         self.description = description
         self.figureLabel = figureLabel
         self.value = value
         self.unit = unit
         self.aside = aside
+        self.loading = loading
         self.progress = progress
         self.note = note
         actions = backActions()
@@ -83,13 +101,15 @@ struct SolidHero<Actions: View>: View {
             if let eyebrow {
                 SolidHeroEyebrow(text: eyebrow, icon: eyebrowIcon).padding(.top, Space.s3)
             }
-            SolidHeroTitle(title: title, icon: icon, headingLevel: headingLevel)
+            SolidHeroTitle(title: title, icon: icon, headingLevel: headingLevel, size: size)
                 .padding(.top, eyebrow == nil ? 10 : Space.s1)
             if let description {
                 Text(verbatim: description).type(.body, weight: .semibold).padding(.top, Space.s1)
             }
-            if value != nil || figureLabel != nil {
-                SolidHeroFigure(label: figureLabel, value: value, unit: unit, aside: aside)
+            if let loading {
+                SolidHeroShape(label: loading, size: size).padding(.top, 28)
+            } else if value != nil || figureLabel != nil {
+                SolidHeroFigure(label: figureLabel, value: value, unit: unit, aside: aside, size: size)
                     .padding(.top, aside == nil ? 18 : 28)
             }
             if let progress {
@@ -134,7 +154,6 @@ private struct SolidBand: ViewModifier {
             words
                 .padding(EdgeInsets(top: 22, leading: Space.s8, bottom: 28, trailing: Space.s8))
                 .background(l.solid, in: shape)
-                .solidRing(in: shape)
         }
     }
 }
@@ -155,6 +174,7 @@ private struct SolidHeroTitle: View {
     let title: String
     let icon: ConceptIcon?
     let headingLevel: Int
+    let size: SolidHeroSize
     @Environment(\.trackerLabel) private var label
     @Environment(\.layoutMode) private var layout
     @Environment(\.dynamicTypeSize) private var textSize
@@ -166,16 +186,21 @@ private struct SolidHeroTitle: View {
                     .frame(width: Size.target, height: Size.target)
                     .background(label.palette.onSolid.opacity(0.16), in: .circle)
             }
-            // 28 on 32, and 30 on 36 on iPad.
-            Text(verbatim: title)
-                .type(.subtitle, fitted: isPhone ? nil : TypeRole.subtitle.size(at: textSize) * 30 / 28, line: isPhone ? nil : 36)
+            words
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .heading(headingLevel)
         }
     }
 
-    private var isPhone: Bool { layout == .phone }
+    @ViewBuilder private var words: some View {
+        switch (layout, size) {
+        case (.phone, .tracker): Text(verbatim: title).type(.subtitle)
+        case (.phone, .challenge): Text(verbatim: title).type(.title, line: 38)
+        // 30 on 36.
+        default: Text(verbatim: title).type(.subtitle, fitted: TypeRole.subtitle.size(at: textSize) * 30 / 28, line: 36)
+        }
+    }
 }
 
 /// "This week, 14.1 of 20 km": one element, however it is drawn.
@@ -184,7 +209,9 @@ private struct SolidHeroFigure: View {
     let value: String?
     let unit: String?
     let aside: SolidHeroAside?
+    let size: SolidHeroSize
     @Environment(\.layoutMode) private var layout
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -199,7 +226,14 @@ private struct SolidHeroFigure: View {
     }
 
     @ViewBuilder private var parts: some View {
-        if let value { Text(verbatim: value).type(layout == .phone ? .solidHeroValue : .heroXL) }
+        if let value {
+            if layout == .phone {
+                Text(verbatim: value)
+                    .type(.solidHeroValue, fitted: TypeRole.solidHeroValue.size(at: textSize) * size.figure.size / 56, line: size.figure.line)
+            } else {
+                Text(verbatim: value).type(.heroXL)
+            }
+        }
         if let unit { Text(verbatim: unit).type(.buttonSm, weight: .bold, face: .text) }
         if let aside {
             VStack(alignment: .leading, spacing: 0) {
@@ -212,6 +246,26 @@ private struct SolidHeroFigure: View {
 
     private var spoken: String {
         SolidHeroWords.figure(label: label, value: value, unit: unit, aside: aside)
+    }
+}
+
+/// The figure and its aside before they are read, as tall as they will be.
+private struct SolidHeroShape: View {
+    let label: String
+    let size: SolidHeroSize
+    @Environment(\.layoutMode) private var layout
+
+    var body: some View {
+        LoadingRegion(label: label) {
+            HStack(alignment: .bottom, spacing: 14) {
+                SkeletonBlock(width: 96, height: layout == .phone ? size.figure.line : 62, radius: 12)
+                VStack(alignment: .leading, spacing: Space.s2) {
+                    SkeletonBlock(width: 72, height: 16)
+                    SkeletonBlock(width: 112, height: 12)
+                }
+                .padding(.bottom, Space.s1)
+            }
+        }
     }
 }
 
@@ -269,7 +323,7 @@ struct SolidPanel<Content: View>: View {
     VStack(spacing: 0) {
         SolidHero(
             color: .plum, back: BackTarget(label: "Groups and challenges", target: .perform {}),
-            eyebrow: "Public challenge · 6 people", eyebrowIcon: .globe, title: "Autumn kilometres",
+            eyebrow: "Public challenge · 6 people", eyebrowIcon: .globe, title: "Autumn kilometres", size: .challenge,
             description: "Most km in October. Ends Saturday 31 October.", value: "3rd",
             aside: SolidHeroAside(strong: "47.6 km", text: "4.4 km to 2nd"))
         SolidPanel { SectionHead(title: "Standings") }

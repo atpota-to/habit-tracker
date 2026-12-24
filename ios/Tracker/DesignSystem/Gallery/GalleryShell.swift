@@ -17,6 +17,7 @@ struct GalleryShell: View {
 
 private struct GallerySidebars: View {
     @State private var place = Place.trackers
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         GalleryGroup("Sidebar", note: "iPad only. On every page but Home it offers the next check-in; how the sync stands is under the account.", padding: 0) {
@@ -29,7 +30,8 @@ private struct GallerySidebars: View {
                     .foregroundStyle(Palette.dim)
                     .padding(.horizontal, Space.s2)
             }
-            .frame(width: Size.sidebarW)
+            // As the app gives it room (`PadShell`).
+            .frame(width: Size.sidebarW + (textSize.isAccessibilitySize ? 100 : 0))
             .frame(minHeight: 560)
             .background(Palette.surface)
         }

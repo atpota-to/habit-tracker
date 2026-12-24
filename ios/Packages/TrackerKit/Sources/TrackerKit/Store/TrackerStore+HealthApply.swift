@@ -39,7 +39,7 @@ public extension TrackerStore {
         deleteCopied(copied, of: tracker)
         health.ledger.uncopied(Set(copied.map(\.rkey)), from: tracker.uri)
         if !readsHere || !isSameType { health.ledger.remove(tracker.uri) }
-        if change.removeSaved, let before { removeSavedToHealth(before) }
+        if change.removeSaved, let before { removeSavedToHealth([before]) }
         guard after != nil else { return true }
         let generation = generation
         Task {
@@ -49,6 +49,25 @@ public extension TrackerStore {
             saveRecentToHealth()
         }
         return true
+    }
+
+    /// Stop everything (25 §6): every tracker of this account whose link this
+    /// device knows uses Apple Health no more, here and wherever its record is
+    /// read. A link only another device keeps isn't known here, and stays.
+    func stopHealthEverywhere(deleteCopied: Bool, removeSaved: Bool) {
+        let linked = healthTrackers.compactMap(healthLinked)
+        for one in linked {
+            applyHealth(HealthApply(choice: nil, linkIn: one.source, stopCopying: true, deleteCopied: deleteCopied), to: one.tracker.uri)
+        }
+        // Said once, for all of them.
+        if removeSaved { removeSavedToHealth(linked.filter(\.saves)) }
+    }
+
+    /// Takes out what this app saved to Apple Health from a tracker that is
+    /// about to be deleted (25 §7).
+    func removeSavedToHealth(from trackerURI: String) {
+        guard !noAccount, let linked = healthLinked(trackerURI), linked.saves else { return }
+        removeSavedToHealth([linked])
     }
 }
 
@@ -199,7 +218,24 @@ extension TrackerStore {
                                           day: record["date"]?.stringValue ?? "", mode: jsTruthy(record["backfill"]) ? .copyPast : .forward,
                                           flags: health.flags)
         if case .hold(let reason) = decision { return .drop(reason) }
-        return nil
+        return isWithinSettings(op, of: tracker) ? nil : .drop(.widened)
+    }
+
+    /// Whether a queued copy of a workout goes no further than its tracker says
+    /// now. A column turned off or made private while it waited, or the routes,
+    /// takes it back, and the next pass copies it as the settings are.
+    private func isWithinSettings(_ op: OutboxOp, of tracker: RepoRecord) -> Bool {
+        guard let now = HealthCopyScope.of(tracker: tracker) else { return true }
+        let copied = HealthCopyScope.copied(sport: Workout.storedSportOf(tracker) ?? "")
+        func columns(_ record: JSONObject?) -> [String] {
+            let held = Set((record?["fields"]?.arrayValue ?? []).compactMap { $0.objectValue?["key"]?.stringValue })
+            return copied.filter(held.contains)
+        }
+        let part = op.space == nil ? privatePartSpace.flatMap {
+            outbox.op(forKey: OutboxOp.key(did: op.did, collection: TrackerCollection.entryPart.nsid, rkey: op.rkey, space: $0))?.record
+        } : nil
+        let route: HealthCopyRoute = jsTruthy(op.record?["route"]) ? .entry : jsTruthy(part?["route"]) ? .part : .off
+        return now.covers(HealthCopyScope(entry: columns(op.record), part: columns(part), route: route))
     }
 
     /// Drops a copy the drain may no longer send, and its private part.
@@ -221,29 +257,28 @@ extension TrackerStore {
 
     // MARK: What was saved to Apple Health
 
-    /// Takes out all of it, and says how that went. It was the link before that
-    /// saved it.
-    private func removeSavedToHealth(_ linked: HealthLinked) {
-        guard let source = health.source else { return }
-        let generation = generation, uri = linked.tracker.uri
-        healthSession.unsaved[uri] = nil
-        let saving = healthSession.saving, typing = healthSession.typing[uri]
+    /// Takes out all of it, and says once how that went. They were the links
+    /// before that saved it.
+    private func removeSavedToHealth(_ linked: [HealthLinked]) {
+        guard let source = health.source, !linked.isEmpty else { return }
+        let generation = generation, uris = linked.map(\.tracker.uri)
+        for uri in uris { healthSession.unsaved[uri] = nil }
+        let saving = healthSession.saving, typing = uris.compactMap { healthSession.typing[$0] }
         Task {
             // One being saved now, logged or typed, is one more to take out.
             await saving?.value
-            await typing?.value
-            let words: String
-            var kind = ToastKind.success
-            do {
-                let count = try await source.deleteAll(savedFor: linked.tracker, link: linked.link)
-                guard count > 0 else { return }
-                words = JSText.trim(HealthWords.removedSamples(count))
-            } catch {
-                words = HealthWords.removeFailed
-                kind = .error
+            for task in typing { await task.value }
+            var count = 0, failed = false
+            for one in linked {
+                do {
+                    count += try await source.deleteAll(savedFor: one.tracker, link: one.link)
+                } catch {
+                    failed = true
+                }
             }
             guard generation == self.generation else { return }
-            toasts.push(words, kind)
+            if count > 0 { toasts.push(JSText.trim(HealthWords.removedSamples(count)), .success) }
+            if failed { toasts.push(HealthWords.removeFailed, .error) }
         }
     }
 

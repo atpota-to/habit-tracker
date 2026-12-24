@@ -81,7 +81,7 @@ struct ChartSheet: View {
         if draft.type == .stat { select("The figure", lead: "Figure", Dashboard.statOptions(tracker), \.stat) }
         if draft.type != .stat, draft.type != .distribution { select("Over", lead: "Over", Dashboard.ranges, \.rangeDays) }
         if model.offersGoalLine {
-            Toggle("Show the goal line", isOn: model.binding(\.showGoal)).toggleStyle(.conceptCheckbox)
+            Toggle(isOn: model.binding(\.showGoal)) { CheckboxLabel("Show the goal line") }.toggleStyle(.conceptCheckbox)
         }
         ConceptField(
             label: "Name", note: "optional", text: model.binding(\.title), prompt: tracker.nameWord(or: "Chart"),

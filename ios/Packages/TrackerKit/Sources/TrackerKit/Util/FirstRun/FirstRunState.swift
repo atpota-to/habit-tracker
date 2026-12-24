@@ -247,11 +247,14 @@ public struct FirstRunState: Sendable {
     public var healthIdeas: [(idea: FirstRunIdea, preset: HealthPreset)] {
         guard reading.hasHealth else { return [] }
         return ideas.compactMap { i in
+            // One that Finish has made is still what it was picked as.
             guard i.id.hasPrefix("idea:"), let preset = HealthPresets.firstRun(ideaKey: String(i.id.dropFirst(5))),
-                  !isTracked(i) else { return nil }
+                  !isTracked(i) || madeUris[i.id] != nil else { return nil }
             return (i, preset)
         }
     }
+
+    public func isFilled(_ i: FirstRunIdea) -> Bool { filledIds.contains(i.id) }
 
     public mutating func fill(_ i: FirstRunIdea, _ on: Bool) {
         if on { filledIds.insert(i.id) } else { filledIds.remove(i.id) }

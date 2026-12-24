@@ -491,4 +491,35 @@ public enum ChallengePage {
     public static let removeLabel = "Remove it from your list"
     public static let removeBusy = "Removing"
     public static let removedToast = "It’s off your list."
+
+    // MARK: The notes
+
+    /// What the notes section offers, apart from the notes themselves.
+    public struct NotesSection: Sendable, Hashable {
+        /// You are in it, or made it: the field is there.
+        public var canPost: Bool
+        /// Under the field: who can see a note, and what waits offline.
+        public var fieldNote: String
+        /// In the field's place: how to get one. `""` where there is no way.
+        public var line: String
+    }
+
+    public static func notes(_ f: Facts, now: Date, cal: JSCalendar) -> NotesSection {
+        let canPost = !f.signedOut && (f.joined || f.owner)
+        let privacy = GroupsNotes.notesPrivacy(visibility: f.value.raw["visibility"]?.stringValue, space: f.inSpace)
+        let asks = !canPost && !f.signedOut && !f.placeUnknown && Groups.joinable(f.value, now: now, cal: cal) && f.counted
+        return NotesSection(
+            canPost: canPost,
+            fieldNote: [privacy, f.online ? "" : "Yours goes when you’re back online."].filter { !$0.isEmpty }.joined(separator: " "),
+            line: asks ? "Join it to add a note." : "")
+    }
+
+    public static let notesLoading = "Loading the notes"
+    public static let notesFailed = ReadFailure(online: "Couldn’t load the notes.", offline: "The notes load when you’re back online.")
+    public static let noteField = "Add a note"
+    public static let notePost = "Post"
+    public static let noteReport = "Report this note"
+
+    /// More on someone else's note: "More: Mira’s note".
+    public static func noteMenu(_ who: String) -> String { "More: \(who)’s note" }
 }

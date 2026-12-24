@@ -70,6 +70,12 @@ import Observation
         if state.chosen != people { state.chosen = people }
     }
 
+    /// What picking them does, where the page changes it: a new challenge
+    /// invites people, or adds them to its group.
+    public func change(verb: PeoplePickerState.Verb) {
+        if state.verb != verb { state.verb = verb }
+    }
+
     public func type(_ text: String) {
         guard text != state.text else { return }
         change { $0.type(text, online: online) }

@@ -34,7 +34,8 @@ public struct PeoplePickerState: Sendable, Equatable {
 
     public static let most = 50
 
-    public let verb: Verb
+    /// A page that changes what it picks people for changes it.
+    public var verb: Verb
     public let max: Int
     public var chosen: [PickedPerson]
     public private(set) var search = ActorSearch(limit: 6)

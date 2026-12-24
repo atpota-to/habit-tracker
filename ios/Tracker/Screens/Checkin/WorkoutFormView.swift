@@ -180,6 +180,12 @@ struct WorkoutFormView: View {
                 .tint(label.palette.onSolid)
                 .modifier(CellKeyboard(input: cell.input))
                 .submitLabel(.done)
+                // A hardware keyboard's Return logs, as in the web's form. The
+                // one on the screen puts itself away: the row may be half typed.
+                .onKeyPress(.return) {
+                    submit()
+                    return .handled
+                }
                 .focused($typing, equals: place)
                 .frame(maxHeight: .infinity)
                 .accessibilityLabel(Text(verbatim: cell.isRequired ? "\(cell.label), required" : cell.label))

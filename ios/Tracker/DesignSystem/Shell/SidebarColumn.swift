@@ -96,12 +96,15 @@ struct SidebarColumn<Sync: View>: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text(verbatim: DesignStrings.places))
             newTrackerButton
-            if let checkin { SidebarCheckinBlock(checkin: checkin) }
+            // As tall as their words: the space between would take the lines of
+            // a name that wraps.
+            if let checkin { SidebarCheckinBlock(checkin: checkin).fixedSize(horizontal: false, vertical: true) }
             Spacer(minLength: 0)
             VStack(alignment: .leading, spacing: Space.s1) {
                 if let account { accountButton(account) }
                 sync
             }
+            .fixedSize(horizontal: false, vertical: true)
         }
         .padding(EdgeInsets(top: Space.s7, leading: Space.s4, bottom: Space.s6, trailing: Space.s4))
     }
@@ -173,8 +176,8 @@ struct SidebarColumn<Sync: View>: View {
                     Text(verbatim: account.name).type(.secondary, weight: .heavy).foregroundStyle(Palette.ink)
                         .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
                     if !account.handle.isEmpty {
-                        Text(verbatim: account.handle).type(.micro, weight: .medium).foregroundStyle(Palette.dim)
-                            .lineLimit(1)
+                        Text(verbatim: HandleBreaks.text(account.handle)).type(.micro, weight: .medium).foregroundStyle(Palette.dim)
+                            .lineLimit(textSize.isAccessibilitySize ? 3 : 1)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -194,11 +197,16 @@ private struct SidebarCheckinBlock: View {
             Text(verbatim: checkin.name).type(.micro, weight: .bold).foregroundStyle(Palette.dim)
                 .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
                 .padding(.leading, Space.s1)
-                .accessibilityHidden(true)
             Button(action: checkin.run) {
-                HStack(spacing: Space.s2) {
+                // Large words go over Start and wrap: beside it "6 to go" was
+                // cut to "6".
+                let stacks = textSize >= .xxxLarge
+                let layout = stacks
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: Space.s2))
+                layout {
                     Text(verbatim: checkin.text).type(.secondary, weight: .heavy)
-                        .lineLimit(1).minimumScaleFactor(0.6)
+                        .lineLimit(stacks ? nil : 1).minimumScaleFactor(stacks ? 1 : 0.6)
+                        .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     HStack(spacing: Space.s1) {
                         Text(verbatim: checkin.startLabel).type(.secondary, weight: .bold).fixedSize()
@@ -208,8 +216,9 @@ private struct SidebarCheckinBlock: View {
                     .padding(.horizontal, 6)
                     .frame(minHeight: 28)
                     .background(Palette.checkinSidebarGo, in: .capsule)
-                    .padding(.trailing, -6)
+                    .padding(stacks ? .leading : .trailing, -6)
                 }
+                .padding(.vertical, stacks ? Space.s2 : 0)
                 .foregroundStyle(Palette.checkinInk)
                 .padding(.horizontal, Space.s3)
                 .frame(maxWidth: .infinity, minHeight: Size.target)
@@ -217,10 +226,13 @@ private struct SidebarCheckinBlock: View {
                 .solidRing(in: .rounded(Radius.nav))
             }
             .buttonStyle(SidebarButtonStyle())
-            .accessibilityLabel(
-                Text(verbatim: A11yText.sidebarCheckinLabel(
-                    text: checkin.text, startLabel: checkin.startLabel, name: checkin.name)))
         }
+        // One button, by all its words: a name drawn above it and hidden would
+        // be text VoiceOver never finds.
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(
+            Text(verbatim: A11yText.sidebarCheckinLabel(
+                text: checkin.text, startLabel: checkin.startLabel, name: checkin.name)))
         .padding(.horizontal, Space.s1)
     }
 }
