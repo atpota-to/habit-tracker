@@ -60,14 +60,14 @@ private struct CheckinsListPage: View {
     private func list(_ page: CheckinsPage) -> some View {
         VStack(alignment: .leading, spacing: Space.s8) {
             VStack(alignment: .leading, spacing: Space.s3) {
-                CheckinsPanel(isList: true) { CheckinRows(page: page, isOrdering: isOrdering && page.canReorder) }
-                privacy
+                CheckinsPanel(isList: true) { CheckinRows(page: page, isOrdering: isOrdering && page.canReorder).zz("rows") }
+                privacy.zz("privacy")
             }
             if page.isFull {
                 Text(verbatim: CheckinSetupState.full).type(.body, weight: .semibold).padding(.horizontal, 6)
             }
-            actions(page)
-            PauseAllSection()
+            actions(page).zz("actions")
+            PauseAllSection().zz("pause")
         }
     }
 

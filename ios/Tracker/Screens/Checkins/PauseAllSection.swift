@@ -38,16 +38,31 @@ private struct PauseAllPanel: View {
 
     private func offer(from first: Date) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            FieldLabel("Until")
+            FieldLabel("Until").zz("until")
             ButtonRow(spacing: Space.s3) {
                 DatePicker(selection: $model.day, in: first..., displayedComponents: .date) { Text(verbatim: "Until") }
                     .datePickerStyle(.compact)
                     .labelsHidden()
+                    .modifier(ZZValue(day: model.day)).zz("date")
                     .frame(minHeight: Size.target)
                 Button("Pause all") { Task { await model.pause() } }
                     .buttonStyle(.concept(.secondary, busy: model.isBusy, busyLabel: "Pausing"))
             }
-            FieldMessages(hint: "They come back that day. Paused days don’t count against a streak.", error: model.error)
+            FieldMessages(hint: "They come back that day. Paused days don’t count against a streak.", error: model.error).zz("hint")
         }
     }
+}
+
+// ZZ scratch, never committed.
+private struct ZZValue: ViewModifier {
+    let day: Date
+    func body(content: Content) -> some View {
+        let words = Text(day, format: .dateTime.day().month(.abbreviated).year())
+        if ProcessInfo.processInfo.arguments.contains("-zzvalue") { content.accessibilityValue(words) } else { content }
+    }
+}
+
+extension View {
+    /// Not drawn, though still read, where the run says so.
+    func zz(_ part: String) -> some View { opacity(ProcessInfo.processInfo.arguments.contains("-zz-" + part) ? 0 : 1) }
 }
