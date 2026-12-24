@@ -36,7 +36,9 @@ nonisolated final class AccountsUITests: XCTestCase {
     @MainActor func testASwitchLandsOnHome() {
         let app = open("/settings")
         openSheet(app)
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Alex Rivera'")).firstMatch.isSelected)
+        // The iPad's sidebar names the account too, and isn't chosen.
+        let current = NSPredicate(format: "label BEGINSWITH 'Alex Rivera' AND selected == TRUE")
+        XCTAssertTrue(app.descendants(matching: .any).matching(current).firstMatch.exists)
         account("Mira Okafor", in: app).tap()
         XCTAssertTrue(app.buttons["Add an account"].waitForNonExistence(timeout: 20))
         XCTAssertTrue(place("Home", in: app).waitForExistence(timeout: 20))
@@ -135,7 +137,7 @@ nonisolated final class AccountsUITests: XCTestCase {
         openSheet(app)
         account("Mira Okafor", in: app).tap()
         XCTAssertTrue(title.waitForExistence(timeout: 10))
-        let discard = app.button("Discard", beside: app.buttons["Keep editing"])
+        let discard = app.button("Discard", beside: app.buttons["Save"])
         XCTAssertNotNil(discard)
         discard?.tap()
         XCTAssertTrue(title.waitForNonExistence(timeout: 10))
@@ -158,7 +160,9 @@ nonisolated final class AccountsUITests: XCTestCase {
         account("Mira Okafor", in: app).tap()
         let title = app.staticTexts["Switch to @miraokafor.bsky.social?"]
         XCTAssertTrue(title.waitForExistence(timeout: 15))
-        title.swipeDown(velocity: .fast)
+        // As far as a sheet has to go before it would leave.
+        let from = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 400)))
         XCTAssertTrue(app.buttons["Add an account"].waitForExistence(timeout: 10))
         XCTAssertFalse(title.exists)
 
@@ -166,8 +170,9 @@ nonisolated final class AccountsUITests: XCTestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 15))
         app.buttons["Switch"].tap()
         XCTAssertTrue(title.waitForNonExistence(timeout: 20))
-        XCTAssertTrue(place("Home", in: app).waitForExistence(timeout: 20))
-        XCTAssertTrue(place("Home", in: app).isSelected)
+        // Nothing of Mira's is on this device yet, and there is no connection.
+        XCTAssertTrue(app.staticTexts["You’re offline"].waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["Units"].exists)
     }
 
     @MainActor func testTheStepsPassTheSystemsAudit() throws {
@@ -178,6 +183,7 @@ nonisolated final class AccountsUITests: XCTestCase {
     /// covers the page: at the usual one the page's own words show round it,
     /// dimmed, and the audit takes them for words that can't be reached.
     @MainActor func testEveryWordIsRead() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "The card covers no page on an iPad, and its words are the phone's")
         try audit(open("/settings", "-social", "-sheet", "accounts", size: "UICTContentSizeCategoryAccessibilityXXXL"), for: .elementDetection)
     }
 

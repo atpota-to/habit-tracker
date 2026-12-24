@@ -7,11 +7,12 @@ import UIKit
 
 @MainActor enum PresentedSheets {
     /// Waits for everything over the page to have gone down.
-    static func areDown() async { await wait { front == nil } }
+    /// - Parameter window: the app's own, unless a test has one.
+    static func areDown(in window: UIWindow? = nil) async { await wait { front(window) == nil } }
 
     /// Waits for the sheet just asked for to be up.
-    static func isUp() async {
-        await wait { front.map { !$0.isBeingPresented && !$0.isBeingDismissed && $0.transitionCoordinator == nil } ?? false }
+    static func isUp(in window: UIWindow? = nil) async {
+        await wait { front(window).map { !$0.isBeingPresented && !$0.isBeingDismissed && $0.transitionCoordinator == nil } ?? false }
     }
 
     /// At most two seconds, whatever else is up. A sheet starts to move at the
@@ -23,7 +24,9 @@ import UIKit
         } while !isDone() && clock.now < end
     }
 
-    private static var front: UIViewController? { UIWindow.inFront?.rootViewController?.presentedViewController }
+    private static func front(_ window: UIWindow?) -> UIViewController? {
+        (window ?? .inFront)?.rootViewController?.presentedViewController
+    }
 }
 
 extension UIWindow {

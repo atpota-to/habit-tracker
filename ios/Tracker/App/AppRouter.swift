@@ -325,7 +325,9 @@ import TrackerKit
     private func isDirty(_ screen: GuardedScreen) -> Bool { isAlive(screen) && guards[screen]?.isDirty() == true }
 
     /// Puts a screen's question, with the screen in front to put it on.
-    private func ask(_ screen: GuardedScreen) async -> Bool {
+    /// - Parameter afterSheets: another question or a sheet standing aside may
+    ///   still be going down. This one is a sheet too, and waits for it.
+    private func ask(_ screen: GuardedScreen, afterSheets: Bool = false) async -> Bool {
         guard isDirty(screen) else { return true }
         if case .page(let route) = screen, let place = Place.allCases.first(where: { path(of: $0).contains(route) }) {
             setFlow(nil)
@@ -333,9 +335,8 @@ import TrackerKit
             selectedTab = place
             // What is over it goes too, and holds nothing.
             if let at = path(of: place).lastIndex(of: route) { setPath(Array(path(of: place)[...at]), of: place) }
-            // Its question is a sheet, and so may be what was over it.
-            await PresentedSheets.areDown()
         }
+        if afterSheets { await PresentedSheets.areDown() }
         // The page is drawn again when the shell was swapped under it, and only
         // the new one can put its question. Until it is there, nothing goes.
         for _ in 0..<40 where guards[screen]?.isShown() == false { try? await Task.sleep(for: .milliseconds(50)) }
@@ -354,7 +355,7 @@ import TrackerKit
         let place = selectedTab
         if let sheet { overlays.standAside(sheet) }
         for screen in unsaved {
-            if await ask(screen) { continue }
+            if await ask(screen, afterSheets: true) { continue }
             if let sheet { overlays.close(sheet) }
             return false
         }
