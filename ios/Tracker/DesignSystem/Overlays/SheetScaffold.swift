@@ -88,7 +88,7 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
         .presentationCornerRadius(layout == .phone ? Radius.sheet : Radius.cardLarge)
         .presentationDragIndicator(layout == .phone ? .visible : .hidden)
         .presentationDetents(detents)
-        .presentationSizing(DialogSizing())
+        .presentationSizing(DialogSizing(height: height))
         .interactiveDismissDisabled(closeDisabled)
     }
 
@@ -191,9 +191,16 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     /// pulled to its full height. A middle the keyboard squeezes scrolls too,
     /// and the system would pull its sheet up at once.
     private var detents: Set<PresentationDetent> {
-        let height = (headScrolls ? 0 : headHeight) + contentHeight + footHeight + bottom
-        guard height > bottom else { return [.medium] }
-        return canBePulled ? [.height(height), .large] : [.height(height)]
+        guard let height else { return [.medium] }
+        let way = UserDefaults.standard.string(forKey: "way") ?? ""
+        sheetProbe("\(way) detents \(height) pulled \(canBePulled) scrolls \(scrolls) safe \(safeBottom)")
+        return canBePulled && (way == "C" || layout == .phone) ? [.height(height), .large] : [.height(height)]
+    }
+
+    /// Of all that is in it, once it has been measured.
+    private var height: CGFloat? {
+        let parts = (headScrolls ? 0 : headHeight) + contentHeight + footHeight
+        return parts > 0 ? parts + bottom : nil
     }
 
     /// Only a keyboard takes this much of a sheet's foot. Its notifications come
@@ -219,8 +226,15 @@ extension SheetScaffold where Content == EmptyView {
 
 /// The iPad's dialog: at most 520 wide, as tall as what is in it.
 private struct DialogSizing: PresentationSizing {
+    /// nil until it has been measured. The root's own takes in the room of a
+    /// keyboard that is on its way.
+    var height: CGFloat?
+
     func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
-        ProposedViewSize(root.sizeThatFits(ProposedViewSize(width: Size.dialogMax, height: nil)))
+        let fit = root.sizeThatFits(ProposedViewSize(width: Size.dialogMax, height: nil))
+        sheetProbe("root \(fit) measured \(height ?? -1)")
+        if UserDefaults.standard.string(forKey: "way") == "A" { return ProposedViewSize(fit) }
+        return ProposedViewSize(width: fit.width, height: height ?? fit.height)
     }
 }
 
@@ -238,4 +252,9 @@ private struct DialogSizing: PresentationSizing {
                 Button("Leave") { isOpen = false }.buttonStyle(.concept(.primary, full: true))
             }
         }
+}
+
+nonisolated func sheetProbe(_ words: String) {
+    guard let h = FileHandle(forWritingAtPath: "/private/tmp/claude-501/s/285632413746/scratchpad/tmp/a57-boards/probe.txt") else { return }
+    h.seekToEndOfFile(); h.write(Data("\(Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1000)) \(words)\n".utf8)); try? h.close()
 }

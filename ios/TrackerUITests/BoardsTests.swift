@@ -40,7 +40,8 @@ nonisolated final class BoardsTests: XCTestCase {
         // As tall as what is in it, with its keyboard up.
         wait(app.keyboards.keys.firstMatch, 10)
         Thread.sleep(forTimeInterval: 1)
-        XCTAssertGreaterThan(app.staticTexts["New board"].firstMatch.frame.minY, 200)
+        let title = app.staticTexts["New board"].firstMatch.frame.minY, foot = app.buttons["Make the board"].frame.maxY
+        XCTAssertLessThan(foot - title, 320)
         app.buttons["Make the board"].tap()
         wait(starting(app, "Give the board a name"), 10)
         name.typeText("Strength block\n")
