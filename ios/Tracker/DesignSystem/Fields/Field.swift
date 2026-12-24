@@ -179,6 +179,7 @@ struct ConceptField<Trailing: View>: View {
                 .modifier(Typing(kind: kind))
                 .focused($isFocused)
                 .modifier(FocusedToo(focus: focus))
+                .takesReturn()
                 .disabled(isOff)
         }
     }

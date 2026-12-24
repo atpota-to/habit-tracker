@@ -145,6 +145,7 @@ private struct FeedReplyField: View {
                 .type(.body)
                 .focused($isFocused)
                 .modifier(AlsoFocused(by: focus))
+                .takesReturn()
                 .submitLabel(.send)
                 .onSubmit {
                     send()

@@ -304,7 +304,7 @@ private struct NewChallengeFoot: View {
                     Button { go(.on) } label: { Text(verbatim: state.buttonLabel).lineLimit(isLarge ? nil : 1) }
                         .buttonStyle(.concept(
                             .primary, full: true, kbd: layout == .phone ? nil : "Return", busy: state.busy, busyLabel: NewChallengeState.busyLabel))
-                        .keyboardShortcut(.defaultAction)
+                        .pressedByReturn()
                         .accessibilityHint(Text(verbatim: words))
                 }
             }
@@ -345,9 +345,10 @@ private struct ChallengePadFoot: ViewModifier {
             // The page would show again between the foot and the window's edge.
             .background { if over { Palette.canvas.padding(.bottom, -Self.under) } }
             .pageFoot()
+            .staysAtFoot()
+            // Outside the shift, which what is inside it is measured with.
             .onGeometryChange(for: Bool.self) { proxy in
                 proxy.bounds(of: .scrollView(axis: .vertical)).map { $0.maxY < proxy.size.height - 1 } ?? false
             } action: { over = $0 }
-            .staysAtFoot()
     }
 }
