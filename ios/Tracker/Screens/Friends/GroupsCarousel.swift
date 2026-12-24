@@ -118,6 +118,7 @@ private struct ChallengeCard: View {
 private struct GroupCard: View {
     let group: FriendsGroup
     @Environment(AppRouter.self) private var router
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         let members = FriendsGroups.membersText(group.members.map(Double.init))
@@ -126,7 +127,7 @@ private struct GroupCard: View {
         } words: {
             HStack(spacing: 5) {
                 ConceptIconView(.lock, size: 12, relativeTo: .caption)
-                Text(verbatim: "Private group").type(.micro).lineLimit(1)
+                Text(verbatim: "Private group").type(.micro).lineLimit(textSize.isAccessibilitySize ? 2 : 1).multilineTextAlignment(.leading)
             }
             .foregroundStyle(Palette.ink3)
             CardName(group.name)
