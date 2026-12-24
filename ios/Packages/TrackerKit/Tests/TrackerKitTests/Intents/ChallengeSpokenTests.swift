@@ -80,4 +80,44 @@ import Testing
         #expect(next.rank == nil && next.figure.isEmpty && next.startsLine == "Starts Sunday, November 1")
         #expect(next.spoken == "October distance starts Sunday, November 1.")
     }
+
+    // MARK: As the widget has it
+
+    private func glance(_ day: String, _ value: JSONObject = [:]) -> ChallengeGlance {
+        let board = [("Mira", 58300.0, false), ("Alex", 52000, false), ("me", 47600, true)]
+        return ChallengeGlance(standing(board, status: Self.far, value), now: HomeBench.at(day), cal: HomeBench.cal)
+    }
+
+    /// The days go on without the app.
+    @Test func onTheDay() {
+        let running = glance("2026-10-18T20:20")
+        #expect(running.name == "October distance" && running.place == "3rd of 3" && running.figure == "47.60 km" && running.line == "4.40 km to 2nd")
+        #expect(glance("2026-10-31T23:59").line == "4.40 km to 2nd", "it runs all of its last day")
+        #expect(glance("2026-11-01T00:00").line == "Ended" && glance("2026-11-01T00:00").place == "3rd of 3")
+        let later: JSONObject = ["startDate": "2026-10-20T12:00:00.000Z"]
+        #expect(glance("2026-10-18T20:20", later).line.hasPrefix("Starts ") && !glance("2026-10-20T00:00", later).line.hasPrefix("Starts "))
+        // Alone on it, its rule is all there is to add.
+        let alone = ChallengeGlance(standing([("me", 47600, true)], status: Self.far), now: HomeBench.at("2026-10-18T20:20"), cal: HomeBench.cal)
+        #expect(alone.place == nil && alone.figure == "47.60 of 100 km" && alone.line == "Reach 100 km between 1 and October 31")
+    }
+
+    @Test func whenItsWordsChange() {
+        let s = standing(status: Self.far, ["startDate": "2026-10-20T12:00:00.000Z"])
+        #expect(s.startsOn == "2026-10-20" && s.endsOn == "2026-10-31")
+        #expect(s.changes(after: HomeBench.at("2026-10-18T20:20"), cal: HomeBench.cal) == [HomeBench.at("2026-10-20T00:00"), HomeBench.at("2026-11-01T00:00")])
+        #expect(s.changes(after: HomeBench.at("2026-10-20T00:00"), cal: HomeBench.cal) == [HomeBench.at("2026-11-01T00:00")])
+        #expect(s.changes(after: HomeBench.at("2026-11-02T00:00"), cal: HomeBench.cal).isEmpty)
+    }
+
+    /// Its own colour, or its template's, else yours that counts for it.
+    @Test func itsColour() {
+        #expect(standing(status: nil, ["template": ["color": "moss", "unit": "km"]]).labelID == .moss)
+        let own = StoreVectors.row("number", "Run", ["name": "Run", "color": "brick"])
+        let challenge = ChallengeRef(uri: "at://did:plc:me/to.atpota.tracker.challenge/c", rkey: "c", collection: "to.atpota.tracker.challenge",
+                                     value: ["name": "October distance"])
+        let read = ChallengeStandingSnapshot(challenge, board: ChallengeBoard(kind: .public, ranked: [], measure: nil, status: nil), tracker: own,
+                                             now: HomeBench.at("2026-10-18T20:20"), words: DateWords(locale: HomeBench.en, cal: HomeBench.cal),
+                                             viewer: HomeBench.metric)
+        #expect(read.labelID == .brick)
+    }
 }

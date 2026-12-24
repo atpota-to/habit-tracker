@@ -253,7 +253,7 @@ import WidgetKit
         let tracker = picked.participation.value["tracker"]?.stringValue.flatMap(store.tracker(byUri:))
         if let tracker, store.trackerSnapshot(tracker).figuresInApp { return nil }
         if board.challenge?.uri != picked.challenge.uri { board.challenge = picked.challenge }
-        return ChallengeStandingSnapshot(picked.challenge, board: board.board, now: now, words: DateWords(locale: clock.locale, cal: clock.cal),
-                                         viewer: store.unitsViewer)
+        return ChallengeStandingSnapshot(picked.challenge, board: board.board, tracker: tracker, now: now,
+                                         words: DateWords(locale: clock.locale, cal: clock.cal), viewer: store.unitsViewer)
     }
 }

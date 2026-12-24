@@ -14,10 +14,20 @@ public extension ChallengeSnapshot {
 }
 
 public extension ChallengeStandingSnapshot {
-    /// - Parameter board: the challenge page's, `status` your own progress in
-    ///   it. With nobody else on it yet, and until it has been read, your own
-    ///   figure stands.
-    init(_ challenge: ChallengeRef, board: ChallengeBoard, now: Date, words: DateWords, viewer: UnitsViewer) {
+    /// - Parameters:
+    ///   - board: the challenge page's, `status` your own progress in it. With
+    ///     nobody else on it yet, and until it has been read, your own figure
+    ///     stands.
+    ///   - tracker: yours that counts for it, whose colour it may wear.
+    init(_ challenge: ChallengeRef, board: ChallengeBoard, tracker: TrackerRef? = nil, now: Date, words: DateWords, viewer: UnitsViewer) {
+        self.init(reading: challenge, board: board, now: now, words: words, viewer: viewer)
+        let v = challenge.challenge, days = (Groups.startDay(v), Groups.endDay(v))
+        startsOn = days.0.isEmpty ? nil : days.0
+        endsOn = days.1.isEmpty ? nil : days.1
+        labelID = TrackerLabel(rawValue: Groups.challengeColor(challenge, tracker: tracker)) ?? .grey
+    }
+
+    private init(reading challenge: ChallengeRef, board: ChallengeBoard, now: Date, words: DateWords, viewer: UnitsViewer) {
         let v = challenge.challenge, named = ChallengeSnapshot(challenge, words: words, viewer: viewer)
         let ends = JSDate.parse(Analytics.truthyString(v.raw["endDate"]), cal: words.cal)
         guard Groups.phaseOf(v, now: now, cal: words.cal) != .upcoming else {
