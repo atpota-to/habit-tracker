@@ -18,6 +18,7 @@ struct PublicBar: View {
             }
             .padding(.vertical, Space.s3)
             .padding(.horizontal, Space.gutter)
+            .hairline(.top)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text(verbatim: "Sign in or create an account"))
         } else {

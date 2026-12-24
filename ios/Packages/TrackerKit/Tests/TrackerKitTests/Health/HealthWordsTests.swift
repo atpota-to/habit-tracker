@@ -609,7 +609,7 @@ private typealias K = HealthCase
         #expect(consent("2026-10-01") == begun)
         #expect(consent("2026-10-01T12:00:00.000Z") == begun)
         #expect(consent("2026-11-01T00:00:00.000+02:00").from == "2026-11-01")
-        #expect(consent(nil, .publicRepo, K.a).metric == "workout")
+        #expect(consent(nil, .publicRepo, K.a).metric == "workout" && consent(nil, .publicRepo, K.a).sport == "run")
         #expect(consent("2026-11-01").from == "2026-11-01")
         #expect(consent("2026-11-01").copyPast == false && consent("2026-11-01").pastFrom == nil)
         #expect(consent(nil).from == "2026-10-20" && consent(nil).copyPast == false)

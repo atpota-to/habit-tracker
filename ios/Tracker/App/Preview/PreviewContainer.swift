@@ -11,8 +11,13 @@ import TrackerKit
 extension AppContainer {
     /// - Parameters:
     ///   - notifications: the stand-in a test looks into; `-push`'s otherwise.
+<<<<<<< HEAD
     ///   - glance: what shows of the account outside the app; nothing does.
     static func preview(_ world: PreviewWorld, notifications: PreviewNotifications? = nil, glance: GlanceSystem = GlanceSystem()) -> AppContainer {
+=======
+    ///   - health: over samples of a test's own. A sample account has none.
+    static func preview(_ world: PreviewWorld, notifications: PreviewNotifications? = nil, health: HealthEngine? = nil) -> AppContainer {
+>>>>>>> claude/ios-app-build
         guard let outbox = try? Outbox(log: OutboxLog(url: world.files.outboxLog)) else {
             preconditionFailure("The preview's folder can't be written")
         }
@@ -21,7 +26,7 @@ extension AppContainer {
             config: world.config, transport: world.transport, tokens: world.tokens, web: world.authenticator, kv: world.kv,
             clock: world.clock, ids: SystemIDSource(), connectivity: connectivity, isKnownOffline: { false }, outbox: outbox,
             snapshots: SnapshotCache(files: world.files), storeServices: world.services,
-            images: PreviewImages.session(world.transport),
+            images: PreviewImages.session(world.transport), health: health,
             notifications: world.arguments.push == .system ? SystemNotifications()
                 : notifications ?? PreviewNotifications(world.arguments.push),
             files: world.files, glance: glance))

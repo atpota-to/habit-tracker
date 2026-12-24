@@ -71,8 +71,8 @@ public protocol HealthSource: Sendable {
     /// `dailyValues`; 0 when nothing.
     func contribution(_ link: HealthLink, of tracker: TrackerRef, day: String, cal: JSCalendar) async throws -> Double
 
-    /// The entries `save` has samples of, each with its URI, its rkey and its
-    /// `date`: enough to `delete` one that is gone here.
+    /// The entries `save` has samples of, each with its URI, its rkey and, for
+    /// a number tracker, its `date`: enough to `delete` one that is gone here.
     func saved(for tracker: TrackerRef, link: HealthLink) async throws -> [EntryRef]
 
     /// Takes out everything this app saved for a tracker, and says how many.

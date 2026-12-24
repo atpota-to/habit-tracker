@@ -71,8 +71,12 @@ extension View {
             .environment(container.theme)
             .environment(container.loadErrors)
             .environment(container.clocks)
+<<<<<<< HEAD
             .environment(container.focus)
             .environment(container.siriTip)
+=======
+            .environment(container.matches)
+>>>>>>> claude/ios-app-build
             .environment(\.services, container.services)
             .environment(\.social, container.social)
             .environment(\.actorDirectory, container.actors)

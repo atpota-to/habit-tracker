@@ -16,7 +16,7 @@ struct ActivityView: View {
             ActivityScreen(cx: social, uri: uri, given: router.hints.takeActivity(uri)).id(uri)
         } else {
             ActivityFrame(title: "Check-in") {
-                if let link = UnresolvedLink(record, what: ActivityPage.noun, action: { AboutTheApp() }) { link } else { ActivityLoading() }
+                if let link = UnresolvedLink(record, what: ActivityPage.noun, action: { LandingLink() }) { link } else { ActivityLoading() }
             }
         }
     }
@@ -85,18 +85,4 @@ private struct ActivityFrame<Content: View>: View {
 
 private struct ActivityLoading: View {
     var body: some View { LoadingRegion(label: ActivityPage.loadingLabel) { SkeletonText(lines: 3) } }
-}
-
-/// The way on for a visitor whose link names nobody, but where the bar over the
-/// page has it already: a phone, on the first page of a shared link.
-private struct AboutTheApp: View {
-    @Environment(\.isSignedOut) private var isSignedOut
-    @Environment(\.layoutMode) private var layout
-    @Environment(AppRouter.self) private var router
-
-    var body: some View {
-        if isSignedOut, layout == .desktop || router.visitor.count > 1 {
-            Button("What is \(AppInfo.name)?") { router.openLanding() }.buttonStyle(.concept(.secondary, size: .sm))
-        }
-    }
 }

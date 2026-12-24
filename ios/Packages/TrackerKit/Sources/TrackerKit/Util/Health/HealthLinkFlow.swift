@@ -416,7 +416,8 @@ public struct HealthLinkFlow: Sendable, Hashable {
     /// of the same copying, so its days stay.
     private func newConsent(now: Date, cal: JSCalendar, tracker: HealthTrackerFacts) -> CopyConsent {
         let today = cal.dayKey(now)
-        var c = CopyConsent(metric: HealthPresets.known(choice.preset).metric, confirmedAt: ISOTime.string(now),
+        var c = CopyConsent(metric: HealthPresets.known(choice.preset).metric, sport: tracker.sport,
+                            confirmedAt: ISOTime.string(now),
                             wordsVersion: HealthWords.consentVersion, from: today, copyPast: false, repo: tracker.repo,
                             origin: consentOrigin, scope: tracker.scope)
         if let renewing {
