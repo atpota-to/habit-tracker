@@ -139,6 +139,10 @@ private struct CheckinCards: View {
     private static let clearance: CGFloat = Space.s3
 
     private var isPad: Bool { layout == .desktop }
+    private var gutter: CGFloat { min(40, max(Space.s4, size.width * 0.04)) }
+    /// Whether the queue and the column about the tracker fit beside the card:
+    /// on an iPad on its side.
+    private var hasSides: Bool { isPad && size.width - 2 * gutter >= 520 + 2 * (Size.focusColW + Space.s8) }
     private var engine: CheckinFlowEngine { session.engine }
     private var keysOn: Bool { device.keyboardShortcuts }
 
@@ -193,9 +197,7 @@ private struct CheckinCards: View {
     // MARK: iPad
 
     private func pad(_ ask: CheckinCardAsk) -> some View {
-        let gutter = min(40, max(Space.s4, size.width * 0.04))
-        let hasSides = size.width - 2 * gutter >= 520 + 2 * (Size.focusColW + Space.s8)
-        return VStack(spacing: Space.s4) {
+        VStack(spacing: Space.s4) {
             strip
             Spacer(minLength: 0)
             HStack(alignment: .top, spacing: Space.s8) {
@@ -237,10 +239,10 @@ private struct CheckinCards: View {
             onNote: strip?.noteItem.map { item in { session.noteItem = item } })
     }
 
-    /// A rating has the week over its answers on iPhone; on iPad it is in the
-    /// column beside the card.
+    /// A rating has the week over its answers, but where the column beside the
+    /// card draws it.
     @ViewBuilder private func card(_ ask: CheckinCardAsk) -> some View {
-        if !isPad, ask.face.kind == .rating {
+        if !hasSides, ask.face.kind == .rating {
             card(ask) { RatingWeekChart(ask: ask, tone: .solid) }
         } else {
             card(ask) { EmptyView() }

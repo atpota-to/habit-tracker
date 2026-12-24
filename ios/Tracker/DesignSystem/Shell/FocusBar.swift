@@ -74,13 +74,14 @@ struct FocusBar<Progress: View>: View {
             .padding(EdgeInsets(top: 10, leading: 6, bottom: 0, trailing: 12))
         } else if surface == .checkin {
             HStack(spacing: Space.s6) {
-                exitButton.fixedSize().frame(maxWidth: .infinity, alignment: .leading)
+                exitButton.fixedSize().frame(minWidth: Self.checkinSide, maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: Space.s3) {
                     centre
                     count
                 }
                 .frame(maxWidth: 640).layoutPriority(1)
-                contextWords.frame(maxWidth: .infinity, alignment: .trailing)
+                // Kept where there is no name to say, or the middle moves over.
+                HStack(spacing: 0) { contextWords }.frame(minWidth: Self.checkinSide, maxWidth: .infinity, alignment: .trailing)
             }
             .padding(.top, Space.s6)
             .padding(.horizontal, Space.s10)
@@ -100,6 +101,10 @@ struct FocusBar<Progress: View>: View {
             .hairline()
         }
     }
+
+    /// Room each side of a check-in's progress for "Evening check-in": an iPad
+    /// upright has less than the progress would take.
+    private static var checkinSide: CGFloat { 124 }
 
     private var isPhone: Bool { (layout ?? screenLayout) == .phone }
     private var hasProgress: Bool { Progress.self != EmptyView.self }
