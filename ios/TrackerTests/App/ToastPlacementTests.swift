@@ -68,13 +68,19 @@ struct ToastPlacementTests {
     @Test func anIPadsLargeText() {
         let large = with(pad) { $0.isLargeText = true }
         #expect(ToastPlacement(with(large) { $0.columnMaxX = 1100 }).width == 420)
-        #expect(ToastPlacement(with(large) { $0.isSheetOpen = true }).width == 420)
+        // Over a dialog, not beside it: at the top, off its foot's buttons.
+        let sheet = with(large) { ($0.isSheetOpen, $0.checkinBar) = (true, 68) }
+        #expect(ToastPlacement(sheet).width == 420 && ToastPlacement(sheet).edge == .top && ToastPlacement(sheet).inset == 36)
+        #expect(ToastPlacement(with(large) { $0.isSheetOpen = true }).edge == .top)
         #expect(ToastPlacement(with(large) { $0.checkinBar = 68 }).width == 420)
         #expect(ToastPlacement(with(large) { $0.size.width = 300 }).width == 252)
         let stays = Item(height: 60, stays: true)
         func room(_ page: Page) -> CGFloat { ToastPlacement(page).room(for: [stays], on: page, was: 0) }
         #expect(room(with(large) { $0.columnMaxX = 860 }) == 80)
         #expect(room(with(large) { $0.columnMaxX = 720 }) == 0)
+        // The page under a sheet keeps the room it had.
+        let under = with(large) { ($0.isSheetOpen, $0.columnMaxX) = (true, 860) }
+        #expect(ToastPlacement(under).room(for: [stays], on: under, was: 80) == 80)
         // A phone's are as wide as its page already.
         #expect(ToastPlacement(with(phone) { $0.isLargeText = true }) == ToastPlacement(phone))
     }
