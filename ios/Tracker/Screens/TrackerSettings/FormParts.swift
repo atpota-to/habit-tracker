@@ -96,7 +96,7 @@ struct FormGroup<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s2) {
-            FieldLabel(label, note: note).accessibilityHidden(true)
+            FieldLabel(label, note: note).namesItsControl()
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -110,7 +110,10 @@ struct FormPair<Content: View>: View {
     @ViewBuilder let content: Content
     @Environment(\.dynamicTypeSize) private var textSize
 
-    var body: some View { FormPairLayout(gap: gap, stacks: textSize.isAccessibilitySize) { content } }
+    var body: some View {
+        FormPairLayout(gap: gap, stacks: textSize.isAccessibilitySize) { content }
+            .environment(\.controlsShareALine, !textSize.isAccessibilitySize)
+    }
 }
 
 struct FormPairLayout: Layout {
