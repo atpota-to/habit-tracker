@@ -114,8 +114,12 @@ nonisolated final class SettingsTests: XCTestCase {
 extension XCUIApplication {
     /// A sheet's own button, where the page under it has one of the same name.
     @MainActor func button(_ name: String, beside other: XCUIElement) -> XCUIElement? {
-        let line = other.frame.midY
-        return buttons.matching(identifier: name).allElementsBoundByIndex.first { abs($0.frame.midY - line) < 2 }
+        // The sheet may still be rising between one frame and the next.
+        for _ in 0..<5 {
+            let line = other.frame.midY
+            if let found = buttons.matching(identifier: name).allElementsBoundByIndex.first(where: { abs($0.frame.midY - line) < 2 }) { return found }
+        }
+        return nil
     }
 }
 
