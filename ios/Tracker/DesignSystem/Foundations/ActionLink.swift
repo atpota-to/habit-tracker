@@ -14,16 +14,24 @@ enum ActionTarget {
     case navigate(AnyHashable)
 }
 
+extension EnvironmentValues {
+    /// Opens a link's page where the stack around it is not made of the links'
+    /// own values, which such a stack would pass over without a word.
+    @Entry var opensPage: ((AnyHashable) -> Void)?
+}
+
 /// A button or a navigation link, whichever its target asks for. It looks like
 /// its label; give it a `ButtonStyle` for more.
 struct ActionLink<Label: View>: View {
     let target: ActionTarget
     @ViewBuilder let label: () -> Label
+    @Environment(\.opensPage) private var opensPage
 
     var body: some View {
         switch target {
         case .perform(let action): Button(action: action, label: label)
-        case .navigate(let value): link(value.wrapped)
+        case .navigate(let value):
+            if let opensPage { Button { opensPage(value) } label: { label() } } else { link(value.wrapped) }
         }
     }
 
