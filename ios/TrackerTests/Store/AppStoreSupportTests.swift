@@ -164,10 +164,9 @@ import TrackerKit
         #expect(model.store == .none && sheet.state == .offer && !sheet.actionsDisabled)
         await press()
         #expect(model.isSupporter && sheet.actions == [.manage])
-        // What was known stands.
-        let known = model.store
+        // Asked again, it still counts, whatever more is known of it by now.
         await support.readStatus()
-        #expect(model.store == known)
+        #expect(model.isSupporter && held?.appAccountToken == Self.token)
         try await session.setSimulatedError(nil, forAPI: .subscriptionStatus)
         try await until { held?.expiresAt != nil }
         #expect(sheet.state == .active)
