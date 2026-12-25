@@ -124,7 +124,7 @@ struct ListRow<Leading: View, Subtitle: View, Value: View, Trailing: View>: View
         ListRowFaceStyle(
             minHeight: density == .tracker ? Size.trackerRowH
                 : isTallCard ? 60
-                : variant == .card ? max(size.minHeight(hasSubtitle: hasSubtitle), 56) : size.minHeight(hasSubtitle: hasSubtitle),
+                : variant == .card ? 56 : size.minHeight(hasSubtitle: hasSubtitle),
             padding: density == .tracker ? EdgeInsets(top: 7, leading: 6, bottom: 7, trailing: 6)
                 : EdgeInsets(top: 0, leading: variant == .card ? 14 : 6, bottom: 0, trailing: variant == .card ? 14 : 6),
             radius: variant == .card ? Radius.button : Radius.segment,

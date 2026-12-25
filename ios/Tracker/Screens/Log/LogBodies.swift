@@ -27,12 +27,13 @@ struct LogInput: View {
             VStack(alignment: .leading, spacing: Space.s4) {
                 day
                 input
-                VStack(alignment: .leading, spacing: Space.s2) {
+                VStack(alignment: .leading, spacing: 0) {
                     if let prompt = state.notePlaceholder {
                         ConceptField(
                             label: "Note", text: $model.state.note, prompt: prompt, maxLength: Journal.limits.text)
                     }
-                    if let privacy = state.privacy { LogPrivacy(sentence: privacy) }
+                    // Its own 8 over it, with or without a note.
+                    if let privacy = state.privacy { LogPrivacy(sentence: privacy).padding(.top, Space.s2) }
                 }
                 LogProblem(words: state.error)
             }
