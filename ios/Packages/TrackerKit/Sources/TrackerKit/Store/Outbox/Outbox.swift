@@ -38,8 +38,9 @@ import Foundation
     /// won't take it, when stopping the app would lose the newest changes.
     public var isStored: Bool { log.isStored }
 
-    /// Tries again to write what the log misses. → `isStored`.
-    @discardableResult public func store() -> Bool { log.store() }
+    /// Tries again to write what the log misses, over what it has if there is
+    /// no room for more. → `isStored`.
+    @discardableResult public func store() -> Bool { log.store(live: ops) }
 
     /// `addOp`: queues `op`, in place of any under its key. Throws, with
     /// nothing changed, when it can't be written as JSON.
