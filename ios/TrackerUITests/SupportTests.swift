@@ -35,19 +35,20 @@ nonisolated final class SupportTests: XCTestCase {
         XCTAssertTrue(terms.waitForNonExistence(timeout: 10))
     }
 
-    @MainActor func testItsAccessibility() throws {
-        for (state, size) in [("offer", "L"), ("active", "L"), ("offer", "AccessibilityXXXL"), ("loading", "L")] {
-            let app = open("-support-state", state, size: size)
-            // An iPad's sheet leaves the page's dimmed words showing round it, at
-            // any text size, and the audit has no element for those.
-            let covers = size != "L" && UIDevice.current.userInterfaceIdiom == .phone
-            if state == "offer", size == "L" {
-                try auditThemes(app, "support:\(state)", isSheet: true)
-            } else {
-                try auditSheet(app, "support:\(state) at \(size)", covers: covers)
-                try assertFits(app, "support:\(state) at \(size)")
-            }
-            app.terminate()
+    @MainActor func testItPassesTheSystemsAudit() throws {
+        try auditThemes(open("-support-state", "offer"), "support:offer", isSheet: true)
+        for state in ["active", "loading"] {
+            let app = open("-support-state", state)
+            try auditSheet(app, "support:\(state)")
+            try assertFits(app, "support:\(state)")
         }
+    }
+
+    @MainActor func testTheLargestText() throws {
+        let app = open("-support-state", "offer", size: "AccessibilityXXXL")
+        // An iPad's sheet leaves the page's dimmed words showing round it, at
+        // any text size, and the audit has no element for those.
+        try auditSheet(app, "support:offer", covers: UIDevice.current.userInterfaceIdiom == .phone)
+        try assertFits(app, "support:offer")
     }
 }
