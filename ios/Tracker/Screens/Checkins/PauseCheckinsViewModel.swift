@@ -48,7 +48,10 @@ import TrackerKit
     func resume() async {
         isBusy = true
         defer { isBusy = false }
+        let did = store.did
         await store.resumeCheckins()
+        // Another account came in meanwhile: this one's news isn't theirs.
+        guard store.did == did else { return }
         toasts.push("Check-ins are back on.")
     }
 }
