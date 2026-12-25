@@ -28,18 +28,15 @@ public struct ToggleTimerIntent: SetValueIntent, LiveActivityIntent {
         guard let tracker else { return .result() }
         let service = backend.service
         if value {
-            let change = try await service.startClock(trackerID: tracker.id, category: nil)
-            await TimerActivityController.shared.show(change.started, accountDID: change.accountDID)
-            await SharedClockMirror.write(change.started)
+            _ = try await service.startClock(trackerID: tracker.id, category: nil)
         } else {
             // A control drawn before another clock was started must not stop
             // that one.
             let running = try await service.runningClock()
             if let running, running.trackerID != tracker.id { return .result() }
             _ = try await service.stopClock()
-            await TimerActivityController.shared.end()
-            await SharedClockMirror.write(nil)
         }
+        await TimerActivityController.shared.follow(service)
         return .result()
     }
 }

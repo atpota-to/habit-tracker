@@ -13,7 +13,7 @@ import Testing
     private func snapshot(did: String? = "did:plc:me", isRead: Bool = true, checkinsRead: Bool = true, trackers: [TrackerSnapshot] = [teeth],
                           checkins: [CheckinSnapshot] = [], moments: [CheckinMoment] = [], pausedUntil: Date? = nil,
                           challenge: ChallengeStandingSnapshot? = nil) -> WidgetSnapshot {
-        WidgetSnapshot(did: did, writtenAt: "2026-10-24T19:00:00.000Z", isRead: isRead, checkinsRead: checkinsRead, trackers: trackers,
+        WidgetSnapshot(did: did, writtenAt: "2026-10-24T19:00:00.000Z", day: "2026-10-24", isRead: isRead, checkinsRead: checkinsRead, trackers: trackers,
                        checkins: checkins, doneToday: trackers.map(\.id), nextCheckin: moments.first?.checkin, checkinMoments: moments,
                        pausedUntil: pausedUntil, today: DayProgressSnapshot(done: trackers.count, total: trackers.count, remaining: []),
                        challenge: challenge)
@@ -45,6 +45,17 @@ import Testing
         #expect(words(GlanceTimeline.today(snapshot(trackers: []), now: now, cal: Self.cal)).first == "There are no trackers for today.")
     }
 
+    /// Santiago's clocks go forward at midnight, so that Sunday starts at one
+    /// in the morning, and the Monday after it at midnight all the same.
+    @Test func afterADayWithNoMidnight() throws {
+        let cal = JSCalendar(timeZone: try #require(TimeZone(identifier: "America/Santiago")))
+        func tomorrow(_ hour: Int, _ day: Int) -> Date? { GlanceTimeline.today(snapshot(), now: cal.make(2026, 8, day, hour), cal: cal).last?.date }
+        #expect(cal.parts(of: cal.startOfDay(cal.make(2026, 8, 6, 12))).hour == 1)
+        #expect(tomorrow(12, 6) == cal.make(2026, 8, 7))
+        #expect(tomorrow(23, 5) == cal.make(2026, 8, 6, 1))
+        #expect(tomorrow(0, 5) == cal.make(2026, 8, 6, 1))
+    }
+
     /// One that fills in is no more to do in an area than in the whole day,
     /// though a hand can log it too.
     @Test func anAreaWithOneThatFillsIn() {
@@ -52,7 +63,7 @@ import Testing
         let area = FolderSnapshot(id: "body", name: "Body", memberIDs: ["teeth", "water"], reading: "")
         func today(_ done: [String]) -> TodayGlance {
             let left = done.contains("teeth") ? [] : [Self.teeth]
-            let read = WidgetSnapshot(did: "did:plc:me", writtenAt: "2026-10-24T19:00:00.000Z", isRead: true, trackers: [Self.teeth, water], folders: [area],
+            let read = WidgetSnapshot(did: "did:plc:me", writtenAt: "2026-10-24T19:00:00.000Z", day: "2026-10-24", isRead: true, trackers: [Self.teeth, water], folders: [area],
                                       doneToday: done, today: DayProgressSnapshot(done: done.count, total: done.count + left.count, remaining: left))
             return TodayGlance(read, areas: ["body"], now: now, cal: Self.cal)
         }
