@@ -160,10 +160,13 @@ private struct FeedReplyField: View {
                 .accessibilityLabel(Text(verbatim: label))
                 .accessibilityHint(Text(verbatim: note ?? ""))
                 .modifier(WrappedPrompt(words: wraps ? label : nil, role: .body, isShown: text.isEmpty))
+                // Read before the button, which starts higher.
+                .accessibilitySortPriority(1)
             Button(action: send) { Text(verbatim: sendLabel) }
                 .buttonStyle(FeedSendStyle())
                 .disabled(isEmpty)
         }
+        .accessibilityElement(children: .contain)
         .padding(.leading, 14)
         .padding(.trailing, 6)
         .frame(minHeight: 48)
