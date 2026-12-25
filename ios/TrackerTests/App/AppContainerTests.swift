@@ -57,6 +57,29 @@ import UIKit
         try await wait { container.store.loadedAt != nil }
     }
 
+    /// Ended while it was away, the app opens at the pages it was at, once: one
+    /// that ends while it is in use opens at Home.
+    @Test func theNextLaunchIsWhereItWas() async throws {
+        let kept = MemoryKeyValueStore()
+        func launched(_ words: String) async throws -> AppContainer {
+            let container = try launch(words)
+            container.placesKept = kept
+            container.cameIntoView()
+            await container.start()
+            try await wait { phase(container) == .ready }
+            container.router.gate(phase(container))
+            return container
+        }
+        try await launched("-fixture default -route /settings/invites").enteredBackground()
+        let next = try await launched("-fixture default")
+        #expect(next.router.currentPath == Paths.invitesPath && next.router.youPath == [.settings, .invites])
+        #expect(try await launched("-fixture default").router.currentPath == Paths.homePath)
+        // Back in view, what was kept is forgotten.
+        next.enteredBackground()
+        next.cameIntoView()
+        #expect(try await launched("-fixture default").router.currentPath == Paths.homePath)
+    }
+
     /// `-booting`: the session check never answers, in the shape of the page.
     @Test func bootingNeverAnswers() async throws {
         let container = try launch("-fixture default -booting -route /friends")

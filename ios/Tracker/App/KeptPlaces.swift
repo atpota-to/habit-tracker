@@ -1,10 +1,13 @@
-// Where the app was, for when the system has ended it meanwhile (docs/ios/port/
-// 00-conventions.md §3.14: the routes are `Codable` for this). The web's page is
-// in its address, and a tab the browser let go opens at it again.
+// Where the app was, for when the system ends it while it is away (docs/ios/
+// port/00-conventions.md §3.14: the routes are `Codable` for this). The web's
+// page is in its address, and a tab the browser let go opens at it again.
 //
-// The scene keeps it (`PlacesScene`), and forgets it when the person closes the
-// app. A flow isn't kept: a check-in's answers are saved, and Home offers to go on.
+// It is kept as the app leaves the screen and taken as it comes back, so a page
+// that ends the app is never the one it opens at next. Not by the scene: an iPad
+// may hand nothing back. A flow isn't kept: a check-in's answers are saved, and
+// Home offers to go on.
 
+import Foundation
 import TrackerKit
 
 nonisolated struct KeptPlaces: Codable, Equatable, Sendable {
@@ -12,6 +15,20 @@ nonisolated struct KeptPlaces: Codable, Equatable, Sendable {
     var did: String
     var place: Place
     var stacks: [Place: [AppRoute]]
+
+    private static let key = "tracker-places"
+
+    /// nil forgets it.
+    static func keep(_ places: KeptPlaces?, in kv: any KeyValueStore) {
+        kv.setData(places.flatMap { try? JSONEncoder().encode($0) }, forKey: key)
+    }
+
+    /// What was kept, once.
+    static func take(from kv: any KeyValueStore) -> KeptPlaces? {
+        guard let kept = kv.data(forKey: key) else { return nil }
+        kv.setData(nil, forKey: key)
+        return try? JSONDecoder().decode(KeptPlaces.self, from: kept)
+    }
 }
 
 extension AppRouter {

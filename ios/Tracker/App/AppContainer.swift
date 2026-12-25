@@ -73,6 +73,8 @@ import TrackerKit
     let focus = FocusArea()
     let clock: any StoreClock
     let kv: any KeyValueStore
+    /// Where the pages it was at are kept.
+    var placesKept: any KeyValueStore
     let imageSession: URLSession
     /// Apple Health, on a device that has it or not; nil in a sample account.
     let health: HealthEngine?
@@ -125,6 +127,7 @@ import TrackerKit
     init(_ parts: Parts) {
         config = parts.config
         kv = parts.kv
+        placesKept = parts.kv
         clock = parts.clock
         connectivity = parts.connectivity
         imageSession = parts.images
@@ -481,8 +484,14 @@ import TrackerKit
     /// The app is going to the background, where it may be stopped.
     func enteredBackground() {
         store.persistNow()
+        KeptPlaces.keep(router.placesNow, in: placesKept)
         glance?.enteredBackground()
         Task { await BackgroundTasks.scheduleRefresh() }
+    }
+
+    /// On screen, or about to be: where it was, if it was ended while it was away.
+    func cameIntoView() {
+        if let places = KeptPlaces.take(from: placesKept) { router.putBack(places) }
     }
 
     /// An address the app was handed: a universal link, a push's, a widget's.
