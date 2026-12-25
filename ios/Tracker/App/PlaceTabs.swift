@@ -23,7 +23,7 @@ struct PlaceTabs: View {
         TabView(selection: Binding(get: { router.selectedTab }, set: { router.select($0) })) {
             ForEach(Place.allCases, id: \.self) { place in
                 Tab(value: place) {
-                    PlaceStack(place: place).guardsTabBar(isAway: !hasBar).tabBarAway(!hasBar)
+                    PlaceStack(place: place).asksOnTabPress().tabBarAway(!hasBar)
                 } label: {
                     PlaceLabel(place: place, isCurrent: isUp && place == router.selectedTab)
                 }
@@ -77,18 +77,11 @@ struct BootingPlaceTabs: View {
     @State private var isUp = false
 
     var body: some View {
-        // No tabs where there is no bar: the system draws its own over the first
-        // frames, before it hears that it is to be away. Nothing is open yet
-        // that a window made narrower would lose.
-        if hasBar { tabs } else { NavigationStack { BootView(shape: shape) } }
-    }
-
-    private var tabs: some View {
         let place = RouteParser.tabForPath(router.gatePath, me: router.me()) ?? .home
-        return TabView(selection: .constant(place)) {
+        TabView(selection: .constant(place)) {
             ForEach(Place.allCases, id: \.self) { each in
                 Tab(value: each) {
-                    NavigationStack { BootView(shape: shape) }
+                    NavigationStack { BootView(shape: shape) }.tabBarAway(!hasBar)
                 } label: {
                     PlaceLabel(place: each, isCurrent: isUp && each == place)
                 }

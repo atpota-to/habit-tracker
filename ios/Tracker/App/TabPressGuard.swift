@@ -6,39 +6,27 @@
 // bar controller's delegate is asked first. While the page would ask, the
 // press goes to the router, which puts the question, and the bar stays where
 // it is; every other press is SwiftUI's own.
-//
-// The same guard puts the bar away on an iPad before a frame is drawn with it:
-// `toolbarVisibility` is heard only once the page is up, and until then the
-// system's bar was over the page, which stood lower for it.
 
 import SwiftUI
 import TrackerKit
 import UIKit
 
 extension View {
-    /// On each place's stack: a press on the tab bar asks the page showing
-    /// first, and a bar that is away is so from the start.
-    func guardsTabBar(isAway: Bool) -> some View {
-        background { TabPressGuard(isBarAway: isAway).frame(width: 0, height: 0).accessibilityHidden(true) }
+    /// On each place's stack: a press on the tab bar asks the page showing first.
+    func asksOnTabPress() -> some View {
+        background { TabPressGuard().frame(width: 0, height: 0).accessibilityHidden(true) }
     }
 }
 
 private struct TabPressGuard: UIViewControllerRepresentable {
-    let isBarAway: Bool
     @Environment(AppRouter.self) private var router
 
-    func makeUIViewController(context: Context) -> TabFinder {
-        let finder = TabFinder(router: router)
-        finder.isBarAway = isBarAway
-        return finder
-    }
-
-    func updateUIViewController(_ finder: TabFinder, context: Context) { finder.isBarAway = isBarAway }
+    func makeUIViewController(context: Context) -> TabFinder { TabFinder(router: router) }
+    func updateUIViewController(_ finder: TabFinder, context: Context) {}
 }
 
 /// Finds the tab bar controller it is in, once it is shown there.
 private final class TabFinder: UIViewController {
-    var isBarAway = false
     private let router: AppRouter
     /// The controller holds its delegate weakly.
     private var presses: TabPresses?
@@ -49,11 +37,6 @@ private final class TabFinder: UIViewController {
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { nil }
-
-    override func didMove(toParent parent: UIViewController?) {
-        super.didMove(toParent: parent)
-        if isBarAway, let tabs = tabBarController, !tabs.isTabBarHidden { tabs.setTabBarHidden(true, animated: false) }
-    }
 
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
