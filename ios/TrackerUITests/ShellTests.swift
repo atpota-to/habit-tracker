@@ -41,6 +41,22 @@ nonisolated final class ShellTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Alex Rivera"].exists)
     }
 
+    /// Ended by the system while it was away, the app opens where it was left.
+    @MainActor func testTheAppComesBackToWhereItWas() {
+        var app = open("default", "-keep-place", "-route", "/settings/invites")
+        XCTAssertTrue(app.staticTexts["Your link"].waitForExistence(timeout: 60))
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 30))
+        // The system saves its scene some seconds after it has gone.
+        Thread.sleep(forTimeInterval: 12)
+        app.terminate()
+        app = open("default", "-keep-place")
+        XCTAssertTrue(app.staticTexts["Your link"].waitForExistence(timeout: 60))
+        XCTAssertTrue(place("You", in: app).isSelected)
+        back(app)
+        XCTAssertTrue(app.staticTexts["Settings"].waitForExistence(timeout: 10), "with the page it was opened from under it")
+    }
+
     @MainActor func testALinkIsOpenedOverThePageItsBackGoesTo() {
         let app = open("default", "-route", "/settings/invites")
         XCTAssertTrue(app.staticTexts["Invite friends"].waitForExistence(timeout: 60))
