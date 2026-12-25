@@ -215,10 +215,13 @@ private struct TileContent<Chart: View>: View {
             head
             figure
             noteLine
-            // The last to be given room: a chart that grows takes it first.
-            Spacer(minLength: 0).layoutPriority(-1)
             Group(subviews: chart) { charts in
-                if !charts.isEmpty || action != nil {
+                let hasFoot = !charts.isEmpty || action != nil
+                // Under the figure, unless something stands at the tile's foot to be under.
+                if !hasFoot { captionLine }
+                // The last to be given room: a chart that grows takes it first.
+                Spacer(minLength: 0).layoutPriority(-1)
+                if hasFoot {
                     HStack(spacing: Space.s3) {
                         if !charts.isEmpty {
                             VStack(alignment: .leading, spacing: 0) { charts }
@@ -229,11 +232,15 @@ private struct TileContent<Chart: View>: View {
                         actionButton
                     }
                     .padding(.top, Space.s2)
+                    captionLine
                 }
             }
-            if let caption, !caption.isEmpty {
-                words(caption, .micro).foregroundStyle(label.palette.ink).padding(.top, 6)
-            }
+        }
+    }
+
+    @ViewBuilder private var captionLine: some View {
+        if let caption, !caption.isEmpty {
+            words(caption, .micro).foregroundStyle(label.palette.ink).padding(.top, 6)
         }
     }
 

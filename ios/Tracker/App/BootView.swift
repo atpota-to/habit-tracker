@@ -103,7 +103,7 @@ private struct FormBoot: View {
             FocusColumn {
                 VStack(alignment: .leading, spacing: Space.s4) {
                     BootBlock(share: 0.55, height: 34, radius: 10)
-                    ForEach(0..<4, id: \.self) { _ in BootRow() }
+                    ForEach(0..<4, id: \.self) { _ in SkeletonRow() }
                 }
                 .loading()
             }
@@ -121,7 +121,7 @@ private struct SummaryBoot: View {
             VStack(alignment: .leading, spacing: Space.s3) {
                 BootBlock(width: 150, height: 14)
                 BootBlock(width: 240, height: 38)
-                ForEach(0..<3, id: \.self) { _ in BootRow(hasSubtitle: false) }
+                ForEach(0..<3, id: \.self) { _ in SkeletonRow(subtitle: false) }
                 Spacer(minLength: 0)
             }
             .loading()

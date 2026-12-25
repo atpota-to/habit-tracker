@@ -172,7 +172,9 @@ public extension Kept {
         return trackers.map { t in
             let name = jsTruthy(t.value["name"]) ? jsString(t.value["name"]) : "Untitled"
             let entries = entriesByTracker[t.uri] ?? []
-            let byDay = byDay(entries, only: keys)
+            // The few of the week, found once for its cells and what they add up to.
+            let within = entries.filter { $0.value["date"]?.stringValue.map(keys.contains) ?? false }
+            let byDay = byDay(within)
             let cells = days.map { day in
                 let cell = day.future ? nil : cellFor(t, byDay[day.key] ?? [], viewer: viewer, locale: locale)
                 let soFar = cell?.mark == .figure && day.today ? ", so far" : ""
@@ -186,8 +188,8 @@ public extension Kept {
                     blank: text.isEmpty && day.today, future: day.future, today: day.today,
                     aria: "\(day.name), \(name): \(text.isEmpty ? (day.future ? notYet : missing) : text)\(soFar)")
             }
-            let week = weekSummary(t, entries: entries, window: window, now: now, cal: cal, locale: locale, viewer: viewer,
-                                   ctx: links, log: log)
+            let week = weekSummary(t, entries: entries, within: within, window: window, now: now, cal: cal, locale: locale,
+                                   viewer: viewer, ctx: links, log: log)
             return LedgerRow(trackerUri: t.uri, name: name, label: jsTruthy(t.value["color"]) ? jsString(t.value["color"]) : nil,
                              week: week, cells: cells)
         }
@@ -234,9 +236,10 @@ public extension Kept {
     /// `weekSummary(tracker, entries, { window, now, ctx })`: what a tracker's
     /// row adds up to over the window's days up to today: "14.1 of 20 km",
     /// "5-day streak", "4 days at 8", "3 runs", "Average 3.3", "−0.4 kg",
-    /// "2 of 4 steps". "" when there is nothing to say.
-    static func weekSummary(_ t: TrackerRef?, entries: [EntryRef], window: WeekWindow, now: Date, cal: JSCalendar,
-                            locale: Locale, viewer: UnitsViewer, ctx: ProjectContext? = nil,
+    /// "2 of 4 steps". "" when there is nothing to say. `within` is those of
+    /// the entries in the window, where the caller has them.
+    static func weekSummary(_ t: TrackerRef?, entries: [EntryRef], within held: [EntryRef]? = nil, window: WeekWindow, now: Date,
+                            cal: JSCalendar, locale: Locale, viewer: UnitsViewer, ctx: ProjectContext? = nil,
                             log: LogSink = .silent) -> String {
         guard let t else { return "" }
         if t.substrate == .project {
@@ -250,7 +253,12 @@ public extension Kept {
         let frequency = goal?["cadence"]?.objectValue?["frequency"]
         let daily = !jsTruthy(frequency) || Units.isString(frequency, "daily")
         let runs = daily && Units.isString(goal?["type"], "streak")
-        let byDay = byDay(entries, only: runs ? nil : Set(keys))
+        // The entries in the window in the order they came, as the first and
+        // the last reading are read.
+        let inWindow = Set(keys)
+        let within = (held ?? entries).filter { $0.value["date"]?.stringValue.map(inWindow.contains) ?? false }
+        // Only a run reaches back past them.
+        let byDay = byDay(runs ? entries : within)
         func kept(_ key: String) -> Bool {
             keptOnDate(t, entries: byDay[key] ?? [], date: key, now: now, cal: cal, viewer: viewer, ctx: ctx, log: log) == true
         }
@@ -261,10 +269,6 @@ public extension Kept {
             if run > 0 { return "\(run)-day streak" }
         }
 
-        // The entries in the window in the order they came, as the first and
-        // the last reading are read.
-        let inWindow = Set(keys)
-        let within = entries.filter { $0.value["date"]?.stringValue.map(inWindow.contains) ?? false }
         let reach = goal.flatMap { Units.isString($0["type"], "reach") && !Units.isNullish($0["targetValue"]) ? $0 : nil }
         let weekly = Units.isString(frequency, "weekly")
         switch t.substrate {
@@ -344,12 +348,11 @@ public extension Kept {
         return keys
     }
 
-    /// The entries that name a day, each day's in the order they came; `only`
-    /// these days' when they are given.
-    private static func byDay(_ entries: [EntryRef], only: Set<String>?) -> [String: [EntryRef]] {
+    /// The entries that name a day, each day's in the order they came.
+    private static func byDay(_ entries: [EntryRef]) -> [String: [EntryRef]] {
         var days: [String: [EntryRef]] = [:]
         for e in entries {
-            guard let day = e.value["date"]?.stringValue, !day.isEmpty, only?.contains(day) ?? true else { continue }
+            guard let day = e.value["date"]?.stringValue, !day.isEmpty else { continue }
             days[day, default: []].append(e)
         }
         return days
