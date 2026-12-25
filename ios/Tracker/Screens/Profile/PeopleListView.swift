@@ -30,7 +30,7 @@ private struct PeopleScreen: View {
 
     var body: some View {
         let list = ProfilePage.People(following: isFollowing, mine: page?.list.mine ?? false)
-        ScreenScaffold(list.title, description: list.mine ? nil : page?.whose, isRoot: false) {
+        ScreenScaffold(list.title, description: list.mine ? nil : page?.whose, isRoot: false, bodyTop: Space.s4) {
             if let page { PeopleRows(page: page, focus: $focus) }
         }
         .environment(\.pageColumn, 720)
