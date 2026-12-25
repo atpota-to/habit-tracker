@@ -131,24 +131,6 @@ struct GalleryGrid<Content: View>: View {
     }
 }
 
-/// A page nobody has filled yet: which primitives it is for, by the web
-/// section it follows.
-struct GalleryUnfilled: View {
-    let section: GallerySection
-    /// The web's file, `src/ui/gallery/sections/`.
-    let web: String
-    /// The primitives' files under `DesignSystem/`.
-    let primitives: [String]
-
-    var body: some View {
-        GalleryGroup(section.title, note: "Not drawn yet. It follows the web’s \(web).", on: .surface) {
-            VStack(alignment: .leading, spacing: Space.s2) {
-                ForEach(primitives, id: \.self) { Text(verbatim: $0).type(.body) }
-            }
-        }
-    }
-}
-
 /// Alex Rivera's week from the artboards, Monday 12 to Sunday 18 October: what
 /// the data, tiles, check-in and social pages draw. Screens read the store.
 enum GalleryWeek {

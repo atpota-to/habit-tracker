@@ -196,6 +196,23 @@ public struct ClockChange: Sendable, Hashable, Codable {
     }
 }
 
+/// A day of a yes or no tracker as it was before `setDone` changed it.
+public struct DayBefore: Sendable, Hashable {
+    public var trackerID: String
+    public var day: Date
+    public var isDone: Bool
+    /// What it held, a "No" or a note included; nil for nothing, and where that
+    /// isn't known.
+    public var entry: RepoRecord?
+
+    public init(trackerID: String, day: Date, isDone: Bool, entry: RepoRecord? = nil) {
+        self.trackerID = trackerID
+        self.day = day
+        self.isDone = isDone
+        self.entry = entry
+    }
+}
+
 /// A tracker's streak, in the periods its goal counts.
 public struct StreakReading: Sendable, Hashable, Codable {
     public var count: Int
@@ -314,8 +331,11 @@ public protocol TrackerIntentService: Sendable {
     /// may place it.
     func logWorkout(trackerID: String, distance: Double?, distanceUnit: String?, moving: String?, elevation: Double?,
                     elevationUnit: String?, day: Date) async throws -> LoggedRow
-    /// Whether that changed the day: said twice, it is still done.
-    @discardableResult func setDone(trackerID: String, done: Bool, day: Date) async throws -> Bool
+    /// The day as it was; nil when that changed nothing: said twice, it is
+    /// still done.
+    @discardableResult func setDone(trackerID: String, done: Bool, day: Date) async throws -> DayBefore?
+    /// Undoes a `setDone`, unless the day has been answered otherwise since.
+    func putBack(_ before: DayBefore) async throws
     func clearDay(trackerID: String, day: Date) async throws
     /// `category` is one of the tracker's own, however it was said; any other is
     /// refused (`IntentLogging.pick`).
@@ -340,4 +360,15 @@ public protocol TrackerIntentService: Sendable {
     /// The whole account, as Your data's file has it. It waits for the private
     /// values to be read, and says which it goes without where they can't be.
     func exportAll(now: Date) async throws -> AccountExport
+}
+
+public extension TrackerIntentService {
+    /// Stops the clock that began then, and no other: what asks may have been
+    /// drawn before that one was stopped and another started, on another device
+    /// too. nil when it isn't the one running.
+    @discardableResult func stopClock(begunAt start: Date) async throws -> SessionSnapshot? {
+        // A date may lose its fraction on its way through the system.
+        guard let running = try await runningClock(), abs(running.startedAt.timeIntervalSince(start)) < 1 else { return nil }
+        return try await stopClock()
+    }
 }

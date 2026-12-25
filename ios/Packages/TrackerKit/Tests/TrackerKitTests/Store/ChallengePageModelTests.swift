@@ -115,6 +115,31 @@ private let putMember = "com.atproto.simplespace.putMember"
         model.stop()
     }
 
+    /// Another account is in while the check-ins are still being read, to ask
+    /// for the copy or to drop it: neither press is said to them.
+    @Test(arguments: [false, true]) func whatIsSaidAsTheAccountChanges(isLeaving: Bool) async throws {
+        let (social, model, _) = try await open()
+        await social.store.createCheckin(name: "Evening")
+        model.openJoin()
+        model.choose(JoinModel.copyValue)
+        if isLeaving {
+            await model.join()
+            model.openLeave()
+            model.dropsCopy = true
+        }
+        let facts = try facts(model), before = said(social).count
+        social.store.known.remove(.checkins)
+        let checkins = TrackerCollection.checkins.nsid
+        let gate = social.world.services.hold { $0.collection == checkins }
+        let pressed = Task { if isLeaving { await model.leave(facts) } else { await model.join() } }
+        await social.until { gate.isWaiting }
+        await social.change(to: "did:plc:other")
+        gate.open()
+        await pressed.value
+        #expect(said(social).count <= before && !said(social).contains { $0.hasPrefix("You ") && $0.hasSuffix("new tracker.") != isLeaving })
+        model.stop()
+    }
+
     /// 25 §3.5: figures that stay on this device can't count until they are
     /// copied in, which only the box says yes to.
     @Test func joiningWithOneAppleHealthFillsIn() async throws {

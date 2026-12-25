@@ -167,6 +167,7 @@ private struct ComposerLinkCard: View {
         let shape: RoundedRectangle = .rounded(Radius.field)
         VStack(alignment: .leading, spacing: 0) {
             if let image {
+                // Not a `RemoteImage`: the app's own server draws it.
                 AsyncImage(url: image) { picture in
                     ZStack {
                         // One a single pixel wide stands for no picture.
