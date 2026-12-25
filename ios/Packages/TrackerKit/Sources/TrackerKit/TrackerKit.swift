@@ -3,10 +3,9 @@
 // `#if canImport(FoundationNetworking)`), Observation and Synchronization
 // (`Mutex` only), and builds and tests on Linux with Swift 6.4.1.
 //
-// This file is the package skeleton's stub (docs/ios/README.md S0.2): SwiftPM
-// rejects a target with no sources. The modules themselves live in the
-// folders 00-conventions §4.1 names (Model/, Util/, Store/, Net/, Services/,
-// DesignTokens/, Intents/, Intelligence/).
+// The modules live in the folders 00-conventions §4.1 names (Model/, Util/,
+// Store/, Net/, Services/, DesignTokens/, Intents/, Intelligence/). What is
+// here is how they read the package's own resources.
 
 import Foundation
 
