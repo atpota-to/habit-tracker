@@ -56,7 +56,9 @@ private struct CheckinSetupPage: View {
         ScrollViewReader { scroller in
             ScreenScaffold(model.title, isRoot: false) { content }
                 .scrollDismissesKeyboard(.interactively)
-                .scrollFoot(background: layout == .phone ? Palette.page : Palette.canvas, endPadding: Space.s10, isShown: canSave) {
+                .scrollFoot(
+                    background: layout == .phone ? Palette.page : Palette.canvas, endPadding: Space.s10, isShown: canSave, yieldsToTyping: true
+                ) {
                     CheckinSaveBar(model: model, cancel: cancel, save: save)
                 }
                 .environment(\.pageColumn, checkinsMeasure)
