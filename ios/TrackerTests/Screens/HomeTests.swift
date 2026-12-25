@@ -44,6 +44,28 @@ import TrackerKit
         #expect(!ledger.isEmpty && day(container).ledger == nil, "the week is a table on iPad only")
     }
 
+    /// Behind another place Home works nothing out, and is right the moment it
+    /// is back.
+    @Test func theDayWaitsBehindAnotherPlace() async throws {
+        let container = try await launch("-fixture default"), kept = KeptDay()
+        var made = 0
+        func read(_ layout: HomeDay.Layout = .phone, inFront: Bool) -> HomeDay {
+            kept.day(layout, inFront: inFront) {
+                made += 1
+                return day(container, layout)
+            }
+        }
+        let first = read(inFront: false)
+        #expect(first == day(container) && made == 1, "there is nothing to stand in for it yet")
+        let water = try #require(container.store.trackers.first { $0.tracker.name == "Water" })
+        _ = container.store.stepCounter(water, delta: 1)
+        #expect(day(container) != first)
+        #expect(read(inFront: false) == first && made == 1)
+        #expect(read(.wide, inFront: false) == day(container, .wide) && made == 2, "a window that changed its layout")
+        #expect(read(inFront: true) == day(container) && made == 3)
+        #expect(read(inFront: true) == day(container) && made == 4, "in front it is always read again")
+    }
+
     /// C-12: a check-in reminds you here while one of its own reminders is
     /// waiting, and notifications are allowed.
     @Test func whichCheckinsRemindYou() async {

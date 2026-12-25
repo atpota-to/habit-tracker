@@ -1,18 +1,16 @@
 // The grid of tiles (docs/ios/port/10-design-system.md §9.2; the web's
 // `Board.jsx`): as many equal columns as fit, never fewer than two, where a
 // tile may take two. At the largest text sizes (§4.5) the columns widen with
-// the text, down to one.
+// the text, down to one. One with more tiles than a few screens hold is a
+// `LongBoard`, which keeps only the rows near the screen.
 
 import SwiftUI
 import TrackerKit
 
 struct Board<Tiles: View>: View {
     private let label: String
-    private let minColumn: CGFloat
     private let tiles: Tiles
-    @Environment(\.layoutMode) private var layout
-    @Environment(\.dynamicTypeSize) private var textSize
-    @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
+    @BoardGrid private var grid: BoardLayout
 
     /// - Parameters:
     ///   - label: What it holds, usually its section's heading.
@@ -21,18 +19,90 @@ struct Board<Tiles: View>: View {
     ///     and `.boardSpan(2)` to one that takes two columns.
     init(label: String, minColumn: CGFloat = 220, @ViewBuilder tiles: () -> Tiles) {
         self.label = label
-        self.minColumn = minColumn
+        _grid = BoardGrid(minColumn: minColumn)
         self.tiles = tiles()
     }
 
     var body: some View {
-        BoardLayout(columns: columns, gap: layout == .desktop ? 14 : 10) { tiles }
+        grid { tiles }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text(verbatim: label))
     }
+}
 
-    private var columns: BoardLayout.Columns {
-        textSize.isAccessibilitySize ? .fitting(minColumn * textScale, least: 1) : .fitting(minColumn)
+/// How many rows or tiles a page keeps whole. Scrolling costs a frame for each
+/// that is kept, on the screen or not, so a page with more of them is lazy:
+/// `ConceptList` by itself, a board by being a `LongBoard`.
+nonisolated enum LongPage {
+    static let over = 40
+}
+
+/// The same grid for more tiles than a page keeps whole: a row is made as it
+/// nears the screen. It is told what each tile spans, which it needs before the
+/// tile is there to ask.
+struct LongBoard<Item: Identifiable, Tile: View>: View {
+    private let label: String
+    private let items: [Item]
+    private let spans: [Int]
+    private let tile: (Item) -> Tile
+    @BoardGrid private var grid: BoardLayout
+    /// None until it was laid out once, as the least columns.
+    @State private var width: CGFloat = 0
+
+    /// - Parameters:
+    ///   - items: One tile's worth each, in order.
+    ///   - span: How many columns an item's tile takes, which its tile says too
+    ///     (`.boardSpan(…)`).
+    init(label: String, minColumn: CGFloat = 220, items: [Item], span: (Item) -> Int, @ViewBuilder tile: @escaping (Item) -> Tile) {
+        self.label = label
+        self.items = items
+        spans = items.map(span)
+        self.tile = tile
+        _grid = BoardGrid(minColumn: minColumn)
+    }
+
+    var body: some View {
+        let count = grid.count(in: width)
+        LazyVStack(spacing: grid.gap) {
+            ForEach(BoardRow.rows(items, spans: spans, columns: count)) { row in
+                BoardLayout(columns: .exactly(count), gap: grid.gap) { ForEach(row.items, content: tile) }
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: label))
+    }
+}
+
+/// One row of a `LongBoard`, named for its first tile.
+nonisolated struct BoardRow<Item: Identifiable>: Identifiable {
+    let items: [Item]
+
+    var id: Item.ID? { items.first?.id }
+
+    static func rows(_ items: [Item], spans: [Int], columns: Int) -> [BoardRow] {
+        var rows: [[Item]] = []
+        for (item, slot) in zip(items, BoardLayout.slots(spans: spans, columns: columns)) {
+            if slot.row == rows.count { rows.append([item]) } else { rows[slot.row].append(item) }
+        }
+        return rows.map(BoardRow.init)
+    }
+}
+
+/// The grid of a board here: its gap by the layout, its columns by the text
+/// size.
+@propertyWrapper private struct BoardGrid: DynamicProperty {
+    private let minColumn: CGFloat
+    @Environment(\.layoutMode) private var layout
+    @Environment(\.dynamicTypeSize) private var textSize
+    @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
+
+    init(minColumn: CGFloat) { self.minColumn = minColumn }
+
+    var wrappedValue: BoardLayout {
+        BoardLayout(
+            columns: textSize.isAccessibilitySize ? .fitting(minColumn * textScale, least: 1) : .fitting(minColumn),
+            gap: layout == .desktop ? 14 : 10)
     }
 }
 

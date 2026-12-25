@@ -25,8 +25,11 @@ import Testing
     let toasts = ToastCenter()
     let store: TrackerStore
 
-    init(_ arguments: PreviewArguments, timeZone: TimeZone = PreviewRig.london, through: Through = .preview) throws {
-        let world = try PreviewRig.world(arguments, timeZone: timeZone)
+    convenience init(_ arguments: PreviewArguments, timeZone: TimeZone = PreviewRig.london, through: Through = .preview) throws {
+        try self.init(world: PreviewRig.world(arguments, timeZone: timeZone), through: through)
+    }
+
+    init(world: PreviewWorld, through: Through = .preview) throws {
         self.world = world
         client = BFFClient(config: world.config, transport: world.transport, tokens: world.tokens, kv: world.kv,
                            isKnownOffline: { false }, clock: world.clock)

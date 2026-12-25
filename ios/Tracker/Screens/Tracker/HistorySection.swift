@@ -119,21 +119,25 @@ struct HistoryList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(items) { item in
-                let actions = actions(on: item)
-                HistoryRow(tracker: tracker, item: item, compact: compact, actions: actions, focus: focus)
-                    .swipeActions(if: !actions.isEmpty, allowsFullSwipe: false) {
-                        // From the edge inwards.
-                        ForEach(actions.reversed()) { action in
-                            Button(action.title, role: action.isDelete ? .destructive : nil, action: action.run)
-                        }
-                    }
-                    .hairline(.bottom, item.id == items.last?.id ? .clear : Palette.rule)
-            }
+            if items.count > LongPage.over { LazyVStack(alignment: .leading, spacing: 0) { rows } } else { rows }
         }
         .accessibilityElement(children: .contain)
         .sheet(item: $question) { DeletePhotosSheet(question: $0) }
         .sheet(item: $match) { key in MatchSheet(tracker: tracker, rkey: key.id) { match = nil } }
+    }
+
+    private var rows: some View {
+        ForEach(items) { item in
+            let actions = actions(on: item)
+            HistoryRow(tracker: tracker, item: item, compact: compact, actions: actions, focus: focus)
+                .swipeActions(if: !actions.isEmpty, allowsFullSwipe: false) {
+                    // From the edge inwards.
+                    ForEach(actions.reversed()) { action in
+                        Button(action.title, role: action.isDelete ? .destructive : nil, action: action.run)
+                    }
+                }
+                .hairline(.bottom, item.id == items.last?.id ? .clear : Palette.rule)
+        }
     }
 
     private func actions(on item: HistoryItem) -> [HistoryAction] {
