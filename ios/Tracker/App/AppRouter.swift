@@ -55,6 +55,8 @@ import TrackerKit
     /// The address to open once the app is ready: the link it was launched by,
     /// or where a sign-in returns to.
     private(set) var address: String?
+    /// Where the app was when it was ended, until it is ready.
+    private var keptPlaces: KeptPlaces?
     /// The check-in first run finishes with, over the page it leaves to.
     @ObservationIgnored private var firstCheckin: String?
     /// The check-in, or its summary, that opened a page. Back from that page is
@@ -151,8 +153,8 @@ import TrackerKit
     }
 
     /// The address the gate draws for: the one the app was opened at while it
-    /// waits, else the page showing.
-    var gatePath: String { address ?? currentPath }
+    /// waits, or where it was, else the page showing.
+    var gatePath: String { address ?? keptPlaces.map { $0.stacks[$0.place]?.lazy.compactMap(\.path).last ?? rootPath(of: $0.place) } ?? currentPath }
 
     /// The app is opening at a flow, and the place under it hasn't been covered
     /// yet: from before the gate lets the link through until the cover is up.
@@ -220,13 +222,18 @@ import TrackerKit
         phase = next
         // The page the sign-in was started from, whichever way it was done.
         if was == .signedOut, address == nil { address = visitorReturnPath }
+        let places = keptPlaces
+        if next != .booting { keptPlaces = nil }
         switch next {
         case .signedOut:
             visitor = DeepLink.visitor(address ?? Paths.homePath)
             legalPage = address.flatMap(LegalPage.of(path:)) ?? legalPage
             address = nil
         case .ready:
-            guard let waiting = address else { break }
+            guard let waiting = address else {
+                if let places { goBack(to: places) }
+                break
+            }
             address = nil
             apply(DeepLink.resolve(waiting, me: me()))
             isRaisingFlow = flow != nil
@@ -248,6 +255,23 @@ import TrackerKit
             if let legal = LegalPage.of(path: next) { legalPage = legal } else { visitor = DeepLink.visitor(next) }
         case nil, .booting, .onboarding: address = next
         }
+    }
+
+    /// Where the app was when the system ended it. Whatever it was opened at
+    /// now goes first, and it waits for the gate as an address does.
+    func putBack(_ places: KeptPlaces) {
+        switch phase {
+        case nil, .booting: keptPlaces = places
+        case .ready: goBack(to: places)
+        case .signedOut, .onboarding: break
+        }
+    }
+
+    private func goBack(to places: KeptPlaces) {
+        let isUntouched = selectedTab == .home && flow == nil && !isEditingProfile && Place.allCases.allSatisfy { path(of: $0).isEmpty }
+        guard isUntouched, places.did == me()?.did else { return }
+        for (place, stack) in places.stacks { setPath(stack, of: place) }
+        selectedTab = places.place
     }
 
     /// First run is finished: the app opens at `landing`, and, with `checkin`,
@@ -305,6 +329,7 @@ import TrackerKit
         settingsDrafts.clear()
         boardUndo.letGo()
         address = nil
+        keptPlaces = nil
         firstCheckin = nil
     }
 
