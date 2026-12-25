@@ -176,7 +176,7 @@ nonisolated final class AccountsUITests: XCTestCase {
     }
 
     @MainActor func testTheStepsPassTheSystemsAudit() throws {
-        try audit(open("/settings", "-social"), for: [.hitRegion, .sufficientElementDescription, .trait])
+        try audit(open("/settings", "-social"), covers: false)
     }
 
     /// Every word on it can be read. At the largest text, where the sheet
@@ -184,19 +184,21 @@ nonisolated final class AccountsUITests: XCTestCase {
     /// dimmed, and the audit takes them for words that can't be reached.
     @MainActor func testEveryWordIsRead() throws {
         try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "The card covers no page on an iPad, and its words are the phone's")
-        try audit(open("/settings", "-social", "-sheet", "accounts", size: "UICTContentSizeCategoryAccessibilityXXXL"), for: .elementDetection)
+        try audit(open("/settings", "-social", "-sheet", "accounts", size: "UICTContentSizeCategoryAccessibilityXXXL"), covers: true)
     }
 
-    @MainActor private func audit(_ app: XCUIApplication, for kinds: XCUIAccessibilityAuditType) throws {
+    @MainActor private func audit(_ app: XCUIApplication, covers: Bool) throws {
         func look(_ step: String) throws {
-            try app.performAccessibilityAudit(for: kinds) { issue in
-                XCTContext.runActivity(named: "\(step): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-                // The system's own tab bar and keyboard; and a handle is a name, whatever it is made of.
-                return [.tabBar, .key, .keyboard].contains(issue.element?.elementType) || issue.element?.label.hasPrefix("@") == true
+            // Where it covers the page its words are the only ones there.
+            if covers {
+                try auditSheet(app, step, covers: true)
+                try assertFits(app, step)
+            } else {
+                try auditThemes(app, step, isSheet: true)
             }
         }
         let edit = app.switches["Edit"]
-        if kinds != .elementDetection { openSheet(app) }
+        if !covers { openSheet(app) }
         XCTAssertTrue(edit.waitForExistence(timeout: 60))
         try look("list")
         edit.tap()

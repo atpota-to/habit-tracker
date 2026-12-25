@@ -136,6 +136,9 @@ struct SectionHead<End: View>: View {
             : wraps ? AnyLayout(FlowLayout(spacing: Space.s3, lineSpacing: 2, lines: .spread)) : AnyLayout(HStackLayout(spacing: Space.s3))
         layout {
             heading.frame(maxWidth: wraps ? nil : .infinity, alignment: .leading)
+                // VoiceOver goes by where a thing starts, and a button starts
+                // higher than the words beside it.
+                .accessibilitySortPriority(1)
             Group {
                 end
                 if let action {
@@ -151,6 +154,7 @@ struct SectionHead<End: View>: View {
         }
         .frame(minHeight: compact ? nil : Size.target)
         .foregroundStyle(Palette.ink)
+        .accessibilityElement(children: .contain)
     }
 
     private var heading: some View {
