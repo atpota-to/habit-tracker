@@ -134,11 +134,11 @@ struct CheckboxList<Rows: View>: View {
     var body: some View {
         ChoiceFieldset(legend: legend, hideLegend: hideLegend, hint: hint) {
             Group(subviews: rows) { rows in
-                VStack(spacing: 0) {
-                    ForEach(rows) { row in
-                        row.hairline(.bottom, row.id == rows.last?.id ? .clear : Palette.line)
-                    }
+                let drawn = ForEach(rows) { row in
+                    row.hairline(.bottom, row.id == rows.last?.id ? .clear : Palette.line)
                 }
+                // A file can hold thousands of workouts.
+                if rows.count > 60 { LazyVStack(spacing: 0) { drawn } } else { VStack(spacing: 0) { drawn } }
             }
             .background(Palette.sunken)
             .clipShape(.rounded(Radius.choice))

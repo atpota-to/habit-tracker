@@ -115,6 +115,18 @@ import Testing
         #expect(try TrackerJSON.decoder.decode(OutboxOp.self, from: TrackerJSON.encoder.encode(op)) == op)
     }
 
+    /// A record as deep as a host may send it is still there after a relaunch.
+    @Test func aDeepRecord() throws {
+        var deep: JSONValue = 1
+        for _ in 0 ..< OrderedJSON.maxNesting - 2 { deep = [deep] }
+        let file = MemoryOutboxLog()
+        var op = V.op("a", "number", "t1", ts: 1)
+        op.record = ["name": "Deep", "x": deep]
+        let beside = V.op("b", "entry", "e1", ts: 2)
+        try file.open().add([op, beside])
+        #expect(try file.open().ops(for: V.me) == [op, beside])
+    }
+
     /// An op the web stored before ids, `since` and `versions`.
     @Test func anOldOp() throws {
         let old = #"{"key":"k","did":"did:plc:me","type":"put","collection":"c","rkey":"r","record":{"a":1},"ts":5}"#

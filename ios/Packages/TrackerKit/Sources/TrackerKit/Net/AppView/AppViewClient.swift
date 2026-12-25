@@ -108,7 +108,7 @@ public struct AppViewClient: Sendable {
                 out.error = PostgRESTError(code: "", message: response.text)
                 return out
             }
-            out.data = json.isNull ? nil : json
+            out.data = json.isNull ? nil : json.foreign
         }
         if q.count != nil, let parts = response.header("Content-Range")?.split(separator: "/", omittingEmptySubsequences: false),
            parts.count > 1 {

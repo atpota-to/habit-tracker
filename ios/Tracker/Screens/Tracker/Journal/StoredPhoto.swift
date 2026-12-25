@@ -35,7 +35,7 @@ struct StoredPhoto<Content: View>: View {
             case .asking: content(.loading)
             case .unknown: content(.failed)
             case .found(let url):
-                AsyncImage(url: url) { phase in
+                RemoteImage(URLRequest(url: url)) { phase in
                     switch phase {
                     case .success(let picture): content(.shown(picture))
                     case .failure: content(.failed).onAppear { hasFailed = true }
