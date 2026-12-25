@@ -98,7 +98,7 @@ private struct Blocked: View {
         }
         .opens(.profile(actor: actor, tab: nil))
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button("Unblock") { unblock(did, words.who) }
+            Button("Unblock") { unblock(did, words.who) }.swipeTint().accessibilityLabel(Text(verbatim: "Unblock \(words.who)"))
         }
     }
 

@@ -37,12 +37,12 @@ struct ChallengeNotesView: View {
                     if section.canPost {
                         FeedRepliesView(
                             replies: rows, text: $text, fieldLabel: ChallengePage.noteField, sendLabel: ChallengePage.notePost,
-                            note: section.fieldNote.isEmpty ? nil : section.fieldNote, focus: $isWriting, onSend: send)
+                            note: section.fieldNote.isEmpty ? nil : section.fieldNote, groupLabel: "", focus: $isWriting, onSend: send)
                             .id(Self.field)
                             // A new note pushes the field down: it comes back into view.
                             .onChange(of: notes.notes.count) { if isWriting { scroller.scrollTo(Self.field, anchor: .bottom) } }
                     } else {
-                        FeedRepliesView(readOnly: rows)
+                        FeedRepliesView(readOnly: rows, groupLabel: "")
                         if !section.line.isEmpty {
                             Text(verbatim: section.line).type(.caption, weight: .medium).foregroundStyle(Palette.dim)
                                 .fixedSize(horizontal: false, vertical: true)

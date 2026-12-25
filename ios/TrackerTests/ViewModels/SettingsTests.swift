@@ -82,13 +82,22 @@ import TrackerKit
         }
     }
 
-    /// Until the app sells anything, only a supporter has the row (C-93).
+    /// Until the App Store says it sells the plans here, which no sample account
+    /// asks it, only a supporter has the row (24 §8.1).
     @Test func supportIsForSupporters() async throws {
         for (stripe, reads) in [("configured", nil), ("supporter", "Supporter"), ("appstore", "Supporter")] {
             let c = try await launch("-fixture default -stripe \(stripe)")
             let model = model(c)
             try await wait { c.support.inputs(online: true, signedIn: true, backendConfigured: true).server != .unknown }
-            #expect(model.rows(settings, now: c.clock.now()).first { $0.id == .support }?.value == reads, "\(stripe)")
+            func value() -> String? { model.rows(settings, now: c.clock.now()).first { $0.id == .support }?.value }
+            #expect(value() == reads, "\(stripe)")
+            c.support.offersChanged(.loading)
+            #expect(value() == reads ?? "", "\(stripe)")
+        }
+        // `-support-state`, for the pictures.
+        for (state, reads) in [(SupportSample.hidden, nil), (.offer, ""), (.billingRetry, ""), (.ending, "Supporter")] {
+            let c = try await launch("-fixture default -support-state \(state.rawValue)")
+            #expect(model(c).rows(settings, now: c.clock.now()).first { $0.id == .support }?.value == reads, "\(state)")
         }
     }
 

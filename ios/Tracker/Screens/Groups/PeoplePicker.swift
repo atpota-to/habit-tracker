@@ -38,7 +38,7 @@ struct PeoplePicker: View {
     var body: some View {
         let status = model.status, failed = model.searchFailed, matches = model.matches
         VStack(alignment: .leading, spacing: Space.s2) {
-            FieldLabel(label).accessibilityHidden(true)
+            FieldLabel(label).namesItsControl()
             if let hint { line(hint) }
             if !model.state.chosen.isEmpty { chosen }
             field(status: status, matches: matches)
