@@ -35,6 +35,7 @@ struct OverlayHost: ViewModifier {
 private struct OverlaySheet: View {
     let overlay: AppOverlay
     let overlays: OverlayCenter
+    @Environment(\.layoutMode) private var layout
 
     var body: some View {
         sized.marksSheet()
@@ -54,8 +55,9 @@ private struct OverlaySheet: View {
         case .compose, .report, .importFile, .library:
             // Over the scaffold's own, which are as tall as what is in it: this
             // holds still while a list loads or the keyboard comes. The rest of
-            // how a sheet sits is the scaffold's.
-            sheet.presentationDetents([.large])
+            // how a sheet sits is the scaffold's. An iPad's dialog keeps the
+            // size it asked for, and would be the home indicator taller.
+            if layout == .phone { sheet.presentationDetents([.large]) } else { sheet }
         }
     }
 
