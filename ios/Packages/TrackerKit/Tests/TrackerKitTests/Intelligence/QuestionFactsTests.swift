@@ -28,6 +28,8 @@ import Testing
         (number("Pain", ["inputMethod": "rating", "rating": ["min": 0, "max": 10]]), "a rating from 0 to 9"),
         (CheckinBench.tracker("list", "l", ["name": "Weather", "inputMethod": "choice", "vocabulary": ["Sun", "Rain", " Fog "]]),
          "one of Sun, Rain and Fog"),
+        (CheckinBench.tracker("list", "l", ["name": "Room", "inputMethod": "choice", "vocabulary": ["A", "B", "C", "D", "E", "F", "G"]]),
+         "one of 7 answers, such as A, B, C, D and E"),
         (CheckinBench.tracker("dataset", "w", ["name": "Running", "inputMethod": "form", "entryMode": "workout", "sport": "run"]),
          "a workout, a run"),
         (CheckinBench.tracker("dataset", "w", ["name": "Yoga", "inputMethod": "form", "entryMode": "workout", "sport": "yoga"]), "a workout"),
@@ -61,7 +63,10 @@ import Testing
     @Test func theWaysItWasAsked() {
         func asked(_ words: String...) -> [String] { QuestionFacts(CheckinBench.run, asked: words, viewer: Self.metric).asked }
         #expect(asked("How many km today?", "", "how many KM today?") == ["How many km today?"])
-        #expect(asked("a?", "b?", "c?", "d?", "e?", "f?") == ["b?", "c?", "d?", "e?", "f?"], "the last few")
+        #expect(asked("a?", "b?", "c?", "d?", "e?", "f?", "g?") == ["a?", "d?", "e?", "f?", "g?"], "its own words, then the last few")
+        // However many were suggested since, what it asks anyway isn't one.
+        let facts = QuestionFacts(CheckinBench.run, asked: ["a?", "b?", "c?", "d?", "e?", "f?"], viewer: Self.metric)
+        #expect(facts.accept("A?") == nil)
     }
 
     @Test func aSuggestionWorthOffering() {

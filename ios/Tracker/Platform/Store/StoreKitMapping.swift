@@ -37,7 +37,8 @@ nonisolated enum StoreKitMapping {
             gracePeriodEndsAt: renewal?.gracePeriodExpirationDate, revokedAt: bought.revocationDate,
             refunded: bought.revocationDate != nil && bought.revocationType != .familyRevocation,
             appAccountToken: bought.appAccountToken?.uuidString.lowercased(), environment: bought.environment.rawValue,
-            signedTransaction: transaction.jwsRepresentation, signedRenewalInfo: status?.renewalInfo.jwsRepresentation)
+            signedTransaction: transaction.jwsRepresentation, signedRenewalInfo: status?.renewalInfo.jwsRepresentation,
+            purchasedAt: bought.purchaseDate)
     }
 
     private static func renewal(_ state: Product.SubscriptionInfo.RenewalState) -> AppStoreSubscription.Renewal {

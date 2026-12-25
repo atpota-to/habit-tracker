@@ -60,6 +60,7 @@ private struct CheckinSetupPage: View {
                     CheckinSaveBar(model: model, cancel: cancel, save: save)
                 }
                 .environment(\.pageColumn, checkinsMeasure)
+                .environment(\.pageScroller, scroller)
                 .onChange(of: model.stop) { if !question.isUp { show(model.stop, scroller) } }
                 .sheet(isPresented: Binding { question.isUp } set: { if !$0 { question.settle(false) } }, onDismiss: {
                     // Its Save was refused: the page is back to say why.
