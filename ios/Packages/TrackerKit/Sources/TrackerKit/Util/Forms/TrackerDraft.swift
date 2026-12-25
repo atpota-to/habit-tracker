@@ -99,6 +99,8 @@ public struct DraftConfig: Sendable, Hashable {
     public var roundFields: [FieldDraftRow]?
     public var scoring: ScoringRule?
     public var resultMode: GameResultMode?
+    /// The game its scorecard started from (`GameEditor.start`). Never stored.
+    public var templateId: String?
     public var milestones: [MilestoneRow]?
     /// "YYYY-MM-DD".
     public var targetDate: String?

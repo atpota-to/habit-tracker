@@ -121,6 +121,21 @@ import TrackerKit
             == IntentLogRefusal.wrongKind(name: "Water", expected: "yes or no").message)
     }
 
+    /// What marking it changed is what can be undone. One answered "No" has
+    /// something logged and isn't done.
+    @Test func whatMarkingItChanged() async throws {
+        let app = try app(), service = app.service
+        _ = try await service.trackers()
+        let stretch = try app.tracker("Stretch")
+        func mark(_ done: Bool) async throws -> Bool { try await service.setDone(trackerID: stretch.uri, done: done, day: app.now) }
+        app.store.logNumber(stretch, value: 0, date: app.today)
+        #expect(try await !mark(false) && app.day(of: stretch)?.dayValue.value == 0)
+        #expect(try await mark(true) && app.day(of: stretch)?.dayValue.value == 1)
+        #expect(try await !mark(true))
+        #expect(try await mark(false) && app.day(of: stretch) == nil)
+        #expect(try await !mark(false))
+    }
+
     /// One that counts another app's records is never logged by hand.
     @Test func oneThatFillsItself() async throws {
         let app = try app("-fixture connected"), service = app.service
@@ -141,6 +156,29 @@ import TrackerKit
         #expect(rows.count == before + 1 && rows.contains { $0.value["note"]?.stringValue == "Planted tomatoes" })
         #expect(await said { try await service.addListEntry(trackerID: garden.uri, text: "  ", title: nil, choice: nil) }
             == IntentLogRefusal.blankNote.message)
+        // A shortcut can hand it more than the app's own field takes.
+        let long = String(repeating: "é", count: 3001)
+        #expect(await said { try await service.addListEntry(trackerID: garden.uri, text: long, title: nil, choice: nil) }
+            == "A note takes up to 3,000 characters.")
+        #expect(app.store.readEntries(for: garden.uri).count == before + 1)
+    }
+
+    /// A shortcut can say any words for a category, or a choice; only the
+    /// tracker's own are written.
+    @Test func aCategorySaid() async throws {
+        let app = try app(), service = app.service
+        _ = try await service.trackers()
+        app.store.cancelClock()
+        let reading = try app.tracker("Reading"), words = "Reading takes Fiction or Non-fiction."
+        #expect(await said { _ = try await service.startClock(trackerID: reading.uri, category: "Poetry") } == words)
+        #expect(app.store.runningTimer == nil)
+        #expect(try await service.startClock(trackerID: reading.uri, category: " Fiction ").started.category == "Fiction")
+        #expect(try await service.startClock(trackerID: reading.uri, category: "Fiction").stoppedPrevious == nil)
+        // However it was said, it is the one that runs.
+        #expect(try await service.startClock(trackerID: reading.uri, category: "fiction").started.startedAt == app.store.clockSnapshot?.startedAt)
+        #expect(app.store.runningTimer?.category == "Fiction")
+        #expect(await said { _ = try await service.startClock(trackerID: reading.uri, category: "Poetry") } == words)
+        #expect(app.store.runningTimer?.category == "Fiction")
     }
 
     /// 21 §15's: a run is one row, and one whose distance is private is never

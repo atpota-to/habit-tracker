@@ -59,7 +59,7 @@ struct ConceptSearchField: View {
                 .accessibilityLabel(Text(verbatim: label))
                 .accessibilityHint(Text(verbatim: hint ?? ""))
                 .accessibilityAddTraits(.isSearchField)
-                .modifier(WrappedPrompt(words: wraps ? prompt : nil, role: role, isShown: text.isEmpty))
+                .modifier(WrappedPrompt(words: wraps ? prompt : nil, role: role, isShown: text.isEmpty, keepsItsRoom: false))
             if let kbd, !isFocused, text.isEmpty, layout == .desktop { KbdHint(kbd) }
             if let onClear, !text.isEmpty {
                 Button {

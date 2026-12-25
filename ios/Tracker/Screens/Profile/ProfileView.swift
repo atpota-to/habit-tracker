@@ -15,6 +15,7 @@ struct ProfileView: View {
 
     var body: some View {
         AccountPage(actor: actor) { did in ProfileScreen(did: did, actor: actor, tab: tab ?? .trackers) }
+            .environment(\.pageColumn, 800)
     }
 }
 

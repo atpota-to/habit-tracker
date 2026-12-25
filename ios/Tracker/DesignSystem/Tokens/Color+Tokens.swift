@@ -21,6 +21,16 @@ extension Color {
             return UIColor(red: c.r / 255, green: c.g / 255, blue: c.b / 255, alpha: c.a)
         })
     }
+
+    /// A token, and the stronger one that takes its place while Increase
+    /// Contrast is on. The web has no such setting; these are its own tokens.
+    nonisolated init(_ token: ThemedColor, stronger: ThemedColor) {
+        self.init(uiColor: UIColor { traits in
+            let token = traits.accessibilityContrast == .high ? stronger : token
+            let c = traits.userInterfaceStyle == .dark ? token.dark : token.light
+            return UIColor(red: c.r / 255, green: c.g / 255, blue: c.b / 255, alpha: c.a)
+        })
+    }
 }
 
 // MARK: - Neutrals
@@ -60,15 +70,15 @@ nonisolated enum Palette {
     // MARK: Lines
 
     /// Hairlines, row separators, empty ledger cells. Decorative.
-    static let rule = Color(NeutralTokens.rule)
+    static let rule = Color(NeutralTokens.rule, stronger: NeutralTokens.lineDash)
     /// Card and control outlines, the raised segment's ring.
-    static let line = Color(NeutralTokens.line)
+    static let line = Color(NeutralTokens.line, stronger: NeutralTokens.lineField)
     /// A key hint's bottom edge, the level bar's track.
-    static let lineStrong = Color(NeutralTokens.lineStrong)
+    static let lineStrong = Color(NeutralTokens.lineStrong, stronger: NeutralTokens.lineField)
     /// Text-field and quick-pick outlines: 3:1 on what they sit on.
-    static let lineField = Color(NeutralTokens.lineField)
+    static let lineField = Color(NeutralTokens.lineField, stronger: NeutralTokens.dim)
     /// The dashed "still to come" outline. Decorative: the cell says it in words.
-    static let lineDash = Color(NeutralTokens.lineDash)
+    static let lineDash = Color(NeutralTokens.lineDash, stronger: NeutralTokens.lineField)
     /// A sheet's grabber, where a custom panel draws its own.
     static let grabber = Color(NeutralTokens.grabber)
 
@@ -83,13 +93,13 @@ nonisolated enum Palette {
     /// Strong secondary text, inactive navigation.
     static let ink3 = Color(NeutralTokens.ink3)
     /// Secondary text, captions, meta.
-    static let dim = Color(NeutralTokens.dim)
+    static let dim = Color(NeutralTokens.dim, stronger: NeutralTokens.ink3)
     /// The lowest text colour: only on `page`, `canvas`, `surface` and `sunken`.
-    static let faint = Color(NeutralTokens.faint)
+    static let faint = Color(NeutralTokens.faint, stronger: NeutralTokens.ink3)
     /// A field's placeholder.
     static var placeholder: Color { faint }
     /// Chevrons and inactive icons only, never text.
-    static let iconDim = Color(NeutralTokens.iconDim)
+    static let iconDim = Color(NeutralTokens.iconDim, stronger: NeutralTokens.dim)
 
     // MARK: Key hints
 
@@ -118,9 +128,9 @@ nonisolated enum Palette {
     /// Queue rows not yet current.
     static let checkinInk2 = Color(NeutralTokens.checkinInk2)
     /// Secondary text on dark.
-    static let checkinDim = Color(NeutralTokens.checkinDim)
+    static let checkinDim = Color(NeutralTokens.checkinDim, stronger: NeutralTokens.checkinInk2)
     /// Tertiary text on dark.
-    static let checkinFaint = Color(NeutralTokens.checkinFaint)
+    static let checkinFaint = Color(NeutralTokens.checkinFaint, stronger: NeutralTokens.checkinInk2)
     /// A key hint's text on dark.
     static let checkinKbdInk = Color(NeutralTokens.checkinKbdInk)
     /// The white Start button, the same in both themes.

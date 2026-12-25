@@ -174,6 +174,8 @@ private struct Headline: View {
                 .accessibilityLabel(Text(verbatim: "A sample week"))
                 .heading(2)
         }
+        // Read whole before the cells beside it, whose tops are level with its own.
+        .accessibilityElement(children: .contain)
     }
 }
 

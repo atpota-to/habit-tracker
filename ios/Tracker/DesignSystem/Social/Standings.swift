@@ -98,6 +98,8 @@ private struct StandingWords: ViewModifier {
     func body(content: Content) -> some View {
         content
             .accessibilityLabel(Text(verbatim: A11yText.standingText(rank: row.rank, name: name, value: row.value, unit: unit)))
+            // Voice Control finds it by the name it shows.
+            .accessibilityInputLabels([Text(verbatim: name)])
             .accessibilityAddTraits(row.isYou ? .isSelected : [])
     }
 }
