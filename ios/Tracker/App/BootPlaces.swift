@@ -107,22 +107,6 @@ nonisolated struct BootWrap: Layout {
     }
 }
 
-/// A flow's row: a name, and its reading.
-struct BootRow: View {
-    var hasSubtitle = true
-
-    var body: some View {
-        HStack(spacing: Space.s3) {
-            BootBlock(width: 36, height: 36, radius: Radius.trackerRowIcon)
-            VStack(alignment: .leading, spacing: 7) {
-                BootBlock(share: 0.45, height: 15)
-                if hasSubtitle { BootBlock(share: 0.7, height: 12) }
-            }
-        }
-        .frame(minHeight: Size.rowHMin)
-    }
-}
-
 /// A section's heading, and the quieter words at its end.
 private struct SectionHeadShape: View {
     var width: CGFloat = 130

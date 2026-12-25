@@ -151,7 +151,8 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
             VStack(alignment: .leading, spacing: 0) {
                 if headScrolls { head }
                 if has(Content.self) {
-                    content
+                    // In a stack, since what draws nothing takes no padding.
+                    VStack(alignment: .leading, spacing: 0) { content }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.top, Space.s4)
                         .padding(.bottom, Space.s1)
