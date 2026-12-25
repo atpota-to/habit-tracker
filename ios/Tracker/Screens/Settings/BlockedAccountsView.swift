@@ -27,6 +27,7 @@ private struct Blocked: View {
     @Environment(SyncStatus.self) private var sync
     @Environment(AppRouter.self) private var router
     @Environment(ToastCenter.self) private var toasts
+    @Environment(\.pageOfPlace) private var page
 
     init(social: SocialContext, again: LoadRetry) {
         self.social = social
@@ -71,7 +72,7 @@ private struct Blocked: View {
             }
         }
         .onChange(of: [isUnloaded, again.pressing, store.retrying], initial: true) {
-            again.cardShown(isUnloaded, storeRetrying: store.retrying)
+            again.cardShown(isUnloaded, on: page, storeRetrying: store.retrying)
         }
         // A Try again that landed took its button: VoiceOver waits on the title.
         .onChange(of: isUnloaded) { was, _ in if was, again.attempt > 0 { router.focus.focusTitle() } }

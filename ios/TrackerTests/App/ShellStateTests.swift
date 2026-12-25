@@ -62,7 +62,7 @@ import TrackerKit
             throw CancellationError()
         }
         retry.cardShown(true, storeRetrying: false)
-        #expect(center.cardShown)
+        #expect(center.cardShown(on: nil))
         retry.press()
         retry.press()
         #expect(retry.pressing && retry.isBusy(storeRetrying: false))
@@ -70,26 +70,39 @@ import TrackerKit
         #expect(reads == 1)
         // The card goes while the read runs: the toast stays aside.
         retry.cardShown(false, storeRetrying: false)
-        #expect(center.cardShown)
+        #expect(center.cardShown(on: nil))
         waiting?.resume()
         await settle { !retry.pressing }
         // A read that failed is the card's to say, and it is a new card.
         #expect(retry.attempt == 1 && !retry.pressing)
         retry.cardShown(false, storeRetrying: true)
-        #expect(center.cardShown && retry.isBusy(storeRetrying: true))
+        #expect(center.cardShown(on: nil) && retry.isBusy(storeRetrying: true))
         retry.cardShown(false, storeRetrying: false)
-        #expect(!center.cardShown)
+        #expect(!center.cardShown(on: nil))
     }
 
     /// The page under a flow says it too, where nobody sees it.
     @Test func aCoveredCardIsNotTheFlows() {
         let center = LoadErrorCenter()
         center.register()
-        #expect(center.cardShown && !center.flow.cardShown)
+        #expect(center.cardShown(on: nil) && !center.flow.cardShown(on: nil))
         center.flow.register()
         center.unregister()
-        #expect(!center.cardShown && center.flow.cardShown)
+        #expect(!center.cardShown(on: nil) && center.flow.cardShown(on: nil))
         #expect(center.flow.flow === center.flow)
+    }
+
+    /// A page that was left keeps its card, and says nothing there.
+    @Test func aCardCountsOnItsOwnPage() {
+        let center = LoadErrorCenter(), you = AppRouter.PageOfPlace(place: .you), settings = AppRouter.PageOfPlace(place: .you, route: .settings)
+        center.register(on: you)
+        #expect(center.cardShown(on: you) && !center.cardShown(on: settings) && !center.cardShown(on: nil))
+        // One on no page is over them all.
+        center.register()
+        #expect(center.cardShown(on: settings) && center.cardShown(on: nil))
+        center.unregister()
+        center.unregister(on: you)
+        #expect(!center.cardShown(on: you) && !center.cardShown(on: settings))
     }
 
     /// Two screens cross as one goes: the count, not a flag.
@@ -101,12 +114,12 @@ import TrackerKit
             retry.cardShown(true, storeRetrying: false)
             retry.cardShown(true, storeRetrying: false)
         }
-        #expect(center.cardShown)
+        #expect(center.cardShown(on: nil))
         center.unregister()
-        #expect(!center.cardShown)
+        #expect(!center.cardShown(on: nil))
         center.unregister()
         center.register()
-        #expect(center.cardShown)
+        #expect(center.cardShown(on: nil))
     }
 
     // MARK: A page that couldn't be made (§2.14)

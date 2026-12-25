@@ -126,10 +126,16 @@ import TrackerKit
         path(of: place).lazy.compactMap(\.path).last ?? rootPath(of: place)
     }
 
-    private struct PageOfPlace: Hashable {
+    struct PageOfPlace: Hashable {
         var place: Place
         /// None is the place's own page.
         var route: AppRoute?
+    }
+
+    /// The page you are looking at. None in a flow, whose cover is over them
+    /// all, and in Edit profile, whose sheet is.
+    var pageInFront: PageOfPlace? {
+        flow == nil && !isEditingProfile ? PageOfPlace(place: selectedTab, route: path(of: selectedTab).last) : nil
     }
 
     /// Whether the page on top of a place's stack has a bar of its own in place
