@@ -78,12 +78,13 @@ nonisolated final class GalleryAuditTests: XCTestCase {
         // Words that wrap, in a frame as wide as their longest line to the
         // point, which the audit finds too narrow for it on some runs. The
         // pictures it keeps show every letter, and `wrappedWordsHaveRoom` and
-        // `theHerosWordsWrapWhole` hold the room they take.
+        // `aCheckinsWordsWrapWhole` hold the room they take.
         if issue.auditType == .textClipped {
             let whole = [
                 "actions": ["Start something together"], "tiles": ["Track this too"],
                 "checkin": [
                     "Next at 20:30", "One is waiting", "One left from last night", "Start now", "Answer now", "Answer it now",
+                    "How was today, overall?",
                 ],
             ]
             if whole[section, default: []].contains(element.label) { return true }
