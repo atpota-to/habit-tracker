@@ -176,10 +176,10 @@ public struct Journal: Sendable {
         let all = Self.newestEntries(e)
         let take = limit.map { all.prefix(max(0, $0)) } ?? all[...]
         var days: [JournalDay] = []
-        var index: [[UInt8]: Int] = [:]
+        var index: [CodeUnits: Int] = [:]
         for entry in take {
             let date = jsString(entry.value["date"])
-            let key = Array(date.utf8)
+            let key = CodeUnits(date)
             let i: Int
             if let found = index[key] {
                 i = found
