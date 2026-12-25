@@ -21,11 +21,9 @@ nonisolated final class PhoneSideUITests: XCTestCase {
         app.launchArguments = ["-fixture", "default", "-route", "/"]
         app.launchEnvironment["TZ"] = "Europe/London"
         app.launch()
-        let start = app.buttons["Start"].firstMatch
-        XCTAssertTrue(start.waitForExistence(timeout: 60))
+        XCTAssertTrue(app.buttons["Start"].firstMatch.waitForExistence(timeout: 60))
         XCTAssertGreaterThan(app.frame.width, app.frame.height, "on its side")
-        reach(start, in: app)
-        start.tap()
+        reach("Start", in: app).tap()
 
         press("Log 5 glasses", in: app)
         press("Yes", in: app)
@@ -60,9 +58,7 @@ nonisolated final class PhoneSideUITests: XCTestCase {
         app.tabBars.buttons["Trackers"].firstMatch.tap()
         press("New", in: app)
         XCTAssertTrue(app.staticTexts["What do you want to track?"].waitForExistence(timeout: 10))
-        let count = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'A count'")).firstMatch
-        reach(count, in: app)
-        count.tap()
+        reach("A count", in: app).tap()
         press("Next", in: app)
         let name = app.textFields["Name"]
         XCTAssertTrue(name.waitForExistence(timeout: 10))
@@ -80,9 +76,7 @@ nonisolated final class PhoneSideUITests: XCTestCase {
         press("Log", in: app)
         XCTAssertTrue(app.staticTexts["Log something"].waitForExistence(timeout: 10))
         // Home's own row for it is called "Weight" alone.
-        let weight = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Weight, '")).firstMatch
-        reach(weight, in: app)
-        weight.tap()
+        reach("Weight, ", in: app).tap()
         press("Log", beginning: true, in: app)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Logged'")).firstMatch.waitForExistence(timeout: 10))
     }
@@ -110,15 +104,20 @@ nonisolated final class PhoneSideUITests: XCTestCase {
         XCTAssertTrue(room.insetBy(dx: -1, dy: -1).contains(element.frame), "\(element) at \(element.frame), in \(room)", line: line)
     }
 
-    /// Scrolls the page until it is clear of its foot. A swipe over the whole
-    /// app would begin in that foot, and scroll nothing; one let go of as it
-    /// moves would go on past what is looked for.
-    @MainActor private func reach(_ element: XCUIElement, in app: XCUIApplication, line: UInt = #line) {
-        for _ in 0..<12 where !element.exists || !element.isHittable {
+    /// Scrolls the page until the one whose label begins so is clear of its foot.
+    /// The last there is, as the pages kept behind come first. A swipe over the
+    /// whole app would begin in that foot, and scroll nothing; one let go of as
+    /// it moves would go on past what is looked for.
+    @MainActor private func reach(_ label: String, in app: XCUIApplication, line: UInt = #line) -> XCUIElement {
+        let named = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label))
+        XCTAssertTrue(named.firstMatch.waitForExistence(timeout: 10), "has \(label)", line: line)
+        for _ in 0..<12 {
+            if let button = named.allElementsBoundByIndex.last, button.isHittable { return button }
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(
                 forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)),
                 withVelocity: .default, thenHoldForDuration: 0.1)
         }
-        XCTAssertTrue(element.isHittable, "\(element)", line: line)
+        XCTFail("\(label) at \(named.allElementsBoundByIndex.map(\.frame))", line: line)
+        return named.firstMatch
     }
 }
