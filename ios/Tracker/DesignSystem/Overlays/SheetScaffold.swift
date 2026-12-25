@@ -33,6 +33,12 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     @State private var footHeight: CGFloat = 0
     @State private var safeBottom: CGFloat = 0
     @State private var scrolls = false
+    @State private var room: CGFloat?
+    @State private var place: Place?
+    @State private var isMoving = false
+
+    private var holds: Bool { MotionProbe.variant > 0 && layout == .phone }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var canBePulled = false
     @AccessibilityFocusState private var isAtTitle: Bool
     @Environment(\.dismiss) private var dismiss
@@ -79,10 +85,27 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
             if has(Foot.self), !footScrolls { footer }
         }
         .padding(.bottom, bottom)
-        .frame(maxHeight: layout == .phone ? .infinity : nil, alignment: .top)
+        .frame(height: holds ? room : nil, alignment: .top)
+        .frame(minHeight: holds ? 0 : nil, maxHeight: layout == .phone ? .infinity : nil, alignment: .top)
         .foregroundStyle(Palette.ink)
+        .ignoresSafeArea(holds ? .keyboard : [], edges: .bottom)
+        .transaction { if MotionProbe.isOn, let a = $0.animation { MotionProbe.say("transaction \(a)") } }
         .surfaceTone(.page)
-        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { safeBottom = $0 }
+        .background {
+            if holds {
+                Color.clear.onGeometryChange(for: Place.self) { Place(height: $0.size.height, safeBottom: $0.safeAreaInsets.bottom) } action: { place = $0; MotionProbe.say("place \($0)"); if $0.safeBottom == safeBottom, !isMoving { room = $0.height } else { isMoving = true } }
+            }
+        }
+        .task(id: place) {
+            guard holds, let place, isMoving else { return }
+            isMoving = false
+            MotionProbe.say("commit \(place)")
+            safeBottom = place.safeBottom
+            withAnimation(reduceMotion || MotionProbe.variant == 2 ? nil : .smooth(duration: 0.3)) { room = place.height }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { if !holds { safeBottom = $0; MotionProbe.say("safeBottom \($0)") } }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { MotionProbe.say("body frame \($0)") }
+        .onChange(of: detents) { MotionProbe.say("detents \($1)") }
         .onChange(of: [scrolls, isTyping]) { if !isTyping { canBePulled = scrolls } }
         .accessibilityDefaultFocus($isAtTitle, true)
         .presentationBackground(Palette.surface)
@@ -132,7 +155,8 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
         .padding(.top, layout == .phone ? Self.underGrabber : Space.s6)
         .padding(.horizontal, headScrolls ? 0 : side)
         .accessibilityElement(children: .contain)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0; MotionProbe.say("headHeight \($0)") }
+        .background { ProbeMark(name: "head") }
     }
 
     private func close() {
@@ -170,6 +194,7 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
         .scrollBounceBehavior(.basedOnSize)
         .scrollEdges()
         .keepsTypingInView()
+        .background { ProbeMark(name: "middle") }
         .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height > $0.visibleRect.height + 1 } action: {
             scrolls = $1
         }
@@ -182,7 +207,8 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
             // as an empty body would hold them.
             .padding(.top, has(Content.self) ? Space.s4 : Space.s4 + Space.s5)
             .padding(.horizontal, side)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footHeight = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footHeight = $0; MotionProbe.say("footHeight \($0)") }
+            .background { ProbeMark(name: "foot") }
     }
 
     /// At the largest text, and on a phone on its side, the head goes with the
@@ -242,3 +268,4 @@ private struct DialogSizing: PresentationSizing {
             }
         }
 }
+private nonisolated struct Place: Hashable { var height: CGFloat = 0; var safeBottom: CGFloat = 0 }
