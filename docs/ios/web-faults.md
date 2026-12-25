@@ -173,7 +173,8 @@ over each other, or because the spec says so. Fix those in both.
     on the host, none in the app. Run. New group uses `createGroupSteps`,
     which keeps what was made. L234 also puts the new group first without
     looking, so one listed again while it is being made shows twice. Run.
-    iOS: @@GROUP@@
+    iOS: keeps the group, says who isn't in it yet, and the next press goes on
+    with that one; none is listed twice.
 22. **A number too large to hold is written as nothing.**
     `src/utils/dataset.js` L409 (`draftToFields`): `1e400` or `Infinity` typed
     in a form's number column is stored as `value: null`, with the row
@@ -190,7 +191,7 @@ over each other, or because the spec says so. Fix those in both.
    whose clock is set there; any gap since ends the walk first, so hardly
    anyone can meet it. Run: both still going after 12 s with the clock at 5
    January 2012 and every day kept; Europe/London answers at once. iOS:
-   @@DAILYRUN@@
+   both stop after as many days as are logged.
 2. **A cursor that repeats is followed for ever.**
    `src/services/trackerService.js` L112, L141, L156 and L428 (L399 too, which
    nothing calls), `spaceService.js` L115, L249 and L307 (`while (cursor)`),
@@ -219,7 +220,8 @@ over each other, or because the spec says so. Fix those in both.
    `src/utils/homeModel.js` L668 (`soFarToday`) prints the clock of an
    automatic entry's `createdAt`, which `trackerStore.js` L1122 writes as noon
    UTC. Input: 3 plays counted, read at 09:00 in London in June: "3 songs ·
-   13:00". Run. iOS: @@NOON@@
+   13:00". Run. iOS: no time beside a figure that counted itself; a workout
+   that came by itself keeps its own start.
 3. **A member whose figure couldn't be read reads "0"** on a challenge's page.
    `src/screens/challenge/Challenge.jsx` L181 (`boardRows`). Input: a private
    group's challenge and a member whose tracker didn't come back. On a
