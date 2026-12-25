@@ -149,10 +149,7 @@ private struct TrackersViewScene: ViewModifier {
             .onAppear {
                 guard !isRestored else { return }
                 isRestored = true
-                // A search Siri opened the app for is there already.
-                let query = router.trackersView.query
-                router.trackersView = TrackersViewState(storedMode: mode, storedGrouping: grouping, storedBoard: board)
-                router.trackersView.query = query
+                router.putBack(TrackersViewState(storedMode: mode, storedGrouping: grouping, storedBoard: board))
             }
             .onChange(of: router.trackersView) { _, view in
                 mode = view.mode.rawValue

@@ -115,13 +115,15 @@ struct TabRootHeader<Actions: View>: View {
 
     var body: some View {
         if layout == .phone {
-            VStack(alignment: .leading, spacing: 0) {
-                row
-                if saysSync { SyncStatusView().padding(.top, Space.s3) }
+            // In the page's own column, which a phone's side is wider than.
+            PageBody {
+                VStack(alignment: .leading, spacing: 0) {
+                    row
+                    if saysSync { SyncStatusView().padding(.top, Space.s3) }
+                }
+                .padding(.leading, Space.gutterTitle - Space.gutter)
             }
             .padding(.top, Space.s3)
-            .padding(.leading, Space.gutterTitle)
-            .padding(.trailing, Space.gutter)
         } else {
             PageBody { row.frame(maxWidth: measure, alignment: .leading) }.padding(.top, Space.s10)
         }
@@ -162,7 +164,7 @@ struct SubPageHeader: View {
 
     var body: some View {
         if layout == .phone {
-            words(.subtitle).padding(.top, 6).padding(.horizontal, Space.gutterTitle)
+            PageBody { words(.subtitle).padding(.horizontal, Space.gutterTitle - Space.gutter) }.padding(.top, 6)
         } else {
             PageBody { words(.title) }.padding(.top, Space.s2)
         }

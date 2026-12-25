@@ -5,8 +5,8 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    /// The widest a page's column goes on iPad, its title's with it, for one
-    /// that reads better narrow: Notifications' 680.
+    /// The widest a page's column goes, its title's with it, for one that reads
+    /// better narrow: Notifications' 680, on iPad and on a phone's side.
     @Entry var pageColumn: CGFloat = Space.contentMax
 }
 
