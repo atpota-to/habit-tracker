@@ -314,6 +314,60 @@ import Testing
         #expect(connected.soFar().first { $0.name == "Weight" }?.value == "3 songs")
     }
 
+    /// A day it filled in and then changed by hand is no longer automatic, and
+    /// its stamp is still its noon: no time. Logged again, it has one.
+    @Test func whatWasFilledInAndThenChangedByHandHasNoTime() throws {
+        let b = try HomeBench(), weight = try b.t("Weight").uri
+        func value(_ patch: JSONObject) -> String? {
+            b.change { b in
+                b.entriesByTracker[weight] = b.entriesByTracker[weight]?.map { e in
+                    var e = e
+                    e.value["createdAt"] = .string("\(e.value["date"]?.stringValue ?? "")T12:00:00.000Z")
+                    e.value.merge(patch) { $1 }
+                    return e
+                }
+            }.soFar().first { $0.name == "Weight" }?.value
+        }
+        #expect(value([:]) == "71.4 kg" && value(["createdAt": "2026-10-18T08:15:00.000Z"]) == "71.4 kg · 09:15")
+        // Another day's noon is a moment like any other.
+        #expect(value(["createdAt": "2026-10-17T12:00:00.000Z"]) == "71.4 kg · 13:00")
+        #expect(value(["updatedAt": "2026-10-18T18:02:00.000Z"]) == "71.4 kg · 19:02")
+    }
+
+    /// A reading Apple Health took, and a day's line, say when: they came by
+    /// themselves, with no start of a session.
+    @Test func aReadingHealthTookKeepsItsTime() throws {
+        let blood = TrackerRef(uri: "at://\(B.did)/to.atpota.tracker.dataset/blood", rkey: "blood", collection: "to.atpota.tracker.dataset",
+                               value: ["name": "Blood pressure", "inputMethod": "form", "fields": [["key": "systolic", "type": "number"]]])
+        func reading(_ n: Int, _ at: String?) -> EntryRef {
+            var fields: JSONObject = ["fields": [["key": "systolic", "value": 118]]]
+            fields["createdAt"] = at.map(JSONValue.string)
+            let value = HealthDerivation.record(AutoEntryDiff.Derived(rkey: "r\(n)", date: "2026-10-18", fields: fields), of: blood)
+            return EntryRef(uri: "at://\(B.did)/to.atpota.tracker.entry/r\(n)", rkey: "r\(n)", collection: "to.atpota.tracker.entry", value: value)
+        }
+        func said(_ entries: [EntryRef]) throws -> [String] { try Self.bench(blood, entries, at: "2026-10-18T20:20").soFar().map(\.value) }
+        #expect(try said([reading(1, "2026-10-18T06:30:00.000Z"), reading(2, "2026-10-18T17:45:00.000Z")]) == ["Done · 18:45"])
+        #expect(try said([reading(1, nil)]) == ["Done"])
+    }
+
+    /// Noon in UTC is another hour, or another day, elsewhere: the figure says
+    /// no time in any of them.
+    @Test(arguments: [("Pacific/Kiritimati", "2026-10-18T19:00:00Z", "2026-10-19"), ("Pacific/Auckland", "2026-10-18T19:00:00Z", "2026-10-19"),
+                      ("America/Los_Angeles", "2026-10-18T19:00:00Z", "2026-10-18"), ("Pacific/Pago_Pago", "2026-10-18T09:00:00Z", "2026-10-17")])
+    func aDayFilledInHasNoTimeInAnyZone(zone: String, now: String, day: String) throws {
+        let cal = JSCalendar(timeZone: try #require(TimeZone(identifier: zone))), at = try #require(JSDate.parse(now, cal: cal))
+        #expect(cal.dayKey(at) == day)
+        let songs = PageBench.record("number", "songs", ["name": "Songs", "inputMethod": "counter", "unit": "songs"])
+        func value(_ stamp: String) -> String? {
+            let entry = EntryRef(uri: "at://\(B.did)/to.atpota.tracker.entry/s", rkey: "s", collection: "to.atpota.tracker.entry",
+                                 value: ["date": .string(day), "value": 3, "auto": .bool(true), "createdAt": .string(stamp)])
+            return H.soFarToday(trackers: [songs], entriesByTracker: [songs.uri: [entry]], now: at, cal: cal, locale: B.en, viewer: B.metric)
+                .first?.value
+        }
+        #expect(value("\(day)T12:00:00.000Z") == "3 songs" && value("\(day)T12:00:00Z") == "3 songs")
+        #expect(value(now) == "3 songs · \(CheckinModel(cal: cal).hhmm(at) ?? "")")
+    }
+
     @Test func theLedgersGroupsAndFootnote() throws {
         let b = try HomeBench(), l = b.ledger(b.checkins())
         #expect(l.days.map(\.short) == ["Mon 12", "Tue 13", "Wed 14", "Thu 15", "Fri 16", "Sat 17", "Today"] && l.days.map(\.today) == [false, false, false, false, false, false, true])

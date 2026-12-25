@@ -2,7 +2,8 @@
 // 2011 and Kwajalein no 21 August 1993, so the day before the one after it is
 // that same day again (`setDate`, 00 §7). Each walk is run from every day
 // around it, and has to end. What each of them says of such a week is its own
-// suite's.
+// suite's. Tokelau and Kiritimati skipped one too. Going the other way,
+// Kwajalein had 30 September 1969 twice, and Samoa 4 July 1892.
 
 import Foundation
 import Testing
@@ -30,7 +31,9 @@ import Testing
     }
 
     static let places = [Place(zone: "Pacific/Apia", from: "2011-12-25", skipped: "2011-12-30"),
-                         Place(zone: "Pacific/Kwajalein", from: "1993-08-16", skipped: "1993-08-21")]
+                         Place(zone: "Pacific/Kwajalein", from: "1993-08-16", skipped: "1993-08-21"),
+                         Place(zone: "Pacific/Fakaofo", from: "2011-12-25", skipped: "2011-12-30"),
+                         Place(zone: "Pacific/Kiritimati", from: "1994-12-26", skipped: "1994-12-31")]
 
     static let stretch = B.tracker("number", "skipped1", [
         "name": "Stretch", "inputMethod": "toggle", "scale": 0, "goal": ["type": "streak", "cadence": ["frequency": "daily"]],
@@ -101,6 +104,23 @@ import Testing
                 #expect((1 ... Analytics.maxDenseBuckets).contains(a.buckets(kept, period: period, rangeDays: 14, fill: true, now: now).count))
             }
             #expect((20 ... 21).contains(a.calendarCells(kept, weeks: 3, now: now).count))
+        }
+    }
+
+    /// A day that came twice is one day of a run, which goes on past it to the
+    /// first there is.
+    @Test(.timeLimit(.minutes(1)), arguments: [("Pacific/Kwajalein", "1969-09-26", "1969-09-30"), ("Pacific/Apia", "1892-06-30", "1892-07-04")])
+    func aDayThatCameTwice(zone: String, from: String, twice: String) {
+        let at = Place(zone: zone, from: from, skipped: ""), cal = at.cal, m = Metrics(cal: cal), days = at.days
+        #expect(Set(days).count == 10 && days.count { $0 == twice } == 2)
+        for (i, now) in at.nows.enumerated() {
+            let kept = Set(days[...i]).sorted(), window = at.dates.weekWindow(anchor: now, now: now)
+            func week(_ kept: [String]) -> String {
+                Kept.weekSummary(Self.stretch, entries: Self.entries(kept), window: window, now: now, cal: cal, locale: B.en, viewer: B.metric,
+                                 ctx: nil, log: .silent)
+            }
+            #expect(m.habitStreak(Self.values(kept), now: now) == kept.count && week(kept) == "\(kept.count)-day streak")
+            #expect(week([]).contains("streak") == false)
         }
     }
 
