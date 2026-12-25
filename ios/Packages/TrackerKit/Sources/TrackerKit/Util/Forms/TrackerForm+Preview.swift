@@ -491,7 +491,7 @@ extension TrackerForm {
         func reach() -> String {
             if counts {
                 let n = max(0, Analytics.numberOr0(g["targetValue"]).rounded(.down))
-                if shape.isWorkout { return "\(Workout.countWords(n, Workout.sportEntry(shape.sport)))\(all)" }
+                if shape.isWorkout { return "\(Workout.countWords(n, Workout.sportEntry(shape.sport), locale: locale))\(all)" }
                 return "\(GoalText.countText(n, shape.tracker, locale: locale))\(all)"
             }
             let target = figure(end("targetValue"))

@@ -145,19 +145,19 @@ public enum WorkoutImport {
     /// The list's legend: "2 runs found". It counts in the neutral noun when
     /// any of them is another sport, or names one the app doesn't know, so
     /// the count is never false: "3 workouts found" over two runs and a ride.
-    public static func foundWords(_ found: [ImportCandidate], _ t: TrackerRef?) -> String {
+    public static func foundWords(_ found: [ImportCandidate], _ t: TrackerRef?, locale: Locale) -> String {
         let mixed = found.contains { Workout.importSportLine(t, $0.summary) != nil }
-        return "\(Workout.countWords(Double(found.count), mixed ? Workout.fallback : Workout.sportEntry(of: t))) found"
+        return "\(Workout.countWords(Double(found.count), mixed ? Workout.fallback : Workout.sportEntry(of: t), locale: locale)) found"
     }
 
     /// The legend of a bare count, in the tracker's sport.
-    public static func foundWords(count: Double?, _ t: TrackerRef?) -> String {
-        "\(Workout.countWords(count, Workout.sportEntry(of: t))) found"
+    public static func foundWords(count: Double?, _ t: TrackerRef?, locale: Locale) -> String {
+        "\(Workout.countWords(count, Workout.sportEntry(of: t), locale: locale)) found"
     }
 
     /// The commit button: "Import 2 runs", or the title with none ticked.
-    public static func commitWords(_ k: Int, _ t: TrackerRef?) -> String {
-        k > 0 ? "Import \(Workout.countWords(Double(k), Workout.sportEntry(of: t)))" : importTitle(t)
+    public static func commitWords(_ k: Int, _ t: TrackerRef?, locale: Locale) -> String {
+        k > 0 ? "Import \(Workout.countWords(Double(k), Workout.sportEntry(of: t), locale: locale))" : importTitle(t)
     }
 
     /// While files are read: "Reading 1 file", "Reading 3 files".
@@ -166,8 +166,8 @@ public enum WorkoutImport {
     }
 
     /// The toast once they are written: "Imported 2 runs".
-    public static func importedWords(_ k: Int, _ t: TrackerRef?) -> String {
-        "Imported \(Workout.countWords(Double(k), Workout.sportEntry(of: t)))"
+    public static func importedWords(_ k: Int, _ t: TrackerRef?, locale: Locale) -> String {
+        "Imported \(Workout.countWords(Double(k), Workout.sportEntry(of: t), locale: locale))"
     }
 
     /// The chooser: "Choose files", then "Choose more files".

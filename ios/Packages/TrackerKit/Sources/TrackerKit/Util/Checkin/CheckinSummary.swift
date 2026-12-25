@@ -166,7 +166,7 @@ public struct CheckinSummary: Sendable {
             }
             // "Same as Thursday" says nothing on Bluesky, so a form says what its rows are.
             let routes = mine.compactMap { FieldPrivacy.broadcastRoute(t, $0)?.polyline }
-            return SummaryAnswer(tracker: t, text: ShareText.datasetShareLine(t, rows: mine, viewer: flow.viewer), entries: mine,
+            return SummaryAnswer(tracker: t, text: ShareText.datasetShareLine(t, rows: mine, locale: flow.locale, viewer: flow.viewer), entries: mine,
                                  route: routes.count == 1 ? routes[0] : nil)
         }
         return ShareText.checkinSummaryPayload(name: name, dateLabel: date == today ? "" : dateLine, answers: answers,

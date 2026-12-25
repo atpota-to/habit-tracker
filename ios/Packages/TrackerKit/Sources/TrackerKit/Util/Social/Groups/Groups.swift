@@ -455,7 +455,7 @@ public enum Groups {
             return GoalFigureFormatter(text: { n, options in
                 let k = options.places.map { at(size(n), $0) } ?? jsRound(size(n))
                 if k.isFinite, k == k.rounded(.towardZero) {
-                    return sport.map { Workout.countWords(k, $0) } ?? plural(k, nouns.0, nouns.1)
+                    return sport.map { Workout.countWords(k, $0, locale: locale) } ?? plural(k, nouns.0, nouns.1)
                 }
                 // A rate keeps its place: a whole one would promise too little.
                 return "\(JSFormat.formatNum(k, locale: locale)) \(sport?.plural ?? nouns.1)"
@@ -489,7 +489,7 @@ public enum Groups {
         guard raw.isFinite, raw > 0 else { return "" }
         if c.countsEntries {
             let n = raw.rounded(.towardZero)
-            if let sport = c.sport { return Workout.countWords(n, sport) }
+            if let sport = c.sport { return Workout.countWords(n, sport, locale: locale) }
             return c.substrate == "dataset" ? plural(n, "row") : plural(n, "entry", "entries")
         }
         if c.isDuration { return DurationText.formatDurationPadded(raw) }
