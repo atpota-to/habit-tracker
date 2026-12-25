@@ -17,6 +17,10 @@ what it writes with that change. `scripts/` is not changed by the Swift port.
 | `export-tokens.mjs` (10 §3.2–3.3, §3.7, §13) | `Packages/TrackerKit/Sources/TrackerKit/DesignTokens/{NeutralTokens,LabelTokens}.swift`; `Packages/TrackerKit/Tests/TrackerKitTests/Design/TokenOracle.swift` (every contrast check `check-tokens.mjs` makes, with its exact ratio, the decorative pairs, the iOS-only `--l-mark` on `--sunken`, the composites of 10 §3.4 and `theme.js`' `PAGE_COLORS`) | `src/ui/tokens.css`, the pairs or colour maths in `scripts/design/check-tokens.mjs`, `src/app/theme.js` `PAGE_COLORS`, a CSS module's `color-mix` that a composite in its `COMPOSITES` ports |
 | `export-icons.mjs` (10 §7, S0.4) | `Tracker/Resources/Assets.xcassets/Icons/`: an `Icon-<name>` image set (an SVG, drawn as a template at any size) for each tracker glyph | `src/ui/icons.jsx`' drawing of a tracker glyph, `TRACKER_GLYPHS` in `src/utils/trackerGlyph.js` |
 
+One reads a build instead and writes nothing: `node ios/Tools/check-release.mjs
+<Tracker.xcarchive>` says what a Release build has that it shouldn't (README
+F7.3; docs/ios/app-review.md "The release build").
+
 ```
 node ios/Tools/export-trackerkit-data.mjs
 node ios/Tools/export-tokens.mjs

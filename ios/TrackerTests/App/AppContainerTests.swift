@@ -149,12 +149,12 @@ import UIKit
 
     @Test func anAddressIsReadForWhatItIs() throws {
         let rows: [(String, String)] = [
-            ("https://tracker.atpota.to/friends", "/friends"),
-            ("https://tracker.atpota.to", "/"),
-            ("https://tracker.atpota.to/trackers?group=folder", "/trackers?group=folder"),
-            ("https://tracker.atpota.to/profile/mira.test?ref=mira.test", "/profile/mira.test?ref=mira.test"),
+            ("https://app.example.com/friends", "/friends"),
+            ("https://app.example.com", "/"),
+            ("https://app.example.com/trackers?group=folder", "/trackers?group=folder"),
+            ("https://app.example.com/profile/mira.test?ref=mira.test", "/profile/mira.test?ref=mira.test"),
             // A sign-in's own parameters are never read from a link.
-            ("https://tracker.atpota.to/friends?session=abc&did=did:plc:x&signin=n", "/friends"),
+            ("https://app.example.com/friends?session=abc&did=did:plc:x&signin=n", "/friends"),
         ]
         for (url, address) in rows {
             let container = try launch("-fixture default")
@@ -166,7 +166,7 @@ import UIKit
     /// The invite in a link is kept until someone is signed in to be asked.
     @Test func anInviteIsKept() throws {
         let container = try launch("-fixture signed-out")
-        container.open(try #require(URL(string: "https://tracker.atpota.to/?ref=mira.test")))
+        container.open(try #require(URL(string: "https://app.example.com/?ref=mira.test")))
         #expect(container.services.referrals.pendingRef() == "mira.test")
     }
 
