@@ -296,6 +296,24 @@ import Testing
         #expect(b.soFar().first { $0.name == "Weight" }?.value == "71.4 kg · 07:05")
     }
 
+    /// So is one that counts another app's records, at any hour of the day.
+    @Test func whatAnotherAppFilledInSoFarHasNoTime() throws {
+        let b = try HomeBench(at: "2026-10-18T09:00"), weight = try b.t("Weight").uri
+        let connected = b.change { b in
+            for i in b.trackers.indices where b.trackers[i].uri == weight {
+                b.trackers[i].value.merge(["inputMethod": "counter", "unit": "songs", "scale": 0,
+                                           "connection": ["collection": "fm.teal.alpha.feed.play", "metric": "count"]]) { $1 }
+            }
+            b.entriesByTracker[weight] = b.entriesByTracker[weight]?.map { e in
+                var e = e
+                e.value.merge(["value": 3, "auto": .bool(true),
+                               "createdAt": .string("\(e.value["date"]?.stringValue ?? "")T12:00:00.000Z")]) { $1 }
+                return e
+            }
+        }
+        #expect(connected.soFar().first { $0.name == "Weight" }?.value == "3 songs")
+    }
+
     @Test func theLedgersGroupsAndFootnote() throws {
         let b = try HomeBench(), l = b.ledger(b.checkins())
         #expect(l.days.map(\.short) == ["Mon 12", "Tue 13", "Wed 14", "Thu 15", "Fri 16", "Sat 17", "Today"] && l.days.map(\.today) == [false, false, false, false, false, false, true])
@@ -777,6 +795,13 @@ import Testing
         #expect(b.words(held, Self.runs, "2026-10-17", PartsState(read: false, reachable: true))?.text == "Done")
         #expect(b.words(held, Self.runs, "2026-10-17", PartsState(read: true, reachable: true))?.text == "10.2 km")
         #expect(try Self.bench(run, Self.runs, at: "2026-10-17T20:00").soFar().map(\.value) == ["10.2 km · 07:40"])
+        // One from a file is automatic too, and has its own start.
+        let imported = Self.runs.map { e in
+            var e = e
+            e.value.merge(["auto": .bool(true), "startedAt": e.value["createdAt"] ?? .null]) { $1 }
+            return e
+        }
+        #expect(try Self.bench(run, imported, at: "2026-10-17T20:00").soFar().map(\.value) == ["10.2 km · 07:40"])
         #expect(try Self.bench(Self.workout(goal: Self.weekly40), Self.runs, at: "2026-10-19T07:30").newWeek().map(\.value) == ["0 of 40 km · last week 27.5"])
         // A weekly streak counts its rows, not its days.
         let two = Self.runs + [Self.row(5, "2026-10-17", 3, 900, at: "18:00")]

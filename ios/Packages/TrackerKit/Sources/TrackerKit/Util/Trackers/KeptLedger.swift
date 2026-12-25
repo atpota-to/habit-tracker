@@ -329,7 +329,10 @@ public extension Kept {
         if !kept(cal.dayKey(day)) { day = cal.addingDays(-1, to: day) }
         let first = byDay.keys.reduce(cal.dayKey(day)) { Analytics.precedes($1, $0) ? $1 : $0 }
         var run = 0
-        while case let key = cal.dayKey(day), !Analytics.precedes(key, first), kept(key) {
+        // As `habitStreak`: a day kept is one of `byDay`'s, so its count ends
+        // the walk where the day before is the same day again (31 December
+        // 2011 in Apia). The JS never returns there.
+        while run < byDay.count, case let key = cal.dayKey(day), !Analytics.precedes(key, first), kept(key) {
             run += 1
             day = cal.addingDays(-1, to: day)
         }

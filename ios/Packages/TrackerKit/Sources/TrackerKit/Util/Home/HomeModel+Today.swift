@@ -106,17 +106,22 @@ public extension HomeModel {
             guard isLive(t), !pending.contains(t.uri), t.substrate != .project else { return nil }
             let entries = entriesByTracker[t.uri] ?? []
             guard let words = dayWords(t, entries, key, partsState: partsState, locale: locale, viewer: viewer) else { return nil }
-            // A day's figure from Apple Health is stamped with its noon, which
-            // is no time anything was logged.
-            let isTotal = t.substrate == .number && !Connections.hasConnection(t)
             guard words.clock else { return row(t, words.text) }
-            let last = onDay(entries, key).filter { !(isTotal && jsTruthy($0.value["auto"])) }.compactMap { e in
+            let last = onDay(entries, key).filter { !isStampedNoon($0) }.compactMap { e in
                 ["updatedAt", "createdAt", "endedAt"].lazy.compactMap { Analytics.truthyString(e.value[$0]) }.first
             }
             .filter { JSDate.parseMs($0, cal: cal) != nil }.max(by: Analytics.precedes)
             guard let at = last.flatMap({ JSDate.parse($0, cal: cal) }) else { return row(t, words.text) }
             return row(t, "\(words.text) · \(CheckinModel(cal: cal).hhmm(at) ?? "")")
         }
+    }
+
+    /// A day's figure that another app's records or Apple Health filled in: it
+    /// is stamped with its day's noon in UTC, which is no time anything was
+    /// logged. A workout or a night that came by itself carries its own start,
+    /// and that is its time.
+    private static func isStampedNoon(_ e: EntryRef) -> Bool {
+        jsTruthy(e.value["auto"]) && Analytics.truthyString(e.value["startedAt"]) == nil
     }
 
     /// `todayTrackers(input)`: today's trackers for Home without a check-in

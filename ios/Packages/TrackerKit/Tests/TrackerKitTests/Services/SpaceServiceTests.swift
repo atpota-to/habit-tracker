@@ -178,31 +178,24 @@ struct SpaceServiceTests {
         await #expect(throws: Self.down) { try await Rig(own).service.ensurePersonalSpace(did: Self.alex) }
     }
 
+    /// What a group is made of: the space, who is in it, then its name.
+    /// `SpaceStore.createGroupSteps` runs them, and says where they stopped.
     @Test func aGroupItsMembersAndItsName() async throws {
-        let agent = FakeRepoAgent(did: Self.alex)
-        let rig = Rig(agent)
-        let space = try await rig.service.createGroupSpace(did: Self.alex, name: "Crew", description: "Hills",
-                                                           members: ["did:plc:mira", "", Self.alex, "did:plc:rowan"])
-        let skey = TID.encode(micros: 1_792_351_200_000_001, clockId: 0)
-        #expect(space == "at://did:plc:alex/space/to.atpota.tracker.group/\(skey)")
-        #expect(agent.calls.map(\.nsid.last!) == ["e", "r", "r", "r", "d"])
-        #expect(agent.calls[1 ... 3].map { $0.input["did"] } == [.string(Self.alex), "did:plc:mira", "did:plc:rowan"])
-        let folder = TID.encode(micros: 1_792_351_200_000_002, clockId: 0)
+        let agent = FakeRepoAgent(did: Self.alex), service = Rig(agent).service
+        let space = try #require(try await service.createSpace(type: SpaceType.group.nsid, skey: "3kcrew"))
+        #expect(space == "at://did:plc:alex/space/to.atpota.tracker.group/3kcrew")
+        for did in [Self.alex, "did:plc:mira"] { try await service.putMember(space, did: did) }
+        let folder = try await service.writeSpaceDescriptor(did: Self.alex, space: space, name: "Crew", description: "Hills").rkey
+        #expect(agent.calls.map(\.nsid.last!) == ["e", "r", "r", "d"])
+        #expect(agent.calls[1 ... 2].map { $0.input["did"] } == [.string(Self.alex), "did:plc:mira"])
+        #expect(folder == TID.encode(micros: 1_792_351_200_000_001, clockId: 0))
         #expect(agent.record("to.atpota.tracker.folder", folder, space: space) == [
             "$type": "to.atpota.tracker.folder", "name": "Crew", "description": "Hills", "members": [], "visibility": "unlisted",
             "createdAt": "2026-10-18T19:20:00.000Z", "updatedAt": "2026-10-18T19:20:00.000Z",
         ])
-
-        // No name, no folder; someone who can't be added stops it.
-        let unnamed = FakeRepoAgent(did: Self.alex)
-        _ = try await Rig(unnamed).service.createGroupSpace(did: Self.alex, name: "", description: "x", members: [])
-        #expect(unnamed.calls.count == 2)
         let refusing = FakeRepoAgent(did: Self.alex)
         refusing.fail("com.atproto.simplespace.putMember", with: Self.down)
-        await #expect(throws: Self.down) {
-            try await Rig(refusing).service.createGroupSpace(did: Self.alex, name: "Crew", description: nil, members: ["did:plc:mira"])
-        }
-        #expect(refusing.calls.count == 2)
+        await #expect(throws: Self.down) { try await Rig(refusing).service.putMember(space, did: "did:plc:mira") }
     }
 
     @Test func theFolderThatNamesASpace() async throws {
