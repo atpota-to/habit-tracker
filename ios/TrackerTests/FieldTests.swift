@@ -49,6 +49,17 @@ import TrackerKit
         #expect(try height("a\nb\nc\nd\ne") == 134)
     }
 
+    /// A prompt is on as many lines as it takes, and the box makes room for it:
+    /// the system cuts one at the end of its first line.
+    @Test func aLongPromptIsWholeInATextArea() throws {
+        func height(_ prompt: String) throws -> CGFloat {
+            try Measured(ConceptTextArea(label: "Note", hideLabel: true, text: .constant(""), prompt: prompt), in: width).size.height
+        }
+        #expect(try height("How it went") == 90)
+        #expect(try height("a\nb\nc\nd\ne") == 134)
+        #expect(try Measured(NoteInput(text: .constant(""), label: "Note", hideLabel: true, prompt: "a\nb\nc\nd\ne"), in: width).size.height == 138)
+    }
+
     /// A draft that was put in is typed on after, and a caret put in its words
     /// stays there.
     @Test func aDraftIsWrittenOn() async throws {

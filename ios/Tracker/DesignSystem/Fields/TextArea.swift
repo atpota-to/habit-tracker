@@ -96,12 +96,13 @@ struct ConceptTextArea: View {
         } else {
             // As high as its words: a touch in blank lines of its own puts the
             // caret before the first word.
-            TextField(text: $text, prompt: FieldPrompt.text(prompt ?? ""), axis: .vertical) { Text(verbatim: label) }
-                .type(.row, weight: .regular)
+            TextField(text: $text, prompt: Text(verbatim: prompt ?? "").foregroundStyle(.clear), axis: .vertical) { Text(verbatim: label) }
                 .lineLimit(1...)
                 .focused($isFocused)
                 .modifier(CaretByTouch(text: text, isFocused: isFocused))
                 .disabled(isOff)
+                .modifier(PromptBehind(words: FieldPrompt.text(prompt ?? ""), isShown: text.isEmpty))
+                .type(.row, weight: .regular)
         }
     }
 
