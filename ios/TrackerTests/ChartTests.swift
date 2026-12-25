@@ -45,6 +45,35 @@ import TrackerKit
         #expect(chart.colour((thursday + friday) / 2, 58).a == 0)
     }
 
+    /// At xxxLarge the chart beside an iPad's card, 204 wide, read "SToday".
+    @Test(arguments: [DynamicTypeSize.large, .xLarge, .xxLarge, .xxxLarge, .accessibility5])
+    func todayNeverMeetsItsNeighbour(_ size: DynamicTypeSize) throws {
+        let days = DayLetters(["M", "T", "W", "T", "F", "S", "Today"], today: 6, role: .nano, spacing: 5, tone: .dark)
+        // Room for the last word to reach past its column, as it does.
+        let painted = try Painted(
+            days.dynamicTypeSize(size).frame(width: 204).padding(.horizontal, 20).trackerLabel(.brick).environment(\.colorScheme, .dark))
+        let inked = stride(from: 0, to: 244, by: 0.25).map { x in
+            stride(from: 0, to: Double(painted.height) / painted.scale, by: 0.25).contains { painted.colour(x, $0).a > 0.5 }
+        }
+        // The widest clear stretch round where the sixth column ends and the seventh begins.
+        let middle = 20 + column(5, of: 204, gap: 5)
+        var (clear, widest) = (0.0, 0.0)
+        for (i, isInked) in inked.enumerated() where Double(i) / 4 > middle && Double(i) / 4 < 20 + column(6, of: 204, gap: 5) {
+            clear = isInked ? 0 : clear + 0.25
+            widest = max(widest, clear)
+        }
+        #expect(widest >= 2, "\(widest)")
+    }
+
+    @Test func aWordTooWideForItsColumnAsksForMore() throws {
+        let days = DayColumns(spacing: 5) {
+            ForEach(0 ..< 7, id: \.self) { i in Color.red.frame(width: i == 6 ? 50 : 10, height: 10) }
+        }
+        // Half of 10 and half of 50, 3 apart, are a column of 28 and its 5.
+        #expect(try Measured(days.fixedSize()).size.width == 7 * 28 + 6 * 5)
+        #expect(try Measured(days.frame(width: 120)).size.width == 120)
+    }
+
     @Test func aChartThatFillsIsAsTallAsItIsLet() throws {
         let chart = MiniBars(values: run, fill: true)
         #expect(try Measured(chart.frame(width: 200, height: 160)).size.height == 160)

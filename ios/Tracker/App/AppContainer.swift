@@ -8,6 +8,7 @@
 
 import Foundation
 import Observation
+import TrackerIntelligence
 import TrackerIntents
 import TrackerKit
 
@@ -72,6 +73,8 @@ import TrackerKit
     let imageSession: URLSession
     /// Apple Health, on a device that has it or not; nil in a sample account.
     let health: HealthEngine?
+    /// What the on-device model can suggest.
+    let intelligence: IntelligenceService
 
     private let inbox: IntentInbox?
     private var inboxWatch: DarwinObservation?
@@ -101,6 +104,8 @@ import TrackerKit
         var images = ImageSession.shared
         /// Apple Health; none for a sample account.
         var health: HealthEngine?
+        /// The on-device model.
+        var intelligence: any IntelligenceModel = SystemIntelligence(log: .system("intelligence"))
         /// Where the reminders are kept.
         var notifications: any NotificationSystem = SystemNotifications()
         /// The App Group's files, for the widgets and the intents outside the
@@ -119,6 +124,7 @@ import TrackerKit
         connectivity = parts.connectivity
         imageSession = parts.images
         health = parts.health
+        intelligence = IntelligenceService(model: parts.intelligence)
         services = AppServices(config: parts.config, transport: parts.transport, tokens: parts.tokens, kv: parts.kv,
                                clock: parts.clock, ids: parts.ids, isKnownOffline: parts.isKnownOffline)
         let services = services, tokens = parts.tokens
@@ -212,6 +218,7 @@ import TrackerKit
         hub[.shell] = ShellAccountHandler(router: router, watchers: watchers)
         hub[.reminders] = reminderSync
         hub[.health] = HealthAccountHandler(store)
+        hub[.intelligence] = IntelligenceAccountHandler(intelligence)
         hub[.support] = SupportAccountHandler(support)
         hub[.social] = SocialAccountHandler(social)
         hub.attach(to: signOut)
@@ -425,6 +432,7 @@ import TrackerKit
         health?.observers.resume()
         auth.didBecomeActive()
         focus.refresh()
+        intelligence.refresh()
         guard store.did != nil else { return }
         drainInbox()
         glance?.becameActive()
