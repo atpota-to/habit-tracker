@@ -140,10 +140,12 @@ nonisolated final class LibraryUITests: XCTestCase {
 
     /// The shelves and the pages behind them.
     @MainActor func testThePagesPassTheSystemsAudit() throws {
-        for (route, names) in [
-            ("detail:Books", ["Books", "This year, 5 books", "Reading now", "Piranesi", "Want to read, 3", "Finished, 6", "Add a book"]),
-            ("detail:Films", ["Films", "This year, 9 films", "Want to watch, 3", "Tokyo Story", "October, 3", "Log a film"]),
+        for (route, head, add, shelves) in [
+            ("detail:Books", ["Books", "This year, 5 books"], "Add a book", ["Reading now", "Piranesi", "Want to read, 3", "Finished, 6"]),
+            ("detail:Films", ["Films", "This year, 9 films"], "Log a film", ["Want to watch, 3", "Tokyo Story", "October, 3"]),
         ] {
+            // An iPad's foot is under the head.
+            let names = UIDevice.current.userInterfaceIdiom == .pad ? head + [add] + shelves : head + shelves + [add]
             let app = open(route)
             XCTAssertTrue(app.staticTexts["This year"].firstMatch.waitForExistence(timeout: 60))
             // What an iPad adds with stands under the head, before the shelves.
