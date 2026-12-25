@@ -21,14 +21,17 @@ import Testing
     @Test func aTextIsNoLongerThanItsKind() {
         let long = String(repeating: "lorem ipsum ", count: 90_000)
         func length(_ key: String, _ text: String) -> Int { JSONValue.object([key: .string(text)]).foreign.objectValue?[key]?.stringValue?.count ?? -1 }
-        #expect(length("name", long) == 600)
-        #expect(length("name", String(repeating: "W", count: 900_000)) == 600)
+        #expect(length("name", long) == 200)
+        #expect(length("name", String(repeating: "W", count: 900_000)) == 200)
+        #expect(length("name", "http://" + long) == 200)
+        #expect(length("handle", String(repeating: "a.", count: 126)) == 252)
+        #expect(length("expr", String(repeating: "a + ", count: 128)) == 512)
         #expect(length("note", long) == 3000)
         #expect(length("polyline", String(repeating: "_p", count: 90_000)) == 7200)
         #expect(length("uri", "at://" + String(repeating: "a", count: 90_000)) == 3000)
         // One character, of four hundred thousand marks.
         let marked = JSONValue.object(["name": .string("a" + String(repeating: "\u{301}", count: 400_000))]).foreign.objectValue?["name"]?.stringValue
-        #expect((1...6000).contains(marked?.utf8.count ?? 0))
+        #expect(marked?.unicodeScalars.count == 9)
     }
 
     @Test func aListIsNoLongerThanAnyOfThem() {
