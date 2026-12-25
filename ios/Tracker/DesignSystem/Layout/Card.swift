@@ -61,21 +61,50 @@ struct ConceptCard<Content: View>: View {
 
     private var card: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let title {
-                // The head is 44 high for its action: pulled up, its words sit
-                // where the card's padding ends.
-                SectionHead(title: title, headingLevel: headingLevel, meta: meta, action: action)
-                    .padding(.top, -10)
-                    .padding(.bottom, Space.s1)
-            }
+            if let title { ConceptCardHead(title: title, headingLevel: headingLevel, meta: meta, action: action) }
             content
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(pad.insets)
-        .foregroundStyle(Palette.ink)
-        .background(fill, in: .rounded(Radius.cardLarge))
-        .innerRing(tone == .surface ? Palette.fill2 : .clear, in: .rounded(Radius.cardLarge))
-        .trackerLabel(label)
+        .conceptCard(tone: tone, pad: pad)
+    }
+}
+
+/// A panel's heading.
+struct ConceptCardHead: View {
+    let title: String
+    var headingLevel = 2
+    var meta: String?
+    var action: SectionAction?
+
+    var body: some View {
+        // The head is 44 high for its action: pulled up, its words sit where
+        // the card's padding ends.
+        SectionHead(title: title, headingLevel: headingLevel, meta: meta, action: action)
+            .padding(.top, -10)
+            .padding(.bottom, Space.s1)
+    }
+}
+
+extension View {
+    /// The panel itself, for what is a card on iPad and lies on a phone's page:
+    /// one view with the panel (`isShown`) and without keeps what is in it.
+    func conceptCard(isShown: Bool = true, tone: CardTone = .surface, pad: CardPadding = .md) -> some View {
+        modifier(CardFacePanel(isShown: isShown, tone: tone, pad: pad))
+    }
+}
+
+private struct CardFacePanel: ViewModifier {
+    let isShown: Bool
+    let tone: CardTone
+    let pad: CardPadding
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(isShown ? pad.insets : EdgeInsets())
+            .foregroundStyle(Palette.ink)
+            .background(isShown ? fill : .clear, in: .rounded(Radius.cardLarge))
+            .innerRing(isShown && tone == .surface ? Palette.fill2 : .clear, in: .rounded(Radius.cardLarge))
+            .trackerLabel(label)
     }
 
     private var fill: Color {
