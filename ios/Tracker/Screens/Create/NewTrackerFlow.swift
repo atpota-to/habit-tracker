@@ -207,8 +207,11 @@ private struct NewTrackerPage: View {
     }
 
     private var onePageLink: some View {
-        Button(model.state.onePageSwitch) { go(.open(model.state.isOnePage ? .kind : .all)) }
-            .buttonStyle(.concept(.text, size: .sm))
+        // In line with the steps over it, where a narrow window breaks it.
+        Button { go(.open(model.state.isOnePage ? .kind : .all)) } label: {
+            Text(verbatim: model.state.onePageSwitch).multilineTextAlignment(.leading)
+        }
+        .buttonStyle(.concept(.text, size: .sm))
     }
 
     private func form(_ step: NewTrackerStep) -> some View {
