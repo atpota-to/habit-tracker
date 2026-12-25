@@ -13,11 +13,11 @@ struct PublicBar: View {
         if layout == .phone {
             // Equal halves; stacked where half is too narrow for either's words.
             ButtonRow(spacing: Space.s2, even: true) { buttons(.lg) }
-            .padding(.vertical, Space.s3)
-            .padding(.horizontal, Space.gutter)
-            .hairline(.top)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(Text(verbatim: "Sign in or create an account"))
+                .padding(.vertical, Space.s3)
+                .padding(.horizontal, Space.gutter)
+                .hairline(.top)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(Text(verbatim: "Sign in or create an account"))
         } else {
             PageBody {
                 ViewThatFits(in: .horizontal) {
