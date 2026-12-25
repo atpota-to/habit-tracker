@@ -824,10 +824,10 @@ enum JSMapKey: Hashable {
 /// first-seen order.
 struct OrderedTally<Value> {
     private(set) var items: [(key: String, value: Value)] = []
-    private var index: [[UInt8]: Int] = [:]
+    private var index: [CodeUnits: Int] = [:]
 
     mutating func update(_ key: String, _ body: (Value?) -> Value) {
-        let units = Array(key.utf8)
+        let units = CodeUnits(key)
         if let i = index[units] {
             items[i].value = body(items[i].value)
         } else {
