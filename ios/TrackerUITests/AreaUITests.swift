@@ -90,6 +90,27 @@ nonisolated final class AreaUITests: XCTestCase {
         wait(app.staticTexts["9 trackers"].firstMatch)
     }
 
+    /// Esc empties a search in a sheet, and closes the sheet once it is empty.
+    @MainActor func testEscapeInTheAddSheetsSearch() {
+        let app = open()
+        wait(starting(app, "Run, 14.1"), 60)
+        app.buttons["Edit"].firstMatch.tap()
+        app.buttons["Add trackers and challenges"].firstMatch.tap()
+        let search = app.descendants(matching: .any).matching(
+            NSPredicate(format: "elementType IN %@", [XCUIElement.ElementType.textField, .searchField].map(\.rawValue))).firstMatch
+        wait(search)
+        search.tap()
+        search.typeText("Read")
+        let clear = app.buttons["Clear search"].firstMatch
+        wait(clear)
+        XCTAssertTrue(HardwareKey.escape.press())
+        XCTAssertTrue(clear.waitForNonExistence(timeout: 5), "it empties")
+        XCTAssertTrue(search.exists, "and the sheet stays")
+        XCTAssertTrue(HardwareKey.escape.press())
+        XCTAssertTrue(search.waitForNonExistence(timeout: 5), "then it closes")
+        XCTAssertTrue(app.buttons["Add trackers and challenges"].firstMatch.exists)
+    }
+
     @MainActor func testItsDetails() {
         let app = open()
         wait(starting(app, "Run, 14.1"), 60)
