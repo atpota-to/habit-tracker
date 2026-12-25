@@ -74,8 +74,15 @@ import TrackerKit
     private func tracker(_ id: String) async throws -> RepoRecord {
         let did = try await signedIn()
         if IntentLogging.isAnothers(id, than: did) { throw IntentFailure.otherAccount }
-        guard let tracker = store.tracker(byUri: id) else { throw store.isTrackerGone(id) ? IntentFailure.gone : IntentFailure.notLoaded }
-        return tracker
+        if let held = store.tracker(byUri: id) { return held }
+        // What was here at the last launch is on the page before the load has
+        // read anything: one it doesn't have may be new, or gone.
+        let store = store
+        await wait(patience.load) {
+            store.tracker(byUri: id) != nil || store.isTrackerGone(id) || !store.isOnline || store.did != did
+        }
+        if let tracker = store.tracker(byUri: id) { return tracker }
+        throw store.isTrackerGone(id) ? IntentFailure.gone : IntentFailure.notLoaded
     }
 
     /// One that is logged by hand.
