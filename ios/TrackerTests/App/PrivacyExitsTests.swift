@@ -169,7 +169,7 @@ import TrackerKit
         }
         #expect(!sensitive.isEmpty)
         for tracker in sensitive {
-            #expect(store.glanceEntriesByTracker[tracker.uri] == store.entriesByTracker[tracker.uri], "\(tracker.tracker.name ?? "")")
+            #expect(store.glanceEntriesByTracker[tracker.uri] == store.entriesByTracker[tracker.uri], "\(tracker.tracker.name)")
             #expect(store.effectiveEntriesByTracker[tracker.uri] != store.entriesByTracker[tracker.uri])
         }
         #expect(app.kept()["health-overlay.json"] != nil)

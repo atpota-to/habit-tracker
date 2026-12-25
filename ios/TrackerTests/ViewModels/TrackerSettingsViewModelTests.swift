@@ -129,7 +129,7 @@ import TrackerKit
     @Test func aDraftStaysWhileItsPageIsOnAStack() throws {
         let uri = try tracker("Run").uri, router = container.router
         router.openTrackerSettings(uri)
-        weak var draft = try settings("Run")
+        weak let draft = try settings("Run")
         #expect(draft != nil)
         draft?.draft.name = "Runs"
         router.select(.home)
