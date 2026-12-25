@@ -30,6 +30,27 @@ nonisolated final class FriendsUITests: XCTestCase {
         app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
     }
 
+    /// A supporter's badge is read with their name, on a card and in a reply.
+    @MainActor func testASupporterIsReadAsOne() {
+        var app = open()
+        XCTAssertTrue(app.buttons["Mira Okafor"].firstMatch.waitForExistence(timeout: 60))
+        app.buttons["All"].tap()
+        let priya = app.buttons["Priya Nair · Supporter"].firstMatch
+        XCTAssertTrue(priya.waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertFalse(app.buttons["Priya Nair"].exists, "never without it")
+
+        app = open("person:Priya/check-ins")
+        // Every card there is hers, so its heading says when too.
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Priya Nair · Supporter · '")).firstMatch
+            .waitForExistence(timeout: 60), app.debugDescription)
+        let replies = app.buttons["Replies, 1"].firstMatch
+        for _ in 0..<6 where !(replies.exists && replies.isHittable) { app.swipeUp() }
+        replies.tap()
+        let reply = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Next week, the roof.'")).firstMatch
+        XCTAssertTrue(reply.waitForExistence(timeout: 20))
+        XCTAssertTrue(reply.label.hasPrefix("Priya Nair · Supporter"), reply.label)
+    }
+
     /// A like goes and comes back, and a reply is left: on a phone on the
     /// check-in's page, on iPad under its card.
     @MainActor func testALikeAndAReply() {

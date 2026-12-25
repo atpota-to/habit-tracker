@@ -108,7 +108,8 @@ private struct CardBody: View {
             nameTarget: nameTarget, meta: words.meta,
             items: words.chips.map { FeedCardItem(id: $0.id, text: $0.text, color: TrackerLabel(rawValue: $0.color)) },
             notes: words.notes.map { FeedCardNote(id: $0.id, tracker: $0.tracker, color: TrackerLabel(rawValue: $0.color), text: $0.text) },
-            likes: likes(foot), replies: replies(foot), more: more(owns), headingLevel: headingLevel, metaInHeading: metaInHeading
+            likes: likes(foot), replies: replies(foot), more: more(owns), headingLevel: headingLevel, metaInHeading: metaInHeading,
+            badgeName: isSupporter ? SupporterBadge.word : nil
         ) {
             if isSupporter { SupporterBadge(size: .xs) }
         } thread: {
