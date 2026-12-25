@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- The app's privacy manifest (docs/ios/port/00-conventions.md §2, C-80). The collected types are
-     25-health-opt-in §10.4's, and match the App Store Connect answers. -->
+     25-health-opt-in §10.4's and, for purchases, 24-supporters-storekit §9.5's, and match the App Store Connect answers. -->
 <plist version="1.0">
 <dict>
 	<key>NSPrivacyTracking</key>
@@ -42,8 +42,6 @@
 			<key>NSPrivacyCollectedDataTypePurposes</key>
 			<array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
 		</dict>
-		<!-- from N6.5, Purchase History, as 24 §9.5 gives it (Linked, not Tracking,
-		     AppFunctionality):
 		<dict>
 			<key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypePurchaseHistory</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key><true/>
@@ -51,7 +49,6 @@
 			<key>NSPrivacyCollectedDataTypePurposes</key>
 			<array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
 		</dict>
-		-->
 		<!-- once the owner confirms I-12's first item (the four others in the table's third
 		     row), or on its default at F7.3 with no answer (00 C-80), so the manifest and the
 		     App Store Connect answers match:
