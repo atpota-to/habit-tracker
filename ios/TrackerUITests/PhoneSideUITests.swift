@@ -75,8 +75,7 @@ nonisolated final class PhoneSideUITests: XCTestCase {
         app.tabBars.buttons["Home"].firstMatch.tap()
         press("Log", in: app)
         XCTAssertTrue(app.staticTexts["Log something"].waitForExistence(timeout: 10))
-        // Home's own row for it is called "Weight" alone.
-        reach("Weight, ", in: app).tap()
+        reach("Weight", in: app).tap()
         press("Log", beginning: true, in: app)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Logged'")).firstMatch.waitForExistence(timeout: 10))
     }
