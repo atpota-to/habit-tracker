@@ -176,12 +176,7 @@ private struct RowReader {
     }
 
     /// The scale's word for a rating: "Good"; "" without one.
-    private func ratingWord(_ real: Double) -> String {
-        let range = t.value["rating"]?.objectValue, low = jsNumber(range?["min"])
-        let i = jsRound(real) - (low.isFinite ? low : 1)
-        guard let labels = range?["labels"]?.arrayValue, i >= 0, i < Double(labels.count), i == i.rounded() else { return "" }
-        return Analytics.truthyString(labels[Int(i)]) ?? ""
-    }
+    private func ratingWord(_ real: Double) -> String { HomeModel.ratingWord(t, real) }
 
     /// Against a target: a day's benchmark reads today, any other what the
     /// goal engine reads (its period's sum or average, the last reading).

@@ -37,4 +37,7 @@ import TrackerKit
         guard try !self.types().isSubset(of: types) else { return }
         try table.change { $0 = $0.filter { types.contains($0.key) } }
     }
+
+    /// Nothing is linked any more.
+    func forget() throws { try table.forget() }
 }
