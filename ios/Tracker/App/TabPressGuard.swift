@@ -33,7 +33,10 @@ private struct TabPressGuard: UIViewControllerRepresentable {
         return finder
     }
 
-    func updateUIViewController(_ finder: TabFinder, context: Context) { finder.isBarAway = isBarAway }
+    func updateUIViewController(_ finder: TabFinder, context: Context) {
+        finder.isBarAway = isBarAway
+        if BarX.mode == 4 { DispatchQueue.main.async { finder.settle() } }
+    }
 }
 
 /// Finds the tab bar controller it is in, once it is shown there.
@@ -53,6 +56,12 @@ private final class TabFinder: UIViewController {
     override func didMove(toParent parent: UIViewController?) {
         super.didMove(toParent: parent)
         if isBarAway, let tabs = tabBarController, !tabs.isTabBarHidden { tabs.setTabBarHidden(true, animated: false) }
+    }
+
+    func settle() {
+        guard isBarAway, viewIfLoaded?.window != nil, let tabs = tabBarController, !tabs.isTabBarHidden else { return }
+        print("PROBE settle hides")
+        tabs.setTabBarHidden(true, animated: false)
     }
 
     override func viewIsAppearing(_ animated: Bool) {

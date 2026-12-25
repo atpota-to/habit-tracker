@@ -23,7 +23,7 @@ struct PlaceTabs: View {
         TabView(selection: Binding(get: { router.selectedTab }, set: { router.select($0) })) {
             ForEach(Place.allCases, id: \.self) { place in
                 Tab(value: place) {
-                    PlaceStack(place: place).guardsTabBar(isAway: !hasBar).tabBarAway(!hasBar)
+                    PlaceStack(place: place).guardsTabBar(isAway: !hasBar || (BarX.mode == 4 && router.hasOwnFoot(place))).tabBarAway(!hasBar)
                 } label: {
                     PlaceLabel(place: place, isCurrent: isUp && place == router.selectedTab)
                 }
@@ -184,6 +184,7 @@ extension View {
 
 private struct HidesTabBar: ViewModifier {
     let hides: Bool
+    @State private var again = false
     @Environment(\.layoutMode) private var layout
     @Environment(\.place) private var place
     @Environment(\.appRoute) private var route
@@ -197,6 +198,7 @@ private struct HidesTabBar: ViewModifier {
         content
             .environment(\.isUnderClock, running != nil)
             .toolbarVisibility(visibility, for: .tabBar)
+            .onChange(of: layout) { if BarX.mode == 3 { again = true; Task { try? await Task.sleep(for: .milliseconds(1)); again = false } } }
             .safeAreaInset(edge: .top, spacing: 0) {
                 if let running { RunningClockBand(running: running) }
             }
@@ -207,9 +209,12 @@ private struct HidesTabBar: ViewModifier {
 
     private var visibility: Visibility {
         guard layout == .phone else { return .hidden }
+        if again { return .automatic }
         guard hides, let place else { return .automatic }
         // Hidden under a page that is open over this one, it would be hidden
         // there too.
         return route == nil || router.path(of: place).last == route ? .hidden : .automatic
     }
 }
+
+enum BarX { static var mode = 0 }

@@ -29,15 +29,17 @@ import UIKit
         let window: UIWindow
 
         /// - Parameter words: The app's launch arguments, a space in one as "%20".
-        init(_ words: String = "-fixture default", size: CGSize, shape: Shape) async throws {
+        init(_ words: String = "-fixture default", size: CGSize, shape: Shape, starts: Bool = true, text: UIContentSizeCategory? = nil, idiom: UIUserInterfaceIdiom? = nil, before: (AppContainer) -> Void = { _ in }) async throws {
             let launch = words.split(separator: " ").map { String($0).replacingOccurrences(of: "%20", with: " ") }
             let arguments = try #require(try PreviewArguments(launch: ["Tracker"] + launch))
             container = AppContainer.preview(try PreviewFixture.world(arguments, timeZone: try #require(TimeZone(identifier: "Europe/London"))))
-            await container.start()
+            if starts { await container.start() }
+            before(container)
             let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
             window = UIWindow(windowScene: scene)
-            window.traitOverrides.userInterfaceIdiom = shape == .wideButLow ? .phone : .pad
+            window.traitOverrides.userInterfaceIdiom = idiom ?? (shape == .wideButLow ? .phone : .pad)
             become(size, shape)
+            if let text { window.traitOverrides.preferredContentSizeCategory = text }
             window.rootViewController = UIHostingController(rootView: AppRootView(container: container))
             window.isHidden = false
         }
@@ -287,5 +289,291 @@ import UIKit
         window.layoutIfNeeded()
         #expect(line.y == max(controls.height, 12))
         #expect(button.x == max(controls.width, 16))
+    }
+
+    // PROBES
+    private static let wide = CGSize(width: 820, height: 1180), narrow = CGSize(width: 375, height: 800)
+
+    @MainActor private func bar(_ stage: Stage) -> String {
+        guard let places = stage.places else { return "no tabs" }
+        let bar = places.tabBar
+        let at = bar.convert(bar.bounds, to: stage.window)
+        let seen = !places.isTabBarHidden && bar.window != nil && !bar.isHidden && bar.alpha > 0 && at.minY < stage.window.bounds.maxY - 10
+        return "hidden=\(places.isTabBarHidden) seen=\(seen) y=\(Int(at.minY)) pageX=\(Int(stage.pageX ?? -1)) inset=\(places.selectedViewController.map { Int($0.view.safeAreaInsets.bottom) } ?? -1)"
+    }
+
+    @MainActor private func filled(_ stage: Stage) -> String {
+        (stage.places?.tabBar.items ?? []).map { $0.image.map { "\($0)".contains(".fill)") ? "F" : "o" } ?? "-" }.joined()
+    }
+
+    @MainActor private func shoot(_ stage: Stage, _ name: String) {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: stage.window.bounds.size, format: format).image { _ in
+            stage.window.drawHierarchy(in: stage.window.bounds, afterScreenUpdates: true)
+        }
+        try? image.pngData()?.write(to: URL(filePath: "/private/tmp/claude-501/s/285632413746/scratchpad/tmp/bar-check/shots/\(name).png"))
+    }
+
+    @Test func probeFeet() async throws {
+        for idiom in [UIUserInterfaceIdiom.pad, .phone] {
+            for route in ["detail:Run", "/friends/groups"] {
+                for startsWide in [false, true] {
+                    let name = "\(idiom == .pad ? "pad" : "phone")-\(route == "detail:Run" ? "run" : "groups")-\(startsWide ? "crossed" : "launched")"
+                    let stage = try await Stage("-fixture default -social -route " + route, size: startsWide ? Self.wide : Self.narrow, shape: startsWide ? .wide : .narrow, idiom: idiom)
+                    let router = stage.container.router
+                    try await stage.wait("the shell") { router.phase == .ready && stage.places != nil }
+                    try await Task.sleep(for: .milliseconds(1500))
+                    if startsWide { stage.become(Self.narrow, .narrow) }
+                    try await Task.sleep(for: .milliseconds(1500))
+                    print("PROBE feet \(name) foot=\(router.hasOwnFoot(router.selectedTab)) \(bar(stage))")
+                    shoot(stage, name)
+                    router.goBack()
+                    try await Task.sleep(for: .milliseconds(1500))
+                    print("PROBE feet \(name) back \(router.currentPath) \(bar(stage))")
+                    router.open(address: "/friends/groups")
+                    try await Task.sleep(for: .milliseconds(1500))
+                    print("PROBE feet \(name) again \(router.currentPath) foot=\(router.hasOwnFoot(router.selectedTab)) \(bar(stage))")
+                }
+            }
+        }
+    }
+
+    @Test func probeModes() async throws {
+        defer { BarX.mode = 0 }
+        for mode in [0, 3, 4] {
+            BarX.mode = mode
+            var frames: Frames?
+            func watch(_ stage: Stage) { frames?.stop(); frames = Frames { [weak stage] in stage?.places.map { $0.view.window != nil && !$0.isTabBarHidden } ?? false } }
+            func say(_ name: String, _ stage: Stage) async throws {
+                try await Task.sleep(for: .milliseconds(1000))
+                frames?.stop()
+                let router = stage.container.router
+                let wanted = stage.window.bounds.width < 500 && !router.hasOwnFoot(router.selectedTab), now = bar(stage)
+                print("PROBE mode\(mode) \(now.contains("seen=\(wanted)") ? "ok " : "BAD") \(name) \(router.currentPath.suffix(20)) bar in \(frames?.hits ?? -1) of \(frames?.seen ?? -1) \(now)")
+                watch(stage)
+            }
+            for how in ["route", "gated", "kept", "link", "kept2", "link2", "cold"] {
+                let run = "/profile/did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mr2t7k2s22k2"
+                let stage = try await Stage("-fixture default -social" + (["route", "gated", "cold"].contains(how) ? " -route detail:Run" : ""), size: Self.narrow, shape: .narrow, starts: how != "cold", before: { if how == "gated" { $0.router.gate(.ready) } })
+                let router = stage.container.router
+                watch(stage)
+                if how == "cold" { try await Task.sleep(for: .milliseconds(300)); watch(stage); await stage.container.start() }
+                if how.hasSuffix("2") { try await Task.sleep(for: .milliseconds(20)) }
+                if how.hasPrefix("kept") { router.putBack(KeptPlaces(did: stage.container.store.did!, place: .friends, stacks: [.friends: DeepLink.resolve("/friends/groups", me: router.me()).stack])) }
+                if how.hasPrefix("link") { router.open(address: run) }
+                try await stage.wait("the shell") { stage.container.router.phase == .ready && stage.places != nil }
+                try await say(how, stage)
+                if mode == 0, how != "route" { continue }
+                stage.container.router.goBack()
+                try await say("back", stage)
+                stage.container.router.open(address: "/friends/groups")
+                try await say("groups", stage)
+                stage.container.router.goBack()
+                try await say("back", stage)
+            }
+            do {
+                let stage = try await Stage("-fixture default -social -route detail:Run", size: Self.wide, shape: .wide)
+                let router = stage.container.router
+                try await stage.wait("the shell") { router.phase == .ready && stage.places != nil }
+                try await say("wide", stage)
+                stage.become(Self.narrow, .narrow)
+                try await say("crossed", stage)
+                router.goBack()
+                try await say("crossed back", stage)
+                stage.become(Self.wide, .wide)
+                try await say("wide", stage)
+                router.open(address: "/friends/groups")
+                try await say("wide groups", stage)
+                router.select(.home)
+                try await say("wide home", stage)
+                stage.become(Self.narrow, .narrow)
+                try await say("narrow home", stage)
+                router.select(.friends)
+                try await say("narrow to groups", stage)
+                router.select(.you)
+                try await say("narrow you", stage)
+                router.select(.friends)
+                try await say("narrow to groups again", stage)
+                stage.become(Self.wide, .wide)
+                try await say("wide groups", stage)
+                stage.become(Self.narrow, .narrow)
+                try await say("narrow groups", stage)
+                router.goBack()
+                try await say("friends", stage)
+            }
+            frames?.stop()
+        }
+    }
+
+    /// How a page with its own foot comes to be up, and whether the bar is under it.
+    @Test func probeWhy() async throws {
+        for (name, starts, key) in [("cold", false, false), ("cold key", false, true), ("warm key", true, true), ("warm", true, false)] {
+            let stage = try await Stage("-fixture default -social -route detail:Run", size: CGSize(width: 402, height: 874), shape: .narrow, starts: starts, idiom: .phone)
+            if key { stage.window.makeKeyAndVisible() }
+            if !starts {
+                try await Task.sleep(for: .milliseconds(400))
+                await stage.container.start()
+            }
+            let router = stage.container.router
+            try await stage.wait("the shell") { router.phase == .ready && stage.places != nil }
+            for ms in [100, 400, 1500] {
+                try await Task.sleep(for: .milliseconds(ms))
+                print("PROBE why \(name) +\(ms) foot=\(router.hasOwnFoot(router.selectedTab)) \(bar(stage))")
+            }
+        }
+    }
+
+    @Test func probeLargeTextAtLaunch() async throws {
+        for starts in [true, false] {
+            for width in [600.0, 700, 820] {
+                let stage = try await Stage(size: CGSize(width: width, height: 1000), shape: .wide, starts: starts, text: .accessibilityExtraExtraExtraLarge)
+                if !starts { try await Task.sleep(for: .milliseconds(300)); print("PROBE large booting \(width) \(bar(stage))"); await stage.container.start() }
+                try await stage.wait("the shell") { stage.container.router.phase == .ready && stage.places != nil }
+                try await Task.sleep(for: .milliseconds(1500))
+                print("PROBE large starts=\(starts) \(width) \(bar(stage)) \(filled(stage)) class=\(stage.window.traitCollection.horizontalSizeClass.rawValue)")
+            }
+        }
+    }
+
+    @Test func probeCrossAtOnce() async throws {
+        for starts in [true, false] {
+            for ms in [0, 1, 16, 33, 50, 80, 120, 200, 400] {
+                for toNarrow in [true, false] {
+                    let stage = try await Stage(size: toNarrow ? Self.wide : Self.narrow, shape: toNarrow ? .wide : .narrow, starts: starts)
+                    if !starts { Task { await stage.container.start() } }
+                    if ms > 0 { try await Task.sleep(for: .milliseconds(ms)) }
+                    stage.become(toNarrow ? Self.narrow : Self.wide, toNarrow ? .narrow : .wide)
+                    try await stage.wait("the shell") { stage.container.router.phase == .ready && stage.places != nil }
+                    try await Task.sleep(for: .milliseconds(900))
+                    print("PROBE cross starts=\(starts) \(toNarrow ? "to narrow" : "to wide") after \(ms): \(bar(stage)) \(filled(stage))")
+                }
+            }
+        }
+    }
+
+    @Test func probePlaces() async throws {
+        for launch in ["", " -route detail:Run", " -route /friends/groups", " -route /settings"] {
+            for startsWide in [true, false] {
+                let stage = try await Stage("-fixture default -social" + launch, size: startsWide ? Self.wide : Self.narrow, shape: startsWide ? .wide : .narrow)
+                let router = stage.container.router
+                try await stage.wait("the shell") { router.phase == .ready && stage.places != nil }
+                try await Task.sleep(for: .milliseconds(900))
+                var isWide = startsWide
+                func say(_ what: String) {
+                    let wanted = !isWide && !router.hasOwnFoot(router.selectedTab)
+                    let now = bar(stage)
+                    print("PROBE places\(launch) \(now.contains("seen=\(wanted)") ? "ok " : "BAD") \(isWide ? "wide" : "narrow") \(what) \(router.currentPath) wants=\(wanted) \(now) \(filled(stage))")
+                }
+                func cross() async throws {
+                    isWide.toggle()
+                    stage.become(isWide ? Self.wide : Self.narrow, isWide ? .wide : .narrow)
+                    try await Task.sleep(for: .milliseconds(700))
+                    say("crossed")
+                }
+                func go(_ place: Place) async throws {
+                    router.select(place)
+                    try await Task.sleep(for: .milliseconds(600))
+                    say("place")
+                }
+                say("launched")
+                try await cross()
+                try await go(.trackers)
+                try await cross()
+                try await go(.friends)
+                try await go(.trackers)
+                try await cross()
+                try await go(.friends)
+                try await go(.you)
+                try await cross()
+                try await go(.home)
+                try await go(.you)
+                try await cross()
+                try await go(.home)
+                router.open(address: "/friends/groups")
+                try await Task.sleep(for: .milliseconds(900))
+                say("groups")
+                try await cross()
+                try await cross()
+                try await cross()
+                router.goBack()
+                try await Task.sleep(for: .milliseconds(900))
+                say("back")
+                try await cross()
+                router.open(address: "/friends/groups")
+                try await Task.sleep(for: .milliseconds(900))
+                say("groups")
+                try await cross()
+                router.goBack()
+                try await Task.sleep(for: .milliseconds(900))
+                say("back")
+                try await cross()
+                try await go(.trackers)
+                try await cross()
+                try await go(.friends)
+            }
+        }
+    }
+
+    @Test func probeBooting() async throws {
+        let stage = try await Stage(size: Self.wide, shape: .wide, starts: false)
+        try await Task.sleep(for: .milliseconds(500))
+        print("PROBE boot wide \(bar(stage)) \(filled(stage))")
+        for _ in 0..<2 {
+            stage.become(Self.narrow, .narrow)
+            try await Task.sleep(for: .milliseconds(900))
+            print("PROBE boot narrow \(bar(stage)) \(filled(stage))")
+            stage.become(Self.wide, .wide)
+            try await Task.sleep(for: .milliseconds(900))
+            print("PROBE boot wide \(bar(stage)) \(filled(stage))")
+        }
+        stage.become(Self.narrow, .narrow)
+        await stage.container.start()
+        try await stage.wait("the shell") { stage.container.router.phase == .ready }
+        try await Task.sleep(for: .milliseconds(900))
+        print("PROBE boot ready \(bar(stage)) \(filled(stage))")
+    }
+
+    @Test func probeShells() async throws {
+        for startsWide in [true, false] {
+            let stage = try await Stage("-fixture default -social -accounts", size: startsWide ? Self.wide : Self.narrow, shape: startsWide ? .wide : .narrow)
+            let c = stage.container, router = c.router
+            var isWide = startsWide
+            func say(_ what: String) async throws {
+                try await Task.sleep(for: .milliseconds(1200))
+                let wanted = !isWide && !router.hasOwnFoot(router.selectedTab), now = bar(stage)
+                print("PROBE shells \(now.contains("seen=\(wanted)") ? "ok " : "BAD") \(isWide ? "wide" : "narrow") \(what) \(router.phase as Any) \(router.currentPath) \(now) \(filled(stage))")
+            }
+            func cross() async throws {
+                isWide.toggle()
+                stage.become(isWide ? Self.wide : Self.narrow, isWide ? .wide : .narrow)
+                try await say("crossed")
+            }
+            try await stage.wait("the shell") { router.phase == .ready && stage.places != nil }
+            try await say("launched")
+            let me = c.store.did
+            print("PROBE accounts \(c.auth.accounts.map { "\($0.entry.did) \($0.active) \($0.signedIn)" })")
+            if let other = c.auth.accounts.first(where: { !$0.active && $0.signedIn })?.entry.did {
+                print("PROBE switch \(await c.auth.switchAccount(other, leavePending: true).ok)")
+                try await say("switched")
+                try await cross()
+                print("PROBE switch \(await c.auth.switchAccount(me!, leavePending: true).ok)")
+                try await say("switched back")
+                try await cross()
+            }
+            c.onboarding.show()
+            try await say("first run")
+            c.onboarding.close()
+            try await say("first run over")
+            c.onboarding.show()
+            try await cross()
+            c.onboarding.close()
+            try await say("first run over, crossed")
+            try await cross()
+            _ = await c.auth.logout()
+            _ = await c.auth.logout()
+            try await say("signed out")
+            try await cross()
+        }
     }
 }
