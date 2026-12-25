@@ -176,7 +176,9 @@ private struct PlacesScene: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .onChange(of: kept, initial: true) { _, now in print("PROBE kept now", now.map { String(decoding: $0, as: UTF8.self) } ?? "nil", "phase", String(describing: router.phase)) }
             .onAppear {
+                print("PROBE appear", isRestored, kept?.count ?? -1)
                 guard !isRestored else { return }
                 isRestored = true
                 if Self.isOn, let places = kept.flatMap({ try? JSONDecoder().decode(KeptPlaces.self, from: $0) }) { router.putBack(places) }
