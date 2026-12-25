@@ -350,12 +350,12 @@ public struct Dates: Sendable {
     public func groupByDay(_ entries: [EntryRef], now: Date) -> [DayBlock] {
         let today = dayKey(now)
         var out: [DayBlock] = []
-        var index: [[UInt8]: Int] = [:]
+        var index: [CodeUnits: Int] = [:]
         for entry in entries {
             let raw = entry.value["date"]
             guard jsTruthy(raw) else { continue }
             let date = jsString(raw)
-            let key = Array(date.utf8)
+            let key = CodeUnits(date)
             if let at = index[key] {
                 out[at].items.append(entry)
                 out[at].count += 1
