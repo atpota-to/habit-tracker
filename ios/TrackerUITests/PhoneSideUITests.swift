@@ -58,7 +58,7 @@ nonisolated final class PhoneSideUITests: XCTestCase {
         app.tabBars.buttons["Trackers"].firstMatch.tap()
         press("New", in: app)
         XCTAssertTrue(app.staticTexts["What do you want to track?"].waitForExistence(timeout: 10))
-        reach("A count", in: app).tap()
+        reach("A count", beginning: true, in: app).tap()
         press("Next", in: app)
         let name = app.textFields["Name"]
         XCTAssertTrue(name.waitForExistence(timeout: 10))
@@ -76,16 +76,16 @@ nonisolated final class PhoneSideUITests: XCTestCase {
         press("Log", in: app)
         XCTAssertTrue(app.staticTexts["Log something"].waitForExistence(timeout: 10))
         reach("Weight", in: app).tap()
-        press("Log", beginning: true, in: app)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Logged'")).firstMatch.waitForExistence(timeout: 10))
+        press("Set to 71.4 kg", in: app)
+        XCTAssertTrue(app.staticTexts["Logged 71.4 kg of Weight"].waitForExistence(timeout: 10))
     }
 
     // MARK: Ways
 
     /// Presses what is on screen already. The other places keep their pages, and
     /// theirs may have a button of the same name.
-    @MainActor private func press(_ label: String, beginning: Bool = false, in app: XCUIApplication, line: UInt = #line) {
-        let named = app.buttons.matching(NSPredicate(format: beginning ? "label BEGINSWITH %@" : "label == %@", label))
+    @MainActor private func press(_ label: String, in app: XCUIApplication, line: UInt = #line) {
+        let named = app.buttons.matching(NSPredicate(format: "label == %@", label))
         XCTAssertTrue(named.firstMatch.waitForExistence(timeout: 10), "has \(label)", line: line)
         var button: XCUIElement?
         let end = Date(timeIntervalSinceNow: 15)
@@ -103,20 +103,21 @@ nonisolated final class PhoneSideUITests: XCTestCase {
         XCTAssertTrue(room.insetBy(dx: -1, dy: -1).contains(element.frame), "\(element) at \(element.frame), in \(room)", line: line)
     }
 
-    /// Scrolls the page until the one whose label begins so is clear of its foot.
-    /// The last there is, as the pages kept behind come first. A swipe over the
-    /// whole app would begin in that foot, and scroll nothing; one let go of as
-    /// it moves would go on past what is looked for.
-    @MainActor private func reach(_ label: String, in app: XCUIApplication, line: UInt = #line) -> XCUIElement {
-        let named = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label))
-        XCTAssertTrue(named.firstMatch.waitForExistence(timeout: 10), "has \(label)", line: line)
-        for _ in 0..<12 {
-            if let button = named.allElementsBoundByIndex.last, button.isHittable { return button }
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(
-                forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)),
+    /// Scrolls the page until the button is clear of its foot, under which it
+    /// would call itself hittable. A swipe over the whole app would begin in that
+    /// foot, and scroll nothing; one let go of as it moves would go on past what
+    /// is looked for.
+    @MainActor private func reach(_ label: String, beginning: Bool = false, in app: XCUIApplication, line: UInt = #line) -> XCUIElement {
+        let button = app.buttons.matching(NSPredicate(format: beginning ? "label BEGINSWITH %@" : "label == %@", label)).firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 10), "has \(label)", line: line)
+        let room = 0...(app.frame.height - 100)
+        for _ in 0..<12 where !(room.contains(button.frame.minY) && room.contains(button.frame.maxY)) {
+            let isUnder = button.frame.maxY > room.upperBound
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: isUnder ? 0.6 : 0.35)).press(
+                forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: isUnder ? 0.35 : 0.6)),
                 withVelocity: .default, thenHoldForDuration: 0.1)
         }
-        XCTFail("\(label) at \(named.allElementsBoundByIndex.map(\.frame))", line: line)
-        return named.firstMatch
+        XCTAssertTrue(button.isHittable, "\(label) at \(button.frame)", line: line)
+        return button
     }
 }
