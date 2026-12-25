@@ -306,7 +306,7 @@ private struct NewChallengeFoot: View {
                     Button { go(.on) } label: { Text(verbatim: state.buttonLabel).lineLimit(isLarge ? nil : 1) }
                         .buttonStyle(.concept(
                             .primary, full: true, kbd: layout == .phone ? nil : "Return", busy: state.busy, busyLabel: NewChallengeState.busyLabel))
-                        .keyboardShortcut(.defaultAction)
+                        .keyboardShortcut(ProcessInfo.processInfo.environment["RET"] == "1" ? nil : KeyboardShortcut.defaultAction)
                         .accessibilityHint(Text(verbatim: words))
                 }
             }

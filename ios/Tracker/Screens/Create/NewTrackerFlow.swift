@@ -282,7 +282,7 @@ private struct NewTrackerFoot: View {
             Button { go(.next) } label: { Text(verbatim: state.primary).lineLimit(isLarge ? nil : 1) }
                 .buttonStyle(.concept(
                     .primary, full: true, kbd: layout == .phone ? nil : "Enter", busy: state.isCreating, busyLabel: CreateTrackerState.creating))
-                .keyboardShortcut(.defaultAction)
+                .keyboardShortcut(ProcessInfo.processInfo.environment["RET"] == "1" ? nil : KeyboardShortcut.defaultAction)
                 .accessibilityHint(Text(verbatim: reason))
         }
     }

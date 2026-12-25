@@ -7,10 +7,11 @@
 import XCTest
 
 nonisolated final class ChallengeUITests: XCTestCase {
-    @MainActor private func open(_ route: String, _ arguments: [String] = ["-social", "-spaces"]) -> XCUIApplication {
-        continueAfterFailure = false
+    @MainActor private func open(_ route: String, _ arguments: [String] = ["-social", "-spaces"], foot: String? = nil, ret: String = "0") -> XCUIApplication {
+        continueAfterFailure = foot != nil
         let app = XCUIApplication()
         app.launchArguments = ["-fixture", "default", "-route", route] + arguments
+        if let foot { app.launchEnvironment = ["FOOT": foot, "RET": ret] }
         app.launch()
         return app
     }
@@ -118,6 +119,38 @@ nonisolated final class ChallengeUITests: XCTestCase {
 
     /// What it counts, a rule that is missing, a name, then it is made and its
     /// page opens.
+    @MainActor func testTmpFoot() {
+        continueAfterFailure = true
+        for (foot, ret) in [("0", "0"), ("2", "0"), ("0", "1"), ("1", "0"), ("0", "0"), ("2", "0"), ("0", "1")] {
+            let app = open("/friends/groups/new", foot: foot, ret: ret)
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'One of my trackers'")).firstMatch.tap()
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Run'")).firstMatch.tap()
+            app.buttons["Next: the rules"].firstMatch.tap()
+            let next = app.buttons["Next: who it’s for"].firstMatch
+            _ = next.waitForExistence(timeout: 10)
+            next.tap()
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Most'")).firstMatch.tap()
+            let name = app.textFields["Name"].firstMatch
+            name.tap()
+            name.typeText("Winter miles\n")
+            let made = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Create'")).firstMatch
+            _ = made.waitForExistence(timeout: 5)
+            NSLog("TMPFOOT challenge foot=\(foot) ret=\(ret) \(made.exists ? made.label : "no step 3: \(String(describing: name.value))")")
+        }
+        for (foot, ret) in [("0", "0"), ("2", "0"), ("0", "1"), ("0", "0")] {
+            let app = open("/trackers/new/details", ["-new-tracker", "count"], foot: foot, ret: ret)
+            let next = app.buttons["Next: goal"].firstMatch
+            _ = next.waitForExistence(timeout: 30)
+            next.tap()
+            let name = app.textFields["Name"].firstMatch
+            name.tap()
+            name.typeText("Winter miles\n")
+            let went = app.staticTexts["Give it a goal?"].firstMatch.waitForExistence(timeout: 5)
+            if went { app.buttons["Back"].firstMatch.tap(); _ = name.waitForExistence(timeout: 5) }
+            NSLog("TMPFOOT tracker foot=\(foot) ret=\(ret) went=\(went) \(String(describing: name.value))")
+        }
+    }
+
     @MainActor func testStartingOne() {
         let app = open("/friends/groups/new")
         let mine = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'One of my trackers'")).firstMatch
