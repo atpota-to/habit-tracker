@@ -221,6 +221,8 @@ nonisolated final class NewTrackerTests: XCTestCase {
             XCTAssertTrue(app.staticTexts.firstMatch.waitForExistence(timeout: 60))
             // Every one is heard from, whatever one of them has.
             continueAfterFailure = true
+            // The foot stands over a long form, and is read after all of it.
+            if step == "/all" { try assertReads(app, ["Everything on one page", "What it tracks", "Details", "Goal", "Create Meals"], step) }
             try auditThemes(app, "\(step) \(draft)")
         }
     }

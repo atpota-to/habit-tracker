@@ -16,6 +16,7 @@ struct TrackerApp: App {
     private let container = AppContainer.shared
 
     init() {
+        zCrashWatch()
         #if DEBUG
         FontCheck.run()
         #endif
