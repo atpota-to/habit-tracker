@@ -26,8 +26,8 @@ nonisolated final class SupportTests: XCTestCase {
         let terms = app.links["Terms of use"]
         XCTAssertTrue(terms.waitForExistence(timeout: 10) && app.links["Privacy policy"].exists)
         terms.tap()
-        // Safari's own button.
-        let close = app.buttons["Close"].firstMatch
+        // Safari's own, not the sheet's.
+        let close = app.otherElements["TopBrowserBar"].buttons["Close"].firstMatch
         XCTAssertTrue(close.waitForExistence(timeout: 20))
         close.tap()
         XCTAssertTrue(terms.wait(for: \.isHittable, toEqual: true, timeout: 20))

@@ -22,7 +22,10 @@ struct SafariSheet: UIViewControllerRepresentable {
         guard page.webAddress(config) != nil else { return openURL(url) }
         var front = UIWindow.inFront?.rootViewController
         while let next = front?.presentedViewController, !next.isBeingDismissed { front = next }
-        front?.present(SFSafariViewController(url: url), animated: true)
+        let safari = SFSafariViewController(url: url)
+        // A card, as the pages the root shows are.
+        safari.modalPresentationStyle = .pageSheet
+        front?.present(safari, animated: true)
     }
 }
 
