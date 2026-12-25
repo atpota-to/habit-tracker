@@ -12,7 +12,10 @@ nonisolated struct LandingBoardLayout: Layout {
         var rows = 1
     }
 
+    /// The most there is room for: half as many where one would be narrower
+    /// than `leastColumn` (an iPad's window made narrow).
     var columns: Int
+    var leastColumn: CGFloat = 0
     var gap: CGFloat
     /// The least a row is tall.
     var minRow: CGFloat = 0
@@ -30,7 +33,8 @@ nonisolated struct LandingBoardLayout: Layout {
         var taken: Set<[Int]> = []
         var row = 0, column = 0
         return spans.map { span in
-            let span = Span(columns: min(max(span.columns, 1), columns), rows: max(span.rows, 1))
+            // One as wide as the board has nothing beside it to be as tall as.
+            let span = Span(columns: min(max(span.columns, 1), columns), rows: span.columns >= columns ? 1 : max(span.rows, 1))
             func cells() -> [[Int]] {
                 (row..<row + span.rows).flatMap { r in (column..<column + span.columns).map { [r, $0] } }
             }
@@ -56,7 +60,11 @@ nonisolated struct LandingBoardLayout: Layout {
         return rows
     }
 
-    private func column(in width: CGFloat) -> CGFloat {
+    func columns(in width: CGFloat) -> Int {
+        columns > 1 && column(in: width, of: columns) < leastColumn ? columns / 2 : columns
+    }
+
+    private func column(in width: CGFloat, of columns: Int) -> CGFloat {
         max((width - gap * CGFloat(columns - 1)) / CGFloat(columns), 0)
     }
 
@@ -77,7 +85,8 @@ nonisolated struct LandingBoardLayout: Layout {
 
     private func lay(out subviews: Subviews, in width: CGFloat, _ cache: inout Cache) {
         guard cache.width != width else { return }
-        let slots = Self.slots(subviews.map { $0[LandingBoardSpan.self] }, columns: columns), column = column(in: width)
+        let columns = columns(in: width), column = column(in: width, of: columns)
+        let slots = Self.slots(subviews.map { $0[LandingBoardSpan.self] }, columns: columns)
         let heights = zip(subviews, slots).map { subview, slot in
             subview.sizeThatFits(ProposedViewSize(width: self.width(of: slot.span, column), height: nil)).height
         }
@@ -92,7 +101,7 @@ nonisolated struct LandingBoardLayout: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
         lay(out: subviews, in: bounds.width, &cache)
-        let column = column(in: bounds.width)
+        let column = column(in: bounds.width, of: columns(in: bounds.width))
         for (subview, slot) in zip(subviews, cache.slots) {
             let above = cache.rows[..<slot.row].reduce(0, +) + gap * CGFloat(slot.row)
             let height = cache.rows[slot.row..<slot.row + slot.span.rows].reduce(0, +) + gap * CGFloat(slot.span.rows - 1)

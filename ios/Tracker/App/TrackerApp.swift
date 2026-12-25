@@ -18,6 +18,7 @@ struct TrackerApp: App {
     init() {
         #if DEBUG
         FontCheck.run()
+        ZBarProbe.start()
         #endif
         // An intent may be what is launching the app, and runs once this has.
         let backend = TrackerBackend(service: container.intentService)
