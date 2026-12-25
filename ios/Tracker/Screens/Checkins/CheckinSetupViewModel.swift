@@ -252,9 +252,12 @@ import TrackerKit
     /// Call once the page is on its way out, so it is never drawn missing.
     func delete() async {
         guard let id = state.checkin?.id else { return }
-        let name = name
+        let name = name, did = store.did
         await reminders.cancel(checkinId: id)
+        // Another account's by now, whose own evening check-in has this id too.
+        guard store.did == did else { return }
         await store.deleteCheckin(id)
+        guard store.did == did else { return }
         toasts.push("Deleted the \(name) check-in.")
     }
 }
