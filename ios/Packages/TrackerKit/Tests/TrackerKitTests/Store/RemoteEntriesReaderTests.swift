@@ -75,6 +75,22 @@ private func logged(_ tracker: String, _ date: String, _ value: Int) -> JSONObje
         entries.stop()
     }
 
+    /// Nor is one whose pages are longer than anyone's.
+    @Test func tooMuchToRead() async throws {
+        let social = try await SocialWorld()
+        social.net.answer(list) { request in
+            let at = Int(SocialWorld.Net.query(request)["cursor"] ?? "") ?? 0
+            var value = logged(run, "2026-10-18", 1)
+            value["note"] = .string(String(repeating: "a", count: 1000))
+            return ["records": [["uri": .string("at://\(mira)/to.atpota.tracker.entry/\(at)"), "value": .object(value)]], "cursor": .string(String(at + 1))]
+        }
+        let entries = RemoteEntriesReader(social.cx, uri: run, did: mira, space: nil, maxBytes: 4500) { true }
+        entries.start()
+        await social.until { entries.status == .partial }
+        #expect(entries.entries.isEmpty && social.net.asked(list).count == 4)
+        entries.stop()
+    }
+
     /// A read nobody waits for any more asks for no more pages.
     @Test func aPageLeftStopsReading() async throws {
         let social = try await SocialWorld()

@@ -278,7 +278,14 @@ public enum WorkoutRoute {
         return ex * ex + ey * ey
     }
 
-    private static func douglasPeucker(_ pts: [GeoPoint], _ tolerance: Double) -> [GeoPoint] {
+    /// The most points, counted once for each segment they are measured
+    /// against, one simplifying goes over. A day of a watch's points takes a
+    /// few million; a line made to split at its last point every time would
+    /// take the square of its length, hours for one file.
+    static let maxMeasures = 100_000_000
+
+    /// nil once `left` has run out.
+    private static func douglasPeucker(_ pts: [GeoPoint], _ tolerance: Double, left: inout Int) -> [GeoPoint]? {
         let n = pts.count
         if n <= 2 { return pts }
         let (xs, ys) = localXY(pts)
@@ -290,6 +297,8 @@ public enum WorkoutRoute {
         while !stack.isEmpty {
             let b = stack.removeLast()
             let a = stack.removeLast()
+            left -= b - a
+            guard left > 0 else { return nil }
             var max = -1.0
             var at = -1
             var i = a + 1
@@ -318,12 +327,20 @@ public enum WorkoutRoute {
         let pts = positions(points)
         let max = Swift.max(2, maxPoints == 0 ? Self.maxPoints : maxPoints)
         var tol = tolerance > 0 ? tolerance : 1
-        var out = douglasPeucker(pts, tol)
+        var left = maxMeasures
+        guard var out = douglasPeucker(pts, tol, left: &left) else { return evenly(pts, max) }
         while out.count > max {
             tol *= 1.5
-            out = douglasPeucker(out, tol)
+            guard let next = douglasPeucker(out, tol, left: &left) else { return evenly(out, max) }
+            out = next
         }
         return out
+    }
+
+    /// `count` of a longer list, both ends and those evenly between them.
+    private static func evenly(_ pts: [GeoPoint], _ count: Int) -> [GeoPoint] {
+        guard pts.count > count else { return pts }
+        return (0 ..< count).map { pts[$0 * (pts.count - 1) / (count - 1)] }
     }
 
     // MARK: Trimming
@@ -540,13 +557,24 @@ public enum WorkoutRoute {
         return marks
     }
 
+    static let maxCrossings = 50_000_000
+
     /// A path with more cut from each end until its first and last points are
     /// at least `metres` as the crow flies from every point of `ends`; [] when
-    /// fewer than two are left. A pass near an end mid-way is kept.
+    /// fewer than two are left. A pass near an end mid-way is kept. A path
+    /// that isn't clear within `maxCrossings` distances is cut whole: a file
+    /// whose points all say one time is nothing but ends, each to be measured
+    /// against every other.
     public static func clearOfEnds(_ points: [GeoPoint], ends: [GeoPoint], metres: Double = 500) -> [GeoPoint] {
         let pts = positions(points)
         let marks = positions(ends)
-        func near(_ p: GeoPoint) -> Bool { marks.contains { haversine(p, $0) < metres } }
+        var left = maxCrossings
+        func near(_ p: GeoPoint) -> Bool {
+            guard left > 0 else { return true }
+            let at = marks.firstIndex { haversine(p, $0) < metres }
+            left -= at ?? marks.count
+            return at != nil
+        }
         var i = 0
         var j = pts.count - 1
         while i <= j && near(pts[i]) { i += 1 }

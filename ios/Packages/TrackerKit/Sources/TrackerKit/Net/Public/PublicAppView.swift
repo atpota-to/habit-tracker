@@ -35,6 +35,6 @@ public struct PublicAppView: Sendable {
 
     private func read(_ url: URL) async throws -> (status: Int, json: JSONValue?) {
         let response = try await transport.send(HTTPRequest(method: .GET, url: url))
-        return (response.status, try? response.json())
+        return (response.status, (try? response.json())?.foreign)
     }
 }

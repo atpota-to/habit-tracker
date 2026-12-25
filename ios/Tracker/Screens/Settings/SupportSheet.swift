@@ -56,6 +56,8 @@ struct SupportSheet: View {
                     .buttonStyle(.concept(isFirst ? .primary : .secondary, size: .sm, busy: isBusy, busyLabel: SupportWords.purchasing))
                     .disabled(content.actionsDisabled && !isBusy)
                     .accessibilityLabel(Text(verbatim: SupportWords.priceAccessibility(offer)))
+                    // Voice Control finds it by the price it shows.
+                    .accessibilityInputLabels([Text(verbatim: SupportWords.priceLabel(offer))])
                 case .loadingPrices: PlanPlaces()
                 case .manage:
                     Button(SupportWords.manage) { Task { await appStore.manage() } }
