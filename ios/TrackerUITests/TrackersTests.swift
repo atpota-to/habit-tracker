@@ -6,12 +6,14 @@
 import XCTest
 
 nonisolated final class TrackersTests: XCTestCase {
+    private static let size = "-UIPreferredContentSizeCategoryName"
+
     @MainActor private func open(_ route: String = "/trackers", _ arguments: String...) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         let fixture = arguments.contains("-fixture") ? [] : ["-fixture", "default"]
         // A simulator keeps the text size it was last given.
-        let size = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        let size = arguments.contains(Self.size) ? [] : [Self.size, "UICTContentSizeCategoryL"]
         app.launchArguments = fixture + ["-route", route] + arguments + size
         app.launch()
         return app
@@ -94,6 +96,18 @@ nonisolated final class TrackersTests: XCTestCase {
         field.typeText("zzz")
         wait(app.staticTexts["No trackers match"], 10)
         app.buttons.matching(NSPredicate(format: "label == 'Clear search'")).allElementsBoundByIndex.last?.tap()
+        wait(starting(app, "Water, "), 10)
+    }
+
+    /// / goes to the search and Esc clears it, with a hardware keyboard.
+    @MainActor func testTheKeyboardSearches() {
+        let app = open()
+        wait(starting(app, "Water, "))
+        app.typeKey("/", modifierFlags: [])
+        wait(app.searchFields["Search trackers"], 10)
+        for letter in ["m", "e", "d"] { app.typeKey(letter, modifierFlags: []) }
+        wait(app.staticTexts["1 match"], 10)
+        XCTAssertTrue(HardwareKey.escape.press())
         wait(starting(app, "Water, "), 10)
     }
 
@@ -201,15 +215,27 @@ nonisolated final class TrackersTests: XCTestCase {
 
     @MainActor func testTheListAndTheBoardAreSaid() throws {
         // A row says its own words, then its button does.
+        let grouping = isPad ? "Group by" : "Group trackers"
         for (route, fixture, names) in [
-            ("/trackers", "default", ["Trackers", "Search trackers", "12 trackers", "Group trackers", "Evening check-in", "Water, 5 of 8", "Add 1 to Water"]),
-            ("/trackers?group=folder", "areas", ["Group trackers", "Body", "Run, 14.1", "Log Run"]),
-            ("/trackers/board", "default", ["Board", "Group trackers", "Water", "Add 1 to Water"]),
+            ("/trackers", "default", ["Trackers", "Search trackers", "12 trackers", grouping, "Evening check-in", "Water, 5 of 8", "Add 1 to Water"]),
+            ("/trackers?group=folder", "areas", [grouping, "Body", "Run, 14.1", "Log Run"]),
+            ("/trackers/board", "default", ["Board", grouping, "Water", "Add 1 to Water"]),
         ] {
             let app = open(route, "-fixture", fixture, "-spaces")
             wait(app.buttons["Add 1 to Water"])
             try assertReads(app, names, route)
             try auditThemes(app, route)
+        }
+    }
+
+    /// At the largest text nothing runs past the page's side.
+    @MainActor func testTheLargestTextFits() throws {
+        for (route, fixture) in [("/trackers", "default"), ("/trackers?group=folder", "areas"), ("/trackers/board", "default")] {
+            let app = open(route, "-fixture", fixture, "-spaces", Self.size, "UICTContentSizeCategoryAccessibilityXXXL")
+            wait(starting(app, "Evening check-in"))
+            try assertFits(app, route)
+            app.swipeUp(velocity: .slow)
+            try assertFits(app, "\(route), further down")
         }
     }
 }
