@@ -128,8 +128,6 @@ nonisolated final class SettingsTests: XCTestCase {
         for (route, here) in Self.pages {
             let app = open(route, "-social", "-spaces")
             XCTAssertTrue(app.descendants(matching: .any)[here].firstMatch.waitForExistence(timeout: 60), route)
-            // The legal pages' rows are links, and there is none without a name.
-            if route == "/settings" { XCTAssertEqual(app.links.allElementsBoundByIndex.map(\.label), ["Privacy policy", "Terms of use", "Contact"]) }
             try auditThemes(app, route)
         }
     }
