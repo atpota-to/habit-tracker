@@ -13,8 +13,11 @@
 import Foundation
 
 public enum OccurrenceMerge {
-    /// The lexicon caps each list at 64.
-    public static let maxList = 64
+    /// The most trackers the lexicon has in `answered` or `skipped`.
+    public static let maxTrackers = 64
+    /// The most entries it has. The web stops these at 64 too, and a long
+    /// day's last ones go (I-41 (a)).
+    public static let maxEntries = 128
 
     private static let lists = ["answered", "skipped", "entries"]
 
@@ -40,7 +43,8 @@ public enum OccurrenceMerge {
         var out = local
         var merged: [String: [String]] = [:]
         for key in lists {
-            merged[key] = threeWay(strings(local[key]), strings(server[key]), strings(base[key]))
+            merged[key] = threeWay(
+                strings(local[key]), strings(server[key]), strings(base[key]), most: key == "entries" ? maxEntries : maxTrackers)
         }
         var answered = merged["answered"] ?? []
         var skipped = merged["skipped"] ?? []
@@ -90,10 +94,10 @@ public enum OccurrenceMerge {
 
     /// This device's, less what the server removed since `base`, plus what it
     /// added since.
-    private static func threeWay(_ local: [String], _ server: [String], _ base: [String]) -> [String] {
+    private static func threeWay(_ local: [String], _ server: [String], _ base: [String], most: Int) -> [String] {
         var out = local.filter { !holds(base, $0) || holds(server, $0) }
         out += server.filter { !holds(base, $0) && !holds(out, $0) }
-        return Array(out.prefix(maxList))
+        return Array(out.prefix(most))
     }
 
     private static func strings(_ v: JSONValue?) -> [String] {

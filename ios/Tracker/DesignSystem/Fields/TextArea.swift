@@ -99,6 +99,7 @@ struct ConceptTextArea: View {
             TextField(text: $text, prompt: Text(verbatim: prompt ?? "").foregroundStyle(.clear), axis: .vertical) { Text(verbatim: label) }
                 .lineLimit(1...)
                 .focused($isFocused)
+                .writingToolsBehavior(.complete)
                 .modifier(CaretByTouch(text: text, isFocused: isFocused))
                 .disabled(isOff)
                 .modifier(PromptBehind(words: FieldPrompt.text(prompt ?? ""), isShown: text.isEmpty))
