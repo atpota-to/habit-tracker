@@ -402,9 +402,9 @@ public enum ShareText {
     /// with none), read from each row's PUBLIC value. When that column isn't
     /// public the line is how many rows there were ("3 rows"). A workout says
     /// how far, in its sport's words ("Ran 10.2 km in 52:10"). '' with no rows.
-    public static func datasetShareLine(_ tracker: TrackerRef?, rows: [EntryRef], viewer: UnitsViewer) -> String {
+    public static func datasetShareLine(_ tracker: TrackerRef?, rows: [EntryRef], locale: Locale, viewer: UnitsViewer) -> String {
         guard !rows.isEmpty else { return "" }
-        if Workout.isWorkout(tracker) { return workoutShareLine(tracker, rows, viewer: viewer) }
+        if Workout.isWorkout(tracker) { return workoutShareLine(tracker, rows, locale: locale, viewer: viewer) }
         let columns = (tracker?.value["fields"]?.arrayValue ?? []).compactMap { $0.objectValue.map(FieldDef.init(raw:)) }
         let namer = DatasetSchema.namingField(columns)
         if inSpace(space: tracker?.space, uri: tracker?.uri) || namer.map({ !FieldPrivacy.fieldOnBroadcast(tracker, .column($0)) }) ?? false {
@@ -423,9 +423,9 @@ public enum ShareText {
     /// the composer's units, both figures from the rows' public values alone.
     /// A distance off your profile, private or in a space, or no row saying
     /// how far, posts the count ("2 runs").
-    private static func workoutShareLine(_ tracker: TrackerRef?, _ rows: [EntryRef], viewer: UnitsViewer) -> String {
+    private static func workoutShareLine(_ tracker: TrackerRef?, _ rows: [EntryRef], locale: Locale, viewer: UnitsViewer) -> String {
         let sport = Workout.sportEntry(of: tracker)
-        let count = Workout.countWords(Double(rows.count), sport)
+        let count = Workout.countWords(Double(rows.count), sport, locale: locale)
         guard !inSpace(space: tracker?.space, uri: tracker?.uri),
               let column = tracker?.value["fields"]?.arrayValue?.first(where: { Units.isString($0.objectValue?["key"], "distance") })?.objectValue,
               FieldPrivacy.fieldOnBroadcast(tracker, .column(FieldDef(raw: column))) else { return count }

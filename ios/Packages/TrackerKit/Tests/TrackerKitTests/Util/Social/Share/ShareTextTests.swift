@@ -354,7 +354,7 @@ import Testing
     // MARK: A form's line
 
     static func line(_ t: TrackerRef, _ rows: [EntryRef], _ viewer: UnitsViewer = B.metric) -> String {
-        T.datasetShareLine(t, rows: rows, viewer: viewer)
+        T.datasetShareLine(t, rows: rows, locale: Units.enUS, viewer: viewer)
     }
 
     @Test("a form's rows by the public naming column") func datasetNames() throws {

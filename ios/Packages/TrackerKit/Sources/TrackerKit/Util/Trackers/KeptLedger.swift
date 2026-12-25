@@ -208,7 +208,7 @@ public extension Kept {
         case .list?:
             return (.note, "", n == 1 ? "A note" : plural(n, "note", "notes"))
         case .dataset?:
-            let rows = Workout.isWorkout(t) ? Workout.countWords(Double(n), Workout.sportEntry(of: t)) : plural(n, "row", "rows")
+            let rows = Workout.isWorkout(t) ? Workout.countWords(Double(n), Workout.sportEntry(of: t), locale: locale) : plural(n, "row", "rows")
             return (.done, "", n == 1 ? "Done" : "Done, \(rows)")
         case .game?, .project?, nil:
             return (.figure, "\(n)", "\(n) played")
@@ -282,7 +282,7 @@ public extension Kept {
                 return "\(within.count) of \(Readings.fmtShort(Analytics.numberOr0(reach["targetValue"]), scale: 0, locale: locale))"
             }
             if Workout.isWorkout(t) {
-                return within.isEmpty ? "" : Workout.countWords(Double(within.count), Workout.sportEntry(of: t))
+                return within.isEmpty ? "" : Workout.countWords(Double(within.count), Workout.sportEntry(of: t), locale: locale)
             }
             let sessions = Set(within.compactMap { $0.value["date"]?.stringValue }).count
             return sessions > 0 ? plural(sessions, "session", "sessions") : ""
