@@ -1646,6 +1646,10 @@ Gotchas:
 Problem solved: a load's reads leave before a local write reaches the PDS, so
 the read result would erase the write until the next load.
 
+The queue read at `initialize` is journaled too (as built, 2026-12-25): the
+ops a last run left are marked as written before the first load's token, so
+that load's answer is laid under them and never over them.
+
 `localWritesFor(token, queuedOps)`:
 
 ```js
@@ -1818,6 +1822,16 @@ earlier is committed as a session ending where the later began
 (`commitClockAt`, needs ≥ 1000 ms and a live, unarchived tracker). A PDS
 singleton naming a space tracker (`leaked`) moves to this device and the public
 record is deleted.
+
+**iOS (C-242, 2026-12-25).** There is one `…timer/self` for every device, so
+the port does two things the web doesn't. It lets a clock go for want of a
+tracker only when the last load read that tracker's collection; until then
+Stop keeps it and says `This clock’s tracker hasn’t loaded yet. Try again in a
+moment.` And each write of the timer carries the clocks this device knew of
+(the op's `base`, `{"clocks": [startedAt…]}`), reads the record before writing
+it, and settles a clock it never knew as a load does: the later start runs,
+the earlier ends where that began. One `getRecord` more a start or a stop
+(`TrackerStore+ClockWrites.swift`, `ClockTwoDevicesTests`).
 
 **Conflicts** (`timerConflicts`): `findSessionConflicts(entriesByTracker)`
 groups completed sessions (both `startedAt` and `endedAt`) per tracker by exact
@@ -2205,6 +2219,7 @@ goal:    g = goalOf(cur); fromStart = g?.countFrom === 'start'                  
          reached = substrate == 'time' || fromStart ? deriveGoalStatus(cur, entries).met === true : goalReached(cur, entries)
          latch = fromStart && g.startDate ? `goal:${stampDay(g.startDate)}` : 'goal'
          if reached && !hasFiredMilestone(did, uri, latch): markMilestone(.., latch); fire; event = 'goal'
+         // iOS (C-243): only when goalOnBroadcast(cur) (08 §2); the web posts a private column's goal too
 record:  if valueScaled != null && prevMaxScaled > 0 && valueScaled > prevMaxScaled: fire; event = 'record'; contentOpts = { note, valueScaled }
 streak:  series = substrate == 'time' ? dailyItemCounts(entries) : entries
          m = streakMilestone(habitStreak(series, habitPeriod(cur), habitTarget(cur)))
@@ -2291,6 +2306,9 @@ state AND exactly one coalesced outbox op whose record has `value: 10`.
   - linked: `goalStatus = deriveGoalStatus(linked, state.entriesByTracker[m.trackerUri])`
     (entries may be `undefined`); `indeterminate = !!goalStatus?.indeterminate`;
     `done = goalStatus?.met === true`; `broken = !indeterminate && goalStatus?.met == null`.
+- `reorderMilestones` writes nothing when the ids given aren't the steps' own
+  one for one, so two steps sharing an id can't be reordered (the count check
+  fails).
 - `projectPercent(project)`: no rows → `{ percent: 0, indeterminate: false, done:
   0, total: 0 }`; weight `w = Number(r.weight) > 0 ? Number(r.weight) : 1`;
   every row adds `w` to the denominator; indeterminate rows add nothing to the
@@ -2734,7 +2752,7 @@ set({ referral: { uri, cid: null, rkey: 'self', value: record } }); persist(); p
 | a private value that couldn't be saved (`addRow`, `editSplitRow`, `importWorkouts`; once while it shows) | `` `${names} wasn’t saved: it’s kept in your private space, which isn’t available here.` `` (one column) / `` `${names} weren’t saved: they’re kept in your private space, which isn’t available here.` `` (several, `a, b and c`); `which hasn’t loaded yet.` in place of `which isn’t available here.` for an edit before the parts are read (e.g. `Heart rate wasn’t saved: it’s kept in your private space, which hasn’t loaded yet.`) | error |
 | an area's private member that couldn't be saved (`sayAreaLeftOut`, `writeArea`'s stranded refusal; 08 `areas.privateUnsavedWords(names, reason)`, never deduplicated) | `` `${who} ${one ? 'wasn’t' : 'weren’t'} saved in the area: ${one ? 'it’s' : 'they’re'} kept in your private space, which ${reason === 'loading' ? 'hasn’t loaded yet' : 'isn’t available here'}.` ``; `who` the trimmed non-empty names joined `a`, `a and b`, `a, b and c`, else `A private tracker` (e.g. `Resting wasn’t saved in the area: it’s kept in your private space, which hasn’t loaded yet.`; `A private tracker wasn’t saved in the area: it’s kept in your private space, which isn’t available here.`) | error |
 | an import's private values with nowhere to go | the row words above, `which hasn’t loaded yet.` where a part can be written (a held row's part not read yet), else `which isn’t available here.` (e.g. `Average heart rate wasn’t saved: it’s kept in your private space, which isn’t available here.`) | error |
-| outbox write failed | `Couldn’t queue an offline change.` | error |
+| outbox write failed | `Couldn’t queue an offline change.` (iOS, C-241: only for a change neither stored nor on its way) | error |
 | archived tracker | `This tracker is archived. Unarchive it to log.` | info |
 | auto-share posted | `Shared to Bluesky` | success, 2500 |
 | connected tracker | `It logs itself from another app, so there’s nothing to log by hand.` | info |
@@ -3714,6 +3732,12 @@ nothing; else `snapshots.remove(did:)` and `device.forgetAccount(did)`
 
 ## 3. Swift mapping
 
+**As built (2026-12-25).** The code blocks below were written before the
+files. Where a name, a type or a parameter differs from the Swift file, the
+file is right; the differences the build noted are in this spec's log
+("As built", at the end). The behaviour in §1 and §2, as corrected there, is
+binding on both.
+
 ### 3.1 File layout
 
 TrackerKit (Linux-compilable: Foundation, FoundationNetworking, Observation;
@@ -4522,7 +4546,7 @@ public struct OutboxOp: Codable, Sendable, Hashable {
   public func count(for did: String) -> Int
 }
 
-public final class OutboxLog: @unchecked Sendable {   // only touched from the main actor
+@MainActor public final class OutboxLog {   // over a small file protocol, OutboxLogFile; nothing is unchecked
   // File: <root>/outbox/outbox.jsonl. One JSON object per line:
   //   {"put": <OutboxOp>}   |   {"puts": [<OutboxOp>, ...]}   |   {"del": "<key>"}
   // `puts` is add(_ ops:): one line, so a batch is replayed whole or (torn) not at all, as
@@ -4535,6 +4559,16 @@ public final class OutboxLog: @unchecked Sendable {   // only touched from the m
 `FileHandle` append works on Linux Foundation. Each `add`/`deleteIf` is one
 small append, cheap enough for the main thread; a 2000-entry tracker delete
 cascade is one batch append. A test double (`MemoryOutboxLog`) backs unit tests.
+
+**A file that can't be written (C-241, 2026-12-25).** The queue goes on in
+memory and sends as before; the log takes the lines it is owed, in order, when
+it can. A full volume refuses an append, a new file and even a cut, but takes
+bytes written over a file's own, so at the end of a pass the live ops are
+written over the lines there (`OutboxLogFile.overwrite(with:)`). A full disk
+and then a kill still loses what was never stored. An outbox that can't be
+read is set aside as `outbox.unread-<time>.jsonl` and kept; nothing reads it
+back, since its ops may be older than what was sent since. At a sign-out the
+file is rewritten to hold only what was never sent, for its own account.
 
 The drain reads `outbox.ops(for: did)` once (the snapshot), awaits each network
 write, then `deleteIf`. A newer op enqueued under the same key during the await
@@ -4655,6 +4689,10 @@ snapshot read-only; only the app process writes (App Intents defined in the app
 target run in the app's process). `KeyValueStore` = `UserDefaults(suiteName:)` on
 Apple platforms (also available in swift-corelibs-foundation) or an in-memory
 store for tests.
+
+The snapshot is encoded in the writer, off the main actor (120 ms at 20,000
+entries), by `TrackerJSON.encode`, which goes round a deep record and not down
+it; `persistNow()` encodes and writes where it is called.
 
 `StoreSnapshot` (Codable) uses EXACTLY the JS `persist()` keys, so the preview
 fixture's snapshot (`scripts/preview/fixture.mjs#buildFixture().snapshot`)
@@ -4781,6 +4819,9 @@ What a sign-out of another account removes and keeps: §2.30.
   swap this changes nothing the web would show.
   `lastSince` and `unsavedToast` survive a switch as they survive a
   sign-out (quirks 22, 23).
+- A pass waits for the one a `reset` left behind for the same DID (as built):
+  signing out and in again within a request would else have two passes over
+  one queue.
 
 ### 3.8 The other stores in Swift
 
@@ -5730,7 +5771,9 @@ Dec 5, Steps with no period, Laps since Dec 17), computed.
 5. Clock on a space tracker: no `timer/self` op is ever enqueued (start, stop,
    cancel, category edit); `isLocalClock() == true`.
 6. Before hydration (`status != ready`) with the tracker missing: `stopClock()`
-   keeps the clock; after a load that lacks the tracker: clears it.
+   keeps the clock; after a load that lacks the tracker: clears it. iOS
+   (C-242): after a load that could not read the tracker's collection it is
+   kept as well.
 7. `restoreClock` while a clock runs → `{ ok: false }`; with an unparsable
    `startedAt` → `{ ok: false }`.
 
@@ -7545,3 +7588,33 @@ the ones 14 §5.4 cites.
 - For 06: the posts in §5.15 (`Hit my goal on Pages since Dec 1: 3 of
   3.`) are `logShareFigure`'s words for a goal counting from a start; 06
   owns them, and 06 §2.19 and §5.17 carry them.
+
+## Update log (2026-12-25: as built)
+
+The store is built (README K3.3 to K3.8). Corrected in place: §2.6, §2.8,
+§2.12, §2.14, §2.21, §3.5, §3.6, §3.7, §5.17. The rest, where §3 and the
+files differ:
+
+| Section | As built |
+|---|---|
+| §2.10 | a space's entries stay while its tracker does, however many loads fail to read them; the web drops them after three, and the next tap writes from 0 |
+| §2.24, §6 Q7 | `markAllRead` skips a NaN time (C-45), which both sections left open |
+| §2.28, §2.29, §2.30 | an area's refused write, an import's `invalid` and a forget at an account change run as 00 §7 rules; `resetAfterSignOut` and `switchStores(to:)` call `libraries.reset()`, a forget doesn't |
+| §1.19, §2.25 #18 | signed out, the check-in setup's actions and the quick log refuse without a word (C-97) |
+| §3.2, §3.4, §3.5 | `ts`, `since`, `tag`, `lastSince` and every scaled value are `Int` (C-2); `ConnectionDiff` is `AutoEntryDiff` (C-9); `HapticKind` is `HapticIntent`; `SeedGroup` is `FolderDef` and `QuickLogLayout` is `QuickLogState` (00 §5) |
+| §3.2, §3.3 | `MilestoneStatus` has `held`; `StoreFiles` and `StoreTimers` are in `Store/Core/`, `SamplePath` in `Util/Connections/` |
+| §3.4 | the writers take typed lenses, not `JSONObject`: `[EntryImage]`, `[FieldValue]`, `GameRound`, `GameResult?`, `Preset?`, `TrackerVisibility`, `CheckinSchedule?`; they return `CheckinDef`, `OkResult` or `CounterResult` |
+| §3.4 | the replay's times: `startClock(at:)`, `stopClock(at:)`, `addListEntry(at:)`, `tapToggle(date:at:)`, `untapToggle(date:)`, `logNumber(at:)` (00 §3.17) |
+| §3.4 | `init` takes `links: AppLinks`; `challengeSelfProgress` returns `GoalStatus?`; `previewConnection` is nil signed out; `foregroundResync` is in `TrackerStore+Lifecycle.swift` |
+| §3.8 | `createGroupSteps` is nil where spaces don't work; `SpaceStore.start(did:)`; `SpaceMember` is a struct |
+| §3.10 | the sign-out ends at `sessionEnded()`; `StoreSignOut` takes `libraries:`; only what was never sent outlives a sign-out in the outbox's file |
+| §5.9 | `n` is an `Int`, so the row with 1.9 has nothing to assert |
+| §5.24 to §5.26 | the fake host answers an absent record with `code: 'RecordNotFound'`; `check-shell.mjs` sets `error:`, which the store doesn't read, so every load in that group is partial there |
+| §5.32 | the area rows are `AreasRefusalTests` |
+
+Found by random runs of two devices and two accounts against a failing host
+(500, 502, 503, 408, 429, 401, 400, no answer, a write that landed and lost
+its answer; kills, full and shut disks, clock jumps, four time zones), and
+left: two devices answering one check-in at once (I-122); a clock from a
+device whose time is ahead (I-127); a kill in the middle of a pass on a full
+disk may send an older version again.
