@@ -309,7 +309,7 @@ public extension CheckinFlow {
         if Workout.isWorkout(t) {
             let label = Workout.sportEntry(of: t).label
             return e.enumerated().map { i, entry in
-                (id(entry, i), i == 0 ? label : "\(label) \(i + 1)", Workout.rowFigure(t, entry, viewer: viewer) ?? "", entry)
+                (id(entry, i), i == 0 ? label : "\(label) \(i + 1)", Workout.rowFigure(t, entry, locale: locale, viewer: viewer) ?? "", entry)
             }
         }
         let fields = Self.fields(t), key = DatasetSchema.namingField(fields)?.key
@@ -728,7 +728,7 @@ extension CheckinFlow {
             if Workout.isWorkout(t) {
                 let sport = Workout.sportEntry(of: t)
                 if entries.count > 1 { return both(Workout.countWords(Double(entries.count), sport, locale: locale)) }
-                let figure = Workout.rowFigure(t, only, viewer: viewer) ?? ""
+                let figure = Workout.rowFigure(t, only, locale: locale, viewer: viewer) ?? ""
                 return both(figure.isEmpty ? sport.label : figure)
             }
             return both(entries.count == 1 ? sessionRows(t, entries)[0].name : "\(entries.count) rows")

@@ -9,11 +9,11 @@ nonisolated final class BoardsTests: XCTestCase {
     /// Weekly review: Run, Mood, Water, Reading time and Strength volume.
     private static let weekly = "/trackers/board?board=3mwmmtv73pwk2"
 
-    @MainActor private func open(_ route: String = BoardsTests.weekly) -> XCUIApplication {
+    @MainActor private func open(_ route: String = BoardsTests.weekly, size: String = "L") -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         // A simulator keeps the text size it was last given.
-        app.launchArguments = ["-fixture", "dashboards", "-route", route, "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        app.launchArguments = ["-fixture", "dashboards", "-route", route, "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"]
         app.launch()
         return app
     }
@@ -68,8 +68,11 @@ nonisolated final class BoardsTests: XCTestCase {
         // By hand, any distance.
         app.staticTexts["Run"].firstMatch.press(
             forDuration: 0.8, thenDragTo: app.staticTexts["Strength volume"].firstMatch, withVelocity: 200, thenHoldForDuration: 0.4)
-        XCTAssertTrue(app.buttons["Move Mood up"].wait(for: \.isEnabled, toEqual: false, timeout: 10))
+        // The row lands after the finger has left it.
+        let landed = Date(timeIntervalSinceNow: 10)
+        while app.buttons["Edit Run"].frame.minY <= app.buttons["Edit Water"].frame.minY, Date() < landed {}
         XCTAssertGreaterThan(app.buttons["Edit Run"].frame.minY, app.buttons["Edit Water"].frame.minY)
+        XCTAssertFalse(app.buttons["Move Mood up"].isEnabled)
         app.buttons["Done"].tap()
         wait(app.buttons["Edit the chart Run"], 10)
     }
@@ -139,5 +142,20 @@ nonisolated final class BoardsTests: XCTestCase {
         wait(app.buttons["Save"], 10)
         try assertReads(app, ["Change the chart", "On Weekly review", "Close", "How the chart will look"], "the chart sheet")
         try auditThemes(app, "the chart sheet", isSheet: true)
+    }
+
+    /// At the largest text nothing runs past the page's side.
+    @MainActor func testTheLargestTextFits() throws {
+        let app = open(size: "AccessibilityXXXL")
+        wait(app.buttons["Edit the chart Run"])
+        try assertFits(app, "the board")
+        app.buttons["Arrange"].tap()
+        wait(app.buttons["Edit Run"], 10)
+        try assertFits(app, "Arrange")
+        app.buttons["Edit Run"].tap()
+        wait(app.buttons["Close"], 10)
+        try assertFits(app, "the chart sheet")
+        app.swipeUp(velocity: .slow)
+        try assertFits(app, "the chart sheet, further down")
     }
 }

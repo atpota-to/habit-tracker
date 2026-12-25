@@ -20,6 +20,7 @@ struct ConceptSearchField: View {
     private let hint: String?
     private let focus: FocusState<Bool>.Binding?
     private let onClear: (() -> Void)?
+    private let onEscape: (() -> KeyPress.Result)?
 
     @FocusState private var isFocused: Bool
     @Environment(\.layoutMode) private var layout
@@ -32,9 +33,12 @@ struct ConceptSearchField: View {
     ///   - focus: The screen's own hold on its focus.
     ///   - onClear: Shows a clear button while there is something to clear, and
     ///     is called once it has.
+    ///   - onEscape: What Esc does, for a field with more to close first. By
+    ///     itself it clears what is typed, as a browser's search field does.
     init(
         label: String = DesignStrings.search, text: Binding<String>, prompt: String? = nil, size: SearchFieldSize = .md,
-        kbd: String? = nil, hint: String? = nil, focus: FocusState<Bool>.Binding? = nil, onClear: (() -> Void)? = nil
+        kbd: String? = nil, hint: String? = nil, focus: FocusState<Bool>.Binding? = nil, onClear: (() -> Void)? = nil,
+        onEscape: (() -> KeyPress.Result)? = nil
     ) {
         self.label = label
         _text = text
@@ -44,6 +48,7 @@ struct ConceptSearchField: View {
         self.hint = hint
         self.focus = focus
         self.onClear = onClear
+        self.onEscape = onEscape
     }
 
     var body: some View {
@@ -55,6 +60,7 @@ struct ConceptSearchField: View {
                 .foregroundStyle(isEnabled ? Palette.ink : Palette.dim)
                 .focused($isFocused)
                 .modifier(FocusedToo(focus: focus))
+                .onKeyPress(.escape) { onEscape?() ?? clear() }
                 // What is looked for is a name or a handle: Search never swaps
                 // it for a word.
                 .autocorrectionDisabled()
@@ -86,6 +92,12 @@ struct ConceptSearchField: View {
                 isFocused: isFocused, isInvalid: false, isReadOnly: false, isDisabled: !isEnabled,
                 radius: size == .md ? Radius.pick : Radius.chip
             ) { isFocused = true })
+    }
+
+    private func clear() -> KeyPress.Result {
+        guard !text.isEmpty else { return .ignored }
+        text = ""
+        return .handled
     }
 
     private var role: TypeRole { size == .md ? .row : .rowSm }

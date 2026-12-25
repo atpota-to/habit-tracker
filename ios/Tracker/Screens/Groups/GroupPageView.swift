@@ -88,7 +88,7 @@ private struct GroupScreen: View {
                 .sharedBackgroundVisibility(.hidden)
             }
         }
-        .refreshable { await store.refresh() }
+        .pullsToRefresh { await store.refresh() }
         .onChange(of: group.memberList, initial: true) { model.membersChanged() }
         .sheet(item: $model.sheet, onDismiss: model.forgetPeople) { sheet in
             switch sheet {

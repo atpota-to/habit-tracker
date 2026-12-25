@@ -53,7 +53,7 @@ private struct CheckinsListPage: View {
             }
         }
         .environment(\.pageColumn, checkinsMeasure)
-        .refreshable { await store.refresh() }
+        .pullsToRefresh { await store.refresh() }
         // Deleted on another device: with one left there is no order to change.
         .onChange(of: page.canReorder) { if !$1 { isOrdering = false } }
     }

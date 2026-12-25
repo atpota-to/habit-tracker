@@ -40,10 +40,9 @@ private struct LeaderboardScreen: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .pageEnd()
         .background(layout == .phone ? Palette.page : Palette.canvas)
         .subPage(LeaderboardWords.title)
-        .refreshable { await board.refresh() }
+        .pullsToRefresh { await board.refresh() }
         .onChange(of: board.rows.isEmpty) { _, isEmpty in
             if !isEmpty, isRetrying { router.focus.focusTitle() }
         }

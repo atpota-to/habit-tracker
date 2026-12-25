@@ -16,6 +16,8 @@ import TrackerKit
     @ObservationIgnored private let center: LoadErrorCenter
     @ObservationIgnored private let retry: @MainActor () async throws -> Void
     @ObservationIgnored private var isRegistered = false
+    /// The page the card was last said to be on.
+    @ObservationIgnored private var page: AppRouter.PageOfPlace?
     /// The button that was pressed has gone, or will: focus goes to what comes.
     @ObservationIgnored private var holdsFocus = false
 
@@ -53,35 +55,54 @@ import TrackerKit
     }
 
     /// The toast stands aside while the card is up, and while its read runs again.
-    func cardShown(_ shown: Bool, storeRetrying: Bool) {
+    ///
+    /// - Parameter page: the page it is on; none for a flow's or a sheet's.
+    func cardShown(_ shown: Bool, on page: AppRouter.PageOfPlace? = nil, storeRetrying: Bool) {
         let holds = shown || isBusy(storeRetrying: storeRetrying)
         guard holds != isRegistered else { return }
         isRegistered = holds
-        if holds { center.register() } else { center.unregister() }
+        if holds {
+            self.page = page
+            center.register(on: page)
+        } else {
+            center.unregister(on: self.page)
+        }
     }
 
     isolated deinit {
-        if isRegistered { center.unregister() }
+        if isRegistered { center.unregister(on: page) }
     }
 }
 
 private struct LoadErrorCard: ViewModifier {
     @Environment(LoadErrorCenter.self) private var center
+    @Environment(\.pageOfPlace) private var page
     let shown: Bool
-    @State private var isRegistered = false
+    @State private var held: Held?
+
+    /// Where it is counted. A page's route can change in place.
+    private struct Held: Equatable { var page: AppRouter.PageOfPlace? }
 
     func body(content: Content) -> some View {
         content
             .onAppear { set(shown) }
             .onChange(of: shown) { set(shown) }
+            .onChange(of: page) { set(shown) }
             .onDisappear { set(false) }
     }
 
     private func set(_ holds: Bool) {
-        guard holds != isRegistered else { return }
-        isRegistered = holds
-        if holds { center.register() } else { center.unregister() }
+        let next = holds ? Held(page: page) : nil
+        guard next != held else { return }
+        if let held { center.unregister(on: held.page) }
+        if let next { center.register(on: next.page) }
+        held = next
     }
+}
+
+extension EnvironmentValues {
+    /// The page a view is on; none in a flow and signed out.
+    var pageOfPlace: AppRouter.PageOfPlace? { place.map { AppRouter.PageOfPlace(place: $0, route: appRoute) } }
 }
 
 extension View {

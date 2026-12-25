@@ -88,12 +88,15 @@ private struct CardBody: View {
     private var card: FeedCardModel { gated.card }
     private var locale: Locale { cx.clock.locale }
     private var mode: CardThread {
-        switch replies {
+        switch shownReplies {
         case .page: .link
         case .inline: .toggle(expanded: isExpanded)
         case .open: .open
         }
     }
+    /// A thread opened in a wide window stays open as the window is made
+    /// narrower, with what was being written.
+    private var shownReplies: FriendCardView.Replies { replies == .page && isExpanded ? .inline : replies }
     private var isOpen: Bool { mode == .open || mode == .toggle(expanded: true) }
 
     var body: some View {
@@ -108,7 +111,8 @@ private struct CardBody: View {
             nameTarget: nameTarget, meta: words.meta,
             items: words.chips.map { FeedCardItem(id: $0.id, text: $0.text, color: TrackerLabel(rawValue: $0.color)) },
             notes: words.notes.map { FeedCardNote(id: $0.id, tracker: $0.tracker, color: TrackerLabel(rawValue: $0.color), text: $0.text) },
-            likes: likes(foot), replies: replies(foot), more: more(owns), headingLevel: headingLevel, metaInHeading: metaInHeading
+            likes: likes(foot), replies: replies(foot), more: more(owns), headingLevel: headingLevel, metaInHeading: metaInHeading,
+            badgeName: isSupporter ? SupporterBadge.word : nil
         ) {
             if isSupporter { SupporterBadge(size: .xs) }
         } thread: {
@@ -173,7 +177,7 @@ private struct CardBody: View {
         case nil: nil
         case .figure(let count)?: .figure(count: count)
         case .button(let count)?:
-            switch replies {
+            switch shownReplies {
             case .page: FeedReplies(count: count) { router.openActivity(card.lead.uri ?? "", card: card) }
             case .inline:
                 FeedReplies(count: count, expanded: isExpanded) {

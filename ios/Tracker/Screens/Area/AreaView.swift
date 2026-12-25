@@ -78,7 +78,7 @@ struct AreaView: View {
         }
         .toolbar { tools(content) }
         .subPage(area.name, saysSync: false)
-        .refreshable { await store.refresh() }
+        .pullsToRefresh { await store.refresh() }
         .sheet(item: $sheet, onDismiss: sayAdded) { sheet in
             switch sheet {
             case .add: AddToAreaSheet(model: model, area: area.name) { added = $0 }

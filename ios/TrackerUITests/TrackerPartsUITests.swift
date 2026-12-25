@@ -114,8 +114,16 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
         app.buttons["More for Demo"].tap()
         app.buttons["Remove"].firstMatch.tap()
         XCTAssertTrue(down.waitForNonExistence(timeout: 5))
-        XCTAssertFalse(app.keyboards.firstMatch.exists, "The keys came up over the Undo")
-        app.buttons["Undo"].tap()
+        // The next step's field takes focus only with a hardware keyboard. An
+        // iPad can show its own keys beside one: the Undo is over them then.
+        let keys = app.keyboards.firstMatch
+        if keys.exists {
+            XCTAssertTrue(app.staticTexts["N"].exists, "The keys came up without a hardware keyboard")
+            let undo = app.buttons["Undo"].firstMatch
+            let isOver = NSPredicate { _, _ in undo.frame.maxY < keys.frame.minY }
+            wait(for: [XCTNSPredicateExpectation(predicate: isOver, object: nil)], timeout: 5)
+        }
+        app.buttons["Undo"].firstMatch.tap()
         XCTAssertTrue(down.waitForExistence(timeout: 5))
         // One removed while a name is being typed: its Undo is over the keys.
         app.textFields["Step 3"].firstMatch.tap()

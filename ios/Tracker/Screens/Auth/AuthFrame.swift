@@ -58,9 +58,12 @@ struct AuthFrame<Content: View>: View {
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, layout == .phone ? Space.gutter : Space.s8)
                     .padding(.top, layout == .phone ? Space.s3 : Space.s8)
-                    .padding(.bottom, Space.s8)
+                    .padding(.bottom, Space.s4)
                     .id(Self.top)
             }
+            // The page brings what is typed clear of the keyboard, but not the
+            // box round it.
+            .safeAreaPadding(.bottom, Space.s4)
             .defaultScrollAnchor(layout == .phone ? .top : .center, for: .alignment)
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
@@ -77,8 +80,10 @@ struct AuthFrame<Content: View>: View {
 
     private static var top: String { "top" }
 
-    @ViewBuilder private var column: some View {
-        let words = VStack(alignment: .leading, spacing: Space.s5) {
+    /// One view for both, so a window made narrower keeps what is typed in it.
+    private var column: some View {
+        let isPhone = layout == .phone
+        return VStack(alignment: .leading, spacing: Space.s5) {
             BrandMark().authInset()
             VStack(alignment: .leading, spacing: Space.s5) {
                 VStack(alignment: .leading, spacing: Space.s2) {
@@ -97,13 +102,9 @@ struct AuthFrame<Content: View>: View {
             .transition(reduceMotion ? .identity : .stepSlide(wentBack ? .leading : .trailing))
         }
         .foregroundStyle(Palette.ink)
-        if layout == .phone {
-            words
-        } else {
-            words.padding(Space.s8)
-                .background(Palette.surface, in: .rounded(Radius.cardLarge))
-                .outerRing(Palette.fill2, width: 1, in: .rounded(Radius.cardLarge))
-        }
+        .padding(isPhone ? 0 : Space.s8)
+        .background(isPhone ? .clear : Palette.surface, in: .rounded(Radius.cardLarge))
+        .outerRing(isPhone ? .clear : Palette.fill2, width: 1, in: .rounded(Radius.cardLarge))
     }
 }
 

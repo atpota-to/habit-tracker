@@ -95,7 +95,7 @@ struct FeedThreadView: View {
         view.rows.map { row in
             let supports = cx.caches.supporters.isSupporter(row.did)
             return FeedReply(id: row.id, name: row.name, text: row.text, badge: supports ? AnyView(SupporterBadge(size: .xs)) : nil,
-                             more: menu(row))
+                             badgeName: supports ? SupporterBadge.word : nil, more: menu(row))
         }
     }
 

@@ -207,9 +207,12 @@ private struct DetailsStep: View {
             UnitPrecision(form: form)
             ColourField(form: form)
         default:
-            if layout == .phone, model.state.checkinsBlocked(at) == nil { CardPreview(draft: model.draft) }
-            MissingName(model: model) { NameField(form: form, focus: $0) }
-            PromptField(form: form)
+            BesidePreview {
+                if layout == .phone, model.state.checkinsBlocked(at) == nil { CardPreview(draft: model.draft) }
+            } fields: {
+                MissingName(model: model) { NameField(form: form, focus: $0) }
+                PromptField(form: form)
+            }
             UnitPrecision(form: form)
             ColourField(form: form)
             if kind == .amount || kind == .count { PicksEditor(form: form) }
@@ -226,6 +229,26 @@ private struct MissingName<Name: View>: View {
 
     var body: some View {
         field($isNaming).onChange(of: model.stop) { _, stop in if stop.missing == .name { isNaming = true } }
+    }
+}
+
+/// The preview over the name and the question it is made of; beside them on a
+/// phone's side, where over them it leaves neither in sight.
+private struct BesidePreview<Preview: View, Fields: View>: View {
+    @ViewBuilder let preview: Preview
+    @ViewBuilder let fields: Fields
+    @Environment(\.layoutMode) private var mode
+    @Environment(\.verticalSizeClass) private var height
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        let isBeside = height == .compact && !textSize.isAccessibilitySize
+        let layout = isBeside ? AnyLayout(HStackLayout(alignment: .top, spacing: Space.s5))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: mode == .desktop ? 18 : 14))
+        layout {
+            preview.frame(maxWidth: isBeside ? 320 : nil)
+            FormStack { fields }
+        }
     }
 }
 

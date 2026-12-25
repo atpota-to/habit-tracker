@@ -98,7 +98,7 @@ struct TabRootHeader<Actions: View>: View {
     ///   - measure: On iPad, how wide the page under it goes, so its buttons
     ///     end where that does.
     ///   - wrapsActions: On iPad, they go under a title they don't fit beside:
-    ///     a search field and a switch.
+    ///     a search field and a switch, or a worded button in a narrow window.
     ///   - shrinksTitleTo: The least a phone's title shrinks to, in points at
     ///     the default text size, before it wraps beside the buttons.
     init(_ title: String, kicker: String? = nil, description: String? = nil, saysSync: Bool = true, measure: CGFloat? = nil,
@@ -132,7 +132,7 @@ struct TabRootHeader<Actions: View>: View {
         // the largest text sizes the buttons go under the title, as wide ones
         // do on iPad where a panel leaves no room beside it.
         let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s2))
-            : wrapsActions && self.layout == .desktop ? AnyLayout(FlowLayout(spacing: Space.s3, lines: .spread))
+            : wrapsActions && self.layout == .desktop ? AnyLayout(FlowLayout(spacing: Space.s3, lines: .spread, isOnFoot: kicker != nil))
             : AnyLayout(HStackLayout(alignment: kicker == nil ? .center : .bottom, spacing: Space.s3))
         return layout {
             HeaderWords(title: title, kicker: kicker, description: description,
@@ -220,10 +220,13 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// A place's own page: its names, and no navigation bar.
+    /// A place's own page: its names, and no navigation bar, whose room for an
+    /// iPad window's buttons it leaves for itself. Inside an inspector, which
+    /// hands none of it on.
     func placePage(_ title: String, sceneTitle: String? = nil) -> some View {
         navigationTitle(Text(verbatim: title))
             .toolbar(.hidden, for: .navigationBar)
+            .startsUnderWindowControls(Space.s3, besideSidebar: true)
             .sceneTitle(sceneTitle ?? title)
     }
 

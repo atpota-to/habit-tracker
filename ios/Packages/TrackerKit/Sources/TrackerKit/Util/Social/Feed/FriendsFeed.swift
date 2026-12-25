@@ -342,7 +342,7 @@ public enum FriendsFeed {
             let holder = item.holderRecord
             if Workout.isWorkout(holder) {
                 let fields = FieldPrivacy.broadcastFields(holder, item.fields?.map(\.json))
-                return FeedWords.dotted([Workout.rowFigure(holder, fields: fields, viewer: viewer) ?? "", note])
+                return FeedWords.dotted([Workout.rowFigure(holder, fields: fields, locale: locale, viewer: viewer) ?? "", note])
             }
             let row = rowWords(item.fieldSchema ?? [], item.fields ?? [], holder: holder, locale: locale, viewer: viewer)
             return FeedWords.dotted([row, note])

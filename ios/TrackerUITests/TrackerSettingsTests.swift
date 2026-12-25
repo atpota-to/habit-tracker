@@ -46,6 +46,18 @@ nonisolated final class TrackerSettingsTests: XCTestCase {
         XCTAssertEqual(name.value as? String, "Run club")
     }
 
+    /// ⌘S is Save, while a field is written in too.
+    @MainActor func testTheKeyboardSaves() {
+        let app = open("settings:Run/details")
+        let name = app.textFields["Name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 60))
+        name.tap()
+        name.typeText(" club")
+        app.typeKey("s", modifierFlags: .command)
+        XCTAssertTrue(app.staticTexts["Saved"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Save changes"].waitForNonExistence(timeout: 10))
+    }
+
     @MainActor func testLeavingAsksWhileSomethingIsUnsaved() {
         let app = open("settings:Run")
         let name = app.textFields["Name"]
@@ -193,13 +205,18 @@ nonisolated final class TrackerSettingsTests: XCTestCase {
     }
 
     @MainActor func testEverySectionPassesTheSystemsAudit() throws {
+        // What a card or a pick is called comes before the button that takes it
+        // out, and a unit before how precise it is.
         let routes = [
-            "settings:Run", "settings:Run/goal", "settings:Strength/input", "settings:Kitchen reno/input", "settings:Run/sharing",
-            "settings:Water/connection", "settings:Run/metrics",
+            ("settings:Run", []), ("settings:Run/goal", ["a day", "in total"]),
+            ("settings:Run/input", ["Unit", "How precise", "Quick picks", "5 km", "Remove 5 km"]),
+            ("settings:Strength/input", ["Exercise", "Remove Exercise", "Name", "Sets", "Remove Sets"]),
+            ("settings:Kitchen reno/input", []), ("settings:Run/sharing", []), ("settings:Water/connection", []), ("settings:Run/metrics", []),
         ]
-        for route in routes {
+        for (route, names) in routes {
             let app = open(route)
             XCTAssertTrue(app.staticTexts.firstMatch.waitForExistence(timeout: 60))
+            try assertReads(app, names, route)
             try auditThemes(app, route)
         }
     }

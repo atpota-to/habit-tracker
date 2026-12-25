@@ -128,10 +128,16 @@ import TrackerKit
         path(of: place).lazy.compactMap(\.path).last ?? rootPath(of: place)
     }
 
-    private struct PageOfPlace: Hashable {
+    struct PageOfPlace: Hashable {
         var place: Place
         /// None is the place's own page.
         var route: AppRoute?
+    }
+
+    /// The page you are looking at, or that a sheet is over. None in a flow,
+    /// whose cover is over them all.
+    var pageInFront: PageOfPlace? {
+        flow == nil ? PageOfPlace(place: selectedTab, route: path(of: selectedTab).last) : nil
     }
 
     /// Whether the page on top of a place's stack has a bar of its own in place
@@ -798,15 +804,6 @@ import TrackerKit
 
     /// The web's privacy policy, terms or contact page, in a Safari sheet.
     func openLegal(_ page: LegalPage) { legalPage = page }
-
-    // The names the web keeps for older code.
-    @discardableResult func openDetail(_ uri: String) -> Bool { openTracker(uri) }
-    @discardableResult func openHistory(_ uri: String) -> Bool { openTrackerHistory(uri) }
-    @discardableResult func openChallengeDetail(_ uri: String) -> Bool { openChallenge(uri) }
-    @discardableResult func openUserProfile(_ did: String?, actor: PersonRef? = nil, tab: ProfileTab? = nil) -> Bool {
-        openProfile(did, tab: tab, hint: actor)
-    }
-    @discardableResult func closeSheet() -> Bool { goBack() }
 
     // MARK: The sheets that are no page
 

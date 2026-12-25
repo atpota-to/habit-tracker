@@ -11,7 +11,8 @@
 //     }
 //
 // On iPhone it fills the height it is given; in a scroll view give it the
-// screen's as a minimum. The keys (1 to 5, ←, N, L) are the screen's, in its
+// screen's as a minimum. On its side a phone has the answer beside the question
+// (`CheckinCardLayout`). The keys (1 to 5, ←, N, L) are the screen's, in its
 // `ShortcutLayer`; the card only draws their hints.
 
 import SwiftUI
@@ -39,6 +40,7 @@ struct CheckinCard<Context: View, Input: View>: View {
     private let foot: CheckinCardFoot
     private let peekColor: TrackerLabel?
     private let layout: LayoutMode?
+    private let room: CardRoom
     private let enter: CardEnter?
     private let questionFocus: AccessibilityFocusState<Bool>.Binding?
     private let context: Context
@@ -58,6 +60,7 @@ struct CheckinCard<Context: View, Input: View>: View {
     ///   - no: The real no, where a no means something: "No run today".
     ///   - keys: Draws the keys of the foot on iPad, while there is a keyboard.
     ///   - peekColor: The next card's colour, seen under this one on iPhone.
+    ///   - room: On a phone on its side the answer goes beside the question.
     ///   - enter: The side it comes in from, `nil` to be there at once.
     ///   - questionFocus: The screen's hold on VoiceOver's place, to move it to
     ///     the question when the card changes.
@@ -71,7 +74,7 @@ struct CheckinCard<Context: View, Input: View>: View {
         backLabel: String = DesignStrings.back, backDisabled: Bool = false, onNote: (() -> Void)? = nil,
         noteLabel: String = DesignStrings.addANote, no: (label: String, run: () -> Void)? = nil,
         onLater: (() -> Void)? = nil, laterLabel: String = DesignStrings.later, keys: Bool = false,
-        peekColor: TrackerLabel? = nil, layout: LayoutMode? = nil, enter: CardEnter? = nil,
+        peekColor: TrackerLabel? = nil, layout: LayoutMode? = nil, room: CardRoom = .whole, enter: CardEnter? = nil,
         questionFocus: AccessibilityFocusState<Bool>.Binding? = nil,
         @ViewBuilder context: () -> Context = { EmptyView() },
         @ViewBuilder input: @escaping (AccessibilityFocusState<Bool>.Binding) -> Input
@@ -91,6 +94,7 @@ struct CheckinCard<Context: View, Input: View>: View {
             onLater: onLater, laterLabel: laterLabel, keys: keys)
         self.peekColor = peekColor
         self.layout = layout
+        self.room = room
         self.enter = enter
         self.questionFocus = questionFocus
         self.context = context()
@@ -98,15 +102,22 @@ struct CheckinCard<Context: View, Input: View>: View {
     }
 
     private var isPad: Bool { (layout ?? screenLayout) == .desktop }
+    private var isBeside: Bool { room != .whole }
 
     var body: some View {
-        let peeks = peekColor != nil && !isPad
-        CardFace(isPad: isPad) {
-            CheckinCardHead(
-                icon: icon, name: name, pill: offProfile ? offProfileLabel : nil, meta: offProfile ? nil : meta, isPad: isPad)
-            questionWords
+        // The keyboard covers what is under the card.
+        let peeks = peekColor != nil && !isPad && room != .typing
+        CardFace(isPad: isPad, room: room) {
+            VStack(alignment: .leading, spacing: 0) {
+                CheckinCardHead(
+                    icon: icon, name: name, pill: offProfile ? offProfileLabel : nil, meta: offProfile ? nil : meta, isPad: isPad)
+                questionWords
+            }
+            .cardPart(.words)
             answer
-            if !foot.isEmpty { foot.environment(\.layoutMode, isPad ? .desktop : .phone).padding(.top, isPad ? 14 : 10) }
+            if !foot.isEmpty {
+                foot.environment(\.layoutMode, isPad ? .desktop : .phone).padding(.top, isPad ? 14 : 10).cardPart(.foot)
+            }
         }
         .surfaceTone(.solid)
         .trackerLabel(color)
@@ -132,7 +143,7 @@ struct CheckinCard<Context: View, Input: View>: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, isPad ? 26 : 22)
+        .padding(.top, isPad ? 26 : isBeside ? 14 : 22)
         if let hint { CardHint(text: hint, isPad: isPad).padding(.top, Space.s2) }
     }
 
@@ -144,17 +155,20 @@ struct CheckinCard<Context: View, Input: View>: View {
     /// itself.
     @ViewBuilder private var answer: some View {
         let holdsContext = Context.self != EmptyView.self
-        if isPad {
-            if holdsContext { context.padding(.top, 36).padding(.bottom, Space.s6) }
-            VStack(spacing: 10) { input(questionFocus ?? $ownFocus) }.padding(.top, holdsContext ? 0 : 36)
-        } else {
-            Spacer(minLength: 0)
-            if holdsContext {
-                context.padding(EdgeInsets(top: 14, leading: Space.s1, bottom: 18, trailing: Space.s1)).padding(.top, Space.s4)
-                Spacer(minLength: 0)
-            }
-            VStack(spacing: 10) { input(questionFocus ?? $ownFocus) }.padding(.top, holdsContext ? 0 : Space.s4)
+        if holdsContext {
+            context.padding(contextRoom).frame(maxWidth: .infinity, alignment: .leading).cardPart(.context)
         }
+        VStack(spacing: 10) { input(questionFocus ?? $ownFocus) }
+            .environment(\.cardRoom, room)
+            .frame(maxWidth: .infinity)
+            .padding(.top, holdsContext || isBeside ? 0 : isPad ? 36 : Space.s4)
+            .cardPart(.input)
+    }
+
+    private var contextRoom: EdgeInsets {
+        isPad ? EdgeInsets(top: 36, leading: 0, bottom: Space.s6, trailing: 0)
+            : isBeside ? EdgeInsets(top: 0, leading: Space.s1, bottom: 14, trailing: Space.s1)
+            : EdgeInsets(top: 14 + Space.s4, leading: Space.s1, bottom: 18, trailing: Space.s1)
     }
 }
 
@@ -162,17 +176,28 @@ struct CheckinCard<Context: View, Input: View>: View {
 
 private struct CardFace<Content: View>: View {
     let isPad: Bool
+    let room: CardRoom
     @ViewBuilder let content: Content
     @Environment(\.trackerLabel) private var label
 
     var body: some View {
         let shape: RoundedRectangle = .rounded(Radius.checkinCard)
-        VStack(alignment: .leading, spacing: 0) { content }
-            .padding(isPad ? EdgeInsets(top: 30, leading: 32, bottom: 18, trailing: 32) : EdgeInsets(top: 22, leading: 22, bottom: 12, trailing: 20))
+        CheckinCardLayout(isBeside: room != .whole, fills: !isPad) { content }
+            .padding(insets)
             .frame(maxWidth: .infinity, maxHeight: isPad ? nil : .infinity, alignment: .topLeading)
             .foregroundStyle(label.palette.onSolid)
             .background { shape.fill(label.palette.solid).depth(.card) }
             .solidRing(in: shape)
+    }
+
+    private var insets: EdgeInsets {
+        guard !isPad else { return EdgeInsets(top: 30, leading: 32, bottom: 18, trailing: 32) }
+        return switch room {
+        case .whole: EdgeInsets(top: 22, leading: 22, bottom: 12, trailing: 20)
+        case .short: EdgeInsets(top: Space.s4, leading: 22, bottom: 10, trailing: 20)
+        // What is left over the keyboard is the field's whole box and Log.
+        case .typing: EdgeInsets(top: Space.s4, leading: 22, bottom: Space.s1, trailing: 20)
+        }
     }
 }
 

@@ -70,7 +70,7 @@ private struct KeptPhoto: View {
         let waits = photo.removed && model.state.photos.isFull
         HStack(spacing: Space.s3) {
             PhotoThumb {
-                AsyncImage(url: address) { phase in
+                RemoteImage(address.map { URLRequest(url: $0) }, side: 64) { phase in
                     if case .success(let picture) = phase { picture.resizable().scaledToFill().accessibilityIgnoresInvertColors() }
                 }
             }

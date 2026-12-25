@@ -133,9 +133,7 @@ private struct NewTrackerPage: View {
 
     var body: some View {
         let step = model.state.step
-        Group {
-            if layout == .phone { phone(step) } else { pad(step) }
-        }
+        page(step)
         .scrollDismissesKeyboard(.interactively)
         // Return in a field is Next, or Create.
         .submitLabel(model.state.isLast ? .done : .next)
@@ -149,46 +147,47 @@ private struct NewTrackerPage: View {
 
     private static var top: String { "new-tracker-top" }
 
-    private func phone(_ step: NewTrackerStep) -> some View {
-        ScrollView {
-            form(step)
-                .padding(EdgeInsets(top: 18, leading: Space.gutter, bottom: Space.s6, trailing: Space.gutter))
-                .id(Self.top)
-        }
-        .scrollFoot(endPadding: Space.s6, hint: step, yieldsToTyping: true) {
-            NewTrackerFoot(model: model, go: go)
-                .padding(.horizontal, Space.gutter).padding(.vertical, Space.s3)
-                .hairline(.top)
-        }
-    }
-
-    private func pad(_ step: NewTrackerStep) -> some View {
-        let isOneColumn = textSize.isAccessibilitySize
+    /// The form, over its foot; on iPad between the steps and the preview, the
+    /// foot under it. One page for both, so a window made narrower keeps its
+    /// place, and what is being typed its focus.
+    private func page(_ step: NewTrackerStep) -> some View {
+        let isPhone = layout == .phone, isOneColumn = textSize.isAccessibilitySize
         return StickyPage {
             CreateColumns(stacks: isOneColumn) {
-                VStack(alignment: .leading, spacing: Space.s4) {
-                    if !isOneColumn {
-                        if !model.state.isOnePage { StepList(steps: steps) }
-                        onePageLink
+                if !isPhone {
+                    VStack(alignment: .leading, spacing: Space.s4) {
+                        if !isOneColumn {
+                            if !model.state.isOnePage { StepList(steps: steps) }
+                            onePageLink
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .staysUnderBar(Space.s6, end: Self.padEnd)
+                    // The columns share a top: read the steps, the form, then how it will look.
+                    .accessibilityElement(children: .contain)
+                    .accessibilitySortPriority(2)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .staysUnderBar(Space.s6, end: Self.padEnd)
-                // The columns share a top: read the steps, the form, then how it will look.
-                .accessibilityElement(children: .contain)
-                .accessibilitySortPriority(2)
                 VStack(alignment: .leading, spacing: Space.s3) {
                     form(step)
-                    NewTrackerFoot(model: model, go: go)
-                        .padding(.top, Space.s4).padding(.bottom, Space.s6)
-                        .modifier(PadFoot())
+                    if !isPhone {
+                        NewTrackerFoot(model: model, go: go)
+                            .padding(.top, Space.s4).padding(.bottom, Space.s6)
+                            .modifier(PadFoot())
+                    }
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilitySortPriority(1)
-                NewTrackerPreview(model: model).staysUnderBar(Space.s6, end: Self.padEnd)
+                if !isPhone { NewTrackerPreview(model: model).staysUnderBar(Space.s6, end: Self.padEnd) }
             }
-            .padding(.top, Space.s10).padding(.bottom, Self.padEnd)
+            .padding(isPhone
+                ? EdgeInsets(top: 18, leading: Space.gutter, bottom: Space.s6, trailing: Space.gutter)
+                : EdgeInsets(top: Space.s10, leading: 0, bottom: Self.padEnd, trailing: 0))
             .id(Self.top)
+        }
+        .scrollFoot(endPadding: isPhone ? Space.s6 : 0, hint: isPhone ? step : nil, isShown: isPhone) {
+            NewTrackerFoot(model: model, go: go)
+                .padding(.horizontal, Space.gutter).padding(.vertical, Space.s3)
+                .footHairline()
         }
     }
 

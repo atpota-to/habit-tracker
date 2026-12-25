@@ -100,7 +100,7 @@ import Testing
     }
 
     static func detail(_ item: FeedItem?, _ viewer: UnitsViewer = B.metric) -> String {
-        FeedWords.detailText(item, viewer: viewer)
+        FeedWords.detailText(item, locale: Units.enUS, viewer: viewer)
     }
 
     // MARK: Readings

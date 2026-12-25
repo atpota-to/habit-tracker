@@ -8,8 +8,9 @@ import Observation
     /// A flow's screens count on their own: the page under one keeps its card,
     /// and a card that is covered says nothing.
     @ObservationIgnored private let over: LoadErrorCenter?
-    /// Counted: one screen may go as another comes.
-    private var cards = 0
+    /// Counted, by the page each is on: one screen may go as another comes.
+    /// No page is a flow's, or a sheet's.
+    private var cards: [AppRouter.PageOfPlace?: Int] = [:]
 
     init() { over = LoadErrorCenter(over: nil) }
     private init(over: LoadErrorCenter?) { self.over = over }
@@ -17,9 +18,15 @@ import Observation
     /// The one for what a flow draws.
     var flow: LoadErrorCenter { over ?? self }
 
-    /// Some screen's own failed-load card is up.
-    var cardShown: Bool { cards > 0 }
+    /// The page in front has its own failed-load card up, or what is over it
+    /// has. The system keeps the pages behind (under a push, and on an iPad in
+    /// the other places), and tells them of a load that fails: their cards are
+    /// up where nobody sees them.
+    func cardShown(on page: AppRouter.PageOfPlace?) -> Bool { cards[nil] != nil || cards[page] != nil }
 
-    func register() { cards += 1 }
-    func unregister() { cards = max(0, cards - 1) }
+    func register(on page: AppRouter.PageOfPlace? = nil) { cards[page, default: 0] += 1 }
+    func unregister(on page: AppRouter.PageOfPlace? = nil) {
+        let left = (cards[page] ?? 0) - 1
+        cards[page] = left > 0 ? left : nil
+    }
 }

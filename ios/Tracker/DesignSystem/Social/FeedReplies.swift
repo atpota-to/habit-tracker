@@ -12,14 +12,17 @@ struct FeedReply: Identifiable {
     var text: String
     /// After the name: a supporter's heart.
     var badge: AnyView?
+    /// What the badge says, read after the name.
+    var badgeName: String?
     var more: MoreMenu?
 
-    init(id: String, name: String, initials: String? = nil, text: String, badge: AnyView? = nil, more: MoreMenu? = nil) {
+    init(id: String, name: String, initials: String? = nil, text: String, badge: AnyView? = nil, badgeName: String? = nil, more: MoreMenu? = nil) {
         self.id = id
         self.name = name
         self.initials = initials
         self.text = text
         self.badge = badge
+        self.badgeName = badgeName
         self.more = more
     }
 }
@@ -117,6 +120,7 @@ private struct FeedReplyRow: View {
             VStack(alignment: .leading, spacing: 0) {
                 FlowLayout(spacing: 6, lineSpacing: 0) {
                     Text(verbatim: reply.name).type(.secondary, weight: .heavy)
+                        .accessibilityLabel(Text(verbatim: [reply.name, reply.badgeName].compactMap(\.self).joined(separator: " · ")))
                     badge
                 }
                 Text(verbatim: reply.text).type(.secondary, weight: .regular)

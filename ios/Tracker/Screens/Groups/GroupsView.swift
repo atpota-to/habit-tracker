@@ -54,7 +54,7 @@ private struct GroupsScreen: View {
             }
         }
         .modifier(StartFoot { start(size: .lg) })
-        .refreshable { await store.refresh() }
+        .pullsToRefresh { await store.refresh() }
         // Until your own list is known, what is left out would leave yours in.
         .onChange(of: list.items.map(\.uri), initial: true) { _, uris in soon.exclude = uris }
         .onChange(of: store.ownRecords == .known, initial: true) { _, known in soon.isEnabled = known }
@@ -98,15 +98,12 @@ private struct StartFoot<Button: View>: ViewModifier {
     @Environment(\.layoutMode) private var layout
 
     func body(content: Content) -> some View {
-        if layout == .phone {
-            content
-                .scrollFoot(endPadding: Space.s8) {
-                    button.padding(.horizontal, Space.gutter).padding(.vertical, Space.s3).hairline(.top)
-                }
-                .hidesTabBar()
-        } else {
-            content.pageEnd()
-        }
+        let isPhone = layout == .phone
+        content
+            .scrollFoot(endPadding: Space.s8, isShown: isPhone) {
+                button.padding(.horizontal, Space.gutter).padding(.vertical, Space.s3).footHairline()
+            }
+            .hidesTabBar(isPhone)
     }
 }
 
