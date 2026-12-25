@@ -3492,8 +3492,8 @@ returns an `Int`, clamped as `fromStored` reads it (07's
 units. A count goal (`basis: 'count'`) on a measured number tracker
 therefore reads its unit: `goalWords` prints `Reach 20 km` (metric) or
 `Reach 20 mi` (imperial), as the web does; only a foreign record makes
-one (5.14). It is a web fault, listed in the README's "Web faults for
-the owner".
+one (5.14). It is a web fault that only the benches reach
+(web-faults.md, "Looked at and left out").
 
 `goalWords(tracker, goal = tracker.value.goal)` (an explicit `null` is "no
 goal"; `undefined` reads the tracker's own):

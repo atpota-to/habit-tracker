@@ -57,8 +57,8 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
 1. If the owner has answered something, build from the answer: 00 §8 says for
    each question what the app does now and what the other choices change.
    The owner's list is [below](#yours-to-do-in-order).
-2. If the web has moved on, run `git diff d56a583 main -- src lexicons
-   backend` (with the commit the specs name, 00's Web baseline). Carry each
+2. If the web has moved on, run `git diff d56a583 origin/main -- src lexicons
+   backend scripts` (with the commit the specs name, 00's Web baseline). Carry each
    change into its spec first, then the Swift, then rerun the exporters
    (`ios/Tools/README.md`): a fixture that changes says which suites to read.
    S0.9 and S0.10 are how it was done before.
@@ -80,9 +80,10 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   simulator with 300 trackers and 20,000 entries, a tracker's settings 0.7 to
   1.1 s. Nearly all of it is SwiftUI making the page, and it is much the same
   with 10 trackers. No device has been timed.
-- Two sights with no way found to repeat them: the accessibility audit
-  waiting on the Accounts sheet, once, on an iPad; and the system's tab bar
-  and large title drawn over an iPad page, once.
+- One sight with no way found to repeat it: the accessibility audit waiting
+  on the Accounts sheet, once, on an iPad. (Another, the system's tab bar over
+  an iPad page, was a flash at most launches; it is put away before the first
+  frame now, and 30 filmed launches show none.)
 - A half-typed sheet is lost when iOS ends the app while it is away (I-120);
   the page under it comes back.
 - Counts in Apple Health's sentences are grouped as US English writes them
@@ -201,7 +202,8 @@ In "Repository layout", in place of the `docs/ios/` bullet:
 From the repo root, on a Mac set up as [below](#mac-setup):
 
 ```sh
-# the project, after changing ios/project.yml: writes the same bytes each time; commit what it writes
+# the project, after changing ios/project.yml; commit what it writes. Its two groups named Tracker change places
+# from run to run: if that is all git diff shows, git checkout ios/Tracker.xcodeproj
 (cd ios && xcodegen generate)
 
 # the package
@@ -216,6 +218,7 @@ xcodebuild -project ios/Tracker.xcodeproj -scheme Tracker -destination "$sim" -d
   -only-testing:TrackerTests test                                      # -only-testing:TrackerUITests/HomeUITests, …
 
 # a picture: the sample account, a page, a moment
+xcrun simctl boot 'iPhone 17'; open -a Simulator    # once; with several booted, its udid in place of booted
 xcrun simctl install booted <folder>/Build/Products/Debug-iphonesimulator/Tracker.app
 xcrun simctl ui booted appearance dark                                 # or light; content_size for the text's
 xcrun simctl launch --terminate-running-process booted to.atpota.tracker \
@@ -224,8 +227,10 @@ xcrun simctl io booted screenshot <folder>/running.png
 ```
 
 A Debug build with no `Local.xcconfig` runs: it says sign-in isn't set up.
-The launch arguments are the web harness's flags under the same names, and
-exist only in Debug:
+Most launch arguments are the web harness's flags under the same names
+(`-fixture` is its `--variant`, `-social hold` its `--appview hold`); Apple
+Health, Apple Intelligence, the gallery and `-glance` are the app's own.
+They exist only in Debug:
 
 | Argument | What it opens |
 |---|---|
@@ -239,8 +244,10 @@ exist only in Debug:
 
 The whole list is at the head of
 `ios/Packages/TrackerKit/Sources/TrackerKit/Store/Preview/PreviewArguments.swift`
-and in `ios/Tracker/App/Preview/`. For the web's picture of the same thing,
-give `scripts/preview/shoot.mjs` the same route, variant and moment.
+and in `ios/Tracker/App/Preview/`; the gallery's pages are at the head of
+`ios/Tracker/DesignSystem/Gallery/DesignGallery.swift`. For the web's picture of the same thing,
+give `scripts/preview/shoot.mjs` the same route, variant and moment (it needs
+`npm install` at the repo root, and Playwright: `scripts/preview/README.md`).
 
 ## The specs
 
@@ -431,6 +438,7 @@ xcrun swift --version            # expect Swift 6.4.x
 brew install xcodegen            # 2.48.0 made the committed project; another version may write it a little differently
 brew install node@22 fonttools   # Node 22: the specs' vectors and fixtures were generated with it
 export PATH="$(brew --prefix node@22)/bin:$PATH"
+npm install                      # at the repo root: export-icons.mjs and the web's harness need the web's packages
 ```
 
 A cloud session can't reach a simulator; a local one can build, launch, tap
@@ -441,7 +449,7 @@ repository with their licences; they were made from the variable fonts in
 `google/fonts`, and this makes them again:
 
 ```sh
-mkdir -p ios/Tracker/Resources/Fonts ios/Tracker/Resources/Licenses && cd ios/Tracker/Resources/Fonts
+(mkdir -p ios/Tracker/Resources/Fonts ios/Tracker/Resources/Licenses && cd ios/Tracker/Resources/Fonts || exit
 base=https://raw.githubusercontent.com/google/fonts/main/ofl
 curl -fsSLo Gabarito-VF.ttf "$base/gabarito/Gabarito%5Bwght%5D.ttf"
 curl -fsSLo RethinkSans-VF.ttf "$base/rethinksans/RethinkSans%5Bwght%5D.ttf"
@@ -451,7 +459,7 @@ for w in 700:Bold 800:ExtraBold; do
   fonttools varLib.instancer Gabarito-VF.ttf wght=${w%%:*} --update-name-table -q -o Gabarito-${w##*:}.ttf; done
 for w in 400:Regular 500:Medium 600:SemiBold 700:Bold 800:ExtraBold; do
   fonttools varLib.instancer RethinkSans-VF.ttf wght=${w%%:*} --update-name-table -q -o RethinkSans-${w##*:}.ttf; done
-rm *-VF.ttf
+rm *-VF.ttf)
 ```
 
 The PostScript names come out as `Gabarito-Bold`, `Gabarito-ExtraBold`, `RethinkSans-Regular`,
@@ -521,7 +529,7 @@ swift test --package-path ios/Packages/TrackerKit          # 738 tests in 54 sui
 rm -rf /tmp/tk && swift build --package-path ios/Packages/TrackerKit --scratch-path /tmp/tk --build-tests 2>&1 \
   | sed 's/\x1b\[[0-9;]*m//g' | grep -E ' (warning|error): '
 
-# the exporters (Node 22): a second run says "0 written"
+# the exporters (Node 22; export-icons.mjs needs npm install at the repo root): a second run says "0 written"
 node ios/Tools/export-trackerkit-data.mjs
 node ios/Tools/export-tokens.mjs
 node ios/Tools/export-icons.mjs
@@ -586,7 +594,7 @@ Commit and push after every item.
 
 ```sh
 # the package's tests on the iOS runtime
-(cd ios/Packages/TrackerKit && xcodebuild -scheme TrackerKit-Package -destination 'platform=iOS Simulator,name=iPhone 17' test)
+(cd ios/Packages/TrackerKit && xcodebuild -scheme TrackerKit-Package -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath <folder> test)
 
 # file names are unique per target: prints nothing
 for d in ios/Packages/TrackerKit/Sources/{TrackerKit,TrackerIntents,TrackerIntelligence} ios/Packages/TrackerKit/Tests/TrackerKitTests ios/Tracker ios/TrackerGlance ios/TrackerWidgets ios/TrackerTests ios/TrackerUITests; do
@@ -601,7 +609,7 @@ comm -12 \
 grep -rnE '[!=]= \.none|case \.none?' --include='*.swift' ios/Tracker ios/TrackerGlance ios/TrackerWidgets \
   | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//'
 
-# nothing the exporters write is stale: each says "0 written" (leave out export-collation.mjs, which depends on Node's ICU)
+# nothing the exporters write is stale: each says "0 written" (export-icons.mjs needs npm install at the repo root; leave out export-collation.mjs, which depends on Node's ICU)
 for t in trackerkit-data tokens icons; do node ios/Tools/export-$t.mjs; done
 
 # the backend's own (check-native-auth and check-appstore need its packages: npm install there first)
@@ -1030,7 +1038,7 @@ runs over the ported functions), then by a critic pass.
   `TrackerPage`'s library head wait on K2.4b.
   **Built** on 22 December 2026. Among its suites: `TrackerDraftTests` (32),
   `TrackerFormTests` (33), `SpecTests` (15), `OnboardingPresetsTests` (10),
-  `TrackerGlyphTests` (19), `TrackerPageTests` (22), `OwnRecordsTests` (5).
+  `TrackerGlyphTests` (19), `TrackerPageTests` (14), `OwnRecordsTests` (5).
 - [x] **K2.6** The Home model, boards, tiles, charts, dashboards, one-tap,
   quick log, guardrails (05). `HomeModel.rankLine` needs 06's
   `Groups.gapWords` (C-108): port `Groups` from K2.8 first. 10's
@@ -1054,7 +1062,7 @@ runs over the ported functions), then by a critic pass.
   before it.
   **Built** on 22 December 2026. Among its suites: `ConnectionTests` (26),
   `ExportDataTests` (28), `FolderMembersTests` (5), `EmojiSearchTests` (9),
-  `FirstRunTests` (21), `LandingTests` (12), `YouTests` (12),
+  `FirstRunTests` (17), `LandingTests` (12), `YouTests` (12),
   `AgentInstructionsTests` (14).
 - [x] **K2.7a** Areas (08, P8.4 and P8.7): `AreaTemplates` and `Areas`, with
   08 §5.4 and §5.5. After 05's `OnboardingPresets`, `TrackerList`,
@@ -1075,7 +1083,7 @@ runs over the ported functions), then by a critic pass.
   their sources' subfolders of `Tests/TrackerKitTests/Util/` (00 §4.6).
   **Built** on 22 December 2026. Among its suites: `FeedItemTests` (23),
   `FriendsFeedTests` (39), `GroupsTests` (27), `SpacesTests` (7),
-  `ChallengeTests` (22), `EngagementTests` (10), `ModerationTests` (16),
+  `ChallengeTests` (22), `EngagementTests` (10), `ModerationTests` (10),
   `ReferralsTests` (7), `RichTextTests` (10), `ShareTextTests` (22),
   `OGTests` (6), `PermalinksTests` (6).
 - [x] **K2.9** The screen specs' TrackerKit halves (10 §13, 11 §16, 12 §13,
@@ -1413,7 +1421,7 @@ runs over the ported functions), then by a critic pass.
   foot pinned through `.scrollFoot` (§7.4) and a library tracker's head,
   foot and body slots (§7.3, §7.4, §7.6), whose parts are A5.10a's.
   **Built** on 22 December 2026. Among its suites:
-  `TrackerPageViewModelTests` (38), `TrackerPageTests` (22),
+  `TrackerPageViewModelTests` (38), `TrackerPageTests` (8),
   `RemoteTrackerTests` (4), `TrackerPartsUITests` (8), `ImportSheetTests`
   (4). The import sheet reads files up to 100 MB (I-70).
 - [x] **A5.9** Tracker settings (12 §10), with Measures, Sport, Areas, a
@@ -1426,7 +1434,7 @@ runs over the ported functions), then by a critic pass.
   you log it, Check-ins and From another app (§10.5, §10.7, §10.9: 14's
   `LibrarySectionView` in place of the connection's fields).
   **Built** on 22 December 2026. Among its suites:
-  `TrackerSettingsViewModelTests` (14), `TrackerSettingsTests` (30),
+  `TrackerSettingsViewModelTests` (14), `TrackerSettingsTests` (10),
   `CategoryListEditorTests` (6).
 - [x] **A5.10** New tracker: the four steps and the one page, with A
   workout and its sport, Measures, a column's Who can see it and areas
@@ -1454,7 +1462,7 @@ runs over the ported functions), then by a critic pass.
   `FriendsUITests` (8).
 - [x] **A5.12** Profiles, report and block, notifications (13 §3–5).
   **Built** on 22 December 2026. Among its suites: `ProfilePageTests` (15),
-  `ModerationTests` (16), `NotificationsTests` (6).
+  `ModerationTests` (6), `NotificationsTests` (6).
 - [x] **A5.13** Groups, challenges, Start something together, leaderboard
   (13 §6–9). The stopped challenge (§7.6) after K2.4a's
   `challengeCountProblem` and K2.8's `challengeProgressFor`; `ChallengeRow`
@@ -1770,8 +1778,9 @@ Everything else stands on its default until you answer. These matter most:
 
 They are in [web-faults.md](web-faults.md): each with its file, what happens,
 the input that shows it, whether that was run or only read, and what the iOS
-app does. The first section has those that can lose, change or show something
-they shouldn't. One is dated: `check-goal-pace` and `check-tracker-models`
+app does. Each was read a second time by someone trying to refute it. The
+first section has those that can lose, change or show something they
+shouldn't. One is dated: `check-goal-pace` and `check-tracker-models`
 fail from 1 January 2027, since the goal's words read the real clock.
 
 ## Known risks

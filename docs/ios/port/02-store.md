@@ -2052,6 +2052,11 @@ A failing challenge/participant/entry read does not mark the load partial (only
 folder and tracker collections do), but still holds the old records.
 `SPACE_TRACKER_COLLECTIONS` = the six substrate NSIDs.
 
+**iOS** differs once a space is `accepted`: the entries of a tracker that is
+there stay for as long as they can't be read (`Store/Pure/SpaceMerge.swift`,
+`merge`). The web takes them as none, and the next tap on a counter writes 1
+over the figure the host has (web-faults.md).
+
 `spaceService.loadSpaceBundle` itself never rejects: each of its reads is
 caught and named in `failed` (a failed tracker listing names all six substrate
 NSIDs; the list is de-duplicated, in order of failure). So the `'*'` streak only
