@@ -87,12 +87,9 @@
 		D87A04FF77BD02174B11F561 /* Metrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Metrics.swift; sourceTree = "<group>"; };
 		DF739E3972DE60EE721A7D68 /* ConceptIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConceptIcon.swift; sourceTree = "<group>"; };
 		E76027861D307DADABD4254F /* TrackerKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = TrackerKit; path = Packages/TrackerKit; sourceTree = SOURCE_ROOT; };
-<<<<<<< HEAD
-		FC731B59229309AD424FD523 /* Tracker.storekit */ = {isa = PBXFileReference; path = Tracker.storekit; sourceTree = "<group>"; };
-=======
 		F18FDD62DA6AD86B11C90A1D /* Color+Tokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Color+Tokens.swift"; sourceTree = "<group>"; };
 		F271D69CDA0ED280C4998A51 /* RethinkSans-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "RethinkSans-SemiBold.ttf"; sourceTree = "<group>"; };
->>>>>>> claude/ios-app-build
+		FC731B59229309AD424FD523 /* Tracker.storekit */ = {isa = PBXFileReference; path = Tracker.storekit; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -261,8 +258,8 @@
 			children = (
 				8160B2A39C457DD1EC615E5B /* Config */,
 				BC640CF3D147B6B9E3775202 /* Packages */,
-				1CF0D7ADE0DEDC9B4D27319C /* Tracker */,
 				0FC695AAE0377E8E166C2465 /* Tracker */,
+				1CF0D7ADE0DEDC9B4D27319C /* Tracker */,
 				B58D9845821FA3BCD610916A /* TrackerGlance */,
 				BEAF2F52819D6283643D81D8 /* TrackerTests */,
 				9C452E62F716754AFB39E76A /* TrackerUITests */,

@@ -84,12 +84,15 @@ private struct SettingRowSections: View {
             SignOutSection(handleInHead: handleInHead)
         }
         .onChange(of: store.pendingReferrer, initial: true) { _, referrer in model.follow(referrer) }
-        .onAppear {
-            support.readStatusTwice()
-            #if DEBUG
-            if let row = PreviewSheet.takeSetting() { model.press(row) }
-            #endif
+        .onAppear { support.readStatusTwice() }
+        #if DEBUG
+        .task {
+            guard let row = PreviewSheet.takeSetting() else { return }
+            // A sheet put up as the page slides in can be dropped.
+            try? await Task.sleep(for: .seconds(1))
+            model.press(row)
         }
+        #endif
         .sheet(item: $model.sheet) { sheet in
             SettingSheet(sheet: sheet) {
                 // The row that opened it has gone: the next one, not the page.
