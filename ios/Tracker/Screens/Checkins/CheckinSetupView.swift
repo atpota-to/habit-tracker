@@ -56,10 +56,13 @@ private struct CheckinSetupPage: View {
         ScrollViewReader { scroller in
             ScreenScaffold(model.title, isRoot: false) { content }
                 .scrollDismissesKeyboard(.interactively)
-                .scrollFoot(background: layout == .phone ? Palette.page : Palette.canvas, endPadding: Space.s10, isShown: canSave) {
+                .scrollFoot(
+                    background: layout == .phone ? Palette.page : Palette.canvas, endPadding: Space.s10, isShown: canSave, yieldsToTyping: true
+                ) {
                     CheckinSaveBar(model: model, cancel: cancel, save: save)
                 }
                 .environment(\.pageColumn, checkinsMeasure)
+                .environment(\.pageScroller, scroller)
                 .onChange(of: model.stop) { if !question.isUp { show(model.stop, scroller) } }
                 .sheet(isPresented: Binding { question.isUp } set: { if !$0 { question.settle(false) } }, onDismiss: {
                     // Its Save was refused: the page is back to say why.

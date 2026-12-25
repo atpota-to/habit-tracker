@@ -95,12 +95,15 @@ private struct ConnectionAnnouncer: ViewModifier {
 /// hints are drawn while this device's shortcuts are on (§2.12).
 private struct KeyboardWatch: ViewModifier {
     let device: CheckinDeviceStore
-    @State private var isConnected = Self.isThere
+    @State private var isConnected = false
 
     func body(content: Content) -> some View {
         content
             .environment(\.hardwareKeyboard, isConnected)
             .environment(\.keyboardHintsVisible, isConnected && device.keyboardShortcuts)
+            // Once the first screen is up: the first to ask waits for the
+            // system's own service to start.
+            .task { read() }
             .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidConnect)) { _ in read() }
             .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidDisconnect)) { _ in read() }
     }

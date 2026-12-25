@@ -11,6 +11,9 @@ import TrackerKit
 @testable import Tracker
 
 @MainActor struct HealthNewTrackerTests {
+    /// What the words call the simulator the tests run on.
+    private let device = DeviceTraits.isPhone ? "iPhone" : "iPad"
+
     /// The app past its gate, New tracker open, with Apple Health in memory.
     @MainActor private final class Rig {
         let app: AppContainer
@@ -78,7 +81,7 @@ import TrackerKit
         #expect(rig.store.healthStanding(steps).isUsedHere)
         // No outcome is drawn while the sheet goes: the toast says it.
         #expect(model.linking?.isClosed == true && model.linking?.page == .waiting)
-        #expect(rig.toast == "Steps is ready. It fills in from Apple Health on this iPhone.")
+        #expect(rig.toast == "Steps is ready. It fills in from Apple Health on this \(device).")
         #expect(rig.app.router.flow == nil && rig.app.router.path(of: .trackers) == [.tracker(uri: steps.uri, suffix: nil)])
         // Read into this device's file, and not into the account.
         try await rig.wait { rig.store.readEntries(for: steps.uri).count > 7 }
@@ -135,7 +138,7 @@ import TrackerKit
         sheet.send(.continueToSystem)
         try await rig.wait { rig.made.count == 1 }
         #expect(rig.made[0].value["health"]?.objectValue?["publish"] != true)
-        #expect(rig.toast == "Steps is ready. It fills in from Apple Health on this iPhone.")
+        #expect(rig.toast == "Steps is ready. It fills in from Apple Health on this \(device).")
     }
 
     /// A sensitive one is named by hand, and its public record says nothing of
@@ -189,7 +192,7 @@ import TrackerKit
         }
         try await rig.wait { rig.made.count == 1 }
         #expect(rig.made[0].value["health"] == nil)
-        #expect(rig.toast == "Steps is ready to log by hand. Apple Health is restricted on this iPhone.")
+        #expect(rig.toast == "Steps is ready to log by hand. Apple Health is restricted on this \(device).")
     }
 
     /// Left while Apple Health is asked: nothing is made after that.

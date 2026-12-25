@@ -12,7 +12,8 @@
 // last line short: the next line then begins on a line of its own, never run
 // into it, and opening the log writes nothing. A line that can't be read is
 // skipped, never the whole log. The file is written anew with just the live
-// ops when it has grown well past them.
+// ops when it has grown well past them, and when an account is signed out of:
+// what it sent goes from the file with it.
 //
 // A line the file won't take (a full disk) waits here and goes in front of the
 // next one, so the file only ever misses its newest lines and never has one
@@ -152,8 +153,16 @@ import Foundation
     /// more than twice them and 64 more. A failure leaves it as it was: the
     /// log is as true long as short.
     func compactIfNeeded(live ops: [String: OutboxOp]) {
-        guard lineCount + waitingCount > 2 * ops.count + 64 else { return }
-        write(live: ops, file.replace)
+        if lineCount + waitingCount > 2 * ops.count + 64 { write(live: ops, file.replace) }
+    }
+
+    /// The same however few lines it holds, so that nothing of an op that is
+    /// gone is left in it, with no room for a new file either. False when it
+    /// couldn't be written.
+    @discardableResult
+    func compact(live ops: [String: OutboxOp]) -> Bool {
+        guard lineCount + waitingCount > 0 else { return true }
+        return write(live: ops, file.replace) || write(live: ops, file.overwrite)
     }
 
     /// `store`, or else, on a disk with no room, the live ops written over the

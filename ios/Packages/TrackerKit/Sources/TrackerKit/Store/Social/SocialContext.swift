@@ -89,6 +89,11 @@ public struct SocialServices: Sendable {
         appView.reset()
     }
 
+    /// An account was signed out of here, or taken off the list: what this
+    /// device kept for it goes. For the one on screen, after `accountLeft()`,
+    /// so that nothing on its way puts any of it back.
+    public func forget(_ did: String) { caches.forget(did) }
+
     // MARK: Whose answer it is
 
     /// Who asked. Taken before a read is waited for; an answer is used only

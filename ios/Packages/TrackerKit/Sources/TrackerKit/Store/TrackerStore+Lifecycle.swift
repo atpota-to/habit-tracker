@@ -20,6 +20,7 @@ public extension TrackerStore {
         guard did == nil else { return }
         did = next
         device.bind(did: next)
+        outbox.isBack(next)
 
         let queued = outbox.ops(for: next)
         if let snapshot = snapshots.snapshot(did: next) {
@@ -33,6 +34,17 @@ public extension TrackerStore {
         sync.set(online: isOnline, pending: queued.count)
         startResync()
     }
+
+    /// Reads what this device saved of an account off the main actor, before
+    /// `initialize` paints it: it stands ready for an account about to be
+    /// bound, and `initialize` alone reads it where it is.
+    func readAhead(did: String) async {
+        guard self.did != did else { return }
+        await snapshots.readAhead(did: did)
+    }
+
+    /// Nobody is about to be bound after all.
+    func forgetReadAhead() { snapshots.forgetReadAhead() }
 
     /// The snapshot, with the writes queued since laid over it. `partsAt` waits
     /// for this session's own read of the parts.
@@ -75,13 +87,15 @@ public extension TrackerStore {
     /// next time it is bound.
     ///
     /// - Parameter forgetSnapshot: signing out. Also deletes this device's
-    ///   snapshot (it can hold space records, which are not public) and its
-    ///   check-in times and Later, which show a routine. Without it (another
-    ///   account takes its place) the snapshot is written first.
+    ///   snapshot (it can hold space records, which are not public), its
+    ///   check-in times and Later, which show a routine, and what the outbox's
+    ///   log still holds of the writes it sent. Without it (another account
+    ///   takes its place) the snapshot is written first.
     func reset(forgetSnapshot: Bool = false) {
         if forgetSnapshot, let did {
             snapshots.remove(did: did)
             device.forgetAccount(did)
+            outbox.forgetSent(of: did)
         } else {
             snapshots.persistNow()
         }
@@ -215,12 +229,14 @@ public extension TrackerStore {
     }
 
     /// `forgetAccountOnDevice(did)`: another account was signed out of here, or
-    /// taken off the list. Its snapshot goes, with its check-in times and Later.
+    /// taken off the list. Its snapshot goes, with its check-in times and Later
+    /// and what the outbox's log holds of the writes it sent.
     /// The writes it never sent stay in the outbox, for when it signs in here
     /// again. Nothing for the bound account, whose way out is `reset`.
     func forgetAccountOnDevice(_ other: String) {
         guard !other.isEmpty, other != did else { return }
         snapshots.remove(did: other)
         device.forgetAccount(other)
+        outbox.forgetSent(of: other)
     }
 }

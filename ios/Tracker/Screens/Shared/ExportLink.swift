@@ -43,11 +43,18 @@ nonisolated private struct ExportedJson: Transferable {
     }
 }
 
-nonisolated private extension ExportFile {
+nonisolated extension ExportFile {
+    /// Where they wait to be fetched. They hold private columns in clear and
+    /// the system clears its temporary folder only when it needs the room, so
+    /// they go at the next launch and when the account changes (`clearSent`).
+    private static var waiting: URL { .temporaryDirectory.appending(path: "exports", directoryHint: .isDirectory) }
+
+    static func clearSent() { try? FileManager.default.removeItem(at: waiting) }
+
     /// Written under its own name, in a folder of its own so that two shared at
     /// once don't meet.
     func sent() throws -> SentTransferredFile {
-        let folder = URL.temporaryDirectory.appending(path: "export-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let folder = Self.waiting.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appending(path: name, directoryHint: .notDirectory)
         try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])

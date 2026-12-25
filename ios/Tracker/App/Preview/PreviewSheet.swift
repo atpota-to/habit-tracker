@@ -39,13 +39,9 @@ import TrackerKit
     /// The files the import sheet opens on, as if they had been picked.
     static var uploads = (value("-upload", in: ProcessInfo.processInfo.arguments) ?? "").split(separator: ",").map { URL(filePath: String($0)) }
 
-    /// The settings row whose sheet the page of rows opens on, once.
-    static func takeSetting() -> SettingsRows.RowID? {
-        defer { setting = nil }
-        return setting
-    }
-
-    private static var setting = value("-sheet", in: ProcessInfo.processInfo.arguments).flatMap { sheet in
+    /// The settings row whose sheet the page of rows opens on. Whoever opens it
+    /// puts this back to nil.
+    static var setting = value("-sheet", in: ProcessInfo.processInfo.arguments).flatMap { sheet in
         SettingsRows.RowID.allCases.first { sheet == "setting:\($0.rawValue)" }
     }
 

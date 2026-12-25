@@ -143,7 +143,9 @@ private struct TrackerSettingsForm: View {
                     Rail(label: "How it will look", hideOnPhone: true) { preview(at, changes) }
                 }
             }
-            .scrollFoot(background: layout == .phone ? Palette.page : Palette.canvas, endPadding: Space.s10) {
+            // As a form's: a number pad has no key to put it away with.
+            .scrollDismissesKeyboard(.immediately)
+            .scrollFoot(background: layout == .phone ? Palette.page : Palette.canvas, endPadding: Space.s10, yieldsToTyping: true) {
                 if changes.any, !model.isGoing {
                     SaveBar(blocker: model.blocker(at), isSaving: model.state.isSaving, discard: model.discard) { save() }
                 }

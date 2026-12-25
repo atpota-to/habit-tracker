@@ -213,7 +213,7 @@ private extension TrackerStore {
             partsDecidedAway = partsDecidedAway.filter { !$0.hasPrefix("\(TrackerCollection.folderPart.nsid)::") }
             folderPartsAt = now
         }
-        slices = landed
+        slices = landed.sharing(slices)
         runningTimer = resolved.running
         timerConflicts = Analytics.findSessionConflicts(landed.entriesByTracker)
         if !partial { loadedAt = now }
