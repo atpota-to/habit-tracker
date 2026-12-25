@@ -129,6 +129,24 @@ import Testing
         #expect(back.slices == slices && back.runningTimer == clock && back.knownSlices == [.referral])
     }
 
+    /// A record nested as deep as a host may send one, a stranger's challenge
+    /// or a member's: written off the main actor, whose threads have 512 KB,
+    /// and read again with everything beside it.
+    @Test func theDeepestRecord() async throws {
+        try await withRig { rig in
+            var deep: JSONValue = 1
+            for i in 0 ..< OrderedJSON.maxNesting - 3 { deep = i % 2 == 0 ? .array([deep]) : .object(["a": deep]) }
+            var slices = state("beside it").slices
+            slices.challenges = [V.row("challenge", "c", ["name": "Deep", "x": deep])]
+            slices.entriesByTracker = [V.uri("number", "a"): [V.row("entry", "e", ["x": deep])]]
+            rig.cache.save(StoreSnapshot(slices, runningTimer: nil, known: []), did: V.me)
+            rig.timers.advance(ms: 250)
+            try await until { rig.text() != nil }
+            let back = try #require(rig.cache.snapshot(did: V.me))
+            #expect(name(back) == "beside it" && back.slices == slices)
+        }
+    }
+
     // MARK: The file
 
     private struct Rig {
