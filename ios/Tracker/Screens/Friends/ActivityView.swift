@@ -66,16 +66,19 @@ private struct ActivityFrame<Content: View>: View {
     @Environment(\.layoutMode) private var layout
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                SubPageHeader(title)
-                PageBody {
-                    VStack(alignment: .leading, spacing: Space.s4) { content }.frame(maxWidth: 720, alignment: .leading)
+        ScrollViewReader { scroller in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    SubPageHeader(title)
+                    PageBody {
+                        VStack(alignment: .leading, spacing: Space.s4) { content }.frame(maxWidth: 720, alignment: .leading)
+                    }
+                    .padding(.top, Space.s4)
+                    .padding(.bottom, Space.s10)
                 }
-                .padding(.top, Space.s4)
-                .padding(.bottom, Space.s10)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .environment(\.pageScroller, scroller)
         }
         .scrollDismissesKeyboard(.interactively)
         .background(layout == .phone ? Palette.page : Palette.canvas)

@@ -55,6 +55,9 @@ struct ConceptSearchField: View {
                 .foregroundStyle(isEnabled ? Palette.ink : Palette.dim)
                 .focused($isFocused)
                 .modifier(FocusedToo(focus: focus))
+                // What is looked for is a name or a handle: Search never swaps
+                // it for a word.
+                .autocorrectionDisabled()
                 .submitLabel(.search)
                 .accessibilityLabel(Text(verbatim: label))
                 .accessibilityHint(Text(verbatim: hint ?? ""))
