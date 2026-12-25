@@ -103,12 +103,6 @@ private struct TrackersSearchField: View {
                            kbd: kbd, onClear: {})
             .focused(isSearching)
             .submitLabel(.search)
-            // As a browser's own search field does.
-            .onKeyPress(.escape) {
-                guard !router.trackersView.query.isEmpty else { return .ignored }
-                router.trackersView.query = ""
-                return .handled
-            }
     }
 }
 
