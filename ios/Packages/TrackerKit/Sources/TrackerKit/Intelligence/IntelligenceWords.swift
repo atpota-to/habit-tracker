@@ -17,7 +17,7 @@ public enum IntelligenceWords {
     // New tracker.
     public static let shape = "Shape it"
     public static let shaping = "Shaping it"
-    public static let shapeFailed = "Couldn’t shape that. Pick a kind below."
+    public static let shapeFailed = "Couldn’t shape that."
 
     // A check-in's question.
     public static let suggest = "Suggest"
