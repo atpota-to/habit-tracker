@@ -75,7 +75,8 @@ import TrackerKit
                 AccessibilityNotification.Announcement(question).post()
             case .failure(.cancelled):
                 break
-            case .success(nil):
+            // Nobody typed the facts, so there is nothing to shorten.
+            case .success(nil), .failure(.tooLong):
                 fail(IntelligenceWords.suggestFailed, uri, before)
             case .failure(let failure):
                 // The button goes with the model, and there is nothing to say.
