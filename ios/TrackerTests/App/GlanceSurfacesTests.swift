@@ -231,7 +231,8 @@ import TrackerKit
     }
 
     /// What an intent asked for outside the app is done once whose app it is
-    /// is known, once, and only for the account that asked.
+    /// is known, once, and only for the account that asked. Another's waits
+    /// for it.
     @Test func theInbox() async throws {
         let arguments = try #require(try PreviewArguments(launch: ["Tracker", "-fixture", "default"]))
         let world = try PreviewFixture.world(arguments, timeZone: try #require(TimeZone(identifier: "Europe/London")))
@@ -256,7 +257,7 @@ import TrackerKit
         try ask("two", .logNumber(trackerID: weight.uri, stored: 1), as: "did:plc:next")
         container.becameActive()
         #expect(value() == 733 && donated == 0)
-        #expect(try file.drainAll().isEmpty)
+        #expect(try file.take { _ in true }.map { try JSONDecoder().decode(InboxRequest.self, from: $0).id } == ["two"])
 
         // One left waiting goes in before the account does.
         try ask("three", .logNumber(trackerID: weight.uri, stored: 744), as: did)

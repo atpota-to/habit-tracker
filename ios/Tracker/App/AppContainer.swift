@@ -291,8 +291,7 @@ import TrackerKit
         } catch {
             log(.error, "The outbox didn't open: \(error)")
         }
-        let aside = files.outboxLog.deletingPathExtension().appendingPathExtension("unread-\(Int(Date().timeIntervalSince1970)).jsonl")
-        try? FileManager.default.moveItem(at: files.outboxLog, to: aside)
+        try? FileManager.default.moveItem(at: files.outboxLog, to: files.setAsideOutbox(at: Int(Date().timeIntervalSince1970)))
         do {
             return try Outbox(log: OutboxLog(url: files.outboxLog))
         } catch {
