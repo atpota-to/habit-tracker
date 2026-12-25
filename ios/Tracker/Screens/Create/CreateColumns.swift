@@ -102,17 +102,45 @@ nonisolated struct CreateColumns: Layout {
 /// (CSS's `position: sticky`).
 struct StickyPage<Content: View>: View {
     @ViewBuilder let content: Content
-    @State private var footRoom: CGFloat = 0
 
     fileprivate nonisolated static var space: String { "StickyPage" }
 
     var body: some View {
-        // What is scrolled to, or typed in, stops clear of the foot (CSS's
-        // `scroll-padding-bottom`). The page is as long as it was.
-        ScrollView { content.coordinateSpace(.named(Self.space)).padding(.bottom, -footRoom) }
+        switch ProcessInfo.processInfo.environment["FOOT"] ?? "0" {
+        case "1":
+            ScrollView { content.coordinateSpace(.named(Self.space)).modifier(EndsAtFoot()) }.modifier(KeepsFootClear())
+        case "2":
+            ScrollView { content.coordinateSpace(.named(Self.space)) }
+        default: OldSticky { content }
+        }
+    }
+}
+struct OldSticky<Content: View>: View {
+    @ViewBuilder let content: Content
+    @State private var footRoom: CGFloat = 0
+    var body: some View {
+        ScrollView { content.coordinateSpace(.named(StickyPage<EmptyView>.space)).padding(.bottom, -footRoom) }
             .safeAreaPadding(.bottom, footRoom)
             .environment(\.stickyFootRoom, $footRoom)
     }
+}
+
+/// What is scrolled to, or typed in, stops clear of the foot (CSS's
+/// `scroll-padding-bottom`), and the page is as long as it was. In modifiers of
+/// their own: a page drawn again as the foot changes height would be drawn with
+/// what its fields held when it was last made.
+private struct KeepsFootClear: ViewModifier {
+    @State private var room: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content.safeAreaPadding(.bottom, room).environment(\.stickyFootRoom, $room)
+    }
+}
+
+private struct EndsAtFoot: ViewModifier {
+    @Environment(\.stickyFootRoom) private var room
+
+    func body(content: Content) -> some View { content.padding(.bottom, -(room?.wrappedValue ?? 0)) }
 }
 
 extension EnvironmentValues {
