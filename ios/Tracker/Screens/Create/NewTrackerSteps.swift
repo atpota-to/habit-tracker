@@ -38,8 +38,10 @@ private struct KindStep: View {
         .shortcutSearch($isSearching)
         .submitLabel(.go)
         // Return starts the first idea, or shapes what found none, and never
-        // submits the step.
+        // submits the step. It goes by what is typed now: a quick hand's
+        // Return comes before the page is drawn with its last letters.
         .onSubmit {
+            let search = model.search
             if let first = search.ideas.first, let idea = model.idea(first) { go(.idea(idea.draft)) } else if search.isShown { model.shape(go) }
         }
         .submitScope()
