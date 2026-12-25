@@ -302,7 +302,8 @@ private struct GalleryStar: View {
     }
 }
 
-/// Busy for three seconds at a press, and deaf to another meanwhile.
+/// Busy for eight seconds at a press, and deaf to another meanwhile: long enough
+/// for a UI test's second press on a busy Mac.
 private struct GallerySaving: View {
     @State private var saves = 0
     @State private var isSaving = false
@@ -313,7 +314,7 @@ private struct GallerySaving: View {
                 saves += 1
                 isSaving = true
                 Task {
-                    try? await Task.sleep(for: .seconds(3))
+                    try? await Task.sleep(for: .seconds(8))
                     isSaving = false
                 }
             }

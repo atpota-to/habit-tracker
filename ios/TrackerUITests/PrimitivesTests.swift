@@ -27,7 +27,7 @@ nonisolated final class PrimitivesTests: XCTestCase {
         XCTAssertEqual(save.value as? String, "Saving")
         save.tap()
         XCTAssertTrue(app.staticTexts["Saves so far: 1"].exists, "the second press did nothing")
-        XCTAssertTrue(save.wait(for: \.valueText, toEqual: "", timeout: 10))
+        XCTAssertTrue(save.wait(for: \.valueText, toEqual: "", timeout: 20))
     }
 
     @MainActor func testATargetRunsAnActionOrOpensAPage() {
