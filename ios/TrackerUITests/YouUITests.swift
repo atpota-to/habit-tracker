@@ -9,7 +9,9 @@ nonisolated final class YouUITests: XCTestCase {
     @MainActor private func open(_ route: String, _ arguments: [String] = [], fixture: String = "default") -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-fixture", fixture, "-route", route] + arguments
+        // At a size of its own: a shared simulator keeps the last one it was given.
+        let size = "-UIPreferredContentSizeCategoryName"
+        app.launchArguments = ["-fixture", fixture, "-route", route] + (arguments.contains(size) ? [] : [size, "UICTContentSizeCategoryL"]) + arguments
         app.launch()
         return app
     }
@@ -173,11 +175,11 @@ nonisolated final class YouUITests: XCTestCase {
             let first = state.route == "/achievements" ? app.staticTexts["Achievements"] : app.buttons["Edit your profile"]
             XCTAssertTrue(first.waitForExistence(timeout: 60))
             keep((["audit", state.fixture] + state.route.split(separator: "/").map(String.init) + state.arguments).joined(separator: "-"))
-            try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
-                XCTContext.runActivity(named: "\(state): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-                // The system's own tab bar and its accessory's edges, and your
-                // handle, which is what you are called here.
-                return issue.element?.elementType == .tabBar || issue.element?.label.hasPrefix("@") == true
+            if state.route == "/profile/edit" {
+                // The page's own words show round a sheet on an iPad.
+                try auditSheet(app, "\(state)", covers: UIDevice.current.userInterfaceIdiom == .phone)
+            } else {
+                try auditPage(app, "\(state)")
             }
         }
     }

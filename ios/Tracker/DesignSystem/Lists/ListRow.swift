@@ -335,6 +335,11 @@ nonisolated enum HandleBreaks {
         words.hasPrefix("@") ? words.replacing(".", with: "\u{200B}\u{2060}.") : words
     }
 
+    /// The same for a handle among other words: "By @jonas.bsky.social".
+    static func within(_ sentence: String) -> String {
+        sentence.components(separatedBy: " ").map(text).joined(separator: " ")
+    }
+
     /// The words with a space at each of those breaks: what no line can part.
     static func parts(_ words: String) -> String { words.hasPrefix("@") ? words.replacing(".", with: " .") : words }
 }

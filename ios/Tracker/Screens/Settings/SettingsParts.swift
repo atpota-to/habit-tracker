@@ -23,7 +23,9 @@ private struct SettingsPanel: ViewModifier {
         } else {
             content
                 .padding(EdgeInsets(top: Space.s3, leading: Space.s5, bottom: foot, trailing: Space.s5))
-                .background(Palette.surface, in: .rounded(Radius.cardLarge))
+                .background(Palette.surface)
+                // A row swiped aside stays in it.
+                .clipShape(.rounded(Radius.cardLarge))
                 .innerRing(Palette.fill2, in: .rounded(Radius.cardLarge))
         }
     }
@@ -57,9 +59,10 @@ struct SectionLine: View {
     init(_ words: String) { self.words = words }
 
     var body: some View {
-        Text(verbatim: words).type(.secondary, weight: .semibold).foregroundStyle(Palette.dim)
+        Text(verbatim: HandleBreaks.within(words)).type(.secondary, weight: .semibold).foregroundStyle(Palette.dim)
             .fixedSize(horizontal: false, vertical: true)
             .padding(EdgeInsets(top: Space.s1, leading: 6, bottom: 0, trailing: 6))
+            .accessibilityLabel(Text(verbatim: words))
     }
 }
 
