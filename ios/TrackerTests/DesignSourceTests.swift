@@ -26,7 +26,7 @@ import Testing
 
     /// 10 §2: presentational only.
     @Test func primitivesKnowNoStore() throws {
-        let app = /\b(?:TrackerStore|SpaceStore|AuthStore|ToastCenter|OverlayCenter|AppRouter|AppContainer|HomeModel|FeedService|TrackerService)\b/
+        let app = /\b(?:TrackerStore|SpaceStore|AuthStore|ToastCenter|OverlayCenter|AppRouter|AppContainer|HomeModel|FeedService|TrackerService)\b/.wordBoundaryKind(.simple)
         for (path, line, code) in try SourceFiles.lines(under: "Tracker/DesignSystem") {
             #expect(code.firstMatch(of: app) == nil, "\(path):\(line) reaches into the app: \(code)")
         }

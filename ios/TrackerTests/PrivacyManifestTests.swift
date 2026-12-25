@@ -10,7 +10,7 @@ import Testing
 @testable import Tracker
 
 @Suite struct PrivacyManifestTests {
-    private struct Manifest: Decodable {
+    struct Manifest: Decodable {
         struct API: Decodable {
             var type: String, reasons: [String]
             enum CodingKeys: String, CodingKey {
@@ -34,7 +34,7 @@ import Testing
     enum Product: CaseIterable {
         case app, widget
 
-        fileprivate func manifest() throws -> Manifest {
+        func manifest() throws -> Manifest {
             var bundle = Bundle.main
             if self == .widget {
                 let plugIns = try #require(Bundle.main.builtInPlugInsURL)
@@ -45,7 +45,7 @@ import Testing
         }
 
         /// The folders of `ios/` it is compiled from.
-        fileprivate var sources: [String] {
+        var sources: [String] {
             let own = self == .app ? "Tracker" : "TrackerWidgets"
             return [own, "TrackerGlance", "Packages/TrackerKit/Sources"].filter(SourceFiles.has)
         }
@@ -56,7 +56,7 @@ import Testing
     /// Apple's list (Describing use of required reason API), and the ways
     /// Foundation has to the same answers.
     private static let required: [(category: String, call: Regex<Substring>)] = [
-        ("FileTimestamp", /\b(?:creationDate|modificationDate|fileModificationDate|(?:creation|contentModification)DateKey|contentModificationDate|attributesOfItem|f?getattrlist(?:bulk|at)?)\b|(?<![\w.])[fl]?stat(?:at)?\(/),
+        ("FileTimestamp", /\b(?:creationDate|modificationDate|fileModificationDate|(?:creation|contentModification)DateKey|contentModificationDate|attributesOfItem|f?getattrlist(?:bulk|at)?)\b|(?:^|[^\w.])[fl]?stat(?:at)?\(/),
         ("SystemBootTime", /\b(?:systemUptime|mach_absolute_time)\b/),
         ("DiskSpace", /\b(?:volume(?:Available|Total)Capacity\w*|systemFreeSize|systemSize|attributesOfFileSystem|f?stat(?:v)?fs)\b/),
         ("ActiveKeyboards", /\bactiveInputModes\b/),
@@ -69,7 +69,7 @@ import Testing
         var called: [String: String] = [:]
         for folder in product.sources {
             for (path, line, code) in try SourceFiles.lines(under: folder, inRelease: true) {
-                for (category, call) in Self.required where called[category] == nil && code.firstMatch(of: call) != nil {
+                for (category, call) in Self.required where called[category] == nil && code.firstMatch(of: call.wordBoundaryKind(.simple)) != nil {
                     called[category] = "\(path):\(line): \(code)"
                 }
             }
