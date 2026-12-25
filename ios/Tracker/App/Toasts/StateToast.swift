@@ -30,6 +30,13 @@ extension View {
     /// Still on screen, fading out or not: one on its way out is gone once it
     /// has gone, so what comes back never overlaps it.
     var isUp: Bool { toasts.toasts.contains { $0.id == id } }
+    /// The one it held has gone, its action run. Putting one up changes nothing
+    /// here: SwiftUI drops a change that comes twice in a frame, and the toast
+    /// whose state had just ended stayed for good.
+    var isGone: Bool {
+        let up = isUp
+        return id != nil && !up
+    }
 
     func update(show: Bool, toast: StateToast) {
         switch rule.step(show: show, message: toast.message, isUp: isUp) {
@@ -67,21 +74,25 @@ private struct StateToastEffect: ViewModifier {
     @Environment(ToastCenter.self) private var toasts
     @State private var keeper: StateToastKeeper?
 
-    private struct Reading: Equatable {
+    private struct Holding: Equatable {
         var show: Bool
         var toast: StateToast
-        var isUp: Bool
     }
 
     func body(content: Content) -> some View {
         keeper?.perform = perform
         return content
-            .onChange(of: Reading(show: show, toast: toast, isUp: keeper?.isUp ?? false), initial: true) { _, now in
-                let keeper = keeper ?? StateToastKeeper(toasts: toasts)
-                self.keeper = keeper
-                keeper.perform = perform
-                keeper.update(show: now.show, toast: now.toast)
+            .onChange(of: Holding(show: show, toast: toast), initial: true) { _, now in update(now) }
+            .onChange(of: keeper?.isGone ?? false) { _, isGone in
+                if isGone { update(Holding(show: show, toast: toast)) }
             }
             .onDisappear { keeper?.end() }
+    }
+
+    private func update(_ now: Holding) {
+        let keeper = keeper ?? StateToastKeeper(toasts: toasts)
+        self.keeper = keeper
+        keeper.perform = perform
+        keeper.update(show: now.show, toast: now.toast)
     }
 }

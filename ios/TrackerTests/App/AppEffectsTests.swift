@@ -349,8 +349,9 @@ import TrackerKit
     @Test func oneWhileItHolds() async throws {
         let keeper = StateToastKeeper(toasts: toasts)
         keeper.update(show: false, toast: one)
-        #expect(up.isEmpty)
+        #expect(up.isEmpty && !keeper.isGone)
         keeper.update(show: true, toast: one)
+        #expect(!keeper.isGone, "nothing for the view to hear in the frame it came")
         keeper.update(show: true, toast: one)
         #expect(up == ["One"])
         #expect(toasts.toasts.first?.dismissible == false && toasts.toasts.first?.kind == .info)
@@ -380,9 +381,9 @@ import TrackerKit
         keeper.update(show: true, toast: one)
         #expect(up.isEmpty)
         try await leave()
-        #expect(!keeper.isUp)
+        #expect(!keeper.isUp && keeper.isGone)
         keeper.update(show: true, toast: one)
-        #expect(up == ["One"])
+        #expect(up == ["One"] && !keeper.isGone)
     }
 }
 

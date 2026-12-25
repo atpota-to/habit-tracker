@@ -36,7 +36,10 @@ import UIKit
 
         func wait(_ what: String, _ isDone: () -> Bool) async throws {
             for _ in 0..<1000 where !isDone() { try await Task.sleep(for: .milliseconds(10)) }
-            #expect(isDone(), "\(what): \(container.router.currentPath), \(container.store.status)")
+            #expect(isDone(), """
+                \(what): \(container.router.currentPath), \(container.store.status), \
+                its card \(container.loadErrors.cardShown(on: container.router.pageInFront))
+                """)
         }
 
         /// The page has its own card: the toast stands aside, and stays aside.
@@ -62,12 +65,55 @@ import UIKit
         try await stage.wait("the toast over You") { stage.toast }
         router.goBack()
         try await stage.pageSaysIt("You again")
+        // Its sheet's bar is where a toast would stand, and You is under it.
         router.openEditProfile()
-        try await stage.wait("the toast over Edit profile") { stage.toast }
+        try await stage.pageSaysIt("Edit profile")
         router.isEditingProfile = false
         router.openTrackers()
         try await stage.pageSaysIt("Trackers")
         router.openLeaderboard()
         try await stage.wait("the toast on the leaderboard") { stage.toast }
+    }
+
+    /// Gone back before the page had come, whose going the system then tells
+    /// late.
+    @Test(arguments: [false, true]) func aPushTakenBack(isPad: Bool) async throws {
+        let stage = try await Stage("/profile", isPad: isPad), router = stage.container.router
+        try await stage.pageSaysIt("You")
+        for wait in [0, 40, 120, 250, 350, 450, 550, 700] {
+            router.openSettings()
+            try await Task.sleep(for: .milliseconds(wait))
+            router.goBack()
+            try await Task.sleep(for: .milliseconds(900))
+            #expect(stage.container.loadErrors.cardShown(on: router.pageInFront), "back after \(wait) ms, \(router.currentPath)")
+            #expect(!stage.toast, "back after \(wait) ms")
+        }
+    }
+
+    /// Gone back in the frame that the toast came in: it went with the page,
+    /// and once stayed for good.
+    @Test(arguments: [false, true]) func backAsItComes(isPad: Bool) async throws {
+        let stage = try await Stage("/profile", isPad: isPad), router = stage.container.router
+        try await stage.pageSaysIt("You")
+        for turn in 0..<8 {
+            router.openSettings()
+            let limit = ContinuousClock.now + .seconds(10)
+            while !stage.toast, ContinuousClock.now < limit { await Task.yield() }
+            #expect(stage.toast, "turn \(turn)")
+            router.goBack()
+            try await Task.sleep(for: .milliseconds(700))
+            #expect(!stage.toast, "turn \(turn)")
+        }
+    }
+
+    /// Its action ran and the account still isn't there: it comes back.
+    @Test func itComesBackAfterItsAction() async throws {
+        let stage = try await Stage("/settings", isPad: false), toasts = stage.container.toasts
+        for _ in 0..<3 {
+            try await stage.wait("the toast") { stage.toast }
+            let first = try #require(toasts.toasts.first { !$0.leaving })
+            toasts.dismiss(first.id)
+            try await stage.wait("the next one") { stage.toast && !toasts.toasts.contains { $0.id == first.id } }
+        }
     }
 }
