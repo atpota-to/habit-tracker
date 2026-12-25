@@ -58,6 +58,7 @@ struct ConceptSearchField: View {
                 // What is looked for is a name or a handle: Search never swaps
                 // it for a word.
                 .autocorrectionDisabled()
+                .writingToolsBehavior(.disabled)
                 .submitLabel(.search)
                 .accessibilityLabel(Text(verbatim: label))
                 .accessibilityHint(Text(verbatim: hint ?? ""))
