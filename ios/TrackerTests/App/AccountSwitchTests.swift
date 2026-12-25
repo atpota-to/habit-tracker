@@ -244,7 +244,10 @@ import UIKit
         try await wait { support.isSupporter }
         support.activityChanged(.pending)
         app.sheet().leave(by: .switching(try #require(app.other)))
-        try await wait { support.did == Self.mira && support.token == .ready(SupportInputs.anothersToken) }
+        // The session is the last to change, and what signs out below.
+        try await wait {
+            support.did == Self.mira && support.token == .ready(SupportInputs.anothersToken) && c.auth.session?.did == Self.mira
+        }
         #expect(!support.isSupporter && support.activity == .idle)
         #expect(SupportSheetModel.resolve(support.inputs(online: true, signedIn: true, backendConfigured: true)) { _ in "" }.state == .linkedElsewhere)
         // Back at once, with nothing to ask for: a switch forgets no token.
