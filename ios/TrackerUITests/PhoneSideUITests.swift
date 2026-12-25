@@ -109,9 +109,13 @@ nonisolated final class PhoneSideUITests: XCTestCase {
         XCTAssertTrue(room.insetBy(dx: -1, dy: -1).contains(element.frame), "\(element) at \(element.frame), in \(room)", line: line)
     }
 
-    /// Scrolls the page until it is clear of its foot.
+    /// Scrolls the page until it is clear of its foot. A swipe over the whole
+    /// app would begin in that foot, and scroll nothing.
     @MainActor private func reach(_ element: XCUIElement, in app: XCUIApplication, line: UInt = #line) {
-        for _ in 0..<12 where !element.exists || !element.isHittable { app.swipeUp(velocity: .slow) }
+        for _ in 0..<12 where !element.exists || !element.isHittable {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)))
+        }
         XCTAssertTrue(element.isHittable, "\(element)", line: line)
     }
 }
