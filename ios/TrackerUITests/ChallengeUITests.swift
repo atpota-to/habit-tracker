@@ -7,10 +7,11 @@
 import XCTest
 
 nonisolated final class ChallengeUITests: XCTestCase {
-    @MainActor private func open(_ route: String, _ arguments: [String] = ["-social", "-spaces"]) -> XCUIApplication {
-        continueAfterFailure = false
+    @MainActor private func open(_ route: String, _ arguments: [String] = ["-social", "-spaces"], foot: String? = nil) -> XCUIApplication {
+        continueAfterFailure = foot != nil
         let app = XCUIApplication()
         app.launchArguments = ["-fixture", "default", "-route", route] + arguments
+        if let foot { app.launchEnvironment["FOOT"] = foot }
         app.launch()
         return app
     }
@@ -118,6 +119,26 @@ nonisolated final class ChallengeUITests: XCTestCase {
 
     /// What it counts, a rule that is missing, a name, then it is made and its
     /// page opens.
+    @MainActor func testTmpFoot() {
+        continueAfterFailure = true
+        for foot in ["0", "1", "2", "1", "2", "0"] {
+            let app = open("/friends/groups/new", foot: foot)
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'One of my trackers'")).firstMatch.tap()
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Run'")).firstMatch.tap()
+            app.buttons["Next: the rules"].firstMatch.tap()
+            let next = app.buttons["Next: who it’s for"].firstMatch
+            _ = next.waitForExistence(timeout: 10)
+            next.tap()
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Most'")).firstMatch.tap()
+            let name = app.textFields["Name"].firstMatch
+            name.tap()
+            name.typeText("Winter miles")
+            Thread.sleep(forTimeInterval: 1)
+            NSLog("TMPFOOT \(foot) value=\(String(describing: name.value))")
+            XCTAssertEqual(name.value as? String, "Winter miles", "foot \(foot)")
+        }
+    }
+
     @MainActor func testStartingOne() {
         let app = open("/friends/groups/new")
         let mine = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'One of my trackers'")).firstMatch
