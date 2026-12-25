@@ -354,4 +354,6 @@ nonisolated final class FakeHealthFile: HealthDeviceFile {
             $0.data = nil
         }
     }
+
+    func removeAside() throws { state.withLock { $0.aside = nil } }
 }

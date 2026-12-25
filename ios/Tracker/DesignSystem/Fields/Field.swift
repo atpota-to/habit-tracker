@@ -160,6 +160,8 @@ struct ConceptField<Trailing: View>: View {
                     input(isOff: isOff)
                         .accessibilityLabel(Text(verbatim: FieldLabel.name(name ?? label, note: note)))
                         .accessibilityHint(Text(verbatim: FieldHint.join(unit, error, hint)))
+                        // Before a button in its box, which is taller than its line.
+                        .accessibilitySortPriority(hasTrailing ? 1 : 0)
                     if let unit {
                         Text(verbatim: unit).type(.row).foregroundStyle(Palette.dim).fixedSize()
                             .accessibilityHidden(true)
@@ -167,6 +169,7 @@ struct ConceptField<Trailing: View>: View {
                 }
                 trailing
             }
+            .modifier(ReadInOrder(isOn: hasTrailing))
             .padding(.horizontal, Space.s4)
             .frame(minHeight: Size.fieldH)
             .modifier(
@@ -176,6 +179,8 @@ struct ConceptField<Trailing: View>: View {
         }
         .textCap(maxLength, on: $text, isEditing: isFocused)
     }
+
+    private var hasTrailing: Bool { Trailing.self != EmptyView.self }
 
     @ViewBuilder private func input(isOff: Bool) -> some View {
         if readOnly {

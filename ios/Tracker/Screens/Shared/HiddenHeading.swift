@@ -4,6 +4,8 @@
 
 import SwiftUI
 
+/// It takes no height, so its top is the list's own, and it says that it comes
+/// first: it goes in a container with what it heads.
 struct HiddenHeading: View {
     private let words: String
 
@@ -11,5 +13,6 @@ struct HiddenHeading: View {
 
     var body: some View {
         Color.clear.frame(height: 0).accessibilityElement().accessibilityLabel(Text(verbatim: words)).heading(2)
+            .accessibilitySortPriority(1)
     }
 }

@@ -81,6 +81,17 @@ import TrackerKit
         #expect(!center.cardShown)
     }
 
+    /// The page under a flow says it too, where nobody sees it.
+    @Test func aCoveredCardIsNotTheFlows() {
+        let center = LoadErrorCenter()
+        center.register()
+        #expect(center.cardShown && !center.flow.cardShown)
+        center.flow.register()
+        center.unregister()
+        #expect(!center.cardShown && center.flow.cardShown)
+        #expect(center.flow.flow === center.flow)
+    }
+
     /// Two screens cross as one goes: the count, not a flag.
     @Test func theCardsAreCounted() {
         let center = LoadErrorCenter()

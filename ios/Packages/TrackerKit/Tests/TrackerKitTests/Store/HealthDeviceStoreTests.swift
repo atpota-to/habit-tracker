@@ -31,6 +31,7 @@ import Testing
             aside = data
             data = nil
         }
+        func removeAside() throws { aside = nil }
         var state: HealthDeviceState { .decode(data) }
     }
 
@@ -53,6 +54,21 @@ import Testing
         #expect(HealthDeviceStore(file: file, log: .silent).state == store.state)
         store.removeAll(did: "did:plc:abc")
         #expect(file.state.trackers.isEmpty)
+    }
+
+    /// What wasn't understood may be the account's that signs out: it goes,
+    /// whether it was set aside before or is still where it was.
+    @Test(arguments: [false, true]) func whatWasNotReadLeavesWithTheAccount(isSetAside: Bool) {
+        let file = File("{\"version\": 99, \"trackers\": {\"\(D.steps)\": {}}}")
+        let store = HealthDeviceStore(file: file, log: .silent)
+        if isSetAside {
+            store.update(D.steps) { $0.syncHere = true }
+            #expect(file.aside != nil)
+        }
+        store.removeAll(did: "did:plc:abc")
+        #expect(file.aside == nil && file.state == HealthDeviceState())
+        #expect(!String(decoding: file.data ?? Data(), as: UTF8.self).contains("did:plc:abc"))
+        #expect(HealthDeviceStore(file: file, log: .silent).state == HealthDeviceState())
     }
 
     /// D6: a file that can't be read yet.

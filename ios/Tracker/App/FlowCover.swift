@@ -110,11 +110,12 @@ extension View {
 private struct FlowCoverHost: ViewModifier {
     let config: AppConfig
     @Environment(AppRouter.self) private var router
+    @Environment(LoadErrorCenter.self) private var loadErrors
 
     func body(content: Content) -> some View {
         content
             .fullScreenCover(isPresented: Binding(get: { router.flow != nil }, set: { if !$0 { router.endFlow() } })) {
-                FlowCover().appSheets(config, inFlow: true)
+                FlowCover().appSheets(config, inFlow: true).environment(loadErrors.flow)
             }
     }
 }

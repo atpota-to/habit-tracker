@@ -50,7 +50,10 @@ nonisolated final class ImportSheetTests: XCTestCase {
     }
 
     @MainActor func testTheSheetPassesTheSystemsAudit() throws {
-        try audit(for: [.hitRegion, .sufficientElementDescription, .trait])
+        let app = try sheet()
+        try assertReads(app, ["Import runs", "GPX or FIT files", "Close", "Choose more files", "3 workouts found", "Yesterday, ",
+                              "Route of the run yesterday, 5.1 km", "Cancel", "Import 2 runs"], "import")
+        try auditThemes(app, "import", isSheet: true)
     }
 
     /// Every word can be read at the largest text, where the sheet covers the
@@ -58,16 +61,12 @@ nonisolated final class ImportSheetTests: XCTestCase {
     /// round it, which nothing can reach while it is up.
     @MainActor func testEveryWordOnTheSheetIsRead() throws {
         try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "The page's words show round the dialog")
-        try audit(for: .elementDetection, "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
+        try auditSheet(sheet("-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"), "import", covers: true)
     }
 
-    @MainActor private func audit(for kinds: XCUIAccessibilityAuditType, _ more: String...) throws {
+    @MainActor private func sheet(_ more: String...) throws -> XCUIApplication {
         let app = try open("import:Running", files: "run-morning.gpx", "rides.fit", "broken.gpx", more: more)
         XCTAssertTrue(app.staticTexts["3 workouts found"].waitForExistence(timeout: 60))
-        try app.performAccessibilityAudit(for: kinds) { issue in
-            XCTContext.runActivity(named: "\(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-            // The system's own tab bar, under the sheet.
-            return issue.element?.elementType == .tabBar
-        }
+        return app
     }
 }

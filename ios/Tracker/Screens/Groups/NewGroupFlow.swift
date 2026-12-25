@@ -278,6 +278,10 @@ private struct NewGroupColumns<Content: View, Foot: View, Beside: View>: View {
                 .frame(maxWidth: isPhone ? .infinity : nil, alignment: .leading)
                 // A field's label is in line with the words beside the form.
                 .environment(\.controlsShareALine, !isPhone && Beside.self != EmptyView.self && !textSize.isAccessibilitySize)
+                // Read whole before what stands beside it, whose top is higher
+                // than the first field's.
+                .accessibilityElement(children: .contain)
+                .accessibilitySortPriority(1)
                 if !isPhone { beside }
             }
             .padding(isPhone

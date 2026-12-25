@@ -15,7 +15,10 @@ struct PlaceTabs: View {
     @Environment(TrackerStore.self) private var store
 
     var body: some View {
-        let running = RunningClockStrip.shown(store.runningTimer, at: router.path(showing: router.selectedTab))
+        // A page with a bar of its own has the clock at its top. The system hides
+        // the tab bar there and leaves what stood on it.
+        let running = router.hasOwnFoot(router.selectedTab)
+            ? nil : RunningClockStrip.shown(store.runningTimer, at: router.path(showing: router.selectedTab))
         TabView(selection: Binding(get: { router.selectedTab }, set: { router.select($0) })) {
             ForEach(Place.allCases, id: \.self) { place in
                 Tab(value: place) {
@@ -103,6 +106,9 @@ struct PlaceStack: View {
         @Bindable var router = router
         NavigationStack(path: path($router)) {
             PlaceRoot(place: place).pageEnd().modifier(ClockOnTop(path: router.rootPath(of: place)))
+                // The root says it too, and isn't heard through the clock's band
+                // when it is first drawn by going back to it.
+                .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: AppRoute.self) { RouteDestination(route: $0).modifier(ClockOnTop(path: $0.path ?? "")) }
         }
         .environment(\.place, place)
@@ -151,6 +157,9 @@ private struct PlaceRoot: View {
 extension EnvironmentValues {
     /// The place whose stack a page is on; nil in a flow and signed out.
     @Entry var place: Place?
+    /// The running clock is at the top of this page: what is behind its bar is
+    /// the clock's tint, not the page's own colour.
+    @Entry var isUnderClock = false
 }
 
 extension View {
@@ -170,13 +179,16 @@ private struct HidesTabBar: ViewModifier {
 
     func body(content: Content) -> some View {
         // One view whatever it hides: a window made narrower keeps the page.
+        let running = hides && layout == .phone
+            ? place.flatMap { RunningClockStrip.shown(store.runningTimer, at: router.path(showing: $0)) } : nil
         content
+            .environment(\.isUnderClock, running != nil)
             .toolbarVisibility(visibility, for: .tabBar)
             .safeAreaInset(edge: .top, spacing: 0) {
-                if hides, layout == .phone, let place,
-                    let running = RunningClockStrip.shown(store.runningTimer, at: router.path(showing: place)) {
-                    RunningClockBand(running: running)
-                }
+                if let running { RunningClockBand(running: running) }
+            }
+            .onChange(of: hides && layout == .phone, initial: true) { _, hasFoot in
+                if let place { router.setOwnFoot(hasFoot, at: route, in: place) }
             }
     }
 

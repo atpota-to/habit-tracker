@@ -45,6 +45,7 @@ struct LogSheet: View {
 struct LogSheetFace: View {
     let model: LogSheetViewModel
     let close: () -> Void
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
@@ -61,6 +62,8 @@ struct LogSheetFace: View {
         .onDisappear { model.gone() }
         .task { await model.keepUp() }
         .task { await model.keepTime() }
+        // Picked up the next morning, it says which day it is about at once.
+        .onChange(of: scenePhase) { _, phase in if phase == .active { model.refresh() } }
     }
 
     private var gone: some View {

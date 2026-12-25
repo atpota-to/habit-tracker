@@ -54,7 +54,7 @@ extension HealthWorkoutLedger: HealthFileState {
 
     /// Forgets an account's trackers: it signed out here, or was forgotten.
     public func removeAll(did: String) {
-        held.change { $0.removeAll(did: did) }
+        held.forget { $0.removeAll(did: did) }
     }
 
     /// On foreground: `HealthDeviceStore.reload`.

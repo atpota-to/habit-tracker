@@ -265,7 +265,7 @@ public struct SpaceReadRecord: Sendable, Hashable, Codable {
         guard let o = json.objectValue, let did = o["did"]?.stringValue, let collection = o["collection"]?.stringValue,
               let rkey = o["rkey"]?.stringValue, let uri = o["uri"]?.stringValue else { return nil }
         self.init(did: did, collection: collection, rkey: rkey, cid: o["cid"]?.stringValue, uri: uri,
-                  value: o["value"].flatMap { $0.isNull ? nil : $0 })
+                  value: o["value"].flatMap { $0.isNull ? nil : $0.foreign })
     }
 }
 

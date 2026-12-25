@@ -33,7 +33,7 @@ private struct EntryPhoto: View {
     private static let side: CGFloat = 88
 
     var body: some View {
-        AsyncImage(url: url) { phase in
+        RemoteImage(url.map { URLRequest(url: $0) }, side: Self.side) { phase in
             if let picture = phase.image {
                 picture.resizable().scaledToFill().accessibilityIgnoresInvertColors()
                     .accessibilityLabel(Text(verbatim: alt))

@@ -15,6 +15,11 @@
 // ops when it has grown well past them, and when an account is signed out of:
 // what it sent goes from the file with it.
 //
+// A line the file won't take (a full disk) waits here and goes in front of the
+// next one, so the file only ever misses its newest lines and never has one
+// out of its order. Until it does, the live ops are written over the lines
+// already there, as far as they fit.
+//
 // An append returns once the line is the file's, which outlives this process;
 // it is not forced to the disk, as the web's isn't. The log is on the main
 // actor with the `Outbox` that owns it (02 §3.5 declares it `@unchecked
@@ -32,6 +37,11 @@ import Foundation
     func append(_ data: Data) throws
     /// Replaces everything in one step: a crash leaves the old or the new.
     func replace(with data: Data) throws
+    /// Writes `data` where the file's own bytes are, and line breaks over the
+    /// rest of them, so the file is as long as it was: a full disk takes that,
+    /// when it takes no more bytes, no new file and no cut. Throws when `data`
+    /// is longer than the file.
+    func overwrite(with data: Data) throws
 }
 
 @MainActor public final class OutboxLog {
@@ -40,6 +50,9 @@ import Foundation
     private(set) var lineCount = 0
     /// The file ends inside a line, so the next one starts with a line break.
     private var endsMidLine = false
+    /// The lines the file hasn't taken, oldest first, and how many they are.
+    private var waiting = Data()
+    private var waitingCount = 0
 
     public init(file: any OutboxLogFile) {
         self.file = file
@@ -66,7 +79,7 @@ import Foundation
         /// nil when the bytes aren't a line of this log. A batch with an op
         /// that can't be read is refused whole.
         init?(_ data: Data) {
-            guard let o = (try? TrackerJSON.decode(data))?.objectValue else { return nil }
+            guard let o = (try? TrackerJSON.decodeKept(data))?.objectValue else { return nil }
             if let op = o["put"]?.objectValue.flatMap(OutboxOp.init(json:)) {
                 self = .put(op)
             } else if let items = o["puts"]?.arrayValue {
@@ -109,31 +122,65 @@ import Foundation
 
     // MARK: Writing
 
-    /// Adds the lines in one write.
+    /// Whether the file has every line.
+    var isStored: Bool { waiting.isEmpty }
+
+    /// Adds the lines in one write, behind any the file hasn't taken. Throws
+    /// only for a line that can't be written as JSON, with nothing added.
     func append(_ lines: [Line]) throws {
         guard !lines.isEmpty else { return }
-        let bytes = try Self.bytes(lines)
-        try file.append(endsMidLine ? Data([UInt8(ascii: "\n")]) + bytes : bytes)
-        endsMidLine = false
-        lineCount += lines.count
+        waiting += try Self.bytes(lines)
+        waitingCount += lines.count
+        store()
     }
 
-    /// Writes the file anew, one line per live op, once the lines it holds
-    /// are more than twice them and 64 more. A failure leaves it as it was:
-    /// the log is as true long as short.
+    /// Writes the lines the file hasn't taken. → whether it has them all now.
+    @discardableResult func store() -> Bool {
+        guard !waiting.isEmpty else { return true }
+        do {
+            try file.append(endsMidLine ? Data([UInt8(ascii: "\n")]) + waiting : waiting)
+        } catch {
+            return false
+        }
+        endsMidLine = false
+        lineCount += waitingCount
+        waiting = Data()
+        waitingCount = 0
+        return true
+    }
+
+    /// Writes the file anew, one line per live op, once the lines written are
+    /// more than twice them and 64 more. A failure leaves it as it was: the
+    /// log is as true long as short.
     func compactIfNeeded(live ops: [String: OutboxOp]) {
-        if lineCount > 2 * ops.count + 64 { compact(live: ops) }
+        if lineCount + waitingCount > 2 * ops.count + 64 { write(live: ops, file.replace) }
     }
 
     /// The same however few lines it holds, so that nothing of an op that is
-    /// gone is left in it. False when it couldn't be written.
+    /// gone is left in it, with no room for a new file either. False when it
+    /// couldn't be written.
     @discardableResult
     func compact(live ops: [String: OutboxOp]) -> Bool {
-        guard lineCount > 0 else { return true }
+        guard lineCount + waitingCount > 0 else { return true }
+        return write(live: ops, file.replace) || write(live: ops, file.overwrite)
+    }
+
+    /// `store`, or else, on a disk with no room, the live ops written over the
+    /// lines there, when they fit. A launch would find those lines otherwise,
+    /// and send older versions over the ones sent since. → whether the file
+    /// has everything now.
+    @discardableResult func store(live ops: [String: OutboxOp]) -> Bool {
+        store() || write(live: ops, file.overwrite)
+    }
+
+    /// Has `put` write the live ops, one line each. → whether it did.
+    @discardableResult private func write(live ops: [String: OutboxOp], _ put: (Data) throws -> Void) -> Bool {
         let lines = Outbox.ordered(ops.values).map(Line.put)
-        guard let data = try? Self.bytes(lines), (try? file.replace(with: data)) != nil else { return false }
+        guard let data = try? Self.bytes(lines), (try? put(data)) != nil else { return false }
         lineCount = lines.count
         endsMidLine = false
+        waiting = Data()
+        waitingCount = 0
         return true
     }
 
@@ -190,6 +237,15 @@ import Foundation
         try? handle?.close()
         handle = nil
         length = UInt64(data.count)
+    }
+
+    func overwrite(with data: Data) throws {
+        let handle = try open()
+        let end = try handle.seekToEnd()
+        guard data.count <= end else { throw CocoaError(.fileWriteOutOfSpace) }
+        try handle.seek(toOffset: 0)
+        try handle.write(contentsOf: data + Data(repeating: UInt8(ascii: "\n"), count: Int(end) - data.count))
+        length = end
     }
 
     private func open() throws -> FileHandle {

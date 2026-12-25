@@ -183,6 +183,22 @@ import Testing
         #expect(throws: OrderedJSON.ParseError.self) { try parse(deepObject) }
     }
 
+    /// A file of the app's own holds an answer's deepest value inside its own layers.
+    @Test func aKeptValueMayBeDeeper() throws {
+        let wrapped = Data((String(repeating: "[", count: 520) + String(repeating: "]", count: 520)).utf8)
+        #expect(throws: OrderedJSON.ParseError.self) { try TrackerJSON.decode(wrapped) }
+        #expect(try TrackerJSON.encode(TrackerJSON.decodeKept(wrapped)) == wrapped)
+        #expect(throws: OrderedJSON.ParseError.self) {
+            try TrackerJSON.decodeKept(Data((String(repeating: "[", count: 600) + String(repeating: "]", count: 600)).utf8))
+        }
+    }
+
+    @Test func nesting() {
+        let three: JSONValue = ["a": [["b": 1]], "c": 2]
+        #expect(three.nests(past: 2) && !three.nests(past: 3))
+        #expect(!JSONValue.string("x").nests(past: 0) && JSONValue.array([]).nests(past: 0))
+    }
+
     /// The deepest value it reads also prints, converts and goes back on this
     /// thread: Darwin gives a secondary thread 512 KB, Linux 8 MB.
     @Test func deepestValueFitsASecondaryThread() throws {

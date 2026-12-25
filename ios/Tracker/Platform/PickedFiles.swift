@@ -6,6 +6,10 @@ import Foundation
 import TrackerKit
 
 nonisolated enum PickedFiles {
+    /// A larger one reads as damaged: a second-by-second track of four days is
+    /// forty megabytes, and reading a file takes ten times its size in memory.
+    static let maxBytes = 100 << 20
+
     /// Each file in the order picked, off the main actor. One that can't be
     /// read has no bytes. A cancelled task stops before the next file.
     @concurrent static func read(_ urls: [URL]) async -> [WorkoutFileBytes] {
@@ -38,7 +42,8 @@ nonisolated enum PickedFiles {
         func bytes() async -> Data? {
             await withCheckedContinuation { answer in
                 coordinator.coordinate(with: [file], queue: OperationQueue()) { [file] problem in
-                    answer.resume(returning: problem == nil ? try? Data(contentsOf: file.url) : nil)
+                    let size = try? file.url.resourceValues(forKeys: [.fileSizeKey]).fileSize
+                    answer.resume(returning: problem == nil && size ?? 0 <= maxBytes ? try? Data(contentsOf: file.url) : nil)
                 }
             }
         }

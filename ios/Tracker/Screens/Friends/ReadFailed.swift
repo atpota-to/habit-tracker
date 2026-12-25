@@ -31,9 +31,11 @@ struct ReadFailed: View {
     var body: some View {
         let said = sync.online ? words : offline ?? words
         FlowLayout(spacing: Space.s2, lineSpacing: 0, lines: isCentered ? .center : .leading) {
-            QuietNote(said, icon: !sync.online && offline != nil ? .offline : .alert)
+            // Read before the button, which starts higher.
+            QuietNote(said, icon: !sync.online && offline != nil ? .offline : .alert).accessibilitySortPriority(1)
             if sync.online, let onRetry { TryAgainButton(size: .sm, variant: .text, onRetry: onRetry, busy: busy) }
         }
+        .accessibilityElement(children: .contain)
         .saysOnAppear(said)
     }
 }
