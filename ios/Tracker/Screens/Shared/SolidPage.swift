@@ -98,8 +98,11 @@ struct SolidPage<Head: View, Panel: View>: View {
         .toolbarColorScheme(isPhone ? (isOverSolid ? label?.barScheme : nil) ?? scheme : nil, for: .navigationBar)
     }
 
+    /// The band's own 8 over its words is over the web's Back row, and the
+    /// system's bar is that row here: it has its room already.
     private var measuredHead: some View {
-        head.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
+        head.padding(.top, -Space.s2)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
     }
 }
 

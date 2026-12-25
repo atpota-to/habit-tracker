@@ -31,7 +31,7 @@ struct IdeasStepView: View {
                     }
                 }
             }
-            .padding(.top, Space.s2)
+            .padding(.top, Space.s4)
         }
         .padding(.top, Space.s2)
 #if DEBUG
