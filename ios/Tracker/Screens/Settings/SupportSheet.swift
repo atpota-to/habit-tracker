@@ -29,11 +29,12 @@ struct SupportSheet: View {
                 ForEach(content.notes, id: \.self) { SheetNote($0) }
                 if content.showsLinks { links(content) }
             }
+            // In here: round the scaffold, it keeps the sheet from the height of what is in it.
+            .legalSheet(services?.config, page: $legal)
         } footer: {
             Button(SupportSheetModel.isSupporter(inputs) ? SupportWords.done : SupportWords.notNow) { dismiss() }
                 .buttonStyle(.concept(.secondary, full: true))
         }
-        .legalSheet(services?.config, page: $legal)
         // As it opens, and when the network is back under it.
         .task(id: sync.online) {
             support.readStatusTwice()
