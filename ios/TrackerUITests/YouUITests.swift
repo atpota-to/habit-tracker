@@ -9,7 +9,9 @@ nonisolated final class YouUITests: XCTestCase {
     @MainActor private func open(_ route: String, _ arguments: [String] = [], fixture: String = "default") -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-fixture", fixture, "-route", route] + arguments
+        // At a size of its own: a shared simulator keeps the last one it was given.
+        let size = "-UIPreferredContentSizeCategoryName"
+        app.launchArguments = ["-fixture", fixture, "-route", route] + (arguments.contains(size) ? [] : [size, "UICTContentSizeCategoryL"]) + arguments
         app.launch()
         return app
     }
