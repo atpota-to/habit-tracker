@@ -76,6 +76,40 @@ public struct IdeaShape: Sendable, Hashable {
     }
 }
 
+extension IdeaShape {
+    /// The kind its own answers come to, where the one named doesn't fit them:
+    /// notes in columns are a form, and a rating in degrees, or with a goal off
+    /// any scale, is an amount.
+    public var settled: IdeaShape {
+        var out = self
+        if kind == .notes, columns.count > 1 { out.kind = .form }
+        if kind == .rating {
+            let highest: Double = switch goal {
+            case .total(let x, _)?, .average(let x, _)?, .limit(let x, _)?, .range(_, let x)?: x
+            case .streak?, nil: 0
+            }
+            if Units.recogniseUnit(unit) != nil || highest > 10 { out.kind = .amount }
+        }
+        return out
+    }
+
+    /// Whether it took an example's words for the person's: two of its columns
+    /// or choices, none of them typed. "Bread: flour, water and rise time" came
+    /// back with the columns of a fishing log.
+    public func copies(_ example: IdeaShape, for typed: String) -> Bool {
+        let typed = typed.lowercased()
+        func own(_ shape: IdeaShape) -> [String] {
+            switch kind {
+            case .form: shape.columns.map { $0.label.lowercased() }
+            case .pickOne, .timer: shape.options.map { $0.lowercased() }
+            default: []
+            }
+        }
+        let theirs = Set(own(example)).subtracting(own(example).filter { typed.contains($0) })
+        return Set(own(self)).intersection(theirs).count > 1
+    }
+}
+
 public enum IdeaSpec {
     // MARK: - The lines
 
@@ -97,6 +131,14 @@ public enum IdeaSpec {
     /// The idea as a spec. `typed` names it when the model didn't, and a goal
     /// it doesn't state is left out.
     public static func text(_ shape: IdeaShape, typed: String = "") -> String {
+        var shape = shape
+        if !typed.isEmpty {
+            shape.goal = shape.goal.flatMap { StatedGoal.asStated($0, in: typed) }
+            // "8 hours of sleep a night", with the hours left out of the answer.
+            if shape.kind == .timer, seconds(line(shape.unit)) == nil {
+                shape.unit = typed.lowercased().split { !$0.isLetter }.map(String.init).first { seconds($0) != nil } ?? ""
+            }
+        }
         let (substrate, input) = form(shape.kind)
         var out: [String] = []
         func put(_ key: String, _ value: String) { if !value.isEmpty { out.append("\(key): \(value)") } }
@@ -115,8 +157,7 @@ public enum IdeaSpec {
         if shape.kind == .timer { words(shape.options).forEach { put("category", $0) } }
         if shape.kind == .pickOne { words(shape.options).forEach { put("choice", $0) } }
         if shape.kind == .form { columns(shape).forEach { put("column", $0) } }
-        let isStated = typed.isEmpty || shape.goal.map { StatedGoal.holds($0, in: typed) } ?? true
-        if isStated { put("goal", goal(shape, substrate, input, places)) }
+        put("goal", goal(shape, substrate, input, places))
         return out.joined(separator: "\n")
     }
 

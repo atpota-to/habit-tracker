@@ -28,14 +28,12 @@ struct IdeaExample: Sendable {
         make("Commute: bus, bike or car", "Commute", .pickOne, "", .none, "How did you get to work today?", options: ["Bus", "Bike", "Car"]),
         make("Study 5 hours a week, maths and French", "Study", .timer, "hours", .total(amount: 5, per: .week), "How long did you study today?",
              options: ["Maths", "French"]),
-        make("Fishing: catch, bait and hours", "Fishing", .form, "", .none, "What did you catch today?", columns: [
-            .init(label: "Catch", type: .text, unit: ""), .init(label: "Bait", type: .text, unit: ""), .init(label: "Hours", type: .duration, unit: "hours"),
-        ]),
         make("Fuel with litres, price and how it drove", "Fuel", .form, "", .none, "What did you fill up today?", columns: [
             .init(label: "Litres", type: .number, unit: "L"), .init(label: "Price", type: .number, unit: "$"),
             .init(label: "How it drove", type: .rating, unit: ""),
         ]),
         make("Paint the house", "Paint the house", .project, "", .none, "What did you get done on the house today?"),
+        make("Organise a birthday party", "Birthday party", .project, "", .none, "What did you get done for the party today?"),
     ]
 
     private static func make(
