@@ -130,20 +130,20 @@ import UIKit
     @Test(arguments: [false, true]) func aPanelGrowsWithItsPage(_ animated: Bool) async throws {
         let steps = Steps()
         let stage = try Stage(Panel(steps: steps), size: CGSize(width: 200, height: 300))
-        try await stage.settle()
+        try await stage.settle { stage.alpha(at: 70) < 0.1 && stage.alpha(at: 100) > 0.9 }
         #expect(stage.red(at: 38) < 5)
         #expect(stage.alpha(at: 70) < 0.1, "the step's empty end; its foot is at 72 to 112")
         #expect(stage.red(at: 100) > 250 && stage.alpha(at: 100) > 0.9)
         #expect(stage.alpha(at: 116) < 0.1, "the panel has ended")
         withAnimation(animated ? .linear(duration: 0.1) : nil) { steps.isLast = true }
-        try await stage.settle()
+        try await stage.settle { stage.red(at: 98) < 5 && stage.alpha(at: 130) < 0.1 && stage.alpha(at: 170) > 0.9 }
         #expect(stage.red(at: 98) < 5)
         #expect(stage.alpha(at: 130) < 0.1, "its foot is at 132 to 176")
         #expect(stage.red(at: 170) > 250 && stage.alpha(at: 170) > 0.9)
         #expect(stage.alpha(at: 180) < 0.1)
 
         let small = try Stage(Panel(steps: steps), size: CGSize(width: 200, height: 120))
-        try await small.settle()
+        try await small.settle { small.red(at: 74) > 200 }
         #expect(small.red(at: 74) > 200, "the foot is at 76, and the step runs on under it")
         #expect(small.red(at: 40) < 5)
     }
@@ -229,18 +229,25 @@ private struct Panel: View {
         return all(host.view).compactMap { $0 as? UIScrollView }
     }
 
-    /// Past the fade's 0.12 seconds, then a picture.
-    func settle() async throws {
+    /// Past the fade's 0.12 seconds, then a picture. On a busy machine the page
+    /// may not have been laid out by then: `isRight` gives it ten seconds more.
+    func settle(_ isRight: () -> Bool = { true }) async throws {
         try await Task.sleep(for: .seconds(0.4))
         painted = try Painted.of(host.view)
+        for _ in 0..<100 where !isRight() {
+            try await Task.sleep(for: .milliseconds(100))
+            painted = try Painted.of(host.view)
+        }
     }
 
     func alpha(at y: Double, x: Double = 100) -> Double { painted?.colour(x, y).a ?? -1 }
     func red(at y: Double) -> Double { painted?.colour(100, y).r ?? -1 }
 
     func expect(top: Bool, bottom: Bool, _ when: String, offset: Double = 0) async throws {
-        try await settle()
-        #expect((alpha(at: offset + 1) < 0.2) == top, "\(when): the top")
-        #expect((alpha(at: 199) < 0.2) == bottom, "\(when): the bottom")
+        var isTop: Bool { alpha(at: offset + 1) < 0.2 }
+        var isBottom: Bool { alpha(at: 199) < 0.2 }
+        try await settle { isTop == top && isBottom == bottom }
+        #expect(isTop == top, "\(when): the top")
+        #expect(isBottom == bottom, "\(when): the bottom")
     }
 }

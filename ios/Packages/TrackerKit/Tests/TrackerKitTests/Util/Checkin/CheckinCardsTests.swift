@@ -95,6 +95,9 @@ import Testing
     @Test func notePrompts() throws {
         #expect(CheckinFlow.notePrompt(try a.tracker("Garden log")) == "A line for garden log")
         #expect(CheckinFlow.notePrompt(T.made("list", [:])) == "A line for today")
+        // A sigma that ends a word, as JS lowers it.
+        #expect(CheckinFlow.notePrompt(T.made("list", ["name": "ΗΜΕΡΟΛΟΓΙΟΣ"])) == "A line for ημερολογιος")
+        #expect(CheckinNotAsking.opening("ΒΡΑΔΥ ΜΑΣ") == "Opening βραδυ μας")
     }
 
     // MARK: A time

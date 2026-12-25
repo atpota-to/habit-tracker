@@ -309,7 +309,7 @@ public struct GoalEngine: Sendable {
     /// `(list || []).find((x) => x.key === key)` over a record's columns or
     /// totals: an item that isn't an object has no `key`; a null one, where
     /// the JS throws, is skipped, as is a list that isn't an array.
-    private static func findByKey(_ list: JSONValue?, _ key: JSONValue?) -> JSONValue? {
+    static func findByKey(_ list: JSONValue?, _ key: JSONValue?) -> JSONValue? {
         guard case .array(let items)? = list else { return nil }
         return items.first { $0 != .null && Units.jsSame($0.objectValue?["key"], key) }
     }

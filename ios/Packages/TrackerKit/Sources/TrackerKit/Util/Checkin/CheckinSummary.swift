@@ -234,7 +234,7 @@ public enum CheckinSummaryState: Sendable, Hashable {
             ]))
         } else if !occurred {
             self = .words(CheckinSummaryWords(title: "Nothing checked in yet today", text: "When you answer it, every answer shows here.",
-                                              buttons: [CheckinNotAsking.Button(label: "Start \(name.lowercased())", press: .start,
+                                              buttons: [CheckinNotAsking.Button(label: "Start \(GoalText.jsLowerCase(name))", press: .start,
                                                                                 isPrimary: true)]))
         } else {
             self = .ready

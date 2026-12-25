@@ -197,7 +197,10 @@ import TrackerKit
         IntentInbox(file: widget.file, store: widget.store, log: .silent).drain()
         #expect(widget.store.clockSnapshot?.trackerID == reading.uri && widget.store.runningTimer?.startedAt == ISOTime.string(change.started.startedAt))
         // Under a second logs nothing, here as there.
-        #expect(try await service.stopClock() == nil && widget.clock == nil)
+        // The Stop of one that is gone leaves this one running.
+        #expect(try await service.stopClock(begunAt: change.started.startedAt.addingTimeInterval(-3600)) == nil)
+        #expect(widget.clock == change.started && widget.requests == 1)
+        #expect(try await service.stopClock(begunAt: change.started.startedAt) == nil && widget.clock == nil)
         #expect(try widget.left().map(\.kind) == [.stopClock])
     }
 }

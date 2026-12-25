@@ -5,7 +5,7 @@
 import AppIntents
 import Foundation
 import Testing
-import TrackerIntents
+@testable import TrackerIntents
 import TrackerKit
 
 @testable import Tracker
@@ -76,6 +76,23 @@ import TrackerKit
         #expect(try await service.trackers(ids: [theirs, mine]).map(\.id) == [mine])
     }
 
+    /// Made on another device since the last launch: what was saved here then
+    /// doesn't have it, which isn't to say it is gone.
+    @Test func oneMadeSinceTheLastLaunch() async throws {
+        let arguments = try #require(try PreviewArguments(launch: ["Tracker", "-fixture", "default"])), world = try PreviewFixture.world(arguments)
+        let file = world.files.snapshot(did: try #require(world.did))
+        var saved = try #require(try TrackerJSON.decode(Data(contentsOf: file)).objectValue)
+        let held = try #require(saved["trackers"]?.arrayValue)
+        let isStretch: (JSONValue) -> Bool = { $0.objectValue?["value"]?.objectValue?["name"] == "Stretch" }
+        let stretch = try #require(held.first(where: isStretch)?.objectValue?["uri"]?.stringValue)
+        saved["trackers"] = .array(held.filter { !isStretch($0) })
+        try JSONEncoder().encode(JSONValue.object(saved)).write(to: file)
+
+        let app = App(container: .preview(world))
+        #expect(await said { try await app.service.setDone(trackerID: stretch, done: true, day: app.now) } == nil)
+        #expect(app.day(of: try app.tracker("Stretch"))?.dayValue.value == 1)
+    }
+
     // MARK: Logging
 
     @Test func aNumberIsTheDays() async throws {
@@ -127,13 +144,47 @@ import TrackerKit
         let app = try app(), service = app.service
         _ = try await service.trackers()
         let stretch = try app.tracker("Stretch")
-        func mark(_ done: Bool) async throws -> Bool { try await service.setDone(trackerID: stretch.uri, done: done, day: app.now) }
+        func mark(_ done: Bool) async throws -> Bool { try await service.setDone(trackerID: stretch.uri, done: done, day: app.now) != nil }
         app.store.logNumber(stretch, value: 0, date: app.today)
         #expect(try await !mark(false) && app.day(of: stretch)?.dayValue.value == 0)
         #expect(try await mark(true) && app.day(of: stretch)?.dayValue.value == 1)
         #expect(try await !mark(true))
         #expect(try await mark(false) && app.day(of: stretch) == nil)
         #expect(try await !mark(false))
+    }
+
+    /// Undone, a day is as it was, a "No" and a note with it.
+    @Test func undoingIt() async throws {
+        let app = try app(), service = app.service, backend = TrackerBackend(service: service), undo = UndoManager()
+        _ = try await service.trackers()
+        let stretch = try app.tracker("Stretch")
+        func mark(_ done: Bool) async throws {
+            let before = try #require(try await service.setDone(trackerID: stretch.uri, done: done, day: app.now))
+            MarkHabitDoneIntent.offerUndo(of: before, backend, to: undo)
+        }
+        func undone(_ isTrue: () -> Bool) async throws {
+            undo.undo()
+            for _ in 0..<1000 where !isTrue() { try await Task.sleep(for: .milliseconds(10)) }
+            #expect(isTrue())
+        }
+        app.store.clearDay(stretch, date: app.today)
+        try await mark(true)
+        try await undone { app.day(of: stretch) == nil }
+
+        for value in [0, 1] {
+            app.store.logNumber(stretch, value: value, date: app.today, note: "A sore knee")
+            let held = try #require(app.day(of: stretch))
+            try await mark(value == 0)
+            #expect(app.day(of: stretch) != held)
+            try await undone { app.day(of: stretch)?.value == held.value }
+        }
+
+        // Answered again since, it keeps that answer.
+        app.store.logNumber(stretch, value: 0, date: app.today)
+        let before = try #require(try await service.setDone(trackerID: stretch.uri, done: true, day: app.now))
+        app.store.clearDay(stretch, date: app.today)
+        try await service.putBack(before)
+        #expect(app.day(of: stretch) == nil)
     }
 
     /// One that counts another app's records is never logged by hand.
@@ -226,6 +277,21 @@ import TrackerKit
         #expect(try await service.runningClock() == change.started)
         _ = try await service.stopClock()
         #expect(try await service.runningClock() == nil)
+    }
+
+    /// A Live Activity can be drawn from a clock that was stopped since, with
+    /// another running: its Stop leaves that one alone.
+    @Test func theStopOfAClockThatIsGone() async throws {
+        let app = try app(), service = app.service
+        _ = try await service.trackers()
+        app.store.cancelClock()
+        let reading = try app.tracker("Reading"), before = app.store.readEntries(for: reading.uri).count
+        app.store.startClock(reading, at: app.now.addingTimeInterval(-600))
+        let running = try #require(try await service.runningClock())
+        #expect(try await service.stopClock(begunAt: running.startedAt.addingTimeInterval(-3600)) == nil)
+        #expect(try await service.runningClock() == running && app.store.readEntries(for: reading.uri).count == before)
+        #expect(try await service.stopClock(begunAt: running.startedAt.addingTimeInterval(-0.4))?.seconds == 600)
+        #expect(try await service.runningClock() == nil && app.store.readEntries(for: reading.uri).count == before + 1)
     }
 
     // MARK: Reading
