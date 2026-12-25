@@ -20,19 +20,22 @@ struct ChallengeSection<Content: View>: View {
     }
 
     var body: some View {
-        if layout == .phone {
-            VStack(alignment: .leading, spacing: 0) {
+        let isPhone = layout == .phone
+        // One view for both, its head apart: a note being written stays as a
+        // window is made narrower.
+        VStack(alignment: .leading, spacing: 0) {
+            if isPhone {
                 Text(verbatim: title).type(.section).foregroundStyle(Palette.ink).heading(2)
                     .padding(.leading, 6)
                     .padding(.bottom, 6)
-                content
+            } else {
+                ConceptCardHead(title: title)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(Text(verbatim: title))
-        } else {
-            ConceptCard(title: title, pad: pad) { content }
+            content
         }
+        .conceptCard(isShown: !isPhone, pad: pad)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: title))
     }
 }
 

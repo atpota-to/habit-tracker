@@ -3,11 +3,12 @@
 // look, side by side in a measure of 1280. A window with no room for three has
 // the last one under the form. The steps and the picture stay in view while the
 // form scrolls, and the form's foot stays at the window's until the form ends.
+// A phone, and an iPad's window as narrow as one, has the form alone.
 
 import SwiftUI
 import TrackerKit
 
-/// The steps, the form, then the preview.
+/// The steps, the form, then the preview; or the form alone.
 nonisolated struct CreateColumns: Layout {
     /// The largest text has room for one column.
     var stacks = false
@@ -70,6 +71,11 @@ nonisolated struct CreateColumns: Layout {
     }
 
     private func frames(in window: CGFloat, _ subviews: Subviews) -> [CGRect] {
+        // As wide as the page: its gutters are its own.
+        if subviews.count == 1 {
+            let height = subviews[0].sizeThatFits(ProposedViewSize(width: window, height: nil)).height
+            return [CGRect(x: 0, y: 0, width: window, height: height)]
+        }
         let columns = columns(in: window)
         var frames = zip(subviews, [columns.steps, columns.form, columns.preview]).map { subview, frame in
             var frame = frame
@@ -128,6 +134,7 @@ private struct StaysAtFoot: ViewModifier {
         content
             .onGeometryChange(for: CGFloat.self) { $0.size.height + Space.s4 } action: { room?.wrappedValue = $0 }
             .modifier(StaysInView(edge: .bottom, distance: -(room?.wrappedValue ?? 0), end: 0))
+            .onDisappear { room?.wrappedValue = 0 }
     }
 }
 

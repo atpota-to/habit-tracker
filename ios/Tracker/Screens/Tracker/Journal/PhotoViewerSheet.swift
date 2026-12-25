@@ -18,6 +18,8 @@ struct PhotoViewerSheet: View {
     @FocusState private var hasKeys: Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.verticalSizeClass) private var windowHeight
 
     init(did: String, photos: [EntryImage], index: Int, when: String) {
         self.did = did
@@ -29,11 +31,12 @@ struct PhotoViewerSheet: View {
     var body: some View {
         let single = state.count < 2
         SheetScaffold(title: state.title, description: when.isEmpty ? nil : when, escapeCloses: !single) {
-            VStack(alignment: .leading, spacing: Space.s3) {
+            arrangement {
                 pages
                 Text(verbatim: state.caption).type(.body, weight: .medium)
                     .foregroundStyle(state.hasDescription ? Palette.ink2 : Palette.dim)
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: isLow ? 220 : nil, alignment: .leading)
             }
             // The caption is the photo's own name, so the two are heard once, as one.
             .accessibilityElement(children: .ignore)
@@ -71,6 +74,19 @@ struct PhotoViewerSheet: View {
         .announces(state.said)
     }
 
+    /// The words go beside the photo where the phone is on its side, but for the
+    /// largest text, which that would break up.
+    private var arrangement: AnyLayout {
+        isLow && !textSize.isAccessibilitySize
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: Space.s4))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s3))
+    }
+
+    private var isLow: Bool { windowHeight == .compact }
+
+    /// The sheet's title and its line, over the photo.
+    private static var titleRoom: CGFloat { 100 }
+
     private var pages: some View {
         TabView(selection: Binding { state.index } set: { state.show($0) }) {
             ForEach(Array(photos.enumerated()), id: \.offset) { index, photo in
@@ -80,8 +96,11 @@ struct PhotoViewerSheet: View {
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        // One height for all, so a step never moves the buttons.
-        .frame(height: min(520, max(220, width * 1.25)))
+        // One height for all, so a step never moves the buttons. On a phone's
+        // side it is what the sheet's title and its buttons leave.
+        .containerRelativeFrame(.vertical) { [isLow, width] visible, _ in
+            isLow ? max(160, visible - Self.titleRoom) : min(520, max(220, width * 1.25))
+        }
         .background(Palette.sunken)
         .clipShape(.rounded(Radius.card))
     }

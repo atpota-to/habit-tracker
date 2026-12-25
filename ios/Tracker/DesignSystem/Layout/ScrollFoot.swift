@@ -22,16 +22,16 @@ extension View {
     ///     page running on says so.
     ///   - isShown: A bar that comes and goes (Save, while something is
     ///     unsaved): the page keeps its place, and what is being typed its focus.
-    ///   - yieldsToTyping: At the largest text sizes a phone's bar of two
-    ///     buttons goes while the keyboard is up: between the two there is no
-    ///     room left to see what is typed.
     ///   - bar: Its controls, with their own padding and hairline.
+    ///
+    /// On a phone on its side, and at the largest text sizes, the bar goes while
+    /// the keyboard is up: between the two there is no room left to see what is
+    /// typed. It is back as the keyboard goes.
     func scrollFoot<Bar: View>(
         background: Color = Palette.page, endPadding: CGFloat = 0, hint: AnyHashable? = nil,
-        isShown: Bool = true, yieldsToTyping: Bool = false, @ViewBuilder _ bar: () -> Bar
+        isShown: Bool = true, @ViewBuilder _ bar: () -> Bar
     ) -> some View {
-        modifier(ScrollFootPlacement(
-            background: background, endPadding: endPadding, hint: hint, isShown: isShown, yieldsToTyping: yieldsToTyping, bar: bar()))
+        modifier(ScrollFootPlacement(background: background, endPadding: endPadding, hint: hint, isShown: isShown, bar: bar()))
     }
 }
 
@@ -40,17 +40,20 @@ private struct ScrollFootPlacement<Bar: View>: ViewModifier {
     let endPadding: CGFloat
     let hint: AnyHashable?
     let isShown: Bool
-    let yieldsToTyping: Bool
     let bar: Bar
     @State private var over = false
     @State private var hasKeyboard = false
     @Environment(\.pageEdges) private var edges
     @Environment(\.layoutMode) private var layout
+    @Environment(\.verticalSizeClass) private var height
     @Environment(\.dynamicTypeSize) private var textSize
 
     func body(content: Content) -> some View {
-        let endPadding = endPadding, room = edges?.room ?? 0
-        let yields = yieldsToTyping && hasKeyboard && layout == .phone && textSize.isAccessibilitySize
+        // Not while a sheet is up: it may be the bar's own, which would go with it.
+        let yields = hasKeyboard && layout == .phone && (height == .compact || textSize.isAccessibilitySize)
+            && edges?.isSheetOpen != true
+        // A page whose bar isn't there leaves the room itself (`pageEnd()`).
+        let endPadding = endPadding, isUp = isShown && !yields, room = isUp ? edges?.room ?? 0 : 0
         content
             // A toast that stays sits over the bar: the page's end clears it.
             .safeAreaPadding(.bottom, room)
@@ -60,7 +63,13 @@ private struct ScrollFootPlacement<Bar: View>: ViewModifier {
             .scrollIndicatorsFlash(onAppear: hint != nil)
             .scrollIndicatorsFlash(trigger: hint)
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if isShown, !yields { ScrollFoot(background: background, over: over) { bar }.pageFoot() }
+                if isUp {
+                    ScrollFoot(background: background, over: over) { bar }.pageFoot()
+                } else if yields {
+                    // The page brings what is typed clear of the keyboard, but not
+                    // the box round it.
+                    Color.clear.frame(height: Space.s4)
+                }
             }
             // More than the tab bar, or a hardware keyboard's bar.
             .onGeometryChange(for: Bool.self) { $0.safeAreaInsets.bottom > 160 } action: { hasKeyboard = $0 }
@@ -101,6 +110,8 @@ struct ScrollFoot<Content: View>: View {
             .overlay(alignment: .top) {
                 LinearGradient(colors: [background.opacity(0), background], startPoint: .top, endPoint: .bottom)
                     .frame(height: Size.fadeFoot)
+                    // What is under it may go to a phone's own edges.
+                    .ignoresSafeArea(edges: .horizontal)
                     .offset(y: -Size.fadeFoot)
                     .opacity(fades ? 1 : 0)
                     .animation(Motion.easeOut(DesignMetrics.Duration.fade), value: fades)

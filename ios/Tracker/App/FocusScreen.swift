@@ -17,7 +17,7 @@ extension EnvironmentValues {
     @Entry var pageColorScheme: ColorScheme = .light
 }
 
-struct FocusScreen<Progress: View, Content: View>: View {
+struct FocusScreen<Progress: View, Content: View, PhoneBar: View>: View {
     private let name: String
     private let surface: FocusSurface
     private let exit: FocusExit?
@@ -25,6 +25,7 @@ struct FocusScreen<Progress: View, Content: View>: View {
     private let step: String?
     private let context: String?
     private let progress: Progress
+    private let phoneBar: PhoneBar
     private let content: Content
     @Environment(\.layoutMode) private var layout
     @Environment(\.pageColorScheme) private var pageColorScheme
@@ -37,10 +38,12 @@ struct FocusScreen<Progress: View, Content: View>: View {
     ///   - context: The right end of the bar on iPad: the check-in's name.
     ///   - content: Fills the page under the bar. `FocusColumn` is the usual one.
     ///   - progress: The bar's middle.
+    ///   - phoneBar: A phone's own row in place of the bar, the sync words in
+    ///     it: first run's.
     init(
         _ name: String, surface: FocusSurface = .light, exit: FocusExit?, title: String? = nil, step: String? = nil,
         context: String? = nil, @ViewBuilder content: () -> Content,
-        @ViewBuilder progress: () -> Progress = { EmptyView() }
+        @ViewBuilder progress: () -> Progress = { EmptyView() }, @ViewBuilder phoneBar: () -> PhoneBar = { EmptyView() }
     ) {
         self.name = name
         self.surface = surface
@@ -50,6 +53,7 @@ struct FocusScreen<Progress: View, Content: View>: View {
         self.context = context
         self.content = content()
         self.progress = progress()
+        self.phoneBar = phoneBar()
     }
 
     var body: some View {
@@ -58,15 +62,21 @@ struct FocusScreen<Progress: View, Content: View>: View {
             .pageEnd()
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
-                    // Chrome, as a navigation bar's title: it stops growing
-                    // before its words would be cut, and the page's heading
-                    // goes on.
-                    bar.dynamicTypeSize(...DynamicTypeSize.xxxLarge).checkinBar(surface == .checkin)
-                    // A toast that stays sits here on a phone.
-                    if surface == .checkin, let hold = edges?.hold, hold > 0 { Color.clear.frame(height: hold).accessibilityHidden(true) }
-                    // Flows are where most writes happen, so the sync words have
-                    // a line here at both sizes.
-                    SyncStatusView().padding(.top, Space.s3).padding(.horizontal, Space.gutter)
+                    if hasPhoneBar {
+                        phoneBar
+                    } else {
+                        // Chrome, as a navigation bar's title: it stops growing
+                        // before its words would be cut, and the page's heading
+                        // goes on.
+                        bar.dynamicTypeSize(...DynamicTypeSize.xxxLarge).checkinBar(surface == .checkin)
+                        // A toast that stays sits here on a phone.
+                        if surface == .checkin, let hold = edges?.hold, hold > 0 {
+                            Color.clear.frame(height: hold).accessibilityHidden(true)
+                        }
+                        // Flows are where most writes happen, so the sync words
+                        // have a line here at both sizes.
+                        SyncStatusView().padding(.top, Space.s3).padding(.horizontal, Space.gutter)
+                    }
                 }
                 // The page scrolls under it, and fades into it: within the room
                 // every flow leaves over its first line, so nothing at rest is
@@ -88,6 +98,8 @@ struct FocusScreen<Progress: View, Content: View>: View {
     }
 
     private static var fade: CGFloat { 10 }
+
+    private var hasPhoneBar: Bool { layout == .phone && PhoneBar.self != EmptyView.self }
 
     private var page: Color {
         switch surface {

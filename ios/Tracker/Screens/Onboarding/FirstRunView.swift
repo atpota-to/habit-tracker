@@ -40,22 +40,13 @@ private struct FirstRunScreen: View {
     @Environment(\.healthEngine) private var healthEngine
 
     var body: some View {
-        Group {
-            if layout == .phone {
-                page
-                    .pageEnd()
-                    .safeAreaInset(edge: .top, spacing: 0) { FirstRunBar(model: model) { go(back: true) } }
-                    .background { Palette.page.ignoresSafeArea() }
-                    .foregroundStyle(Palette.ink)
-                    .sceneTitle(Self.name)
-            } else {
-                FocusScreen(
-                    Self.name, exit: FocusExit("Skip", accessibilityLabel: FirstRunBar.skipLabel) { model.skip() }, title: Self.name,
-                    step: model.state.count
-                ) {
-                    FirstRunPanel { page }
-                }
-            }
+        FocusScreen(
+            Self.name, exit: FocusExit("Skip", accessibilityLabel: FirstRunBar.skipLabel) { model.skip() }, title: Self.name,
+            step: model.state.count
+        ) {
+            FirstRunPanel(isShown: layout == .desktop) { page }
+        } phoneBar: {
+            FirstRunBar(model: model) { go(back: true) }
         }
         .task { await model.keepUp() }
 #if DEBUG
@@ -218,16 +209,18 @@ struct FirstRunNote: View {
 /// The iPad's panel on the canvas: as tall as the step and its foot, or as the
 /// window, when the step runs on under the foot.
 private struct FirstRunPanel<Content: View>: View {
+    /// On a phone the page is the page.
+    let isShown: Bool
     @ViewBuilder let content: Content
 
     var body: some View {
         let shape: RoundedRectangle = .rounded(Radius.cardLarge)
         content
-            .frame(maxWidth: 720)
-            .background(Palette.surface)
-            .clipShape(shape)
-            .innerRing(Palette.fill2, in: shape)
-            .padding(EdgeInsets(top: Space.s12, leading: Space.s6, bottom: Space.s6, trailing: Space.s6))
+            .frame(maxWidth: isShown ? 720 : .infinity)
+            .background(isShown ? Palette.surface : .clear)
+            .mask { if isShown { shape } else { Rectangle().ignoresSafeArea() } }
+            .innerRing(isShown ? Palette.fill2 : .clear, in: shape)
+            .padding(isShown ? EdgeInsets(top: Space.s12, leading: Space.s6, bottom: Space.s6, trailing: Space.s6) : EdgeInsets())
             .frame(maxHeight: .infinity, alignment: .top)
     }
 }
@@ -277,7 +270,7 @@ private struct FirstRunFoot: View {
                 : EdgeInsets(top: Space.s5, leading: Space.s10, bottom: Space.s6, trailing: Space.s10)
         )
         .frame(maxWidth: .infinity)
-        .hairline(.top)
+        .footHairline()
         .onChange(of: state.pickNote) { _, words in
             if !words.isEmpty { AccessibilityNotification.Announcement(words).post() }
         }

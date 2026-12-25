@@ -25,6 +25,16 @@ extension View {
         }
     }
 
+    /// The line over a bar at a page's foot, to the screen's own edges.
+    func footHairline() -> some View {
+        overlay(alignment: .top) {
+            Rectangle().fill(Palette.rule).frame(height: 1).offset(y: -1)
+                .ignoresSafeArea(edges: .horizontal)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
     /// A line inside a shape's edge (`inset 0 0 0 Npx`).
     func innerRing(_ color: Color, width: CGFloat = 1, in shape: some InsettableShape) -> some View {
         overlay {
