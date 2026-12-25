@@ -103,7 +103,7 @@ struct TimerGlanceStop: View {
     var isWide = false
 
     var body: some View {
-        Button(intent: StopTimerIntent()) {
+        Button(intent: StopShownTimerIntent(startedAt: clock.startedAt)) {
             HStack(spacing: 6) {
                 ConceptIconView(.stop, size: 14, relativeTo: .subheadline)
                 Text(verbatim: "Stop").type(.rowSm, weight: .heavy)

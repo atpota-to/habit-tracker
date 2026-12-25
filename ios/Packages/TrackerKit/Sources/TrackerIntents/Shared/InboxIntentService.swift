@@ -158,13 +158,18 @@ public struct InboxIntentService: TrackerIntentService {
         throw IntentFailure.openApp
     }
 
-    public func setDone(trackerID: String, done: Bool, day: Date) async throws -> Bool {
+    public func setDone(trackerID: String, done: Bool, day: Date) async throws -> DayBefore? {
         let (did, tracker) = try loggable(trackerID, .number, called: "number")
         guard tracker.inputMethod == InputMethod.toggle.rawValue else {
             throw IntentFailure.refused(.wrongKind(name: tracker.name, expected: "yes or no"))
         }
         try ask(.setDone(trackerID: tracker.id, done: done), day: self.day(day), as: did)
-        return snapshot?.isDone(tracker.id, now: day, cal: cal()) != done
+        return snapshot?.isDone(tracker.id, now: day, cal: cal()) == done ? nil : DayBefore(trackerID: tracker.id, day: day, isDone: !done)
+    }
+
+    /// The snapshot says whether a day is done, and not what else it held.
+    public func putBack(_ before: DayBefore) async throws {
+        try await setDone(trackerID: before.trackerID, done: before.isDone, day: before.day)
     }
 
     public func clearDay(trackerID: String, day: Date) async throws {

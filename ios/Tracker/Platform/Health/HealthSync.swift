@@ -12,7 +12,6 @@
 //
 // NOTHING READ IS KEPT OR LOGGED: each call asks HealthKit again.
 
-import CryptoKit
 import Foundation
 import HealthKit
 import TrackerKit
@@ -50,7 +49,7 @@ actor HealthSync: HealthSource {
     }
 
     static func hash(_ parts: [String]) -> Data {
-        Data(SHA256.hash(data: Data(parts.joined(separator: "\u{0}").utf8)))
+        Data(SHA256.hash(Array(parts.joined(separator: "\u{0}").utf8)))
     }
 
     func wasSaved(_ syncID: String, _ hash: Data) throws -> Bool {

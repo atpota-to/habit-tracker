@@ -54,6 +54,9 @@ import TrackerKit
 
     nonisolated static let token = "8f6c2a4e-6b1d-4c7e-9a43-2f0d3b1e5c77"
     private static let another = "00000000-0000-4000-8000-00000000000b"
+    /// Tenths of a second the App Store's test server is given to say what
+    /// changed: a minute, on a machine that others are building on.
+    private static let patience = 600
 
     private let session: SKTestSession
     private let backend = Backend()
@@ -68,7 +71,7 @@ import TrackerKit
         session.disableDialogs = true
         session.clearTransactions()
         // In its own time: until then the last test's purchase is this one's.
-        for _ in 0 ..< 200 where await !Self.isCleared() { try await Task.sleep(for: .milliseconds(100)) }
+        for _ in 0 ..< Self.patience where await !Self.isCleared() { try await Task.sleep(for: .milliseconds(100)) }
         try #require(await Self.isCleared())
         let config = AppConfig(backendURL: URL(string: "https://backend.test"), supabaseURL: nil, supabaseAnonKey: nil, webAppURL: nil,
                                oauthCallbackURL: AppConfig.defaultOAuthCallback)
@@ -102,7 +105,7 @@ import TrackerKit
 
     /// The App Store's test server says what changed a moment later.
     private func until(_ isDone: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
-        for _ in 0 ..< 100 {
+        for _ in 0 ..< Self.patience {
             await support.readStatus()
             if isDone() { return }
             try await Task.sleep(for: .milliseconds(100))
@@ -268,7 +271,7 @@ import TrackerKit
             for await result in Transaction.unfinished { ids.append(result.unsafePayloadValue.id) }
             return ids
         }
-        for _ in 0 ..< 100 where await !left().isEmpty { try await Task.sleep(for: .milliseconds(100)) }
+        for _ in 0 ..< Self.patience where await !left().isEmpty { try await Task.sleep(for: .milliseconds(100)) }
         #expect(await left().isEmpty)
     }
 
@@ -291,7 +294,7 @@ import TrackerKit
         await support.refresh()
         let transaction = try await buy()
         func wait(for state: SupportSheetState) async throws {
-            for _ in 0 ..< 200 where sheet.state != state { try await Task.sleep(for: .milliseconds(100)) }
+            for _ in 0 ..< Self.patience where sheet.state != state { try await Task.sleep(for: .milliseconds(100)) }
             #expect(sheet.state == state)
         }
         try await wait(for: .active)
@@ -362,7 +365,7 @@ import TrackerKit
         await support.purchase(.monthly) { _, _ in .pending }
         #expect(model.activity == .pending && sheet.state == .pending && toasts.toasts.isEmpty)
         try await buy()
-        for _ in 0 ..< 100 where model.activity == .pending { try await Task.sleep(for: .milliseconds(100)) }
+        for _ in 0 ..< Self.patience where model.activity == .pending { try await Task.sleep(for: .milliseconds(100)) }
         #expect(sheet.state == .active && model.isSupporter && model.activity == .idle)
         #expect(words == [SupportWords.approvedToast])
     }
@@ -380,7 +383,7 @@ import TrackerKit
         await support.restore { #expect(model.activity == .restoring) }
         #expect(sheet.state == .pending && words.last == SupportWords.nothingToRestore)
         try await buy()
-        for _ in 0 ..< 100 where model.activity == .pending { try await Task.sleep(for: .milliseconds(100)) }
+        for _ in 0 ..< Self.patience where model.activity == .pending { try await Task.sleep(for: .milliseconds(100)) }
         #expect(model.isSupporter && words.last == SupportWords.approvedToast)
     }
 

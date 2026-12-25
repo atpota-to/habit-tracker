@@ -83,7 +83,7 @@ public struct WriteLedger: Sendable, Equatable {
     /// Does an op of this collection and space carry a stamp? A list with no
     /// such op needs no read of the queue.
     public static func isStamped(_ op: OutboxOp) -> Bool {
-        partParent(op.collection) != nil || isPublicParent(op)
+        PartBackstop.parent(of: op.collection) != nil || isPublicParent(op)
     }
 
     /// Stamps every op of one enqueue, in place. `queued` is what is queued
@@ -110,7 +110,7 @@ public struct WriteLedger: Sendable, Equatable {
         var rows: Set<String> = []
         for i in list.indices {
             let op = list[i]
-            guard let parent = Self.partParent(op.collection) else { continue }
+            guard let parent = PartBackstop.parent(of: op.collection) else { continue }
             if parent == .entry { rows.insert(op.rkey) }
             let parentKey = OutboxOp.key(did: op.did, collection: parent.nsid, rkey: op.rkey)
             let older: [PartVersion] = if let prev = queued[op.key], prev.did == op.did {
@@ -169,15 +169,6 @@ public struct WriteLedger: Sendable, Equatable {
     }
 
     // MARK: Collections
-
-    /// `PARENT_OF_PART`: the collection a part's record belongs to.
-    private static func partParent(_ collection: String) -> TrackerCollection? {
-        switch TrackerCollection(nsid: collection) {
-        case .entryPart?: .entry
-        case .folderPart?: .folder
-        default: nil
-        }
-    }
 
     /// An entry or a folder bound for the public repo.
     private static func isPublicParent(_ op: OutboxOp) -> Bool {

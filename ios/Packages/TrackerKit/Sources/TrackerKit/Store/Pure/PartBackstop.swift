@@ -7,7 +7,8 @@
 import Foundation
 
 enum PartBackstop {
-    /// The public record a private part rides with, for a part's collection.
+    /// `PARENT_OF_PART`: the public record a private part rides with, for a
+    /// part's collection.
     static func parent(of collection: String) -> TrackerCollection? {
         switch TrackerCollection(nsid: collection) {
         case .entryPart?: .entry
