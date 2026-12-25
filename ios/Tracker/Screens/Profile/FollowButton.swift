@@ -92,6 +92,7 @@ private struct FollowSwipe: ViewModifier {
                 if state == .following { store.unfollowUser(did) } else { store.followUser(did) }
                 Haptics.fire(.light)
             }
+            .swipeTint()
         }
     }
 }

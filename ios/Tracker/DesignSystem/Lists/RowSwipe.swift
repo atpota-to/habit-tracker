@@ -12,4 +12,9 @@ extension View {
     ) -> some View {
         if hasSome { swipeActions(edge: .trailing, allowsFullSwipe: allowsFullSwipe, content: actions) } else { self }
     }
+
+    /// On a swipe's own button: the system's red for what deletes, and for the
+    /// rest a grey its white words read on in both themes. With no colour given
+    /// it is the system's blue.
+    func swipeTint(deletes: Bool = false) -> some View { tint(deletes ? nil : Palette.checkinTrack) }
 }

@@ -89,6 +89,7 @@
 		E76027861D307DADABD4254F /* TrackerKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = TrackerKit; path = Packages/TrackerKit; sourceTree = SOURCE_ROOT; };
 		F18FDD62DA6AD86B11C90A1D /* Color+Tokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Color+Tokens.swift"; sourceTree = "<group>"; };
 		F271D69CDA0ED280C4998A51 /* RethinkSans-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "RethinkSans-SemiBold.ttf"; sourceTree = "<group>"; };
+		FC731B59229309AD424FD523 /* Tracker.storekit */ = {isa = PBXFileReference; path = Tracker.storekit; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -214,6 +215,7 @@
 			children = (
 				B6F84250A20E6D9273F6B0D5 /* Debug.xcconfig */,
 				3F913BBA23FBEFA9CEDB0280 /* Release.xcconfig */,
+				FC731B59229309AD424FD523 /* Tracker.storekit */,
 			);
 			path = Config;
 			sourceTree = "<group>";
