@@ -181,9 +181,9 @@ public struct WorkoutForm: Sendable {
     public var addLabel: String { sport.map { "Add another \($0.noun)" } ?? "Add a row" }
 
     /// "Log the run", "Log 2 runs", "Save 3 rows".
-    public var submitLabel: String {
+    public func submitLabel(locale: Locale) -> String {
         let verb = changes ? "Save" : "Log", n = filled.count
-        if let sport { return n <= 1 ? "\(verb) the \(sport.noun)" : "\(verb) \(Workout.countWords(Double(n), sport))" }
+        if let sport { return n <= 1 ? "\(verb) the \(sport.noun)" : "\(verb) \(Workout.countWords(Double(n), sport, locale: locale))" }
         return n == 0 ? verb : "\(verb) \(n) \(n == 1 ? "row" : "rows")"
     }
 

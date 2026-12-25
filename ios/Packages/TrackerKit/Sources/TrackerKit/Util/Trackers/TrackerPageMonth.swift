@@ -96,7 +96,7 @@ extension TrackerPage {
         let bare = withoutTotal && current
         let meta = !any ? ""
             : Workout.isWorkout(t)
-            ? workoutMonthMeta(t, inMonth, bare: bare || heldColumn(t, entries, "distance", context), viewer: viewer)
+            ? workoutMonthMeta(t, inMonth, bare: bare || heldColumn(t, entries, "distance", context), page)
             : monthMeta(t, inMonth, logged, days: done.count, bare: bare, page)
         return MonthModel(key: key, name: months[at.month0], year: at.year,
                           days: cal.parts(of: cal.make(at.year, at.month0 + 1, 0)).day,
@@ -144,10 +144,10 @@ extension TrackerPage {
 
     /// A workout's heading: "63.2 km · 9 runs"; "9 runs" when `bare`, when the
     /// column is off or when no row this month says a distance.
-    private static func workoutMonthMeta(_ t: TrackerRef, _ inMonth: [EntryRef], bare: Bool, viewer: UnitsViewer) -> String {
+    private static func workoutMonthMeta(_ t: TrackerRef, _ inMonth: [EntryRef], bare: Bool, _ page: PageReader) -> String {
         let sport = Workout.sportEntry(of: t)
         if inMonth.isEmpty { return "No \(sport.plural) yet" }
-        let count = Workout.countWords(Double(inMonth.count), sport)
+        let count = Workout.countWords(Double(inMonth.count), sport, locale: page.locale)
         if bare || t.column("distance") == nil { return count }
         let distances = inMonth.compactMap { e -> Double? in
             let stored = Units.findByKey(e.value["fields"], "distance")?["value"]
@@ -155,7 +155,7 @@ extension TrackerPage {
             return n.isFinite ? n : nil
         }
         guard !distances.isEmpty,
-              let figure = Figures.measuredFigureStored(FigureHolder(t), distances.reduce(0, +), distanceColumn, viewer: viewer),
+              let figure = Figures.measuredFigureStored(FigureHolder(t), distances.reduce(0, +), distanceColumn, viewer: page.viewer),
               !figure.isEmpty else { return count }
         return "\(figure) · \(count)"
     }
