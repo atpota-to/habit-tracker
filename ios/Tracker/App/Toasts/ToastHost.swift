@@ -118,7 +118,7 @@ private final class ToastWindow: UIWindow {
 
 private final class ToastController: UIHostingController<ToastRegion> {
     /// The status bar is the app's: a check-in's page is dark in both themes.
-    override var preferredStatusBarStyle: UIStatusBarStyle { front?.preferredStatusBarStyle ?? .default }
+    override var preferredStatusBarStyle: UIStatusBarStyle { front.map { $0.statusBarOverSolid ?? $0.preferredStatusBarStyle } ?? .default }
     override var prefersStatusBarHidden: Bool { front?.prefersStatusBarHidden ?? false }
 
     private var front: UIViewController? {
@@ -136,6 +136,56 @@ extension UIWindowScene {
     /// says so here.
     func updateToastsStatusBar() {
         for case let window as ToastWindow in windows { window.rootViewController?.setNeedsStatusBarAppearanceUpdate() }
+    }
+}
+
+private extension UIViewController {
+    /// The clock over a page's colour, drawn as the bar's own words are
+    /// (`SolidPage`). Left to itself the system reads the colour under it, and
+    /// over the brown and the grey it takes black, where the page's words are
+    /// white. Nil where the bar has the page's own theme.
+    var statusBarOverSolid: UIStatusBarStyle? {
+        var last = self, bar: UINavigationBar?
+        while let next = last.childForStatusBarStyle {
+            last = next
+            if let stack = next as? UINavigationController { bar = stack.navigationBar }
+        }
+        guard let drawn = bar?.traitCollection.userInterfaceStyle, drawn != last.traitCollection.userInterfaceStyle else { return nil }
+        return drawn == .dark ? .lightContent : .darkContent
+    }
+}
+
+/// Asks for the status bar again as a page comes and goes, and when its bar
+/// takes another scheme.
+struct StatusBarWatch: UIViewControllerRepresentable {
+    let scheme: ColorScheme?
+
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) { controller.scheme = scheme }
+
+    final class Controller: UIViewController {
+        var scheme: ColorScheme? { didSet { if scheme != oldValue { ask() } } }
+
+        override func loadView() {
+            view = UIView()
+            view.isUserInteractionEnabled = false
+        }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            ask()
+        }
+
+        override func viewDidDisappear(_ animated: Bool) {
+            super.viewDidDisappear(animated)
+            ask()
+        }
+
+        /// Once the bar has it too.
+        private func ask() {
+            guard let scene = view.window?.windowScene else { return }
+            Task { @MainActor in scene.updateToastsStatusBar() }
+        }
     }
 }
 
