@@ -9,6 +9,6 @@ public struct TimeCategoryOptions: DynamicOptionsProvider {
 
     public init() {}
 
-    public func results() async throws -> [String] { intent?.tracker.categories ?? [] }
+    public func results() async throws -> [String] { intent?.tracker?.categories ?? [] }
 }
 #endif
