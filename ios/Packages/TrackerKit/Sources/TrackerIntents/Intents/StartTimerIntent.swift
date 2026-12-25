@@ -13,7 +13,7 @@ public struct StartTimerIntent: LiveActivityIntent {
     public static var allowedExecutionTargets: IntentExecutionTargets { .main }
 
     @Parameter(title: "Tracker", requestValueDialog: "Which timer?")
-    public var tracker: TimeTrackerEntity
+    public var tracker: TimeTrackerEntity?
 
     @Parameter(title: "Category", optionsProvider: TimeCategoryOptions())
     public var category: String?
@@ -32,13 +32,21 @@ public struct StartTimerIntent: LiveActivityIntent {
     }
 
     public func perform() async throws -> some IntentResult & ProvidesDialog {
-        let tracker = self.tracker
+        let tracker = try await named()
         let change = try await backend.service.startClock(trackerID: tracker.id, category: category)
         await TimerActivityController.shared.follow(backend.service)
         if let before = change.stoppedPrevious {
             return .result(dialog: "Stopped \(before.trackerName) after \(spokenDuration(before.seconds)). \(tracker.name) is running.")
         }
         return .result(dialog: "\(tracker.name) is running.")
+    }
+
+    /// Only "Start a timer" was said: the usual one, and it asks which when
+    /// there is none (C-27).
+    private func named() async throws -> TimeTrackerEntity {
+        if let tracker { return tracker }
+        if let usual = try await backend.service.usualTimer() { return TimeTrackerEntity(snapshot: usual) }
+        return try await $tracker.requestValue("Which timer?")
     }
 }
 #endif

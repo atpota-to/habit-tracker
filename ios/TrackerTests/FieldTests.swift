@@ -124,6 +124,29 @@ import TrackerKit
         #expect(draft.text == "Running today n")
     }
 
+    /// Writing Tools rewrite a journal's words and a note; a name, a unit or a
+    /// figure has nothing to rewrite (22 §11.10).
+    @Test func writingTools() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        func behaviour(_ field: some View) async throws -> UIWritingToolsBehavior? {
+            let window = UIWindow(windowScene: scene)
+            window.rootViewController = UIHostingController(rootView: field)
+            window.isHidden = false
+            defer { window.isHidden = true }
+            func input(_ view: UIView) -> (any UITextInputTraits)? {
+                if let text = view as? UITextView { return text }
+                if let text = view as? UITextField { return text }
+                return view.subviews.lazy.compactMap(input).first
+            }
+            for _ in 0..<100 where input(window) == nil { try await Task.sleep(for: .milliseconds(10)) }
+            return try #require(input(window)).writingToolsBehavior
+        }
+        #expect(try await behaviour(ConceptTextArea(label: "Entry", text: .constant("Ran far"))) == .complete)
+        #expect(try await behaviour(NoteInput(text: .constant("Ran far"), label: "Note")) == .complete)
+        #expect(try await behaviour(ConceptField(label: "Name", text: .constant("Run"))) == UIWritingToolsBehavior.none)
+        #expect(try await behaviour(ConceptField(label: "Goal", text: .constant("5"), kind: .number)) == UIWritingToolsBehavior.none)
+    }
+
     @Test func outlines() throws {
         func field(_ make: (Binding<String>) -> ConceptField<EmptyView>) throws -> Painted {
             try Painted.inWindow(

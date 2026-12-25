@@ -47,11 +47,24 @@ import Testing
         #expect(m?["skipped"] == ["run", "mood"].map(Self.T).json && m?["answered"] == ["water", "strength"].map(Self.T).json)
     }
 
+    /// Answered and skipped take 64, as the lexicon has it. The entries take its
+    /// 128, so a merge drops none of a long day's (I-41 (a); the web's stops
+    /// all three at 64).
     @Test func capsItsLists() {
         let many = (0 ..< 70).map { Self.E("e\($0)") }
         let m = Self.merge(Self.with(Self.phone, ["entries": Array(many[..<40]).json]),
                            Self.with(Self.desktop, ["entries": Array(many[30...]).json]), nil)
-        #expect(OccurrenceMerge.maxList == 64 && m?["entries"] == Array(many[..<64]).json)
+        #expect(m?["entries"] == many.json)
+
+        let more = (0 ..< 140).map { Self.E("e\($0)") }
+        let full = Self.merge(Self.with(Self.phone, ["entries": Array(more[..<100]).json]),
+                              Self.with(Self.desktop, ["entries": Array(more[90...]).json]), nil)
+        #expect(full?["entries"] == Array(more[..<128]).json)
+
+        let trackers = (0 ..< 70).map { Self.T("t\($0)") }
+        let answers = Self.merge(Self.with(Self.phone, ["answered": Array(trackers[..<40]).json, "skipped": []]),
+                                 Self.with(Self.desktop, ["answered": Array(trackers[30...]).json, "skipped": []]), nil)
+        #expect(answers?["answered"] == Array(trackers[..<64]).json)
     }
 
     // MARK: With the copy this device last wrote
