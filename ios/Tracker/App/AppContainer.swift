@@ -20,6 +20,7 @@ import TrackerKit
             Task { await PreviewSheet.open(in: container) }
             Task { await PreviewFirstRun.replay(in: container) }
             Task { await PreviewHealth.link(in: container) }
+            Task { await PreviewJourney.run(in: container) }
             return container
         }
         #endif
@@ -75,6 +76,8 @@ import TrackerKit
     let imageSession: URLSession
     /// Apple Health, on a device that has it or not; nil in a sample account.
     let health: HealthEngine?
+    /// Whose session this device had when the app was opened.
+    private let savedDid: () -> String?
     /// What the on-device model can suggest.
     let intelligence: IntelligenceService
 
@@ -130,6 +133,7 @@ import TrackerKit
         services = AppServices(config: parts.config, transport: parts.transport, tokens: parts.tokens, kv: parts.kv,
                                clock: parts.clock, ids: parts.ids, isKnownOffline: parts.isKnownOffline)
         let services = services, tokens = parts.tokens
+        savedDid = { tokens.activeDid() }
 
         // The leaf stores.
         sync = SyncStatus()
@@ -311,10 +315,13 @@ import TrackerKit
     /// which may have no scene.
     func start() async {
         if let starting { return await starting.value }
+        // While the backend is asked about the session: whoever had one saved
+        // is almost always who is bound.
+        if let did = savedDid() { Task { await store.readAhead(did: did) } }
         let task = Task {
             follow()
             await auth.start()
-            bind(Account(auth))
+            await bind(Account(auth))
         }
         starting = task
         await task.value
@@ -344,7 +351,7 @@ import TrackerKit
             for await isHere in Observations({ store.did != nil && store.trackersReady }) where isHere { self?.drainInbox() }
         })
         watches.append(Task { [weak self] in
-            for await account in Observations({ Account(auth) }) { self?.bind(account) }
+            for await account in Observations({ Account(auth) }) { await self?.bind(account) }
         })
         watches.append(Task { [weak self] in
             var waiting: String?
@@ -363,10 +370,18 @@ import TrackerKit
     /// Binds the stores while nothing is bound. From one account to another
     /// they go only through `StoreSignOut.switchStores`, or the one left would
     /// miss its goodbye.
-    private func bind(_ account: Account) {
+    private func bind(_ account: Account) async {
         guard account.isReady, account != told else { return }
+        if store.did == nil, let did = account.did {
+            await store.readAhead(did: did)
+            // Whose session it is may have changed while the file was read.
+            let now = Account(auth)
+            guard now == account else { return await bind(now) }
+            guard account != told else { return }
+        }
         told = account
         guard let did = account.did else {
+            store.forgetReadAhead()
             support.signedOut()
             // A trip that came back refused: nobody is signed in, and the
             // stores are still the account's.
@@ -401,7 +416,7 @@ import TrackerKit
         let now = Account(auth)
         guard now.did != nil else { return }
         told = nil
-        bind(now)
+        await bind(now)
     }
 
     /// The account you're in was signed out of by its host, and is signed in

@@ -26,9 +26,11 @@ import TrackerKit
         #expect(isDone())
     }
 
-    private func day(_ container: AppContainer, _ layout: HomeDay.Layout = .phone) -> HomeDay {
-        HomeDay(HomeFacts(store: container.store, device: container.device, now: container.clock.now(), clock: container.clock), layout: layout)
+    private func facts(_ container: AppContainer) -> HomeFacts {
+        HomeFacts(store: container.store, device: container.device, now: container.clock.now(), clock: container.clock)
     }
+
+    private func day(_ container: AppContainer, _ layout: HomeDay.Layout = .phone) -> HomeDay { HomeDay(facts(container), layout: layout) }
 
     private func model(_ container: AppContainer) -> HomeViewModel { HomeViewModel(container.social, loadErrors: container.loadErrors) }
 
@@ -42,6 +44,57 @@ import TrackerKit
         #expect(hero.queue.count == 6 && !day(container).soFar.isEmpty)
         let ledger = try #require(day(container, .wide).ledger)
         #expect(!ledger.isEmpty && day(container).ledger == nil, "the week is a table on iPad only")
+    }
+
+    /// Behind another place Home reads nothing, and is right the moment it is
+    /// back.
+    @Test func theDayWaitsBehindAnotherPlace() async throws {
+        let container = try await launch("-fixture default"), kept = KeptDay()
+        var reads = 0
+        func read(_ layout: HomeDay.Layout = .phone, inFront: Bool) -> HomeDay {
+            kept.day(layout, inFront: inFront) {
+                reads += 1
+                return facts(container)
+            }
+        }
+        let first = read(inFront: false)
+        #expect(first == day(container) && reads == 1, "there is nothing to stand in for it yet")
+        let logged = try #require(container.store.trackers.first { t in t.substrate == .number && first.soFar.contains { $0.uri == t.uri } })
+        container.store.clearDay(logged, date: container.clock.cal.dayKey(container.clock.now()))
+        #expect(day(container) != first)
+        #expect(read(inFront: false) == first && reads == 1)
+        #expect(read(.wide, inFront: false) == day(container, .wide) && reads == 2, "a window that changed its layout")
+        #expect(read(inFront: true) == day(container) && reads == 3)
+        #expect(read(inFront: true) == day(container) && reads == 4, "in front it always looks")
+    }
+
+    /// What the day is worked out from is told apart whatever part of it
+    /// changed, so a day that is kept is the day.
+    @Test func whatMakesAnotherDay() async throws {
+        let container = try await launch("-fixture default"), first = facts(container)
+        #expect(first == facts(container))
+        var others: [HomeFacts] = []
+        func other(_ change: (inout HomeFacts) -> Void) {
+            var facts = first
+            change(&facts)
+            others.append(facts)
+        }
+        let uri = try #require(first.trackers.first?.uri), id = try #require(first.config?.checkins?.first?.id)
+        other { $0.config = nil }
+        other { $0.records.removeLast() }
+        other { $0.trackers.removeLast() }
+        other { $0.entriesByTracker[uri] = [] }
+        other { $0.devices[id] = CheckinDevice() }
+        other { $0.later["\(id)|2026-10-18"] = [uri] }
+        other { $0.letGo.insert("\(id)|2026-10-18|1") }
+        other { $0.reminding.formSymmetricDifference([id]) }
+        other { $0.partsState = PartsState(read: !$0.partsState.read) }
+        other { $0.now += 60 }
+        other { $0.locale = Locale(identifier: "fr_FR") }
+        other { $0.viewer = UnitsViewer(system: $0.viewer.system == .metric ? .imperial : .metric, did: $0.viewer.did) }
+        other { $0.shown = [uri] }
+        for (n, facts) in others.enumerated() { #expect(facts != first, "\(n)") }
+        #expect(first.running == nil)
     }
 
     /// C-12: a check-in reminds you here while one of its own reminders is

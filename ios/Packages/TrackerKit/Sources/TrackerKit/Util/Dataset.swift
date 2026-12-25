@@ -694,9 +694,9 @@ public struct DatasetSchema: Sendable {
     }
 
     /// An entry's field values by key (code units); the last of a key wins.
-    static func valuesByKey(_ e: EntryRef?) -> [[UInt8]: FieldValue] {
-        var out: [[UInt8]: FieldValue] = [:]
-        for fv in fieldValues(e) { out[Array(jsString(fv["key"]).utf8)] = FieldValue(raw: fv) }
+    static func valuesByKey(_ e: EntryRef?) -> [CodeUnits: FieldValue] {
+        var out: [CodeUnits: FieldValue] = [:]
+        for fv in fieldValues(e) { out[CodeUnits(jsString(fv["key"]))] = FieldValue(raw: fv) }
         return out
     }
 
@@ -756,7 +756,7 @@ public struct DatasetSchema: Sendable {
         var d: RowDraft = [:]
         for f in fields {
             let key = Self.keyText(f)
-            let fv = byKey[Array(key.utf8)]?.raw
+            let fv = byKey[CodeUnits(key)]?.raw
             let value = fv?["value"]
             if Self.hasType(f, "toggle") {
                 d[key] = .flag(jsTruthy(value))
@@ -920,7 +920,7 @@ public struct DatasetSchema: Sendable {
         let byKey = Self.valuesByKey(e)
         return fields
             .filter { f in skipKey.map { !Units.isString(f.raw["key"], $0) } ?? true }
-            .map { reading($0, byKey[Array(Self.keyText($0).utf8)], holder, bare: false) }
+            .map { reading($0, byKey[CodeUnits(Self.keyText($0))], holder, bare: false) }
             .filter { !$0.isEmpty }
             .joined(separator: " · ")
     }

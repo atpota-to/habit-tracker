@@ -126,7 +126,7 @@ public enum GameAnalytics {
     /// `""` for none), most played first, then by name.
     public static func headToHead(_ e: [EntryRef]) -> [HeadToHeadRow] {
         var rows: [HeadToHeadRow] = []
-        var index: [[UInt8]: Int] = [:]
+        var index: [CodeUnits: Int] = [:]
         for entry in e where isFinishedMatch(EntryValue(raw: entry.value)) {
             let raw = entry.value["opponent"]
             let opponent: String
@@ -134,7 +134,7 @@ public enum GameAnalytics {
             case .string(let name)?: opponent = JSText.trim(name)
             case let other: guard !jsTruthy(other) else { continue }; opponent = ""
             }
-            let key = Array(opponent.utf8)
+            let key = CodeUnits(opponent)
             let i: Int
             if let found = index[key] {
                 i = found

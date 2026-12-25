@@ -7,7 +7,7 @@
 import Foundation
 
 /// What Home is worked out from (`useHomeModel`'s `base`).
-public struct HomeFacts: Sendable {
+public struct HomeFacts: Sendable, Equatable {
     public var config: CheckinsValue?
     public var records: [OccurrenceRecord]
     public var trackers: [TrackerRef]
