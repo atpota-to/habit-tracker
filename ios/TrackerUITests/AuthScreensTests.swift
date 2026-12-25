@@ -80,16 +80,11 @@ nonisolated final class AuthScreensTests: XCTestCase {
         XCTAssertTrue(app.buttons["Continue"].exists)
     }
 
-    @MainActor func testTheLandingPassesTheSystemsAudit() throws { try audit("/") }
-    @MainActor func testSignInPassesTheSystemsAudit() throws { try audit("/sign-in") }
-    @MainActor func testCreateAnAccountPassesTheSystemsAudit() throws { try audit("/create-account") }
-
-    @MainActor private func audit(_ route: String) throws {
-        let app = open("-route", route)
-        XCTAssertTrue(app.staticTexts.firstMatch.waitForExistence(timeout: 60))
-        try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
-            XCTContext.runActivity(named: "\(route): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-            return false
+    @MainActor func testTheWayInPassesTheSystemsAudit() throws {
+        for route in ["/", "/sign-in", "/create-account"] {
+            let app = open("-route", route)
+            XCTAssertTrue(app.staticTexts.firstMatch.waitForExistence(timeout: 60))
+            try auditThemes(app, route)
         }
     }
 }

@@ -109,10 +109,13 @@ private struct CheckinOrderRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
             }
+            // Before Move up and Move down, whose targets begin above it.
+            .accessibilitySortPriority(1)
             MoveButtons(name: row.name, isFirst: index == 0, isLast: isLast) { delta in
                 guard let said = model.move(row, by: delta) else { return }
                 AccessibilityNotification.Announcement(said).post()
             }
         }
+        .accessibilityElement(children: .contain)
     }
 }
