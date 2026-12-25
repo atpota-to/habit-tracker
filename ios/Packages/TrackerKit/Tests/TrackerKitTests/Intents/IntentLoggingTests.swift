@@ -184,6 +184,42 @@ import Testing
         #expect(words(row(climb, metric, elevation: 100, "km")) == "Elevation gain takes metres or feet.")
     }
 
+    // MARK: A category, and a line
+
+    /// `mcp/src/atproto.js#logSession`, but that a word is known however it was
+    /// said: Siri hears no capitals.
+    @Test func aWordOfItsOwn() throws {
+        let own = ["Deep", "Calls", " Caf\u{E9} ", ""]
+        func pick(_ said: String?, _ own: [String] = own) -> Result<String?, IntentLogRefusal> { IntentLogging.pick(said, of: own, name: "Work") }
+        for none in [nil, "", " \n\u{FEFF}"] { #expect(try pick(none).get() == nil && pick(none, []).get() == nil) }
+        #expect(try pick("Deep").get() == "Deep" && pick(" calls ").get() == "Calls" && pick("CAF\u{C9}").get() == " Caf\u{E9} ")
+        // The word itself before one that only sounds the same.
+        #expect(try pick("deep", ["Deep", "deep"]).get() == "deep")
+        #expect(words(pick("Admin")) == "Work takes Deep, Calls or Caf\u{E9}.")
+        #expect(words(pick("Admin", ["Deep"])) == "Work takes Deep.")
+        // With none of its own any word is one, as long as the lexicon takes.
+        #expect(try pick(" Admin ", []).get() == "Admin" && pick("Admin", ["", " "]).get() == "Admin")
+        #expect(try pick(String(repeating: "a", count: 101), []).get() == String(repeating: "a", count: 100))
+        #expect(try pick(String(repeating: "\u{E9}", count: 101), []).get()?.utf8.count == 200)
+    }
+
+    @Test func aLine() throws {
+        func entry(_ text: String, _ title: String? = nil, _ choice: String? = nil, own: [String] = [])
+            -> Result<(text: String, title: String?, choice: String?), IntentLogRefusal> {
+            let sky = V.row("list", "a", ["name": "Sky", "inputMethod": "choice", "vocabulary": .array(own.map(JSONValue.string))])
+            return IntentLogging.listEntry(TrackerSnapshot(sky, device: nil, isMood: false, viewer: metric), text: text, title: title, choice: choice)
+        }
+        #expect(try entry(" Beans up ", " Garden ", " ").get() == ("Beans up", "Garden", nil))
+        #expect(try entry("", "", "rain", own: ["Rain"]).get() == ("", nil, "Rain"))
+        #expect(words(entry(" \u{FEFF}", "Garden")) == "Say what to write, or a choice.")
+        #expect(words(entry("Beans up", nil, "Snow", own: ["Rain", "Fog"])) == "Sky takes Rain or Fog.")
+        #expect(try entry(String(repeating: "\u{E9}", count: 3000) + " ").get().text.count == 3000)
+        #expect(words(entry(String(repeating: "a", count: 3001))) == "A note takes up to 3,000 characters.")
+        // Few characters, and more bytes than an entry's note holds.
+        #expect(words(entry(String(repeating: "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}", count: 2000))) == "A note takes up to 3,000 characters.")
+        #expect(words(entry("a", String(repeating: "a", count: 201))) == "A title takes up to 200 characters.")
+    }
+
     // MARK: Whose, and when
 
     @Test func anotherAccounts() {
