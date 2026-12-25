@@ -4,6 +4,7 @@
 //     try auditPage(app, "detail:Darts")      a page, as it stands
 //     try auditSheet(app, "End the match")    a sheet over one
 //     try auditThemes(app, "/check-ins")      either, light and then dark
+//     try assertReads(app, ["Water", "Move Water up"], "/check-ins/evening")
 //
 // The audit reads words off the picture too, and says "Potentially inaccessible
 // text", with no element, for any it can't place. A line half dissolved over a
@@ -47,6 +48,24 @@ extension XCTestCase {
         for (theme, name) in [(XCUIDevice.Appearance.light, "light"), (.dark, "dark")] {
             device.appearance = theme
             if isSheet { try auditSheet(app, "\(place), \(name)") } else { try auditPage(app, "\(place), \(name)") }
+        }
+    }
+
+    /// Fails unless the screen names these one after another, which is the order
+    /// VoiceOver goes in. Each is how a name starts; others may come between.
+    @MainActor func assertReads(_ app: XCUIApplication, _ names: [String], _ place: String) throws {
+        var read: [String] = []
+        func walk(_ element: any XCUIElementSnapshot) {
+            if !element.label.isEmpty { read.append(element.label) }
+            element.children.forEach(walk)
+        }
+        walk(try app.snapshot())
+        var next = 0
+        for name in names {
+            guard let at = read[next...].firstIndex(where: { $0.hasPrefix(name) }) else {
+                return XCTFail("\(place): \(name) isn't read after \(names.prefix { $0 != name }.last ?? "the start"): \(read)")
+            }
+            next = at + 1
         }
     }
 
