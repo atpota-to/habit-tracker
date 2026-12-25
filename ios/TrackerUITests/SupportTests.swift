@@ -41,7 +41,12 @@ nonisolated final class SupportTests: XCTestCase {
             // An iPad's sheet leaves the page's dimmed words showing round it, at
             // any text size, and the audit has no element for those.
             let covers = size != "L" && UIDevice.current.userInterfaceIdiom == .phone
-            try auditSheet(app, "support:\(state) at \(size)", covers: covers)
+            if state == "offer", size == "L" {
+                try auditThemes(app, "support:\(state)", isSheet: true)
+            } else {
+                try auditSheet(app, "support:\(state) at \(size)", covers: covers)
+                try assertFits(app, "support:\(state) at \(size)")
+            }
             app.terminate()
         }
     }

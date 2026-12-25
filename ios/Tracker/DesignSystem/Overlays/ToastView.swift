@@ -112,6 +112,8 @@ struct ToastView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel(Text(verbatim: tone == .error ? DesignStrings.errorPrefix + message : message))
                 .accessibilityFocused($voiceOverFocus, equals: .words)
+                // Read before the buttons, which start higher.
+                .accessibilitySortPriority(1)
         }
         .padding(.vertical, Space.s2)
     }

@@ -84,7 +84,7 @@ struct DiscoverSection: View {
     private func notes(_ words: DiscoverPage.Words) -> [TileNote] {
         var notes = [TileNote(words: words.tracks)]
         if let description = words.description { notes.append(TileNote(words: description, tone: .plain, lines: 2)) }
-        if let owner = words.owner { notes.append(TileNote(words: HandleBreaks.text(owner), tone: .name)) }
+        if let owner = words.owner { notes.append(TileNote(words: owner, tone: .name)) }
         return notes
     }
 }

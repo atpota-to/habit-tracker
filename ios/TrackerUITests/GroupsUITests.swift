@@ -7,12 +7,15 @@
 import XCTest
 
 nonisolated final class GroupsUITests: XCTestCase {
+    private static let size = "-UIPreferredContentSizeCategoryName"
+    private static let crew = "/friends/groups?group=at://did:plc:preview7harness7fixturez/space/to.atpota.tracker.group/3mvs7x7u722k2"
+
     @MainActor private func open(_ route: String, _ arguments: [String] = ["-social", "-spaces"]) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         // At a size of its own: a shared simulator keeps the last one it was given.
-        app.launchArguments = ["-fixture", "default", "-route", route,
-                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"] + arguments
+        app.launchArguments = ["-fixture", "default", "-route", route]
+            + (arguments.contains(Self.size) ? [] : [Self.size, "UICTContentSizeCategoryL"]) + arguments
         app.launch()
         return app
     }
@@ -107,11 +110,33 @@ nonisolated final class GroupsUITests: XCTestCase {
     }
 
     @MainActor func testTheyPassTheSystemsAudit() throws {
-        let group = "/friends/groups?group=at://did:plc:preview7harness7fixturez/space/to.atpota.tracker.group/3mvs7x7u722k2"
-        for (route, here) in [("/friends/groups", "Your challenges"), (group, "103 km together"),
-                              ("/friends/groups/new-group", "Make a private group"), ("/leaderboard", "Leaderboard")] {
-            let app = open(route)
-            XCTAssertTrue(says(app, here).waitForExistence(timeout: 60))
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        let pages: [(route: String, here: String, reads: [String])] = [
+            ("/friends/groups", "Your challenges",
+             ["Groups and challenges", "Your challenges", "Autumn kilometres", "Read every day", "Private groups", "New group, Private groups",
+              "Morning run crew", "Only members can open a group."]),
+            (Self.crew, "103 km together",
+             ["Private group · 3 members", "Morning run crew", "Challenges", "Crew 400 km", "Rank 1, Rowan", "Rank 2, You", "Rank 3, Imani",
+              "103 km together", "Members", "You", "Rowan", "Remove Rowan from the group", "Imani", "Add people", "Delete the group"]),
+            ("/friends/groups/new-group", "Make a private group", 
+             ["Make a private group", "Name", "Who’s in it", "Create the group"] + (isPad ? ["How it will look"] : [])),
+            ("/leaderboard", "1st, Jonas Berg", ["Leaderboard", "1st, Jonas Berg", "2nd, Mira Okafor", "Show more"]),
+        ]
+        for page in pages {
+            let app = open(page.route)
+            XCTAssertTrue(says(app, page.here).waitForExistence(timeout: 60), page.route)
+            try assertReads(app, page.reads, page.route)
+            try auditThemes(app, page.route)
+        }
+    }
+
+    /// Nothing is cut or past the side at the largest text, and it is all read.
+    @MainActor func testTheLargestText() throws {
+        for (route, here) in [("/friends/groups", "Your challenges"), (Self.crew, "103 km together"),
+                              ("/friends/groups/new-group", "Make a private group"), ("/leaderboard", "1st, Jonas Berg")] {
+            let app = open(route, ["-social", "-spaces", Self.size, "UICTContentSizeCategoryAccessibilityXXXL"])
+            XCTAssertTrue(says(app, here).waitForExistence(timeout: 60), route)
+            try assertFits(app, route)
             try auditPage(app, route)
         }
     }

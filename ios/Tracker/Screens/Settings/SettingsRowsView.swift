@@ -125,17 +125,15 @@ private struct SettingRowSections: View {
     }
 
     @ViewBuilder private func row(_ row: SettingsRows.Row) -> some View {
-        let face = ListRow(
+        let words = ListRow(
             title: row.title, subtitle: row.subtitle, value: row.value.isEmpty ? nil : ListRowValue(row.value),
-            target: .perform { model.press(row.id) }, size: .sm, density: .setting
-        )
-        .accessibilityFocused($focused, equals: row.id)
+            target: .perform { model.press(row.id) }, size: .sm, density: .setting)
         if let route = row.id.route {
-            face.opens(route)
+            words.accessibilityFocused($focused, equals: row.id).opens(route)
         } else if case .legal = row.opens {
-            face.accessibilityAddTraits(.isLink)
+            words.asLink().accessibilityFocused($focused, equals: row.id)
         } else {
-            face
+            words.accessibilityFocused($focused, equals: row.id)
         }
     }
 }
