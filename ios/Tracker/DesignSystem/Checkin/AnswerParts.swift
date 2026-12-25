@@ -105,7 +105,8 @@ struct AnswerButtonStyle: ButtonStyle {
     }
 }
 
-/// A number between two round buttons that move it, its unit under it.
+/// A number between two round buttons that move it, its unit under it; beside
+/// it where the keyboard leaves no line to spare.
 struct NumberDial<Number: View>: View {
     let surface: InputSurface
     /// "km", "glasses of 8".
@@ -117,11 +118,13 @@ struct NumberDial<Number: View>: View {
     let nudge: (_ up: Bool) -> Void
     @ViewBuilder let number: Number
     @Environment(\.trackerLabel) private var label
+    @Environment(\.cardRoom) private var room
 
     var body: some View {
         HStack(spacing: Space.s2) {
             nudgeButton(lessLabel, .minus, isOff: isAtMin) { nudge(false) }
-            VStack(spacing: 0) {
+            let isTyping = room == .typing
+            (isTyping ? AnyLayout(HStackLayout(spacing: Space.s2)) : AnyLayout(VStackLayout(spacing: 0))) {
                 number
                 if let unit {
                     Text(verbatim: unit)
@@ -134,8 +137,8 @@ struct NumberDial<Number: View>: View {
             .frame(maxWidth: .infinity)
             nudgeButton(moreLabel, .plus, isOff: isAtMax) { nudge(true) }
         }
-        .padding(.top, Space.s2)
-        .padding(.bottom, 14)
+        .padding(.top, room == .whole ? Space.s2 : 0)
+        .padding(.bottom, room == .typing ? 0 : 14)
     }
 
     private func nudgeButton(_ name: String, _ icon: ConceptIcon, isOff: Bool, action: @escaping () -> Void) -> some View {
@@ -170,6 +173,15 @@ private struct NudgeStyle: ButtonStyle {
 }
 
 extension InputSurface {
+    /// The number of an amount or a count.
+    func amountRole(in room: CardRoom) -> TypeRole {
+        switch (self, room) {
+        case (.card, .whole): .amountCard
+        case (.card, .typing): .solidHeroValue
+        case (.card, .short), (.page, _): .amountPage
+        }
+    }
+
     /// The colour of a number, and of the words under it.
     func ink(_ label: TrackerLabel) -> Color { self == .card ? label.palette.onSolid : Palette.ink }
     func dim(_ label: TrackerLabel) -> Color { self == .card ? label.palette.onSolidDim : Palette.dim }

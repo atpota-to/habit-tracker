@@ -23,6 +23,7 @@ struct NoteInput: View {
     @FocusState private var ownFocus: Bool
     @State private var placing: Task<Void, Never>?
     @Environment(\.trackerLabel) private var trackerLabel
+    @Environment(\.cardRoom) private var room
     @ScaledMetric(relativeTo: .callout) private var line: CGFloat = 22
 
     /// - Parameters:
@@ -91,7 +92,7 @@ struct NoteInput: View {
             .type(.row, weight: .medium)
             .foregroundStyle(surface.ink(trackerLabel))
             .tint(surface.ink(trackerLabel))
-            .frame(maxWidth: .infinity, minHeight: max(line * CGFloat(minLines), 92), alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: room == .typing ? line : max(line * CGFloat(minLines), 92), alignment: .topLeading)
             .accessibilityLabel(Text(verbatim: label))
             .accessibilityHint(Text(verbatim: spokenHint))
             .padding(.horizontal, Space.s4)
