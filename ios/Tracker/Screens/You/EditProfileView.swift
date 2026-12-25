@@ -261,7 +261,9 @@ private struct ProfilePictureField: View {
                 if isPicked, let shown {
                     picture(Image(uiImage: shown))
                 } else if let current {
-                    AsyncImage(url: current) { picture($0) } placeholder: { Palette.sunken }
+                    RemoteImage(URLRequest(url: current)) { phase in
+                        if case .success(let image) = phase { picture(image) } else { Palette.sunken }
+                    }
                 } else {
                     Text(verbatim: "No banner").type(.secondary, weight: .semibold).foregroundStyle(Palette.dim)
                 }
