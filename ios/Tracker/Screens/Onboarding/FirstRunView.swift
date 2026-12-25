@@ -297,14 +297,17 @@ private struct FirstRunFoot: View {
 
     private func next(_ state: FirstRunState) -> some View {
         HStack(spacing: layout == .phone ? Space.s2 : 10) {
-            back(state)
+            // From left to right, though the words are the shortest.
+            back(state).accessibilitySortPriority(2)
             Text(verbatim: status(state)).type(.rowSm)
                 .contentTransition(.opacity)
+                .accessibilitySortPriority(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, 6)
             Button { move(false) } label: { Text(verbatim: "Next").padding(.horizontal, 14) }
                 .buttonStyle(.concept(.primary, busy: model.isAskingHealth))
         }
+        .accessibilityElement(children: .contain)
     }
 
     private func status(_ state: FirstRunState) -> String {

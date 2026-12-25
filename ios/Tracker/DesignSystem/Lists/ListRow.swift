@@ -323,12 +323,18 @@ struct ListRowSubtitle: View {
 /// A row's value, when it is words.
 struct ListRowValueText: View {
     let value: ListRowValue?
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         if let value, !value.words.isEmpty {
+            // At the largest text one word wider than the row would break
+            // inside: "Recommende" and "d". It shrinks to fit.
+            let shrinks = textSize.isAccessibilitySize && !value.words.contains(" ")
             Text("\(strong(value))\(Text(verbatim: value.text))")
                 .type(.rowSm, weight: .semibold)
                 .foregroundStyle(Palette.dim)
+                .lineLimit(shrinks ? 1 : nil)
+                .minimumScaleFactor(shrinks ? 0.6 : 1)
         }
     }
 

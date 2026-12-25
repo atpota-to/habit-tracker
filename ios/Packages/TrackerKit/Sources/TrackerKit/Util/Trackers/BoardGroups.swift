@@ -193,7 +193,8 @@ public enum BoardGroups {
         let byUri = CheckinModel.byUri(pool), asked = CheckinModel.byUri(CheckinModel.askable(pool, health: health))
         let today = model.dayKey(now)
         let opts = CheckinOptions(pausedUntil: checkins?.pausedUntil, pauses: checkins?.pauses)
-        let rated = list.enumerated().map { rate($1, $0, model, records, device, now: now, today: today, opts) }.sorted(by: Rated.precedes)
+        let recent = model.recent(records, now: now)
+        let rated = list.enumerated().map { rate($1, $0, model, recent, device, now: now, today: today, opts) }.sorted(by: Rated.precedes)
 
         var claimed: Set<String> = []
         var groups: [BoardGroup] = []

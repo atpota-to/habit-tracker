@@ -92,17 +92,43 @@ struct SolidPage<Head: View, Panel: View>: View {
                 .sharedBackgroundVisibility(.hidden)
             }
         }
+        // The system's own edge over the colour is pale, and what the bar holds
+        // is white: words in it ("Offline") could not be read.
+        .scrollEdgeEffectHidden(barColor != nil, for: .top)
+        .overlay(alignment: .top) { if let barColor { BarOverSolid(color: barColor) } }
         .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
         // Said in both places: given nil, a bar keeps the white it had over the
         // colour, on the page's white.
         .toolbarColorScheme(isPhone ? (isOverSolid ? label?.barScheme : nil) ?? scheme : nil, for: .navigationBar)
     }
 
+    /// The solid's, while the bar is over it.
+    private var barColor: Color? { layout == .phone && isOverSolid ? label?.palette.solid : nil }
+
     /// The band's own 8 over its words is over the web's Back row, and the
     /// system's bar is that row here: it has its room already.
     private var measuredHead: some View {
         head.padding(.top, -Space.s2)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
+    }
+}
+
+/// The colour behind the bar and the status bar. The head's words fade out just
+/// under it, in room the head leaves empty at rest, rather than stop at a line.
+private struct BarOverSolid: View {
+    let color: Color
+
+    var body: some View {
+        Color.clear.frame(height: Space.s2)
+            .background {
+                VStack(spacing: 0) {
+                    color
+                    LinearGradient(colors: [color, color.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: Space.s2)
+                }
+                .ignoresSafeArea(edges: .top)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 

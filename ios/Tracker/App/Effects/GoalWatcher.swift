@@ -17,6 +17,7 @@ import TrackerKit
     private let celebrations: CelebrationCenter
     private let clock: any StoreClock
     private var previous: CompletionSnapshot?
+    private let memory = Completions.Memory()
     /// The last celebration, while it can still be taken back.
     private var said: (id: Int, events: [CompletionEvent])?
 
@@ -50,7 +51,7 @@ import TrackerKit
         guard now.status == .ready, !(now.held && previous != nil) else { return }
         let engine = GoalEngine(cal: clock.cal, viewer: now.viewer)
         let completions = Completions(engine: engine, project: ProjectModel(engine: engine, log: .silent), metrics: Metrics(cal: clock.cal))
-        let next = completions.snapshot(now.trackers, now.entries, now: clock.now(), partsState: now.partsState, prev: previous)
+        let next = completions.snapshot(now.trackers, now.entries, now: clock.now(), partsState: now.partsState, prev: previous, memory: memory)
         if let said, said.events.contains(where: { Self.isUndone($0, in: next) }) {
             celebrations.retract(said.id)
             self.said = nil

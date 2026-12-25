@@ -96,6 +96,11 @@ nonisolated final class FirstRunTests: XCTestCase {
         let app = open("first-run", "-bsky-profile")
         try auditThemes(app, "ideas")
         app.switches["Water"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["1 picked"].waitForExistence(timeout: 5))
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            try assertReads(app, ["[App name]", "1 of 3", "Skip setting up"], "ideas")
+        }
+        try assertReads(app, ["1 picked", "Next"], "ideas")
         app.buttons["Next"].tap()
         XCTAssertTrue(app.staticTexts["How friends see you"].waitForExistence(timeout: 10))
         try auditThemes(app, "you")

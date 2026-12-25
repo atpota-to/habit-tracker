@@ -71,7 +71,8 @@ nonisolated final class CheckinUITests: XCTestCase {
         asks("How many glasses of water today?", in: app)
 
         press("Add a note", in: app)
-        let note = field(in: app)
+        // By its name: the card's own number, under the sheet, is a field too.
+        let note = app.textFields["Note"]
         XCTAssertTrue(note.waitForExistence(timeout: 10))
         note.tap()
         note.typeText("Mostly tea")
@@ -294,17 +295,25 @@ nonisolated final class CheckinUITests: XCTestCase {
     }
 
     @MainActor func testTheCardsPassTheSystemsAudit() throws {
-        for (route, fixture, first) in [
-            ("/check-in/evening", "evening:1", "Did you stretch today?"),
-            ("/check-in/evening", "evening:2", "How was today, overall?"),
-            ("/check-in/evening", "evening:3", "How far did you run?"),
-            ("/check-in/evening", "evening:4", "Did you train today?"),
-            ("/check-in/evening", "evening:5", "Anything from the garden today?"),
-            ("/check-in/evening/done", "evening:done", "Done"),
-        ] {
-            let app = open(route, fixture: fixture)
-            XCTAssertTrue(app.descendants(matching: .any)[first].firstMatch.waitForExistence(timeout: 60))
-            try auditThemes(app, fixture)
+        try audit("evening:1", "Did you stretch today?")
+        try audit("evening:2", "How was today, overall?") { app in
+            try self.assertReads(app, ["Stretch: done", "Undo Stretch", "Add a note to Stretch", "How was today, overall?"], "evening:2")
         }
+        try audit("evening:3", "How far did you run?")
+    }
+
+    @MainActor func testTheFormsAndTheSummaryPassTheSystemsAudit() throws {
+        try audit("evening:4", "Did you train today?")
+        try audit("evening:5", "Anything from the garden today?")
+        try audit("evening:done", "Done", route: "/check-in/evening/done")
+    }
+
+    @MainActor private func audit(
+        _ fixture: String, _ first: String, route: String = "/check-in/evening", also: (XCUIApplication) throws -> Void = { _ in }
+    ) throws {
+        let app = open(route, fixture: fixture)
+        XCTAssertTrue(app.descendants(matching: .any)[first].firstMatch.waitForExistence(timeout: 60))
+        try also(app)
+        try auditThemes(app, fixture)
     }
 }

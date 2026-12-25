@@ -18,11 +18,14 @@ import XCTest
 extension XCTestCase {
     /// Fails for whatever the audit finds. Words it finds no element for are
     /// looked at again with the page moved a little: one that stays is real.
-    @MainActor func auditPage(_ app: XCUIApplication, _ place: String) throws {
+    /// - Parameter line: How a line of words starts in a row that is held to
+    ///   move it. The audit takes each such line for a control, too low to
+    ///   press, when the whole row is what is held.
+    @MainActor func auditPage(_ app: XCUIApplication, _ place: String, inAHeldRow line: String? = nil) throws {
         // On a little, further, then back past where it stood, for the end of a page.
         for step in [0, -36, -36, 108, 36] {
             if step != 0 { drag(app, by: CGFloat(step)) }
-            if try audit(app, for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait], place) { return }
+            if try audit(app, for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait], place, inAHeldRow: line) { return }
         }
         // The audit can't say where, so the screen is with the results.
         add(XCTAttachment(screenshot: app.screenshot()))
@@ -103,7 +106,9 @@ extension XCTestCase {
     }
 
     /// False when it found words with no element.
-    @MainActor private func audit(_ app: XCUIApplication, for kinds: XCUIAccessibilityAuditType, _ place: String) throws -> Bool {
+    @MainActor private func audit(
+        _ app: XCUIApplication, for kinds: XCUIAccessibilityAuditType, _ place: String, inAHeldRow line: String? = nil
+    ) throws -> Bool {
         var isWhole = true
         func look() throws {
             isWhole = true
@@ -113,10 +118,21 @@ extension XCTestCase {
                     isWhole = false
                     return true
                 }
+<<<<<<< HEAD
                 if self.isSystems(element, in: app) { return true }
                 // How far along a check-in or a flow is: a bar 5 high, to be
                 // read, with nothing there to press.
                 if issue.auditType == .hitRegion { return element.label.hasSuffix(" progress") }
+=======
+                // The system's own.
+                if [.tabBar, .key, .keyboard].contains(element.elementType) { return true }
+                // How far along a check-in is: a bar 5 high, to be read, with
+                // nothing there to press.
+                if issue.auditType == .hitRegion {
+                    return element.label == "Check-in progress"
+                        || line.map { element.elementType == .staticText && element.label.hasPrefix($0) } ?? false
+                }
+>>>>>>> claude/ios-app-build
                 // A handle is a name, whatever it is made of.
                 return issue.auditType == .sufficientElementDescription && element.label.hasPrefix("@")
             }

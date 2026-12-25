@@ -5,8 +5,7 @@ import SwiftUI
 import TrackerKit
 
 /// The app's mark, or Back; the sync words, when there are any; then where you
-/// are and Skip. Its words stop growing before the accessibility sizes, so a
-/// long press shows either button large.
+/// are and Skip.
 struct FirstRunBar: View {
     /// Skip says what it skips.
     static let skipLabel = "Skip setting up. You can do it later from Settings"
@@ -27,10 +26,6 @@ struct FirstRunBar: View {
                         .padding(.horizontal, Space.s2)
                     }
                     .buttonStyle(BarButtonStyle())
-                    .accessibilityShowsLargeContentViewer {
-                        ConceptIconView(.chevronLeft)
-                        Text(verbatim: "Back")
-                    }
                     .disabled(state.busy != nil)
                     // The bar's words stay a bar's size, so a long press shows
                     // them large.
@@ -44,15 +39,18 @@ struct FirstRunBar: View {
                 }
             }
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            // From left to right, though Skip is the tallest.
+            .accessibilitySortPriority(3)
             // One view wherever it is put: making another would lose what it
             // was about to say of the connection.
-            HStack(spacing: 0) { SyncStatusView() }
+            HStack(spacing: 0) { SyncStatusView() }.accessibilitySortPriority(2)
             HStack(spacing: Space.s1) {
                 Text(verbatim: state.count).type(.secondary, weight: .bold)
                     .foregroundStyle(Palette.dim)
                     .contentTransition(.opacity)
                     .lineLimit(1)
                     .accessibilityShowsLargeContentViewer()
+                    .accessibilitySortPriority(1)
                 Button("Skip") { model.skip() }
                     .buttonStyle(.concept(.text, size: .sm, busy: state.busy == .skip))
                     .disabled(state.busy != nil && state.busy != .skip)
@@ -63,6 +61,7 @@ struct FirstRunBar: View {
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
         .padding(EdgeInsets(top: 10, leading: Space.s2, bottom: 0, trailing: Space.s2))
+        .accessibilityElement(children: .contain)
         .background { Palette.page.ignoresSafeArea(edges: .top) }
     }
 }
