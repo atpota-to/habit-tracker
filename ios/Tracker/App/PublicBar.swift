@@ -33,7 +33,7 @@ struct PublicBar: View {
                 }
             }
             .padding(.vertical, Space.s3)
-            .background { Palette.canvas.ignoresSafeArea(edges: .top) }
+            .background { Palette.canvas.ignoresSafeArea(edges: [.top, .horizontal]) }
             .hairline()
         }
     }
