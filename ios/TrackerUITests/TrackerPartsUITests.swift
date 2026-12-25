@@ -6,11 +6,11 @@
 import XCTest
 
 nonisolated final class TrackerPartsUITests: XCTestCase {
-    @MainActor private func open(_ route: String, _ fixture: String) -> XCUIApplication {
+    @MainActor private func open(_ route: String, _ fixture: String, size: String = "L", _ more: String...) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         // A simulator keeps the text size it was last given.
-        app.launchArguments = ["-fixture", fixture, "-route", route, "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        app.launchArguments = ["-fixture", fixture, "-route", route, "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"] + more
         app.launch()
         return app
     }
@@ -24,16 +24,19 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
     }
 
-    /// Scrolls the page until the element can be pressed.
-    @MainActor private func reach(_ element: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<10 where !element.exists || !element.isHittable { app.swipeUp(velocity: .slow) }
-        XCTAssertTrue(element.isHittable, "\(element)")
-    }
+    /// Where the keys begin, which is 17 points over the frame they say, less
+    /// the least room there has to be over them.
+    @MainActor private func keysTop(in app: XCUIApplication) -> CGFloat { app.keyboards.firstMatch.frame.minY - 17 - 8 }
 
-    /// `.contrast` is left out: the palette is spec'd, and the check misreads
-    /// text over an edge that fades.
-    @MainActor private func audit(_ app: XCUIApplication) throws {
-        try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait])
+    /// Scrolls the page until the element can be pressed: by its middle, which
+    /// one half under the page's foot can't, though it says that it is hittable.
+    /// At the largest text the foot takes the last third of the screen.
+    @MainActor private func reach(_ element: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<16 where !element.exists || !element.isHittable { app.swipeUp(velocity: .slow) }
+        for _ in 0..<4 where element.frame.midY > app.frame.height * 0.6 {
+            drag(app, by: -160)
+        }
+        XCTAssertTrue(element.isHittable, "\(element)")
     }
 
     // MARK: - Time
@@ -43,7 +46,7 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
         let discard = app.buttons["Discard the running Reading session"], stop = app.buttons["Stop Reading"]
         XCTAssertTrue(discard.waitForExistence(timeout: 60))
         XCTAssertTrue(starting("Reading, running for ", in: app).exists)
-        try audit(app)
+        try auditPage(app, "a running clock")
         discard.tap()
         XCTAssertTrue(discard.waitForNonExistence(timeout: 10))
         XCTAssertTrue(starting("Start Reading", in: app).waitForExistence(timeout: 5))
@@ -59,7 +62,7 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
         let keep = app.buttons["Keep this stop"].firstMatch
         XCTAssertTrue(keep.waitForExistence(timeout: 60))
         XCTAssertFalse(keep.isEnabled)
-        try audit(app)
+        try auditPage(app, "a double stop")
         let first = starting("Stopped at ", in: app), words = String(first.label.prefix(16))
         first.tap()
         XCTAssertTrue(keep.isEnabled)
@@ -75,7 +78,7 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
         let photo = starting("Open photo", in: app)
         XCTAssertTrue(photo.waitForExistence(timeout: 60) || app.buttons.count > 0)
         reach(photo, in: app)
-        try audit(app)
+        try auditPage(app, "a journal")
         photo.tap()
         let next = app.buttons["Next"], close = app.buttons["Close"].firstMatch
         XCTAssertTrue(next.waitForExistence(timeout: 10) || close.exists)
@@ -85,7 +88,7 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
             app.buttons["Previous"].tap()
             XCTAssertTrue(starting("Photo 1 of ", in: app).waitForExistence(timeout: 5))
         }
-        try audit(app)
+        try auditSheet(app, "a photo")
         close.tap()
         XCTAssertTrue(next.waitForNonExistence(timeout: 10))
     }
@@ -96,19 +99,31 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
         let app = open("detail:Kitchen reno", "depth")
         let edit = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Edit steps'")).firstMatch
         XCTAssertTrue(edit.waitForExistence(timeout: 60))
-        try audit(app)
+        try auditPage(app, "a project's steps")
         edit.tap()
         let down = app.buttons["Move Demo down"]
         XCTAssertTrue(down.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Move Demo up"].isEnabled)
         down.tap()
         XCTAssertTrue(app.buttons["Move Demo up"].isEnabled)
-        try audit(app)
+        try auditPage(app, "the steps' editor")
         app.buttons["More for Demo"].tap()
         app.buttons["Remove"].firstMatch.tap()
         XCTAssertTrue(down.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "The keys came up over the Undo")
         app.buttons["Undo"].tap()
         XCTAssertTrue(down.waitForExistence(timeout: 5))
+        // One removed while a name is being typed: its Undo is over the keys.
+        app.textFields["Step 3"].firstMatch.tap()
+        if app.keyboards.firstMatch.waitForExistence(timeout: 5) {
+            app.buttons["More for Demo"].tap()
+            app.buttons["Remove"].firstMatch.tap()
+            let undo = app.buttons["Undo"].firstMatch
+            XCTAssertTrue(down.waitForNonExistence(timeout: 5))
+            if app.keyboards.firstMatch.exists { XCTAssertLessThan(undo.frame.maxY, app.keyboards.firstMatch.frame.minY) }
+            undo.tap()
+            XCTAssertTrue(down.waitForExistence(timeout: 5))
+        }
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Done'")).firstMatch.tap()
         XCTAssertTrue(edit.waitForExistence(timeout: 5))
     }
@@ -121,7 +136,7 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
         relink.tap()
         let none = starting("Not linked", in: app)
         XCTAssertTrue(none.waitForExistence(timeout: 10))
-        try audit(app)
+        try auditSheet(app, "a step's link")
         reach(none, in: app)
         none.tap()
         app.buttons["Unlink it"].firstMatch.tap()
@@ -133,26 +148,52 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
     @MainActor func testAMatchIsScoredEndedAndTheNextStarted() throws {
         let app = open("detail:Game night", "depth")
         XCTAssertTrue(app.buttons["Discard this match"].waitForExistence(timeout: 60))
-        try audit(app)
+        try auditPage(app, "a match")
         let add = app.buttons["Add round 3"]
         reach(add, in: app)
         add.tap()
         XCTAssertTrue(named("Type a score first.", in: app).waitForExistence(timeout: 5))
-        let mine = app.textFields.element(boundBy: 0)
+        let mine = app.textFields.element(boundBy: 0), end = app.buttons["End as a win"]
         mine.tap()
-        mine.typeText("9")
-        add.tap()
-        XCTAssertTrue(starting("Round 3. You 9.", in: app).waitForExistence(timeout: 5))
-        app.buttons["End as a win"].tap()
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            // Its number pad is a popover, over whatever is under the field.
+            mine.typeText("9\n")
+            XCTAssertTrue(starting("Round 3. You 9.", in: app).waitForExistence(timeout: 5))
+        } else {
+            mine.typeText("9")
+            // Over the number pad, where the foot's End was: it has gone.
+            XCTAssertTrue(app.buttons["End as a draw"].waitForNonExistence(timeout: 5))
+            XCTAssertTrue(add.isHittable)
+            XCTAssertLessThan(add.frame.maxY, keysTop(in: app))
+            add.tap()
+            XCTAssertTrue(starting("Round 3. You 9.", in: app).waitForExistence(timeout: 5))
+            // Ready for the next round, until the page is moved.
+            XCTAssertFalse(end.exists)
+            drag(app, by: 130, from: 0.3)
+        }
+        XCTAssertTrue(end.waitForExistence(timeout: 5))
+        end.tap()
+        // The first press outside a popover only closes it.
+        if !app.buttons["Start a match"].waitForExistence(timeout: 3), end.exists { end.tap() }
         let start = app.buttons["Start a match"]
         XCTAssertTrue(start.waitForExistence(timeout: 10))
         start.tap()
         let who = app.textFields.firstMatch
         XCTAssertTrue(who.waitForExistence(timeout: 10))
-        try audit(app)
+        try auditSheet(app, "who a match is against")
         who.tap()
         who.typeText("Rowan\n")
         XCTAssertTrue(app.buttons["Discard this match"].waitForExistence(timeout: 10))
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            // A match started goes straight to its first round: the keys come up
+            // with the button that adds it over them, and the foot is away.
+            let first = app.buttons["Add round 1"], keys = app.keyboards.firstMatch
+            XCTAssertTrue(keys.waitForExistence(timeout: 5))
+            XCTAssertTrue(starting("End ", in: app).waitForNonExistence(timeout: 5))
+            XCTAssertTrue(first.isHittable)
+            XCTAssertLessThan(first.frame.maxY, keysTop(in: app))
+            drag(app, by: 130, from: 0.3)
+        }
         XCTAssertTrue(starting("End ", in: app).waitForExistence(timeout: 5))
     }
 
@@ -165,10 +206,42 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
         nineteen.tap()
         reach(score, in: app)
         XCTAssertTrue(named("This turn: 19 ×2", in: app).exists)
-        try audit(app)
+        try auditPage(app, "the cricket board")
         score.tap()
         let turn = starting("Turn 7. You 19 ×2.", in: app)
         for _ in 0..<6 where !turn.exists { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(turn.exists)
+    }
+
+    // MARK: - The largest text
+
+    /// Every word on the sheets can be read. At the largest text a phone's sheet
+    /// covers the page, so none of the page's own words are taken for its.
+    @MainActor func testEveryWordOnTheSheetsIsRead() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "The page shows round a sheet at every size.")
+        let largest = "AccessibilityXXXL"
+        var app = open("detail:Kitchen reno", "depth", size: largest)
+        let relink = app.buttons["Relink Water the herbs"]
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Edit steps'")).firstMatch.waitForExistence(timeout: 60))
+        reach(relink, in: app)
+        relink.tap()
+        XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 10))
+        try auditSheet(app, "a step's link", covers: true)
+
+        app = open("detail:Game night", "depth", size: largest)
+        let change = app.buttons["Change who you are playing"]
+        XCTAssertTrue(change.waitForExistence(timeout: 60))
+        reach(change, in: app)
+        change.tap()
+        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 10))
+        try auditSheet(app, "who a match is against", covers: true)
+
+        app = open("detail:Garden log", "journal", size: largest)
+        let photo = starting("Open photo", in: app)
+        XCTAssertTrue(app.buttons["Add a note"].waitForExistence(timeout: 60))
+        reach(photo, in: app)
+        photo.tap()
+        XCTAssertTrue(app.buttons["Next"].waitForExistence(timeout: 10))
+        try auditSheet(app, "a photo", covers: true)
     }
 }
