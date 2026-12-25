@@ -4211,7 +4211,7 @@ files.
 
 ## Update log (2026-12-25: as built)
 
-Built (README K3.5a, A5.10a, and P10's parts elsewhere). Corrected in place:
+Built (README K2.4b, K3.5a, A5.10a, and P10's parts elsewhere). Corrected in place:
 §3.3, §3.10, §7's page field. The rest, where this spec and the files differ:
 
 | Section | As built |

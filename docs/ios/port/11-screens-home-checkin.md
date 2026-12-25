@@ -5486,7 +5486,7 @@ matter, which now names main (`git diff 7ad3c23e d56a5833`).
 
 ## Update log (2026-12-25: as built)
 
-Built (README A4.3 to A4.5, A5.1, A5.3 to A5.5, A5.14). Corrected in place: §1.1,
+Built (README A4.3, A4.4, A5.1 to A5.5, A5.16, A5.17, K2.9). Corrected in place: §1.1,
 §2.1, §2.3, §2.8, §2.16, §8, §8.3, §11.1. The rest, where this spec and the
 files differ:
 

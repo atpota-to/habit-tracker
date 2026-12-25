@@ -7153,7 +7153,7 @@ matter, which now names main (`git diff 7ad3c23e d56a5833`).
 
 ## Update log (2026-12-25: as built)
 
-Built (README A5.6 to A5.10, A5.13, K2.9). Corrected in place: §1.2, §3.5,
+Built (README A5.6 to A5.10, A5.13a, A5.16, K2.9). Corrected in place: §1.2, §3.5,
 §7.3, §8.3's steps, §8's scorecard fields, §10.11. The rest, where this spec
 and the files differ:
 

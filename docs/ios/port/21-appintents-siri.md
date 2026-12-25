@@ -3738,7 +3738,7 @@ says so.
 
 ## Update log (2026-12-25: as built)
 
-Built (README A6.1, N6.1, N6.2, K3.7), and run on the simulator through App
+Built (README N6.1, N6.2, K3.7), and run on the simulator through App
 Intents Testing; by voice, in Spotlight's own results, under a Focus, on a real
 Lock Screen and with Handoff nothing has been tried. Corrected in place: §3.3,
 §3.5, §7.2, §7.6, §7.9, §7.11, §9, §10.1, §11.3. The rest, where this spec and the

@@ -32,8 +32,8 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   Mac with Xcode 27.2, over the package's first half, built on Linux on 17
   and 18 December.
 - **Tests** (2026-12-25). The package: 5,121 tests in 437 suites, all passing on macOS.
-  `TrackerTests`: 929 tests; 928 passed together, on an iPad, before the last
-  was added. `TrackerUITests`: 286, in 36 files; each passed when it was
+  `TrackerTests`: 930 tests; 928 passed together, on an iPad, before the last
+  two were added. `TrackerUITests`: 286, in 35 files; each passed when it was
   last run, by its item or a review, but they were not all run again
   together at the end. Neither build prints a warning.
 - **It follows the web at `d56a583`** (#179, 2026-12-18), the last change to

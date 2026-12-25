@@ -5646,7 +5646,7 @@ matter, which now names main (`git diff 7ad3c23e d56a5833`).
 
 ## Update log (2026-12-25: as built)
 
-Built (README A5.11 to A5.15, K2.8, K2.9, K3.6, K3.8). Corrected in place:
+Built (README A5.11 to A5.17, K2.8, K2.9, K3.6, K3.8). Corrected in place:
 §1.3, §8's `setEntryVisibility`, §9.1's link rule, §11.2, §15.2 item 4, §18. The
 rest, where this spec and the files differ:
 
