@@ -30,7 +30,7 @@ struct TrackerListRow: View {
         .contextMenu {
             TrackerMenu(tracker: tracker)
         } preview: {
-            BoardTilePreview(tracker: tracker, now: now)
+            BoardTilePreview(tracker: tracker, now: now, trackers: model)
         }
     }
 
@@ -62,7 +62,7 @@ struct TrackerListRow: View {
         if tap.kind == .toggle || tap.kind == .step {
             // An exact amount, or another day.
             Button { oneTap.openLog(tracker) } label: { Label { Text(verbatim: "Log \(name)") } icon: { ConceptIconView(.pencil) } }
-                .tint(Palette.ink3)
+                .swipeTint()
         }
     }
 

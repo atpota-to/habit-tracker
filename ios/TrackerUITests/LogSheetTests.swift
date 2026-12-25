@@ -106,10 +106,15 @@ nonisolated final class LogSheetTests: XCTestCase {
 
     /// A sheet of each kind, over the page it was opened from.
     @MainActor func testTheSheetsPassTheSystemsAudit() throws {
-        for (sheet, fixture) in [
-            ("log", "default"), ("log:Mood", "default"), ("log:Reading", "default"), ("log:Garden log", "default"), ("log:Running", "workouts"),
-            ("log:Darts", "depth"),
-        ] {
+        try audit([("log", "default"), ("log:Mood", "default"), ("log:Reading", "default")])
+    }
+
+    @MainActor func testTheFormsPassTheSystemsAudit() throws {
+        try audit([("log:Garden log", "default"), ("log:Running", "workouts"), ("log:Darts", "depth")])
+    }
+
+    @MainActor private func audit(_ sheets: [(sheet: String, fixture: String)]) throws {
+        for (sheet, fixture) in sheets {
             let app = open(sheet, fixture: fixture)
             XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 60))
             try auditThemes(app, sheet, isSheet: true)

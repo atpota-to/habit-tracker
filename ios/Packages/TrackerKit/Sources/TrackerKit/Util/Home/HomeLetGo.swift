@@ -22,11 +22,9 @@ public enum HomeLetGo {
         var seen: Set<String> = []
         var out = records
         for i in out.indices {
-            guard let o = model.readOccurrence(out[i]) else { continue }
-            let key = letGoKey(o.checkin, o.date, o.n)
-            guard letGo.contains(key) else { continue }
+            guard let at = CheckinModel.place(out[i]), case let key = letGoKey(at.id, at.date, at.n), letGo.contains(key) else { continue }
             seen.insert(key)
-            if !o.finished { out[i].value["finishedAt"] = stamp }
+            if model.readOccurrence(out[i])?.finished == false { out[i].value["finishedAt"] = stamp }
         }
         // A Set has no order here; nothing reads the stand-ins' own.
         for key in letGo.subtracting(seen).sorted() {

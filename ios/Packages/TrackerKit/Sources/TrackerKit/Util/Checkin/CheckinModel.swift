@@ -591,23 +591,21 @@ public struct CheckinModel: Sendable {
         return (id, date, n)
     }
 
-    /// A stored occurrence read and placed, or nil when it can't be. Its
-    /// value's fields win together; the rkey (or the URI's last segment) is
-    /// the fallback when any of them is missing or invalid.
-    public func readOccurrence(_ r: OccurrenceRecord?) -> ReadOccurrence? {
-        guard let r else { return nil }
+    /// Which check-in, day and n a stored occurrence is, or nil when it can't
+    /// be placed. Its value's fields win together; the rkey (or the URI's last
+    /// segment) is the fallback when any of them is missing or invalid.
+    static func place(_ r: OccurrenceRecord) -> (id: String, date: String, n: Int)? {
         let v = CheckinOccurrenceValue(raw: r.value)
-        let id: String
-        let date: String
-        let n: Int
-        if let c = v.checkin, let d = v.date, let k = v.n, isValidCheckinId(c), isRealDay(d),
-           (1 ... Self.maxN).contains(k) {
-            (id, date, n) = (c, d, k)
-        } else if let p = Self.parseOccurrenceRkey(r.rkey) ?? Self.parseOccurrenceRkey(r.uri.map(Self.lastSegment)) {
-            (id, date, n) = p
-        } else {
-            return nil
+        if let c = v.checkin, let d = v.date, let k = v.n, isValidCheckinId(c), isRealDay(d), (1 ... maxN).contains(k) {
+            return (c, d, k)
         }
+        return parseOccurrenceRkey(r.rkey) ?? parseOccurrenceRkey(r.uri.map(lastSegment))
+    }
+
+    /// A stored occurrence read and placed (`place`), or nil when it can't be.
+    public func readOccurrence(_ r: OccurrenceRecord?) -> ReadOccurrence? {
+        guard let r, let (id, date, n) = Self.place(r) else { return nil }
+        let v = CheckinOccurrenceValue(raw: r.value)
         func time(_ s: String?) -> String? { JSDate.parseMs(s, cal: cal) == nil ? nil : s }
         let finishedAt = time(v.finishedAt)
         return ReadOccurrence(checkin: id, date: date, n: n, rkey: "\(id)-\(date)-\(n)",
@@ -642,7 +640,8 @@ public struct CheckinModel: Sendable {
     public func occurrenceStates(_ c: CheckinDef, device: CheckinDevice?, records: [OccurrenceRecord], day: String,
                                  now: Date, opts: CheckinOptions = .init()) -> [SlotState] {
         guard let id = c.id, isValidCheckinId(id), let n = Self.number(ofDay: day) else { return [] }
-        return states(c, id, device, occurrences(in: records, of: id), n, now, opts)
+        var days = CheckinDays(self, c, id, device, occurrences(in: records, of: id), opts)
+        return days.states(n, at: JSEpoch.ms(now))
     }
 
     /// Last night's leftovers of a `times` check-in (spec D1b): yesterday's
@@ -651,8 +650,9 @@ public struct CheckinModel: Sendable {
     /// Both until yesterday closes.
     public func catchUpFor(_ c: CheckinDef, device: CheckinDevice?, records: [OccurrenceRecord], now: Date,
                            opts: CheckinOptions = .init()) -> CatchUp? {
-        let since = Self.number(ofDay: dayKey(now)).map { Self.text(ofDay: Self.monday(of: $0 - 1)) }
-        return catchUp(c, c.id, device, c.id.map { occurrences(in: records, of: $0, since: since) } ?? [], now, opts)
+        guard let id = c.id, isValidCheckinId(id), let today = Self.number(ofDay: dayKey(now)) else { return nil }
+        var days = CheckinDays(self, c, id, device, occurrences(in: records, of: id, since: Self.earliest(today)), opts)
+        return days.catchUp(at: JSEpoch.ms(now), today: today, later: opts.later)
     }
 
     /// The occurrence a check-in's hero is about, or nil. In order: the one in
@@ -664,38 +664,11 @@ public struct CheckinModel: Sendable {
     public func nextOccurrence(_ c: CheckinDef, device: CheckinDevice?, records: [OccurrenceRecord], now: Date,
                                opts: CheckinOptions = .init()) -> SlotState? {
         guard let id = c.id, isValidCheckinId(id), let today = Self.number(ofDay: dayKey(now)) else { return nil }
-        // Only records from yesterday's week on can matter: last night, this
-        // week's count, the days ahead.
-        let recent = occurrences(in: records, of: id, since: Self.text(ofDay: Self.monday(of: today - 1)))
-        var found: [SlotState] = []
-        func add(_ s: SlotState, _ rank: Int?) {
-            guard let rank else { return }
-            var ranked = s
-            ranked.rank = rank
-            found.append(ranked)
-        }
-        if let last = catchUp(c, id, device, recent, now, opts), last.reason == .unfinished {
-            add(last.occurrence, Self.catchUpRank)
-        }
-        if Self.normalizeSchedule(c.schedule).kind == .random {
-            for s in states(c, id, device, recent, today - 1, now, opts) where s.state == .waiting || s.state == .inProgress {
-                add(s, s.state.rank)
-            }
-        }
-        for s in states(c, id, device, recent, today, now, opts) { add(s, s.state.rank) }
-        if !found.isEmpty {
-            return found.stableSorted { a, b in
-                (a.rank ?? 0, Self.timeKey(a), a.slot.slot) < (b.rank ?? 0, Self.timeKey(b), b.slot.slot)
-            }[0]
-        }
-        if isPaused(c, now: now, pausedUntil: opts.pausedUntil) { return nil }
-        for ahead in 1 ... 14 {
-            if var up = states(c, id, device, recent, today + ahead, now, opts).first(where: { $0.state == .upcoming }) {
-                up.rank = OccurrenceState.upcoming.rank
-                return up
-            }
-        }
-        return nil
+        var days = CheckinDays(self, c, id, device, occurrences(in: records, of: id, since: Self.earliest(today)), opts)
+        guard let found = days.next(at: JSEpoch.ms(now), today: today) else { return nil }
+        var next = days.slot(found)
+        next.rank = found.rank
+        return next
     }
 
     /// Several check-ins in hero order: by rank, then time, then the user's
@@ -895,34 +868,63 @@ extension CheckinModel {
         uri.utf8.lastIndex(of: UInt8(ascii: "/")).map { String(uri[uri.utf8.index(after: $0)...]) } ?? uri
     }
 
+    /// The first day whose records can matter to what is next on `today`: last
+    /// night, this week's count and the days ahead all come after it.
+    static func earliest(_ today: Int) -> String { text(ofDay: monday(of: today - 1)) }
+
+    /// Whether an occurrence is plainly of a day before `since`: the day it is
+    /// said to be of and the one its key ends with are the same, so neither way
+    /// of placing it could make it a later one. A store holds every check-in's
+    /// occurrences for years, so what reads the days ahead looks here before it
+    /// reads any of them whole.
+    static func isOlder(_ value: JSONObject, key: String, than since: String) -> Bool {
+        guard let day = value["date"]?.stringValue, day.utf8.count == 10, day < since, let dash = key.utf8.lastIndex(of: UInt8(ascii: "-"))
+        else { return false }
+        return key.utf8[..<dash].suffix(10).elementsEqual(day.utf8)
+    }
+
+    /// The records that can matter to what a check-in is, asks or left at `now`:
+    /// all but the streaks read only these.
+    func recent(_ records: [OccurrenceRecord], now: Date) -> [OccurrenceRecord] {
+        guard let today = Self.number(ofDay: dayKey(now)) else { return records }
+        let since = Self.earliest(today)
+        return records.filter { !Self.isOlder($0.value, key: $0.rkey ?? $0.uri.map(Self.lastSegment) ?? "", than: since) }
+    }
+
     /// One check-in's readable occurrences, oldest first (date, then n); from
     /// the day `since` on when it is given.
     func occurrences(in records: [OccurrenceRecord], of id: String, since: String? = nil) -> [ReadOccurrence] {
         guard isValidCheckinId(id) else { return [] }
-        // A cheap look before the full read: the store holds every check-in's
-        // occurrences for years.
         let prefix = "\(id)-".utf8
-        return records.filter { r in
-            let key = (r.rkey ?? r.uri.map(Self.lastSegment) ?? "").utf8, keyed = key.starts(with: prefix)
-            // An older one needs no full read. Its key says the same day, so
-            // neither way of placing it could make it a later one.
-            if let since, keyed, let day = r.value["date"]?.stringValue, day.utf8.count == 10, Analytics.precedes(day, since),
-               key.dropFirst(prefix.count).starts(with: day.utf8) { return false }
-            if keyed { return true }
-            return r.value["checkin"]?.stringValue.map { JSText.utf8Equal($0, id) } ?? false
-        }
-        .compactMap(readOccurrence)
-        .filter { o in o.checkin == id && since.map { o.date >= $0 } ?? true }
-        .stableSorted { a, b in (a.date, a.n) < (b.date, b.n) }
+        return Self.inOrder(records.compactMap { r in
+            let key = r.rkey ?? r.uri.map(Self.lastSegment) ?? ""
+            if let since, Self.isOlder(r.value, key: key, than: since) { return nil }
+            // A cheap look before the full read.
+            guard key.utf8.starts(with: prefix) || r.value["checkin"]?.stringValue.map({ JSText.utf8Equal($0, id) }) ?? false,
+                  let o = readOccurrence(r), o.checkin == id, since.map({ o.date >= $0 }) ?? true else { return nil }
+            return o
+        })
     }
 
-    private static func nextN(_ mine: [ReadOccurrence], _ date: String) -> Int? {
+    /// The same for every check-in, by its id.
+    func occurrences(in records: [OccurrenceRecord], since: String) -> [String: [ReadOccurrence]] {
+        let read = records.compactMap { r in
+            Self.isOlder(r.value, key: r.rkey ?? r.uri.map(Self.lastSegment) ?? "", than: since) ? nil : readOccurrence(r)
+        }
+        return Dictionary(grouping: read.filter { $0.date >= since }, by: \.checkin).mapValues(Self.inOrder)
+    }
+
+    private static func inOrder(_ read: [ReadOccurrence]) -> [ReadOccurrence] {
+        read.stableSorted { a, b in (a.date, a.n) < (b.date, b.n) }
+    }
+
+    static func nextN(_ mine: [ReadOccurrence], _ date: String) -> Int? {
         let top = mine.lazy.filter { $0.date == date }.map(\.n).max() ?? 0
         return top < maxN ? top + 1 : nil
     }
 
-    private static func slot(_ id: String, _ kind: ScheduleKind, _ slot: Int, date: String?, n: Int?, at: Date? = nil,
-                             period: SchedulePeriod, periodStart: String) -> CheckinSlot {
+    static func slot(_ id: String, _ kind: ScheduleKind, _ slot: Int, date: String?, n: Int?, at: Date? = nil,
+                     period: SchedulePeriod, periodStart: String) -> CheckinSlot {
         CheckinSlot(checkin: id, kind: kind, slot: slot, date: date, n: n,
                     rkey: occurrenceRkey(checkinId: id, date: date, n: n), at: at, period: period, periodStart: periodStart)
     }
@@ -940,7 +942,7 @@ extension CheckinModel {
         return minutes.map { moment(day, $0) }.sorted()
     }
 
-    private func plan(_ id: String, _ s: NormalizedSchedule, _ device: CheckinDevice?, _ day: Int) -> [CheckinSlot] {
+    func plan(_ id: String, _ s: NormalizedSchedule, _ device: CheckinDevice?, _ day: Int) -> [CheckinSlot] {
         let date = Self.text(ofDay: day)
         switch s.kind {
         case .anytime:
@@ -980,106 +982,6 @@ extension CheckinModel {
         case .count, .anytime:
             return endOfDay
         }
-    }
-
-    private func states(_ c: CheckinDef, _ id: String, _ device: CheckinDevice?, _ mine: [ReadOccurrence], _ day: Int,
-                        _ now: Date, _ opts: CheckinOptions) -> [SlotState] {
-        let s = Self.normalizeSchedule(c.schedule)
-        let date = Self.text(ofDay: day)
-        let t = JSEpoch.ms(now)
-        let paused = isPaused(c, now: now, pausedUntil: opts.pausedUntil)
-        let spans = pauseSpans(c.pauses) + pauseSpans(opts.pauses)
-        let plan = plan(id, s, device, day)
-        let dayClose = close(id, s, device, day)
-        let nextDay = JSEpoch.ms(midnight(day + 1))
-
-        func state(_ slot: CheckinSlot, _ o: ReadOccurrence?, _ opensAt: Date?, _ closesAt: Date) -> OccurrenceState {
-            let closes = JSEpoch.ms(closesAt)
-            if let o { return o.finished ? .done : t < closes ? .inProgress : .missed }
-            if paused { return .paused }
-            let opens = opensAt.map(JSEpoch.ms)
-            if let opens, t < opens { return .upcoming }
-            // Closed unanswered: a pause that touched its window explains it.
-            if t >= closes { return PauseSpan.overlap(spans, opens, closes) ? .paused : .missed }
-            if slot.at == nil { return .open }
-            return s.kind == .random ? .waiting : .due
-        }
-        func item(_ slot: CheckinSlot, _ o: ReadOccurrence?, opensAt: Date?, closesAt: Date, extra: Bool) -> SlotState {
-            var filled = slot
-            if let o { (filled.date, filled.n, filled.rkey) = (o.date, o.n, o.rkey) }
-            let now = state(slot, o, opensAt, closesAt)
-            return SlotState(slot: filled, record: o?.record, occurrence: o, finished: o?.finished ?? false,
-                             opensAt: opensAt, closesAt: closesAt, extra: extra, state: now,
-                             catchUp: s.kind == .times && (now == .due || now == .inProgress) && t >= nextDay)
-        }
-
-        var out: [SlotState] = []
-        switch s.kind {
-        case .count, .anytime:
-            // Unscheduled: records fill the slots in the order they happened.
-            let first = s.isWeekly ? Self.monday(of: day) : day
-            let days = (0 ..< (s.isWeekly ? 7 : 1)).map { Self.text(ofDay: first + $0) }
-            let inPeriod = mine.filter { days.contains($0.date) }
-            var free = Self.nextN(mine, date)
-            for (i, planned) in plan.enumerated() {
-                let o = i < inPeriod.count ? inPeriod[i] : nil
-                var slot = planned
-                if o == nil, !s.isWeekly {
-                    slot.n = free
-                    slot.rkey = occurrenceRkey(checkinId: id, date: date, n: free)
-                    free = free.flatMap { $0 < Self.maxN ? $0 + 1 : nil }
-                }
-                out.append(item(slot, o, opensAt: midnight(first), closesAt: dayClose, extra: false))
-            }
-            for o in inPeriod.dropFirst(plan.count) {
-                let slot = Self.slot(id, s.kind, out.count + 1, date: o.date, n: o.n, period: s.isWeekly ? .week : .day,
-                                     periodStart: days[0])
-                out.append(item(slot, o, opensAt: nil, closesAt: dayClose, extra: true))
-            }
-        case .times, .random:
-            // Slot n is record n.
-            let today = mine.filter { $0.date == date }
-            for (i, slot) in plan.enumerated() {
-                let o = today.first { $0.n == slot.n }
-                let nextTimed = plan[(i + 1)...].lazy.compactMap(\.at).first
-                var closes = slot.at == nil ? dayClose : nextTimed ?? dayClose
-                if let o, !o.finished { closes = startedClose(o, s, closes, dayClose) }
-                out.append(item(slot, o, opensAt: slot.at ?? midnight(day), closesAt: closes, extra: false))
-            }
-            for o in today where !plan.contains(where: { $0.n == o.n }) {
-                let slot = Self.slot(id, s.kind, o.n, date: date, n: o.n, period: .day, periodStart: date)
-                out.append(item(slot, o, opensAt: nil, closesAt: dayClose, extra: true))
-            }
-        }
-        return out
-    }
-
-    /// A started occurrence's close: a `times` slot's own, or
-    /// `startedGraceMinutes` after it was started if later, never past the
-    /// day's; a random one's is the day's.
-    private func startedClose(_ o: ReadOccurrence, _ s: NormalizedSchedule, _ natural: Date, _ dayClose: Date) -> Date {
-        guard s.kind == .times else { return dayClose }
-        guard let began = JSDate.parseMs(o.startedAt, cal: cal) else { return natural }
-        return min(dayClose, max(natural, JSEpoch.date(ms: Int(began) + Self.startedGraceMinutes * 60_000)))
-    }
-
-    private func catchUp(_ c: CheckinDef, _ id: String?, _ device: CheckinDevice?, _ mine: [ReadOccurrence],
-                         _ now: Date, _ opts: CheckinOptions) -> CatchUp? {
-        let s = Self.normalizeSchedule(c.schedule)
-        guard s.kind == .times, let id, isValidCheckinId(id), let today = Self.number(ofDay: dayKey(now)) else { return nil }
-        let date = Self.text(ofDay: today - 1)
-        let all = states(c, id, device, mine, today - 1, now, opts)
-        let open = all.filter(\.catchUp).stableSorted { a, b in
-            (a.state == .inProgress ? 0 : 1, -a.slot.slot) < (b.state == .inProgress ? 0 : 1, -b.slot.slot)
-        }
-        if let first = open.first {
-            return CatchUp(occurrence: first, date: date, until: first.closesAt, reason: .unfinished)
-        }
-        let put = Self.unique(opts.later ?? [])
-        let until = close(id, s, device, today - 1)
-        guard !put.isEmpty, let done = all.last(where: { $0.state == .done }), JSEpoch.ms(now) < JSEpoch.ms(until)
-        else { return nil }
-        return CatchUp(occurrence: done, date: date, until: until, reason: .later, later: put)
     }
 
     /// The moment a hero sorts by: its time, else when it opens or closes.

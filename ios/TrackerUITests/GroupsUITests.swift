@@ -10,9 +10,18 @@ nonisolated final class GroupsUITests: XCTestCase {
     @MainActor private func open(_ route: String, _ arguments: [String] = ["-social", "-spaces"]) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-fixture", "default", "-route", route] + arguments
+        // At a size of its own: a shared simulator keeps the last one it was given.
+        app.launchArguments = ["-fixture", "default", "-route", route,
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"] + arguments
         app.launch()
         return app
+    }
+
+    /// An iPad has its places in the sidebar, and no tab bar on any page.
+    @MainActor private func hasTabBar(_ app: XCUIApplication, _ expected: Bool) -> Bool {
+        let bar = app.tabBars.firstMatch
+        guard expected, UIDevice.current.userInterfaceIdiom == .phone else { return !bar.exists }
+        return bar.waitForExistence(timeout: 5)
     }
 
     @MainActor private func says(_ app: XCUIApplication, _ words: String) -> XCUIElement {
@@ -27,12 +36,12 @@ nonisolated final class GroupsUITests: XCTestCase {
         XCTAssertTrue(crew.waitForExistence(timeout: 60))
         XCTAssertTrue(app.buttons["Autumn kilometres"].firstMatch.exists)
         XCTAssertTrue(app.buttons["Start something together"].exists)
-        XCTAssertFalse(app.tabBars.firstMatch.exists, "its own foot is in the tab bar's place")
+        XCTAssertTrue(hasTabBar(app, false), "its own foot is in the tab bar's place")
         crew.tap()
 
         let add = app.buttons["Add people"].firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 20))
-        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(hasTabBar(app, true))
         XCTAssertTrue(says(app, "103 km together").waitForExistence(timeout: 20))
         add.tap()
         let field = app.searchFields["Who to add"].firstMatch
@@ -103,10 +112,7 @@ nonisolated final class GroupsUITests: XCTestCase {
                               ("/friends/groups/new-group", "Make a private group"), ("/leaderboard", "Leaderboard")] {
             let app = open(route)
             XCTAssertTrue(says(app, here).waitForExistence(timeout: 60))
-            try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
-                XCTContext.runActivity(named: "\(route): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-                return issue.element?.elementType == .tabBar
-            }
+            try auditPage(app, route)
         }
     }
 }

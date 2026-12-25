@@ -80,12 +80,15 @@ public struct SupportSheetContent: Sendable, Hashable {
     public var actions: [SupportAction] = []
     /// The plan whose button is busy (`SupportWords.purchasing`).
     public var busyPlan: SupportPlan?
-    /// Nothing can be pressed yet, or now: offline, a purchase or a restore
+    /// No plan can be pressed, nor Manage: offline, a purchase or a restore
     /// under way, or an answer still to come.
     public var actionsDisabled = false
     public var notes: [String] = []
     /// The row under the plans: Terms of use, Privacy policy, Restore purchases.
     public var showsLinks = false
+    /// Restore purchases can't be pressed: offline, or while it or a purchase
+    /// is under way. Unlike a plan it waits for no answer.
+    public var restoreDisabled = false
     public var restoring = false
 }
 
@@ -153,6 +156,7 @@ public enum SupportSheetModel {
         var sheet = ownSubscription(i, day: day) ?? otherSupport(i) ?? offer(i, day: day)
         if !i.online, !sheet.actions.isEmpty || sheet.showsLinks {
             sheet.actionsDisabled = true
+            sheet.restoreDisabled = true
             sheet.notes.append(SupportWords.offline)
         }
         return sheet
@@ -244,6 +248,7 @@ public enum SupportSheetModel {
         sheet.showsLinks = true
         if i.activity == .restoring {
             sheet.restoring = true
+            sheet.restoreDisabled = true
             sheet.actionsDisabled = true
         }
         guard sheet.state == .offer else { return sheet }
@@ -253,6 +258,7 @@ public enum SupportSheetModel {
         if case .purchasing(let plan) = i.activity {
             sheet.state = .purchasing
             sheet.busyPlan = plan
+            sheet.restoreDisabled = true
             sheet.actionsDisabled = true
         } else if i.token == .failed || i.server == .failed {
             sheet.state = .tokenFailed

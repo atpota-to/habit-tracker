@@ -89,7 +89,7 @@ private struct AppleHealth: View {
             ListRow(title: row.name, subtitle: row.line, target: .perform(open)) { RowIcon(icon: glyph, color: color) }
                 .opens(.trackerSettings(uri: row.id, section: .health))
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                    Button(HealthWords.stopSwipe) { model.open(.stop, row.id) }.accessibilityLabel(Text(verbatim: stop))
+                    Button(HealthWords.stopSwipe) { model.open(.stop, row.id) }.swipeTint().accessibilityLabel(Text(verbatim: stop))
                 }
                 .accessibilityAction(named: Text(verbatim: stop)) { model.open(.stop, row.id) }
         } else {

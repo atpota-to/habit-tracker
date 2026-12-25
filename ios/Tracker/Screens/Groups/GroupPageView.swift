@@ -367,8 +367,7 @@ private struct DeleteGroup: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s2) {
             Button("Delete the group") { model.openDelete() }
-                .buttonStyle(.concept(
-                    .secondary, size: layout == .phone ? .lg : .md, full: layout == .phone, icon: .close, waits: !sync.online))
+                .buttonStyle(.concept(.secondary, size: layout == .phone ? .lg : .md, full: true, icon: .close, waits: !sync.online))
                 .accessibilityHint(Text(verbatim: sync.online ? "" : GroupPage.deleteOffline))
             if !sync.online {
                 Text(verbatim: GroupPage.deleteOffline).type(.caption, weight: .semibold).foregroundStyle(Palette.dim)
