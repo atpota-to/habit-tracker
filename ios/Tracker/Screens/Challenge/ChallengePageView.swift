@@ -59,7 +59,7 @@ struct ChallengePageView: View {
         .toolbar { if !isSignedOut { ChallengeTools(model: model, challenge: challenge, facts: facts, now: now) } }
         .pageFootBar(isShown: layout == .phone && !foot.isEmpty) { actions }
         .saysLoadError(notice?.isFailure == true)
-        .refreshable { await store.refresh() }
+        .pullsToRefresh { await store.refresh() }
         .onChange(of: facts.placeUnknown, initial: true) { _, unknown in if !unknown { takeLink(facts, now) } }
         .sheet(item: $model.sheet, onDismiss: post) { sheet in
             switch sheet {

@@ -54,7 +54,7 @@ private struct GroupsScreen: View {
             }
         }
         .modifier(StartFoot { start(size: .lg) })
-        .refreshable { await store.refresh() }
+        .pullsToRefresh { await store.refresh() }
         // Until your own list is known, what is left out would leave yours in.
         .onChange(of: list.items.map(\.uri), initial: true) { _, uris in soon.exclude = uris }
         .onChange(of: store.ownRecords == .known, initial: true) { _, known in soon.isEnabled = known }
