@@ -85,19 +85,21 @@ struct CheckinQueue: View {
     }
 
     private func words(_ item: Row) -> some View {
-        RowLayout(gap: 10) {
+        let weight: ConceptWeight = item.state == .current ? .heavy : .semibold
+        return RowLayout(gap: 10) {
             // A dot stands where the tick will, whose room grows with the words.
             ConceptIconView(.check, size: 16, relativeTo: .subheadline).foregroundStyle(Palette.checkinInk)
                 .opacity(item.state == .done ? 1 : 0)
                 .frame(minWidth: 16)
                 .overlay { if item.state != .done { TrackerDot().trackerLabel(item.color) } }
             Text(verbatim: item.name)
-                .type(.rowSm, weight: item.state == .current ? .heavy : .semibold)
+                .type(.rowSm, weight: weight)
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .layoutValue(key: RowPart.self, value: .words)
             if item.state != .todo {
-                Text(verbatim: BalancedLines.stacked(item.name)).type(.rowSm, weight: .heavy).rowMeasure()
+                // In the row's own weight: the heaviest is the narrowest.
+                Text(verbatim: BalancedLines.stacked(item.name)).type(.rowSm, weight: weight).rowMeasure()
                 Text(verbatim: item.state == .current ? nowLabel : item.reading ?? doneLabel)
                     .type(.caption, weight: item.state == .current ? .bold : .semibold)
                     .foregroundStyle(item.state == .current ? Palette.checkinDim : Palette.checkinInk2)
