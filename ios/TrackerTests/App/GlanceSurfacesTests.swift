@@ -16,6 +16,7 @@ import TrackerKit
         var log: [String] = []
         var clock: RunningClockSnapshot?
         var indexed: Set<String> = []
+        var showsChallenge = false
 
         var system: GlanceSystem {
             var system = GlanceSystem()
@@ -28,6 +29,7 @@ import TrackerKit
             system.mirrorClock = { [self] in clock = $0 }
             system.showClock = { [self] clock, _ in log.append("show \(clock?.trackerName ?? "none")") }
             system.endClock = { [self] in log.append("end \($0)") }
+            system.showsChallenge = { [self] in showsChallenge }
             return system
         }
     }
@@ -51,9 +53,12 @@ import TrackerKit
         #expect(isDone(), sourceLocation: place)
     }
 
-    private func launch(_ words: String = "-fixture default") async throws -> App {
+    /// - Parameter last: what the file had from before.
+    private func launch(_ words: String = "-fixture default", last: WidgetSnapshot? = nil, showsChallenge: Bool = false) async throws -> App {
         let arguments = try #require(try PreviewArguments(launch: ["Tracker"] + words.split(separator: " ").map(String.init)))
         let world = try PreviewFixture.world(arguments, timeZone: try #require(TimeZone(identifier: "Europe/London"))), asked = Asked()
+        asked.showsChallenge = showsChallenge
+        try last?.write(to: world.files.widgetSnapshot)
         let app = App(container: .preview(world, glance: asked.system), asked: asked, files: world.files)
         await app.container.start()
         return app
@@ -97,6 +102,30 @@ import TrackerKit
         _ = try await service.startClock(trackerID: reading.uri, category: nil)
         _ = try await service.stopClock()
         #expect(app.isWritten)
+    }
+
+    /// The standings are read as soon as the app knows whose it is, for a
+    /// widget that shows them, and an app that has yet to hear from them, or
+    /// was only opened by a widget's button, leaves your place as it was.
+    @Test func yourPlaceInAChallenge() async throws {
+        let first = try await launch("-fixture default -social", showsChallenge: true)
+        try await wait { first.held?.challenge?.rank != nil }
+        let known = try #require(first.held), place = try #require(known.challenge)
+        #expect(place.gapLine != nil)
+
+        for (words, showsChallenge) in [("-social error", true), ("-social hold", true), ("-social", false)] {
+            let next = try await launch("-fixture default \(words)", last: known, showsChallenge: showsChallenge)
+            try await wait { next.store.loadedAt != nil && next.isWritten }
+            next.store.logNumber(try next.tracker("Stretch"), value: 1, date: next.today)
+            try await wait { next.isWritten && next.held != known }
+            #expect(next.held?.challenge == place, "\(words)")
+        }
+
+        // Left, there is no place to keep.
+        let left = try await launch("-fixture default -social error", last: known, showsChallenge: true)
+        try await wait { left.store.loadedAt != nil }
+        left.store.leaveChallenge(place.challenge.id)
+        try await wait { left.held?.challenge?.challenge.id != place.challenge.id }
     }
 
     /// Signing out leaves nothing of the account behind it.

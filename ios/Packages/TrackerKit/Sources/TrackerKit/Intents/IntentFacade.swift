@@ -253,9 +253,13 @@ public struct ChallengeStandingSnapshot: Sendable, Hashable, Codable {
     public var endsOn: String?
     /// The colour it is drawn in.
     public var labelID: TrackerLabel
+    /// Your own progress as it was then, "47.6 of 100 km": what a place is
+    /// good for.
+    public var own: String?
 
     public init(challenge: ChallengeSnapshot, rank: Int? = nil, of: Int? = nil, figure: String, gapLine: String? = nil,
-                startsLine: String? = nil, endsAt: Date? = nil, startsOn: String? = nil, endsOn: String? = nil, labelID: TrackerLabel = .grey) {
+                startsLine: String? = nil, endsAt: Date? = nil, startsOn: String? = nil, endsOn: String? = nil, labelID: TrackerLabel = .grey,
+                own: String? = nil) {
         self.challenge = challenge
         self.rank = rank
         self.of = of
@@ -266,6 +270,7 @@ public struct ChallengeStandingSnapshot: Sendable, Hashable, Codable {
         self.startsOn = startsOn
         self.endsOn = endsOn
         self.labelID = labelID
+        self.own = own
     }
 }
 

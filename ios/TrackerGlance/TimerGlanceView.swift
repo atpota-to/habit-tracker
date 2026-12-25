@@ -31,10 +31,22 @@ struct TimerGlanceView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                HStack(spacing: Space.s3) {
-                    TimerGlanceName(clock: clock).frame(maxWidth: .infinity, alignment: .leading)
-                    elapsed(.trailing)
-                    TimerGlanceStop(clock: clock)
+                // A name too long for one line with the rest gets a line of
+                // its own.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Space.s3) {
+                        TimerGlanceName(clock: clock).frame(maxWidth: .infinity, alignment: .leading)
+                        elapsed(.trailing)
+                        TimerGlanceStop(clock: clock)
+                    }
+                    VStack(alignment: .leading, spacing: Space.s2) {
+                        TimerGlanceName(clock: clock)
+                        HStack(spacing: Space.s3) {
+                            elapsed(.leading)
+                            Spacer(minLength: 0)
+                            TimerGlanceStop(clock: clock)
+                        }
+                    }
                 }
             }
         }
@@ -49,14 +61,14 @@ struct TimerGlanceView: View {
     }
 }
 
-/// The time, counting on by itself, kept to one line whatever it reaches.
+/// The time, counting on by itself, in a slot its longest fits in: "10:24:05".
 struct TimerGlanceElapsed: View {
     let clock: TimerGlance
     var alignment = TextAlignment.trailing
+    @ScaledMetric(relativeTo: .title3) private var slot = 92
 
     var body: some View {
-        ElapsedText(start: clock.startedAt, maxWidth: 104, alignment: alignment)
-            .type(.sheet).lineLimit(1).minimumScaleFactor(0.6).fixedSize(horizontal: false, vertical: true)
+        ElapsedText(start: clock.startedAt, width: slot, alignment: alignment).type(.button).lineLimit(1)
     }
 }
 
