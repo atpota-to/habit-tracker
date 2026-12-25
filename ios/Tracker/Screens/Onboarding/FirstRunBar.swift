@@ -5,7 +5,8 @@ import SwiftUI
 import TrackerKit
 
 /// The app's mark, or Back; the sync words, when there are any; then where you
-/// are and Skip.
+/// are and Skip. Its words stop growing before the accessibility sizes, so a
+/// long press shows either button large.
 struct FirstRunBar: View {
     /// Skip says what it skips.
     static let skipLabel = "Skip setting up. You can do it later from Settings"
@@ -26,6 +27,10 @@ struct FirstRunBar: View {
                         .padding(.horizontal, Space.s2)
                     }
                     .buttonStyle(BarButtonStyle())
+                    .accessibilityShowsLargeContentViewer {
+                        ConceptIconView(.chevronLeft)
+                        Text(verbatim: "Back")
+                    }
                     .disabled(state.busy != nil)
                     .transition(.opacity)
                 } else {
@@ -46,6 +51,7 @@ struct FirstRunBar: View {
                     .disabled(state.busy != nil && state.busy != .skip)
                     .keyboardShortcut(.cancelAction)
                     .accessibilityLabel(Text(verbatim: Self.skipLabel))
+                    .accessibilityShowsLargeContentViewer { Text(verbatim: "Skip") }
             }
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
