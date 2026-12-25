@@ -69,4 +69,21 @@ private let me = StoreVectors.me, mira = "did:plc:mira"
         #expect(JoinedChallengeModel(social.cx, trackers: []).picked(now: clock.now()) == nil)
         #expect(JoinedChallengeModel(social.cx, trackers: [run.uri]).picked(now: clock.now())?.challenge.uri == own)
     }
+
+    /// One in a group is read again each session: until it is, nothing can be
+    /// said of it, not that it's gone.
+    @Test func oneThatIsNotKnownYet() async throws {
+        let social = try await SocialWorld(), theirs = Self.uri(mira, "3kc1"), gone = Self.uri(mira, "3kc2"), own = Self.uri(me, "3kc3")
+        social.net.put(mira, .challenge, "3kc1", Self.value("October km", ends: "2026-10-25"))
+        _ = await signIn(social, joined: [theirs, gone, own])
+        social.store.challenges = [RepoRecord(uri: own, rkey: "3kc3", collection: TrackerCollection.challenge.nsid,
+                                              value: Self.value("Mine", ends: "2026-10-31"))]
+        let model = JoinedChallengeModel(social.cx)
+        #expect(model.awaits(theirs) && model.awaits(gone) && !model.awaits(own))
+        #expect(!model.awaits(Self.uri(mira, "3kc9")), "you aren't in it")
+        model.start()
+        await social.until { !model.awaits(theirs) && !model.awaits(gone) }
+        #expect(model.picked(now: social.world.clock.now())?.challenge.uri == theirs)
+        model.stop()
+    }
 }

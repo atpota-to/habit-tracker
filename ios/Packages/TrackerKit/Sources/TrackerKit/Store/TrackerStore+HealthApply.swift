@@ -59,6 +59,12 @@ public extension TrackerStore {
         for one in linked {
             applyHealth(HealthApply(choice: nil, linkIn: one.source, stopCopying: true, deleteCopied: deleteCopied), to: one.tracker.uri)
         }
+        // One whose space didn't load has no record here to write, but this
+        // device reads and saves for it no more either.
+        if let did {
+            health.device.removeAll(did: did)
+            health.overlay.removeAll(did: did)
+        }
         // Said once, for all of them.
         if removeSaved { removeSavedToHealth(linked.filter(\.saves)) }
     }
@@ -83,11 +89,12 @@ extension TrackerStore {
             if health.device.entry(uri) != nil { health.device.remove(uri) }
             return true
         }
-        let isLocal = change.linkIn == .device
+        let isLocal = change.linkIn == .device, isSaveTaken = isSaveTaken(link)
         let write: (inout HealthDeviceEntry) -> Void = { entry in
             let isSameType = entry.metric == link.metric
             entry.syncHere = true
             entry.metric = link.metric
+            entry.savesHere = isSaveTaken
             entry.localLink = isLocal ? link.raw : nil
             // One for another type is none.
             var copy = change.stopCopying || !isSameType ? nil : entry.receipt?.copy

@@ -47,7 +47,10 @@ struct PauseCheckinsSheet: View {
         guard !isBusy else { return }
         isBusy = true
         defer { isBusy = false }
+        let did = store.did
         await store.resumeCheckins()
+        // Another account came in meanwhile: this one's news isn't theirs.
+        guard store.did == did else { return }
         // It does nothing while the setup can't be read, and then they are
         // still paused.
         guard !YouSettings.pauseOf(store.checkins?.checkins, now: clock.now(), cal: clock.cal).paused else {
@@ -114,7 +117,9 @@ struct PauseCheckinsSheet: View {
         case .until(let end, let words):
             isBusy = true
             defer { isBusy = false }
-            guard await store.pauseCheckins(until: end).ok else {
+            let did = store.did, isPaused = await store.pauseCheckins(until: end).ok
+            guard store.did == did else { return }
+            guard isPaused else {
                 toasts.push("Couldn’t pause your check-ins. Try again.", .error)
                 return
             }

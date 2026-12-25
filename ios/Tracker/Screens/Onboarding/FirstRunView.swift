@@ -319,7 +319,9 @@ private struct FirstRunFoot: View {
         ButtonRow(spacing: layout == .phone ? Space.s2 : 10) {
             back(state)
             if let first = model.first {
-                Button { model.finish() } label: { Text(verbatim: "Not now").frame(minHeight: 60) }
+                // As high as the one beside it: 60, with the room a button keeps
+                // over and under its words.
+                Button { model.finish() } label: { Text(verbatim: "Not now").frame(minHeight: 60 - 2 * Space.s1) }
                     .buttonStyle(.concept(.secondary, busy: state.busy == .home, busyLabel: Self.busyLabel))
                 Button { model.finish(opening: first) } label: { ButtonLabel("First check-in", sub: first.sub) }
                     .buttonStyle(.concept(.primary, full: true, busy: state.busy == .checkin, busyLabel: Self.busyLabel))

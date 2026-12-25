@@ -70,10 +70,8 @@ struct ConceptTextArea: View {
                 .accessibilityHint(Text(verbatim: FieldHint.join(error, hint, count)))
                 .padding(.horizontal, Space.s4)
                 .padding(.vertical, Space.s3)
-                .modifier(
-                    FieldBox(
-                        isFocused: isFocused || active, isInvalid: error != nil, isReadOnly: readOnly, isDisabled: isOff
-                    ) { startTyping() })
+                .onTapBehind(isEnabled: !isOff && !readOnly) { startTyping() }
+                .modifier(FieldBox(isFocused: isFocused || active, isInvalid: error != nil, isReadOnly: readOnly, isDisabled: isOff))
         } after: {
             // The field's own hint says it while it shows.
             CharCount(length: text.utf16.count, max: maxLength, always: showCount).accessibilityHidden(true)
@@ -102,6 +100,7 @@ struct ConceptTextArea: View {
                 .type(.row, weight: .regular)
                 .lineLimit(1...)
                 .focused($isFocused)
+                .modifier(CaretByTouch(text: text, isFocused: isFocused))
                 .disabled(isOff)
         }
     }

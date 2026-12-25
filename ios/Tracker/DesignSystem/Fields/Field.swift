@@ -294,7 +294,8 @@ struct FieldBox: ViewModifier {
     let isReadOnly: Bool
     let isDisabled: Bool
     var radius: CGFloat = Radius.field
-    let startTyping: () -> Void
+    /// What a touch anywhere in the box does, its field's own touches too.
+    var startTyping: (() -> Void)?
 
     func body(content: Content) -> some View {
         let shape: RoundedRectangle = .rounded(radius)
@@ -304,7 +305,7 @@ struct FieldBox: ViewModifier {
             .innerRing(ring.color, width: ring.width, in: shape)
             .animation(Motion.quick, value: ring.width)
             .contentShape(shape)
-            .onTapGesture { if !isDisabled && !isReadOnly { startTyping() } }
+            .gesture(TapGesture().onEnded { startTyping?() }, isEnabled: startTyping != nil && !isDisabled && !isReadOnly)
     }
 
     private var ring: (color: Color, width: CGFloat) {

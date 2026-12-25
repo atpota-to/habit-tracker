@@ -167,7 +167,9 @@ private struct WornBadge: View {
                 .fixedSize(horizontal: false, vertical: true)
             Button("Take off \(badge.name)") {
                 Task {
+                    let did = store.did
                     await store.equipBadge("")
+                    guard store.did == did else { return }
                     toasts.push("Took off \(badge.name).")
                     // The button went with its note: on to None, now chosen.
                     isAtNone = true

@@ -55,20 +55,22 @@ public struct LogSheetState: Sendable {
         public var writable: Bool
         /// This device's Apple Health entries, by tracker.
         public var health: [String: HealthDeviceEntry]
+        public var word: DeviceWord
         public var now: Date
         public var cal: JSCalendar
         public var locale: Locale
         public var viewer: UnitsViewer
 
         public init(context: ProjectContext, load: LoadFacts, checkinsKnown: Bool, online: Bool, writable: Bool,
-                    health: [String: HealthDeviceEntry] = [:], now: Date, cal: JSCalendar, locale: Locale,
-                    viewer: UnitsViewer) {
+                    health: [String: HealthDeviceEntry] = [:], word: DeviceWord = .iPhone, now: Date, cal: JSCalendar,
+                    locale: Locale, viewer: UnitsViewer) {
             self.context = context
             self.load = load
             self.checkinsKnown = checkinsKnown
             self.online = online
             self.writable = writable
             self.health = health
+            self.word = word
             self.now = now
             self.cal = cal
             self.locale = locale
@@ -401,9 +403,22 @@ public struct LogSheetState: Sendable {
         return (GameModel.resultModeOf(tracker) != "none" || !scored, !Units.isString(tracker.value["format"], "solo"), scored)
     }
 
-    /// The Note field's prompt; nil for a journal or a match, which have none.
+    /// The link a day's figure goes into Apple Health by: this device fills the
+    /// tracker in and saves what is logged, so nothing typed is an entry of its
+    /// own. nil for any other, and for a day already logged by hand.
+    private var typedThrough: HealthLink? {
+        guard let tracker, tracker.substrate == .number, refusal.isEmpty else { return nil }
+        let device = reading.health[tracker.uri]
+        guard HealthGate.takesInput(tracker, device: device) else { return nil }
+        let isOwn = entries.contains { Units.isString($0.value["date"], date ?? "") && !jsTruthy($0.value["auto"]) }
+        return isOwn ? nil : HealthGate.effectiveLink(record: tracker.tracker.health, device: device)?.link
+    }
+
+    /// The Note field's prompt; nil for a journal or a match, which have none,
+    /// and for a figure that goes into Apple Health, which keeps none.
     public var notePlaceholder: String? {
-        switch kind {
+        if typedThrough != nil { return nil }
+        return switch kind {
         case .match, .note, .composer, .choice: nil
         case .session: "What was it?"
         case .amount, .form: "How did it go?"
@@ -412,9 +427,15 @@ public struct LogSheetState: Sendable {
     }
 
     /// Who will see it, in one sentence; a `.space` one is drawn with
-    /// `SpaceCopy.notEncrypted`.
+    /// `SpaceCopy.notEncrypted`. A figure that goes into Apple Health says so,
+    /// and where the day's total is: "device" when it is only here.
     public var privacy: PrivacySentence? {
-        tracker.map {
+        if let link = typedThrough, let tracker {
+            let copies = link.publish == true
+            return PrivacySentence(kind: copies ? "off-profile" : "device", text: HealthWords.bothNote(
+                HealthPresets.preset(of: link, trackerURI: tracker.uri, sport: nil), copies: copies, reading.word))
+        }
+        return tracker.map {
             TrackerPageLog.privacy(for: $0, what: kind == .match ? "match" : !isJournal ? "entry and its note"
                 : photos.total > 0 ? "entry and its photos" : "entry")
         }
