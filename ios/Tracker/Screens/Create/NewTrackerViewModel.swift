@@ -46,7 +46,7 @@ import TrackerKit
     ///   - intelligence: The on-device model; nil shapes nothing.
     init(step: NewTrackerStep = .kind, kind: KindID? = nil, startIn: TrackerDestination? = nil, tools: TrackerSettingsTools,
          engine: HealthEngine? = nil, intelligence: IntelligenceService? = nil) {
-        shaper = intelligence.map { ShapeItModel($0, device: tools.store.healthDeviceWord) }
+        shaper = intelligence.map { ShapeItModel($0, device: DeviceTraits.word) }
         self.tools = tools
         self.engine = engine
         // One From Apple Health is any other where there is none.

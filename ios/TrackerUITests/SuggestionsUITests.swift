@@ -7,7 +7,9 @@
 import XCTest
 
 nonisolated final class SuggestionsUITests: XCTestCase {
-    private static let label = "Suggested by Apple Intelligence on this"
+    @MainActor private static var label: String {
+        "Suggested by Apple Intelligence on this \(UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone")."
+    }
 
     @MainActor private func open(_ model: String?, _ arguments: String...) -> XCUIApplication {
         continueAfterFailure = false
