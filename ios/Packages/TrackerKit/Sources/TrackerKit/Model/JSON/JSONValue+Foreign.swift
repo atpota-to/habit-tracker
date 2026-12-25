@@ -102,14 +102,13 @@ extension JSONValue {
         ["at://", "did:", "https://", "http://"].contains { text.hasPrefix($0) } && !text.utf8.contains { $0 <= 0x20 }
     }
 
-    /// Marks on a letter past the most there are.
+    private static let markKinds: Set<Unicode.GeneralCategory> = [.nonspacingMark, .enclosingMark, .spacingMark]
+
+    /// `text` less the marks on a letter past the most there are.
     private static func withoutPiles(_ text: String) -> String {
         var out = String.UnicodeScalarView(), marks = 0
         for scalar in text.unicodeScalars {
-            switch scalar.properties.generalCategory {
-            case .nonspacingMark, .enclosingMark, .spacingMark: marks += 1
-            default: marks = 0
-            }
+            marks = markKinds.contains(scalar.properties.generalCategory) ? marks + 1 : 0
             if marks <= mostMarks { out.append(scalar) }
         }
         return String(out)
