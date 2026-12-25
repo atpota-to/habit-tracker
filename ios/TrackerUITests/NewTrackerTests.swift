@@ -59,8 +59,7 @@ nonisolated final class NewTrackerTests: XCTestCase {
         let next = app.buttons["Next: goal"].firstMatch
         XCTAssertTrue(next.waitForExistence(timeout: 60))
         next.tap()
-        let missing = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'name'")).firstMatch
-        XCTAssertTrue(missing.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Name it to continue"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["Want a goal?"].exists)
         let name = app.textFields["Name"]
         name.tap()
