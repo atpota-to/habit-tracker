@@ -30,7 +30,7 @@ private struct GallerySidebars: View {
                     .foregroundStyle(Palette.dim)
                     .padding(.horizontal, Space.s2)
             }
-            // As the app gives it room (`PadShell`).
+            // As the app gives it room (`AppShell`).
             .frame(width: Size.sidebarW + (textSize.isAccessibilitySize ? 100 : 0))
             .frame(minHeight: 560)
             .background(Palette.surface)

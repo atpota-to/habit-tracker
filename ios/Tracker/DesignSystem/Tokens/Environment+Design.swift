@@ -22,6 +22,13 @@ nonisolated enum SurfaceTone: Sendable {
 /// A container sets it from the width it has; a primitive never measures.
 nonisolated enum LayoutMode: Sendable {
     case phone, desktop
+
+    /// What a window of these size classes is drawn as. The largest phones are
+    /// as wide as an iPad's window on their side and have no height for its
+    /// sidebar: a phone is a phone both ways up.
+    init(width: UserInterfaceSizeClass?, height: UserInterfaceSizeClass?) {
+        self = width == .regular && height != .compact ? .desktop : .phone
+    }
 }
 
 /// The neutral a route's start ring is filled with, when the route is drawn

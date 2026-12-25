@@ -57,7 +57,7 @@ private struct CheckinSetupPage: View {
             ScreenScaffold(model.title, isRoot: false) { content }
                 .scrollDismissesKeyboard(.interactively)
                 .scrollFoot(
-                    background: layout == .phone ? Palette.page : Palette.canvas, endPadding: Space.s10, isShown: canSave, yieldsToTyping: true
+                    background: layout == .phone ? Palette.page : Palette.canvas, endPadding: Space.s10, isShown: canSave
                 ) {
                     CheckinSaveBar(model: model, cancel: cancel, save: save)
                 }

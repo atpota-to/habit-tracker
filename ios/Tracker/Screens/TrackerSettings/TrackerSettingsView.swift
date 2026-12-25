@@ -145,7 +145,7 @@ private struct TrackerSettingsForm: View {
             }
             // As a form's: a number pad has no key to put it away with.
             .scrollDismissesKeyboard(.immediately)
-            .scrollFoot(background: layout == .phone ? Palette.page : Palette.canvas, endPadding: Space.s10, yieldsToTyping: true) {
+            .scrollFoot(background: layout == .phone ? Palette.page : Palette.canvas, endPadding: Space.s10) {
                 if changes.any, !model.isGoing {
                     SaveBar(blocker: model.blocker(at), isSaving: model.state.isSaving, discard: model.discard) { save() }
                 }
