@@ -490,12 +490,12 @@ public struct GoalText: Sendable {
             let basis = g?.raw["basis"]
             let key = g?.raw["key"]
             if Units.isString(basis, "field") {
-                guard let f = findByKey(v["fields"], key) else { return "" }
+                guard let f = GoalEngine.findByKey(v["fields"], key) else { return "" }
                 let u = f.objectValue?["unit"]
                 return read(jsTruthy(u) ? jsString(u) : "", columnRef(key))
             }
             if Units.isString(basis, "rollup") {
-                guard findByKey(v["rollups"], key) != nil else { return "" }
+                guard GoalEngine.findByKey(v["rollups"], key) != nil else { return "" }
                 guard case .string(let k)? = key, !k.isEmpty else { return "" }
                 return read("", FigureOpts(field: .rollup(k)))
             }
@@ -512,14 +512,6 @@ public struct GoalText: Sendable {
     private static func columnRef(_ key: JSONValue?) -> FigureOpts? {
         if case .string(let k)? = key { return FigureOpts(field: k.isEmpty ? nil : .column(k)) }
         return jsTruthy(key) ? nil : FigureOpts()
-    }
-
-    /// `(list || []).find((x) => x.key === key)`: the first item whose `key`
-    /// is `===` the goal's. A null item (where the JS throws) or a list that
-    /// isn't an array names nothing.
-    private static func findByKey(_ list: JSONValue?, _ key: JSONValue?) -> JSONValue? {
-        guard case .array(let items)? = list else { return nil }
-        return items.first { $0 != .null && Units.jsSame($0.objectValue?["key"], key) }
     }
 
     // MARK: Numbers

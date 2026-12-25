@@ -39,8 +39,9 @@ import UIKit
         func refuseWrites(_ refuses: Bool = true) { faults.withLock { $0.refusesWrites = refuses } }
         func endSession(_ token: String) { faults.withLock { $0.ended = token } }
         func closePage(_ closes: Bool = true) { faults.withLock { $0.closesPage = closes } }
-        /// Keeps whatever asks this host waiting; nil lets it through.
-        func hold(_ host: String?) { faults.withLock { $0.held = host } }
+        /// Keeps whatever asks this host, or for this method, waiting; nil lets
+        /// it through.
+        func hold(_ hostOrMethod: String?) { faults.withLock { $0.held = hostOrMethod } }
         var isHolding: Bool { faults.withLock(\.isHolding) }
         /// Every collection written straight to a repo, in order.
         var written: [String] { faults.withLock(\.written) }
@@ -53,7 +54,7 @@ import UIKit
                                     body: Data(#"{"authenticated":false,"code":"FRONTEND_SESSION_INVALID"}"#.utf8))
             }
             let method = request.headers.first { $0.key.lowercased() == "x-xrpc-method" }?.value ?? ""
-            if now.held != nil, now.held == request.url.host() {
+            if let held = now.held, held == request.url.host() || method.hasSuffix(held) {
                 faults.withLock { $0.isHolding = true }
                 while faults.withLock({ $0.held }) != nil { try await Task.sleep(for: .milliseconds(5)) }
             }
@@ -95,10 +96,19 @@ import UIKit
         var signedOut: AccountEntry? { container.auth.accounts.first { !$0.signedIn }?.entry }
     }
 
-    private func launch(_ words: String = "-fixture default -accounts") async throws -> App {
+    /// - Parameter held: a method kept waiting from the start, over what the
+    ///   last launch saved, with nothing read of the check-ins.
+    private func launch(_ words: String = "-fixture default -accounts", holding held: String? = nil) async throws -> App {
         let arguments = try #require(try PreviewArguments(launch: ["Tracker"] + words.split(separator: " ").map(String.init)))
         let world = try PreviewFixture.world(arguments, timeZone: Self.london)
         let network = Network(world), system = PreviewNotifications(arguments.push), lockScreen = LockScreen()
+        if let held {
+            let file = world.files.snapshot(did: try #require(world.did))
+            var saved = try #require(try TrackerJSON.decode(Data(contentsOf: file)).objectValue)
+            saved["known"] = []
+            try JSONEncoder().encode(JSONValue.object(saved)).write(to: file)
+            network.hold(held)
+        }
         let container = AppContainer(AppContainer.Parts(
             config: world.config, transport: network, tokens: world.tokens, web: network, kv: world.kv, clock: world.clock,
             ids: SystemIDSource(), connectivity: world.connectivity, isKnownOffline: { false },
@@ -106,7 +116,7 @@ import UIKit
             images: PreviewImages.session(world.transport), health: PreviewHealth.engine(world), notifications: system, files: world.files,
             glance: lockScreen.system))
         await container.start()
-        try await wait { container.store.loadedAt != nil }
+        try await wait { held == nil ? container.store.loadedAt != nil : container.store.trackersReady }
         container.router.gate(.ready)
         return App(container: container, network: network, system: system, lockScreen: lockScreen, alex: try #require(container.store.did))
     }
@@ -281,6 +291,41 @@ import UIKit
         #expect(await !saving.value)
         #expect(!app.network.written.contains(Library.bookhiveBook))
         #expect(c.toasts.toasts.isEmpty && c.libraries.entry(.books) == .empty)
+    }
+
+    /// A new tracker that two check-ins are to ask for, and a tracker's
+    /// settings saved, as the check-ins are still being read: the other account
+    /// has an evening check-in too, and it stays as it is.
+    @Test(arguments: [false, true]) func whatTheCheckinsAreToAskStaysBehind(isSettings: Bool) async throws {
+        let app = try await launch(holding: "getRecord"), c = app.container
+        let tools = TrackerSettingsTools(store: c.store, spaces: c.spaces, sync: c.sync, toasts: c.toasts, router: c.router, clock: c.clock)
+        let ids = c.store.checkinList.compactMap(\.id)
+        #expect(ids.count > 1 && ids.contains("evening") && c.store.known.isEmpty)
+        let work: Task<Void, Never>
+        if isSettings {
+            let run = try #require(c.store.trackers.first { $0.tracker.name == "Run" }), model = c.router.settingsDrafts.model(for: run, tools: tools)
+            let picked = model.checkins(model.standing)
+            for id in ids { picked.wrappedValue.set(id, !picked.wrappedValue.contains(id)) }
+            work = Task { _ = await model.save(confirmed: true) }
+        } else {
+            c.router.openCreate(step: .kind, kind: nil, startIn: nil)
+            let model = NewTrackerViewModel(step: .kind, kind: nil, startIn: nil, tools: tools)
+            model.pickKind(.amount)
+            model.make(.next)
+            model.draft.name = "Run far"
+            model.make(.open(.who))
+            for id in ids { model.checkins.set(id, true) }
+            work = Task { await model.create() }
+        }
+        try await wait { app.network.isHolding }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(await c.auth.switchAccount(Self.mira, leavePending: true).ok)
+        app.network.hold(nil)
+        try await wait { c.store.did == Self.mira && c.store.loadedAt != nil }
+        await work.value
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(c.store.checkinList.allSatisfy { ($0.trackers ?? []).allSatisfy { $0.contains(Self.mira) } })
+        #expect(c.toasts.toasts.isEmpty && c.store.checkin(byId: "evening") != nil)
     }
 
     /// Everyone's evening check-in has the same id: deleting one account's,

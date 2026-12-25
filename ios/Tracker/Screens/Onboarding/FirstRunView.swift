@@ -123,7 +123,7 @@ private struct FirstRunPage<Foot: View>: View {
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .scrollDismissesKeyboard(.interactively)
-                .scrollFoot(background: isPhone ? Palette.page : Palette.surface, endPadding: Space.s8, hint: step) { foot }
+                .scrollFoot(background: isPhone ? Palette.page : Palette.surface, endPadding: Space.s8, hint: step, yieldsToTyping: true) { foot }
                 .onChange(of: step) {
                     reader.scrollTo(Self.top, anchor: .top)
                     isTitleFocused = true
