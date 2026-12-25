@@ -256,8 +256,10 @@ import TrackerKit
         support.start()
         await support.refresh()
         let transaction = try await buy()
+        // Xcode's own App Store goes on saying "subscribed" for some 15 s after
+        // `expireSubscription`, once renewal is off.
         func wait(for state: SupportSheetState) async throws {
-            for _ in 0 ..< 100 where sheet.state != state { try await Task.sleep(for: .milliseconds(100)) }
+            for _ in 0 ..< 450 where sheet.state != state { try await Task.sleep(for: .milliseconds(100)) }
             #expect(sheet.state == state)
         }
         try await wait(for: .active)
