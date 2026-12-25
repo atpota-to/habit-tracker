@@ -46,6 +46,60 @@ import UIKit
         #expect(!router.hints.takeReconcile(Self.run))
     }
 
+    /// The system ended the app: it opens with every place as it was, and draws
+    /// that page's shape while it waits.
+    @Test func itOpensWhereItWas() throws {
+        let kept = try kept { $0.openSettings(); $0.select(.trackers); $0.openTracker(Self.run) }
+        let next = router(nil)
+        next.putBack(kept)
+        next.gate(.booting)
+        #expect(next.gatePath == Paths.trackerPath(Self.run) && next.currentPath == "/")
+        next.gate(.ready)
+        #expect(next.selectedTab == .trackers && next.trackersPath == [.tracker(uri: Self.run, suffix: nil)])
+        #expect(next.youPath == [.settings])
+        #expect(next.placesNow == kept)
+        // The gate may be open by the time the scene is read.
+        let late = router()
+        late.putBack(kept)
+        #expect(late.placesNow == kept)
+    }
+
+    /// A link, a notification, a page opened meanwhile, first run, a sign-in and
+    /// another account all go before where the app was.
+    @Test func whatItIsOpenedAtGoesFirst() throws {
+        let kept = try kept { $0.openSettings() }
+        let linked = router(nil)
+        linked.putBack(kept)
+        linked.open(address: "/notifications")
+        #expect(linked.gatePath == "/notifications")
+        linked.gate(.ready)
+        #expect(linked.currentPath == "/notifications" && !linked.youPath.contains(.settings))
+        let opened = router()
+        opened.openTracker(Self.run)
+        opened.putBack(kept)
+        #expect(opened.selectedTab == .trackers && opened.youPath.isEmpty)
+        for phase in [GatePhase.signedOut, .onboarding] {
+            let next = router(nil)
+            next.putBack(kept)
+            next.gate(phase)
+            #expect(next.placesNow == nil)
+            next.gate(.ready)
+            #expect(next.selectedTab == .home && next.youPath.isEmpty)
+        }
+        let another = router(nil)
+        another.me = { RouteParser.Me(did: "did:plc:mira", handle: "mira.test") }
+        another.putBack(kept)
+        another.gate(.ready)
+        #expect(another.selectedTab == .home && another.youPath.isEmpty)
+    }
+
+    /// What the scene has of a router these moves were made in.
+    private func kept(_ moves: (AppRouter) -> Void) throws -> KeptPlaces {
+        let router = router()
+        moves(router)
+        return try JSONDecoder().decode(KeptPlaces.self, from: JSONEncoder().encode(#require(router.placesNow)))
+    }
+
     /// First run leaves to a page, with its first check-in over it.
     @Test func firstRunLeavesToAPageAndACheckin() {
         let router = router(.onboarding)
