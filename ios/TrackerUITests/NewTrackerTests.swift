@@ -108,6 +108,20 @@ nonisolated final class NewTrackerTests: XCTestCase {
 
     /// Leaving asks once something is set up; moving between its steps, and to
     /// the one page and back, never does.
+    /// Esc empties the search before it leaves the flow, as a browser's does.
+    @MainActor func testEscEmptiesTheSearchFirst() {
+        let app = open()
+        let search = app.searchFields["Search tracker ideas"]
+        XCTAssertTrue(search.waitForExistence(timeout: 60))
+        search.tap()
+        search.typeText("guitar")
+        XCTAssertEqual(search.value as? String, "guitar")
+        XCTAssertTrue(HardwareKey.escape.press())
+        let isEmpty = NSPredicate { _, _ in search.exists && search.value as? String != "guitar" }
+        wait(for: [XCTNSPredicateExpectation(predicate: isEmpty, object: nil)], timeout: 10)
+        XCTAssertTrue(app.staticTexts["What do you want to track?"].exists)
+    }
+
     @MainActor func testLeavingAsksOnceSomethingIsSetUp() {
         let app = open()
         let cancel = app.buttons["Cancel the new tracker"], title = app.staticTexts["Leave without making it?"]
