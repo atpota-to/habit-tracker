@@ -99,8 +99,12 @@ struct SolidPage<Head: View, Panel: View>: View {
         .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
         // Said in both places: given nil, a bar keeps the white it had over the
         // colour, on the page's white.
-        .toolbarColorScheme(isPhone ? (isOverSolid ? label?.barScheme : nil) ?? scheme : nil, for: .navigationBar)
+        .toolbarColorScheme(barScheme, for: .navigationBar)
+        .background { StatusBarWatch(scheme: barScheme).accessibilityHidden(true) }
     }
+
+    /// White or ink over the colour, and the page's own past it.
+    private var barScheme: ColorScheme? { layout == .phone ? (isOverSolid ? label?.barScheme : nil) ?? scheme : nil }
 
     /// The solid's, while the bar is over it.
     private var barColor: Color? { layout == .phone && isOverSolid ? label?.palette.solid : nil }

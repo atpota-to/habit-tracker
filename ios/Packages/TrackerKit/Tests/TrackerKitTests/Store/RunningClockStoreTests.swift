@@ -133,6 +133,28 @@ import Testing
         #expect(store.stopClock() == nil && store.runningTimer == nil && timer?.type == .delete && world.messages.isEmpty)
     }
 
+    /// Signed in on a new phone while the host fails to read one kind of
+    /// tracker: the clock running elsewhere goes on until its own has been
+    /// read, whether it is stopped or another is started.
+    @Test func aTrackerNotRead() async {
+        world.host.put(["name": "Focus"], did: V.me, collection: TrackerCollection.time.nsid, rkey: "focus")
+        world.host.put(["$type": "to.atpota.tracker.timer", "tracker": .string(V.uri("time", "focus")), "startedAt": .string(Self.now)],
+                       did: V.me, collection: TrackerCollection.timer.nsid, rkey: "self")
+        world.services.fail { $0.reads(.time) ? StoreWorld.error(502) : nil }
+        await world.signIn()
+        #expect(store.status == .ready && store.runningTimer != nil)
+        world.clock.advance(seconds: 60)
+        #expect(store.stopClock() == nil && store.runningTimer != nil && world.queued.isEmpty)
+        store.startClock(V.row("time", "other"))
+        #expect(store.runningTimer?.trackerUri == V.uri("time", "focus") && world.queued.isEmpty)
+        #expect(Set(world.messages) == ["This clock’s tracker hasn’t loaded yet. Try again in a moment."])
+        world.services.answer()
+        await store.refresh()
+        await world.settle()
+        #expect(store.stopClock()?.ok == true && store.runningTimer == nil)
+        #expect(store.entries(for: V.uri("time", "focus")).map { $0.entry.value } == [60])
+    }
+
     /// A space clock's tracker: kept until its space has answered without it.
     @Test func aSpaceTrackerGone() async {
         await world.signIn()

@@ -1,5 +1,5 @@
 // The intent inbox's file, shared by the app and its extensions
-// (docs/ios/port/00-conventions.md §3.17, C-16). Each append and each drain
+// (docs/ios/port/00-conventions.md §3.17, C-16). Each append and each taking
 // holds the file from the other processes, so no request is lost between them.
 
 #if canImport(AppIntents)
@@ -31,12 +31,22 @@ public struct CoordinatedInboxFile: InboxFile {
         }
     }
 
-    public func drainAll() throws -> [Data] {
+    public func take(where isTaken: (Data) -> Bool) throws -> [Data] {
         guard FileManager.default.fileExists(atPath: url.path) else { return [] }
         return try held { url in
-            let data = try Data(contentsOf: url)
-            if !data.isEmpty { try Data().write(to: url) }
-            return data.split(separator: Self.lineBreak).map { Data($0) }
+            let lines = try Data(contentsOf: url).split(separator: Self.lineBreak).map { Data($0) }
+            var taken: [Data] = [], left = Data()
+            for line in lines {
+                if isTaken(line) { taken.append(line) } else { left += line + [Self.lineBreak] }
+            }
+            guard !taken.isEmpty else { return [] }
+            if left.isEmpty {
+                // Cut short in place, which a full disk doesn't stop.
+                try left.write(to: url)
+            } else {
+                try left.write(to: url, options: .atomic)
+            }
+            return taken
         }
     }
 

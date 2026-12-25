@@ -104,9 +104,12 @@ import Testing
                     files.snapshotsFolder.appendingPathComponent(".dat.nosync0a1b.Xy12Zz"),
                     outbox.appendingPathComponent("outbox.jsonl.sb-a4e00fc1-6y9epH")]
         for file in half { try Data("private".utf8).write(to: file) }
+        let aside = files.setAsideOutbox(at: 1_792_351_200)
+        try Data("queued".utf8).write(to: aside)
         try files.prepare()
         for file in half { #expect(!FileManager.default.fileExists(atPath: file.path), "\(file.lastPathComponent)") }
-        for file in [files.snapshot(did: "did:plc:a"), files.outboxLog, files.intentInbox, files.widgetSnapshot] {
+        // A queue that couldn't be read is the only copy of what it holds.
+        for file in [files.snapshot(did: "did:plc:a"), files.outboxLog, files.intentInbox, files.widgetSnapshot, aside] {
             #expect(FileManager.default.fileExists(atPath: file.path))
         }
         #if canImport(Darwin)
