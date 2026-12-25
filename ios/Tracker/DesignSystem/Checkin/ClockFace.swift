@@ -24,6 +24,7 @@ struct ClockFace: View {
     private let onStart: () -> Void
     private let onStop: () -> Void
     @Environment(\.trackerLabel) private var label
+    @Environment(\.cardRoom) private var room
     @State private var presses = 0
 
     /// - Parameters:
@@ -58,7 +59,7 @@ struct ClockFace: View {
         VStack(spacing: 10) {
             VStack(spacing: 2) {
                 Text(verbatim: A11yText.formatElapsed(seconds: Double(elapsed)))
-                    .type(surface == .card ? .clockCard : .clockPage)
+                    .type(surface == .page ? .clockPage : room == .whole ? .clockCard : .solidHeroValue)
                     .foregroundStyle(surface.ink(label))
                     .accessibilityLabel(Text(verbatim: A11yText.timerText(label: timerLabel, seconds: Double(elapsed))))
                     .accessibilityAddTraits(running ? .updatesFrequently : [])
@@ -67,8 +68,8 @@ struct ClockFace: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .padding(.top, Space.s2)
-            .padding(.bottom, 14)
+            .padding(.top, room == .whole ? Space.s2 : 0)
+            .padding(.bottom, room == .whole ? 14 : 0)
             if !categories.isEmpty {
                 PickGroup(
                     label: categoriesLabel, options: categories.map(locked), selection: category,

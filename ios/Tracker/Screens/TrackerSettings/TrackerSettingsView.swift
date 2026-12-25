@@ -145,7 +145,7 @@ private struct TrackerSettingsForm: View {
             }
             // As a form's: a number pad has no key to put it away with.
             .scrollDismissesKeyboard(.immediately)
-            .scrollFoot(background: layout == .phone ? Palette.page : Palette.canvas, endPadding: Space.s10, yieldsToTyping: true) {
+            .scrollFoot(background: layout == .phone ? Palette.page : Palette.canvas, endPadding: Space.s10) {
                 if changes.any, !model.isGoing {
                     SaveBar(blocker: model.blocker(at), isSaving: model.state.isSaving, discard: model.discard) { save() }
                 }
@@ -298,10 +298,10 @@ private struct SaveBar: View {
         .padding(.top, isPhone ? Space.s3 : Space.s4)
         .padding(.bottom, isPhone ? Space.s3 : Space.s4)
         if isPhone {
-            bar.padding(.horizontal, Space.gutter).hairline(.top)
+            bar.padding(.horizontal, Space.gutter).footHairline()
         } else {
             PageBody {
-                bar.hairline(.top)
+                bar.footHairline()
                     // As wide as the form, which the preview beside it narrows.
                     .frame(maxWidth: column?.frame?.width ?? 640)
                     .frame(maxWidth: .infinity, alignment: .leading)

@@ -132,6 +132,12 @@ struct SolidHero<Actions: View>: View {
     }
 }
 
+extension EnvironmentValues {
+    /// How far a phone's solid, and the panel over it, go on past their words
+    /// to the screen's edges.
+    @Entry var solidBleed = EdgeInsets()
+}
+
 /// The solid itself: under the status bar on a phone, a rounded card on iPad.
 private struct SolidBand: ViewModifier {
     /// How far the solid goes on over a phone's band: under the status bar and
@@ -141,6 +147,7 @@ private struct SolidBand: ViewModifier {
 
     @Environment(\.trackerLabel) private var label
     @Environment(\.layoutMode) private var layout
+    @Environment(\.solidBleed) private var bleed
 
     func body(content: Content) -> some View {
         let l = label.palette
@@ -148,7 +155,7 @@ private struct SolidBand: ViewModifier {
         if layout == .phone {
             words
                 .padding(EdgeInsets(top: Space.s2, leading: Space.gutterTitle, bottom: 44, trailing: Space.s5))
-                .background { l.solid.padding(.top, -Self.above) }
+                .background { l.solid.padding(.top, -Self.above).padding(.leading, -bleed.leading).padding(.trailing, -bleed.trailing) }
         } else {
             let shape: RoundedRectangle = .rounded(Radius.heroDesk)
             words
@@ -282,6 +289,7 @@ nonisolated enum SolidHeroWords {
 struct SolidPanel<Content: View>: View {
     private let content: Content
     @Environment(\.layoutMode) private var layout
+    @Environment(\.solidBleed) private var bleed
 
     init(@ViewBuilder content: () -> Content) { self.content = content() }
 
@@ -296,7 +304,7 @@ struct SolidPanel<Content: View>: View {
                 if isPhone {
                     UnevenRoundedRectangle(
                         topLeadingRadius: Radius.sheet, topTrailingRadius: Radius.sheet, style: .continuous
-                    ).fill(Palette.page)
+                    ).fill(Palette.page).padding(.leading, -bleed.leading).padding(.trailing, -bleed.trailing)
                 }
             }
             .padding(.top, isPhone ? -24 : 0)

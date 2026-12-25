@@ -17,6 +17,8 @@ nonisolated struct FlowLayout: Layout {
     /// Between lines; as `spacing` when `nil`.
     var lineSpacing: CGFloat?
     var lines: Lines = .leading
+    /// What a line holds stands on its foot, not about its middle.
+    var isOnFoot = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let rows = rows(subviews, in: proposal.width ?? .infinity)
@@ -35,7 +37,8 @@ nonisolated struct FlowLayout: Layout {
             let gap = spacing + (lines == .spread && row.items.count > 1 ? spare / CGFloat(row.items.count - 1) : 0)
             for item in row.items {
                 subviews[item.index].place(
-                    at: CGPoint(x: x, y: y + row.height / 2), anchor: .leading, proposal: ProposedViewSize(item.size))
+                    at: CGPoint(x: x, y: y + row.height / (isOnFoot ? 1 : 2)), anchor: isOnFoot ? .bottomLeading : .leading,
+                    proposal: ProposedViewSize(item.size))
                 x += item.size.width + gap
             }
             y += row.height + (lineSpacing ?? spacing)

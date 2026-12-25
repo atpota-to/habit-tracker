@@ -29,6 +29,7 @@ struct AmountInput: View {
 
     @State private var draft: String?
     @State private var changes = 0
+    @Environment(\.cardRoom) private var room
 
     /// - Parameters:
     ///   - step: What a nudge and eight points of a drag move it by.
@@ -97,7 +98,7 @@ struct AmountInput: View {
                     dragStep: dragStep, focus: figureFocus, set: set, keep: { _ = settled() })
             }
             if showsHint, let hint { AmountHint(text: hint, surface: surface) }
-            if !picks.isEmpty {
+            if !picks.isEmpty, room != .typing {
                 PickGroup(
                     label: picksLabel, options: picks, selection: draft == nil && picks.contains { $0.value == value } ? value : nil,
                     onChange: { draft = nil; set($0) }, onCard: surface == .card, columns: picks.count)
@@ -176,6 +177,7 @@ private struct AmountFigure: View {
     let keep: () -> Void
 
     @Environment(\.trackerLabel) private var trackerLabel
+    @Environment(\.cardRoom) private var room
     @Environment(\.dynamicTypeSize) private var textSize
     @FocusState private var isFocused: Bool
     @AccessibilityFocusState private var isRead: Bool
@@ -194,7 +196,7 @@ private struct AmountFigure: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { slot = $0 }
     }
 
-    private var role: TypeRole { surface == .card ? .amountCard : .amountPage }
+    private var role: TypeRole { surface.amountRole(in: room) }
 
     /// The size at which `text` is never clipped under a nudge.
     private func fitted(_ text: String) -> CGFloat {
