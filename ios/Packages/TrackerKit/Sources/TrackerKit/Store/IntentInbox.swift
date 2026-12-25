@@ -4,8 +4,11 @@
 // time it was made and the account it was made as. The app does them through
 // the store's own actions, in order, as if they had just been tapped then.
 //
-// A request is another account's once that one has left: it is dropped, never
-// done as whoever came after. What is logged about one never says what it asked.
+// A request is never done as anyone but whoever asked. Like the outbox, the
+// file holds every account's and outlives signing out: one made as an account
+// that isn't in now waits for it. A session the host turns down at launch must
+// not cost what was tapped on a widget. What is logged about a request never
+// says what it asked.
 
 import Foundation
 
@@ -46,8 +49,9 @@ public struct InboxRequest: Sendable, Hashable, Codable {
 /// The file. The app's and its extensions' is one coordinated between them.
 public protocol InboxFile: Sendable {
     func append(_ line: Data) throws
-    /// Every line, and the file empty, as one step.
-    func drainAll() throws -> [Data]
+    /// The lines `isTaken` says, out of the file as one step; the others stay,
+    /// in their order.
+    func take(where isTaken: (Data) -> Bool) throws -> [Data]
 }
 
 @MainActor public final class IntentInbox {
@@ -64,23 +68,28 @@ public protocol InboxFile: Sendable {
     /// Does what was asked for since, oldest first. For the app to call once
     /// an account is bound, when it comes to the front, and as one leaves.
     ///
-    /// Nothing is taken out of the file while the account's records haven't
-    /// been read at all, since no request could find its tracker.
+    /// Nothing is taken out of the file with nobody signed in, nor while the
+    /// account's records haven't been read at all, since no request could find
+    /// its tracker.
     public func drain() {
-        guard store.did == nil || store.trackersReady else { return }
+        guard let did = store.did, store.trackersReady else { return }
         let lines: [Data]
         do {
-            lines = try file.drainAll()
+            lines = try file.take { line in
+                Self.request(line).map { JSText.utf8Equal($0.did, did) } ?? true
+            }
         } catch {
             log(.warning, "intent inbox: not read")
             return
         }
         guard !lines.isEmpty else { return }
-        let read = lines.compactMap { try? JSONDecoder().decode(InboxRequest.self, from: $0) }
-        let mine = read.filter { request in store.did.map { JSText.utf8Equal($0, request.did) } ?? false }
-        if read.count < lines.count { log(.warning, "intent inbox: \(lines.count - read.count) unreadable, dropped") }
-        if mine.count < read.count { log(.info, "intent inbox: \(read.count - mine.count) of another account, dropped") }
+        let mine = lines.compactMap(Self.request)
+        if mine.count < lines.count { log(.warning, "intent inbox: \(lines.count - mine.count) unreadable, dropped") }
         replay(mine)
+    }
+
+    private static func request(_ line: Data) -> InboxRequest? {
+        try? JSONDecoder().decode(InboxRequest.self, from: line)
     }
 
     private func replay(_ requests: [InboxRequest]) {

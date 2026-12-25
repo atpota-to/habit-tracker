@@ -13,11 +13,12 @@ import Testing
         var count: Int { state.withLock { $0.lines.count } }
         func append(_ line: Data) throws { state.withLock { $0.lines.append(line) } }
         func fail(_ fails: Bool) { state.withLock { $0.fails = fails } }
-        func drainAll() throws -> [Data] {
+        func take(where isTaken: (Data) -> Bool) throws -> [Data] {
             try state.withLock {
                 if $0.fails { throw Failure() }
-                defer { $0.lines = [] }
-                return $0.lines
+                let taken = $0.lines.filter(isTaken)
+                $0.lines.removeAll(where: isTaken)
+                return taken
             }
         }
     }
@@ -28,6 +29,7 @@ import Testing
         var sink: LogSink { LogSink { [self] _, line in state.withLock { $0.append(line) } } }
     }
 
+    typealias V = StoreVectors
     let world = StoreWorld()
     let file = File()
     let log = Log()
@@ -101,15 +103,25 @@ import Testing
         try? file.append(Data("not a request".utf8))
         ask(.logNumber(trackerID: water.uri, stored: 4))
         inbox.drain()
-        #expect(figures(water) == ["2026-10-18 4"] && file.count == 0)
-        #expect(log.lines.count == 4 && !log.lines.contains { $0.contains("did:") || $0.contains("at://") || $0.contains("water") })
+        #expect(figures(water) == ["2026-10-18 4"] && file.count == 1, "the other account's waits for it")
+        #expect(log.lines.count == 3 && !log.lines.contains { $0.contains("did:") || $0.contains("at://") || $0.contains("water") })
     }
 
-    /// Signed out they are no one's any more.
-    @Test func signedOut() {
-        ask(.stopClock)
+    /// A widget tapped, then a launch whose session the host turns down:
+    /// nobody is bound, and signing in again finds what was tapped, as it does
+    /// the writes in the outbox. Signing in as someone else leaves it.
+    @Test func aSessionOverAtLaunch() async {
+        ask(.logNumber(trackerID: V.uri("number", "water"), stored: 3))
         inbox.drain()
-        #expect(file.count == 0 && log.lines.count == 1)
+        #expect(file.count == 1 && log.lines.isEmpty)
+        await world.signIn("did:plc:other")
+        inbox.drain()
+        #expect(file.count == 1 && world.outbox.count(for: "did:plc:other") == 0 && store.entriesByTracker.isEmpty)
+        store.reset()
+        await world.signInThenOffline()
+        let water = tracker("water", ["inputMethod": "counter"])
+        inbox.drain()
+        #expect(figures(water) == ["2026-10-18 3"] && file.count == 0 && world.queued.count == 1)
     }
 
     /// Before the first load nothing is taken out, and neither is a file that

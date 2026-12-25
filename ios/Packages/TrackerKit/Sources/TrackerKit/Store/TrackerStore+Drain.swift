@@ -117,11 +117,19 @@ extension TrackerStore {
             let queued = try addStamped(ops, starts: starts)
             for op in queued { journal.write(op) }
         } catch {
-            toasts.push("Couldn’t queue an offline change.", .error)
+            sayUnstored()
             return
         }
+        // Online it is on its way whatever the disk says; if it can't be sent
+        // either, the pass says so.
+        if !outbox.isStored, !isOnline { sayUnstored() }
         bumpPending()
         scheduleFlush()
+    }
+
+    /// A change is on this phone's screen and nowhere else.
+    private func sayUnstored() {
+        toasts.push("Couldn’t queue an offline change.", .error)
     }
 
     /// Stamps the ops from what is queued now and queues them. One section:
@@ -354,6 +362,7 @@ private extension TrackerStore {
     /// it stopped at stays so, since it may have landed.
     func stop(_ unsent: ArraySlice<OutboxOp>, _ losses: Losses) {
         for op in unsent where ledger.sent[op.key] == op.id { ledger.sent[op.key] = nil }
+        if !outbox.store() { sayUnstored() }
         sync.set(online: isOnline, syncing: false)
         settle(losses)
     }

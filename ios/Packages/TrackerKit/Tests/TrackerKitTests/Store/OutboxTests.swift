@@ -59,7 +59,8 @@ import Testing
         try outbox.delete(key: V.op("", "entry", "gone").key)
         #expect(counts(outbox) == [1, 1, 0])
         file.failsWrites = true
-        #expect(throws: MemoryOutboxLog.Failure.self) { try outbox.add(V.op("6", "entry", "e6")) }
+        try outbox.add(V.op("6", "entry", "e6"))
+        try outbox.delete(key: V.op("", "entry", "e6").key)
         #expect(counts(outbox) == [1, 1, 0])
         file.failsWrites = false
         try outbox.removeQueued { $0.did == other }
@@ -142,18 +143,42 @@ import Testing
 
     // MARK: What can fail
 
-    @Test func aWriteThatFailsQueuesNothing() throws {
+    /// A full disk: the queue goes on in memory, and the log catches up, in
+    /// order, with the first line it takes.
+    @Test func aWriteThatFailsWaits() throws {
         let outbox = try file.open()
         let a = V.op("A", "entry", "e1", ts: 1), b = V.op("B", "entry", "e1", ts: 2)
+        let c = V.op("C", "entry", "e2", ts: 3), d = V.op("D", "timer", "self", ts: 4)
         try outbox.add(a)
+        #expect(outbox.isStored)
         file.failsWrites = true
-        #expect(throws: MemoryOutboxLog.Failure.self) { try outbox.add(b) }
-        #expect(throws: MemoryOutboxLog.Failure.self) { try outbox.add([b, V.op("C", "entry", "e2")]) }
-        #expect(throws: MemoryOutboxLog.Failure.self) { try outbox.delete(key: a.key) }
-        #expect(throws: MemoryOutboxLog.Failure.self) { try outbox.removeQueued { _ in true } }
-        #expect(outbox.ops(for: V.me) == [a], "memory never says what the log doesn't")
+        try outbox.add(b)
+        try outbox.add([c, d])
+        try outbox.delete(key: d.key)
+        #expect(try outbox.removeQueued { $0.id == "C" } == [c])
+        #expect(outbox.ops(for: V.me) == [b] && !outbox.isStored && !outbox.store())
+        #expect(try file.open().ops(for: V.me) == [a], "killed now, the log is as it was")
         file.failsWrites = false
-        #expect(try file.open().ops(for: V.me) == [a])
+        try outbox.add(c)
+        #expect(try outbox.isStored && file.open().ops(for: V.me) == [b, c])
+        file.failsWrites = true
+        try outbox.delete(key: b.key)
+        file.failsWrites = false
+        #expect(try outbox.store() && file.open().ops(for: V.me) == [c])
+        let appends = file.appends
+        #expect(outbox.store() && file.appends == appends, "nothing waits")
+    }
+
+    /// A log cut down to its live ops has them all, the waiting ones too.
+    @Test func waitingLinesAndCompaction() throws {
+        let outbox = try file.open()
+        file.failsWrites = true
+        for i in 1 ... 80 { try outbox.add(V.op("t\(i)", "timer", "self", ts: i)) }
+        file.failsWrites = false
+        try outbox.add(V.op("last", "timer", "self", ts: 90))
+        #expect(try file.lines.count == 1 && outbox.isStored && file.open().ops(for: V.me).map(\.id) == ["last"])
+        try outbox.delete(key: V.op("", "timer", "self").key)
+        #expect(try file.open().count(for: V.me) == 0)
     }
 
     /// Starting empty would lose every change waiting in it.

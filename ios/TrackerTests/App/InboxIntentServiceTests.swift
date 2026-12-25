@@ -42,7 +42,7 @@ import TrackerKit
 
         func tracker(_ name: String) throws -> RepoRecord { try #require(store.trackers.first { $0.tracker.name == name }, "No \(name)") }
         func day(of tracker: RepoRecord) -> RepoRecord? { store.readEntries(for: tracker.uri).last { $0.value["date"]?.stringValue == today } }
-        func left() throws -> [InboxRequest] { try file.drainAll().map { try JSONDecoder().decode(InboxRequest.self, from: $0) } }
+        func left() throws -> [InboxRequest] { try file.take { _ in true }.map { try JSONDecoder().decode(InboxRequest.self, from: $0) } }
     }
 
     private func widget(_ words: String = "-fixture default") async throws -> Widget {
@@ -114,14 +114,16 @@ import TrackerKit
             }
             group.addTask { @concurrent in
                 var out: [Data] = []
-                for _ in 0..<60 { out += try CoordinatedInboxFile(url: url).drainAll() }
+                // Every other writer's: the rest are put back, as another account's are.
+                for _ in 0..<60 { out += try CoordinatedInboxFile(url: url).take { $0.first.map { $0 % 2 == 0 } ?? true } }
                 return out
             }
             var out: [Data] = []
             for try await some in group { out += some }
             return out
         }
-        taken += try CoordinatedInboxFile(url: url).drainAll()
+        #expect(taken.allSatisfy { $0.first.map { $0 % 2 == 0 } ?? false })
+        taken += try CoordinatedInboxFile(url: url).take { _ in true }
         let words = taken.map { String(decoding: $0, as: UTF8.self) }
         #expect(words.count == 160 && Set(words).count == 160)
         for writer in 0..<4 {

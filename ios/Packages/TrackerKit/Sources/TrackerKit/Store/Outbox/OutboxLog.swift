@@ -14,6 +14,10 @@
 // skipped, never the whole log. The file is written anew with just the live
 // ops when it has grown well past them.
 //
+// A line the file won't take (a full disk) waits here and goes in front of the
+// next one, so the file only ever misses its newest lines and never has one
+// out of its order.
+//
 // An append returns once the line is the file's, which outlives this process;
 // it is not forced to the disk, as the web's isn't. The log is on the main
 // actor with the `Outbox` that owns it (02 §3.5 declares it `@unchecked
@@ -39,6 +43,9 @@ import Foundation
     private(set) var lineCount = 0
     /// The file ends inside a line, so the next one starts with a line break.
     private var endsMidLine = false
+    /// The lines the file hasn't taken, oldest first, and how many they are.
+    private var waiting = Data()
+    private var waitingCount = 0
 
     public init(file: any OutboxLogFile) {
         self.file = file
@@ -108,24 +115,44 @@ import Foundation
 
     // MARK: Writing
 
-    /// Adds the lines in one write.
+    /// Whether the file has every line.
+    var isStored: Bool { waiting.isEmpty }
+
+    /// Adds the lines in one write, behind any the file hasn't taken. Throws
+    /// only for a line that can't be written as JSON, with nothing added.
     func append(_ lines: [Line]) throws {
         guard !lines.isEmpty else { return }
-        let bytes = try Self.bytes(lines)
-        try file.append(endsMidLine ? Data([UInt8(ascii: "\n")]) + bytes : bytes)
-        endsMidLine = false
-        lineCount += lines.count
+        waiting += try Self.bytes(lines)
+        waitingCount += lines.count
+        store()
     }
 
-    /// Writes the file anew, one line per live op, once the lines it holds
-    /// are more than twice them and 64 more. A failure leaves it as it was:
-    /// the log is as true long as short.
+    /// Writes the lines the file hasn't taken. → whether it has them all now.
+    @discardableResult func store() -> Bool {
+        guard !waiting.isEmpty else { return true }
+        do {
+            try file.append(endsMidLine ? Data([UInt8(ascii: "\n")]) + waiting : waiting)
+        } catch {
+            return false
+        }
+        endsMidLine = false
+        lineCount += waitingCount
+        waiting = Data()
+        waitingCount = 0
+        return true
+    }
+
+    /// Writes the file anew, one line per live op, once the lines written are
+    /// more than twice them and 64 more. A failure leaves it as it was: the
+    /// log is as true long as short.
     func compactIfNeeded(live ops: [String: OutboxOp]) {
-        guard lineCount > 2 * ops.count + 64 else { return }
+        guard lineCount + waitingCount > 2 * ops.count + 64 else { return }
         let lines = Outbox.ordered(ops.values).map(Line.put)
         guard let data = try? Self.bytes(lines), (try? file.replace(with: data)) != nil else { return }
         lineCount = lines.count
         endsMidLine = false
+        waiting = Data()
+        waitingCount = 0
     }
 
     private static func bytes(_ lines: [Line]) throws -> Data {

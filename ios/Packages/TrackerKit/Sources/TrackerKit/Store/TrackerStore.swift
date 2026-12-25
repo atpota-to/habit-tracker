@@ -312,9 +312,10 @@ import Observation
     /// the whole account is made from.
     public var snapshot: StoreSnapshot { StoreSnapshot(slices, runningTimer: runningTimer, known: known) }
 
-    /// Writes the snapshot, and Apple Health's figures, now: the app is
-    /// leaving the screen.
+    /// Writes the snapshot, Apple Health's figures, and what the outbox's log
+    /// misses, now: the app is leaving the screen.
     public func persistNow() {
+        outbox.store()
         snapshots.persistNow()
         health.overlay.persistNow()
     }
