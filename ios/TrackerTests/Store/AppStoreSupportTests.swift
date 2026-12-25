@@ -263,7 +263,20 @@ import TrackerKit
         try await wait(for: .active)
         try session.disableAutoRenewForTransaction(identifier: UInt(transaction.id))
         try await wait(for: .ending)
+        let watch = Task {
+            for await status in Product.SubscriptionInfo.Status.updates { print("N65DIAG update", status.state, Date.now) }
+        }
+        defer { watch.cancel() }
         try session.expireSubscription(productIdentifier: SupportPlans.monthlyID)
+        print("N65DIAG expired", Date.now)
+        for i in 0 ..< 25 {
+            let statuses = try? await Product.SubscriptionInfo.status(for: support.groupID ?? "")
+            var held: [String] = []
+            for await e in Transaction.currentEntitlements { held.append("\(e.unsafePayloadValue.expirationDate as Any)") }
+            print("N65DIAG", i, "status", statuses?.map { "\($0.state)" } ?? ["nil"], "held", held, "sheet", sheet.state, Date.now)
+            if i == 20 { await support.readStatus() }
+            try await Task.sleep(for: .seconds(1))
+        }
         try await wait(for: .offer)
     }
 
