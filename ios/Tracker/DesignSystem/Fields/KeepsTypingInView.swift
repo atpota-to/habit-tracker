@@ -25,6 +25,7 @@ private struct KeepsTypingInView: ViewModifier {
             .onReceive(Self.posted(UITextField.textDidBeginEditingNotification)) { _ in moment.keys += 1 }
             .onReceive(Self.posted(UITextView.textDidBeginEditingNotification)) { _ in moment.keys += 1 }
             .onReceive(Self.posted(UITextView.textDidChangeNotification)) { _ in moment.keys += 1 }
+            .onReceive(Self.posted(UIResponder.keyboardWillShowNotification)) { _ in FirstResponder.holdScrollStill() }
             .task(id: moment) {
                 // Once the sheet has its new height.
                 guard (try? await Task.sleep(for: .milliseconds(60))) != nil else { return }
@@ -38,6 +39,35 @@ private struct KeepsTypingInView: ViewModifier {
 }
 
 extension FirstResponder {
+    /// Takes the scroll view typing goes on in out of the keyboard's animation
+    /// where that would cut it to nothing on the way, and the field with it.
+    ///
+    /// The system lays a sheet out twice for a keyboard (`SheetRoom`), and posts
+    /// this between the two. In the first the keyboard covers the scroll view,
+    /// which SwiftUI runs on to the sheet's foot; in the second it is itself
+    /// again, and would grow back from as much too short as it was too tall.
+    fileprivate static func holdScrollStill() {
+        guard DeviceTraits.isPhone, var view = (now as? UIView)?.superview else { return }
+        while !(view is UIScrollView) {
+            guard let parent = view.superview else { return }
+            view = parent
+        }
+        // It, and the views SwiftUI clips it with.
+        let size = view.bounds.size
+        while view.bounds.size == size {
+            let layer = view.layer, keys = layer.animationKeys() ?? []
+            // "bounds.size", and "bounds.size-2" while another goes on: they
+            // add up. One that starts taller only closes with the foot.
+            let start = keys.filter { $0.hasPrefix("bounds.size") }
+                .compactMap { ((layer.animation(forKey: $0) as? CABasicAnimation)?.fromValue as? CGSize)?.height }.reduce(0, +)
+            if start < 0 {
+                for key in keys where key.hasPrefix("bounds.size") || key.hasPrefix("position") { layer.removeAnimation(forKey: key) }
+            }
+            guard let parent = view.superview else { return }
+            view = parent
+        }
+    }
+
     /// Scrolls to the field typing goes to, as little as shows all of it; to
     /// its caret where it is taller than the room there is.
     fileprivate static func scrollIntoView(animated: Bool) {

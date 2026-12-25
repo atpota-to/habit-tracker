@@ -14,8 +14,8 @@ import Observation
         case stay
         /// The name is what it lacks: focus goes to it.
         case name
-        /// On to the group. `waiting`: whom it didn't add; `name`: the one it
-        /// couldn't give.
+        /// On to the group. `waiting`: whom it didn't add, someone picked while
+        /// it was made with them; `name`: the one it couldn't give.
         case open(String, waiting: [PickedPerson], name: String?)
     }
 
@@ -72,7 +72,10 @@ import Observation
     }
 
     private func make(_ plan: GroupPlan, from resume: GroupStepsResult? = nil) async -> GroupStepsResult? {
-        await cx.spaces.createGroupSteps(name: plan.name, members: plan.members, resume: resume)
+        let result = await cx.spaces.createGroupSteps(name: plan.name, members: plan.members, resume: resume)
+        // Who is picked by now, which what it says of them counts.
+        peopleChanged()
+        return result
     }
 
     private func went(_ landing: NewGroupState.Landing) async -> Next {
@@ -80,7 +83,7 @@ import Observation
         case .nothing, .half: return .stay
         case .ready(let uri, let toast):
             cx.toasts.push(toast, .success)
-            return .open(uri, waiting: [], name: nil)
+            return .open(uri, waiting: state.late(myDid: myDid), name: nil)
         case .list:
             // It may have been made, and only its answer lost.
             let listed = await cx.spaces.refresh().listed

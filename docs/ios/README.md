@@ -31,11 +31,17 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   Live Activity, and their tests, built between 21 and 25 December 2026 on a
   Mac with Xcode 27.2, over the package's first half, built on Linux on 17
   and 18 December.
-- **Tests** (2026-12-25). The package: 5,121 tests in 438 suites, all passing on macOS.
-  `TrackerTests`: 930 tests; 928 passed together, on an iPad, before the last
-  two were added. `TrackerUITests`: 286, in 35 files; each passed when it was
-  last run, by its item or a review, but they were not all run again
-  together at the end. Neither build prints a warning.
+- **Tests** (2026-12-25). The package: 5,140 tests in 438 suites, all passing
+  on macOS. `TrackerTests`: 933, all passing on an iPhone 17; on an iPad Air
+  11 the 929 there were at `86690e7a` passed. `TrackerUITests`: 286, in 35
+  files. In the last whole run on the iPhone, at the same commit, 275 passed,
+  8 are for an iPad and were skipped, and 3 failed waiting for something to
+  show. Two of those (`RemoteTrackerTests.testTrackThisToo` and `testMore`)
+  now wait for the toast and the menu; why
+  `AccountsUITests.testAHandleIsFoundAndTurnedDown` failed wasn't found. All
+  three have passed since, run by themselves. On the iPad 15 of the 35
+  classes had been run at that commit when this was written, and none failed.
+  Neither build prints a warning.
 - **It follows the web at `d56a583`** (#179, 2026-12-18), the last change to
   `src/` on this branch. Where it means to differ, 00 §7 or §8 says so.
 - **Seen only in simulators**: an iPhone 17 (upright and on its side) and an
@@ -61,9 +67,9 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 245 rulings (§7, C-1 to C-245). §4 says where
+   concurrency rules (§6) and 246 rulings (§7, C-1 to C-246). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, 246, and a new question 130.
+   free number, 247, and a new question 130.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -1043,7 +1049,7 @@ runs over the ported functions), then by a critic pass.
   words on the rows, the tiles and Home (`paceClause`; 05 §5.5.2) waits on
   K2.5's `TrackerPage` pace, and the library row, tile and Home lines
   (`libraryRowWords`, `libraryTile`) on K2.4b.
-  **Built** on 22 December 2026. Among its suites: `HomeModelTests` (53),
+  **Built** on 22 December 2026. Among its suites: `HomeModelTests` (57),
   `BoardGroupsTests` (14), `BoardTilesTests` (16), `ChartModelsTests` (16),
   `DashboardTests` (32), `OneTapTests` (8), `QuickLogTests` (8),
   `EntryGuardrailsTests` (5).
@@ -2173,7 +2179,7 @@ What the research could not confirm without Xcode, and what the build found:
     [What a device must show](#what-a-device-must-show). Which figures were
     compared with the JS, and over what, is in each spec's log.
   - Docs, 2026-12-25: every spec corrected where the build found it wrong,
-    with an "as built" log; rulings C-240 to C-245 and questions I-110 to
+    with an "as built" log; rulings C-240 to C-246 and questions I-110 to
     I-129 in 00; `app-review.md` and `web-faults.md` new; this file's status,
     list for the owner, "How to build, test and shoot it" and boxes. The next
     free numbers are 246 and 130.

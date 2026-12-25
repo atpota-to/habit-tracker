@@ -33,6 +33,16 @@ nonisolated final class AccountsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Add an account"].waitForExistence(timeout: 10))
     }
 
+    /// Types it once the field has the keyboard, and Return once it is there:
+    /// letters sent while the keyboard comes up are lost, and Return isn't.
+    @MainActor private func enter(_ handle: String, in field: XCUIElement, of app: XCUIApplication) {
+        XCTAssertTrue(field.wait(for: \.hasKeyboard, toEqual: true, timeout: 10))
+        XCTAssertTrue(app.keyboards.keys["a"].waitForExistence(timeout: 10))
+        field.typeText(handle)
+        XCTAssertTrue(field.wait(for: \.valueWords, toEqual: handle, timeout: 10), "the field holds \(field.valueWords)")
+        field.typeText("\n")
+    }
+
     @MainActor func testASwitchLandsOnHome() {
         let app = open("/settings")
         openSheet(app)
@@ -104,7 +114,7 @@ nonisolated final class AccountsUITests: XCTestCase {
         app.buttons["Continue"].tap()
         XCTAssertTrue(app.staticTexts["Type your handle, like alex.bsky.social."].waitForExistence(timeout: 10))
         let field = app.textFields["Your handle"]
-        field.typeText("samlee.bsky.social\n")
+        enter("samlee.bsky.social", in: field, of: app)
         XCTAssertTrue(app.staticTexts["Is this you?"].waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons["Continue at bsky.social"].exists)
         app.buttons["Not you?"].tap()
@@ -209,7 +219,7 @@ nonisolated final class AccountsUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         try look("add")
         field.tap()
-        field.typeText("samlee.bsky.social\n")
+        enter("samlee.bsky.social", in: field, of: app)
         XCTAssertTrue(app.buttons["Not you?"].waitForExistence(timeout: 20))
         try look("found")
     }

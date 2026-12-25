@@ -170,13 +170,8 @@ import Observation
         case .offline:
             cx.toasts.push(NewChallengeState.offlineToast, .error)
             return
-        case .group(let uri, let people) where uri != newGroup.state.unfinished?.uri:
-            // One who couldn't be added is said, and stops nothing.
-            for person in people {
-                await cx.spaces.addMember(uri, did: person)
-                // The rest aren't another account's to add.
-                guard store.did == did else { return }
-            }
+        case .group(let uri, _) where uri != newGroup.state.unfinished?.uri:
+            guard await addPeople(&asked, to: uri) else { return }
             space = uri
         case .group, .newGroup:
             space = await newGroup.press(name: asked.draft.groupName)
@@ -188,6 +183,7 @@ import Observation
             // It is there from now on, whatever comes of the challenge.
             asked.edit(.group(space))
             if isInNewGroup { state.edit(.group(space)) }
+            guard await addPeople(&asked, to: space, inside: newGroup.state.inside) else { return }
         }
         // Another account may have come in while the group was made.
         guard store.did == did, let fields = Groups.challengeFields(asked.draft, trackers: store.trackers, myDid: did, viewer: viewer),
@@ -204,5 +200,22 @@ import Observation
         }
         asked.finished(challenge)
         state = asked
+    }
+
+    /// Adds whom it is for to a group that is there, someone picked while the
+    /// others were being added with them. One who couldn't be added is said, and
+    /// stops nothing. False once another account is in: the rest aren't its to
+    /// add.
+    private func addPeople(_ asked: inout NewChallengeState, to group: String, inside: Set<String> = []) async -> Bool {
+        let did = cx.store.did
+        var tried = inside
+        while true {
+            // The picks are this group's only while the form still says so.
+            if draft.where == .group, draft.group == group { asked.edit(.invitees(picker.state.chosen)) }
+            guard let next = asked.draft.invitees.first(where: { !tried.contains($0.did) })?.did else { return true }
+            tried.insert(next)
+            await cx.spaces.addMember(group, did: next)
+            guard cx.store.did == did else { return false }
+        }
     }
 }

@@ -233,6 +233,44 @@ private let down = XRPCError(status: 503, code: nil, message: "down")
         model.stop()
     }
 
+    /// The fields stay open while the group is made: who is picked by then is
+    /// in it, too, and who was taken off since isn't asked for.
+    @Test func pickedWhileTheGroupIsMade() async throws {
+        let (social, run) = try await world(spaces: true), model = readyInANewGroup(social, run, [mira])
+        let gate = social.repo.hold("com.atproto.space.putRecord")
+        #expect(model.submit(now: now) == .create)
+        let making = Task { await model.create() }
+        await social.until { gate.isWaiting }
+        model.picker.hold([PickedPerson(did: mira), PickedPerson(did: ana)])
+        gate.open()
+        await making.value
+        #expect(model.state.made?.spaceURI != nil && called(social, putMember) == [me, mira, ana])
+        #expect(model.draft.invitees.map(\.did) == [mira, ana] && said(social).isEmpty)
+        model.stop()
+    }
+
+    /// So in a group of yours, while the first of them is on their way.
+    @Test func pickedWhileOthersAreAdded() async throws {
+        let social = try await SocialWorld.inGroups([SocialWorld.Net.row(crew, me, .folder, "self", ["name": "Crew", "members": []])])
+        var run = social.world.create(.number, "run", name: "Run")
+        run.value.merge(["inputMethod": "value", "unit": "km", "scale": 1]) { $1 }
+        social.store.trackers = [run]
+        let model = NewChallengeModel(social.cx, group: crew)
+        ready(model, run)
+        model.picker.hold([PickedPerson(did: rowan), PickedPerson(did: mira)])
+        #expect(model.submit(now: now) == .create)
+        let gate = social.repo.hold(putMember)
+        let making = Task { await model.create() }
+        await social.until { gate.isWaiting }
+        model.picker.hold([PickedPerson(did: rowan), PickedPerson(did: ana)])
+        social.repo.fail("\(putMember):\(ana)", with: down)
+        gate.open()
+        await making.value
+        #expect(called(social, putMember) == [rowan, ana] && model.state.made?.spaceURI == crew)
+        #expect(said(social).count == 1)
+        model.stop()
+    }
+
     /// Anywhere but in that group, who is in it already is still picked.
     @Test func thePicksComeBackForAnotherPlace() async throws {
         let (social, run) = try await world(spaces: true), model = readyInANewGroup(social, run)

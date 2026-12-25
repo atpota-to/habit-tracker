@@ -173,8 +173,12 @@ over each other, or because the spec says so. Fix those in both.
     on the host, none in the app. Run. New group uses `createGroupSteps`,
     which keeps what was made. L234 also puts the new group first without
     looking, so one listed again while it is being made shows twice. Run.
-    iOS: keeps the group, says who isn't in it yet, and the next press goes on
-    with that one; none is listed twice.
+    Someone picked while Create is still running, here or on New group
+    (`NewGroup.jsx` L152 to L172, whose fields stay open too), is left out of
+    the group and nothing says so. Read. iOS: keeps the group, says who isn't
+    in it yet, and the next press goes on with that one; none is listed twice.
+    Someone picked meanwhile is added too, or from New group waits in the
+    group's Add people.
 22. **A number too large to hold is written as nothing.**
     `src/utils/dataset.js` L409 (`draftToFields`): `1e400` or `Infinity` typed
     in a form's number column is stored as `value: null`, with the row
@@ -220,8 +224,12 @@ over each other, or because the spec says so. Fix those in both.
    `src/utils/homeModel.js` L668 (`soFarToday`) prints the clock of an
    automatic entry's `createdAt`, which `trackerStore.js` L1122 writes as noon
    UTC. Input: 3 plays counted, read at 09:00 in London in June: "3 songs ·
-   13:00". Run. iOS: no time beside a figure that counted itself; a workout
-   that came by itself keeps its own start.
+   13:00". Run. A figure counted that way and changed by hand once
+   disconnected keeps the stamp (`trackerStore.js` L2692), so it reads the
+   same; a friend's connected tracker prints it too, on Home (`homeModel.js`
+   L1069) and on its card in the feed. Read. iOS: on your own trackers, no
+   time where the stamp is only the day's noon, and what came with a time of
+   its own (a workout, a reading) keeps it. A friend's is the same.
 3. **A member whose figure couldn't be read reads "0"** on a challenge's page.
    `src/screens/challenge/Challenge.jsx` L181 (`boardRows`). Input: a private
    group's challenge and a member whose tracker didn't come back. On a
@@ -482,10 +490,11 @@ Another app writes them, or a hand.
   hand that counts `buzz.bookhive.book` with the finished condition, or
   `social.popfeed.feed.log` with `creativeWorkType` `movie`, becomes a Books or
   Films tracker with no flag: New tracker's details step turns into the
-  library's (`Steps.jsx` L152), a draft in a private space is refused (L798),
-  and settings draw `LibrarySection`, which offers no Disconnect
-  (`TrackerSettings.jsx` L239 to L241). check-library L62 asserts the rule; no
-  bench covers the flip. Run. iOS: the same (14 §11 item 3, 12 §12.4).
+  library's (`Steps.jsx` L152), a draft in a private space is refused
+  (`trackerForm.js` L798), and settings draw `LibrarySection`, which offers no
+  Disconnect (`TrackerSettings.jsx` L239 to L241). check-library L62 asserts
+  the rule; no bench covers the flip. Run. iOS: the same (14 §11 item 3, 12
+  §12.4).
 - `src/state/libraryStore.js` L68 to L69: a forced load joins a read already
   in flight, so `saveLibrary`'s reread (L107) can be one begun before the
   write. L121 to L125 with L92: `resetLibraries` leaves a running read that
@@ -531,7 +540,9 @@ Another app writes them, or a hand.
   goal's deadline and a challenge's dates are written. Both are noon UTC
   (`dayStamp`; `groups.js#dayIso`), and only the spec text calls it. Goals
   written before still hold local midnights, which check-goal-pace's `iso()`
-  fixtures (L58) all are, so they test that reading and not today's.
+  fixtures (L58) all are, so they test that reading and not today's. L113 says
+  a day that isn't real gives nothing: `2026-02-31` gives 3 March's midnight
+  (run).
 - `src/utils/challengeView.js` L109 to L124: `paceLine`'s comment says "On
   pace." early in a challenge (the code, spec.md and the bench give ''), leaves
   `now` and `withTarget` out of its `@param`s and closes an unopened
