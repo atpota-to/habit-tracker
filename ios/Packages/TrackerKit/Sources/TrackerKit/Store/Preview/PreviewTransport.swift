@@ -132,6 +132,10 @@ struct PreviewTransport: HTTPTransport {
             return .previewJSON(["success": true, "report": ["id": "preview-report"]])
         case "/api/stripe/status" where stripe != nil:
             return support
+        case "/api/appstore/account-token" where stripe != nil:
+            guard let account = holder(of: ask) else { return .previewJSON(["success": false, "authenticated": false], status: 401) }
+            let token = account.did == self.account.did ? SupportInputs.sampleToken : SupportInputs.anothersToken
+            return .previewJSON(["success": true, "appAccountToken": .string(token)])
         default:
             // Reminders aren't set up here.
             return Self.ok([:])

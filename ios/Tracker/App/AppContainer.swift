@@ -39,6 +39,8 @@ import TrackerKit
     let compose: ComposeRequests
     let celebrations: CelebrationCenter
     let support: SupportModel
+    /// The App Store's part of it.
+    let appStore: AppStoreSupport
     let reminders: ReminderCenter
     let reminderSync: ReminderSync
     let badge: AppBadge
@@ -135,6 +137,7 @@ import TrackerKit
         theme = ThemeController(kv: parts.kv)
         support = SupportModel(service: services.supporters, connectivity: parts.connectivity,
                                sessionToken: { tokens.token(for: $0) })
+        appStore = AppStoreSupport(model: support, toasts: toasts)
         let store = TrackerStore(services: parts.storeServices ?? LiveStoreServices(
                                      client: services.client, spaces: services.spaces, identity: services.identity,
                                      transport: parts.transport, ids: parts.ids, clock: parts.clock),
@@ -212,7 +215,7 @@ import TrackerKit
         hub[.shell] = ShellAccountHandler(router: router, watchers: watchers)
         hub[.reminders] = reminderSync
         hub[.health] = HealthAccountHandler(store)
-        hub[.support] = SupportAccountHandler(support)
+        hub[.support] = SupportAccountHandler(support, appStore)
         hub[.social] = SocialAccountHandler(social)
         hub.attach(to: signOut)
 
@@ -262,6 +265,9 @@ import TrackerKit
             connectivity: network, isKnownOffline: { network.isKnownOffline }, outbox: openOutbox(files, log),
             snapshots: SnapshotCache(files: files, log: log), health: .live(clock: clock), files: files, glance: .live))
         network.start { [weak container] in container?.connectionChanged(online: $0) }
+        // From before launch finishes, so nothing the App Store hands over is
+        // missed. A build with no backend has nobody to count a purchase for.
+        if container.config.backendURL != nil { container.appStore.start() }
         return container
     }
 
@@ -372,6 +378,7 @@ import TrackerKit
         notifications.initialize(did: did)
         spaces.start(did: did)
         support.accountChanged(to: did)
+        Task { await appStore.refresh() }
         notificationsReadAt = clock.now()
     }
 
@@ -411,7 +418,9 @@ import TrackerKit
     func connectionChanged(online: Bool) {
         sync.set(online: online)
         store.connectivityChanged(online: online)
-        if online { auth.connectivityRestored() }
+        guard online else { return }
+        auth.connectivityRestored()
+        Task { await appStore.refresh() }
     }
 
     /// The app is in front again. What was read less than a minute ago isn't
@@ -422,6 +431,7 @@ import TrackerKit
         health?.observers.resume()
         auth.didBecomeActive()
         focus.refresh()
+        Task { await appStore.becameActive() }
         guard store.did != nil else { return }
         drainInbox()
         glance?.becameActive()

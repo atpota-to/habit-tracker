@@ -233,6 +233,27 @@ import UIKit
         #expect(!health.observers.types.isEmpty)
     }
 
+    /// An Apple Account has one subscription, whichever of the accounts here
+    /// it was bought for (24 §6.7, C-229): only that one wears the badge.
+    @Test func supportIsOneAccounts() async throws {
+        let app = try await launch("-fixture default -accounts -stripe configured"), c = app.container, support = c.support
+        let bought = AppStoreSubscription(
+            plan: .monthly, originalTransactionID: "1", renewal: .subscribed, willAutoRenew: true, expiresAt: c.clock.now(),
+            appAccountToken: SupportInputs.sampleToken, environment: "Production", signedTransaction: "a.b.c")
+        support.storeChanged(.subscription(bought))
+        try await wait { support.isSupporter }
+        support.activityChanged(.pending)
+        app.sheet().leave(by: .switching(try #require(app.other)))
+        try await wait { support.did == Self.mira && support.token == .ready(SupportInputs.anothersToken) }
+        #expect(!support.isSupporter && support.activity == .idle)
+        #expect(SupportSheetModel.resolve(support.inputs(online: true, signedIn: true, backendConfigured: true)) { _ in "" }.state == .linkedElsewhere)
+        // Back at once, with nothing to ask for: a switch forgets no token.
+        #expect(await c.auth.logout().ok)
+        #expect(support.did == app.alex && support.isSupporter)
+        #expect(await c.auth.logout().ok)
+        #expect(support.did == nil && support.store == .unknown && !support.isSupporter)
+    }
+
     // MARK: In the middle of something
 
     /// The account changes while a book's cover is on its way: the book is the

@@ -96,15 +96,23 @@ import TrackerKit
     }
 }
 
-/// The subscription's part.
+/// The subscription's part. This Apple Account's is read again for whoever
+/// arrives, and nobody waits for the App Store.
 @MainActor final class SupportAccountHandler: AccountChangeHandler {
     private let support: SupportModel
+    private let appStore: AppStoreSupport
 
-    init(_ support: SupportModel) { self.support = support }
+    init(_ support: SupportModel, _ appStore: AppStoreSupport) {
+        self.support = support
+        self.appStore = appStore
+    }
 
     func leaving(_ did: String, _ why: StoreSignOut.Leaving) async {
         if why != .switched { support.forgetToken(of: did) }
     }
 
-    func arrived(_ did: String) async { support.accountChanged(to: did) }
+    func arrived(_ did: String) async {
+        support.accountChanged(to: did)
+        Task { await appStore.refresh() }
+    }
 }
