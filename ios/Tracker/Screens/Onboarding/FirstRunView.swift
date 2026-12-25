@@ -253,6 +253,7 @@ private struct FirstRunFoot: View {
     let model: FirstRunViewModel
     let move: (_ back: Bool) -> Void
     @Environment(\.layoutMode) private var layout
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let state = model.state, isPhone = layout == .phone
@@ -289,7 +290,7 @@ private struct FirstRunFoot: View {
     }
 
     private func next(_ state: FirstRunState) -> some View {
-        HStack(spacing: layout == .phone ? Space.s2 : 10) {
+        ButtonRow(spacing: layout == .phone ? Space.s2 : 10) {
             // From left to right, though the words are the shortest.
             back(state).accessibilitySortPriority(2)
             Text(verbatim: status(state)).type(.rowSm)
@@ -298,7 +299,7 @@ private struct FirstRunFoot: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, 6)
             Button { move(false) } label: { Text(verbatim: "Next").padding(.horizontal, 14) }
-                .buttonStyle(.concept(.primary, busy: model.isAskingHealth))
+                .buttonStyle(.concept(.primary, full: typeSize.isAccessibilitySize, busy: model.isAskingHealth))
         }
         .accessibilityElement(children: .contain)
     }
