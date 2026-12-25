@@ -100,6 +100,8 @@ struct CheckinHero: View {
                 .type(isPad ? .rowSm : .secondary, weight: .bold)
                 .foregroundStyle(Palette.checkinDim)
                 .heading(headingLevel)
+                // Before the streak, whose target begins above it.
+                .accessibilitySortPriority(1)
             if let streak {
                 if let streakTarget {
                     ActionLink(target: streakTarget) { streakWords(streak).streakTarget() }

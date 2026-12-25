@@ -118,19 +118,27 @@ import WidgetKit
     /// Called once whose app it is is known.
     func follow() { writer?.follow() }
 
-    /// Writes the file now, for a widget about to be drawn from it.
-    func flush() { writer?.write() }
+    /// Writes the file and the clock now, for a widget or a control about to be
+    /// drawn from them.
+    func flush() {
+        writer?.write()
+        if knowsClock { system.mirrorClock(store.clockSnapshot) }
+    }
 
     /// The clock the store has, wherever it was started: mirrored for the
     /// controls, and on the Lock Screen.
     func clockChanged() async {
-        guard store.did == nil || store.did != left else { return }
+        guard knowsClock else { return }
         let clock = store.clockSnapshot
-        // Before the account has been read, whether one runs isn't known, and
-        // one whose tracker isn't here to name runs all the same.
-        if store.did != nil, !store.trackersReady || (clock == nil && store.runningTimer != nil) { return }
         system.mirrorClock(clock)
         await system.showClock(clock, store.did)
+    }
+
+    /// Before the account has been read, whether a clock runs isn't known, and
+    /// one whose tracker isn't here to name runs all the same.
+    private var knowsClock: Bool {
+        guard let did = store.did else { return true }
+        return did != left && store.trackersReady && (store.clockSnapshot != nil || store.runningTimer == nil)
     }
 
     /// The app is in front: the day may be another one.

@@ -94,20 +94,13 @@ nonisolated final class FirstRunTests: XCTestCase {
 
     @MainActor func testTheStepsPassTheSystemsAudit() throws {
         let app = open("first-run", "-bsky-profile")
-        try audit(app, "ideas")
+        try auditThemes(app, "ideas")
         app.switches["Water"].firstMatch.tap()
         app.buttons["Next"].tap()
         XCTAssertTrue(app.staticTexts["How friends see you"].waitForExistence(timeout: 10))
-        try audit(app, "you")
+        try auditThemes(app, "you")
         app.buttons["Next"].tap()
         XCTAssertTrue(app.staticTexts["When should we check in?"].waitForExistence(timeout: 10))
-        try audit(app, "setup")
-    }
-
-    @MainActor private func audit(_ app: XCUIApplication, _ step: String) throws {
-        try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
-            XCTContext.runActivity(named: "\(step): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-            return false
-        }
+        try auditThemes(app, "setup")
     }
 }

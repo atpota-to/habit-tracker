@@ -75,7 +75,7 @@ import TrackerKit
     private func write(_ next: WidgetSnapshot) {
         // Nothing of the account has been read yet: what was last known stands.
         if next.did != nil, next.did == last?.did, !store.trackersReady { return }
-        if last?.says(whatIsIn: next, cal: clock.cal) == true { return }
+        if last?.says(whatIsIn: next) == true { return }
         do {
             try next.write(to: file)
         } catch {

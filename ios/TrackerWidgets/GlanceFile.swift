@@ -30,6 +30,6 @@ nonisolated extension Timeline {
     /// The app asks for another whenever the file changes. Until it does only
     /// the day can: midnight's drawings are planned, and then the next day's.
     init<Value>(_ moments: [GlanceMoment<Value>], now: Date, cal: JSCalendar) where EntryType == GlanceEntry<Value> {
-        self.init(entries: moments.map(GlanceEntry.init), policy: .after(cal.addingDays(1, to: cal.startOfDay(now))))
+        self.init(entries: moments.map(GlanceEntry.init), policy: .after(GlanceTimeline.nextDay(after: now, cal: cal)))
     }
 }

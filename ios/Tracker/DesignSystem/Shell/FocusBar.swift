@@ -128,6 +128,8 @@ struct FocusBar<Progress: View>: View {
         if let step {
             Text(verbatim: step).type(.secondary, weight: .bold).foregroundStyle(dim).lineLimit(1).fixedSize()
                 .accessibilityHidden(!progress.isEmpty)
+                // The bar's words stay a bar's size.
+                .accessibilityShowsLargeContentViewer()
         }
     }
 

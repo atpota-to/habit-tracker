@@ -314,8 +314,11 @@ public protocol TrackerIntentService: Sendable {
     /// may place it.
     func logWorkout(trackerID: String, distance: Double?, distanceUnit: String?, moving: String?, elevation: Double?,
                     elevationUnit: String?, day: Date) async throws -> LoggedRow
-    func setDone(trackerID: String, done: Bool, day: Date) async throws
+    /// Whether that changed the day: said twice, it is still done.
+    @discardableResult func setDone(trackerID: String, done: Bool, day: Date) async throws -> Bool
     func clearDay(trackerID: String, day: Date) async throws
+    /// `category` is one of the tracker's own, however it was said; any other is
+    /// refused (`IntentLogging.pick`).
     func startClock(trackerID: String, category: String?) async throws -> ClockChange
     /// nil when none ran.
     func stopClock() async throws -> SessionSnapshot?

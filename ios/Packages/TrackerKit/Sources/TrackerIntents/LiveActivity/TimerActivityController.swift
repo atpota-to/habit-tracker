@@ -41,6 +41,22 @@ public final class TimerActivityController {
         }
     }
 
+    /// The same from inside a clock intent's `perform()`, with what `service`
+    /// says when this one's turn comes: the clock it started may have been
+    /// stopped in the app by then.
+    public func follow(_ service: any TrackerIntentService) async {
+        await inTurn {
+            guard let accountDID = await service.accountDID() else { return await self.end { _ in true } }
+            // Not known, it stays as it is.
+            guard case .success(let clock) = await Self.clock(of: service) else { return }
+            if let clock { await self.present(clock, accountDID) } else { await self.end { _ in true } }
+        }
+    }
+
+    private static func clock(of service: any TrackerIntentService) async -> Result<RunningClockSnapshot?, any Error> {
+        do { return .success(try await service.runningClock()) } catch { return .failure(error) }
+    }
+
     /// One at a time: two at once would each find no activity and start one.
     private func inTurn(_ work: @escaping @MainActor () async -> Void) async {
         let before = last

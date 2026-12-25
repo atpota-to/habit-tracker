@@ -295,18 +295,16 @@ nonisolated final class CheckinUITests: XCTestCase {
 
     @MainActor func testTheCardsPassTheSystemsAudit() throws {
         for (route, fixture, first) in [
-            ("/check-in/evening", "default", "How many glasses of water today?"),
+            ("/check-in/evening", "evening:1", "Did you stretch today?"),
             ("/check-in/evening", "evening:2", "How was today, overall?"),
+            ("/check-in/evening", "evening:3", "How far did you run?"),
             ("/check-in/evening", "evening:4", "Did you train today?"),
+            ("/check-in/evening", "evening:5", "Anything from the garden today?"),
             ("/check-in/evening/done", "evening:done", "Done"),
         ] {
             let app = open(route, fixture: fixture)
             XCTAssertTrue(app.descendants(matching: .any)[first].firstMatch.waitForExistence(timeout: 60))
-            try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
-                XCTContext.runActivity(named: "\(fixture): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-                // How far along it is: there is nothing there to press.
-                return issue.auditType == .hitRegion && issue.element?.label == "Check-in progress"
-            }
+            try auditThemes(app, fixture)
         }
     }
 }

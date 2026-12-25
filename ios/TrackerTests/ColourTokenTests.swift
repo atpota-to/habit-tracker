@@ -64,6 +64,32 @@ import UIKit
         #expect(isNear(resolved, NeutralTokens.ink.dark))
     }
 
+    /// While Increase Contrast is on, small words are 7:1 on every surface and
+    /// the outlines 3:1.
+    @Test func increaseContrastMakesWordsAndLinesStronger() {
+        func ratio(_ colour: Color, on ground: ThemedColor, _ theme: ThemedColor.Theme) -> Double {
+            let traits = UITraitCollection { traits in
+                traits.userInterfaceStyle = theme == .dark ? .dark : .light
+                traits.accessibilityContrast = .high
+            }
+            var (r, g, b, a) = (CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0))
+            UIColor(colour).resolvedColor(with: traits).getRed(&r, green: &g, blue: &b, alpha: &a)
+            return Contrast.ratio(RGBA(r: r * 255, g: g * 255, b: b * 255, a: a), ground[theme])
+        }
+        let grounds = [NeutralTokens.page, NeutralTokens.canvas, NeutralTokens.surface, NeutralTokens.sunken]
+        for theme in [ThemedColor.Theme.light, .dark] {
+            for ground in grounds {
+                for words in [Palette.dim, Palette.faint] { #expect(ratio(words, on: ground, theme) >= 7) }
+                for line in [Palette.line, Palette.lineField, Palette.lineStrong, Palette.lineDash, Palette.iconDim] {
+                    #expect(ratio(line, on: ground, theme) >= 3)
+                }
+            }
+            for words in [Palette.checkinDim, Palette.checkinFaint] {
+                #expect(ratio(words, on: NeutralTokens.checkinPage, theme) >= 7)
+            }
+        }
+    }
+
     /// `color-mix(in srgb, …)` is a mix of the sRGB numbers themselves.
     @Test func cssMixMixesInSRGB() {
         let mix = Color.cssMix(Palette.white, 0.25, TrackerLabel.brick.palette.solid)

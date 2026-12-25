@@ -97,7 +97,7 @@ private struct SignInSteps: View {
     @ViewBuilder private var accounts: some View {
         VStack(alignment: .leading, spacing: Space.s1) {
             HStack(spacing: Space.s3) {
-                Text(verbatim: "On this device").type(.caption, weight: .bold).foregroundStyle(Palette.dim)
+                Text(verbatim: "On this device").type(.caption, weight: .bold, face: .display).foregroundStyle(Palette.dim)
                     .heading(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .authInset()
