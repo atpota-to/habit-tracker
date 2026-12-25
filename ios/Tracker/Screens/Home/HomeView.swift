@@ -41,12 +41,14 @@ private struct HomePage: View {
     let model: HomeViewModel
     @Environment(\.layoutMode) private var layout
     @Environment(\.storeClock) private var clock
+    @Environment(AppRouter.self) private var router
     @Environment(TrackerStore.self) private var store
     @Environment(CheckinDeviceStore.self) private var device
     @Environment(HealthDeviceStore.self) private var health: HealthDeviceStore?
     @Environment(ReminderCenter.self) private var reminders
     @Environment(SyncStatus.self) private var sync
     @Environment(FocusArea.self) private var focus: FocusArea?
+    @State private var kept = KeptDay()
 
     var body: some View {
         let counts = HomeCounts(store.trackers)
@@ -67,8 +69,11 @@ private struct HomePage: View {
     }
 
     private func day(_ layout: HomeDay.Layout) -> HomeDay {
-        HomeDay(
-            HomeFacts(store: store, device: device, reminding: reminders.reminding, health: health, focus: focus, now: now, clock: clock), layout: layout)
+        kept.day(layout, inFront: router.selectedTab == .home) {
+            HomeDay(
+                HomeFacts(store: store, device: device, reminding: reminders.reminding, health: health, focus: focus, now: now, clock: clock),
+                layout: layout)
+        }
     }
 
     /// One column: the day, then your friends' (D1, D1b).
@@ -121,6 +126,20 @@ private struct HomePage: View {
                 HomeRail(now: now, model: model, pendingAt: day.checkins.pendingAt, saysNotEncrypted: day.saysNotEncrypted)
             }
         }
+    }
+}
+
+/// The day as Home last showed it. It reads every tracker, and Home stays alive
+/// behind the other places: under them it stands, so an entry logged there
+/// waits for the moment Home is back.
+@MainActor final class KeptDay {
+    private var held: (layout: HomeDay.Layout, day: HomeDay)?
+
+    func day(_ layout: HomeDay.Layout, inFront: Bool, _ make: () -> HomeDay) -> HomeDay {
+        if !inFront, let held, held.layout == layout { return held.day }
+        let day = make()
+        held = (layout, day)
+        return day
     }
 }
 
