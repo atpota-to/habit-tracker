@@ -116,7 +116,9 @@ struct FocusBar<Progress: View>: View {
         if !progress.isEmpty {
             progress
         } else if let title {
-            Text(verbatim: title).type(.buttonSm).lineLimit(1)
+            // Whole while the bar has the room: an even share of it cuts a long
+            // name at the largest text sizes.
+            Text(verbatim: title).type(.buttonSm).lineLimit(1).layoutPriority(1)
         } else {
             Color.clear.frame(height: 1).accessibilityHidden(true)
         }
