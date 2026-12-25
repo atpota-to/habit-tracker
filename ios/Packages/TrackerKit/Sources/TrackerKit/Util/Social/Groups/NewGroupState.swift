@@ -236,6 +236,12 @@ public struct NewGroupState: Sendable, Hashable {
         return (half.uri, people.filter { half.pending.contains($0.did) }, half.named ? nil : plan(myDid: myDid).name)
     }
 
+    /// Whoever was picked while it was made, and isn't in it.
+    public func late(myDid: String?) -> [PickedPerson] {
+        let waiting = Set(waiting(owner: myDid))
+        return people.filter { waiting.contains($0.did) }
+    }
+
     // MARK: The page
 
     public enum Page: Sendable, Hashable {

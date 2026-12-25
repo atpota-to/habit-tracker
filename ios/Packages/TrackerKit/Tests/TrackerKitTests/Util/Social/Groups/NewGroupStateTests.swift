@@ -120,6 +120,12 @@ import Testing
         guard case .half(let page) = s.page(Self.ready, online: true, myDid: Self.me) else { Issue.record("not the half page"); return }
         #expect(page.line == "Adding people stopped part way, so 1 of the 3 people you picked isn’t in it yet, and it has no name yet.")
         #expect(s.asIs(myDid: Self.me)?.add == [ana])
+        // Finished with everyone sent, she is still to ask for.
+        _ = s.finish(myDid: Self.me)
+        let leo = PickedPerson(did: "did:plc:leo", handle: "leo.test")
+        s.edit(people: [Self.mira, ana, leo])
+        _ = s.finished(GroupStepsResult(uri: "at://new", failed: nil, pending: [], named: true))
+        #expect(s.late(myDid: Self.me) == [leo] && s.unfinished == nil)
     }
 
     /// The space step failed, but its answer may only have been lost: the

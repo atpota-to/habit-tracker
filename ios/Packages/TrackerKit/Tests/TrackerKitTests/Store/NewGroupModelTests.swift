@@ -49,6 +49,20 @@ private let down = XRPCError(status: 503, code: nil, message: "down")
         #expect(!model.state.hasDraft)
     }
 
+    /// Its fields stay open while it is made: who is picked by then waits in
+    /// the group's Add people, and isn't dropped without a word.
+    @Test func pickedWhileItWasMade() async throws {
+        let social = try await world(), model = model(social)
+        let gate = social.repo.hold(putRecord)
+        let making = Task { await model.create() }
+        await social.until { gate.isWaiting }
+        let ana = PickedPerson(did: "did:plc:ana", handle: "ana.test")
+        model.picker.hold([PickedPerson(did: rowan), ana])
+        gate.open()
+        #expect(await making.value == .open(try #require(social.cx.spaces.groups.first?.uri), waiting: [ana], name: nil))
+        #expect(called(social, putMember).suffix(2) == [mira, rowan] && said(social) == ["Crew is ready."])
+    }
+
     /// It stopped at the people: finished from there, or opened as it is.
     @Test func finishingOne() async throws {
         let social = try await world(), model = model(social)
