@@ -31,6 +31,7 @@ struct TrackerPreview: View {
     private let auto: AutoPreviewTile?
     @Environment(TrackerStore.self) private var store
     @Environment(\.storeClock) private var clock
+    @Environment(\.dynamicTypeSize) private var textSize
 
     /// - Parameters:
     ///   - isAsked: Whether a check-in can ask about it; without one there is no
@@ -95,7 +96,8 @@ struct TrackerPreview: View {
             .background(Palette.surface, in: .rounded(Space.s5))
             .innerRing(Palette.fill2, in: .rounded(Space.s5))
             caption("On your board")
-            tile(model, color: color).frame(width: 220)
+            // The board is one column at the largest text sizes.
+            tile(model, color: color).frame(maxWidth: textSize.isAccessibilitySize ? .infinity : 220)
         }
     }
 

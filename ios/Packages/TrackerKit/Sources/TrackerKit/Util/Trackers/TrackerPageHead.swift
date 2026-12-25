@@ -185,7 +185,7 @@ extension TrackerPage {
             streak = WorkoutStreak(done: count, of: timesPerPeriod(g))
         }
         return WorkoutWeek(hasDistance: hasDistance, held: held, distance: distance, count: count,
-                           countText: Workout.countWords(Double(count), Workout.sportEntry(of: t)),
+                           countText: Workout.countWords(Double(count), Workout.sportEntry(of: t), locale: locale),
                            goal: distance == nil ? nil : weekGoal(t, entries, page), streak: streak,
                            lastDate: entries.latestDay)
     }
@@ -236,7 +236,7 @@ extension TrackerPage {
         guard let w = workoutWeek(t, entries, now: now, cal: cal, locale: locale, context: context, viewer: viewer)
         else { return nil }
         let sport = Workout.sportEntry(of: t)
-        if let s = w.streak { return "\(s.done) of \(Workout.countWords(Double(s.of), sport)) this week" }
+        if let s = w.streak { return "\(s.done) of \(Workout.countWords(Double(s.of), sport, locale: locale)) this week" }
         if w.held { return "" }
         if let g = w.goal { return "\(g.current) of \(g.target) this week" }
         if w.lastDate == nil { return "No \(sport.plural) yet" }
@@ -336,8 +336,8 @@ extension TrackerPage {
         let counted = w.count > 0 ? "\(w.countText)." : last
         if let s = w.streak {
             let left = max(0, s.of - s.done)
-            return hero("\(s.done)", "of \(Workout.countWords(Double(s.of), sport))",
-                        left > 0 ? "\(Workout.countWords(Double(left), sport)) to go this week." : "Done for this week.",
+            return hero("\(s.done)", "of \(Workout.countWords(Double(s.of), sport, locale: page.locale))",
+                        left > 0 ? "\(Workout.countWords(Double(left), sport, locale: page.locale)) to go this week." : "Done for this week.",
                         HeroProgress(value: Double(min(s.done, s.of)), max: Double(s.of)))
         }
         // Distance's values not read yet: no figure, never a 0 that would read as none.

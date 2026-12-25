@@ -27,6 +27,8 @@ import TrackerKit
     @ObservationIgnored private let store: TrackerStore
     @ObservationIgnored private let toasts: ToastCenter
     @ObservationIgnored private let clock: any StoreClock
+    /// What a count is written in.
+    var locale: Locale { clock.locale }
 
     init(trackerUri: String, store: TrackerStore, toasts: ToastCenter, clock: any StoreClock) {
         self.trackerUri = trackerUri
@@ -87,7 +89,7 @@ import TrackerKit
         if let listed, listed.from == from { return listed.as }
         let found = WorkoutImport.importCandidates(
             from.tracker, from.reads, held: from.held, rows: from.rows, trackerNames: from.names, now: now,
-            dates: Dates(cal: clock.cal, words: DateWords(locale: clock.locale, cal: clock.cal)), viewer: from.viewer)
+            dates: Dates(cal: clock.cal, words: DateWords(locale: locale, cal: clock.cal)), viewer: from.viewer)
         listed = (from, found)
         return found
     }
@@ -96,7 +98,7 @@ import TrackerKit
     /// found", "1 run found. Couldn’t read broken.gpx: …".
     func status(_ list: ImportCandidates) -> String {
         if state.reading { return WorkoutImport.readingWords(state.pending) }
-        let found = list.found.isEmpty ? "" : WorkoutImport.foundWords(list.found, tracker)
+        let found = list.found.isEmpty ? "" : WorkoutImport.foundWords(list.found, tracker, locale: locale)
         guard !list.problems.isEmpty else { return found }
         return ((found.isEmpty ? [] : ["\(found)."]) + list.problems).joined(separator: " ")
     }
@@ -172,7 +174,7 @@ import TrackerKit
         state.beginCommit()
         switch state.finishCommit(store.importWorkouts(tracker, rows, now: clock.now())) {
         case .imported(let count):
-            toasts.push(WorkoutImport.importedWords(count, tracker), .success, ttl: .milliseconds(2500))
+            toasts.push(WorkoutImport.importedWords(count, tracker, locale: locale), .success, ttl: .milliseconds(2500))
             close()
         case .waiting, .nothing: break
         }

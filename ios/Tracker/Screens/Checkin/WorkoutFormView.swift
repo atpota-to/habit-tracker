@@ -54,7 +54,7 @@ struct WorkoutFormView: View {
             if !form.error.isEmpty { errorLine(form.error) }
             ButtonRow(spacing: Space.s2) {
                 if let cancel { Button("Cancel", action: cancel).buttonStyle(.concept(.onSolidOutline, size: .sm)) }
-                Button(form.submitLabel, action: submit)
+                Button(form.submitLabel(locale: ask.flow.locale), action: submit)
                     .buttonStyle(.concept(.onSolid, full: true, busy: ask.session.engine.busy))
             }
         }
