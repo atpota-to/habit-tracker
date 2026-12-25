@@ -169,6 +169,27 @@ import Testing
         #expect(outbox.store() && file.appends == appends, "nothing waits")
     }
 
+    /// With no room for another line the queue is written over the log's own.
+    /// The first version is in it, and the second has been sent: a launch must
+    /// not send the first one over that.
+    @Test func overItsOwnLines() throws {
+        let outbox = try file.open()
+        let a = V.op("A", "entry", "e1", ["note": "a long one"], ts: 1), b = V.op("B", "entry", "e1", ["note": "short"], ts: 2)
+        let c = V.op("C", "entry", "e2", ts: 3)
+        try outbox.add(a)
+        file.isFull = true
+        try outbox.add([b, c])
+        #expect(!outbox.store() && file.lines.count == 1, "more than there is room for")
+        try outbox.deleteIf(key: c.key, matching: c)
+        let size = file.data?.count
+        #expect(try outbox.store() && outbox.isStored && file.open().ops(for: V.me) == [b])
+        try outbox.deleteIf(key: b.key, matching: b)
+        #expect(try outbox.store() && file.open().ops(for: V.me).isEmpty && file.data?.count == size && file.lines.isEmpty)
+        file.isFull = false
+        try outbox.add(c)
+        #expect(try outbox.isStored && file.open().ops(for: V.me) == [c])
+    }
+
     /// A log cut down to its live ops has them all, the waiting ones too.
     @Test func waitingLinesAndCompaction() throws {
         let outbox = try file.open()
