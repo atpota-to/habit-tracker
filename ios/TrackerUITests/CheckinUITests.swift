@@ -304,6 +304,7 @@ nonisolated final class CheckinUITests: XCTestCase {
         ] {
             let app = open(route, fixture: fixture)
             XCTAssertTrue(app.descendants(matching: .any)[first].firstMatch.waitForExistence(timeout: 60))
+            if fixture == "evening:2" { try assertReads(app, ["Stretch: done", "Undo Stretch", "Add a note to Stretch", first], fixture) }
             try auditThemes(app, fixture)
         }
     }
