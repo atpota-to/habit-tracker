@@ -54,13 +54,14 @@ import Testing
     // MARK: Required reasons
 
     /// Apple's list (Describing use of required reason API), and the ways
-    /// Foundation has to the same answers.
-    private static let required: [(category: String, call: Regex<Substring>)] = [
-        ("FileTimestamp", /\b(?:creationDate|modificationDate|fileModificationDate|(?:creation|contentModification)DateKey|contentModificationDate|attributesOfItem|f?getattrlist(?:bulk|at)?)\b|(?:^|[^\w.])[fl]?stat(?:at)?\(/),
-        ("SystemBootTime", /\b(?:systemUptime|mach_absolute_time)\b/),
-        ("DiskSpace", /\b(?:volume(?:Available|Total)Capacity\w*|systemFreeSize|systemSize|attributesOfFileSystem|f?stat(?:v)?fs)\b/),
-        ("ActiveKeyboards", /\bactiveInputModes\b/),
-        ("UserDefaults", /\b(?:NS)?UserDefaults\b|@AppStorage\b/),
+    /// Foundation has to the same answers. A file with none of a category's
+    /// `words` has no call of it, which is far quicker to tell.
+    private static let required: [(category: String, words: [String], call: Regex<Substring>)] = [
+        ("FileTimestamp", ["creationDate", "odificationDate", "attributesOfItem", "getattrlist", "stat(", "statat("], /\b(?:creationDate|modificationDate|fileModificationDate|(?:creation|contentModification)DateKey|contentModificationDate|attributesOfItem|f?getattrlist(?:bulk|at)?)\b|(?:^|[^\w.])[fl]?stat(?:at)?\(/),
+        ("SystemBootTime", ["systemUptime", "mach_absolute_time"], /\b(?:systemUptime|mach_absolute_time)\b/),
+        ("DiskSpace", ["Capacity", "systemFreeSize", "systemSize", "attributesOfFileSystem", "statfs", "statvfs"], /\b(?:volume(?:Available|Total)Capacity\w*|systemFreeSize|systemSize|attributesOfFileSystem|f?stat(?:v)?fs)\b/),
+        ("ActiveKeyboards", ["activeInputModes"], /\bactiveInputModes\b/),
+        ("UserDefaults", ["UserDefaults", "@AppStorage"], /\b(?:NS)?UserDefaults\b|@AppStorage\b/),
     ]
 
     /// Every category the code calls is in the manifest, and no other.
@@ -68,9 +69,11 @@ import Testing
     func everyRequiredReasonIsTheCodes(_ product: Product) throws {
         var called: [String: String] = [:]
         for folder in product.sources {
-            for (path, line, code) in try SourceFiles.lines(under: folder, inRelease: true) {
-                for (category, call) in Self.required where called[category] == nil && code.firstMatch(of: call.wordBoundaryKind(.simple)) != nil {
-                    called[category] = "\(path):\(line): \(code)"
+            for (path, lines) in Dictionary(grouping: try SourceFiles.lines(under: folder, inRelease: true), by: \.path) {
+                let text = lines.map(\.code).joined(separator: "\n")
+                for (category, words, call) in Self.required where called[category] == nil && words.contains(where: text.contains) {
+                    guard let first = lines.first(where: { $0.code.firstMatch(of: call.wordBoundaryKind(.simple)) != nil }) else { continue }
+                    called[category] = "\(path):\(first.line): \(first.code)"
                 }
             }
         }

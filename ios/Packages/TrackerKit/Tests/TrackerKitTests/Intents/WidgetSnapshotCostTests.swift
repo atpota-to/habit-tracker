@@ -16,7 +16,7 @@ import Testing
 
     /// A check-in of every kind over `trackers` trackers with `days` days of
     /// entries, and `occurrences` of the check-ins.
-    private func account(trackers: Int = 40, days: Int = 100, occurrences: Int = 2000) async {
+    private func account(trackers: Int = 40, days: Int = 100, occurrences: Int = 4000) async {
         await world.signInThenOffline()
         let model = CheckinModel(cal: world.clock.cal), today = world.clock.cal.dayKey(now)
         func day(_ ago: Int) -> String { model.addDays(today, Double(-ago)) ?? today }
@@ -49,17 +49,17 @@ import Testing
         }
     }
 
-    /// The least of a few goes: what else the machine does only ever adds.
-    private func least(_ goes: Int = 7, _ work: () -> Void) -> Double { (0 ..< goes).map { _ in cpuSeconds(work) }.min() ?? 0 }
-
     /// Every moment of the week together costs less than reading each stored
     /// occurrence once. Asked one moment after another, it was four times that.
     @Test func aWeekReadsNothingTwice() async {
         await account()
         #expect(store.checkinMoments(now: now, health: [:]).count > 7)
-        let week = least { _ = store.checkinMoments(now: now, health: [:]) }
         let model = CheckinModel(cal: world.clock.cal), records = store.checkinRecords.map(OccurrenceRecord.init)
-        let once = least { for record in records { _ = model.readOccurrence(record) } }
+        // By turns, so that whatever slows one of them slows the other.
+        let goes = (0 ..< 7).map { _ in
+            (cpuSeconds { _ = store.checkinMoments(now: now, health: [:]) }, cpuSeconds { for record in records { _ = model.readOccurrence(record) } })
+        }
+        let week = goes.map(\.0).min() ?? 0, once = goes.map(\.1).min() ?? 0
         #expect(week < once, "\(week * 1000) ms for the week, \(once * 1000) ms to read each record")
     }
 
@@ -75,8 +75,8 @@ import Testing
             store.glance.keep([])
             return cpuSeconds { _ = store.widgetSnapshot(now: now) }
         }
-        _ = afresh()
-        let next = (0 ..< 5).map { _ in changed() }.min() ?? 0, first = (0 ..< 5).map { _ in afresh() }.min() ?? 0
+        let goes = (0 ..< 7).map { _ in (afresh(), changed()) }
+        let first = goes.map(\.0).min() ?? 0, next = goes.map(\.1).min() ?? 0
         #expect(next * 2 < first, "\(next * 1000) ms after a change, \(first * 1000) ms from nothing")
     }
 
@@ -84,11 +84,13 @@ import Testing
     /// the one made from nothing.
     @Test func whatIsRememberedNeverShows() async throws {
         await account(trackers: 12, days: 9, occurrences: 40)
-        var random = Mulberry32(61), seen: Set<Data> = []
+        var random = Mulberry32(61), seen: Set<Data> = [], kinds: Set<Int> = []
         for step in 0 ..< 200 {
             let t = store.trackers.isEmpty ? nil : store.trackers[random.next(store.trackers.count)]
             let when = now.addingTimeInterval(Double(random.next(14) * 43_200))
-            switch (random.next(11), t) {
+            let kind = random.next(11)
+            kinds.insert(kind)
+            switch (kind, t) {
             case (0, _): store.trackers.append(V.row("number", "n\(step)", ["name": .string("New \(step)"), "inputMethod": "rating"]))
             case (1, let t?): store.trackers.removeAll { $0.uri == t.uri }
             case (2, let t?): store.trackers = store.trackers.map { row in
@@ -125,22 +127,6 @@ import Testing
             try seen.insert(said.encoded())
         }
         #expect(seen.count > 150, "\(seen.count) different files")
+        #expect(kinds.count == 11, "every kind of change was tried")
     }
-}
-
-/// The generator the web's check scripts use.
-private struct Mulberry32: RandomNumberGenerator {
-    private var state: UInt32
-
-    init(_ seed: UInt32) { state = seed }
-
-    private mutating func word() -> UInt32 {
-        state = state &+ 0x6D2B_79F5
-        var t = (state ^ (state >> 15)) &* (1 | state)
-        t = (t &+ ((t ^ (t >> 7)) &* (61 | t))) ^ t
-        return t ^ (t >> 14)
-    }
-
-    mutating func next() -> UInt64 { UInt64(word()) << 32 | UInt64(word()) }
-    mutating func next(_ below: Int) -> Int { Int(UInt64(word()) * UInt64(below) >> 32) }
 }

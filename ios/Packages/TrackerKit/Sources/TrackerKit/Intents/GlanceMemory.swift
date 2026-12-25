@@ -29,7 +29,7 @@ final class GlanceMemory {
     /// A tracker's last entry of each day from `since` on.
     func days(of uri: String, _ entries: [EntryRef]?, since: String) -> [String: EntryRef] {
         guard let entries, !entries.isEmpty else { return [:] }
-        if let known = days[uri], known.since == since, known.entries.isTriviallyIdentical(to: entries) { return known.last }
+        if let known = days[uri], known.since == since, known.entries == entries { return known.last }
         var last: [String: EntryRef] = [:]
         for entry in entries {
             guard let day = entry.value["date"]?.stringValue, day >= since else { continue }
