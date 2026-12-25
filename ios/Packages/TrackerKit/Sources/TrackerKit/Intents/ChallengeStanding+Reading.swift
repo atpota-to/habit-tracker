@@ -19,12 +19,24 @@ public extension ChallengeStandingSnapshot {
     ///     nobody else on it yet, and until it has been read, your own figure
     ///     stands.
     ///   - tracker: yours that counts for it, whose colour it may wear.
-    init(_ challenge: ChallengeRef, board: ChallengeBoard, tracker: TrackerRef? = nil, now: Date, words: DateWords, viewer: UnitsViewer) {
+    ///   - last: what this account's was the last time. Until the standings are
+    ///     heard from, its place stands for as long as your own progress does.
+    init(_ challenge: ChallengeRef, board: ChallengeBoard, tracker: TrackerRef? = nil, last: ChallengeStandingSnapshot? = nil,
+         now: Date, words: DateWords, viewer: UnitsViewer) {
         self.init(reading: challenge, board: board, now: now, words: words, viewer: viewer)
         let v = challenge.challenge, days = (Groups.startDay(v), Groups.endDay(v))
         startsOn = days.0.isEmpty ? nil : days.0
         endsOn = days.1.isEmpty ? nil : days.1
         labelID = TrackerLabel(rawValue: Groups.challengeColor(challenge, tracker: tracker)) ?? .grey
+        own = Self.own(v, board, words: words, viewer: viewer)
+        if !board.isHeard, startsLine == nil, let last, last.rank != nil, last.challenge == self.challenge, last.own == own {
+            (rank, of, figure, gapLine) = (last.rank, last.of, last.figure, last.gapLine)
+        }
+    }
+
+    /// "47.6 of 100 km".
+    private static func own(_ v: ChallengeValue, _ board: ChallengeBoard, words: DateWords, viewer: UnitsViewer) -> String {
+        ChallengeReadings.readingText(board.status, format: ChallengeReadings.readingFormat(v, status: board.status, locale: words.locale, viewer: viewer))
     }
 
     private init(reading challenge: ChallengeRef, board: ChallengeBoard, now: Date, words: DateWords, viewer: UnitsViewer) {
@@ -37,8 +49,7 @@ public extension ChallengeStandingSnapshot {
         }
         let alone = SpaceURI.isSpace(challenge.uri) || !(challenge.space ?? "").isEmpty ? 0 : 1
         guard let you = board.you, board.ranked.count > alone else {
-            let format = ChallengeReadings.readingFormat(v, status: board.status, locale: words.locale, viewer: viewer)
-            self.init(challenge: named, figure: ChallengeReadings.readingText(board.status, format: format), endsAt: ends)
+            self.init(challenge: named, figure: Self.own(v, board, words: words, viewer: viewer), endsAt: ends)
             return
         }
         let isDays = board.measure == .days || Units.isString(v.raw["goal"]?.objectValue?["type"], "streak")

@@ -48,6 +48,10 @@ public struct ChallengeBoard: Sendable, Hashable {
         self.answered = answered
     }
 
+    /// Has anyone's standing come back? Until it has, a board without you on it
+    /// says nothing.
+    var isHeard: Bool { answered || !ranked.isEmpty }
+
     /// Your row, when the board has it.
     public var you: RankedRow? { ranked.first(where: \.you) }
 
