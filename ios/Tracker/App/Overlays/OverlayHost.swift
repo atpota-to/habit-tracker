@@ -57,7 +57,11 @@ private struct OverlaySheet: View {
             // holds still while a list loads or the keyboard comes. The rest of
             // how a sheet sits is the scaffold's. An iPad's dialog keeps the
             // size it asked for, and would be the home indicator taller.
-            if layout == .phone { sheet.presentationDetents([.large]) } else { sheet }
+            if layout == .phone {
+                sheet.environment(\.sheetFillsScreen, true).presentationDetents([.large])
+            } else {
+                sheet
+            }
         }
     }
 
