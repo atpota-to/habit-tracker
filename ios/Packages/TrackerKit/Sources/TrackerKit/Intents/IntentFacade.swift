@@ -40,6 +40,7 @@ public struct TrackerSnapshot: Sendable, Hashable, Codable, Identifiable {
     /// Its description.
     public var summary: String?
     public var labelID: TrackerLabel
+    public var glyph: GlyphName
     /// Kept in a private space, the account's own or a group's.
     public var inSpace: Bool
     public var inGroupSpace: Bool
@@ -57,8 +58,8 @@ public struct TrackerSnapshot: Sendable, Hashable, Codable, Identifiable {
     public init(id: String, name: String, substrate: Substrate, inputMethod: String? = nil, unit: String? = nil,
                 dimension: String? = nil, scale: Int = 0, entryMode: String? = nil, sport: String? = nil,
                 ratingRange: ClosedRange<Int>? = nil, categories: [String] = [], vocabulary: [String] = [],
-                summary: String? = nil, labelID: TrackerLabel = .grey, inSpace: Bool = false, inGroupSpace: Bool = false,
-                isConnected: Bool = false, fillsIn: Bool = false, isArchived: Bool = false, isMood: Bool = false,
+                summary: String? = nil, labelID: TrackerLabel = .grey, glyph: GlyphName = .amount, inSpace: Bool = false,
+                inGroupSpace: Bool = false, isConnected: Bool = false, fillsIn: Bool = false, isArchived: Bool = false, isMood: Bool = false,
                 figuresInApp: Bool = false) {
         self.id = id
         self.name = name
@@ -74,6 +75,7 @@ public struct TrackerSnapshot: Sendable, Hashable, Codable, Identifiable {
         self.vocabulary = vocabulary
         self.summary = summary
         self.labelID = labelID
+        self.glyph = glyph
         self.inSpace = inSpace
         self.inGroupSpace = inGroupSpace
         self.isConnected = isConnected
@@ -82,6 +84,9 @@ public struct TrackerSnapshot: Sendable, Hashable, Codable, Identifiable {
         self.isMood = isMood
         self.figuresInApp = figuresInApp
     }
+
+    /// A yes or no logged by hand: one tap does it, wherever it is drawn.
+    public var isHabit: Bool { substrate == .number && inputMethod == InputMethod.toggle.rawValue && !isConnected && !isArchived }
 }
 
 public struct CheckinSnapshot: Sendable, Hashable, Codable, Identifiable {
@@ -247,9 +252,18 @@ public struct ChallengeStandingSnapshot: Sendable, Hashable, Codable {
     /// "Starts Sunday 1 November", for one that hasn't.
     public var startsLine: String?
     public var endsAt: Date?
+    /// Its first and last day, "2026-10-01". It runs all of both.
+    public var startsOn: String?
+    public var endsOn: String?
+    /// The colour it is drawn in.
+    public var labelID: TrackerLabel
+    /// Your own progress as it was then, "47.6 of 100 km": what a place is
+    /// good for.
+    public var own: String?
 
     public init(challenge: ChallengeSnapshot, rank: Int? = nil, of: Int? = nil, figure: String, gapLine: String? = nil,
-                startsLine: String? = nil, endsAt: Date? = nil) {
+                startsLine: String? = nil, endsAt: Date? = nil, startsOn: String? = nil, endsOn: String? = nil, labelID: TrackerLabel = .grey,
+                own: String? = nil) {
         self.challenge = challenge
         self.rank = rank
         self.of = of
@@ -257,6 +271,10 @@ public struct ChallengeStandingSnapshot: Sendable, Hashable, Codable {
         self.gapLine = gapLine
         self.startsLine = startsLine
         self.endsAt = endsAt
+        self.startsOn = startsOn
+        self.endsOn = endsOn
+        self.labelID = labelID
+        self.own = own
     }
 }
 
