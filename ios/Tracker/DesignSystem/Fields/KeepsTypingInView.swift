@@ -26,6 +26,7 @@ private struct KeepsTypingInView: ViewModifier {
             .onReceive(Self.posted(UITextView.textDidBeginEditingNotification)) { _ in moment.keys += 1 }
             .onReceive(Self.posted(UITextView.textDidChangeNotification)) { _ in moment.keys += 1 }
             .onReceive(Self.posted(UIResponder.keyboardWillShowNotification)) { _ in FirstResponder.holdScrollStill() }
+            .onAppear { Trace.start() }
             .task(id: moment) {
                 // Once the sheet has its new height.
                 guard (try? await Task.sleep(for: .milliseconds(60))) != nil else { return }
@@ -47,6 +48,8 @@ extension FirstResponder {
     /// which SwiftUI runs on to the sheet's foot; in the second it is itself
     /// again, and would grow back from as much too short as it was too tall.
     fileprivate static func holdScrollStill() {
+        Trace.start()
+        Trace.say("hold: now \(now.map { String(describing: type(of: $0)) } ?? "nil")")
         guard DeviceTraits.isPhone, var view = (now as? UIView)?.superview else { return }
         while !(view is UIScrollView) {
             guard let parent = view.superview else { return }
@@ -60,6 +63,7 @@ extension FirstResponder {
             // add up. One that starts taller only closes with the foot.
             let start = keys.filter { $0.hasPrefix("bounds.size") }
                 .compactMap { ((layer.animation(forKey: $0) as? CABasicAnimation)?.fromValue as? CGSize)?.height }.reduce(0, +)
+            Trace.say("  \(type(of: view)) \(size) presented \(layer.presentation()?.bounds.size ?? .zero) start \(start) " + keys.map { k in let a = layer.animation(forKey: k); return "\(k) \((a as? CABasicAnimation)?.fromValue ?? "-") \(type(of: a!)) begin \(a!.beginTime) dur \(a!.duration) add \((a as? CABasicAnimation)?.isAdditive ?? false)" }.joined(separator: "; "))
             if start < 0 {
                 for key in keys where key.hasPrefix("bounds.size") || key.hasPrefix("position") { layer.removeAnimation(forKey: key) }
             }
