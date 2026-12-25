@@ -6,15 +6,18 @@
 import Foundation
 import Synchronization
 import SwiftUI
+import TrackerIntelligence
 import TrackerKit
 
 extension AppContainer {
     /// - Parameters:
     ///   - notifications: the stand-in a test looks into; `-push`'s otherwise.
     ///   - health: over samples of a test's own; `-health`'s otherwise.
+    ///   - intelligence: the on-device model; `-intelligence`'s otherwise.
     ///   - glance: what shows of the account outside the app; nothing does.
     static func preview(
-        _ world: PreviewWorld, notifications: PreviewNotifications? = nil, health: HealthEngine? = nil, glance: GlanceSystem = GlanceSystem()
+        _ world: PreviewWorld, notifications: PreviewNotifications? = nil, health: HealthEngine? = nil, intelligence: (any IntelligenceModel)? = nil,
+        glance: GlanceSystem = GlanceSystem()
     ) -> AppContainer {
         guard let outbox = try? Outbox(log: OutboxLog(url: world.files.outboxLog)) else {
             preconditionFailure("The preview's folder can't be written")
@@ -25,6 +28,7 @@ extension AppContainer {
             clock: world.clock, ids: world.ids, connectivity: connectivity, isKnownOffline: { false }, outbox: outbox,
             snapshots: SnapshotCache(files: world.files), storeServices: world.services,
             images: PreviewImages.session(world.transport), health: health ?? PreviewHealth.engine(world),
+            intelligence: intelligence ?? PreviewIntelligence.launch,
             notifications: world.arguments.push == .system ? SystemNotifications()
                 : notifications ?? PreviewNotifications(world.arguments.push),
             files: world.files, glance: glance))

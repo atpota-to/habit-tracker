@@ -8,6 +8,7 @@
 
 import Foundation
 import Observation
+import TrackerIntelligence
 import TrackerKit
 import UIKit
 
@@ -27,6 +28,8 @@ import UIKit
     var healthSheet: HealthLinkModel?
     /// Apple Health is being asked whether it would show its own.
     private(set) var isAskingHealth = false
+    /// What makes more of a typed idea; nil without a model to ask.
+    @ObservationIgnored let shaping: IdeaShaping?
     /// What was asked, for the trackers Finish makes.
     @ObservationIgnored private var health: (receipt: HealthReceipt?, limitedFrom: String?) = (nil, nil)
     /// Finishing, or skipping.
@@ -41,12 +44,14 @@ import UIKit
     /// Counts the picks of a picture: only the last one is kept.
     @ObservationIgnored private var picks = 0
 
-    init(_ cx: SocialContext, device: CheckinDeviceStore, onboarding: OnboardingState, router: AppRouter) {
+    init(_ cx: SocialContext, device: CheckinDeviceStore, onboarding: OnboardingState, router: AppRouter,
+         intelligence: IntelligenceService? = nil) {
         self.cx = cx
         checkinDevice = device
         self.onboarding = onboarding
         self.router = router
         did = cx.store.did
+        shaping = intelligence.map { IdeaShaping($0, device: cx.store.healthDeviceWord) }
         state = FirstRunState(Self.reading(cx, device), path: router.gatePath, store: cx.store.onboardingFacts)
         takeInvite()
     }
@@ -93,6 +98,17 @@ import UIKit
     }
 
     var isOnline: Bool { cx.sync.online }
+
+    // MARK: - The ideas
+
+    /// The ones typed take the shape their words suggest while the page is up.
+    func shapeTyped() {
+        guard state.step == .ideas else { return }
+        shaping?.shape(state.custom, clock: cx.clock, system: cx.store.unitsViewer.system) { [weak self] idea in
+            guard let self, state.step == .ideas else { return }
+            state.shape(idea)
+        }
+    }
 
     // MARK: - Apple Health
 

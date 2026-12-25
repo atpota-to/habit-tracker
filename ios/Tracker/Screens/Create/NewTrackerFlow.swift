@@ -8,6 +8,7 @@
 // views of their own.
 
 import SwiftUI
+import TrackerIntelligence
 import TrackerKit
 
 struct NewTrackerFlow: View {
@@ -24,6 +25,7 @@ struct NewTrackerFlow: View {
     @Environment(\.storeClock) private var clock
     @Environment(\.layoutMode) private var layout
     @Environment(\.healthEngine) private var engine
+    @Environment(IntelligenceService.self) private var intelligence: IntelligenceService?
     @State private var model: NewTrackerViewModel?
 
     var body: some View {
@@ -34,7 +36,7 @@ struct NewTrackerFlow: View {
         .onAppear {
             guard model == nil else { return }
             let tools = TrackerSettingsTools(store: store, spaces: spaces, sync: sync, toasts: toasts, router: router, clock: clock)
-            let made = NewTrackerViewModel(step: step, kind: kind, startIn: startIn, tools: tools, engine: engine)
+            let made = NewTrackerViewModel(step: step, kind: kind, startIn: startIn, tools: tools, engine: engine, intelligence: intelligence)
 #if DEBUG
             PreviewNewTracker.answer(made, opening: step)
 #endif
@@ -138,6 +140,7 @@ private struct NewTrackerPage: View {
         // Return in a field is Next, or Create.
         .submitLabel(model.state.isLast ? .done : .next)
         .onSubmit { go(.next) }
+        .onDisappear { model.shaper?.stop() }
         .onChange(of: step) {
             scroll?.reveal(Self.top, anchor: .top)
             isTitleFocused = true
@@ -217,11 +220,12 @@ private struct NewTrackerPage: View {
                     if step == .goal {
                         Text(verbatim: CreateTrackerState.goalLede).type(.body, weight: .medium).foregroundStyle(Palette.dim)
                     }
+                    if step == .details, model.isShaped, let device = model.shaper?.device { SuggestedNote(device: device) }
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, layout == .phone ? Space.gutterTitle - Space.gutter : 0)
                 .padding(.bottom, layout == .phone ? 0 : 2)
-                NewTrackerStepView(model: model, step: step) { go(.idea($0)) }
+                NewTrackerStepView(model: model, step: step, go: go)
                     .sheet(item: Binding { model.linking } set: { model.linking = $0 }) { HealthLinkSheet(model: $0) }
                 if layout == .phone || textSize.isAccessibilitySize { onePageLink }
             }

@@ -6,6 +6,7 @@
 
 import Foundation
 import Observation
+import TrackerIntelligence
 import TrackerKit
 
 @MainActor @Observable final class CheckinSetupViewModel {
@@ -21,6 +22,8 @@ import TrackerKit
     /// The switch under Reminders.
     private(set) var reminder = ReminderSwitch()
     private(set) var stop: Stop?
+    /// What Suggest is doing, where there is a model to ask.
+    @ObservationIgnored let suggestions: QuestionSuggestions?
 
     @ObservationIgnored private let store: TrackerStore
     @ObservationIgnored private let device: CheckinDeviceStore
@@ -30,9 +33,11 @@ import TrackerKit
     @ObservationIgnored private let reminders: ReminderCenter
     @ObservationIgnored private let clock: any StoreClock
 
-    /// - Parameter health: This device's Apple Health links; nil without them.
+    /// - Parameters:
+    ///   - health: This device's Apple Health links; nil without them.
+    ///   - intelligence: The on-device model; nil offers no questions.
     init(id: String, store: TrackerStore, device: CheckinDeviceStore, health: HealthDeviceStore? = nil, sync: SyncStatus,
-         toasts: ToastCenter, reminders: ReminderCenter, clock: any StoreClock) {
+         toasts: ToastCenter, reminders: ReminderCenter, clock: any StoreClock, intelligence: IntelligenceService? = nil) {
         state = CheckinSetupState(id: id)
         self.store = store
         self.device = device
@@ -41,6 +46,7 @@ import TrackerKit
         self.toasts = toasts
         self.reminders = reminders
         self.clock = clock
+        suggestions = intelligence.map { QuestionSuggestions($0, device: store.healthDeviceWord) }
     }
 
     // MARK: The words
@@ -99,6 +105,7 @@ import TrackerKit
 
     /// Discard: the check-in as it is stored, and the switch as it was.
     func discard() {
+        suggestions?.stop()
         state.reset()
         reminder.discard()
         readReminder()
@@ -162,6 +169,17 @@ import TrackerKit
         var bare = row.tracker
         bare.value["prompt"] = nil
         return CheckinFlow.question(bare, viewer: store.unitsViewer)
+    }
+
+    /// Suggest was pressed: another way to ask it goes in its field, unless
+    /// that was typed in meanwhile.
+    func suggest(_ row: OrderRow) {
+        let uri = row.uri
+        suggestions?.suggest(for: row.tracker, instead: defaultQuestion(row), viewer: store.unitsViewer, field: { [weak self] in
+            self.flatMap { model in model.order.first { $0.uri == uri }.map(model.question) }
+        }, fill: { [weak self] question in
+            self?.edit { $0.prompts[uri] = question }
+        })
     }
 
     // MARK: Its times
