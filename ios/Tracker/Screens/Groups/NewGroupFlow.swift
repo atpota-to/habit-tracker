@@ -252,10 +252,13 @@ private struct NewGroupColumns<Content: View, Foot: View, Beside: View>: View {
     @Environment(\.dynamicTypeSize) private var textSize
 
     /// Side by side, or at the largest text sizes, where half the page holds a
-    /// word or two to the line, one under the other.
+    /// word or two to the line, one under the other. A phone has the form alone.
     private var columns: AnyLayout {
-        textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s4)) : AnyLayout(FormBesideLayout())
+        isPhone || textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s4)) : AnyLayout(FormBesideLayout())
     }
+
+    private var isPhone: Bool { layout == .phone }
 
     init(@ViewBuilder content: () -> Content, @ViewBuilder foot: () -> Foot = { EmptyView() },
          @ViewBuilder beside: () -> Beside = { EmptyView() }) {
@@ -265,33 +268,25 @@ private struct NewGroupColumns<Content: View, Foot: View, Beside: View>: View {
     }
 
     var body: some View {
-        if layout == .phone {
-            let page = ScrollView {
-                content
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(EdgeInsets(top: 18, leading: Space.gutter, bottom: Space.s6, trailing: Space.gutter))
-            }
-            .scrollDismissesKeyboard(.interactively)
-            if Foot.self == EmptyView.self {
-                page
-            } else {
-                page.scrollFoot(endPadding: Space.s6) {
-                    foot.padding(.horizontal, Space.gutter).padding(.vertical, Space.s3).hairline(.top)
+        let hasFoot = Foot.self != EmptyView.self
+        ScrollView {
+            columns {
+                VStack(alignment: .leading, spacing: 0) {
+                    content
+                    if !isPhone { foot.padding(.top, 28).padding(.bottom, Space.s6) }
                 }
+                .frame(maxWidth: isPhone ? .infinity : nil, alignment: .leading)
+                // A field's label is in line with the words beside the form.
+                .environment(\.controlsShareALine, !isPhone && Beside.self != EmptyView.self && !textSize.isAccessibilitySize)
+                if !isPhone { beside }
             }
-        } else {
-            ScrollView {
-                columns {
-                    VStack(alignment: .leading, spacing: 0) {
-                        content
-                        foot.padding(.top, 28).padding(.bottom, Space.s6)
-                    }
-                    // A field's label is in line with the words beside the form.
-                    .environment(\.controlsShareALine, Beside.self != EmptyView.self && !textSize.isAccessibilitySize)
-                    beside
-                }
-                .padding(EdgeInsets(top: Space.s10, leading: Space.s8, bottom: Space.s12, trailing: Space.s8))
-            }
+            .padding(isPhone
+                ? EdgeInsets(top: 18, leading: Space.gutter, bottom: Space.s6, trailing: Space.gutter)
+                : EdgeInsets(top: Space.s10, leading: Space.s8, bottom: Space.s12, trailing: Space.s8))
+        }
+        .scrollDismissesKeyboard(isPhone ? .interactively : .automatic)
+        .scrollFoot(endPadding: isPhone && hasFoot ? Space.s6 : 0, isShown: isPhone && hasFoot) {
+            foot.padding(.horizontal, Space.gutter).padding(.vertical, Space.s3).hairline(.top)
         }
     }
 }

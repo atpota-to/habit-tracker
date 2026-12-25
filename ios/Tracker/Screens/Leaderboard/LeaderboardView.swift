@@ -40,7 +40,6 @@ private struct LeaderboardScreen: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .pageEnd()
         .background(layout == .phone ? Palette.page : Palette.canvas)
         .subPage(LeaderboardWords.title)
         .refreshable { await board.refresh() }
