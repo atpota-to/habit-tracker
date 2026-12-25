@@ -160,11 +160,12 @@ public extension HomeModel {
                              letGo: Set<String> = [], remindersLive: Bool = true, now: Date, cal: JSCalendar) -> HomeCheckins {
         let list = list(config)
         guard !list.isEmpty else { return HomeCheckins() }
+        let model = CheckinModel(cal: cal), recent = model.recent(records, now: now)
         return CheckinReader(list: list, opts: CheckinOptions(pausedUntil: config?.pausedUntil, pauses: config?.pauses), devices: devices,
-                             records: records, ranking: HomeLetGo.withLetGo(records, letGo: letGo, now: now, cal: cal),
+                             records: records, recent: recent, ranking: HomeLetGo.withLetGo(recent, letGo: letGo, now: now, cal: cal),
                              trackers: CheckinModel.byUri(CheckinModel.askable(trackers, health: health)), entriesByTracker: entriesByTracker,
                              laterFor: HomeLetGo.laterWithLetGo(laterFor, letGo: letGo), letGo: letGo, remindersLive: remindersLive,
-                             now: now, model: CheckinModel(cal: cal)).home()
+                             now: now, model: model).home()
     }
 
     /// `lastFinishedRkey(records, checkinId)`: a check-in's newest finished
@@ -172,10 +173,12 @@ public extension HomeModel {
     static func lastFinishedRkey(_ records: [OccurrenceRecord], _ checkinId: String, cal: JSCalendar) -> String? {
         let model = CheckinModel(cal: cal)
         var best: ReadOccurrence?
-        for r in records {
-            guard let o = model.readOccurrence(r), JSText.utf8Equal(o.checkin, checkinId), o.finished, !o.rkey.isEmpty else { continue }
-            if let b = best, !(Analytics.precedes(b.date, o.date) || o.date == b.date && o.n > b.n) { continue }
-            best = o
+        // The newest are the store's last: read from there, hardly any other is
+        // read whole.
+        for r in records.reversed() {
+            guard let at = CheckinModel.place(r), JSText.utf8Equal(at.id, checkinId) else { continue }
+            if let b = best, !(Analytics.precedes(b.date, at.date) || at.date == b.date && at.n > b.n) { continue }
+            if let o = model.readOccurrence(r), o.finished { best = o }
         }
         return best?.rkey
     }
@@ -194,8 +197,10 @@ private struct CheckinReader {
     let list: [CheckinDef]
     let opts: CheckinOptions
     let devices: CheckinDeviceLookup?
-    /// The real records.
+    /// The real records, for the streak.
     let records: [OccurrenceRecord]
+    /// Last night's, this week's and today's.
+    let recent: [OccurrenceRecord]
     /// The same with the let go ones read as finished.
     let ranking: [OccurrenceRecord]
     let trackers: [String: TrackerRef]
@@ -310,7 +315,7 @@ private struct CheckinReader {
     private func lastNight(_ today: String) -> LastNight? {
         guard cal.parts(of: now).hour < 12, let yesterday = model.addDays(today, -1) else { return nil }
         var best: (o: ReadOccurrence, c: CheckinDef, ms: Double)?
-        for r in records {
+        for r in recent {
             guard let o = model.readOccurrence(r), o.date == yesterday, o.finished,
                   let c = list.first(where: { $0.id.map { JSText.utf8Equal($0, o.checkin) } ?? false }),
                   let ms = JSDate.parseMs(o.finishedAt, cal: cal) else { continue }

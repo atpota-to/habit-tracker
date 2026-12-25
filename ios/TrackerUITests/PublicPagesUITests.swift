@@ -36,7 +36,7 @@ nonisolated final class PublicPagesUITests: XCTestCase {
         XCTAssertEqual(app.textFields.count + app.textViews.count, 0, "\(page): nothing to write in")
     }
 
-    @MainActor func testAProfile() {
+    @MainActor func testAProfile() throws {
         let app = open("person:Mira")
         let name = app.staticTexts["Mira Okafor"].firstMatch
         XCTAssertTrue(name.waitForExistence(timeout: 90))
@@ -54,6 +54,7 @@ nonisolated final class PublicPagesUITests: XCTestCase {
         app.buttons["Check-ins"].tap()
         XCTAssertTrue(anything(app, "label == '4 likes'").waitForExistence(timeout: 30), "a figure to read")
         readsOnly(app, "Check-ins")
+        try assertReads(app, ["4 likes", "Replies, 2"], "Check-ins")
         app.buttons["Badges"].tap()
         XCTAssertTrue(anything(app, "label == 'The badge they wear'").waitForExistence(timeout: 30))
         readsOnly(app, "Badges")
@@ -176,6 +177,35 @@ nonisolated final class PublicPagesUITests: XCTestCase {
             way.firstMatch.tap()
             XCTAssertTrue(app.staticTexts["Check in once or twice a day. Track anything."].waitForExistence(timeout: 30))
         }
+    }
+
+    /// The bar's words are white over the page's colour, so the colour stays
+    /// behind them while the head goes under: the system's own edge is pale.
+    @MainActor func testTheBarKeepsTheColourBehindItsWords() throws {
+        try XCTSkipIf(isPad, "a page's colour is a card on an iPad")
+        let app = open("challenge:Autumn kilometres", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
+        let words = app.buttons["What is [App name]?"]
+        XCTAssertTrue(words.waitForExistence(timeout: 90) && app.staticTexts["Standings"].waitForExistence(timeout: 30))
+        let beside = CGPoint(x: words.frame.minX - 6, y: words.frame.midY)
+        let atRest = try colour(at: beside)
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -130)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertEqual(try colour(at: beside), atRest)
+        app.swipeUp()
+        app.swipeUp()
+        XCTAssertNotEqual(try colour(at: beside), atRest, "and gives way to the page")
+    }
+
+    /// The red, green and blue of a point of the screen, to the nearest 16.
+    @MainActor private func colour(at point: CGPoint) throws -> [Int] {
+        let screen = XCUIScreen.main.screenshot().image
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let context = try XCTUnwrap(CGContext(
+            data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let size = screen.size
+        context.draw(try XCTUnwrap(screen.cgImage), in: CGRect(x: -point.x, y: point.y - size.height + 1, width: size.width, height: size.height))
+        return pixel.prefix(3).map { (Int($0) + 8) / 16 }
     }
 
     @MainActor func testTheyPassTheSystemsAudit() throws {

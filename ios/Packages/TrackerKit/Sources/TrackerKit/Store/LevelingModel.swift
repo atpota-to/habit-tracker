@@ -32,6 +32,7 @@ import Observation
         var today: String
     }
     @ObservationIgnored private let localOnce = Memo<Key, LevelingSummary>()
+    @ObservationIgnored private let counted = Leveling.Memory()
 
     /// What the store's own records come to: the breakdown and the badges are
     /// always these.
@@ -45,7 +46,7 @@ import Observation
             Leveling(cal: cal).derive(
                 LevelingInput(trackers: key.trackers, entriesByTracker: key.entries, folders: key.folders, challenges: key.challenges,
                               participations: key.participations, dashboards: key.dashboards, follows: key.follows, likes: key.likes,
-                              referrals: key.referrals), now: now)
+                              referrals: key.referrals), now: now, memory: counted)
         }
     }
 
