@@ -18,17 +18,26 @@ import UIKit
 extension View {
     /// On each place's stack: a press on the tab bar asks the page showing
     /// first, and a bar that is away is so from the start.
-    func guardsTabBar(isAway: Bool) -> some View {
-        background { TabPressGuard(isBarAway: isAway).frame(width: 0, height: 0).accessibilityHidden(true) }
+    func guardsTabBar(_ bar: PlacesBar, isAway: Bool) -> some View {
+        background { TabPressGuard(bar: bar, isBarAway: isAway).frame(width: 0, height: 0).accessibilityHidden(true) }
     }
 }
 
+/// The bar of the four places, as UIKit has it.
+@MainActor @Observable final class PlacesBar {
+    @ObservationIgnored fileprivate weak var tabs: UITabBarController?
+    /// It has appeared.
+    fileprivate(set) var isUp = false
+    var isShown: Bool { tabs?.isTabBarHidden == false }
+}
+
 private struct TabPressGuard: UIViewControllerRepresentable {
+    let bar: PlacesBar
     let isBarAway: Bool
     @Environment(AppRouter.self) private var router
 
     func makeUIViewController(context: Context) -> TabFinder {
-        let finder = TabFinder(router: router)
+        let finder = TabFinder(router: router, bar: bar)
         finder.isBarAway = isBarAway
         return finder
     }
@@ -40,11 +49,13 @@ private struct TabPressGuard: UIViewControllerRepresentable {
 private final class TabFinder: UIViewController {
     var isBarAway = false
     private let router: AppRouter
+    private let bar: PlacesBar
     /// The controller holds its delegate weakly.
     private var presses: TabPresses?
 
-    init(router: AppRouter) {
+    init(router: AppRouter, bar: PlacesBar) {
         self.router = router
+        self.bar = bar
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -62,6 +73,12 @@ private final class TabFinder: UIViewController {
         let presses = TabPresses(router: router, inner: tabs.delegate)
         self.presses = presses
         tabs.delegate = presses
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard !bar.isUp, let tabs = tabBarController else { return }
+        (bar.tabs, bar.isUp) = (tabs, true)
     }
 }
 
