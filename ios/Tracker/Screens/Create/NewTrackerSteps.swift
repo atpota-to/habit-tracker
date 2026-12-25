@@ -372,6 +372,5 @@ private struct OnePage: View {
                 }
             }
         }
-        .padding(.top, Space.s2)
     }
 }

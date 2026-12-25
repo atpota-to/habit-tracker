@@ -28,7 +28,7 @@ struct AppEffects: ViewModifier {
             .modifier(ConnectionAnnouncer(sync: container.sync, auth: container.auth))
             .modifier(SignInPromptEffect(auth: container.auth, sync: container.sync, toasts: container.toasts))
             .modifier(LoadErrorPromptEffect(auth: container.auth, sync: container.sync, store: container.store,
-                                            loadErrors: container.loadErrors))
+                                            router: container.router, loadErrors: container.loadErrors))
             .modifier(KeyboardWatch(device: container.device))
             .modifier(ShellShortcuts(router: container.router))
             .modifier(TrackersViewScene(router: container.router))
