@@ -16,7 +16,7 @@ struct SupportSheet: View {
     @Environment(\.locale) private var locale
     @Environment(\.purchase) private var purchase
     @Environment(\.dismiss) private var dismiss
-    @State private var legal: LegalPage?
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         let inputs = support.inputs(online: sync.online, signedIn: true, backendConfigured: services?.config.backendURL != nil)
@@ -33,7 +33,6 @@ struct SupportSheet: View {
             Button(SupportSheetModel.isSupporter(inputs) ? SupportWords.done : SupportWords.notNow) { dismiss() }
                 .buttonStyle(.concept(.secondary, full: true))
         }
-        .legalSheet(services?.config, page: $legal)
         // As it opens, and when the network is back under it.
         .task(id: sync.online) {
             support.readStatusTwice()
@@ -72,8 +71,8 @@ struct SupportSheet: View {
     private func links(_ content: SupportSheetContent) -> some View {
         FlowLayout(spacing: 0, lineSpacing: 0) {
             ForEach([(LegalPage.terms, SupportWords.terms), (.privacy, SupportWords.privacy)], id: \.0) { page, words in
-                if services.flatMap({ page.url($0.config) }) != nil {
-                    Button(words) { legal = page }
+                if let config = services?.config, page.url(config) != nil {
+                    Button(words) { SafariSheet.open(page, config, openURL: openURL) }
                         .buttonStyle(.concept(.text, size: .sm))
                         .accessibilityAddTraits(.isLink)
                         .accessibilityRemoveTraits(.isButton)
