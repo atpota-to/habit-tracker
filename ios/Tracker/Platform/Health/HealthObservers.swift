@@ -131,9 +131,8 @@ import TrackerKit
     private func letGo(but wanted: Set<HKSampleType>) {
         do {
             let gone = try anchors.types().subtracting(wanted.map(\.identifier))
-            guard !gone.isEmpty else { return }
             for type in HealthLinkRegistry.all where gone.contains(type.identifier) { deliver(type, nil) }
-            try anchors.keep(only: Set(wanted.map(\.identifier)))
+            if wanted.isEmpty { try anchors.forget() } else { try anchors.keep(only: Set(wanted.map(\.identifier))) }
         } catch {
             log(.info, "health: anchors not read yet")
         }

@@ -28,38 +28,36 @@ struct ChallengePageView: View {
 
     private func page(_ now: Date) -> some View {
         let read = read(now), facts = read.facts, color = TrackerLabel(rawValue: model.color(challenge))
+        let isPhone = layout == .phone
         let foot = ChallengePage.foot(facts, now: now, cal: clock.cal), notice = ChallengePage.notice(facts, now: now, cal: clock.cal)
         let actions = ChallengeFootView(model: model, foot: foot, main: read.main, tracker: facts.tracker, color: color,
-                                        size: layout == .phone ? .lg : .md)
+                                        size: isPhone ? .lg : .md)
         return SolidPage(name, label: color) {
             ChallengeHead(facts: facts, name: name, color: color, now: now)
         } panel: {
             if let notice { ChallengeNotice(notice: notice) }
-            if layout == .phone {
-                VStack(alignment: .leading, spacing: Space.s5) {
-                    ChallengeStandingsView(model: model, facts: facts, color: color, now: now)
-                    ChallengeInvitedView(people: model.invited)
-                    ChallengeNotesView(model: model, facts: facts, now: now)
-                }
-                .padding(.top, notice == nil ? -2 : 0)
-                .padding(.bottom, Space.s8)
-            } else {
-                if !foot.isEmpty {
-                    actions.frame(maxWidth: 560, alignment: .leading).padding(.top, Space.s4).padding(.bottom, Space.s6)
-                }
-                PageColumns {
-                    MainColumn {
+            if !isPhone, !foot.isEmpty {
+                actions.frame(maxWidth: 560, alignment: .leading).padding(.top, Space.s4).padding(.bottom, Space.s6)
+            }
+            // One column of notes for both, so a window made narrower keeps the
+            // one being written.
+            PageColumns {
+                MainColumn {
+                    VStack(alignment: .leading, spacing: isPhone ? Space.s5 : Space.s4) {
                         ChallengeStandingsView(model: model, facts: facts, color: color, now: now)
+                        if isPhone { ChallengeInvitedView(people: model.invited) }
                         ChallengeNotesView(model: model, facts: facts, now: now)
                     }
-                    ChallengeRail(facts: facts, people: model.invited)
                 }
+                if !isPhone { ChallengeRail(facts: facts, people: model.invited) }
             }
+            .padding(.top, isPhone && notice == nil ? -2 : 0)
+            .padding(.bottom, isPhone ? Space.s8 : 0)
         }
         .toolbar { if !isSignedOut { ChallengeTools(model: model, challenge: challenge, facts: facts, now: now) } }
-        .pageFootBar(isShown: layout == .phone && !foot.isEmpty) { actions }
+        .pageFootBar(isShown: isPhone && !foot.isEmpty) { actions }
         .saysLoadError(notice?.isFailure == true)
-        .refreshable { await store.refresh() }
+        .pullsToRefresh { await store.refresh() }
         .onChange(of: facts.placeUnknown, initial: true) { _, unknown in if !unknown { takeLink(facts, now) } }
         .sheet(item: $model.sheet, onDismiss: post) { sheet in
             switch sheet {

@@ -780,15 +780,6 @@ import TrackerKit
     /// The web's privacy policy, terms or contact page, in a Safari sheet.
     func openLegal(_ page: LegalPage) { legalPage = page }
 
-    // The names the web keeps for older code.
-    @discardableResult func openDetail(_ uri: String) -> Bool { openTracker(uri) }
-    @discardableResult func openHistory(_ uri: String) -> Bool { openTrackerHistory(uri) }
-    @discardableResult func openChallengeDetail(_ uri: String) -> Bool { openChallenge(uri) }
-    @discardableResult func openUserProfile(_ did: String?, actor: PersonRef? = nil, tab: ProfileTab? = nil) -> Bool {
-        openProfile(did, tab: tab, hint: actor)
-    }
-    @discardableResult func closeSheet() -> Bool { goBack() }
-
     // MARK: The sheets that are no page
 
     @discardableResult

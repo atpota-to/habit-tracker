@@ -131,7 +131,7 @@ public extension CheckinFlow {
 
     /// "A line for garden log", in an empty note.
     static func notePrompt(_ t: TrackerRef) -> String {
-        "A line for \((Analytics.truthyString(t.value["name"]) ?? "today").lowercased())"
+        "A line for \(GoalText.jsLowerCase(Analytics.truthyString(t.value["name"]) ?? "today"))"
     }
 }
 

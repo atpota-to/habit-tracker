@@ -94,12 +94,6 @@ typealias AppOverlay = OverlayQueue.Overlay<OverlayPayload>
         settle()
     }
 
-    /// The web's `setOverlayBusy`, which holds off an update of the app while a
-    /// sheet has work in it. An App Store update never reloads a running app, so
-    /// this does nothing; it stays a no-op so a screen can be ported line by
-    /// line (C-186).
-    func setOverlayBusy(_ id: String?, _ isBusy: Bool) {}
-
     // MARK: Standing aside
 
     /// Takes a sheet down for a page behind it to ask something, which it
@@ -118,15 +112,6 @@ typealias AppOverlay = OverlayQueue.Overlay<OverlayPayload>
     func close(_ id: String) {
         stack.close(id)
         settle()
-    }
-
-    /// What a sheet was to show couldn't be made: it goes, and a toast says so
-    /// (`OverlayBoundary`).
-    func closeUnopened(_ id: String, online: Bool, toasts: ToastCenter) {
-        close(id)
-        let words = online ? "Couldn’t open that. Try again."
-            : "That needs a connection the first time. Try again when you’re back online."
-        toasts.push(words, .error, ttl: .seconds(5))
     }
 
     /// A sign-out and every change of account: a request held for one account

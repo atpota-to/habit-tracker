@@ -115,6 +115,28 @@ private let putMember = "com.atproto.simplespace.putMember"
         model.stop()
     }
 
+    /// Leaving with the copy reads the check-ins, never read so far, to take it
+    /// out of them. Another account is in by the time they answer: it isn't told
+    /// that it left anything.
+    @Test func leavingAsTheAccountChanges() async throws {
+        let (social, model, _) = try await open()
+        model.openJoin()
+        model.choose(JoinModel.copyValue)
+        await model.join()
+        model.openLeave()
+        model.dropsCopy = true
+        social.store.known.remove(.checkins)
+        #expect(!social.store.isKnown(.checkins) && said(social).count == 1)
+        let gate = social.world.services.hold { $0.reads(.checkins) }, facts = try facts(model)
+        let leaving = Task { await model.leave(facts) }
+        await social.until { gate.isWaiting }
+        await social.change(to: "did:plc:other")
+        gate.open()
+        await leaving.value
+        #expect(!said(social).contains { $0.hasPrefix("You left") })
+        model.stop()
+    }
+
     /// 25 §3.5: figures that stay on this device can't count until they are
     /// copied in, which only the box says yes to.
     @Test func joiningWithOneAppleHealthFillsIn() async throws {

@@ -22,7 +22,7 @@ private struct DismissAttempts: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> DismissWatcher { DismissWatcher() }
 
     func updateUIViewController(_ watcher: DismissWatcher, context: Context) {
-        watcher.relay.action = action
+        watcher.action = action
         watcher.listen()
     }
 
@@ -30,7 +30,8 @@ private struct DismissAttempts: UIViewControllerRepresentable {
 }
 
 private final class DismissWatcher: UIViewController {
-    let relay = DismissRelay()
+    var action: () -> Void = {}
+    private var relay: DismissRelay?
     private weak var presentation: UIPresentationController?
 
     override func viewIsAppearing(_ animated: Bool) {
@@ -45,23 +46,29 @@ private final class DismissWatcher: UIViewController {
         while let parent = root.parent { root = parent }
         // Asked of a controller nobody presented, UIKit would make one.
         guard root.presentingViewController != nil, let presentation = root.presentationController,
-              presentation.delegate !== relay else { return }
-        relay.next = presentation.delegate
+              relay == nil || presentation.delegate !== relay else { return }
+        let relay = DismissRelay(next: presentation.delegate) { [weak self] in self?.action() }
+        self.relay = relay
         presentation.delegate = relay
         self.presentation = presentation
     }
 
     func leave() {
-        if let presentation, presentation.delegate === relay { presentation.delegate = relay.next }
+        if let presentation, let relay, presentation.delegate === relay { presentation.delegate = relay.next }
         presentation = nil
     }
 }
 
 private final class DismissRelay: NSObject, UISheetPresentationControllerDelegate {
-    var action: () -> Void = {}
-    /// SwiftUI's. UIKit asks the two below on the main thread, as it calls
-    /// everything here; NSObject only doesn't say so.
-    nonisolated(unsafe) weak var next: (any UIAdaptivePresentationControllerDelegate)?
+    /// SwiftUI's. The two at the end read it, which NSObject doesn't say are
+    /// asked on the main thread.
+    nonisolated weak let next: (any UIAdaptivePresentationControllerDelegate)?
+    private let action: () -> Void
+
+    init(next: (any UIAdaptivePresentationControllerDelegate)?, action: @escaping () -> Void) {
+        self.next = next
+        self.action = action
+    }
 
     func presentationControllerDidAttemptToDismiss(_ presentation: UIPresentationController) {
         next?.presentationControllerDidAttemptToDismiss?(presentation)

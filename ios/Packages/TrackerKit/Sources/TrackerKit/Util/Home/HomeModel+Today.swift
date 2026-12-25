@@ -334,7 +334,7 @@ extension HomeModel {
     }
 
     /// The scale's word for a rating: "Good"; "" without one.
-    private static func ratingWord(_ t: TrackerRef, _ real: Double) -> String {
+    static func ratingWord(_ t: TrackerRef, _ real: Double) -> String {
         let range = t.value["rating"]?.objectValue, low = jsNumber(range?["min"])
         let i = jsRound(real) - (low.isFinite ? low : 1)
         guard let labels = range?["labels"]?.arrayValue, i >= 0, i < Double(labels.count), i == i.rounded() else { return "" }

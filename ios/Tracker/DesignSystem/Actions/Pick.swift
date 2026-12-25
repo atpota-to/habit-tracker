@@ -73,8 +73,9 @@ struct PickButton: View {
                 Text(verbatim: title)
                     .type(onCard ? .buttonSm : .row, weight: .heavy, face: .display, line: onCard ? nil : 20)
                 if let sub {
-                    // One line, as drawn, until the text is larger than it was drawn at.
-                    Text(verbatim: sub).type(.micro).lineLimit(textSize > .large ? nil : 1)
+                    // One line, as drawn, until the text is larger than it was
+                    // drawn at; a little smaller in the narrowest window.
+                    Text(verbatim: sub).type(.micro).lineLimit(textSize > .large ? nil : 1).minimumScaleFactor(0.8)
                 }
             }
             .multilineTextAlignment(.center)

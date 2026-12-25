@@ -76,6 +76,13 @@ nonisolated struct HealthTable<Row: Codable & Sendable>: Sendable {
         return rows ?? [:]
     }
 
+    /// Nobody here uses Apple Health any more: every row goes, and so does a
+    /// file of them that couldn't be read. Throws while this one can't be.
+    mutating func forget() throws {
+        if try !rows().isEmpty { try change { $0 = [:] } }
+        try file.removeAside()
+    }
+
     /// Nothing changes when it can't be written.
     mutating func change(_ make: (inout [String: Row]) -> Void) throws {
         var rows = try rows()

@@ -51,9 +51,9 @@ private final class TabFinder: UIViewController {
 /// SwiftUI's own delegate, but for the presses a page asks about.
 private final class TabPresses: NSObject, UITabBarControllerDelegate {
     private let router: AppRouter
-    /// Set once, in `init`, and read by Objective-C's questions of what this
-    /// answers, which come on the main thread.
-    nonisolated(unsafe) private weak var inner: (any UITabBarControllerDelegate)?
+    /// Read by Objective-C's questions of what this answers, which NSObject
+    /// doesn't say come on the main thread.
+    nonisolated private weak let inner: (any UITabBarControllerDelegate)?
 
     init(router: AppRouter, inner: (any UITabBarControllerDelegate)?) {
         self.router = router

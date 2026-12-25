@@ -56,14 +56,14 @@ private struct FriendsScreen: View {
         ScrollViewReader { scroller in
             ScrollView {
                 MinuteClock { now in
-                    if layout == .phone { phone(now) } else { pad(now) }
+                    page(now)
                 }
             }
             .environment(\.pageScroller, scroller)
         }
         .background(layout == .phone ? Palette.page : Palette.canvas)
         .placePage("Friends")
-        .refreshable { await refresh() }
+        .pullsToRefresh { await refresh() }
         .modifier(ReadsAgainAfterAway(refresh: refresh))
         .moderation(moderation)
         .shortcutSearch($isSearching)
@@ -83,26 +83,43 @@ private struct FriendsScreen: View {
         }
     }
 
-    // MARK: A phone's column (D11)
+    // MARK: A phone's column (D11), iPad's two (DD5)
 
-    private func phone(_ now: Date) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            TabRootHeader("Friends") {
-                IconButton(label: PeopleSearch.label, icon: .search) { if isSearchOpen { closeSearch() } else { find() } }
-                    .accessibilityValue(ExpandedWords.of(isSearchOpen))
-                    .accessibilityFocused($isOnFind)
-                InviteMenu()
+    /// One page for both, so a window made narrower keeps its place, and a reply
+    /// or a name being typed.
+    private func page(_ now: Date) -> some View {
+        let isPhone = layout == .phone
+        return VStack(alignment: .leading, spacing: 0) {
+            if isPhone {
+                TabRootHeader("Friends") {
+                    IconButton(label: PeopleSearch.label, icon: .search) { if isSearchOpen { closeSearch() } else { find() } }
+                        .accessibilityValue(ExpandedWords.of(isSearchOpen))
+                        .accessibilityFocused($isOnFind)
+                    InviteMenu()
+                }
+                if isSearchOpen { searchRow }
             }
-            if isSearchOpen { searchRow }
             PageBody {
-                VStack(alignment: .leading, spacing: 0) {
-                    filter
-                    GroupsCarousel(model: groups, cx: cx, now: now).padding(.top, Space.s4)
-                    content(now).padding(.top, 14)
+                PageColumns {
+                    MainColumn {
+                        VStack(alignment: .leading, spacing: 14) {
+                            if !isPhone { padHead.zIndex(1) }
+                            filter
+                            if isPhone { GroupsCarousel(model: groups, cx: cx, now: now).padding(.top, Space.s4 - 14) }
+                            content(now)
+                        }
+                    }
+                    if !isPhone {
+                        Rail(label: "Groups, challenges and people") {
+                            GroupsRailCard(model: groups, cx: cx, now: now)
+                            if let featured = groups.featured { FeaturedChallengeCard(entry: featured) }
+                            BlueskySuggestionsCard(model: bluesky)
+                        }
+                    }
                 }
             }
-            .padding(.top, Space.s4)
-            .padding(.bottom, Space.s10)
+            .padding(.top, isPhone ? Space.s4 : Space.s8)
+            .padding(.bottom, isPhone ? Space.s10 : Space.s12)
         }
     }
 
@@ -131,29 +148,6 @@ private struct FriendsScreen: View {
     /// Where Find people goes: the field, opened first on a phone.
     private func find() {
         if layout == .phone, !isSearchOpen { isSearchOpen = true } else { isSearching = true }
-    }
-
-    // MARK: iPad's two columns (DD5)
-
-    private func pad(_ now: Date) -> some View {
-        PageBody {
-            PageColumns {
-                MainColumn {
-                    VStack(alignment: .leading, spacing: 14) {
-                        padHead.zIndex(1)
-                        filter
-                        content(now)
-                    }
-                }
-                Rail(label: "Groups, challenges and people") {
-                    GroupsRailCard(model: groups, cx: cx, now: now)
-                    if let featured = groups.featured { FeaturedChallengeCard(entry: featured) }
-                    BlueskySuggestionsCard(model: bluesky)
-                }
-            }
-        }
-        .padding(.top, Space.s8)
-        .padding(.bottom, Space.s12)
     }
 
     /// The search's list drops over what is under it. At the largest text the

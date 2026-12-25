@@ -12,18 +12,22 @@ extension EnvironmentValues {
 
 struct PageBody<Content: View>: View {
     private let wide: Bool
+    private let bleeds: Bool
     private let content: Content
     @Environment(\.layoutMode) private var layout
     @Environment(\.pageColumn) private var column
 
     /// - Parameter wide: Uses the whole width, for a board beside its inspector.
-    init(wide: Bool = false, @ViewBuilder content: () -> Content) {
+    /// - Parameter bleeds: Leaves the gutters to what is in it: a solid that
+    ///   goes to the edges.
+    init(wide: Bool = false, bleeds: Bool = false, @ViewBuilder content: () -> Content) {
         self.wide = wide
+        self.bleeds = bleeds
         self.content = content()
     }
 
     var body: some View {
-        PageBodyLayout(isPhone: layout == .phone, isWide: wide, column: column) {
+        PageBodyLayout(isPhone: layout == .phone, isWide: wide, bleeds: bleeds, column: column) {
             VStack(alignment: .leading, spacing: 0) { content }.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -33,10 +37,12 @@ struct PageBody<Content: View>: View {
 nonisolated struct PageBodyLayout: Layout {
     var isPhone: Bool
     var isWide: Bool
+    var bleeds = false
     var column = Space.contentMax
 
     /// The content's width, and how far in from the leading edge it starts.
     func content(in width: CGFloat) -> (width: CGFloat, inset: CGFloat) {
+        guard !bleeds else { return (width, 0) }
         let pad = isPhone ? Space.gutter : Space.mainPad(width: width)
         let room = max(width - 2 * pad, 0)
         let content = isWide ? room : min(room, column)
