@@ -99,7 +99,7 @@ nonisolated final class TrackersTests: XCTestCase {
         wait(starting(app, "Water, "), 10)
     }
 
-    /// / goes to the search and Esc clears it, with a hardware keyboard.
+    /// With a hardware keyboard / goes to the search, which a phone opens first, and Esc clears it.
     @MainActor func testTheKeyboardSearches() {
         let app = open()
         wait(starting(app, "Water, "))
@@ -232,7 +232,8 @@ nonisolated final class TrackersTests: XCTestCase {
     @MainActor func testTheLargestTextFits() throws {
         for (route, fixture) in [("/trackers", "default"), ("/trackers?group=folder", "areas"), ("/trackers/board", "default")] {
             let app = open(route, "-fixture", fixture, "-spaces", Self.size, "UICTContentSizeCategoryAccessibilityXXXL")
-            wait(starting(app, "Evening check-in"))
+            wait(starting(app, "Trackers"))
+            XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Garden log' OR label CONTAINS 'Water'")).firstMatch.waitForExistence(timeout: 60))
             try assertFits(app, route)
             app.swipeUp(velocity: .slow)
             try assertFits(app, "\(route), further down")
