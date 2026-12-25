@@ -48,7 +48,7 @@ struct PublicBar: View {
                 Text(verbatim: AppInfo.name).type(.buttonSm, weight: .heavy, face: .display).fixedSize()
             }
             .foregroundStyle(Palette.ink)
-            .frame(minHeight: Size.target)
+            .hitTarget()
         }
         .buttonStyle(.plain)
     }

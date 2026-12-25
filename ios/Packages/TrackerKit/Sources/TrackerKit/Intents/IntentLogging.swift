@@ -31,6 +31,11 @@ public enum IntentLogRefusal: Error, Sendable, Hashable {
     case laterDay
     /// Neither a line nor a choice.
     case blankNote
+    /// More than an entry's line, or its title, holds.
+    case longNote
+    case longTitle
+    /// A category, or a choice, that isn't one of the tracker's.
+    case notItsOwn(name: String, own: [String])
 
     public var message: String {
         switch self {
@@ -47,6 +52,9 @@ public enum IntentLogRefusal: Error, Sendable, Hashable {
         case .unreadable(let name): "\(name) can’t log that figure."
         case .laterDay: "Pick a day up to today."
         case .blankNote: "Say what to write, or a choice."
+        case .longNote: "A note takes up to 3,000 characters."
+        case .longTitle: "A title takes up to 200 characters."
+        case .notItsOwn(let name, let own): "\(name) takes \(JSFormat.orWords(own))."
         }
     }
 }
@@ -162,6 +170,32 @@ public enum IntentLogging {
             return .success((cells, LoggedRow(trackerName: name, noun: Workout.sportEntry(of: subject).noun, line: line)))
         } catch {
             return .failure(error)
+        }
+    }
+
+    /// A category, or a choice, as it is written: the tracker's own word for it,
+    /// however it was said. Where the tracker names none, any word is one, held
+    /// to the lexicon's limits (`mcp/src/atproto.js#logSession`). nil for none
+    /// said.
+    public static func pick(_ said: String?, of own: [String], name: String) -> Result<String?, IntentLogRefusal> {
+        let said = JSText.trim(said ?? ""), own = own.filter { !JSText.trim($0).isEmpty }
+        if said.isEmpty { return .success(nil) }
+        if own.isEmpty { return .success(JSText.trim(JSText.clampText(said, graphemes: Journal.limits.choice, bytes: 200))) }
+        func same(_ change: (String) -> String) -> String? { own.first { JSText.utf8Equal(change(JSText.trim($0)), change(said)) } }
+        guard let word = same({ $0 }) ?? same({ $0.lowercased() }) else { return .failure(.notItsOwn(name: name, own: own.map(JSText.trim))) }
+        return .success(word)
+    }
+
+    /// What a list's entry is written from, or why there is none. The app's own
+    /// fields take no more than the lexicon does; a shortcut can say anything.
+    public static func listEntry(_ t: TrackerSnapshot, text: String, title: String?, choice: String?)
+        -> Result<(text: String, title: String?, choice: String?), IntentLogRefusal> {
+        let text = JSText.trim(text), title = JSText.trim(title ?? "")
+        return pick(choice, of: t.vocabulary, name: t.name).flatMap { choice in
+            if text.isEmpty, choice == nil { return .failure(.blankNote) }
+            if text.count > Journal.limits.text || text.utf8.count > 30_000 { return .failure(.longNote) }
+            if title.count > Journal.limits.title || title.utf8.count > 640 { return .failure(.longTitle) }
+            return .success((text, title.isEmpty ? nil : title, choice))
         }
     }
 

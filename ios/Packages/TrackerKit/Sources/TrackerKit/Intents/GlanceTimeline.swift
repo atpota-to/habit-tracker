@@ -28,11 +28,15 @@ public struct GlanceMoment<Value: Sendable & Hashable>: Sendable, Hashable {
 }
 
 public enum GlanceTimeline {
+    /// When the day after `now`'s begins. Not a day after this one's start,
+    /// which is one in the morning where the clocks go forward at midnight.
+    public static func nextDay(after now: Date, cal: JSCalendar) -> Date { cal.startOfDay(cal.addingDays(1, to: now)) }
+
     /// Today, and tomorrow with nothing done yet.
     ///
     /// - Parameter areas: as `TodayGlance` takes them.
     public static func today(_ snapshot: WidgetSnapshot?, areas: [String?] = [], now: Date, cal: JSCalendar) -> [GlanceMoment<TodayGlance>] {
-        let days = [now, cal.addingDays(1, to: cal.startOfDay(now))]
+        let days = [now, nextDay(after: now, cal: cal)]
         return timeline(snapshot, at: days) { snapshot, at in
             let glance = TodayGlance(snapshot, areas: areas, now: at, cal: cal)
             return glance.total == 0 && glance.rows.isEmpty ? .nothing("There are no trackers for today.", path: Paths.trackersPath) : .ready(glance)

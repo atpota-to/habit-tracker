@@ -10,7 +10,9 @@ nonisolated final class PublicPagesUITests: XCTestCase {
     @MainActor private func open(_ route: String, _ arguments: String...) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-fixture", "signed-out", "-social", "-route", route] + arguments
+        // A simulator keeps the text size it was last given.
+        let size = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        app.launchArguments = ["-fixture", "signed-out", "-social", "-route", route] + size + arguments
         app.launch()
         return app
     }
@@ -180,11 +182,7 @@ nonisolated final class PublicPagesUITests: XCTestCase {
         for (route, here) in [("person:Mira", "Mira Okafor"), ("activity:Mira", "Mira Okafor’s check-in"), ("detail:Mira/Run", "Run"), ("challenge:Autumn kilometres", "Standings")] {
             let app = open(route)
             XCTAssertTrue(app.staticTexts[here].firstMatch.waitForExistence(timeout: 90))
-            try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
-                XCTContext.runActivity(named: "\(route): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-                // A handle is a name, whatever it is made of.
-                return issue.element?.label.hasPrefix("@") == true
-            }
+            try auditThemes(app, route)
         }
     }
 }

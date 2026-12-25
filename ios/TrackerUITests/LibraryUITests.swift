@@ -58,6 +58,23 @@ nonisolated final class LibraryUITests: XCTestCase {
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Never Let Me Go'")).firstMatch.waitForExistence(timeout: 10))
     }
 
+    /// At the largest text the keyboard leaves little room: the field gives up
+    /// its prompt's lines once there are words in it, and what was found can be
+    /// reached and chosen.
+    @MainActor func testABookIsFoundAtTheLargestText() {
+        let app = open("detail:Books", sheet: "library:Books", size: "AccessibilityXXXL")
+        let search = app.searchFields["Find a book"]
+        XCTAssertTrue(search.waitForExistence(timeout: 60))
+        let empty = search.frame.height
+        search.tap()
+        search.typeText("ishiguro")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Never Let Me Go'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 15))
+        XCTAssertLessThanOrEqual(search.frame.height, empty)
+        row.tap()
+        XCTAssertTrue(app.buttons["Add to your shelf"].waitForExistence(timeout: 10))
+    }
+
     /// A row on the shelf opens its own book; removing it asks first.
     @MainActor func testABookOnTheShelfIsRemoved() {
         let app = open("detail:Books")
@@ -112,8 +129,10 @@ nonisolated final class LibraryUITests: XCTestCase {
         try audit(for: [.hitRegion, .sufficientElementDescription, .trait], size: "L")
     }
 
-    /// Every word can be read, at the largest text, where the sheet covers the
-    /// page under it.
+    /// Every word can be read, at the largest text. An iPad's sheet leaves the
+    /// dimmed page showing round it, and the audit takes its words for ones
+    /// nobody can reach: those issues name no element, and only they are left
+    /// out, only there.
     @MainActor func testEveryWordOnTheSheetsIsRead() throws {
         try audit(for: .elementDetection, size: "AccessibilityXXXL")
     }
@@ -124,7 +143,8 @@ nonisolated final class LibraryUITests: XCTestCase {
             XCTAssertTrue(app.buttons[button].waitForExistence(timeout: 60))
             try app.performAccessibilityAudit(for: kinds) { issue in
                 XCTContext.runActivity(named: "\(sheet): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-                return [.tabBar, .key, .keyboard].contains(issue.element?.elementType)
+                guard let element = issue.element else { return kinds == .elementDetection && UIDevice.current.userInterfaceIdiom == .pad }
+                return [.tabBar, .key, .keyboard].contains(element.elementType)
             }
         }
     }

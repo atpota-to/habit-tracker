@@ -28,7 +28,7 @@ struct IdeasStepView: View {
             VStack(alignment: .leading, spacing: Space.s5) {
                 ForEach(Self.groups) { group in
                     VStack(alignment: .leading, spacing: Space.s2) {
-                        Text(verbatim: group.label).type(.secondary, weight: .heavy)
+                        Text(verbatim: group.label).type(.secondary, weight: .heavy, face: .display)
                             .foregroundStyle(Palette.ink2)
                             .padding(.horizontal, 6)
                             .heading(3)
