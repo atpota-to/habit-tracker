@@ -54,8 +54,14 @@ nonisolated final class GroupsUITests: XCTestCase {
         field.typeText("mira")
         let mira = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add ' AND label CONTAINS 'Mira'")).firstMatch
         XCTAssertTrue(mira.waitForExistence(timeout: 20))
-        mira.tap()
-        XCTAssertTrue(app.buttons["Add them"].isEnabled)
+        // Letters typed by a test put the keyboard away, and the first touch
+        // after brings it back: the sheet moves from under the finger.
+        let addThem = app.buttons["Add them"].firstMatch
+        for _ in 0..<3 where !addThem.isEnabled {
+            mira.tap()
+            _ = addThem.wait(for: \.isEnabled, toEqual: true, timeout: 3)
+        }
+        XCTAssertTrue(addThem.isEnabled)
         app.buttons["Add them"].tap()
         XCTAssertTrue(says(app, "is in Morning run crew now").waitForExistence(timeout: 20))
 

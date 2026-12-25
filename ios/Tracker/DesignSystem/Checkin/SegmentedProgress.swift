@@ -96,7 +96,7 @@ private struct ProgressSegment: View {
         case (.current, .checkin): label.palette.bright
         case (.todo, .checkin): Palette.checkinTrack
         case (.done, .light), (.current, .light): Palette.ink
-        case (.todo, .light): Palette.iconDim
+        case (.todo, .light): Palette.stepTodo
         }
     }
 }
