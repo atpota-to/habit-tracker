@@ -20,6 +20,8 @@ nonisolated final class TrackerSettingsTests: XCTestCase {
 
     @MainActor private func reach(_ element: XCUIElement, in app: XCUIApplication) {
         for _ in 0..<12 where !element.exists || !element.isHittable { app.swipeUp(velocity: .slow) }
+        // One whose middle is under the page's foot is hittable, and the press goes to the foot.
+        for _ in 0..<4 where element.frame.midY > app.frame.height * 0.7 { drag(app, by: -160) }
         XCTAssertTrue(element.isHittable, "\(element)")
     }
 
@@ -166,6 +168,28 @@ nonisolated final class TrackerSettingsTests: XCTestCase {
             }
             check(try page.snapshot())
         }
+    }
+
+    /// At the largest text Save's bar and the keyboard take a phone's whole page
+    /// between them: the bar goes while something is typed, and comes back.
+    @MainActor func testWhatIsTypedIsSeenAtTheLargestText() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "There is room for both")
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-route", "settings:Run", "-fixture", "default", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+        ]
+        app.launch()
+        let name = app.textFields["Name"], save = app.buttons["Save changes"], keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 60))
+        name.tap()
+        name.typeText("s")
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 10))
+        XCTAssertFalse(save.exists)
+        XCTAssertLessThanOrEqual(name.frame.maxY, keyboard.frame.minY)
+        // Moving the page puts the keyboard away.
+        drag(app, by: -140)
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(save.waitForExistence(timeout: 10))
     }
 
     @MainActor func testEverySectionPassesTheSystemsAudit() throws {
