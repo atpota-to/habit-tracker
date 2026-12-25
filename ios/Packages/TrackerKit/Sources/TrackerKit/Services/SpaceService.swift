@@ -250,18 +250,6 @@ public struct SpaceService: Sendable {
         }
     }
 
-    /// A new group with these members and its owner, one at a time (one who
-    /// can't be added stops it), then its name.
-    public func createGroupSpace(did: String, name: String?, description: String?, members: [String]) async throws -> String {
-        let skey = ids.tid()
-        let uri = try await createSpace(type: SpaceType.group.nsid, skey: skey) ?? Self.address(did, .group, skey)
-        for member in [did] + members.filter({ !$0.isEmpty && $0 != did }) {
-            try await putMember(uri, did: member)
-        }
-        if let name, !name.isEmpty { _ = try await writeSpaceDescriptor(did: did, space: uri, name: name, description: description) }
-        return uri
-    }
-
     /// Writes the folder that names a group: a space has no name of its own.
     /// `rkey` replaces the one it has.
     public func writeSpaceDescriptor(did: String, space: String, name: String?, description: String?,

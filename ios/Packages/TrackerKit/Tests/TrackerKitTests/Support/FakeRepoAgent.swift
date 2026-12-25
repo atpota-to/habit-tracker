@@ -54,7 +54,8 @@ final class FakeRepoAgent: RepoAgent {
     }
 
     /// The next call of `nsid` throws; one after another when given more.
-    /// `nsid:collection` is only the next one about that collection.
+    /// `nsid:collection` is only the next one about that collection, and
+    /// `nsid:did` the next one about that person.
     func fail(_ nsid: String, with errors: any Error...) {
         state.withLock { $0.failures[nsid, default: []] += errors }
     }
@@ -111,7 +112,8 @@ final class FakeRepoAgent: RepoAgent {
     private func answer(_ nsid: String, _ input: JSONObject) throws -> JSONValue {
         try state.withLock { s in
             s.calls.append(Call(nsid: nsid, input: input))
-            for key in ["\(nsid):\(input["collection"]?.stringValue ?? "")", nsid] {
+            let about = ["collection", "did"].compactMap { input[$0]?.stringValue }.map { "\(nsid):\($0)" }
+            for key in about + [nsid] {
                 guard let error = s.failures[key]?.first else { continue }
                 s.failures[key]?.removeFirst()
                 throw error

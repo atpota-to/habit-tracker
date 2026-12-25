@@ -291,7 +291,7 @@ private struct NewChallengeFoot: View {
                 Text(verbatim: words).type(.caption, weight: .semibold).foregroundStyle(Palette.dim)
                     .multilineTextAlignment(layout == .phone ? .center : .leading)
                     .fixedSize(horizontal: false, vertical: true)
-                    .saysOnAppear(words)
+                    .saysOnAppear(state.made == nil ? model.footHeard(now: now) : words)
             }
             // A long name ends in an ellipsis; the largest text takes the
             // lines it needs.
@@ -307,9 +307,9 @@ private struct NewChallengeFoot: View {
                             .disabled(state.busy)
                             .fixedSize(horizontal: !isLarge, vertical: false)
                     }
-                    Button { go(.on) } label: { Text(verbatim: state.buttonLabel).lineLimit(isLarge ? nil : 1) }
+                    Button { go(.on) } label: { Text(verbatim: model.buttonLabel).lineLimit(isLarge ? nil : 1) }
                         .buttonStyle(.concept(
-                            .primary, full: true, kbd: layout == .phone ? nil : "Return", busy: state.busy, busyLabel: NewChallengeState.busyLabel))
+                            .primary, full: true, kbd: layout == .phone ? nil : "Return", busy: state.busy, busyLabel: model.busyLabel))
                         .keyboardShortcut(.defaultAction)
                         .accessibilityHint(Text(verbatim: words))
                 }
