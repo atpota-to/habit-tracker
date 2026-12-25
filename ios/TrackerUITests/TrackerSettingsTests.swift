@@ -20,6 +20,8 @@ nonisolated final class TrackerSettingsTests: XCTestCase {
 
     @MainActor private func reach(_ element: XCUIElement, in app: XCUIApplication) {
         for _ in 0..<12 where !element.exists || !element.isHittable { app.swipeUp(velocity: .slow) }
+        // One whose middle is under the page's foot is hittable, and the press goes to the foot.
+        for _ in 0..<4 where element.frame.midY > app.frame.height * 0.7 { drag(app, by: -160) }
         XCTAssertTrue(element.isHittable, "\(element)")
     }
 
