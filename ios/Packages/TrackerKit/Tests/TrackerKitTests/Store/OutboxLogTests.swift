@@ -155,6 +155,45 @@ import Testing
         #expect(full.text == long)
     }
 
+    // MARK: An account leaving
+
+    /// Signed out of: what it sent is gone from the file at once, however short
+    /// it is, and each write still on its way goes as it lands. What was never
+    /// sent stays, and so does the other account's.
+    @Test func whatAnAccountSentGoesWithIt() throws {
+        let file = MemoryOutboxLog(), outbox = try file.open()
+        let sent = V.op("sent", "entry", "e1", ["note": "zebra sent"], ts: 1), onItsWay = V.op("way", "entry", "e2", ["note": "zebra way"], ts: 2)
+        let queued = V.op("queued", "entry", "e3", ["note": "still to send"], ts: 3)
+        try outbox.add([sent, onItsWay, queued])
+        try outbox.deleteIf(key: sent.key, matching: sent)
+        #expect(file.text.contains("zebra sent"), "an account that is here keeps a short log as it is")
+        outbox.forgetSent(of: V.me)
+        #expect(!file.text.contains("zebra sent") && file.text.contains("zebra way") && file.lines.count == 2)
+        try outbox.deleteIf(key: onItsWay.key, matching: onItsWay)
+        #expect(!file.text.contains("zebra") && file.lines.count == 1)
+        #expect(try file.open().ops(for: V.me) == [queued])
+
+        // Back again: written anew only when it has grown long.
+        outbox.isBack(V.me)
+        let replaces = file.replaces
+        try outbox.deleteIf(key: queued.key, matching: queued)
+        #expect(file.replaces == replaces && file.lines.count == 2)
+    }
+
+    /// A phone with no room left: the next change tries again.
+    @Test func aLogThatCouldNotBeWrittenAnew() throws {
+        let file = MemoryOutboxLog(), outbox = try file.open()
+        let sent = V.op("sent", "entry", "e1", ["note": "zebra sent"], ts: 1)
+        try outbox.add(sent)
+        try outbox.delete(key: sent.key)
+        file.failsWrites = true
+        outbox.forgetSent(of: V.me)
+        #expect(file.text.contains("zebra sent"))
+        file.failsWrites = false
+        try outbox.add(V.op("next", "timer", "self", ts: 5))
+        #expect(!file.text.contains("zebra") && file.lines.count == 1)
+    }
+
     // MARK: On disk
 
     private func withFolder(_ body: (URL) throws -> Void) throws {

@@ -98,7 +98,9 @@ import UIKit
         let alert = UIAlertController(title: "Delete?", message: nil, preferredStyle: .alert)
         #expect(!alert.isCover)
         // UIKit refuses to put anything over a cover that isn't in the window yet.
-        for _ in 0..<100 where flow.viewIfLoaded?.window == nil { try await Task.sleep(for: .milliseconds(20)) }
+        // That took over two seconds on a busy Mac.
+        for _ in 0..<1000 where flow.viewIfLoaded?.window == nil { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(flow.viewIfLoaded?.window != nil)
         flow.present(alert, animated: false)
         #expect(KeyboardFocus.isSheetOpen(over: root, inFlow: true))
     }

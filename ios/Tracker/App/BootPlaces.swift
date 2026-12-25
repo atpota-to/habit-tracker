@@ -614,7 +614,7 @@ struct YouBoot: View {
                     .padding(EdgeInsets(top: Space.s3, leading: Space.gutterTitle, bottom: 0, trailing: Space.gutter))
                     .loading()
                 SyncStatusView().padding(.leading, Space.gutterTitle).padding(.top, Space.s3)
-                VStack(spacing: Space.s5) {
+                YouColumns(isPhone: true) {
                     progress
                     settings
                 }
@@ -626,11 +626,11 @@ struct YouBoot: View {
             PageBody {
                 VStack(alignment: .leading, spacing: Space.s8) {
                     head.loading()
-                    HStack(alignment: .top, spacing: Space.s8) {
+                    YouColumns(isPhone: false) {
+                        progress
                         settings
                             .padding(EdgeInsets(top: Space.s3, leading: Space.s5, bottom: Space.s5, trailing: Space.s5))
                             .deskCard(Radius.cardLarge)
-                        progress.frame(width: Size.inspectorW)
                     }
                     .accessibilityHidden(true)
                 }
@@ -658,7 +658,7 @@ struct YouBoot: View {
 
     private var progress: some View {
         let isPhone = layout == .phone
-        return VStack(spacing: 10) {
+        return YouCards(isPhone: isPhone) {
             VStack(alignment: .leading, spacing: 10) {
                 BootBlock(share: 0.55, height: 26)
                 BootBlock(height: 8, radius: 4)
@@ -666,6 +666,7 @@ struct YouBoot: View {
             }
             .padding(.vertical, Space.s4)
             .padding(.horizontal, isPhone ? 20 : 18)
+            .frame(maxHeight: .infinity)
             .background(isPhone ? Palette.sunken : Palette.surface, in: .rounded(Radius.card))
             .innerRing(isPhone ? .clear : Palette.fill2, in: .rounded(Radius.card))
             HStack(spacing: Space.s3) {
@@ -673,7 +674,7 @@ struct YouBoot: View {
                 BootBlock(share: 0.3, height: 16)
             }
             .padding(.horizontal, 14)
-            .frame(minHeight: 60)
+            .frame(minHeight: 60, maxHeight: .infinity)
             .background(isPhone ? .clear : Palette.surface, in: .rounded(Radius.button))
             .innerRing(Palette.line, width: 1.5, in: .rounded(Radius.button))
         }
@@ -712,7 +713,7 @@ struct ProfileBoot: View {
             SwitchShape(count: 3, at: 0)
                 .frame(maxWidth: isPhone ? nil : 420)
                 .padding(EdgeInsets(top: Space.s2, leading: out, bottom: 0, trailing: 0))
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: isPhone ? 2 : 3), spacing: 10) {
+            Board(label: "", minColumn: PublicTilesGrid.minColumn) {
                 ForEach(0..<(isPhone ? 4 : 6), id: \.self) { TileShape(i: $0, figure: 30, minHeight: 180, pill: 130) }
             }
             .padding(EdgeInsets(top: Space.s3, leading: out, bottom: 0, trailing: 0))

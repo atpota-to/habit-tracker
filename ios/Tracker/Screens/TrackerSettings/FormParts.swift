@@ -441,8 +441,10 @@ struct OptionalDateField: View {
 
     var body: some View {
         let cal = clock.cal
+        // The button's own room is the gap beside the day: any more and "Starts"
+        // and "Ends" don't share a phone's line in "Oct 18, 2026".
         let layout = textSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s1)) : AnyLayout(HStackLayout(spacing: Space.s2))
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s1)) : AnyLayout(HStackLayout(spacing: -Space.s1))
         FieldStack(label: label, note: note, hideLabel: false, hint: hint, error: error) {
             layout {
                 if let date = Dates(cal: cal, words: DateWords(locale: clock.locale, cal: cal)).parseDayKey(day) {

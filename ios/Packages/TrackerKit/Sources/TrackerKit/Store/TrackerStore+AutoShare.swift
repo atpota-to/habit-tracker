@@ -88,7 +88,9 @@ extension TrackerStore {
             guard isCadenceDue(share, did: did, uri: uri) else { return }
             post(tracker, shareContent(current, note: note), did: did)
         case "goal":
-            guard let milestone = goalReached(current, rows), isFirst(milestone) else { return }
+            // The rows are joined with their private parts here, and a post is
+            // public: a goal others can't read is met in silence.
+            guard FieldPrivacy.goalOnBroadcast(current), let milestone = goalReached(current, rows), isFirst(milestone) else { return }
             post(tracker, shareContent(current, note: note, event: .goal), did: did)
         case "record":
             guard let number else { return }

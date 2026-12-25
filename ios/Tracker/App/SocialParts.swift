@@ -23,7 +23,7 @@ extension SocialServices {
 }
 
 /// The hub's last place: nothing read for the account left is shown to the
-/// next.
+/// next, and nothing is kept here of one signed out of.
 @MainActor final class SocialAccountHandler: AccountChangeHandler {
     private let social: SocialContext
 
@@ -32,5 +32,6 @@ extension SocialServices {
     func leaving(_ did: String, _ why: StoreSignOut.Leaving) async {
         // One that is forgotten was never on screen.
         if why != .forgotten { social.accountLeft() }
+        if why != .switched { social.forget(did) }
     }
 }
