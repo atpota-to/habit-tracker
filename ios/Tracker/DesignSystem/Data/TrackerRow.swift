@@ -21,6 +21,8 @@ struct TrackerRowAction {
     var label: String?
     var text: String?
     var icon: ConceptIcon?
+    /// The icon's box with no word beside it: 18 on Home, as the web has it.
+    var iconSize: CGFloat = Size.icon
     var kind: Kind
     /// Whether a toggle is done. A button whose word changes instead (Start,
     /// Stop) leaves it out.
@@ -221,7 +223,7 @@ private struct TrackerRowButton: View {
         ActionLink(target: action.target) {
             HStack(spacing: 6) {
                 // Small beside a word, as the web's play and stop are.
-                if let icon = action.icon { ConceptIconView(icon, size: action.text == nil ? Size.icon : 12, scales: false).doneTick() }
+                if let icon = action.icon { ConceptIconView(icon, size: action.text == nil ? action.iconSize : 12, scales: false).doneTick() }
                 if let text = action.text {
                     Text(verbatim: text).type(.rowSm, weight: .heavy)
                         .lineLimit(1)

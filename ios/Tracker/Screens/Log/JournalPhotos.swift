@@ -114,7 +114,10 @@ private struct NewPhotos: View {
                 }
                 ConceptField(
                     label: "Describe \(noun) \(at + 1)",
-                    text: Binding { draft.alt } set: { model.state.photos.describe(draft.id, $0) },
+                    // As it is when it is asked: letters typed fast come two or
+                    // three between drawings.
+                    text: Binding { model.state.photos.drafts.first { $0.id == draft.id }?.alt ?? "" }
+                        set: { model.state.photos.describe(draft.id, $0) },
                     prompt: "What it shows", maxLength: Journal.limits.alt)
                 IconButton(label: "Remove \(noun) \(at + 1)", icon: .close, iconSize: 18) {
                     focus.wrappedValue = model.removePhoto(draft.id)

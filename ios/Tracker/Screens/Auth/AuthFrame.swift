@@ -125,8 +125,10 @@ private struct WayBack: ViewModifier {
         case .landing(let open):
             content.toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("What is \(AppInfo.name)?", action: open).font(TypeRole.secondary.font())
+                    // Words alone, as over a public page (`PublicLayout`).
+                    BackLink(LandingLink.title, link: true, target: .perform(open)).fixedSize()
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
         }
     }

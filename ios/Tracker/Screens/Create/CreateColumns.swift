@@ -102,11 +102,32 @@ nonisolated struct CreateColumns: Layout {
 /// (CSS's `position: sticky`).
 struct StickyPage<Content: View>: View {
     @ViewBuilder let content: Content
+    @State private var footRoom: CGFloat = 0
 
     fileprivate nonisolated static var space: String { "StickyPage" }
 
     var body: some View {
-        ScrollView { content.coordinateSpace(.named(Self.space)) }
+        // What is scrolled to, or typed in, stops clear of the foot (CSS's
+        // `scroll-padding-bottom`). The page is as long as it was.
+        ScrollView { content.coordinateSpace(.named(Self.space)).padding(.bottom, -footRoom) }
+            .safeAreaPadding(.bottom, footRoom)
+            .environment(\.stickyFootRoom, $footRoom)
+    }
+}
+
+extension EnvironmentValues {
+    /// What a `StickyPage` keeps clear for the part that `staysAtFoot`: its
+    /// height and 16 over it.
+    @Entry fileprivate var stickyFootRoom: Binding<CGFloat>? = nil
+}
+
+private struct StaysAtFoot: ViewModifier {
+    @Environment(\.stickyFootRoom) private var room
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.size.height + Space.s4 } action: { room?.wrappedValue = $0 }
+            .modifier(StaysInView(edge: .bottom, distance: -(room?.wrappedValue ?? 0), end: 0))
     }
 }
 
@@ -142,5 +163,32 @@ extension View {
 
     /// Keeps a part of a `StickyPage` at the foot of the window while what it
     /// comes after runs on under it.
-    func staysAtFoot() -> some View { modifier(StaysInView(edge: .bottom, distance: 0, end: 0)) }
+    func staysAtFoot() -> some View { modifier(StaysAtFoot()) }
+}
+
+/// A flow's foot on iPad: under the form, and at the window's own foot while the
+/// form runs on under it.
+struct PadFoot: ViewModifier {
+    /// A chosen swatch's ring stands out to the form's side.
+    private static let side: CGFloat = 6
+    /// Past the foot of any iPad's safe area.
+    private static let under: CGFloat = 40
+
+    @State private var over = false
+    @Environment(\.stickyFootRoom) private var room
+
+    func body(content: Content) -> some View {
+        let room = room?.wrappedValue ?? 0
+        ScrollFoot(background: Palette.canvas, over: over) { content.padding(.horizontal, Self.side) }
+            // The page would show again between the foot and the window's edge.
+            .background { if over { Palette.canvas.padding(.bottom, -Self.under) } }
+            .padding(.horizontal, -Self.side)
+            .pageFoot()
+            .staysAtFoot()
+            // Outside the shift, which what is inside it is measured with: where
+            // the foot would be, against the end of the window.
+            .onGeometryChange(for: Bool.self) { proxy in
+                proxy.bounds(of: .scrollView(axis: .vertical)).map { $0.maxY + room < proxy.size.height - 1 } ?? false
+            } action: { over = $0 }
+    }
 }

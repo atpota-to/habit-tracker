@@ -96,11 +96,13 @@ struct ChoiceGrid<Tiles: View>: View {
     private let tiles: Tiles
     @ScaledMetric(relativeTo: .callout) private var column: CGFloat = 150
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.leastChoiceColumns) private var least
 
     init(@ViewBuilder tiles: () -> Tiles) { self.tiles = tiles() }
 
     var body: some View {
-        BoardLayout(columns: .fitting(textSize.isAccessibilitySize ? column : 150, least: 1), gap: 10) { tiles }
+        let isLarge = textSize.isAccessibilitySize
+        BoardLayout(columns: .fitting(isLarge ? column : 150, least: isLarge ? 1 : least), gap: 10) { tiles }
             .environment(\.isInChoiceGrid, true)
     }
 }
@@ -148,6 +150,9 @@ extension EnvironmentValues {
     @Entry var choiceSet: ChoiceSet? = nil
     /// Whether a tile stands in a grid of them.
     @Entry var isInChoiceGrid = false
+    /// The columns a `ChoiceGrid` keeps where its tiles would like more room
+    /// than there is: New tracker's kinds are three across on iPad.
+    @Entry var leastChoiceColumns = 1
 }
 
 #Preview("ChoiceGroup") {
