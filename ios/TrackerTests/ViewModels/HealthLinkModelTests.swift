@@ -124,6 +124,8 @@ import TrackerKit
         try await rig.wait { !sheet.outcome.isReading }
         let weight = try #require(sheet.preset)
         #expect(sheet.outcome.notes == [HealthWords.nothingYet(weight)])
+        // Its own days, logged by hand, aren't drawn as if they were.
+        #expect(sheet.outcome.figures == nil && !rig.store.readEntries(for: try rig.tracker("Weight").uri).isEmpty)
         #expect(try rig.standing("Weight").nothingYet != nil)
     }
 

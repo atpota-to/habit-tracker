@@ -286,9 +286,13 @@ private struct HealthOutcomeStep: View {
         MinuteClock { _ in
             let outcome = model.outcome
             SheetScaffold(title: model.title, description: outcome.message, onClose: { model.send(.done) }) {
-                if outcome.figures != nil || !outcome.rows.isEmpty || !outcome.notes.isEmpty {
+                if outcome.isReading || outcome.figures != nil || !outcome.rows.isEmpty || !outcome.notes.isEmpty {
                     VStack(alignment: .leading, spacing: Space.s4) {
-                        if let figures = outcome.figures { drawing(figures, outcome) }
+                        if outcome.isReading {
+                            LoadingRegion(label: "Reading Apple Health") { SkeletonText(lines: 2) }.sheetText()
+                        } else if let figures = outcome.figures {
+                            drawing(figures, outcome.figureTitle)
+                        }
                         if !outcome.rows.isEmpty { HealthRows(rows: outcome.rows).sheetRows() }
                         ForEach(outcome.notes, id: \.self) { FormNote($0).sheetRows() }
                     }
@@ -302,19 +306,15 @@ private struct HealthOutcomeStep: View {
         }
     }
 
-    @ViewBuilder private func drawing(_ figures: HealthFirstFigures, _ outcome: HealthLinkModel.Outcome) -> some View {
-        if outcome.isReading {
-            LoadingRegion(label: "Reading Apple Health") { SkeletonText(lines: 2) }.sheetText()
-        } else {
-            if let figure = figures.figure { HealthRows(rows: [HealthRowWords(outcome.figureTitle, figure)]).sheetRows() }
-            if let week = figures.week, let tracker = model.standing?.tracker {
-                VStack(alignment: .leading, spacing: Space.s1) {
-                    Text(verbatim: HealthWords.lastDays).type(.caption, weight: .bold).foregroundStyle(Palette.dim).accessibilityHidden(true)
-                    MiniBars(values: week.values, labels: week.letters, todayIndex: 6, height: 48, tone: .tint, label: week.label)
-                }
-                .sheetText()
-                .trackerLabel(TrackerLabels.colorIdOf(tracker))
+    @ViewBuilder private func drawing(_ figures: HealthFirstFigures, _ title: String) -> some View {
+        if let figure = figures.figure { HealthRows(rows: [HealthRowWords(title, figure)]).sheetRows() }
+        if let week = figures.week, let tracker = model.standing?.tracker {
+            VStack(alignment: .leading, spacing: Space.s1) {
+                Text(verbatim: HealthWords.lastDays).type(.caption, weight: .bold).foregroundStyle(Palette.dim).accessibilityHidden(true)
+                MiniBars(values: week.values, labels: week.letters, todayIndex: 6, height: 48, tone: .tint, label: week.label)
             }
+            .sheetText()
+            .trackerLabel(TrackerLabels.colorIdOf(tracker))
         }
     }
 }
