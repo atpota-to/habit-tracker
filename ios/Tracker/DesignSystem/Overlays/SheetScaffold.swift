@@ -82,7 +82,9 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
         .frame(maxHeight: layout == .phone ? .infinity : nil, alignment: .top)
         .foregroundStyle(Palette.ink)
         .surfaceTone(.page)
-        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { safeBottom = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { safeBottom = $0; MotionProbe.say("safeBottom \($0)") }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { MotionProbe.say("body frame \($0)") }
+        .onChange(of: detents) { MotionProbe.say("detents \($1)") }
         .onChange(of: [scrolls, isTyping]) { if !isTyping { canBePulled = scrolls } }
         .accessibilityDefaultFocus($isAtTitle, true)
         .presentationBackground(Palette.surface)
@@ -132,7 +134,8 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
         .padding(.top, layout == .phone ? Self.underGrabber : Space.s6)
         .padding(.horizontal, headScrolls ? 0 : side)
         .accessibilityElement(children: .contain)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0; MotionProbe.say("headHeight \($0)") }
+        .background { ProbeMark(name: "head") }
     }
 
     private func close() {
@@ -170,6 +173,7 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
         .scrollBounceBehavior(.basedOnSize)
         .scrollEdges()
         .keepsTypingInView()
+        .background { ProbeMark(name: "middle") }
         .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height > $0.visibleRect.height + 1 } action: {
             scrolls = $1
         }
@@ -182,7 +186,8 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
             // as an empty body would hold them.
             .padding(.top, has(Content.self) ? Space.s4 : Space.s4 + Space.s5)
             .padding(.horizontal, side)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footHeight = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footHeight = $0; MotionProbe.say("footHeight \($0)") }
+            .background { ProbeMark(name: "foot") }
     }
 
     /// At the largest text, and on a phone on its side, the head goes with the
