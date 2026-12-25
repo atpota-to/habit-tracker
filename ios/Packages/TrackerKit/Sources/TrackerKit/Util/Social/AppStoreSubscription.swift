@@ -33,11 +33,14 @@ public struct AppStoreSubscription: Sendable, Hashable {
     /// `/api/appstore/verify`. Never logged.
     public var signedTransaction: String
     public var signedRenewalInfo: String?
+    /// When the latest period was paid for.
+    public var purchasedAt: Date?
 
     public init(
         plan: SupportPlan, originalTransactionID: String, renewal: Renewal, willAutoRenew: Bool,
         expiresAt: Date?, gracePeriodEndsAt: Date? = nil, revokedAt: Date? = nil, refunded: Bool = false,
-        appAccountToken: String?, environment: String, signedTransaction: String, signedRenewalInfo: String? = nil
+        appAccountToken: String?, environment: String, signedTransaction: String, signedRenewalInfo: String? = nil,
+        purchasedAt: Date? = nil
     ) {
         self.plan = plan
         self.originalTransactionID = originalTransactionID
@@ -51,11 +54,30 @@ public struct AppStoreSubscription: Sendable, Hashable {
         self.environment = environment
         self.signedTransaction = signedTransaction
         self.signedRenewalInfo = signedRenewalInfo
+        self.purchasedAt = purchasedAt
     }
 
     /// Supporting now, as far as this device knows: paid for, or in the grace
     /// period after a payment that failed.
     public var entitles: Bool { revokedAt == nil && (renewal == .subscribed || renewal == .inGracePeriod) }
+
+    /// Whether this is what ended before `other`, which counts now. The App
+    /// Store's lists lag a moment behind what it hands over, and support taken
+    /// up again keeps the first purchase's id.
+    public func ended(before other: AppStoreSubscription) -> Bool {
+        guard !entitles, other.entitles else { return false }
+        return originalTransactionID != other.originalTransactionID || Self.isLater(other.purchasedAt, purchasedAt)
+    }
+
+    /// Whether the backend knows all that `other` says once it has this: the
+    /// same subscription, paid for at the same time or since, and refunded if
+    /// `other` was.
+    public func covers(_ other: AppStoreSubscription) -> Bool {
+        guard originalTransactionID == other.originalTransactionID, !Self.isLater(other.purchasedAt, purchasedAt) else { return false }
+        return other.revokedAt == nil || revokedAt != nil || Self.isLater(purchasedAt, other.purchasedAt)
+    }
+
+    private static func isLater(_ a: Date?, _ b: Date?) -> Bool { a ?? .distantPast > b ?? .distantPast }
 }
 
 /// The device's reading of the Supporter group.

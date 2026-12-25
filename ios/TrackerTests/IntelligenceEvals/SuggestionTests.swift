@@ -81,6 +81,30 @@ import TrackerKit
         #expect(page.state.step == .kind && !shaper.isShaping)
     }
 
+    /// A kind picked while it is shaped is their answer, and so is going on
+    /// from one and coming back: what comes later doesn't take its place.
+    @Test func aKindPickedMeanwhileStays() async throws {
+        let app = try await launch(), page = newTracker(app), shaper = try #require(page.shaper)
+        app.model.holds = true
+        for movesOn in [false, true] {
+            if movesOn { page.pickKind(.yesno) }
+            page.query = "run"
+            page.shape { page.make($0) }
+            try await wait { app.model.isHolding }
+            if movesOn {
+                page.make(.next)
+                #expect(page.state.step == .details)
+                page.make(.back)
+            } else {
+                page.pickKind(.rating)
+            }
+            #expect(!shaper.isShaping)
+            app.model.answer()
+            try await Task.sleep(for: .milliseconds(50))
+            #expect(page.state.step == .kind && page.draft.inputMethod == (movesOn ? .toggle : .rating) && !page.isShaped)
+        }
+    }
+
     @Test(arguments: [
         (IntelligenceFailure.busy, "Try again in a moment." as String?), (.tooLong, "That’s a lot at once. Try a shorter note."),
         (.cantRead, "Couldn’t shape that."), (.other, "Couldn’t shape that."), (.cancelled, nil),
@@ -190,8 +214,11 @@ import TrackerKit
         #expect(try await press() == "Couldn’t suggest a question.")
         app.model.failure = IntelligenceFailure.busy
         #expect(try await press() == "Try again in a moment.")
-        app.model.failure = IntelligenceFailure.cantRead
-        #expect(try await press() == "Couldn’t suggest a question.")
+        // Nobody wrote a note here to make shorter.
+        for failure in [IntelligenceFailure.cantRead, .tooLong] {
+            app.model.failure = failure
+            #expect(try await press() == "Couldn’t suggest a question.")
+        }
         app.model.failure = nil
         #expect(setup.question(row) == before && !setup.state.dirty)
         #expect(IntelligenceWords.label(.iPhone).contains("on this iPhone.") && IntelligenceWords.label(.iPad).contains("on this iPad."))
