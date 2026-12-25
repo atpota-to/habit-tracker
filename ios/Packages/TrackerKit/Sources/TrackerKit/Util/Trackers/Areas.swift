@@ -235,15 +235,29 @@ public enum Areas {
     /// probe or the read is out, or after a failed read.
     public static func areaMembers(_ folder: FolderRef?, part: FolderPartRef? = nil, trackers: [TrackerRef] = [],
                                    challenges: [ChallengeRef] = [], privateRead: Bool = false) -> AreaMembers {
+        areaMembers(folder, part: part, known: Known(trackers: trackers, challenges: challenges), privateRead: privateRead)
+    }
+
+    /// The records an area may name, by URI: made once for a list of areas.
+    struct Known {
+        fileprivate let trackers: [CodeUnits: TrackerRef]
+        fileprivate let challenges: [CodeUnits: ChallengeRef]
+
+        init(trackers: [TrackerRef], challenges: [ChallengeRef]) {
+            self.trackers = Areas.lastByURI(trackers)
+            self.challenges = Areas.lastByURI(challenges)
+        }
+    }
+
+    static func areaMembers(_ folder: FolderRef?, part: FolderPartRef?, known: Known, privateRead: Bool) -> AreaMembers {
         let did = publicFolder(folder?.uri)?.did
-        let byUri = lastByURI(trackers), known = lastByURI(challenges)
         var out = AreaMembers(hasPart: part.map { isPart($0, of: folder) } ?? false)
         for uri in joinedOrder(folder, part: part) {
             let isPrivate = inPersonal(uri, of: did)
             if !isPrivate, FolderMembers.isChallengeUri(uri) {
-                out.members.append(AreaMember(uri: uri, kind: .challenge, record: known[CodeUnits(uri)], isPrivate: false))
+                out.members.append(AreaMember(uri: uri, kind: .challenge, record: known.challenges[CodeUnits(uri)], isPrivate: false))
                 out.order.append(uri)
-            } else if let t = byUri[CodeUnits(uri)] {
+            } else if let t = known.trackers[CodeUnits(uri)] {
                 out.members.append(AreaMember(uri: uri, kind: kind(t), record: t, isPrivate: isPrivate))
                 out.order.append(uri)
             } else if isPrivate, !privateRead {
