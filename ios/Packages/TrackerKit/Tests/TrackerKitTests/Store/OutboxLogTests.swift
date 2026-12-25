@@ -164,6 +164,23 @@ import Testing
         try body(folder)
     }
 
+    /// Emptied where it is, open or not, and written on from its start.
+    @Test func emptiedOnDisk() throws {
+        try withFolder { folder in
+            let url = StoreFiles(root: folder).outboxLog
+            let file = OutboxDiskFile(url: url)
+            try file.replace(with: Data())
+            #expect(try file.read() == Data())
+            for _ in 0 ..< 2 {
+                try file.append(Data("a line\n".utf8))
+                try OutboxDiskFile(url: url).replace(with: Data())
+                #expect(try file.read() == Data())
+            }
+            try file.append(Data("b\n".utf8))
+            #expect(try OutboxDiskFile(url: url).read() == Data("b\n".utf8))
+        }
+    }
+
     @Test func onDisk() throws {
         try withFolder { folder in
             let url = StoreFiles(root: folder).outboxLog

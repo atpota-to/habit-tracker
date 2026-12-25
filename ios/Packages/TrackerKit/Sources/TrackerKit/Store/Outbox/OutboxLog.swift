@@ -33,7 +33,8 @@ import Foundation
     func read() throws -> Data?
     /// Adds `data` at the end, whole or not at all.
     func append(_ data: Data) throws
-    /// Replaces everything in one step: a crash leaves the old or the new.
+    /// Replaces everything in one step: a crash leaves the old or the new. A
+    /// full disk takes nothing but no data at all.
     func replace(with data: Data) throws
 }
 
@@ -145,8 +146,12 @@ import Foundation
     /// Writes the file anew, one line per live op, once the lines written are
     /// more than twice them and 64 more. A failure leaves it as it was: the
     /// log is as true long as short.
+    ///
+    /// With nothing left to send, a file that won't take the lines saying so is
+    /// emptied: the next launch would send what is still in it again, over
+    /// newer versions that were sent since and never written down.
     func compactIfNeeded(live ops: [String: OutboxOp]) {
-        guard lineCount + waitingCount > 2 * ops.count + 64 else { return }
+        guard lineCount + waitingCount > 2 * ops.count + 64 || ops.isEmpty && !isStored else { return }
         let lines = Outbox.ordered(ops.values).map(Line.put)
         guard let data = try? Self.bytes(lines), (try? file.replace(with: data)) != nil else { return }
         lineCount = lines.count
@@ -203,7 +208,13 @@ import Foundation
         length = end + UInt64(data.count)
     }
 
+    /// Emptied where it is, in one step too, which needs no room on the disk.
     func replace(with data: Data) throws {
+        if data.isEmpty, FileManager.default.fileExists(atPath: url.path) {
+            try open().truncate(atOffset: 0)
+            length = 0
+            return
+        }
         try StoreFiles.replace(url, with: data)
         try? handle?.close()
         handle = nil

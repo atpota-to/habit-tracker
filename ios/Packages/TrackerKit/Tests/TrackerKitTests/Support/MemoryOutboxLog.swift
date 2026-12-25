@@ -36,7 +36,8 @@ import Foundation
     }
 
     func replace(with new: Data) throws {
-        if failsWrites { throw Failure() }
+        // A full disk still lets a file be emptied.
+        if failsWrites, !new.isEmpty { throw Failure() }
         replaces += 1
         data = new
     }

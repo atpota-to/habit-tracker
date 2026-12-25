@@ -169,6 +169,25 @@ import Testing
         #expect(outbox.store() && file.appends == appends, "nothing waits")
     }
 
+    /// The first version is in the log, and the second was sent with the disk
+    /// full: with nothing left to send the log is emptied, or the next launch
+    /// would send the first one over it.
+    @Test func allSentWithTheDiskFull() throws {
+        let outbox = try file.open()
+        let a = V.op("A", "entry", "e1", ["value": 1], ts: 1), b = V.op("B", "entry", "e1", ["value": 2], ts: 2)
+        let c = V.op("C", "entry", "e2", ts: 3)
+        try outbox.add(a)
+        file.failsWrites = true
+        try outbox.add([b, c])
+        try outbox.deleteIf(key: b.key, matching: b)
+        #expect(!outbox.isStored && file.text.contains(#""id":"A""#), "one still to send")
+        try outbox.deleteIf(key: c.key, matching: c)
+        #expect(try outbox.isStored && file.data?.isEmpty == true && file.open().ops(for: V.me).isEmpty)
+        file.failsWrites = false
+        try outbox.add(c)
+        #expect(try file.open().ops(for: V.me) == [c])
+    }
+
     /// A log cut down to its live ops has them all, the waiting ones too.
     @Test func waitingLinesAndCompaction() throws {
         let outbox = try file.open()
