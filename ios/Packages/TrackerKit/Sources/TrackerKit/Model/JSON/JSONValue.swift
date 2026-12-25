@@ -163,4 +163,13 @@ public extension JSONValue {
     var objectValue: JSONObject? { if case .object(let o) = self { o } else { nil } }
     /// JSON `null` (not an absent key: that is a nil `JSONValue?`).
     var isNull: Bool { self == .null }
+
+    /// Are there more than `levels` lists and objects inside one another here?
+    func nests(past levels: Int) -> Bool {
+        switch self {
+        case .array(let a): levels <= 0 || a.contains { $0.nests(past: levels - 1) }
+        case .object(let o): levels <= 0 || o.values.contains { $0.nests(past: levels - 1) }
+        default: false
+        }
+    }
 }

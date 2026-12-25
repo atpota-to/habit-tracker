@@ -61,7 +61,7 @@ import Synchronization
     public func json(did: String) -> JSONObject? {
         if pending?.did == did || inHand[did] != nil { persistNow() }
         guard let data = try? Data(contentsOf: files.snapshot(did: did)) else { return nil }
-        return (try? TrackerJSON.decode(data))?.objectValue
+        return (try? TrackerJSON.decodeKept(data))?.objectValue
     }
 
     // MARK: Writing
@@ -138,7 +138,7 @@ actor SnapshotWriter {
         do {
             try versions.withLock { versions in
                 guard versions[url, default: 0] < version else { return }
-                try StoreFiles.replace(url, with: TrackerJSON.encoder.encode(snapshot))
+                try StoreFiles.replace(url, with: TrackerJSON.encode(.object(snapshot.json)))
                 versions[url] = version
             }
             return nil
