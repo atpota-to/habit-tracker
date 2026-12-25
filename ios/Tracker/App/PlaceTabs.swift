@@ -99,7 +99,8 @@ private extension View {
     /// has a foot of its own (`hidesTabBar`). One view either way, so what is
     /// open is kept.
     func tabBarAway(_ isAway: Bool) -> some View {
-        toolbarVisibility(isAway ? .hidden : .automatic, for: isAway ? .tabBar : .bottomBar)
+        let isAway = isAway && ProcessInfo.processInfo.environment["ZFIX"] != "2"
+        return toolbarVisibility(isAway ? .hidden : .automatic, for: isAway ? .tabBar : .bottomBar)
     }
 }
 
