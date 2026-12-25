@@ -162,7 +162,7 @@ extension TrackerPage {
                 let span = from.flatMap { from in to.map { "\(page.dates.hhmm(from)) to \(page.dates.hhmm($0))" } }
                 return dotted([DurationText.formatDurationPadded(e.pageNumber), Connections.text(v["choice"]), span ?? ""])
             case .list?: return Connections.text(v["choice"])
-            case .dataset?: return workout ? Workout.rowFigure(t, e, viewer: viewer) ?? "" : rowWords(fields, e, t, schema)
+            case .dataset?: return workout ? Workout.rowFigure(t, e, locale: locale, viewer: viewer) ?? "" : rowWords(fields, e, t, schema)
             case .game?: return dotted([game.matchReading(t, e, liveRkey: live), GameModel.matchWho(t, e)])
             case .project?, nil: return ""
             }

@@ -166,7 +166,7 @@ public enum IntentLogging {
             }
             if let elevation { cells.append(try figure(.elevation, elevation, elevationUnit)) }
             guard !cells.isEmpty else { throw .nothingToLog }
-            let line = Workout.rowFigure(subject, fields: cells.map { .object($0.raw) }, viewer: viewer) ?? ""
+            let line = Workout.rowFigure(subject, fields: cells.map { .object($0.raw) }, locale: Units.enUS, viewer: viewer) ?? ""
             return .success((cells, LoggedRow(trackerName: name, noun: Workout.sportEntry(of: subject).noun, line: line)))
         } catch {
             return .failure(error)

@@ -78,10 +78,19 @@ private struct VisitorPage: View {
                 }
             }
             .navigationBarBackButtonHidden(namesNobody)
+            .toolbarVisibility(barIsEmpty ? .hidden : .automatic, for: .navigationBar)
+            .safeAreaPadding(.top, barIsEmpty ? Space.s8 : 0)
             .environment(\.barLeadsToLanding, leadsToLanding)
             .environment(\.backTitle, isProfile ? "Profile" : nil)
             .onPreferenceChange(NamesNobody.self) { namesNobody = $0 }
             .scrollFoot(isShown: layout == .phone) { PublicBar() }
+    }
+
+    /// A challenge opened by its link has no way back and nothing for a visitor
+    /// to share or report, so on iPad its bar would be a gap over the page. The
+    /// page stands as far under the way in as the web's instead.
+    private var barIsEmpty: Bool {
+        if isRoot, layout == .desktop, case .challenge = route { true } else { false }
     }
 
     /// Whose the page over it is, said short, as the web's Back says it.

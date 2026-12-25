@@ -37,10 +37,9 @@ struct TrackersHeader: View {
                 }
             }
         }
-        // The field is there only once it is opened, so "/" opens it.
+        // A phone's field is there only once it is opened, and takes the focus as it comes.
         .shortcuts([Shortcut("/", "Search") {
-            if searchFocus() { return .handled }
-            guard layout == .phone else { return .ignored }
+            guard layout == .phone, !isSearchOpen else { return searchFocus() ? .handled : .ignored }
             isSearchOpen = true
             return .handled
         }])

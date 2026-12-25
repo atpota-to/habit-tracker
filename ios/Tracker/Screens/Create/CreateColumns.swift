@@ -191,6 +191,9 @@ struct PadFoot: ViewModifier {
             .background { if over { Palette.canvas.padding(.bottom, -Self.under) } }
             .padding(.horizontal, -Self.side)
             .pageFoot()
+            // It stands over the form, and is read after it.
+            .accessibilityElement(children: .contain)
+            .accessibilitySortPriority(-1)
             .staysAtFoot()
             // Outside the shift, which what is inside it is measured with: where
             // the foot would be, against the end of the window.
