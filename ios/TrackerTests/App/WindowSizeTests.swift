@@ -67,7 +67,7 @@ import UIKit
         /// The page in front that scrolls.
         var page: UIScrollView? {
             views(in: front).compactMap { $0 as? UIScrollView }
-                .filter { !($0 is UITextView) && $0.window != nil && $0.bounds.height > 300 && $0.contentSize.height > $0.bounds.height }
+                .filter { !($0 is UITextView) && $0.window != nil && $0.bounds.height > 150 && $0.contentSize.height > $0.bounds.height }
                 .max { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }
         }
 

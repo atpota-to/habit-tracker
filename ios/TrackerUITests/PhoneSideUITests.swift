@@ -111,11 +111,13 @@ nonisolated final class PhoneSideUITests: XCTestCase {
     }
 
     /// Scrolls the page until it is clear of its foot. A swipe over the whole
-    /// app would begin in that foot, and scroll nothing.
+    /// app would begin in that foot, and scroll nothing; one let go of as it
+    /// moves would go on past what is looked for.
     @MainActor private func reach(_ element: XCUIElement, in app: XCUIApplication, line: UInt = #line) {
         for _ in 0..<12 where !element.exists || !element.isHittable {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
-                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)))
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(
+                forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)),
+                withVelocity: .default, thenHoldForDuration: 0.1)
         }
         XCTAssertTrue(element.isHittable, "\(element)", line: line)
     }

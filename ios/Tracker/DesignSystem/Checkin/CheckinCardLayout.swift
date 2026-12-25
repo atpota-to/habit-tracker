@@ -34,6 +34,16 @@ nonisolated struct CheckinCardLayout: Layout {
         case input
         /// Back, a note, the no, Later.
         case foot
+
+        /// The greatest is read first.
+        var readsFrom: Double {
+            switch self {
+            case .words: 3
+            case .context: 2
+            case .input: 1
+            case .foot: 0
+            }
+        }
     }
 
     struct PartKey: LayoutValueKey {
@@ -121,6 +131,11 @@ nonisolated struct CheckinCardLayout: Layout {
 }
 
 extension View {
-    /// What this is in a `CheckinCardLayout`.
-    func cardPart(_ part: CheckinCardLayout.Part) -> some View { layoutValue(key: CheckinCardLayout.PartKey.self, value: part) }
+    /// What this is in a `CheckinCardLayout`. Two halves are not read line by
+    /// line across: the question, its answer, then the ways on.
+    func cardPart(_ part: CheckinCardLayout.Part) -> some View {
+        accessibilityElement(children: .contain)
+            .accessibilitySortPriority(part.readsFrom)
+            .layoutValue(key: CheckinCardLayout.PartKey.self, value: part)
+    }
 }
