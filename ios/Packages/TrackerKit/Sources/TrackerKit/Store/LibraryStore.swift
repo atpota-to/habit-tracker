@@ -171,14 +171,18 @@ public final class LibraryStore {
     /// Runs a sheet's plan, then reads the library again whatever happened (a
     /// failure part way may have left an edit), so the shelf and the count
     /// follow. Answers the plan's result.
-    public func save(_ id: LibraryID, ops: [LibraryOp]) async -> LibraryRunResult {
-        guard let account = environment.account() else {
+    ///
+    /// - Parameter did: whose plan it is. Its records are that account's, so
+    ///   it is refused once another one is signed in.
+    public func save(_ id: LibraryID, as did: String?, ops: [LibraryOp]) async -> LibraryRunResult {
+        guard let account = environment.account(), account.did == did else {
             let error = XRPCError(status: nil, code: "OAUTH_SESSION_MISSING", message: "Signed out")
             return .failed(LibraryRunFailure(error: error, done: 0))
         }
         guard !ops.isEmpty else { return .ok(written: []) }
         let result = await environment.run(account, ops)
-        await load(id, force: true)
+        // Whoever signed in meanwhile has a library of their own to read.
+        if environment.account()?.did == did { await load(id, force: true) }
         return result
     }
 

@@ -78,6 +78,35 @@ nonisolated final class HealthUITests: XCTestCase {
         waitFor(app.buttons["Use Apple Health"].firstMatch)
     }
 
+    /// Filled in and saving too: it is still logged by hand, and what is logged
+    /// shows, though it goes only into Apple Health.
+    @MainActor func testATrackerBothWaysIsStillLoggedByHand() {
+        let app = XCUIApplication()
+        continueAfterFailure = false
+        app.launchArguments = ["-fixture", "default", "-health", "samples", "-route", "/trackers/new/details",
+                               "-new-tracker", "health/water"] + Self.usual
+        app.launch()
+        waitFor(app.staticTexts["What it reads"].firstMatch, 60)
+        press(starting("Save what you log here", app.switches), in: app)
+        press(starting("Next", app.buttons), in: app)
+        waitFor(app.staticTexts["Want a goal?"].firstMatch)
+        press(starting("Next", app.buttons), in: app)
+        press(app.buttons["Create Water"].firstMatch, in: app)
+        press(app.buttons["Continue"].firstMatch, in: app)
+
+        press(app.buttons["Log Water"].firstMatch, in: app)
+        waitFor(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'What you log here goes into Apple Health.'")).firstMatch)
+        XCTAssertFalse(app.textFields["Note"].exists, "Apple Health keeps no note")
+        let set = starting("Set to", app.buttons)
+        waitFor(set)
+        let before = set.label
+        press(app.buttons["10 ml more"].firstMatch, in: app)
+        XCTAssertNotEqual(set.label, before)
+        let figure = set.label.replacingOccurrences(of: "Set to ", with: "")
+        press(set, in: app)
+        waitFor(app.descendants(matching: .any)["Latest, \(figure)"].firstMatch)
+    }
+
     /// From its row in Settings: it has no address.
     @MainActor private func openReview() -> XCUIApplication {
         let app = open("/settings", health: "linked")

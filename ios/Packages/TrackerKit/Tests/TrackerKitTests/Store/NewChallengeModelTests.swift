@@ -141,4 +141,26 @@ private let down = XRPCError(status: 503, code: nil, message: "down")
         #expect(model.state.made?.spaceURI == crew && called(social, putMember) == [rowan])
         model.stop()
     }
+
+    /// Another account is in while the first person is still on their way: the
+    /// rest aren't asked for in its name, and it gets no challenge.
+    @Test func whoIsLeftIsNotAddedAsSomeoneElse() async throws {
+        let social = try await SocialWorld.inGroups([SocialWorld.Net.row(crew, me, .folder, "self", ["name": "Crew", "members": []])])
+        var run = social.world.create(.number, "run", name: "Run")
+        run.value.merge(["inputMethod": "value", "unit": "km", "scale": 1]) { $1 }
+        social.store.trackers = [run]
+        let model = NewChallengeModel(social.cx, group: crew)
+        ready(model, run)
+        model.picker.hold([PickedPerson(did: rowan), PickedPerson(did: mira)])
+        #expect(model.submit(now: now) == .create)
+        let gate = social.repo.hold(putMember)
+        let making = Task { await model.create() }
+        await social.until { gate.isWaiting }
+        await social.change(to: "did:plc:other")
+        await social.world.spaces.initialize(did: "did:plc:other")
+        gate.open()
+        await making.value
+        #expect(called(social, putMember) == [rowan] && social.store.challenges.isEmpty && said(social).isEmpty)
+        model.stop()
+    }
 }

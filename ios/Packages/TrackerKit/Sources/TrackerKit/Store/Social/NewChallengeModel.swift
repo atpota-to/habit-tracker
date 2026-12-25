@@ -121,7 +121,11 @@ import Observation
             return
         case .group(let uri, let people):
             // One who couldn't be added is said, and stops nothing.
-            for person in people { await cx.spaces.addMember(uri, did: person) }
+            for person in people {
+                await cx.spaces.addMember(uri, did: person)
+                // The rest aren't another account's to add.
+                guard store.did == did else { return }
+            }
             space = uri
         case .newGroup(let name, let people):
             space = await cx.spaces.createGroup(name: name, members: people)
