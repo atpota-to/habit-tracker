@@ -174,6 +174,15 @@ import Testing
         #expect(ps.map(\.rkey) == ["3myc2qxaj22ia", "3myc3cth2k2ia"])
     }
 
+    /// A sheet holds what it was given until it closes, packed.
+    @Test func bytesComeBackAsTheyWere() {
+        var noise = SystemRandomNumberGenerator()
+        for bytes in [Data(), Data("<gpx>".utf8), Data(repeating: 0x61, count: 1 << 20), Data((0 ..< 5_000).map { _ in UInt8.random(in: .min ... .max, using: &noise) })] {
+            #expect(WorkoutFileBytes(name: "a", bytes: bytes).bytes == bytes)
+        }
+        #expect(WorkoutFileBytes(name: "a", bytes: nil).bytes == nil)
+    }
+
     /// The web refuses GPX over 6 MiB on the page (`MAIN_THREAD_MAX_BYTES`);
     /// iOS has no cap (C-177), so `tooBig` is never an answer.
     @Test func sevenMebibyteGpxReads() async throws {

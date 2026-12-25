@@ -65,7 +65,7 @@ import Foundation
         /// nil when the bytes aren't a line of this log. A batch with an op
         /// that can't be read is refused whole.
         init?(_ data: Data) {
-            guard let o = (try? TrackerJSON.decode(data))?.objectValue else { return nil }
+            guard let o = (try? TrackerJSON.decodeKept(data))?.objectValue else { return nil }
             if let op = o["put"]?.objectValue.flatMap(OutboxOp.init(json:)) {
                 self = .put(op)
             } else if let items = o["puts"]?.arrayValue {

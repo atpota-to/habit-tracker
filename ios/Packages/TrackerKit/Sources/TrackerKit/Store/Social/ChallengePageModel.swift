@@ -165,10 +165,14 @@ import Observation
         if people.count.failed { people.retry() }
     }
 
+    /// The most a challenge may name (its lexicon's `allowlist`). Each is asked
+    /// for by name, so a record that names more names nobody past them.
+    nonisolated static let mostInvited = 500
+
     /// Whom a public one names, but you, in its order.
     private static func invited(_ challenge: ChallengeRef?, myDid: String?) -> [String] {
         guard let challenge, challenge.spaceURI == nil else { return [] }
-        return (challenge.value["allowlist"]?.arrayValue ?? []).compactMap(\.stringValue).filter { !$0.isEmpty && $0 != myDid }
+        return (challenge.value["allowlist"]?.arrayValue ?? []).prefix(mostInvited).compactMap(\.stringValue).filter { !$0.isEmpty && $0 != myDid }
     }
 
     public var invited: [BskyProfile] { invitedPeople.rows }
