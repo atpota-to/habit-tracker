@@ -155,7 +155,7 @@ private struct NewTrackerPage: View {
                 .padding(EdgeInsets(top: 18, leading: Space.gutter, bottom: Space.s6, trailing: Space.gutter))
                 .id(Self.top)
         }
-        .scrollFoot(endPadding: Space.s6, hint: step, yieldsToTyping: true) {
+        .scrollFoot(endPadding: Space.s6, hint: step) {
             NewTrackerFoot(model: model, go: go)
                 .padding(.horizontal, Space.gutter).padding(.vertical, Space.s3)
                 .hairline(.top)

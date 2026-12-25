@@ -144,6 +144,8 @@ private struct CheckinCards: View {
     /// Whether the queue and the column about the tracker fit beside the card:
     /// on an iPad on its side.
     private var hasSides: Bool { isPad && size.width - 2 * gutter >= 520 + 2 * (Size.focusColW + Space.s8) }
+    /// The answer beside the question: on a phone on its side.
+    private var isBeside: Bool { !isPad && CheckinCardLayout.isBeside(in: size) }
     private var engine: CheckinFlowEngine { session.engine }
     private var keysOn: Bool { device.keyboardShortcuts }
 
@@ -161,6 +163,9 @@ private struct CheckinCards: View {
         .scrollPosition($scroll)
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
+        // A card taller than the page says there is more of it: its button is
+        // at its end.
+        .scrollEdges()
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 1 } action: { isScrolled = $1 }
         // A long form's Log is at its end; the next card starts at its question.
         .onChange(of: current.id) { if isScrolled { scroll.scrollTo(edge: .top) } }
@@ -183,7 +188,7 @@ private struct CheckinCards: View {
     private func phone(_ ask: CheckinCardAsk) -> some View {
         VStack(spacing: 0) {
             strip.padding(.bottom, engine.strip == nil ? 0 : 10)
-            card(ask).frame(minHeight: 560, maxHeight: .infinity)
+            card(ask).frame(minHeight: isBeside ? 0 : 560, maxHeight: .infinity)
             if let words = ask.face.footHint {
                 Text(verbatim: words).type(.caption, weight: .semibold).foregroundStyle(Palette.checkinDim)
                     .multilineTextAlignment(.center)
@@ -260,7 +265,7 @@ private struct CheckinCards: View {
             backDisabled: !engine.canBack, onNote: face.showsNote ? { session.noteItem = item } : nil, noteLabel: face.noteLabel,
             no: face.noLabel.map { ($0, { session.send(.skip(item)) }) }, onLater: { session.later(item) }, laterLabel: face.laterLabel,
             keys: isPad && keysOn && !face.reviewing, peekColor: isPad ? nil : engine.nextAsk.map { TrackerLabels.colorIdOf($0.tracker) },
-            enter: engine.enter.map { $0 == .back ? .back : .forward }, questionFocus: isAtQuestion,
+            isBeside: isBeside, enter: engine.enter.map { $0 == .back ? .back : .forward }, questionFocus: isAtQuestion,
             context: context
         ) { _ in
             CheckinCardInput(ask: ask)
