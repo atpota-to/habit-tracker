@@ -59,7 +59,7 @@ private struct Ideas: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s2) {
-            Text(verbatim: search.heading).type(.secondary, weight: .heavy).heading(2)
+            Text(verbatim: search.heading).type(.secondary, weight: .heavy, face: .display).heading(2)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, Space.s1)
             if !search.ideas.isEmpty {

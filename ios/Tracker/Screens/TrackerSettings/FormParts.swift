@@ -312,7 +312,7 @@ struct ItemCard<Actions: View, Content: View>: View {
             let layout = textSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: Space.s2))
             layout {
-                Text(verbatim: title).type(.rowSm, weight: .heavy).heading(headingLevel)
+                Text(verbatim: title).type(.rowSm, weight: .heavy, face: .display).heading(headingLevel)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 actions
             }

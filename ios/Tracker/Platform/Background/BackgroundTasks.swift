@@ -32,7 +32,8 @@ nonisolated enum BackgroundTasks {
     }
 
     /// `to.atpota.tracker.refresh`: sends what is queued, reads the
-    /// notifications, counts them on the icon and plans the reminders, then asks for the next turn.
+    /// notifications, counts them on the icon, plans the reminders and has the
+    /// widgets say today's, then asks for the next turn.
     @MainActor static func refresh(_ container: AppContainer) async {
         await scheduleRefresh()
         await container.start()
@@ -41,6 +42,9 @@ nonisolated enum BackgroundTasks {
         await container.notifications.refresh()
         await container.badge.sync()
         await container.reminderSync.sync()
+        // No scene is there to watch the clock, and it may be another day.
+        container.glance?.flush()
+        await container.glance?.clockChanged()
         container.store.persistNow()
     }
 

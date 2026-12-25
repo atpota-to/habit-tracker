@@ -16,7 +16,7 @@ import Testing
 
     private func snapshot(_ trackers: [TrackerSnapshot], done: [String] = [], areas: [(String, [String])] = []) -> WidgetSnapshot {
         let left = trackers.filter { !$0.isConnected && $0.substrate != .project && !done.contains($0.id) }
-        return WidgetSnapshot(did: "did:plc:me", writtenAt: "2026-10-18T19:00:00.000Z", isRead: true, trackers: trackers,
+        return WidgetSnapshot(did: "did:plc:me", writtenAt: "2026-10-18T19:00:00.000Z", day: "2026-10-18", isRead: true, trackers: trackers,
                               folders: areas.map { FolderSnapshot(id: $0.0, name: $0.0, memberIDs: $0.1, reading: "") }, doneToday: done,
                               today: DayProgressSnapshot(done: done.count, total: done.count + left.count, remaining: left))
     }

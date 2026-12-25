@@ -101,7 +101,7 @@ private struct AccountsSteps: View {
         }
         if !listing.signedOut.isEmpty {
             VStack(alignment: .leading, spacing: Space.s1) {
-                Text(verbatim: "Signed out").type(.caption, weight: .bold).foregroundStyle(Palette.dim)
+                Text(verbatim: "Signed out").type(.caption, weight: .bold, face: .display).foregroundStyle(Palette.dim)
                     .heading(3)
                     .padding(.horizontal, 6)
                 ConceptList(label: "Signed out") {

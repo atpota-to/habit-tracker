@@ -402,6 +402,9 @@ import TrackerKit
     private func drainInbox() {
         guard told?.isReady == true, let inbox else { return }
         donations.withoutDonating { inbox.drain() }
+        // A clock asked for there has been showing since. The store may have
+        // refused it, and then nothing in it has changed.
+        Task { await glance?.clockChanged() }
     }
 
     // MARK: The device

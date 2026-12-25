@@ -243,4 +243,19 @@ import Testing
         let fresh = snapshot.progress(now: next, cal: cal)
         #expect(fresh.done == 0 && Set(fresh.remaining.map(\.id)) == [teeth.uri, water.uri] && fresh.total == 2)
     }
+
+    /// Its day is the one it was made for, wherever the phone is by the time it
+    /// is drawn: twenty past eight in the evening in London is the next morning
+    /// in Tokyo, where nothing has been done yet.
+    @Test(arguments: [("Asia/Tokyo", "2026-10-18T20:20", "2026-10-18T20:30"), ("America/New_York", "2026-10-18T00:30", "2026-10-18T01:00")])
+    func aDayInAnotherZone(_ zone: String, _ written: String, _ drawn: String) async throws {
+        await world.signInThenOffline()
+        let teeth = add("Teeth", ["inputMethod": "toggle"]), here = world.clock.cal
+        world.log(teeth, 1)
+        let snapshot = store.widgetSnapshot(now: HomeBench.at(written)), at = HomeBench.at(drawn)
+        let there = JSCalendar(timeZone: try #require(TimeZone(identifier: zone)))
+        #expect(snapshot.isOfDay(at, cal: here) && snapshot.isDone(teeth.uri, now: at, cal: here))
+        #expect(there.dayKey(at) != here.dayKey(at) && !snapshot.isOfDay(at, cal: there) && !snapshot.isDone(teeth.uri, now: at, cal: there))
+        #expect(snapshot.progress(now: at, cal: there).done == 0)
+    }
 }
