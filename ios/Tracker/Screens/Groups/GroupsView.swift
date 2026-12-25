@@ -98,15 +98,12 @@ private struct StartFoot<Button: View>: ViewModifier {
     @Environment(\.layoutMode) private var layout
 
     func body(content: Content) -> some View {
-        if layout == .phone {
-            content
-                .scrollFoot(endPadding: Space.s8) {
-                    button.padding(.horizontal, Space.gutter).padding(.vertical, Space.s3).hairline(.top)
-                }
-                .hidesTabBar()
-        } else {
-            content.pageEnd()
-        }
+        let isPhone = layout == .phone
+        content
+            .scrollFoot(endPadding: Space.s8, isShown: isPhone) {
+                button.padding(.horizontal, Space.gutter).padding(.vertical, Space.s3).hairline(.top)
+            }
+            .hidesTabBar(isPhone)
     }
 }
 

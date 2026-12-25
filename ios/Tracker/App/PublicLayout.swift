@@ -65,7 +65,7 @@ private struct VisitorPage: View {
         // one whose handle nobody has: the profile under it would be nobody's.
         // On iPad the brand over the page leads to the landing.
         let leadsToLanding = (isRoot || namesNobody) && layout == .phone
-        let page = RouteDestination(route: route)
+        RouteDestination(route: route)
             .toolbar {
                 if leadsToLanding {
                     ToolbarItem(placement: .topBarLeading) {
@@ -81,7 +81,7 @@ private struct VisitorPage: View {
             .environment(\.barLeadsToLanding, leadsToLanding)
             .environment(\.backTitle, isProfile ? "Profile" : nil)
             .onPreferenceChange(NamesNobody.self) { namesNobody = $0 }
-        if layout == .phone { page.scrollFoot { PublicBar() } } else { page }
+            .scrollFoot(isShown: layout == .phone) { PublicBar() }
     }
 
     /// Whose the page over it is, said short, as the web's Back says it.

@@ -26,6 +26,7 @@ struct CountInput: View {
     /// What is being typed; `nil` until something is.
     @State private var typed: String?
     @State private var changes = 0
+    @Environment(\.cardRoom) private var room
 
     /// - Parameters:
     ///   - range: From 0 up unless said. An infinite end is no end.
@@ -74,7 +75,7 @@ struct CountInput: View {
                     value: value, typed: $typed, model: model, unit: unit, label: label, surface: surface, set: set,
                     keep: { _ = settled() })
             }
-            if !picks.isEmpty {
+            if !picks.isEmpty, room != .typing {
                 PickGroup(
                     label: picksLabel, options: picks, selection: typed == nil && picks.contains { $0.value == value } ? value : nil,
                     onChange: { typed = nil; set($0) }, onCard: surface == .card, columns: picks.count)
@@ -118,6 +119,7 @@ private struct CountField: View {
     let keep: () -> Void
 
     @Environment(\.trackerLabel) private var trackerLabel
+    @Environment(\.cardRoom) private var room
     @Environment(\.dynamicTypeSize) private var textSize
     @FocusState private var isFocused: Bool
     @State private var selection: TextSelection?
@@ -156,7 +158,7 @@ private struct CountField: View {
             }
     }
 
-    private var role: TypeRole { surface == .card ? .amountCard : .amountPage }
+    private var role: TypeRole { surface.amountRole(in: room) }
 
     private var shown: String { typed ?? model.text(value) }
 

@@ -54,19 +54,15 @@ struct SolidPage<Head: View, Panel: View>: View {
     private var page: some View {
         let isPhone = layout == .phone, headEnd = headHeight - (isPhone ? 24 : 0)
         return ScrollView {
-            if isPhone {
-                VStack(spacing: 0) {
-                    measuredHead
-                    SolidPanel { panel }.surfaceTone(.page)
-                }
-            } else {
-                PageBody {
-                    head
-                    SolidPanel { panel }
-                }
-                .padding(.top, Space.s2)
-                .padding(.bottom, Space.s10)
+            // The same two views either way, in the page's column on iPad and
+            // edge to edge on a phone: what is open in them stays when an
+            // iPad's window is made narrower.
+            PageBody(bleeds: isPhone) {
+                measuredHead
+                SolidPanel { panel }.surfaceTone(.page)
             }
+            .padding(.top, isPhone ? 0 : Space.s2)
+            .padding(.bottom, isPhone ? 0 : Space.s10)
         }
         .swipeActionsContainer()
         // A number pad has no key that puts it away.
@@ -105,10 +101,10 @@ struct SolidPage<Head: View, Panel: View>: View {
     /// The solid's, while the bar is over it.
     private var barColor: Color? { layout == .phone && isOverSolid ? label?.palette.solid : nil }
 
-    /// The band's own 8 over its words is over the web's Back row, and the
+    /// On a phone the band's own 8 over its words is over the web's Back row, and the
     /// system's bar is that row here: it has its room already.
     private var measuredHead: some View {
-        head.padding(.top, -Space.s2)
+        head.padding(.top, layout == .phone ? -Space.s2 : 0)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
     }
 }

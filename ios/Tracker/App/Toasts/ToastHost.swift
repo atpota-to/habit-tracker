@@ -159,6 +159,7 @@ private struct ToastRegion: View {
     let keyboard: ToastKeyboard
     @State private var heights: [Int: CGFloat] = [:]
     @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.verticalSizeClass) private var heightClass
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -192,7 +193,7 @@ private struct ToastRegion: View {
         return ToastPlacement.Page(
             size: CGSize(width: proxy.size.width + safe.leading + safe.trailing, height: proxy.size.height + safe.top + safe.bottom),
             safeTop: safe.top, safeBottom: max(safe.bottom, keyboard.height), keyboard: keyboard.height,
-            layout: widthClass == .regular ? .desktop : .phone, isSheetOpen: edges.isSheetOpen,
+            layout: LayoutMode(width: widthClass, height: heightClass), isSheetOpen: edges.isSheetOpen,
             checkinBar: inFlow ? edges.checkinBar : nil, bottomInset: edges.inset(inFlow: inFlow),
             footTop: edges.footTop(inFlow: inFlow), columnMaxX: (inFlow ? edges.flowColumn : edges.pageColumn).frame?.maxX,
             isLargeText: typeSize.isAccessibilitySize)
