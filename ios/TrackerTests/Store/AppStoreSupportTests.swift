@@ -63,6 +63,9 @@ import TrackerKit
         session.resetToDefaultState()
         session.disableDialogs = true
         session.clearTransactions()
+        // In its own time: until then the last test's purchase is this one's.
+        for _ in 0 ..< 200 where await !Self.isCleared() { try await Task.sleep(for: .milliseconds(100)) }
+        try #require(await Self.isCleared())
         let config = AppConfig(backendURL: URL(string: "https://backend.test"), supabaseURL: nil, supabaseAnonKey: nil, webAppURL: nil,
                                oauthCallbackURL: AppConfig.defaultOAuthCallback)
         model = SupportModel(service: SupporterService(config: config, transport: backend, db: nil), connectivity: Online(),
@@ -72,6 +75,13 @@ import TrackerKit
         await model.readStatus()
         await model.loadToken()
         try #require(model.token == .ready(Self.token) && model.server == .answered(nil))
+    }
+
+    private static func isCleared() async -> Bool {
+        for await _ in Transaction.all { return false }
+        for await _ in Transaction.unfinished { return false }
+        let statuses = try? await Product.SubscriptionInfo.status(for: "21800001")
+        return statuses?.isEmpty ?? true
     }
 
     // MARK: What stands
