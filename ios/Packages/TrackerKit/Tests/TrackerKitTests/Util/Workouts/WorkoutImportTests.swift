@@ -695,26 +695,26 @@ enum ImportFixtures {
     @Test func words() {
         #expect([F.run(), F.ride, F.kayak, nil].map(I.importTitle)
             == ["Import runs", "Import rides", "Import workouts", "Import workouts"])
-        #expect([3, 1, 0].map { I.foundWords(count: $0, F.run()) } == ["3 runs found", "1 run found", "0 runs found"])
-        #expect(I.foundWords(count: 2, F.ride) == "2 rides found" && I.foundWords(count: 2, nil) == "2 workouts found")
-        #expect(I.foundWords(count: nil, F.run()) == "0 runs found")
-        #expect(I.foundWords(count: 1234, F.run()) == "1,234 runs found")   // Node
+        #expect([3, 1, 0].map { I.foundWords(count: $0, F.run(), locale: Units.enUS) } == ["3 runs found", "1 run found", "0 runs found"])
+        #expect(I.foundWords(count: 2, F.ride, locale: Units.enUS) == "2 rides found" && I.foundWords(count: 2, nil, locale: Units.enUS) == "2 workouts found")
+        #expect(I.foundWords(count: nil, F.run(), locale: Units.enUS) == "0 runs found")
+        #expect(I.foundWords(count: 1234, F.run(), locale: Units.enUS) == "1,234 runs found")   // Node
         let found = list(F.run(), F.files(.public)).found
-        #expect(I.foundWords(found, F.run()) == "3 workouts found")
-        #expect(I.foundWords(found.filter { $0.note == nil }, F.run()) == "2 runs found")
-        #expect(I.foundWords([], F.run()) == "0 runs found")
+        #expect(I.foundWords(found, F.run(), locale: Units.enUS) == "3 workouts found")
+        #expect(I.foundWords(found.filter { $0.note == nil }, F.run(), locale: Units.enUS) == "2 runs found")
+        #expect(I.foundWords([], F.run(), locale: Units.enUS) == "0 runs found")
         var other = found[0]
         other.summary = WorkoutSummary(sport: nil, sportNamed: true)
-        #expect(I.foundWords([other], F.run()) == "1 workout found")
+        #expect(I.foundWords([other], F.run(), locale: Units.enUS) == "1 workout found")
         other.summary.sportNamed = false
-        #expect(I.foundWords([other], F.run()) == "1 run found")
-        #expect(I.foundWords(list(F.ride, [F.all(.private, sport: "ride")[1]]).found, F.ride) == "2 workouts found")
+        #expect(I.foundWords([other], F.run(), locale: Units.enUS) == "1 run found")
+        #expect(I.foundWords(list(F.ride, [F.all(.private, sport: "ride")[1]]).found, F.ride, locale: Units.enUS) == "2 workouts found")
 
-        #expect(I.commitWords(2, F.run()) == "Import 2 runs" && I.commitWords(1, F.ride) == "Import 1 ride")
-        #expect(I.commitWords(0, F.run()) == "Import runs" && I.commitWords(-1, F.run()) == "Import runs")
+        #expect(I.commitWords(2, F.run(), locale: Units.enUS) == "Import 2 runs" && I.commitWords(1, F.ride, locale: Units.enUS) == "Import 1 ride")
+        #expect(I.commitWords(0, F.run(), locale: Units.enUS) == "Import runs" && I.commitWords(-1, F.run(), locale: Units.enUS) == "Import runs")
         #expect([1, 3, 0].map(I.readingWords) == ["Reading 1 file", "Reading 3 files", "Reading 1 file"])
-        #expect(I.importedWords(2, F.run()) == "Imported 2 runs" && I.importedWords(1, F.ride) == "Imported 1 ride")
-        #expect(I.importedWords(0, F.run()) == "Imported 0 runs")
+        #expect(I.importedWords(2, F.run(), locale: Units.enUS) == "Imported 2 runs" && I.importedWords(1, F.ride, locale: Units.enUS) == "Imported 1 ride")
+        #expect(I.importedWords(0, F.run(), locale: Units.enUS) == "Imported 0 runs")
         #expect([false, true].map(I.chooseWords) == ["Choose files", "Choose more files"])
         #expect(I.description == "GPX or FIT files, several at once.")
         #expect(I.waitingWords == "Waiting for your private space.")
@@ -753,8 +753,8 @@ enum ImportFixtures {
     /// No word the sheet prints has an em or en dash.
     @Test func noDashes() {
         let found = list(F.run(), F.files(.public)).found
-        var words = [I.importTitle(F.run()), I.foundWords(found, F.run()), I.commitWords(2, F.run()), I.readingWords(2),
-                     I.importedWords(2, F.run()), I.chooseWords(true), I.description, I.waitingWords, I.nothingWords,
+        var words = [I.importTitle(F.run()), I.foundWords(found, F.run(), locale: Units.enUS), I.commitWords(2, F.run(), locale: Units.enUS), I.readingWords(2),
+                     I.importedWords(2, F.run(), locale: Units.enUS), I.chooseWords(true), I.description, I.waitingWords, I.nothingWords,
                      I.workoutProblemLine(name: "a.gpx", problem: .noStart),
                      I.workoutProblemLine(name: "a.gpx", problem: .noFigures, count: 3)]
         words += RouteWriteState.allCases.compactMap { I.importPrivacyLine($0, system: .metric) }

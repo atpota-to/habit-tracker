@@ -78,7 +78,7 @@ private struct ImportFiles: View {
             }
         } footer: {
             Button("Cancel", action: close).buttonStyle(.concept(.secondary)).keyboardShortcut(.cancelAction)
-            Button(WorkoutImport.commitWords(ticked, tracker)) { model.commit(list, close: close) }
+            Button(WorkoutImport.commitWords(ticked, tracker, locale: model.locale)) { model.commit(list, close: close) }
                 .buttonStyle(.concept(.label, full: true, busy: model.state.importing, busyLabel: "Importing"))
                 .trackerLabel(color)
                 .disabled(!model.canImport(list))
@@ -104,7 +104,7 @@ private struct ImportFiles: View {
     // MARK: What was found
 
     private func found(_ tracker: TrackerRef?) -> some View {
-        CheckboxList(legend: WorkoutImport.foundWords(list.found, tracker)) {
+        CheckboxList(legend: WorkoutImport.foundWords(list.found, tracker, locale: model.locale)) {
             ForEach(list.found) {
                 ImportRow(item: $0, isOn: model.isChecked($0), isOff: $0.disabled || model.state.importing,
                           drawsRoute: model.readerRoutes != nil, color: TrackerLabels.colorIdOf(tracker), model: model)
