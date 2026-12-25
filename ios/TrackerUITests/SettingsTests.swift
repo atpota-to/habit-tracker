@@ -111,6 +111,22 @@ nonisolated final class SettingsTests: XCTestCase {
         XCTAssertTrue(app.buttons[name].waitForExistence(timeout: 10))
         XCTAssertEqual(unblock.count, before)
     }
+
+    @MainActor func testTheyPassTheSystemsAudit() throws {
+        for (route, here) in [("/settings", "Pause check-ins"), ("/settings/blocked", "Blocked accounts"),
+                              ("/settings/spaces", "Private spaces"), ("/settings/invites", "Your link")] {
+            let app = open(route, "-social", "-spaces")
+            XCTAssertTrue(app.descendants(matching: .any)[here].firstMatch.waitForExistence(timeout: 60), route)
+            try auditPage(app, route)
+        }
+        for (row, out) in [("Pause check-ins", "Cancel"), ("Theme", "Done"), ("Your data", "Cancel"), ("Agent access", "Close")] {
+            let app = open("/settings")
+            XCTAssertTrue(app.buttons[row].firstMatch.waitForExistence(timeout: 60), row)
+            app.buttons[row].firstMatch.tap()
+            XCTAssertTrue(app.buttons[out].firstMatch.waitForExistence(timeout: 10), row)
+            try auditSheet(app, row)
+        }
+    }
 }
 
 extension XCUIApplication {

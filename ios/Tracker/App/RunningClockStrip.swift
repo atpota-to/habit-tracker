@@ -75,7 +75,7 @@ private struct ClockRow: View {
                 VStack(alignment: .leading, spacing: 0) {
                     what
                     HStack(spacing: Space.s2) {
-                        elapsed.frame(maxWidth: .infinity, alignment: .leading)
+                        elapsed.accessibilitySortPriority(1).frame(maxWidth: .infinity, alignment: .leading)
                         stopButton
                     }
                 }
@@ -83,7 +83,7 @@ private struct ClockRow: View {
             } else {
                 HStack(spacing: Space.s2) {
                     what
-                    elapsed
+                    elapsed.accessibilitySortPriority(1)
                     stopButton
                 }
             }
@@ -96,6 +96,8 @@ private struct ClockRow: View {
             PulsingDot()
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 0) {
+                    // What runs, its category, how long, Stop: VoiceOver would
+                    // start with the tallest.
                     Button(action: open) {
                         Text(verbatim: model.name).type(.rowSm, weight: .heavy).lineLimit(1)
                             .frame(minHeight: Size.target).contentShape(.rect)
@@ -104,6 +106,7 @@ private struct ClockRow: View {
                     // The strip's words stay a bar's size on a phone, so a long
                     // press shows them large.
                     .accessibilityShowsLargeContentViewer { Text(verbatim: model.name) }
+                    .accessibilitySortPriority(3)
                     category
                 }
                 if isLocal {
@@ -147,8 +150,9 @@ private struct ClockRow: View {
                 .hitTarget()
             }
             .accessibilityLabel(Text(verbatim: "Category of the running \(model.name) session"))
+            .accessibilitySortPriority(2)
         } else if let category = model.category {
-            Text(verbatim: " · \(category)").type(.rowSm, weight: .bold).lineLimit(1)
+            Text(verbatim: " · \(category)").type(.rowSm, weight: .bold).lineLimit(1).accessibilitySortPriority(2)
         }
     }
 }

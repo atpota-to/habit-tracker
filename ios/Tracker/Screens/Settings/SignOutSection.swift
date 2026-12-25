@@ -25,7 +25,9 @@ struct SignOutSection: View {
             Button("Sign out") { Task { await signOut() } }
                 .buttonStyle(.concept(.secondary, size: .sm, busy: isLeaving && !isAsking, busyLabel: "Signing out"))
             if let handle = auth.session?.handle, !handle.isEmpty, !handleInHead {
-                Text(verbatim: "Signed in as @\(handle)").type(.caption, weight: .semibold).foregroundStyle(Palette.dim)
+                let words = "Signed in as @\(handle)"
+                Text(verbatim: HandleBreaks.within(words)).type(.caption, weight: .semibold).foregroundStyle(Palette.dim)
+                    .accessibilityLabel(Text(verbatim: words))
             }
         }
         .padding(.top, Space.s6)

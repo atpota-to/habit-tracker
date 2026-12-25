@@ -60,10 +60,11 @@ nonisolated final class ShellTests: XCTestCase {
         XCTAssertTrue(place("Home", in: app).waitForExistence(timeout: 10))
     }
 
-    @MainActor func testTheRunningClockOpensItsTrackerAndStops() {
+    @MainActor func testTheRunningClockOpensItsTrackerAndStops() throws {
         let app = open("legacy-extra")
         let stop = app.buttons["Stop Reading"]
         XCTAssertTrue(stop.waitForExistence(timeout: 60))
+        try assertReads(app, ["Running clock", "Reading", "Category of the running Reading session", "Reading, running for", "Stop Reading"], "the running clock")
         app.buttons["Reading"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Discard the running Reading session"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == 'Stop Reading'")).count, 1, "its own page draws the clock itself")
@@ -137,21 +138,7 @@ nonisolated final class ShellTests: XCTestCase {
         for route in ["/", "/settings/blocked", "/settings/invites", "/trackers/new"] {
             let app = open("legacy-extra", "-route", route)
             XCTAssertTrue(app.staticTexts.firstMatch.waitForExistence(timeout: 60))
-            var kinds: XCUIAccessibilityAuditType = [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]
-            // Longer than a phone, it always has a line half under a bar, which
-            // the audit reads off the picture as words nothing says. An iPad has
-            // the whole of it, and the same words.
-            if route == "/settings/invites", UIDevice.current.userInterfaceIdiom == .phone {
-                kinds.remove(.elementDetection)
-                for words in ["Your link", "Joined through your link", "What it earns", "Each person who joins also earns you 100 XP toward your level."] {
-                    XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 10), words)
-                }
-            }
-            try app.performAccessibilityAudit(for: kinds) { issue in
-                XCTContext.runActivity(named: "\(route): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-                // The system's own tab bar and its accessory's edges.
-                return issue.element?.elementType == .tabBar
-            }
+            try auditPage(app, route)
         }
     }
 }

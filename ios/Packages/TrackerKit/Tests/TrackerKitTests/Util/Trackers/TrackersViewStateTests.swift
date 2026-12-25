@@ -67,6 +67,32 @@ import Testing
         #expect(view.selection == "at://run")
     }
 
+    /// Turning an iPad puts the panel away and shows it again in the same turn.
+    @Test func thePanelComesBackAsTheSystemShowsIt() {
+        var view = TrackersViewState(mode: .board)
+        _ = view.select("at://run")
+        let heard = view.systemPanel(isShown: false)
+        #expect(heard == "at://run" && view.selection == nil)
+        _ = view.systemPanel(isShown: true)
+        #expect(view.selection == "at://run")
+        // Only once, and never what the person closed or has left.
+        _ = view.closePanel()
+        _ = view.systemPanel(isShown: true)
+        #expect(view.selection == nil)
+        _ = view.select("at://run")
+        _ = view.systemPanel(isShown: false)
+        view.mode = .list
+        _ = view.systemPanel(isShown: true)
+        #expect(view.selection == nil)
+        // One picked meanwhile stays.
+        view.mode = .board
+        _ = view.select("at://run")
+        _ = view.systemPanel(isShown: false)
+        _ = view.select("at://swim")
+        _ = view.systemPanel(isShown: true)
+        #expect(view.selection == "at://swim")
+    }
+
     @Test func whichBoardIsShown() {
         var view = TrackersViewState(mode: .board, boardKey: "b2")
         let boards = D.boards

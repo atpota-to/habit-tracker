@@ -167,6 +167,13 @@ private struct YouHead: View {
                     .accessibilityLabel(Text(verbatim: name.name))
                     .heading(1)
                     .pageTitle()
+                    // The picture's initials are the name again.
+                    .alsoCovers { [gap, isUnder = textSize.isAccessibilitySize] name in
+                        let side = AvatarSize.s60.diameter
+                        return isUnder
+                            ? CGRect(x: name.minX, y: name.minY - Space.s2 - side, width: side, height: side)
+                            : CGRect(x: name.minX - gap - side, y: name.minY, width: side, height: max(name.height, side))
+                    }
                 if let wearing {
                     HStack(spacing: 0) { BadgeIcon(wearing.id, size: isPhone ? .small : .head) }
                         .accessibilityElement(children: .ignore)
