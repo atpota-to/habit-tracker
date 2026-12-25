@@ -16,6 +16,7 @@ struct CheckinSummaryView: View {
     @Environment(HealthDeviceStore.self) private var health: HealthDeviceStore?
     @Environment(\.layoutMode) private var layout
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.pageColorScheme) private var pageColorScheme
     /// What Undo here takes back, and the card it came back from: handed over
     /// once, with the route.
     @State private var last: CarriedUndo?
@@ -40,6 +41,10 @@ struct CheckinSummaryView: View {
         .background { Palette.page.ignoresSafeArea() }
         .sceneTitle("\(name) summary")
         .interactiveDismissDisabled(true)
+        // The cards asked the cover they share for the dark, and it keeps it
+        // until it is asked for something else.
+        .environment(\.colorScheme, pageColorScheme)
+        .preferredColorScheme(pageColorScheme)
         .onAppear(perform: open)
     }
 
@@ -235,7 +240,7 @@ private struct SummaryStreak: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(verbatim: "Check-in streak").type(.caption, weight: .bold).foregroundStyle(Palette.dim)
-            Text(verbatim: value).type(.title, weight: .heavy, line: 32)
+            Text(verbatim: value).type(.subtitle)
             Text(verbatim: rule).type(.caption, weight: .medium).foregroundStyle(Palette.dim)
         }
         .padding(.vertical, Space.s4)
