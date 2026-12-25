@@ -57,8 +57,8 @@ import TrackerKit
         }
         let first = read(inFront: false)
         #expect(first == day(container) && made == 1, "there is nothing to stand in for it yet")
-        let water = try #require(container.store.trackers.first { $0.tracker.name == "Water" })
-        _ = container.store.stepCounter(water, delta: 1)
+        let logged = try #require(container.store.trackers.first { t in t.substrate == .number && first.soFar.contains { $0.uri == t.uri } })
+        container.store.clearDay(logged, date: container.clock.cal.dayKey(container.clock.now()))
         #expect(day(container) != first)
         #expect(read(inFront: false) == first && made == 1)
         #expect(read(.wide, inFront: false) == day(container, .wide) && made == 2, "a window that changed its layout")

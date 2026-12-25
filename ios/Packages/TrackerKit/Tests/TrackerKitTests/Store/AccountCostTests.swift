@@ -89,7 +89,7 @@ import Testing
         }
     }
 
-    private static let now = JSEpoch.date(ms: 1_792_351_200_000)
+    nonisolated private static let now = JSEpoch.date(ms: 1_792_351_200_000)
     private let locale = Locale(identifier: "en_GB")
     private let viewer = UnitsViewer(system: .metric, did: V.me)
 
@@ -163,7 +163,7 @@ import Testing
     @Test func home() {
         func day(_ account: Account, _ layout: HomeDay.Layout) {
             _ = HomeDay(HomeFacts(config: CheckinsValue(raw: account.checkins.value), records: account.occurrences.map(OccurrenceRecord.init),
-                                  trackers: account.trackers, entriesByTracker: account.entries, partsState: .ready, now: Self.now, cal: V.london,
+                                  trackers: account.trackers, entriesByTracker: account.entries, partsState: PartsState(read: true), now: Self.now, cal: V.london,
                                   locale: locale, viewer: viewer), layout: layout)
         }
         let small = Account(trackers: 12, days: 30), wide = Account(trackers: 96, days: 30), long = Account(trackers: 12, days: 240)
