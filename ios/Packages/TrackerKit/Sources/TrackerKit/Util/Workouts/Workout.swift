@@ -291,10 +291,10 @@ public enum Workout {
     }
 
     /// "3 runs", "1 ride", "0 swims": a count (rounded, at least 0) in the sport's nouns.
-    public static func countWords(_ n: Double?, _ sport: Sport) -> String {
+    public static func countWords(_ n: Double?, _ sport: Sport, locale: Locale) -> String {
         let raw = n.flatMap { $0.isNaN || $0 == 0 ? nil : $0 } ?? 0
         let k = WorkoutRoute.jsMax(0, jsRound(raw))
-        return "\(JSFormat.formatNum(k, locale: Units.enUS)) \(k == 1 ? sport.noun : sport.plural)"
+        return "\(JSFormat.formatNum(k, locale: locale)) \(k == 1 ? sport.noun : sport.plural)"
     }
 
     // MARK: The columns (2.5.2)
