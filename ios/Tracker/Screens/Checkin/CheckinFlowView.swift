@@ -144,15 +144,15 @@ private struct CheckinCards: View {
     /// Whether the queue and the column about the tracker fit beside the card:
     /// on an iPad on its side.
     private var hasSides: Bool { isPad && size.width - 2 * gutter >= 520 + 2 * (Size.focusColW + Space.s8) }
+    /// The answer beside the question: on a phone on its side.
+    private var isBeside: Bool { !isPad && CheckinCardLayout.isBeside(in: size) }
     private var engine: CheckinFlowEngine { session.engine }
     private var keysOn: Bool { device.keyboardShortcuts }
 
     var body: some View {
         let ask = CheckinCardAsk(session, current, desktop: isPad)
         ScrollView {
-            Group {
-                if isPad { pad(ask) } else { phone(ask) }
-            }
+            page(ask)
             // A scroll view is as wide as what is in it, and its width says
             // whether the side columns fit.
             .frame(maxWidth: .infinity, minHeight: max(0, size.height - Self.clearance))
@@ -161,6 +161,9 @@ private struct CheckinCards: View {
         .scrollPosition($scroll)
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
+        // A card taller than the page says there is more of it: its button is
+        // at its end.
+        .scrollEdges()
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 1 } action: { isScrolled = $1 }
         // A long form's Log is at its end; the next card starts at its question.
         .onChange(of: current.id) { if isScrolled { scroll.scrollTo(edge: .top) } }
@@ -178,12 +181,22 @@ private struct CheckinCards: View {
         .arrowShortcuts(page: current.id)
     }
 
-    // MARK: iPhone
-
-    private func phone(_ ask: CheckinCardAsk) -> some View {
-        VStack(spacing: 0) {
-            strip.padding(.bottom, engine.strip == nil ? 0 : 10)
-            card(ask).frame(minHeight: 560, maxHeight: .infinity)
+    /// The strip and the card, and on iPad what is beside and under it. One page
+    /// for both, so a window made narrower keeps the card, and what was typed on
+    /// it.
+    private func page(_ ask: CheckinCardAsk) -> some View {
+        VStack(spacing: isPad ? Space.s4 : 0) {
+            strip.padding(.bottom, isPad || engine.strip == nil ? 0 : 10)
+            if isPad { Spacer(minLength: 0) }
+            HStack(alignment: .top, spacing: Space.s8) {
+                if hasSides { queue.frame(width: Size.focusColW).padding(.top, Space.s2) }
+                card(ask)
+                    .frame(maxWidth: isPad ? 640 : .infinity, minHeight: isPad || isBeside ? nil : 560, maxHeight: isPad ? nil : .infinity)
+                if hasSides {
+                    CheckinContextColumn(ask: ask).frame(width: Size.focusColW, alignment: .top).padding(.top, Space.s2)
+                }
+            }
+            if isPad { Spacer(minLength: 0) }
             if let words = ask.face.footHint {
                 Text(verbatim: words).type(.caption, weight: .semibold).foregroundStyle(Palette.checkinDim)
                     .multilineTextAlignment(.center)
@@ -191,26 +204,7 @@ private struct CheckinCards: View {
                     // An amount's number says it as its hint.
                     .accessibilityHidden(ask.face.kind == .amount)
             }
-        }
-        .padding(.top, 10)
-        .padding(.horizontal, Space.s3)
-    }
-
-    // MARK: iPad
-
-    private func pad(_ ask: CheckinCardAsk) -> some View {
-        VStack(spacing: Space.s4) {
-            strip
-            Spacer(minLength: 0)
-            HStack(alignment: .top, spacing: Space.s8) {
-                if hasSides { queue.frame(width: Size.focusColW).padding(.top, Space.s2) }
-                card(ask).frame(maxWidth: 640)
-                if hasSides {
-                    CheckinContextColumn(ask: ask).frame(width: Size.focusColW, alignment: .top).padding(.top, Space.s2)
-                }
-            }
-            Spacer(minLength: 0)
-            if keysOn, hintsVisible {
+            if isPad, keysOn, hintsVisible {
                 Text(verbatim: CheckinFlow.keysLine(
                     rating: ask.face.kind == .rating ? CheckinFlow.ratingOptions(ask.tracker).count : 0, note: ask.face.takesNote,
                     reviewing: ask.reviewing))
@@ -218,9 +212,9 @@ private struct CheckinCards: View {
                     .accessibilityHidden(true)
             }
         }
-        .padding(.top, Space.s5)
-        .padding(.bottom, Space.s5 - Self.clearance)
-        .padding(.horizontal, gutter)
+        .padding(.top, isPad ? Space.s5 : 10)
+        .padding(.bottom, isPad ? Space.s5 - Self.clearance : 0)
+        .padding(.horizontal, isPad ? gutter : Space.s3)
     }
 
     private var queue: some View {
@@ -231,8 +225,6 @@ private struct CheckinCards: View {
                 reading: row.reading, onSelect: isDone ? { session.send(.show(row.id)) } : nil)
         })
     }
-
-    // MARK: Both
 
     private var strip: some View {
         let strip = engine.strip
@@ -260,7 +252,7 @@ private struct CheckinCards: View {
             backDisabled: !engine.canBack, onNote: face.showsNote ? { session.noteItem = item } : nil, noteLabel: face.noteLabel,
             no: face.noLabel.map { ($0, { session.send(.skip(item)) }) }, onLater: { session.later(item) }, laterLabel: face.laterLabel,
             keys: isPad && keysOn && !face.reviewing, peekColor: isPad ? nil : engine.nextAsk.map { TrackerLabels.colorIdOf($0.tracker) },
-            enter: engine.enter.map { $0 == .back ? .back : .forward }, questionFocus: isAtQuestion,
+            isBeside: isBeside, enter: engine.enter.map { $0 == .back ? .back : .forward }, questionFocus: isAtQuestion,
             context: context
         ) { _ in
             CheckinCardInput(ask: ask)
