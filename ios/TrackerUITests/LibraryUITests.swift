@@ -58,6 +58,23 @@ nonisolated final class LibraryUITests: XCTestCase {
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Never Let Me Go'")).firstMatch.waitForExistence(timeout: 10))
     }
 
+    /// At the largest text the keyboard leaves little room: the field gives up
+    /// its prompt's lines once there are words in it, and what was found can be
+    /// reached and chosen.
+    @MainActor func testABookIsFoundAtTheLargestText() {
+        let app = open("detail:Books", sheet: "library:Books", size: "AccessibilityXXXL")
+        let search = app.searchFields["Find a book"]
+        XCTAssertTrue(search.waitForExistence(timeout: 60))
+        let empty = search.frame.height
+        search.tap()
+        search.typeText("ishiguro")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Never Let Me Go'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 15))
+        XCTAssertLessThanOrEqual(search.frame.height, empty)
+        row.tap()
+        XCTAssertTrue(app.buttons["Add to your shelf"].waitForExistence(timeout: 10))
+    }
+
     /// A row on the shelf opens its own book; removing it asks first.
     @MainActor func testABookOnTheShelfIsRemoved() {
         let app = open("detail:Books")
