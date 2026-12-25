@@ -30,6 +30,7 @@ struct FeedRepliesView: View {
     private let fieldLabel: String
     private let sendLabel: String
     private let note: String?
+    private let groupLabel: String
     private let readOnly: Bool
     private let focus: FocusState<Bool>.Binding?
     private let onSend: (String) -> Void
@@ -40,12 +41,14 @@ struct FeedRepliesView: View {
     ///   - fieldLabel: The field's name and prompt, where "Reply to" isn't it:
     ///     "Add a note".
     ///   - note: Under the field; `nil` for none.
+    ///   - groupLabel: What VoiceOver calls the thread; empty where the section
+    ///     it is in has said so ("Notes").
     ///   - focus: Puts the keyboard in the field from outside: a card's Replies,
     ///     where the thread under it is always open.
     ///   - onSend: Called with words, never with nothing but spaces.
     init(
         replies: [FeedReply], text: Binding<String>, replyTo: String? = nil, fieldLabel: String? = nil,
-        sendLabel: String = DesignStrings.reply, note: String? = DesignStrings.repliesArePublic,
+        sendLabel: String = DesignStrings.reply, note: String? = DesignStrings.repliesArePublic, groupLabel: String = DesignStrings.replies,
         focus: FocusState<Bool>.Binding? = nil, onSend: @escaping (String) -> Void
     ) {
         self.replies = replies
@@ -53,6 +56,7 @@ struct FeedRepliesView: View {
         self.fieldLabel = fieldLabel ?? A11yText.replyLabel(to: replyTo)
         self.sendLabel = sendLabel
         self.note = note
+        self.groupLabel = groupLabel
         self.focus = focus
         self.onSend = onSend
         readOnly = false
@@ -60,8 +64,9 @@ struct FeedRepliesView: View {
 
     /// The replies alone, for someone who can only read. With none it draws
     /// nothing.
-    init(readOnly replies: [FeedReply]) {
+    init(readOnly replies: [FeedReply], groupLabel: String = DesignStrings.replies) {
         self.replies = replies
+        self.groupLabel = groupLabel
         _text = .constant("")
         fieldLabel = ""
         sendLabel = ""
@@ -87,7 +92,7 @@ struct FeedRepliesView: View {
             }
             .foregroundStyle(Palette.ink)
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(Text(verbatim: DesignStrings.replies))
+            .accessibilityLabel(Text(verbatim: groupLabel))
         }
     }
 }

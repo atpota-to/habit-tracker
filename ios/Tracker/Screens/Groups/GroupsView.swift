@@ -174,7 +174,8 @@ struct GroupsSection<Content: View>: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text(verbatim: title))
         } else {
-            ConceptCard(title: title, action: action, pad: .list) { content }
+            // A row swiped aside stays in it.
+            ConceptCard(title: title, action: action, pad: .list) { content }.clipShape(.rounded(Radius.cardLarge))
         }
     }
 }

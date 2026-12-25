@@ -20,7 +20,8 @@ struct ReferralPromptCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: title).type(.buttonSm, line: 24).heading(2)
                     if let handle = invite.handle {
-                        Text(verbatim: handle).type(.caption, weight: .semibold).foregroundStyle(Palette.dim)
+                        Text(verbatim: HandleBreaks.text(handle)).type(.caption, weight: .semibold).foregroundStyle(Palette.dim)
+                            .accessibilityLabel(Text(verbatim: handle))
                     }
                 }
                 if invite.answer == nil { question }
