@@ -143,21 +143,27 @@ nonisolated final class YouUITests: XCTestCase {
 
     // MARK: The largest text
 
-    /// Everything is still there and can be reached, at the largest size.
-    @MainActor func testTheLargestText() {
+    /// Everything is still there and can be reached, at the largest size, and
+    /// nothing is past the side.
+    @MainActor func testTheLargestText() throws {
         let largest = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         var app = open("/profile", largest)
         XCTAssertTrue(app.buttons["Edit your profile"].waitForExistence(timeout: 60))
+        try assertFits(app, "You")
+        try auditPage(app, "You")
         keep("largest-you")
         app.swipeUp()
         keep("largest-you-further")
         app = open("/achievements", largest)
         XCTAssertTrue(app.staticTexts["Achievements"].waitForExistence(timeout: 60))
+        try assertFits(app, "Achievements")
+        try auditPage(app, "Achievements")
         keep("largest-achievements")
         app.swipeUp()
         keep("largest-achievements-further")
         app = open("/profile/edit", largest)
         XCTAssertTrue(app.buttons["Choose a picture"].waitForExistence(timeout: 60))
+        try assertFits(app, "Edit profile")
         keep("largest-edit")
         app.swipeUp()
         keep("largest-edit-further")
@@ -179,8 +185,24 @@ nonisolated final class YouUITests: XCTestCase {
                 // The page's own words show round a sheet on an iPad.
                 try auditSheet(app, "\(state)", covers: UIDevice.current.userInterfaceIdiom == .phone)
             } else {
+                if state == states[0] {
+                    try assertReads(app, ["Alex Rivera", "@alexrivera.bsky.social", "Edit your profile", "Level 9, Committed", "7 badges", "Settings",
+                                          "All settings", "Check-ins"], state.route)
+                }
                 try auditPage(app, "\(state)")
             }
+        }
+    }
+
+    /// The same three pages in the dark.
+    @MainActor func testTheyPassInTheDark() throws {
+        let device = XCUIDevice.shared
+        device.appearance = .dark
+        defer { device.appearance = .light }
+        for (route, here) in [("/profile", "Edit your profile"), ("/achievements", "Leaderboard"), ("/profile/edit", "Choose a picture")] {
+            let app = open(route)
+            XCTAssertTrue(app.buttons[here].firstMatch.waitForExistence(timeout: 60), route)
+            if route == "/profile/edit" { try auditSheet(app, route) } else { try auditPage(app, route) }
         }
     }
 }
