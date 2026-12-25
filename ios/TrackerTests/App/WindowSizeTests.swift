@@ -28,12 +28,14 @@ import UIKit
         let container: AppContainer
         let window: UIWindow
 
-        /// - Parameter words: The app's launch arguments, a space in one as "%20".
-        init(_ words: String = "-fixture default", size: CGSize, shape: Shape) async throws {
+        /// - Parameters:
+        ///   - words: The app's launch arguments, a space in one as "%20".
+        ///   - starts: Whether the app is ready before its window, as when Health woke it.
+        init(_ words: String = "-fixture default", size: CGSize, shape: Shape, starts: Bool = true) async throws {
             let launch = words.split(separator: " ").map { String($0).replacingOccurrences(of: "%20", with: " ") }
             let arguments = try #require(try PreviewArguments(launch: ["Tracker"] + launch))
             container = AppContainer.preview(try PreviewFixture.world(arguments, timeZone: try #require(TimeZone(identifier: "Europe/London"))))
-            await container.start()
+            if starts { await container.start() }
             let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
             window = UIWindow(windowScene: scene)
             window.traitOverrides.userInterfaceIdiom = shape == .wideButLow ? .phone : .pad
@@ -158,21 +160,51 @@ import UIKit
     }
 
     /// The system's own bar, over the page until it hears that it is to be away:
-    /// in no frame of a launch, there once the window is narrow, and away again.
-    @Test func theBarIsAwayFromTheFirstFrame() async throws {
+    /// not there as the window is first laid out, nor in a frame of the launch,
+    /// there once the window is narrow, and away again.
+    @Test(arguments: [true, false]) func theBarIsAwayFromTheFirstFrame(isReady: Bool) async throws {
         let wide = CGSize(width: 820, height: 1180), narrow = CGSize(width: 375, height: 1180)
-        let stage = try await Stage(size: wide, shape: .wide)
-        let frames = Frames { [unowned stage] in stage.places.map { $0.view.window != nil && !$0.isTabBarHidden } ?? false }
+        let stage = try await Stage(size: wide, shape: .wide, starts: isReady)
+        let frames = Frames { [weak stage] in stage?.places.map { $0.view.window != nil && !$0.isTabBarHidden } ?? false }
+        defer { frames.stop() }
+        stage.window.layoutIfNeeded()
+        // Without tabs there is no bar either.
+        #expect(stage.places?.isTabBarHidden != false, "as it is first laid out")
+        if !isReady {
+            try await Task.sleep(for: .milliseconds(300))
+            await stage.container.start()
+        }
         try await stage.wait("the shell") { stage.container.router.phase == .ready && stage.pageX == 232 }
         try await Task.sleep(for: .milliseconds(500))
         #expect(frames.seen > 5 && frames.hits == 0, "the bar in \(frames.hits) of \(frames.seen) frames")
-        frames.stop()
         for _ in 0..<2 {
             stage.become(narrow, .narrow)
             try await stage.wait("the bar") { stage.pageX == 0 && stage.places?.isTabBarHidden == false }
             stage.become(wide, .wide)
             try await stage.wait("no bar") { stage.pageX == 232 && stage.places?.isTabBarHidden == true }
         }
+    }
+
+    /// A page with a foot of its own has no bar under it: opened as the app
+    /// starts, once it is up, or in a window that gets its bar later. Going
+    /// back brings the bar.
+    @Test(arguments: ["-route detail:Run", "-social -route /friends/groups"], [Shape.narrow, .wide])
+    func aPagesOwnFootHasNoBarUnderIt(words: String, shape: Shape) async throws {
+        let wide = CGSize(width: 820, height: 1180), narrow = CGSize(width: 375, height: 1180)
+        let stage = try await Stage("-fixture default " + words, size: shape == .wide ? wide : narrow, shape: shape)
+        let router = stage.container.router
+        try await stage.wait("the shell") { router.phase == .ready && stage.places != nil }
+        let route = router.currentPath
+        for (size, shape) in [(narrow, Shape.narrow), (wide, .wide), (narrow, .narrow)] {
+            stage.become(size, shape)
+            try await Task.sleep(for: .milliseconds(700))
+            #expect(router.hasOwnFoot(router.selectedTab) == (shape == .narrow))
+            #expect(stage.places?.isTabBarHidden == true, "\(route), \(shape)")
+        }
+        router.goBack()
+        try await stage.wait("the bar after \(route)") { stage.places?.isTabBarHidden == false }
+        router.open(address: route)
+        try await stage.wait("no bar at \(route) again") { router.currentPath == route && stage.places?.isTabBarHidden == true }
     }
 
     /// At the largest text a window that its sidebar would leave no page is a
