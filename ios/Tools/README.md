@@ -35,8 +35,8 @@ node ios/Tools/export-icons.mjs
 node ios/Tools/export-collation.mjs
 ```
 
-`export-trackerkit-data.mjs` needs no `npm install` (every module it imports
-is pure), runs each zone in its own process (Europe/London; UTC with the
+`export-icons.mjs` needs `npm install` at the repo root (esbuild and react-dom).
+`export-trackerkit-data.mjs` needs none (every module it imports is pure), runs each zone in its own process (Europe/London; UTC with the
 global `Date` pinned, as `check-trackers.mjs`), pins the locale, writes JSON in
 the JS's own key order with a trailing newline, and leaves a file alone when
 its bytes would not change, so a second run writes nothing.

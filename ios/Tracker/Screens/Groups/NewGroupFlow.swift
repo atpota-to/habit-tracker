@@ -296,13 +296,17 @@ private struct NewGroupColumns<Content: View, Foot: View, Beside: View>: View {
 }
 
 /// The form, at most 520 wide, and what is beside it, at most 360, together in
-/// the middle.
-private nonisolated struct FormBesideLayout: Layout {
-    private struct Columns { var form: CGFloat, beside: CGFloat, gap: CGFloat }
+/// the middle; in a window too narrow for both, one under the other.
+nonisolated struct FormBesideLayout: Layout {
+    struct Columns: Equatable { var form: CGFloat, beside: CGFloat, gap: CGFloat, wraps = false }
 
-    private func columns(in width: CGFloat, count: Int) -> Columns {
+    func columns(in width: CGFloat, count: Int) -> Columns {
         guard count > 1 else { return Columns(form: min(width, 520), beside: 0, gap: 0) }
-        let gap = min(max(width * 0.05 - 24, 24), 40), spare = max(width - gap - 660, 0) / 2
+        let gap = min(max(width * 0.05 - 24, 24), 40), spare = (width - gap - 660) / 2
+        guard spare >= 0 else {
+            let form = min(width, 520)
+            return Columns(form: form, beside: min(form, 360), gap: gap, wraps: true)
+        }
         return Columns(form: min(360 + spare, 520), beside: min(300 + spare, 360), gap: gap)
     }
 
@@ -315,16 +319,16 @@ private nonisolated struct FormBesideLayout: Layout {
         let heights = zip(subviews, [columns.form, columns.beside]).map {
             $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height
         }
-        return CGSize(width: width, height: heights.max() ?? 0)
+        return CGSize(width: width, height: columns.wraps ? heights.reduce(columns.gap, +) : heights.max() ?? 0)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let columns = columns(in: bounds.width, count: subviews.count)
-        var x = bounds.midX - (columns.form + columns.gap + columns.beside) / 2
+        var x = bounds.midX - (columns.wraps ? columns.form : columns.form + columns.gap + columns.beside) / 2, y = bounds.minY
         for (subview, width) in zip(subviews, [columns.form, columns.beside]) {
             let size = subview.sizeThatFits(ProposedViewSize(width: width, height: nil))
-            subview.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: width, height: size.height))
-            x += width + columns.gap
+            subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: width, height: size.height))
+            if columns.wraps { y += size.height + columns.gap } else { x += width + columns.gap }
         }
     }
 }
