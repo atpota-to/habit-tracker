@@ -107,7 +107,7 @@ struct CheckinCard<Context: View, Input: View>: View {
     var body: some View {
         // The keyboard covers what is under the card.
         let peeks = peekColor != nil && !isPad && room != .typing
-        CardFace(isPad: isPad, isBeside: isBeside) {
+        CardFace(isPad: isPad, room: room) {
             VStack(alignment: .leading, spacing: 0) {
                 CheckinCardHead(
                     icon: icon, name: name, pill: offProfile ? offProfileLabel : nil, meta: offProfile ? nil : meta, isPad: isPad)
@@ -176,24 +176,28 @@ struct CheckinCard<Context: View, Input: View>: View {
 
 private struct CardFace<Content: View>: View {
     let isPad: Bool
-    let isBeside: Bool
+    let room: CardRoom
     @ViewBuilder let content: Content
     @Environment(\.trackerLabel) private var label
 
     var body: some View {
         let shape: RoundedRectangle = .rounded(Radius.checkinCard)
-        CheckinCardLayout(isBeside: isBeside, fills: !isPad) { content }
-            .padding(room)
+        CheckinCardLayout(isBeside: room != .whole, fills: !isPad) { content }
+            .padding(insets)
             .frame(maxWidth: .infinity, maxHeight: isPad ? nil : .infinity, alignment: .topLeading)
             .foregroundStyle(label.palette.onSolid)
             .background { shape.fill(label.palette.solid).depth(.card) }
             .solidRing(in: shape)
     }
 
-    private var room: EdgeInsets {
-        isPad ? EdgeInsets(top: 30, leading: 32, bottom: 18, trailing: 32)
-            : isBeside ? EdgeInsets(top: Space.s4, leading: 22, bottom: 10, trailing: 20)
-            : EdgeInsets(top: 22, leading: 22, bottom: 12, trailing: 20)
+    private var insets: EdgeInsets {
+        guard !isPad else { return EdgeInsets(top: 30, leading: 32, bottom: 18, trailing: 32) }
+        return switch room {
+        case .whole: EdgeInsets(top: 22, leading: 22, bottom: 12, trailing: 20)
+        case .short: EdgeInsets(top: Space.s4, leading: 22, bottom: 10, trailing: 20)
+        // What is left over the keyboard is the field's whole box and Log.
+        case .typing: EdgeInsets(top: Space.s4, leading: 22, bottom: Space.s1, trailing: 20)
+        }
     }
 }
 

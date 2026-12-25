@@ -69,7 +69,9 @@ nonisolated struct CheckinCardLayout: Layout {
             case .input: CGPoint(x: answerX, y: answerEnd - height)
             case .foot: CGPoint(x: bounds.minX, y: bounds.maxY - height)
             }
-            view.place(at: origin, proposal: ProposedViewSize(width: column, height: height))
+            // The height it was measured at is its own: offered that, a hair's
+            // rounding cuts its last line.
+            view.place(at: origin, proposal: ProposedViewSize(width: column, height: nil))
         }
     }
 
