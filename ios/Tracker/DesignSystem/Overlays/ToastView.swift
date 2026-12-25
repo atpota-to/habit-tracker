@@ -106,7 +106,7 @@ struct ToastView: View {
     private var words: some View {
         HStack(spacing: 10) {
             if let icon { ConceptIconView(icon, relativeTo: .subheadline) }
-            Text(verbatim: message)
+            Text(verbatim: HandleBreaks.within(message))
                 .type(.rowSm, weight: .semibold)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -126,6 +126,8 @@ nonisolated final class PublicPagesUITests: XCTestCase {
         XCTAssertTrue(jonas.waitForExistence(timeout: 30))
         readsOnly(app, "Its standings")
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More' OR label BEGINSWITH 'Share'")).count, 0)
+        // With nothing to put in it, an iPad's bar would be a gap over the page.
+        if isPad { XCTAssertEqual(app.navigationBars.count, 0) }
         jonas.tap()
         XCTAssertTrue(app.buttons["Share profile"].waitForExistence(timeout: 30))
         readsOnly(app, "Somebody in it")
