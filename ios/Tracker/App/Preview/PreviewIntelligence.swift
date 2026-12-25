@@ -51,6 +51,7 @@ import TrackerKit
 
     func state() -> IntelligenceState { reads }
     func prepare(for request: IntelligenceRequest) {}
+    func feedback() -> Data? { Data("{}".utf8) }
 
     func idea(for text: String) async throws -> IdeaShape {
         try await answer()

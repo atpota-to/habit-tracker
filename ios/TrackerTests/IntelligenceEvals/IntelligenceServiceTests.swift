@@ -5,10 +5,10 @@
 import Foundation
 import FoundationModels
 import Testing
-import TrackerIntelligence
 import TrackerKit
 
 @testable import Tracker
+@testable import TrackerIntelligence
 
 @MainActor struct IntelligenceServiceTests {
     @Test func theGate() {
@@ -143,16 +143,16 @@ import TrackerKit
     private func idea(_ json: String) throws -> TrackerIdea { try TrackerIdea(GeneratedContent(json: json)) }
 
     @Test func anAnswerIsAShape() throws {
-        let run = try idea(#"{"name":"Run","kind":"amount","unit":"km","decimals":1,"options":[],"columns":[],"goal":{"total":{"amount":20,"per":"week"}},"question":"How far did you run today?"}"#)
+        let run = try idea(#"{"name":"Run","kind":"amount","unit":"km","goal":{"type":"total","amount":20,"per":"week"},"decimals":1,"options":[],"columns":[],"question":"How far did you run today?"}"#)
         #expect(run.shape == IdeaShape(name: "Run", kind: .amount, unit: "km", decimals: 1, goal: .total(amount: 20, per: .week),
                                        question: "How far did you run today?"))
     }
 
     /// Every kind, column and goal of the model's has its own in TrackerKit.
     @Test func everyKindHasItsOwn() {
-        func shape(_ kind: TrackerIdea.Kind, _ goal: TrackerIdea.GoalIdea? = nil, _ type: TrackerIdea.ColumnType = .number) -> IdeaShape {
-            TrackerIdea(name: "Thing", kind: kind, unit: "", decimals: 0, options: ["One"], columns: [.init(label: "A", type: type, unit: "kg")],
-                        rating: .init(low: 0, high: 10), goal: goal, question: "").shape
+        func shape(_ kind: TrackerIdea.Kind, _ goal: TrackerIdea.GoalIdea = .none, _ type: TrackerIdea.ColumnType = .number) -> IdeaShape {
+            TrackerIdea(name: "Thing", kind: kind, unit: "", goal: goal, decimals: 0, options: ["One"],
+                        columns: [.init(label: "A", type: type, unit: "kg")], rating: .init(low: 0, high: 10), question: "").shape
         }
         let kinds: [(TrackerIdea.Kind, IdeaShape.Kind)] = [
             (.yesNo, .yesNo), (.count, .count), (.amount, .amount), (.rating, .rating), (.timer, .timer), (.notes, .notes), (.pickOne, .pickOne),
@@ -163,7 +163,7 @@ import TrackerKit
         let types: [(TrackerIdea.ColumnType, FieldType)] = [
             (.number, .number), (.text, .text), (.choice, .choice), (.rating, .rating), (.duration, .duration), (.toggle, .toggle),
         ]
-        for (theirs, ours) in types { #expect(shape(.form, nil, theirs).columns == [.init(label: "A", type: ours, unit: "kg")]) }
+        for (theirs, ours) in types { #expect(shape(.form, .none, theirs).columns == [.init(label: "A", type: ours, unit: "kg")]) }
         let goals: [(TrackerIdea.GoalIdea, IdeaShape.Goal)] = [
             (.streak(times: 3, per: .week), .streak(times: 3, per: .week)), (.total(amount: 8, per: .day), .total(amount: 8, per: .day)),
             (.average(amount: 4, per: .month), .average(amount: 4, per: .month)), (.range(low: 7, high: 9), .range(low: 7, high: 9)),

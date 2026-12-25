@@ -126,7 +126,7 @@ struct CheckinQuestionField: View {
         let arrangement = textSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Space.s2))
         return arrangement {
-            FieldLabel(Self.label).namesItsControl().frame(maxWidth: .infinity, alignment: .leading)
+            FieldLabel(Self.label).namesItsControl().frame(maxWidth: .infinity, alignment: .leading).reportsSuggestion()
             Button(IntelligenceWords.suggest) { model.suggest(row) }
                 .buttonStyle(.concept(.text, size: .sm, busy: isAsking, busyLabel: IntelligenceWords.suggesting))
                 .accessibilityLabel(Text(verbatim: IntelligenceWords.suggest(for: row.name)))

@@ -38,6 +38,7 @@ import TrackerKit
     }
 
     func prepare(for request: IntelligenceRequest) { prepared.append(request) }
+    func feedback() -> Data? { nil }
 
     func idea(for text: String) async throws -> IdeaShape {
         typed.append(text)
