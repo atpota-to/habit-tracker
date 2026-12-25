@@ -46,8 +46,8 @@ import Testing
 
         /// The folders of `ios/` it is compiled from.
         var sources: [String] {
-            let own = self == .app ? "Tracker" : "TrackerWidgets"
-            return [own, "TrackerGlance", "Packages/TrackerKit/Sources"].filter(SourceFiles.has)
+            let own = self == .app ? ["Tracker"] : ["TrackerWidgets", "TrackerGlance", "Tracker/DesignSystem/Tokens", "Tracker/DesignSystem/Icons"]
+            return own + ["Packages/TrackerKit/Sources"]
         }
     }
 
