@@ -476,6 +476,6 @@ extension HealthWords {
 
     /// "12 runs", "1 ride" (09 `workout.countWords`).
     static func workouts(_ n: Int, _ sport: String) -> String {
-        Workout.countWords(Double(n), Workout.sportEntry(sport))
+        Workout.countWords(Double(n), Workout.sportEntry(sport), locale: Units.enUS)
     }
 }

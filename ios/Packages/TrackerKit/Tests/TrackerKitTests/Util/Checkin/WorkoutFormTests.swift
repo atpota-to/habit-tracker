@@ -41,7 +41,7 @@ import Testing
     @Test func lastSessionOpenToChange() {
         var f = form(Self.lifts(), [Self.squat, Self.bench])
         #expect(f.rows.map(f.name) == ["Squat", "Bench"] && !f.showsRowNames && !f.isWorkout)
-        #expect(f.label == "Change the rows" && f.addLabel == "Add a row" && f.submitLabel == "Log 2 rows")
+        #expect(f.label == "Change the rows" && f.addLabel == "Add a row" && f.submitLabel(locale: Units.enUS) == "Log 2 rows")
         #expect(f.cells.map(\.label) == ["Exercise", "Sets", "Weight (kg)"])
         #expect(f.cells.map(\.input) == [.text, .number, .number] && f.cells.map(\.isWide) == [true, false, false])
         #expect(f.cells.map(\.isRequired) == [true, false, false])
@@ -54,16 +54,16 @@ import Testing
 
     @Test func savingAnAnswer() {
         let f = form(Self.lifts(), [Self.squat], changes: true)
-        #expect(f.submitLabel == "Save 1 row" && !f.canRemove)
+        #expect(f.submitLabel(locale: Units.enUS) == "Save 1 row" && !f.canRemove)
     }
 
     @Test func aRowMissingWhatItNeeds() {
         var f = form(Self.lifts(["sets": ["required": true]]))
-        #expect(f.submitLabel == "Log" && f.rows.map(f.name) == ["Row 1"])
+        #expect(f.submitLabel(locale: Units.enUS) == "Log" && f.rows.map(f.name) == ["Row 1"])
         #expect(f.submit() == .fix(nil) && f.error == "Fill in at least one row.")
         let row = f.rows[0].id
         f.set("weight", in: row, to: .text("80"))
-        #expect(f.error.isEmpty && f.submitLabel == "Log 1 row")
+        #expect(f.error.isEmpty && f.submitLabel(locale: Units.enUS) == "Log 1 row")
         #expect(f.submit() == .fix(.cell(row: row, key: "exercise")) && f.error == "Row 1 needs exercise and sets.")
         f.set("exercise", in: row, to: .text(" Squat "))
         #expect(f.submit() == .fix(.cell(row: row, key: "sets")) && f.error == "Squat needs sets.")
@@ -74,7 +74,7 @@ import Testing
     @Test func rowsComeAndGo() {
         var f = form(Self.lifts(), [Self.squat])
         let first = f.rows[0].id, focus = f.addRow(), second = f.rows[1].id
-        #expect(focus == .cell(row: second, key: "exercise") && f.canRemove && f.submitLabel == "Log 1 row")
+        #expect(focus == .cell(row: second, key: "exercise") && f.canRemove && f.submitLabel(locale: Units.enUS) == "Log 1 row")
         #expect(f.rows.map(f.name) == ["Squat", "Row 2"])
         #expect(f.removeRow(second) == .cell(row: first, key: "exercise"))
         #expect(f.removeRow(first) == nil && f.rows.count == 1)
@@ -97,13 +97,13 @@ import Testing
     @Test func aRun() {
         var f = form(W.workout("run"), [W.runs[3]])
         #expect(f.isWorkout && !f.showsRowNames && f.label == "Change the runs" && f.addLabel == "Add another run")
-        #expect(f.submitLabel == "Log the run")
+        #expect(f.submitLabel(locale: Units.enUS) == "Log the run")
         #expect(f.cells.prefix(2).map(\.label) == ["Distance (km)", "Moving time"] && f.cells[1].input == .movingTime)
         #expect(f.text("moving", in: f.rows[0].id) == "52:10" && f.text("distance", in: f.rows[0].id) == "10.2")
         _ = f.addRow()
-        #expect(f.rows.map(f.name) == ["Run", "Run 2"] && f.showsRowNames && f.submitLabel == "Log the run")
+        #expect(f.rows.map(f.name) == ["Run", "Run 2"] && f.showsRowNames && f.submitLabel(locale: Units.enUS) == "Log the run")
         f.set("distance", in: f.rows[1].id, to: .text("5"))
-        #expect(f.submitLabel == "Log 2 runs")
+        #expect(f.submitLabel(locale: Units.enUS) == "Log 2 runs")
         f.set("moving", in: f.rows[1].id, to: .text("5:75"))
         let second = f.rows[1].id
         #expect(f.submit() == .fix(.cell(row: second, key: "moving")))
@@ -128,9 +128,9 @@ import Testing
         ]
         for (sport, log, add, label) in words {
             let f = form(W.workout(sport == "odd" ? "run" : sport, extra: ["sport": .string(sport)]))
-            #expect(f.submitLabel == log && f.addLabel == add && f.label == label, "\(sport)")
+            #expect(f.submitLabel(locale: Units.enUS) == log && f.addLabel == add && f.label == label, "\(sport)")
         }
-        #expect(form(W.workout("swim"), [W.runs[0]], changes: true).submitLabel == "Save the swim")
+        #expect(form(W.workout("swim"), [W.runs[0]], changes: true).submitLabel(locale: Units.enUS) == "Save the swim")
     }
 
     // MARK: Choices and marks

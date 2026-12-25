@@ -727,7 +727,7 @@ extension CheckinFlow {
             }
             if Workout.isWorkout(t) {
                 let sport = Workout.sportEntry(of: t)
-                if entries.count > 1 { return both(Workout.countWords(Double(entries.count), sport)) }
+                if entries.count > 1 { return both(Workout.countWords(Double(entries.count), sport, locale: locale)) }
                 let figure = Workout.rowFigure(t, only, viewer: viewer) ?? ""
                 return both(figure.isEmpty ? sport.label : figure)
             }
