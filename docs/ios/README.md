@@ -1766,8 +1766,9 @@ Everything else stands on its default until you answer. These matter most:
 
 They are in [web-faults.md](web-faults.md): each with its file, what happens,
 the input that shows it, whether that was run or only read, and what the iOS
-app does. The first section has those that can lose, change or show something
-they shouldn't. One is dated: `check-goal-pace` and `check-tracker-models`
+app does. Each was read a second time by someone trying to refute it. The
+first section has those that can lose, change or show something they
+shouldn't. One is dated: `check-goal-pace` and `check-tracker-models`
 fail from 1 January 2027, since the goal's words read the real clock.
 
 ## Known risks
