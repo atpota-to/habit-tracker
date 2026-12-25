@@ -38,6 +38,9 @@ extension JSONValue {
     /// This, read from someone else's repo or an index of them.
     var foreign: JSONValue { held(Self.mostLevels, key: "", isAnswer: true) ?? self }
 
+    /// One line of words that came some other way than in a record: a file's name.
+    static func foreignLine(_ text: String) -> String { held(text, key: "") ?? text }
+
     /// nil when it is within them all, and so stays the value it is.
     private func held(_ levels: Int, key: String, isAnswer: Bool = false) -> JSONValue? {
         switch self {
