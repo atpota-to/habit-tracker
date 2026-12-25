@@ -18,7 +18,11 @@ extension XCTestCase {
     @MainActor func auditPage(_ app: XCUIApplication, _ place: String) throws {
         // On a little, further, then back past where it stood, for the end of a page.
         for step in [0, -36, -36, 108, 36] {
+<<<<<<< HEAD
             if step != 0 { nudge(app, by: CGFloat(step)) }
+=======
+            if step != 0 { drag(app, by: CGFloat(step)) }
+>>>>>>> claude/ios-app-build
             if try audit(app, for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait], place) { return }
         }
         // The audit can't say where, so the screen is with the results.
@@ -60,9 +64,17 @@ extension XCTestCase {
         return isWhole
     }
 
+<<<<<<< HEAD
     /// Moves the page, by the margin on its right, where there is nothing to press.
     @MainActor private func nudge(_ app: XCUIApplication, by points: CGFloat) {
         let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.985, dy: 0.5))
+=======
+    /// Moves the page by so many points, down when they are positive, with
+    /// nothing left over to carry it on. By its middle: at the right edge a drag
+    /// can take hold of the scroll indicator, which goes the other way, and far.
+    @MainActor func drag(_ app: XCUIApplication, by points: CGFloat, from height: CGFloat = 0.5) {
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: height))
+>>>>>>> claude/ios-app-build
         from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: points)), withVelocity: .slow, thenHoldForDuration: 0.2)
     }
 }

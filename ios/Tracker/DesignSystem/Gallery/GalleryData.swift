@@ -390,7 +390,11 @@ struct GallerySpecimens<Content: View>: View {
     }
 
     var body: some View {
-        BoardLayout(columns: .fitting(column, least: 1), gap: spacing) { content }
+        BoardLayout(columns: .fitting(column, least: 1), gap: spacing) {
+            // As tall as each is: held to its row's height, as a tile is, words
+            // that wrap are cut to a line.
+            ForEach(subviews: content) { $0.fixedSize(horizontal: false, vertical: true) }
+        }
     }
 }
 

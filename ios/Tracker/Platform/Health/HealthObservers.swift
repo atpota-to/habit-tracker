@@ -48,7 +48,7 @@ import TrackerKit
     /// or the account not read yet.
     private var unread: Set<HKSampleType> = []
     private var changed: Set<HKSampleType> = []
-    private var unanswered: [HealthAnswer] = []
+    private var unanswered: [ObserverReply] = []
     private var work: Task<Void, Never>?
     private var watch: Task<Void, Never>?
 
@@ -162,7 +162,7 @@ import TrackerKit
         let known = types.filter { self.types[$0] != nil }
         guard !known.isEmpty else { return ack() }
         changed.formUnion(known)
-        unanswered.append(HealthAnswer(ack, within: patience))
+        unanswered.append(ObserverReply(ack, within: patience))
         drain()
     }
 
@@ -214,7 +214,7 @@ import TrackerKit
 
 /// The word HealthKit waits for, given once: when the work is done, or when it
 /// has waited long enough.
-@MainActor private final class HealthAnswer {
+@MainActor private final class ObserverReply {
     private var ack: ObserverAck?
     private var late: Task<Void, any Error>?
 
