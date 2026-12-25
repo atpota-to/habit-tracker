@@ -258,11 +258,10 @@ dictionary from `ios/Tracker/Resources/PrivacyInfo.xcprivacy`, its name from
 ## The release build
 
 No address, key, team or name of anyone's is in the repository, so a check
-passes placeholders in:
+passes placeholders in, from the repo root:
 
 ```sh
-cd ios
-xcodebuild -project Tracker.xcodeproj -scheme Tracker -configuration Release \
+xcodebuild -project ios/Tracker.xcodeproj -scheme Tracker -configuration Release \
   -destination 'generic/platform=iOS' -archivePath <folder>/Tracker.xcarchive \
   -skipMacroValidation CODE_SIGNING_ALLOWED=NO \
   TRACKER_BACKEND_URL=https://backend.example.com \
@@ -273,5 +272,5 @@ xcodebuild -project Tracker.xcodeproj -scheme Tracker -configuration Release \
 The gallery, the sample accounts and the launch arguments that open them are
 in `#if DEBUG`, and `EXCLUDED_SOURCE_FILE_NAMES` leaves their files out of
 Release. `ReleaseSourceTests` holds the source to that, and
-`node ios/Tools/check-release.mjs <Tracker.xcarchive>` reads the archive itself:
+`node ios/Tools/check-release.mjs <folder>/Tracker.xcarchive` reads the archive itself:
 its files, its names, its words, its Info.plist and its manifests.

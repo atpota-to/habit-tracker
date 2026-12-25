@@ -83,7 +83,8 @@ struct LandingView: View {
         // On iPad the challenge stands beside the last two; a phone stops at six.
         let tiles = layout == .phone ? Array(week.tiles.prefix(6)) : week.tiles
         let last = layout == .phone ? 0 : 2
-        return LandingBoardLayout(columns: columns, gap: layout == .phone ? 10 : 14, minRow: layout == .phone ? 0 : 164) {
+        return LandingBoardLayout(columns: columns, leastColumn: layout == .phone ? 0 : 145, gap: layout == .phone ? 10 : 14,
+                                  minRow: layout == .phone ? 0 : 164) {
             Headline().landingSpan(columns: 2, rows: layout == .phone ? 1 : 2)
             ForEach(tiles.dropLast(last)) { LandingSampleTile(tile: $0) }
             LandingChallengeCard(challenge: week.challenge).landingSpan(columns: 2, rows: layout == .phone ? 1 : 2)

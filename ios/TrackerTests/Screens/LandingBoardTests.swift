@@ -28,6 +28,27 @@ import Testing
         #expect(places([wide, wide, one, wide], columns: 1) == [[0, 0], [1, 0], [2, 0], [3, 0]])
     }
 
+    /// An iPad's window at 600: two columns, and the big ones a row of their own.
+    @Test func aNarrowWindowHalvesIt() {
+        let board = Board(columns: 4, leastColumn: 145, gap: 14)
+        #expect(board.columns(in: 1116) == 4 && board.columns(in: 680) == 4 && board.columns(in: 536) == 2)
+        #expect(Board(columns: 2, gap: 10).columns(in: 200) == 2)
+        #expect(places([big, one, one, big, one, one], columns: 2) == [[0, 0], [1, 0], [1, 1], [2, 0], [3, 0], [3, 1]])
+        #expect(Board.slots([big], columns: 2)[0].span == Board.Span(columns: 2, rows: 1))
+    }
+
+    /// New group's form with what is beside it: a window narrower than both ask
+    /// for puts it under the form, never off the page.
+    @Test func aFormNeverRunsOffTheWindow() {
+        let layout = FormBesideLayout()
+        for width in stride(from: CGFloat(300), through: 1300, by: 4) {
+            let at = layout.columns(in: width, count: 2)
+            #expect(at.wraps == (width < 684))
+            #expect((at.wraps ? at.form : at.form + at.gap + at.beside) <= width)
+        }
+        #expect(layout.columns(in: 536, count: 2) == .init(form: 520, beside: 360, gap: 24, wraps: true))
+    }
+
     @Test func aCellNeverStandsWhereTheLastOneHasPassed() {
         // The hole beside the first stays, as CSS leaves it.
         #expect(places([one, wide, one], columns: 2) == [[0, 0], [1, 0], [2, 0]])
