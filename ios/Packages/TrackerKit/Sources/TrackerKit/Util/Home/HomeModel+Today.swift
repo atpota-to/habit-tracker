@@ -128,9 +128,17 @@ public extension HomeModel {
     static func todayTrackers(trackers: [TrackerRef] = [], entriesByTracker: [String: [EntryRef]] = [:], config: CheckinsValue? = nil,
                               now: Date, cal: JSCalendar, device: (_ uri: String) -> HealthDeviceEntry?) -> TodaySplit {
         let key = cal.dayKey(now)
+        return todayTrackers(trackers, config, device: device) { uri in
+            entriesByTracker[uri]?.contains { Units.isString($0.value["date"], key) } ?? false
+        }
+    }
+
+    /// The same, by whether each has an entry of today's.
+    internal static func todayTrackers(_ trackers: [TrackerRef], _ config: CheckinsValue?, device: (_ uri: String) -> HealthDeviceEntry?,
+                                       hasEntry: (_ uri: String) -> Bool) -> TodaySplit {
         var out = TodaySplit()
         for t in inCheckinOrder(trackers, config) where isLive(t) && t.substrate != .project {
-            let logged = entriesByTracker[t.uri]?.contains { Units.isString($0.value["date"], key) } ?? false
+            let logged = hasEntry(t.uri)
             if !logged, Connections.logsItself(t, device: device(t.uri)) { continue }
             if logged { out.done.append(t) } else { out.todo.append(t) }
             out.all.append(t)
