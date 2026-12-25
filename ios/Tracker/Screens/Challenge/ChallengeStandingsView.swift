@@ -59,14 +59,12 @@ struct ChallengeStandingsView: View {
                         Standings(rows: section.rows.map(row), color: color, unit: section.unit.isEmpty ? nil : section.unit, label: "Standings")
                     }
                     if let own = section.own { YourStanding(own: own).trackerLabel(color).padding(.top, 2) }
-                    if let trouble = section.trouble { failed(trouble) }
-                    // The web's margins fall into each other: 8 under the title
-                    // on a phone, not its 6 and the note's 8.
-                    let isAlone = layout == .phone && section.rows.isEmpty && section.own == nil && section.trouble == nil
+                    let isBare = section.rows.isEmpty && section.own == nil
+                    if let trouble = section.trouble { failed(trouble, first: isBare) }
                     ForEach(section.notes, id: \.self) { words in
                         Text(verbatim: words).type(.caption, weight: .medium).foregroundStyle(Palette.dim)
                             .fixedSize(horizontal: false, vertical: true)
-                            .padding(.top, isAlone && words == section.notes.first ? 2 : Space.s2)
+                            .padding(.top, gap(first: isBare && section.trouble == nil && words == section.notes.first))
                             .padding(.horizontal, inset)
                     }
                     if let count = section.countFailed { failed(count) }
@@ -82,6 +80,12 @@ struct ChallengeStandingsView: View {
 
     private var inset: CGFloat { layout == .phone ? 6 : 0 }
 
+    /// Over a line. The first under the heading has the heading's own gap in it,
+    /// as the web's two margins are one.
+    private func gap(first: Bool) -> CGFloat {
+        first ? Space.s2 - (layout == .phone ? 6 : Space.s1) : Space.s2
+    }
+
     /// The board's figures have their unit in the line under them.
     private func row(_ row: GroupBoardRow) -> Standings.Row {
         Standings.Row(
@@ -89,10 +93,10 @@ struct ChallengeStandingsView: View {
             target: row.href.map { did in .perform { router.openProfile(did, hint: PersonRef(did: did, name: row.name)) } })
     }
 
-    private func failed(_ failure: ReadFailure) -> some View {
+    private func failed(_ failure: ReadFailure, first: Bool = false) -> some View {
         ReadFailed(failure.online, offline: failure.offline, busy: model.board.board.loading) { model.retryReads() }
             .frame(minHeight: Size.target)
-            .padding(.top, Space.s2)
+            .padding(.top, gap(first: first))
             .padding(.horizontal, inset)
     }
 }

@@ -31,13 +31,12 @@ public struct MarkHabitDoneIntent: SetValueIntent, UndoableIntent {
     }
 
     public func perform() async throws -> some IntentResult & ProvidesDialog {
-        let habit = self.habit, done = value, service = backend.service
-        let wasDone = try await !service.todayProgress(now: .now).remaining.contains { $0.id == habit.id }
-        try await service.setDone(trackerID: habit.id, done: done, day: .now)
-        // Only a change can be undone: one said twice is still done.
-        if wasDone != done {
+        let habit = self.habit, done = value, day = Date.now
+        // Only a change can be undone, and on the day it was made, however late
+        // that is asked for.
+        if try await backend.service.setDone(trackerID: habit.id, done: done, day: day) {
             await undoManager?.registerUndo(withTarget: backend) { backend in
-                Task { try? await backend.service.setDone(trackerID: habit.id, done: !done, day: .now) }
+                Task { try? await backend.service.setDone(trackerID: habit.id, done: !done, day: day) }
             }
         }
         return .result(dialog: done ? "\(habit.name) is done for today." : "\(habit.name) is cleared for today.")

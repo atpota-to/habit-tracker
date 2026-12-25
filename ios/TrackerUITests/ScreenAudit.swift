@@ -3,6 +3,8 @@
 //
 //     try auditPage(app, "detail:Darts")      a page, as it stands
 //     try auditSheet(app, "End the match")    a sheet over one
+//     try auditThemes(app, "/check-ins")      either, light and then dark
+//     try assertReads(app, ["Water", "Move Water up"], "/check-ins/evening")
 //
 // The audit reads words off the picture too, and says "Potentially inaccessible
 // text", with no element, for any it can't place. A line half dissolved over a
@@ -38,6 +40,35 @@ extension XCTestCase {
                       "\(place): words with no element")
     }
 
+    /// A page, or a sheet over one, light and then dark: the app follows the
+    /// system's theme, so one launch does for both.
+    @MainActor func auditThemes(_ app: XCUIApplication, _ place: String, isSheet: Bool = false) throws {
+        let device = XCUIDevice.shared
+        defer { device.appearance = .light }
+        for (theme, name) in [(XCUIDevice.Appearance.light, "light"), (.dark, "dark")] {
+            device.appearance = theme
+            if isSheet { try auditSheet(app, "\(place), \(name)") } else { try auditPage(app, "\(place), \(name)") }
+        }
+    }
+
+    /// Fails unless the screen names these one after another, which is the order
+    /// VoiceOver goes in. Each is how a name starts; others may come between.
+    @MainActor func assertReads(_ app: XCUIApplication, _ names: [String], _ place: String) throws {
+        var read: [String] = []
+        func walk(_ element: any XCUIElementSnapshot) {
+            if !element.label.isEmpty { read.append(element.label) }
+            element.children.forEach(walk)
+        }
+        walk(try app.snapshot())
+        var next = 0
+        for name in names {
+            guard let at = read[next...].firstIndex(where: { $0.hasPrefix(name) }) else {
+                return XCTFail("\(place): \(name) isn't read after \(names.prefix { $0 != name }.last ?? "the start"): \(read)")
+            }
+            next = at + 1
+        }
+    }
+
     /// False when it found words with no element.
     @MainActor private func audit(_ app: XCUIApplication, for kinds: XCUIAccessibilityAuditType, _ place: String) throws -> Bool {
         var isWhole = true
@@ -50,7 +81,12 @@ extension XCTestCase {
                     return true
                 }
                 // The system's own.
-                return [.tabBar, .key, .keyboard].contains(element.elementType)
+                if [.tabBar, .key, .keyboard].contains(element.elementType) { return true }
+                // How far along a check-in is: a bar 5 high, to be read, with
+                // nothing there to press.
+                if issue.auditType == .hitRegion { return element.label == "Check-in progress" }
+                // A handle is a name, whatever it is made of.
+                return issue.auditType == .sufficientElementDescription && element.label.hasPrefix("@")
             }
         }
         do { try look() } catch let error as NSError where error.domain == "com.apple.xcode.xctest.accessibilityAudit" && error.code == -56 {

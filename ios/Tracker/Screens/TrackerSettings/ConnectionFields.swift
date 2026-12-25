@@ -9,8 +9,7 @@ import SwiftUI
 import TrackerKit
 
 struct ConnectionFields<Shape: View>: View {
-    private let connection: ConnectionDraft
-    private let onChange: (ConnectionDraft) -> Void
+    @Binding private var connection: ConnectionDraft
     private let onSource: (String) -> Void
     private let onMetric: (ConnectionMetric) -> Void
     private let scale: Int
@@ -42,13 +41,12 @@ struct ConnectionFields<Shape: View>: View {
     ///   - shape: Under what it counts: the unit and the precision, when a save
     ///     sets them too.
     init(
-        connection: ConnectionDraft, onChange: @escaping (ConnectionDraft) -> Void, onSource: @escaping (String) -> Void,
-        onMetric: @escaping (ConnectionMetric) -> Void, scale: Int = 0, unit: String = "", color: TrackerLabel = .grey,
+        connection: Binding<ConnectionDraft>, onSource: @escaping (String) -> Void, onMetric: @escaping (ConnectionMetric) -> Void,
+        scale: Int = 0, unit: String = "", color: TrackerLabel = .grey,
         standing: ConnectionPast = .init(), past: @escaping (PreviewFacts?) -> ConnectionWords.PastOffer?, onPast: @escaping (Bool) -> Void,
         isLocked: Bool = false, tries: Int = 0, headingLevel: Int = 2, onPreview: ((PreviewFacts?) -> Void)? = nil, @ViewBuilder shape: () -> Shape = { EmptyView() }
     ) {
-        self.connection = connection
-        self.onChange = onChange
+        _connection = connection
         self.onSource = onSource
         self.onMetric = onMetric
         self.scale = scale
@@ -71,13 +69,12 @@ struct ConnectionFields<Shape: View>: View {
                 if isLocked {
                     FixedSource(name: source.name)
                 } else {
-                    SourcePicker(form: form, connection: connection, tries: tries, onSource: onSource)
+                    SourcePicker(form: form, connection: $connection, tries: tries, onSource: onSource)
                 }
                 if Connections.looksLikeNsid(JSText.trim(collection)), ConnectionForm.typedError(collection).isEmpty {
-                    MetricPicker(form: form, connection: connection, source: source, tried: tries > 0, onMetric: onMetric, onChange: onChange)
+                    MetricPicker(form: form, connection: $connection, source: source, tried: tries > 0, onMetric: onMetric)
                     shape
-                    RefineFields(
-                        form: form, connection: connection, source: source, tried: tries > 0, headingLevel: headingLevel, onChange: onChange)
+                    RefineFields(form: form, connection: $connection, source: source, tried: tries > 0, headingLevel: headingLevel)
                     ConnectionPreviewPanel(
                         form: form, connection: connection, source: source, unit: unit, color: color, standing: standing, headingLevel: headingLevel)
                     if let offer = past(form.state.preview.facts) {
@@ -146,8 +143,7 @@ struct ConnectionDraftFields: View {
 
     var body: some View {
         ConnectionFields(
-            connection: ConnectionForm.editableConnection(draft.connection),
-            onChange: { draft.connection = $0.config },
+            connection: Binding { ConnectionForm.editableConnection(draft.connection) } set: { draft.connection = $0.config },
             onSource: { draft = ConnectionForm.withSource(draft, $0) },
             onMetric: { draft = ConnectionForm.withMetric(draft, $0) },
             scale: draft.config.scale ?? 0, unit: draft.config.unit ?? "", color: TrackerLabels.colorIdOf(draft.color),
@@ -171,7 +167,7 @@ private struct FixedSource: View {
 
 private struct SourcePicker: View {
     let form: ConnectionFormViewModel
-    let connection: ConnectionDraft
+    @Binding var connection: ConnectionDraft
     let tries: Int
     let onSource: (String) -> Void
     @State private var state: SourcePickerState
@@ -180,12 +176,12 @@ private struct SourcePicker: View {
     @Environment(\.formScroll) private var scroll
     @Environment(\.layoutMode) private var layout
 
-    init(form: ConnectionFormViewModel, connection: ConnectionDraft, tries: Int, onSource: @escaping (String) -> Void) {
+    init(form: ConnectionFormViewModel, connection: Binding<ConnectionDraft>, tries: Int, onSource: @escaping (String) -> Void) {
         self.form = form
-        self.connection = connection
+        _connection = connection
         self.tries = tries
         self.onSource = onSource
-        _state = State(initialValue: SourcePickerState(collection: connection.collection))
+        _state = State(initialValue: SourcePickerState(collection: connection.wrappedValue.collection))
     }
 
     private static let id = "connection-source"
@@ -367,11 +363,10 @@ private struct Suggestions: View {
 
 private struct MetricPicker: View {
     let form: ConnectionFormViewModel
-    let connection: ConnectionDraft
+    @Binding var connection: ConnectionDraft
     let source: KnownSource
     let tried: Bool
     let onMetric: (ConnectionMetric) -> Void
-    let onChange: (ConnectionDraft) -> Void
 
     var body: some View {
         ChoiceGroup(legend: ConnectionWords.counts) {
@@ -389,21 +384,15 @@ private struct MetricPicker: View {
         return VStack(alignment: .leading, spacing: Space.s3) {
             PathField(
                 label: ConnectionWords.field,
-                path: Binding { path } set: { set($0) },
+                path: Binding { connection.field ?? "" } set: { connection.field = $0 },
                 prompt: ConnectionWords.fieldExample(metric, source),
                 hint: ConnectionWords.fieldHint, error: ConnectionWords.fieldError(path, tried: tried),
                 form: form, source: source)
             Suggestions(
                 form: form, source: source, options: ConnectionForm.fieldChoices(form.state.sample.fields, metric), value: path,
                 label: ConnectionWords.fields(source), none: ConnectionWords.noFields(metric, source),
-                onCard: true, onPick: set)
+                onCard: true, onPick: { connection.field = $0 })
         }
-    }
-
-    private func set(_ path: String) {
-        var next = connection
-        next.field = path
-        onChange(next)
     }
 }
 
@@ -411,26 +400,21 @@ private struct MetricPicker: View {
 
 private struct RefineFields: View {
     let form: ConnectionFormViewModel
-    let connection: ConnectionDraft
+    @Binding var connection: ConnectionDraft
     let source: KnownSource
     let tried: Bool
     let headingLevel: Int
-    let onChange: (ConnectionDraft) -> Void
     @State private var isOpen: Bool
     @State private var added: String?
     @AccessibilityFocusState private var isAtAdd: Bool
 
-    init(
-        form: ConnectionFormViewModel, connection: ConnectionDraft, source: KnownSource, tried: Bool, headingLevel: Int,
-        onChange: @escaping (ConnectionDraft) -> Void
-    ) {
+    init(form: ConnectionFormViewModel, connection: Binding<ConnectionDraft>, source: KnownSource, tried: Bool, headingLevel: Int) {
         self.form = form
-        self.connection = connection
+        _connection = connection
         self.source = source
         self.tried = tried
         self.headingLevel = headingLevel
-        self.onChange = onChange
-        _isOpen = State(initialValue: ConnectionWords.opensRefined(connection))
+        _isOpen = State(initialValue: ConnectionWords.opensRefined(connection.wrappedValue))
     }
 
     var body: some View {
@@ -445,73 +429,64 @@ private struct RefineFields: View {
                     PartTitle(ConnectionWords.onlyWhen(source), headingLevel: headingLevel + 1)
                     ForEach(Array(filters.enumerated()), id: \.element.id) { index, condition in
                         ConditionCard(
-                            condition: condition, index: index, connection: connection, form: form, source: source, tried: tried,
-                            takesFocus: condition.id == added, headingLevel: headingLevel + 2, onChange: onChange
+                            condition: condition, index: index, connection: $connection, form: form, source: source, tried: tried,
+                            takesFocus: condition.id == added, headingLevel: headingLevel + 2
                         ) { isAtAdd = true }
                     }
                     if let note = ConnectionWords.conditionsNote(filters.count, source) { FormNote(note) }
                     AddRowButton(label: ConnectionWords.addCondition) {
                         let next = ConnectionForm.addCondition(connection)
                         added = next.filters.last?.id
-                        onChange(next)
+                        connection = next
                     }
                     .accessibilityFocused($isAtAdd)
                 }
                 PathField(
-                    label: ConnectionWords.date, path: Binding { connection.dateField ?? "" } set: { setDate($0) }, prompt: usual,
+                    label: ConnectionWords.date, path: Binding { connection.dateField ?? "" } set: { connection.dateField = $0 }, prompt: usual,
                     hint: ConnectionWords.dateHint(source), form: form, source: source)
                 Suggestions(
                     form: form, source: source, options: ConnectionForm.dateChoices(form.state.sample.fields),
                     value: connection.dateField.flatMap { $0.isEmpty ? nil : $0 } ?? usual, label: ConnectionWords.dates(source),
-                    none: ConnectionWords.noDates(source), onPick: setDate)
+                    none: ConnectionWords.noDates(source), onPick: { connection.dateField = $0 })
             }
             .padding(.top, Space.s2)
         }
-    }
-
-    private func setDate(_ path: String) {
-        var next = connection
-        next.dateField = path
-        onChange(next)
     }
 }
 
 private struct ConditionCard: View {
     let condition: ConditionRow
     let index: Int
-    let connection: ConnectionDraft
+    @Binding var connection: ConnectionDraft
     let form: ConnectionFormViewModel
     let source: KnownSource
     let tried: Bool
     let takesFocus: Bool
     let headingLevel: Int
-    let onChange: (ConnectionDraft) -> Void
     let onRemoved: () -> Void
     @FocusState private var isAtPath: Bool
 
     var body: some View {
-        let errors = ConnectionWords.conditionErrors(condition, tried: tried)
+        let errors = ConnectionWords.conditionErrors(condition, tried: tried), edited = $connection.filters.row(condition)
         ItemCard(title: ConnectionWords.condition(index), headingLevel: headingLevel) {
             PathField(
-                label: ConnectionWords.conditionField, path: Binding { condition.path } set: { onChange(ConnectionForm.updateCondition(connection, id: condition.id, path: $0)) },
-                prompt: ConnectionWords.conditionFieldExample, error: errors.field, form: form, source: source, focus: $isAtPath)
+                label: ConnectionWords.conditionField, path: edited.path, prompt: ConnectionWords.conditionFieldExample, error: errors.field,
+                form: form, source: source, focus: $isAtPath)
             VStack(alignment: .leading, spacing: 6) {
                 FieldLabel(ConnectionWords.conditionTest).accessibilityHidden(true)
                 SelectMenu(
                     label: ConnectionWords.conditionTest, look: .field, options: ConnectionFilterOp.allCases.map { SelectItem(value: $0, title: $0.label) },
-                    selection: Binding { condition.op } set: { onChange(ConnectionForm.updateCondition(connection, id: condition.id, op: $0)) })
+                    selection: edited.op)
             }
             if condition.op.needsValue {
                 ConceptField(
                     label: ConnectionWords.conditionValue,
-                    text: Binding { condition.equals ?? "" } set: {
-                        onChange(ConnectionForm.updateCondition(connection, id: condition.id, equals: $0))
-                    },
+                    text: Binding { edited.wrappedValue.equals ?? "" } set: { edited.wrappedValue.equals = $0 },
                     prompt: ConnectionWords.conditionValueExample, error: errors.value, kind: .url)
             }
         } actions: {
             Button("Remove") {
-                onChange(ConnectionForm.removeCondition(connection, id: condition.id))
+                connection = ConnectionForm.removeCondition(connection, id: condition.id)
                 onRemoved()
             }
             .buttonStyle(.concept(.text, size: .sm))

@@ -38,6 +38,18 @@ import TrackerKit
         #expect(try height("Something else? Type it", .accessibility5) > height("Run", .accessibility5) + 40)
     }
 
+    /// And so do the words a field holds, which the system would cut.
+    @Test func longWordsAreWholeWhereWordsAreLargest() throws {
+        func height(_ words: String, _ size: DynamicTypeSize, kind: FieldKind = .text) throws -> CGFloat {
+            let field = ConceptField(label: "Question", hideLabel: true, text: .constant(words), kind: kind)
+            return try Measured(field.dynamicTypeSize(size), in: CGSize(width: 320, height: 2000)).size.height
+        }
+        #expect(try height("How many glasses of water?", .large) == height("Run", .large))
+        #expect(try height("How many glasses of water?", .accessibility5) > height("Run", .accessibility5) + 40)
+        // An address or a number keeps its one line.
+        #expect(try height("https://example.com/a/long/address", .accessibility5, kind: .url) == height("Run", .accessibility5, kind: .url))
+    }
+
     /// Its lines of 22 and 12 above and below, and never less than 87.
     @Test func textAreaGrows() throws {
         func height(_ text: String, minLines: Int = 3) throws -> CGFloat {

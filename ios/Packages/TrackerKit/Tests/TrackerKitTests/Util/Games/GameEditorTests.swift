@@ -39,6 +39,22 @@ import Testing
         #expect(GameEditor(cricket).playedWords == "Darts cricket, against someone")
     }
 
+    /// The pick stays with the draft, so it is still there after another step
+    /// or section, and is never written.
+    @Test func whatItStartedFromIsKept() throws {
+        #expect(GameEditor(DraftConfig()).template == GameEditor.custom)
+        let golf = try #require(Self.started("golf-9")), editor = GameEditor(golf)
+        #expect(editor.template == "golf-9")
+        #expect(GameEditor(editor.columns(Array((golf.roundFields ?? []).dropLast()))).template == "golf-9")
+        #expect(GameEditor(editor.played(.versus)).template == "golf-9")
+        let custom = try #require(Self.started(GameEditor.custom))
+        #expect(GameEditor(custom).template == GameEditor.custom)
+        var draft = FormsFixture.pick(.game)
+        draft.config = golf
+        let written = FormsFixture.built(draft)
+        #expect(written["roundFields"] != nil && !written.keys.contains("templateId"))
+    }
+
     /// The scores can't decide a solo game.
     @Test func played() {
         let e = GameEditor(Self.config(Self.two))

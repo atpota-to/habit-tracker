@@ -188,14 +188,17 @@ struct ConceptField<Trailing: View>: View {
                 .accessibilityValue(Text(verbatim: text))
         } else {
             let wraps = WrappedPrompt.isNeeded(for: prompt, at: textSize)
+            let whole = kind == .text && WrappedPrompt.isNeeded(for: text, at: textSize)
+            let color = isOff ? Palette.dim : Palette.ink
             TextField(text: $text, prompt: FieldPrompt.text(wraps ? "" : prompt ?? "")) { Text(verbatim: label) }
                 .type(.row, weight: .semibold)
-                .foregroundStyle(isOff ? Palette.dim : Palette.ink)
+                .foregroundStyle(whole && !isFocused ? Color.clear : color)
                 .modifier(Typing(kind: kind))
                 .focused($isFocused)
                 .modifier(FocusedToo(focus: focus))
                 .disabled(isOff)
                 .modifier(WrappedPrompt(words: wraps ? prompt : nil, isShown: text.isEmpty))
+                .modifier(WrappedValue(words: whole ? text : nil, color: color, isShown: !isFocused))
         }
     }
 }
@@ -219,6 +222,10 @@ struct WrappedPrompt: ViewModifier {
     let words: String?
     var role: TypeRole = .row
     let isShown: Bool
+    /// The field stays as tall once there is text. A search gives the room to
+    /// what it found.
+    var keepsItsRoom = true
+    @Environment(\.dynamicTypeSize) private var textSize
 
     nonisolated static func isNeeded(for prompt: String?, at size: DynamicTypeSize) -> Bool {
         size.isAccessibilitySize && prompt?.isEmpty == false
@@ -226,8 +233,34 @@ struct WrappedPrompt: ViewModifier {
 
     func body(content: Content) -> some View {
         ZStack(alignment: .leading) {
-            if let words {
+            if let words, isShown || keepsItsRoom {
                 Text(verbatim: words).type(role, weight: .regular).foregroundStyle(Palette.placeholder)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, Space.s2)
+                    .opacity(isShown ? 1 : 0)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            // A line as tall as the box puts the caret on its ring.
+            content.padding(.vertical, textSize.isAccessibilitySize ? Space.s2 : 0)
+        }
+    }
+}
+
+/// What a field of one line holds, at the largest text sizes: the system cuts
+/// words that don't fit, so while nobody types in it they are drawn behind the
+/// field, whole. They stay there under what is typed, so that the box keeps its
+/// height.
+struct WrappedValue: ViewModifier {
+    /// None where the field draws its own.
+    let words: String?
+    let color: Color
+    let isShown: Bool
+
+    func body(content: Content) -> some View {
+        ZStack(alignment: .leading) {
+            if let words {
+                Text(verbatim: words).type(.row, weight: .semibold).foregroundStyle(color)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.vertical, Space.s2)
                     .opacity(isShown ? 1 : 0)
