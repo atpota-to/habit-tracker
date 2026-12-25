@@ -7160,6 +7160,7 @@ and the files differ:
 | Section | As built |
 |---|---|
 | §1.1 | `RemoteTrackerViewModel` and `RemoteEntriesReader` are TrackerKit's (`Store/Social/`), as every other social page's model is |
+| §1.3 | a link followed before the scene was read goes over the list or board the scene kept (`AppRouter.putBack(_:)`); a search typed for you by Siri stays |
 | §2.5, §3 | `rowReading` and `tileModel` take `device:` (05's log) |
 | §3.4 | the count an area's head reads ("7 trackers") leaves out the private trackers set aside; only Delete's question counts them |
 | §7.13 | the import sheet is always at its full height on a phone |

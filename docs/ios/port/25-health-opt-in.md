@@ -3334,7 +3334,7 @@ twelve kinds, checked with Node 22) and `TrackerSettings.jsx` (#176: Books' and 
 draw `LibrarySection` in From another app's place) reach §3.2 and §5.1. `legal.js` (#176's Books
 and films, and Bookhive and Wikidata lines) reaches §10.5's services line; every sentence §10.5
 quotes is still in `legal.js` at `7ad3c23` (12 of 12,
-`/tmp/claude-0/s/917178381920/scratchpad/s09p10/small-w/q25.mjs`). The rest need nothing:
+`<scratch>/s09p10/small-w/q25.mjs`). The rest need nothing:
 `Tracker.jsx` (#176: the sticky foot is a `ScrollFoot`, 10's), `challenge.js` (#177: a joined
 tracker's own goal counts over the challenge's days, not from its own start; `TEMPLATE_KEYS`
 unchanged, still without `health`), `checkinFlow.js` (#177's pace words; `importedRowsOn`

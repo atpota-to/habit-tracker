@@ -3211,7 +3211,7 @@ fetched as DocC JSON on 2026-12-16 (§9's added line); the GPX declaration
 is from a forum post (secondary, marked). XcodeGen 2.46.0 was built here
 from its tag to render edit 11 **[X]**; the read pattern and the `Shape`
 isolation stub were compiled with Swift 6.4.1 **[L]** (scratch
-`/tmp/claude-0/s/917178381920/scratchpad/spec21-23-write/swift/picked/`,
+`<scratch>/spec21-23-write/swift/picked/`,
 `swift/shape/`, `swift/scoped/`, `xg/`).
 
 | Section | Change | Source |

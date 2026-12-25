@@ -13,149 +13,230 @@ five things only the native app has:
 - **Apple Intelligence** through the on-device Foundation Models framework,
   always as suggestions you confirm (22-foundation-models.md). v1 ships only
   I-17's default set (shaping a typed idea into a tracker, suggesting a
-  check-in question); log in words, weekly reflections and the rest are
+  check-in question); logging in words, weekly reflections and the rest are
   specified and wait for I-17.
 - **Check-in reminders** as local notifications, so check-in times never
   leave the device (decision A5).
 - **Supporting the app** with an App Store subscription through StoreKit
   (24-supporters-storekit.md). The web keeps Stripe and Patreon.
 
-**Status (2026-12-18): the specs follow the web app at `d56a583` (main,
-with #177, #176 and #179 carried), and the backend as built; TrackerKit
-is started.** `d56a583` is `7ad3c23` plus #179 (2026-12-18: `routeParse.js`
-reads GPX with a linear scanner in place of `parseGpx`'s expression),
-which only 09 reads. `7ad3c23` is main after #176 (P10, D-31: Books and
-Films kept in Bookhive's and Popfeed's own records, and the scroll
-edges), which came after #177 (P9.2 and P9.3, D-30: a goal's plan, its
-checkpoints and the pace) and #175, all on 2026-12-17. Built on
-Linux (PR #174): the two backend changes (S0.5, S0.7; deployed with
-#174's merge on 2026-12-17, `sql/027` applied minutes after), the
-package and data halves of Phase 0 (S0.2, S0.4), and Phase 1 (K1.1 to
-K1.4): 259 tests in 30 suites, no warnings. Then, on 2026-12-17, the export
-tool's routes part (S0.8) and Phase 2's first items (K2.1, K2.1a, K2.1b,
-K2.1c: dates and durations, units and figures, workouts and routes, the
-GPX and FIT readers): 480 tests in 45 suites; and at the merge of main
-(`42a9fe7`), #177's goal plan in the model and `Dates.dayStamp` and
-`stampDay`: 487 tests in 45 suites. Then, on 2026-12-18 (`cbf4c1d3`),
-K2.2's wave 1 (04 §4 steps 5 to 7: the streak and rate metrics, the
-rollup parser, analytics and game analytics): 603 tests in 49 suites, no
-warnings; and the same day (`8075ecc8`), wave 3 (04 §4 steps 8 to 10: the
-goal engine, a goal's pace and checkpoints, a project's pace, the goal's
-words and the goal form): 737 tests in 54 suites, no warnings; with the
-docs fold's two pins (01 §4.2's negative zero, 04 §2.21.6's Start again
-on a today that doesn't parse), 738 tests in 54 suites, no warnings.
-There is no app, widget or Xcode project yet.
-The specs were first written from the source at `80b1978` (2026-10-19),
-brought up to `71efad6` (main after PR #164) on 2026-11-22, to `ddecb23`
-(PRs #163 and #166 to #169: Phase 8, write access, motion, the legal pages)
-on 2026-12-16, to `2ac5180` (main after #173's P9.1, the sign-in and
-several accounts, and #172) on 2026-12-17 with what the build found, and to
-`7ad3c23` the same day: the merge of `42a9fe7` brought #177's own edits to
-01, 04, 05 and 06 and #175's fixes in 03, 09 and 10, and then the rest of
-#177 ([S0.9](#phase-0--setup)) and all of #176 (S0.10) were carried, with
-a new spec, 14; and to `d56a583` on 2026-12-18, the merge of #179 carried
-into 09, the one spec that reads its files.
-Phase 8 brought three new specs, 07, 08 and 09, and Phase 10 one, 14
-(Books and films). Every spec ends with update logs saying what changed,
-which web files it now follows and which vectors were recomputed; each
-log's "For 00 and the README" list was folded into 00 and this file:
-for `7ad3c23` on 2026-12-17, with what K2.2's wave 1 found folded in the
-same pass, and last for what K2.2's wave 3 found, on 2026-12-18.
-The first pass: the specs were written from the web app's source in full, then each one was
-checked against that source (and against Apple's documentation for the
-research files) and corrected in place: about 5,600 claims checked and about
-250 corrections. 24 and 25, written the same day for the owner's two
-decisions (I-6, I-12), each had a second, adversarial pass: 254 more claims
-checked, 79 corrections. Every spec ends with its own verification log.
+**Status (2026-12-25): the app is built.** Every item of the
+[build plan](#build-plan) is done but the parts only the owner can do: the
+https sign-in callback on a real host (S0.6, I-61, I-100), universal links
+(I-7) and App Store Connect with its sandbox and TestFlight (F7.4). What
+that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
+
+- **What there is.** `ios/`: the package (TrackerKit, TrackerIntents,
+  TrackerIntelligence), the app, the widgets with three controls and the
+  Live Activity, and their tests, built between 21 and 25 December 2026 on a
+  Mac with Xcode 27.2, over the package's first half, built on Linux on 17
+  and 18 December.
+- **Tests** (2026-12-25). The package: 5,121 tests in 437 suites, all passing on macOS.
+  `TrackerTests`: 929 tests; 928 passed together, on an iPad, before the last
+  was added. `TrackerUITests`: 286, in 36 files; each passed when it was
+  last run, by its item or a review, but they were not all run again
+  together at the end. Neither build prints a warning.
+- **It follows the web at `d56a583`** (#179, 2026-12-18), the last change to
+  `src/` on this branch. Where it means to differ, 00 §7 or §8 says so.
+- **Seen only in simulators**: an iPhone 17 (upright and on its side) and an
+  iPad Air 11 (upright, and in windows of every width), iOS 27.2, against the
+  web's harness and the artboards; the largest iPhone only as a window of its
+  size. Apple Health was tried with samples put in there. **Never on a
+  device**: see [what a device must show](#what-a-device-must-show). Nobody
+  has signed in to a real account with it, and nothing has been bought.
+- The web's own faults found on the way are in
+  [web-faults.md](web-faults.md); what App Review needs is in
+  [app-review.md](app-review.md).
 
 ## Next session: start here
 
-1. Read `port/00-conventions.md` §0 to §3 and §5 to §7 (about 2,300 lines).
-   It is **binding**: where any other spec disagrees, it wins. It fixes the
-   repository layout, the targets and identifiers, the core types, the
-   renames (§5), the concurrency rules (§6) and 239 cross-spec rulings (§7,
-   C-1 to C-239).
-   Keep §4 (every file's path and owner, plus the backend, SQL and web files
-   in §4.7) and §8 (owner decisions) open as lookups. A new ruling takes
-   the next free number, 240, and a new owner question 110.
-2. On a Mac, read this file's [Mac setup](#mac-setup) and do Phase 0's Mac
-   items (S0.1, S0.2's Mac half, S0.3, S0.6). In a Linux session, read
-   [TrackerKit on Linux](#trackerkit-on-linux). K2.2 is built: wave 1
-   (04 §4 steps 5 to 7, `Metrics`, `Rollup`, `Analytics` and
-   `GameAnalytics`) and wave 3 (steps 8 to 10, `GoalEngine` with
-   `goalSeriesDays`, `GoalPace`, `Pace`, `GoalText` and `GoalForm`). The
-   next items there are, as the build plan and 04 §4 order them: K2.3
-   (04 §4 steps 18, 19 and 21, none of which reads the goal stack); then
-   K2.4 (steps 13 to 17: the rest of wave 3, steps 13 and 15, with 14,
-   16 and 17); then K2.4a (wave 4: steps 11, 12 and 20 with 08's
-   `FieldPrivacy` and 07's `TrackerMetrics`), K2.4b (Books and films'
-   model) and on through Phase 2; and K2.2's one open check, the
-   Final_Sigma audit of TrackerKit's other `lowercased()` calls (K2.2's
-   Left, 00 §6.4 pitfall 81). No spec carry waits first: every spec
-   follows `d56a583` (00 and 09 name it; the others name `7ad3c23`, and
-   #179 changed nothing they read: 00's Web baseline).
-3. Take the first unchecked item in the [build plan](#build-plan). Each item
-   names the spec sections it builds from; read those sections and the JS they
-   cite before writing Swift. The JS is the ground truth for behaviour (at
-   `d56a583`; if main has moved on, run `git diff d56a583 main -- <the
-   files the section cites>` first and carry any change into the spec, as
-   S0.9 and S0.10 did and the merge of #179 did into 09), except
-   where 00 §7 or §8 records a deliberate deviation (for example C-12, C-43,
-   C-45, C-60, I-41(a)); the artboards (`docs/design/artboards/png/`) are the
-   ground truth for looks.
-4. Never block on an open owner question: `00-conventions.md` §8 (I-1 to I-109)
-   gives each one a default the build proceeds on. I-6 and I-12 are decided
-   (24 and 25 specify them).
-5. The `7ad3c23` round raised one owner question, I-109, and a third
-   confirmation inside I-12 (Search History), and left the other points
-   below for the owner, not numbered in 00 §8; the build follows each
-   default:
-   - **I-109, a goal's spec text round trip** (05 §2.8.4). The web's
-     `goalLine` writes `overall` but never `current`, `countFrom`,
-     `startDate` or `checkpoints`, so a total over a period comes back
-     counting every entry and a goal counting from its start comes back
-     counting everything; should `goalLine` write them, and should
-     `spec.js` say what it loses? Default: the port keeps the web's
-     behaviour (the web has no screen that parses spec text, and 22's
-     `IdeaSpec` writes `current` on a total over a period). An answer
-     other than the default changes both apps together.
-   - **Search History on the App Privacy label**, I-12's third
-     confirmation (00 §8): whether the book and film searches (a title
-     sent from the device to Bookhive or Wikidata with no account, 14
-     §2.8) count. Default: declare it, not linked, App Functionality, not
-     tracking. It is declared once the owner confirms (C-80, 00 §2's
-     privacy manifests row); until then its manifest dictionary sits in
-     an XML comment of its own in 25 §10.4, as the user-content types'
-     (I-12's first confirmation) sit in theirs. 25 §10.4 holds the row, 25 §12 the question; 24 §9.5
-     points there. It blocks nothing: F7.3 settles I-12's label
-     confirmations with the owner, and with no answer by then the
-     dictionaries waiting on I-12 in 25 §10.4's XML comment go in on
-     their defaults (C-80).
-   - **Someone else's Books or Films tracker** reads as a connected
-     amount (`What it tracks` · `An amount`), with no `Kept in` row and no
-     shelf or diary, signed in and out; Track this too copies the
-     connection, so the copy counts your own shelf or diary from now.
-     Default: the web's (14 §11 item 1, 12 §12.4).
-   - **Home's `+ Log` picker** leaves Books and Films out (their row's one
-     tap and the page's foot open the library sheet), and Today shows one
-     with no goal only once something counts today. Default: the web's
-     (14 §11 item 2, 11 §3.5, §8.1).
-   - **A hand-built connection that matches a library's** (Bookhive's
-     finished books, Popfeed's diary of movies) becomes a Books or Films
-     tracker with no flag, and its settings lose Disconnect. Default: the
-     web's (14 §11 item 3, 12 §10.9).
-   - **The flow's hint arrow** above a foot. Default: not drawn; the scroll
-     indicators flash when a step opens, and the web's numbers are kept
-     in case the owner wants it (10 §6.5).
-   - **What Siri says** for a library tracker reached by a stale id: 21's
-     `IntentFailure.connected` line. Default: 21's, its apostrophe curled
-     (14 §11 item 4, 21 §7, §7.1).
-   - **Posters and TMDB.** Default: no poster, the glyph on its tint,
-     until the owner picks a source (14 §11 item 5; the web's own
-     question, spec §10.34). 14 §11 items 6 to 10 follow the web's other
-     choices.
-   Web faults found on the way are in
-   [Web faults for the owner](#web-faults-for-the-owner).
+1. If the owner has answered something, build from the answer: 00 §8 says for
+   each question what the app does now and what the other choices change.
+   The owner's list is [below](#yours-to-do-in-order).
+2. If the web has moved on, run `git diff d56a583 main -- src lexicons
+   backend` (with the commit the specs name, 00's Web baseline). Carry each
+   change into its spec first, then the Swift, then rerun the exporters
+   (`ios/Tools/README.md`): a fixture that changes says which suites to read.
+   S0.9 and S0.10 are how it was done before.
+3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
+   anything. It is **binding**: where any other spec disagrees, it wins. It
+   holds the layout, the targets, the core types, the renames (§5), the
+   concurrency rules (§6) and 245 rulings (§7, C-1 to C-245). §4 says where
+   every file is; §8 has the owner's questions. A new ruling takes the next
+   free number, 246, and a new question 130.
+4. Each spec ends with an "as built" log (2026-12-25): what the build found
+   wrong in it, corrected in place, and where its code blocks and the files
+   differ. Where a code block and a file disagree, read the file.
+5. Build, test and look at it as [below](#how-to-build-test-and-shoot-it),
+   and keep to [How each item is built](#how-each-item-is-built).
+
+**Known and left**, none of them a wrong figure:
+
+- The first opening of most pages takes 0.3 to 0.6 s of the main thread in a
+  simulator with 300 trackers and 20,000 entries, a tracker's settings 0.7 to
+  1.1 s. Nearly all of it is SwiftUI making the page, and it is much the same
+  with 10 trackers. No device has been timed.
+- Two sights with no way found to repeat them: the accessibility audit
+  waiting on the Accounts sheet, once, on an iPad; and the system's tab bar
+  and large title drawn over an iPad page, once.
+- A half-typed sheet is lost when iOS ends the app while it is away (I-120);
+  the page under it comes back.
+- Counts in Apple Health's sentences are grouped as US English writes them
+  ("1,234 rows") in any region.
+
+**After the first release** (I-17): logging in words, the weekly reflection,
+chart readings, alt text and note starters are specified in 22 and not
+built. So is `LogRowIntent` (21 §7, phase 2).
+
+## Yours to do, in order
+
+Everything only the owner can do. The build takes no key, address, team or
+name from the repository, so none of it needs a change to the code but where
+it says so.
+
+1. **Decide how an account is deleted** (I-110, App Review 5.1.1(v)). The
+   one thing likely to be a rejection; the three choices are in
+   [app-review.md](app-review.md#what-review-may-object-to). Two of them
+   need code.
+2. **Name the app** (D-14, I-2): `AppInfo.name` and
+   `TRACKER_DISPLAY_NAME`. Several screens say "[App name]" until then.
+3. **Keys and addresses.** Copy `ios/Config/Local.xcconfig.example` to
+   `Local.xcconfig` (git ignores it) and set the backend, Supabase and its
+   anon key, the web app's address and host, and
+   `TRACKER_PRIVACY_POLICY_URL` ([Mac setup](#mac-setup)). A Release build
+   stops without the web address or the policy's. `TRACKER_TERMS_URL` is
+   Apple's standard licence until you set another (I-48, I-74).
+4. **On the deployed backend**, for sign-in: `NATIVE_REDIRECT_URIS` with the
+   app's own scheme (`backend/env.example`). Until it is set, nobody can sign
+   in from the app; step 7 takes its place later.
+5. **The team.** `DEVELOPMENT_TEAM` in `Local.xcconfig`. The project signs
+   automatically; the bundle ids `to.atpota.tracker` and
+   `to.atpota.tracker.widgets`, the App Group and HealthKit with background
+   delivery then have to be your team's.
+6. **App Store Connect** (F7.4, 24 §9.1): the record, the Paid Apps
+   agreement, the `Supporter` group and both products, Billing Grace Period,
+   the server notification addresses (Version 2), the In-App Purchase key,
+   then the backend's `APPSTORE_*` settings (24 §5.2), sandbox testers and 24
+   §10.4's run-through. The privacy answers, the age rating (I-113) and the
+   review notes are written out in [app-review.md](app-review.md).
+7. **The callback host** (I-61, I-100): the https address the sign-in comes
+   back to, its `apple-app-site-association` file with the team id, the
+   backend's `NATIVE_HTTPS_REDIRECTS`, `TRACKER_OAUTH_CALLBACK_URL`, and
+   then `webcredentials:<host>` in `ios/project.yml`'s entitlements. S0.6's
+   check that it reaches the app is still to be made. Until then every
+   sign-in goes through the app's own scheme and shows the host's consent
+   page each time. The same file can carry universal links (I-7), which
+   nothing opens today.
+8. **The privacy policy's words** (I-48, I-74): what the iOS app keeps and
+   where, and what Apple Health's figures do. The lines are in
+   [app-review.md](app-review.md#lines-the-privacy-policy-needs); they go in
+   `src/constants/legal.js` with `POLICY_DATE` moved on, deployed before a
+   build goes in, since the app opens the live page.
+9. **TestFlight**: a Release archive read by `ios/Tools/check-release.mjs`
+   ([app-review.md](app-review.md#the-release-build)), made again from the
+   commit that ships; then [what a device must show](#what-a-device-must-show).
+   App Review also needs a demo account.
+10. **Words to read.** The app needed a few the web has none for. They are
+    listed [below](#words-to-read).
+11. **`CLAUDE.md`** still says `docs/ios/` holds specs only. Nobody but you
+    should change that file; the words to put there are
+    [below](#words-for-claudemd).
+
+### What a device must show
+
+None of this can be seen in a simulator, or was: VoiceOver by ear; Apple
+Health's real data, a locked phone and a wake in the background, a Watch's
+workouts (20 §12, 25 §12); Siri by voice, Spotlight's results, a Focus and
+Handoff (21); the Lock Screen and the island on a phone; background refresh;
+Apple Intelligence on a phone's own model and its "turned off" and "still
+downloading" states (22); Apple's own purchase, Restore and Manage sheets
+(24); how long anything takes; and the web's Privacy and Contact pages opened
+from the app with a real address.
+
+### Words to read
+
+- Apple Health: "Not read here", "Reading Apple Health", "This version of the
+  app can’t fill it in from Apple Health.", and the lines of
+  `HealthWords.holdsMore` and `notSaved`.
+- Waiting: "Loading your trackers", "Waiting on this iPhone", "Your trackers
+  haven’t loaded yet. Try again in a moment.", "This clock’s tracker hasn’t
+  loaded yet. Try again in a moment."
+- Apple Intelligence: "Suggested by Apple Intelligence on this iPhone. Check
+  it before you keep it.", "Shaping it", "Suggesting", "Couldn’t shape
+  that.", "Couldn’t suggest a question."
+- Refusals: "That image couldn’t be read. Try another.", "A note takes up to
+  3,000 characters.", "A title takes up to 200 characters.", and Siri's
+  "Reading takes Fiction or Non-fiction." for a category that isn't there.
+- Three sentences of 25's that don't fit every tracker (I-124).
+
+### Words for CLAUDE.md
+
+In "Repository layout", in place of the `docs/ios/` bullet:
+
+```md
+- `ios/`: the native iOS app (SwiftUI, iOS 27, Swift 6). `project.yml` is the
+  source of `Tracker.xcodeproj` (`cd ios && xcodegen generate`; never edit the
+  project by hand); `Packages/TrackerKit` the core (models, utils, network,
+  store), `TrackerIntents` and `TrackerIntelligence`; `Tracker/` the app,
+  `TrackerWidgets/` and `TrackerGlance/` the widgets, `Tools/` the exporters
+  that make its fixtures and tokens from this repo's JS. Test the core with
+  `swift test --package-path ios/Packages/TrackerKit`, the app with
+  `xcodebuild -project ios/Tracker.xcodeproj -scheme Tracker … test`; shoot a
+  Debug build with `-fixture <variant> -route <path> -now <iso>`
+  (`docs/ios/README.md`, "How to build, test and shoot it").
+- `docs/ios/`: `README.md` (start here: status, what is left, the owner's
+  list), `port/00-conventions.md` (binding over the other specs), `port/01` to
+  `25`, `app-review.md` (review notes, the privacy label, the release build)
+  and `web-faults.md` (faults found in the web app). A web change that alters
+  behaviour or copy a spec quotes should be carried into that spec and the
+  Swift, and the exporters run again.
+```
+
+## How to build, test and shoot it
+
+From the repo root, on a Mac set up as [below](#mac-setup):
+
+```sh
+# the project, after changing ios/project.yml: writes the same bytes each time; commit what it writes
+(cd ios && xcodegen generate)
+
+# the package
+swift test --package-path ios/Packages/TrackerKit                      # all of it; --filter 'GoalPaceTests/' for one suite
+
+# the app, the widgets and their tests. No CODE_SIGNING_ALLOWED=NO: without a signature
+# the app has no App Group and no Apple Health
+xcrun simctl list devices available
+sim='platform=iOS Simulator,name=iPhone 17'
+xcodebuild -project ios/Tracker.xcodeproj -scheme Tracker -destination "$sim" -derivedDataPath <folder> build
+xcodebuild -project ios/Tracker.xcodeproj -scheme Tracker -destination "$sim" -derivedDataPath <folder> \
+  -only-testing:TrackerTests test                                      # -only-testing:TrackerUITests/HomeUITests, …
+
+# a picture: the sample account, a page, a moment
+xcrun simctl install booted <folder>/Build/Products/Debug-iphonesimulator/Tracker.app
+xcrun simctl ui booted appearance dark                                 # or light; content_size for the text's
+xcrun simctl launch --terminate-running-process booted to.atpota.tracker \
+  -fixture workouts -route detail:Running -now 2026-10-18T20:20
+xcrun simctl io booted screenshot <folder>/running.png
+```
+
+A Debug build with no `Local.xcconfig` runs: it says sign-in isn't set up.
+The launch arguments are the web harness's flags under the same names, and
+exist only in Debug:
+
+| Argument | What it opens |
+|---|---|
+| `-fixture <variant>` | the sample account, or one of `scripts/preview/fixture.mjs`'s variants (`evening`, `first-run`, `areas`, `workouts`, `routes`, `metrics`, `library`, `pace`, …); `signed-out` for the landing |
+| `-route <path>` | a web path, or a shortcut (`detail:Run`, `settings:Run/goal`, `area:Body`, `person:Mira`) |
+| `-now <iso>` | the moment, local; left out, the artboards' |
+| `-social [hold\|error\|empty]`, `-spaces [off]`, `-pds …`, `-offline`, `-first-load hold\|fail`, `-cold`, `-booting`, `-accounts` | everyone else, private spaces, and what can go wrong |
+| `-health …`, `-stripe …`, `-support-state …`, `-intelligence …` | Apple Health, supporters and Apple Intelligence, each in a state |
+| `-gallery <page>` | every primitive: `tokens`, `lists`, `checkin`, … |
+| `-glance` | the sample account on the simulator's own widgets, controls and Live Activity |
+
+The whole list is at the head of
+`ios/Packages/TrackerKit/Sources/TrackerKit/Store/Preview/PreviewArguments.swift`
+and in `ios/Tracker/App/Preview/`. For the web's picture of the same thing,
+give `scripts/preview/shoot.mjs` the same route, variant and moment.
 
 ## The specs
 
@@ -179,19 +260,22 @@ checked, 79 corrections. Every spec ends with its own verification log.
 | `port/20-healthkit.md` | HealthKit on iOS 27, the two-way sync engine (echo-proof), the type mapping, workouts from Apple Health, privacy and App Review |
 | `port/21-appintents-siri.md` | App Intents on iOS 27, entities, the intent set, App Shortcuts and Siri phrases, Spotlight, widgets, controls, the Live Activity |
 | `port/22-foundation-models.md` | Foundation Models on iOS 27, the features, schemas and tools, errors, fallbacks when the model is unavailable |
-| `port/23-swiftui-xcode27.md` | Xcode 27.1 / Swift 6.4 facts, the XcodeGen `project.yml` (validated with XcodeGen 2.46.0), Swift 6 pitfalls, the SwiftUI APIs the port uses |
+| `port/23-swiftui-xcode27.md` | Xcode 27 / Swift 6.4 facts, the XcodeGen `project.yml`, Swift 6 pitfalls, the SwiftUI APIs the port uses |
 | `port/24-supporters-storekit.md` | I-6 decided: supporting the app through StoreKit 2 subscriptions; App Review 3.1.x; the backend as built (S0.7), `sql/027` and App Store Server Notifications V2; the TrackerKit halves and the Support sheet's exact copy; App Store Connect and the sandbox run-through |
 | `port/25-health-opt-in.md` | I-12 decided: the Apple Health opt-in flow; where figures go, sensitive types, every entry point and its exact copy, the consent gate (`HealthGate`) and device file, App Review, privacy label and manifest |
 
+Beside them: [app-review.md](app-review.md) (the review notes, the privacy
+label, the lines the policy needs, the release build) and
+[web-faults.md](web-faults.md) (faults found in the web app).
+
 Each screen spec quotes every user-visible string verbatim and lists the
-store actions and utils a screen calls.
+store actions and utils a screen calls. Each spec ends with its update logs,
+the last of them "as built" (2026-12-25).
 
 **Test vectors** (computed by running the JS) are in 01 §6, 02 §5, 03 §5,
 04 §5, 05 §5 (fixtures in §5.0), 06 §5 (environment in §5.0), 07 §5,
 08 §5, 09 §5, 10 §3.7 and §13, and 14 §5 (environment in §5.0);
-24 §6.8 and §10 and 25 §9.6 have their own (24 §6's Swift and its 16 tests
-were compiled and run on Linux while the spec was written; they are not in
-`ios/` yet: K3.8).
+24 §6.8 and §10 and 25 §9.6 have their own.
 Test suites and their folders are listed in 00 §4.6. JSON fixtures come only
 from `ios/Tools/export-trackerkit-data.mjs`, written into
 `Tests/TrackerKitTests/Fixtures/` (C-57); the route and workout-file
@@ -203,6 +287,32 @@ library suites pin `America/Los_Angeles`, check-library's own zone (14
 overrides 01 §6.14's copy), and `SourceLintTests` finds `Sources/` by the
 same walk up from `#filePath` (C-117).
 
+**How they were made.** The specs were first written from the source at
+`80b1978` (2026-10-19), brought up to `71efad6` (main after PR #164) on
+2026-11-22, to `ddecb23` (PRs #163 and #166 to #169: Phase 8, write access,
+motion, the legal pages) on 2026-12-16, to `2ac5180` (main after #173's
+P9.1, the sign-in and several accounts, and #172) on 2026-12-17 with what
+the build found, and to `7ad3c23` the same day: the merge of `42a9fe7`
+brought #177's own edits to 01, 04, 05 and 06 and #175's fixes in 03, 09 and
+10, and then the rest of #177 ([S0.9](#phase-0--setup)) and all of #176
+(S0.10) were carried, with a new spec, 14; and to `d56a583` on 2026-12-18,
+the merge of #179 carried into 09, the one spec that reads its files.
+
+Phase 8 brought three new specs, 07, 08 and 09, and Phase 10 one, 14 (Books
+and films). Every spec ends with update logs saying what changed, which web
+files it now follows and which vectors were recomputed; each log's "For 00
+and the README" list was folded into 00 and this file: for `7ad3c23` on
+2026-12-17, with what K2.2's wave 1 found folded in the same pass, and last
+for what K2.2's wave 3 found, on 2026-12-18.
+
+The first pass: the specs were written from the web app's source in full,
+then each one was checked against that source (and against Apple's
+documentation for the research files) and corrected in place: about 5,600
+claims checked and about 250 corrections. 24 and 25, written the same day
+for the owner's two decisions (I-6, I-12), each had a second, adversarial
+pass: 254 more claims checked, 79 corrections. Every spec ends with its own
+verification log.
+
 ## Architecture in one page
 
 Fixed in `00-conventions.md` §0 (A1 to A6):
@@ -212,7 +322,8 @@ ios/
   project.yml                 XcodeGen spec (source of truth) -> Tracker.xcodeproj (committed)
   Config/                     xcconfigs (backend URL, Supabase URL + anon key, web origin, terms and privacy URLs),
                               plists, entitlements, the StoreKit test configuration
-  Tools/                      Node generators: tokens, the collation tables, icons, presets/emoji JSON, test fixtures
+  Tools/                      Node generators: tokens, the collation tables, icons, presets/emoji JSON, test and preview
+                              fixtures; and check-release.mjs, which reads an archive
   Packages/TrackerKit/        one SwiftPM package
     TrackerKit                the core: models, utils, network, services, store. Foundation,
                               FoundationNetworking, Observation and Synchronization (Mutex only,
@@ -220,7 +331,8 @@ ios/
     TrackerIntents            App Intents, entities, snippets, Live Activity attributes
     TrackerIntelligence       Foundation Models types, tools, sessions
   Tracker/                    the app: App/ DesignSystem/ Screens/ Platform/ Resources/
-  TrackerWidgets/             widgets, the three controls, the Live Activity
+  TrackerWidgets/             the extension: widgets, the three controls, the Live Activity
+  TrackerGlance/              the widgets' faces, compiled into the extension and, in Debug, the app (so tests draw them)
   TrackerTests/ TrackerUITests/   Xcode-only test targets (App Intents tests, evals, accessibility audits)
 ```
 
@@ -280,10 +392,11 @@ page (`prompt=consent`) and is refused with 400
 `NATIVE_CONSENT_UNSUPPORTED` when the account's server can't show one.
 `login.js`, `callback.js` and `step-up.js` take both kinds (step-up for
 03's write access), and their redirects are 307s (`res.redirect`).
-`backend/scripts/check-native-auth.mjs` has 262 checks (03 §5.15). Left for
-the owner, before A4.4: the https address and its
-`apple-app-site-association` file (I-61, I-100) and the environment
-variables on the deployed backend.
+`backend/scripts/check-native-auth.mjs` has 262 checks (03 §5.15). The
+app's half is built (A4.4, A5.17) and tested against a fake of it, not
+against the deployed one. Left for the owner: the environment variables on
+the deployed backend, and the https address with its
+`apple-app-site-association` file (I-61, I-100).
 
 **App Store supporters (S0.7, built).** 24 §5: `sql/027_supporters_apple.sql`
 keeps every subscription as a private entitlement row and turns
@@ -296,32 +409,32 @@ session's DID. `backend/scripts/check-appstore.mjs` has 219 checks (184 as first
 Deployed with #174's merge on 2026-12-17, and `sql/027` applied minutes
 after the backend went live (its BEFORE APPLYING query listed nothing);
 never run the backend from before 027 again (24 §5.11: the old backend
-after 027 loses Stripe events). Left for the owner before N6.5's sandbox
+after 027 loses Stripe events). Left for the owner before F7.4's sandbox
 run: the `APPSTORE_*` settings (24 §5.2).
 
 ## Mac setup
 
-Requirements (23 §2): **Xcode 27.1 or later** (ships Swift 6.4; the Xcode
-27.2 RC is out), on Apple silicon, with the iOS 27 simulator runtime. Use
-**macOS 27** if you can: the package declares `.macOS(.v27)`, so
-`swift test` on the Mac needs a macOS 27 host. On Tahoe 26.6+, run the
+Requirements (23 §2): **Xcode 27.1 or later** on Apple silicon, with the iOS
+27 simulator runtime. The app was built with Xcode 27.2 (27B52), Swift 6.4.2,
+the iOS 27.2 simulators and macOS 27.0. The package declares `.macOS(.v27)`,
+so `swift test` on the Mac needs a macOS 27 host; on Tahoe 26.6+, run the
 package's tests on a simulator instead (below).
 
 ```sh
 sudo xcode-select --switch /Applications/Xcode.app && sudo xcodebuild -license accept && xcodebuild -runFirstLaunch   # 23 §2.2
 xcodebuild -downloadPlatform iOS
 xcrun swift --version            # expect Swift 6.4.x
-brew install xcodegen            # `xcodegen --version` must print 2.46.0 (the version Linux sessions build)
+brew install xcodegen            # 2.48.0 made the committed project; another version may write it a little differently
 brew install node@22 fonttools   # Node 22: the specs' vectors and fixtures were generated with it
 export PATH="$(brew --prefix node@22)/bin:$PATH"
 ```
 
-Work in a **Claude Code Desktop local session** with this repo as the project
-folder. Its iOS Simulator pane lets Claude build, launch, tap through and
-screenshot the app; cloud sessions can't reach a simulator.
+A cloud session can't reach a simulator; a local one can build, launch, tap
+through and screenshot the app.
 
-**Fonts.** iOS needs static TrueType files (10 §4.1). Make them from the
-variable fonts in `google/fonts`:
+**Fonts.** iOS needs static TrueType files (10 §4.1). They are in the
+repository with their licences; they were made from the variable fonts in
+`google/fonts`, and this makes them again:
 
 ```sh
 mkdir -p ios/Tracker/Resources/Fonts ios/Tracker/Resources/Licenses && cd ios/Tracker/Resources/Fonts
@@ -337,21 +450,24 @@ for w in 400:Regular 500:Medium 600:SemiBold 700:Bold 800:ExtraBold; do
 rm *-VF.ttf
 ```
 
-This was run in the Linux session to check it. The PostScript names come out
-as `Gabarito-Bold`, `Gabarito-ExtraBold`, `RethinkSans-Regular`,
+The PostScript names come out as `Gabarito-Bold`, `Gabarito-ExtraBold`, `RethinkSans-Regular`,
 `-Medium`, `-SemiBold`, `-Bold`, `-ExtraBold`, matching 10 §4.1. The licence
 names are the ones `AcknowledgementsView` reads (C-79). Rethink Sans's digits
-are already fixed-width. Gabarito's are proportional, but the font has
-`tnum`, so big numbers in Gabarito need `.monospacedDigit()`.
+are already fixed-width (the file has no `tnum`). Gabarito's are
+proportional, but the font has `tnum`, so big numbers in Gabarito need
+`.monospacedDigit()`. A Debug build stops at launch if a face is missing.
 
-**Config** (after S0.2). Copy `ios/Config/Local.xcconfig.example` to
-`Local.xcconfig` (gitignored) and set:
+**Config.** A Debug build runs with none of this: it says sign-in isn't set
+up and that the social pages are coming online. To sign in, or to make a
+Release build, copy `ios/Config/Local.xcconfig.example` to `Local.xcconfig`
+(gitignored) and set:
 
 - `TRACKER_BACKEND_URL`, the same value as the web's `VITE_BACKEND_URL`.
 - `TRACKER_SUPABASE_URL` and `TRACKER_SUPABASE_ANON_KEY`, the same values as
   `VITE_SUPABASE_*`.
 - `TRACKER_WEB_APP_URL`, the web app's deployed origin (the backend's
-  `FRONTEND_URL`). A Release build fails without it (C-35).
+  `FRONTEND_URL`), and `TRACKER_WEB_HOST`, its host. A Release build fails
+  without the first (C-35).
 - `TRACKER_PRIVACY_POLICY_URL`, the privacy policy page the owner publishes
   (I-48's default: `{TRACKER_WEB_APP_URL}/privacy`). A Release build fails
   without it (24 §9.2). `TRACKER_TERMS_URL` already defaults to Apple's
@@ -372,9 +488,10 @@ In an xcconfig, `//` starts a comment, so write URLs as `https:/$()/host`
 
 ## TrackerKit on Linux
 
-The core package builds and tests on Linux with the Swift 6.4.1 toolchain;
-everything in `ios/` so far was built that way (Ubuntu 24.04). Data-layer
-work can run in a cloud session alongside UI work on the Mac.
+The core package's first half (S0.2 to K2.2) was built and tested on Linux
+with the Swift 6.4.1 toolchain (Ubuntu 24.04). Everything after it was built
+on a Mac and **has not been run on Linux**: it keeps to C-78's imports, but
+expect to mend a little before a cloud session can work on it.
 
 **Install** (or put these two lines in the cloud environment's setup
 script):
@@ -394,22 +511,23 @@ docker run --rm -v "$PWD":/w -w /w swift:6.4.1 swift test --package-path ios/Pac
 **Run**, from the repo root:
 
 ```sh
-swift test --package-path ios/Packages/TrackerKit          # 738 tests in 54 suites today
+swift test --package-path ios/Packages/TrackerKit          # 738 tests in 54 suites when last run on Linux (2026-12-18)
 
 # a clean build has no warnings: prints nothing
 rm -rf /tmp/tk && swift build --package-path ios/Packages/TrackerKit --scratch-path /tmp/tk --build-tests 2>&1 \
   | sed 's/\x1b\[[0-9;]*m//g' | grep -E ' (warning|error): '
 
-# the exporters (Node 22): a second run says "0 written" or "unchanged"
+# the exporters (Node 22): a second run says "0 written"
 node ios/Tools/export-trackerkit-data.mjs
 node ios/Tools/export-tokens.mjs
-node ios/Tools/export-collation.mjs
+node ios/Tools/export-icons.mjs
 ```
 
 Re-run an exporter when a JS module it reads changes, and commit what it
 writes (`ios/Tools/README.md` lists each tool's inputs). The collation
-tables come from the running Node's ICU (78.3 today), so a Node upgrade can
-change them.
+tables come from the running Node's ICU. The committed ones are ICU 78.3's
+(`JSCollation.swift`'s header says so); Node 22.22 has 77.1 and writes older
+ones, so don't commit what it writes there.
 
 **Zone data.** Swift 6.4.1's Foundation on Linux bundles tzdata 2025b,
 where Node 22 carries 2026e, so an instant after a zone's rules changed
@@ -425,20 +543,13 @@ from 2026-09-20 (Node +00, Foundation +01), `America/Vancouver`,
 `Rainy_River`, `Santa_Isabel`). A suite pins those zones and dates only
 by `TimeZone.timeZoneDataVersion`, as `DatesTests.stampDayRows` does; what a
 differential run against Node finds there is zone data, not
-code. On a device the zone data is the system's. Also on Linux (a Mac is
-unchecked): `DateFormatter` traps (SIGILL) for a backward-link zone id
-such as `America/Godthab` or `Asia/Calcutta` (`America/Nuuk` and
-`Asia/Kolkata` work), so `DateWords`, and `Analytics.bucketLabel` through
-it, crash there; tests pin canonical ids (a K1.1 follow-up, below).
+code. On a device the zone data is the system's. Also on Linux,
+`DateFormatter` traps (SIGILL) for a backward-link zone id such as
+`America/Godthab` or `Asia/Calcutta`; `DateWords` no longer hands it a zone
+(K1.1).
 
-**What still needs a Mac:** Xcode 27.1 and the app, widget and test targets;
-generating and committing `Tracker.xcodeproj` (XcodeGen 2.46.0 itself also
-builds and runs on Linux: `swift build -c release` in a clone; set `USER`);
-the simulator and every screen check; the package's tests on the iOS
-runtime (S0.6); App Intents metadata, StoreKit and HealthKit; and the check
-that an https sign-in callback reaches the app through its associated
-domain (`webcredentials:` and the `apple-app-site-association` file are
-unverified, the backend's O4; S0.6).
+**What needs a Mac:** everything but the package: the app, the widgets and
+their tests, the simulator, App Intents' metadata, StoreKit and HealthKit.
 
 ## How each item is built
 
@@ -464,81 +575,90 @@ Commit and push after every item.
 - VoiceOver reads it sensibly, it holds up at the largest Dynamic Type sizes,
   and its touch targets are at least 44pt (10 §8). Offline behaviour matches
   the web.
-- The box below is ticked, with the PR number and a line in the session log.
+- The box below is ticked, with what was built and a line in the session log.
 
-**The checks** (00 §1.1–1.2):
+**The checks** (00 §1.1–1.2), beside the builds and tests
+[above](#how-to-build-test-and-shoot-it):
 
 ```sh
-# TrackerKit tests: macOS 27 host (on Tahoe 26.x use the simulator line below), and Linux (above)
-swift test --package-path ios/Packages/TrackerKit
-(cd ios/Packages/TrackerKit && xcodebuild -scheme TrackerKit-Package -destination 'platform=iOS Simulator,name=<from xcrun simctl list devices available>' test)
+# the package's tests on the iOS runtime
+(cd ios/Packages/TrackerKit && xcodebuild -scheme TrackerKit-Package -destination 'platform=iOS Simulator,name=iPhone 17' test)
 
 # file names are unique per target: prints nothing
-for d in ios/Packages/TrackerKit/Sources/{TrackerKit,TrackerIntents,TrackerIntelligence} ios/Packages/TrackerKit/Tests/TrackerKitTests ios/Tracker ios/TrackerWidgets ios/TrackerTests ios/TrackerUITests; do
+for d in ios/Packages/TrackerKit/Sources/{TrackerKit,TrackerIntents,TrackerIntelligence} ios/Packages/TrackerKit/Tests/TrackerKitTests ios/Tracker ios/TrackerGlance ios/TrackerWidgets ios/TrackerTests ios/TrackerUITests; do
   find "$d" -name '*.swift' -exec basename {} \; | sort | uniq -d; done
 
-# no app or widget type shadows a public TrackerKit type (C-25): prints nothing
+# no app or widget type shadows a TrackerKit type (C-25): prints Radius, Size and Space, which are nested ones there
 comm -12 \
   <(grep -rhoE 'public (final )?(struct|enum|class|actor|protocol|typealias) [A-Za-z_]+' ios/Packages/TrackerKit/Sources/TrackerKit | awk '{print $NF}' | sort -u) \
-  <(grep -rhoE '(struct|enum|class|actor|protocol|typealias) [A-Za-z_]+' ios/Tracker ios/TrackerWidgets | awk '{print $NF}' | sort -u)
+  <(grep -rhoE '^(public |final |private |fileprivate |nonisolated )*(struct|enum|class|actor|protocol|typealias) [A-Za-z_]+' --include='*.swift' ios/Tracker ios/TrackerGlance ios/TrackerWidgets | awk '{print $NF}' | sort -u)
 
 # no `.none` compared with an optional in the app targets (C-117, 23 §2.2; TrackerKit's half is SourceLintTests): prints nothing
-grep -rnE '[!=]= \.none|case \.none?' --include='*.swift' ios/Tracker ios/TrackerWidgets ios/TrackerTests \
+grep -rnE '[!=]= \.none|case \.none?' --include='*.swift' ios/Tracker ios/TrackerGlance ios/TrackerWidgets \
   | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//'
 
-# the app builds without warnings: prints nothing
-xcodebuild -project ios/Tracker.xcodeproj -scheme Tracker -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E ' (warning|error): '
+# nothing the exporters write is stale: each says "0 written" (leave out export-collation.mjs, which depends on Node's ICU)
+for t in trackerkit-data tokens icons; do node ios/Tools/export-$t.mjs; done
 
-# app tests
-xcodebuild -project ios/Tracker.xcodeproj -scheme Tracker -destination 'platform=iOS Simulator,name=<from xcrun simctl list devices available>' test
+# the backend's own (check-native-auth and check-appstore need its packages: npm install there first)
+(cd backend && npm run check)
 ```
 
 ## Build plan
 
 Order: the core first (it is testable without a simulator), then the shell,
-then screens, then the native-only features. Phase 4 can run alongside
-Phases 2 and 3: A4.1 after K1.4; A4.2's gallery and `#Preview`s after K3.4;
-A4.3 after K3.1 and K3.4; A4.4 after K3.1 and K3.2. S0.5 and S0.7, the two
-backend changes, are built; what is left of them is the owner's deploy.
-Phases 1 to 3 and S0.8 run on Linux ([above](#trackerkit-on-linux));
-Phase 0's other open items need a Mac.
+then screens, then the native-only features. Every item is built but S0.6's
+https callback and F7.4, which need the owner's host and Apple account.
+
+Each entry keeps what it asked for, then says when it was built and which
+suites hold it, with the tests in each on 2026-12-25 ("among them" where
+there are more); the date is when they first went in, and reviews went on to
+the 25th. A suite's name says where the behaviour is tested, not that
+every clause of the entry has a test of its own. What was only read in the
+code, or seen only in a simulator, is said at the top of this file and in
+[What a device must show](#what-a-device-must-show).
 
 ### Phase 0 · Setup
 
-- [ ] **S0.1** Mac setup above; confirm `xcrun swift --version` is 6.4.
+- [x] **S0.1** Mac setup above; confirm `xcrun swift --version` is 6.4.
+  **Done** on 21 December 2026: Xcode 27.2 (27B52), Swift 6.4.2, the iOS
+  27.2 simulators, XcodeGen 2.48.0.
 - [x] **S0.2** Scaffold `ios/` as 00 §1 describes. **The package half is
   built** (PR #174): `Package.swift` (§1.2); one stub file per package
   target, because SwiftPM rejects empty targets
   (`Sources/TrackerKit/TrackerKit.swift`, one guarded file each in
   `TrackerIntents` and `TrackerIntelligence`); `PackageTests` (3 tests);
-  and the `.gitignore` additions. It builds and tests on Linux. **Left for
-  the Mac**, with S0.1:
-  - `project.yml` (23 §4.3 with §1.3's edits 1–9; edit 10, the StoreKit
-    configuration, waits for N6.5) and `Config/` (§1.4). `xcodegen
-    generate` writes the plists and entitlements (§2); never hand-edit
-    them.
-  - One stub file per app target, because git keeps no empty folders:
-    `Tracker/App/TrackerApp.swift` (`@main`),
-    `TrackerWidgets/TrackerWidgetsBundle.swift`, and one file each in
-    `TrackerTests/` and `TrackerUITests/`.
-  - Both asset catalogs: the app's `AppIcon` (rendered at 1024 from the
-    web's `scripts/icons/icon-apple.svg`, 10 §3.6), `AccentColor` and
-    `LaunchBackground` (the page colour per appearance, I-50); the widget's
+  and the `.gitignore` additions. It builds and tests on Linux. The Mac's half was built on
+  21 December 2026:
+  - `project.yml` (23 §4.3 with §1.3's edits; edit 10, the StoreKit
+    configuration, came with N6.5) and `Config/` (§1.4). `xcodegen generate`
+    writes the plists, the entitlements (§2) and the project, which are
+    committed; never hand-edit them.
+  - Both asset catalogs: the app's `AppIcon` (from the web's
+    `scripts/icons/icon-apple.svg`, 10 §3.6), `AccentColor` and
+    `LaunchBackground` (the page colour per appearance, I-50); the widgets'
     `WidgetBackground`, `AccentColor` and `Paper` (00 §4.3–4.4).
-  - Then `cd ios && xcodegen generate`, build, and commit the generated
-    project.
-- [ ] **S0.3** Fonts and licences (above), and the DEBUG launch check of the
+  - `AppBundleTests` (7) and `PrivacyManifestTests` (5) read the built app's
+    plist and manifests.
+- [x] **S0.3** Fonts and licences (above), and the DEBUG launch check of the
   PostScript names and `tnum` (10 §4.1, C-62). `UIAppFonts` is already in
   `project.yml` (00 §1.3 edit 7).
+  **Done** on 22 December 2026: `FontTests` (5) registers every face by its
+  PostScript name and checks `tnum`; `FontCheck` stops a Debug launch when
+  one is missing.
 - [x] **S0.4** `ios/Tools/`, **the data half** (PR #174; `ios/Tools/README.md`):
   `export-trackerkit-data.mjs` (05 §4.2 step 0, C-57) with
   `models-fixture.mjs`, and its committed outputs (the emoji and
   onboarding-preset resources, the test fixtures and
   `Tracker/Resources/Preview/fixture-snapshot.json`); `export-tokens.mjs`
   (10 §3.2–3.3, built with K1.4); and `export-collation.mjs` (01 §4.14,
-  built with K1.1). Run again, each writes nothing. Left:
-  `export-icons.mjs` (10 §7) with its committed image sets. The routes
-  part is S0.8 (built).
+  built with K1.1). The routes part is S0.8. On a Mac came
+  `export-icons.mjs` (10 §7; 21 glyphs) with its committed image sets,
+  `preview-fixtures.mjs` (the sample account of A4.3's `-fixture`),
+  `large-account.mjs` (a large account to time the app with) and
+  `check-release.mjs` (what an archive holds, F7.3). Run again on 2026-12-25,
+  the data, token and icon exporters write nothing; the collation tables are
+  ICU 78.3's, and an older Node writes older ones.
 - [x] **S0.5** Backend: the native sign-in redirect (03 §2.5, §5.15;
   [above](#the-two-backend-changes)). Built (PR #174):
   `backend/lib/{config,oauth-client}.js`,
@@ -546,23 +666,32 @@ Phase 0's other open items need a Mac.
   `backend/README.md` and `backend/scripts/check-native-auth.mjs` (262
   checks). Check with `cd backend && npm install && npm run check`
   (check-push, check-native-auth and check-appstore). Left for the owner:
-  the https address and its `apple-app-site-association` file (I-61,
-  I-100) and the environment variables on the deployed backend, needed
-  only before A4.4.
-- [ ] **S0.6** First-Mac-build checks, each result logged here:
-  - Whether the Simulator build needs `CODE_SIGNING_ALLOWED=NO` (00 §1.2).
-  - That a Release archive holds no `fixture-snapshot.json` (00 §1.3 edit 8).
-  - That a throwaway `AppIntent` and `AppShortcutsProvider` in
-    `TrackerIntents` shows up in Shortcuts. If it doesn't, apply C-40's
-    framework-target fallback now, before anything depends on the layout.
-  - That an `ASWebAuthenticationSession` with `callback:
-    .https(host:path:)` reaches the app through the associated domain and
+  the environment variables on the deployed backend, without which the app
+  can't sign in, and the https address with its `apple-app-site-association`
+  file (I-61, I-100).
+- [ ] **S0.6** First-Mac-build checks. Answered on 21 and 22 December 2026
+  but for the https callback, which needs the owner's host and team:
+  - **Signing.** The simulator build doesn't need `CODE_SIGNING_ALLOWED=NO`
+    and must not have it: Xcode signs ad hoc and asks for no team, and
+    without a signature the app has no App Group and no Apple Health. An
+    unsigned archive for a device builds with it.
+  - **Release** holds none of the sample accounts
+    (`Tracker/Resources/Preview/`), in a simulator build and in an archive
+    (`check-release.mjs` looks, F7.3), and stops with "TRACKER_WEB_APP_URL is empty" and
+    "TRACKER_PRIVACY_POLICY_URL is empty" when they are.
+  - **App Intents from the package** are found, so C-40's fallback isn't
+    needed. An `AppShortcutsProvider` in the package is dropped with no
+    warning: it has to be in the app target (C-67), where Shortcuts shows it.
+  - **The package's tests pass on the iOS 27.2 simulator**: 875 tests in 66
+    suites, all there were on 22 December. Since then they have run on macOS.
+  - **Picking `.gpx` and `.fit` files** works in the simulator's Files, three
+    at once, with other files greyed out and no other app declaring the types
+    (23 §8 items 10 and 11). Files up to 100 MB are read (item 13, I-70).
+  - **Left:** that an `ASWebAuthenticationSession` with `callback:
+    .https(host:path:)` reaches the app through the associated domain and the
     `apple-app-site-association` file I-61 names, before the
-    `webcredentials:` entitlement is added (03 §2.5, 23 §8 item 7, I-100;
-    the backend's O4).
-  - 23 §8 items 10 to 13 (picking `.gpx` and `.fit` files, and reading them).
-  - That the package's tests pass on the Mac too (the checks' first two
-    lines): so far they have run only on Linux.
+    `webcredentials:` entitlement is added (03 §2.5, 23 §8 item 7, I-100; the
+    backend's O4).
 - [x] **S0.7** Backend: App Store supporters (24 §5; files in 00 §4.7;
   [above](#the-two-backend-changes)). Built (PR #174):
   `sql/027_supporters_apple.sql`,
@@ -582,7 +711,7 @@ Phase 0's other open items need a Mac.
   Deployed with #174's merge on 2026-12-17, and 027 applied minutes after
   the backend went live (its BEFORE APPLYING query listed nothing); the
   backend from before 027 never runs again (§5.11: it would lose Stripe
-  events). The `APPSTORE_*` settings are left for N6.5's sandbox run.
+  events). The `APPSTORE_*` settings are left for F7.4's sandbox run.
 - [x] **S0.8** The export tool's routes part (C-178, C-149; 05 §4.2 step 0,
   09 §5), built 2026-12-17: `ios/Tools/routes-fixture.mjs` and
   `workout-import-fixture.mjs` (verbatim copies of the benches' builders,
@@ -670,27 +799,14 @@ warnings. The counts below are each item's suites (`swift test list`).
   follow-up (C-115, C-116): `JSDate.parseMs`, `JSDate.Forms` (`.gpx`, the
   GPX date forms) and `ISOTime.string(ms:)`, so an import's instants keep
   their milliseconds and V8's extended year reads as V8 reads it. 78 tests
-  in 9 suites, the follow-up's 6 among them. Left, found by K2.1's verify
-  (04 §3.2), for a K1.1 follow-up: `DateWords` is Julian before 1582
-  (a `gregorianStartDate` of `Date(timeIntervalSince1970: -8.64e12 -
-  864e3)`, just before JS's first date, fixes it; `Date.distantPast` is
-  not early enough), and `JSEpoch.localMs` clamps its month and day at
-  ±10⁸ (`addingDays`, `addingMonths`, `shiftWeek`); neither reaches a
-  date the app writes. K2.2's wave 3 reads the Julian dates through
-  `GoalPace`'s `dayText`, `whenText`, `paceRows` and `checkpointRow` and
-  through `GoalText`'s words: a deadline of `0050-06-15T12:00:00.000Z`
-  prints "Jun 17, 50" where the JS prints "Jun 15, 50"; the same
-  `gregorianStartDate` fixes them.
-  And, found by K2.2's wave 1: on Linux `DateWords` traps (SIGILL in
-  `DateFormatter`) for a backward-link zone id (`America/Godthab`,
-  `Asia/Calcutta`), which `Analytics.bucketLabel` reaches; reading the
-  zone's canonical id first would fix it (a Mac is unchecked). Labels in
-  `hi-IN` and `ru-RU` differ from Node's (ICU data, 00 §6.4 pitfall 12),
-  and so, found by K2.2's wave 3, does `en_GB`'s September in every date
-  `DateWords` prints: "Sep" in Swift on Linux, "Sept" in Node 22 (ICU
-  78.3, CLDR 48); a device's ICU may differ again. `JSCalendar` clamps
-  near JS's first date (`-271821-04-20` and `-21`), where the JS gives an
-  Invalid Date (its documentation accepts it).
+  in 9 suites, the follow-up's 6 among them. What was left then is
+  done (22 December 2026): `DateWords` reads every date in the Gregorian
+  calendar, before 1582 too, and is handed the wall time in GMT, so no zone
+  id reaches `DateFormatter`; `JSEpoch` clamps past JS's own range and never
+  traps. In `en_GB` Node prints "Sept" where Foundation and Safari print
+  "Sep" (00 §6.4 pitfall 12). `JSCalendar` clamps near JS's first date
+  (`-271821-04-20` and `-21`), where the JS gives an Invalid Date (its
+  documentation accepts it).
 - [x] **K1.2** Model (373e2af): `JSONValue` and `OrderedJSON`, lenses,
   `RepoRecord`, `RecordPatch`, enums, defs, records, kinds, spaces,
   collections, the record builders and order, `FeatureFlags`, `AppInfo`,
@@ -715,8 +831,7 @@ warnings. The counts below are each item's suites (`swift test list`).
   `ThemedColor`, `Contrast`; the generated tokens and `TokenOracle` from
   `ios/Tools/export-tokens.mjs` (10 §3.2–3.3), and the contrast tests (10
   §3.7, §13) with the iOS-only `--l-mark` on `--sunken` pair. 25 tests in 2
-  suites. Left: the asset half of the launch-colour check, which needs the
-  app (A4.1).
+  suites; the asset half of the launch-colour check is A4.1's.
 
 ### Phase 2 · TrackerKit utils
 
@@ -725,16 +840,8 @@ across the specs, not spec by spec (04 §4 "Depends on (other specs)",
 05 §4.1, 06 §4, and 07, 08 and 09 §4). For example, Readings waits for 05's
 `Kept` and `Connections` and 06's `FeedItem`; Project and CheckinSetup need
 05's `TrackerPage` helpers. Phase 8 (07, 08, 09) threads through 04's order
-in four waves (04 §4): K2.1, then K2.1a and K2.1b, then K2.2's steps 5
-to 7 (step 7, `Analytics` and `GameAnalytics`, reads 07's and 09's
-internal helpers; all built); then K2.2's goal stack (steps 8 to 10,
-with P9.2's `GoalPace`; built) and K2.4's leveling and datasets (steps 13
-and 15, the rest of wave 3, built with K2.4's steps 14, 16 and 17); then
-K2.4a (wave 4: steps 11, 12 and 20 with 08's `FieldPrivacy` and 07's
-`TrackerMetrics`), with the check-in flow. K2.3 (steps 18, 19 and 21)
-reads none of the goal stack and comes first of what is left (04 §4).
-P10's model (14) slots in as K2.4b, after 05's
-`Connections` and before the library lines of K2.5 and K2.6. Each measured branch
+in four waves (04 §4), and P10's model (14) came after 05's `Connections`
+and before the library lines of K2.5 and K2.6. Each measured branch
 is `measuredFigure(...) ?? <the old code>`, so the free-text vectors pass as
 soon as 07's functions exist.
 
@@ -779,7 +886,7 @@ runs over the ported functions), then by a critic pass.
   `WorkoutFile.swift`, which K2.1c extends, with 09 §5.1 and §5.5
   (`workout` is wave 2). Its route tests read S0.8's fixtures (all 45
   tracks); the polyline codec works on `Double`, as the JS does; a
-  differential run of 59,085 cases. 66 tests in 2 suites. Left for K2.4a:
+  differential run of 59,085 cases. 66 tests in 2 suites. With K2.4a came
   09 §5.5.8's "With 07" rows (the default metrics over the bench's runs),
   which need `TrackerMetrics` and K2.2's goals.
 - [x] **K2.1c** Workout files (09 §3.3 to §3.5): `GpxReader`, `FitDecoder`,
@@ -830,50 +937,35 @@ runs over the ported functions), then by a critic pass.
   (JS `toLowerCase()`'s Final_Sigma, `GoalText.jsLowerCase`). Not
   ported, as 04 §3.12 accepts: V8's merge order for 64 or more
   checkpoints whose values don't read as numbers (the lexicon caps them
-  at 12). **Left**, each for the item that ports it (04 §4, 05, 06, 12),
-  and one check:
-  - `GoalStatus.stopped` (C-153, 08's `ChallengeCountProblem`) joins
-    `GoalStatus` with K2.4a's `FieldPrivacy` or K2.8's
-    `Challenge.progress`, its one writer;
-  - K2.4a: `Readings.fmtShort`, when it shares `GoalText`'s private
-    copy, keeps its raw-scale read (a scale of `"1"` sets the places
-    while `fromStored` divides by 1); `ProjectSteps.paceLine` meets
-    `Pace.projectPace`'s no pace for a stored date that doesn't parse,
-    where the JS prints "Behind the pace for …" (04 §2.15);
-  - K2.5: 05's `TrackerSettings.goalEquals` (with 04 §5.14's two
-    `goalEquals` rows), `goalMeasure` past its `.unit`, and
-    `TrackerPage.goalFigureWords`; K2.8: `Groups.challengeFigure`;
-    K2.9: `GoalFields.jsx`'s helpers and the form's reducer, in 12's
-    `GoalFormState`;
-  - the Final_Sigma audit, for the next Linux session: TrackerKit's
-    other `lowercased()` calls (09's `Workout`, `WorkoutFile` and
-    `WorkoutFileReader`, 07's `Units`, 04's `Labels` and `DateWords`)
-    are not yet checked against JS `toLowerCase()` (00 §6.4 pitfall 81);
-  - pins for the next Linux session, none of them a missing behaviour:
-    04 §5.20's two rows computed at the fold and not yet in
-    `GoalPaceTests` (a By when stamped `'0050-06-15T11:00:00.000Z'` or
-    `'+010000-12-31T12:00:00.000Z'`, and today in the years 10000 and
-    -5), and the 8 of `check-routes`' 16 unmatched texts that
-    `GpxReaderTests.unmatchedTextIsLinear` lacks (an unclosed `<!--`,
-    `<![CDATA[` or `<?` before `<a`s, `<a b="` before `<a `s, one long
-    name, `<a/ `, `<a b='x'` with no `>`, `<a "<a '` alternating; 09
-    §2.2.2).
+  at 12). What was left
+  for other items came with them: `GoalStatus.stopped` and `Readings.fmtShort`
+  with K2.4a, `goalEquals`, `goalMeasure` and `goalFigureWords` with K2.5,
+  `challengeFigure` with K2.8, the form's reducer with K2.9. The Final_Sigma
+  audit (00 §6.4 pitfall 81) was done over all of TrackerKit on 22 December
+  2026, and the missing pins were added (`GoalPaceTests`,
+  `GpxReaderTests.unmatchedTextIsLinear`).
 
   Step 8 is what 05's pace (K2.5, K2.6), the check-in's pace (K2.4a),
   06's `ChallengeReadings.paceLine`, `Groups.challengeFigure` and
   `ShareLog.logShareFigure` (K2.8), and the store's copy and auto-share
   (K3.5, K3.6) read.
-- [ ] **K2.3** The check-in model, merge, setup, and the reminder planner
+- [x] **K2.3** The check-in model, merge, setup, and the reminder planner
   (04 §4 steps 18, 19 and 21; 03's local reminders). The flow,
   `CheckinFlow` (step 20), is K2.4a's: it prints through `Readings`'
   `fmtReal` and `fmtShort` and reads 08's `fieldVisibility` (04 §4,
   wave 4).
-- [ ] **K2.4** Leveling, time and clock, datasets (`DatasetSchema`'s units,
+  **Built** on 22 December 2026. Among its suites: `CheckinModelTests` (43),
+  `CheckinFlowMergeTests` (10), `CheckinSetupTests` (26),
+  `ReminderPlannerTests` (8).
+- [x] **K2.4** Leveling, time and clock, datasets (`DatasetSchema`'s units,
   columns and moving time, wave 3), games, journal (04 §4 steps 13 to 17:
   steps 13 and 15, `Leveling` and `LevelText`; `Dataset`, are the rest of
   wave 3, built with 14, 16 and 17), taken after K2.3 (04 §4). Projects
   move to K2.4a.
-- [ ] **K2.4a** Wave 4 (04 §4 steps 11, 12 and 20 with 08's
+  **Built** from 21 to 22 December 2026. Among its suites: `LevelingTests`
+  (27), `LevelTextTests` (5), `TimeTrackingTests` (14), `DatasetTests` (45),
+  `GameTests` (8), `CricketTests` (7), `JournalTests` (12).
+- [x] **K2.4a** Wave 4 (04 §4 steps 11, 12 and 20 with 08's
   `FieldPrivacy` and 07's `TrackerMetrics`), written and tested together,
   since their JS imports one another in a ring (04 §4; in Swift, one
   module, the ring is harmless):
@@ -882,8 +974,7 @@ runs over the ported functions), then by a critic pass.
   - 08's private fields, `FieldPrivacy`, `RowLocks` and `PrivateInputs`
     (the pure half) with 08 §5.1 to §5.3 (`metricVisibilityWords` last);
   - 04's `Readings`, `ProjectModel`, `ProjectSteps` and `Completions`
-    (steps 11 and 12; K2.2's Left names what `Readings.fmtShort` and
-    `ProjectSteps.paceLine` settle); then `CheckinFlow` (04 §4 step 20,
+    (steps 11 and 12); then `CheckinFlow` (04 §4 step 20,
     with `privacySentence`, the measured and workout cards and
     `importedRowsOn`), after `Readings` and `FieldPrivacy`. Its P9.2 pace
     (what `cardMeta` puts first, and `answerReading`'s; 04 §3.11) lands
@@ -895,7 +986,11 @@ runs over the ported functions), then by a critic pass.
   05's `Connections.unitFor`; before K2.5, whose `TrackerDraft.buildFields`
   calls `cleanMetrics`. Then `Util/Measure/MetricForm.swift` with 07 §5.6,
   after 05's `TrackerPage.figureSpec` and `repeatsFigure`.
-- [ ] **K2.4b** Books and films' model (P10, D-31; 14 §4's L1 to L4):
+
+  **Built** on 22 December 2026. Among its suites: `CheckinFlowTests` (36),
+  `FieldPrivacyTests` (31), `TrackerMetricsTests` (38), `MetricFormTests`
+  (19), `ReadingsTests` (18).
+- [x] **K2.4b** Books and films' model (P10, D-31; 14 §4's L1 to L4):
   `Util/Trackers/Library.swift`, `LibraryBooks.swift` and
   `LibraryFilms.swift` (one `enum Library`; 14 §3.1 to §3.6), with
   `LibraryTests` (14 §5.1, every row in `America/Los_Angeles`, 14 §5.0).
@@ -909,7 +1004,8 @@ runs over the ported functions), then by a critic pass.
   `Connections.deriveEntries`. 05's six readers of `Library`
   (`TrackerGlyph`, `OneTap`, `TrackerForm`, `TrackerPage`, `BoardTiles`,
   `HomeModel`) come after it.
-- [ ] **K2.5** Tracker drafts, forms, settings, the spec parser, presets,
+  **Built** on 22 December 2026. Among its suites: `LibraryTests` (39).
+- [x] **K2.5** Tracker drafts, forms, settings, the spec parser, presets,
   glyphs; `TrackerPage`'s `missingState` and `remoteReadFailure` and
   `OwnRecords` (05 §2.5.8, §2.36), which K2.8 needs. `TrackerDraft`,
   `TrackerForm`, `Spec`, `TrackerSettings` and `Kept` wait on K2.1a,
@@ -928,7 +1024,10 @@ runs over the ported functions), then by a critic pass.
   `TrackerGlyph`, `OneTap`'s library action, `TrackerForm` (`kindOf`,
   `pickLibrary`, `inputWords`, the blocker, `logsItself`) and
   `TrackerPage`'s library head wait on K2.4b.
-- [ ] **K2.6** The Home model, boards, tiles, charts, dashboards, one-tap,
+  **Built** on 22 December 2026. Among its suites: `TrackerDraftTests` (32),
+  `TrackerFormTests` (33), `SpecTests` (15), `OnboardingPresetsTests` (10),
+  `TrackerGlyphTests` (19), `TrackerPageTests` (22), `OwnRecordsTests` (5).
+- [x] **K2.6** The Home model, boards, tiles, charts, dashboards, one-tap,
   quick log, guardrails (05). `HomeModel.rankLine` needs 06's
   `Groups.gapWords` (C-108): port `Groups` from K2.8 first. 10's
   `TrackerRowDetails` (`DesignTokens/A11yText.swift`) lands with or before
@@ -936,7 +1035,11 @@ runs over the ported functions), then by a critic pass.
   words on the rows, the tiles and Home (`paceClause`; 05 §5.5.2) waits on
   K2.5's `TrackerPage` pace, and the library row, tile and Home lines
   (`libraryRowWords`, `libraryTile`) on K2.4b.
-- [ ] **K2.7** Connections, export, folders, images, emoji search, first run,
+  **Built** on 22 December 2026. Among its suites: `HomeModelTests` (53),
+  `BoardGroupsTests` (14), `BoardTilesTests` (16), `ChartModelsTests` (16),
+  `DashboardTests` (32), `OneTapTests` (8), `QuickLogTests` (8),
+  `EntryGuardrailsTests` (5).
+- [x] **K2.7** Connections, export, folders, images, emoji search, first run,
   the landing (now the board's tiles only), You, Agent instructions (space
   trackers left out) (05). `Connections` is a leaf and lands first, ahead
   of K2.4b (05 §4.2 step 1). `ExportData` and `AgentInstructions` wait on
@@ -945,12 +1048,18 @@ runs over the ported functions), then by a critic pass.
   (C-236) and needs 03's pure `Util/Auth/AccountList.swift` (`AccountEntry`,
   `carryOnWords`, with 03 §5.2a's `AccountListTests`), which lands with or
   before it.
-- [ ] **K2.7a** Areas (08, P8.4 and P8.7): `AreaTemplates` and `Areas`, with
+  **Built** on 22 December 2026. Among its suites: `ConnectionTests` (26),
+  `ExportDataTests` (28), `FolderMembersTests` (5), `EmojiSearchTests` (9),
+  `FirstRunTests` (21), `LandingTests` (12), `YouTests` (12),
+  `AgentInstructionsTests` (14).
+- [x] **K2.7a** Areas (08, P8.4 and P8.7): `AreaTemplates` and `Areas`, with
   08 §5.4 and §5.5. After 05's `OnboardingPresets`, `TrackerList`,
   `FolderMembers` and `Drafts.presetFields`, and 06's `Permalinks` (port it
   from K2.8 first). 05's `BoardGroups`, `FirstRun.areaWrites` and
   `TrackerForm.folderChoices` read it, so they are finished after it.
-- [ ] **K2.8** Social: feed, friends, groups, spaces, challenges, engagement,
+  **Built** on 22 December 2026. Among its suites: `AreasTests` (31),
+  `AreaTemplatesTests` (5).
+- [x] **K2.8** Social: feed, friends, groups, spaces, challenges, engagement,
   moderation, notifications, profile, referrals, rich text, share, OG and
   `AppLinks.shareDestination`, permalinks (06). `FriendsFeed` and
   `Engagement` read 05's `OwnRecordsState`. After K2.1a, K2.4a's
@@ -960,7 +1069,12 @@ runs over the ported functions), then by a critic pass.
   `ShareLog.logShareFigure` come after K2.2's step 8 (built; 06 §2.19,
   §2.23, §2.25). Its tests go in
   their sources' subfolders of `Tests/TrackerKitTests/Util/` (00 §4.6).
-- [ ] **K2.9** The screen specs' TrackerKit halves (10 §13, 11 §16, 12 §13,
+  **Built** on 22 December 2026. Among its suites: `FeedItemTests` (23),
+  `FriendsFeedTests` (39), `GroupsTests` (27), `SpacesTests` (7),
+  `ChallengeTests` (22), `EngagementTests` (10), `ModerationTests` (16),
+  `ReferralsTests` (7), `RichTextTests` (10), `ShareTextTests` (22),
+  `OGTests` (6), `PermalinksTests` (6).
+- [x] **K2.9** The screen specs' TrackerKit halves (10 §13, 11 §16, 12 §13,
   13 §20): `GatePhase`, `SyncWords`, `Paths`/`RouteParser`, `OverlayQueue`,
   `KeyboardRules`, `Theme`, `CheckinFlowEngine`, `ChartGeometry`,
   `A11yText`, `StepValue`, `PageTransition`, `publicPageOf`, `LoadNotice`
@@ -981,7 +1095,12 @@ runs over the ported functions), then by a critic pass.
   K2.2's step 8 and GoalText (built); and `OverlayQueue`'s `.library`
   kind (11 §2.8, check-shell L602 and L606 to L609). The store-backed
   models (`LevelingModel`, `Store/Social/*`) come after K3.5.
-- [ ] **K2.10** The Health opt-in core (25 §2, §9.4, §9.6; 20 §4, §9, §11):
+  **Built** on 22 December 2026. Among its suites: `GatePhaseTests` (7),
+  `SyncWordsTests` (3), `PathsTests` (13), `OverlayQueueTests` (4),
+  `KeyboardRulesTests` (5), `CheckinFlowEngineTests` (43),
+  `ChartGeometryTests` (32), `A11yTextTests` (31). `FolderSheetDraft` was
+  never needed.
+- [x] **K2.10** The Health opt-in core (25 §2, §9.4, §9.6; 20 §4, §9, §11):
   `HealthPolicy`, `HealthConsent`, `HealthGate`, `HealthAccess`,
   `HealthLinkFlow`, `HealthJoinConsent`, `HealthReview`, `HealthWords` and
   `HealthCopyScope`, with
@@ -992,10 +1111,13 @@ runs over the ported functions), then by a critic pass.
   `MoodMapping`, `HealthDayValue`. After K2.9, and after K2.4a and K2.1b,
   whose `privateFieldKeys`, `routeVisibility`, `orderedColumns`,
   `storedSportOf` and `countWords` the new vectors read.
+  **Built** on 22 December 2026. Among its suites: `HealthGateMatrixTests`
+  (3), `HealthLinkFlowTests` (20), `HealthWordsTests` (17),
+  `HealthLogicTests` (14).
 
 ### Phase 3 · Network, services, store
 
-- [ ] **K3.1** Net: transport, encoding, `BFFClient`, the `AuthSession`
+- [x] **K3.1** Net: transport, encoding, `BFFClient`, the `AuthSession`
   state machine, the repo agent, the PostgREST AppView client, public
   Bluesky, the identity resolver (its errors keep the HTTP status, C-107),
   `CallbackQuery` (03 §3), with fake-HTTP tests (03 §5). Since #166 and
@@ -1017,7 +1139,13 @@ runs over the ported functions), then by a critic pass.
   - since P10, `AppConfig`'s `bookhiveURL` and `wikidataSparqlURL` (03
     §3.2; the Info.plist keys `TrackerBookhiveURL` and
     `TrackerWikidataSparqlURL`).
-- [ ] **K3.2** Services and `LiveStoreServices` (03 §3): every social read
+
+  **Built** on 22 December 2026. Among its suites: `HTTPTransportTests`
+  (16), `BFFClientTests` (34), `AuthSessionTests` (25), `RepoAgentTests`
+  (7), `AppViewClientTests` (20), `IdentityServiceTests` (20),
+  `CallbackQueryTests` (5). Against a scripted host, not the deployed
+  backend.
+- [x] **K3.2** Services and `LiveStoreServices` (03 §3): every social read
   takes `onError:` and `localOutgoing:`, and block reads fail closed (C-99).
   Also `SpaceService.loadSpaceBundle`'s parts (§5.6) and
   `FeedService.enrichEntries`' Phase 8 keys (§5.10), after K2.8's
@@ -1028,7 +1156,10 @@ runs over the ported functions), then by a critic pass.
   §3.7, §3.8), with `CatalogServiceTests` and `LibraryServiceTests` (14
   §5.2, §5.3) over fake HTTP, after K2.4b and K3.1's `RepoAgent`,
   `HTTPTransport`, `AppConfig` and errors.
-- [ ] **K3.3** Store foundations: leaf stores (with `ToastCenter`'s
+  **Built** on 22 December 2026. Among its suites: `TrackerServiceTests`
+  (24), `FeedServiceTests` (29), `ChallengeServiceTests` (16),
+  `SpaceServiceTests` (22), `LiveStoreServicesTests` (7).
+- [x] **K3.3** Store foundations: leaf stores (with `ToastCenter`'s
   `actionTTL` and `hold`, `SyncStatus.waited`, `CelebrationCenter.retract`),
   the outbox and its JSONL log, snapshots, the pure store logic including
   `LeakRule` (02 §4 steps 1–5). Since Phase 8 and P9.1 also:
@@ -1038,25 +1169,36 @@ runs over the ported functions), then by a critic pass.
   `ComposeRequests.clear`; and `Store/Core/StoreTypes.swift`'s plain types,
   the import's included (`ImportWorkout`, `ImportResult`, `ImportSkip`,
   `ImportSkipReason`, `ImportRoutes`, `RouteWriteState`).
-- [ ] **K3.3a** The import's model (09 §3.7 and §3.8):
+  **Built** from 21 to 22 December 2026. Among its suites:
+  `SmallStoresTests` (14), `OutboxTests` (16), `OutboxLogTests` (17),
+  `SnapshotTests` (20), `LeakRuleTests` (6).
+- [x] **K3.3a** The import's model (09 §3.7 and §3.8):
   `WorkoutImport.swift` and `WorkoutImportState.swift` (W3 and W4), with
   09 §5.6 and §5.7. After K2.1c, K2.4a (`routeVisibility`), K2.5
   (`TrackerForm`'s route words and `TrackerPage.dayWords`) and K3.3's
   import types.
-- [ ] **K3.4** `TrackerStore` core and the entry actions (02 §4 steps 6–7),
+  **Built** on 22 December 2026. Among its suites: `WorkoutImportTests`
+  (34), `WorkoutImportStateTests` (13).
+- [x] **K3.4** `TrackerStore` core and the entry actions (02 §4 steps 6–7),
   with the `noAccount` guard first in every mutation, refused writes and the
   one dropped-write toast, `retrying`, the early preferences publish, and
   `loadFacts`, `ownRecords` and `ownBlockRead` (00 §3.18, C-97 to C-100).
   Also, after K2.1a, `unitsViewer`, `localeChanged` and the app's locale
   glue (02 §4 step 6, §3.9) with 02 §5.34.
-- [ ] **K3.5** Trackers, projects, folders, challenges, social, dashboards,
+  **Built** on 22 December 2026. Among its suites: `StoreCoreTests` (20),
+  `EntryActionsTests` (10), `RefusedWritesTests` (5), `DrainOrderTests` (3).
+- [x] **K3.5** Trackers, projects, folders, challenges, social, dashboards,
   singletons, check-ins (02 §4 steps 8–10). Also the create, update, copy
   and clone backstops (07's `cleanMeasure`, 08's `cleanFieldPrivacy`, 09's
   `cleanRoutes`), the `entryMode` lock and the workout clone, with 02
   §5.33, and `setUnits` with the singletons. Since P9.2 the copy's
   restart (`restartedGoal`, `startDate` re-stamped; 02 §4 step 8, §5.33)
   comes after K2.2's step 8 (built).
-- [ ] **K3.5a** Books and films' store and sheet models (14 §4's L6 and
+  **Built** on 22 December 2026. Among its suites: `TrackerWritesTests`
+  (18), `ProjectStoreTests` (9), `FolderStoreTests` (6),
+  `ChallengeStoreTests` (8), `SocialStoreTests` (6), `DashboardStoreTests`
+  (5), `SingletonTests` (13), `CheckinStoreTests` (15).
+- [x] **K3.5a** Books and films' store and sheet models (14 §4's L6 and
   L7): `Store/LibraryStore.swift` (`LibraryStatus`, `LibraryEntry`,
   `LibraryAccount`, `LibraryStoreEnvironment`; 14 §2.10, §3.9) with
   `LibraryStoreTests` (14 §5.4) over a fake environment, so the count
@@ -1067,7 +1209,9 @@ runs over the ported functions), then by a critic pass.
   `ConnectivityProvider`, K3.4's `did`, and K3.1's
   `RequestAccessOutcome` and `AccessWords`. 02 §3.10's sign-out calls the
   store's `reset()` (K3.6).
-- [ ] **K3.6** Spaces, connections, auto-share, notifications (02 §4 steps
+  **Built** on 22 December 2026. Among its suites: `LibraryStoreTests` (15),
+  `LibrarySheetStateTests` (15).
+- [x] **K3.6** Spaces, connections, auto-share, notifications (02 §4 steps
   11–13). Since P9.2 and P10: the connections take
   `syncLibraryCount` and `records:`/`capped:` (02 §2.11, §5.20; the live
   half of K3.5a's environment), and the auto-share goal latch keys on a
@@ -1089,7 +1233,12 @@ runs over the ported functions), then by a critic pass.
     `CelebrationCenter.reset()` and the `AccountChangeHandler` protocol.
     The app's `AccountChangeHub` (C-129) is wired in A4.3; each module's
     handler joins it with that module.
-- [ ] **K3.7** The widget snapshot, the intent inbox and the Health overlay
+
+  **Built** from 21 to 22 December 2026. Among its suites: `SpaceStoreTests`
+  (15), `PartsStoreTests` (22), `PartsRefusalTests` (30), `AreasStoreTests`
+  (38), `ConnectedSyncTests` (15), `SharingStoreTests` (21),
+  `AccountsStoreTests` (12), `NotificationStoreTests` (9).
+- [x] **K3.7** The widget snapshot, the intent inbox and the Health overlay
   (00 §3.17), with 25's consent half (25 §9.2, §9.5): `HealthDeviceStore`
   over an injected `HealthDeviceFile` (a read that throws holds writes until
   `reload()`, another version is moved aside, `update` says whether it
@@ -1102,13 +1251,19 @@ runs over the ported functions), then by a critic pass.
   `HealthOverlay.removeAll(did:)` (C-216); `IntentInbox`'s
   `InboxRequest.did` (C-223); and the Health clean-up through the
   account-change hub (C-47). After K2.10 and K3.6's several-accounts step.
-- [ ] **K3.7b** The Health workouts core (20 §7.6): `HealthWorkouts`,
+  **Built** on 22 December 2026. Among its suites: `WidgetSnapshotTests`
+  (11), `IntentInboxTests` (10), `HealthDeviceStoreTests` (9),
+  `HealthOverlayTests` (7), `HealthPassTests` (27).
+- [x] **K3.7b** The Health workouts core (20 §7.6): `HealthWorkouts`,
   `HealthWorkoutLedger`, `HealthWorkoutLedgerStore` and
   `TrackerStore+HealthWorkouts` (the pass against a fake `HealthSource`),
   C-209's view and C-210's marked ops, with `HealthWorkoutTests` (20 §11).
   After K3.7, K2.1b, K2.1c, K3.3a and K3.6 (the import and the
   several-accounts step, for C-216).
-- [ ] **K3.8** Supporters in TrackerKit (24 §6): `SupportPlans`,
+  **Built** on 22 December 2026. Among its suites: `HealthWorkoutPassTests`
+  (28), `HealthWorkoutVectorTests` (6). `HealthWorkoutLedgerFileStore` was
+  not written: `HealthDeviceFileStore` is the one file code.
+- [x] **K3.8** Supporters in TrackerKit (24 §6): `SupportPlans`,
   `AppStoreSubscription` and the readings, `SupportSheetModel` (with
   `isMine`), `SupportWords`; `SupporterService`'s `appAccountToken` and
   `verifyAppStore` and `SupporterInfo.sources`; `AppConfig`'s `termsURL` and
@@ -1118,14 +1273,18 @@ runs over the ported functions), then by a critic pass.
   `SupportSheetModelTests` (24 §6.8), the new `SupportModelTests` and
   `SocialServicesTests`' cases (24 §10.1, its P9.1 rows included). After
   K3.2 and K3.5.
+  **Built** on 22 December 2026. Among its suites: `SupportModelTests` (26),
+  `SupportSheetModelTests` (27).
 
 ### Phase 4 · App shell and design system
 
-- [ ] **A4.1** Tokens in SwiftUI: colours through a `nonisolated` dynamic
+- [x] **A4.1** Tokens in SwiftUI: colours through a `nonisolated` dynamic
   provider (00 §6.4), type with Dynamic Type, metrics, shapes (10 §3–5).
   Also the asset half of the launch-colour check: `LaunchBackground`
   equals `NeutralTokens.page` (moved from K1.4).
-- [ ] **A4.2** Every primitive, the page-structure primitives and
+  **Built** on 22 December 2026. Among its suites: `ColourTokenTests` (9),
+  `FontTests` (5), `TypographyTests` (9), `LayoutTests` (12).
+- [x] **A4.2** Every primitive, the page-structure primitives and
   `ConceptIcon`, plus a DEBUG gallery screen (10 §6–7, §9–11). Since Phase
   8 also `RouteLine` (no basemap, C-198), `.justDone`, ProgressBar's
   `.tint` tone and moving fill, TrackerRow's `details`, Tile's
@@ -1151,7 +1310,11 @@ runs over the ported functions), then by a critic pass.
   `StarSteps` and `ProgressBarGeometry`. Check on a device what 10 §6.5
   and §12 item 16 mark unverified (23 §6.6's checks, 23 §8 item 14; Known
   risks).
-- [ ] **A4.3** The app:
+  **Built** from 22 to 24 December 2026. Among its suites: `PrimitivesTests`
+  (20), `ChoosingTests` (14), `FieldTests` (13), `ListTests` (22),
+  `ChartTests` (17), `GalleryAuditTests` (11), `ReleaseSourceTests` (3). The
+  gallery opens with `-gallery <page>`, in Debug only.
+- [x] **A4.3** The app:
   - `TrackerApp` and `AppContainer` (00 §3.15, C-41).
   - The gate, the phone `TabView` and iPad `NavigationSplitView`, the router
     and deep links (00 §3.14; every received URL per C-96), toasts (C-105),
@@ -1173,7 +1336,14 @@ runs over the ported functions), then by a critic pass.
     `AppContainer.preview` with a fixed clock at the fixture's moment: the
     iOS counterpart of `scripts/preview/shoot.mjs`, which every screen
     comparison uses.
-- [ ] **A4.4** Sign in, create an account, the landing, not found, and the
+
+  **Built** from 22 to 24 December 2026. Among its suites: `AppRouterTests`
+  (54), `AppContainerTests` (22), `DeepLinkTests` (5), `ShellTests` (13),
+  `PadShellTests` (2), `ShortcutTests` (6), `OverlayTests` (12). One shell
+  stands in for the two the spec had, so crossing the width keeps the page
+  (C-14). The pages open in each place come back after iOS ends the app
+  (`KeptPlaces`, 11 §2.8); a flow or a sheet doesn't (I-120).
+- [x] **A4.4** Sign in, create an account, the landing, not found, and the
   Keychain token store (11 §10–12; 03 §3). The sign-in is steps since P9.1
   (Welcome back, the handle, "Is this you?"); Welcome back can ship before
   the Accounts sheet (A5.17). Needs S0.5 deployed, and K3.1 and K3.2 (the
@@ -1182,27 +1352,47 @@ runs over the ported functions), then by a critic pass.
   legal links (and Settings' About rows) need 24 §9.2's `TrackerTermsURL`
   and `TrackerPrivacyPolicyURL` and a published `/privacy` page with the
   iOS facts (I-48, I-74) before the first TestFlight build that shows them.
+  **Built** from 21 to 22 December 2026. Among its suites: `SignInFlowTests`
+  (10), `AuthScreensTests` (6), `KeychainTokenStoreTests` (5), `LaunchTests`
+  (1). Its https callback is S0.6's last check. Nobody has signed in to a
+  real host with it.
 
 ### Phase 5 · Screens
 
-- [ ] **A5.1** Home (11 §3).
-- [ ] **A5.2** The check-in and its summary (11 §4–5), with
+- [x] **A5.1** Home (11 §3).
+  **Built** on 22 December 2026. Among its suites: `HomeTests` (12),
+  `HomeUITests` (8).
+- [x] **A5.2** The check-in and its summary (11 §4–5), with
   `WorkoutFormView`'s rewrite and the measured amount card (after K2.1a,
   K2.4a's locks and K2.1b), and the imported-workout linking: an imported
   `auto` row answers that day's card (after K3.6's import).
-- [ ] **A5.3** Check-ins, one check-in's setup, local reminders (11 §6–7).
+  **Built** on 22 December 2026. Among its suites:
+  `CheckinSessionViewModelTests` (5), `CheckinCardsTests` (15),
+  `CheckinUITests` (12), `CheckinHealthTests` (6).
+- [x] **A5.3** Check-ins, one check-in's setup, local reminders (11 §6–7).
   Reminders follow the active account: a change removes the last
   account's and plans the next one's (C-197).
-- [ ] **A5.4** The log sheet and the journal composer (11 §8), with
+  **Built** on 22 December 2026. Among its suites: `CheckinsPageTests` (4),
+  `CheckinSetupViewModelTests` (10), `ReminderCenterTests` (11),
+  `CheckinsUITests` (5). Reminders were seen in a simulator.
+- [x] **A5.4** The log sheet and the journal composer (11 §8), with
   `WorkoutLogBody` (§8.4) and the measured inputs, after the same ports as
   A5.2's workout card.
-- [ ] **A5.5** First run (11 §9).
-- [ ] **A5.6** Trackers list, areas on the list, New area, board (12 §2–4,
+  **Built** on 22 December 2026. Among its suites: `LogSheetViewModelTests`
+  (23), `LogSheetTests` (8), `EntryPhotosTests` (4).
+- [x] **A5.5** First run (11 §9).
+  **Built** on 22 December 2026. Among its suites: `FirstRunViewModelTests`
+  (22), `FirstRunBarTests` (3), `FirstRunProfileTests` (5).
+- [x] **A5.6** Trackers list, areas on the list, New area, board (12 §2–4,
   §3.1 and §3.2, without §4.6). Build 12 §1.5's shared cards first
   (`LoadNotice`, `MissingRecordView`). After K2.7a and K3.6's area writers
   (`setAreaMembers`, `seedArea`, `createArea`).
-- [ ] **A5.7** Custom boards and charts (12 §5–6).
-- [ ] **A5.8** A tracker's page, the iPad board inspector, each substrate's
+  **Built** on 22 December 2026. Among its suites: `TrackersViewModelTests`
+  (12), `TrackersTests` (14), `NewAreaViewModelTests` (3).
+- [x] **A5.7** Custom boards and charts (12 §5–6).
+  **Built** on 22 December 2026. Among its suites: `DashboardViewModelTests`
+  (13), `BoardsTests` (7), `ChartSheetStateTests` (8).
+- [x] **A5.8** A tracker's page, the iPad board inspector, each substrate's
   parts, someone else's tracker (12 §4.6, §7–9). Since Phase 8 also the
   metric tiles (§7.11), a workout's route head and parts (§7.12, §8.7),
   the private holds (§7.3, §8.3) and someone else's tiles (§9.1, §9.3),
@@ -1218,7 +1408,11 @@ runs over the ported functions), then by a critic pass.
   built); since P10 the
   foot pinned through `.scrollFoot` (§7.4) and a library tracker's head,
   foot and body slots (§7.3, §7.4, §7.6), whose parts are A5.10a's.
-- [ ] **A5.9** Tracker settings (12 §10), with Measures, Sport, Areas, a
+  **Built** on 22 December 2026. Among its suites:
+  `TrackerPageViewModelTests` (38), `TrackerPageTests` (22),
+  `RemoteTrackerTests` (4), `TrackerPartsUITests` (8), `ImportSheetTests`
+  (4). The import sheet reads files up to 100 MB (I-70).
+- [x] **A5.9** Tracker settings (12 §10), with Measures, Sport, Areas, a
   column's Who can see it, the workout editor and Routes, Metrics and the
   export notes: after K2.4a's `MetricForm`, K2.7a, K2.1b, and K3.6's
   `privatePartSpace`, `ensurePersonalSpace`, `partsState` and
@@ -1227,12 +1421,18 @@ runs over the ported functions), then by a critic pass.
   K2.9's `GoalFormState` plan helpers; since P10 a library tracker's How
   you log it, Check-ins and From another app (§10.5, §10.7, §10.9: 14's
   `LibrarySectionView` in place of the connection's fields).
-- [ ] **A5.10** New tracker: the four steps and the one page, with A
+  **Built** on 22 December 2026. Among its suites:
+  `TrackerSettingsViewModelTests` (14), `TrackerSettingsTests` (30),
+  `CategoryListEditorTests` (6).
+- [x] **A5.10** New tracker: the four steps and the one page, with A
   workout and its sport, Measures, a column's Who can see it and areas
   (12 §11): after A5.9's ports. Since P9.2 the goal step's plan (§11.5);
   since P10 Books and Films after A game (§11.3, 14's
   `LibraryDraftFields`) and the steps' foot through `.scrollFoot(hint:)`.
-- [ ] **A5.10a** Books and films' screens (P10, D-31; 14 §6 to §10):
+  **Built** on 22 December 2026. Among its suites:
+  `NewTrackerViewModelTests` (11), `NewTrackerTests` (12),
+  `CreateColumnsTests` (7).
+- [x] **A5.10a** Books and films' screens (P10, D-31; 14 §6 to §10):
   `LibrarySheetViewModel`, the book and film sheets with their search,
   `LibraryPartsView` (the shelf, the diary and the watchlist),
   `LibrarySectionView`, `CoverView` and `LibraryDraftFields`, in the
@@ -1241,29 +1441,44 @@ runs over the ported functions), then by a critic pass.
   A4.3's `.library` overlay and 13's `ConfirmSheet` (C-39); the step-up
   through K3.1's `requestAccess` (C-132). Its shots are 14 §10.8's
   (F7.2).
-- [ ] **A5.11** Friends, the activity page, people search, Discover (13 §2),
+  **Built** on 22 December 2026. Among its suites:
+  `LibrarySheetViewModelTests` (19), `LibraryUITests` (8).
+- [x] **A5.11** Friends, the activity page, people search, Discover (13 §2),
   with the card's route (after 12's `RouteFigureView` and K2.1b).
-- [ ] **A5.12** Profiles, report and block, notifications (13 §3–5).
-- [ ] **A5.13** Groups, challenges, Start something together, leaderboard
+  **Built** on 22 December 2026. Among its suites: `FriendsPageTests` (5),
+  `FriendCardTests` (8), `ActivityPageTests` (7), `DiscoverPageTests` (4),
+  `FriendsUITests` (8).
+- [x] **A5.12** Profiles, report and block, notifications (13 §3–5).
+  **Built** on 22 December 2026. Among its suites: `ProfilePageTests` (15),
+  `ModerationTests` (16), `NotificationsTests` (6).
+- [x] **A5.13** Groups, challenges, Start something together, leaderboard
   (13 §6–9). The stopped challenge (§7.6) after K2.4a's
   `challengeCountProblem` and K2.8's `challengeProgressFor`; `ChallengeRow`
   and `UnreadRow` with `compact:`, before A5.13a. Since P9.2 the pace
   under your figure and on Home's card (§7.4), after K2.8's `paceLine`;
   since P10 a library tracker's foot on the challenge opens its sheet
   (§7.7), after A5.10a.
-- [ ] **A5.13a** An area's page (12 §3.3 to §3.7; the `.area` route of
+  **Built** on 22 December 2026. Among its suites: `GroupPageTests` (17),
+  `ChallengePageTests` (16), `ChallengeSheetsTests` (10), `GroupsUITests`
+  (5), `ChallengeUITests` (8).
+- [x] **A5.13a** An area's page (12 §3.3 to §3.7; the `.area` route of
   00 §3.14): it draws A5.6's tracker rows and A5.13's `ChallengeRow`.
-  After A5.6, A5.8 and A5.13. Until it lands, a folder's permalink may
-  push `.notFound`, never the old redirect.
-- [ ] **A5.14** You, achievements, edit profile (13 §10, §13, §15).
-- [ ] **A5.15** Settings and its sheets, invites and referrals, private
+  After A5.6, A5.8 and A5.13.
+  **Built** on 22 December 2026. Among its suites: `AreaViewModelTests`
+  (12), `AreaUITests` (8).
+- [x] **A5.14** You, achievements, edit profile (13 §10, §13, §15).
+  **Built** on 22 December 2026. Among its suites: `YouTests` (12),
+  `YouUITests` (11), `InviteAndProfileDraftTests` (11).
+- [x] **A5.15** Settings and its sheets, invites and referrals, private
   spaces, blocked accounts, Agent access (I-39) (13 §11–12, §14, §16–17),
   with the Units row and sheet (after K2.1a and K3.5's `setUnits`), Your
   data's parts hold (after K2.7's `accountPartsHold`) and the legal rows,
-  which open the Safari sheet (C-206, I-74). Until N6.5 the Support
-  row shows only to existing supporters, read-only (C-93); the Apple Health
-  row and screen come with N6.3b.
-- [ ] **A5.16** The signed-out public pages (D-22, 00 §8 I-3): the router's
+  which open the Safari sheet (C-206, I-74). The Support row's
+  sheet is N6.5's, the Apple Health row and screen N6.3b's.
+  **Built** on 22 December 2026. Among its suites: `SettingsTests` (21),
+  `SettingsRowsTests` (11), `PauseCheckinsViewModelTests` (2),
+  `SpacesCreateTests` (4).
+- [x] **A5.16** The signed-out public pages (D-22, 00 §8 I-3): the router's
   public routes, `PublicBar` and Back on a cold visit (11 §2.15, C-102), then
   the read-only variants of a tracker and its history (12 §9.4) and of a
   profile, a challenge and a check-in (13 §1.5), with 10's read-only
@@ -1271,7 +1486,10 @@ runs over the ported functions), then by a critic pass.
   entity (21 §9). Reached only through a link the app
   receives, so it waits for I-7's universal links to matter; drop it if the
   owner keeps iOS sign-in-first. After A5.8, A5.12 and A5.13.
-- [ ] **A5.17** Accounts on this device (P9.1, D-29): the Accounts sheet
+  **Built** on 22 December 2026. Among its suites: `PublicPagesUITests` (8),
+  `RemoteTrackerPageTests` (4). Reached only by a link the app is handed
+  until I-7.
+- [x] **A5.17** Accounts on this device (P9.1, D-29): the Accounts sheet
   (11 §11.3), the `.accounts` overlay, the Accounts row in You and
   Settings, Sign out's carry-on (13 §12.10), and the in-process swap
   (C-197, C-127, C-129). After K3.6's several-accounts step, A4.4, A5.9,
@@ -1281,13 +1499,16 @@ runs over the ported functions), then by a critic pass.
   back as the list grouped by check-in, with no board or selection (12
   §1.6); and that a tracker's settings with unsaved changes asks first
   (I-79, settled).
+  **Built** on 22 December 2026. Among its suites: `AccountSwitchTests`
+  (14), `AccountsFlowTests` (13), `AccountsOnADeviceTests` (7),
+  `AccountsUITests` (8).
 
 ### Phase 6 · Native only
 
 Every item here also needs K3.6's several-accounts step: each module's
 clean-up is its row of the account-change hub (C-129).
 
-- [ ] **N6.1** Built on 21 §3–4, C-16 and C-73; decisions I-21 and I-22.
+- [x] **N6.1** Built on 21 §3–4, C-16 and C-73; decisions I-21 and I-22.
   Owners follow 00 §4.4.
   - Widgets: Today (21 §10.1), Next check-in (11 §3.9), Challenge standing
     (13 §18).
@@ -1298,7 +1519,12 @@ clean-up is its row of the account-change hub (C-129).
 
   Every figure a widget prints follows 21 §10.3. Needs K3.7's `IntentInbox`
   with `InboxRequest.did` (C-223).
-- [ ] **N6.2** App Intents and entities, App Shortcuts and Siri phrases,
+
+  **Built** from 22 to 24 December 2026. Among its suites:
+  `GlanceSurfacesTests` (11), `GlanceTimelineTests` (6), `WidgetGlanceTests`
+  (7). Placed on the Home and Lock Screens of a simulator and pressed there;
+  not on a device.
+- [x] **N6.2** App Intents and entities, App Shortcuts and Siri phrases,
   Spotlight, onscreen awareness, the focus filter (21 §5–9, §12–15),
   including signed out (C-97, I-53) and the account-change clean-up (C-103,
   C-222, C-223). Since Phase 8 also `IntentUnit` and the unit on
@@ -1308,14 +1534,23 @@ clean-up is its row of the account-change hub (C-129).
   the K2 ports of 05 (`ExportData`), 07, 08 and 09; TrackerKit's
   `IntentLogging` and its Linux suite (§7.1, §7.12 vectors) can land with
   those K2 items.
-- [ ] **N6.3a** The HealthKit engine behind `HealthGate`: authorization,
+  **Built** from 22 to 24 December 2026. Among its suites:
+  `IntentServiceTests` (23), `InboxIntentServiceTests` (6),
+  `IntentFacadeTests` (2), `TrackerIntentsTests` (7). `LogRowIntent` is
+  phase 2 and not built. Siri by voice, Spotlight's results, a Focus and
+  Handoff were not seen.
+- [x] **N6.3a** The HealthKit engine behind `HealthGate`: authorization,
   Health to tracker, tracker to Health, the sync engine and background
   delivery (20 §2–9, §11), reading only on `.read`, saving only on `.save`,
   publishing only on `.publish` (C-84); plus `Platform/Health/`
   `HealthAccessProbe` and `HealthDeviceFileStore` (25 §9.7). Decisions
   I-12 (decided) to I-16. Not 20 §10: I-13 and C-8 keep the off-lexicon
   `health` key (+ `publishFrom`). After K3.7.
-- [ ] **N6.3b** The Apple Health opt-in screens (25 §2–§8): the link sheet
+  **Built** on 22 December 2026. Among its suites: `HealthEngineTests` (8),
+  `HealthObserversTests` (21), `HealthReadTests` (19), `HealthWriteTests`
+  (17). Tried with samples typed into Apple Health on a simulator; not with
+  real data, a locked phone or a background wake (20 §12).
+- [x] **N6.3b** The Apple Health opt-in screens (25 §2–§8): the link sheet
   (choose, stop, copy confirmation, the one-button explainer, Apple's sheet,
   the outcome); a tracker's Apple Health section; the Apple Health review
   screen with *Stop everything* and its Settings and You rows; New tracker's
@@ -1329,12 +1564,20 @@ clean-up is its row of the account-change hub (C-129).
   links, that Apple's sheet doesn't ask the second account again for a
   type the first allowed, and that signing one out leaves the other's
   observers running. After A5.5, A5.9, A5.10, A5.13, A5.15 and N6.3a.
-- [ ] **N6.3c** HealthKit workout import (20 §7.6): `HealthSync+Workouts`,
+  **Built** on 24 December 2026. Among its suites: `HealthLinkModelTests`
+  (14), `HealthNewTrackerTests` (9), `HealthUITests` (7). 25 §12 says which
+  of its checks a simulator answered and which wait for a device.
+- [x] **N6.3c** HealthKit workout import (20 §7.6): `HealthSync+Workouts`,
   `HealthWorkoutLedgerFileStore`, the workouts and route observers and the
   per-column read requests; a workout tracker's link sheet and words come
   with N6.3b. Log 20 §12 items 16 to 19, checked on a device. After N6.3a
   and K3.7b.
-- [ ] **N6.4** Foundation Models: the availability gate and service
+  **Built** from 22 to 25 December 2026. Among its suites:
+  `HealthWorkoutPassTests` (28), `HealthEngineTests` (8),
+  `ManyWorkoutsTests` (2). 60 varied workouts saved to and read back from
+  HealthKit on a simulator got the web's own keys, times and routes. A
+  Watch's have not been seen.
+- [x] **N6.4** Foundation Models: the availability gate and service
   (22 §10.2, §12). Then only I-17's default set:
   - idea shaping in New tracker and first run (22 §11.2), following C-225
     (Phase 8's measures, workouts, metrics, columns and areas);
@@ -1345,7 +1588,13 @@ clean-up is its row of the account-change hub (C-129).
   decisions I-17 to I-20). Log in words, the weekly reflection, note
   starters, chart readings and alt text wait for I-17. Needs the K2 ports
   of 05 and 07.
-- [ ] **N6.5** Support the app with StoreKit (24 §7–§8):
+
+  **Built** on 24 December 2026. Among its suites:
+  `IntelligenceServiceTests` (11), `SuggestionTests` (12),
+  `SuggestionsUITests` (6), `FirstRunShapeTests` (4). With the Mac's model,
+  borrowed by the simulator, 40 of the evaluation's 48 sentences came out
+  right in every part (22 §16). No phone's own model has answered.
+- [x] **N6.5** Support the app with StoreKit (24 §7–§8):
   `Platform/Store/AppStoreSupport.swift` and `StoreKitMapping.swift`, the
   rewritten `Screens/Settings/SupportSheet.swift` (every state's copy, 24
   §8.3), `AppContainer` wiring (`support`, `appStore`, `start()` at launch),
@@ -1355,22 +1604,38 @@ clean-up is its row of the account-change hub (C-129).
   (24 §9.5), `TrackerTests/Store/AppStoreSupportTests.swift` (24 §10.3) and
   the DEBUG `-support-state` shots (24 §8.7). After A5.15 and K3.8; S0.7
   deployed for a purchase end to end.
+  **Built** on 24 December 2026. Among its suites: `AppStoreSupportTests`
+  (24), `SupportTests` (4). Driven with Xcode's local App Store; Apple's own
+  sheets and the sandbox are F7.4's.
 
 ### Phase 7 · Finish
 
-- [ ] **F7.1** Accessibility: a VoiceOver pass, the largest Dynamic Type
+- [x] **F7.1** Accessibility: a VoiceOver pass, the largest Dynamic Type
   sizes, `performAccessibilityAudit` on every screen, reduced motion, and the
   web's P7.3 rules as 10 §8 maps them (names start with their visible words,
   nothing drawn over a focused control, focus after sheets and steps)
   (10 §8, §11).
-- [ ] **F7.2** Shots of every screen on iPhone and iPad in light and dark,
+  **Done** on 24 and 25 December 2026, in three passes over every screen:
+  names, their order, targets, the largest text, contrast (Increase Contrast
+  now strengthens words and outlines, `ColourTokenTests`), reduced motion
+  and keys. The UI tests run Apple's audit over the screens in both themes.
+  VoiceOver was read from the accessibility tree, never heard, and where its
+  focus lands after a sheet was read in the code. The audit stalled once on
+  the Accounts sheet, on an iPad, and wasn't seen to again.
+- [x] **F7.2** Shots of every screen on iPhone and iPad in light and dark,
   compared with the artboards. Also the offline, "coming online" (AppView
   dark) and spaces states, and the Phase 8 screens with no artboard,
   against the web harness's variants (C-200). Since `7ad3c23` also P9.2's
   pace and the goal plan against `--variant pace` (C-200, C-203), and
   Books and Films against `--variant library` (14 §10.8; never run with
   `pace`, whose Books and Films share the names).
-- [ ] **F7.3** App Store readiness: privacy manifests (the app's
+  **Done** on 24 and 25 December 2026, in three passes: every screen on an
+  iPhone 17 and an iPad Air 11 beside the web's own shot of the same route,
+  variant and moment, in light, and in dark for the main ones and the
+  sheets, with the offline, failing, dark-AppView and spaces states. A
+  fourth pass (f75) took an iPhone on its side and iPad windows from the
+  narrowest to full (`WindowSizeTests`).
+- [x] **F7.3** App Store readiness: privacy manifests (the app's
   `NSPrivacyCollectedDataTypes` of 25 §10.4 and 24 §9.5, 00 §2), the purpose
   strings of 25 §10.6 (its new one included), an entitlements review, a
   check that the owner's privacy policy page (I-48) has its Apple Health
@@ -1384,10 +1649,16 @@ clean-up is its row of the account-change hub (C-129).
   TestFlight build. Since P10 also: Search History on the label and in the
   manifest once the owner confirms I-12's third item (default: declare it,
   not linked; C-80, 14 §2.8, 25 §10.4), and the policy's Books and films
-  lines (the searches go to Bookhive and Wikidata; I-48). F7.3 settles
-  I-12's label confirmations with the owner; with no answer by then, the
-  dictionaries waiting on I-12 in 25 §10.4's XML comment go in on their
-  defaults (C-80).
+  lines (the searches go to Bookhive and Wikidata; I-48).
+  **Done** on 24 and 25 December 2026 but for the TestFlight build, which is
+  F7.4's and the owner's: both manifests with every type on its default
+  (C-80; Search History and Precise Location included), the purpose strings,
+  the entitlements read against the code, and [app-review.md](app-review.md)
+  with the notes, the label's answers, the policy's lines and how the
+  release archive is made and read. `PrivacyManifestTests` (5),
+  `AppBundleTests` (7), `ReleaseSourceTests` (3). The policy's lines are not
+  on the web page yet (I-48), and I-12's confirmations are the owner's
+  still.
 - [ ] **F7.4** In-App Purchase in App Store Connect and the sandbox
   run-through (24 §9.1, §10.4): the Paid Apps agreement, the `Supporter`
   group and both products (plan B's created, not submitted, I-47), Billing
@@ -1399,17 +1670,14 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 109 (I-1 to I-109), each with options and the
-default the build uses until you answer; I-6 and I-12 were decided on
-2026-10-20, the owner's web decisions of the same day settled I-1 (D-8),
-I-3 (D-22), I-4 (D-23) and I-34, and five of those raised since are settled
-(I-58, I-60, I-76, I-77, I-79). The `7ad3c23` round raised one, I-109 (a
-goal's spec text round trip; default: the web's behaviour), added a
-third confirmation to I-12 (Search History on the label), and left other
-open points unnumbered (Books and films, the hint arrow); all are listed
-with their defaults in
-[Next session](#next-session-start-here), step 5. These change the most:
+`00-conventions.md` §8 lists 129 (I-1 to I-129), each with its options, the
+default the app was built on and what another answer changes. I-6 and I-12
+were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
+(D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79.
+Everything else stands on its default until you answer. These matter most:
 
+- **I-110 Deleting an account** stops a submission until it is answered
+  ([Yours to do](#yours-to-do-in-order), step 1).
 - **I-12 (decided 2026-10-20) Apple Health: a clear opt-in flow (25).**
   Figures from Apple Health stay on the device unless you copy a tracker's
   figures into your account, confirmed for that tracker on that device;
@@ -1419,27 +1687,23 @@ with their defaults in
   I-13's default follows: the `health` key on the record for everyday types,
   on the device for sensitive ones. Still open: I-42 (which types are
   sensitive) to I-46 (a sensitive tracker's public shape), and three
-  confirmations inside I-12 (declare the user-content types on the privacy
-  label from the first release, beside Health and Fitness, which C-80
-  declares then; the App Review fallback; declare Search History for the
-  book and film searches, not linked), each with its default; F7.3 settles
-  the two label confirmations with the owner, and with no answer by then
-  both go in on their defaults (C-80).
+  confirmations inside I-12 (the user-content types on the privacy label from
+  the first release; the App Review fallback; Search History for the book and
+  film searches, not linked). The label and the manifest have both on their
+  defaults; [app-review.md](app-review.md#put-in-on-a-default) says how to
+  take one out.
 - **I-6 (decided 2026-10-20) Supporting the app on iOS: in-app
   subscriptions through StoreKit (24).** Monthly and yearly, the badge only,
   no Stripe, Patreon or web link on iOS. Still open: I-47 (plan B if App
   Review rejects), I-48 (Terms and Privacy policy), I-49 (a US-only web
   link).
-- **I-17 Which Apple Intelligence features ship.** Default: only opt-in
-  suggestions, nothing that needs a new artboard.
+- **I-17 Which Apple Intelligence features ship.** Built on the default:
+  shaping an idea and suggesting a question, each asked for with a press.
 - **I-2 The app name** (D-14), still open on the web too. The web names the
   app in one file (`src/constants/app.js`); the port mirrors it in
   `AppInfo`.
-- **I-3 Signed-out public pages** (D-22). The owner chose read-only public
-  pages for the web; the port follows (A5.16) unless you want iOS to stay
-  sign-in-first.
-- **I-39 Agent access on iOS.** The web's Settings has it now, so the
-  default changed to building it in v1 (Settings only).
+- **I-3 Signed-out public pages** (D-22) are built (A5.16) and wait for
+  universal links (I-7) to be reached.
 - **I-50 to I-53**, raised by the 2026-11-22 update: the launch screen's
   colour, the web's two taglines, which tapped fields take focus, and the
   iOS-only signed-out words for Siri.
@@ -1465,248 +1729,79 @@ with their defaults in
     Measurement System setting (I-66), the share card (I-63) and the done
     check (I-73).
   - Seven are the web's questions too (I-54, I-64, I-68, I-71, I-78,
-    I-80, I-109): an answer other than the default changes both apps
-    together.
+    I-80, I-109), and three of the build's (I-119, I-122, I-127): an answer
+    other than the default changes both apps together.
   - I-79 is settled: an account change over a tracker's settings with
     unsaved changes asks first. I-60 is settled by P10: the book and film
     sheets ask for write access to Bookhive's and Popfeed's records
     (C-132). I-62 was withdrawn; I-65, I-67, I-69 and I-72 name no
     question.
-- **I-25 The tab bar.** Default: the native iOS 27 glass tab bar and
+- **I-110 to I-129**, raised by the build (2026-12-22 to 25): App Review and
+  the label (I-110 to I-113), what stays on the device or shows over it
+  (I-114 to I-117), drafts and places (I-118 to I-122), Apple Health (I-123
+  to I-125) and words and layout (I-126 to I-129).
+- **I-25 The tab bar.** Built on the default: the iOS 27 glass tab bar and
   toolbars, with Concept D's flat look for the content.
+
+**Points with no number**, each built as the web has it:
+
+- **Someone else's Books or Films tracker** reads as a connected amount
+  ("What it tracks", "An amount"), with no "Kept in" row and no shelf or
+  diary; Track this too copies the connection, so the copy counts your own
+  shelf or diary from now (14 §11 item 1, 12 §12.4).
+- **Home's `+ Log` picker** leaves Books and Films out, and Today shows one
+  with no goal only once something counts today (14 §11 item 2, 11 §3.5,
+  §8.1).
+- **A hand-built connection that matches a library's** becomes a Books or
+  Films tracker, and its settings lose Disconnect (14 §11 item 3, 12 §10.9).
+- **The flow's hint arrow** above a foot isn't drawn; the scroll indicators
+  flash when a step opens (10 §6.5).
+- **What Siri says** for a library tracker reached by a stale id: 21's
+  `IntentFailure.connected` line (14 §11 item 4, 21 §7.1).
+- **Posters and TMDB.** No poster, the glyph on its tint, until you pick a
+  source (14 §11 item 5; the web's own question, spec §10.34). 14 §11 items
+  6 to 10 follow the web's other choices.
 
 ## Web faults for the owner
 
-Found while carrying the web at `7ad3c23` into the specs (S0.9, S0.10)
-and while building TrackerKit against it (K2.2), one line each: where on
-main, what is wrong, whether a bench fails (the lines cited hold at
-`d56a583`: #179 changed none of them). The port's own choice, where it
-differs, is in the spec named; nothing here blocks a build step. Fixing
-them is a web change; carry it into the spec that quotes the behaviour.
-A note that changes nothing anyone can see stays in its spec's log (03
-§2.2 "Step-up": `useWriteAccess`'s `ask()` sends a repeated collection
-as given, and the backend's step-up folds it).
+They are in [web-faults.md](web-faults.md): each with its file, what happens,
+the input that shows it, whether that was run or only read, and what the iOS
+app does. The first section has those that can lose, change or show something
+they shouldn't. One is dated: `check-goal-pace` and `check-tracker-models`
+fail from 1 January 2027, since the goal's words read the real clock.
 
-- `lexicons/to.atpota.tracker.number.json` L281 and L293 (and `list`
-  L225/L237, `dataset` L394/L406, `time` L245/L257, `game` L424/L436):
-  `#checkpoint` says its date is "local midnight of the day" and "only
-  with the goal's deadline"; the form writes noon UTC (`dayStamp`) and
-  keeps a dated checkpoint with no deadline. No bench fails.
-- `number.json` L225: `#goal.startDate` says it is stamped when the first
-  deadline or checkpoint is set, leaving out `countFrom: 'start'`, which
-  stamps one too. No bench fails.
-- `number.json` L242: `#goal.checkpoints` says a dated one bends the line
-  "between startDate and the deadline"; with no deadline the last dated
-  checkpoint ends it (check-goal-pace L730). No bench fails.
-- `src/utils/goalText.js` L54 and L281 to L282: `goalSpan` takes a `now`,
-  but its callers pass none (`goalText.js` L190, `trackerForm.js` L1502),
-  and `goalWords` takes none and calls `dayText` without one (L281,
-  L282), so the goal's words read the real clock. **Benches fail from 1
-  January 2027**: check-goal-pace L383, L385, L386 (`goalSpan`) and
-  check-tracker-models L866 (`goalWords`) (04 and 05 pass the clock).
-- `src/utils/spec.js` L406: `parseSpec` writes a `by` date with
-  `dateToIso` (local midnight), not `dayStamp`; `dates.js` L114 to L115
-  still call that the goal's form; check-goal-pace's `iso()` fixtures are
-  local midnights too, so they test the fallback. No bench fails.
-- `src/utils/goalText.js` L110 (`goalLine`) writes `overall` but never
-  `current`, `countFrom`, `startDate` or `checkpoints`, so a spec text
-  round trip turns a total over a period (`scope: 'current'`, what the
-  goal form writes) into one counting every entry, and a goal counting
-  from its start into one counting everything; `spec.js` L40's grammar
-  lists only `[overall]` (its parser reads `current`, L435 to L437), and
-  its header (L24) names neither as lossy. No web screen parses spec
-  text; latent; no bench fails. Owner question I-109 (05 §2.8.4).
-- `src/utils/goalText.js` L258 and L265 (`goalWords`) over
-  `src/utils/trackerSettings.js` L130 (`goalMeasure`): a reach goal with
-  `basis: 'count'` on a measured number tracker prints its count in the
-  reader's distance unit, "Reach 20 km" ("Reach 20 mi" in imperial),
-  since `goalMeasure` gives a number tracker its unit whatever the goal's
-  basis. The goal form never writes a basis on a number tracker
-  (`goalForm.js` L221), so only a record written elsewhere carries one.
-  The port prints the same (04 §2.10.5, `GoalTextTests`). No bench covers
-  it.
-- `src/utils/goals.js` L161 (`PERIOD_LABEL`), `goalText.js` L173 to L195,
-  L212 and L271 to L279 (the word tables of `goalClause`, `specLine` and
-  `goalWords`) and `goalForm.js` L618 (`goalFormPace`'s `PER_DAY`) look a
-  record's key up in a plain object, so a key named like a prototype
-  member reads the member: a streak whose `cadence.frequency` is
-  `toString` reads "5 function toString() { [native code] } streak" ("5
-  [object Object] streak" for `__proto__`) and "goal every function
-  toString() { [native code] }", and a sum over a `period` of `toString`
-  gives `goalFormPace` '' where any other unknown period gives "That is
-  20 a day.". Only a record written elsewhere carries such a key. #175
-  fixed the same fault in `routeParse.js` and `workoutImport.js`; the
-  port reads own keys ("5 day streak", "goal every day", C-179). No
-  bench covers it.
-- `src/utils/challengeView.js` L109 to L124: `paceLine`'s comment says
-  "On pace." early in a challenge (the code, spec.md and the bench give
-  ''), leaves `now` and `withTarget` out of its `@param`s and closes an
-  unopened parenthesis. No bench fails.
-- `src/utils/goalPace.js` L759: `paceRows` upper-cases `whenText` with no
-  guard, so a met plan whose `reachedOn` is a malformed day (`'junk'`)
-  throws a TypeError on the page's Pace section (the port gives `[]`,
-  C-237). No bench fails.
-- `goalPace.js` L47 and L52: `daysFrom` and `addDays` on an unreadable day
-  key print "NaN months" ("Behind the pace, 250 km in NaN months gets you
-  there.") (the port says nothing, C-237); `src/utils/shareLog.js` L106
-  prints "since " for an impossible `startDate` (lexicon-invalid input
-  only; the port keeps it). No bench fails.
-- `src/utils/trackerForm.js` L1457 (`goalLineFor`) and
-  `src/utils/trackerPage.js` L173 (`goalRowWords`) disagree for a goal
-  counting from its start with no `startDate`: "24 books in all by Dec
-  31" against "24 books from Jun 1, 2025 to Dec 31". 05 keeps both. No
-  bench fails.
-- `src/screens/tracker/TrackerBody.jsx` L183: Start again calls
-  `startAgainGoal(tracker, new Date())` and its toast's `goalRowWords`
-  reads the default clock, not the page's `now`; `trackerStore.js` L4240
-  restarts a copy at `new Date()` too (the port uses the page's or the
-  store's clock, 12 §7.14). No bench fails.
-- `src/screens/tracker/TrackerSettings.jsx` L106 to L108:
-  `?add=checkpoint`'s once-only guard is component state, so going back
-  to that address can add a second checkpoint (read, not run; the port
-  consumes the seed). No bench covers it.
-- `src/utils/connection.js` L60 to L66: `unitFor` makes Films' unit
-  singular never ("1 films today", Popfeed's `many` is `entries`), while
-  Books reads "1 book"; a free-text unit is never singular in the pace
-  words either ("1 books to go"). No bench fails.
-- `src/hooks/useConnectionEditor.js` L232 to L248: connecting a free
-  amount at another scale moves its goal and value metrics' targets but
-  not its quick picks or entry bounds, and writes a target that isn't a
-  number as 0 (`Number(t) || 0`); its comment at L66 to L70 says
-  otherwise (07 fact 23 states the code). No bench covers it.
-- `src/ui/gallery/sections/20-Data.jsx` L414: the caption "A mark past
-  the fill, on a panel" sits over a mark (0.7) inside the fill (19/24).
-  No bench fails.
-- `src/state/libraryStore.js` L68 to L69: a forced load joins a read
-  already in flight, so `saveLibrary`'s reread (L107) can be one begun
-  before the write. No bench covers it.
-- `libraryStore.js` L121 to L125 with L92: `resetLibraries` leaves a
-  running read that writes its account's records back when it lands, and
-  its `finally` deletes a newer read for the same key (moot on the web,
-  which reloads on sign-out; the port guards it, 14 §2.10). No bench
-  covers it.
-- `libraryStore.js` L7: the header names an `online` field `useLibrary`
-  never returns (it returns `loadedAt` and `refreshing`; data-map §2.24
-  leaves out `refreshing`). No bench fails.
-- `src/screens/library/LibraryParts.jsx` L57 and L66: offline the shelf
-  says "Your Bookhive shelf didn’t load" and "It loads once you’re back
-  online." where spec §6 says "Your shelf loads once you’re back online.",
-  and nothing reads it again on reconnect; L60's "Loading again" is never
-  seen. No bench covers it.
-- `src/screens/library/BookSheet.jsx` L143 and `FilmSheet.jsx` L143: the
-  edit's loading and gone states are titled "Add a book" and "Log a film".
-  No bench covers it.
-- `BookSheet.jsx` L170, L173 and L212, `FilmSheet.jsx` L172, L178 and
-  L223: spec §6 has the sheet's foot disabled offline, but its primary
-  button (`Add to your shelf`, `Log it`, `Add to your watchlist`, `Save`)
-  stays pressable and only refuses (`save()` returns on `blocked`, whose
-  words show); `Take it off your watchlist` (`FilmSheet.jsx` L219) and the
-  access button are disabled (14 §9.5 follows the web). No bench covers
-  it.
-- `src/utils/library.js` L91 and L102: `LIBRARY_WORDS.*.empty` are never
-  read; `LibraryParts.jsx` L106 and L165 write their own, with no full
-  stop. No bench fails.
-- `library.js` L685: `filmForm` takes `onWatchlist` (check-library L229
-  asserts it), but `FilmSheet.jsx` L82, L89 and L166 never pass it and
-  always start at "watched". No bench fails.
-- `src/ui/StarRating.jsx` L5 (`starText`) and `library.js` L161
-  (`starWords`) are two copies of the stars' words ("No stars" against
-  '', different clamps). No bench fails.
-- `library.js` L633 to L638: `reviewFor` runs one find with an OR, not
-  "by `reviewUri`, else one naming the log" as its comment says, so with
-  two reviews naming one log a save repoints the log and orphans the
-  other. No bench covers it.
-- `BookSheet.jsx` L47 to L50: `onShelfWords` throws on a status that isn't
-  a string, and a bare `reading` (no `#`) reads "On your shelf". No bench
-  covers it.
-- `src/screens/challenge/Challenge.jsx` L209 to L217: the foot has no
-  library case, so a Books or Films tracker counting a challenge opens the
-  log sheet, which refuses (the port opens the library sheet, 13 §7.7,
-  §19.1 item 28). No bench covers it.
-- `src/utils/trackerPageLog.js` L92 and L97 (`refusalFor`) and the `+ Log`
-  picker's words call Books and Films self-logging, though each is added
-  by hand in its sheet. No bench fails.
-- `TrackerSettings.jsx` L221: the comment says From another app explains
-  the missing Check-ins section, but `LibrarySection` says nothing. No
-  bench fails.
-- `src/screens/create/NewTracker.jsx` L122: the deferred-import toast has a
-  straight apostrophe ("you're") and other words than the button "Count
-  the books you’ve already finished". No bench fails.
-- `trackerForm.js` L271 to L286: `pickLibrary` keeps the amount's quick
-  picks, which `buildFields` writes into a record nothing logs by hand. No
-  bench fails.
-- `trackerForm.js` L187 to L191 (`kindOf`) over `library.js` L126 to L146
-  (`libraryOfConnection`, `libraryOf`): a From another app connection
-  built by hand that counts `buzz.bookhive.book` with the finished
-  condition, or `social.popfeed.feed.log` with `creativeWorkType` `movie`,
-  becomes a Books or Films tracker with no flag: New tracker's details
-  step turns into the library's (`Steps.jsx` L152), a draft in a private
-  space is refused (`createBlocker`, L798), and settings draw
-  `LibrarySection`, which offers no Disconnect (`TrackerSettings.jsx`
-  L239 to L241). The port follows the web (Next session's step 5; 14
-  §11 item 3, 12 §12.4). check-library L62 asserts the rule; no bench
-  covers the flip.
-- `src/ui/icons.jsx` L13 to L15: the header's glyph list leaves out `film`
-  and `trophy`. No bench fails.
-- `ios/Packages/TrackerKit/Tests/TrackerKitTests/Fixtures/preset-fields-london-2026-10-18T2020.json`:
-  #176 changed `trackerGlyph.js`, an exporter input, without rerunning the
-  exporter, so `film-log` and `film-count` read `form` and `amount`, not
-  `film` (check-glyphs L383). Fixed: rerun and committed with K2.2's
-  wave 1 (`cbf4c1d3`, S0.10).
+## Known risks
 
-## Known risks (check these first in Xcode)
+What the research could not confirm without Xcode, and what the build found:
 
-Things the research could not confirm without Xcode. Each spec's
-"uncertain" or "[unverified]" notes have the full list.
-
-- **App Intents from a Swift package.** If Xcode 27 doesn't extract intent
-  metadata from the `TrackerIntents` package target, move the same sources
-  into an Xcode framework target (00 §7 C-40; 21 §17). S0.6 checks this
-  first.
-- **The https sign-in callback's associated domain.** Which service an
+- **App Intents from a Swift package:** they are found; the App Shortcuts
+  provider has to be in the app (S0.6, C-67).
+- **The https sign-in callback's associated domain:** open. Which service an
   `.https` callback needs comes from Apple's error text, not its docs
-  (`webcredentials:`, the backend's O4). S0.6 checks that one reaches the
-  app before the entitlement is added (23 §8 item 7, I-100); until then
-  the scheme fallback signs in.
-- **Picking workout files.** Whether `.fit` files can be picked with no
-  FIT-declaring app installed, and whether `.gpx` files are greyed out when
-  another app declares the type differently (23 §8 items 10 and 11; I-97,
-  I-98).
-- **`HKStatisticsCollectionQueryDescriptor` on iOS 27.** There is a forum
-  report of empty day buckets. 20 §1 and §5 give a per-day
-  `HKStatisticsQueryDescriptor` as the fallback.
-- **The on-device model's context size** is 4,096 tokens in the docs but
-  8,192 in a WWDC26 code sample. Read `contextSize` at runtime and design
-  every prompt for 4,096 (22 §2).
-- **Swift 6.4 isolation pitfalls**, reproduced on Linux:
-  - A closure written in `MainActor`-default code crashes if a framework
-    calls it off the main thread (`UIColor(dynamicProvider:)`, font
-    registration).
-  - A `Codable` type in a `MainActor`-default module can't be decoded off the
-    main actor (23 §5.3; 00 §6.4 items 15–16).
-- **`@State` is a macro in Xcode 27**, which breaks some patterns that used
-  to compile (23 §2.3, §6.1; 00 §6.4 item 19).
-- **The scroll edges and the stars** (`7ad3c23`; 10 §6.5, §9.4, §12 item
-  16; 11 §2.3): `onScrollGeometryChange` driving a drawn mask,
-  `scrollIndicatorsFlash` in place of the flow's arrow, a mask over a
-  focus effect, the system's scroll edge effect beside a safe-area inset
-  bar, `GCKeyboard.coalesced` at the scene root, `StarRating`'s
-  `.onContinuousHover` preview, and whether a VoiceOver double-tap would
-  press the middle of its row. The APIs' declarations are in 23 §6.6,
-  from Apple's docs; how they behave is unverified, and 23 §6.6 lists the
-  device checks (23 §8 item 14); the double-tap is 10 §9.4's. A4.2 and
-  A4.3 check them on a device.
-- **App Review and HealthKit on a public data store.** Apple's rule that
-  HealthKit data may go only to third parties that provide a health or
-  fitness service, and the HIG's "additional screens" rule (25 §10.2). The
+  (`webcredentials:`, the backend's O4). It takes the owner's host (I-100).
+- **Picking workout files:** works in a simulator. Whether `.gpx` is greyed
+  out beside another app that declares the type differently wasn't seen (23
+  §8 item 11, I-98).
+- **Apple Health on a phone:** background delivery, a locked phone, and years
+  of real data were not seen (20 §12). 20 §5 has what is read and how.
+- **The on-device model's context** is read at run time and every prompt is
+  written for 4,096 tokens (22 §2); a phone with that size wasn't tried.
+- **A closure written in `MainActor`-default code crashes if a framework calls
+  it off the main thread** (23 §5.3; 00 §6.4 items 15 and 16). Every one
+  found is `nonisolated`; a new delegate or provider must be too.
+- **The scroll edges and the stars** (10 §6.5, §9.4) work in the simulators;
+  the mask over a focus effect, and a Pencil's hover, weren't seen (23 §8
+  item 14).
+- **Pull to refresh.** Under a navigation bar iOS 27.2 keeps a page for as
+  long as its refresh control lives; `pullsToRefresh`
+  (`DesignSystem/Layout/PullToRefresh.swift`) stands in for `.refreshable`.
+- **App Review and HealthKit on a public data store** (25 §10.2). The
   fallback is one flag, `FeatureFlags.healthCopying = false`, which removes
   copying everywhere.
-- **App Review 3.1.2(a) for a badge-only subscription** (24 §3.4). Plan B,
-  a non-renewing year, is ready but unsubmitted (I-47).
-- **StoreKit code unseen by a compiler.** 24 §7's app-target Swift (no
-  StoreKit on Linux): `for await` over `Transaction.updates` in a main-actor
-  `Task`, and presenting `manageSubscriptionsSheet` over an open sheet, are
-  the first things N6.5 confirms.
+- **App Review 3.1.2(a) for a badge-only subscription** (24 §3.4). Plan B, a
+  non-renewing year, is specified and not in the code (I-47).
+- **Two devices** answering one check-in at the same moment (I-122), and a
+  clock started by a device whose time is ahead (I-127): the web's own, kept.
 
 ## Session log
 
@@ -2044,3 +2139,32 @@ Things the research could not confirm without Xcode. Each spec's
     40,000 unmatched `<a `: about four times as long each time the input
     doubles), and K2.1c's line in the build plan gives the cost at
     `d56a583`.
+- 2026-12-21 to 25 (local sessions on a Mac: Xcode 27.2, Swift 6.4.2, the iOS
+  27.2 simulators): **the app.** Each item had a builder, then reviews, and
+  went into one branch through a script that merges, builds, runs every
+  package test and the mechanical checks. Never pushed, never signed in to a
+  real account, no server written to.
+  - Built: S0.1, S0.2's Mac half, S0.3, S0.4's icons, S0.6 but for its last
+    check, K1.1's and K2.2's leavings, K2.3 to K3.8, A4.1 to A5.17, N6.1 to
+    N6.5, F7.1 to F7.3. The plan's boxes have each one's suites.
+  - Reviewed after building, area by area: the way in and the shell, Home,
+    check-ins, Trackers, logging, Friends, groups, Apple Health, supporters
+    and the rest, then F7.1's and F7.2's passes.
+  - Then, outside the plan: the size of an iPhone on its side and of iPad
+    windows (one shell in place of two, C-14); speed and memory with 300
+    trackers and 20,000 entries, and a run under the Thread Sanitizer with no
+    warning; whether what was logged can be lost (midnight in the log sheet,
+    a full disk, a widget's request, a space that can't be read); what a
+    stranger's record, link or file can do (C-240, C-241); whether anything
+    private leaves the device (two suites mark what is private and search
+    every request, file and notification for it, `PrivacyMarksTests` and
+    `PrivacyExitsTests`); the code itself; the web's features and words, one
+    by one; and this plan against the code.
+  - Not done: F7.4, S0.6's https callback, I-7, and everything in
+    [What a device must show](#what-a-device-must-show). Which figures were
+    compared with the JS, and over what, is in each spec's log.
+  - Docs, 2026-12-25: every spec corrected where the build found it wrong,
+    with an "as built" log; rulings C-240 to C-245 and questions I-110 to
+    I-129 in 00; `app-review.md` and `web-faults.md` new; this file's status,
+    list for the owner, "How to build, test and shoot it" and boxes. The next
+    free numbers are 246 and 130.

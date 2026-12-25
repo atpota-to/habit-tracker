@@ -3878,7 +3878,7 @@ side; items 5 to 10 are spec §10.34's.
 
 2026-12-17, web `7ad3c23` (the working tree's `src/` and `scripts/`),
 Node 22 (`/opt/node22/bin/node`). Scratch:
-`/tmp/claude-0/s/917178381920/scratchpad/s09p10/14a/`.
+`<scratch>/s09p10/14a/`.
 
 - `node scripts/check-library.mjs`: 119/119.
 - The same bench as a scratch copy (`bench-london.mjs`: imports made
@@ -3914,7 +3914,7 @@ Node 22 (`/opt/node22/bin/node`). Scratch:
   `GlyphName`).
 
 Sections 6 to 11, 2026-12-17, the same web and Node. Scratch:
-`/tmp/claude-0/s/917178381920/scratchpad/s09p10/14b/`.
+`<scratch>/s09p10/14b/`.
 
 - Read in full at `7ad3c23`: `LibraryParts.jsx` (218 lines),
   `LibrarySection.jsx` (58), `Cover.jsx` (26), `Library.module.css` (190),
@@ -3962,7 +3962,7 @@ Sections 6 to 11, 2026-12-17, the same web and Node. Scratch:
 
 The front matter and sections 0 to 5 again, 2026-12-17, the same web and
 Node, read against the JS by a second reader. Scratch:
-`/tmp/claude-0/s/917178381920/scratchpad/s09p10/v14-model/`.
+`<scratch>/s09p10/v14-model/`.
 
 - Recomputed: every row of §5.1, §5.3 and §5.6, §5.2 rows 1 to 7, §5.4
   rows 1 to 12 and the web's behaviour behind rows 13 and 15, and §5.5
@@ -3992,7 +3992,7 @@ Node, read against the JS by a second reader. Scratch:
 
 Sections 6 to 11 and the whole document again, 2026-12-17, the same web
 and Node, read against the JSX by a second reader. Scratch:
-`/tmp/claude-0/s/917178381920/scratchpad/s09p10/v14-screens/`.
+`<scratch>/s09p10/v14-screens/`.
 
 - Read again at `7ad3c23`: the library screens, `useLibrarySheet.js`,
   `useCatalogSearch.js`, `useWriteAccess.js`, `libraryStore.js`; for the
@@ -4022,7 +4022,7 @@ and Node, read against the JSX by a second reader. Scratch:
 
 The reconcile, 2026-12-17, the same web (`git diff 7ad3c23 -- src/
 scripts/` empty) and Node 22. Scratch:
-`/tmp/claude-0/s/917178381920/scratchpad/s09p10/reconcile/r14/`.
+`<scratch>/s09p10/reconcile/r14/`.
 
 - Read again at `7ad3c23`: `LibraryParts.jsx`, `BookSheet.jsx` (the
   save and the cover upload), `FilmSheet.jsx` (`DayPicker`'s props),
@@ -4052,7 +4052,7 @@ scripts/` empty) and Node 22. Scratch:
 
 The reconcile's leftovers, 2026-12-18, the same web (`git diff 7ad3c23
 -- src/ scripts/` empty) and Node 22. Scratch:
-`/tmp/claude-0/s/917178381920/scratchpad/s09p10/reconcile/f14/`.
+`<scratch>/s09p10/reconcile/f14/`.
 
 - Eight leftover items checked against this file, the web and the specs
   they came from: three applied (§3.9's container names; §11 item 4's

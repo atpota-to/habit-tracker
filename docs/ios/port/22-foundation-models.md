@@ -1280,7 +1280,7 @@ refusal line:
   ("use `1` to mark done today").
 
 Phase 8 vectors for `LogValidationTests` (from
-`/tmp/claude-0/s/917178381920/scratchpad/spec21-23-write/v4.mjs`, Node 22,
+`<scratch>/spec21-23-write/v4.mjs`, Node 22,
 `TZ=Europe/London`, over `ddecb23`'s `units.js`, `figures.js`,
 `guardrails.js` and `workout.js`; Run measures distance, base m at scale
 3, with a daily cap of 50 km; Weight measures mass, g at 1; Coffee is free
@@ -1509,10 +1509,10 @@ settings, a column's Who can see it, areas and a workout's routes.
 Vectors (Node 22, `TZ=Europe/London`, `en-US`, a metric account, now
 2026-12-17T12:00:00Z; web `7ad3c23`'s `spec.js`, `trackerDraft.js`,
 `trackerForm.js`, `goals.js`, `goalForm.js` and `goalPace.js`; scripts
-`/tmp/claude-0/s/917178381920/scratchpad/s09p10/small-w/v22b.mjs`,
+`<scratch>/s09p10/small-w/v22b.mjs`,
 `v22c.mjs` and `gl2.mjs`, which also re-ran `ddecb23`'s rows unchanged,
 and every row recomputed by
-`/tmp/claude-0/s/917178381920/scratchpad/s09p10/small-v/r22.mjs`, which
+`<scratch>/s09p10/small-v/r22.mjs`, which
 passes `deriveGoalStatus(t, entries, { now })`), for `IdeaSpecTests`:
 
 | Spec text (after `name: Run`, `substrate: number`) | `parseSpec` | Then `setMeasure(d, "distance", "km")` |
@@ -2391,7 +2391,7 @@ file this spec cites: `src/utils/spec.js`, `trackerDraft.js`,
 `workout.js`, `dataset.js`, `fieldPrivacy.js`, `rowLocks.js`, and
 `mcp/src/atproto.js`. Apple's APIs were not re-researched; the one new
 API use (a `.pattern` guide on a dynamic schema) is §18 item 14. Vectors
-from `/tmp/claude-0/s/917178381920/scratchpad/spec21-23-write/v3.mjs`
+from `<scratch>/spec21-23-write/v3.mjs`
 and `v4.mjs` (Node 22, `TZ=Europe/London`, importing a `git archive` of
 `ddecb23`'s `src/`).
 
@@ -2478,7 +2478,7 @@ it named: a shaped total's line wrote no `current`, so its goal stored `period` 
 all-time total that `buildsOverTime` reads as building while the form reads a week. §11.2 follows
 the code: the line ends `current`, which `parseSpec` already reads (lines 435-437). Every vector was
 computed with Node 22, `TZ=Europe/London`, `en-US`, a metric account (and one imperial row), now
-2026-12-17T12:00:00Z (`/tmp/claude-0/s/917178381920/scratchpad/s09p10/small-w/v22b.mjs`,
+2026-12-17T12:00:00Z (`<scratch>/s09p10/small-w/v22b.mjs`,
 `v22c.mjs`, `gl2.mjs`); `check-goal-pace.mjs` passes, 405 checks.
 
 | Section | Change | Rests on |
@@ -2491,7 +2491,7 @@ computed with Node 22, `TZ=Europe/London`, `en-US`, a metric account (and one im
 | §11.2 *Phase 8* | Update (2026-12-17, web `7ad3c23`): "No workout, Books or Films": Books and Films are step 1's kinds (05 `pickLibrary`), with a connection the model never writes; A workout named as the kind after A form, not "the tenth" (it is the eighth of twelve) | `trackerForm.js#KINDS` (Node 22: 12 kinds, `workout` eighth), `pickLibrary` |
 | §11.2 vectors | Update (2026-12-17, web `7ad3c23`): the first row is what `IdeaSpec` writes now (`… per week current`, `scope` kept by `setMeasure`); a row without `current`; a goal-line table (8 rows: stored goal, `buildsOverTime`, status); a checkpoint table (metric and imperial); the bench's row cited. `ddecb23`'s other rows re-run, unchanged | `v22b.mjs`, `v22c.mjs`; `check-goal-pace.mjs` line 363 |
 | §16 | Update (2026-12-17, web `7ad3c23`): `IdeaSpecTests` checks a total's `current`, no `by` or `from`, and §11.2's three tables | §11.2 |
-| §11.2 vectors | Update (2026-12-17, web `7ad3c23`), at verification: every row recomputed (6 spec-text rows, 8 goal lines, the checkpoint row in both systems, the bench row, the `by` date), none differed; the preamble names the verifying script, since `v22b.mjs` passed `now` to `deriveGoalStatus` positionally (its options take `{ now }`), so its labels came from the clock, the same day | `/tmp/claude-0/s/917178381920/scratchpad/s09p10/small-v/r22.mjs` (Node 22, `TZ=Europe/London`, `en-US`) |
+| §11.2 vectors | Update (2026-12-17, web `7ad3c23`), at verification: every row recomputed (6 spec-text rows, 8 goal lines, the checkpoint row in both systems, the bench row, the `by` date), none differed; the preamble names the verifying script, since `v22b.mjs` passed `now` to `deriveGoalStatus` positionally (its options take `{ now }`), so its labels came from the clock, the same day | `<scratch>/s09p10/small-v/r22.mjs` (Node 22, `TZ=Europe/London`, `en-US`) |
 
 ### For 00 and the README
 

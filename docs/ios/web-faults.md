@@ -385,6 +385,7 @@ Layout, each small:
   `goalWords` takes none and calls `dayText` without one, so the goal's words
   read the real clock. **Benches fail from 1 January 2027**: check-goal-pace
   L383, L385, L386 (`goalSpan`) and check-tracker-models L866 (`goalWords`).
+  Run with the clock at 2 January 2027: 3 of 405 fail, and 1 of 1631.
   iOS: passes the clock (04, 05).
 - `src/screens/tracker/TrackerBody.jsx` L183: Start again calls
   `startAgainGoal(tracker, new Date())` and its toast's `goalRowWords` reads

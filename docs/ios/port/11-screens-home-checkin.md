@@ -5507,6 +5507,7 @@ files differ:
 | §6, §7.1 | rows can be dragged as well as moved by their buttons; `CheckinQuestion` is in TrackerIntelligence (22) |
 | §8.2 | an amount to add starts at what is left of the goal for today only, at the last one logged for another day; a form with a yes/no column can be saved untouched |
 | §9 | first run's bar is `FirstRunBarLayout`; the mark beside the app's name is decorative, the name is read |
+| §2.3 | a page narrower than the window (a phone on its side, Notifications' 680) has its title over its rows, in the same column (`ScreenScaffold`, `PageBody`) |
 | §10 | `LandingModel.model(now:cal:locale:viewer:)` |
 | §16 | `CheckinSetupDraft` is 04's `CheckinDraft` with `CheckinSetup`; the flow's engine returns a list of `Effect` values |
 
