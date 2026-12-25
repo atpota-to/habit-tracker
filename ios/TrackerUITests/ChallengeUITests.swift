@@ -188,8 +188,8 @@ nonisolated final class ChallengeUITests: XCTestCase {
         note.tap()
         note.typeText("See you by the canal\n")
         XCTAssertTrue(says(app, "See you by the canal").waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["Log Run"].firstMatch.exists)
         XCTAssertFalse(app.buttons["Cancel"].exists, "no log sheet")
+        XCTAssertNotEqual(note.value as? String, "See you by the canal", "the field is empty for the next")
     }
 
     @MainActor func testTheyPassTheSystemsAudit() throws {
