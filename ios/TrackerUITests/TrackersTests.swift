@@ -200,14 +200,16 @@ nonisolated final class TrackersTests: XCTestCase {
     // MARK: VoiceOver
 
     @MainActor func testTheListAndTheBoardAreSaid() throws {
-        for route in ["/trackers", "/trackers/board"] {
-            let app = open(route)
-            wait(route == "/trackers" ? starting(app, "Water, ") : app.buttons["Add 1 to Water"])
-            try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
-                XCTContext.runActivity(named: "\(route): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-                // The system's own tab bar.
-                return issue.element?.elementType == .tabBar
-            }
+        // A row says its own words, then its button does.
+        for (route, fixture, names) in [
+            ("/trackers", "default", ["Trackers", "Search trackers", "12 trackers", "Group trackers", "Evening check-in", "Water, 5 of 8", "Add 1 to Water"]),
+            ("/trackers?group=folder", "areas", ["Group trackers", "Body", "Run, 14.1", "Log Run"]),
+            ("/trackers/board", "default", ["Board", "12 trackers", "Group trackers", "Water", "Add 1 to Water"]),
+        ] {
+            let app = open(route, "-fixture", fixture, "-spaces")
+            wait(app.buttons["Add 1 to Water"])
+            try assertReads(app, names, route)
+            try auditThemes(app, route)
         }
     }
 }
