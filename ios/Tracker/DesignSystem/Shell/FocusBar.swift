@@ -98,7 +98,7 @@ struct FocusBar<Progress: View>: View {
                 }
             }
             .frame(minHeight: 64)
-            .background { Palette.surface.ignoresSafeArea(edges: .top) }
+            .background { Palette.surface.ignoresSafeArea(edges: [.top, .horizontal]) }
             .hairline()
         }
     }
@@ -159,6 +159,8 @@ struct FocusBar<Progress: View>: View {
                 ConceptIconView(.close)
                 Text(verbatim: exit.label)
             }
+            // The bar begins this far in, or further.
+            .startsAfterWindowControls(isPhone ? 6 : Space.s4)
         }
     }
 }
