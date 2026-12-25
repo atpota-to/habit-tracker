@@ -46,7 +46,8 @@ struct PlaceTabs: View {
 }
 
 /// A place in the tab bar: its glyph in outline, filled for the one you are in.
-/// Left to itself the system fills all four.
+/// The system fills a symbol there by its name, whatever variant it is told,
+/// until the bar is next drawn; an image it leaves as it is.
 private struct PlaceLabel: View {
     let place: Place
     let isCurrent: Bool
@@ -55,7 +56,7 @@ private struct PlaceLabel: View {
         Label {
             Text(verbatim: place.label)
         } icon: {
-            Image(systemName: isCurrent ? place.currentSymbol : place.symbol).environment(\.symbolVariants, .none)
+            Image(uiImage: UIImage(systemName: isCurrent ? place.currentSymbol : place.symbol) ?? UIImage())
         }
     }
 }
