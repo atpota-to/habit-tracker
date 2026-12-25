@@ -1,0 +1,354 @@
+// The App Store's side of support (docs/ios/port/24-supporters-storekit.md
+// §7, §10.3), against an App Store of the test's own: Xcode's, over
+// `Config/Tracker.storekit`. No purchase here reaches Apple.
+
+import Foundation
+import StoreKit
+import StoreKitTest
+import Synchronization
+import Testing
+import TrackerKit
+import UIKit
+@testable import Tracker
+
+/// One App Store at a time, so one test at a time.
+@MainActor @Suite(.serialized) struct AppStoreSupportTests {
+    /// The app's backend: what it answers, and what it was asked.
+    private final class Backend: HTTPTransport {
+        struct State {
+            var verify = (status: 200, body: #"{"success":true,"supporter":{"active":true,"tier":"monthly","source":"apple","sources":["apple"]}}"#)
+            var token = AppStoreSupportTests.token
+            var asked: [String] = []
+        }
+
+        let state = Mutex(State())
+
+        var verifies: Int { state.withLock { $0.asked.count { $0 == "/api/appstore/verify" } } }
+
+        func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+            let path = request.url.path()
+            let (status, body) = state.withLock { state in
+                state.asked.append(path)
+                return switch path {
+                case "/api/appstore/verify": state.verify
+                case "/api/appstore/account-token": (200, #"{"success":true,"appAccountToken":"\#(state.token)"}"#)
+                default: (200, #"{"success":true,"supporter":null,"stripeConfigured":true}"#)
+                }
+            }
+            return HTTPResponse(status: status, headers: ["content-type": "application/json"], body: Data(body.utf8))
+        }
+    }
+
+    private final class Online: ConnectivityProvider {
+        let isOnline = true
+    }
+
+    nonisolated static let token = "8f6c2a4e-6b1d-4c7e-9a43-2f0d3b1e5c77"
+    private static let another = "00000000-0000-4000-8000-00000000000b"
+
+    private let session: SKTestSession
+    private let backend = Backend()
+    private let toasts = ToastCenter()
+    private let model: SupportModel
+    private let support: AppStoreSupport
+
+    init() async throws {
+        let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Config/Tracker.storekit").standardized
+        session = try SKTestSession(contentsOf: file)
+        session.resetToDefaultState()
+        session.disableDialogs = true
+        session.clearTransactions()
+        let config = AppConfig(backendURL: URL(string: "https://backend.test"), supabaseURL: nil, supabaseAnonKey: nil, webAppURL: nil,
+                               oauthCallbackURL: AppConfig.defaultOAuthCallback)
+        model = SupportModel(service: SupporterService(config: config, transport: backend, db: nil), connectivity: Online(),
+                             sessionToken: { _ in "session" })
+        support = AppStoreSupport(model: model, toasts: toasts)
+        model.accountChanged(to: "did:plc:me")
+        await model.readStatus()
+        await model.loadToken()
+        try #require(model.token == .ready(Self.token) && model.server == .answered(nil))
+    }
+
+    // MARK: What stands
+
+    private var held: AppStoreSubscription? {
+        if case .subscription(let held) = model.store { held } else { nil }
+    }
+
+    private var sheet: SupportSheetContent {
+        SupportSheetModel.resolve(model.inputs(online: true, signedIn: true, backendConfigured: true)) { _ in "that day" }
+    }
+
+    private var words: [String] { toasts.toasts.map(\.message) }
+
+    /// The App Store's test server says what changed a moment later.
+    private func until(_ isDone: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+        for _ in 0 ..< 100 {
+            await support.readStatus()
+            if isDone() { return }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        Issue.record("still \(model.store)", sourceLocation: sourceLocation)
+    }
+
+    /// Bought in the App Store's own way, for whoever's `token` it is.
+    @discardableResult private func buy(_ plan: SupportPlan = .monthly, for token: String? = token) async throws -> Transaction {
+        let options: Set<Product.PurchaseOption> = token.flatMap(UUID.init).map { [.appAccountToken($0)] } ?? []
+        return try await session.buyProduct(identifier: SupportPlans.productID(for: plan), options: options)
+    }
+
+    /// The sheet's button, with no sheet of Apple's to press on.
+    private func press(_ plan: SupportPlan = .monthly) async {
+        await support.purchase(plan) { product, options in
+            try await product.purchase(confirmIn: #require(UIWindow.inFront?.windowScene), options: options)
+        }
+    }
+
+    // MARK: What is sold
+
+    @Test func prices() async {
+        await support.loadOffers()
+        #expect(model.offers == .loaded([SupportOffer(plan: .monthly, displayPrice: "£2.99"), SupportOffer(plan: .yearly, displayPrice: "£24.99")]))
+        #expect(support.groupID == "21800001")
+        #expect(sheet.actionsDisabled, "whether you support already isn't known")
+        await support.readStatus()
+        #expect(model.store == .none)
+        #expect(sheet.state == .offer && !sheet.actionsDisabled)
+    }
+
+    @Test func pricesThatDontCome() async throws {
+        try await session.setSimulatedError(.generic(.networkError(URLError(.notConnectedToInternet))), forAPI: .loadProducts)
+        await support.loadOffers()
+        #expect(model.offers == .failed && support.groupID == nil)
+        #expect(sheet.state == .tokenFailed)
+        // Not a word about what this Apple Account holds, since the App Store couldn't be asked.
+        await support.readStatus()
+        #expect(model.store == .unknown)
+        try await session.setSimulatedError(nil, forAPI: .loadProducts)
+        await support.loadOffers()
+        await support.readStatus()
+        #expect(sheet.state == .offer && !sheet.actionsDisabled)
+    }
+
+    // MARK: What this Apple Account holds
+
+    @Test func bought() async throws {
+        await support.loadOffers()
+        let transaction = try await buy()
+        try await until { held?.renewal == .subscribed }
+        #expect(held?.plan == .monthly && held?.appAccountToken == Self.token && held?.environment == "Xcode")
+        #expect(held?.originalTransactionID == String(transaction.originalID))
+        #expect(sheet.state == .active && sheet.reading == "Monthly through the App Store. It renews on that day." && model.isSupporter)
+        #expect(backend.verifies == 0)
+    }
+
+    /// The plans never came, so nor did their group.
+    @Test func foundWithNoPrices() async throws {
+        try await buy(.yearly)
+        try await until { held != nil }
+        #expect(held?.plan == .yearly && model.isSupporter && support.groupID == "21800001")
+    }
+
+    /// A status that can't be read leaves the plans neither shut for good nor
+    /// offered to a supporter.
+    @Test func aStatusThatFails() async throws {
+        await support.loadOffers()
+        try await session.setSimulatedError(.generic(.networkError(URLError(.timedOut))), forAPI: .subscriptionStatus)
+        await support.readStatus()
+        #expect(model.store == .none && sheet.state == .offer && !sheet.actionsDisabled)
+        try await buy()
+        try await until { model.isSupporter }
+        #expect(sheet.state == .active)
+        // What was known stands.
+        let known = model.store
+        await support.readStatus()
+        #expect(model.store == known)
+    }
+
+    @Test func gracePeriod() async throws {
+        await support.loadOffers()
+        try await buy()
+        session.billingGracePeriodIsEnabled = true
+        session.shouldEnterBillingRetryOnRenewal = true
+        try session.forceRenewalOfSubscription(productIdentifier: SupportPlans.monthlyID)
+        try await until { held?.renewal == .inGracePeriod }
+        #expect(held?.gracePeriodEndsAt != nil)
+        #expect(sheet.state == .grace && model.isSupporter)
+    }
+
+    @Test func billingRetry() async throws {
+        await support.loadOffers()
+        try await buy()
+        session.billingGracePeriodIsEnabled = false
+        session.shouldEnterBillingRetryOnRenewal = true
+        try session.forceRenewalOfSubscription(productIdentifier: SupportPlans.monthlyID)
+        try await until { held?.renewal == .inBillingRetry }
+        #expect(sheet.state == .billingRetry && !model.isSupporter)
+    }
+
+    @Test func turnedOff() async throws {
+        await support.loadOffers()
+        let transaction = try await buy()
+        try session.disableAutoRenewForTransaction(identifier: UInt(transaction.id))
+        try await until { held?.willAutoRenew == false }
+        #expect(sheet.state == .ending && sheet.reading == "Monthly through the App Store. It ends on that day.")
+    }
+
+    @Test func expired() async throws {
+        await support.loadOffers()
+        try await buy()
+        try session.expireSubscription(productIdentifier: SupportPlans.monthlyID)
+        try await until { held?.renewal == .expired }
+        #expect(sheet.state == .offer && sheet.reading == "Your support ended on that day." && !model.isSupporter)
+    }
+
+    @Test func refunded() async throws {
+        await support.loadOffers()
+        let transaction = try await buy()
+        try session.refundTransaction(identifier: UInt(transaction.id))
+        try await until { held?.revokedAt != nil }
+        #expect(held?.refunded == true)
+        #expect(sheet.state == .offer && sheet.reading == SupportWords.refunded && !model.isSupporter)
+    }
+
+    @Test func anothersSubscription() async throws {
+        await support.loadOffers()
+        try await buy(for: Self.another)
+        try await until { held != nil }
+        #expect(sheet.state == .linkedElsewhere && sheet.actions == [.manage] && !model.isSupporter)
+    }
+
+    /// Both plans are one level of one group, so nobody can hold both.
+    @Test func fromMonthlyToYearly() async throws {
+        await support.loadOffers()
+        try await buy(.monthly)
+        try await buy(.yearly)
+        try await until { held != nil }
+        let group = try #require(support.groupID)
+        #expect(try await Product.SubscriptionInfo.status(for: group).count == 1)
+        #expect(sheet.state == .active)
+    }
+
+    // MARK: Buying
+
+    @Test func aPurchase() async throws {
+        await support.loadOffers()
+        await support.readStatus()
+        await press()
+        #expect(sheet.state == .active && model.isSupporter && model.activity == .idle)
+        #expect(held?.appAccountToken == Self.token)
+        #expect(words == [SupportWords.thankYouToast])
+        #expect(backend.verifies == 0, "no backend can check Xcode's own App Store")
+        for await unfinished in Transaction.unfinished { Issue.record("left unfinished: \(unfinished)") }
+    }
+
+    @Test func purchasesThatFail() async throws {
+        await support.loadOffers()
+        let errors: [(SKTestFailures.Purchase, String)] = [
+            (.generic(.networkError(URLError(.notConnectedToInternet))), "Couldn’t reach the App Store. Try again."),
+            (.purchase(.productUnavailable), "That plan isn’t available right now."),
+            (.purchase(.purchaseNotAllowed), "Purchases are turned off on this device."),
+            (.generic(.notAvailableInStorefront), "Supporting isn’t available in your country or region."),
+            (.generic(.unknown), "Couldn’t start the purchase. Try again."),
+        ]
+        for (error, said) in errors {
+            try await session.setSimulatedError(error, forAPI: .purchase)
+            await press()
+            #expect(words.last == said && toasts.toasts.last?.kind == .error)
+            #expect(model.activity == .idle)
+        }
+        #expect(words.count == errors.count)
+        #expect(StoreKitMapping.words(for: StoreKitError.userCancelled) == nil)
+    }
+
+    /// Nothing bought, nothing said: closing Apple's sheet, and a press while
+    /// it is up.
+    @Test func aPurchaseCancelled() async throws {
+        await support.loadOffers()
+        await support.purchase(.yearly) { _, options in
+            #expect(options == [.appAccountToken(UUID(uuidString: Self.token)!)])
+            #expect(model.activity == .purchasing(.yearly) && sheet.busyPlan == .yearly)
+            await support.purchase(.monthly) { _, _ in
+                Issue.record("two of Apple's sheets")
+                return .userCancelled
+            }
+            return .userCancelled
+        }
+        #expect(model.activity == .idle && toasts.toasts.isEmpty)
+    }
+
+    @Test func askToBuy() async throws {
+        support.start()
+        await support.refresh()
+        session.askToBuyEnabled = true
+        await press()
+        #expect(model.activity == .pending && sheet.state == .pending && toasts.toasts.isEmpty)
+        let asked = try #require(session.allTransactions().first)
+        try session.approveAskToBuyTransaction(identifier: asked.identifier)
+        for _ in 0 ..< 100 where model.activity == .pending { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(sheet.state == .active && model.isSupporter && model.activity == .idle)
+        #expect(words == [SupportWords.approvedToast])
+    }
+
+    /// Apple's sheet outlasts the account it was opened for.
+    @Test func boughtAsTheAccountChanged() async throws {
+        await support.loadOffers()
+        await support.purchase(.monthly) { _, _ in
+            model.accountChanged(to: "did:plc:other")
+            return .pending
+        }
+        #expect(model.activity == .idle && sheet.state != .pending)
+    }
+
+    // MARK: Restoring
+
+    @Test func restoring() async throws {
+        await support.loadOffers()
+        await support.restore()
+        #expect(words == [SupportWords.nothingToRestore] && model.activity == .idle)
+        try await buy()
+        await support.restore()
+        #expect(model.isSupporter && words.count == 1 && backend.verifies == 0)
+        try await session.setSimulatedError(.generic(.networkError(URLError(.notConnectedToInternet))), forAPI: .appStoreSync)
+        await support.restore()
+        #expect(words.last == SupportWords.restoreFailed && model.activity == .idle)
+        try await session.setSimulatedError(.generic(.userCancelled), forAPI: .appStoreSync)
+        await support.restore()
+        #expect(words.count == 2, "closing the password's sheet is no failure")
+    }
+
+    // MARK: Finishing
+
+    /// A transaction no backend answered for stays with the App Store, which
+    /// hands it over again. Xcode's own are always finished, so the rest is
+    /// asked of one that says it comes from the sandbox.
+    @Test(arguments: [
+        (200, #"{"success":true,"supporter":null}"#, true), (409, #"{"success":false,"code":"other_account"}"#, true),
+        (400, #"{"success":false,"code":"invalid"}"#, true), (422, #"{"success":false,"code":"not_ours"}"#, true),
+        (503, #"{"success":false,"code":"retry"}"#, false), (500, #"{"success":false}"#, false),
+    ])
+    func finishing(_ status: Int, _ body: String, _ isFinished: Bool) async throws {
+        await support.loadOffers()
+        let transaction = try await buy()
+        try await until { held != nil }
+        backend.state.withLock { $0.verify = (status, body) }
+        var finished = 0
+        await support.settle(.init(originalTransactionID: String(transaction.originalID), environment: .sandbox) { finished += 1 })
+        #expect(backend.verifies == 1 && finished == (isFinished ? 1 : 0))
+        // One from before the subscription held now has nothing left to say.
+        await support.settle(.init(originalTransactionID: "1", environment: .sandbox) { finished += 10 })
+        #expect(backend.verifies == 1 && finished == (isFinished ? 11 : 10))
+        // Nobody to count it for.
+        model.signedOut()
+        await support.settle(.init(originalTransactionID: String(transaction.originalID), environment: .sandbox) { finished += 100 })
+        #expect(backend.verifies == 1 && finished < 100)
+    }
+
+    /// Nothing is asked of the App Store before the app starts it, as a sample
+    /// account never does.
+    @Test func notStarted() async {
+        await support.refresh()
+        await support.becameActive()
+        #expect(model.offers == .unavailable && model.store == .unknown)
+    }
+}

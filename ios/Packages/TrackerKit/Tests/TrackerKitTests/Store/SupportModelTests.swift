@@ -235,6 +235,20 @@ import Testing
         #expect(backend.count("account-token \(Self.a)") == 6)
     }
 
+    /// With no connection it isn't a failure, which the sheet would call
+    /// "Supporting isn’t available right now" over its own offline line.
+    @Test func noTokenOffline() async {
+        let model = await signedIn()
+        connection.isOnline = false
+        backend.token[Self.a] = .offline
+        await model.loadToken()
+        #expect(model.token == .unknown)
+        connection.isOnline = true
+        backend.token[Self.a] = Self.issued(Self.tokenA)
+        await model.loadToken()
+        #expect(model.token == .ready(Self.tokenA))
+    }
+
     // MARK: A purchase
 
     @Test func verified() async {

@@ -10,6 +10,7 @@
 //     -sheet log:Run/2026-10-10       that day's
 //     -sheet import:Running -upload <path>[,<path>…]   the import sheet over these files of the Mac's (`--upload`)
 //     -sheet "log:Garden log/edit"    History's Edit, on its newest entry
+//     -sheet setting:support          a settings row's own, on `/settings` or `/profile`
 //     -sheet library:Books/Piranesi   that book, or a film in the diary or on
 //                                     the watchlist
 //     -toast "Mood: Good"       with Undo;  -toast error  ;  -toast three
@@ -38,6 +39,16 @@ import TrackerKit
     /// The files the import sheet opens on, as if they had been picked.
     static var uploads = (value("-upload", in: ProcessInfo.processInfo.arguments) ?? "").split(separator: ",").map { URL(filePath: String($0)) }
 
+    /// The settings row whose sheet the page of rows opens on, once.
+    static func takeSetting() -> SettingsRows.RowID? {
+        defer { setting = nil }
+        return setting
+    }
+
+    private static var setting = value("-sheet", in: ProcessInfo.processInfo.arguments).flatMap { sheet in
+        SettingsRows.RowID.allCases.first { sheet == "setting:\($0.rawValue)" }
+    }
+
     private static func value(_ flag: String, in arguments: [String]) -> String? {
         arguments.firstIndex(of: flag).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
     }
@@ -59,6 +70,7 @@ import TrackerKit
         case "import": if let tracker { overlays.openImportSheet(tracker.uri) }
         case "accounts": overlays.openAccounts(intent: detail == "add" ? .add : nil)
         case "library": if let tracker { Task { await library(tracker, named.count > 1 ? named[1] : nil, container) } }
+        case "setting": break
         default: fatalError("-sheet \(kind): not one of the app's")
         }
     }

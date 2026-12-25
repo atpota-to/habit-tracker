@@ -132,6 +132,8 @@ struct PreviewTransport: HTTPTransport {
             return .previewJSON(["success": true, "report": ["id": "preview-report"]])
         case "/api/stripe/status" where stripe != nil:
             return support
+        case "/api/appstore/account-token" where stripe != nil:
+            return .previewJSON(["success": true, "appAccountToken": .string(SupportInputs.sampleToken)])
         default:
             // Reminders aren't set up here.
             return Self.ok([:])

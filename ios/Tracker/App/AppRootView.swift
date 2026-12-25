@@ -69,6 +69,7 @@ extension View {
             .environment(container.onboarding)
             .environment(container.celebrations)
             .environment(container.support)
+            .environment(container.appStore)
             .environment(container.leveling)
             .environment(container.theme)
             .environment(container.loadErrors)
