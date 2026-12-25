@@ -13,6 +13,7 @@ import TrackerKit
 struct AppRootView: View {
     let container: AppContainer
     @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.verticalSizeClass) private var heightClass
     @Environment(\.colorScheme) private var colorScheme
     @State private var edges = PageEdges()
 
@@ -28,7 +29,7 @@ struct AppRootView: View {
             .toastWindow(container, edges: edges)
             .preferredColorScheme(container.theme.colorScheme)
             .environment(\.pageColorScheme, container.theme.colorScheme ?? colorScheme)
-            .environment(\.layoutMode, widthClass == .regular ? .desktop : .phone)
+            .environment(\.layoutMode, LayoutMode(width: widthClass, height: heightClass))
             .environment(\.mainColumnFrame, edges.pageColumn)
             .environment(\.pageEdges, edges)
             .environment(\.isSignedOut, isSignedOut)
@@ -93,7 +94,6 @@ extension View {
 private struct Gate: View {
     let phase: GatePhase
     let container: AppContainer
-    @Environment(\.layoutMode) private var layout
 
     var body: some View {
         switch phase {
@@ -103,10 +103,8 @@ private struct Gate: View {
         // the phase then never leaves `.ready`.
         case .onboarding: FirstRunView().id(container.store.did)
         case .ready:
-            Group {
-                if layout == .phone { PhoneShell() } else { PadShell() }
-            }
-            .id(container.store.did)
+            // One view for both, so a window made narrower keeps what is open.
+            AppShell().id(container.store.did)
             // Opened at a flow, the web draws no page under it first. The
             // cover rises over its own shape, never over Home.
             .overlay {
@@ -130,7 +128,7 @@ private struct Gate: View {
                                               offline: offline, hadSession: auth.hadSession)
             switch chrome {
             case .shell:
-                if layout == .phone { BootingPhoneShell(shape: shape) } else { BootingPadShell(shape: shape) }
+                BootingShell(shape: shape)
             case .bare:
                 BootView(shape: shape, offline: offline)
             }

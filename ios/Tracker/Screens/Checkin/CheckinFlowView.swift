@@ -72,8 +72,9 @@ struct CheckinFlowView: View {
 private struct CheckinScreen: View {
     let session: CheckinSessionViewModel
     let leave: () -> Void
-    @Environment(CheckinDeviceStore.self) private var device
     @Environment(\.layoutMode) private var layout
+    @Environment(\.verticalSizeClass) private var height
+    @Environment(\.dynamicTypeSize) private var textSize
     @AccessibilityFocusState private var isAtQuestion: Bool
 
     private var exit: FocusExit {
@@ -88,13 +89,20 @@ private struct CheckinScreen: View {
             session.name, surface: .checkin, exit: exit, step: step, context: isAsking ? session.name : nil
         ) {
             if isAsking, let current = session.engine.current {
-                CheckinCards(session: session, current: current, isAtQuestion: $isAtQuestion).showsTracker(current.tracker)
+                CheckinCards(session: session, current: current, isAtQuestion: $isAtQuestion, hasStrip: !stripIsInBar)
+                    .showsTracker(current.tracker)
             } else {
                 CheckinNotAskingView(session: session, isAtQuestion: $isAtQuestion)
             }
         } progress: {
             if isAsking, let progress {
-                SegmentedProgress(total: progress.total, current: progress.current, states: segments, color: color)
+                HStack(spacing: Space.s3) {
+                    SegmentedProgress(total: progress.total, current: progress.current, states: segments, color: color)
+                    if stripIsInBar {
+                        // Mounted from the first card, so that it can say the first answer.
+                        CheckinStrip(session: session).frame(maxWidth: session.engine.strip == nil ? 0 : Self.barStrip)
+                    }
+                }
             } else {
                 Text(verbatim: session.name).type(.buttonSm).lineLimit(1)
             }
@@ -112,11 +120,29 @@ private struct CheckinScreen: View {
     }
 
     private var isAsking: Bool { session.isAsking }
+    /// On a phone on its side the last answer shares the bar with the progress:
+    /// over the card it took the room Log needs. At the largest text it is as
+    /// large as the card's own words, and scrolls with them.
+    private var stripIsInBar: Bool { layout == .phone && height == .compact && !textSize.isAccessibilitySize }
+    /// Room for "Strength: same as Thursday" on two lines beside its buttons.
+    private static let barStrip: CGFloat = 340
     private var progress: CheckinFlowEngine.Progress? { session.engine.progress }
     private var step: String? { isAsking ? progress.map { "\($0.current) of \($0.total)" } : nil }
     private var color: TrackerLabel? { session.engine.current.map { TrackerLabels.colorIdOf($0.tracker) } }
     private var segments: [SegmentState]? {
         progress.map { p in p.done.enumerated().map { i, done in i == p.current - 1 ? .current : done ? .done : .todo } }
+    }
+}
+
+/// The last answer and its Undo.
+private struct CheckinStrip: View {
+    let session: CheckinSessionViewModel
+
+    var body: some View {
+        let strip = session.engine.strip
+        UndoStrip(
+            text: strip?.text, name: strip?.name, onUndo: strip?.undoable == true ? { session.send(.undo) } : nil,
+            onNote: strip?.noteItem.map { item in { session.noteItem = item } })
     }
 }
 
@@ -126,41 +152,47 @@ private struct CheckinCards: View {
     let session: CheckinSessionViewModel
     let current: SequenceItem
     let isAtQuestion: AccessibilityFocusState<Bool>.Binding
+    /// Draws the last answer over the card; the bar has it otherwise.
+    let hasStrip: Bool
     @Environment(CheckinDeviceStore.self) private var device
     @Environment(\.layoutMode) private var layout
+    @Environment(\.verticalSizeClass) private var height
     @Environment(\.keyboardHintsVisible) private var hintsVisible
     @Environment(\.storeClock) private var clock
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var size = CGSize.zero
     @State private var scroll = ScrollPosition()
     @State private var isScrolled = false
+    @State private var hasKeyboard = false
 
     /// What a field written in keeps between it and the keyboard: its own edge
     /// is outside the words the system scrolls to.
-    private static let clearance: CGFloat = Space.s3
+    private var clearance: CGFloat { room == .typing ? Space.s1 : Space.s3 }
 
     private var isPad: Bool { layout == .desktop }
     private var gutter: CGFloat { min(40, max(Space.s4, size.width * 0.04)) }
     /// Whether the queue and the column about the tracker fit beside the card:
     /// on an iPad on its side.
     private var hasSides: Bool { isPad && size.width - 2 * gutter >= 520 + 2 * (Size.focusColW + Space.s8) }
+    private var room: CardRoom { isPad || height != .compact ? .whole : hasKeyboard ? .typing : .short }
     private var engine: CheckinFlowEngine { session.engine }
     private var keysOn: Bool { device.keyboardShortcuts }
 
     var body: some View {
         let ask = CheckinCardAsk(session, current, desktop: isPad)
         ScrollView {
-            Group {
-                if isPad { pad(ask) } else { phone(ask) }
-            }
+            page(ask)
             // A scroll view is as wide as what is in it, and its width says
             // whether the side columns fit.
-            .frame(maxWidth: .infinity, minHeight: max(0, size.height - Self.clearance))
+            .frame(maxWidth: .infinity, minHeight: max(0, size.height - clearance))
         }
-        .safeAreaPadding(.bottom, Self.clearance)
+        .safeAreaPadding(.bottom, clearance)
         .scrollPosition($scroll)
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
+        // A card taller than the page says there is more of it: its button is
+        // at its end.
+        .scrollEdges()
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 1 } action: { isScrolled = $1 }
         // A long form's Log is at its end; the next card starts at its question.
         .onChange(of: current.id) { if isScrolled { scroll.scrollTo(edge: .top) } }
@@ -170,6 +202,12 @@ private struct CheckinCards: View {
             guard session.noteItem == nil, [.amount, .count, .note].contains(ask.face.kind) else { return }
             withAnimation(reduceMotion ? nil : Motion.quick) { scroll.scrollTo(edge: .bottom) }
         }
+        // Not a hardware keyboard's bar.
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { note in
+            let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+            hasKeyboard = session.noteItem == nil && (frame?.height ?? 0) > 120
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in hasKeyboard = false }
         .background {
             // The card keeps its height while the keyboard is up.
             Color.clear.ignoresSafeArea(.keyboard).onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
@@ -178,39 +216,30 @@ private struct CheckinCards: View {
         .arrowShortcuts(page: current.id)
     }
 
-    // MARK: iPhone
-
-    private func phone(_ ask: CheckinCardAsk) -> some View {
-        VStack(spacing: 0) {
-            strip.padding(.bottom, engine.strip == nil ? 0 : 10)
-            card(ask).frame(minHeight: 560, maxHeight: .infinity)
-            if let words = ask.face.footHint {
+    /// The strip and the card, and on iPad what is beside and under it. One page
+    /// for both, so a window made narrower keeps the card, and what was typed on
+    /// it.
+    private func page(_ ask: CheckinCardAsk) -> some View {
+        VStack(spacing: isPad ? Space.s4 : 0) {
+            if hasStrip { CheckinStrip(session: session).padding(.bottom, isPad || engine.strip == nil ? 0 : 10) }
+            if isPad { Spacer(minLength: 0) }
+            HStack(alignment: .top, spacing: Space.s8) {
+                if hasSides { queue.frame(width: Size.focusColW).padding(.top, Space.s2) }
+                card(ask)
+                    .frame(maxWidth: isPad ? 640 : .infinity, minHeight: isPad || room != .whole ? nil : 560, maxHeight: isPad ? nil : .infinity)
+                if hasSides {
+                    CheckinContextColumn(ask: ask).frame(width: Size.focusColW, alignment: .top).padding(.top, Space.s2)
+                }
+            }
+            if isPad { Spacer(minLength: 0) }
+            if room == .whole, let words = ask.face.footHint {
                 Text(verbatim: words).type(.caption, weight: .semibold).foregroundStyle(Palette.checkinDim)
                     .multilineTextAlignment(.center)
                     .padding(.top, 10)
                     // An amount's number says it as its hint.
                     .accessibilityHidden(ask.face.kind == .amount)
             }
-        }
-        .padding(.top, 10)
-        .padding(.horizontal, Space.s3)
-    }
-
-    // MARK: iPad
-
-    private func pad(_ ask: CheckinCardAsk) -> some View {
-        VStack(spacing: Space.s4) {
-            strip
-            Spacer(minLength: 0)
-            HStack(alignment: .top, spacing: Space.s8) {
-                if hasSides { queue.frame(width: Size.focusColW).padding(.top, Space.s2) }
-                card(ask).frame(maxWidth: 640)
-                if hasSides {
-                    CheckinContextColumn(ask: ask).frame(width: Size.focusColW, alignment: .top).padding(.top, Space.s2)
-                }
-            }
-            Spacer(minLength: 0)
-            if keysOn, hintsVisible {
+            if isPad, keysOn, hintsVisible {
                 Text(verbatim: CheckinFlow.keysLine(
                     rating: ask.face.kind == .rating ? CheckinFlow.ratingOptions(ask.tracker).count : 0, note: ask.face.takesNote,
                     reviewing: ask.reviewing))
@@ -218,9 +247,9 @@ private struct CheckinCards: View {
                     .accessibilityHidden(true)
             }
         }
-        .padding(.top, Space.s5)
-        .padding(.bottom, Space.s5 - Self.clearance)
-        .padding(.horizontal, gutter)
+        .padding(.top, isPad ? Space.s5 : room == .whole ? 10 : Space.s1)
+        .padding(.bottom, isPad ? Space.s5 - clearance : 0)
+        .padding(.horizontal, isPad ? gutter : Space.s3)
     }
 
     private var queue: some View {
@@ -230,15 +259,6 @@ private struct CheckinCards: View {
                 id: row.id, name: row.name, color: row.color, state: isDone ? .done : row.state == .now ? .current : .todo,
                 reading: row.reading, onSelect: isDone ? { session.send(.show(row.id)) } : nil)
         })
-    }
-
-    // MARK: Both
-
-    private var strip: some View {
-        let strip = engine.strip
-        return UndoStrip(
-            text: strip?.text, name: strip?.name, onUndo: strip?.undoable == true ? { session.send(.undo) } : nil,
-            onNote: strip?.noteItem.map { item in { session.noteItem = item } })
     }
 
     /// A rating has the week over its answers, but where the column beside the
@@ -256,11 +276,13 @@ private struct CheckinCards: View {
         return CheckinCard(
             color: TrackerLabels.colorIdOf(ask.tracker), icon: ConceptIcon(TrackerGlyph.name(for: ask.tracker, kind: kind.rawValue)),
             name: face.name, offProfile: face.offProfile, meta: face.meta, question: face.question,
-            position: engine.progress?.words, hint: face.hint, onBack: { session.send(.back) },
+            // What is said under a phone's card is said under its question where
+            // the card has the page's whole height.
+            position: engine.progress?.words, hint: face.hint ?? (room == .whole ? nil : face.footHint), onBack: { session.send(.back) },
             backDisabled: !engine.canBack, onNote: face.showsNote ? { session.noteItem = item } : nil, noteLabel: face.noteLabel,
             no: face.noLabel.map { ($0, { session.send(.skip(item)) }) }, onLater: { session.later(item) }, laterLabel: face.laterLabel,
             keys: isPad && keysOn && !face.reviewing, peekColor: isPad ? nil : engine.nextAsk.map { TrackerLabels.colorIdOf($0.tracker) },
-            enter: engine.enter.map { $0 == .back ? .back : .forward }, questionFocus: isAtQuestion,
+            room: room, enter: engine.enter.map { $0 == .back ? .back : .forward }, questionFocus: isAtQuestion,
             context: context
         ) { _ in
             CheckinCardInput(ask: ask)

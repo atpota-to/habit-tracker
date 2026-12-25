@@ -88,12 +88,15 @@ private struct CardBody: View {
     private var card: FeedCardModel { gated.card }
     private var locale: Locale { cx.clock.locale }
     private var mode: CardThread {
-        switch replies {
+        switch shownReplies {
         case .page: .link
         case .inline: .toggle(expanded: isExpanded)
         case .open: .open
         }
     }
+    /// A thread opened in a wide window stays open as the window is made
+    /// narrower, with what was being written.
+    private var shownReplies: FriendCardView.Replies { replies == .page && isExpanded ? .inline : replies }
     private var isOpen: Bool { mode == .open || mode == .toggle(expanded: true) }
 
     var body: some View {
@@ -173,7 +176,7 @@ private struct CardBody: View {
         case nil: nil
         case .figure(let count)?: .figure(count: count)
         case .button(let count)?:
-            switch replies {
+            switch shownReplies {
             case .page: FeedReplies(count: count) { router.openActivity(card.lead.uri ?? "", card: card) }
             case .inline:
                 FeedReplies(count: count, expanded: isExpanded) {

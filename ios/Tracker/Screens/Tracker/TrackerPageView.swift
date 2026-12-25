@@ -23,11 +23,7 @@ struct TrackerPageView: View {
                 if let notice = page.loadNotice(stale: "These figures may be out of date.") {
                     LoadNoticeView(notice: notice).padding(EdgeInsets(top: 0, leading: 6, bottom: Space.s5, trailing: -4))
                 }
-                if layout == .phone {
-                    TrackerBodyView(tracker: tracker).padding(.bottom, Space.s6)
-                } else {
-                    columns(now, hasFoot: hasFoot)
-                }
+                columns(now, hasFoot: hasFoot)
             }
             .isPage(of: tracker, called: name)
             .toolbar { bar }
@@ -37,21 +33,29 @@ struct TrackerPageView: View {
 
     private var name: String { page.name(of: tracker, or: "Untitled") }
 
-    /// iPad's: a double stop comes before the foot, so Start isn't the first
-    /// thing under the head.
+    /// The body; on iPad under its foot, and beside its history. A double stop
+    /// comes before the foot there, so Start isn't the first thing under the
+    /// head. One body for both, so a window made narrower keeps what was being
+    /// typed in a project's steps.
     @ViewBuilder private func columns(_ now: Date, hasFoot: Bool) -> some View {
-        if tracker.substrate == .time { TimeConflicts(tracker: tracker) }
-        if hasFoot {
-            TrackerFootView(tracker: tracker, size: .md)
-                .frame(maxWidth: 560, alignment: .leading)
-                .padding(.top, Space.s4)
-                .padding(.bottom, Space.s6)
+        let isPhone = layout == .phone
+        if !isPhone {
+            if tracker.substrate == .time { TimeConflicts(tracker: tracker) }
+            if hasFoot {
+                TrackerFootView(tracker: tracker, size: .md)
+                    .frame(maxWidth: 560, alignment: .leading)
+                    .padding(.top, Space.s4)
+                    .padding(.bottom, Space.s6)
+            }
         }
         PageColumns(gap: .lg, mainMin: 520) {
-            MainColumn { TrackerBodyView(tracker: tracker, history: false, conflicts: false) }
-            VStack(alignment: .leading, spacing: Space.s6) { TrackerHistorySection(tracker: tracker, now: now) }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            MainColumn { TrackerBodyView(tracker: tracker, history: isPhone, conflicts: isPhone) }
+            if !isPhone {
+                VStack(alignment: .leading, spacing: Space.s6) { TrackerHistorySection(tracker: tracker, now: now) }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
+        .padding(.bottom, isPhone ? Space.s6 : 0)
     }
 
     @ToolbarContentBuilder private var bar: some ToolbarContent {

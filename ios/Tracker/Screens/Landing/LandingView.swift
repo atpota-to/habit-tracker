@@ -22,7 +22,7 @@ struct LandingView: View {
     @Environment(\.storeClock) private var clock
 
     var body: some View {
-        let page = ScrollView {
+        ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 top
                 PageBody {
@@ -41,9 +41,7 @@ struct LandingView: View {
         }
         .background(layout == .phone ? Palette.page : Palette.canvas)
         .sceneTitle("Check in once or twice a day")
-        Group {
-            if layout == .phone { page.scrollFoot { PublicBar() } } else { page }
-        }
+        .scrollFoot(isShown: layout == .phone) { PublicBar() }
         .modifier(LandingBar(isRoot: isRoot))
     }
 
@@ -179,14 +177,15 @@ private struct Headline: View {
     }
 }
 
-/// Create an account and Sign in, on iPad. A phone's are at its foot.
+/// Create an account and Sign in, on iPad. A phone's are at its foot. In a
+/// narrow window's headline each has a line of its own.
 private struct WayIn: View {
     enum Place { case header, headline }
     let place: Place
     @Environment(AppRouter.self) private var router
 
     var body: some View {
-        HStack(spacing: Space.s2) {
+        FlowLayout(spacing: Space.s2) {
             Button("Create an account") { router.openCreateAccount() }
                 .buttonStyle(.concept(place == .header ? .text : .secondary, size: place == .header ? .sm : .lg))
             Button("Sign in") { router.openSignIn() }

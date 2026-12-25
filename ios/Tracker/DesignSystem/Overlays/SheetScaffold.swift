@@ -38,6 +38,7 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.layoutMode) private var layout
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.verticalSizeClass) private var windowHeight
 
     /// - Parameters:
     ///   - privacy: Who can see what is sent from it, under the description and
@@ -75,7 +76,7 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
         VStack(spacing: 0) {
             if !headScrolls { head }
             if has(Content.self) || headScrolls { middle }
-            if has(Foot.self) { footer }
+            if has(Foot.self), !footScrolls { footer }
         }
         .padding(.bottom, bottom)
         .frame(maxHeight: layout == .phone ? .infinity : nil, alignment: .top)
@@ -144,7 +145,7 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     /// sheet as tall as what is in it, and a middle left with none loses the
     /// field being typed in, and the keyboard with it. Asked for this much, the
     /// system raises the sheet instead.
-    private static var leastMiddle: CGFloat { 120 }
+    private var leastMiddle: CGFloat { isLow ? 80 : 120 }
 
     private var middle: some View {
         ScrollView {
@@ -156,11 +157,12 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
                         .padding(.top, Space.s4)
                         .padding(.bottom, Space.s1)
                 }
+                if has(Foot.self), footScrolls { footer.padding(.horizontal, -side) }
             }
             .padding(.horizontal, side)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         }
-        .frame(minHeight: min(contentHeight, Self.leastMiddle))
+        .frame(minHeight: min(contentHeight, leastMiddle))
         .scrollBounceBehavior(.basedOnSize)
         .scrollEdges()
         .keepsTypingInView()
@@ -179,9 +181,16 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footHeight = $0 }
     }
 
-    /// At the largest text the head goes with the middle, or the two of them
-    /// and the foot would leave it no room.
-    private var headScrolls: Bool { textSize.isAccessibilitySize }
+    /// At the largest text, and on a phone on its side, the head goes with the
+    /// middle, or the two of them and the foot would leave it no room.
+    private var headScrolls: Bool { textSize.isAccessibilitySize || isLow }
+
+    /// With both, a keyboard leaves about 140 points, which the buttons alone
+    /// would fill: they go with the middle too.
+    private var footScrolls: Bool { isLow && textSize.isAccessibilitySize && isTyping }
+
+    /// A phone on its side.
+    private var isLow: Bool { windowHeight == .compact }
 
     private var side: CGFloat { layout == .phone ? Space.s4 : Space.s6 }
 
@@ -195,7 +204,7 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     /// scrolls too, and so does an iPad's while its form grows to size: offered
     /// the full height then, the system takes it for the keyboard.
     private var detents: Set<PresentationDetent> {
-        let height = (headScrolls ? 0 : headHeight) + contentHeight + footHeight + bottom
+        let height = (headScrolls ? 0 : headHeight) + contentHeight + (footScrolls ? 0 : footHeight) + bottom
         guard height > bottom else { return [.medium] }
         return canBePulled && layout == .phone ? [.height(height), .large] : [.height(height)]
     }
