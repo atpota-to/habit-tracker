@@ -95,16 +95,23 @@ private struct TileChartView: View {
 }
 
 /// The tile a held row lifts. It is worked out here, so only once it is held.
+/// The system draws it in a host of its own, which has nothing of the app's
+/// environment: what the tile reads is handed to it.
 struct BoardTilePreview: View {
     let tracker: TrackerRef
     let now: Date
-    @TrackersModel private var trackers
+    let trackers: TrackersViewModel
 
     var body: some View {
-        let model = trackers.tile(trackers.facts(tracker, now: now), now: now)
+        let model = trackers.tile(trackers.facts(tracker, now: now), now: now), clock = trackers.clock
         BoardTileView(tracker: tracker, model: model, isLive: false)
             .frame(width: BoardTileLook(model, phone: true).span > 1 ? 340 : 200)
             .fixedSize(horizontal: false, vertical: true)
             .environment(\.layoutMode, .phone)
+            .environment(trackers.router)
+            .environment(trackers.store)
+            .environment(\.storeClock, clock)
+            .environment(\.locale, clock.locale)
+            .environment(\.timeZone, clock.cal.timeZone)
     }
 }
