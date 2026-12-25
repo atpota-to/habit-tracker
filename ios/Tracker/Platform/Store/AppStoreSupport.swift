@@ -160,6 +160,9 @@ import UIKit
 
     private func changed(to status: Product.SubscriptionInfo.Status) {
         guard let subscription = StoreKitMapping.subscription(status.transaction, status) else { return }
+        // An older one that ended says nothing of the support held now.
+        if case .subscription(let held) = model.store, held.entitles, !subscription.entitles,
+           held.originalTransactionID != subscription.originalTransactionID { return }
         model.storeChanged(.subscription(subscription))
     }
 
