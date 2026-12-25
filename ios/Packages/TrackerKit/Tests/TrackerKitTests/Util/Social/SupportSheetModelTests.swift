@@ -166,6 +166,13 @@ private func through(_ sources: String...) -> SupportServerReading {
         // Before this device's StoreKit reading arrives, that Apple Account may be this one.
         let early = resolve(SupportInputs(server: through("apple"), store: .unknown))
         #expect(early.state == .otherAppleAccount && early.reading == nil && early.description == SupportWords.thanks)
+        // Nor is it another's when this one's own has just ended: the backend hears of that later.
+        for ended in [sub(.expired), sub(.expired, token: nil), sub(.revoked, revoked: true, refunded: true)] {
+            let s = resolve(SupportInputs(server: through("apple"), store: ended, offers: .loaded([monthly]), token: .ready(mine)))
+            #expect(s.state == .otherAppleAccount && s.reading == nil && s.actions.isEmpty)
+        }
+        let anothers = resolve(SupportInputs(server: through("apple"), store: sub(.expired, token: theirs), token: .ready(mine)))
+        #expect(anothers.reading == SupportWords.otherAppleAccount)
         // A web supporter whose old Apple subscription lapsed is still read-only.
         let lapsed = resolve(SupportInputs(server: web, store: sub(.expired), offers: .loaded([monthly]), token: .ready(mine)))
         #expect(lapsed.state == .web)
