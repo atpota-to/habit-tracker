@@ -88,7 +88,7 @@ nonisolated final class SuggestionsUITests: XCTestCase {
         field.tap()
         field.typeText(" Yes?")
         XCTAssertTrue(says(Self.label, in: app).waitForNonExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Save"].firstMatch.exists)
+        XCTAssertTrue(app.buttons["Save changes"].exists)
     }
 
     /// Without a model none of it is there, and nothing says so.
