@@ -3,6 +3,7 @@
 //
 //     try auditPage(app, "detail:Darts")      a page, as it stands
 //     try auditSheet(app, "End the match")    a sheet over one
+//     try auditThemes(app, "/check-ins")      either, light and then dark
 //
 // The audit reads words off the picture too, and says "Potentially inaccessible
 // text", with no element, for any it can't place. A line half dissolved over a
@@ -38,6 +39,17 @@ extension XCTestCase {
                       "\(place): words with no element")
     }
 
+    /// A page, or a sheet over one, light and then dark: the app follows the
+    /// system's theme, so one launch does for both.
+    @MainActor func auditThemes(_ app: XCUIApplication, _ place: String, isSheet: Bool = false) throws {
+        let device = XCUIDevice.shared
+        defer { device.appearance = .light }
+        for (theme, name) in [(XCUIDevice.Appearance.light, "light"), (.dark, "dark")] {
+            device.appearance = theme
+            if isSheet { try auditSheet(app, "\(place), \(name)") } else { try auditPage(app, "\(place), \(name)") }
+        }
+    }
+
     /// False when it found words with no element.
     @MainActor private func audit(_ app: XCUIApplication, for kinds: XCUIAccessibilityAuditType, _ place: String) throws -> Bool {
         var isWhole = true
@@ -50,7 +62,12 @@ extension XCTestCase {
                     return true
                 }
                 // The system's own.
-                return [.tabBar, .key, .keyboard].contains(element.elementType)
+                if [.tabBar, .key, .keyboard].contains(element.elementType) { return true }
+                // How far along a check-in is: a bar 5 high, to be read, with
+                // nothing there to press.
+                if issue.auditType == .hitRegion { return element.label == "Check-in progress" }
+                // A handle is a name, whatever it is made of.
+                return issue.auditType == .sufficientElementDescription && element.label.hasPrefix("@")
             }
         }
         do { try look() } catch let error as NSError where error.domain == "com.apple.xcode.xctest.accessibilityAudit" && error.code == -56 {

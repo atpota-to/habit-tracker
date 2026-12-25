@@ -98,6 +98,9 @@ private struct ClockRow: View {
                 HStack(spacing: 0) {
                     Button(action: open) { Text(verbatim: model.name).type(.rowSm, weight: .heavy).lineLimit(1).frame(minHeight: Size.target) }
                         .buttonStyle(.plain)
+                        // The strip's words stay a bar's size on a phone, so a
+                        // long press shows them large.
+                        .accessibilityShowsLargeContentViewer { Text(verbatim: model.name) }
                     category
                 }
                 if isLocal {
@@ -119,6 +122,10 @@ private struct ClockRow: View {
             .buttonStyle(.concept(.label, size: .sm, icon: .stop, busy: stopping, busyLabel: "Stopping"))
             .fixedSize()
             .accessibilityLabel(Text(verbatim: "Stop \(model.name)"))
+            .accessibilityShowsLargeContentViewer {
+                ConceptIconView(.stop)
+                Text(verbatim: "Stop")
+            }
     }
 
     @ViewBuilder private var category: some View {
