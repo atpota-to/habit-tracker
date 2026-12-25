@@ -26,20 +26,18 @@ private struct PageFootBar<Foot: View>: ViewModifier {
     @Environment(\.pageEdges) private var edges
 
     func body(content: Content) -> some View {
-        if isShown {
-            content
-                .scrollFoot(endPadding: Space.s6, isShown: !isTyping) {
-                    foot
-                        .padding(EdgeInsets(top: Space.s3, leading: Space.gutter, bottom: max(30 - safeBottom, Space.s3), trailing: Space.gutter))
-                        .hairline(.top)
-                        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { safeBottom = $0 }
-                }
-                .hidesTabBar()
-                // More than the home indicator, or a hardware keyboard's bar.
-                .onGeometryChange(for: Bool.self) { $0.safeAreaInsets.bottom > 160 } action: { hasKeyboard = $0 }
-        } else {
-            content
-        }
+        // One view with the bar and without: an iPad's window made narrower, or
+        // a tracker taken out of the archive, keeps its page.
+        content
+            .scrollFoot(endPadding: isShown ? Space.s6 : 0, isShown: isShown && !isTyping) {
+                foot
+                    .padding(EdgeInsets(top: Space.s3, leading: Space.gutter, bottom: max(30 - safeBottom, Space.s3), trailing: Space.gutter))
+                    .hairline(.top)
+                    .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { safeBottom = $0 }
+            }
+            .hidesTabBar(isShown)
+            // More than the home indicator, or a hardware keyboard's bar.
+            .onGeometryChange(for: Bool.self) { $0.safeAreaInsets.bottom > 160 } action: { hasKeyboard = $0 }
     }
 
     /// Not while a sheet is up: it may be the foot's own, which would go with it.

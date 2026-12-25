@@ -62,7 +62,7 @@ struct FirstRunBar: View {
         }
         .padding(EdgeInsets(top: 10, leading: Space.s2, bottom: 0, trailing: Space.s2))
         .accessibilityElement(children: .contain)
-        .background { Palette.page.ignoresSafeArea(edges: .top) }
+        .background { Palette.page.ignoresSafeArea(edges: [.top, .horizontal]) }
     }
 }
 

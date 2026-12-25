@@ -26,7 +26,8 @@ struct HomeFrame<Content: View, Actions: View>: View {
     var body: some View {
         let greeting = HomeModel.greetingFor(now, cal: clock.cal), isPhone = layout == .phone
         VStack(spacing: 0) {
-            TabRootHeader(greeting, kicker: HomeModel.dateLine(now, cal: clock.cal, locale: clock.locale), shrinksTitleTo: 26) { actions }
+            TabRootHeader(greeting, kicker: HomeModel.dateLine(now, cal: clock.cal, locale: clock.locale), wrapsActions: true,
+                          shrinksTitleTo: 26) { actions }
             PageBody { content }
                 .padding(.top, isPhone ? 14 : Space.s6)
                 .padding(.bottom, Space.s10)

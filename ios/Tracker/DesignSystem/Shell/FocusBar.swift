@@ -98,7 +98,7 @@ struct FocusBar<Progress: View>: View {
                 }
             }
             .frame(minHeight: 64)
-            .background { Palette.surface.ignoresSafeArea(edges: .top) }
+            .background { Palette.surface.ignoresSafeArea(edges: [.top, .horizontal]) }
             .hairline()
         }
     }

@@ -13,6 +13,7 @@ struct NoteSheet: View {
     @State private var text: String
     @FocusState private var isWriting: Bool
     @Environment(\.pageColorScheme) private var pageColorScheme
+    @Environment(\.verticalSizeClass) private var height
 
     init(session: CheckinSessionViewModel, item: SequenceItem) {
         self.session = session
@@ -30,6 +31,9 @@ struct NoteSheet: View {
                     text: $text, logLabel: words.save, allowEmpty: !initial.isEmpty, label: "Note", hideLabel: true,
                     prompt: "How did it go?", minLines: 4, maxLength: CheckinNote.maxLength, surface: .page, focus: $isWriting
                 ) { session.saveNote($0, for: item) }
+                    // It opens with the keyboard up, which on a phone on its
+                    // side leaves the field and its button this much.
+                    .environment(\.cardRoom, height == .compact ? .typing : .whole)
                 PrivacyNote(kind: words.isPublic ? .public : .offProfile) { Text(verbatim: words.privacy) }
             }
         }
