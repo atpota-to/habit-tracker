@@ -11,11 +11,8 @@ struct PublicBar: View {
 
     var body: some View {
         if layout == .phone {
-            // Equal halves; stacked where two don't fit (360 points).
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: Space.s2) { buttons(.lg, onOneLine: true) }.frame(minWidth: 360 - 2 * Space.gutter)
-                VStack(spacing: Space.s2) { buttons(.lg) }
-            }
+            // Equal halves; stacked where half is too narrow for either's words.
+            ButtonRow(spacing: Space.s2, even: true) { buttons(.lg) }
             .padding(.vertical, Space.s3)
             .padding(.horizontal, Space.gutter)
             .hairline(.top)
@@ -53,7 +50,7 @@ struct PublicBar: View {
         .buttonStyle(.plain)
     }
 
-    /// - Parameter onOneLine: A half never shrinks below its words.
+    /// - Parameter onOneLine: Neither shrinks below its words.
     @ViewBuilder private func buttons(_ size: ButtonSize, onOneLine: Bool = false) -> some View {
         Button { router.openCreateAccount() } label: { words("Create an account", onOneLine) }
             .buttonStyle(.concept(.secondary, size: size, full: layout == .phone))

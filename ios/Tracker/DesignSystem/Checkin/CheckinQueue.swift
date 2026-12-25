@@ -97,6 +97,7 @@ struct CheckinQueue: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .layoutValue(key: RowPart.self, value: .words)
             if item.state != .todo {
+                Text(verbatim: BalancedLines.stacked(item.name)).type(.rowSm, weight: .heavy).rowMeasure()
                 Text(verbatim: item.state == .current ? nowLabel : item.reading ?? doneLabel)
                     .type(.caption, weight: item.state == .current ? .bold : .semibold)
                     .foregroundStyle(item.state == .current ? Palette.checkinDim : Palette.checkinInk2)

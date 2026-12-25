@@ -157,6 +157,7 @@ struct DayLetters: View {
     private let spacing: CGFloat
     private let tone: WeekChartTone
     @Environment(\.trackerLabel) private var label
+    @Environment(\.dynamicTypeSize) private var textSize
 
     init(_ labels: [String], today: Int, role: TypeRole, spacing: CGFloat = 0, tone: WeekChartTone) {
         self.labels = labels
@@ -167,19 +168,54 @@ struct DayLetters: View {
     }
 
     var body: some View {
-        HStack(spacing: spacing) {
-            ForEach(Array(labels.enumerated()), id: \.offset) { i, letter in
-                Text(verbatim: letter)
-                    .type(role)
-                    .foregroundStyle(tone.letter(label, today: i == today))
-                    // "Today" may reach past its column; it is never cut.
-                    .fixedSize()
-                    .frame(minWidth: 0, maxWidth: .infinity)
-            }
-        }
         // A column is a seventh of a tile: past here a letter would meet its
         // neighbour, as the bars over it don't grow. The chart's words do.
-        .dynamicTypeSize(...DynamicTypeSize.largestForFigures)
+        let most = DynamicTypeSize.largestForFigures
+        if textSize > .large, labels.contains(where: { $0.count > 1 }) {
+            // "Today" meets Saturday's sooner.
+            ViewThatFits(in: .horizontal) {
+                days.dynamicTypeSize(...most)
+                days.dynamicTypeSize(...DynamicTypeSize.xLarge)
+                days.dynamicTypeSize(...DynamicTypeSize.large)
+            }
+        } else {
+            days.dynamicTypeSize(...most)
+        }
+    }
+
+    /// "Today" may reach past its column; it is never cut.
+    private var days: some View {
+        DayColumns(spacing: spacing) {
+            ForEach(Array(labels.enumerated()), id: \.offset) { i, letter in
+                Text(verbatim: letter).type(role).foregroundStyle(tone.letter(label, today: i == today))
+            }
+        }
+    }
+}
+
+/// Each in the middle of its own column, all of one width. Its natural width is
+/// the least at which no two of them meet.
+nonisolated struct DayColumns: Layout {
+    var spacing: CGFloat
+    /// Between two words that reach past their columns.
+    private static let apart: CGFloat = 3
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let column = zip(sizes, sizes.dropFirst()).map { ($0.width + $1.width) / 2 + Self.apart - spacing }.max() ?? sizes.first?.width ?? 0
+        let least = CGFloat(sizes.count) * column + CGFloat(max(sizes.count - 1, 0)) * spacing
+        return CGSize(
+            width: proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? max(least, 0), height: sizes.map(\.height).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty else { return }
+        let step = (bounds.width + spacing) / CGFloat(subviews.count)
+        for (i, subview) in subviews.enumerated() {
+            subview.place(
+                at: CGPoint(x: bounds.minX + step * CGFloat(i) + (step - spacing) / 2, y: bounds.midY), anchor: .center,
+                proposal: .unspecified)
+        }
     }
 }
 
