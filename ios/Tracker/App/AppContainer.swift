@@ -21,6 +21,7 @@ import TrackerKit
             Task { await PreviewFirstRun.replay(in: container) }
             Task { await PreviewHealth.link(in: container) }
             Task { await PreviewJourney.run(in: container) }
+            Task { await ZZDriver.run(in: container) }
             return container
         }
         #endif
