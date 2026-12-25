@@ -502,8 +502,8 @@ enum WorkoutFixtures {
     // MARK: 5.5.6 Reading a row
 
     private func figure(_ t: TrackerRef, _ r: EntryRef, _ system: UnitSystem? = nil, owner: Bool? = nil,
-                        viewer: UnitsViewer? = nil) -> String? {
-        W.rowFigure(t, r, system: system, owner: owner, viewer: viewer ?? metric)
+                        viewer: UnitsViewer? = nil, locale: Locale = Units.enUS) -> String? {
+        W.rowFigure(t, r, system: system, owner: owner, locale: locale, viewer: viewer ?? metric)
     }
 
     @Test func rowReadingOfTheRun() throws {
@@ -567,18 +567,22 @@ enum WorkoutFixtures {
         #expect(figure(t, F.row("d", nil, nil, ["hr": 148.456]), .metric) == "Average heart rate 148.46 bpm")
         let blank = F.workout("run", keys: ["distance", "moving", "calories"], fieldExtra: ["calories": ["unit": ""]])
         #expect(figure(blank, F.row("d", nil, nil, ["calories": 1234]), .metric) == "Calories 1,234")
+        // A column with no measure is grouped as the reader writes a number (format.js#formatNum); a distance never is.
+        let german = Locale(identifier: "de_DE")
+        #expect(figure(t, F.row("d", nil, nil, ["calories": 1234]), .metric, locale: german) == "Calories 1.234 kcal")
+        #expect(figure(F.workout("swim"), F.row("d", 1500, nil, ["calories": 1234]), .metric, locale: german) == "1,500 m")
     }
 
     @Test func rowFigureValues() {
         let t = F.workout("run")
-        func fields(_ items: [JSONValue]) -> String? { W.rowFigure(t, fields: items, system: .metric, viewer: metric) }
+        func fields(_ items: [JSONValue]) -> String? { W.rowFigure(t, fields: items, system: .metric, locale: Units.enUS, viewer: metric) }
         #expect(fields([["key": "distance", "value": "10200000"], ["key": "moving", "value": "3130"]]) == "10.2 km · 52:10 · 5:07 /km")
         #expect(fields([["key": "distance", "value": "x"]]) == "")
         #expect(fields([["key": "moving", "value": .null]]) == "")
         #expect(fields([["key": "hr", "text": "150"]]) == "")
         #expect(fields([["key": "distance", "value": 5_000_000], ["key": "distance", "value": 9_000_000]]) == "5 km")
         #expect(fields([]) == "")
-        #expect(W.rowFigure(F.plain(), fields: [["key": "distance", "value": 5_000_000]], viewer: metric) == nil)
+        #expect(W.rowFigure(F.plain(), fields: [["key": "distance", "value": 5_000_000]], locale: Units.enUS, viewer: metric) == nil)
     }
 
     @Test func rowFigureColumns() {
@@ -990,7 +994,7 @@ enum WorkoutFixtures {
         #expect(!W.isWorkout(t))
         #expect(W.sportOf(t) == nil)
         #expect(W.storedSportOf(t) == nil)
-        #expect(W.rowFigure(t, r, viewer: metric) == nil)
+        #expect(W.rowFigure(t, r, locale: Units.enUS, viewer: metric) == nil)
         #expect(W.rowReading(t, r, viewer: metric) == nil)
         #expect(W.workoutBests(t, [r], viewer: metric) == nil)
         #expect(W.paceDistance(W.sportEntry(of: t), system: .metric) == Workout.PaceDistance(unit: .km, count: 1))
@@ -1049,7 +1053,7 @@ enum WorkoutFixtures {
     @Test func rowFigureExtremes() {
         let t = F.workout("run")
         func line(_ fields: [JSONValue], _ system: UnitSystem = .metric) -> String? {
-            W.rowFigure(t, fields: fields, system: system, viewer: metric)
+            W.rowFigure(t, fields: fields, system: system, locale: Units.enUS, viewer: metric)
         }
         // 1e294 km, every digit grouped.
         #expect(line([["key": "distance", "value": 1e300], ["key": "moving", "value": 3130]])
