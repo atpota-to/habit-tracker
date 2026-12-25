@@ -37,6 +37,12 @@ struct JSPattern: Sendable {
         regex.firstMatch(in: text, range: Self.whole(text)).map { Self.match($0, in: NSString(string: text)) }
     }
 
+    /// `text.matchAll(/…/g)`'s answers.
+    func allMatches(in text: String) -> [Match] {
+        let whole = NSString(string: text)
+        return regex.matches(in: text, range: Self.whole(text)).map { Self.match($0, in: whole) }
+    }
+
     /// `/…/.test(text)`.
     func matches(_ text: String) -> Bool {
         regex.firstMatch(in: text, range: Self.whole(text)) != nil

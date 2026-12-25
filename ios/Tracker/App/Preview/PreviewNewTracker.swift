@@ -10,6 +10,7 @@
 //     -new-tracker "amount:Run;unit=km;color=brick;goal"
 //     -new-tracker "count:;press"             Next, stopped for want of a name
 //     -new-tracker ";search=run"              ideas found on the first step
+//     -new-tracker ";search=drink water;shape"    Shape it pressed, with -intelligence
 //     -new-tracker "count:Meals;space"        A private space chosen
 //     -new-tracker "health/steps;copy"        From Apple Health, copied in
 //     -new-tracker "amount:Run;leave"         "Leave without making Run?"
@@ -52,6 +53,7 @@ import TrackerKit
         }
         model.make(.open(step))
         if parts.contains("press") { model.press() }
+        if parts.contains("shape") { model.shape { model.make($0) } }
     }
 
     /// Asks the question on the way out, once the page is up.

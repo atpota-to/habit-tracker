@@ -9,13 +9,13 @@ import TrackerKit
 struct NewTrackerStepView: View {
     let model: NewTrackerViewModel
     let step: NewTrackerStep
-    let onIdea: (TrackerDraft) -> Void
+    let go: @MainActor (NewTrackerViewModel.Move) -> Void
     @Environment(\.layoutMode) private var layout
 
     var body: some View {
         Group {
             switch step {
-            case .kind: KindStep(model: model, onIdea: onIdea)
+            case .kind: KindStep(model: model, go: go)
             case .details: DetailsStep(model: model)
             case .goal: GoalStep(model: model)
             case .who: WhoStep(model: model)
@@ -30,7 +30,7 @@ struct NewTrackerStepView: View {
 
 private struct KindStep: View {
     @Bindable var model: NewTrackerViewModel
-    let onIdea: (TrackerDraft) -> Void
+    let go: @MainActor (NewTrackerViewModel.Move) -> Void
     @FocusState private var isSearching: Bool
     @Environment(\.searchFocus) private var searchFocus
 
@@ -41,12 +41,18 @@ private struct KindStep: View {
         )
         .shortcutSearch($isSearching)
         .submitLabel(.go)
-        // Return starts the first idea, and never submits the step.
-        .onSubmit { if let first = search.ideas.first, let idea = model.idea(first) { onIdea(idea.draft) } }
+        // Return starts the first idea, or shapes what found none, and never
+        // submits the step. It goes by what is typed now: a quick hand's
+        // Return comes before the page is drawn with its last letters.
+        .onSubmit {
+            let search = model.search
+            if let first = search.ideas.first, let idea = model.idea(first) { go(.idea(idea.draft)) } else if search.isShown { model.shape(go) }
+        }
         .submitScope()
         .shortcuts([Shortcut("/", "Search") { searchFocus() ? .handled : .ignored }])
         .onChange(of: search.said) { _, said in if !said.isEmpty { AccessibilityNotification.Announcement(said).post() } }
-        if search.isShown { Ideas(model: model, search: search, onIdea: onIdea) }
+        .onChange(of: isSearching) { if isSearching { model.shaper?.prepare() } }
+        if search.isShown { Ideas(model: model, search: search, go: go) }
         KindGrid(model: model)
     }
 }
@@ -55,7 +61,7 @@ private struct KindStep: View {
 private struct Ideas: View {
     let model: NewTrackerViewModel
     let search: IdeaSearch
-    let onIdea: (TrackerDraft) -> Void
+    let go: @MainActor (NewTrackerViewModel.Move) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s2) {
@@ -66,7 +72,7 @@ private struct Ideas: View {
                 ConceptList(label: "Ideas") {
                     ForEach(search.ideas, id: \.id) { preset in
                         if let idea = model.idea(preset) {
-                            ListRow(title: preset.name, subtitle: idea.words, target: .perform { onIdea(idea.draft) }) {
+                            ListRow(title: preset.name, subtitle: idea.words, target: .perform { go(.idea(idea.draft)) }) {
                                 RowIcon(
                                     icon: ConceptIcon(TrackerGlyph.name(for: TrackerGlyph.draftAsTracker(idea.draft))),
                                     color: TrackerLabels.colorIdOf(preset.color), size: .s40)
@@ -74,6 +80,9 @@ private struct Ideas: View {
                         }
                     }
                 }
+            }
+            if let shaper = model.shaper, shaper.isOffered {
+                ShapeItButton(model: shaper) { model.shape(go) }.padding(.top, Space.s1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
