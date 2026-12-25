@@ -148,7 +148,7 @@ private struct RoundsTable: View {
                     .hairline(.bottom)
                 ForEach(rows, id: \.index) { row in
                     HStack(spacing: 0) {
-                        line(TableLine(first: "\(row.n)", mine: row.mine, opponent: opponent.map { _ in row.opp }, number: number, side: side))
+                        line(TableLine(first: "\(row.n)", mine: words(row.mine), opponent: opponent.map { _ in words(row.opp) }, number: number, side: side))
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(Text(verbatim: Scorecard.spoken(row, opponent: opponent, isCricket: isCricket)))
                         if editable {
@@ -167,6 +167,9 @@ private struct RoundsTable: View {
     }
 
     private func line(_ line: TableLine) -> some View { line }
+
+    /// A turn breaks between its numbers, never inside "19 ×1".
+    private func words(_ side: String) -> String { isCricket ? LineBreaks.keepParts(side) : side }
 
     private func actions(on row: RoundRow) -> [MenuItem] {
         let delete = MenuItem(title: "Delete", role: .destructive) { onDelete(row) }
