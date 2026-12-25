@@ -42,9 +42,13 @@ public extension TrackerStore {
     /// - Parameter challenges: nil: the ones you made. Pass the ones you joined
     ///   too to have their records.
     func areaMembers(of f: RepoRecord?, challenges: [RepoRecord]? = nil) -> AreaMembers {
+        areaMembers(of: f, Areas.Known(trackers: trackers, challenges: challenges ?? self.challenges))
+    }
+
+    /// The same of one of several, whose records are looked up once.
+    internal func areaMembers(of f: RepoRecord?, _ known: Areas.Known) -> AreaMembers {
         let cur = f.flatMap { currentFolder($0.uri) } ?? f
-        return Areas.areaMembers(cur, part: folderPart(of: cur), trackers: trackers,
-                                 challenges: challenges ?? self.challenges, privateRead: privateTrackersRead)
+        return Areas.areaMembers(cur, part: folderPart(of: cur), known: known, privateRead: privateTrackersRead)
     }
 
     /// `areasContaining`: the areas holding a tracker or a challenge; one kept
