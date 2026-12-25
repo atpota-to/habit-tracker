@@ -27,6 +27,12 @@ struct FirstRunBar: View {
                     }
                     .buttonStyle(BarButtonStyle())
                     .disabled(state.busy != nil)
+                    // The bar's words stay a bar's size, so a long press shows
+                    // them large.
+                    .accessibilityShowsLargeContentViewer {
+                        ConceptIconView(.chevronLeft)
+                        Text(verbatim: "Back")
+                    }
                     .transition(.opacity)
                 } else {
                     BrandMark().padding(.leading, 14).transition(.opacity)
@@ -41,11 +47,13 @@ struct FirstRunBar: View {
                     .foregroundStyle(Palette.dim)
                     .contentTransition(.opacity)
                     .lineLimit(1)
+                    .accessibilityShowsLargeContentViewer()
                 Button("Skip") { model.skip() }
                     .buttonStyle(.concept(.text, size: .sm, busy: state.busy == .skip))
                     .disabled(state.busy != nil && state.busy != .skip)
                     .keyboardShortcut(.cancelAction)
                     .accessibilityLabel(Text(verbatim: Self.skipLabel))
+                    .accessibilityShowsLargeContentViewer { Text(verbatim: "Skip") }
             }
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }

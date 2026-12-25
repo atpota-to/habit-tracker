@@ -116,11 +116,7 @@ nonisolated final class HomeUITests: XCTestCase {
             app.launchArguments = ["-fixture"] + state
             app.launch()
             XCTAssertTrue(app.buttons[isPad ? "Log something" : "Log"].firstMatch.waitForExistence(timeout: 60))
-            try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
-                XCTContext.runActivity(named: "\(state): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-                // The system's own tab bar and its accessory's edges.
-                return issue.element?.elementType == .tabBar
-            }
+            try auditThemes(app, state.joined(separator: " "))
         }
     }
 }

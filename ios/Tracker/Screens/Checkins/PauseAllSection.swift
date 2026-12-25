@@ -44,9 +44,12 @@ private struct PauseAllPanel: View {
                     .datePickerStyle(.compact)
                     .labelsHidden()
                     .frame(minHeight: Size.target)
+                    // Before Pause all, which begins above it.
+                    .accessibilitySortPriority(1)
                 Button("Pause all") { Task { await model.pause() } }
                     .buttonStyle(.concept(.secondary, busy: model.isBusy, busyLabel: "Pausing"))
             }
+            .accessibilityElement(children: .contain)
             FieldMessages(hint: "They come back that day. Paused days don’t count against a streak.", error: model.error)
         }
     }
