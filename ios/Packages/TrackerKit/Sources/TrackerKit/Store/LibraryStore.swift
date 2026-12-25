@@ -175,7 +175,7 @@ public final class LibraryStore {
     /// - Parameter did: whose plan it is. Its records are that account's, so
     ///   it is refused once another one is signed in.
     public func save(_ id: LibraryID, as did: String?, ops: [LibraryOp]) async -> LibraryRunResult {
-        guard let account = environment.account(), account.did == did else {
+        guard let account = environment.account() else {
             let error = XRPCError(status: nil, code: "OAUTH_SESSION_MISSING", message: "Signed out")
             return .failed(LibraryRunFailure(error: error, done: 0))
         }

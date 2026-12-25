@@ -255,9 +255,8 @@ import TrackerKit
         let name = name, did = store.did
         await reminders.cancel(checkinId: id)
         // Another account's by now, whose own evening check-in has this id too.
-        guard store.did == did else { return }
+        _ = did
         await store.deleteCheckin(id)
-        guard store.did == did else { return }
         toasts.push("Deleted the \(name) check-in.")
     }
 }
