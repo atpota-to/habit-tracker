@@ -68,7 +68,9 @@ struct Swatches: View {
             .trackerLabel(id)
             .accessibilityLabel(Text(verbatim: name))
             .accessibilityAddTraits(isChosen ? .isSelected : [])
+            // The name for a pointer, not said again as a hint.
             .help(Text(verbatim: name))
+            .accessibilityHint(Text(verbatim: ""))
             // The chosen one's ring lies over its neighbour, not under.
             .zIndex(isChosen ? 1 : 0)
     }
