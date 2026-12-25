@@ -53,6 +53,7 @@ import UIKit
 
     private func go() async {
         say("\(store.trackers.count) trackers at start")
+        await loaded()
         await quiet()
         said("launch, until it is quiet")
         say("\(store.trackers.count) trackers, \(store.entriesByTracker.values.reduce(0) { $0 + $1.count }) entries, \(store.checkinRecords.count) check-ins")
@@ -143,6 +144,12 @@ import UIKit
         let windows = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }
         return windows.flatMap(all).filter { $0.window != nil && $0.bounds.width > 200 && $0.convert($0.bounds, to: nil).intersects($0.window!.bounds) }
             .max { $0.contentSize.height < $1.contentSize.height }
+    }
+
+    /// Until the account has been read whole, or a minute: a main thread with
+    /// nothing to do may be waiting for it.
+    private func loaded() async {
+        for _ in 0 ..< 600 where store.loadedAt == nil { try? await Task.sleep(for: .milliseconds(100)) }
     }
 
     /// Until the main thread has had nothing to do for a second.
