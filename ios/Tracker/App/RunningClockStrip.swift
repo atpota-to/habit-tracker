@@ -96,11 +96,14 @@ private struct ClockRow: View {
             PulsingDot()
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 0) {
-                    Button(action: open) { Text(verbatim: model.name).type(.rowSm, weight: .heavy).lineLimit(1).frame(minHeight: Size.target) }
-                        .buttonStyle(.plain)
-                        // The strip's words stay a bar's size on a phone, so a
-                        // long press shows them large.
-                        .accessibilityShowsLargeContentViewer { Text(verbatim: model.name) }
+                    Button(action: open) {
+                        Text(verbatim: model.name).type(.rowSm, weight: .heavy).lineLimit(1)
+                            .frame(minHeight: Size.target).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    // The strip's words stay a bar's size on a phone, so a long
+                    // press shows them large.
+                    .accessibilityShowsLargeContentViewer { Text(verbatim: model.name) }
                     category
                 }
                 if isLocal {

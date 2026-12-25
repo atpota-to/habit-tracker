@@ -222,6 +222,10 @@ struct WrappedPrompt: ViewModifier {
     let words: String?
     var role: TypeRole = .row
     let isShown: Bool
+    /// The field stays as tall once there is text. A search gives the room to
+    /// what it found.
+    var keepsItsRoom = true
+    @Environment(\.dynamicTypeSize) private var textSize
 
     nonisolated static func isNeeded(for prompt: String?, at size: DynamicTypeSize) -> Bool {
         size.isAccessibilitySize && prompt?.isEmpty == false
@@ -229,7 +233,7 @@ struct WrappedPrompt: ViewModifier {
 
     func body(content: Content) -> some View {
         ZStack(alignment: .leading) {
-            if let words {
+            if let words, isShown || keepsItsRoom {
                 Text(verbatim: words).type(role, weight: .regular).foregroundStyle(Palette.placeholder)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.vertical, Space.s2)
@@ -237,7 +241,8 @@ struct WrappedPrompt: ViewModifier {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
-            content
+            // A line as tall as the box puts the caret on its ring.
+            content.padding(.vertical, textSize.isAccessibilitySize ? Space.s2 : 0)
         }
     }
 }

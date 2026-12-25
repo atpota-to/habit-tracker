@@ -17,6 +17,9 @@ public struct WidgetSnapshot: Sendable, Hashable, Codable {
     public var did: String?
     /// ISO 8601.
     public var writtenAt: String
+    /// The local day `today` and `doneToday` are of, where the phone was then;
+    /// empty for nobody.
+    public var day: String
     /// Has anything of the account been read on this device? Until it has, an
     /// empty list says nothing.
     public var isRead: Bool
@@ -38,7 +41,7 @@ public struct WidgetSnapshot: Sendable, Hashable, Codable {
     /// The one you are in that ends soonest.
     public var challenge: ChallengeStandingSnapshot?
 
-    public init(version: Int = WidgetSnapshot.currentVersion, did: String?, writtenAt: String, isRead: Bool = false, checkinsRead: Bool = false,
+    public init(version: Int = WidgetSnapshot.currentVersion, did: String?, writtenAt: String, day: String = "", isRead: Bool = false, checkinsRead: Bool = false,
                 trackers: [TrackerSnapshot] = [], folders: [FolderSnapshot] = [], checkins: [CheckinSnapshot] = [], doneToday: [String] = [],
                 nextCheckin: NextCheckinSnapshot? = nil, checkinMoments: [CheckinMoment] = [], pausedUntil: Date? = nil,
                 today: DayProgressSnapshot = DayProgressSnapshot(done: 0, total: 0, remaining: []),
@@ -46,6 +49,7 @@ public struct WidgetSnapshot: Sendable, Hashable, Codable {
         self.version = version
         self.did = did
         self.writtenAt = writtenAt
+        self.day = day
         self.isRead = isRead
         self.checkinsRead = checkinsRead
         self.trackers = trackers
@@ -71,18 +75,17 @@ public struct WidgetSnapshot: Sendable, Hashable, Codable {
 }
 
 extension WidgetSnapshot {
-    /// Was it written on `now`'s day? One from yesterday still names the
-    /// trackers, and nothing in it is done today.
-    public func isOfDay(_ now: Date, cal: JSCalendar) -> Bool {
-        JSDate.parse(writtenAt, cal: cal).map { cal.dayKey($0) == cal.dayKey(now) } ?? false
-    }
+    /// Is it of `now`'s day? One from yesterday still names the trackers, and
+    /// nothing in it is done today. The day it was made for is kept, not worked
+    /// out from `writtenAt`: the phone may be in another zone since.
+    public func isOfDay(_ now: Date, cal: JSCalendar) -> Bool { day == cal.dayKey(now) }
 
-    /// Whether it says what `other` does. When it was written only counts by
-    /// its day.
-    public func says(whatIsIn other: WidgetSnapshot, cal: JSCalendar) -> Bool {
+    /// Whether it says what `other` does. When in its day it was written
+    /// doesn't count.
+    public func says(whatIsIn other: WidgetSnapshot) -> Bool {
         var same = other
         same.writtenAt = writtenAt
-        return same == self && (JSDate.parse(other.writtenAt, cal: cal).map { isOfDay($0, cal: cal) } ?? false)
+        return same == self
     }
 
     /// The next check-in at `now`, however long ago this was written.
@@ -199,7 +202,7 @@ extension WidgetSnapshot {
                                             cal: r.cal) { r.health[$0] }
         let key = r.cal.dayKey(r.now)
         return WidgetSnapshot(
-            did: r.did, writtenAt: ISOTime.string(r.now), isRead: r.isRead, checkinsRead: r.checkinsRead, trackers: live.map(snapshot),
+            did: r.did, writtenAt: ISOTime.string(r.now), day: key, isRead: r.isRead, checkinsRead: r.checkinsRead, trackers: live.map(snapshot),
             folders: r.areas.map { FolderSnapshot($0.folder, $0.members) },
             checkins: (r.checkins?.checkins ?? []).compactMap { CheckinSnapshot($0, trackers: live, health: r.health, cal: r.cal) },
             doneToday: live.filter { isDone($0, r.entriesByTracker[$0.uri] ?? [], key) }.map(\.uri),

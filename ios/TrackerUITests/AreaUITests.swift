@@ -30,6 +30,17 @@ nonisolated final class AreaUITests: XCTestCase {
         app.buttons[item].firstMatch.tap()
     }
 
+    /// Presses it once it stays where it is: the sheet's foot moves with the
+    /// keyboard, and with a line that comes or goes under a field.
+    @MainActor private func press(_ button: XCUIElement) {
+        var last = CGRect.null
+        for _ in 0 ..< 20 where button.frame != last {
+            last = button.frame
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        button.tap()
+    }
+
     /// A tracker's button logs from here; its name opens it, and Back returns.
     @MainActor func testItsRows() {
         let app = open()
@@ -87,10 +98,10 @@ nonisolated final class AreaUITests: XCTestCase {
         wait(name)
         name.tap()
         name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
-        app.buttons["Save"].firstMatch.tap()
+        press(app.buttons["Save"].firstMatch)
         wait(starting(app, "Give the area a name"))
         name.typeText("Health")
-        app.buttons["Save"].firstMatch.tap()
+        press(app.buttons["Save"].firstMatch)
         XCTAssertTrue(name.waitForNonExistence(timeout: 10))
         wait(app.staticTexts["Health"].firstMatch)
         wait(app.buttons["More for Health"].firstMatch)

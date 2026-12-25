@@ -98,6 +98,8 @@ public protocol InboxFile: Sendable {
                 continue
             case .startClock(let id, let category):
                 guard let tracker = store.tracker(byUri: id) else { break }
+                // Archived since: a clock on it could never be stopped.
+                if store.refuseArchived(tracker) { continue }
                 let next = timed.indices.dropFirst(i + 1).first { timed[$0].request.isClock }
                 if let next, let running = store.runningTimer, began(running, after: timed[next].at) {
                     // Started and stopped before the clock that runs now
