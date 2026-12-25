@@ -175,7 +175,10 @@ private struct SummaryAnswerRow: View {
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     .layoutValue(key: RowPart.self, value: .words)
-                    if !stacks { reading.multilineTextAlignment(.trailing).layoutValue(key: RowPart.self, value: .value) }
+                    if !stacks {
+                        Text(verbatim: BalancedLines.stacked(row.name)).type(.row, weight: .bold).rowMeasure()
+                        reading.multilineTextAlignment(.trailing).layoutValue(key: RowPart.self, value: .value)
+                    }
                     ConceptIconView(.chevronRight, size: 16, relativeTo: .callout).foregroundStyle(Palette.iconDim).padding(.leading, -2)
                 }
                 .padding(.vertical, 6)

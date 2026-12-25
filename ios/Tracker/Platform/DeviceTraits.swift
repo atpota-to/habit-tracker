@@ -3,6 +3,7 @@
 // `src/utils/device.js`, `geom.js`). A view reads `\.accessibilityReduceMotion`
 // and `\.layoutMode` instead: they follow its window.
 
+import TrackerKit
 import UIKit
 
 enum DeviceTraits {
@@ -11,6 +12,9 @@ enum DeviceTraits {
 
     /// An iPhone, whatever the window's width.
     static var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+
+    /// What a sentence calls it.
+    static var word: DeviceWord { isPhone ? .iPhone : .iPad }
 
     /// It can take a photo: false without a camera, and where Screen Time or
     /// an organisation keeps it from apps.

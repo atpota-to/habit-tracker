@@ -81,13 +81,14 @@ struct NoteInput: View {
         let l = trackerLabel.palette
         let shape: RoundedRectangle = .rounded(Radius.field)
         let isOnCard = surface == .card
-        return TextField(text: $text, prompt: promptText, axis: .vertical) { Text(verbatim: label) }
-            .type(.row, weight: .medium)
+        return TextField(text: $text, prompt: Text(verbatim: prompt ?? "").foregroundStyle(.clear), axis: .vertical) { Text(verbatim: label) }
             // As high as its words, as `ConceptTextArea`'s: what is under them is
             // the box's, which writes on.
             .lineLimit(1...)
             .focused(focus ?? $ownFocus)
             .modifier(CaretByTouch(text: text, isFocused: isFocused))
+            .modifier(PromptBehind(words: promptText, isShown: text.isEmpty))
+            .type(.row, weight: .medium)
             .foregroundStyle(surface.ink(trackerLabel))
             .tint(surface.ink(trackerLabel))
             .frame(maxWidth: .infinity, minHeight: max(line * CGFloat(minLines), 92), alignment: .topLeading)

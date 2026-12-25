@@ -25,7 +25,7 @@ enum PreviewHealth {
         guard let mode = world.arguments.health else { return nil }
         let folder = world.files.snapshot(did: world.did ?? "none").deletingLastPathComponent().appending(path: "health", directoryHint: .isDirectory)
         let kit: any HealthKitStore = mode == .system ? SystemHealthKitStore() : PreviewHealthKit(mode, now: world.clock.now(), cal: world.clock.cal)
-        return HealthEngine(kit: kit, folder: folder, word: DeviceTraits.isPhone ? .iPhone : .iPad, clock: world.clock, log: .system("health"))
+        return HealthEngine(kit: kit, folder: folder, word: DeviceTraits.word, clock: world.clock, log: .system("health"))
     }
 
     /// `-health-sheet <step>`; nil when it isn't asked for, or was opened.
