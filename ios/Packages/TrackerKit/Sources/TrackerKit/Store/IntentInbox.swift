@@ -70,13 +70,19 @@ public protocol InboxFile: Sendable {
     ///
     /// Nothing is taken out of the file with nobody signed in, nor while the
     /// account's records haven't been read at all, since no request could find
-    /// its tracker.
+    /// its tracker. One whose tracker a load couldn't read waits for the next,
+    /// and what was asked of the clock after it does too.
     public func drain() {
         guard let did = store.did, store.trackersReady else { return }
         let lines: [Data]
+        var clockWaits = false
         do {
             lines = try file.take { line in
-                Self.request(line).map { JSText.utf8Equal($0.did, did) } ?? true
+                guard let request = Self.request(line) else { return true }
+                guard JSText.utf8Equal(request.did, did) else { return false }
+                let isUnread = request.trackerID.map { store.tracker(byUri: $0) == nil && !store.isTrackerGone($0) } ?? false
+                if request.isClock { clockWaits = clockWaits || isUnread }
+                return !(isUnread || request.isClock && clockWaits)
             }
         } catch {
             log(.warning, "intent inbox: not read")
@@ -165,6 +171,15 @@ private extension InboxRequest {
         switch kind {
         case .startClock, .stopClock: true
         case .logNumber, .setDone, .clearDay, .addListEntry: false
+        }
+    }
+
+    /// The tracker it is for; nil for a stop, which names none.
+    var trackerID: String? {
+        switch kind {
+        case .logNumber(let id, _), .setDone(let id, _), .clearDay(let id), .startClock(let id, _),
+             .addListEntry(let id, _, _, _): id
+        case .stopClock: nil
         }
     }
 }
