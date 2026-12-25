@@ -62,6 +62,24 @@ nonisolated final class TrackersTests: XCTestCase {
         wait(starting(app, "Meditate, 13-day streak"), 10)
     }
 
+    /// Held, a row lifts its tile over what it offers. The system draws the tile
+    /// in a host with none of the app's environment.
+    @MainActor func testHoldingARowShowsWhatItOffers() {
+        let app = open()
+        wait(starting(app, "Run, 14.1"))
+        for name in ["Run", "Water", "Garden log"] {
+            starting(app, "\(name), ").press(forDuration: 1.2)
+            wait(app.buttons["Open \(name)"], 10)
+            guard name != "Garden log" else { break }
+            // A press outside puts it away.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+            XCTAssertTrue(app.buttons["Open \(name)"].waitForNonExistence(timeout: 10))
+        }
+        app.buttons["Edit"].tap()
+        wait(app.textFields["Name"], 10)
+        XCTAssertEqual(app.textFields["Name"].value as? String, "Garden log")
+    }
+
     @MainActor func testSearch() {
         let app = open()
         wait(starting(app, "Water, "))
@@ -132,8 +150,39 @@ nonisolated final class TrackersTests: XCTestCase {
             let close = app.buttons["Close panel"]
             wait(close, 10)
             XCTAssertTrue(app.buttons["Edit Run"].exists)
-            app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
+            XCTAssertTrue(HardwareKey.escape.press())
             XCTAssertTrue(close.waitForNonExistence(timeout: 10), "\(orientation.rawValue)")
+        }
+    }
+
+    /// The system puts the panel away as the iPad turns, then shows it beside
+    /// the board: with the tracker still in it, never an empty column. One that
+    /// was closed stays closed.
+    @MainActor func testThePanelKeepsItsTrackerAsTheIPadTurns() throws {
+        try XCTSkipUnless(isPad, "A phone's tile opens its page")
+        let device = XCUIDevice.shared
+        device.orientation = .portrait
+        defer { device.orientation = .portrait }
+        let app = open("/trackers/board"), run = app.buttons["Run. Show in the panel"], edit = app.buttons["Edit Run"]
+        for pressesTheBoard in [false, true] {
+            wait(run, 60)
+            run.tap()
+            wait(edit, 10)
+            if pressesTheBoard {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)).tap()
+                XCTAssertTrue(edit.waitForNonExistence(timeout: 10))
+            }
+            device.orientation = .landscapeLeft
+            XCTAssertTrue(run.wait(for: \.isSelected, toEqual: true, timeout: 10))
+            wait(edit, 10)
+            app.buttons["Close panel"].tap()
+            XCTAssertTrue(edit.waitForNonExistence(timeout: 10))
+            device.orientation = .portrait
+            wait(run, 10)
+            device.orientation = .landscapeLeft
+            wait(run, 10)
+            XCTAssertFalse(edit.waitForExistence(timeout: 2))
+            device.orientation = .portrait
         }
     }
 

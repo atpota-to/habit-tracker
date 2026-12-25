@@ -48,16 +48,28 @@ struct TrackersScreen: View {
         .shortcutSearch($isSearching)
         // One that came with the page, from Siri: the phone's field is there only once it is opened.
         .onChange(of: router.trackersView.query, initial: true) { _, query in if !query.isEmpty { isSearchOpen = true } }
-        .inspector(isPresented: Binding(get: { selected != nil }, set: { if !$0 { close() } })) {
+        .inspector(isPresented: Binding(get: { selected != nil }, set: { heardTile = router.trackersView.systemPanel(isShown: $0) })) {
             if let selected {
                 BoardInspector(tracker: selected, onClose: close, escapeCloses: !isSearching).id("\(selected.uri) \(asked)")
                     .inspectorColumnWidth(Size.inspectorW)
             }
         }
+        .background { underStatusBar }
         .saysLoadError(store.status == .error)
         .onAppear(perform: arrive)
         .onChange(of: router.path(of: .trackers).isEmpty) { arrive() }
         .onChange(of: layout) { if layout == .phone { router.trackersView.becameCompact() } }
+    }
+
+    /// An inspector keeps the page and the panel out of the status bar's strip,
+    /// which showed the system's white over the canvas: each runs up under it.
+    private var underStatusBar: some View {
+        HStack(spacing: 0) {
+            layout == .phone ? Palette.page : Palette.canvas
+            if selected != nil { Palette.page.frame(width: Size.inspectorW).transition(.move(edge: .trailing)) }
+        }
+        .animation(.default, value: selected != nil)
+        .ignoresSafeArea()
     }
 
     private var isBoard: Bool { router.trackersView.mode == .board }
