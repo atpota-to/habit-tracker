@@ -2421,7 +2421,9 @@ part way, so it has no name yet.`; else `Adding people stopped part way, so
 - iPad preview (`How it will look`): a card with the group's row (title the
   name, subtitle `Yours · {n} members` via `groupRowWords(mine: true,
   members: 1 + picks)`, lock icon) or `Give it a name to see it here.`
-- Success: toast `{name} is ready.` and replace with `.group(uri:)`.
+- Success: toast `{name} is ready.` and replace with `.group(uri:)`. Someone
+  picked while it was being made waits in the group's Add people (the web
+  leaves them out and says nothing).
 - **Leave guard** (exit with a name or people chosen, before it is made):
   `ConfirmSheet` title `Leave without making {name}?` (else `Leave without
   making it?`), message `What you’ve set up so far isn’t kept.`, buttons
@@ -3370,7 +3372,8 @@ and has a handle or a display name, as `{ did, handle, displayName }`
    a new one → New group's own steps (§6.7; `NewGroupModel` over
    `SpaceStore.createGroupSteps`, NET). One that stops part way is listed and
    said, and the challenge waits: the next Create goes on with that group, and
-   nothing else is written until everyone still picked is in it. (The web's
+   nothing else is written until everyone still picked is in it, someone
+   picked while it was being made too. (The web's
    `createGroup` leaves such a group on the host, unlisted, and Create again
    makes a second.)
 2. `createChallenge(challengeFields(...), space:)` (OFF; a public one

@@ -31,7 +31,7 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   Live Activity, and their tests, built between 21 and 25 December 2026 on a
   Mac with Xcode 27.2, over the package's first half, built on Linux on 17
   and 18 December.
-- **Tests** (2026-12-25). The package: 5,133 tests in 438 suites, all passing
+- **Tests** (2026-12-25). The package: 5,140 tests in 438 suites, all passing
   on macOS. `TrackerTests`: 933, all passing on an iPhone 17; on an iPad Air
   11 the 929 there were at `86690e7a` passed. `TrackerUITests`: 286, in 35
   files. In the last whole run on the iPhone, at the same commit, 275 passed,
@@ -1049,7 +1049,7 @@ runs over the ported functions), then by a critic pass.
   words on the rows, the tiles and Home (`paceClause`; 05 §5.5.2) waits on
   K2.5's `TrackerPage` pace, and the library row, tile and Home lines
   (`libraryRowWords`, `libraryTile`) on K2.4b.
-  **Built** on 22 December 2026. Among its suites: `HomeModelTests` (54),
+  **Built** on 22 December 2026. Among its suites: `HomeModelTests` (57),
   `BoardGroupsTests` (14), `BoardTilesTests` (16), `ChartModelsTests` (16),
   `DashboardTests` (32), `OneTapTests` (8), `QuickLogTests` (8),
   `EntryGuardrailsTests` (5).

@@ -5362,8 +5362,8 @@ and a day whose rows carry none reads `'Done'`.
   invalid now → `[]`; for each tracker in check-in order: skip not live,
   `pending.has(uri)`, project; `w = dayWords(t, entries, key, { partsState })`; none → skip;
   `last = today's entries' stamps (updatedAt || createdAt || endedAt) with finite Date.parse, .sort().pop()`
-  (string sort of ISO stamps; the port leaves out an `auto` entry with no
-  `startedAt`, C-246); `clock = w.clock && last ? hhmm(new Date(Date.parse(last))) : null`;
+  (string sort of ISO stamps; the port leaves out a stamp that is its own
+  day's noon in UTC, on an entry with no `startedAt`, C-246); `clock = w.clock && last ? hhmm(new Date(Date.parse(last))) : null`;
   push `{ uri, name: name || 'Untitled', color: colorIdOf(t), glyph: glyphNameFor(t), value: clock ? `${w.text} · ${clock}` : w.text }`.
   D1: `['Meditate: Done · 07:12', 'Weight: 71.4 kg · 07:05', 'Reading: 1h 06m']`.
 - `todayTrackers({ trackers, entriesByTracker, config, now })`: key =
