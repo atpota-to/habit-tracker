@@ -86,8 +86,8 @@ import UIKit
 
     private var reading: LogSheetState.Reading { Self.reading(store, sync, health, clock) }
 
-    /// The minute moved on.
-    func refresh() { state.update(reading) }
+    /// The minute moved on, or the app is in front again.
+    func refresh() { state.update(reading, typing: typed != nil) }
 
     /// Keeps the day, and what Today means, as the minutes go.
     func keepTime() async {
@@ -107,7 +107,7 @@ import UIKit
     /// Follows the store and the network until the sheet goes.
     func keepUp() async {
         for await reading in Observations({ [store, sync, health, clock] in Self.reading(store, sync, health, clock) }) {
-            state.update(reading)
+            state.update(reading, typing: typed != nil)
         }
     }
 
@@ -265,9 +265,13 @@ import UIKit
     /// Log it. → the field that says why it can't be saved yet, to take focus.
     @discardableResult
     func save() -> LogSheetState.Focus? {
+        let isTyping = typed != nil, day = state.date
         if let typed { state.amount = typed }
         typed = nil
-        state.update(reading)
+        state.update(reading, typing: isTyping)
+        // The day turned with nothing typed, and the figure on Log was the
+        // last one's: the new day's is there to be seen before it is logged.
+        guard state.date == day else { return nil }
         switch state.save() {
         case .refused: return nil
         case .focus(let field): return field

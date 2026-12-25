@@ -128,6 +128,8 @@ import Observation
     @ObservationIgnored var confirming: [SingletonSlice: Task<Bool, Never>] = [:]
     /// What the spaces were when the store last looked at them.
     @ObservationIgnored var lastSpaceKey: String?
+    /// The public tracker collections the last load read whole.
+    public internal(set) var trackerReads: Set<String> = []
     /// The tracker collections the last load read whole, by space. An area's
     /// screen draws by it, so it is watched.
     var spaceTrackerReads: [String: Set<String>] = [:]
@@ -232,7 +234,7 @@ import Observation
     var noAccount: Bool { did == nil }
 
     /// `isOnline()`.
-    var isOnline: Bool { connectivity.isOnline }
+    public var isOnline: Bool { connectivity.isOnline }
 
     /// `nowIso()`.
     var nowIso: String { ISOTime.string(clock.now()) }
@@ -312,9 +314,10 @@ import Observation
     /// the whole account is made from.
     public var snapshot: StoreSnapshot { StoreSnapshot(slices, runningTimer: runningTimer, known: known) }
 
-    /// Writes the snapshot, and Apple Health's figures, now: the app is
-    /// leaving the screen.
+    /// Writes the snapshot, Apple Health's figures, and what the outbox's log
+    /// misses, now: the app is leaving the screen.
     public func persistNow() {
+        outbox.store()
         snapshots.persistNow()
         health.overlay.persistNow()
     }

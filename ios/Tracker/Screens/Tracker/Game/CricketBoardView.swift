@@ -38,6 +38,7 @@ struct CricketBoardView: View {
                             .accessibilityAction { press(row.key) }
                     }
                 }
+                .padding(.vertical, Space.s1)
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text(verbatim: "Marks on 20 down to 15 and the bull. Press a number to add a mark this turn."))
@@ -72,7 +73,7 @@ struct CricketBoardView: View {
         Text(verbatim: words).type(.caption, weight: isThrowing ? .heavy : .bold)
             .foregroundStyle(isThrowing ? Palette.ink : Palette.dim)
             .lineLimit(1)
-            .padding(.bottom, 2)
+            .padding(.bottom, 4)
             .overlay(alignment: .bottom) { if isThrowing { Rectangle().fill(Palette.ink).frame(height: 1) } }
             .padding(.horizontal, Space.s2)
     }

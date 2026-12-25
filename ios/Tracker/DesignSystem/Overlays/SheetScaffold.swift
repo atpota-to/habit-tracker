@@ -118,6 +118,8 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, has(Leading.self) ? 0 : Space.s1)
+            // Before the ×, which starts higher than the description does.
+            .accessibilitySortPriority(1)
             if showClose {
                 IconButton(label: closeLabel, icon: .close, iconSize: 18, action: close)
                     .keyboardShortcut(escapeCloses ? .cancelAction : nil)
@@ -128,6 +130,7 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
         .padding(.horizontal, 6)
         .padding(.top, layout == .phone ? Self.underGrabber : Space.s6)
         .padding(.horizontal, headScrolls ? 0 : side)
+        .accessibilityElement(children: .contain)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
     }
 

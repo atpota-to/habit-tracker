@@ -155,6 +155,7 @@ private struct RoundsTable: View {
                             MoreMenu(label: "Change \(isCricket ? "turn" : "round") \(row.n)", items: actions(on: row))
                                 .accessibilityFocused(focus, equals: .round(row.index))
                                 .frame(width: Self.menu, alignment: .trailing)
+                                .padding(.vertical, 6)
                         }
                     }
                     .hairline(.bottom, row.index == rows.last?.index ? .clear : Palette.rule)

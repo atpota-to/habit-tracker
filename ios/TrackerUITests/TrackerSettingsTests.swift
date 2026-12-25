@@ -200,10 +200,7 @@ nonisolated final class TrackerSettingsTests: XCTestCase {
         for route in routes {
             let app = open(route)
             XCTAssertTrue(app.staticTexts.firstMatch.waitForExistence(timeout: 60))
-            try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
-                XCTContext.runActivity(named: "\(route): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-                return issue.element?.elementType == .tabBar
-            }
+            try auditThemes(app, route)
         }
     }
 }

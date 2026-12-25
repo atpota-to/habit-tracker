@@ -197,11 +197,13 @@ private struct HistoryRow: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .top, spacing: Space.s3))
         HStack(alignment: .top, spacing: Space.s3) {
             layout {
-                when
+                // Beside photos, the day and its time are read in one go, first.
+                when.modifier(ReadsFirst(isOn: !isPlain))
                 what
             }
             .padding(.vertical, Self.air)
-            .modifier(OneRead(isPlain: item.images.isEmpty && (compact || item.route == nil)))
+            .modifier(OneRead(isPlain: isPlain))
+            .accessibilitySortPriority(isPlain ? 0 : 1)
             .modifier(RowFocus(isOn: actions.isEmpty, id: item.id, focus: focus))
             if !actions.isEmpty {
                 MoreMenu(
@@ -213,9 +215,15 @@ private struct HistoryRow: View {
                 .modifier(RowFocus(isOn: true, id: item.id, focus: focus))
             }
         }
+        // What a row with photos says comes before its menu, which starts higher.
+        .modifier(ReadInOrder(isOn: !isPlain))
         .padding(.horizontal, compact ? 0 : 6)
         .contentShape(.rect)
     }
+
+    /// No photo to stop at. A route is read with the words, "Route of the run
+    /// yesterday, 6.1 km": it is only looked at.
+    private var isPlain: Bool { item.images.isEmpty }
 
     /// Over and under a row's words, and part of what VoiceOver frames: the
     /// row is swiped, so its words are 44 points tall there too.
@@ -256,7 +264,7 @@ private struct HistoryRow: View {
     private var words: String { compact ? TrackerPageViewModel.cut(item.text) : item.text }
 }
 
-/// Read in one go, unless there is a picture in it to stop at.
+/// Read in one go, unless there are photos in it to stop at.
 private struct OneRead: ViewModifier {
     let isPlain: Bool
 
@@ -267,6 +275,14 @@ private struct OneRead: ViewModifier {
         } else {
             content.accessibilityElement(children: .contain)
         }
+    }
+}
+
+private struct ReadsFirst: ViewModifier {
+    let isOn: Bool
+
+    func body(content: Content) -> some View {
+        if isOn { content.accessibilityElement(children: .combine).accessibilitySortPriority(1) } else { content }
     }
 }
 

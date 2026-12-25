@@ -38,7 +38,7 @@ private struct PageFootBar<Foot: View>: ViewModifier {
                 // More than the home indicator, or a hardware keyboard's bar.
                 .onGeometryChange(for: Bool.self) { $0.safeAreaInsets.bottom > 160 } action: { hasKeyboard = $0 }
         } else {
-            content
+            content.hidesTabBar(false)
         }
     }
 

@@ -200,11 +200,11 @@ extension TrackerStore {
     /// `clearRunningTimer`. A clock of this device's alone deletes nothing: the
     /// public record, if there is one, is another device's running clock.
     func endClock() {
-        let local = isLocalClock()
+        let ended = runningTimer
         timerEpoch += 1
         runningTimer = nil
         persist()
-        if !local { enqueueDelete(.timer, "self") }
+        if !isLocalClock(ended) { enqueueTimer(nil, knowing: ended) }
     }
 }
 
@@ -219,6 +219,7 @@ private extension TrackerStore {
     /// `putRunningTimer`, with the state: `running` runs from now on, and other
     /// devices hear of it unless it is this one's alone.
     func run(_ running: RunningClock) {
+        let known = runningTimer
         runningTimer = running
         persist()
         timerEpoch += 1
@@ -227,35 +228,20 @@ private extension TrackerStore {
                                  "startedAt": .string(running.startedAt), "createdAt": .string(running.startedAt)]
         if let category = running.category, !category.isEmpty { value["category"] = .string(category) }
         if let note = running.note, !note.isEmpty { value["note"] = .string(note) }
-        enqueuePut(.timer, "self", value)
+        enqueueTimer(value, knowing: known)
     }
 
     /// A clock whose tracker isn't here. It is let go only once the tracker is
-    /// known to be gone, and kept while it may only not have loaded.
+    /// known to be gone, and goes on while it may only not have loaded: its
+    /// session would be lost, on every device. (The web lets a public one go
+    /// as soon as any load has landed.)
     func settleGoneTracker(of running: RunningClock) {
-        guard isLocalClock(running) else {
-            if status == .ready { endClock() }
+        guard isTrackerGone(running.trackerUri) else {
+            if trackersReady || isLocalClock(running) { sayClock(.clockNotLoaded) }
             return
         }
-        if status == .ready, isOrphaned(running) {
-            endClock()
-            sayClock(.clockOrphaned)
-        } else {
-            sayClock(.clockNotLoaded)
-        }
-    }
-
-    /// `localClockOrphaned`: is a space clock's tracker gone for good? Yes once
-    /// spaces are known not to work, once its space is no longer one of the
-    /// account's, or once the last load read the tracker's collection there
-    /// without it. Not while the spaces have no answer, and not when that read
-    /// failed: a failed read is not an absence.
-    func isOrphaned(_ running: RunningClock) -> Bool {
-        guard let uri = SpaceURI.parse(running.trackerUri), spaces.status != .idle, spaces.status != .checking
-        else { return false }
-        if !spaces.supported { return spaces.reason != nil }
-        if !spaces.allSpaceUris.contains(uri.spaceUri) { return spaces.status == .ready }
-        return uri.collection.map { spaceTrackerReads[uri.spaceUri]?.contains($0) == true } ?? false
+        endClock()
+        if isLocalClock(running) { sayClock(.clockOrphaned) }
     }
 
     func sayClock(_ refusal: StoreRefusal) {
