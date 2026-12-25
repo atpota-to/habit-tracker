@@ -170,14 +170,18 @@ public struct HealthDeviceEntry: Sendable, Hashable, Codable {
     public var localLink: JSONObject?
     /// The first whole local day Apple Health shares, when it's limited.
     public var limitedFrom: String?
+    /// Its link saves, and Apple Health took what is logged here when last
+    /// asked. Only for what the screens offer: what is saved asks again.
+    public var savesHere: Bool
     public var receipt: HealthReceipt?
 
     public init(syncHere: Bool = false, metric: String? = nil, localLink: JSONObject? = nil,
-                limitedFrom: String? = nil, receipt: HealthReceipt? = nil) {
+                limitedFrom: String? = nil, savesHere: Bool = false, receipt: HealthReceipt? = nil) {
         self.syncHere = syncHere
         self.metric = metric
         self.localLink = localLink
         self.limitedFrom = limitedFrom
+        self.savesHere = savesHere
         self.receipt = receipt
     }
 
@@ -226,7 +230,8 @@ public struct HealthDeviceState: Sendable, Hashable, Codable {
     }
 
     /// The file's bytes: compact JSON, every key written (null where there is
-    /// nothing) and sorted, so the same state is always the same bytes.
+    /// nothing; `savesHere` only when it is so) and sorted, so the same state
+    /// is always the same bytes.
     public func encoded() -> Data {
         // `TrackerJSON.encode` fails on nothing a `JSONValue` can hold.
         (try? TrackerJSON.encode(json)) ?? Data()
@@ -276,15 +281,19 @@ extension HealthDeviceState {
 
 extension HealthDeviceEntry {
     var json: JSONValue {
-        ["syncHere": .bool(syncHere), "metric": .init(text: metric), "localLink": localLink.map(JSONValue.object) ?? .null,
-         "limitedFrom": .init(text: limitedFrom), "receipt": receipt?.json ?? .null]
+        var out: JSONObject = [
+            "syncHere": .bool(syncHere), "metric": .init(text: metric), "localLink": localLink.map(JSONValue.object) ?? .null,
+            "limitedFrom": .init(text: limitedFrom), "receipt": receipt?.json ?? .null,
+        ]
+        if savesHere { out["savesHere"] = .bool(true) }
+        return .object(out)
     }
 
     init?(json: JSONValue) {
         guard let o = json.objectValue else { return nil }
         self.init(syncHere: o["syncHere"] == .bool(true), metric: o["metric"]?.stringValue,
                   localLink: o["localLink"]?.objectValue, limitedFrom: o.localDay("limitedFrom"),
-                  receipt: o["receipt"].flatMap(HealthReceipt.init(json:)))
+                  savesHere: o["savesHere"] == .bool(true), receipt: o["receipt"].flatMap(HealthReceipt.init(json:)))
     }
 
     public init(from decoder: any Decoder) throws {

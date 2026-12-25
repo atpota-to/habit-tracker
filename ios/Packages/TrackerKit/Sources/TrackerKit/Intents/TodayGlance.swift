@@ -52,7 +52,7 @@ public struct TodayGlance: Sendable, Hashable {
             (done, total) = (progress.done, progress.total)
         } else {
             // One that fills itself in is only counted once it has.
-            let counted = held.filter { !$0.isConnected || snapshot.isDone($0.id, now: now, cal: cal) }
+            let counted = held.filter { !$0.fillsIn || snapshot.isDone($0.id, now: now, cal: cal) }
             total = counted.count
             done = counted.count { !left.contains($0.id) }
         }

@@ -452,7 +452,7 @@ private extension TileReader {
         let typed = jsNumber(t.value["entry"]?.objectValue?["step"])
         let step = typed > 0 ? typed : 1
         // Filled in by another app or by Health, it takes no plus.
-        let byHand = !Connections.logsItself(t, device: device) && !jsTruthy(t.value["archivedAt"])
+        let byHand = TrackerPage.filledBy(t, device: device) == nil && !jsTruthy(t.value["archivedAt"])
         let action = thisWeek && byHand
             ? TileActionModel(step: step, label: "Add \(JSFormat.formatNum(step, locale: page.locale)) to \(name)") : nil
         if thisWeek, let target = Kept.paceFor(t), target != 0, !target.isNaN {

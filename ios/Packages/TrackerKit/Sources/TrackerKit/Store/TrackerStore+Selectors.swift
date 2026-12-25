@@ -149,11 +149,18 @@ public extension TrackerStore {
     /// logged to the tracker you count it with, by the challenge's goal and
     /// inside its dates. The tracker's own goal has no say.
     ///
+    /// - Parameter atAGlance: for a widget or Siri, which leave out what shows
+    ///   only in the app (`glanceEntriesByTracker`).
     /// - Returns: nil when you aren't in it, or the tracker isn't here.
-    func challengeSelfProgress(_ c: RepoRecord) -> GoalStatus? {
+    func challengeSelfProgress(_ c: RepoRecord, atAGlance: Bool = false) -> GoalStatus? {
         guard let uri = participation(forChallenge: c.uri)?.value["tracker"]?.stringValue, let tracker = currentTracker(uri) else { return nil }
-        return Challenge.progress(ChallengeValue(raw: c.value), tracker: tracker, entries: readEntries(for: uri), now: clock.now(),
-                                  engine: GoalEngine(cal: clock.cal, viewer: unitsViewer))
+        return Challenge.progress(ChallengeValue(raw: c.value), tracker: tracker, entries: standingEntries(for: uri, atAGlance: atAGlance),
+                                  now: clock.now(), engine: GoalEngine(cal: clock.cal, viewer: unitsViewer))
+    }
+
+    /// What your own standing counts of a tracker.
+    internal func standingEntries(for uri: String, atAGlance: Bool) -> [RepoRecord] {
+        atAGlance ? glanceEntriesByTracker[uri] ?? [] : readEntries(for: uri)
     }
 }
 

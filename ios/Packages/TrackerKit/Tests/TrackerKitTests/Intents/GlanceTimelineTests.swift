@@ -45,6 +45,22 @@ import Testing
         #expect(words(GlanceTimeline.today(snapshot(trackers: []), now: now, cal: Self.cal)).first == "There are no trackers for today.")
     }
 
+    /// One that fills in is no more to do in an area than in the whole day,
+    /// though a hand can log it too.
+    @Test func anAreaWithOneThatFillsIn() {
+        let water = TrackerSnapshot(id: "water", name: "Water", substrate: .number, inputMethod: "counter", fillsIn: true)
+        let area = FolderSnapshot(id: "body", name: "Body", memberIDs: ["teeth", "water"], reading: "")
+        func today(_ done: [String]) -> TodayGlance {
+            let left = done.contains("teeth") ? [] : [Self.teeth]
+            let read = WidgetSnapshot(did: "did:plc:me", writtenAt: "2026-10-24T19:00:00.000Z", isRead: true, trackers: [Self.teeth, water], folders: [area],
+                                      doneToday: done, today: DayProgressSnapshot(done: done.count, total: done.count + left.count, remaining: left))
+            return TodayGlance(read, areas: ["body"], now: now, cal: Self.cal)
+        }
+        let none = today([]), one = today(["water"]), both = today(["teeth", "water"])
+        #expect(none.area == area && [none.done, none.total] == [0, 1])
+        #expect([one.done, one.total] == [1, 2] && [both.done, both.total] == [2, 2])
+    }
+
     @Test func theNextCheckins() {
         func next(_ line: String) -> NextCheckinSnapshot { NextCheckinSnapshot(id: "a", name: "Evening check-in", line: line) }
         let moments = [CheckinMoment(from: HomeBench.at("2026-10-24T00:00"), checkin: next("1 to go")),

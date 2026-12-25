@@ -26,7 +26,7 @@ import Testing
 
     /// 10 §2: presentational only.
     @Test func primitivesKnowNoStore() throws {
-        let app = /\b(?:TrackerStore|SpaceStore|AuthStore|ToastCenter|OverlayCenter|AppRouter|AppContainer|HomeModel|FeedService|TrackerService)\b/
+        let app = /\b(?:TrackerStore|SpaceStore|AuthStore|ToastCenter|OverlayCenter|AppRouter|AppContainer|HomeModel|FeedService|TrackerService)\b/.wordBoundaryKind(.simple)
         for (path, line, code) in try SourceFiles.lines(under: "Tracker/DesignSystem") {
             #expect(code.firstMatch(of: app) == nil, "\(path):\(line) reaches into the app: \(code)")
         }
@@ -61,39 +61,8 @@ import Testing
     /// `#if DEBUG` stops a Release build, which nothing builds by itself.
     @Test func theSampleAccountIsDebugs() throws {
         let sample = /(?:AppContainer|container: |appEnvironment\()\.preview\(/
-        var file = "", conditions: [Bool] = []
-        for (path, line, code) in try SourceFiles.lines(under: "Tracker") {
-            if path != file { (file, conditions) = (path, []) }
-            let word = code.drop { $0 == " " }
-            if word.hasPrefix("#if") {
-                conditions.append(word == "#if DEBUG")
-            } else if word.hasPrefix("#else"), !conditions.isEmpty {
-                conditions[conditions.count - 1] = false
-            } else if word.hasPrefix("#endif") {
-                _ = conditions.popLast()
-            }
-            #expect(code.firstMatch(of: sample) == nil || conditions.contains(true), "\(path):\(line) isn't in #if DEBUG: \(code)")
-        }
-    }
-}
-
-nonisolated private enum SourceFiles {
-    private static let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-
-    static var isHere: Bool { FileManager.default.fileExists(atPath: root.appending(path: "Tracker").path) }
-
-    /// Each line of code under a folder of `ios/`, without its comments.
-    static func lines(under folder: String) throws -> [(path: String, line: Int, code: String)] {
-        let base = root.appending(path: folder)
-        let files = try #require(FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil))
-            .compactMap { $0 as? URL }
-            .filter { $0.pathExtension == "swift" }
-        #expect(!files.isEmpty)
-        return try files.flatMap { file in
-            try String(contentsOf: file, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false)
-                .enumerated()
-                .filter { !$0.element.drop { $0 == " " }.hasPrefix("//") }
-                .map { (file.path, $0.offset + 1, String($0.element)) }
+        for (path, line, code) in try SourceFiles.lines(under: "Tracker", inRelease: true) {
+            #expect(code.firstMatch(of: sample) == nil, "\(path):\(line) isn't in #if DEBUG: \(code)")
         }
     }
 }

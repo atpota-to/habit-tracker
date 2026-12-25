@@ -253,7 +253,7 @@ import TrackerKit
         _ = try await signedIn()
         guard let item = await joined().first(where: { $0.uri == id }), let challenge = item.challenge else { return nil }
         if let tracker = item.tracker { try mayBeSaid(tracker) }
-        let model = ChallengeBoardModel(parts.social, challenge: challenge)
+        let model = ChallengeBoardModel(parts.social, challenge: challenge, atAGlance: true)
         model.start()
         defer { model.stop() }
         await wait(patience.challenge) { !model.board.loading }

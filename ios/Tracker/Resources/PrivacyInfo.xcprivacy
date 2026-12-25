@@ -1,11 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- The app's privacy manifest (docs/ios/port/00-conventions.md §2, C-80). The collected types are
-     25-health-opt-in §10.4's, and match the App Store Connect answers. -->
+     25-health-opt-in §10.4's and 24-supporters-storekit §9.5's, and are the App Privacy answers in
+     App Store Connect word for word: docs/ios/app-review.md says what each one is, and which wait
+     for the owner's yes. -->
 <plist version="1.0">
 <dict>
 	<key>NSPrivacyTracking</key>
 	<false/>
+	<!-- `UserDefaults` alone: the App Group's suite (1C8F.1), which falls back to the app's own
+	     (CA92.1). Nothing reads a file's dates, the time since boot, the disk's free space or the
+	     keyboards; `PrivacyManifestTests` reads the code for them. -->
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
 		<dict>
@@ -17,17 +22,10 @@
 				<string>1C8F.1</string>
 			</array>
 		</dict>
-		<dict>
-			<key>NSPrivacyAccessedAPIType</key>
-			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
-			<key>NSPrivacyAccessedAPITypeReasons</key>
-			<array>
-				<string>C617.1</string>
-			</array>
-		</dict>
 	</array>
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array>
+		<!-- what people type into health trackers, which the AppView indexes -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypeHealth</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key><true/>
@@ -42,8 +40,7 @@
 			<key>NSPrivacyCollectedDataTypePurposes</key>
 			<array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
 		</dict>
-		<!-- from N6.5, Purchase History, as 24 §9.5 gives it (Linked, not Tracking,
-		     AppFunctionality):
+		<!-- a supporter's plan and its state -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypePurchaseHistory</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key><true/>
@@ -51,10 +48,8 @@
 			<key>NSPrivacyCollectedDataTypePurposes</key>
 			<array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
 		</dict>
-		-->
-		<!-- once the owner confirms I-12's first item (the four others in the table's third
-		     row), or on its default at F7.3 with no answer (00 C-80), so the manifest and the
-		     App Store Connect answers match:
+		<!-- I-12's first item, on its default: the DID and handle, the profile's name, photos on
+		     entries and profiles, notes and replies -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypeUserID</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key><true/>
@@ -83,20 +78,16 @@
 			<key>NSPrivacyCollectedDataTypePurposes</key>
 			<array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
 		</dict>
-		-->
-		<!-- once the owner confirms I-12's third item (default: declare it), or on that default
-		     at F7.3 with no answer (00 C-80), Search History (the table's last row), the one
-		     entry here that is not Linked:
+		<!-- a social graph (Apple's words): follows, blocks and a challenge's invited people. In no
+		     spec yet; the owner's to confirm -->
 		<dict>
-			<key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypeSearchHistory</string>
-			<key>NSPrivacyCollectedDataTypeLinked</key><false/>
+			<key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypeContacts</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key><true/>
 			<key>NSPrivacyCollectedDataTypeTracking</key><false/>
 			<key>NSPrivacyCollectedDataTypePurposes</key>
 			<array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
 		</dict>
-		-->
-		<!-- once a build can write a workout's route (the table's fifth row), on I-106's
-		     default; F7.3's fallback for I-12 does not cover it:
+		<!-- a workout's route, on I-106's default: its points have five decimal places -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypePreciseLocation</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key><true/>
@@ -104,7 +95,15 @@
 			<key>NSPrivacyCollectedDataTypePurposes</key>
 			<array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
 		</dict>
-		-->
+		<!-- I-12's third item, on its default: what is typed to find a book, a film or a person goes
+		     to a public service with no account and no key, so it is the one type not Linked -->
+		<dict>
+			<key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypeSearchHistory</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key><false/>
+			<key>NSPrivacyCollectedDataTypeTracking</key><false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
+		</dict>
 	</array>
 </dict>
 </plist>

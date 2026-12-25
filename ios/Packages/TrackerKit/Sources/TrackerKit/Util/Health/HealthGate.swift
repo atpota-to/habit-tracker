@@ -248,6 +248,18 @@ public enum HealthGate {
         }
     }
 
+    /// Does a tracker that fills in from Apple Health take what is logged by
+    /// hand as well, on this device (25 §9.5 step 8)? Its link saves too, so
+    /// what is typed goes there. `Connections.logsItself` is true of it all the
+    /// same: a check-in never asks for it.
+    public static func takesInput(_ t: TrackerRef, device: HealthDeviceEntry?) -> Bool {
+        guard let device, let (link, source) = effectiveLink(record: t.tracker.health, device: device),
+              link.direction == .both else { return false }
+        return save(link: link, source: source, entry: device,
+                    tracker: HealthTrackerFacts(tracker: t, hasManualEntries: false, copiedCount: 0, reader: nil),
+                    isAuto: false, status: device.savesHere ? .allowed : .denied) == .save
+    }
+
     // MARK: Copying
 
     /// May this day's figure be written into the tracker's record?

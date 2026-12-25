@@ -226,10 +226,11 @@ extension TrackerPage {
     enum FilledBy { case records, health }
 
     /// Another app's records (a number tracker's connection), or Apple Health
-    /// on this device; nil for a tracker logged by hand.
+    /// on this device; nil for a tracker logged by hand, one that saves what is
+    /// logged to Apple Health beside filling in too.
     static func filledBy(_ t: TrackerRef, device: HealthDeviceEntry?) -> FilledBy? {
         if Connections.hasConnection(t) { return t.substrate == .number ? .records : nil }
-        return Connections.logsItself(t, device: device) ? .health : nil
+        return Connections.logsItself(t, device: device) && !HealthGate.takesInput(t, device: device) ? .health : nil
     }
 
     /// `mainAction(tracker, entries, running, { ctx, now })`: the main action,

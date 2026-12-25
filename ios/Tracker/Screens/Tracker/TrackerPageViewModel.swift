@@ -330,6 +330,25 @@ struct TrackerHistory: Hashable {
     /// an archived one.
     func canEdit(_ t: TrackerRef) -> Bool { TrackerPageLog.refusal(for: t, device: device(t)).isEmpty }
 
+    func canEdit(_ entry: EntryRef, of t: TrackerRef) -> Bool { canEdit(t) && isOurs(entry, of: t) }
+    func canDelete(_ entry: EntryRef, of t: TrackerRef) -> Bool { canChange(t) && isOurs(entry, of: t) }
+
+    /// Whether this one is changed here. What Apple Health filled in follows
+    /// Apple Health, copied or not: the next reading would bring it back. Only a
+    /// number's day that saves there too is typed over and cleared from here.
+    private func isOurs(_ entry: EntryRef, of t: TrackerRef) -> Bool {
+        isFilledIn(entry, of: t) ? isTypedThrough(entry, of: t) : isStored(entry, of: t)
+    }
+
+    /// A workout tracker's rows are its own beside the ones that come in.
+    private func isFilledIn(_ entry: EntryRef, of t: TrackerRef) -> Bool {
+        jsTruthy(entry.value["auto"]) && Connections.logsItself(t, device: device(t))
+    }
+
+    private func isTypedThrough(_ entry: EntryRef, of t: TrackerRef) -> Bool {
+        t.substrate == .number && isFilledIn(entry, of: t) && canEdit(t)
+    }
+
     /// A list's entries by day, the newest `limit` of them.
     func journal(_ entries: [EntryRef], now: Date, limit: Int) -> JournalPage {
         Journal(cal: cal, words: DateWords(locale: locale, cal: cal)).journalDays(entries, now: now, limit: limit)
@@ -352,13 +371,19 @@ struct TrackerHistory: Hashable {
     }
 
     /// Opens the log sheet on one entry.
-    func edit(_ entry: EntryRef, of t: TrackerRef) { router.editEntry(t, stored(entry, of: t)) }
+    func edit(_ entry: EntryRef, of t: TrackerRef) { router.editEntry(t, isTypedThrough(entry, of: t) ? entry : stored(entry, of: t)) }
 
     /// Deletes one, with Undo; one with photos only once `confirm` says so. The
     /// toast is said only of one that is really gone: the store refuses some.
     func delete(
         _ entry: EntryRef, of t: TrackerRef, confirm: @escaping @MainActor (_ photos: Int) async -> Bool
     ) async -> Bool {
+        // A day of Apple Health's: what this app saved of it goes, and nothing
+        // of it is an entry an Undo could put back.
+        if isTypedThrough(entry, of: t) {
+            store.clearDay(t, date: entry.value["date"]?.stringValue)
+            return true
+        }
         guard let entry = stored(entry, of: t) else { return false }
         return await EntryActions.deleteEntry(t, entry, actions: store, toast: { words, kind, ttl, action in
             guard stored(entry, of: t) == nil else { return }

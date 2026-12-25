@@ -33,6 +33,23 @@ import Testing
     }
     private func rkey(_ r: HealthWorkout) -> String { HealthWorkouts.rkey(r, cal: V.london) ?? "" }
 
+    /// Your standing in a challenge that counts heart rate reads Apple Health's
+    /// on this device, and says none of it to a widget or Siri (25 §2.6, §3.6).
+    @Test func aStandingAtAGlanceHasNoHeartRate() async throws {
+        await world.signInThenOffline()
+        let t = running()
+        w.health.setWorkouts([run("A", "2026-10-17")])
+        await pass()
+        let uri = "at://did:plc:mira/to.atpota.tracker.challenge/3kc1"
+        let challenge = RepoRecord(uri: uri, rkey: "3kc1", collection: TrackerCollection.challenge.nsid, value: [
+            "name": "Hearts", "substrate": "dataset", "startDate": "2026-10-01T12:00:00.000Z", "endDate": "2026-10-31T12:00:00.000Z",
+            "goal": ["type": "reach", "aggregation": "latest", "basis": "field", "key": "hr", "targetValue": 200],
+        ])
+        store.joinChallenge(challengeUri: uri, trackerUri: t.uri, substrate: "dataset")
+        #expect(store.challengeSelfProgress(challenge)?.current == 150)
+        #expect((store.challengeSelfProgress(challenge, atAGlance: true)?.current ?? 0) == 0)
+    }
+
     /// "18: distance 10200000, moving 3000, hr 150".
     private func words(_ rows: [RepoRecord]) -> [String] {
         rows.map { row in
