@@ -248,7 +248,9 @@ import Observation
                 return
             }
             if let color = JoinChallengeState.copyColor(color, copy: copy) { store.updateTracker(copy, ["color": .set(.string(color))]) }
+            let ticket = cx.ticket
             if let checkin { await store.toggleCheckinTracker(checkin, trackerUri: copy.uri) }
+            guard cx.holds(ticket) else { return }
             cx.toasts.push(JoinChallengeState.joinedToast(v, with: nil))
         case .bind(let uri, let copiesHealth):
             // It says why when it can't.
@@ -295,8 +297,13 @@ import Observation
             cx.toasts.push(words)
             return .stay
         case .add(let space, let dids):
+            let ticket = cx.ticket
             var added: [String] = []
-            for did in dids where await cx.spaces.addMember(space, did: did) { added.append(did) }
+            for did in dids {
+                if await cx.spaces.addMember(space, did: did) { added.append(did) }
+                // The rest aren't another account's to add.
+                guard cx.holds(ticket) else { return .stay }
+            }
             let words = state.addedToast(added)
             guard !words.isEmpty else { return .stay }
             cx.toasts.push(words)
@@ -380,7 +387,9 @@ import Observation
         let question = leaveQuestion(facts)
         asked = question
         cx.store.leaveChallenge(uri)
+        let ticket = cx.ticket
         if question.deletesCopy, let copy = facts.tracker { await cx.store.deleteTracker(copy) }
+        guard cx.holds(ticket) else { return }
         leftToast = cx.toasts.push(question.toast)
         if sheet == .leave { sheet = nil }
     }
