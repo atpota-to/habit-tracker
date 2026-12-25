@@ -169,6 +169,22 @@ import Testing
         #expect(store.runningTimer?.trackerUri == read.uri && store.runningTimer?.startedAt == "2026-10-18T19:20:00.000Z")
     }
 
+    /// Archived in the meantime: a clock on it could never be stopped, so it
+    /// isn't started, and the one that runs goes on.
+    @Test func aClockOnAnArchivedTracker() async {
+        await world.signInThenOffline()
+        let work = tracker("work", ["inputMethod": "clock", "archivedAt": "2026-10-18T10:30:00.000Z"], "time")
+        let read = tracker("read", ["inputMethod": "clock"], "time")
+        ask(.startClock(trackerID: read.uri, category: nil), at: "2026-10-18T09:00:00.000Z")
+        ask(.startClock(trackerID: work.uri, category: nil), at: "2026-10-18T10:00:00.000Z")
+        inbox.drain()
+        #expect(store.runningTimer?.trackerUri == read.uri && sessions(work).isEmpty && sessions(read).isEmpty)
+        #expect(world.messages == [StoreRefusal.archived.message])
+        ask(.stopClock, at: "2026-10-18T10:10:00.000Z")
+        inbox.drain()
+        #expect(store.runningTimer == nil && sessions(read) == ["09:00 4200"])
+    }
+
     /// A stop with nothing running is nothing.
     @Test func aStopTooMany() async {
         await world.signInThenOffline()
