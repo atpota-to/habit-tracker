@@ -234,7 +234,7 @@ import Observation
     var noAccount: Bool { did == nil }
 
     /// `isOnline()`.
-    var isOnline: Bool { connectivity.isOnline }
+    public var isOnline: Bool { connectivity.isOnline }
 
     /// `nowIso()`.
     var nowIso: String { ISOTime.string(clock.now()) }
