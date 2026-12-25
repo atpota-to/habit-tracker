@@ -105,7 +105,8 @@ private struct PlanPlaces: View {
         LoadingRegion(label: SupportWords.loadingPrices) {
             ButtonRow(spacing: Space.s2) {
                 ForEach(SupportPlan.allCases, id: \.self) { _ in
-                    SkeletonBlock(width: .points(width), height: Size.buttonHSmall, radius: Radius.chip)
+                    // No wider than the sheet, at the largest sizes.
+                    SkeletonBlock(height: Size.buttonHSmall, radius: Radius.chip).frame(idealWidth: width, maxWidth: width)
                 }
             }
         }
