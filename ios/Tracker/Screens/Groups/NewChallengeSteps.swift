@@ -86,6 +86,7 @@ private struct WhatStep: View {
             FormPair {
                 ConceptField(label: "Unit", text: Binding { model.draft.unit } set: { model.edit(.unit($0)) }, prompt: asks.placeholder, maxLength: 32)
                     .formShare(least: 150)
+                    .accessibilitySortPriority(1)
                 if asks.precision {
                     PrecisionField(scale: Int(draft.scale), note: nil) { model.edit(.scale(Double($0))) }.formShare(least: 180)
                 }

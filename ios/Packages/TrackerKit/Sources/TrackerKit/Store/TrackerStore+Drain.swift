@@ -117,11 +117,19 @@ extension TrackerStore {
             let queued = try addStamped(ops, starts: starts)
             for op in queued { journal.write(op) }
         } catch {
-            toasts.push("Couldn’t queue an offline change.", .error)
+            sayUnstored()
             return
         }
+        // Online it is on its way whatever the disk says; if it can't be sent
+        // either, the pass says so.
+        if !isOnline, !outbox.store() { sayUnstored() }
         bumpPending()
         scheduleFlush()
+    }
+
+    /// A change is on this phone's screen and nowhere else.
+    private func sayUnstored() {
+        toasts.push("Couldn’t queue an offline change.", .error)
     }
 
     /// Stamps the ops from what is queued now and queues them. One section:
@@ -275,6 +283,14 @@ private extension TrackerStore {
             // Once a request leaves it may land whatever comes back.
             if op.isMarked { ledger.tried[op.key] = op.id }
             do {
+                if try await yieldsToAnotherClock(op) {
+                    guard generation == self.generation else { return }
+                    try outbox.deleteIf(key: op.key, matching: op)
+                    journal.flushed(op, dropped: true)
+                    losses.reload = true
+                    continue
+                }
+                guard generation == self.generation else { return }
                 let isOccurrence = isOccurrencePut(op)
                 let record = isOccurrence ? try await mergedOccurrence(op) : op.record
                 guard generation == self.generation else { return }
@@ -342,6 +358,8 @@ private extension TrackerStore {
                 }
             }
         }
+        // On a full disk, or the next launch sends older versions again.
+        outbox.store()
         let left = outbox.count(for: did)
         sync.set(online: true, pending: left, syncing: false)
         settle(losses)
@@ -354,6 +372,7 @@ private extension TrackerStore {
     /// it stopped at stays so, since it may have landed.
     func stop(_ unsent: ArraySlice<OutboxOp>, _ losses: Losses) {
         for op in unsent where ledger.sent[op.key] == op.id { ledger.sent[op.key] = nil }
+        if !outbox.store() { sayUnstored() }
         sync.set(online: isOnline, syncing: false)
         settle(losses)
     }

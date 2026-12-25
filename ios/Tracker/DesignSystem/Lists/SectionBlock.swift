@@ -113,7 +113,8 @@ struct SectionHead<End: View>: View {
     @Environment(\.compactSections) private var compact
 
     /// - Parameter end: What stands at the line's end besides the action: a
-    ///   month's total and its arrows.
+    ///   month's total and its arrows. VoiceOver reads the heading, then what has
+    ///   a sort priority of 1, then the rest.
     init(
         title: String, headingLevel: Int = 2, meta: String? = nil, action: SectionAction? = nil,
         @ViewBuilder end: () -> End = { EmptyView() }
@@ -138,7 +139,7 @@ struct SectionHead<End: View>: View {
             heading.frame(maxWidth: wraps ? nil : .infinity, alignment: .leading)
                 // VoiceOver goes by where a thing starts, and a button starts
                 // higher than the words beside it.
-                .accessibilitySortPriority(1)
+                .accessibilitySortPriority(2)
             Group {
                 end
                 if let action {
@@ -178,6 +179,17 @@ struct SectionHead<End: View>: View {
     @ViewBuilder private func words(_ meta: String) -> some View {
         Text(verbatim: title).type(.section)
         Text(verbatim: meta).type(.secondary).foregroundStyle(Palette.dim)
+    }
+}
+
+/// A container of its own, so that a sort priority in it is only among its
+/// parts. VoiceOver goes by how high a thing starts, and a button of 44 starts
+/// higher than the line of words it stands beside.
+struct ReadInOrder: ViewModifier {
+    let isOn: Bool
+
+    func body(content: Content) -> some View {
+        if isOn { content.accessibilityElement(children: .contain) } else { content }
     }
 }
 

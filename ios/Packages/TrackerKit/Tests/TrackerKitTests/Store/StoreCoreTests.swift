@@ -468,16 +468,55 @@ import Testing
 
     // MARK: The queue
 
-    /// Only what the disk took is queued: a full phone says so, and the write
-    /// is on this device alone.
+    /// A full phone, with the network there: the write goes to the host all the
+    /// same, and nothing need be said.
     @Test func aFullDisk() async {
         await world.signIn()
         world.device.log.failsWrites = true
-        world.create(.number, "run")
-        #expect(world.messages == ["Couldn’t queue an offline change."] && world.queued.isEmpty && world.sync.pending == 0)
-        // A load doesn't take it for a write on its way.
+        let row = world.create(.number, "run")
+        #expect(world.messages.isEmpty && world.sync.pending == 1)
+        await world.flush()
+        #expect(world.host.record(did: V.me, collection: row.collection, rkey: "run") != nil && world.queued.isEmpty)
         await store.load()
-        #expect(store.trackers.isEmpty)
+        #expect(store.trackers.map(\.rkey) == ["run"])
+    }
+
+    /// With no network it says so: closing the app now would lose the write.
+    /// It still waits to be sent, and is kept once there is room.
+    @Test func aFullDiskOffline() async throws {
+        await world.signInThenOffline()
+        world.device.log.failsWrites = true
+        let row = world.create(.number, "run")
+        #expect(world.messages == ["Couldn’t queue an offline change."] && world.queuedKeys == ["put number/run"])
+        #expect(try world.device.log.open().count(for: V.me) == 0)
+        // Leaving the screen tries again.
+        store.persistNow()
+        world.device.log.failsWrites = false
+        store.persistNow()
+        #expect(try world.device.log.open().ops(for: V.me).map(\.rkey) == ["run"])
+        world.network.isOnline = true
+        await world.flush()
+        #expect(world.host.record(did: V.me, collection: row.collection, rkey: "run") != nil)
+        #expect(try world.device.log.open().count(for: V.me) == 0)
+    }
+
+    /// The disk fills with writes waiting: each still goes, once, though what
+    /// was sent can't be struck from the log.
+    @Test func theDiskFillsMidQueue() async throws {
+        await world.signInThenOffline()
+        for rkey in ["a", "b", "c"] { world.create(.number, rkey) }
+        world.device.log.failsWrites = true
+        world.network.isOnline = true
+        world.services.forgetCalls()
+        await world.flush()
+        await world.flush()
+        #expect(world.services.writes.compactMap(\.rkey) == ["a", "b", "c"] && world.queued.isEmpty && world.sync.pending == 0)
+        // The host down as well: the write may be lost, and that is said.
+        world.services.fail { $0.writes ? StoreWorld.error(503) : nil }
+        world.create(.number, "d")
+        #expect(world.messages.isEmpty)
+        await world.flush()
+        #expect(world.messages == ["Couldn’t queue an offline change."] && world.queuedKeys == ["put number/d"])
     }
 
     /// A burst is one pass, 200 ms after its first write.

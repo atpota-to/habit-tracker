@@ -79,6 +79,7 @@ struct GameFields: View {
                                 maxLength: ColumnEditor.unitMax
                             )
                             .formShare(least: 96)
+                            .accessibilitySortPriority(1)
                         }
                         ColumnPrecision(row: row, isLocked: isLocked, onChange: change).formShare(least: 200, weight: 2)
                     }

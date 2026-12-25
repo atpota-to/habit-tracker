@@ -276,6 +276,8 @@ private struct AreaEditRow: View {
             }
             .contentShape(.rect)
             .accessibilityElement(children: .combine)
+            // Before its buttons, which are taller than its name.
+            .accessibilitySortPriority(1)
             .accessibilityValue(Text(verbatim: row.place))
             .accessibilityActions {
                 if !row.isFirst { Button("Move up") { move(true) } }
@@ -292,6 +294,7 @@ private struct AreaEditRow: View {
                     .modifier(TakesFocus(.remove(row.id), focused, heard))
             }
         }
+        .accessibilityElement(children: .contain)
         .foregroundStyle(Palette.ink)
         .padding(EdgeInsets(top: 7, leading: 6, bottom: 7, trailing: 0))
         .frame(minHeight: 58)

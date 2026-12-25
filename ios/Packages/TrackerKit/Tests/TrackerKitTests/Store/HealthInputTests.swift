@@ -467,7 +467,7 @@ import Testing
             await store.load()
             await world.settle()
         }
-        #expect(store.entries(for: uri).isEmpty, "taken as it reads")
+        #expect(store.entries(for: uri).count == 1, "they stay while their tracker does")
         #expect(w.health.saved(for: uri) == ["2026-10-18 = 100"])
         // Read again, and deleted there: now it is gone.
         world.services.fail { _ in nil }

@@ -10,7 +10,7 @@ nonisolated final class TrackerPageTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         // A simulator keeps the text size it was last given.
-        app.launchArguments = ["-fixture", "default", "-route", route] + arguments
+        app.launchArguments = (arguments.contains("-fixture") ? [] : ["-fixture", "default"]) + ["-route", route] + arguments
             + ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
         app.launch()
         return app
@@ -102,39 +102,30 @@ nonisolated final class TrackerPageTests: XCTestCase {
         XCTAssertTrue(tile.waitForNonExistence(timeout: 10))
     }
 
-    /// Moves an iPad's page until its foot cuts no line of words: the audit
-    /// reads the picture too, and takes half a line for text nobody can reach.
-    @MainActor private func clearTheFoot(of app: XCUIApplication) throws {
-        guard UIDevice.current.userInterfaceIdiom == .pad else { return }
-        func texts(in element: any XCUIElementSnapshot) -> [CGRect] {
-            (element.elementType == .staticText ? [element.frame] : []) + element.children.flatMap(texts)
+    @MainActor func testThePagePassesTheSystemsAudit() throws {
+        // A heading and its figure come before the buttons beside them, which start higher.
+        for (route, fixture, names) in [
+            ("detail:Run", "default", ["Run", "This week, 14.1 of 20 km", "October", "47.6 km", "Previous month", "Next month",
+                                       "History", "See all, History", "Yesterday", "Change the entry from Yesterday"]),
+            ("detail:Strength", "default", ["Strength", "October", "Previous month", "Last session", "History", "See all, History"]),
+            ("detail:Running", "routes", ["This week, 27.5 km", "Route of the run yesterday, 6.1 km", "October", "Previous month",
+                                          "Yesterday, 09:00, 6.1",
+                                          "Change the entry from Yesterday, 09:00"]),
+            ("history:Running", "routes", ["History, Running", "12 runs", "Yesterday, 09:00, 6.1", "Change the entry from Yesterday, 09:00"]),
+        ] {
+            let app = open(route, "-fixture", fixture)
+            XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Change the entry from'")).firstMatch.waitForExistence(timeout: 60))
+            try assertReads(app, names, route)
+            try auditThemes(app, route)
         }
-        let foot = app.frame.maxY
-        for _ in 0..<16 {
-            // A row's words, without the 12 points of air over and under them.
-            let isCut = texts(in: try app.snapshot()).contains { frame in
-                let words = frame.height < 44 ? frame : frame.insetBy(dx: 0, dy: 12)
-                return words.minY < foot && words.maxY > foot
-            }
-            guard isCut else { return }
-            // In the margin, where there is nothing to press.
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.985, dy: 0.7))
-            from.press(
-                forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -24)),
-                withVelocity: .slow, thenHoldForDuration: 0.2)
-        }
-        XCTFail("The foot always cuts a line")
     }
 
-    @MainActor func testThePagePassesTheSystemsAudit() throws {
-        for (route, title) in [("detail:Run", "Run"), ("detail:Strength", "Strength"), ("history:Run", "History, Run")] {
-            let app = open(route)
-            XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 60))
-            try clearTheFoot(of: app)
-            try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
-                XCTContext.runActivity(named: "\(route): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-                return issue.element?.elementType == .tabBar
-            }
-        }
+    /// A quick pick is one button, once: its fuller name is its own, not a
+    /// second element's laid over it.
+    @MainActor func testAQuickPickIsReadOnce() {
+        let app = open("detail:Run")
+        let picks = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Add 5 km to Run today'"))
+        XCTAssertTrue(picks.firstMatch.waitForExistence(timeout: 60))
+        XCTAssertEqual(picks.count, 1)
     }
 }

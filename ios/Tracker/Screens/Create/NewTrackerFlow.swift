@@ -174,12 +174,17 @@ private struct NewTrackerPage: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .staysUnderBar(Space.s6, end: Self.padEnd)
+                // The columns share a top: read the steps, the form, then how it will look.
+                .accessibilityElement(children: .contain)
+                .accessibilitySortPriority(2)
                 VStack(alignment: .leading, spacing: Space.s3) {
                     form(step)
                     NewTrackerFoot(model: model, go: go)
                         .padding(.top, Space.s4).padding(.bottom, Space.s6)
                         .modifier(PadFoot())
                 }
+                .accessibilityElement(children: .contain)
+                .accessibilitySortPriority(1)
                 NewTrackerPreview(model: model).staysUnderBar(Space.s6, end: Self.padEnd)
             }
             .padding(.top, Space.s10).padding(.bottom, Self.padEnd)
