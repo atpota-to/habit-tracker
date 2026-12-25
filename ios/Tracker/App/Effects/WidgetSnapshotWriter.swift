@@ -12,7 +12,8 @@ import TrackerKit
     private let store: TrackerStore
     private let clock: any StoreClock
     private let file: URL
-    private let challenge: () -> ChallengeStandingSnapshot?
+    /// Given what the file has of this account's.
+    private let challenge: (_ last: ChallengeStandingSnapshot?) -> ChallengeStandingSnapshot?
     /// Told of each snapshot written, and the one before it.
     private let didWrite: (_ next: WidgetSnapshot, _ last: WidgetSnapshot?) -> Void
     /// What the file holds. At launch, what the app last left in it.
@@ -22,7 +23,7 @@ import TrackerKit
     private var following: Task<Void, Never>?
 
     init(store: TrackerStore, clock: any StoreClock, file: URL, pause: Duration = .seconds(1),
-         challenge: @escaping () -> ChallengeStandingSnapshot?,
+         challenge: @escaping (_ last: ChallengeStandingSnapshot?) -> ChallengeStandingSnapshot?,
          didWrite: @escaping (_ next: WidgetSnapshot, _ last: WidgetSnapshot?) -> Void) {
         self.store = store
         self.clock = clock
@@ -68,13 +69,13 @@ import TrackerKit
     private func reading() -> WidgetSnapshot {
         let now = clock.now()
         guard store.did != left else { return WidgetSnapshot(did: nil, writtenAt: ISOTime.string(now)) }
-        return store.widgetSnapshot(now: now, challenge: challenge())
+        return store.widgetSnapshot(now: now, challenge: challenge(last?.did == store.did ? last?.challenge : nil))
     }
 
     private func write(_ next: WidgetSnapshot) {
         // Nothing of the account has been read yet: what was last known stands.
         if next.did != nil, next.did == last?.did, !store.trackersReady { return }
-        if last?.says(whatIsIn: next, cal: clock.cal) == true { return }
+        if last?.says(whatIsIn: next) == true { return }
         do {
             try next.write(to: file)
         } catch {

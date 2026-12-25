@@ -50,6 +50,8 @@ struct CheckinScheduleSection: View {
                 HStack(spacing: Space.s2) {
                     ClockPicker(label: "Time \(i + 1)", clock: time, suggested: CheckinSetup.freeTime(draft.times))
                         .accessibilityFocused($atTime, equals: i)
+                        // Before Remove, whose target begins above it.
+                        .accessibilitySortPriority(1)
                     if draft.times.count > 1 {
                         IconButton(
                             label: "Remove \(draft.times[i].isEmpty ? "time \(i + 1)" : draft.times[i])", icon: .close, variant: .bare,
@@ -60,6 +62,7 @@ struct CheckinScheduleSection: View {
                         }
                     }
                 }
+                .accessibilityElement(children: .contain)
             }
             if !hint.isEmpty { FieldMessages(hint: hint) }
             CheckinErrorLine(field: "times", error: error, stoppedAt: stoppedAt)

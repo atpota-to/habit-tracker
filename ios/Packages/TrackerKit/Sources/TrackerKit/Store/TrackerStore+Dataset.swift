@@ -69,7 +69,7 @@ public extension TrackerStore {
     @discardableResult
     func editRow(_ tracker: RepoRecord, entry: RepoRecord, fields: [FieldValue]? = nil,
                  note: String?? = .none) -> OkResult {
-        guard did != nil, !entry.rkey.isEmpty else { return OkResult(ok: false) }
+        guard did != nil, !entry.rkey.isEmpty, let entry = heldEntry(entry, of: tracker.uri) else { return OkResult(ok: false) }
         let current = currentTracker(tracker.uri) ?? tracker
         let stored = self.entry(entry.rkey, of: tracker.uri)
         let row = splitBaseRow(stored, entry)
@@ -96,7 +96,7 @@ public extension TrackerStore {
     /// device hasn't seen is never deleted blind, as an Undo couldn't put it
     /// back: it stays, private and read by nothing, until its tracker goes.
     func deleteRow(_ tracker: RepoRecord, entry: RepoRecord) {
-        guard let did, !entry.rkey.isEmpty else { return }
+        guard let did, !entry.rkey.isEmpty, let entry = heldEntry(entry, of: tracker.uri) else { return }
         let current = currentTracker(tracker.uri) ?? tracker
         let stored = self.entry(entry.rkey, of: tracker.uri)
         let part = knownPart(tracker.uri, row: stored?.part != nil ? stored : entry)

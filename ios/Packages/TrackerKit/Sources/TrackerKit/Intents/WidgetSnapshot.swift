@@ -17,6 +17,14 @@ public struct WidgetSnapshot: Sendable, Hashable, Codable {
     public var did: String?
     /// ISO 8601.
     public var writtenAt: String
+    /// The local day `today` and `doneToday` are of, where the phone was then;
+    /// empty for nobody.
+    public var day: String
+    /// Has anything of the account been read on this device? Until it has, an
+    /// empty list says nothing.
+    public var isRead: Bool
+    /// The same of its check-ins.
+    public var checkinsRead: Bool
     /// Those not archived, in the store's order.
     public var trackers: [TrackerSnapshot]
     public var folders: [FolderSnapshot]
@@ -24,23 +32,33 @@ public struct WidgetSnapshot: Sendable, Hashable, Codable {
     /// Those of `trackers` done today, by id.
     public var doneToday: [String]
     public var nextCheckin: NextCheckinSnapshot?
+    /// What `nextCheckin` is from now on, while nothing more is logged: soonest
+    /// first, for a week. Empty with no check-in set up.
+    public var checkinMoments: [CheckinMoment]
+    /// Until when every check-in is paused.
+    public var pausedUntil: Date?
     public var today: DayProgressSnapshot
     /// The one you are in that ends soonest.
     public var challenge: ChallengeStandingSnapshot?
 
-    public init(version: Int = WidgetSnapshot.currentVersion, did: String?, writtenAt: String, trackers: [TrackerSnapshot] = [],
-                folders: [FolderSnapshot] = [], checkins: [CheckinSnapshot] = [], doneToday: [String] = [],
-                nextCheckin: NextCheckinSnapshot? = nil,
+    public init(version: Int = WidgetSnapshot.currentVersion, did: String?, writtenAt: String, day: String = "", isRead: Bool = false, checkinsRead: Bool = false,
+                trackers: [TrackerSnapshot] = [], folders: [FolderSnapshot] = [], checkins: [CheckinSnapshot] = [], doneToday: [String] = [],
+                nextCheckin: NextCheckinSnapshot? = nil, checkinMoments: [CheckinMoment] = [], pausedUntil: Date? = nil,
                 today: DayProgressSnapshot = DayProgressSnapshot(done: 0, total: 0, remaining: []),
                 challenge: ChallengeStandingSnapshot? = nil) {
         self.version = version
         self.did = did
         self.writtenAt = writtenAt
+        self.day = day
+        self.isRead = isRead
+        self.checkinsRead = checkinsRead
         self.trackers = trackers
         self.folders = folders
         self.checkins = checkins
         self.doneToday = doneToday
         self.nextCheckin = nextCheckin
+        self.checkinMoments = checkinMoments
+        self.pausedUntil = pausedUntil
         self.today = today
         self.challenge = challenge
     }
@@ -57,18 +75,23 @@ public struct WidgetSnapshot: Sendable, Hashable, Codable {
 }
 
 extension WidgetSnapshot {
-    /// Was it written on `now`'s day? One from yesterday still names the
-    /// trackers, and nothing in it is done today.
-    public func isOfDay(_ now: Date, cal: JSCalendar) -> Bool {
-        JSDate.parse(writtenAt, cal: cal).map { cal.dayKey($0) == cal.dayKey(now) } ?? false
-    }
+    /// Is it of `now`'s day? One from yesterday still names the trackers, and
+    /// nothing in it is done today. The day it was made for is kept, not worked
+    /// out from `writtenAt`: the phone may be in another zone since.
+    public func isOfDay(_ now: Date, cal: JSCalendar) -> Bool { day == cal.dayKey(now) }
 
-    /// Whether it says what `other` does. When it was written only counts by
-    /// its day.
-    public func says(whatIsIn other: WidgetSnapshot, cal: JSCalendar) -> Bool {
+    /// Whether it says what `other` does. When in its day it was written
+    /// doesn't count.
+    public func says(whatIsIn other: WidgetSnapshot) -> Bool {
         var same = other
         same.writtenAt = writtenAt
-        return same == self && (JSDate.parse(other.writtenAt, cal: cal).map { isOfDay($0, cal: cal) } ?? false)
+        return same == self
+    }
+
+    /// The next check-in at `now`, however long ago this was written.
+    public func nextCheckin(at now: Date) -> NextCheckinSnapshot? {
+        guard let moment = checkinMoments.last(where: { $0.from <= now }) else { return nextCheckin }
+        return moment.checkin
     }
 
     /// Is a tracker done today, as far as the app has said?
@@ -81,7 +104,7 @@ extension WidgetSnapshot {
     public func progress(now: Date, cal: JSCalendar) -> DayProgressSnapshot {
         if isOfDay(now, cal: cal) { return today }
         let left = Set(today.remaining.map(\.id))
-        let rest = trackers.filter { !left.contains($0.id) && !$0.isConnected && $0.substrate != .project }
+        let rest = trackers.filter { !left.contains($0.id) && !$0.fillsIn && $0.substrate != .project }
         return DayProgressSnapshot(done: 0, total: today.remaining.count + rest.count, remaining: today.remaining + rest)
     }
 }
@@ -93,14 +116,38 @@ public struct NextCheckinSnapshot: Sendable, Hashable, Codable {
     public var name: String
     /// "6 to go", "Next at 20:30".
     public var line: String
-    /// Its next times, soonest first, for a timeline to be drawn again at.
-    public var slots: [Date]
+    /// "20:30", while it is still to come at a time of its own; nil once it can
+    /// be started.
+    public var time: String?
+    /// The trackers it has still to ask, and all it asks.
+    public var toGo: Int
+    public var total: Int
 
-    public init(id: String, name: String, line: String, slots: [Date]) {
+    public init(id: String, name: String, line: String, time: String? = nil, toGo: Int = 0, total: Int = 0) {
         self.id = id
         self.name = name
         self.line = line
-        self.slots = slots
+        self.time = time
+        self.toGo = toGo
+        self.total = total
+    }
+
+    /// nil for a check-in with no id, which nothing can open.
+    public init?(_ next: NextCheckin) {
+        guard let id = next.checkin.id else { return nil }
+        self.init(id: id, name: next.name, line: next.text, time: next.time, toGo: next.toGo, total: next.total)
+    }
+}
+
+/// What there is to start from a time on.
+public struct CheckinMoment: Sendable, Hashable, Codable {
+    public var from: Date
+    /// nil while there is nothing to start.
+    public var checkin: NextCheckinSnapshot?
+
+    public init(from: Date, checkin: NextCheckinSnapshot?) {
+        self.from = from
+        self.checkin = checkin
     }
 }
 
@@ -128,26 +175,22 @@ extension WidgetSnapshot {
     /// What a snapshot is made from: the store as it stands.
     struct Reading {
         var did: String
+        var isRead = true
+        var checkinsRead = true
         var trackers: [TrackerRef] = []
         /// `glanceEntriesByTracker`.
         var entriesByTracker: [String: [EntryRef]] = [:]
         /// The areas, each with its members' order (`TrackerStore.areaMembers`).
         var areas: [(folder: FolderRef, members: AreaMembers)] = []
         var checkins: CheckinsValue?
-        var next: NextCheckin?
+        var moments: [CheckinMoment] = []
         /// `HealthDeviceStore`'s entries, by tracker URI.
         var health: [String: HealthDeviceEntry] = [:]
-        /// A check-in's times on this device.
-        var times: (_ checkin: String) -> CheckinDevice? = { _ in nil }
-        var occurrences: [OccurrenceRecord] = []
         var challenge: ChallengeStandingSnapshot?
         var viewer: UnitsViewer
         var now: Date
         var cal: JSCalendar
     }
-
-    /// The most times a snapshot names of the next check-in.
-    static let slotLimit = 8
 
     static func build(_ r: Reading) -> WidgetSnapshot {
         let live = r.trackers.filter { !$0.tracker.isArchived }
@@ -159,13 +202,12 @@ extension WidgetSnapshot {
                                             cal: r.cal) { r.health[$0] }
         let key = r.cal.dayKey(r.now)
         return WidgetSnapshot(
-            did: r.did, writtenAt: ISOTime.string(r.now), trackers: live.map(snapshot),
+            did: r.did, writtenAt: ISOTime.string(r.now), day: key, isRead: r.isRead, checkinsRead: r.checkinsRead, trackers: live.map(snapshot),
             folders: r.areas.map { FolderSnapshot($0.folder, $0.members) },
             checkins: (r.checkins?.checkins ?? []).compactMap { CheckinSnapshot($0, trackers: live, health: r.health, cal: r.cal) },
             doneToday: live.filter { isDone($0, r.entriesByTracker[$0.uri] ?? [], key) }.map(\.uri),
-            nextCheckin: r.next.flatMap { next in
-                next.checkin.id.map { NextCheckinSnapshot(id: $0, name: next.name, line: next.text, slots: slots(of: next.checkin, r)) }
-            },
+            nextCheckin: r.moments.first?.checkin, checkinMoments: r.moments,
+            pausedUntil: JSDate.parse(r.checkins?.pausedUntil, cal: r.cal),
             today: DayProgressSnapshot(done: today.done.count, total: today.all.count, remaining: today.todo.map(snapshot)),
             challenge: r.challenge)
     }
@@ -175,20 +217,6 @@ extension WidgetSnapshot {
     private static func isDone(_ t: TrackerRef, _ entries: [EntryRef], _ day: String) -> Bool {
         guard let last = entries.last(where: { $0.value["date"]?.stringValue == day }) else { return false }
         return t.tracker.inputMethod != .toggle || last.dayValue.value ?? 0 >= 1
-    }
-
-    /// The next times of a check-in, as far as Home looks ahead.
-    private static func slots(of checkin: CheckinDef, _ r: Reading) -> [Date] {
-        let model = CheckinModel(cal: r.cal), today = r.cal.dayKey(r.now)
-        let options = CheckinOptions(pausedUntil: r.checkins?.pausedUntil, pauses: r.checkins?.pauses)
-        var out: [Date] = []
-        for ahead in 0 ... 14 where out.count < slotLimit {
-            guard let day = model.addDays(today, Double(ahead)) else { break }
-            out += model.occurrenceStates(checkin, device: checkin.id.flatMap(r.times), records: r.occurrences, day: day, now: r.now,
-                                          opts: options)
-                .filter { $0.state == .upcoming }.compactMap(\.slot.at)
-        }
-        return Array(out.sorted().prefix(slotLimit))
     }
 
     /// The tracker "Rate my mood" means: the first rating drawn as a mood is.
@@ -209,6 +237,7 @@ extension TrackerSnapshot {
         let rating = tracker.inputMethod == .rating ? tracker.rating : nil
         let lo = rating?.min ?? 1, hi = rating?.max ?? 5
         let link = HealthGate.effectiveLink(record: tracker.health, device: device)
+        let fillsIn = Connections.logsItself(t, link: link?.link)
         self.init(id: t.uri, name: tracker.name, substrate: t.substrate ?? .number,
                   inputMethod: t.value["inputMethod"]?.stringValue, unit: unit.isEmpty ? nil : unit,
                   dimension: Units.measureOf(holder)?.dimension.rawValue, scale: Figures.recordScale(holder),
@@ -218,8 +247,9 @@ extension TrackerSnapshot {
                   categories: t.substrate == .time ? words(t.value["categories"]) : [],
                   vocabulary: t.substrate == .list ? words(t.value["vocabulary"]) : [],
                   summary: description.isEmpty ? nil : description, labelID: TrackerLabels.colorIdOf(t),
-                  inSpace: FieldPrivacy.inSpace(t), inGroupSpace: HealthRepo(tracker: t) == .groupSpace,
-                  isConnected: Connections.logsItself(t, link: link?.link), isArchived: tracker.isArchived, isMood: isMood,
+                  glyph: TrackerGlyph.name(for: t), inSpace: FieldPrivacy.inSpace(t), inGroupSpace: HealthRepo(tracker: t) == .groupSpace,
+                  isConnected: fillsIn && !HealthGate.takesInput(t, device: device), fillsIn: fillsIn,
+                  isArchived: tracker.isArchived, isMood: isMood,
                   figuresInApp: !HealthGate.onGlanceSurfaces(link: link?.link, source: link?.source))
     }
 }

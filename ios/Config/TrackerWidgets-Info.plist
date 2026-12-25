@@ -23,5 +23,15 @@
 		<key>NSExtensionPointIdentifier</key>
 		<string>com.apple.widgetkit-extension</string>
 	</dict>
+	<key>UIAppFonts</key>
+	<array>
+		<string>Gabarito-Bold.ttf</string>
+		<string>Gabarito-ExtraBold.ttf</string>
+		<string>RethinkSans-Regular.ttf</string>
+		<string>RethinkSans-Medium.ttf</string>
+		<string>RethinkSans-SemiBold.ttf</string>
+		<string>RethinkSans-Bold.ttf</string>
+		<string>RethinkSans-ExtraBold.ttf</string>
+	</array>
 </dict>
 </plist>

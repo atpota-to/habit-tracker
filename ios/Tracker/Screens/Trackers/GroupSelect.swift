@@ -19,7 +19,7 @@ struct GroupSelect: View {
                 ], selection: $router.trackersView.grouping)
         } else {
             SelectMenu(
-                label: "Group by", lead: "Group by", look: .outline, size: .sm,
+                label: "Group by", lead: "Group by", look: .outline,
                 options: [
                     SelectItem(value: TrackersViewState.Grouping.checkin, title: "Check-in"), SelectItem(value: .folder, title: "Area"),
                 ], selection: $router.trackersView.grouping)

@@ -21,5 +21,6 @@ extension TrackerRowAction {
         case .open: Self(label: label, text: tap.label, target: target, sameAsRow: true)
         case .sheet, .library: Self(label: label, text: word ?? tap.label, target: target)
         }
+        iconSize = 18
     }
 }

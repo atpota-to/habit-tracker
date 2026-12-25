@@ -51,7 +51,7 @@ nonisolated final class ShellTests: XCTestCase {
 
     @MainActor func testAFlowCoversThePlacesAndItsWayOutLeavesIt() {
         let app = open("default", "-route", "/trackers/new")
-        let cancel = app.buttons["Cancel"]
+        let cancel = app.buttons["Cancel the new tracker"]
         XCTAssertTrue(cancel.waitForExistence(timeout: 60))
         XCTAssertTrue(place("Home", in: app).waitForNonExistence(timeout: 10), "a flow has no tabs")
         XCTAssertFalse(app.staticTexts["Good evening"].exists, "VoiceOver reads nothing under a flow")
@@ -134,10 +134,20 @@ nonisolated final class ShellTests: XCTestCase {
     }
 
     @MainActor func testTheFramePassesTheSystemsAudit() throws {
-        for route in ["/", "/settings/invites", "/trackers/new"] {
+        for route in ["/", "/settings/blocked", "/settings/invites", "/trackers/new"] {
             let app = open("legacy-extra", "-route", route)
             XCTAssertTrue(app.staticTexts.firstMatch.waitForExistence(timeout: 60))
-            try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
+            var kinds: XCUIAccessibilityAuditType = [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]
+            // Longer than a phone, it always has a line half under a bar, which
+            // the audit reads off the picture as words nothing says. An iPad has
+            // the whole of it, and the same words.
+            if route == "/settings/invites", UIDevice.current.userInterfaceIdiom == .phone {
+                kinds.remove(.elementDetection)
+                for words in ["Your link", "Joined through your link", "What it earns", "Each person who joins also earns you 100 XP toward your level."] {
+                    XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 10), words)
+                }
+            }
+            try app.performAccessibilityAudit(for: kinds) { issue in
                 XCTContext.runActivity(named: "\(route): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
                 // The system's own tab bar and its accessory's edges.
                 return issue.element?.elementType == .tabBar

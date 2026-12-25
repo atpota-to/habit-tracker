@@ -53,11 +53,14 @@ private struct TodaySessions: View {
                 ConceptList(label: "Today's sessions") {
                     ForEach(rows, id: \.id) { row in
                         ListRow(title: row.title, subtitle: row.subtitle, value: ListRowValue(row.value), size: .sm, trailing: {
-                            if !page.isArchived(tracker) {
-                                MoreMenu(label: "Change \(row.label)", items: [
-                                    MenuItem(title: "Edit") { page.edit(row.entry, of: tracker) },
-                                    MenuItem(title: "Delete", role: .destructive) { delete(row) },
-                                ])
+                            // One only shown here from Apple Health is changed
+                            // there.
+                            if !page.isArchived(tracker), page.canDelete(row.entry, of: tracker) {
+                                let canEdit = page.canEdit(row.entry, of: tracker)
+                                MoreMenu(
+                                    label: "\(canEdit ? "Change" : "More for") \(row.label)",
+                                    items: (canEdit ? [MenuItem(title: "Edit") { page.edit(row.entry, of: tracker) }] : [])
+                                        + [MenuItem(title: "Delete", role: .destructive) { delete(row) }])
                                 .accessibilityFocused($focus, equals: .row(row.id))
                             }
                         })

@@ -51,12 +51,22 @@ import UIKit
         #expect(info("UILaunchScreen") == ["UIColorName": "LaunchBackground"])
         #expect(info("ITSAppUsesNonExemptEncryption") == false)
         #expect(info("NSSupportsLiveActivities") == true)
-        #expect(info("NSHealthShareUsageDescription", as: String.self)?.isEmpty == false)
-        #expect(info("NSHealthUpdateUsageDescription", as: String.self)?.isEmpty == false)
         // None of these is ever added (00 §1.3 edit 9).
         for key in ["CFBundleURLTypes", "CFBundleDocumentTypes", "LSSupportsOpeningDocumentsInPlace"] {
             #expect(Bundle.main.object(forInfoDictionaryKey: key) == nil, "\(key)")
         }
+    }
+
+    /// Every reason the app gives for asking, and no other: 25 §10.6's two and
+    /// the camera's (11 §8.3). Photos come through the system's picker, which
+    /// asks for nothing, and a workout's route through Apple Health's own.
+    @Test func purposeStrings() throws {
+        let reasons = try #require(Bundle.main.infoDictionary).filter { $0.key.hasSuffix("UsageDescription") }.compactMapValues { $0 as? String }
+        #expect(reasons == [
+            "NSHealthShareUsageDescription": "Reads the Apple Health data you link to a tracker, such as steps, sleep or a run and its route, so that tracker fills in on its own. What it reads stays on this device unless you choose to copy it into your account.",
+            "NSHealthUpdateUsageDescription": "Saves what you log in a linked tracker, such as water or weight, to Apple Health.",
+            "NSCameraUsageDescription": "Takes the photos you add to an entry.",
+        ])
     }
 
     /// The asset colours are the web's tokens: the launch screen is the page

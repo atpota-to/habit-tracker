@@ -34,8 +34,7 @@ public struct StartTimerIntent: LiveActivityIntent {
     public func perform() async throws -> some IntentResult & ProvidesDialog {
         let tracker = self.tracker
         let change = try await backend.service.startClock(trackerID: tracker.id, category: category)
-        await TimerActivityController.shared.show(change.started, accountDID: change.accountDID)
-        await SharedClockMirror.write(change.started)
+        await TimerActivityController.shared.follow(backend.service)
         if let before = change.stoppedPrevious {
             return .result(dialog: "Stopped \(before.trackerName) after \(spokenDuration(before.seconds)). \(tracker.name) is running.")
         }

@@ -17,6 +17,7 @@ import Observation
     public var isActive: Bool
 
     @ObservationIgnored private let cx: SocialContext
+    @ObservationIgnored private let atAGlance: Bool
     @ObservationIgnored private let standings: ChallengeStandingsModel
     @ObservationIgnored private let group: GroupBoardModel
     @ObservationIgnored private let blocks: BlocksModel
@@ -25,13 +26,16 @@ import Observation
     /// A box, so that the models inside can ask what this one shows now.
     @MainActor private final class Asked { weak var model: ChallengeBoardModel? }
 
-    public init(_ cx: SocialContext, challenge: RepoRecord? = nil, isActive: Bool = true) {
+    /// - Parameter atAGlance: for a widget or Siri: your own standing without
+    ///   the figures of Apple Health that show only in the app.
+    public init(_ cx: SocialContext, challenge: RepoRecord? = nil, isActive: Bool = true, atAGlance: Bool = false) {
         self.cx = cx
         self.challenge = challenge
         self.isActive = isActive
+        self.atAGlance = atAGlance
         let asked = Asked()
         standings = ChallengeStandingsModel(cx) { asked.model.flatMap { $0.isActive && !$0.isInGroup ? $0.challenge : nil } }
-        group = GroupBoardModel(cx) { asked.model.flatMap { $0.isActive && $0.isInGroup ? $0.challenge : nil } }
+        group = GroupBoardModel(cx, atAGlance: atAGlance) { asked.model.flatMap { $0.isActive && $0.isInGroup ? $0.challenge : nil } }
         blocks = BlocksModel(cx) { asked.model.flatMap { $0.isActive && !$0.isInGroup && $0.challenge != nil ? cx.store.did : nil } }
         asked.model = self
     }
@@ -76,11 +80,12 @@ import Observation
         let now = clock.now(), did = store.did
         let joined = store.participation(forChallenge: challenge.uri) != nil
         let key = Made(challenge: challenge, reading: standings.reading, measure: standings.measure, blocked: blocks.both, did: did,
-                       place: place, entries: place?.readEntries(store), joined: joined, day: clock.cal.dayKey(now), viewer: store.unitsViewer)
+                       place: place, entries: place?.standingEntries(store, atAGlance: atAGlance), joined: joined,
+                       day: clock.cal.dayKey(now), viewer: store.unitsViewer)
         return made.value(for: key) {
             .open(challenge.challenge, key.reading, measure: key.measure, blocked: key.blocked, myDid: did, joined: joined,
-                  counted: !Groups.notInvited(challenge, viewerDid: did), status: store.challengeSelfProgress(challenge),
-                  entries: key.entries, now: now, cal: clock.cal)
+                  counted: !Groups.notInvited(challenge, viewerDid: did),
+                  status: store.challengeSelfProgress(challenge, atAGlance: atAGlance), entries: key.entries, now: now, cal: clock.cal)
         }
     }
 }
@@ -99,9 +104,9 @@ extension GroupBoard {
 private extension GroupBoard.Place {
     /// What your own progress counts, which moves when only Apple Health's
     /// figures do; nil with no tracker.
-    @MainActor func readEntries(_ store: TrackerStore) -> [RepoRecord]? {
+    @MainActor func standingEntries(_ store: TrackerStore, atAGlance: Bool) -> [RepoRecord]? {
         guard case .in(let mine) = self, let tracker = mine.tracker else { return nil }
-        return store.readEntries(for: tracker.uri)
+        return store.standingEntries(for: tracker.uri, atAGlance: atAGlance)
     }
 }
 
@@ -257,6 +262,7 @@ private extension GroupBoard.Place {
 /// your writes are up.
 @MainActor @Observable public final class GroupBoardModel {
     @ObservationIgnored private let cx: SocialContext
+    @ObservationIgnored private let atAGlance: Bool
     @ObservationIgnored private let challenge: @MainActor () -> RepoRecord?
     @ObservationIgnored private let watch = SocialWatch()
     @ObservationIgnored private let reads = LatestRead()
@@ -273,9 +279,12 @@ private extension GroupBoard.Place {
     private struct Subject: Hashable { var did: String?, uri: String, space: String, substrate: String }
     private struct Ask: Equatable { var subject: Subject, tries: Int }
 
-    /// - Parameter challenge: one in a group's space; nil reads nothing.
-    public init(_ cx: SocialContext, challenge: @escaping @MainActor () -> RepoRecord?) {
+    /// - Parameters:
+    ///   - atAGlance: as `ChallengeBoardModel`'s.
+    ///   - challenge: one in a group's space; nil reads nothing.
+    public init(_ cx: SocialContext, atAGlance: Bool = false, challenge: @escaping @MainActor () -> RepoRecord?) {
         self.cx = cx
+        self.atAGlance = atAGlance
         self.challenge = challenge
     }
 
@@ -314,9 +323,9 @@ private extension GroupBoard.Place {
     var ownStatus: GoalStatus? {
         guard let challenge = challenge() else { return nil }
         let place = GroupBoard.place(in: challenge.uri, cx.store)
-        let key = Own(challenge: challenge, place: place, entries: place?.readEntries(cx.store),
+        let key = Own(challenge: challenge, place: place, entries: place?.standingEntries(cx.store, atAGlance: atAGlance),
                       day: cx.clock.cal.dayKey(cx.clock.now()), viewer: cx.store.unitsViewer)
-        return progress.value(for: key) { cx.store.challengeSelfProgress(challenge) }
+        return progress.value(for: key) { cx.store.challengeSelfProgress(challenge, atAGlance: atAGlance) }
     }
 
     private struct Settle: Equatable {

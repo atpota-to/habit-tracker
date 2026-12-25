@@ -47,9 +47,8 @@ struct CreateAccountView: View {
     private func row(_ host: PDSHost) -> some View {
         let value = flow.value(for: host)
         return ListRow(title: host.name, subtitle: host.region, value: value.map { ListRowValue($0) }, target: .perform { pick(host) })
+            .titled(host.label(value: value), whole: true)
             .disabled(flow.isLocked(host))
-            .accessibilityLabel(Text(verbatim: host.label(value: value)))
-            .accessibilityValue(Text(verbatim: ""))
     }
 
     private func pick(_ host: PDSHost) {

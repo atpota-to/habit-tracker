@@ -16,6 +16,7 @@ import TrackerKit
         var log: [String] = []
         var clock: RunningClockSnapshot?
         var indexed: Set<String> = []
+        var showsChallenge = false
 
         var system: GlanceSystem {
             var system = GlanceSystem()
@@ -28,6 +29,7 @@ import TrackerKit
             system.mirrorClock = { [self] in clock = $0 }
             system.showClock = { [self] clock, _ in log.append("show \(clock?.trackerName ?? "none")") }
             system.endClock = { [self] in log.append("end \($0)") }
+            system.showsChallenge = { [self] in showsChallenge }
             return system
         }
     }
@@ -43,7 +45,7 @@ import TrackerKit
         func tracker(_ name: String) throws -> RepoRecord { try #require(store.trackers.first { $0.tracker.name == name }, "No \(name)") }
         var held: WidgetSnapshot? { WidgetSnapshotReader(url: files.widgetSnapshot).read() }
         /// The file says what the store does, whatever challenge it names.
-        var isWritten: Bool { held.map { $0.says(whatIsIn: store.widgetSnapshot(now: now, challenge: $0.challenge), cal: container.clock.cal) } ?? false }
+        var isWritten: Bool { held.map { $0.says(whatIsIn: store.widgetSnapshot(now: now, challenge: $0.challenge)) } ?? false }
     }
 
     private func wait(_ isDone: () -> Bool, at place: SourceLocation = #_sourceLocation) async throws {
@@ -51,9 +53,12 @@ import TrackerKit
         #expect(isDone(), sourceLocation: place)
     }
 
-    private func launch(_ words: String = "-fixture default") async throws -> App {
+    /// - Parameter last: what the file had from before.
+    private func launch(_ words: String = "-fixture default", last: WidgetSnapshot? = nil, showsChallenge: Bool = false) async throws -> App {
         let arguments = try #require(try PreviewArguments(launch: ["Tracker"] + words.split(separator: " ").map(String.init)))
         let world = try PreviewFixture.world(arguments, timeZone: try #require(TimeZone(identifier: "Europe/London"))), asked = Asked()
+        asked.showsChallenge = showsChallenge
+        try last?.write(to: world.files.widgetSnapshot)
         let app = App(container: .preview(world, glance: asked.system), asked: asked, files: world.files)
         await app.container.start()
         return app
@@ -79,6 +84,48 @@ import TrackerKit
         #expect(app.asked.log.contains("shortcuts"))
         await app.store.deleteTracker(water)
         try await wait { !app.asked.indexed.contains(water.uri) }
+    }
+
+    /// A widget's button is drawn again as its intent returns, so what it did
+    /// is in the file by then, with no pause to wait out.
+    @Test func anIntentIsInTheFileAsItReturns() async throws {
+        let app = try await launch(), service = app.container.intentService
+        try await wait { app.store.loadedAt != nil && app.isWritten }
+        let habit = try #require(app.held?.trackers.first { $0.isHabit && app.held?.isDone($0.id, now: app.now, cal: app.container.clock.cal) == false })
+        func isDone() -> Bool? { app.held?.isDone(habit.id, now: app.now, cal: app.container.clock.cal) }
+        try await service.setDone(trackerID: habit.id, done: true, day: app.now)
+        #expect(isDone() == true)
+        try await service.setDone(trackerID: habit.id, done: false, day: app.now)
+        #expect(isDone() == false)
+        app.store.cancelClock()
+        let reading = try app.tracker("Reading")
+        _ = try await service.startClock(trackerID: reading.uri, category: nil)
+        _ = try await service.stopClock()
+        #expect(app.isWritten)
+    }
+
+    /// The standings are read as soon as the app knows whose it is, for a
+    /// widget that shows them, and an app that has yet to hear from them, or
+    /// was only opened by a widget's button, leaves your place as it was.
+    @Test func yourPlaceInAChallenge() async throws {
+        let first = try await launch("-fixture default -social", showsChallenge: true)
+        try await wait { first.held?.challenge?.rank != nil }
+        let known = try #require(first.held), place = try #require(known.challenge)
+        #expect(place.gapLine != nil)
+
+        for (words, showsChallenge) in [("-social error", true), ("-social hold", true), ("-social", false)] {
+            let next = try await launch("-fixture default \(words)", last: known, showsChallenge: showsChallenge)
+            try await wait { next.store.loadedAt != nil && next.isWritten }
+            next.store.logNumber(try next.tracker("Stretch"), value: 1, date: next.today)
+            try await wait { next.isWritten && next.held != known }
+            #expect(next.held?.challenge == place, "\(words)")
+        }
+
+        // Left, there is no place to keep.
+        let left = try await launch("-fixture default -social error", last: known, showsChallenge: true)
+        try await wait { left.store.loadedAt != nil }
+        left.store.leaveChallenge(place.challenge.id)
+        try await wait { left.held?.challenge?.challenge.id != place.challenge.id }
     }
 
     /// Signing out leaves nothing of the account behind it.
@@ -109,6 +156,46 @@ import TrackerKit
         #expect(app.asked.clock == app.store.clockSnapshot)
         app.container.clocks.stop()
         try await wait { app.asked.clock == nil && app.asked.log.last == "show none" }
+    }
+
+    /// A control is drawn again as its intent returns, so the clock it reads is
+    /// the store's by then.
+    @Test func anIntentsClockIsMirroredAsItReturns() async throws {
+        let app = try await launch(), service = app.container.intentService
+        try await wait { app.store.loadedAt != nil }
+        app.store.cancelClock()
+        let started = try await service.startClock(trackerID: try app.tracker("Reading").uri, category: nil).started
+        #expect(app.asked.clock == started)
+        _ = try await service.stopClock()
+        #expect(app.asked.clock == nil)
+    }
+
+    /// Where a widget's own process started a clock it is mirrored at once. The
+    /// tracker has been archived since: no clock runs, and none is left showing.
+    @Test func aStartThatCantBeDone() async throws {
+        let app = try await launch(), did = try #require(app.store.did)
+        try await wait { app.store.loadedAt != nil }
+        app.store.cancelClock()
+        let reading = try app.tracker("Reading"), name = reading.tracker.name
+        app.store.toggleArchive(reading)
+        app.asked.clock = RunningClockSnapshot(trackerID: reading.uri, trackerName: name, category: nil, startedAt: app.now, labelID: .moss)
+        try CoordinatedInboxFile(url: app.files.intentInbox).append(
+            InboxRequest(id: "one", at: ISOTime.string(app.now), day: app.today, kind: .startClock(trackerID: reading.uri, category: nil), did: did).encoded())
+        app.container.becameActive()
+        try await wait { app.asked.clock == nil }
+        #expect(app.store.runningTimer == nil)
+    }
+
+    /// No scene is there to watch the store in a turn in the background, and the
+    /// clock may have been stopped on another device since.
+    @Test func aTurnInTheBackground() async throws {
+        let app = try await launch()
+        try await wait { app.store.loadedAt != nil }
+        app.store.cancelClock()
+        app.asked.clock = RunningClockSnapshot(trackerID: try app.tracker("Reading").uri, trackerName: "Reading", category: nil, startedAt: app.now,
+                                               labelID: .moss)
+        await BackgroundTasks.refresh(app.container)
+        #expect(app.asked.clock == nil && app.asked.log.last == "show none")
     }
 
     /// What an intent asked for outside the app is done once whose app it is

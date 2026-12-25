@@ -79,12 +79,14 @@ public struct InboxIntentService: TrackerIntentService {
         clock.asked()
     }
 
-    private func day(_ day: Date) throws -> String {
-        switch IntentLogging.day(day, now: now(), cal: cal()) {
-        case .success(let key): return key
+    private func value<T>(_ result: Result<T, IntentLogRefusal>) throws -> T {
+        switch result {
+        case .success(let value): return value
         case .failure(let why): throw IntentFailure.refused(why)
         }
     }
+
+    private func day(_ day: Date) throws -> String { try value(IntentLogging.day(day, now: now(), cal: cal())) }
 
     // MARK: Reading
 
@@ -101,7 +103,7 @@ public struct InboxIntentService: TrackerIntentService {
 
     public func nextCheckin(now: Date) async throws -> CheckinSnapshot? {
         let snapshot = try signedIn().snapshot
-        return snapshot.nextCheckin.flatMap { next in snapshot.checkins.first { $0.id == next.id } }
+        return snapshot.nextCheckin(at: now).flatMap { next in snapshot.checkins.first { $0.id == next.id } }
     }
 
     public func todayProgress(now: Date) async throws -> DayProgressSnapshot { try signedIn().snapshot.progress(now: now, cal: cal()) }
@@ -144,12 +146,9 @@ public struct InboxIntentService: TrackerIntentService {
     public func logNumber(trackerID: String, value: Double, unit: String?, day: Date) async throws -> LoggedNumber {
         let (did, tracker) = try loggable(trackerID, .number, called: "number")
         let date = try self.day(day)
-        switch IntentLogging.resolveNumber(tracker, value: value, unit: unit, locale: locale()) {
-        case .failure(let why): throw IntentFailure.refused(why)
-        case .success(let logged):
-            try ask(.logNumber(trackerID: tracker.id, stored: logged.stored), day: date, as: did)
-            return logged
-        }
+        let logged = try self.value(IntentLogging.resolveNumber(tracker, value: value, unit: unit, locale: locale()))
+        try ask(.logNumber(trackerID: tracker.id, stored: logged.stored), day: date, as: did)
+        return logged
     }
 
     /// A row may hold a private figure, and only the store may place it.
@@ -159,12 +158,13 @@ public struct InboxIntentService: TrackerIntentService {
         throw IntentFailure.openApp
     }
 
-    public func setDone(trackerID: String, done: Bool, day: Date) async throws {
+    public func setDone(trackerID: String, done: Bool, day: Date) async throws -> Bool {
         let (did, tracker) = try loggable(trackerID, .number, called: "number")
         guard tracker.inputMethod == InputMethod.toggle.rawValue else {
             throw IntentFailure.refused(.wrongKind(name: tracker.name, expected: "yes or no"))
         }
         try ask(.setDone(trackerID: tracker.id, done: done), day: self.day(day), as: did)
+        return snapshot?.isDone(tracker.id, now: day, cal: cal()) != done
     }
 
     public func clearDay(trackerID: String, day: Date) async throws {
@@ -174,6 +174,7 @@ public struct InboxIntentService: TrackerIntentService {
 
     public func startClock(trackerID: String, category: String?) async throws -> ClockChange {
         let (did, tracker) = try loggable(trackerID, .time, called: "time")
+        let category = try value(IntentLogging.pick(category, of: tracker.categories, name: tracker.name))
         let at = now(), before = running(as: did)
         if let before, before.trackerID == tracker.id, category == nil || category == before.category {
             // It runs already, and its time so far is one session.
@@ -203,9 +204,8 @@ public struct InboxIntentService: TrackerIntentService {
 
     public func addListEntry(trackerID: String, text: String, title: String?, choice: String?) async throws {
         let (did, tracker) = try loggable(trackerID, .list, called: "list")
-        let isBlank = [text, choice ?? ""].allSatisfy { $0.allSatisfy(\.isWhitespace) }
-        if isBlank { throw IntentFailure.refused(.blankNote) }
-        try ask(.addListEntry(trackerID: tracker.id, text: text, title: title, choice: choice), as: did)
+        let entry = try value(IntentLogging.listEntry(tracker, text: text, title: title, choice: choice))
+        try ask(.addListEntry(trackerID: tracker.id, text: entry.text, title: entry.title, choice: entry.choice), as: did)
     }
 }
 #endif

@@ -50,7 +50,9 @@ import Testing
         #expect(snapshot.nextCheckin?.id == next.checkin.id && snapshot.nextCheckin?.line == next.text && snapshot.nextCheckin?.name == next.name)
         #expect(snapshot.checkins.map(\.id) == (store.checkins?.checkins.checkins ?? []).compactMap(\.id))
         #expect(snapshot.checkins.allSatisfy { $0.trackerCount > 0 })
-        #expect(snapshot.challenge == nil)
+        #expect(snapshot.challenge == nil && snapshot.isRead)
+        #expect(snapshot.trackers.map(\.glyph) == snapshot.trackers.map { s in TrackerGlyph.name(for: store.trackers.first { $0.uri == s.id }) })
+        #expect(snapshot.trackers.contains { $0.glyph == .run })
     }
 
     /// The same store is the same bytes, and they read back.
@@ -158,17 +160,72 @@ import Testing
         #expect(store.widgetSnapshot(now: now).doneToday == [glasses.uri, teeth.uri])
     }
 
+    private func setUp(_ checkins: [JSONValue], pausedUntil: String? = nil) {
+        store.checkins = V.row("checkins", "self", ["checkins": .array(checkins)].merging(pausedUntil.map {
+            ["pausedUntil": .string($0), "pauses": [["start": "2026-10-17T08:00:00.000Z", "end": .string($0)]]]
+        } ?? [:]) { $1 })
+    }
+
+    /// The week's words, each from the minute it becomes true.
     @Test func theNextTimes() async throws {
         await world.signInThenOffline()
         let water = add("Water", [:])
-        store.checkins = V.row("checkins", "self", ["checkins": [["id": "a", "name": "Daily", "trackers": [.string(water.uri)],
-                                                                  "schedule": ["kind": "times", "count": 2]]]])
+        setUp([["id": "a", "name": "Daily", "trackers": [.string(water.uri)], "schedule": ["kind": "times", "count": 2]]])
         store.device.setSettings("a", times: ["08:00", "20:30"])
-        let next = try #require(store.widgetSnapshot(now: now).nextCheckin)
-        #expect(next.id == "a" && next.slots.count == WidgetSnapshot.slotLimit)
-        #expect(next.slots.first == HomeBench.at("2026-10-18T20:30") && next.slots.dropFirst().first == HomeBench.at("2026-10-19T08:00"))
-        // Across the clocks going back it is still half past eight.
-        #expect(next.slots.contains(HomeBench.at("2026-10-21T20:30")) && next.slots == next.slots.sorted())
+        // 20:20 on the 18th: the evening's is ten minutes away.
+        let snapshot = store.widgetSnapshot(now: now), moments = snapshot.checkinMoments
+        #expect(snapshot.nextCheckin == NextCheckinSnapshot(id: "a", name: "Daily check-in", line: "1 to go", toGo: 1, total: 1))
+        #expect(moments.first?.from == HomeBench.at("2026-10-18T00:00") && moments.first?.checkin == snapshot.nextCheckin)
+        #expect(moments.map(\.from) == moments.map(\.from).sorted() && moments.last.map { $0.from <= HomeBench.at("2026-10-25T00:00") } == true)
+        #expect(zip(moments, moments.dropFirst()).allSatisfy { $0.checkin != $1.checkin })
+        // Written again a minute later it says the same.
+        #expect(store.widgetSnapshot(now: now.addingTimeInterval(60)).checkinMoments == moments)
+        world.log(water, 3)
+        store.checkinRecords = [1, 2].map { n in
+            V.row("checkin", "a-2026-10-18-\(n)", ["checkin": "a", "date": "2026-10-18", "n": .int(n), "answered": [.string(water.uri)], "skipped": [],
+                                                   "startedAt": "2026-10-18T19:10:00.000Z", "finishedAt": "2026-10-18T19:11:00.000Z"])
+        }
+        let done = store.widgetSnapshot(now: now)
+        #expect(done.nextCheckin?.line == "Next at 08:00" && done.nextCheckin?.time == "08:00")
+        #expect(done.nextCheckin(at: HomeBench.at("2026-10-19T06:59"))?.line == "Next at 08:00")
+        #expect(done.nextCheckin(at: HomeBench.at("2026-10-19T07:00"))?.line == "1 to go")
+        #expect(done.nextCheckin(at: HomeBench.at("2026-10-19T07:00"))?.time == nil)
+    }
+
+    @Test func nothingToStart() async {
+        await world.signInThenOffline()
+        #expect(store.widgetSnapshot(now: now).checkinMoments.isEmpty)
+        let water = add("Water", [:])
+        let daily: JSONValue = ["id": "a", "name": "Daily", "trackers": [.string(water.uri)], "schedule": ["kind": "times", "count": 1]]
+        store.device.setSettings("a", times: ["20:30"])
+        setUp([daily], pausedUntil: "2026-10-20T12:00:00.000Z")
+        // Paused until one in the afternoon, two days on.
+        let paused = store.widgetSnapshot(now: now)
+        #expect(paused.nextCheckin == nil && paused.checkinMoments.prefix(2).map(\.from) == [HomeBench.at("2026-10-18T00:00"), HomeBench.at("2026-10-20T13:00")])
+        #expect(paused.nextCheckin(at: HomeBench.at("2026-10-20T12:59")) == nil)
+        #expect(paused.nextCheckin(at: HomeBench.at("2026-10-20T13:00"))?.line == "Next at 20:30")
+        #expect(paused.nextCheckin(at: HomeBench.at("2026-10-20T19:30"))?.line == "1 to go")
+        // One with no id can't be opened.
+        setUp([["name": "Daily", "trackers": [.string(water.uri)], "schedule": ["kind": "times", "count": 1]]])
+        #expect(store.widgetSnapshot(now: now).checkinMoments.allSatisfy { $0.checkin == nil })
+    }
+
+    /// At any minute of the week, the file says what the app would.
+    @Test(arguments: ["artboard", "count", "evening:2", "random-due", "areas"])
+    func aWeekAhead(_ variant: String) async throws {
+        _ = try await alex(variant)
+        store.device.setSettings("morning", times: ["07:00"])
+        store.device.setSettings("evening", times: ["20:30"])
+        store.device.setSettings("mood-sample", window: CheckinWindow(from: "22:00", to: "01:30"))
+        let snapshot = store.widgetSnapshot(now: now), links = store.health.device.state.trackers
+        #expect(snapshot.checkinMoments.count > 1)
+        // Three quarters of an hour apart, and each time it changes, a second either side.
+        let end = HomeBench.at("2026-10-25T00:00")
+        var times = Array(stride(from: now, to: end, by: 47 * 60))
+        times += snapshot.checkinMoments.dropFirst().flatMap { [$0.from.addingTimeInterval(-1), $0.from, $0.from.addingTimeInterval(1)] }
+        for at in times where at >= now && at < end {
+            #expect(snapshot.nextCheckin(at: at) == store.nextCheckin(now: at, health: links).flatMap(NextCheckinSnapshot.init), "\(at)")
+        }
     }
 
     /// A widget drawn after midnight, before the app has been opened: nothing is
@@ -185,5 +242,20 @@ import Testing
         #expect(!snapshot.isOfDay(next, cal: cal) && !snapshot.isDone(teeth.uri, now: next, cal: cal))
         let fresh = snapshot.progress(now: next, cal: cal)
         #expect(fresh.done == 0 && Set(fresh.remaining.map(\.id)) == [teeth.uri, water.uri] && fresh.total == 2)
+    }
+
+    /// Its day is the one it was made for, wherever the phone is by the time it
+    /// is drawn: twenty past eight in the evening in London is the next morning
+    /// in Tokyo, where nothing has been done yet.
+    @Test(arguments: [("Asia/Tokyo", "2026-10-18T20:20", "2026-10-18T20:30"), ("America/New_York", "2026-10-18T00:30", "2026-10-18T01:00")])
+    func aDayInAnotherZone(_ zone: String, _ written: String, _ drawn: String) async throws {
+        await world.signInThenOffline()
+        let teeth = add("Teeth", ["inputMethod": "toggle"]), here = world.clock.cal
+        world.log(teeth, 1)
+        let snapshot = store.widgetSnapshot(now: HomeBench.at(written)), at = HomeBench.at(drawn)
+        let there = JSCalendar(timeZone: try #require(TimeZone(identifier: zone)))
+        #expect(snapshot.isOfDay(at, cal: here) && snapshot.isDone(teeth.uri, now: at, cal: here))
+        #expect(there.dayKey(at) != here.dayKey(at) && !snapshot.isOfDay(at, cal: there) && !snapshot.isDone(teeth.uri, now: at, cal: there))
+        #expect(snapshot.progress(now: at, cal: there).done == 0)
     }
 }

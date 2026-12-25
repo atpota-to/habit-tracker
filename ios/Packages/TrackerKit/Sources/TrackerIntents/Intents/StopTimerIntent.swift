@@ -24,8 +24,7 @@ public struct StopTimerIntent: LiveActivityIntent {
 
     public func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesDialog {
         let session = try await backend.service.stopClock()
-        await TimerActivityController.shared.end()
-        await SharedClockMirror.write(nil)
+        await TimerActivityController.shared.follow(backend.service)
         guard let session else { throw IntentFailure.noClock }
         return .result(value: session.seconds, dialog: "Logged \(spokenDuration(session.seconds)) of \(session.trackerName).")
     }

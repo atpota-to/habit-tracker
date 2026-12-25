@@ -65,6 +65,18 @@ struct DraftForm {
     }
 }
 
+extension Binding {
+    /// One row of a list, read and written in the list as it stands. A field
+    /// asks for its text again before the page is drawn with it: the row the
+    /// last drawing had gives back the text without the letters just typed.
+    func row<Row: Identifiable & Sendable>(_ drawn: Row) -> Binding<Row> where Value == [Row], Row.ID: Sendable {
+        let list = self
+        return Binding<Row> { list.wrappedValue.first { $0.id == drawn.id } ?? drawn } set: { next in
+            list.wrappedValue = list.wrappedValue.map { $0.id == drawn.id ? next : $0 }
+        }
+    }
+}
+
 // MARK: - The layout
 
 /// The form's own column: 14 between fields, 18 on an iPad.
@@ -300,7 +312,7 @@ struct ItemCard<Actions: View, Content: View>: View {
             let layout = textSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: Space.s2))
             layout {
-                Text(verbatim: title).type(.rowSm, weight: .heavy).heading(headingLevel)
+                Text(verbatim: title).type(.rowSm, weight: .heavy, face: .display).heading(headingLevel)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 actions
             }
@@ -441,9 +453,9 @@ struct OptionalDateField: View {
                             DatePicker(
                                 selection: picked, in: min(range.lowerBound, date) ... max(range.upperBound, date),
                                 displayedComponents: .date
-                            ) { Text(verbatim: spoken) }
+                            ) { Text(verbatim: full) }
                         } else {
-                            DatePicker(selection: picked, displayedComponents: .date) { Text(verbatim: spoken) }
+                            DatePicker(selection: picked, displayedComponents: .date) { Text(verbatim: full) }
                         }
                     }
                     .datePickerStyle(.compact)
@@ -458,7 +470,7 @@ struct OptionalDateField: View {
                 } else {
                     Button("Pick a day") { day = cal.dayKey(start) }
                         .buttonStyle(.concept(.outline, size: .sm, icon: .calendar))
-                        .accessibilityLabel(Text(verbatim: "\(spoken), not set. Pick a day"))
+                        .accessibilityLabel(Text(verbatim: "\(full), not set. Pick a day"))
                 }
             }
         }
@@ -467,4 +479,6 @@ struct OptionalDateField: View {
     }
 
     private var spoken: String { name ?? label }
+    /// "Started, optional", as a text field's name has it.
+    private var full: String { FieldLabel.name(spoken, note: note) }
 }
