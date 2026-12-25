@@ -145,14 +145,14 @@ public struct SupporterService: Sendable {
               let response = try? await transport.send(request),
               let data = (try? response.json())?.objectValue else { return .unavailable }
         let code = data["code"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        // In the endpoint's own words, or it hasn't been asked: a purchase it
+        // never saw is kept to hand over again.
         switch response.status {
-        case 200 where data["success"] != .bool(false):
+        case 200 where data["success"] == .bool(true):
             return .supporter(data["supporter"].flatMap(Self.info))
         case 409 where code == "other_account":
             return .otherAccount
-        case 400:
-            return .rejected(code ?? "invalid")
-        case 422:
+        case 400, 422:
             return code.map(SupportVerifyAnswer.rejected) ?? .unavailable
         default:
             return .unavailable

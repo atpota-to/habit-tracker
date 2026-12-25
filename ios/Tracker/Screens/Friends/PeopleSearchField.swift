@@ -36,6 +36,7 @@ struct PeopleSearchField: View {
             ConceptSearchField(
                 label: PeopleSearch.label, text: $text, prompt: PeopleSearch.prompt, size: floats ? .sm : .md, kbd: kbd,
                 onClear: {})
+                .textInputAutocapitalization(.never)
                 .focused(focus)
                 .onGeometryChange(for: Room.self) { Room(field: $0.size.height, page: $0.bounds(of: .scrollView)?.height ?? 700) } action: { room = $0 }
                 .onSubmit { if shown { choose(rows, at: active ?? 0) } }

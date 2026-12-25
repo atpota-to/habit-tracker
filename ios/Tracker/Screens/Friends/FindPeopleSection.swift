@@ -16,6 +16,7 @@ struct FindPeopleSection: View {
         let rows = PeopleSearch.rows(search.search, online: sync.online)
         VStack(alignment: .leading, spacing: Space.s3) {
             ConceptSearchField(label: PeopleSearch.finder, text: $text, prompt: PeopleSearch.prompt) {}
+                .textInputAutocapitalization(.never)
             if !rows.people.isEmpty {
                 ConceptList(label: PeopleSearch.list) {
                     ForEach(rows.people, id: \.did) { person in row(person) }

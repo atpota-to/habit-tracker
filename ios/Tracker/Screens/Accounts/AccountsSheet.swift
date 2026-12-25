@@ -28,6 +28,7 @@ struct AccountsSheet: View {
 
 private struct AccountsSteps: View {
     let model: AccountsViewModel
+    @Environment(\.hardwareKeyboard) private var hasKeyboard
     @FocusState private var isTyping: Bool
     @AccessibilityFocusState private var spot: Spot?
 
@@ -49,9 +50,13 @@ private struct AccountsSteps: View {
                 sheet(flow)
             }
         }
-        .onAppear { model.opened() }
+        .onAppear {
+            model.opened()
+            if hasKeyboard, flow.step == .add { isTyping = true }
+        }
         .onDisappear { model.left() }
         .onChange(of: flow.step) { _, step in
+            if hasKeyboard, step == .add { isTyping = true }
             spot = switch step {
             case .list: .add
             case .add: .field

@@ -209,6 +209,28 @@ import Testing
         #expect(value.stringify(indent: 2).hasPrefix("{\n  \"a\": [\n    {"))
     }
 
+    /// A key said again keeps its place and takes the last value, however many
+    /// there are: a long object finds its keys another way than a short one.
+    @Test(arguments: [5, 23, 24, 25, 60]) func aKeySaidAgain(_ count: Int) throws {
+        var text = (0..<count).map { "\"k\($0)\":\($0)" }
+        text += ["\"k3\":\"again\"", "\"k\(count - 1)\":\"last\"", "\"\u{e9}\":1", "\"e\u{301}\":2", "\"\u{e9}\":3"]
+        guard case .object(let members) = try parse("{\(text.joined(separator: ","))}") else { Issue.record("no object"); return }
+        #expect(members.map(\.key.utf8.count) == (0..<count).map { "k\($0)".utf8.count } + [2, 3], "one that is spelled another way is another")
+        #expect(members[3].value == .string("again") && members[count - 1].value == .string("last"))
+        #expect(members.suffix(2).map(\.value) == [.int(3), .int(2)])
+    }
+
+    /// With an escape anywhere, or none.
+    @Test func stringsWithAndWithoutEscapes() throws {
+        for (text, value) in [
+            ("\"\"", ""), (#""plain é 😀""#, "plain é 😀"), (#""\n""#, "\n"), (#""a\"b""#, "a\"b"), (#""\u00e9tude""#, "étude"),
+            (#""at the end\\""#, "at the end\\"), (#""\ud83d\ude00!""#, "😀!"),
+        ] { #expect(try parse(text) == .string(value), "\(text)") }
+        for text in ["\"", #""open"#, "\"a\u{1}\"", "\"line\nbreak\"", #""open\"#, #""\x""#] {
+            #expect(throws: (any Error).self, "\(text)") { try parse(text) }
+        }
+    }
+
     /// Reading takes time in proportion to the text: a container copied for
     /// each value it holds took minutes on a repo's worth of records.
     @Test func readsLongContainersInProportion() throws {

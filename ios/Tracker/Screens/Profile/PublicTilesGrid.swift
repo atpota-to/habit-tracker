@@ -46,8 +46,12 @@ struct PublicTilesGrid: View {
 
     var body: some View {
         let copies = isSignedOut ? [:] : store.copiesBySource
-        Board(label: label, minColumn: Self.minColumn) {
-            ForEach(tiles) { drawn($0, copy: copies[$0.row.uri]) }
+        if tiles.count > LongPage.over {
+            LongBoard(label: label, minColumn: Self.minColumn, items: tiles) { _ in 1 } tile: { drawn($0, copy: copies[$0.row.uri]) }
+        } else {
+            Board(label: label, minColumn: Self.minColumn) {
+                ForEach(tiles) { drawn($0, copy: copies[$0.row.uri]) }
+            }
         }
     }
 

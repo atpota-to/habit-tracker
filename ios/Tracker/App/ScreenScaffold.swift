@@ -22,6 +22,7 @@ struct ScreenScaffold<Content: View, Actions: View>: View {
     private let spoken: String?
     private let saysSync: Bool
     private let wide: Bool
+    private let bodyTop: CGFloat
     private let content: Content
     private let actions: Actions
     @Environment(\.layoutMode) private var layout
@@ -34,10 +35,11 @@ struct ScreenScaffold<Content: View, Actions: View>: View {
     ///     name says more than is drawn: "Goal, Run".
     ///   - saysSync: False where the page itself says what the sync words would.
     ///   - wide: Uses the whole width on iPad.
+    ///   - bodyTop: The space between the header and the content.
     ///   - actions: Up to two 44-point buttons, right of a place's title.
     init(
         _ title: String, kicker: String? = nil, description: String? = nil, isRoot: Bool = true, sceneTitle: String? = nil,
-        spoken: String? = nil, saysSync: Bool = true, wide: Bool = false, @ViewBuilder content: () -> Content,
+        spoken: String? = nil, saysSync: Bool = true, wide: Bool = false, bodyTop: CGFloat = Space.s6, @ViewBuilder content: () -> Content,
         @ViewBuilder actions: () -> Actions = { EmptyView() }
     ) {
         self.title = title
@@ -48,6 +50,7 @@ struct ScreenScaffold<Content: View, Actions: View>: View {
         self.spoken = spoken
         self.saysSync = saysSync
         self.wide = wide
+        self.bodyTop = bodyTop
         self.content = content()
         self.actions = actions()
     }
@@ -61,7 +64,7 @@ struct ScreenScaffold<Content: View, Actions: View>: View {
                     SubPageHeader(title, kicker: kicker, description: description, spoken: spoken)
                 }
                 PageBody(wide: wide) { content }
-                    .padding(.top, Space.s6)
+                    .padding(.top, bodyTop)
                     .padding(.bottom, Space.s10)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

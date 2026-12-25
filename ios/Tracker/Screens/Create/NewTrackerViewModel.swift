@@ -131,6 +131,8 @@ import TrackerKit
     // MARK: Its answers
 
     func pickKind(_ kind: KindID) {
+        // Their own answer: one being shaped doesn't take its place.
+        shaper?.stop()
         isShaped = false
         draft = TrackerForm.pickKind(draft, kind, viewer: viewer)
     }
@@ -173,6 +175,7 @@ import TrackerKit
     }
 
     func make(_ move: Move) {
+        shaper?.stop()
         switch move {
         case .next: _ = state.press(cal: cal)
         case .back: state.back()

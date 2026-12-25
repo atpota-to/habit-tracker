@@ -166,6 +166,13 @@ private func through(_ sources: String...) -> SupportServerReading {
         // Before this device's StoreKit reading arrives, that Apple Account may be this one.
         let early = resolve(SupportInputs(server: through("apple"), store: .unknown))
         #expect(early.state == .otherAppleAccount && early.reading == nil && early.description == SupportWords.thanks)
+        // Nor is it another's when this one's own has just ended: the backend hears of that later.
+        for ended in [sub(.expired), sub(.expired, token: nil), sub(.revoked, revoked: true, refunded: true)] {
+            let s = resolve(SupportInputs(server: through("apple"), store: ended, offers: .loaded([monthly]), token: .ready(mine)))
+            #expect(s.state == .otherAppleAccount && s.reading == nil && s.actions.isEmpty)
+        }
+        let anothers = resolve(SupportInputs(server: through("apple"), store: sub(.expired, token: theirs), token: .ready(mine)))
+        #expect(anothers.reading == SupportWords.otherAppleAccount)
         // A web supporter whose old Apple subscription lapsed is still read-only.
         let lapsed = resolve(SupportInputs(server: web, store: sub(.expired), offers: .loaded([monthly]), token: .ready(mine)))
         #expect(lapsed.state == .web)
@@ -235,6 +242,31 @@ private func through(_ sources: String...) -> SupportServerReading {
             let s = resolve(i)
             #expect(s.state == .offer && s.reading == nil && !s.actionsDisabled)
         }
+    }
+
+    // MARK: Two readings of one subscription
+
+    /// The App Store's lists lag behind what it hands over, and a new start
+    /// keeps the first purchase's id.
+    @Test func whichReadingStands() {
+        func of(_ r: AppStoreSubscription.Renewal, at days: Double?, id: String = "2000000123456789", revoked: Bool = false) -> AppStoreSubscription {
+            var s = subscription(r, revoked: revoked)
+            s.purchasedAt = days.map { renewal.addingTimeInterval($0 * 86400) }
+            s.originalTransactionID = id
+            return s
+        }
+        let now = of(.subscribed, at: 0)
+        #expect(of(.expired, at: -40).ended(before: now) && of(.revoked, at: -40, revoked: true).ended(before: now))
+        #expect(of(.expired, at: 0, id: "1").ended(before: now))
+        // The same purchase, ended since; an older one's end that is all there is; one that still counts.
+        #expect(!of(.expired, at: 0).ended(before: now) && !of(.expired, at: 30).ended(before: now))
+        #expect(!of(.expired, at: -40).ended(before: of(.expired, at: 0)) && !of(.inGracePeriod, at: -40).ended(before: now))
+        #expect(!of(.expired, at: nil).ended(before: of(.subscribed, at: nil)))
+
+        #expect(now.covers(now) && now.covers(of(.expired, at: -40)) && now.covers(of(.revoked, at: -40, revoked: true)))
+        #expect(!now.covers(of(.subscribed, at: 30)) && !now.covers(of(.expired, at: -40, id: "1")))
+        // Refunded: only a reading that knows of it says so.
+        #expect(!now.covers(of(.revoked, at: 0, revoked: true)) && of(.revoked, at: 0, revoked: true).covers(now))
     }
 
     // MARK: Nothing to sell, and the row

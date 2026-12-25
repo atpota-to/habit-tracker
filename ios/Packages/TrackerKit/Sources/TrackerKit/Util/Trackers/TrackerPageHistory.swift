@@ -81,7 +81,7 @@ extension TrackerPage {
 
     private static func rowWords(_ fields: [FieldDef], _ e: EntryRef, _ tracker: TrackerRef?, _ schema: DatasetSchema) -> String {
         let byKey = DatasetSchema.valuesByKey(e)
-        func value(_ f: FieldDef) -> FieldValue? { byKey[Array(DatasetSchema.keyText(f).utf8)] }
+        func value(_ f: FieldDef) -> FieldValue? { byKey[CodeUnits(DatasetSchema.keyText(f))] }
         func said(_ f: FieldDef) -> String { schema.fieldDisplay(f, value(f), tracker: tracker) }
         func named(_ word: String) -> FieldDef? {
             fields.first {
