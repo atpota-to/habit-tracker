@@ -134,14 +134,17 @@ private struct SettingRowSections: View {
             title: row.title, subtitle: row.subtitle, value: row.value.isEmpty ? nil : ListRowValue(row.value),
             target: .perform { model.press(row.id) }, size: .sm, density: .setting
         )
+        .link(isLegal(row))
         .accessibilityFocused($focused, equals: row.id)
         if let route = row.id.route {
             face.opens(route)
-        } else if case .legal = row.opens {
-            face.accessibilityAddTraits(.isLink)
         } else {
             face
         }
+    }
+
+    private func isLegal(_ row: SettingsRows.Row) -> Bool {
+        if case .legal = row.opens { true } else { false }
     }
 }
 
