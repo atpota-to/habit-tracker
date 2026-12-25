@@ -46,6 +46,8 @@ public struct TrackersViewState: Sendable, Hashable {
     public var week = Week.this
     /// The tracker in the inspector, by URI.
     public private(set) var selection: String?
+    /// What was in it when the system last put it away.
+    private var putAway: String?
     /// The list opens with its Archived group open (the board's "See them in
     /// the list").
     public var archivedOpen = false
@@ -97,6 +99,7 @@ public struct TrackersViewState: Sendable, Hashable {
 
     /// A tile pressed beside a panel.
     public mutating func select(_ uri: String) -> PanelFocus {
+        putAway = nil
         guard selection != uri else { return .refocus }
         selection = uri
         return .opened
@@ -104,8 +107,27 @@ public struct TrackersViewState: Sendable, Hashable {
 
     /// Close or Esc: the tile to hand focus back to, nil with none open.
     public mutating func closePanel() -> String? {
+        putAway = nil
         defer { selection = nil }
         return selection
+    }
+
+    /// The system put the panel away, or shows it, by itself. A press on the
+    /// board under it puts it away. Turning the iPad does too and, where there
+    /// is room beside the board, shows it again, one pressed away as well: with
+    /// what was in it, or it would be an empty column. One closed by its own
+    /// button isn't brought back.
+    ///
+    /// - Returns: The tile to hand focus back to, as `closePanel()`.
+    public mutating func systemPanel(isShown: Bool) -> String? {
+        if isShown {
+            if selection == nil, mode == .board, boardKey.isEmpty { selection = putAway }
+            putAway = nil
+            return nil
+        }
+        let was = closePanel()
+        putAway = was
+        return was
     }
 
     /// A narrow window has no room for the panel, so a tile opens the page.

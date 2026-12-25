@@ -303,30 +303,45 @@ public struct Leveling: Sendable {
     /// `BADGES_BY_ID`.
     public static let badgesById = Dictionary(uniqueKeysWithValues: badges.map { ($0.id, $0) })
 
+    /// What each tracker's entries last came to. One that follows an account
+    /// keeps it from one reading to the next: a change reads the trackers it
+    /// changed.
+    public final class Memory {
+        fileprivate struct Context: Equatable { var day: String, zone: TimeZone }
+        fileprivate var logged = TrackerMemory<Context, Logged>()
+        fileprivate var streaks = TrackerMemory<Context, Int?>()
+
+        public init() {}
+    }
+
+    /// One tracker's entries, counted.
+    fileprivate struct Logged {
+        var days = SeenKeys()
+        var entries = 0
+        var autoEntries = 0
+    }
+
     /// `deriveStats(state)`: the records rolled up into counts, streaks read
     /// at `now`. Backfilled entries count for nothing, not even an active day.
-    public func deriveStats(_ s: LevelingInput, now: Date) -> LevelStats {
+    public func deriveStats(_ s: LevelingInput, now: Date, memory: Memory = Memory()) -> LevelStats {
         let byUri = Dictionary(s.trackers.map { ($0.uri, $0) }, uniquingKeysWith: { $1 })
+        // A streak is read at its day, never at the time of day.
+        let context = Memory.Context(day: cal.dayKey(now), zone: cal.timeZone)
+        memory.logged.begin(context, count: s.entriesByTracker.count)
+        memory.streaks.begin(context, count: s.trackers.count)
         var days = SeenKeys()
         var entries = 0, autoEntries = 0
         for (uri, list) in s.entriesByTracker {
-            // Many rows a day score as one, by hand and automatic apart, as the
-            // SQL de-duplicates (tracker, date). A number has one a day anyway,
-            // and a deleted tracker's entries score as a number's.
-            let manyPerDay = byUri[uri]?.substrate?.usesTidRkey ?? false
-            var seenManual = SeenKeys(), seenAuto = SeenKeys()
-            for e in list where !jsTruthy(e.value["backfill"]) {
-                let date = e.value["date"].flatMap { jsTruthy($0) ? $0 : nil }
-                if let date { _ = days.insert(date) }
-                let key = date ?? .string(e.rkey)
-                if jsTruthy(e.value["auto"]) {
-                    if !manyPerDay || seenAuto.insert(key) { autoEntries += 1 }
-                } else {
-                    if !manyPerDay || seenManual.insert(key) { entries += 1 }
-                }
-            }
+            let tracker = byUri[uri]
+            let one = memory.logged.value(uri, tracker, list) { Self.logged(list, manyPerDay: tracker?.substrate?.usesTidRkey ?? false) }
+            days.formUnion(one.days)
+            entries += one.entries
+            autoEntries += one.autoEntries
         }
-        let streaks = s.trackers.compactMap { streak($0, s.entriesByTracker[$0.uri] ?? [], now: now) }
+        let streaks = s.trackers.compactMap { t in
+            let list = s.entriesByTracker[t.uri] ?? []
+            return memory.streaks.value(t.uri, t, list) { streak(t, list, now: now) }
+        }
         return LevelStats(
             entries: entries, autoEntries: autoEntries, activeDays: days.count,
             streakSum: streaks.reduce(0, +), bestStreak: streaks.max() ?? 0,
@@ -335,6 +350,24 @@ public struct Leveling: Sendable {
             groupNames: s.folders.filter(TrackerList.isSpaceDescriptor).count,
             challengesCreated: s.challenges, challengesJoined: s.participations, dashboards: s.dashboards,
             follows: s.follows, likes: s.likes, referrals: max(0, s.referrals))
+    }
+
+    /// Many rows a day score as one, by hand and automatic apart, as the SQL
+    /// de-duplicates (tracker, date). A number has one a day anyway, and a
+    /// deleted tracker's entries score as a number's.
+    private static func logged(_ list: [EntryRef], manyPerDay: Bool) -> Logged {
+        var out = Logged(), seenManual = SeenKeys(), seenAuto = SeenKeys()
+        for e in list where !jsTruthy(e.value["backfill"]) {
+            let date = e.value["date"].flatMap { jsTruthy($0) ? $0 : nil }
+            if let date { _ = out.days.insert(date) }
+            let key = date ?? .string(e.rkey)
+            if jsTruthy(e.value["auto"]) {
+                if !manyPerDay || seenAuto.insert(key) { out.autoEntries += 1 }
+            } else {
+                if !manyPerDay || seenManual.insert(key) { out.entries += 1 }
+            }
+        }
+        return out
     }
 
     /// The streak of a number or time tracker with a streak goal (a time
@@ -398,8 +431,8 @@ public struct Leveling: Sendable {
 
     /// `deriveLeveling(state)`: everything a screen reads of a person's
     /// progress, from their own records.
-    public func derive(_ s: LevelingInput, now: Date) -> LevelingSummary {
-        let stats = deriveStats(s, now: now)
+    public func derive(_ s: LevelingInput, now: Date, memory: Memory = Memory()) -> LevelingSummary {
+        let stats = deriveStats(s, now: now, memory: memory)
         let (xp, sources) = Self.computeXp(stats)
         let earned = Self.badges.filter { $0.test(stats) }
         var summary = Self.fromXp(xp)
@@ -415,18 +448,25 @@ public struct Leveling: Sendable {
 /// unit by code unit, `5` and `"5"` are two, and an object is never one with
 /// another.
 private struct SeenKeys {
-    private var seen: Set<[UInt8]> = []
-    private(set) var count = 0
+    private enum Key: Hashable { case text(CodeUnits), other(String) }
+
+    private var seen: Set<Key> = []
+    private var objects = 0
+    var count: Int { seen.count + objects }
 
     /// Whether it is new here.
     mutating func insert(_ value: JSONValue) -> Bool {
-        let isNew: Bool
         switch value {
-        case .string(let text): isNew = seen.insert([0] + text.utf8).inserted
-        case .array, .object: isNew = true
-        default: isNew = seen.insert([1] + jsString(value).utf8).inserted
+        case .string(let text): return seen.insert(.text(CodeUnits(text))).inserted
+        case .array, .object:
+            objects += 1
+            return true
+        default: return seen.insert(.other(jsString(value))).inserted
         }
-        if isNew { count += 1 }
-        return isNew
+    }
+
+    mutating func formUnion(_ other: SeenKeys) {
+        seen.formUnion(other.seen)
+        objects += other.objects
     }
 }
