@@ -25,6 +25,7 @@ struct SolidPage<Head: View, Panel: View>: View {
     private let panel: Panel
     @Environment(\.layoutMode) private var layout
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.barLeadsToLanding) private var barHasWords
     @State private var headHeight: CGFloat = .infinity
     @State private var isOverSolid = true
     @State private var hasKeys = false
@@ -92,11 +93,17 @@ struct SolidPage<Head: View, Panel: View>: View {
                 .sharedBackgroundVisibility(.hidden)
             }
         }
-        .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+        // Words in the bar need the colour itself behind them: the system's edge
+        // over it is pale, and they are white.
+        .toolbarBackground(label?.palette.solid ?? .clear, for: .navigationBar)
+        .toolbarBackgroundVisibility(paintsBar ? .visible : .hidden, for: .navigationBar)
+        .scrollEdgeEffectHidden(paintsBar, for: .top)
         // Said in both places: given nil, a bar keeps the white it had over the
         // colour, on the page's white.
         .toolbarColorScheme(isPhone ? (isOverSolid ? label?.barScheme : nil) ?? scheme : nil, for: .navigationBar)
     }
+
+    private var paintsBar: Bool { layout == .phone && barHasWords && isOverSolid && label != nil }
 
     /// The band's own 8 over its words is over the web's Back row, and the
     /// system's bar is that row here: it has its room already.
