@@ -255,7 +255,10 @@ import TrackerKit
             if !plan.newArea.isEmpty { store.createFolder(["name": .string(plan.newArea), "members": .array([.string(tracker.uri)])]) }
         }
         if !plan.checkins.isEmpty {
-            Task { for id in plan.checkins { await store.toggleCheckinTracker(id, trackerUri: tracker.uri) } }
+            Task {
+                // Every account's evening check-in has the same id.
+                for id in plan.checkins where store.did == did { await store.toggleCheckinTracker(id, trackerUri: tracker.uri) }
+            }
         }
         return tracker
     }
