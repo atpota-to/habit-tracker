@@ -61,6 +61,7 @@
 		C52EFE27F5DB93FEFDA0E236 /* Tracker.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Tracker.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		CF8CBBA09E63D4E422EFCAEB /* TrackerWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = TrackerWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		E76027861D307DADABD4254F /* TrackerKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = TrackerKit; path = Packages/TrackerKit; sourceTree = SOURCE_ROOT; };
+		FC731B59229309AD424FD523 /* Tracker.storekit */ = {isa = PBXFileReference; path = Tracker.storekit; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -130,6 +131,7 @@
 			children = (
 				B6F84250A20E6D9273F6B0D5 /* Debug.xcconfig */,
 				3F913BBA23FBEFA9CEDB0280 /* Release.xcconfig */,
+				FC731B59229309AD424FD523 /* Tracker.storekit */,
 			);
 			path = Config;
 			sourceTree = "<group>";

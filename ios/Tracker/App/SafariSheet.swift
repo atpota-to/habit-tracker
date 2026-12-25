@@ -17,22 +17,22 @@ struct SafariSheet: UIViewControllerRepresentable {
 }
 
 private struct LegalSheet: ViewModifier {
-    @Environment(AppRouter.self) private var router
     @Environment(\.openURL) private var openURL
-    let config: AppConfig
+    let config: AppConfig?
+    @Binding var page: LegalPage?
     let isInFront: Bool
 
     func body(content: Content) -> some View {
         content
             // By item, so the page stays drawn while the sheet goes down.
-            .sheet(item: Binding(get: { isInFront ? address.map(Page.init) : nil }, set: { if $0 == nil { router.legalPage = nil } })) {
+            .sheet(item: Binding(get: { isInFront ? address.map(Page.init) : nil }, set: { if $0 == nil { page = nil } })) {
                 SafariSheet(url: $0.url).ignoresSafeArea().marksSheet()
             }
-            .onChange(of: router.legalPage, initial: true) {
+            .onChange(of: page, initial: true) {
                 // Safari's sheet takes web addresses only, and a build may have none.
-                guard isInFront, let page = router.legalPage, address == nil else { return }
-                router.legalPage = nil
-                if let url = page.url(config) { openURL(url) }
+                guard isInFront, let asked = page, address == nil else { return }
+                page = nil
+                if let url = config.flatMap(asked.url) { openURL(url) }
             }
     }
 
@@ -42,14 +42,31 @@ private struct LegalSheet: ViewModifier {
     }
 
     private var address: URL? {
-        guard let url = router.legalPage?.url(config), ["https", "http"].contains(url.scheme?.lowercased()) else { return nil }
+        guard let config, let url = page?.url(config), ["https", "http"].contains(url.scheme?.lowercased()) else { return nil }
         return url
+    }
+}
+
+private struct RoutedLegalSheet: ViewModifier {
+    @Environment(AppRouter.self) private var router
+    let config: AppConfig
+    let isInFront: Bool
+
+    func body(content: Content) -> some View {
+        @Bindable var router = router
+        content.modifier(LegalSheet(config: config, page: $router.legalPage, isInFront: isInFront))
     }
 }
 
 extension View {
     /// Shows `AppRouter.legalPage` over this view while it is the one in front.
     func legalSheet(_ config: AppConfig, isInFront: Bool) -> some View {
-        modifier(LegalSheet(config: config, isInFront: isInFront))
+        modifier(RoutedLegalSheet(config: config, isInFront: isInFront))
+    }
+
+    /// Shows `page` over a sheet that links to it, which the page under it
+    /// can't do.
+    func legalSheet(_ config: AppConfig?, page: Binding<LegalPage?>) -> some View {
+        modifier(LegalSheet(config: config, page: page, isInFront: true))
     }
 }
