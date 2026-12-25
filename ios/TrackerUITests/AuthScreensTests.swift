@@ -84,6 +84,19 @@ nonisolated final class AuthScreensTests: XCTestCase {
         for route in ["/", "/sign-in", "/create-account"] {
             let app = open("-route", route)
             XCTAssertTrue(app.staticTexts.firstMatch.waitForExistence(timeout: 60))
+            switch route {
+            case "/":
+                // The panel whole on an iPad, though its buttons stand beside the
+                // first tiles; a phone has them in the foot.
+                let isPad = UIDevice.current.userInterfaceIdiom == .pad
+                try assertReads(app, isPad
+                    ? ["Check in once", "Create an account", "Sign in", "Sign in with Bluesky", "A sample week", "Run", "Water"]
+                    : ["Check in once", "Sign in with Bluesky", "A sample week", "Run", "Water", "Create an account", "Sign in"], route)
+            case "/create-account":
+                let hosts = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'on Blacksky, United States'"))
+                XCTAssertEqual(hosts.count, 1, "a host is said once")
+            default: break
+            }
             try auditThemes(app, route)
         }
     }

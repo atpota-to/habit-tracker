@@ -116,6 +116,7 @@ nonisolated final class HomeUITests: XCTestCase {
             app.launchArguments = ["-fixture"] + state
             app.launch()
             XCTAssertTrue(app.buttons[isPad ? "Log something" : "Log"].firstMatch.waitForExistence(timeout: 60))
+            if state == ["default"] { try assertReads(app, ["Good evening", "Evening check-in", "23-day streak", "6 to go", "Start"], "Home") }
             try auditThemes(app, state.joined(separator: " "))
         }
     }
