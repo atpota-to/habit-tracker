@@ -5362,7 +5362,8 @@ and a day whose rows carry none reads `'Done'`.
   invalid now → `[]`; for each tracker in check-in order: skip not live,
   `pending.has(uri)`, project; `w = dayWords(t, entries, key, { partsState })`; none → skip;
   `last = today's entries' stamps (updatedAt || createdAt || endedAt) with finite Date.parse, .sort().pop()`
-  (string sort of ISO stamps); `clock = w.clock && last ? hhmm(new Date(Date.parse(last))) : null`;
+  (string sort of ISO stamps; the port leaves out an `auto` entry with no
+  `startedAt`, C-246); `clock = w.clock && last ? hhmm(new Date(Date.parse(last))) : null`;
   push `{ uri, name: name || 'Untitled', color: colorIdOf(t), glyph: glyphNameFor(t), value: clock ? `${w.text} · ${clock}` : w.text }`.
   D1: `['Meditate: Done · 07:12', 'Weight: 71.4 kg · 07:05', 'Reading: 1h 06m']`.
 - `todayTrackers({ trackers, entriesByTracker, config, now })`: key =
@@ -6489,7 +6490,9 @@ stripped too, open question 6).
   `ledgerRows` row has no cells).
 - `dailyRun(tracker, entries, now, ctx)`: `d = now`; not kept today → step
   back a day; `first` = min entry date (from `dayKey(d)`); count back while
-  `dayKey(d) >= first && keptOnDate(...)`.
+  `dayKey(d) >= first && keptOnDate(...)`, and in the port at most as many
+  days as have an entry (the JS never returns where the day before is the
+  same day again: 31 December 2011 in Apia; `SkippedDayTests`).
 - `weekSummary(tracker, entries, { window, now, ctx })` (exact):
 
 ```
