@@ -29,6 +29,10 @@ public extension TrackerStore {
         let collection = substrate.collection
         let space = space.flatMap { $0.isEmpty ? nil : $0 }
         let rkey = ids.tid(), now = nowIso
+        // Nothing a tracker says nests past a handful of levels. A copy of a
+        // stranger's could, and from your repo it would come back in every
+        // listing, too deep for the page to be read.
+        let fields = fields.filter { !$0.value.nests(past: 32) }
         let clean = FieldPrivacy.cleanFieldPrivacy(substrate: substrate, record: MeasureRecord.cleanMeasure(substrate, fields),
                                                    inSpace: space != nil) ?? fields
         var value: JSONObject = ["$type": .string(collection.nsid)]

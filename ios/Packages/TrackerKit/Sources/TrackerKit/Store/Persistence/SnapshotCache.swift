@@ -100,7 +100,7 @@ import Synchronization
 
     nonisolated private static func object(at url: URL) -> JSONObject? {
         guard let data = try? Data(contentsOf: url) else { return nil }
-        return (try? TrackerJSON.decode(data))?.objectValue
+        return (try? TrackerJSON.decodeKept(data))?.objectValue
     }
 
     nonisolated private static func painting(_ json: JSONObject, did: String) -> StoreSnapshot? {
@@ -198,7 +198,7 @@ actor SnapshotWriter {
         do {
             try versions.withLock { versions in
                 guard versions[url, default: 0] < version else { return }
-                try StoreFiles.replace(url, with: TrackerJSON.encoder.encode(snapshot))
+                try StoreFiles.replace(url, with: TrackerJSON.encode(.object(snapshot.json)))
                 versions[url] = version
             }
             return nil

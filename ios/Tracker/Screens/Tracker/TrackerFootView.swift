@@ -55,18 +55,17 @@ private struct PageFootRow: View {
     }
 
     @ViewBuilder private func quickPick(_ quick: FootAction) -> some View {
-        let name = Text(verbatim: quick.ariaLabel ?? quick.label)
+        let name = quick.ariaLabel ?? quick.label
         if quick.kind == .sheet {
             Button(quick.label) { page.pick(quick, of: tracker) }
                 .buttonStyle(.concept(.secondary, size: size))
-                .accessibilityLabel(name)
+                .accessibilityLabel(Text(verbatim: name))
         } else {
             // Its word changes ("Mark done", then "Done"), so it is no toggle:
             // its name says what a press does, and done keeps the chosen ring.
-            Pick(quick.label, size: size == .lg ? .lg : .md) { if page.pick(quick, of: tracker) { logged += 1 } }
+            Pick(quick.label, size: size == .lg ? .lg : .md, name: name) { if page.pick(quick, of: tracker) { logged += 1 } }
                 .haptic(.light, trigger: logged)
                 .modifier(DoneRing(isDone: quick.kind == .toggle && quick.pressed == true, size: size))
-                .accessibilityLabel(name)
         }
     }
 }

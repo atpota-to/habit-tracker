@@ -10,6 +10,11 @@
 // each naming its DID; what was never sent outlives signing out, and what was
 // sent doesn't (C-103): the log holds private values in clear until it is
 // written anew.
+//
+// A phone with no room left goes on queueing in memory (`isStored` false): a
+// change that can still be sent isn't lost for want of a place to keep it, and
+// one already sent doesn't hold up those behind it. What the log misses is
+// written with the next line it takes.
 
 import Foundation
 
@@ -37,8 +42,16 @@ import Foundation
 
     // MARK: Writing
 
+    /// Whether the log has everything the queue does: false while the disk
+    /// won't take it, when stopping the app would lose the newest changes.
+    public var isStored: Bool { log.isStored }
+
+    /// Tries again to write what the log misses, over what it has if there is
+    /// no room for more. → `isStored`.
+    @discardableResult public func store() -> Bool { log.store(live: ops) }
+
     /// `addOp`: queues `op`, in place of any under its key. Throws, with
-    /// nothing changed, when it couldn't be stored.
+    /// nothing changed, when it can't be written as JSON.
     public func add(_ op: OutboxOp) throws {
         try log.append([.put(op)])
         keep(op)

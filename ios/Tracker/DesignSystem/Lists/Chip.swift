@@ -180,6 +180,8 @@ struct RemovableChip: View {
             Text(verbatim: text).type(.rowSm, weight: quiet ? .semibold : .bold)
                 .lineLimit(quiet || textSize.isAccessibilitySize ? nil : 1).foregroundStyle(quiet ? Palette.dim : Palette.ink)
                 .padding(.vertical, quiet ? 10 : 0)
+                // What it is, then its button, which starts higher.
+                .accessibilitySortPriority(1)
             Button(action: onRemove) {
                 ConceptIconView(.close, size: 14, relativeTo: .subheadline, weight: .bold)
                     .frame(minWidth: Size.target, minHeight: Size.target)

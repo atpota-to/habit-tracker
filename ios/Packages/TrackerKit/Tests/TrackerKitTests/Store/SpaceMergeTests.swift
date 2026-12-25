@@ -120,6 +120,20 @@ import Testing
         #expect(names(merged.slices.trackers) == ["run", "pulse"], "one of each")
     }
 
+    /// The entries of a tracker that is there are never none, however many
+    /// loads fail to read them: a tap would write over the day it holds. Those
+    /// of one that is gone go with it.
+    @Test func entriesThatNeverRead() {
+        var streaks = SpaceMerge.Streaks()
+        let facts = Facts(support: .on, spaces: [Self.p]), pulse = V.uri(in: Self.p, "number", "pulse")
+        let bundle = SpaceBundle(space: Self.p, trackers: [V.row("number", "pulse", space: Self.p)], failed: [Self.nsid("entry")])
+        for load in 1 ... 5 {
+            let merged = merge(facts, [bundle], &streaks)
+            #expect(merged.slices.entriesByTracker[pulse]?.map(\.rkey) == ["e1"] && !merged.partial, "load \(load)")
+        }
+        #expect(merge(facts, [SpaceBundle(space: Self.p, failed: [Self.nsid("entry")])], &streaks).slices.entriesByTracker.isEmpty)
+    }
+
     /// The parts stand apart: held for as long as their read fails, and never
     /// counted toward the space's three.
     @Test func aFailedPartRead() {

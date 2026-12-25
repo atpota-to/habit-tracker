@@ -4,6 +4,7 @@
 // tested there.
 
 import Foundation
+import Synchronization
 import Testing
 import TrackerKit
 import UIKit
@@ -32,9 +33,9 @@ import UIKit
             container.sync.set(online: true)
         }
 
-        func sheet(_ opening: LogSheetState.Opening = .init()) -> LogSheetViewModel {
+        func sheet(_ opening: LogSheetState.Opening = .init(), clock: (any StoreClock)? = nil) -> LogSheetViewModel {
             LogSheetViewModel(
-                opening, store: store, sync: container.sync, toasts: container.toasts, clock: container.clock,
+                opening, store: store, sync: container.sync, toasts: container.toasts, clock: clock ?? container.clock,
                 work: .init { drafts, did in
                     #expect(did == self.store.did)
                     self.uploads.append(drafts)
@@ -56,6 +57,20 @@ import UIKit
             if let alt, !alt.isEmpty { image.alt = alt }
             return image
         }
+    }
+
+    /// A clock whose minute the test moves.
+    private final class Hand: StoreClock {
+        private let date: Mutex<Date>
+        let cal: JSCalendar, locale: Locale
+
+        init(_ clock: any StoreClock) {
+            date = Mutex(clock.now())
+            (cal, locale) = (clock.cal, clock.locale)
+        }
+
+        func now() -> Date { date.withLock { $0 } }
+        func pass(minutes: Double) { date.withLock { $0 += minutes * 60 } }
     }
 
     private static let today = "2026-12-17"
@@ -113,6 +128,45 @@ import UIKit
         sheet.typed = 8.1
         #expect(sheet.canSave && sheet.save() == nil)
         #expect(desk.toasts.last?.message == "Logged 8.1 km of Run")
+    }
+
+    /// Log pressed as the day turns, before the sheet's own minute: what was
+    /// typed is logged, on the day it was typed for.
+    @Test func whatWasTypedAtMidnightIsLogged() async throws {
+        let desk = try await Desk(now: "2026-12-17T23:59"), clock = Hand(desk.container.clock)
+        let run = try desk.tracker("Run").uri, had = try desk.entries("Run").first { $0.value["date"] == .string(Self.today) }
+        let before = had?.value["value"]?.intValue ?? 0
+        var sheet = desk.sheet(.init(tracker: run), clock: clock)
+        sheet.typed = 3.2
+        clock.pass(minutes: 2)
+        #expect(sheet.save() == nil && desk.closed == 1)
+        #expect(try desk.entries("Run").first { $0.value["date"] == .string(Self.today) }?.value["value"]?.intValue == before + 32)
+        #expect(desk.toasts.last?.message == "Logged 3.2 km of Run, Thursday 17 December")
+
+        // The minute, and the app coming back, move a sheet on; not one being
+        // typed in.
+        sheet = desk.sheet(.init(tracker: run), clock: clock)
+        #expect(sheet.state.date == "2026-12-18")
+        sheet.typed = 4
+        clock.pass(minutes: 24 * 60)
+        sheet.refresh()
+        #expect(sheet.state.date == "2026-12-18" && sheet.day == .yesterday && sheet.typed == 4)
+        sheet.typed = nil
+        sheet.day = .today
+        clock.pass(minutes: 24 * 60)
+        sheet.refresh()
+        #expect(sheet.state.date == "2026-12-20" && sheet.day == .today)
+    }
+
+    /// The same with nothing typed: Log named the last day's figure, so it
+    /// shows the new day's and waits to be pressed again.
+    @Test func aPressAtMidnightWithNothingTyped() async throws {
+        let desk = try await Desk(now: "2026-12-17T23:59"), clock = Hand(desk.container.clock)
+        let sheet = desk.sheet(.init(tracker: try desk.tracker("Water").uri), clock: clock)
+        let queued = desk.store.snapshot
+        clock.pass(minutes: 2)
+        #expect(sheet.save() == nil)
+        #expect(desk.store.snapshot == queued && desk.closed == 0 && sheet.state.date == "2026-12-18" && sheet.state.day == .today)
     }
 
     /// History's Edit: the day's note is in the field, so an emptied one goes.

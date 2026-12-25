@@ -86,6 +86,7 @@ private struct WhatStep: View {
             FormPair {
                 ConceptField(label: "Unit", text: Binding { model.draft.unit } set: { model.edit(.unit($0)) }, prompt: asks.placeholder, maxLength: 32)
                     .formShare(least: 150)
+                    .accessibilitySortPriority(1)
                 if asks.precision {
                     PrecisionField(scale: Int(draft.scale), note: nil) { model.edit(.scale(Double($0))) }.formShare(least: 180)
                 }
@@ -119,7 +120,6 @@ private struct RulesStep: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(verbatim: "How it’s won").type(.secondary, weight: .heavy).foregroundStyle(Palette.ink)
                     .padding(.horizontal, Space.s1)
-                    .accessibilityHidden(true)
                 FieldMessages(error: problem)
                 ChoiceGroup(legend: "How it’s won", hideLegend: true, selection: Binding { draft.win ?? "" } set: { model.edit(.win($0)) }) {
                     ForEach(wins) { win in

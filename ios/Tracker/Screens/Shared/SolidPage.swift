@@ -25,6 +25,7 @@ struct SolidPage<Head: View, Panel: View>: View {
     private let panel: Panel
     @Environment(\.layoutMode) private var layout
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.isUnderClock) private var isUnderClock
     @State private var headHeight: CGFloat = .infinity
     @State private var isOverSolid = true
     @State private var hasKeys = false
@@ -90,7 +91,7 @@ struct SolidPage<Head: View, Panel: View>: View {
         .toolbar {
             if isPhone {
                 ToolbarItem(placement: .topBarTrailing) {
-                    SyncStatusView().trackerLabel(label).surfaceTone(isOverSolid && label != nil ? .solid : .page)
+                    SyncStatusView().trackerLabel(label).surfaceTone(isBarOverSolid && label != nil ? .solid : .page)
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
@@ -102,8 +103,16 @@ struct SolidPage<Head: View, Panel: View>: View {
         .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
         // Said in both places: given nil, a bar keeps the white it had over the
         // colour, on the page's white.
-        .toolbarColorScheme(isPhone ? (isOverSolid ? label?.barScheme : nil) ?? scheme : nil, for: .navigationBar)
+        .toolbarColorScheme(barScheme, for: .navigationBar)
+        .background { StatusBarWatch(scheme: barScheme).accessibilityHidden(true) }
     }
+
+    /// White or ink over the colour, and the page's own past it.
+    private var barScheme: ColorScheme? { layout == .phone ? (isBarOverSolid ? label?.barScheme : nil) ?? scheme : nil }
+
+    /// A running clock's band is over the solid, behind the bar: pale, where
+    /// what is drawn for the solid could not be read.
+    private var isBarOverSolid: Bool { isOverSolid && !isUnderClock }
 
     /// The solid's, while the bar is over it.
     private var barColor: Color? { layout == .phone && isOverSolid ? label?.palette.solid : nil }

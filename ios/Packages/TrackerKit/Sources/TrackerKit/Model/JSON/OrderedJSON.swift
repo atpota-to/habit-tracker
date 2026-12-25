@@ -48,6 +48,9 @@ public enum OrderedJSON: Sendable, Hashable {
 
     // MARK: Reading
 
+    /// How deep an answer may nest.
+    public static let maxNesting = 512
+
     /// RFC 8259, as JS `JSON.parse` reads it, with the members in JS order.
     /// A leading UTF-8 byte-order mark is skipped (`Response#json()` decodes
     /// with it skipped; `JSON.parse` of a string holding one throws), invalid
@@ -57,9 +60,9 @@ public enum OrderedJSON: Sendable, Hashable {
     /// else `.double`, the value JS holds: a fraction, an integral value past
     /// 2^53 that was not an integer literal (`1.152921504606847e18`, printed
     /// back as JS prints it), and ±∞ past the `Double` range (JS `Infinity`).
-    /// Nesting deeper than 512 throws.
-    public static func parse(_ data: Data) throws -> OrderedJSON {
-        var reader = Reader(bytes: Array(data))
+    /// Nesting deeper than `nesting` throws.
+    public static func parse(_ data: Data, nesting: Int = maxNesting) throws -> OrderedJSON {
+        var reader = Reader(bytes: Array(data), maxDepth: nesting)
         if reader.bytes.starts(with: [0xEF, 0xBB, 0xBF]) { reader.at = 3 }
         reader.skipSpace()
         let value = try reader.value()
@@ -289,11 +292,8 @@ public enum OrderedJSON: Sendable, Hashable {
 
 private struct Reader {
     let bytes: [UInt8]
+    let maxDepth: Int
     var at = 0
-
-    init(bytes: [UInt8]) { self.bytes = bytes }
-
-    static let maxDepth = 512
 
     func fail(_ message: String) -> OrderedJSON.ParseError {
         OrderedJSON.ParseError(offset: at, message: message)
@@ -342,7 +342,7 @@ private struct Reader {
     mutating func value() throws -> OrderedJSON {
         var frames: [Frame] = []
         next: while true {
-            guard frames.count < Reader.maxDepth else { throw fail("Nesting deeper than \(Reader.maxDepth)") }
+            guard frames.count < maxDepth else { throw fail("Nesting deeper than \(maxDepth)") }
             guard let b = peek else { throw fail("Unexpected end of input") }
             var done: OrderedJSON
             switch b {

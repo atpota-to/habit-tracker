@@ -41,6 +41,7 @@ struct ProfileCheckinsTab: View {
                 ) { first in focused = cards.indices.contains(first) ? cards[first].id : nil }
                     .padding(.top, page.hasOlder ? gap : 0)
             }
+            .accessibilityElement(children: .contain)
         }
     }
 }

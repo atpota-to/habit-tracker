@@ -213,4 +213,12 @@ struct AppViewClientTests {
     func leadingInt(_ s: String, _ n: Int?) {
         #expect(AppViewClient.leadingInt(s) == n)
     }
+
+    /// A row says what someone's record says, which the index doesn't judge.
+    @Test func aRowOfSomeoneElses() async throws {
+        let net = MockTransport(.json([["did": "did:plc:a", "name": .string(String(repeating: "lorem ipsum ", count: 5000)), "note": "Dry."]]))
+        let rows = try await Self.client(net).execute(PostgRESTQuery("t").select()).data?.arrayValue
+        #expect(rows?.first?.objectValue?["name"]?.stringValue?.count == 200)
+        #expect(rows?.first?.objectValue?["note"] == "Dry.")
+    }
 }

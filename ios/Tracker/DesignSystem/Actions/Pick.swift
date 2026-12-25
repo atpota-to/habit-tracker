@@ -17,6 +17,7 @@ struct Pick: View {
     private let size: PickSize
     private let selected: Bool?
     private let fillsCell: Bool
+    private let name: String?
     private let action: () -> Void
     @State private var taps = 0
 
@@ -26,9 +27,11 @@ struct Pick: View {
     ///   - selected: Whether it is on, for a pick that stays on; `nil` for one
     ///     that logs at a tap. To choose one of several, use `PickGroup`.
     ///   - fillsCell: As large as its cell in a grid.
+    ///   - name: What VoiceOver reads instead: "Add 5 km to Run today". A label
+    ///     given to a `Pick` from outside is an element of its own, of no size.
     init(
         _ title: String, sub: String? = nil, onCard: Bool = false, size: PickSize = .md, selected: Bool? = nil,
-        fillsCell: Bool = false, action: @escaping () -> Void
+        fillsCell: Bool = false, name: String? = nil, action: @escaping () -> Void
     ) {
         self.title = title
         self.sub = sub
@@ -36,11 +39,12 @@ struct Pick: View {
         self.size = size
         self.selected = selected
         self.fillsCell = fillsCell
+        self.name = name
         self.action = action
     }
 
     var body: some View {
-        PickButton(title: title, sub: sub, onCard: onCard, size: size, isChosen: selected == true, fillsCell: fillsCell) {
+        PickButton(title: title, sub: sub, onCard: onCard, size: size, isChosen: selected == true, fillsCell: fillsCell, name: name) {
             taps += 1
             action()
         }
@@ -58,6 +62,7 @@ struct PickButton: View {
     let isChosen: Bool
     /// In a group it is as large as its cell.
     var fillsCell = false
+    var name: String?
     let action: () -> Void
 
     @Environment(\.dynamicTypeSize) private var textSize
@@ -76,7 +81,7 @@ struct PickButton: View {
             .multilineTextAlignment(.center)
         }
         .buttonStyle(PickStyle(onCard: onCard, size: size, isChosen: isChosen, fillsCell: fillsCell))
-        .accessibilityLabel(Text(verbatim: sub.map { "\(title), \($0)" } ?? title))
+        .accessibilityLabel(Text(verbatim: name ?? sub.map { "\(title), \($0)" } ?? title))
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 }
