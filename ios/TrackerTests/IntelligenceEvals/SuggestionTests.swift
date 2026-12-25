@@ -83,7 +83,7 @@ import TrackerKit
 
     @Test(arguments: [
         (IntelligenceFailure.busy, "Try again in a moment." as String?), (.tooLong, "That’s a lot at once. Try a shorter note."),
-        (.cantRead, "Couldn’t shape that. Pick a kind below."), (.other, "Couldn’t shape that. Pick a kind below."), (.cancelled, nil),
+        (.cantRead, "Couldn’t shape that."), (.other, "Couldn’t shape that."), (.cancelled, nil),
     ])
     func whyNothingWasShaped(_ failure: IntelligenceFailure, _ words: String?) async throws {
         let app = try await launch(), page = newTracker(app), shaper = try #require(page.shaper)
