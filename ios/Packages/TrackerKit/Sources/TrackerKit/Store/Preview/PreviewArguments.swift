@@ -147,15 +147,9 @@ public struct PreviewArguments: Sendable, Hashable {
     public init(_ variant: String = "default", route: String? = nil, now: String? = nil, clock: String? = nil, social: Bool = false,
                 appView: AppViewMode? = nil, spaces: Spaces = .unset, host: HostFailure? = nil, offline: Bool = false,
                 booting: Bool = false, firstLoad: FirstLoad? = nil, cold: Bool = false, units: Units? = nil,
-<<<<<<< HEAD
                 unread: Bool = false, push: Push = .granted, stripe: Stripe? = nil, supportState: SupportSample? = nil,
                 storeKit: Bool = false, referrals: Int = 0, referral: String? = nil, accounts: Bool = false,
-                bskyProfile: Bool = false, bskyLookup: HostMode? = nil, health: Health? = nil) {
-=======
-                unread: Bool = false, push: Push = .granted, stripe: Stripe? = nil, referrals: Int = 0, referral: String? = nil,
-                accounts: Bool = false, bskyProfile: Bool = false, bskyLookup: HostMode? = nil, health: Health? = nil,
-                glance: Bool = false) {
->>>>>>> claude/ios-app-build
+                bskyProfile: Bool = false, bskyLookup: HostMode? = nil, health: Health? = nil, glance: Bool = false) {
         var flags = variant.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
         signedOut = flags.contains("signed-out")
         flags = flags.compactMap { flag in
@@ -244,22 +238,13 @@ public struct PreviewArguments: Sendable, Hashable {
     private enum Flag: String {
         case fixture = "-fixture", route = "-route", now = "-now", clock = "-clock", social = "-social", spaces = "-spaces", pds = "-pds"
         case offline = "-offline", booting = "-booting", firstLoad = "-first-load", cold = "-cold", units = "-units"
-<<<<<<< HEAD
         case unread = "-unread", push = "-push", stripe = "-stripe", supportState = "-support-state", storeKit = "-storekit"
         case referrals = "-referrals", referral = "-referral"
-        case accounts = "-accounts", bskyProfile = "-bsky-profile", health = "-health"
-
-        var takesValue: Bool {
-            switch self {
-            case .offline, .booting, .cold, .unread, .storeKit, .accounts: false
-=======
-        case unread = "-unread", push = "-push", stripe = "-stripe", referrals = "-referrals", referral = "-referral"
         case accounts = "-accounts", bskyProfile = "-bsky-profile", health = "-health", glance = "-glance"
 
         var takesValue: Bool {
             switch self {
-            case .offline, .booting, .cold, .unread, .accounts, .glance: false
->>>>>>> claude/ios-app-build
+            case .offline, .booting, .cold, .unread, .storeKit, .accounts, .glance: false
             default: true
             }
         }
