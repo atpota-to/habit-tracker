@@ -46,7 +46,7 @@ import TrackerKit
         self.toasts = toasts
         self.reminders = reminders
         self.clock = clock
-        suggestions = intelligence.map { QuestionSuggestions($0, device: store.healthDeviceWord) }
+        suggestions = intelligence.map { QuestionSuggestions($0, device: DeviceTraits.word) }
     }
 
     // MARK: The words

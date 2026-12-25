@@ -51,7 +51,7 @@ import UIKit
         self.onboarding = onboarding
         self.router = router
         did = cx.store.did
-        shaping = intelligence.map { IdeaShaping($0, device: cx.store.healthDeviceWord) }
+        shaping = intelligence.map { IdeaShaping($0, device: DeviceTraits.word) }
         state = FirstRunState(Self.reading(cx, device), path: router.gatePath, store: cx.store.onboardingFacts)
         takeInvite()
     }

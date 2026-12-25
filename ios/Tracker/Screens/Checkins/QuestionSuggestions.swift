@@ -131,6 +131,7 @@ struct CheckinQuestionField: View {
                 .buttonStyle(.concept(.text, size: .sm, busy: isAsking, busyLabel: IntelligenceWords.suggesting))
                 .accessibilityLabel(Text(verbatim: IntelligenceWords.suggest(for: row.name)))
         }
+        .environment(\.controlsShareALine, !textSize.isAccessibilitySize)
     }
 
     private static let label = "Question"

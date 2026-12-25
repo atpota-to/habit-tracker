@@ -129,7 +129,7 @@ import TrackerKit
         return try #require(row)
     }
 
-    private let label = "Suggested by Apple Intelligence on this iPhone. Check it before you keep it."
+    private let label = "Suggested by Apple Intelligence on this \(DeviceTraits.word.rawValue). Check it before you keep it."
 
     @Test func aSuggestionOnlyFillsTheField() async throws {
         let app = try await launch(), setup = checkin(app, "evening"), suggestions = try #require(setup.suggestions)
@@ -194,7 +194,7 @@ import TrackerKit
         #expect(try await press() == "Couldn’t suggest a question.")
         app.model.failure = nil
         #expect(setup.question(row) == before && !setup.state.dirty)
-        #expect(IntelligenceWords.label(.iPhone) == label && IntelligenceWords.label(.iPad).contains("on this iPad."))
+        #expect(IntelligenceWords.label(.iPhone).contains("on this iPhone.") && IntelligenceWords.label(.iPad).contains("on this iPad."))
     }
 
     // MARK: First run

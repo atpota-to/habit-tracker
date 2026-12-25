@@ -24,15 +24,21 @@ private struct SuggestionFeedback: ViewModifier {
     @Environment(ToastCenter.self) private var toasts: ToastCenter?
 
     func body(content: Content) -> some View {
-        content.contentShape(.rect).onLongPressGesture {
-            guard let report = intelligence?.feedback() else { return }
-            let file = URL.documentsDirectory.appending(path: "suggestion-\(Int(Date.now.timeIntervalSince1970)).feedback")
-            do {
-                try report.write(to: file, options: .completeFileProtection)
-                toasts?.push("Saved \(file.lastPathComponent) in Documents.")
-            } catch {
-                toasts?.push("The report wasn’t saved.")
-            }
+        // Over the words and apart from them, so they stay plain words to
+        // VoiceOver.
+        content.overlay {
+            Color.clear.contentShape(.rect).onLongPressGesture(perform: write).accessibilityHidden(true)
+        }
+    }
+
+    private func write() {
+        guard let report = intelligence?.feedback() else { return }
+        let file = URL.documentsDirectory.appending(path: "suggestion-\(Int(Date.now.timeIntervalSince1970)).feedback")
+        do {
+            try report.write(to: file, options: .completeFileProtection)
+            toasts?.push("Saved \(file.lastPathComponent) in Documents.")
+        } catch {
+            toasts?.push("The report wasn’t saved.")
         }
     }
 }

@@ -7,7 +7,9 @@
 import XCTest
 
 nonisolated final class SuggestionsUITests: XCTestCase {
-    private static let label = "Suggested by Apple Intelligence on this"
+    @MainActor private static var label: String {
+        "Suggested by Apple Intelligence on this \(UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone")."
+    }
 
     @MainActor private func open(_ model: String?, _ arguments: String...) -> XCUIApplication {
         continueAfterFailure = false
@@ -66,7 +68,7 @@ nonisolated final class SuggestionsUITests: XCTestCase {
         own.typeText("Language practice\n")
         XCTAssertTrue(app.staticTexts["1 picked"].waitForExistence(timeout: 5))
         XCTAssertTrue(says(Self.label, in: app).waitForExistence(timeout: 10))
-        XCTAssertEqual(app.switches["Language practice"].firstMatch.value as? String, "1")
+        XCTAssertEqual(app.switches["Language practice, time spent"].firstMatch.value as? String, "1")
     }
 
     @MainActor func testSuggestFillsTheQuestion() throws {
