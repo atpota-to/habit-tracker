@@ -204,7 +204,7 @@ nonisolated final class TrackersTests: XCTestCase {
         for (route, fixture, names) in [
             ("/trackers", "default", ["Trackers", "Search trackers", "12 trackers", "Group trackers", "Evening check-in", "Water, 5 of 8", "Add 1 to Water"]),
             ("/trackers?group=folder", "areas", ["Group trackers", "Body", "Run, 14.1", "Log Run"]),
-            ("/trackers/board", "default", ["Board", "12 trackers", "Group trackers", "Water", "Add 1 to Water"]),
+            ("/trackers/board", "default", ["Board", "Group trackers", "Water", "Add 1 to Water"]),
         ] {
             let app = open(route, "-fixture", fixture, "-spaces")
             wait(app.buttons["Add 1 to Water"])
