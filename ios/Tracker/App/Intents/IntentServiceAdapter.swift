@@ -24,6 +24,8 @@ import TrackerKit
         var donations: IntentDonations
         /// The app's own invite.
         var invite: () -> URL?
+        /// Which timer this device started last.
+        var memory: ClockMemory
         /// Checks the session and binds the stores, once.
         var start: () async -> Void
         /// Something was logged, or a clock started or stopped. A widget or a
@@ -222,6 +224,12 @@ import TrackerKit
         return store.clockSnapshot
     }
 
+    func usualTimer() async throws -> TrackerSnapshot? {
+        let did = try await signedIn()
+        return Clocks.armedClockTracker(store.trackers, running: store.runningTimer, lastUri: parts.memory.readLastClock(did: did))
+            .map(store.trackerSnapshot)
+    }
+
     func startClock(trackerID: String, category: String?) async throws -> ClockChange {
         let tracker = try await loggable(trackerID, .time, called: "time"), before = store.clockSnapshot
         let category = try value(IntentLogging.pick(category, of: store.trackerSnapshot(tracker).categories, name: tracker.tracker.name))
@@ -234,6 +242,7 @@ import TrackerKit
             // The one running is on an archived tracker, and goes on.
             throw Self.failure(stopped?.refusal ?? .clockArchived)
         }
+        parts.memory.writeLastClock(did: did, uri: tracker.uri)
         parts.logged()
         return ClockChange(started: started, stoppedPrevious: stopped?.ok == true ? before.map { session($0, endedAt: started.startedAt) } : nil,
                            accountDID: did)
