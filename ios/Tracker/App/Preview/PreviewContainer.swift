@@ -37,6 +37,8 @@ extension AppContainer {
         container.theme.sample = .light
         container.support.sample = world.arguments.supportState.map { SupportInputs($0, now: world.clock.now()) }
         if world.arguments.storeKit { container.appStore.start() }
+        // A sample account's own store is gone with the app.
+        if ProcessInfo.processInfo.arguments.contains("-keep-place") { container.placesKept = UserDefaultsKeyValueStore(suiteName: SharedContainer.groupID) }
         if let route = world.route { container.router.open(address: route) }
         Task { await world.follow(container.store) }
         return container

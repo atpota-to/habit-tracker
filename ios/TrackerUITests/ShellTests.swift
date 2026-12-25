@@ -47,8 +47,7 @@ nonisolated final class ShellTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Your link"].waitForExistence(timeout: 60))
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 30))
-        // The system saves its scene some seconds after it has gone.
-        Thread.sleep(forTimeInterval: 12)
+        Thread.sleep(forTimeInterval: 2)
         app.terminate()
         app = open("default", "-keep-place")
         XCTAssertTrue(app.staticTexts["Your link"].waitForExistence(timeout: 60))

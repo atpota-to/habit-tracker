@@ -16,6 +16,7 @@ struct AppEffects: ViewModifier {
         content
             .task { await container.start() }
             .task { await container.watchers.run() }
+            .onChange(of: scenePhase, initial: true) { _, phase in if phase != .background { container.cameIntoView() } }
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
                 case .active: container.becameActive()
@@ -32,7 +33,6 @@ struct AppEffects: ViewModifier {
             .modifier(KeyboardWatch(device: container.device))
             .modifier(ShellShortcuts(router: container.router))
             .modifier(TrackersViewScene(router: container.router))
-            .modifier(PlacesScene(router: container.router))
             .modifier(ClockWatch(container: container))
     }
 }
@@ -156,41 +156,6 @@ private struct TrackersViewScene: ViewModifier {
                 grouping = view.grouping.rawValue
                 board = view.boardKey
             }
-    }
-}
-
-/// Keeps the pages the app is at in the scene, and opens it at them when the
-/// system has ended it. Signed out there is nobody to keep them for.
-private struct PlacesScene: ViewModifier {
-    let router: AppRouter
-    @SceneStorage("app.places") private var kept: Data?
-    @State private var isRestored = false
-
-    private struct Reading: Equatable {
-        var isSignedOut: Bool
-        var places: KeptPlaces?
-    }
-
-    func body(content: Content) -> some View {
-        content
-            .onAppear {
-                guard !isRestored else { return }
-                isRestored = true
-                if Self.isOn, let places = kept.flatMap({ try? JSONDecoder().decode(KeptPlaces.self, from: $0) }) { router.putBack(places) }
-            }
-            .onChange(of: Reading(isSignedOut: router.phase == .signedOut, places: router.placesNow)) { _, now in
-                if let places = now.places { kept = try? JSONEncoder().encode(places) } else if now.isSignedOut { kept = nil }
-            }
-    }
-
-    private static var isOn: Bool {
-        #if DEBUG
-        // The sample account opens at Home, or at `-route`, unless it is asked.
-        let arguments = ProcessInfo.processInfo.arguments
-        return !arguments.contains("-fixture") || arguments.contains("-keep-place")
-        #else
-        return true
-        #endif
     }
 }
 
