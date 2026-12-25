@@ -31,6 +31,7 @@ import Observation
     @ObservationIgnored private let uri: String
     @ObservationIgnored private let did: String
     @ObservationIgnored private let space: String?
+    @ObservationIgnored private let maxBytes: Int
     @ObservationIgnored private let isWanted: @MainActor () -> Bool
     @ObservationIgnored private let watch = SocialWatch()
     @ObservationIgnored private let reads = LatestRead()
@@ -47,11 +48,16 @@ import Observation
     ///   - did: whose it is.
     ///   - isWanted: read only then: it has a metric to show, and no block
     ///     hides it.
-    public init(_ cx: SocialContext, uri: String, did: String, space: String?, isWanted: @escaping @MainActor () -> Bool) {
+    public convenience init(_ cx: SocialContext, uri: String, did: String, space: String?, isWanted: @escaping @MainActor () -> Bool) {
+        self.init(cx, uri: uri, did: did, space: space, maxBytes: Self.maxBytes, isWanted: isWanted)
+    }
+
+    init(_ cx: SocialContext, uri: String, did: String, space: String?, maxBytes: Int, isWanted: @escaping @MainActor () -> Bool) {
         self.cx = cx
         self.uri = uri
         self.did = did
         self.space = space
+        self.maxBytes = maxBytes
         self.isWanted = isWanted
     }
 
@@ -103,8 +109,8 @@ import Observation
         }
         if status == .idle || status == .offline { set(.loading) }
         isReading = true
-        running = reads.run(cx, { [uri, did, space, services = cx.services] in
-            if let space { await Self.inSpace(space, did, uri, services.spaces) } else { await Self.byItsHost(did, uri, services.identity) }
+        running = reads.run(cx, { [uri, did, space, maxBytes, services = cx.services] in
+            if let space { await Self.inSpace(space, did, uri, services.spaces) } else { await Self.byItsHost(did, uri, maxBytes, services.identity) }
         }) { [weak self] (answer: Answer) in
             guard let self else { return }
             isReading = false
@@ -119,7 +125,7 @@ import Observation
 
     private enum Answer: Sendable { case whole([EntryRef]), partial, failed }
 
-    @concurrent private static func byItsHost(_ did: String, _ uri: String, _ identity: IdentityResolver) async -> Answer {
+    @concurrent private static func byItsHost(_ did: String, _ uri: String, _ maxBytes: Int, _ identity: IdentityResolver) async -> Answer {
         do {
             let host = try await identity.resolvePdsEndpoint(did).pdsEndpoint, entry = TrackerCollection.entry.nsid
             var out: [EntryRef] = [], cursor: String?, read = 0
