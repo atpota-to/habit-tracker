@@ -67,8 +67,9 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
         first.tap()
         XCTAssertTrue(keep.isEnabled)
         keep.tap()
-        XCTAssertTrue(keep.waitForNonExistence(timeout: 10))
+        // Its toast first: it is up for a few seconds only.
         XCTAssertTrue(starting(words.replacingOccurrences(of: "Stopped", with: "Kept the stop"), in: app).waitForExistence(timeout: 5), words)
+        XCTAssertTrue(keep.waitForNonExistence(timeout: 10))
     }
 
     // MARK: - The journal
