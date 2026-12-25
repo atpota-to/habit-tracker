@@ -122,7 +122,7 @@ extension TrackerStore {
         }
         // Online it is on its way whatever the disk says; if it can't be sent
         // either, the pass says so.
-        if !outbox.isStored, !isOnline { sayUnstored() }
+        if !isOnline, !outbox.store() { sayUnstored() }
         bumpPending()
         scheduleFlush()
     }
@@ -350,6 +350,8 @@ private extension TrackerStore {
                 }
             }
         }
+        // On a full disk, or the next launch sends older versions again.
+        outbox.store()
         let left = outbox.count(for: did)
         sync.set(online: true, pending: left, syncing: false)
         settle(losses)
