@@ -14,6 +14,26 @@ struct SafariSheet: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
+
+    /// Opens a page over the sheet that links to it. By UIKit: a `.sheet` in or
+    /// round another's content leaves that one at the wrong height.
+    static func open(_ page: LegalPage, _ config: AppConfig, openURL: OpenURLAction) {
+        guard let url = page.url(config) else { return }
+        guard page.webAddress(config) != nil else { return openURL(url) }
+        var front = UIWindow.inFront?.rootViewController
+        while let next = front?.presentedViewController, !next.isBeingDismissed { front = next }
+        let safari = SFSafariViewController(url: url)
+        // A card, as the pages the root shows are.
+        safari.modalPresentationStyle = .pageSheet
+        front?.present(safari, animated: true)
+    }
+}
+
+private extension LegalPage {
+    /// Its address, when Safari's sheet can show it: web addresses only.
+    func webAddress(_ config: AppConfig) -> URL? {
+        url(config).flatMap { ["https", "http"].contains($0.scheme?.lowercased()) ? $0 : nil }
+    }
 }
 
 private struct LegalSheet: ViewModifier {
@@ -29,7 +49,7 @@ private struct LegalSheet: ViewModifier {
                 SafariSheet(url: $0.url).ignoresSafeArea().marksSheet()
             }
             .onChange(of: router.legalPage, initial: true) {
-                // Safari's sheet takes web addresses only, and a build may have none.
+                // Safari's sheet can't show it, and a build may have none.
                 guard isInFront, let page = router.legalPage, address == nil else { return }
                 router.legalPage = nil
                 if let url = page.url(config) { openURL(url) }
@@ -41,10 +61,7 @@ private struct LegalSheet: ViewModifier {
         var id: URL { url }
     }
 
-    private var address: URL? {
-        guard let url = router.legalPage?.url(config), ["https", "http"].contains(url.scheme?.lowercased()) else { return nil }
-        return url
-    }
+    private var address: URL? { router.legalPage?.webAddress(config) }
 }
 
 extension View {

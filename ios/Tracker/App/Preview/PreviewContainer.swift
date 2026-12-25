@@ -35,6 +35,8 @@ extension AppContainer {
             files: world.files, glance: glance ?? (showsWidgets ? .widgets : GlanceSystem()),
             widgetSnapshot: showsWidgets ? SharedContainer.url().map { StoreFiles(container: $0).widgetSnapshot } : nil))
         container.theme.sample = .light
+        container.support.sample = world.arguments.supportState.map { SupportInputs($0, now: world.clock.now()) }
+        if world.arguments.storeKit { container.appStore.start() }
         if let route = world.route { container.router.open(address: route) }
         Task { await world.follow(container.store) }
         return container

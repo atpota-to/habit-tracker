@@ -336,6 +336,52 @@ private func through(_ sources: String...) -> SupportServerReading {
         #expect(none.sources.isEmpty)
     }
 
+    // MARK: The samples
+
+    /// `-support-state` shows each row of 24 §8.3 as the table writes it.
+    @Test(arguments: SupportSample.allCases) func samples(_ sample: SupportSample) {
+        let now = Date(timeIntervalSince1970: 1_792_454_400)
+        let inputs = SupportInputs(sample, now: now)
+        let sheet = SupportSheetModel.resolve(inputs) { $0 > now ? "Saturday 24 October" : "Monday 12 October" }
+        #expect(sheet.state == SupportSheetState(rawValue: sample.rawValue) ?? .offer)
+        let thanks = "You’re a supporter. Thank you.", manage: [SupportAction] = [.manage]
+        let plans: [SupportAction] = [.subscribe(monthly, primary: true), .subscribe(yearly, primary: false)]
+        let terms = "It renews automatically until you cancel. To stop the next payment, cancel at least a day before it renews."
+        let (description, reading, actions, disabled): (String, String?, [SupportAction], Bool) = switch sample {
+        case .hidden: (SupportWords.pitch, nil, [], false)
+        case .loading: (SupportWords.pitch, nil, [.loadingPrices], true)
+        case .offer: (SupportWords.pitch, nil, plans, false)
+        case .purchasing, .waiting, .restoring: (SupportWords.pitch, nil, plans, true)
+        case .ended: (SupportWords.pitch, "Your support ended on Monday 12 October.", plans, false)
+        case .refunded: (SupportWords.pitch, "Your support was refunded, so the badge is off.", plans, false)
+        case .pending: (SupportWords.pitch, "Waiting for approval. It goes through on its own once it’s approved.", [], false)
+        case .tokenFailed: (SupportWords.pitch, "Supporting isn’t available right now. Try again later.", plans, true)
+        case .unavailable: (SupportWords.pitch, "Supporting through the App Store isn’t available here yet.", [], false)
+        case .cannotPay: (SupportWords.pitch, "Purchases are turned off on this device.", [], false)
+        case .active: (thanks, "Monthly through the App Store. It renews on Saturday 24 October.", manage, false)
+        case .ending: (thanks, "Yearly through the App Store. It ends on Saturday 24 October.", manage, false)
+        case .grace:
+            (thanks, "The App Store couldn’t take the last payment. Your badge stays until Saturday 24 October while it tries again.", manage, false)
+        case .billingRetry:
+            ("Your support didn’t renew.", "The App Store is still trying to take the payment. The badge comes back once it does.", manage, false)
+        case .linkedElsewhere:
+            (SupportWords.pitch, "This Apple Account already supports the app for another account you use here.", manage, false)
+        case .web: (thanks, "You support the app on the web. You can change it there.", [], false)
+        case .patreon: (thanks, "You support the app on Patreon. You can change it there.", [], false)
+        case .otherAppleAccount: (thanks, "You support the app through the App Store with another Apple Account.", [], false)
+        }
+        #expect(sheet.description == description && sheet.reading == reading)
+        #expect(sheet.actions == actions && sheet.actionsDisabled == disabled)
+        #expect(sheet.busyPlan == (sample == .purchasing ? .monthly : nil) && sheet.restoring == (sample == .restoring))
+        let sells = actions == plans || actions == [.loadingPrices]
+        #expect(sheet.notes == (sells ? [terms] : []) && sheet.showsLinks == (sells || sample == .pending))
+        #expect(sheet.restoreDisabled == (sample == .purchasing || sample == .restoring))
+        // Only what something could be pressed on says that the connection is gone.
+        let offline = SupportSheetModel.resolve({ var i = inputs; i.online = false; return i }()) { _ in "" }
+        #expect(offline.notes.contains(SupportWords.offline) == (!actions.isEmpty || sheet.showsLinks))
+        #expect(offline.restoreDisabled || !offline.showsLinks)
+    }
+
     // MARK: Words
 
     @Test func thePlansWords() {

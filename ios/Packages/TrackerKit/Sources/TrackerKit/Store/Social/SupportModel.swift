@@ -47,8 +47,8 @@ public enum SupportVerifyOutcome: Sendable, Hashable {
     @ObservationIgnored private let sessionToken: SessionToken
     @ObservationIgnored private let timers: any StoreTimers
 
-    /// The active account. Observed: `isSupporter` reads it.
-    private var did: String?
+    /// The active account; nil with nobody signed in.
+    public private(set) var did: String?
     /// The status read under way: one at a time.
     @ObservationIgnored private var reading: Request?
     @ObservationIgnored private var lastRead: Duration?
@@ -100,10 +100,22 @@ public enum SupportVerifyOutcome: Sendable, Hashable {
 
     // MARK: What the row and the sheet read
 
+    #if DEBUG
+    /// `-support-state`: what is read in place of everything here but the
+    /// connection. Set before anything is drawn.
+    @ObservationIgnored public var sample: SupportInputs?
+    #endif
+
     public func inputs(online: Bool, signedIn: Bool, backendConfigured: Bool) -> SupportInputs {
-        SupportInputs(backendConfigured: backendConfigured, signedIn: signedIn, online: online, canMakePayments: canMakePayments,
-                      server: server, store: store, offers: offers, activity: activity, token: token,
-                      linkedElsewhere: linkedElsewhere)
+        #if DEBUG
+        if var sample {
+            sample.online = online
+            return sample
+        }
+        #endif
+        return SupportInputs(
+            backendConfigured: backendConfigured, signedIn: signedIn, online: online, canMakePayments: canMakePayments, server: server,
+            store: store, offers: offers, activity: activity, token: token, linkedElsewhere: linkedElsewhere)
     }
 
     /// Whether the active account wears the badge.
@@ -243,7 +255,8 @@ public enum SupportVerifyOutcome: Sendable, Hashable {
         // What isn't a UUID can't go with a purchase.
         let issued = answer.flatMap { UUID(uuidString: $0) }?.uuidString.lowercased()
         tokens[did] = issued
-        if did == self.did { token = issued.map(SupportTokenReading.ready) ?? .failed }
+        // Offline it isn't known, as the status isn't: the sheet says so itself.
+        if did == self.did { token = issued.map(SupportTokenReading.ready) ?? (connectivity.isOnline ? .failed : .unknown) }
     }
 
     // MARK: A purchase
