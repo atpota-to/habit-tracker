@@ -58,9 +58,12 @@ struct AuthFrame<Content: View>: View {
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, layout == .phone ? Space.gutter : Space.s8)
                     .padding(.top, layout == .phone ? Space.s3 : Space.s8)
-                    .padding(.bottom, Space.s8)
+                    .padding(.bottom, Space.s4)
                     .id(Self.top)
             }
+            // The page brings what is typed clear of the keyboard, but not the
+            // box round it.
+            .safeAreaPadding(.bottom, Space.s4)
             .defaultScrollAnchor(layout == .phone ? .top : .center, for: .alignment)
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
