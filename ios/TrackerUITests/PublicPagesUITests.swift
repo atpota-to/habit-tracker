@@ -180,11 +180,7 @@ nonisolated final class PublicPagesUITests: XCTestCase {
         for (route, here) in [("person:Mira", "Mira Okafor"), ("activity:Mira", "Mira Okafor’s check-in"), ("detail:Mira/Run", "Run"), ("challenge:Autumn kilometres", "Standings")] {
             let app = open(route)
             XCTAssertTrue(app.staticTexts[here].firstMatch.waitForExistence(timeout: 90))
-            try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
-                XCTContext.runActivity(named: "\(route): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-                // A handle is a name, whatever it is made of.
-                return issue.element?.label.hasPrefix("@") == true
-            }
+            try auditThemes(app, route)
         }
     }
 }

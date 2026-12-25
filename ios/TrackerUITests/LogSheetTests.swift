@@ -104,28 +104,32 @@ nonisolated final class LogSheetTests: XCTestCase {
         }
     }
 
+    /// A sheet of each kind, over the page it was opened from.
     @MainActor func testTheSheetsPassTheSystemsAudit() throws {
-        try audit(for: [.hitRegion, .sufficientElementDescription, .trait])
+        for (sheet, fixture) in [
+            ("log", "default"), ("log:Mood", "default"), ("log:Reading", "default"), ("log:Garden log", "default"), ("log:Running", "workouts"),
+            ("log:Darts", "depth"),
+        ] {
+            let app = open(sheet, fixture: fixture)
+            XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 60))
+            try auditThemes(app, sheet, isSheet: true)
+        }
     }
 
     /// Every word on a sheet can be read. At the largest text, where the sheet
     /// covers the page: at the usual one the page's own words show above it,
     /// dimmed, and the audit takes them for words that can't be reached.
+    ///
+    /// An iPad's sheet never covers the page. Its audit names no element for
+    /// the page's words round it, nor for any on the sheet it couldn't place,
+    /// so those are left out there and only what it can name is held to.
     @MainActor func testEveryWordOnTheSheetsIsRead() throws {
-        try audit(for: .elementDetection, "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
-    }
-
-    @MainActor private func audit(for kinds: XCUIAccessibilityAuditType, _ more: String...) throws {
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
         for (sheet, fixture) in [("log", "default"), ("log:Run", "default"), ("log:Garden log", "default"), ("log:Running", "workouts")] {
-            let app = XCUIApplication()
-            app.launchArguments = ["-fixture", fixture, "-sheet", sheet] + more
-            app.launch()
+            let app = open(
+                sheet, fixture: fixture, "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
             XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 60))
-            try app.performAccessibilityAudit(for: kinds) { issue in
-                XCTContext.runActivity(named: "\(sheet): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-                // The system's own tab bar, under the sheet, and its keyboard.
-                return [.tabBar, .key, .keyboard].contains(issue.element?.elementType)
-            }
+            try auditSheet(app, sheet, covers: !isPad)
         }
     }
 }
