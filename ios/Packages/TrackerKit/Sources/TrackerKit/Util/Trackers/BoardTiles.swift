@@ -370,7 +370,7 @@ private struct TileReader {
         }
         let day = page.lastDayWord(last.date), caption = "Last \(sport.noun) \(day)"
         let rows = last.rows.prefix(3).map { row in
-            Workout.rowFigure(t, row, viewer: page.viewer).flatMap { $0.isEmpty ? nil : $0 } ?? "A \(sport.noun)"
+            Workout.rowFigure(t, row, locale: page.locale, viewer: page.viewer).flatMap { $0.isEmpty ? nil : $0 } ?? "A \(sport.noun)"
         }
         var out = TileModel(kind: .session, meta: meta)
         var said = meta

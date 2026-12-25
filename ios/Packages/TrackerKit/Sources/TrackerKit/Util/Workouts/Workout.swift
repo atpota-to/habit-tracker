@@ -612,11 +612,11 @@ public enum Workout {
         return nil
     }
 
-    private static func plainText(_ col: JSONObject?, _ stored: Double) -> String {
+    private static func plainText(_ col: JSONObject?, _ stored: Double, locale: Locale) -> String {
         let real = fromStored(stored, scale: Scale.clamp(col?["scale"]))
         let unit = col?["unit"]
         let suffix = unit.map(jsTruthy) == true ? " " + jsString(unit) : ""
-        return JSFormat.formatNum(jsRound(real * 100) / 100, locale: Units.enUS) + suffix
+        return JSFormat.formatNum(jsRound(real * 100) / 100, locale: locale) + suffix
     }
 
     /// A row's `#fieldValue`s from an entry (`value.fields`), else none.
@@ -628,8 +628,10 @@ public enum Workout {
     /// the sport's figure when it carries both, each as text, the other
     /// columns it carries, and the line. `system` and `owner` nil: the
     /// viewer's and the owner test of 07. nil for a tracker that isn't a workout.
+    /// `locale` groups the columns with no measure ("1,200 kcal"), which only
+    /// `others`, and the line of a row holding nothing else, print.
     public static func rowReading(_ t: WorkoutSubject?, fields: [JSONValue], system: UnitSystem? = nil,
-                                  owner: Bool? = nil, viewer: UnitsViewer) -> RowReading? {
+                                  owner: Bool? = nil, locale: Locale = Units.enUS, viewer: UnitsViewer) -> RowReading? {
         guard let t, isWorkout(t) else { return nil }
         let sport = sportOf(t) ?? fallback
         let h = holderOf(t, sport)
@@ -662,7 +664,7 @@ public enum Workout {
                 text = Figures.measuredFigureStored(h, stored, FigureOpts(field: .column(k.rawValue), system: system,
                                                                           owner: owner), viewer: viewer) ?? ""
             } else {
-                text = plainText(col, stored)
+                text = plainText(col, stored, locale: locale)
             }
             guard !text.isEmpty else { continue }
             let label = col?["label"].flatMap { jsTruthy($0) ? jsString($0) : nil } ?? k.rawValue
@@ -678,21 +680,21 @@ public enum Workout {
 
     /// `rowReading` of an entry (its `value.fields`).
     public static func rowReading(_ t: WorkoutSubject?, _ row: EntryRef, system: UnitSystem? = nil,
-                                  owner: Bool? = nil, viewer: UnitsViewer) -> RowReading? {
-        rowReading(t, fields: fieldsOfRow(row), system: system, owner: owner, viewer: viewer)
+                                  owner: Bool? = nil, locale: Locale = Units.enUS, viewer: UnitsViewer) -> RowReading? {
+        rowReading(t, fields: fieldsOfRow(row), system: system, owner: owner, locale: locale, viewer: viewer)
     }
 
     /// A workout row as one line ("10.2 km · 52:10 · 5:07 /km"); `""` for an
     /// empty row; nil for a tracker that isn't a workout.
     public static func rowFigure(_ t: WorkoutSubject?, fields: [JSONValue], system: UnitSystem? = nil,
-                                 owner: Bool? = nil, viewer: UnitsViewer) -> String? {
-        rowReading(t, fields: fields, system: system, owner: owner, viewer: viewer)?.text
+                                 owner: Bool? = nil, locale: Locale, viewer: UnitsViewer) -> String? {
+        rowReading(t, fields: fields, system: system, owner: owner, locale: locale, viewer: viewer)?.text
     }
 
     /// `rowFigure` of an entry.
     public static func rowFigure(_ t: WorkoutSubject?, _ row: EntryRef, system: UnitSystem? = nil,
-                                 owner: Bool? = nil, viewer: UnitsViewer) -> String? {
-        rowReading(t, row, system: system, owner: owner, viewer: viewer)?.text
+                                 owner: Bool? = nil, locale: Locale, viewer: UnitsViewer) -> String? {
+        rowReading(t, row, system: system, owner: owner, locale: locale, viewer: viewer)?.text
     }
 
     /// `rowReading`'s `distance` alone (metres, always at scale 3; no viewer): what `rowShape` reads.
@@ -916,23 +918,23 @@ public enum Workout {
     }
 
     public static func rowReading(_ t: TrackerRef?, fields: [JSONValue], system: UnitSystem? = nil,
-                                  owner: Bool? = nil, viewer: UnitsViewer) -> RowReading? {
-        rowReading(subject(t), fields: fields, system: system, owner: owner, viewer: viewer)
+                                  owner: Bool? = nil, locale: Locale = Units.enUS, viewer: UnitsViewer) -> RowReading? {
+        rowReading(subject(t), fields: fields, system: system, owner: owner, locale: locale, viewer: viewer)
     }
 
     public static func rowReading(_ t: TrackerRef?, _ row: EntryRef, system: UnitSystem? = nil,
-                                  owner: Bool? = nil, viewer: UnitsViewer) -> RowReading? {
-        rowReading(subject(t), row, system: system, owner: owner, viewer: viewer)
+                                  owner: Bool? = nil, locale: Locale = Units.enUS, viewer: UnitsViewer) -> RowReading? {
+        rowReading(subject(t), row, system: system, owner: owner, locale: locale, viewer: viewer)
     }
 
     public static func rowFigure(_ t: TrackerRef?, fields: [JSONValue], system: UnitSystem? = nil,
-                                 owner: Bool? = nil, viewer: UnitsViewer) -> String? {
-        rowFigure(subject(t), fields: fields, system: system, owner: owner, viewer: viewer)
+                                 owner: Bool? = nil, locale: Locale, viewer: UnitsViewer) -> String? {
+        rowFigure(subject(t), fields: fields, system: system, owner: owner, locale: locale, viewer: viewer)
     }
 
     public static func rowFigure(_ t: TrackerRef?, _ row: EntryRef, system: UnitSystem? = nil,
-                                 owner: Bool? = nil, viewer: UnitsViewer) -> String? {
-        rowFigure(subject(t), row, system: system, owner: owner, viewer: viewer)
+                                 owner: Bool? = nil, locale: Locale, viewer: UnitsViewer) -> String? {
+        rowFigure(subject(t), row, system: system, owner: owner, locale: locale, viewer: viewer)
     }
 
     public static func workoutBests(_ t: TrackerRef?, _ entries: [EntryRef], system: UnitSystem? = nil,
