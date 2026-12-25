@@ -96,8 +96,11 @@ private struct ClockRow: View {
             PulsingDot()
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 0) {
-                    Button(action: open) { Text(verbatim: model.name).type(.rowSm, weight: .heavy).lineLimit(1).frame(minHeight: Size.target) }
-                        .buttonStyle(.plain)
+                    Button(action: open) {
+                        Text(verbatim: model.name).type(.rowSm, weight: .heavy).lineLimit(1)
+                            .frame(minHeight: Size.target).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
                     category
                 }
                 if isLocal {
