@@ -17,7 +17,8 @@ import Testing
 
     /// `trackers` trackers of every way of logging, each with `days` entries.
     private struct Account {
-        var trackers: [RepoRecord] = [], entries: [String: [RepoRecord]] = [:], checkins: RepoRecord, occurrences: [RepoRecord] = [], folders: [RepoRecord] = []
+        var trackers: [RepoRecord] = [], folders: [RepoRecord] = [], checkins: RepoRecord?, occurrences: [RepoRecord] = []
+        var entries: [String: [RepoRecord]] = [:]
 
         init(trackers count: Int, days: Int) {
             let cal = V.london, model = CheckinModel(cal: cal)
@@ -89,7 +90,7 @@ import Testing
         }
     }
 
-    private static let now = JSEpoch.date(ms: 1_792_351_200_000)
+    nonisolated private static let now = JSEpoch.date(ms: 1_792_351_200_000)
     private let locale = Locale(identifier: "en_GB")
     private let viewer = UnitsViewer(system: .metric, did: V.me)
 
@@ -117,13 +118,15 @@ import Testing
         func world(days: Int) async throws -> (StoreWorld, RepoRecord) {
             let world = StoreWorld()
             await world.signInThenOffline()
-            let account = Account(trackers: 48, days: days)
+            let account = Account(trackers: 48, days: days), tracker = try #require(account.trackers.first)
             world.store.trackers = account.trackers
             world.store.entriesByTracker = account.entries
+            // Its own are the same few in both.
+            world.store.entriesByTracker[tracker.uri]?.removeSubrange(40...)
             world.store.folders = account.folders
             world.store.checkins = account.checkins
             world.store.checkinRecords = account.occurrences
-            return (world, try #require(account.trackers.first))
+            return (world, tracker)
         }
         let small = try await world(days: 40), large = try await world(days: 320)
         func write(_ to: (world: StoreWorld, tracker: RepoRecord)) { for n in 1 ... 20 { to.world.log(to.tracker, n) } }
@@ -162,8 +165,8 @@ import Testing
     /// Home, for eight times the trackers and then eight times the days.
     @Test func home() {
         func day(_ account: Account, _ layout: HomeDay.Layout) {
-            _ = HomeDay(HomeFacts(config: CheckinsValue(raw: account.checkins.value), records: account.occurrences.map(OccurrenceRecord.init),
-                                  trackers: account.trackers, entriesByTracker: account.entries, partsState: .ready, now: Self.now, cal: V.london,
+            _ = HomeDay(HomeFacts(config: CheckinsValue(raw: account.checkins?.value ?? [:]), records: account.occurrences.map(OccurrenceRecord.init),
+                                  trackers: account.trackers, entriesByTracker: account.entries, partsState: PartsState(read: true), now: Self.now, cal: V.london,
                                   locale: locale, viewer: viewer), layout: layout)
         }
         let small = Account(trackers: 12, days: 30), wide = Account(trackers: 96, days: 30), long = Account(trackers: 12, days: 240)
@@ -176,7 +179,7 @@ import Testing
     /// The groups Trackers and its board stand in.
     @Test func groups() {
         func group(_ account: Account) {
-            _ = BoardGroups.checkinGroups(account.trackers, checkins: CheckinsValue(raw: account.checkins.value),
+            _ = BoardGroups.checkinGroups(account.trackers, checkins: CheckinsValue(raw: account.checkins?.value ?? [:]),
                                           records: account.occurrences.map(OccurrenceRecord.init), entriesByTracker: account.entries, health: [:], now: Self.now,
                                           cal: V.london, device: { _ in CheckinDevice() }, later: { _, _ in [] })
             _ = BoardGroups.folderGroups(account.trackers, account.folders, withEmpty: true, parts: [], privateRead: true, partsLoading: false)

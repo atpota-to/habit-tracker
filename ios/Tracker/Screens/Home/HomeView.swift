@@ -70,9 +70,7 @@ private struct HomePage: View {
 
     private func day(_ layout: HomeDay.Layout) -> HomeDay {
         kept.day(layout, inFront: router.selectedTab == .home) {
-            HomeDay(
-                HomeFacts(store: store, device: device, reminding: reminders.reminding, health: health, focus: focus, now: now, clock: clock),
-                layout: layout)
+            HomeFacts(store: store, device: device, reminding: reminders.reminding, health: health, focus: focus, now: now, clock: clock)
         }
     }
 
@@ -129,16 +127,19 @@ private struct HomePage: View {
     }
 }
 
-/// The day as Home last showed it. It reads every tracker, and Home stays alive
-/// behind the other places: under them it stands, so an entry logged there
-/// waits for the moment Home is back.
+/// The day as Home last showed it. It is worked out from every tracker, so only
+/// when something it is made from has changed; and Home stays alive behind the
+/// other places, where it stands: an entry logged there waits for the moment
+/// Home is back.
 @MainActor final class KeptDay {
-    private var held: (layout: HomeDay.Layout, day: HomeDay)?
+    private var held: (layout: HomeDay.Layout, facts: HomeFacts, day: HomeDay)?
 
-    func day(_ layout: HomeDay.Layout, inFront: Bool, _ make: () -> HomeDay) -> HomeDay {
+    func day(_ layout: HomeDay.Layout, inFront: Bool, _ read: () -> HomeFacts) -> HomeDay {
         if !inFront, let held, held.layout == layout { return held.day }
-        let day = make()
-        held = (layout, day)
+        let facts = read()
+        if let held, held.layout == layout, held.facts == facts { return held.day }
+        let day = HomeDay(facts, layout: layout)
+        held = (layout, facts, day)
         return day
     }
 }

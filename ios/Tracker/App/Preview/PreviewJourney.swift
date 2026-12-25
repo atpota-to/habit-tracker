@@ -118,16 +118,18 @@ import UIKit
     private func scroll(_ name: String) async {
         guard let page = Self.page() else { return say("\(name): nothing scrolls") }
         guard await begins(name) else { return }
-        let top = page.contentOffset.y, end = max(top, page.contentSize.height - page.bounds.height)
+        // A lazy page's height is a guess until its end has been made.
+        func end() -> CGFloat { page.contentSize.height - page.bounds.height }
+        let top = page.contentOffset.y
         var y = top
         // A quick flick's distance a frame, down to the end and no more than 240 frames.
-        for _ in 0 ..< 240 where y < end {
-            y = min(end, y + 60)
+        for _ in 0 ..< 240 where y < end() {
+            y = min(end(), y + 60)
             page.setContentOffset(CGPoint(x: 0, y: y), animated: false)
             try? await Task.sleep(for: .milliseconds(16))
         }
         await quiet()
-        said("\(name), \(Int(y - top)) of \(Int(max(top, page.contentSize.height - page.bounds.height) - top)) pt")
+        said("\(name), \(Int(y - top)) of \(Int(max(top, end()) - top)) pt")
         page.setContentOffset(CGPoint(x: 0, y: top), animated: false)
         await quiet()
     }

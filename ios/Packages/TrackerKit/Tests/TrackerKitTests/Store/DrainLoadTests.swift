@@ -195,6 +195,37 @@ import Testing
         #expect(store.folders.isEmpty)
     }
 
+    /// A load that finds what is already here leaves every list in the storage
+    /// it was in, and one new entry changes its own tracker's alone.
+    @Test func whatALoadFindsUnchanged() async throws {
+        for name in ["run", "water"] {
+            put(.number, name, ["name": .string(name)])
+            for day in 10 ... 14 {
+                put(.entry, "\(name)\(day)", ["tracker": .string(V.uri("number", name)), "date": .string("2026-10-\(day)"), "value": .int(day)])
+            }
+        }
+        put(.folder, "body", ["name": "Body"])
+        await world.signIn()
+        func storage(_ list: [RepoRecord]?) -> UnsafePointer<RepoRecord>? { list?.withUnsafeBufferPointer(\.baseAddress) }
+        let run = V.uri("number", "run"), water = V.uri("number", "water"), first = store.slices
+        #expect(first.entriesByTracker[run]?.count == 5 && first.folders.count == 1)
+
+        await store.load()
+        #expect(store.slices == first)
+        #expect(storage(store.trackers) == storage(first.trackers) && storage(store.folders) == storage(first.folders))
+        for uri in [run, water] { #expect(storage(store.entriesByTracker[uri]) == storage(first.entriesByTracker[uri])) }
+
+        put(.entry, "run15", ["tracker": .string(run), "date": "2026-10-15", "value": 15])
+        await store.load()
+        #expect(store.entriesByTracker[run]?.count == 6)
+        #expect(storage(store.entriesByTracker[water]) == storage(first.entriesByTracker[water]))
+        // Less of an account is less here too.
+        world.host.remove(did: V.me, collection: TrackerCollection.number.nsid, rkey: "water")
+        for day in 10 ... 14 { world.host.remove(did: V.me, collection: TrackerCollection.entry.nsid, rkey: "water\(day)") }
+        await store.load()
+        #expect(store.trackers.map(\.rkey) == ["run"] && Set(store.entriesByTracker.keys) == [run])
+    }
+
     /// Row 9: a list that couldn't be read keeps what the store holds, and the
     /// load isn't whole.
     @Test func aPartialLoad() async {
