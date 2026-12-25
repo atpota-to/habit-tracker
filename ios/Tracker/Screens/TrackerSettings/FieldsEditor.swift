@@ -15,34 +15,26 @@ struct FieldsEditor: View {
     @Environment(TrackerStore.self) private var store
 
     var body: some View {
-        let system = store.unitsViewer.system, columns = form.draft.config.fields ?? []
+        let system = store.unitsViewer.system
+        let columns = Binding { form.draft.config.fields ?? [] } set: { rows in form.edit { TrackerForm.setColumns($0, rows, system: system) } }
         FormStack {
             ColumnList(
-                noun: .column, rows: columns, lockedKeys: form.locks?.fieldKeys ?? [], storedKeys: form.standing?.storedKeys ?? [],
-                onChange: { rows in form.edit { TrackerForm.setColumns($0, rows, system: system) } }
+                noun: .column, rows: columns, lockedKeys: form.locks?.fieldKeys ?? [], storedKeys: form.standing?.storedKeys ?? []
             ) { row, index, isLocked in
-                ColumnFields(
-                    form: form, row: row, index: index, isLocked: isLocked,
-                    onChange: { change(row.id, to: $0, system: system) },
-                    onMeasure: { dimension, unit in
-                        form.edit { TrackerForm.setColumnMeasure($0, rowId: row.id, dimension, unit: unit, system: system) }
-                    })
+                let id = row.wrappedValue.id
+                ColumnFields(form: form, row: row, index: index, isLocked: isLocked) { dimension, unit in
+                    form.edit { TrackerForm.setColumnMeasure($0, rowId: id, dimension, unit: unit, system: system) }
+                }
             }
-            totals(columns, system: system)
-        }
-    }
-
-    private func change(_ id: String, to row: FieldDraftRow, system: UnitSystem) {
-        form.edit { draft in
-            TrackerForm.setColumns(draft, (draft.config.fields ?? []).map { $0.id == id ? row : $0 }, system: system)
+            totals(columns.wrappedValue, system: system)
         }
     }
 
     // MARK: Totals
 
     @ViewBuilder private func totals(_ columns: [FieldDraftRow], system: UnitSystem) -> some View {
-        let rows = form.draft.config.rollups ?? [], keys = DatasetSchema.numericFieldKeys(columns)
-        let set = { (rows: [RollupDraftRow]) in form.edit { TrackerForm.setTotals($0, rows, system: system) } }
+        let totals = Binding { form.draft.config.rollups ?? [] } set: { rows in form.edit { TrackerForm.setTotals($0, rows, system: system) } }
+        let rows = totals.wrappedValue, keys = DatasetSchema.numericFieldKeys(columns)
         FormTight {
             MiniLabel("Totals").padding(.horizontal, Space.s1)
             FormNote(ColumnEditor.totalsNote(columns))
@@ -50,17 +42,16 @@ struct FieldsEditor: View {
                 VStack(spacing: 10) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                         TotalCard(
-                            row: row, name: ColumnEditor.totalName(row, index: index), keys: keys,
-                            isStored: !row.key.isEmpty && form.standing?.storedTotals.contains(row.key) == true,
-                            onChange: { next in set(rows.map { $0.id == row.id ? next : $0 }) },
-                            onRemove: { set(rows.filter { $0.id != row.id }) })
+                            row: totals.row(row), name: ColumnEditor.totalName(row, index: index), keys: keys,
+                            isStored: !row.key.isEmpty && form.standing?.storedTotals.contains(row.key) == true
+                        ) { totals.wrappedValue.removeAll { $0.id == row.id } }
                     }
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(Text(verbatim: "Totals"))
             }
             if ColumnEditor.offersTotal(form.draft) {
-                AddRowButton(label: "Add a total") { set(rows + [ColumnEditor.newTotal(id: generateRkey())]) }
+                AddRowButton(label: "Add a total") { totals.wrappedValue.append(ColumnEditor.newTotal(id: generateRkey())) }
             }
         }
     }
@@ -68,27 +59,22 @@ struct FieldsEditor: View {
 
 /// A total: its name, and the arithmetic it is.
 private struct TotalCard: View {
-    let row: RollupDraftRow
+    @Binding var row: RollupDraftRow
     let name: String
     let keys: [String]
     /// A stored total keeps its key: a goal or a chart may name it.
     let isStored: Bool
-    let onChange: (RollupDraftRow) -> Void
     let onRemove: () -> Void
 
     var body: some View {
         let error = ColumnEditor.totalError(row, keys: keys)
         ItemCard(title: name) {
             ConceptField(
-                label: "Name", text: Binding { row.label } set: { onChange(ColumnEditor.rename(row, $0, stored: isStored)) },
+                label: "Name", text: Binding { row.label } set: { row = ColumnEditor.rename(row, $0, stored: isStored) },
                 prompt: "Volume", maxLength: ColumnEditor.totalNameMax)
             ConceptField(
-                label: "Worked out as", text: Binding { row.expr } set: { expr in
-                    var next = row
-                    next.expr = expr
-                    onChange(next)
-                },
-                prompt: ColumnEditor.totalExample(keys: keys), error: error.isEmpty ? nil : error, maxLength: ColumnEditor.exprMax
+                label: "Worked out as", text: $row.expr, prompt: ColumnEditor.totalExample(keys: keys),
+                error: error.isEmpty ? nil : error, maxLength: ColumnEditor.exprMax
             )
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)
@@ -104,30 +90,30 @@ private struct TotalCard: View {
 /// The cards in order, and Add: a form's columns, a game's scores.
 struct ColumnList<Fields: View>: View {
     let noun: ColumnEditor.Noun
-    let rows: [FieldDraftRow]
+    @Binding var rows: [FieldDraftRow]
     /// The columns that hold data, by key.
     let lockedKeys: Set<String>
     /// The columns already stored, which keep their key when renamed.
     let storedKeys: Set<String>
     /// The column a game's matches are scored by, which stays.
     var keptKey: String?
-    let onChange: ([FieldDraftRow]) -> Void
-    @ViewBuilder let fields: (FieldDraftRow, Int, Bool) -> Fields
+    @ViewBuilder let fields: (Binding<FieldDraftRow>, Int, Bool) -> Fields
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                let name = ColumnEditor.name(row, index: index, noun: noun)
+                let name = ColumnEditor.name(row, index: index, noun: noun), edited = $rows.row(row)
                 ItemCard(title: name) {
                     ConceptField(
-                        label: "Name", text: Binding { row.label } set: { label in
-                            replace(row.id, with: ColumnEditor.rename(row, label, stored: ColumnEditor.holds(row, storedKeys)))
+                        label: "Name", text: Binding { edited.wrappedValue.label } set: { label in
+                            let row = edited.wrappedValue
+                            edited.wrappedValue = ColumnEditor.rename(row, label, stored: ColumnEditor.holds(row, storedKeys))
                         },
                         prompt: ColumnEditor.nameExample(index, noun: noun), maxLength: ColumnEditor.nameMax)
-                    fields(row, index, ColumnEditor.holds(row, lockedKeys))
+                    fields(edited, index, ColumnEditor.holds(row, lockedKeys))
                 } actions: {
                     if ColumnEditor.canRemove(row, of: rows.count, kept: keptKey) {
-                        RemoveButton(name: name) { onChange(rows.filter { $0.id != row.id }) }
+                        RemoveButton(name: name) { rows.removeAll { $0.id == row.id } }
                     }
                 }
             }
@@ -135,11 +121,9 @@ struct ColumnList<Fields: View>: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: noun.plural))
         if rows.count < ColumnEditor.mostColumns {
-            AddRowButton(label: noun.addLabel) { onChange(rows + [ColumnEditor.blank(id: generateRkey())]) }
+            AddRowButton(label: noun.addLabel) { rows.append(ColumnEditor.blank(id: generateRkey())) }
         }
     }
-
-    private func replace(_ id: String, with row: FieldDraftRow) { onChange(rows.map { $0.id == id ? row : $0 }) }
 }
 
 // MARK: - What a column holds
@@ -148,17 +132,16 @@ struct ColumnList<Fields: View>: View {
 /// unit and precision, its choices, whether a row needs it, and who can see it.
 private struct ColumnFields: View {
     let form: DraftForm
-    let row: FieldDraftRow
+    @Binding var row: FieldDraftRow
     let index: Int
     let isLocked: Bool
-    let onChange: (FieldDraftRow) -> Void
     /// What it measures, and in which unit; `""` for something else.
     let onMeasure: (String, String?) -> Void
     @AccessibilityFocusState private var isAtMeasures: Bool
     @Environment(TrackerStore.self) private var store
 
     var body: some View {
-        let system = store.unitsViewer.system
+        let system = store.unitsViewer.system, onChange = { (next: FieldDraftRow) in row = next }
         let measure = TrackerForm.columnMeasure(row, system: system)
         let isNumber = row.type.isEmpty || row.type == "number", canMeasure = isNumber && !isLocked
         ColumnType(row: row, noun: .column, isLocked: isLocked, measure: measure, onChange: onChange)
@@ -172,8 +155,8 @@ private struct ColumnFields: View {
             FormPair {
                 if isNumber {
                     ConceptField(
-                        label: "Unit", text: Binding { row.unit } set: { unit in onChange(row.with(\.unit, unit)) },
-                        prompt: ColumnEditor.unitExample(row, index: index, noun: .column), maxLength: ColumnEditor.unitMax
+                        label: "Unit", text: $row.unit, prompt: ColumnEditor.unitExample(row, index: index, noun: .column),
+                        maxLength: ColumnEditor.unitMax
                     )
                     .formShare(least: 96)
                 } else if !isLocked {

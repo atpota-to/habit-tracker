@@ -153,7 +153,7 @@ private struct WeekSelect: View {
     var body: some View {
         @Bindable var router = router
         SelectMenu(
-            label: "Show", lead: layout == .phone ? nil : "Show", look: layout == .phone ? .bare : .outline, size: .sm,
+            label: "Show", lead: layout == .phone ? nil : "Show", look: layout == .phone ? .bare : .outline,
             options: TrackersViewState.Week.allCases.map { SelectItem(value: $0, title: $0.label) }, selection: $router.trackersView.week)
     }
 }
