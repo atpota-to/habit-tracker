@@ -100,15 +100,7 @@ public extension CheckinModel {
     /// The numbers of the same occurrence.
     func progressFor(_ c: CheckinDef?, occurrence: OccurrenceRecord?, trackers: [String: TrackerRef],
                      entriesByTracker: [String: [EntryRef]], later: [String], day: String?) -> QueueProgress {
-        let items = standing(c, occurrence, trackers, entriesByTracker, day)
-        let queue = Self.queue(items, later)
-        func count(_ status: QueueStatus) -> Int { items.count { $0.status == status } }
-        let (answered, skipped, logged) = (count(.answered), count(.skipped), count(.logged))
-        let done = answered + skipped + logged
-        let toGo = queue.count
-        return QueueProgress(toGo: toGo, done: done, total: done + toGo, answered: answered, skipped: skipped,
-                             logged: logged, later: queue.count { $0.later },
-                             position: toGo > 0 ? done + 1 : done + toGo, seconds: toGo * Self.secondsPerCard)
+        Self.progress(standing(c, occurrence, trackers, entriesByTracker, day), later)
     }
 
     func progressFor(_ c: CheckinDef?, occurrence: OccurrenceRecord?, trackers: [TrackerRef],
@@ -119,6 +111,17 @@ public extension CheckinModel {
 }
 
 extension CheckinModel {
+    static func progress(_ items: [Standing], _ later: [String]) -> QueueProgress {
+        let queue = queue(items, later)
+        func count(_ status: QueueStatus) -> Int { items.count { $0.status == status } }
+        let (answered, skipped, logged) = (count(.answered), count(.skipped), count(.logged))
+        let done = answered + skipped + logged
+        let toGo = queue.count
+        return QueueProgress(toGo: toGo, done: done, total: done + toGo, answered: answered, skipped: skipped,
+                             logged: logged, later: queue.count { $0.later },
+                             position: toGo > 0 ? done + 1 : done + toGo, seconds: toGo * secondsPerCard)
+    }
+
     /// One tracker the check-in can ask, and where it stands.
     struct Standing: Sendable, Hashable {
         var uri: String
@@ -135,18 +138,21 @@ extension CheckinModel {
     /// that day came from outside and the tracker reads as logged.
     func standing(_ c: CheckinDef?, _ occurrence: OccurrenceRecord?, _ trackers: [String: TrackerRef],
                   _ entriesByTracker: [String: [EntryRef]], _ day: String?) -> [Standing] {
-        let read = readOccurrence(occurrence)
+        standing(c, readOccurrence(occurrence), trackers, day) { uri, date in
+            entriesByTracker[uri]?.contains { $0.value["date"]?.stringValue.map { JSText.utf8Equal($0, date) } ?? false } ?? false
+        }
+    }
+
+    /// The same of an occurrence already read. `hasEntry`: whether a tracker
+    /// has an entry on a day.
+    func standing(_ c: CheckinDef?, _ read: ReadOccurrence?, _ trackers: [String: TrackerRef], _ day: String?,
+                  hasEntry: (_ uri: String, _ date: String) -> Bool) -> [Standing] {
         let date = read?.date ?? (isDay(day) ? day : nil)
         func holds(_ list: [String]?, _ uri: String) -> Bool { list?.contains { JSText.utf8Equal($0, uri) } ?? false }
         return Self.unique(c?.trackers ?? []).compactMap { uri in
             guard !SpaceURI.isSpace(uri), let t = trackers[uri], !jsTruthy(t.value["archivedAt"]),
                   !Connections.logsItself(t, device: nil) else { return nil }
-            var logged = false
-            if let date, t.substrate?.usesDayRkey == true {
-                logged = entriesByTracker[uri]?.contains { e in
-                    e.value["date"]?.stringValue.map { JSText.utf8Equal($0, date) } ?? false
-                } ?? false
-            }
+            let logged = t.substrate?.usesDayRkey == true && date.map { hasEntry(uri, $0) } ?? false
             let status: QueueStatus = if holds(read?.answered, uri) {
                 .answered
             } else if holds(read?.skipped, uri) {

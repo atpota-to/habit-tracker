@@ -192,31 +192,31 @@ extension WidgetSnapshot {
         var cal: JSCalendar
     }
 
-    static func build(_ r: Reading) -> WidgetSnapshot {
+    static func build(_ r: Reading, _ memory: GlanceMemory = GlanceMemory()) -> WidgetSnapshot {
         let live = r.trackers.filter { !$0.tracker.isArchived }
-        let mood = moodTracker(live)?.uri
+        let mood = moodTracker(live)?.uri, key = r.cal.dayKey(r.now), since = NextCheckinReader.since(r.now, cal: r.cal)
         func snapshot(_ t: TrackerRef) -> TrackerSnapshot {
-            TrackerSnapshot(t, device: r.health[t.uri], isMood: t.uri == mood, viewer: r.viewer)
+            memory.snapshot(t, device: r.health[t.uri], isMood: t.uri == mood, viewer: r.viewer)
         }
-        let today = HomeModel.todayTrackers(trackers: r.trackers, entriesByTracker: r.entriesByTracker, config: r.checkins, now: r.now,
-                                            cal: r.cal) { r.health[$0] }
-        let key = r.cal.dayKey(r.now)
+        /// Its last entry of the day.
+        func last(_ uri: String) -> EntryRef? { memory.days(of: uri, r.entriesByTracker[uri], since: since)[key] }
+        let today = HomeModel.todayTrackers(r.trackers, r.checkins, device: { r.health[$0] }, hasEntry: { last($0) != nil })
+        let asked = CheckinModel.byUri(CheckinModel.askable(live, health: r.health))
         return WidgetSnapshot(
             did: r.did, writtenAt: ISOTime.string(r.now), day: key, isRead: r.isRead, checkinsRead: r.checkinsRead, trackers: live.map(snapshot),
             folders: r.areas.map { FolderSnapshot($0.folder, $0.members) },
-            checkins: (r.checkins?.checkins ?? []).compactMap { CheckinSnapshot($0, trackers: live, health: r.health, cal: r.cal) },
-            doneToday: live.filter { isDone($0, r.entriesByTracker[$0.uri] ?? [], key) }.map(\.uri),
+            checkins: (r.checkins?.checkins ?? []).compactMap { CheckinSnapshot($0, trackers: asked, cal: r.cal) },
+            doneToday: live.filter { t in last(t.uri).map { isDone(t, $0) } ?? false }.map(\.uri),
             nextCheckin: r.moments.first?.checkin, checkinMoments: r.moments,
             pausedUntil: JSDate.parse(r.checkins?.pausedUntil, cal: r.cal),
             today: DayProgressSnapshot(done: today.done.count, total: today.all.count, remaining: today.todo.map(snapshot)),
             challenge: r.challenge)
     }
 
-    /// Has it been done on `day`? Anything logged is, but for a yes or no
-    /// that says no.
-    private static func isDone(_ t: TrackerRef, _ entries: [EntryRef], _ day: String) -> Bool {
-        guard let last = entries.last(where: { $0.value["date"]?.stringValue == day }) else { return false }
-        return t.tracker.inputMethod != .toggle || last.dayValue.value ?? 0 >= 1
+    /// Does a day's last entry say it was done? Anything logged does, but for a
+    /// yes or no that says no.
+    private static func isDone(_ t: TrackerRef, _ last: EntryRef) -> Bool {
+        t.tracker.inputMethod != .toggle || last.dayValue.value ?? 0 >= 1
     }
 
     /// The tracker "Rate my mood" means: the first rating drawn as a mood is.
@@ -262,11 +262,11 @@ extension FolderSnapshot {
 }
 
 extension CheckinSnapshot {
-    /// nil for one with no id. It counts the trackers it can ask.
-    init?(_ checkin: CheckinDef, trackers: [TrackerRef], health: [String: HealthDeviceEntry], cal: JSCalendar) {
+    /// nil for one with no id. It counts those of `trackers`, the ones a
+    /// check-in can ask, that it does.
+    init?(_ checkin: CheckinDef, trackers: [String: TrackerRef], cal: JSCalendar) {
         guard let id = checkin.id else { return nil }
-        let asked = CheckinModel(cal: cal).progressFor(checkin, occurrence: nil, trackers: CheckinModel.askable(trackers, health: health),
-                                                       entriesByTracker: [:], later: [], day: nil)
+        let asked = CheckinModel(cal: cal).progressFor(checkin, occurrence: nil, trackers: trackers, entriesByTracker: [:], later: [], day: nil)
         self.init(id: id, name: checkin.name ?? "", trackerCount: asked.total)
     }
 }
