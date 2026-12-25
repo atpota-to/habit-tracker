@@ -133,9 +133,7 @@ private struct NewChallengePage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Group {
-            if layout == .phone { phone } else { pad }
-        }
+        columns
         .scrollDismissesKeyboard(.interactively)
         .submitLabel(model.state.step == .who ? .done : .next)
         .onSubmit { go(.on) }
@@ -150,34 +148,36 @@ private struct NewChallengePage: View {
     /// The step, or the end screen after them.
     private var page: String { model.state.made == nil ? model.state.step.rawValue : "made" }
 
-    private var phone: some View {
-        ScrollView {
-            form.padding(EdgeInsets(top: 18, leading: Space.gutter, bottom: Space.s6, trailing: Space.gutter)).id(Self.top)
-        }
-        .scrollFoot(endPadding: Space.s6, hint: page) {
-            NewChallengeFoot(model: model, now: now, go: go)
-                .padding(.horizontal, Space.gutter).padding(.vertical, Space.s3)
-                .hairline(.top)
-        }
-    }
-
-    private var pad: some View {
-        let isOneColumn = textSize.isAccessibilitySize
+    /// As New tracker's: the form over its foot, and on iPad between the steps
+    /// and the preview.
+    private var columns: some View {
+        let isPhone = layout == .phone, isOneColumn = textSize.isAccessibilitySize
         return StickyPage {
             CreateColumns(stacks: isOneColumn) {
-                VStack(alignment: .leading, spacing: 0) { if !isOneColumn { StepList(steps: steps) } }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .staysUnderBar(Space.s6, end: Self.padEnd)
+                if !isPhone {
+                    VStack(alignment: .leading, spacing: 0) { if !isOneColumn { StepList(steps: steps) } }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .staysUnderBar(Space.s6, end: Self.padEnd)
+                }
                 VStack(alignment: .leading, spacing: Space.s3) {
                     form
-                    NewChallengeFoot(model: model, now: now, go: go)
-                        .padding(.top, Space.s4).padding(.bottom, Space.s6)
-                        .modifier(PadFoot())
+                    if !isPhone {
+                        NewChallengeFoot(model: model, now: now, go: go)
+                            .padding(.top, Space.s4).padding(.bottom, Space.s6)
+                            .modifier(PadFoot())
+                    }
                 }
-                NewChallengePreview(preview: model.preview).staysUnderBar(Space.s6, end: Self.padEnd)
+                if !isPhone { NewChallengePreview(preview: model.preview).staysUnderBar(Space.s6, end: Self.padEnd) }
             }
-            .padding(.top, Space.s10).padding(.bottom, Self.padEnd)
+            .padding(isPhone
+                ? EdgeInsets(top: 18, leading: Space.gutter, bottom: Space.s6, trailing: Space.gutter)
+                : EdgeInsets(top: Space.s10, leading: 0, bottom: Self.padEnd, trailing: 0))
             .id(Self.top)
+        }
+        .scrollFoot(endPadding: isPhone ? Space.s6 : 0, hint: isPhone ? page : nil, isShown: isPhone) {
+            NewChallengeFoot(model: model, now: now, go: go)
+                .padding(.horizontal, Space.gutter).padding(.vertical, Space.s3)
+                .footHairline()
         }
     }
 

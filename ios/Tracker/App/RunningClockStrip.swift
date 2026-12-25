@@ -192,7 +192,7 @@ struct RunningClockBand: View {
                 PageBody(wide: true) { RunningClockStrip(running: running).padding(.horizontal, -Space.s4) }
             }
         }
-        .background { label.palette.tint.ignoresSafeArea(edges: .top) }
+        .background { label.palette.tint.ignoresSafeArea(edges: [.top, .horizontal]) }
         .hairline()
     }
 }

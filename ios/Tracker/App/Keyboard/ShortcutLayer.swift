@@ -238,7 +238,7 @@ private struct ShortcutLayer: ViewModifier {
     @State private var source = ShortcutSource()
     @Environment(\.shortcutCenter) private var center
     @Environment(\.isInFlow) private var isInFlow
-    /// A place that isn't showing is disabled (`PadShell`).
+    /// A place that isn't showing is disabled (`AppShell`).
     @Environment(\.isEnabled) private var isEnabled
 
     func body(content: Content) -> some View {
