@@ -128,6 +128,8 @@ import Observation
     @ObservationIgnored var confirming: [SingletonSlice: Task<Bool, Never>] = [:]
     /// What the spaces were when the store last looked at them.
     @ObservationIgnored var lastSpaceKey: String?
+    /// The public tracker collections the last load read whole.
+    var trackerReads: Set<String> = []
     /// The tracker collections the last load read whole, by space. An area's
     /// screen draws by it, so it is watched.
     var spaceTrackerReads: [String: Set<String>] = [:]

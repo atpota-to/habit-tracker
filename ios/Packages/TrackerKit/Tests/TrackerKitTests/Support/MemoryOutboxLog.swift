@@ -13,6 +13,8 @@ import Foundation
     /// The next reads or writes fail, as with the phone locked, or full.
     var failsReads = false
     var failsWrites = false
+    /// There is no more room on the disk: what is there can be written over.
+    var isFull = false
     private(set) var appends = 0
     private(set) var replaces = 0
 
@@ -30,15 +32,20 @@ import Foundation
     }
 
     func append(_ more: Data) throws {
-        if failsWrites { throw Failure() }
+        if failsWrites || isFull { throw Failure() }
         appends += 1
         data = (data ?? Data()) + more
     }
 
     func replace(with new: Data) throws {
-        if failsWrites { throw Failure() }
+        if failsWrites || isFull { throw Failure() }
         replaces += 1
         data = new
+    }
+
+    func overwrite(with new: Data) throws {
+        guard !failsWrites, let old = data, new.count <= old.count else { throw Failure() }
+        data = new + Data(repeating: UInt8(ascii: "\n"), count: old.count - new.count)
     }
 
     /// An outbox over this file, as a launch opens it.

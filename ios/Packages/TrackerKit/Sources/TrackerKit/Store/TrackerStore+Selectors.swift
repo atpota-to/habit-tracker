@@ -20,8 +20,27 @@ public extension TrackerStore {
         entriesByTracker[uri] ?? []
     }
 
-    /// `trackersReady`: a tracker not found is gone, not merely unread.
+    /// `trackersReady`: the trackers are here, or as many as a load could read.
     var trackersReady: Bool { status == .ready }
+
+    /// Whether the tracker at `uri` is gone for good: it isn't here, and the
+    /// last load read all that is kept where it was. One that isn't here
+    /// otherwise may only not have been read, by a load that failed in part or
+    /// on a phone that has been offline since it opened.
+    ///
+    /// One in a space is gone too once spaces are known not to work, or once
+    /// its space is no longer one of the account's (`localClockOrphaned`). Not
+    /// while the spaces have no answer.
+    func isTrackerGone(_ uri: String) -> Bool {
+        guard trackersReady, tracker(byUri: uri) == nil else { return false }
+        guard let place = SpaceURI.parse(uri) else {
+            return collectionOfPublicUri(uri).map(trackerReads.contains) ?? true
+        }
+        guard spaces.status != .idle, spaces.status != .checking else { return false }
+        if !spaces.supported { return spaces.reason != nil }
+        if !spaces.allSpaceUris.contains(place.spaceUri) { return spaces.status == .ready }
+        return place.collection.map { spaceTrackerReads[place.spaceUri]?.contains($0) == true } ?? false
+    }
 
     /// The space a record is kept in; nil for the public repo.
     func spaceOf(_ record: RepoRecord?) -> String? {

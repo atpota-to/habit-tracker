@@ -124,6 +124,31 @@ import Testing
         #expect(figures(water) == ["2026-10-18 3"] && file.count == 0 && world.queued.count == 1)
     }
 
+    /// A load lands without the trackers it couldn't read: what was asked for
+    /// on one of them waits until they are, and so does the stop of a clock
+    /// that waits.
+    @Test func aTrackerNotRead() async {
+        let water = V.uri("number", "water"), focus = V.uri("time", "focus")
+        for (collection, rkey) in [("number", "water"), ("time", "focus"), ("list", "notes")] {
+            world.host.put(["name": .string(rkey), "inputMethod": "counter"], did: V.me, collection: "\(V.ns).\(collection)", rkey: rkey)
+        }
+        world.services.fail { $0.reads(.number) || $0.reads(.time) ? StoreWorld.error(502) : nil }
+        await world.signIn()
+        #expect(store.trackersReady && store.trackers.map(\.rkey) == ["notes"])
+        ask(.logNumber(trackerID: water, stored: 3))
+        ask(.addListEntry(trackerID: V.uri("list", "notes"), text: "Rain", title: nil, choice: nil))
+        ask(.startClock(trackerID: focus, category: nil), at: "2026-10-18T17:00:00.000Z")
+        ask(.stopClock, at: "2026-10-18T17:30:00.000Z")
+        inbox.drain()
+        #expect(file.count == 3 && log.lines.isEmpty && store.entries(for: V.uri("list", "notes")).count == 1)
+        world.services.answer()
+        await store.refresh()
+        await world.settle()
+        inbox.drain()
+        #expect(store.entries(for: water).map { $0.entry.value } == [3] && file.count == 0)
+        #expect(store.entries(for: focus).map { $0.entry.value } == [1800] && store.runningTimer == nil)
+    }
+
     /// Before the first load nothing is taken out, and neither is a file that
     /// can't be read.
     @Test func waits() async {

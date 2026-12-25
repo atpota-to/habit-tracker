@@ -114,6 +114,7 @@ public extension TrackerStore {
         lastResyncAt = nil
         confirming = [:]
         lastSpaceKey = nil
+        trackerReads = []
         spaceTrackerReads = [:]
         spaceEntryReads = []
         spaceStreaks = SpaceMerge.Streaks()

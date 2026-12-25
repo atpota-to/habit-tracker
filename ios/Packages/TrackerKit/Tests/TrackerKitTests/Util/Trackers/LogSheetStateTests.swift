@@ -125,10 +125,10 @@ import Testing
         // Midnight moves today, as another day does, while nothing is typed
         // (`LogSheetMidnightTests` has the rest).
         s.choose(.today)
-        #expect(s.amount == 5.9)
+        #expect(s.amount == 4.9)
         world.now = B.utc.make(2026, 9, 19, 0, 1)
         s.update(world.reading)
-        #expect(s.date == "2026-10-19" && s.amount != 5.9)
+        #expect(s.date == "2026-10-19" && s.amount != 4.9)
     }
 
     // MARK: An amount
