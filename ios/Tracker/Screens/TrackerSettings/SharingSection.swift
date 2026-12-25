@@ -85,7 +85,7 @@ private struct PostingFields: View {
                 }
                 .toggleStyle(.conceptCheckbox)
                 ConceptField(
-                    label: "Message", note: "optional", text: Binding { share.message ?? "" } set: { model.share.message = $0 },
+                    label: "Message", note: "optional", text: Binding { model.share.message ?? "" } set: { model.share.message = $0 },
                     prompt: WhoWords.messageExample, maxLength: WhoWords.shareMessageMax)
                 FormTight {
                     // The post as these settings word it, saved or not. It opens

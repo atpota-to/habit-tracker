@@ -94,6 +94,34 @@ nonisolated final class TrackerSettingsTests: XCTestCase {
         XCTAssertTrue(app.buttons["Save changes"].exists)
     }
 
+    /// Typed at once with Return behind it, as fast hands on an iPad's keyboard
+    /// do. A field that reads the row its page was last drawn with loses letters.
+    @MainActor func testAFieldInARowKeepsAllThatIsTyped() {
+        let words = " winter rest"
+        let fields: [(route: String, arguments: [String], label: String, index: Int)] = [
+            ("settings:Strength/input", ["-fixture", "default"], "Name", 0),
+            ("settings:Mood/input", ["-fixture", "default"], "Answer 1", 0),
+            ("settings:Books/goal", ["-fixture", "pace"], "Name, optional", 0),
+            ("settings:Links shared/connection", ["-fixture", "connected"], "Value", 0),
+            // Its own name comes before its columns'.
+            ("/trackers/new/details", ["-fixture", "default", "-new-tracker", "game:Rummy"], "Name", 1),
+        ]
+        for (route, arguments, label, index) in fields {
+            continueAfterFailure = false
+            let app = XCUIApplication()
+            app.launchArguments = ["-route", route, "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"] + arguments
+            app.launch()
+            let field = app.textFields.matching(NSPredicate(format: "label == %@", label)).element(boundBy: index)
+            XCTAssertTrue(app.buttons.firstMatch.waitForExistence(timeout: 60), route)
+            _ = field.waitForExistence(timeout: 20)
+            reach(field, in: app)
+            let before = field.value as? String ?? "", whole = (before == field.placeholderValue ? "" : before) + words
+            field.tap()
+            field.typeText(words + "\n")
+            XCTAssertTrue(field.wait(for: \.stringValue, toEqual: whole, timeout: 10), "\(route): \(field.stringValue) for \(whole)")
+        }
+    }
+
     @MainActor func testDeleteAsksThenLeavesForTrackers() {
         let app = open("settings:Water/more")
         let delete = app.buttons["Delete Water"]
@@ -103,7 +131,9 @@ nonisolated final class TrackerSettingsTests: XCTestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         app.buttons["Delete"].firstMatch.tap()
         XCTAssertTrue(title.waitForNonExistence(timeout: 10))
-        XCTAssertTrue(app.tabBars.buttons["Trackers"].wait(for: \.isSelected, toEqual: true, timeout: 10))
+        // In a phone's tab bar, or an iPad's sidebar.
+        let place = UIDevice.current.userInterfaceIdiom == .pad ? app.buttons["Trackers"].firstMatch : app.tabBars.buttons["Trackers"]
+        XCTAssertTrue(place.wait(for: \.isSelected, toEqual: true, timeout: 10))
         XCTAssertTrue(delete.waitForNonExistence(timeout: 10))
     }
 
@@ -144,4 +174,8 @@ nonisolated final class TrackerSettingsTests: XCTestCase {
             }
         }
     }
+}
+
+private extension XCUIElement {
+    var stringValue: String { value as? String ?? "" }
 }
