@@ -361,7 +361,7 @@ private struct TileReader {
         let sport = Workout.sportEntry(of: t)
         guard let w = TrackerPage.workoutWeek(t, entries, now: page.now, cal: page.cal, locale: page.locale, weekOffset: weekOffset,
                                               context: ctx, viewer: page.viewer) else { return TileModel() }
-        func times(_ s: WorkoutStreak) -> String { Workout.countWords(Double(s.of), sport) }
+        func times(_ s: WorkoutStreak) -> String { Workout.countWords(Double(s.of), sport, locale: page.locale) }
         let meta = "\(w.streak.map { "\($0.done) of \(times($0))" } ?? w.countText) \(scope)"
         let end = cols[6].key
         let last = DatasetSchema.lastSession(entries.filter { $0.pageDay.map { !Analytics.precedes(end, $0) } ?? false })

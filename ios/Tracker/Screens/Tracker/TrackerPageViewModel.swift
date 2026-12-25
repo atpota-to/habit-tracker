@@ -315,7 +315,7 @@ struct TrackerHistory: Hashable {
 
     /// "12 entries", a workout's "11 runs".
     func countWords(_ t: TrackerRef, _ total: Int) -> String {
-        if let sport = Workout.sportOf(t) { return Workout.countWords(Double(total), sport) }
+        if let sport = Workout.sportOf(t) { return Workout.countWords(Double(total), sport, locale: locale) }
         return "\(total) \(total == 1 ? "entry" : "entries")"
     }
 
