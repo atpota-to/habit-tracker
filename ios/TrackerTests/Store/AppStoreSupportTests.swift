@@ -268,6 +268,19 @@ import TrackerKit
         #expect(await left().isEmpty)
     }
 
+    /// Bought again after it ran out: for a moment the App Store's own lists
+    /// still have only the one that ended.
+    @Test func boughtAgain() async throws {
+        await support.loadOffers()
+        try await buy()
+        try session.expireSubscription(productIdentifier: SupportPlans.monthlyID)
+        try await until { held?.renewal == .expired }
+        await press()
+        #expect(model.isSupporter && sheet.actions == [.manage])
+        try await until { held?.expiresAt != nil && held?.entitles == true }
+        #expect(sheet.state == .active)
+    }
+
     /// Turned off in Apple's sheet, then refunded, while the app is open.
     @Test func whatChangesMeanwhile() async throws {
         support.start()
@@ -303,6 +316,21 @@ import TrackerKit
         #expect(words.count == errors.count && model.activity == .idle)
     }
 
+    /// A purchase Apple's signature doesn't vouch for: said to who bought it,
+    /// and to nobody else.
+    @Test func unconfirmed() async throws {
+        await support.loadOffers()
+        await support.purchase(.monthly) { product, options in
+            .success(.unverified(try await session.buyProduct(identifier: product.id, options: options), .invalidSignature))
+        }
+        #expect(words == [SupportWords.unverified] && toasts.toasts.last?.kind == .error && model.activity == .idle)
+        await support.purchase(.monthly) { product, options in
+            model.accountChanged(to: "did:plc:other")
+            return .success(.unverified(try await session.buyProduct(identifier: product.id, options: options), .invalidSignature))
+        }
+        #expect(words.count == 1)
+    }
+
     /// Nothing bought, nothing said: closing Apple's sheet, and a press while
     /// it is up.
     @Test func aPurchaseCancelled() async throws {
@@ -329,6 +357,23 @@ import TrackerKit
         for _ in 0 ..< 100 where model.activity == .pending { try await Task.sleep(for: .milliseconds(100)) }
         #expect(sheet.state == .active && model.isSupporter && model.activity == .idle)
         #expect(words == [SupportWords.approvedToast])
+    }
+
+    /// Restoring finds nothing of what a parent hasn't said yes to yet, and
+    /// the plans stay away meanwhile.
+    @Test func restoringWhileItWaits() async throws {
+        support.start()
+        await support.refresh()
+        await support.purchase(.monthly) { _, _ in .pending }
+        await support.restore { throw StoreKitError.userCancelled }
+        #expect(sheet.state == .pending)
+        await support.restore { throw StoreKitError.networkError(URLError(.notConnectedToInternet)) }
+        #expect(sheet.state == .pending && words == [SupportWords.restoreFailed])
+        await support.restore { #expect(model.activity == .restoring) }
+        #expect(sheet.state == .pending && words.last == SupportWords.nothingToRestore)
+        try await buy()
+        for _ in 0 ..< 100 where model.activity == .pending { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(model.isSupporter && words.last == SupportWords.approvedToast)
     }
 
     /// Apple's sheet outlasts the account it was opened for: nothing of it is
