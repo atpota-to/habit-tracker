@@ -146,7 +146,9 @@ nonisolated final class LibraryUITests: XCTestCase {
         ] {
             let app = open(route)
             XCTAssertTrue(app.staticTexts["This year"].firstMatch.waitForExistence(timeout: 60))
-            try assertReads(app, names, route)
+            // What an iPad adds with stands under the head, before the shelves.
+            let isPad = UIDevice.current.userInterfaceIdiom == .pad
+            try assertReads(app, isPad ? names.prefix(2) + names.suffix(1) + names.dropFirst(2).dropLast() : names, route)
             try auditThemes(app, route)
         }
     }

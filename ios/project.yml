@@ -222,6 +222,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: to.atpota.tracker.uitests
         GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_NSPrincipalClass: UprightDevice    # TrackerUITests/UprightDevice.swift
         TEST_TARGET_NAME: Tracker
 
 schemes:
