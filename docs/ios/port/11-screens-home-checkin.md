@@ -3494,8 +3494,8 @@ Sheet on phone (as tall as its content), centred form sheet on iPad (520 pt).
 **Midnight (iOS, 2026-12-25).** Something typed keeps the day it was typed for:
 a sheet open on Today when the day turns says Yesterday and logs there. One
 with nothing typed moves to the new day, and a press that lands on the turn
-shows the new day and waits for another. The web wipes what is typed
-(web-faults.md).
+shows the new day and waits for another. The web wipes all of it but a
+new journal entry's words and a match's result (web-faults.md).
 
 ### 8.1 No tracker yet: the picker
 
