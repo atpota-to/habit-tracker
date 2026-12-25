@@ -176,7 +176,10 @@ struct FeedCard<Badge: View, Thread: View, Media: View>: View {
                 Avatar(name: name, initials: initials, size: isPad ? .s44 : .s40, imageURL: avatarURL)
                 VStack(alignment: .leading, spacing: 0) {
                     FlowLayout(spacing: 6, lineSpacing: 0) {
-                        FeedCardName(name: name, heading: heading, isLink: nameTarget != nil, headingLevel: headingLevel)
+                        // The overlay reads it.
+                        Text(verbatim: HandleBreaks.text(name)).type(.row, weight: .heavy)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityHidden(true)
                         badge
                     }
                     if let meta {
@@ -186,15 +189,18 @@ struct FeedCard<Badge: View, Thread: View, Media: View>: View {
             }
             .frame(maxWidth: .infinity, minHeight: Size.target, alignment: .leading)
             .overlay {
-                if let nameTarget {
-                    // Over the avatar and the words, so the badge in them stays
-                    // an element of its own.
-                    ActionLink(target: nameTarget) { Color.clear }
-                        .buttonStyle(FeedCardPersonStyle())
-                        .accessibilityLabel(Text(verbatim: heading))
-                        .heading(headingLevel)
-                        .accessibilitySortPriority(1)
+                // Over the avatar and the words, link or not, so the badge in
+                // them stays an element of its own.
+                Group {
+                    if let nameTarget {
+                        ActionLink(target: nameTarget) { Color.clear }.buttonStyle(FeedCardPersonStyle())
+                    } else {
+                        Color.clear.allowsHitTesting(false).accessibilityElement().accessibilityAddTraits(.isStaticText)
+                    }
                 }
+                .accessibilityLabel(Text(verbatim: heading))
+                .heading(headingLevel)
+                .accessibilitySortPriority(1)
             }
             .accessibilityElement(children: .contain)
             more
@@ -219,21 +225,6 @@ struct FeedCard<Badge: View, Thread: View, Media: View>: View {
 }
 
 // MARK: - The parts
-
-/// Their name; a link to them reads it itself.
-private struct FeedCardName: View {
-    let name: String
-    let heading: String
-    let isLink: Bool
-    let headingLevel: Int
-
-    var body: some View {
-        let words = Text(verbatim: HandleBreaks.text(name)).type(.row, weight: .heavy)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityLabel(Text(verbatim: heading))
-        if isLink { words.accessibilityHidden(true) } else { words.heading(headingLevel) }
-    }
-}
 
 private struct FeedCardPersonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {

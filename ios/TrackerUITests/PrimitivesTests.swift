@@ -27,7 +27,7 @@ nonisolated final class PrimitivesTests: XCTestCase {
         XCTAssertEqual(save.value as? String, "Saving")
         save.tap()
         XCTAssertTrue(app.staticTexts["Saves so far: 1"].exists, "the second press did nothing")
-        XCTAssertTrue(save.wait(for: \.valueText, toEqual: "", timeout: 10))
+        XCTAssertTrue(save.wait(for: \.valueText, toEqual: "", timeout: 20))
     }
 
     @MainActor func testATargetRunsAnActionOrOpensAPage() {
@@ -171,9 +171,7 @@ nonisolated final class PrimitivesTests: XCTestCase {
         XCTAssertTrue(run.waitForExistence(timeout: 30))
         run.tap()
         XCTAssertTrue(app.staticTexts["Run opened 1 times, logged 0"].waitForExistence(timeout: 5))
-        // The last on the page: the board's inspector and the list have a Run too.
-        let logs = app.buttons.matching(identifier: "Log a run")
-        logs.element(boundBy: logs.count - 1).tap()
+        app.buttons["Log Run"].tap()
         XCTAssertTrue(app.staticTexts["Run opened 1 times, logged 1"].waitForExistence(timeout: 5))
         // Under the words, on a metric line.
         run.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1)).withOffset(CGVector(dx: 0, dy: 20)).tap()

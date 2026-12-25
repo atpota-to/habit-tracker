@@ -106,7 +106,9 @@ struct GoalPlanFields: View {
                         range: range(first, last), name: "\(title), the date")
                     ConceptField(
                         label: "Name", note: "optional",
-                        text: Binding { row.name } set: { name in form.edit { $0.setCheckpoint(index, name: name, model: model) } },
+                        text: Binding { form.checkpoint(id)?.name ?? "" } set: { name in
+                            form.edit { $0.setCheckpoint(index, name: name, model: model) }
+                        },
                         prompt: words(state.nameExample(index, look: look, current: current)), maxLength: GoalFormModel.checkpointNameMax
                     )
                     .autocorrectionDisabled()

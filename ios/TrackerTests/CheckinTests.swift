@@ -204,7 +204,7 @@ import TrackerKit
     /// At the largest text size a card on a phone breaks its words into lines,
     /// and each line has its height. The audit can't tell: it finds words as
     /// wide as their longest line cut (GalleryAuditTests).
-    @Test func theHerosWordsWrapWhole() throws {
+    @Test func aCheckinsWordsWrapWhole() throws {
         func height(_ view: some View, width: CGFloat = 2000) throws -> CGFloat {
             try Measured(view.dynamicTypeSize(.accessibility5), in: CGSize(width: width, height: 4000)).size.height
         }
@@ -218,6 +218,12 @@ import TrackerKit
         #expect(abs(try hero("One left from last night", start: "Answer") - short - 2 * line) <= 1)
         let buttonLine = try height(Text(verbatim: "Answer").type(.button))
         #expect(abs(try hero("One", start: "Answer it now") - short - buttonLine) <= 1)
+        let words = "How was today, overall?"
+        let question = BalancedLines {
+            Text(verbatim: words).type(.question)
+            Text(verbatim: BalancedLines.stacked(words)).type(.question).hidden()
+        }
+        #expect(abs(try height(question, width: 338) - 3 * line) <= 1)
     }
 
     @Test(arguments: [ColorScheme.light, .dark])

@@ -46,7 +46,7 @@ struct BoardPicker: View {
     var body: some View {
         let boards = Dashboard.liveBoards(store.dashboards)
         SelectMenu(
-            label: "Board", lead: layout == .phone ? nil : "Board", look: layout == .phone ? .bare : .outline, size: .sm,
+            label: "Board", lead: layout == .phone ? nil : "Board", look: layout == .phone ? .bare : .outline,
             options: Dashboard.boardOptions(boards).map { SelectItem(value: $0.id, title: $0.label) },
             selection: Binding(
                 get: { Dashboard.boardForKey(boards, router.trackersView.boardKey)?.uri ?? Dashboard.defaultBoard },
