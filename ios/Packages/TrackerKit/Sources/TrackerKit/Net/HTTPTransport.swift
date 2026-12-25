@@ -13,6 +13,7 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+import Synchronization
 
 // MARK: Query values
 
@@ -136,18 +137,27 @@ public protocol HTTPTransport: Sendable {
 
 /// `HTTPTransport` over `URLSession`.
 ///
-/// `@unchecked Sendable`: its one stored property is a `URLSession`, which is
-/// thread-safe and never replaced (00 §6.1).
+/// `@unchecked Sendable`: its `URLSession` is thread-safe and never replaced
+/// (00 §6.1).
 public final class URLSessionTransport: HTTPTransport, @unchecked Sendable {
+    /// The most of one answer that is read, unpacked. Anyone's DID document
+    /// names a host, and one that goes on sending would fill the memory the
+    /// app has: past this `send` throws `URLError(.dataLengthExceedsMaximum)`.
+    /// A listing's hundred records, each as long as a note may be, are a tenth
+    /// of it.
+    static let maxBody = 32 << 20
+
     private let session: URLSession
+    private let maxBody: Int
 
     public convenience init() {
         self.init(configuration: Self.configuration())
     }
 
     /// For tests: a configuration with its own `protocolClasses`.
-    init(configuration: URLSessionConfiguration) {
+    init(configuration: URLSessionConfiguration, maxBody: Int = maxBody) {
         session = URLSession(configuration: configuration)
+        self.maxBody = maxBody
     }
 
     deinit {
@@ -191,14 +201,33 @@ public final class URLSessionTransport: HTTPTransport, @unchecked Sendable {
     }
 
     private func perform(_ request: HTTPRequest) async throws -> HTTPResponse {
-        let (data, response) = try await session.data(
-            for: Self.urlRequest(request), delegate: RedirectDelegate(follow: request.followRedirects))
+        let (data, response) = try await answer(to: Self.urlRequest(request), follow: request.followRedirects)
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         var headers: [String: String] = [:]
         for (name, value) in http.allHeaderFields {
             if let name = name as? String { headers[name] = value as? String ?? String(describing: value) }
         }
         return HTTPResponse(status: http.statusCode, headers: headers, body: data)
+    }
+
+    private func answer(to request: URLRequest, follow: Bool) async throws -> (Data, URLResponse) {
+        #if canImport(FoundationNetworking)
+        // There a task's own delegate hears of its redirects and nothing else.
+        let (data, response) = try await session.data(for: request, delegate: TaskDelegate(follow: follow, maxBody: maxBody))
+        guard data.count <= maxBody else { throw URLError(.dataLengthExceedsMaximum) }
+        return (data, response)
+        #else
+        let task = session.dataTask(with: request), delegate = TaskDelegate(follow: follow, maxBody: maxBody)
+        task.delegate = delegate
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { waiting in
+                delegate.answer(waiting)
+                task.resume()
+            }
+        } onCancel: {
+            task.cancel()
+        }
+        #endif
     }
 
     static func urlRequest(_ request: HTTPRequest) -> URLRequest {
@@ -231,19 +260,70 @@ public final class URLSessionTransport: HTTPTransport, @unchecked Sendable {
             && a.host()?.lowercased() == b.host()?.lowercased() && port(a) == port(b)
     }
 
-    /// One task's redirects. A delegate of its own per task, so requests that
-    /// follow and requests that don't share the session.
-    private final class RedirectDelegate: NSObject, URLSessionTaskDelegate {
+    /// One task's redirects, and its answer as it comes. A delegate of its own
+    /// per task, so requests that follow and requests that don't share the
+    /// session.
+    private final class TaskDelegate: NSObject, URLSessionDataDelegate {
+        private enum State {
+            case reading(Data, CheckedContinuation<(Data, URLResponse), any Error>?)
+            /// Over before anyone waited (cancelled first), or answered.
+            case ended(Result<(Data, URLResponse), any Error>)
+        }
+        private let state = Mutex(State.reading(Data(), nil))
         private let follow: Bool
+        private let maxBody: Int
 
-        init(follow: Bool) {
+        init(follow: Bool, maxBody: Int) {
             self.follow = follow
+            self.maxBody = maxBody
         }
 
         func urlSession(_ session: URLSession, task: URLSessionTask,
                         willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
                         completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
             completionHandler(follow ? URLSessionTransport.redirected(request, from: task.currentRequest) : nil)
+        }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            let isTooLong = state.withLock { state in
+                guard case .reading(var body, let waiting) = state else { return false }
+                // Not two of it while it grows.
+                state = .reading(Data(), waiting)
+                body.append(data)
+                let isTooLong = body.count > maxBody
+                state = .reading(body, waiting)
+                return isTooLong
+            }
+            guard isTooLong else { return }
+            end { _ in .failure(URLError(.dataLengthExceedsMaximum)) }
+            dataTask.cancel()
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
+            end { body in
+                if let error { return .failure(error) }
+                return task.response.map { .success((body, $0)) } ?? .failure(URLError(.badServerResponse))
+            }
+        }
+
+        /// Answers `waiting` when it is over, now if it already is.
+        func answer(_ waiting: CheckedContinuation<(Data, URLResponse), any Error>) {
+            let ended: Result<(Data, URLResponse), any Error>? = state.withLock { state in
+                if case .ended(let result) = state { return result }
+                state = .reading(Data(), waiting)
+                return nil
+            }
+            if let ended { waiting.resume(with: ended) }
+        }
+
+        private func end(_ result: (Data) -> Result<(Data, URLResponse), any Error>) {
+            let answered: (CheckedContinuation<(Data, URLResponse), any Error>, Result<(Data, URLResponse), any Error>)? = state.withLock { state in
+                guard case .reading(let body, let waiting) = state else { return nil }
+                let result = result(body)
+                state = .ended(result)
+                return waiting.map { ($0, result) }
+            }
+            if let answered { answered.0.resume(with: answered.1) }
         }
     }
 }

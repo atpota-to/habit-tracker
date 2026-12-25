@@ -54,6 +54,21 @@ import Testing
              moved: #"{"startDate":"\#(today)","deadline":"\#(day("2027-02-16"))"}"#, list: true),
     ]
 
+    /// A stranger's record can nest as deep as an answer is read. In your repo
+    /// it would come back inside every listing, deeper still, and none of the
+    /// page would be read again.
+    @Test func whatIsTooDeepStaysBehind() async throws {
+        await world.signInThenOffline()
+        var deep: JSONValue = 1
+        for _ in 0 ..< 400 { deep = ["a": [deep]] }
+        let made = store.copyTracker(.dataset, record: [
+            "name": "Theirs", "inputMethod": "form", "x": deep, "rollups": [["key": "v", "label": deep]],
+            "fields": [["key": "a", "label": "A", "type": "choice", "vocabulary": ["x", "y"]]],
+        ], source: TrackerSource(raw: ["uri": "at://did:plc:them/to.atpota.tracker.dataset/t"]))
+        #expect(made != nil && made?.value["x"] == nil && made?.value["rollups"] == nil)
+        #expect(made?.tracker.name == "Theirs" && made?.value["fields"]?.arrayValue?.count == 1)
+    }
+
     @Test(arguments: goals) func aCopysGoal(_ row: Goal) async throws {
         await world.signInThenOffline()
         let substrate: Substrate = row.list ? .list : .number
