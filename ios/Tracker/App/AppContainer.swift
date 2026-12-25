@@ -105,7 +105,7 @@ import TrackerKit
         /// Apple Health; none for a sample account.
         var health: HealthEngine?
         /// The on-device model.
-        var intelligence: any IntelligenceModel = SystemIntelligence()
+        var intelligence: any IntelligenceModel = SystemIntelligence(log: .system("intelligence"))
         /// Where the reminders are kept.
         var notifications: any NotificationSystem = SystemNotifications()
         /// The App Group's files, for the widgets and the intents outside the

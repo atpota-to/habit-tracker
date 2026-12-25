@@ -106,7 +106,7 @@ import TrackerKit
         #expect(!shaper.isOffered)
         page.query = "run"
         page.shape { page.make($0) }
-        let setup = checkin(app, "evening"), row = try #require(setup.order.first(where: \.asked))
+        let setup = checkin(app, "evening"), row = try firstAsked(setup)
         #expect(setup.suggestions?.isOffered == false)
         setup.suggest(row)
         try await Task.sleep(for: .milliseconds(50))
@@ -124,11 +124,16 @@ import TrackerKit
         return model
     }
 
+    private func firstAsked(_ setup: CheckinSetupViewModel) throws -> OrderRow {
+        let row = setup.order.first { $0.asked }
+        return try #require(row)
+    }
+
     private let label = "Suggested by Apple Intelligence on this iPhone. Check it before you keep it."
 
     @Test func aSuggestionOnlyFillsTheField() async throws {
         let app = try await launch(), setup = checkin(app, "evening"), suggestions = try #require(setup.suggestions)
-        let row = try #require(setup.order.first(where: \.asked)), kept = app.store.tracker(byUri: row.uri)?.value["prompt"]
+        let row = try firstAsked(setup), kept = app.store.tracker(byUri: row.uri)?.value["prompt"]
         app.model.questions = ["How far did you get today?", "Did you get out today?"]
         setup.suggest(row)
         #expect(suggestions.isAsking(row.uri))
@@ -175,7 +180,7 @@ import TrackerKit
 
     @Test func whyThereIsNoQuestion() async throws {
         let app = try await launch(), setup = checkin(app, "evening"), suggestions = try #require(setup.suggestions)
-        let row = try #require(setup.order.first(where: \.asked)), before = setup.question(row)
+        let row = try firstAsked(setup), before = setup.question(row)
         func press() async throws -> String? {
             setup.suggest(row)
             try await wait { !suggestions.isAsking(row.uri) }
@@ -227,7 +232,8 @@ import TrackerKit
         app.model.holds = true
         type("Language practice", page)
         try await wait { app.model.isHolding }
-        #expect(page.state.next())
+        let moved = page.state.next()
+        #expect(moved)
         page.shaping?.pause()
         app.model.answer()
         try await Task.sleep(for: .milliseconds(50))

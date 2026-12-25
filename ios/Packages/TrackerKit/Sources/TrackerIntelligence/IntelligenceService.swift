@@ -24,6 +24,9 @@ import TrackerKit
     func question(about facts: QuestionFacts, again: Bool) async throws -> String
     /// A question is likely in a second or more: the model can load by then.
     func prepare(for request: IntelligenceRequest)
+    /// The last answer and what was asked, as Feedback Assistant takes them.
+    /// Only a debug build ever asks (`reportsSuggestion`).
+    func feedback() -> Data?
 }
 
 public enum IntelligenceRequest: Sendable, CaseIterable {
@@ -77,6 +80,9 @@ public enum IntelligenceRequest: Sendable, CaseIterable {
     public func prepare(for request: IntelligenceRequest) {
         if isReady { model.prepare(for: request) }
     }
+
+    /// The last answer, for a report to Apple about it.
+    public func feedback() -> Data? { model.feedback() }
 
     // MARK: Asking
 
@@ -132,11 +138,27 @@ public enum IntelligenceRequest: Sendable, CaseIterable {
 /// said for one tracker is read for the next.
 @MainActor public final class SystemIntelligence: IntelligenceModel {
     private let locale: Locale
+    private let log: LogSink
     /// The sessions `prepare` has loaded, each for the one request after it.
     private var warm: [IntelligenceRequest: LanguageModelSession] = [:]
+#if DEBUG
+    /// The last one answered, kept for `feedback`.
+    private var last: LanguageModelSession?
+#endif
 
-    public nonisolated init(locale: Locale = .current) {
+    /// - Parameter log: Told what each answer came to in tokens, and never a
+    ///   word of it.
+    public nonisolated init(locale: Locale = .current, log: LogSink = .silent) {
         self.locale = locale
+        self.log = log
+    }
+
+    public func feedback() -> Data? {
+#if DEBUG
+        last?.logFeedbackAttachment(sentiment: .negative)
+#else
+        nil
+#endif
     }
 
     public func state() -> IntelligenceState { ModelGate.state(locale: locale) }
@@ -172,7 +194,13 @@ public enum IntelligenceRequest: Sendable, CaseIterable {
         let options = GenerationOptions(samplingMode: varied ? .random(probabilityThreshold: 0.9) : .greedy, maximumResponseTokens: Self.longestAnswer)
         func ask() async throws -> Content {
             let session = warm.removeValue(forKey: request) ?? session(for: request)
-            return try await session.respond(to: prompt, generating: Content.self, options: options).content
+            let response = try await session.respond(to: prompt, generating: Content.self, options: options)
+            let usage = response.usage
+            log(.debug, "\(request): \(usage.input.totalTokenCount) tokens in, \(usage.input.cachedTokenCount) of them cached, \(usage.output.totalTokenCount) out")
+#if DEBUG
+            last = session
+#endif
+            return response.content
         }
         do {
             return try await ask()

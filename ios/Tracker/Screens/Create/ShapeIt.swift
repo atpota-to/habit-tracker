@@ -86,5 +86,6 @@ struct SuggestedNote: View {
         Text(verbatim: IntelligenceWords.label(device)).type(.caption, weight: .medium).foregroundStyle(Palette.dim)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .reportsSuggestion()
     }
 }

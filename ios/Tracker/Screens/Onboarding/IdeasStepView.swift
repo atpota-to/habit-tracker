@@ -19,7 +19,7 @@ struct IdeasStepView: View {
                     .foregroundStyle(Palette.ink2)
                     .padding(.horizontal, 6)
             } else if let shaping = model.shaping, shaping.hasShaped {
-                FirstRunNote(IntelligenceWords.label(shaping.device))
+                FirstRunNote(IntelligenceWords.label(shaping.device)).reportsSuggestion()
             }
         }
         .onChange(of: state.custom.map(\.id), initial: true) { model.shapeTyped() }
