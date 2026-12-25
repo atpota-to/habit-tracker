@@ -59,6 +59,12 @@ public extension TrackerStore {
         for one in linked {
             applyHealth(HealthApply(choice: nil, linkIn: one.source, stopCopying: true, deleteCopied: deleteCopied), to: one.tracker.uri)
         }
+        // One whose space didn't load has no record here to write, but this
+        // device reads and saves for it no more either.
+        if let did {
+            health.device.removeAll(did: did)
+            health.overlay.removeAll(did: did)
+        }
         // Said once, for all of them.
         if removeSaved { removeSavedToHealth(linked.filter(\.saves)) }
     }

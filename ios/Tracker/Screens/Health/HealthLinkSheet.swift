@@ -65,7 +65,7 @@ private struct HealthChooseStep: View {
         SheetScaffold(title: model.title, onClose: { model.send(.cancel) }) {
             VStack(alignment: .leading, spacing: Space.s5) {
                 if isTakeOver {
-                    HealthRows(rows: model.recordRows).accessibilityFocused($isAtFirst)
+                    HealthRows(rows: model.recordRows).sheetRows().accessibilityFocused($isAtFirst)
                 } else if let preset = model.preset {
                     uses(preset)
                     VStack(alignment: .leading, spacing: Space.s4) {
@@ -75,7 +75,7 @@ private struct HealthChooseStep: View {
                     if model.flow.choice.read { destination(preset) }
                 }
                 if let preset = model.preset, model.flow.choice.read, model.flow.choice.save {
-                    FormNote(HealthWords.bothNote(preset, copies: model.flow.choice.copies, model.tools.store.healthDeviceWord))
+                    FormNote(HealthWords.bothNote(preset, copies: model.flow.choice.copies, model.tools.store.healthDeviceWord)).sheetRows()
                 }
                 HealthBlocker(text: model.flow.blocker)
             }
@@ -88,7 +88,7 @@ private struct HealthChooseStep: View {
 
     @ViewBuilder private func uses(_ preset: HealthPreset) -> some View {
         if model.isPresetFixed {
-            HealthRows(rows: [HealthRowWords(HealthWords.usesLegend, HealthWords.title(preset), lock: HealthWords.usesLock)])
+            HealthRows(rows: [HealthRowWords(HealthWords.usesLegend, HealthWords.title(preset), lock: HealthWords.usesLock)]).sheetRows()
         } else if !model.candidates.isEmpty {
             ChoiceGroup(legend: HealthWords.usesLegend, selection: Binding { model.flow.choice.preset } set: { model.send(.setPreset($0)) }) {
                 ForEach(model.candidates) { ChoiceCard(value: $0.id, title: HealthWords.title($0), description: HealthWords.description($0)) }
@@ -110,7 +110,7 @@ private struct HealthChooseStep: View {
     /// it never writes about you.
     @ViewBuilder private func save(_ preset: HealthPreset) -> some View {
         if preset.isSensitive {
-            HealthRows(rows: [HealthRowWords(HealthWords.savesRow, HealthWords.savingValue(.off), lock: HealthWords.saveLock(preset))])
+            HealthRows(rows: [HealthRowWords(HealthWords.savesRow, HealthWords.savingValue(.off), lock: HealthWords.saveLock(preset))]).sheetRows()
         } else if let line = HealthWords.saveLine(preset) {
             Toggle(isOn: Binding { model.flow.choice.save } set: { model.send(.setSave($0)) }) {
                 CheckboxLabel(HealthWords.saveTitle, description: line)
@@ -123,6 +123,7 @@ private struct HealthChooseStep: View {
         HealthDestination(
             preset: preset, repo: model.facts.repo, device: model.tools.store.healthDeviceWord, mayCopy: model.offersCopy,
             choice: Binding { model.flow.choice.destination } set: { model.send(.setDestination($0)) })
+            .padding(.horizontal, model.offersCopy ? 0 : 6 - Space.s1)
     }
 }
 
@@ -241,7 +242,9 @@ private struct HealthCopyBody: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s4) {
             HealthLines(lines: copy.lines)
-            if let note = copy.note { PrivacyNote(kind: .space(notEncrypted: SpaceCopy.notEncrypted), size: .md) { Text(verbatim: note) } }
+            if let note = copy.note {
+                PrivacyNote(kind: .space(notEncrypted: SpaceCopy.notEncrypted), size: .md) { Text(verbatim: note) }.sheetText()
+            }
             if let past = copy.past {
                 Toggle(isOn: $copiesPast) { CheckboxLabel(past.title, description: past.description) }
                     .toggleStyle(.conceptCheckbox(top: true))
@@ -286,8 +289,8 @@ private struct HealthOutcomeStep: View {
                 if outcome.figures != nil || !outcome.rows.isEmpty || !outcome.notes.isEmpty {
                     VStack(alignment: .leading, spacing: Space.s4) {
                         if let figures = outcome.figures { drawing(figures, outcome) }
-                        if !outcome.rows.isEmpty { HealthRows(rows: outcome.rows) }
-                        ForEach(outcome.notes, id: \.self) { FormNote($0) }
+                        if !outcome.rows.isEmpty { HealthRows(rows: outcome.rows).sheetRows() }
+                        ForEach(outcome.notes, id: \.self) { FormNote($0).sheetRows() }
                     }
                 }
             } footer: {
@@ -301,14 +304,15 @@ private struct HealthOutcomeStep: View {
 
     @ViewBuilder private func drawing(_ figures: HealthFirstFigures, _ outcome: HealthLinkModel.Outcome) -> some View {
         if outcome.isReading {
-            LoadingRegion(label: "Reading Apple Health") { SkeletonText(lines: 2) }
+            LoadingRegion(label: "Reading Apple Health") { SkeletonText(lines: 2) }.sheetText()
         } else {
-            if let figure = figures.figure { HealthRows(rows: [HealthRowWords(outcome.figureTitle, figure)]) }
+            if let figure = figures.figure { HealthRows(rows: [HealthRowWords(outcome.figureTitle, figure)]).sheetRows() }
             if let week = figures.week, let tracker = model.standing?.tracker {
                 VStack(alignment: .leading, spacing: Space.s1) {
                     Text(verbatim: HealthWords.lastDays).type(.caption, weight: .bold).foregroundStyle(Palette.dim).accessibilityHidden(true)
                     MiniBars(values: week.values, labels: week.letters, todayIndex: 6, height: 48, tone: .tint, label: week.label)
                 }
+                .sheetText()
                 .trackerLabel(TrackerLabels.colorIdOf(tracker))
             }
         }
@@ -316,6 +320,14 @@ private struct HealthOutcomeStep: View {
 }
 
 // MARK: - What the steps share
+
+private extension View {
+    /// Words with no card round them start under the sheet's title (the web's
+    /// 6 in every sheet).
+    func sheetText() -> some View { padding(.horizontal, 6) }
+    /// The same for a form's row or note, which stands 4 in.
+    func sheetRows() -> some View { padding(.horizontal, 6 - Space.s1) }
+}
 
 /// Read rows, each with why it can't change under it.
 struct HealthRows: View {
@@ -343,6 +355,7 @@ private struct HealthLines: View {
         ForEach(lines, id: \.self) {
             Text(verbatim: $0).type(.body).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .sheetText()
         }
     }
 }
