@@ -37,6 +37,24 @@ nonisolated final class YouUITests: XCTestCase {
         return app
     }
 
+    /// Words added to the name. XCTest types as a keyboard plugged in does: an
+    /// iPad puts its own away, and brings it back at the next touch, which moves
+    /// the sheet under the finger. So that touch is one on the title.
+    @MainActor private func addToName(_ words: String, in app: XCUIApplication) {
+        let name = app.textFields["Name"]
+        name.tap()
+        name.typeText(words)
+        guard UIDevice.current.userInterfaceIdiom == .pad else { return }
+        app.navigationBars["Edit profile"].staticTexts.firstMatch.tap()
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 3)
+        // Until the sheet stands still.
+        var last = CGRect.null
+        for _ in 0 ..< 20 where name.frame != last {
+            last = name.frame
+            _ = XCTWaiter.wait(for: [XCTestExpectation(description: "a moment")], timeout: 0.3)
+        }
+    }
+
     // MARK: Badges
 
     /// Chosen on Achievements, it is beside the name on You at once, and first
@@ -78,8 +96,7 @@ nonisolated final class YouUITests: XCTestCase {
     @MainActor func testTheNameIsSaved() {
         let app = editing()
         XCTAssertFalse(app.buttons["Save"].isEnabled, "nothing has changed")
-        app.textFields["Name"].tap()
-        app.textFields["Name"].typeText(" Q")
+        addToName(" Q", in: app)
         XCTAssertTrue(app.buttons["Save"].isEnabled)
         app.buttons["Save"].tap()
         XCTAssertTrue(app.textFields["Name"].waitForNonExistence(timeout: 10))
@@ -91,8 +108,7 @@ nonisolated final class YouUITests: XCTestCase {
     @MainActor func testUnsavedChangesAsk() {
         let app = editing()
         let name = app.textFields["Name"], question = app.staticTexts["Save your profile?"]
-        name.tap()
-        name.typeText(" Q")
+        addToName(" Q", in: app)
         let title = app.navigationBars["Edit profile"].firstMatch
         title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
@@ -135,8 +151,7 @@ nonisolated final class YouUITests: XCTestCase {
         let app = editing("-offline")
         XCTAssertTrue(named("You’re offline. A picture needs a connection to save.", in: app).waitForExistence(timeout: 30))
         XCTAssertFalse(app.buttons["Choose a picture"].isEnabled)
-        app.textFields["Name"].tap()
-        app.textFields["Name"].typeText(" Q")
+        addToName(" Q", in: app)
         app.buttons["Save"].tap()
         XCTAssertTrue(named("Alex Rivera Q", in: app).waitForExistence(timeout: 10))
     }
