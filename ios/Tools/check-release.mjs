@@ -43,7 +43,8 @@ function typesOf(...folders) {
       if (name) (conditions.includes(true) ? debug : release).add(name)
     }
   }
-  return { release, debug: [...debug].filter((name) => !release.has(name)) }
+  // A name of one word, a `Later` or a `Book`, may be the app's own word.
+  return { release, debug: [...debug].filter((name) => !release.has(name) && /[a-z][A-Z]/.test(name)) }
 }
 const types = typesOf('Tracker', 'TrackerWidgets', 'TrackerGlance', 'Packages/TrackerKit/Sources')
 
@@ -58,7 +59,11 @@ const selectors = {
   FileTimestamp: ['fileModificationDate', 'fileCreationDate'], SystemBootTime: ['systemUptime'], ActiveKeyboards: ['activeInputModes'],
 }
 
-const bundles = [app, ...(existsSync(join(app, 'PlugIns')) ? readdirSync(join(app, 'PlugIns')).map((p) => join(app, 'PlugIns', p)) : [])]
+// Classes Apple wants a purpose string for, none of which the app uses: its
+// photos come from the system's picker, its routes from Apple Health.
+const unasked = ['CLLocationManager', 'PHPhotoLibrary', 'AVCaptureDevice', 'CNContactStore', 'EKEventStore', 'CMPedometer', 'ATTrackingManager', 'ASIdentifierManager', 'LAContext']
+
+const bundles = [app, ...(existsSync(join(app, 'PlugIns')) ? readdirSync(join(app, 'PlugIns')).filter((p) => p.endsWith('.appex')).map((p) => join(app, 'PlugIns', p)) : [])]
 check(bundles.length === 2, `expected the app and one extension: ${bundles.map((b) => basename(b)).join(', ')}`)
 
 for (const file of walk(app)) {
@@ -69,9 +74,11 @@ check(!existsSync(join(app, 'Frameworks')), 'Frameworks/: the app links nothing 
 
 for (const bundle of bundles) {
   const name = basename(bundle), info = plist(join(bundle, 'Info.plist')), binary = join(bundle, info.CFBundleExecutable)
+  // Xcode puts a Debug build's code in a library beside the executable.
+  const binaries = [binary, ...readdirSync(bundle).filter((f) => f.endsWith('.dylib')).map((f) => join(bundle, f))]
   const say = (ok, words) => check(ok, `${name}: ${words}`)
-  const lines = run('strings', '-a', '-n', '4', binary).split('\n'), text = lines.join('\n'), words = new Set(lines)
-  const undefinedSymbols = run('nm', '-u', binary).split('\n').map((l) => l.trim())
+  const lines = binaries.flatMap((b) => run('strings', '-a', '-n', '4', b).split('\n')), text = lines.join('\n'), words = new Set(lines)
+  const undefinedSymbols = binaries.flatMap((b) => run('nm', '-u', b).split('\n')).map((l) => l.trim())
 
   // A name of Release's own, so that finding none of Debug's means something.
   const has = (type) => words.has(type) || text.includes(`${type.length}${type}`)
@@ -85,11 +92,13 @@ for (const bundle of bundles) {
 
   const calls = new Set(Object.entries(required).filter(([, symbol]) => undefinedSymbols.some((s) => symbol.test(s))).map(([category]) => category))
   for (const [category, names] of Object.entries(selectors)) if (names.some((n) => words.has(n))) calls.add(category)
+  if (!existsSync(join(bundle, 'PrivacyInfo.xcprivacy'))) { say(false, 'no privacy manifest'); continue }
   const manifest = plist(join(bundle, 'PrivacyInfo.xcprivacy'))
   const declared = manifest.NSPrivacyAccessedAPITypes.map((a) => a.NSPrivacyAccessedAPIType.replace('NSPrivacyAccessedAPICategory', ''))
   say([...calls].sort().join() === [...declared].sort().join(), `required reasons: the binary calls ${[...calls].join(', ') || 'none'}; the manifest has ${declared.join(', ') || 'none'}`)
   say(manifest.NSPrivacyTracking === false, 'NSPrivacyTracking')
 
+  for (const one of unasked) say(!undefinedSymbols.includes(`_OBJC_CLASS_$_${one}`), `uses ${one}, which needs a purpose string or an answer on the label`)
   say(!JSON.stringify(info).includes('$('), 'Info.plist has a build setting left as it was written')
   const reasons = Object.keys(info).filter((k) => k.endsWith('UsageDescription')).sort()
   say(reasons.join() === (bundle === app ? 'NSCameraUsageDescription,NSHealthShareUsageDescription,NSHealthUpdateUsageDescription' : ''), `purpose strings: ${reasons.join(', ')}`)
