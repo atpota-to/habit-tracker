@@ -84,7 +84,12 @@ private struct SettingRowSections: View {
             SignOutSection(handleInHead: handleInHead)
         }
         .onChange(of: store.pendingReferrer, initial: true) { _, referrer in model.follow(referrer) }
-        .onAppear { support.readStatusTwice() }
+        .onAppear {
+            support.readStatusTwice()
+            #if DEBUG
+            if let row = PreviewSheet.takeSetting() { model.press(row) }
+            #endif
+        }
         .sheet(item: $model.sheet) { sheet in
             SettingSheet(sheet: sheet) {
                 // The row that opened it has gone: the next one, not the page.
