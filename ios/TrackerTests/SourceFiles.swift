@@ -19,23 +19,24 @@ nonisolated enum SourceFiles {
             .compactMap { $0 as? URL }
             .filter { $0.pathExtension == "swift" }
         #expect(!files.isEmpty)
-        return try files.flatMap { file in
+        var found: [(path: String, line: Int, code: String)] = []
+        for file in files {
             // One for each `#if` a line is in: is it DEBUG's own branch?
             var debug: [Bool] = []
-            return try String(contentsOf: file, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false)
-                .enumerated()
-                .compactMap { offset, line in
-                    let word = line.drop { $0 == " " }
-                    if word.hasPrefix("#if") {
-                        debug.append(word == "#if DEBUG")
-                    } else if word.hasPrefix("#else"), !debug.isEmpty {
-                        debug[debug.count - 1] = false
-                    } else if word.hasPrefix("#endif") {
-                        _ = debug.popLast()
-                    }
-                    guard !word.hasPrefix("//"), !(inRelease && debug.contains(true)) else { return nil }
-                    return (file.path, offset + 1, String(line))
+            let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false)
+            for (offset, line) in lines.enumerated() {
+                let word = line.drop { $0 == " " }
+                if word.hasPrefix("#if") {
+                    debug.append(word == "#if DEBUG")
+                } else if word.hasPrefix("#else"), !debug.isEmpty {
+                    debug[debug.count - 1] = false
+                } else if word.hasPrefix("#endif") {
+                    _ = debug.popLast()
                 }
+                if word.hasPrefix("//") || inRelease && debug.contains(true) { continue }
+                found.append((file.path, offset + 1, String(line)))
+            }
         }
+        return found
     }
 }
