@@ -100,6 +100,7 @@ struct LogPrivacy: View {
         switch sentence.kind {
         case "public": .public
         case "space": .space(notEncrypted: SpaceCopy.notEncrypted)
+        case "device": .device(DeviceTraits.isPhone ? .iPhone : .iPad)
         default: .offProfile
         }
     }

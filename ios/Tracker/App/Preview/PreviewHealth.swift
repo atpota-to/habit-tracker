@@ -164,9 +164,9 @@ nonisolated final class PreviewHealthKit: HealthKitStore {
     // MARK: Reading
 
     private func held(_ query: HealthQuery) -> [HKSample] {
-        guard query.savedFor == nil, query.syncIDs == nil else { return [] }
-        return state.withLock(\.samples).filter { s in
+        state.withLock(\.samples).filter { s in
             s.sampleType == query.type && query.uuid.map { $0 == s.uuid } != false
+                && query.savedFor.map { $0 == s.trackerURI } != false && query.syncIDs.map { s.syncID.map($0.contains) == true } != false
                 && query.activity.map { ($0 as HKWorkoutActivityType?) == (s as? HKWorkout)?.workoutActivityType } != false
                 && query.from.map { (query.isByStart ? s.startDate : s.endDate) >= $0 } != false && query.until.map { s.startDate < $0 } != false
         }.sorted { $0.startDate < $1.startDate }
@@ -199,11 +199,24 @@ nonisolated final class PreviewHealthKit: HealthKitStore {
 
     func line<Line: Sendable>(of workout: UUID, _ line: @Sendable ([GeoPoint]) -> Line) async throws -> Line { line([]) }
 
-    // MARK: Saving, and changes: none are kept.
+    // MARK: Saving. Changes are never told of, and a workout isn't kept.
 
-    func save(_ samples: [HKSample]) async throws {}
+    func save(_ samples: [HKSample]) async throws {
+        let ids = Set(samples.compactMap(\.syncID))
+        state.withLock {
+            $0.samples.removeAll { $0.syncID.map(ids.contains) == true }
+            $0.samples += samples
+        }
+    }
+
     func saveWorkout(_ activity: HKWorkoutActivityType, _ time: DateInterval, _ metadata: HealthMetadata) async throws {}
-    func delete(_ query: HealthQuery) async throws -> Int { 0 }
+
+    func delete(_ query: HealthQuery) async throws -> Int {
+        let gone = Set(held(query).map(\.uuid))
+        state.withLock { $0.samples.removeAll { gone.contains($0.uuid) } }
+        return gone.count
+    }
+
     func anchor(_ type: HKSampleType, from first: Date) async throws -> HKQueryAnchor? { nil }
     func changes(_ type: HKSampleType, since anchor: HKQueryAnchor) async throws -> HealthChanges { HealthChanges(anchor: anchor) }
     func observe(_ types: Set<HKSampleType>, _ changed: @escaping @Sendable (Set<HKSampleType>, (any Error)?, ObserverAck) -> Void) -> @Sendable () -> Void { {} }

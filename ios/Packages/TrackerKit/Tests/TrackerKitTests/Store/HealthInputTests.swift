@@ -77,6 +77,107 @@ import Testing
         #expect(store.logNumber(water, value: 2).ok)
     }
 
+    /// What the screens offer is what the store takes: a tracker that fills in
+    /// and saves is logged by hand on the device that does both, while Apple
+    /// Health takes it, and says why not anywhere else.
+    @Test func offeredWhereItIsTaken() async throws {
+        await start()
+        let water = w.link("water", "water", .both, value: ["inputMethod": "counter"])
+        let sit = w.link("sit", "mindfulSession", .both, value: ["inputMethod": "clock"], collection: "time")
+        let steps = w.link("steps", "steps")
+        func foot(_ t: RepoRecord) -> PageFoot {
+            TrackerPage.mainAction(t, store.readEntries(for: t.uri), running: nil, device: w.device.entry(t.uri), now: world.clock.now(),
+                                   cal: V.london, locale: world.clock.locale, viewer: store.unitsViewer)
+        }
+        func tap(_ t: RepoRecord) -> OneTapKind? {
+            OneTap.action(for: t, entries: [], running: nil, device: w.device.entry(t.uri), now: world.clock.now(), cal: V.london)?.kind
+        }
+        func refusal(_ t: RepoRecord) -> String { TrackerPageLog.refusal(for: t, device: w.device.entry(t.uri)) }
+        await store.reconcileRecentDays()
+        #expect(foot(water).main?.label == "Log Water" && foot(water).reason.isEmpty && tap(water) == .step && refusal(water).isEmpty)
+        #expect(foot(sit).main?.kind == .start && tap(sit) == .start && refusal(sit).isEmpty)
+        #expect(foot(steps).main == nil && tap(steps) == nil && refusal(steps) == HealthWords.logsItself("Steps"))
+        #expect(store.startClock(sit) == nil && store.runningTimer?.trackerUri == sit.uri)
+        #expect(!store.trackerSnapshot(water).isConnected && store.trackerSnapshot(water).fillsIn && store.trackerSnapshot(steps).isConnected)
+        // It still fills in, so no check-in asks for it.
+        #expect(!CheckinSetup.canAsk(water, device: w.device.entry(water.uri)))
+        // Turned off in Settings, and seen the next time the app is in front.
+        w.health.setSaveStatus(.denied)
+        await store.reconcileRecentDays()
+        #expect(foot(water).main == nil && tap(water) == nil && refusal(water) == HealthWords.logsItself("Water"))
+        #expect(store.logNumber(water, value: 5).refusal == .logsItself("Water") && store.trackerSnapshot(water).isConnected)
+        // On a device that doesn't sync it.
+        w.health.setSaveStatus(.allowed)
+        let there = w.link("tea", "water", .both, here: false)
+        #expect(refusal(there) == HealthWords.logsItself("Tea"))
+    }
+
+    /// The sheet that turns it on has just asked.
+    @Test func offeredAsSoonAsItIsLinked() async {
+        await start()
+        let water = world.create(.number, "water", name: "Water")
+        store.updateTracker(water, ["dimension": .set("volume"), "unit": .set("ml"), "scale": .set(0)])
+        let both = HealthChoice(preset: "water", read: true, save: true, destination: .device, copyPast: false)
+        #expect(store.applyHealth(HealthApply(choice: both, linkIn: .record), to: water.uri))
+        #expect(w.device.entry(water.uri)?.savesHere == true && HealthDeviceState.decode(w.file.data).trackers[water.uri]?.savesHere == true)
+        let read = HealthChoice(preset: "water", read: true, save: false, destination: .device, copyPast: false)
+        #expect(store.applyHealth(HealthApply(choice: read, linkIn: .record), to: water.uri))
+        #expect(w.device.entry(water.uri)?.savesHere == false)
+    }
+
+    /// The log sheet says where such a figure goes, and asks for no note, which
+    /// nothing would keep.
+    @Test func whatTheSheetSaysOfIt() async {
+        await start()
+        let water = w.link("water", "water", .both, copiesFrom: nil), tea = w.link("tea", "water", .both, copiesFrom: "2026-10-01")
+        w.health.set("water", ["2026-10-18": 500])
+        await store.reconcileRecentDays()
+        w.entry(water, "2026-10-17", 300)
+        func sheet(_ t: RepoRecord, _ date: String) -> LogSheetState {
+            LogSheetState(.init(tracker: t.uri, date: date, rkey: nil, edit: false), LogSheetState.Reading(
+                context: ProjectContext(trackers: store.trackers, entriesByTracker: store.typedEntriesByTracker, partsState: store.partsState),
+                load: store.loadFacts, checkinsKnown: true, online: true, writable: false, health: w.device.state.trackers, word: .iPad,
+                now: world.clock.now(), cal: V.london, locale: world.clock.locale, viewer: store.unitsViewer))
+        }
+        let today = sheet(water, Self.today)
+        #expect(today.notePlaceholder == nil && today.privacy == PrivacySentence(kind: "device", text:
+            "What you log here goes into Apple Health. The day shows Apple Health’s total, on this iPad only, so none of it goes into your account."))
+        #expect(sheet(tea, Self.today).privacy == PrivacySentence(kind: "off-profile", text:
+            "What you log here goes into Apple Health. The day shows Apple Health’s total, and that total is copied into the tracker."))
+        // A day of theirs from before is an entry like any other.
+        let before = sheet(water, "2026-10-17")
+        #expect(before.notePlaceholder != nil && before.privacy?.kind == "public")
+    }
+
+    // MARK: Only shown here
+
+    /// An edit or a delete of what is only shown never writes it.
+    @Test func whatIsOnlyShownIsNeverWritten() async throws {
+        await start()
+        let sit = w.link("sit", "mindfulSession", value: ["inputMethod": "clock"], collection: "time")
+        w.health.setEvents("mindfulSession", [.init(rkey: "3lx", date: Self.today, fields: ["value": 600, "startedAt": "2026-10-18T07:00:00.000Z", "endedAt": "2026-10-18T07:10:00.000Z"])])
+        await store.reconcileRecentDays()
+        let shown = try #require(store.readEntries(for: sit.uri).first)
+        #expect(!store.editTimeEntry(sit, entry: shown, note: .some("Calm")).ok)
+        store.deleteTimeEntry(sit, entry: shown)
+        #expect(!store.editListEntry(sit, entry: shown, text: .some("Calm")).ok && !store.editRow(sit, entry: shown, note: .some("Calm")).ok)
+        store.deleteListEntry(sit, entry: shown)
+        store.deleteRow(sit, entry: shown)
+        #expect(world.queued.isEmpty && store.entries(for: sit.uri).isEmpty && store.readEntries(for: sit.uri).count == 1)
+    }
+
+    /// A day logged by hand before Apple Health filled it in is its owner's to
+    /// take out; one copied comes back, so it isn't.
+    @Test func aDayOfTheirsIsDeleted() async {
+        await start()
+        let steps = w.link("steps", "steps")
+        w.entry(steps, Self.today, 300)
+        w.entry(steps, "2026-10-17", 90, auto: true)
+        store.clearDay(steps, date: Self.today)
+        store.clearDay(steps, date: "2026-10-17")
+        #expect(w.stored(steps) == ["17 = 90 auto"] && w.queued(steps) == ["- 18"])
+    }
+
     // MARK: Saved to Apple Health
 
     @Test func onlyWhatSomeoneLoggedIsSaved() async {

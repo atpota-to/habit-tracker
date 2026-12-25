@@ -45,6 +45,8 @@ import Testing
         ]
         /// What a count does before it returns.
         var counting: @MainActor () -> Void = {}
+        /// What happens while a plan runs.
+        var running: @MainActor () -> Void = {}
         private(set) var counts: [Count] = []
         private(set) var ran: [[LibraryOp]] = []
         /// The collections each read asked for, in the order they began.
@@ -71,7 +73,10 @@ import Testing
                 now: { LibraryStoreTests.readAt }))
         }
 
-        private func run(_ ops: [LibraryOp]) { ran.append(ops) }
+        private func run(_ ops: [LibraryOp]) {
+            ran.append(ops)
+            running()
+        }
 
         private func list(_ collections: [String]) async throws -> [String: LibraryList] {
             let n = listed.count
@@ -190,7 +195,7 @@ import Testing
         let rig = await Self.read()
         rig.did = nil
         let failure = LibraryRunFailure(error: XRPCError(status: nil, code: "OAUTH_SESSION_MISSING", message: "Signed out"), done: 0)
-        #expect(await rig.store.save(.books, ops: [Self.op]) == .failed(failure))
+        #expect(await rig.store.save(.books, as: "did:plc:a", ops: [Self.op]) == .failed(failure))
         #expect(await rig.store.load(.books) == nil)
         #expect(rig.store.entry(.books) == .empty)
         #expect(rig.ran.isEmpty && rig.listed.count == 1)
@@ -200,14 +205,30 @@ import Testing
 
     @Test func aSave() async {                                                                                  // 12
         let rig = await Self.read()
-        #expect(await rig.store.save(.books, ops: []) == .ok(written: []))
+        #expect(await rig.store.save(.books, as: "did:plc:a", ops: []) == .ok(written: []))
         #expect(rig.ran.isEmpty && rig.listed.count == 1)
-        let save = Task { await rig.store.save(.books, ops: [Self.op]) }
+        let save = Task { await rig.store.save(.books, as: "did:plc:a", ops: [Self.op]) }
         await rig.settle()
         #expect(rig.ran == [[Self.op]] && rig.listed.count == 2)
         await rig.answer(1, Self.shelf(Self.a))
         #expect(await save.value == .ok(written: []))
         #expect(rig.store.entry(.books).records == [Library.bookhiveBook: [Self.a]] && rig.counts.count == 2)
+    }
+
+    /// A plan names its account's own records: whoever is signed in by the time
+    /// it is ready gets none of it, nor a read of their library for a save that
+    /// began as somebody else.
+    @Test func aSaveIsItsOwnAccounts() async {
+        let rig = await Self.read()
+        rig.did = "did:plc:b"
+        let failure = LibraryRunFailure(error: XRPCError(status: nil, code: "OAUTH_SESSION_MISSING", message: "Signed out"), done: 0)
+        #expect(await rig.store.save(.books, as: "did:plc:a", ops: [Self.op]) == .failed(failure))
+        #expect(rig.ran.isEmpty && rig.listed.count == 1)
+
+        rig.did = "did:plc:a"
+        rig.running = { rig.did = "did:plc:b" }
+        #expect(await rig.store.save(.books, as: "did:plc:a", ops: [Self.op]) == .ok(written: []))
+        #expect(rig.ran == [[Self.op]] && rig.listed.count == 1 && rig.store.entry(.books) == .empty)
     }
 
     /// A read begun before a save could miss it, so the save's own always runs.
@@ -344,7 +365,7 @@ import Testing
         #expect(counted() == [2])
         #expect(rig.net.requests.last?.bearer == "tok")
 
-        #expect(await store.save(.books, ops: [LibraryOp(op: .delete, collection: Library.bookhiveBook, rkey: "b", swap: "c")])
+        #expect(await store.save(.books, as: me, ops: [LibraryOp(op: .delete, collection: Library.bookhiveBook, rkey: "b", swap: "c")])
             == .ok(written: [LibraryWritten(op: LibraryOp(op: .delete, collection: Library.bookhiveBook, rkey: "b", swap: "c"),
                                             uri: "at://did:plc:me/buzz.bookhive.book/b", cid: nil)]))
         #expect(counted() == [1])

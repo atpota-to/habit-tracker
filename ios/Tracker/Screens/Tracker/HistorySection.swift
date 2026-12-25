@@ -137,12 +137,12 @@ struct HistoryList: View {
     }
 
     private func actions(on item: HistoryItem) -> [HistoryAction] {
-        guard !compact, page.canChange(tracker), page.isStored(item.entry, of: tracker) else { return [] }
+        guard !compact, page.canDelete(item.entry, of: tracker) else { return [] }
         let edit = HistoryAction(title: "Edit") {
             if tracker.substrate == .game { match = MatchKey(id: item.entry.rkey) } else { page.edit(item.entry, of: tracker) }
         }
         let delete = HistoryAction(title: "Delete", isDelete: true) { remove(item) }
-        return page.canEdit(tracker) ? [edit, delete] : [delete]
+        return page.canEdit(item.entry, of: tracker) ? [edit, delete] : [delete]
     }
 
     private func remove(_ item: HistoryItem) {

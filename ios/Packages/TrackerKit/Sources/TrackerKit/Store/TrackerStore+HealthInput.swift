@@ -42,13 +42,15 @@ extension TrackerStore {
     /// For a tracker of one entry a day.
     ///
     /// - Parameter isLogging: false for a day being cleared, which is refused
-    ///   without a word, as a connected tracker's is.
+    ///   without a word, as a connected tracker's is. One its owner logged by
+    ///   hand, before it was linked, is theirs to take out.
     func healthInput(_ tracker: RepoRecord, on day: String, isLogging: Bool = true) -> HealthInput {
         guard let linked = healthLinked(currentTracker(tracker.uri) ?? tracker), fillsIn(linked) else { return .stored }
+        let isOwn = entries(for: tracker.uri).contains { $0.value["date"]?.stringValue == day && !jsTruthy($0.value["auto"]) }
+        if isOwn, !isLogging { return .stored }
         guard linked.isTypedThrough, savesToHealth(linked, isAuto: false), readsHealth(linked) else {
             return .refused(isLogging ? sayFilledIn(linked.tracker) : .logsItself(linked.tracker.tracker.name))
         }
-        let isOwn = entries(for: tracker.uri).contains { $0.value["date"]?.stringValue == day && !jsTruthy($0.value["auto"]) }
         return isOwn ? .stored : .throughHealth(linked)
     }
 

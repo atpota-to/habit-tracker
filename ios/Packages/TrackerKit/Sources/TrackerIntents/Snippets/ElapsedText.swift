@@ -6,15 +6,22 @@ import SwiftUI
 
 public struct ElapsedText: View {
     private let start: Date
+    private let width: CGFloat
+    private let alignment: TextAlignment
 
-    public init(start: Date) { self.start = start }
+    /// - Parameter width: the room its figures get. "10:24:05" is eight of
+    ///   them. Left to itself it takes all there is.
+    public init(start: Date, width: CGFloat = 80, alignment: TextAlignment = .trailing) {
+        self.start = start
+        self.width = width
+        self.alignment = alignment
+    }
 
     public var body: some View {
-        // As wide as it is let be in a widget, so it is held to its figures.
         Text(timerInterval: start ... Date.distantFuture, pauseTime: nil, countsDown: false, showsHours: true)
             .monospacedDigit()
-            .multilineTextAlignment(.trailing)
-            .frame(maxWidth: 80)
+            .multilineTextAlignment(alignment)
+            .frame(width: width, alignment: alignment == .leading ? .leading : .trailing)
     }
 }
 #endif

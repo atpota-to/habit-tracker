@@ -8,10 +8,10 @@ public extension ChallengeStandingSnapshot {
     var spoken: String {
         let name = challenge.name
         if let startsLine { return "\(name) \(startsLine.prefix(1).lowercased())\(startsLine.dropFirst())." }
-        guard let rank, let of else {
+        guard let place else {
             return figure.isEmpty ? "There’s nothing to read in \(name) yet." : "\(figure) in \(name)."
         }
         let reading = [figure, gapLine ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
-        return "\(Groups.ordinal(Double(rank))) of \(of) in \(name)." + (reading.isEmpty ? "" : " \(reading).")
+        return "\(place) in \(name)." + (reading.isEmpty ? "" : " \(reading).")
     }
 }
