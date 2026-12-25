@@ -13,6 +13,7 @@ struct PlaceTabs: View {
     @Environment(AppRouter.self) private var router
     @Environment(NotificationStore.self) private var notifications
     @Environment(TrackerStore.self) private var store
+    @State private var isUp = false
 
     var body: some View {
         // A page with a bar of its own has the clock at its top. The system hides
@@ -24,13 +25,14 @@ struct PlaceTabs: View {
                 Tab(value: place) {
                     PlaceStack(place: place).asksOnTabPress().tabBarAway(!hasBar)
                 } label: {
-                    PlaceLabel(place: place, isCurrent: place == router.selectedTab)
+                    PlaceLabel(place: place, isCurrent: isUp && place == router.selectedTab)
                 }
                 .badge(place == .you ? unread : nil)
             }
         }
         .tabViewStyle(.tabBarOnly)
         .tint(Palette.ink)
+        .task { isUp = true }
         .tabViewBottomAccessory(isEnabled: hasBar && running != nil) {
             // The system fixes the accessory's height, as it does the bar's.
             if let running { RunningClockStrip(running: running).dynamicTypeSize(...DynamicTypeSize.xLarge) }
@@ -46,7 +48,9 @@ struct PlaceTabs: View {
 }
 
 /// A place in the tab bar: its glyph in outline, filled for the one you are in.
-/// Left to itself the system fills all four.
+/// Left to itself the system fills all four, and as it makes the bar it does so
+/// whatever it is told. It reads them again when one changes: the one you are in
+/// is said once the bar is up.
 private struct PlaceLabel: View {
     let place: Place
     let isCurrent: Bool
@@ -70,6 +74,7 @@ struct BootingPlaceTabs: View {
     let shape: BootShape
     let hasBar: Bool
     @Environment(AppRouter.self) private var router
+    @State private var isUp = false
 
     var body: some View {
         let place = RouteParser.tabForPath(router.gatePath, me: router.me()) ?? .home
@@ -78,12 +83,13 @@ struct BootingPlaceTabs: View {
                 Tab(value: each) {
                     NavigationStack { BootView(shape: shape) }.tabBarAway(!hasBar)
                 } label: {
-                    PlaceLabel(place: each, isCurrent: each == place)
+                    PlaceLabel(place: each, isCurrent: isUp && each == place)
                 }
             }
         }
         .tabViewStyle(.tabBarOnly)
         .tint(Palette.ink)
+        .task { isUp = true }
     }
 }
 

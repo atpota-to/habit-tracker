@@ -90,6 +90,20 @@ import UIKit
         field.textRange(from: field.beginningOfDocument, to: field.endOfDocument).flatMap { field.text(in: $0) } ?? ""
     }
 
+    // MARK: The bar of tabs
+
+    /// Filled for the place you are in and in outline for the others, from the
+    /// first: also where the app was ready before its window (Health woke it).
+    @Test func onlyTheTabYouAreInIsFilled() async throws {
+        let stage = try await Stage(size: CGSize(width: 402, height: 874), shape: .narrow)
+        func filled() -> [Bool] {
+            (stage.places?.tabBar.items ?? []).map { $0.image.map { "\($0)".contains(".fill)") } ?? false }
+        }
+        try await stage.wait("one filled, of \(filled())") { filled() == [true, false, false, false] }
+        stage.container.router.select(.friends)
+        try await stage.wait("the third filled, of \(filled())") { filled() == [false, false, true, false] }
+    }
+
     // MARK: Which frame
 
     @Test func aRegularWidthIsTheIPadsUnlessItIsLow() {
