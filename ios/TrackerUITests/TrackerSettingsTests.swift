@@ -115,10 +115,11 @@ nonisolated final class TrackerSettingsTests: XCTestCase {
             XCTAssertTrue(app.buttons.firstMatch.waitForExistence(timeout: 60), route)
             _ = field.waitForExistence(timeout: 20)
             reach(field, in: app)
-            let before = field.value as? String ?? "", whole = (before == field.placeholderValue ? "" : before) + words
             field.tap()
             field.typeText(words + "\n")
-            XCTAssertTrue(field.wait(for: \.stringValue, toEqual: whole, timeout: 10), "\(route): \(field.stringValue) for \(whole)")
+            // Its placeholder may be the very name it has, so only the end is told apart.
+            let kept = expectation(for: NSPredicate(format: "value ENDSWITH %@", words), evaluatedWith: field)
+            XCTAssertEqual(XCTWaiter.wait(for: [kept], timeout: 10), .completed, "\(route): \(field.stringValue)")
         }
     }
 
