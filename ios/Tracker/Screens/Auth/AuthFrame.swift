@@ -127,6 +127,7 @@ private struct WayBack: ViewModifier {
                 ToolbarItem(placement: .topBarLeading) {
                     // Words alone, as over a public page (`PublicLayout`).
                     BackLink(LandingLink.title, link: true, target: .perform(open)).fixedSize()
+                        .accessibilityShowsLargeContentViewer()
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
