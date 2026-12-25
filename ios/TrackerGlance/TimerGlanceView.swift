@@ -99,6 +99,7 @@ struct TimerGlanceName: View {
 
 struct TimerGlanceStop: View {
     let clock: TimerGlance
+    /// Across the foot of the island, whose corners are too round for a chip's.
     var isWide = false
 
     var body: some View {
@@ -111,7 +112,7 @@ struct TimerGlanceStop: View {
             .foregroundStyle(clock.label.palette.onSolid)
             .padding(.horizontal, 14)
             .frame(maxWidth: isWide ? .infinity : nil, minHeight: 40)
-            .background(clock.label.palette.solid, in: .rounded(Radius.chip))
+            .background(clock.label.palette.solid, in: isWide ? AnyShape(.capsule) : AnyShape(.rounded(Radius.chip)))
             .fixedSize(horizontal: !isWide, vertical: false)
         }
         .buttonStyle(.plain)
