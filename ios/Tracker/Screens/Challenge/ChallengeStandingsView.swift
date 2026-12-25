@@ -60,10 +60,13 @@ struct ChallengeStandingsView: View {
                     }
                     if let own = section.own { YourStanding(own: own).trackerLabel(color).padding(.top, 2) }
                     if let trouble = section.trouble { failed(trouble) }
+                    // The web's margins fall into each other: 8 under the title
+                    // on a phone, not its 6 and the note's 8.
+                    let isAlone = layout == .phone && section.rows.isEmpty && section.own == nil && section.trouble == nil
                     ForEach(section.notes, id: \.self) { words in
                         Text(verbatim: words).type(.caption, weight: .medium).foregroundStyle(Palette.dim)
                             .fixedSize(horizontal: false, vertical: true)
-                            .padding(.top, Space.s2)
+                            .padding(.top, isAlone && words == section.notes.first ? 2 : Space.s2)
                             .padding(.horizontal, inset)
                     }
                     if let count = section.countFailed { failed(count) }

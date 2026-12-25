@@ -223,6 +223,30 @@ nonisolated final class CheckinUITests: XCTestCase {
         keep(app.screenshot(), "Last night, finished in the morning")
     }
 
+    /// The cards are dark in both themes. The summary they come to is in the
+    /// app's own.
+    @MainActor func testTheSummaryIsInTheAppsTheme() {
+        XCUIDevice.shared.appearance = .light
+        let app = open(fixture: "evening:5")
+        asks("Anything from the garden today?", in: app, 60)
+        XCTAssertLessThan(pageLight(), 0.3)
+        press("Nothing today", in: app)
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10))
+        let light = NSPredicate { [self] _, _ in MainActor.assumeIsolated { pageLight() > 0.9 } }
+        wait(for: [XCTNSPredicateExpectation(predicate: light, object: nil)], timeout: 10)
+    }
+
+    /// How light the page is by its left edge, half way down, from 0 to 1.
+    @MainActor private func pageLight() -> CGFloat {
+        let image = XCUIScreen.main.screenshot().image
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.preferredRange = .standard
+        let spot = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1), format: format).image { _ in image.draw(at: CGPoint(x: -4, y: -image.size.height / 2)) }
+        guard let data = spot.cgImage?.dataProvider?.data as Data?, data.count >= 3 else { return 0 }
+        return (CGFloat(data[0]) + CGFloat(data[1]) + CGFloat(data[2])) / (3 * 255)
+    }
+
     /// An answer on the summary opens its card again, and Leave goes back to it.
     @MainActor func testASummaryRowChangesItsAnswer() {
         let app = open("/check-in/evening/done", fixture: "evening:done")
