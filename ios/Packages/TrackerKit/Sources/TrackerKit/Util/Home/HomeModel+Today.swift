@@ -106,17 +106,22 @@ public extension HomeModel {
             guard isLive(t), !pending.contains(t.uri), t.substrate != .project else { return nil }
             let entries = entriesByTracker[t.uri] ?? []
             guard let words = dayWords(t, entries, key, partsState: partsState, locale: locale, viewer: viewer) else { return nil }
-            // A day's figure from Apple Health is stamped with its noon, which
-            // is no time anything was logged.
-            let isTotal = t.substrate == .number && !Connections.hasConnection(t)
             guard words.clock else { return row(t, words.text) }
-            let last = onDay(entries, key).filter { !(isTotal && jsTruthy($0.value["auto"])) }.compactMap { e in
-                ["updatedAt", "createdAt", "endedAt"].lazy.compactMap { Analytics.truthyString(e.value[$0]) }.first
-            }
-            .filter { JSDate.parseMs($0, cal: cal) != nil }.max(by: Analytics.precedes)
+            let last = onDay(entries, key).compactMap(stamp).filter { JSDate.parseMs($0, cal: cal) != nil }.max(by: Analytics.precedes)
             guard let at = last.flatMap({ JSDate.parse($0, cal: cal) }) else { return row(t, words.text) }
             return row(t, "\(words.text) · \(CheckinModel(cal: cal).hhmm(at) ?? "")")
         }
+    }
+
+    /// When an entry was written, as `stampOf` reads it; nil for its own day's
+    /// noon in UTC. That is what a day's figure carries when another app's
+    /// records or Apple Health filled it in, and it keeps it when it is changed
+    /// by hand since: no time anything was logged. What came by itself with a
+    /// time of its own (a workout, a night, a reading) is stamped with that.
+    private static func stamp(_ e: EntryRef) -> String? {
+        let stamp = ["updatedAt", "createdAt", "endedAt"].lazy.compactMap { Analytics.truthyString(e.value[$0]) }.first
+        guard let stamp, Analytics.truthyString(e.value["startedAt"]) == nil, let day = e.value["date"]?.stringValue else { return stamp }
+        return Dates.noonStampDay(stamp) == day ? nil : stamp
     }
 
     /// `todayTrackers(input)`: today's trackers for Home without a check-in

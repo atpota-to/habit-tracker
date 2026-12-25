@@ -766,7 +766,7 @@ so every field the store adds rides in it opaquely.
 | `forgetSpacesCacheOf` | `(did)` | P9.1. Falsy or the bound DID → nothing; else remove `tracker-spaces-<did>` (signing out of another account, §2.30) |
 | `refreshSpaces` | `async ({ force = false }) → { answered, listed }` | §2.23 |
 | `ensurePersonalSpace` | `async () → uri \| null` | needs supported; existing → it; `busy`; `spaces.ensurePersonalSpace(agent, did)`; success → `personal`, cache; failure → `busy:false, error`, toast 'Couldn’t create your private space.' (`'error'`), null |
-| `createGroup` | `async ({ name, description, members = [] }) → uri \| null` | supported; busy; `spaces.createGroupSpace`; prepend `{ uri, authority, skey, mine: true }`; label when name; failure → toast 'Couldn’t create the group space.' |
+| `createGroup` | `async ({ name, description, members = [] }) → uri \| null` | the web's; the port has only `createGroupSteps` (update log 2026-12-25). supported; busy; `spaces.createGroupSpace`; prepend `{ uri, authority, skey, mine: true }`; label when name; failure → toast 'Couldn’t create the group space.' |
 | `createGroupSteps` | `async ({ name, description, members = [] }, resume = null) → { uri, failed, pending, named, error, unsupported?, stale? }` | §2.23 |
 | `nameGroup` | `async (space, { name, description }) → bool` | trimmed name required; `writeSpaceDescriptor`; label = trimmed; failure → toast 'Couldn’t name the group.' false |
 | `loadSpaceLabel` | `async (space) → name \| null` | no `space`, no `oauthClient` (not initialised), or cached (`!== undefined`) → cached `\|\| null`; mark `null` in flight; read; set `name \|\| null`; cache; errors → null (the null marker stays) |
@@ -2051,6 +2051,11 @@ the "spaces work, none" one (`folderPartsRead: true`).
 A failing challenge/participant/entry read does not mark the load partial (only
 folder and tracker collections do), but still holds the old records.
 `SPACE_TRACKER_COLLECTIONS` = the six substrate NSIDs.
+
+**iOS** differs once a space is `accepted`: the entries of a tracker that is
+there stay for as long as they can't be read (`Store/Pure/SpaceMerge.swift`,
+`merge`). The web takes them as none, and the next tap on a counter writes 1
+over the figure the host has (web-faults.md).
 
 `spaceService.loadSpaceBundle` itself never rejects: each of its reads is
 caught and named in `failed` (a failed tracker listing names all six substrate
@@ -7597,6 +7602,7 @@ files differ:
 
 | Section | As built |
 |---|---|
+| §1.17, §3.8 | `createGroup` isn't built: it left a group on the host, unlisted, when a person or the name was refused. Start something together makes its group with `createGroupSteps`, as New group does (13 §8.5) |
 | §2.10 | a space's entries stay while its tracker does, however many loads fail to read them; the web drops them after three, and the next tap writes from 0 |
 | §2.24, §6 Q7 | `markAllRead` skips a NaN time (C-45), which both sections left open |
 | §2.28, §2.29, §2.30 | §2.28 item 4 needs no gate check of its own: a held part makes the area's gate `ready`; `dropPart`'s branch for a part in another personal space isn't ported, there being one an account (skey `self`); a sign-out and a switch call `libraries.reset()`, a forget of another account doesn't |

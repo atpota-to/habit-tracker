@@ -40,6 +40,10 @@ public struct NewGroupState: Sendable, Hashable {
     public private(set) var busy = false
     public private(set) var outcome: Outcome?
     public private(set) var half: Half?
+    /// Who is in it by now, you among them.
+    public private(set) var inside: Set<String> = []
+    /// How many people were picked when it stopped, those in it with them.
+    private var picked = 0
     /// Finish it was tried and stopped again.
     public private(set) var retried = false
     /// Check again was tried and still couldn't tell.
@@ -58,6 +62,9 @@ public struct NewGroupState: Sendable, Hashable {
 
     /// Leaving loses something: it asks first.
     public var hasDraft: Bool { SpacesView.groupDraftHasContent(draft) && half == nil && !done }
+
+    /// The group that is made but not finished: what the next press goes on with.
+    public var unfinished: Half? { done ? nil : half }
 
     public mutating func edit(name: String) {
         self.name = name
@@ -87,7 +94,10 @@ public struct NewGroupState: Sendable, Hashable {
             return .fix(focusName: problem.field == "name")
         }
         busy = true
-        outcome = nil
+        // Another one, where the page stays after the last: nothing of it is
+        // this one's.
+        (outcome, half, done, inside) = (nil, nil, false, [])
+        (retried, checkedAgain) = (false, false)
         before = groups
         return .create(send(myDid))
     }
@@ -125,13 +135,34 @@ public struct NewGroupState: Sendable, Hashable {
         guard result.failed != nil else { return ready(result) }
         guard let uri = nonEmpty(result.uri) else { return .list }
         busy = false
-        half = Half(uri: uri, failed: result.failed, pending: result.pending, named: result.named)
+        stop(at: uri, result, owner: sent?.owner)
         return .half
+    }
+
+    /// Made, and where that stopped. The fields stay open while it is made, so
+    /// who isn't in it is read from the people picked by now.
+    private mutating func stop(at uri: String, _ result: GroupStepsResult, owner: String?) {
+        inside.formUnion(added(pending: result.pending))
+        let waiting = waiting(owner: owner)
+        picked = inside.union(waiting).subtracting([owner ?? ""]).count
+        // Someone picked since is still to add, whichever step it stopped at.
+        half = Half(uri: uri, failed: waiting.isEmpty ? result.failed : .members, pending: waiting, named: result.named)
+    }
+
+    /// Everyone sent but those who wait.
+    private func added(pending: [String]) -> Set<String> {
+        Set(SpacesCreate.groupMembersToAdd(owner: sent?.owner, members: sent?.members ?? [])).subtracting(pending)
+    }
+
+    /// Whom it still has to add, in order: you first.
+    private func waiting(owner: String?) -> [String] {
+        SpacesCreate.groupMembersToAdd(owner: owner, members: plan(myDid: owner).members).filter { !inside.contains($0) }
     }
 
     private mutating func ready(_ result: GroupStepsResult) -> Landing {
         busy = false
         done = true
+        inside.formUnion(added(pending: []))
         return .ready(uri: result.uri ?? "", toast: "\(sent?.name ?? "") is ready.")
     }
 
@@ -139,14 +170,15 @@ public struct NewGroupState: Sendable, Hashable {
     /// `answered` false when the listing failed too.
     public mutating func listed(_ groups: [(uri: String, mine: Bool)], answered: Bool, myDid: String?) {
         busy = false
-        tell(groups, answered, sent?.members ?? [], myDid)
+        tell(groups, answered, myDid)
     }
 
-    private mutating func tell(_ groups: [(uri: String, mine: Bool)], _ answered: Bool, _ members: [String], _ myDid: String?) {
+    private mutating func tell(_ groups: [(uri: String, mine: Bool)], _ answered: Bool, _ myDid: String?) {
         switch SpacesView.afterFailedCreate(before: before, after: groups, listed: answered) {
         case .made(let uri):
             outcome = nil
-            half = Half(uri: uri, failed: .members, pending: SpacesCreate.groupMembersToAdd(owner: myDid, members: members), named: false)
+            // Whether anyone was added isn't known: everyone is, you too.
+            stop(at: uri, GroupStepsResult(failed: .members, pending: [myDid ?? ""] + (sent?.members ?? [])), owner: myDid)
         case FailedCreate.none: outcome = .nothing
         case .unsure: outcome = .unsure
         }
@@ -154,12 +186,13 @@ public struct NewGroupState: Sendable, Hashable {
 
     // MARK: Finishing it, and looking again
 
-    /// Finish it: the plan again, and where to carry on from. nil when there is
-    /// nothing to finish, or it is already on its way.
+    /// Finish it: the plan again, with whoever is picked now and isn't in it,
+    /// and where to carry on from. nil when there is nothing to finish, or it is
+    /// already on its way.
     public mutating func finish(myDid: String?) -> (plan: GroupPlan, resume: GroupStepsResult)? {
-        guard !busy, let half else { return nil }
+        guard !busy, let half = unfinished else { return nil }
         busy = true
-        return (send(myDid), GroupStepsResult(uri: half.uri, failed: half.failed, pending: half.pending, named: half.named))
+        return (send(myDid), GroupStepsResult(uri: half.uri, failed: half.failed, pending: waiting(owner: myDid), named: half.named))
     }
 
     /// How finishing it went; nil as `landed`'s.
@@ -170,7 +203,7 @@ public struct NewGroupState: Sendable, Hashable {
         }
         guard result.failed != nil else { return ready(result) }
         busy = false
-        half = Half(uri: nonEmpty(result.uri) ?? half?.uri ?? "", failed: result.failed, pending: result.pending, named: result.named)
+        stop(at: nonEmpty(result.uri) ?? half?.uri ?? "", result, owner: sent?.owner)
         retried = true
         return .half
     }
@@ -186,7 +219,7 @@ public struct NewGroupState: Sendable, Hashable {
     /// Check again's listing, after it couldn't tell.
     public mutating func checked(_ groups: [(uri: String, mine: Bool)], answered: Bool, myDid: String?) {
         busy = false
-        tell(groups, answered, plan(myDid: myDid).members, myDid)
+        tell(groups, answered, myDid)
         checkedAgain = outcome == .unsure
     }
 
@@ -201,6 +234,12 @@ public struct NewGroupState: Sendable, Hashable {
     public func asIs(myDid: String?) -> (uri: String, add: [PickedPerson], name: String?)? {
         guard let half else { return nil }
         return (half.uri, people.filter { half.pending.contains($0.did) }, half.named ? nil : plan(myDid: myDid).name)
+    }
+
+    /// Whoever was picked while it was made, and isn't in it.
+    public func late(myDid: String?) -> [PickedPerson] {
+        let waiting = Set(waiting(owner: myDid))
+        return people.filter { waiting.contains($0.did) }
     }
 
     // MARK: The page
@@ -241,13 +280,16 @@ public struct NewGroupState: Sendable, Hashable {
         }
 
         public var exitLabel: String { exit == NewGroupState.cancel ? NewGroupState.cancelLabel : exit }
+
+        /// All of it, read aloud where it comes up on a page that stays.
+        public var heard: String { ["\(title).", line, status].filter { !$0.isEmpty }.joined(separator: " ") }
     }
 
     public func page(_ gate: SpaceGate, online: Bool, myDid: String?) -> Page {
         if let half {
             return .half(StatePage(
                 title: "The group is made, but not finished",
-                line: SpacesView.halfMadeWords(failed: half.failed, pending: half.pending, owner: myDid, picked: plan(myDid: myDid).members.count),
+                line: SpacesView.halfMadeWords(failed: half.failed, pending: half.pending, owner: myDid, picked: picked),
                 status: !online ? "You’re offline. Finishing it needs a connection." : retried ? "It still didn’t finish. Try again in a moment." : "",
                 action: "Finish it", busyLabel: "Finishing"))
         }

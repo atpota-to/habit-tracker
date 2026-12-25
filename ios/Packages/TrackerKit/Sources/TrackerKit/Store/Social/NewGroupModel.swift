@@ -14,8 +14,8 @@ import Observation
         case stay
         /// The name is what it lacks: focus goes to it.
         case name
-        /// On to the group. `waiting`: whom it didn't add; `name`: the one it
-        /// couldn't give.
+        /// On to the group. `waiting`: whom it didn't add, someone picked while
+        /// it was made with them; `name`: the one it couldn't give.
         case open(String, waiting: [PickedPerson], name: String?)
     }
 
@@ -24,9 +24,11 @@ import Observation
     public let picker: PeoplePickerModel
     @ObservationIgnored private let cx: SocialContext
 
-    public init(_ cx: SocialContext) {
+    /// - Parameter picker: The page's own, where the group is only part of what
+    ///   it makes.
+    public init(_ cx: SocialContext, picker: PeoplePickerModel? = nil) {
         self.cx = cx
-        picker = PeoplePickerModel(cx, verb: .add)
+        self.picker = picker ?? PeoplePickerModel(cx, verb: .add)
     }
 
     // MARK: What it shows
@@ -70,7 +72,10 @@ import Observation
     }
 
     private func make(_ plan: GroupPlan, from resume: GroupStepsResult? = nil) async -> GroupStepsResult? {
-        await cx.spaces.createGroupSteps(name: plan.name, members: plan.members, resume: resume)
+        let result = await cx.spaces.createGroupSteps(name: plan.name, members: plan.members, resume: resume)
+        // Who is picked by now, which what it says of them counts.
+        peopleChanged()
+        return result
     }
 
     private func went(_ landing: NewGroupState.Landing) async -> Next {
@@ -78,7 +83,7 @@ import Observation
         case .nothing, .half: return .stay
         case .ready(let uri, let toast):
             cx.toasts.push(toast, .success)
-            return .open(uri, waiting: [], name: nil)
+            return .open(uri, waiting: state.late(myDid: myDid), name: nil)
         case .list:
             // It may have been made, and only its answer lost.
             let listed = await cx.spaces.refresh().listed
@@ -88,6 +93,49 @@ import Observation
     }
 
     private var groups: [(uri: String, mine: Bool)] { cx.spaces.groups.map { ($0.uri, $0.mine) } }
+
+    // MARK: On a page that keeps its form
+
+    /// One press for all of it, where the group is only part of what is made (a
+    /// new challenge's): makes it with the people picked, goes on with one that
+    /// stopped part way, or looks again where that couldn't be told. The group
+    /// once everyone is in it and it has its name; nil when it isn't there yet,
+    /// which `failure` and `stopped` say.
+    public func press(name: String) async -> String? {
+        if state.outcome == .unsure {
+            await checkMade()
+            return nil
+        }
+        self.name = name
+        peopleChanged()
+        let landing: NewGroupState.Landing
+        if let (plan, resume) = state.finish(myDid: myDid) {
+            landing = state.finished(await make(plan, from: resume))
+        } else if case .create(let plan) = state.create(online: online, supported: supported, groups: cx.spaces.groups.map(\.uri), myDid: myDid) {
+            landing = state.landed(await make(plan))
+        } else {
+            return nil
+        }
+        if case .ready(let uri, _) = landing { return uri }
+        _ = await went(landing)
+        return nil
+    }
+
+    /// The page it would have where it stopped part way, or couldn't be told:
+    /// nil while there is nothing to go on with.
+    public var stopped: NewGroupState.StatePage? {
+        guard state.unfinished != nil || state.outcome == .unsure else { return nil }
+        // The page it is part of says when it is offline.
+        return switch state.page(SpaceGate(state: .ready), online: true, myDid: myDid) {
+        case .half(let words), .unsure(let words): words
+        default: nil
+        }
+    }
+
+    /// How the last press went, in one line; "" for nothing to say.
+    public var failure: String {
+        stopped.map { $0.status.isEmpty ? $0.title : $0.status } ?? state.why(online: true, supported: supported)
+    }
 
     // MARK: Looking again
 

@@ -26,6 +26,15 @@ nonisolated final class RemoteTrackerTests: XCTestCase {
         place.tap()
     }
 
+    /// From a menu, which lets a press go by while it is still opening.
+    @MainActor private func choose(_ app: XCUIApplication, _ menu: XCUIElement, _ name: String) {
+        menu.tap()
+        let item = app.buttons[name]
+        XCTAssertTrue(item.waitForExistence(timeout: 20))
+        item.tap()
+        if !item.waitForNonExistence(timeout: 5) { item.tap() }
+    }
+
     @MainActor private func keep(_ app: XCUIApplication, _ name: String) {
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = name
@@ -41,8 +50,9 @@ nonisolated final class RemoteTrackerTests: XCTestCase {
         XCTAssertTrue(anything(app, "label == 'This month' AND value CONTAINS 'km'").waitForExistence(timeout: 30), "a figure from their entries")
         keep(app, "theirs")
         track.tap()
+        // The toast first: it goes by itself.
+        XCTAssertTrue(anything(app, "label CONTAINS 'Run is in your trackers now.'").waitForExistence(timeout: 30))
         XCTAssertTrue(app.buttons["Edit Run"].waitForExistence(timeout: 30), "a tracker of yours")
-        XCTAssertTrue(anything(app, "label CONTAINS 'Run is in your trackers now.'").waitForExistence(timeout: 10))
         // Yours is in Trackers; theirs is still where it was.
         backToFriends(app)
         let tracking = app.buttons["Tracking it. Open your copy of Run"]
@@ -63,14 +73,12 @@ nonisolated final class RemoteTrackerTests: XCTestCase {
         let app = open("detail:Mira/Run")
         let more = app.buttons["More: report Run or block Mira Okafor"]
         XCTAssertTrue(more.waitForExistence(timeout: 90))
-        more.tap()
-        app.buttons["Report this tracker"].tap()
+        choose(app, more, "Report this tracker")
         XCTAssertTrue(app.buttons["Send report"].waitForExistence(timeout: 20))
         app.buttons["Cancel"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Send report"].waitForNonExistence(timeout: 20))
 
-        more.tap()
-        app.buttons["Block Mira Okafor"].tap()
+        choose(app, more, "Block Mira Okafor")
         XCTAssertTrue(anything(app, "label == 'Block Mira Okafor?'").waitForExistence(timeout: 20))
         app.buttons["Block"].tap()
         XCTAssertTrue(anything(app, "label == 'You blocked Mira Okafor'").waitForExistence(timeout: 20))

@@ -216,6 +216,12 @@ private struct WhoStep: View {
                 .focused(typing, equals: .group)
                 .id(DraftField.group)
             }
+            // The foot says that it stopped; what is missing is said here.
+            if let stopped = model.stoppedGroup {
+                Text(verbatim: stopped.line).type(.caption, weight: .medium).foregroundStyle(Palette.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Space.s1)
+            }
         }
     }
 }

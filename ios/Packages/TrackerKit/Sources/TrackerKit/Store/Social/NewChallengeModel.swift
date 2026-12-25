@@ -1,8 +1,10 @@
 // Start something together (docs/ios/port/13-screens-social-you.md §8;
 // `src/screens/groups/NewChallenge.jsx`): it holds the draft and the people
 // picked, and makes the challenge. A private group is made over the network
-// first; the challenge and your part in it go through the store. The steps,
-// the rules and the words are `NewChallengeState`'s.
+// first, as New group makes one (`NewGroupModel`): where that stops part way the
+// next press goes on with the same group, and the challenge waits until everyone
+// still picked is in it. The challenge and your part in it go through the store.
+// The steps, the rules and the words are `NewChallengeState`'s.
 //
 //     let model = NewChallengeModel(cx, group: hint?.group, invitees: hint?.invitees ?? [])
 //     if model.submit(now: now) == .create { await model.create() }
@@ -14,6 +16,11 @@ import Observation
     public private(set) var state: NewChallengeState
     /// Who it's for.
     public let picker: PeoplePickerModel
+    /// The private group it goes into, where that is a new one.
+    private let newGroup: NewGroupModel
+    /// Who is in that group already: no longer picked for it, and picked again
+    /// for anywhere else.
+    @ObservationIgnored private var added: [PickedPerson] = []
     @ObservationIgnored private let cx: SocialContext
     @ObservationIgnored private let watch = SocialWatch()
 
@@ -25,6 +32,7 @@ import Observation
         let state = NewChallengeState(invitees: invitees, group: group, myDid: cx.store.did, now: cx.clock.now(), cal: cx.clock.cal)
         self.state = state
         picker = PeoplePickerModel(cx, verb: state.draft.where == .group ? .add : .invite, chosen: state.people)
+        newGroup = NewGroupModel(cx, picker: picker)
     }
 
     /// Your groups' names, which Which group shows.
@@ -43,6 +51,22 @@ import Observation
     /// The people picked are the draft's.
     private func takePeople() {
         if picker.state.chosen != state.people { state.edit(.invitees(picker.state.chosen)) }
+    }
+
+    /// Who is in the group made here already isn't asked for in it again.
+    private func sortPeople() {
+        let inside = isInNewGroup && newGroup.state.unfinished != nil ? newGroup.state.inside : []
+        let people = added + picker.state.chosen.filter { person in !added.contains { $0.did == person.did } }
+        added = people.filter { inside.contains($0.did) }
+        picker.exclude = inside
+        picker.hold(people.filter { !inside.contains($0.did) })
+        takePeople()
+    }
+
+    /// It goes into a group made here: a new one, or the one that stopped part
+    /// way, which Which group lists by then.
+    private var isInNewGroup: Bool {
+        draft.where == .group && (draft.group == nil || draft.group == newGroup.state.unfinished?.uri)
     }
 
     // MARK: What it shows
@@ -80,13 +104,40 @@ import Observation
         return problem.message
     }
 
-    public func footLine(now: Date) -> String { state.footLine(trackers: trackers, now: now, cal: cal) }
+    /// Where making its private group stopped, in New group's words: under the
+    /// group's name.
+    public var stoppedGroup: NewGroupState.StatePage? { state.step == .who && state.made == nil && isInNewGroup ? newGroup.stopped : nil }
+
+    /// The line over the button: what is missing, else how its group went.
+    public func footLine(now: Date) -> String {
+        let line = state.footLine(trackers: trackers, now: now, cal: cal)
+        guard line.isEmpty, state.step == .who, state.made == nil, isInNewGroup else { return line }
+        return newGroup.failure
+    }
+
+    /// What is read aloud as that line comes: what its group is missing, too.
+    public func footHeard(now: Date) -> String {
+        let line = footLine(now: now)
+        return stoppedGroup.flatMap { line == newGroup.failure ? $0.heard : nil } ?? line
+    }
+
+    /// The foot's button, which looks for the group again before it makes
+    /// another.
+    public var buttonLabel: String { looksAgain?.action ?? state.buttonLabel }
+    public var busyLabel: String { looksAgain?.busyLabel ?? NewChallengeState.busyLabel }
+    private var looksAgain: NewGroupState.StatePage? { newGroup.state.outcome == .unsure ? stoppedGroup : nil }
 
     // MARK: Changing it
 
     public func edit(_ edit: NewChallengeState.Edit) {
         state.edit(edit)
-        if case .where(let place) = edit { picker.change(verb: place == .group ? .add : .invite) }
+        switch edit {
+        case .where(let place):
+            picker.change(verb: place == .group ? .add : .invite)
+            sortPeople()
+        case .group: sortPeople()
+        default: break
+        }
     }
 
     public func back(to step: DraftStep? = nil) { state.back(to: step) }
@@ -119,17 +170,20 @@ import Observation
         case .offline:
             cx.toasts.push(NewChallengeState.offlineToast, .error)
             return
-        case .group(let uri, let people):
-            // One who couldn't be added is said, and stops nothing.
-            for person in people {
-                await cx.spaces.addMember(uri, did: person)
-                // The rest aren't another account's to add.
-                guard store.did == did else { return }
-            }
+        case .group(let uri, _) where uri != newGroup.state.unfinished?.uri:
+            guard await addPeople(&asked, to: uri) else { return }
             space = uri
-        case .newGroup(let name, let people):
-            space = await cx.spaces.createGroup(name: name, members: people)
-            if space == nil { return }
+        case .group, .newGroup:
+            space = await newGroup.press(name: asked.draft.groupName)
+            guard store.did == did else { return }
+            guard let space else {
+                sortPeople()
+                return
+            }
+            // It is there from now on, whatever comes of the challenge.
+            asked.edit(.group(space))
+            if isInNewGroup { state.edit(.group(space)) }
+            guard await addPeople(&asked, to: space, inside: newGroup.state.inside) else { return }
         }
         // Another account may have come in while the group was made.
         guard store.did == did, let fields = Groups.challengeFields(asked.draft, trackers: store.trackers, myDid: did, viewer: viewer),
@@ -146,5 +200,22 @@ import Observation
         }
         asked.finished(challenge)
         state = asked
+    }
+
+    /// Adds whom it is for to a group that is there, someone picked while the
+    /// others were being added with them. One who couldn't be added is said, and
+    /// stops nothing. False once another account is in: the rest aren't its to
+    /// add.
+    private func addPeople(_ asked: inout NewChallengeState, to group: String, inside: Set<String> = []) async -> Bool {
+        let did = cx.store.did
+        var tried = inside
+        while true {
+            // The picks are this group's only while the form still says so.
+            if draft.where == .group, draft.group == group { asked.edit(.invitees(picker.state.chosen)) }
+            guard let next = asked.draft.invitees.first(where: { !tried.contains($0.did) })?.did else { return true }
+            tried.insert(next)
+            await cx.spaces.addMember(group, did: next)
+            guard cx.store.did == did else { return false }
+        }
     }
 }
