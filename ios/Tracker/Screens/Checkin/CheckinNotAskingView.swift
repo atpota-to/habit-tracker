@@ -140,7 +140,7 @@ private struct CheckinOpening: View {
 
     var body: some View {
         let isPad = layout == .desktop
-        LoadingRegion(label: "Opening \(name.lowercased())") {
+        LoadingRegion(label: CheckinNotAsking.opening(name)) {
             RoundedRectangle.rounded(Radius.checkinCard).fill(Palette.checkinRaised)
                 .frame(maxWidth: isPad ? 640 : .infinity, minHeight: isPad ? 0 : 560, maxHeight: isPad ? 560 : .infinity)
         }

@@ -236,6 +236,9 @@ public extension CheckinFlow {
 
 /// The words where a check-in has no card up, and what can be done about it.
 public struct CheckinNotAsking: Sendable, Hashable {
+    /// While its card can't be drawn yet.
+    public static func opening(_ name: String) -> String { "Opening \(GoalText.jsLowerCase(name))" }
+
     public enum Press: Sendable, Hashable {
         /// Read the account again (busy while it does), or open it afresh.
         case tryAgain

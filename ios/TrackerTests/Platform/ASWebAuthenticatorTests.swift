@@ -15,7 +15,7 @@ import UIKit
 /// A web server on this device, with one page that sends the sheet back to the
 /// app and another that stays.
 private final class FakeHost: Sendable {
-    static let answer = "to.atpota.tracker://oauth/callback?session=not-a-token&did=did%3Aplc%3Atest"
+    nonisolated static let answer = "to.atpota.tracker://oauth/callback?session=not-a-token&did=did%3Aplc%3Atest"
     private let listener: NWListener
 
     init() throws {

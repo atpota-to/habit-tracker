@@ -354,6 +354,9 @@ import TrackerKit
         let broken = FakeHealthFile(Data("no".utf8))
         #expect(try AnchorStore(broken).types().isEmpty)
         #expect(broken.aside == Data("no".utf8))
+        // Until nothing here is linked.
+        try AnchorStore(broken).forget()
+        #expect(broken.aside == nil && broken.data == nil)
         let locked = FakeHealthFile(Data("no".utf8), isLocked: true)
         #expect(throws: CocoaError.self) { try AnchorStore(locked).set(anchor, of: Self.steps) }
         #expect(locked.aside == nil && locked.data != nil)
