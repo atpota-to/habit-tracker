@@ -77,6 +77,7 @@ final class PreviewHost: Sendable {
         let uri = repo.space.flatMap {
             SpaceURI.buildRecord(spaceUri: $0, authorDid: repo.did, collection: collection, rkey: rkey)
         } ?? buildAtUri(did: repo.did, collection: collection, rkey: rkey)
+        ZZWrites.say("put", uri, value)
         return state.withLock { state in
             state.written += 1
             let record = RepoRecord(uri: uri, rkey: rkey, cid: Self.cid(uri, version: state.written), collection: collection,
@@ -87,6 +88,7 @@ final class PreviewHost: Sendable {
     }
 
     func remove(_ repo: Repo, _ collection: String, _ rkey: String) {
+        ZZWrites.say("delete", (repo.space ?? repo.did) + "/" + collection + "/" + rkey, [:])
         state.withLock { $0.repos[repo]?[collection]?[rkey] = nil }
     }
 
@@ -235,3 +237,14 @@ final class PreviewIDSource: IDSource {
     func opId() -> String { "preview-\(String(next(), radix: 36))" }
 }
 #endif
+
+enum ZZWrites {
+    static func say(_ verb: String, _ uri: String, _ value: JSONObject) {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-drive"), args.indices.contains(i + 1) else { return }
+        let e = JSONEncoder(); e.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let line = verb + " " + uri + " " + ((try? e.encode(JSONValue.object(value))).flatMap { String(data: $0, encoding: .utf8) } ?? "?") + "\n"
+        let url = URL(filePath: args[i + 1]).appending(path: "writes.jsonl")
+        if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close() } else { try? Data(line.utf8).write(to: url) }
+    }
+}
