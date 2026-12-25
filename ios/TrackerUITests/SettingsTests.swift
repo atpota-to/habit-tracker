@@ -6,12 +6,14 @@
 import XCTest
 
 nonisolated final class SettingsTests: XCTestCase {
+    private static let size = "-UIPreferredContentSizeCategoryName"
+
     @MainActor private func open(_ route: String, _ arguments: String...) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         // At a size of its own: a shared simulator keeps the last one it was given.
-        app.launchArguments = ["-fixture", "default", "-route", route,
-                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"] + arguments
+        app.launchArguments = ["-fixture", "default", "-route", route]
+            + (arguments.contains(Self.size) ? [] : [Self.size, "UICTContentSizeCategoryL"]) + arguments
         app.launch()
         return app
     }
@@ -118,19 +120,33 @@ nonisolated final class SettingsTests: XCTestCase {
         XCTAssertEqual(unblock.count, before)
     }
 
+    /// Each page, and the first words on it.
+    private static let pages = [("/settings", "Pause check-ins"), ("/settings/blocked", "Blocked accounts"),
+                                ("/settings/spaces", "Private spaces"), ("/settings/invites", "Your link")]
+
     @MainActor func testTheyPassTheSystemsAudit() throws {
-        for (route, here) in [("/settings", "Pause check-ins"), ("/settings/blocked", "Blocked accounts"),
-                              ("/settings/spaces", "Private spaces"), ("/settings/invites", "Your link")] {
+        for (route, here) in Self.pages {
             let app = open(route, "-social", "-spaces")
             XCTAssertTrue(app.descendants(matching: .any)[here].firstMatch.waitForExistence(timeout: 60), route)
-            try auditPage(app, route)
+            try auditThemes(app, route)
         }
-        for (row, out) in [("Pause check-ins", "Cancel"), ("Theme", "Done"), ("Your data", "Cancel"), ("Agent access", "Close")] {
-            let app = open("/settings")
-            XCTAssertTrue(app.buttons[row].firstMatch.waitForExistence(timeout: 60), row)
-            app.buttons[row].firstMatch.tap()
-            XCTAssertTrue(app.buttons[out].firstMatch.waitForExistence(timeout: 10), row)
-            try auditSheet(app, row)
+    }
+
+    @MainActor func testTheSheetsPassTheSystemsAudit() throws {
+        for (sheet, out) in [("pause", "Pause check-ins"), ("engagement", "Done"), ("data", "Download"), ("agent", "Copy")] {
+            let app = open("/settings", "-sheet", "setting:\(sheet)")
+            XCTAssertTrue(app.buttons[out].firstMatch.waitForExistence(timeout: 60), sheet)
+            try auditThemes(app, sheet, isSheet: true)
+        }
+    }
+
+    /// Nothing is cut or past the side at the largest text, and it is all read.
+    @MainActor func testTheLargestText() throws {
+        for (route, here) in Self.pages {
+            let app = open(route, "-social", "-spaces", Self.size, "UICTContentSizeCategoryAccessibilityXXXL")
+            XCTAssertTrue(app.descendants(matching: .any)[here].firstMatch.waitForExistence(timeout: 60), route)
+            try assertFits(app, route)
+            try auditPage(app, route)
         }
     }
 }

@@ -38,12 +38,13 @@ struct GroupsCarousel: View {
         let layout = textSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: Space.s2))
         return layout {
-            SectionHead(title: "Groups and challenges")
+            SectionHead(title: "Groups and challenges").accessibilitySortPriority(1)
             Button { router.openGroups() } label: { SectionActionWords("See all") }
                 .buttonStyle(.concept(.text, size: .sm))
                 .accessibilityLabel(Text(verbatim: "See all groups and challenges"))
                 .modifier(SectionActionInset())
         }
+        .accessibilityElement(children: .contain)
         .padding(.leading, 6)
     }
 
