@@ -7,11 +7,24 @@
 import XCTest
 
 nonisolated final class ChallengeUITests: XCTestCase {
+    private static let size = "-UIPreferredContentSizeCategoryName"
+    /// Start something together's three, and what each one's button says.
+    private static let steps = [("", "Next: the rules"), ("rules;tracker=Run", "Next: who it’s for"),
+                                ("who;tracker=Run;win=most;name=Winter miles", "Create Winter miles")]
+
+    /// What each of them reads before that button.
+    private static let reads = [
+        "Next: the rules": ["What will it count?", "Start from", "One of my trackers", "Something new"],
+        "Next: who it’s for": ["How does it work?", "How it’s won", "Most km", "Reach a target", "Every day", "Name", "Starts", "Ends"],
+        "Create Winter miles": ["Who’s it for?", "Where it runs", "A public challenge", "A private group", "Invite people", "Take part, counting Run"],
+    ]
+
     @MainActor private func open(_ route: String, _ arguments: [String] = ["-social", "-spaces"]) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         // The size a finger meets them at, whatever this device was left at.
-        app.launchArguments = ["-fixture", "default", "-route", route, "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"] + arguments
+        app.launchArguments = ["-fixture", "default", "-route", route]
+            + (arguments.contains(Self.size) ? [] : [Self.size, "UICTContentSizeCategoryL"]) + arguments
         app.launch()
         return app
     }
@@ -194,15 +207,39 @@ nonisolated final class ChallengeUITests: XCTestCase {
 
     @MainActor func testTheyPassTheSystemsAudit() throws {
         var app = open("challenge:Autumn kilometres")
-        XCTAssertTrue(says(app, "Standings").waitForExistence(timeout: 60))
-        try auditPage(app, "the challenge")
+        XCTAssertTrue(app.textFields["Add a note"].waitForExistence(timeout: 60))
+        try assertReads(app, ["Autumn kilometres", "Standings", "Rank 1, ", "Rank 2, ", "Notes", "Add a note", "Post"], "a challenge")
+        try auditThemes(app, "a challenge")
 
-        app = open("/friends/groups/new")
-        XCTAssertTrue(says(app, "What will it count?").waitForExistence(timeout: 60))
-        try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
-            XCTContext.runActivity(named: "\(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-            // How far along it is: read, never pressed.
-            return issue.auditType == .hitRegion && issue.element?.label == "Start something together progress"
+        app = open("challenge:100 km in November")
+        press(app.buttons["Join"].firstMatch)
+        XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 20))
+        try auditThemes(app, "joining one", isSheet: true)
+    }
+
+    @MainActor func testStartingOnePassesTheSystemsAudit() throws {
+        for (step, next) in Self.steps {
+            let app = open("/friends/groups/new", ["-social", "-spaces"] + (step.isEmpty ? [] : ["-new-challenge", step]))
+            XCTAssertTrue(app.buttons[next].firstMatch.waitForExistence(timeout: 60), step)
+            // An iPad shows how it will look beside the form: read after it.
+            let isPad = UIDevice.current.userInterfaceIdiom == .pad
+            try assertReads(app, (Self.reads[next] ?? []) + [next] + (isPad ? ["How it will look"] : []), next)
+            try auditThemes(app, "starting one: \(next)")
+        }
+    }
+
+    /// Nothing is cut or past the side at the largest text, and it is all read.
+    @MainActor func testTheLargestText() throws {
+        let largest = ["-social", "-spaces", Self.size, "UICTContentSizeCategoryAccessibilityXXXL"]
+        var app = open("challenge:Autumn kilometres", largest)
+        XCTAssertTrue(says(app, "Standings").waitForExistence(timeout: 60))
+        try assertFits(app, "a challenge")
+        try auditPage(app, "a challenge")
+        for (step, next) in Self.steps {
+            app = open("/friends/groups/new", largest + (step.isEmpty ? [] : ["-new-challenge", step]))
+            XCTAssertTrue(app.buttons[next].firstMatch.waitForExistence(timeout: 60), step)
+            try assertFits(app, next)
+            try auditPage(app, next)
         }
     }
 }

@@ -333,7 +333,11 @@ import TrackerKit
             try file.moveAside()
             #expect(try file.read() == nil)
         }
-        #expect(try Data(contentsOf: folder.appending(path: "health-device.unreadable.json")) == Data("two".utf8))
+        let aside = folder.appending(path: "health-device.unreadable.json")
+        #expect(try Data(contentsOf: aside) == Data("two".utf8))
+        try file.removeAside()
+        try file.removeAside()
+        #expect(!FileManager.default.fileExists(atPath: aside.path(percentEncoded: false)))
     }
 
     @Test func anchorsKept() throws {

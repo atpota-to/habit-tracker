@@ -47,7 +47,7 @@ struct CoverView: View {
     @ViewBuilder private var picture: some View {
         let request = request
         if let request, request.url != failed {
-            AsyncImage(request: request) { phase in
+            RemoteImage(request, side: 54) { phase in
                 switch phase {
                 case .success(let image): image.resizable().scaledToFill().accessibilityIgnoresInvertColors()
                 case .failure: Color.clear.onAppear { failed = request.url }

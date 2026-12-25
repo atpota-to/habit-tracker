@@ -91,6 +91,24 @@ import Testing
         #expect(net.urls[0].contains("LIMIT+30&"))
     }
 
+    /// Bookhive's catalogue is its readers', and anyone edits Wikidata.
+    @Test func whatACatalogueSaysIsHeld() async throws {
+        let long = String(repeating: "W", count: 100_000)
+        let book: JSONValue = ["id": "bk_1", "title": .string("Emma\n\n\u{202E}" + long), "authors": .string("A\u{301}da\tBo\n B\t" + long)]
+        let many = (0..<4000).map { JSONValue.object(["id": .string("x\($0)"), "title": "T", "authors": "A"]) }
+        let books = try await Self.service(MockTransport(.json(["books": .array([book] + many)]))).searchBooks("Emma")
+        #expect(books.count == CatalogService.defaultLimit)
+        #expect(books[0].title.count <= 201 && books[0].title.unicodeScalars.starts(with: "Emma \u{202E}W".unicodeScalars))
+        #expect(books[0].title.unicodeScalars.last == "\u{202C}")
+        #expect(Library.authorsList(.string(books[0].authors)) == ["A\u{301}da", "Bo B", String(repeating: "W", count: 200)])
+
+        func text(_ s: String) -> JSONValue { ["value": .string(s)] }
+        let names = (1...30).map { "Director Number \($0)" }
+        let rows = (1...40).map { JSONValue.object(["title": text("\(long)"), "tmdb": text("\($0)"), "directors": text(names.joined(separator: "|"))]) }
+        let films = try await Self.service(MockTransport(.json(["results": ["bindings": .array(rows)]]))).searchFilms("Paris")
+        #expect(films.count == CatalogService.defaultLimit && films[0].title.count == 200 && films[0].directors == names)
+    }
+
     @Test func aSearchGivenUpOn() async throws {                                                                // 8
         let (begun, signal) = AsyncStream.makeStream(of: Void.self)
         let net = MockTransport { _ in

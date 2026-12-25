@@ -179,8 +179,14 @@ private struct JournalEntryView: View {
     private var head: some View {
         HStack(spacing: Space.s2) {
             let time = Text(verbatim: item.time).type(.caption, weight: .bold).foregroundStyle(Palette.dim)
-            if actions.isEmpty { time.accessibilityFocused(focus, equals: .entry(item.id)) } else { time }
-            if !item.choice.isEmpty { Chip(item.choice, color: TrackerLabels.colorIdOf(tracker), size: .sm) }
+            // Before the menu, and the word picked, which are both taller.
+            Group {
+                if actions.isEmpty { time.accessibilityFocused(focus, equals: .entry(item.id)) } else { time }
+            }
+            .accessibilitySortPriority(2)
+            if !item.choice.isEmpty {
+                Chip(item.choice, color: TrackerLabels.colorIdOf(tracker), size: .sm).accessibilitySortPriority(1)
+            }
             Spacer(minLength: 0)
             if !actions.isEmpty {
                 MoreMenu(label: menuLabel, items: actions)

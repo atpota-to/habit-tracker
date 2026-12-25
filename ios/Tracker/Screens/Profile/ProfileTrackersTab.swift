@@ -32,6 +32,7 @@ struct ProfileTrackersTab: View {
                 HiddenHeading("Public trackers")
                 MinuteClock { now in PublicTilesGrid(label: "Public trackers", tiles: tiles(rows, now: now)) { trackThisToo?.copy($0) } }
             }
+            .accessibilityElement(children: .contain)
         }
     }
 

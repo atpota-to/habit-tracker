@@ -115,6 +115,18 @@ import Testing
         #expect(try TrackerJSON.decoder.decode(OutboxOp.self, from: TrackerJSON.encoder.encode(op)) == op)
     }
 
+    /// A record as deep as a host may send it is still there after a relaunch.
+    @Test func aDeepRecord() throws {
+        var deep: JSONValue = 1
+        for _ in 0 ..< OrderedJSON.maxNesting - 2 { deep = [deep] }
+        let file = MemoryOutboxLog()
+        var op = V.op("a", "number", "t1", ts: 1)
+        op.record = ["name": "Deep", "x": deep]
+        let beside = V.op("b", "entry", "e1", ts: 2)
+        try file.open().add([op, beside])
+        #expect(try file.open().ops(for: V.me) == [op, beside])
+    }
+
     /// An op the web stored before ids, `since` and `versions`.
     @Test func anOldOp() throws {
         let old = #"{"key":"k","did":"did:plc:me","type":"put","collection":"c","rkey":"r","record":{"a":1},"ts":5}"#
@@ -201,6 +213,22 @@ import Testing
             .appendingPathComponent("outbox-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         try body(folder)
+    }
+
+    /// Written over where it is, open or not, and on from its end.
+    @Test func overwrittenOnDisk() throws {
+        try withFolder { folder in
+            let url = StoreFiles(root: folder).outboxLog
+            let file = OutboxDiskFile(url: url)
+            #expect(throws: (any Error).self) { try file.overwrite(with: Data("a".utf8)) }
+            try file.append(Data("a line\n".utf8))
+            try file.overwrite(with: Data("b\n".utf8))
+            #expect(try OutboxDiskFile(url: url).read() == Data("b\n\n\n\n\n\n".utf8))
+            try OutboxDiskFile(url: url).overwrite(with: Data())
+            #expect(throws: (any Error).self) { try file.overwrite(with: Data("too long".utf8)) }
+            try file.append(Data("c\n".utf8))
+            #expect(try OutboxDiskFile(url: url).read() == Data("\n\n\n\n\n\n\nc\n".utf8))
+        }
     }
 
     @Test func onDisk() throws {

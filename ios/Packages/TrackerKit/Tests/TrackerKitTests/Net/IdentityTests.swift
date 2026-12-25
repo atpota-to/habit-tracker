@@ -270,4 +270,22 @@ struct IdentityTests {
         let base = "https://pds.example/xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3Aa&collection=c.d.e"
         #expect(net.urls.prefix(3) == [base + "&limit=100&cursor=a%2Bb%2Fc%3D", base + "&limit=5", base + "&limit=100"])
     }
+
+    /// Whoever keeps the host says how long a page of theirs is, and what a record of it holds.
+    @Test func aPageOfSomeoneElses() async throws {
+        let long = JSONValue.string(String(repeating: "lorem ipsum ", count: 5000))
+        let record: JSONValue = ["uri": "at://did:plc:a/c.d.e/r", "value": ["name": long, "goal": ["type": "reach"]]]
+        let net = MockTransport(
+            .json(["records": .array([record])]), .json(["records": .array([record, record])]),
+            .json(["id": "did:plc:a", "service": [["id": "#atproto_pds", "serviceEndpoint": "https://pds.example"]]]), .json(record))
+        let r = resolver(net)
+        let page = try await r.listRecordsFromPds(pdsEndpoint: "https://pds.example", did: "did:plc:a", collection: "c.d.e", limit: 1)
+        let value = page["records"]?.arrayValue?.first?.objectValue?["value"]?.objectValue
+        #expect(value?["name"]?.stringValue?.count == 200)
+        #expect(value?["goal"] == ["type": "reach"])
+        await #expect(throws: DecodingError.self) {
+            try await r.listRecordsFromPds(pdsEndpoint: "https://pds.example", did: "did:plc:a", collection: "c.d.e", limit: 1)
+        }
+        #expect(try await r.getRecordFromPds("did:plc:a", collection: "c.d.e", rkey: "r").value["name"]?.stringValue?.count == 200)
+    }
 }

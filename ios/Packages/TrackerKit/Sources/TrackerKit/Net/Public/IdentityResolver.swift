@@ -151,14 +151,22 @@ public actor IdentityResolver {
             return s
         }
         return PdsRecord(did: did, pdsEndpoint: owner.pdsEndpoint, uri: text("uri") ?? "at://\(did)/\(collection)/\(rkey)",
-                         cid: text("cid"), value: data?["value"]?.objectValue ?? [:])
+                         cid: text("cid"), value: data?["value"]?.foreign.objectValue ?? [:])
     }
 
     /// One page of a collection, read signed out: the PDS's `{ records, cursor? }`
-    /// as it is. An answer with no list in it throws, where the web's callers
-    /// read it as an empty page; `null` is some hosts' empty one.
+    /// with its records held to what a record can say (`foreign`). An answer
+    /// with no list in it throws, where the web's callers read it as an empty
+    /// page; `null` is some hosts' empty one. So does a page of more than was
+    /// asked for: how much is held is the asker's to say.
     public func listRecordsFromPds(pdsEndpoint: String, did: String, collection: String,
                                    cursor: String? = nil, limit: Int = 100) async throws -> JSONObject {
+        try await recordsPage(pdsEndpoint: pdsEndpoint, did: did, collection: collection, cursor: cursor, limit: limit).page
+    }
+
+    /// `listRecordsFromPds`, and how many bytes the page was.
+    func recordsPage(pdsEndpoint: String, did: String, collection: String, cursor: String?, limit: Int) async throws
+        -> (page: JSONObject, bytes: Int) {
         let page = cursor.flatMap { $0.isEmpty ? nil : $0 }
         let query = FormURLEncoding.query(items: [
             ("repo", .string(did)), ("collection", .string(collection)), ("limit", .int(limit)),
@@ -168,11 +176,13 @@ public actor IdentityResolver {
         guard response.ok else {
             throw HTTPStatusError(status: response.status, message: "listRecords \(response.status) for \(did)/\(collection)")
         }
-        let answer = try Self.answer(response)
+        var answer = try Self.answer(response)
         guard let records = answer["records"], records.isNull || records.arrayValue != nil else {
             throw Self.unreadable("The page has no records")
         }
-        return answer
+        guard records.arrayValue?.count ?? 0 <= limit else { throw Self.unreadable("The page has more records than it may") }
+        answer["records"] = records.foreign
+        return (answer, response.body.count)
     }
 
     // MARK: Pieces

@@ -416,7 +416,7 @@ public enum WorkoutImport {
                 j -= 1
             }
             guard let twin else { continue }
-            let file = listed[twin].item.fileName
+            let file = JSONValue.foreignLine(listed[twin].item.fileName)
             listed[i].item.already = .listed
             if item.note == nil { listed[i].item.note = "Also in \(file.isEmpty ? "another file" : file)." }
             listed[i].item.checked = false

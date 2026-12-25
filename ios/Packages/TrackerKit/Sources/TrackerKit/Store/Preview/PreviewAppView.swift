@@ -379,7 +379,7 @@ struct PreviewAppView: Sendable {
             }
             guard !counted.isEmpty else { return nil }
             let values = counted.compactMap { $0["value"]?.intValue }
-            let total: JSONValue = values.isEmpty ? .null : .int(values.reduce(0, +))
+            let total: JSONValue = values.isEmpty ? .null : .int(values.reduce(0, &+))
             let days = JSONValue.int(Set(counted.map { text($0, "entry_date") }).count)
             let byDays = c["goal"]?.objectValue?["type"]?.stringValue == GoalType.streak.rawValue
             return ["challenge_uri": p["challenge_uri"] ?? .null, "participant_did": p["did"] ?? .null,

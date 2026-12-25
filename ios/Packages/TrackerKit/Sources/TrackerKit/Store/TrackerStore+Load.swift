@@ -60,6 +60,8 @@ private struct LoadReads {
     var partial = false
     /// The singletons whose read came back, a record or none.
     var confirmed: Set<SingletonSlice> = []
+    /// The public tracker collections whose read came back.
+    var trackersRead: Set<String> = []
     /// The occurrences came from the host, not from the store.
     var occurrencesRead = false
     var clock = ClockResolution.Read.failed
@@ -117,10 +119,10 @@ private extension TrackerStore {
 
         var out = LoadReads()
         out.base.entriesByTracker = try await entries.value.get()
-        for read in trackerReads {
+        for (substrate, read) in zip(Substrate.allCases, trackerReads) {
             let (list, failed) = await read.value
             out.base.trackers += list
-            if failed { out.partial = true }
+            if failed { out.partial = true } else { out.trackersRead.insert(substrate.collection.nsid) }
         }
         out.base.trackers = out.base.trackers.newestFirst()
         for (slice, read) in lists {
@@ -199,6 +201,7 @@ private extension TrackerStore {
                                                changedHere: timerEpoch != clockEpoch, cal: clock.cal)
         let now = clock.now()
         known.formUnion(reads.confirmed)
+        trackerReads = reads.trackersRead
         spaceTrackerReads = merged.trackersRead
         spaceEntryReads = merged.entriesRead
         if merged.partsRead {
@@ -264,7 +267,7 @@ private extension TrackerStore {
     // MARK: The clock
 
     func settleClock(_ clock: ClockResolution) {
-        if clock.dropSingleton { enqueueDelete(.timer, "self") }
+        if clock.dropSingleton { enqueueTimer(nil, knowing: clock.handoff?.running) }
         if let handoff = clock.handoff { commitClock(handoff.running, endedAt: handoff.endedAt) }
     }
 }

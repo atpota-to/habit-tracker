@@ -145,20 +145,21 @@ nonisolated final class OverlayTests: XCTestCase {
     }
 
     @MainActor func testTheComposerPassesTheSystemsAudit() throws {
-        try audit(open("-sheet", "compose:mentions"), once: "Post to Bluesky")
+        let app = open("-sheet", "compose:mentions")
+        XCTAssertTrue(app.staticTexts["Post to Bluesky"].waitForExistence(timeout: 60))
+        // The page's own words show round a sheet on an iPad.
+        try auditSheet(app, "the composer", covers: UIDevice.current.userInterfaceIdiom == .phone)
     }
 
+    /// On a page with no words where the toasts stand: the audit has no element
+    /// for a word half covered, as some of Home's are on an iPad.
     @MainActor func testTheToastsPassTheSystemsAudit() throws {
-        try audit(open("-toast", "three"), once: "Logged 42m of Reading")
-    }
-
-    @MainActor private func audit(_ app: XCUIApplication, once words: String) throws {
-        XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 60))
-        try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
-            XCTContext.runActivity(named: "\(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-            // The system's own tab bar; and a handle is a name, whatever it is made of.
-            return issue.element?.elementType == .tabBar || issue.element?.label.hasPrefix("@") == true
-        }
+        // On its side a phone has no such page.
+        if UIDevice.current.userInterfaceIdiom == .phone { XCUIDevice.shared.orientation = .portrait }
+        let app = open("-toast", "three", "-route", "/settings/blocked")
+        XCTAssertTrue(app.staticTexts["Logged 42m of Reading"].waitForExistence(timeout: 60))
+        try auditSheet(app, "the toasts", covers: true)
+        try assertReads(app, ["Your sign-in has ended", "Sign in", "Logged 42m of Reading", "Dismiss"], "the toasts")
     }
 }
 

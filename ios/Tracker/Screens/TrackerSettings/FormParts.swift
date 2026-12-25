@@ -125,6 +125,8 @@ struct FormPair<Content: View>: View {
     var body: some View {
         FormPairLayout(gap: gap, stacks: textSize.isAccessibilitySize) { content }
             .environment(\.controlsShareALine, !textSize.isAccessibilitySize)
+            // The one on the left takes a sort priority where the other starts higher.
+            .accessibilityElement(children: .contain)
     }
 }
 
@@ -314,9 +316,12 @@ struct ItemCard<Actions: View, Content: View>: View {
             layout {
                 Text(verbatim: title).type(.rowSm, weight: .heavy, face: .display).heading(headingLevel)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilitySortPriority(1)
                 actions
             }
             .frame(minHeight: Size.target)
+            // Its name, then its Remove, which starts higher.
+            .modifier(ReadInOrder(isOn: Actions.self != EmptyView.self))
             content
         }
         .modifier(FieldsCard(name: title, onCard: onCard))
@@ -473,6 +478,7 @@ struct OptionalDateField: View {
                     Button("Pick a day") { day = cal.dayKey(start) }
                         .buttonStyle(.concept(.outline, size: .sm, icon: .calendar))
                         .accessibilityLabel(Text(verbatim: "\(full), not set. Pick a day"))
+                        .accessibilityInputLabels([Text(verbatim: "Pick a day"), Text(verbatim: spoken)])
                 }
             }
         }

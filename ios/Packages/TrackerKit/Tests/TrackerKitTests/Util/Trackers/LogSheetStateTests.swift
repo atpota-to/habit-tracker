@@ -122,12 +122,13 @@ import Testing
         #expect(s.amount == 3 && s.note == "windy")
         s.choose(.yesterday)
         #expect(s.amount == 6.1 && s.note == "")
-        // Midnight moves today, as another day does.
+        // Midnight moves today, as another day does, while nothing is typed
+        // (`LogSheetMidnightTests` has the rest).
         s.choose(.today)
-        s.amount = 3
+        #expect(s.amount == 4.9)
         world.now = B.utc.make(2026, 9, 19, 0, 1)
         s.update(world.reading)
-        #expect(s.date == "2026-10-19" && s.amount != 3)
+        #expect(s.date == "2026-10-19" && s.amount != 4.9)
     }
 
     // MARK: An amount
