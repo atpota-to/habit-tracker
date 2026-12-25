@@ -27,6 +27,8 @@
 //   -referrals <n>            how many people joined through the account's link
 //                             (with -social; 1 to 100)
 //   -referral <who>           a pending invite from one of the people (first run asks)
+//   -accounts                 this device has signed in with more accounts: Mira,
+//                             still signed in, and Jonas, signed out
 //   -bsky-profile [hold|error]   the account has a Bluesky profile (first run
 //                             offers it), or its read never answers, or fails
 
@@ -122,6 +124,7 @@ public struct PreviewArguments: Sendable, Hashable {
     public var referrals: Int
     /// Whose link this account came by: a key, a name, a handle or a DID.
     public var referral: String?
+    public var accounts: Bool
     public var bskyProfile: Bool
     /// How a read of that profile goes wrong; nil: it answers.
     public var bskyLookup: HostMode?
@@ -133,7 +136,7 @@ public struct PreviewArguments: Sendable, Hashable {
                 appView: AppViewMode? = nil, spaces: Spaces = .unset, host: HostFailure? = nil, offline: Bool = false,
                 booting: Bool = false, firstLoad: FirstLoad? = nil, cold: Bool = false, units: Units? = nil,
                 unread: Bool = false, push: Push = .granted, stripe: Stripe? = nil, referrals: Int = 0, referral: String? = nil,
-                bskyProfile: Bool = false, bskyLookup: HostMode? = nil, health: Health? = nil) {
+                accounts: Bool = false, bskyProfile: Bool = false, bskyLookup: HostMode? = nil, health: Health? = nil) {
         var flags = variant.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
         signedOut = flags.contains("signed-out")
         flags = flags.compactMap { flag in
@@ -163,6 +166,7 @@ public struct PreviewArguments: Sendable, Hashable {
         self.stripe = stripe
         self.referrals = referrals
         self.referral = referral
+        self.accounts = accounts
         self.bskyProfile = bskyProfile
         self.bskyLookup = bskyLookup
         self.health = health
@@ -209,19 +213,19 @@ public struct PreviewArguments: Sendable, Hashable {
                   offline: has(.offline), booting: has(.booting), firstLoad: try one(.firstLoad, FirstLoad.self),
                   cold: has(.cold), units: try value(.units).map(Self.units), unread: has(.unread),
                   push: try one(.push, Push.self) ?? .granted, stripe: try one(.stripe, Stripe.self),
-                  referrals: try value(.referrals).map(Self.referrals) ?? 0, referral: value(.referral), bskyProfile: has(.bskyProfile),
-                  bskyLookup: try one(.bskyProfile, HostMode.self), health: try one(.health, Health.self))
+                  referrals: try value(.referrals).map(Self.referrals) ?? 0, referral: value(.referral), accounts: has(.accounts),
+                  bskyProfile: has(.bskyProfile), bskyLookup: try one(.bskyProfile, HostMode.self), health: try one(.health, Health.self))
     }
 
     private enum Flag: String {
         case fixture = "-fixture", route = "-route", now = "-now", clock = "-clock", social = "-social", spaces = "-spaces", pds = "-pds"
         case offline = "-offline", booting = "-booting", firstLoad = "-first-load", cold = "-cold", units = "-units"
         case unread = "-unread", push = "-push", stripe = "-stripe", referrals = "-referrals", referral = "-referral"
-        case bskyProfile = "-bsky-profile", health = "-health"
+        case accounts = "-accounts", bskyProfile = "-bsky-profile", health = "-health"
 
         var takesValue: Bool {
             switch self {
-            case .offline, .booting, .cold, .unread: false
+            case .offline, .booting, .cold, .unread, .accounts: false
             default: true
             }
         }

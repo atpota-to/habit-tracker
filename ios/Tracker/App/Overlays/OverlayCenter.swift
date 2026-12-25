@@ -46,11 +46,14 @@ typealias AppOverlay = OverlayQueue.Overlay<OverlayPayload>
     /// space): it never comes up, and this says why.
     @ObservationIgnored var refuses: (SharePayload) -> Bool = { _ in false }
 
+    /// The sheet that is down while a page behind it asks something.
+    private var aside: String?
+
     var open: [AppOverlay] { stack.open }
     var held: [AppOverlay] { stack.held }
 
-    /// The one drawn: the newest open.
-    var presented: AppOverlay? { stack.open.last }
+    /// The one drawn: the newest open, and none while one stands aside.
+    var presented: AppOverlay? { aside == nil ? stack.open.last : nil }
 
     @discardableResult
     private func open(_ payload: OverlayPayload) -> String {
@@ -97,6 +100,19 @@ typealias AppOverlay = OverlayQueue.Overlay<OverlayPayload>
     /// line (C-186).
     func setOverlayBusy(_ id: String?, _ isBusy: Bool) {}
 
+    // MARK: Standing aside
+
+    /// Takes a sheet down for a page behind it to ask something, which it
+    /// couldn't under one. It is still open: a held post waits for it.
+    func standAside(_ id: String) {
+        if stack.open.contains(where: { $0.id == id }) { aside = id }
+    }
+
+    /// Puts it up again as it was, unless it has been closed.
+    func comeBack(_ id: String) {
+        if aside == id { aside = nil }
+    }
+
     // MARK: Closing
 
     func close(_ id: String) {
@@ -117,6 +133,7 @@ typealias AppOverlay = OverlayQueue.Overlay<OverlayPayload>
     /// never opens as the next.
     func closeAll() {
         stack.closeAll()
+        aside = nil
         kept = [:]
     }
 
@@ -128,11 +145,12 @@ typealias AppOverlay = OverlayQueue.Overlay<OverlayPayload>
         } else {
             while !stack.held.isEmpty, !stack.holdsCompose(route: route()) {
                 stack.release()
-                guard let next = stack.open.last, case .compose(let payload) = next.payload, refuses(payload) else { return }
+                guard let next = stack.open.last, case .compose(let payload) = next.payload, refuses(payload) else { break }
                 stack.close(next.id)
             }
         }
         kept = kept.filter { id, _ in open.contains { $0.id == id } }
+        if let aside, !open.contains(where: { $0.id == aside }) { self.aside = nil }
     }
 
     // MARK: What a sheet holds

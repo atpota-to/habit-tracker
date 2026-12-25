@@ -9,7 +9,9 @@ nonisolated final class SettingsTests: XCTestCase {
     @MainActor private func open(_ route: String, _ arguments: String...) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-fixture", "default", "-route", route] + arguments
+        // At a size of its own: a shared simulator keeps the last one it was given.
+        app.launchArguments = ["-fixture", "default", "-route", route,
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"] + arguments
         app.launch()
         return app
     }
@@ -111,11 +113,15 @@ nonisolated final class SettingsTests: XCTestCase {
     }
 }
 
-private extension XCUIApplication {
+extension XCUIApplication {
     /// A sheet's own button, where the page under it has one of the same name.
     @MainActor func button(_ name: String, beside other: XCUIElement) -> XCUIElement? {
-        let line = other.frame.midY
-        return buttons.matching(identifier: name).allElementsBoundByIndex.first { abs($0.frame.midY - line) < 2 }
+        // The sheet may still be rising between one frame and the next.
+        for _ in 0..<5 {
+            let line = other.frame.midY
+            if let found = buttons.matching(identifier: name).allElementsBoundByIndex.first(where: { abs($0.frame.midY - line) < 2 }) { return found }
+        }
+        return nil
     }
 }
 

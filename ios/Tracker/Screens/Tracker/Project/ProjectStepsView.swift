@@ -43,7 +43,7 @@ struct ProjectStepsView: View {
                 if !pace.isEmpty { PageNote(pace) }
                 if canChange {
                     if model.total < ProjectSteps.maxSteps {
-                        AddStepField(actions: page.stepActions(on: tracker), onLinked: candidates.isEmpty ? nil : { linking = .adding })
+                        AddStepField(actions: page.stepActions(on: tracker), count: model.rows.count, onLinked: candidates.isEmpty ? nil : { linking = .adding })
                             .padding(.top, Space.s1)
                     } else {
                         PageNote(ProjectStepsEditor.fullNote)
@@ -119,6 +119,8 @@ extension ProjectStepsEditor.Linking {
 
 private struct AddStepField: View {
     let actions: ProjectStepActions
+    /// How many steps are over it.
+    let count: Int
     /// Opens the link sheet; nil with no tracker to link to.
     let onLinked: (() -> Void)?
     @State private var text = ""
@@ -136,6 +138,7 @@ private struct AddStepField: View {
             .submitLabel(.next)
             .onSubmit(add)
             .onChange(of: text) { error = nil }
+            .keptOverKeyboard(while: hasFocus, at: count)
             if let onLinked {
                 Button("Add a step linked to a tracker", action: onLinked)
                     .buttonStyle(.concept(.text, size: .sm, icon: .plug))
@@ -157,6 +160,8 @@ private struct StepsEditList: View {
     let actions: ProjectStepActions
     let onLink: (ProjectStepsEditor.Linking) -> Void
     @FocusState private var focused: String?
+    @AccessibilityFocusState private var read: String?
+    @Environment(\.hardwareKeyboard) private var hasKeyboard
 
     var body: some View {
         VStack(spacing: 10) {
@@ -164,13 +169,16 @@ private struct StepsEditList: View {
                 StepEditRow(row: row, index: index, isLast: index == rows.count - 1, actions: actions, focused: $focused, onLink: onLink) {
                     remove(row, at: index)
                 }
+                .accessibilityFocused($read, equals: row.editID)
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: "Steps, in order"))
     }
 
-    /// The field now in its place takes focus, else the one before.
+    /// The step now in its place takes focus, else the one before. Its field
+    /// does with a hardware keyboard only: on a screen the keys would come up,
+    /// over the Undo.
     private func remove(_ row: StepRow, at index: Int) {
         guard let id = row.resolved.milestone.id, actions.remove(id) != nil else { return }
         let left = rows.filter { $0.editID != row.editID }
@@ -178,7 +186,7 @@ private struct StepsEditList: View {
         let next = left[min(index, left.count - 1)].editID
         Task {
             try? await Task.sleep(for: .milliseconds(50))
-            focused = next
+            if hasKeyboard { focused = next } else { read = next }
         }
     }
 }
@@ -198,6 +206,7 @@ private struct StepEditRow: View {
     let onRemove: () -> Void
     @State private var text: String
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The label over the box, and the 6 between them.
     @ScaledMetric(relativeTo: .footnote) private var labelHeight: CGFloat = 18
 
@@ -243,6 +252,7 @@ private struct StepEditRow: View {
             .padding(.top, stacks ? 0 : labelHeight + 6 + (Size.fieldH - Size.target) / 2)
         }
         .accessibilityElement(children: .contain)
+        .keptOverKeyboard(while: focused.wrappedValue == id)
         // Leaving the field saves it, and so does leaving the editor with the
         // keyboard still up.
         .onChange(of: focused.wrappedValue == id) { _, isTyping in if !isTyping { save() } }
@@ -272,6 +282,6 @@ private struct StepEditRow: View {
     }
 
     private func move(_ dir: Int) {
-        withAnimation(Motion.quick) { actions.move(id, by: dir) }
+        withAnimation(Motion.quick.unless(reduceMotion)) { actions.move(id, by: dir) }
     }
 }

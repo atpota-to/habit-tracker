@@ -366,10 +366,7 @@ extension KeyEquivalent {
         return false
     }
 
-    private static var window: UIWindow? {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        return (scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.keyWindow
-    }
+    private static var window: UIWindow? { .inFront }
 }
 
 extension UIViewController {

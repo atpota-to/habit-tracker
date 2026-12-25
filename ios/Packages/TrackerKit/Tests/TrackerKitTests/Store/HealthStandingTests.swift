@@ -257,10 +257,13 @@ import Testing
             try await w.health.save(row, of: tracker, link: #require(store.healthStanding(tracker).link), editedAt: .now)
         }
         #expect(store.healthTrackers.count == 4)
+        // One in a space that didn't load, and another account's.
+        let away = V.uri(in: V.group, "number", "away"), theirs = "at://did:plc:mira/to.atpota.tracker.number/steps"
+        for uri in [away, theirs] { w.device.update(uri) { $0.syncHere = true; $0.metric = "steps" } }
 
         store.stopHealthEverywhere(deleteCopied: deletes, removeSaved: deletes)
         await world.settle()
-        #expect(store.healthTrackers.isEmpty && w.device.state.trackers.isEmpty)
+        #expect(store.healthTrackers.isEmpty && Array(w.device.state.trackers.keys) == [theirs])
         #expect(store.trackers.allSatisfy { $0.value["health"] == nil })
         #expect(w.stored(steps) == (deletes ? ["12 = 40"] : ["12 = 40", "16 = 900 auto"]))
         #expect(w.health.saved(for: water.uri).isEmpty == deletes && w.health.saved(for: elsewhere.uri).isEmpty == deletes)

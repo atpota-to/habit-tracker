@@ -17,6 +17,7 @@ struct StepsEditor: View {
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.storeClock) private var clock
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .footnote) private var labelHeight: CGFloat = 18
 
     var body: some View {
@@ -130,7 +131,7 @@ struct StepsEditor: View {
     }
 
     private func move(_ index: Int, by dir: Int) {
-        withAnimation(Motion.quick) { editor.move(index, by: dir, in: &steps) }
+        withAnimation(Motion.quick.unless(reduceMotion)) { editor.move(index, by: dir, in: &steps) }
     }
 
     private func remove(_ id: String) {

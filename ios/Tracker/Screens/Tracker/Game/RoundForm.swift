@@ -31,6 +31,7 @@ struct RoundForm: View {
             VStack(alignment: .leading, spacing: Space.s3) {
                 RoundInputs(tracker: tracker, opponent: Scorecard.oppName(session.entry), state: $state, focus: $focus, onSubmit: add)
                 Button(label, action: add).buttonStyle(.concept(.secondary, size: .md, icon: .plus))
+                    .keptOverKeyboard(while: focus != nil, at: label)
             }
             .accessibilityElement(children: .contain)
             .task(id: session.rkey) {
@@ -127,8 +128,7 @@ private struct RoundInputs: View {
 
     private func side(_ side: MatchSide, named name: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            // Each input says whose it is.
-            Text(verbatim: name).type(.secondary, weight: .heavy).lineLimit(1).foregroundStyle(Palette.ink).accessibilityHidden(true)
+            Text(verbatim: name).type(.secondary, weight: .heavy).lineLimit(1).foregroundStyle(Palette.ink)
             inputs(side, named: name)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
