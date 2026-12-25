@@ -19,6 +19,8 @@ public protocol HealthDeviceFile: Sendable {
     func write(_ data: Data) throws
     /// Keeps the file, under another name, out of the next write's way.
     func moveAside() throws
+    /// Deletes the one kept so, if there is one.
+    func removeAside() throws
 }
 
 /// What such a file holds.
@@ -79,6 +81,22 @@ protocol HealthFileState: Hashable, Sendable {
         guard save(next) else { return false }
         state = next
         return true
+    }
+
+    /// `change` for an account that leaves this device. Bytes that weren't
+    /// understood may be about it, so they go too, set aside or not.
+    func forget(_ make: @escaping (inout State) -> Void) {
+        change(make)
+        guard let file, !isHeld else { return }
+        if keepsOldFile {
+            keepsOldFile = false
+            save(state)
+        }
+        do {
+            try file.removeAside()
+        } catch {
+            log(.warning, "\(name): the one set aside is still there")
+        }
     }
 
     /// Reads a file that couldn't be read, with the changes made since on top,

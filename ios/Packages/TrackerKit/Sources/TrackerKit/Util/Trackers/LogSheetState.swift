@@ -7,8 +7,11 @@
 //
 // It opens on a tracker, on none (the picker asks which, `LogPicker`) or on
 // one entry (History's Edit). The inputs fill when the tracker, the day or
-// the entry changes, never when the store does: what is typed stays. Two
-// things move them meanwhile:
+// the entry changes, never when the store does: what is typed stays. Nor when
+// the day turns under it: a sheet with something typed keeps its date, so
+// Today's becomes Yesterday's (the web fills it anew, and what was typed is
+// gone), one with nothing typed moves to the new day, and an edit is its own
+// day's for good. Two things move the inputs meanwhile:
 //
 //   - the reader's units (the account's setting, changed on another device):
 //     a measured figure moves to the new unit through its stored integer, so
@@ -204,6 +207,8 @@ public struct LogSheetState: Sendable {
     private var draftSeed: EntryRef?
     /// The tracker, day and entry the inputs were filled for.
     private var filled: [String?]?
+    /// The inputs with nothing typed.
+    private var untyped = Typed()
     /// The system and plan the typed figures read in.
     private var held: (system: UnitSystem, plan: AmountPlan?)
     /// What a save on its way says when it lands.
@@ -223,9 +228,27 @@ public struct LogSheetState: Sendable {
     // MARK: - What changes it
 
     /// The store, the device or the minute moved on.
-    public mutating func update(_ r: Reading) {
+    ///
+    /// - Parameter typing: something is being typed that isn't in the state yet.
+    public mutating func update(_ r: Reading, typing: Bool = false) {
         reading = r
+        if typing || isTyped { keepDay() }
         settle()
+    }
+
+    /// The day may have turned: what is typed is still for the date it was
+    /// typed for, under the choice that now names it. No entry is for a day to
+    /// come, so where the clock went back (a flight west) it is today's.
+    private mutating func keepDay() {
+        guard entry == nil, !opening.edit, let date,
+              TrackerPageLog.logDate(for: day, picked: picked, now: reading.now, cal: reading.cal) != date else { return }
+        if Analytics.precedes(today, date) {
+            day = .today
+            filled = [uri, today, opening.rkey]
+        } else {
+            day = TrackerPageLog.dayChoice(for: date, now: reading.now, cal: reading.cal)
+            if day == .pick { picked = date }
+        }
     }
 
     public mutating func pick(_ uri: String) {
@@ -615,7 +638,7 @@ public struct LogSheetState: Sendable {
         sport = kind == .form ? Workout.sportOf(tracker) : nil
         refusal = tracker.map { TrackerPageLog.refusal(for: $0, device: r.health[$0.uri]) } ?? ""
         last = kind == .form ? DatasetSchema.lastSession(entries) : LastSession(date: nil, rows: [])
-        date = entry.map { Analytics.truthyString($0.value["date"]) }
+        date = entry.map { Analytics.truthyString($0.value["date"]) } ?? editedDay
             ?? TrackerPageLog.logDate(for: day, picked: picked, now: r.now, cal: r.cal)
         photos.show(isJournal ? entry : nil)
         settleWords()
@@ -627,12 +650,53 @@ public struct LogSheetState: Sendable {
         let seed = tracker == nil ? nil : [uri, date, opening.rkey]
         if seed != filled {
             filled = seed
-            if seed != nil { fill() }
+            if seed != nil {
+                fill()
+                noteUntyped()
+            }
         }
+        let hasTyped = isTyped
         let was = held
         held = (r.viewer.system, plan)
         if tracker != nil, was.system != held.system { moveUnits(from: was) }
         if kind == .form, !wasLocked.isEmpty || !RowLocks.lockedKeys(locks).isEmpty { settleLocks(wasLocked) }
+        if !hasTyped { noteUntyped() }
+    }
+
+    /// The day History's Edit was opened for.
+    private var editedDay: String? {
+        opening.edit ? opening.date.flatMap { LocalDay.isValid($0) ? $0 : nil } : nil
+    }
+
+    // MARK: - What is typed
+
+    private struct Typed: Sendable, Equatable {
+        var amount = 0.0
+        var rating: Double?
+        var yes: Bool?
+        var note = "", text = "", title = "", choice = ""
+        var draft: RowDraft = [:]
+        var session = Session()
+        var match = Match()
+        var hasPhotos = false
+    }
+
+    private var typed: Typed {
+        Typed(amount: amount, rating: rating, yes: yes, note: note, text: text, title: entryTitle, choice: choice,
+              draft: draft, session: session, match: match, hasPhotos: !photos.drafts.isEmpty)
+    }
+
+    /// Something in the sheet is the person's own.
+    private var isTyped: Bool { typed != untyped }
+
+    /// The inputs as they are have nothing typed in them. `fill` leaves a new
+    /// journal entry, a match and the photos as they were, from one day picked
+    /// to the next, so those start empty whatever is in them.
+    private mutating func noteUntyped() {
+        untyped = typed
+        if entry == nil { (untyped.text, untyped.title, untyped.choice) = ("", "", "") }
+        untyped.match = Match()
+        untyped.hasPhotos = false
     }
 
     private mutating func settleWords() {
