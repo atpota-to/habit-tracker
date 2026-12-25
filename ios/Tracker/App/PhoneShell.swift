@@ -11,7 +11,10 @@ struct PhoneShell: View {
     @Environment(TrackerStore.self) private var store
 
     var body: some View {
-        let running = RunningClockStrip.shown(store.runningTimer, at: router.path(showing: router.selectedTab))
+        // A page with a bar of its own has the clock at its top. The system hides
+        // the tab bar there and leaves what stood on it.
+        let running = router.hasOwnFoot(router.selectedTab)
+            ? nil : RunningClockStrip.shown(store.runningTimer, at: router.path(showing: router.selectedTab))
         TabView(selection: Binding(get: { router.selectedTab }, set: { router.select($0) })) {
             ForEach(Place.allCases, id: \.self) { place in
                 Tab(value: place) { PlaceStack(place: place).asksOnTabPress() } label: {
@@ -133,6 +136,9 @@ private struct PlaceRoot: View {
 extension EnvironmentValues {
     /// The place whose stack a page is on; nil in a flow and signed out.
     @Entry var place: Place?
+    /// The running clock is at the top of this page: what is behind its bar is
+    /// the clock's tint, not the page's own colour.
+    @Entry var isUnderClock = false
 }
 
 extension View {
@@ -151,15 +157,21 @@ private struct HidesTabBar: ViewModifier {
     @Environment(TrackerStore.self) private var store
 
     func body(content: Content) -> some View {
+        page(content).onChange(of: hides && layout == .phone, initial: true) { _, hasFoot in
+            if let place { router.setOwnFoot(hasFoot, at: route, in: place) }
+        }
+    }
+
+    @ViewBuilder private func page(_ content: Content) -> some View {
         if hides, layout == .phone, let place {
+            let running = RunningClockStrip.shown(store.runningTimer, at: router.path(showing: place))
             content
+                .environment(\.isUnderClock, running != nil)
                 // Hidden under a page that is open over this one, it would be
                 // hidden there too.
                 .toolbarVisibility(route == nil || router.path(of: place).last == route ? .hidden : .automatic, for: .tabBar)
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    if let running = RunningClockStrip.shown(store.runningTimer, at: router.path(showing: place)) {
-                        RunningClockBand(running: running)
-                    }
+                    if let running { RunningClockBand(running: running) }
                 }
         } else {
             content
