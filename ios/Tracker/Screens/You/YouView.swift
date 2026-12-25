@@ -148,6 +148,7 @@ private struct YouHead: View {
                 meta.padding(.leading, AvatarSize.s60.diameter + gap).padding(.top, isPhone ? 0 : Space.s1)
             }
         }
+        .accessibilityElement(children: .contain)
         .resolvesPicture(profile.avatarBlob, to: $ownAvatar)
     }
 
@@ -191,6 +192,10 @@ private struct YouHead: View {
                     .accessibilityLabel(Text(verbatim: "@\(handle)"))
             }
         }
+        // Read together: Edit starts higher than the handle, and at the largest
+        // text over them both.
+        .accessibilityElement(children: .contain)
+        .accessibilitySortPriority(1)
     }
 
     private var edit: some View {

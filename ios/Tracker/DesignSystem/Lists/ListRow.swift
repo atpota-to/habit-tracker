@@ -86,6 +86,8 @@ struct ListRow<Leading: View, Subtitle: View, Value: View, Trailing: View>: View
     private var badge: AnyView?
     /// What the title is read as, where that is more than it says.
     private var spokenTitle: String?
+    /// Whether it opens a page outside the app, and is read as a link.
+    private var isLink = false
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
@@ -110,6 +112,8 @@ struct ListRow<Leading: View, Subtitle: View, Value: View, Trailing: View>: View
                 .accessibilityValue(Text(verbatim: a11yValue))
                 .accessibilityHint(Text(verbatim: a11yHint))
                 .accessibilityAddTraits(current ? .isSelected : [])
+                .accessibilityRemoveTraits(isLink ? .isButton : [])
+                .accessibilityAddTraits(isLink ? .isLink : [])
                 // Voice Control is told what the row shows.
                 .accessibilityInputLabels(spokenTitle.map { [Text(verbatim: title), Text(verbatim: $0)] } ?? [Text(verbatim: title)])
         } else {
@@ -258,6 +262,15 @@ extension ListRow {
         row.spokenTitle = spoken
         if whole { row.a11yValue = "" }
         row.badge = badge
+        return row
+    }
+
+    /// The same row, read as a link: it opens a page outside the app. Added
+    /// round the row, the trait lands on the empty places in it as well, and
+    /// each is a link with no name.
+    func asLink() -> Self {
+        var row = self
+        row.isLink = true
         return row
     }
 }
