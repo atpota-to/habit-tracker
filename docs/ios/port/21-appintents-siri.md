@@ -3750,7 +3750,7 @@ files differ:
 | §3.5 | `FolderSnapshot` has `reading`, already worded ("5 trackers and 1 challenge") |
 | §7 | `IntentFailure.notLoaded`: "Your trackers haven’t loaded yet. Try again in a moment.", when a first load doesn't come back in 12 s |
 | §7.1 | a number logged by an intent sets the day's value; it doesn't add to it |
-| §7.4 | `StartTimerIntent.tracker` is optional: with none it takes the usual one (`usualTimer()`: the one running, else the only one) and otherwise asks which; starting the clock that already runs, with the same category or none said, leaves it running |
+| §7.4 | `StartTimerIntent.tracker` is optional: with none it takes the usual one (`usualTimer()`: the one running or last started here, else the only one) and otherwise asks which; starting the clock that already runs, with the same category or none said, leaves it running |
 | §7.8 | a streak is said in its goal's own period: weeks for a weekly goal |
 | §7 | `ExportDataIntent` is here too; whether it should run on a locked phone is I-116 |
 | §8 | `ShortcutsLink` stands under Settings' last section, not in a row; the Siri tip shows once a device on Home, after the first yes or no ticked by hand |
