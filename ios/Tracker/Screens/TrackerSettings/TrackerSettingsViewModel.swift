@@ -170,7 +170,7 @@ import TrackerKit
     /// Writes what changed. `confirmed`: the columns and totals it removes were
     /// agreed to.
     func save(confirmed: Bool) async -> Saved {
-        let at = standing
+        let at = standing, did = store.did
         switch state.save(at, confirmed: confirmed, viewer: viewer, cal: cal) {
         case .nothing: return .stopped
         case .blocked(let why):
@@ -185,6 +185,8 @@ import TrackerKit
                 }
             }
             state.saved(store.tracker(byUri: uri), viewer: viewer, cal: cal)
+            // Another account's by now.
+            guard store.did == did else { return .stopped }
             tools.toasts.push(TrackerSettingsDraft.savedWords)
             return .done
         }
@@ -239,12 +241,13 @@ import TrackerKit
     /// Leaves for Trackers, then deletes it, and what it saved to Apple Health
     /// first when that goes too.
     func delete(removingSaved: Bool = false) {
-        let tracker = tracker, store = store, toasts = tools.toasts
+        let tracker = tracker, store = store, toasts = tools.toasts, did = store.did
         if removingSaved { store.removeSavedToHealth(from: uri) }
         isGoing = true
         tools.router.openTrackers()
         Task {
             await store.deleteTracker(tracker)
+            guard store.did == did else { return }
             toasts.push(SettingsWords.deleted(SettingsWords.name(tracker)))
         }
     }

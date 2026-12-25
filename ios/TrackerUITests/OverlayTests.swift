@@ -73,15 +73,18 @@ nonisolated final class OverlayTests: XCTestCase {
 
     /// A touch in the words puts the caret there.
     @MainActor func testATouchInTheWordsPlacesTheCaret() throws {
-        let app = open("-sheet", "compose")
-        let message = message(app)
-        XCTAssertTrue(message.waitForExistence(timeout: 60))
-        let before = try XCTUnwrap(message.value as? String)
-        message.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 2, dy: 10)).tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5) || message.wait(for: \.hasKeyboard, toEqual: true, timeout: 5))
-        app.typeKey("n", modifierFlags: [])
-        XCTAssertTrue(message.wait(for: \.valueWords, toEqual: "N" + before, timeout: 10)
-                        || message.valueWords == "n" + before, message.valueWords)
+        // More than once: it went to the end now and then.
+        for _ in 0..<4 {
+            let app = open("-sheet", "compose")
+            let message = message(app)
+            XCTAssertTrue(message.waitForExistence(timeout: 60))
+            let before = try XCTUnwrap(message.value as? String)
+            message.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 2, dy: 10)).tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5) || message.wait(for: \.hasKeyboard, toEqual: true, timeout: 5))
+            app.typeKey("n", modifierFlags: [])
+            XCTAssertTrue(message.wait(for: \.valueWords, toEqual: "N" + before, timeout: 10)
+                            || message.valueWords == "n" + before, message.valueWords)
+        }
     }
 
     /// With a keyboard there, an iPad types on after the message at once.

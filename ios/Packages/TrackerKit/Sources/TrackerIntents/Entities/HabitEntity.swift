@@ -13,9 +13,7 @@ public struct HabitEntity: AppEntity, SyncableEntity {
     @Property(title: "Name")
     public var name: String
 
-    static func accepts(_ s: TrackerSnapshot) -> Bool {
-        s.substrate == .number && s.inputMethod == InputMethod.toggle.rawValue && !s.isConnected && !s.isArchived
-    }
+    static func accepts(_ s: TrackerSnapshot) -> Bool { s.isHabit }
 
     public init(snapshot s: TrackerSnapshot) {
         id = s.id

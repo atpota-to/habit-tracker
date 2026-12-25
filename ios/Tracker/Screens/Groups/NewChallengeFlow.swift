@@ -172,7 +172,7 @@ private struct NewChallengePage: View {
                     form
                     NewChallengeFoot(model: model, now: now, go: go)
                         .padding(.top, Space.s4).padding(.bottom, Space.s6)
-                        .modifier(ChallengePadFoot())
+                        .modifier(PadFoot())
                 }
                 NewChallengePreview(preview: model.preview).staysUnderBar(Space.s6, end: Self.padEnd)
             }
@@ -332,24 +332,5 @@ private struct NewChallengeFoot: View {
         } else {
             Button(end.main) { router.openChallenge(made.uri) }.buttonStyle(.concept(.primary, full: true))
         }
-    }
-}
-
-/// The foot on iPad: over the form while it scrolls under it.
-private struct ChallengePadFoot: ViewModifier {
-    /// Past the foot of any iPad's safe area.
-    private static let under: CGFloat = 40
-
-    @State private var over = false
-
-    func body(content: Content) -> some View {
-        ScrollFoot(background: Palette.canvas, over: over) { content }
-            // The page would show again between the foot and the window's edge.
-            .background { if over { Palette.canvas.padding(.bottom, -Self.under) } }
-            .pageFoot()
-            .onGeometryChange(for: Bool.self) { proxy in
-                proxy.bounds(of: .scrollView(axis: .vertical)).map { $0.maxY < proxy.size.height - 1 } ?? false
-            } action: { over = $0 }
-            .staysAtFoot()
     }
 }

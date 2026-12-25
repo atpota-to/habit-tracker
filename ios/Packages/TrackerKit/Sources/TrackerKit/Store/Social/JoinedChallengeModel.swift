@@ -45,6 +45,13 @@ import Observation
                                        lifecycleOf: { Groups.phaseOf($0, now: now, cal: cal) })
     }
 
+    /// Are you in one that isn't known on this device yet, and may be the one?
+    public func awaits(_ uri: String) -> Bool {
+        let did = cx.store.did, reads = cx.caches.remoteChallenges
+        return participations.contains { $0.value["challenge"]?.stringValue == uri } && own(uri) == nil
+            && reads.cachedChallenge(uri, did: did) == nil && reads.readState(uri, did: did) != .gone
+    }
+
     private var participations: [ParticipantRef] {
         guard let trackers else { return cx.store.participations }
         return cx.store.participations.filter { $0.value["tracker"]?.stringValue.map(trackers.contains) ?? false }

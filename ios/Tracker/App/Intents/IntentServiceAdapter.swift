@@ -26,6 +26,9 @@ import TrackerKit
         var invite: () -> URL?
         /// Checks the session and binds the stores, once.
         var start: () async -> Void
+        /// Something was logged. A widget is drawn again the moment its
+        /// button's intent returns, so what it reads is written by then.
+        var logged: () -> Void
     }
 
     private let parts: Parts
@@ -90,7 +93,7 @@ import TrackerKit
     /// is the account having left in the meantime.
     private func log(_ work: () -> OkResult) throws {
         let result = parts.donations.withoutDonating(work)
-        guard !result.ok else { return }
+        guard !result.ok else { return parts.logged() }
         throw result.refusal.map(Self.failure) ?? (store.did == nil ? IntentFailure.signedOut : IntentFailure.openApp)
     }
 
@@ -184,12 +187,17 @@ import TrackerKit
         let held = store.readEntries(for: tracker.uri).last { $0.value["date"]?.stringValue == date }
         // Said twice, it is still done, and keeps the note it has.
         guard (held?.dayValue.value ?? 0 >= 1) != done else { return }
-        if done { try log { store.logNumber(tracker, value: 1, date: date) } } else { store.clearDay(tracker, date: date) }
+        if done { try log { store.logNumber(tracker, value: 1, date: date) } } else { clear(tracker, date) }
     }
 
     func clearDay(trackerID: String, day: Date) async throws {
         let tracker = try await loggable(trackerID, .number, called: "number")
-        store.clearDay(tracker, date: try self.day(day))
+        clear(tracker, try self.day(day))
+    }
+
+    private func clear(_ tracker: RepoRecord, _ date: String) {
+        store.clearDay(tracker, date: date)
+        parts.logged()
     }
 
     func addListEntry(trackerID: String, text: String, title: String?, choice: String?) async throws {
@@ -216,6 +224,7 @@ import TrackerKit
             // The one running is on an archived tracker, and goes on.
             throw Self.failure(stopped?.refusal ?? .clockArchived)
         }
+        parts.logged()
         return ClockChange(started: started, stoppedPrevious: stopped?.ok == true ? before.map { session($0, endedAt: started.startedAt) } : nil,
                            accountDID: did)
     }
@@ -225,6 +234,7 @@ import TrackerKit
         guard let running = store.runningTimer else { return nil }
         let before = store.clockSnapshot, at = clock.now(), result = store.stopClock(at: at)
         if store.runningTimer == running { throw Self.failure(result?.refusal ?? (before == nil ? .clockNotLoaded : .clockArchived)) }
+        parts.logged()
         return result?.ok == true ? before.map { session($0, endedAt: at) } : nil
     }
 
@@ -243,7 +253,7 @@ import TrackerKit
         _ = try await signedIn()
         guard let item = await joined().first(where: { $0.uri == id }), let challenge = item.challenge else { return nil }
         if let tracker = item.tracker { try mayBeSaid(tracker) }
-        let model = ChallengeBoardModel(parts.social, challenge: challenge)
+        let model = ChallengeBoardModel(parts.social, challenge: challenge, atAGlance: true)
         model.start()
         defer { model.stop() }
         await wait(patience.challenge) { !model.board.loading }

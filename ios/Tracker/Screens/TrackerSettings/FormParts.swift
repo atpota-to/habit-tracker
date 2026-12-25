@@ -441,9 +441,9 @@ struct OptionalDateField: View {
                             DatePicker(
                                 selection: picked, in: min(range.lowerBound, date) ... max(range.upperBound, date),
                                 displayedComponents: .date
-                            ) { Text(verbatim: spoken) }
+                            ) { Text(verbatim: full) }
                         } else {
-                            DatePicker(selection: picked, displayedComponents: .date) { Text(verbatim: spoken) }
+                            DatePicker(selection: picked, displayedComponents: .date) { Text(verbatim: full) }
                         }
                     }
                     .datePickerStyle(.compact)
@@ -458,7 +458,7 @@ struct OptionalDateField: View {
                 } else {
                     Button("Pick a day") { day = cal.dayKey(start) }
                         .buttonStyle(.concept(.outline, size: .sm, icon: .calendar))
-                        .accessibilityLabel(Text(verbatim: "\(spoken), not set. Pick a day"))
+                        .accessibilityLabel(Text(verbatim: "\(full), not set. Pick a day"))
                 }
             }
         }
@@ -467,4 +467,6 @@ struct OptionalDateField: View {
     }
 
     private var spoken: String { name ?? label }
+    /// "Started, optional", as a text field's name has it.
+    private var full: String { FieldLabel.name(spoken, note: note) }
 }
