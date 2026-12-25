@@ -25,7 +25,7 @@ struct SettingsSection<Fields: View>: View {
         if bare {
             FormStack { fields }
         } else {
-            SectionBlock(title: title, meta: meta) { FormStack { fields }.padding(.top, Space.s1) }
+            SectionBlock(title: title, meta: meta) { FormStack { fields } }
         }
     }
 }
@@ -97,13 +97,14 @@ struct GoalSection: View {
 
     var body: some View {
         let entries = model.entries
-        SettingsSection(.goal, bare: bare) {
-            GoalFields(
-                draft: model.draft, goal: model.draft.goal, onNormalize: model.normalizeGoal, entries: entries, addCheckpoint: addCheckpoint
-            ) { goal in model.draft.goal = goal }
-                // The goal form keeps its own figures: another goal starts it over.
-                .id(model.state.goalKey)
-            MinuteClock { now in
+        // Round the whole: a clock with no words to show would still be a row.
+        MinuteClock { now in
+            SettingsSection(.goal, bare: bare) {
+                GoalFields(
+                    draft: model.draft, goal: model.draft.goal, onNormalize: model.normalizeGoal, entries: entries, addCheckpoint: addCheckpoint
+                ) { goal in model.draft.goal = goal }
+                    // The goal form keeps its own figures: another goal starts it over.
+                    .id(model.state.goalKey)
                 if let note = SettingsWords.goalNote(
                     standing.tracker, entries: entries, goalChanged: goalChanged, viewer: store.unitsViewer, now: now, cal: clock.cal,
                     locale: clock.locale) {

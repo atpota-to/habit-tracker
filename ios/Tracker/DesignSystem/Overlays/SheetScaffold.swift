@@ -34,6 +34,8 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     @State private var safeBottom: CGFloat = 0
     @State private var scrolls = false
     @State private var canBePulled = false
+    /// How often an iPad has been asked for the dialog's size again.
+    @State private var sizings = 0
     @AccessibilityFocusState private var isAtTitle: Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(\.layoutMode) private var layout
@@ -82,13 +84,18 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
         .foregroundStyle(Palette.ink)
         .surfaceTone(.page)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { safeBottom = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+            // One that opens before its content does is made taller than it by
+            // the home indicator, which it no longer reaches.
+            if layout == .desktop, contentHeight > 0, height > wanted + 1 { sizings += 1 }
+        }
         .onChange(of: [scrolls, isTyping]) { if !isTyping { canBePulled = scrolls } }
         .accessibilityDefaultFocus($isAtTitle, true)
         .presentationBackground(Palette.surface)
         .presentationCornerRadius(layout == .phone ? Radius.sheet : Radius.cardLarge)
         .presentationDragIndicator(layout == .phone ? .visible : .hidden)
         .presentationDetents(detents)
-        .presentationSizing(DialogSizing())
+        .presentationSizing(DialogSizing(asked: sizings))
         .interactiveDismissDisabled(closeDisabled)
         // A page's own sheet; one the app opens is marked already.
         .marksSheet()
@@ -151,7 +158,8 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
             VStack(alignment: .leading, spacing: 0) {
                 if headScrolls { head }
                 if has(Content.self) {
-                    content
+                    // In a stack, since what draws nothing takes no padding.
+                    VStack(alignment: .leading, spacing: 0) { content }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.top, Space.s4)
                         .padding(.bottom, Space.s1)
@@ -195,10 +203,12 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     /// scrolls too, and so does an iPad's while its form grows to size: offered
     /// the full height then, the system takes it for the keyboard.
     private var detents: Set<PresentationDetent> {
-        let height = (headScrolls ? 0 : headHeight) + contentHeight + footHeight + bottom
+        let height = wanted
         guard height > bottom else { return [.medium] }
         return canBePulled && layout == .phone ? [.height(height), .large] : [.height(height)]
     }
+
+    private var wanted: CGFloat { (headScrolls ? 0 : headHeight) + contentHeight + footHeight + bottom }
 
     /// Only a keyboard takes this much of a sheet's foot. Its notifications come
     /// after the room has gone.
@@ -209,6 +219,9 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
 
 /// The iPad's dialog: at most 520 wide, as tall as what is in it.
 private struct DialogSizing: PresentationSizing {
+    /// Another number has the system ask again.
+    let asked: Int
+
     func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
         ProposedViewSize(root.sizeThatFits(ProposedViewSize(width: Size.dialogMax, height: nil)))
     }

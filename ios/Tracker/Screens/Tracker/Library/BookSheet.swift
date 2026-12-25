@@ -78,14 +78,17 @@ struct BookSheet: View {
                 foot(said) { LibraryProblem.show(in: scroll, reduceMotion: reduceMotion) }
             }
         }
-        .sheet(isPresented: $model.isConfirming) {
-            ConfirmSheet(
-                title: "Remove \(model.title) from your shelf?", message: "It goes from Bookhive too, with its stars and review.",
-                keep: ConfirmAnswer("Keep it") { model.isConfirming = false },
-                confirm: ConfirmAnswer("Remove") {
-                    model.isConfirming = false
-                    remove()
-                })
+        .background {
+            // Behind it: round it, an iPad's dialog is taller than what is in it.
+            Color.clear.sheet(isPresented: $model.isConfirming) {
+                ConfirmSheet(
+                    title: "Remove \(model.title) from your shelf?", message: "It goes from Bookhive too, with its stars and review.",
+                    keep: ConfirmAnswer("Keep it") { model.isConfirming = false },
+                    confirm: ConfirmAnswer("Remove") {
+                        model.isConfirming = false
+                        remove()
+                    })
+            }
         }
     }
 

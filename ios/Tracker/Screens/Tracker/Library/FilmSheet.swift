@@ -75,14 +75,17 @@ struct FilmSheet: View {
                 foot(said) { LibraryProblem.show(in: scroll, reduceMotion: reduceMotion) }
             }
         }
-        .sheet(isPresented: $model.isConfirming) {
-            ConfirmSheet(
-                title: "Delete \(title) from your diary?", message: "It goes from Popfeed too, with its stars and review.",
-                keep: ConfirmAnswer("Keep it") { model.isConfirming = false },
-                confirm: ConfirmAnswer("Delete") {
-                    model.isConfirming = false
-                    delete()
-                })
+        .background {
+            // Behind it, as the book's is.
+            Color.clear.sheet(isPresented: $model.isConfirming) {
+                ConfirmSheet(
+                    title: "Delete \(title) from your diary?", message: "It goes from Popfeed too, with its stars and review.",
+                    keep: ConfirmAnswer("Keep it") { model.isConfirming = false },
+                    confirm: ConfirmAnswer("Delete") {
+                        model.isConfirming = false
+                        delete()
+                    })
+            }
         }
     }
 
