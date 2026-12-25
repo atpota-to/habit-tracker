@@ -53,6 +53,24 @@ nonisolated final class NewTrackerTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Glasses"].firstMatch.exists, "its page")
     }
 
+    /// Told it needs a name, typing one and Return at once goes on with all of it.
+    @MainActor func testANameTypedOnceItIsAskedFor() {
+        let app = open("/trackers/new/details", "-new-tracker", "count")
+        let next = app.buttons["Next: goal"].firstMatch
+        XCTAssertTrue(next.waitForExistence(timeout: 60))
+        next.tap()
+        let missing = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'name'")).firstMatch
+        XCTAssertTrue(missing.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Want a goal?"].exists)
+        let name = app.textFields["Name"]
+        name.tap()
+        name.typeText("Winter miles\n")
+        XCTAssertTrue(app.staticTexts["Want a goal?"].waitForExistence(timeout: 10))
+        app.buttons["Back"].firstMatch.tap()
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        XCTAssertEqual(name.value as? String, "Winter miles")
+    }
+
     @MainActor func testNextSaysWhatIsMissing() {
         let app = open()
         let next = app.buttons["Next"].firstMatch
