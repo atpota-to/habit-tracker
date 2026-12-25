@@ -93,6 +93,23 @@ import TrackerKit
         #expect(try Measured(row, in: CGSize(width: 430, height: 400)).size == CGSize(width: 430, height: 56))
     }
 
+    /// Halves, while the wider words fit in one. At xxxLarge "Create an
+    /// account" ran over both edges of its half: together the two did fit.
+    @Test func evenButtonsAreHalves() throws {
+        let row = ButtonRow(spacing: 8, even: true) {
+            button("Go", .secondary, full: true)
+            button("Start something together", .primary, full: true)
+        }
+        let words = try Measured(button("Start something together", .primary)).size.width
+        let narrow = (2 * words).rounded(.down), wide = narrow + 20
+        #expect(try Measured(row, in: CGSize(width: narrow, height: 400)).size == CGSize(width: narrow, height: 120))
+        #expect(try Measured(row, in: CGSize(width: wide, height: 400)).size == CGSize(width: wide, height: 56))
+        let painted = try Painted(row.frame(width: wide).environment(\.colorScheme, .light))
+        #expect(painted.colour(wide / 2 - 6, 28).a == 1)
+        #expect(painted.colour(wide / 2, 28).a == 0)
+        #expect(painted.colour(wide / 2 + 6, 28).a == 1)
+    }
+
     /// The fill of each, away from its words and its ring.
     @Test(arguments: [ColorScheme.light, .dark])
     func fills(_ scheme: ColorScheme) throws {
@@ -201,6 +218,16 @@ import TrackerKit
         // the gaps.
         for edge in [1.0, 99, 109, 207, 217, 315] { #expect(painted.colour(edge, 26).a == 1, "\(edge)") }
         for gap in [104.0, 212] { #expect(painted.colour(gap, 26).a == 0, "\(gap)") }
+    }
+
+    /// "reaches 20" read "reaches…" on Run's card at xxxLarge.
+    @Test func aLineUnderAPickWraps() throws {
+        func height(_ width: CGFloat, _ text: DynamicTypeSize) throws -> CGFloat {
+            let pick = Pick("5.9 km", sub: "reaches 20", onCard: true) {}.dynamicTypeSize(text)
+            return try Measured(pick, in: CGSize(width: width, height: 400)).size.height
+        }
+        #expect(try height(90, .xxxLarge) > height(300, .xxxLarge) + 10)
+        #expect(try height(80, .large) == 60, "as drawn")
     }
 
     @Test func rovingKeys() {

@@ -142,7 +142,7 @@ struct ListRow<Leading: View, Subtitle: View, Value: View, Trailing: View>: View
                 if stacks { leading.padding(.bottom, Space.s1) }
                 BadgedTitle(badge: badge) {
                     Text(verbatim: HandleBreaks.text(title))
-                        .type(variant == .card && !isTallCard ? .rowSm : .row, weight: titleWeight)
+                        .type(titleRole, weight: titleWeight)
                         .foregroundStyle(Palette.ink)
                 }
                 subtitle.modifier(DrawnSlot(isDrawn: isDrawn, role: .caption, weight: .medium))
@@ -153,6 +153,9 @@ struct ListRow<Leading: View, Subtitle: View, Value: View, Trailing: View>: View
             .padding(.vertical, density == .tracker ? 0 : 6)
             .layoutValue(key: RowPart.self, value: .words)
             if !stacks {
+                if Value.self != EmptyView.self {
+                    Text(verbatim: BalancedLines.stacked(HandleBreaks.parts(title))).type(titleRole, weight: titleWeight).rowMeasure()
+                }
                 valueInItsType.multilineTextAlignment(.trailing).layoutValue(key: RowPart.self, value: .value)
             }
             if chevron {
@@ -166,6 +169,8 @@ struct ListRow<Leading: View, Subtitle: View, Value: View, Trailing: View>: View
     private var valueInItsType: some View {
         value.modifier(DrawnSlot(isDrawn: isDrawn, role: .rowSm, weight: .semibold))
     }
+
+    private var titleRole: TypeRole { variant == .card && !isTallCard ? .rowSm : .row }
 
     private var titleWeight: ConceptWeight {
         if isTallCard { return .bold }
@@ -325,6 +330,9 @@ nonisolated enum HandleBreaks {
     static func text(_ words: String) -> String {
         words.hasPrefix("@") ? words.replacing(".", with: "\u{200B}\u{2060}.") : words
     }
+
+    /// The words with a space at each of those breaks: what no line can part.
+    static func parts(_ words: String) -> String { words.hasPrefix("@") ? words.replacing(".", with: " .") : words }
 }
 
 // MARK: - The row's box

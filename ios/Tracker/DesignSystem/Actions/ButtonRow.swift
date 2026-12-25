@@ -13,20 +13,24 @@ import TrackerKit
 ///     }
 struct ButtonRow<Buttons: View>: View {
     private let spacing: CGFloat
+    private let even: Bool
     private let buttons: Buttons
 
-    init(spacing: CGFloat = 10, @ViewBuilder buttons: () -> Buttons) {
+    /// - Parameter even: All of one width, while the widest fits in it.
+    init(spacing: CGFloat = 10, even: Bool = false, @ViewBuilder buttons: () -> Buttons) {
         self.spacing = spacing
+        self.even = even
         self.buttons = buttons()
     }
 
-    var body: some View { ButtonRowLayout(spacing: spacing) { buttons } }
+    var body: some View { ButtonRowLayout(spacing: spacing, even: even) { buttons } }
 }
 
 /// A row while every button fits at its natural width, a column when not. A
 /// `ViewThatFits` would build the buttons twice.
 nonisolated struct ButtonRowLayout: Layout {
     var spacing: CGFloat
+    var even = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let frames = frames(in: proposal.width, subviews)
@@ -43,10 +47,11 @@ nonisolated struct ButtonRowLayout: Layout {
 
     private func frames(in offered: CGFloat?, _ subviews: Subviews) -> [CGRect] {
         guard !subviews.isEmpty else { return [] }
-        let natural = subviews.map { $0.sizeThatFits(.unspecified).width }
+        var natural = subviews.map { $0.sizeThatFits(.unspecified).width }
+        if even { natural = natural.map { _ in natural.max() ?? 0 } }
         let taken = natural.reduce(0, +) + spacing * CGFloat(subviews.count - 1)
         // The ones that take whatever width they are offered: `full`.
-        let fulls = subviews.indices.filter {
+        let fulls = even ? Array(subviews.indices) : subviews.indices.filter {
             subviews[$0].sizeThatFits(ProposedViewSize(width: .infinity, height: nil)).width > natural[$0] + 0.5
         }
         if let offered, taken > offered + 0.5 {
