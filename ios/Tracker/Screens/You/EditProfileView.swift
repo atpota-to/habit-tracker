@@ -196,6 +196,14 @@ private struct ProfilePictureField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s2) {
             FieldLabel(kind.label)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .alsoCovers { [isRound = kind == .avatar] label in
+                    let side = AvatarSize.s76.diameter
+                    let size = isRound
+                        ? CGSize(width: side, height: side)
+                        : CGSize(width: label.width, height: min(label.width / Self.bannerRatio, Self.bannerHeight))
+                    return CGRect(origin: CGPoint(x: label.minX, y: label.maxY + Space.s2), size: size)
+                }
             if kind == .avatar {
                 let side = textSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s3)) : AnyLayout(HStackLayout(spacing: Space.s4))
@@ -229,6 +237,9 @@ private struct ProfilePictureField: View {
 
     // MARK: How it looks
 
+    private nonisolated static let bannerRatio: CGFloat = 3
+    private nonisolated static let bannerHeight: CGFloat = 160
+
     private var avatar: some View {
         Avatar(name: name, size: .s76, imageURL: isRemoving ? bluesky : current)
             .overlay {
@@ -242,8 +253,8 @@ private struct ProfilePictureField: View {
 
     private var banner: some View {
         Palette.sunken
-            .aspectRatio(3, contentMode: .fit)
-            .frame(maxHeight: 160)
+            .aspectRatio(Self.bannerRatio, contentMode: .fit)
+            .frame(maxHeight: Self.bannerHeight)
             .frame(maxWidth: .infinity)
             .background(Palette.sunken)
             .overlay {
