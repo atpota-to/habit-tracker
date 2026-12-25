@@ -2,7 +2,9 @@
 // `src/state/trackerStore.js#persist`, `#readCache`, `#deviceClockOf`): the
 // web writes its whole state after every change; here the last state goes to
 // the file at most once every 250 ms, encoded and written off the main actor,
-// and at once when the app leaves the foreground or the account changes.
+// and at once when the app leaves the foreground or the account changes. A
+// launch and a change of account read the file ahead of asking for it
+// (`readAhead`), off the main actor too: years of entries take a while.
 //
 // A write lost costs a stale first paint, which the next load puts right: what
 // must not be lost is the outbox's. One that fails leaves the file it would
@@ -24,6 +26,10 @@ import Synchronization
     /// The last write handed to the writer for each account, until it is done.
     private var inHand: [String: Write] = [:]
     private var timer: StoreTimer?
+    /// An account's snapshot read before it was asked for: on its way, then here.
+    private var reading: (did: String, id: Int, read: Task<StoreSnapshot?, Never>)?
+    private var ahead: (did: String, snapshot: StoreSnapshot?)?
+    private var lastReading = 0
     /// One more for each write or delete, so the file ends as the last one
     /// asked for, whichever thread gets there last.
     private var version = 0
@@ -50,9 +56,60 @@ import Synchronization
     /// `readCache`: the account's snapshot; nil when there is none, or none
     /// that paints.
     public func snapshot(did: String) -> StoreSnapshot? {
-        guard let json = json(did: did) else { return nil }
+        if let ahead, ahead.did == did {
+            self.ahead = nil
+            return ahead.snapshot
+        }
+        return json(did: did).flatMap { Self.painting($0, did: did) }
+    }
+
+    /// Reads and decodes the account's snapshot off the main actor, for the
+    /// `snapshot(did:)` that follows to have at once. Callers at once share
+    /// one read. A write or a delete meanwhile leaves the file to be read when
+    /// it is asked for.
+    public func readAhead(did: String) async {
+        guard !did.isEmpty, ahead?.did != did, pending?.did != did, inHand[did] == nil else { return }
+        let id: Int, read: Task<StoreSnapshot?, Never>
+        if let reading, reading.did == did {
+            (id, read) = (reading.id, reading.read)
+        } else {
+            lastReading += 1
+            let url = files.snapshot(did: did)
+            id = lastReading
+            read = Task { await Self.read(url, did: did) }
+            reading = (did, id, read)
+            ahead = nil
+        }
+        let snapshot = await read.value
+        guard reading?.id == id else { return }
+        reading = nil
+        ahead = (did, snapshot)
+    }
+
+    /// Lets go of what was read ahead for nobody: the session was over.
+    public func forgetReadAhead() {
+        reading = nil
+        ahead = nil
+    }
+
+    @concurrent private static func read(_ url: URL, did: String) async -> StoreSnapshot? {
+        object(at: url).flatMap { painting($0, did: did) }
+    }
+
+    nonisolated private static func object(at url: URL) -> JSONObject? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return (try? TrackerJSON.decode(data))?.objectValue
+    }
+
+    nonisolated private static func painting(_ json: JSONObject, did: String) -> StoreSnapshot? {
         let snapshot = StoreSnapshot(json: json, did: did)
         return snapshot.paints ? snapshot : nil
+    }
+
+    /// The file is about to say something else.
+    private func isStale(_ did: String) {
+        if reading?.did == did { reading = nil }
+        if ahead?.did == did { ahead = nil }
     }
 
     /// The file as plain JSON, for the one field asked of another account's:
@@ -60,8 +117,7 @@ import Synchronization
     /// state saved, as the web's does: one still on its way is written first.
     public func json(did: String) -> JSONObject? {
         if pending?.did == did || inHand[did] != nil { persistNow() }
-        guard let data = try? Data(contentsOf: files.snapshot(did: did)) else { return nil }
-        return (try? TrackerJSON.decode(data))?.objectValue
+        return Self.object(at: files.snapshot(did: did))
     }
 
     // MARK: Writing
@@ -70,6 +126,7 @@ import Synchronization
     /// it has become by then.
     public func save(_ snapshot: StoreSnapshot, did: String) {
         if let pending, pending.did != did { persistNow() }
+        isStale(did)
         pending = (did, snapshot)
         guard timer == nil else { return }
         timer = timers.after(Self.interval) { [weak self] in self?.writePending() }
@@ -91,6 +148,7 @@ import Synchronization
     /// Deletes the account's file, after any write on its way.
     public func remove(did: String) {
         if pending?.did == did { _ = takePending() }
+        isStale(did)
         inHand[did] = nil
         version += 1
         if let error = writer.remove(files.snapshot(did: did), version: version) {

@@ -255,8 +255,10 @@ public enum OrderedJSON: Sendable, Hashable {
 
     /// A canonical array index's value (`"0"`…`"4294967294"`), else nil.
     static func arrayIndex(_ key: String) -> UInt32? {
+        // Almost every key is a word.
+        guard let first = key.utf8.first, first >= 0x30, first <= 0x39 else { return nil }
         let bytes = Array(key.utf8)
-        guard !bytes.isEmpty, bytes.count <= 10, bytes.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }) else { return nil }
+        guard bytes.count <= 10, bytes.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }) else { return nil }
         if bytes.count > 1 && bytes[0] == 0x30 { return nil }
         let value = bytes.reduce(UInt64(0)) { $0 * 10 + UInt64($1 - 0x30) }
         return value <= 4_294_967_294 ? UInt32(value) : nil
@@ -276,8 +278,8 @@ public enum OrderedJSON: Sendable, Hashable {
     /// Parsed members (first-occurrence order, last value) into JS order:
     /// the array indices pulled to the front, ascending; the rest kept.
     static func jsOrdered(_ members: [Member]) -> [Member] {
+        guard members.contains(where: { arrayIndex($0.key) != nil }) else { return members }
         let indexed = members.compactMap { m in arrayIndex(m.key).map { ($0, m) } }
-        guard !indexed.isEmpty else { return members }
         let rest = members.filter { arrayIndex($0.key) == nil }
         return indexed.sorted { $0.0 < $1.0 }.map(\.1) + rest
     }
@@ -308,18 +310,28 @@ private struct Reader {
     private struct Frame {
         var key: String?
         var members: [OrderedJSON.Member] = []
-        var position: [[UInt8]: Int] = [:]
+        /// Where each member is, once there are too many to look through: a
+        /// record has a dozen, and there are thousands of records.
+        var position: [CodeUnits: Int] = [:]
         var elements: [OrderedJSON] = []
+
+        private static let few = 24
 
         mutating func add(_ value: OrderedJSON) {
             guard let key else { return elements.append(value) }
-            let id = Array(key.utf8)
-            if let i = position[id] {
+            if let i = place(of: key) {
                 members[i].value = value
-            } else {
-                position[id] = members.count
-                members.append(OrderedJSON.Member(key, value))
+                return
             }
+            if !position.isEmpty { position[CodeUnits(key)] = members.count }
+            members.append(OrderedJSON.Member(key, value))
+            if members.count == Frame.few {
+                for (i, member) in members.enumerated() { position[CodeUnits(member.key)] = i }
+            }
+        }
+
+        private func place(of key: String) -> Int? {
+            position.isEmpty ? members.firstIndex { JSText.utf8Equal($0.key, key) } : position[CodeUnits(key)]
         }
     }
 
@@ -408,7 +420,14 @@ private struct Reader {
 
     mutating func string() throws -> String {
         at += 1   // opening quote
-        var buffer: [UInt8] = []
+        // Few strings hold an escape: up to one, the bytes are the text.
+        let start = at
+        while let b = peek, b != UInt8(ascii: "\""), b != UInt8(ascii: "\\"), b >= 0x20 { at += 1 }
+        if peek == UInt8(ascii: "\"") {
+            at += 1
+            return String(decoding: bytes[start..<(at - 1)], as: UTF8.self)
+        }
+        var buffer = Array(bytes[start..<at])
         while true {
             guard let b = peek else { throw fail("Unterminated string") }
             switch b {

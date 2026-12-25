@@ -376,14 +376,14 @@ public enum Connections {
         var perDay: [String: Double] = [:]
 
         /// Each value's text (its bytes) and the earliest day it was seen.
-        var firstSeen: [[UInt8]: String] = [:]
+        var firstSeen: [CodeUnits: String] = [:]
         for record in records {
             guard matchesFilters(record, c["filters"]),
                   let date = recordLocalDate(record, dateField: dateField, cal: cal) else { continue }
             if metric == "distinct" {
                 let raw = getByPath(record, field)
                 for value in raw?.arrayValue ?? [raw ?? .null] where value != .null && value != .string("") {
-                    let key = Array(valueKey(value).utf8)
+                    let key = CodeUnits(valueKey(value))
                     if let seen = firstSeen[key], seen <= date { continue }
                     firstSeen[key] = date
                 }

@@ -34,6 +34,17 @@ public extension TrackerStore {
         startResync()
     }
 
+    /// Reads what this device saved of an account off the main actor, before
+    /// `initialize` paints it: it stands ready for an account about to be
+    /// bound, and `initialize` alone reads it where it is.
+    func readAhead(did: String) async {
+        guard self.did != did else { return }
+        await snapshots.readAhead(did: did)
+    }
+
+    /// Nobody is about to be bound after all.
+    func forgetReadAhead() { snapshots.forgetReadAhead() }
+
     /// The snapshot, with the writes queued since laid over it. `partsAt` waits
     /// for this session's own read of the parts.
     private func paint(_ snapshot: StoreSnapshot, queued: [OutboxOp], did: String) {
