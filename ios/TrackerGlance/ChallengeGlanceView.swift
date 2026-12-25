@@ -42,7 +42,7 @@ struct ChallengeGlanceView: View {
 
     private func card(_ glance: ChallengeGlance, _ figures: String, _ role: TypeRole, _ under: TypeRole, lines: Int = 2) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(verbatim: glance.name).type(role, weight: .heavy).lineLimit(1).widgetAccentable()
+            GlanceLine(words: glance.name, roles: [role, .micro, .nano], weight: .heavy).widgetAccentable()
             if !figures.isEmpty { GlanceLine(words: figures, roles: [role, .micro]) }
             if !glance.line.isEmpty {
                 GlanceLine(words: glance.line, roles: [under, .nano], weight: .semibold, lines: lines).foregroundStyle(.secondary)
@@ -62,23 +62,31 @@ private struct ChallengeGlanceFace: View {
     var body: some View {
         // The name gives up a line before a figure is cut, then the gap does.
         ViewThatFits(in: .vertical) {
-            face(nameLines: isWide ? 1 : 2, details)
-            face(nameLines: 1, details)
-            face(nameLines: 1, Array(details.prefix(1)))
+            if isWide {
+                face(nameLines: 1, details)
+                face(nameLines: 1, details, isTight: true)
+            } else {
+                face(nameLines: 2, details)
+                face(nameLines: 1, details)
+                face(nameLines: 1, Array(details.prefix(1)))
+            }
         }
         .foregroundStyle(label.palette.inkDeep)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private func face(nameLines: Int, _ details: [String]) -> some View {
+    /// - Parameter isTight: a wide one with more to say than large text leaves
+    ///   room for: all of it, a step smaller.
+    private func face(nameLines: Int, _ details: [String], isTight: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(verbatim: glance.name).type(.secondary, weight: .heavy).foregroundStyle(label.palette.ink).lineLimit(nameLines)
+            GlanceLine(words: glance.name, roles: nameLines > 1 ? [.secondary] : [.secondary, .caption, .nano], weight: .heavy, lines: nameLines)
+                .foregroundStyle(label.palette.ink)
             Spacer(minLength: Space.s1)
             if !headline.isEmpty {
-                GlanceLine(words: headline, roles: isWide ? [.tileLG, .subtitle] : [.subtitle, .sheet, .section, .row], lines: 2).widgetAccentable()
+                GlanceLine(words: headline, roles: isWide && !isTight ? [.tileLG, .subtitle] : [.subtitle, .sheet, .section, .row], lines: 2).widgetAccentable()
             }
             if isWide {
-                GlanceLine(words: details.joined(separator: " · "), roles: [.row, .rowSm], weight: .bold, lines: 2)
+                GlanceLine(words: details.joined(separator: " · "), roles: isTight ? [.caption, .nano] : [.row, .rowSm], weight: .bold, lines: 2)
             } else {
                 ForEach(details, id: \.self) { GlanceLine(words: $0, roles: [.caption, .nano], weight: .bold, lines: headline.isEmpty ? 4 : 2) }
             }
