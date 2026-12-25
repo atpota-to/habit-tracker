@@ -199,6 +199,8 @@ struct ConceptField<Trailing: View>: View {
                 .type(.row, weight: .semibold)
                 .foregroundStyle(whole && !isFocused ? Color.clear : color)
                 .modifier(Typing(kind: kind))
+                // A name, a unit, a handle: there is nothing to rewrite.
+                .writingToolsBehavior(.disabled)
                 .focused($isFocused)
                 .modifier(FocusedToo(focus: focus))
                 .disabled(isOff)

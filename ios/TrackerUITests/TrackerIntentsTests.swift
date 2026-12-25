@@ -56,6 +56,15 @@ nonisolated final class TrackerIntentsTests: XCTestCase {
         XCTAssertTrue(app.buttons["Leave the check-in. Answers so far are saved"].waitForExistence(timeout: 20))
     }
 
+    /// "Start a timer", with none named: the sample account has one, so it
+    /// isn't asked which, and the app shows it running.
+    @MainActor func testStartingTheUsualTimer() async throws {
+        let app = open("default")
+        XCTAssertFalse(app.buttons["Stop Reading"].exists)
+        try await definitions.intents["StartTimerIntent"].makeIntent().run()
+        XCTAssertTrue(app.buttons["Stop Reading"].waitForExistence(timeout: 20))
+    }
+
     /// Settings ends with the way to them in the Shortcuts app, clear of the
     /// tab bar.
     @MainActor func testSettingsOpensShortcuts() {

@@ -87,6 +87,7 @@ struct NoteInput: View {
             // the box's, which writes on.
             .lineLimit(1...)
             .focused(focus ?? $ownFocus)
+            .writingToolsBehavior(.complete)
             .modifier(CaretByTouch(text: text, isFocused: isFocused))
             .modifier(PromptBehind(words: promptText, isShown: text.isEmpty))
             .type(.row, weight: .medium)
