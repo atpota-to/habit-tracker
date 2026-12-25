@@ -34,6 +34,9 @@ settings:
     MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "1"
 
+fileGroups:
+  - Config/Tracker.storekit         # in the navigator, in no target (24 §9.6)
+
 packages:
   TrackerKit:
     path: Packages/TrackerKit
@@ -186,6 +189,8 @@ schemes:
         Tracker: all
     run:
       config: Debug
+      # What Xcode's Run buys from. An app simctl or xcodebuild started reaches Apple's sandbox instead.
+      storeKitConfiguration: Config/Tracker.storekit
     test:
       config: Debug
       targets: [TrackerTests, TrackerUITests]

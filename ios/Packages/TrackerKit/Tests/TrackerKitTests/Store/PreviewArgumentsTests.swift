@@ -39,6 +39,8 @@ struct PreviewArgumentsTests {
         for stripe in PreviewArguments.Stripe.allCases {
             #expect(try read("-fixture default -stripe \(stripe.rawValue)") == PreviewArguments(stripe: stripe))
         }
+        #expect(try read("-fixture default -support-state billingRetry -storekit")
+            == PreviewArguments(supportState: .billingRetry, storeKit: true))
         #expect(try read("-fixture default -social -referrals 12") == PreviewArguments(social: true, referrals: 12))
         #expect(try read("-fixture first-run -referral Mira -bsky-profile") == PreviewArguments("first-run", referral: "Mira", bskyProfile: true))
         #expect(try read("-fixture first-run -bsky-profile hold") == PreviewArguments("first-run", bskyProfile: true, bskyLookup: .hold))
