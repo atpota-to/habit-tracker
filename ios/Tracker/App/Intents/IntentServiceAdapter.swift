@@ -26,8 +26,9 @@ import TrackerKit
         var invite: () -> URL?
         /// Checks the session and binds the stores, once.
         var start: () async -> Void
-        /// Something was logged. A widget is drawn again the moment its
-        /// button's intent returns, so what it reads is written by then.
+        /// Something was logged, or a clock started or stopped. A widget or a
+        /// control is drawn again the moment its intent returns, so what it
+        /// reads is written by then.
         var logged: () -> Void
     }
 
@@ -179,15 +180,16 @@ import TrackerKit
         return logged.row
     }
 
-    func setDone(trackerID: String, done: Bool, day: Date) async throws {
+    func setDone(trackerID: String, done: Bool, day: Date) async throws -> Bool {
         let tracker = try await loggable(trackerID, .number, called: "number"), date = try self.day(day)
         guard tracker.tracker.inputMethod == .toggle else {
             throw IntentFailure.refused(.wrongKind(name: tracker.tracker.name, expected: "yes or no"))
         }
         let held = store.readEntries(for: tracker.uri).last { $0.value["date"]?.stringValue == date }
         // Said twice, it is still done, and keeps the note it has.
-        guard (held?.dayValue.value ?? 0 >= 1) != done else { return }
+        guard (held?.dayValue.value ?? 0 >= 1) != done else { return false }
         if done { try log { store.logNumber(tracker, value: 1, date: date) } } else { clear(tracker, date) }
+        return true
     }
 
     func clearDay(trackerID: String, day: Date) async throws {
@@ -202,8 +204,8 @@ import TrackerKit
 
     func addListEntry(trackerID: String, text: String, title: String?, choice: String?) async throws {
         let tracker = try await loggable(trackerID, .list, called: "list")
-        guard [text, choice ?? ""].contains(where: { !JSText.trim($0).isEmpty }) else { throw IntentFailure.refused(.blankNote) }
-        try log { store.addListEntry(tracker, text: text, title: title, choice: choice) }
+        let entry = try value(IntentLogging.listEntry(store.trackerSnapshot(tracker), text: text, title: title, choice: choice))
+        try log { store.addListEntry(tracker, text: entry.text, title: entry.title, choice: entry.choice) }
     }
 
     // MARK: The clock
@@ -215,6 +217,7 @@ import TrackerKit
 
     func startClock(trackerID: String, category: String?) async throws -> ClockChange {
         let tracker = try await loggable(trackerID, .time, called: "time"), before = store.clockSnapshot
+        let category = try value(IntentLogging.pick(category, of: store.trackerSnapshot(tracker).categories, name: tracker.tracker.name))
         if let before, before.trackerID == tracker.uri, category == nil || category == before.category {
             // It runs already, and its time so far is one session.
             return ClockChange(started: before, stoppedPrevious: nil, accountDID: store.did ?? "")

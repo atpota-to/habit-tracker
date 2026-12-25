@@ -100,6 +100,36 @@ import TrackerKit
         #expect(!FileManager.default.fileExists(atPath: empty.path))
     }
 
+    /// The app takes out what is there while others go on writing: every request
+    /// is taken once, and whole.
+    @Test func writtenFromSeveralPlacesAtOnce() async throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "inbox-\(UUID().uuidString)").appending(path: "intents.jsonl")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        var taken = try await withThrowingTaskGroup(of: [Data].self) { group in
+            for writer in 0..<4 {
+                group.addTask { @concurrent in
+                    for n in 0..<40 { try CoordinatedInboxFile(url: url).append(Data("\(writer) \(n) \(String(repeating: "é", count: 200))".utf8)) }
+                    return []
+                }
+            }
+            group.addTask { @concurrent in
+                var out: [Data] = []
+                for _ in 0..<60 { out += try CoordinatedInboxFile(url: url).drainAll() }
+                return out
+            }
+            var out: [Data] = []
+            for try await some in group { out += some }
+            return out
+        }
+        taken += try CoordinatedInboxFile(url: url).drainAll()
+        let words = taken.map { String(decoding: $0, as: UTF8.self) }
+        #expect(words.count == 160 && Set(words).count == 160)
+        for writer in 0..<4 {
+            let theirs = words.map { $0.split(separator: " ") }.filter { $0.first == "\(writer)" }
+            #expect(theirs.compactMap { Int($0[1]) } == Array(0..<40))
+        }
+    }
+
     /// Asked for here, a log is the one the app would have made.
     @Test func whatItLeavesIsDoneByTheApp() async throws {
         let widget = try await widget(), service = widget.service
@@ -133,7 +163,14 @@ import TrackerKit
             == IntentLogRefusal.laterDay.message)
         #expect(await said { try await service.addListEntry(trackerID: garden.uri, text: " \n", title: nil, choice: nil) }
             == IntentLogRefusal.blankNote.message)
+        // Nothing but what the app would trim is blank too.
+        #expect(await said { try await service.addListEntry(trackerID: garden.uri, text: "\u{FEFF}", title: nil, choice: nil) }
+            == IntentLogRefusal.blankNote.message)
+        #expect(await said { try await service.addListEntry(trackerID: garden.uri, text: String(repeating: "a", count: 3001), title: nil, choice: nil) }
+            == "A note takes up to 3,000 characters.")
         #expect(await said { _ = try await service.startClock(trackerID: water.uri, category: nil) } != nil)
+        #expect(await said { _ = try await service.startClock(trackerID: try widget.tracker("Reading").uri, category: "Poetry") }
+            == "Reading takes Fiction or Non-fiction.")
         #expect(await said { try await service.clearDay(trackerID: water.uri.replacing(did, with: "did:plc:someoneelse"), day: now) }
             == "That’s in another account on this device. Switch to it in the app first.")
         #expect(await said { try await service.clearDay(trackerID: water.uri + "x", day: now) } == "That isn’t in your account any more.")
