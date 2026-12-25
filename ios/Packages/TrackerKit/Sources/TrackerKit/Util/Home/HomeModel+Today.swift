@@ -106,8 +106,11 @@ public extension HomeModel {
             guard isLive(t), !pending.contains(t.uri), t.substrate != .project else { return nil }
             let entries = entriesByTracker[t.uri] ?? []
             guard let words = dayWords(t, entries, key, partsState: partsState, locale: locale, viewer: viewer) else { return nil }
+            // A day's figure from Apple Health is stamped with its noon, which
+            // is no time anything was logged.
+            let isTotal = t.substrate == .number && !Connections.hasConnection(t)
             guard words.clock else { return row(t, words.text) }
-            let last = onDay(entries, key).compactMap { e in
+            let last = onDay(entries, key).filter { !(isTotal && jsTruthy($0.value["auto"])) }.compactMap { e in
                 ["updatedAt", "createdAt", "endedAt"].lazy.compactMap { Analytics.truthyString(e.value[$0]) }.first
             }
             .filter { JSDate.parseMs($0, cal: cal) != nil }.max(by: Analytics.precedes)

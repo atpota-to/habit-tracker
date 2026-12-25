@@ -115,27 +115,31 @@ import TrackerKit
     /// Writes a plan over the network and says `done`. False while another save
     /// runs, and when it didn't land: then the sheet stays, and says why.
     func run(_ ops: [LibraryOp], done: String) async -> Bool {
-        await save(done) { await self.libraries.save(self.library, ops: ops) }
+        await save(done) { await self.libraries.save(self.library, as: $0, ops: ops) }
     }
 
     /// Puts a new book on the shelf, its cover uploaded first where there is
     /// one, all of it one save.
     func runBookCreate(_ book: CatalogBook, form: BookForm, done: String) async -> Bool {
-        await save(done) {
+        await save(done) { did in
             var cover: JSONValue?
-            if let did = self.did {
+            if let did {
                 cover = await LibraryService.uploadCover(self.auth.client.agent(as: did), transport: self.transport, url: book.cover)
             }
             let op = LibrarySheetState.bookCreateOp(
                 book: book, form: form, cover: cover, rkey: self.ids.tid(), now: self.clock.now(), cal: self.clock.cal)
-            return await self.libraries.save(.books, ops: [op])
+            return await self.libraries.save(.books, as: did, ops: [op])
         }
     }
 
-    private func save(_ done: String, _ work: () async -> LibraryRunResult) async -> Bool {
+    /// `work` is given the account the save began as: another one signed in
+    /// meanwhile gets none of its writes, and none of its news.
+    private func save(_ done: String, _ work: (String?) async -> LibraryRunResult) async -> Bool {
         guard state.beginSave() else { return false }
+        let did = did
         held = libraries.entry(library)
-        let landed = state.finishSave(await work(), online: online)
+        let landed = state.finishSave(await work(did), online: online)
+        guard self.did == did else { return false }
         if landed { toasts.push(done, .success, ttl: .milliseconds(2500)) } else { held = nil }
         return landed
     }

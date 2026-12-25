@@ -223,6 +223,47 @@ nonisolated final class CheckinUITests: XCTestCase {
         keep(app.screenshot(), "Last night, finished in the morning")
     }
 
+    /// The cards are dark in both themes. The summary they come to is in the
+    /// app's own, and so is the clock over it.
+    @MainActor func testTheSummaryIsInTheAppsTheme() {
+        XCUIDevice.shared.appearance = .light
+        let app = open(fixture: "evening:5")
+        asks("Anything from the garden today?", in: app, 60)
+        XCTAssertLessThan(pageLight(), 0.3)
+        press("Nothing today", in: app)
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10))
+        let light = NSPredicate { [self] _, _ in MainActor.assumeIsolated { pageLight() > 0.9 } }
+        let clock = NSPredicate { [self] _, _ in MainActor.assumeIsolated { darkestOfTheClock() < 0.3 } }
+        wait(for: [XCTNSPredicateExpectation(predicate: light, object: nil), XCTNSPredicateExpectation(predicate: clock, object: nil)], timeout: 10)
+    }
+
+    /// How light the page is by its left edge, half way down, from 0 to 1.
+    @MainActor private func pageLight() -> CGFloat {
+        let height = XCUIScreen.main.screenshot().image.size.height
+        return lights(in: CGRect(x: 4, y: height / 2, width: 1, height: 1)).first ?? 0
+    }
+
+    /// The darkest point where the status bar has the time.
+    @MainActor private func darkestOfTheClock() -> CGFloat {
+        lights(in: CGRect(x: 8, y: 4, width: 130, height: isPad ? 20 : 48)).min() ?? 1
+    }
+
+    /// How light each point of a part of the screen is, from 0 to 1.
+    @MainActor private func lights(in part: CGRect) -> [CGFloat] {
+        let image = XCUIScreen.main.screenshot().image
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.preferredRange = .standard
+        let drawn = UIGraphicsImageRenderer(size: part.size, format: format).image { _ in image.draw(at: CGPoint(x: -part.minX, y: -part.minY)) }
+        guard let cg = drawn.cgImage, let data = cg.dataProvider?.data as Data? else { return [] }
+        return (0 ..< cg.height).flatMap { y in
+            (0 ..< cg.width).map { x in
+                let at = y * cg.bytesPerRow + x * 4
+                return (CGFloat(data[at]) + CGFloat(data[at + 1]) + CGFloat(data[at + 2])) / (3 * 255)
+            }
+        }
+    }
+
     /// An answer on the summary opens its card again, and Leave goes back to it.
     @MainActor func testASummaryRowChangesItsAnswer() {
         let app = open("/check-in/evening/done", fixture: "evening:done")

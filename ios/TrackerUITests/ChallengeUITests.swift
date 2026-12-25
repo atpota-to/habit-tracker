@@ -10,13 +10,25 @@ nonisolated final class ChallengeUITests: XCTestCase {
     @MainActor private func open(_ route: String, _ arguments: [String] = ["-social", "-spaces"]) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-fixture", "default", "-route", route] + arguments
+        // The size a finger meets them at, whatever this device was left at.
+        app.launchArguments = ["-fixture", "default", "-route", route, "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"] + arguments
         app.launch()
         return app
     }
 
     @MainActor private func says(_ app: XCUIApplication, _ words: String) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+    }
+
+    /// Presses it once it stays where it is: a keyboard on its way up or down
+    /// takes a sheet with it.
+    @MainActor private func press(_ button: XCUIElement) {
+        var last = CGRect.null
+        for _ in 0 ..< 20 where button.frame != last {
+            last = button.frame
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        button.tap()
     }
 
     /// A page's More menu, and one of its rows.
@@ -49,7 +61,11 @@ nonisolated final class ChallengeUITests: XCTestCase {
         XCTAssertFalse(mine.isSelected)
         mine.tap()
         XCTAssertTrue(ask.waitForNonExistence(timeout: 5))
-        app.buttons.matching(NSPredicate(format: "label == 'Join'")).allElementsBoundByIndex.last?.tap()
+        // The sheet's own, which is beside Cancel; the page has one under it.
+        let line = app.buttons["Cancel"].firstMatch.frame.midY
+        let answer = app.buttons.matching(NSPredicate(format: "label == 'Join'")).allElementsBoundByIndex.first { abs($0.frame.midY - line) < 8 }
+        XCTAssertNotNil(answer)
+        answer?.tap()
         XCTAssertTrue(says(app, "You joined 100 km in November. Run counts for it.").waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons["Log Run"].firstMatch.waitForExistence(timeout: 10))
 
@@ -82,10 +98,10 @@ nonisolated final class ChallengeUITests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 10))
         name.tap()
         name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 17))
-        app.buttons["Save"].firstMatch.tap()
+        press(app.buttons["Save"].firstMatch)
         XCTAssertTrue(says(app, "Give it a name.").waitForExistence(timeout: 5))
         name.typeText("Leaf miles")
-        app.buttons["Save"].firstMatch.tap()
+        press(app.buttons["Save"].firstMatch)
         XCTAssertTrue(says(app, "Leaf miles is saved.").waitForExistence(timeout: 20))
         XCTAssertTrue(app.staticTexts["Leaf miles"].firstMatch.waitForExistence(timeout: 10))
 
@@ -147,16 +163,46 @@ nonisolated final class ChallengeUITests: XCTestCase {
         XCTAssertTrue(says(app, "Standings").waitForExistence(timeout: 20))
     }
 
+    /// Return is the field's while someone types in it: in the people search
+    /// it adds the first match and never makes the challenge, and in a note it
+    /// posts it and never logs.
+    @MainActor func testReturnWhileTyping() {
+        var app = open("/friends/groups/new", ["-social", "-spaces", "-new-challenge", "who;tracker=Run;win=most;name=Winter miles"])
+        let create = app.buttons["Create Winter miles"].firstMatch
+        XCTAssertTrue(create.waitForExistence(timeout: 60))
+        let people = app.searchFields["Invite people"].firstMatch
+        people.tap()
+        people.typeText("mira")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Invite ' AND label CONTAINS 'Mira'")).firstMatch
+            .waitForExistence(timeout: 20))
+        people.typeText("\n")
+        XCTAssertTrue(app.buttons["Remove Mira Okafor"].waitForExistence(timeout: 10))
+        XCTAssertTrue(create.exists)
+
+        app = open("challenge:Autumn kilometres")
+        let note = app.textFields["Add a note"].firstMatch
+        XCTAssertTrue(note.waitForExistence(timeout: 60))
+        // On a phone the foot is over the end of the page.
+        let foot = app.buttons["Log Run"].firstMatch.frame
+        for _ in 0 ..< 5 where foot.midY > app.frame.midY && note.frame.maxY > foot.minY - 8 { app.swipeUp(velocity: .slow) }
+        note.tap()
+        note.typeText("See you by the canal\n")
+        XCTAssertTrue(says(app, "See you by the canal").waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Cancel"].exists, "no log sheet")
+        XCTAssertNotEqual(note.value as? String, "See you by the canal", "the field is empty for the next")
+    }
+
     @MainActor func testTheyPassTheSystemsAudit() throws {
-        for (route, here) in [("challenge:Autumn kilometres", "Standings"), ("/friends/groups/new", "What will it count?")] {
-            let app = open(route)
-            XCTAssertTrue(says(app, here).waitForExistence(timeout: 60))
-            try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
-                XCTContext.runActivity(named: "\(route): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-                // How far along it is: read, never pressed.
-                let reads = issue.auditType == .hitRegion && issue.element?.label == "Start something together progress"
-                return reads || issue.element?.elementType == .tabBar
-            }
+        var app = open("challenge:Autumn kilometres")
+        XCTAssertTrue(says(app, "Standings").waitForExistence(timeout: 60))
+        try auditPage(app, "the challenge")
+
+        app = open("/friends/groups/new")
+        XCTAssertTrue(says(app, "What will it count?").waitForExistence(timeout: 60))
+        try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
+            XCTContext.runActivity(named: "\(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
+            // How far along it is: read, never pressed.
+            return issue.auditType == .hitRegion && issue.element?.label == "Start something together progress"
         }
     }
 }

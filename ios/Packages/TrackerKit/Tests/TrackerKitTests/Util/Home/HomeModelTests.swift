@@ -281,6 +281,21 @@ import Testing
         #expect(b.newWeek().isEmpty)
     }
 
+    /// Apple Health's figure for a day is dated by its noon, no time of day.
+    @Test func whatHealthFilledInSoFarHasNoTime() throws {
+        let b = try HomeBench(), weight = try b.t("Weight").uri
+        let filled = b.change { b in
+            b.entriesByTracker[weight] = b.entriesByTracker[weight]?.map { e in
+                var e = e
+                e.value["auto"] = .bool(true)
+                e.value["createdAt"] = .string("\(e.value["date"]?.stringValue ?? "")T12:00:00.000Z")
+                return e
+            }
+        }
+        #expect(filled.soFar().first { $0.name == "Weight" }?.value == "71.4 kg")
+        #expect(b.soFar().first { $0.name == "Weight" }?.value == "71.4 kg · 07:05")
+    }
+
     @Test func theLedgersGroupsAndFootnote() throws {
         let b = try HomeBench(), l = b.ledger(b.checkins())
         #expect(l.days.map(\.short) == ["Mon 12", "Tue 13", "Wed 14", "Thu 15", "Fri 16", "Sat 17", "Today"] && l.days.map(\.today) == [false, false, false, false, false, false, true])
