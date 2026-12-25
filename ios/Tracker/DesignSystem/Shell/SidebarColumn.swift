@@ -53,8 +53,8 @@ struct SidebarColumn<Sync: View>: View {
     private let account: SidebarAccount?
     private let sync: Sync
     @Environment(\.dynamicTypeSize) private var textSize
-    /// A badge of one figure is round, however tall its figure.
-    @ScaledMetric(relativeTo: .caption) private var badgeSize: CGFloat = 22
+    /// The line a badge's figure is on: one figure is in a circle, however tall.
+    @ScaledMetric(relativeTo: .caption) private var badgeLine: CGFloat = 16
 
     /// - Parameters:
     ///   - selection: The place of the page that is showing, which keeps it on
@@ -135,7 +135,7 @@ struct SidebarColumn<Sync: View>: View {
                     Text(verbatim: A11yText.badgeText(badge)).type(.micro, weight: .heavy)
                         .foregroundStyle(Palette.onInk)
                         .padding(.horizontal, 6)
-                        .frame(minWidth: max(badgeSize, 22), minHeight: max(badgeSize, 22))
+                        .frame(minWidth: max(badgeLine, 22), minHeight: 22)
                         .background(Palette.ink, in: .capsule)
                 }
             }
