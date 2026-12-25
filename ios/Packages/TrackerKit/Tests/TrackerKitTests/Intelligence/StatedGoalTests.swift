@@ -52,6 +52,40 @@ import Testing
     ])
     func madeUp(_ typed: String, _ goal: IdeaShape.Goal) { #expect(!StatedGoal.holds(goal, in: typed)) }
 
+    /// The time it is over is the words' too.
+    @Test(arguments: [
+        ("Screen time under 2 hours", IdeaShape.Goal.limit(amount: 2, per: .week), Optional(IdeaShape.Goal.limit(amount: 2, per: .day))),
+        ("Read for an hour each night", .total(amount: 1, per: .week), .total(amount: 1, per: .day)),
+        ("Run 20 km a week", .total(amount: 20, per: .day), .total(amount: 20, per: .week)),
+        ("Spend 200 monthly", .limit(amount: 200, per: .week), .limit(amount: 200, per: .month)),
+        ("Average 8 hours on weekdays", .average(amount: 8, per: .day), .average(amount: 8, per: .week)),
+        ("Gym 3 times a week in the morning", .streak(times: 3, per: .week), .streak(times: 3, per: .week)),
+        ("Heart rate 60-80", .range(low: 60, high: 80), .range(low: 60, high: 80)),
+        ("Read 50 books a year", .total(amount: 50, per: .month), nil),
+        ("Practise guitar", .total(amount: 30, per: .day), nil),
+    ])
+    func overTheTimeTheyName(_ typed: String, _ goal: IdeaShape.Goal, _ stated: IdeaShape.Goal?) {
+        #expect(StatedGoal.asStated(goal, in: typed) == stated)
+    }
+
+    @Test func aTimersUnitCanBeInTheWords() {
+        let sleep = IdeaShape(name: "Sleep", kind: .timer, goal: .average(amount: 8, per: .week))
+        #expect(IdeaSpec.text(sleep, typed: "Average 8 hours of sleep a night").contains("goal: reach 28800 mean per day"))
+        #expect(!IdeaSpec.text(sleep, typed: "Average 8 of sleep a night").contains("goal"))
+    }
+
+    @Test func anExamplesWordsArentTheirs() {
+        func form(_ labels: String...) -> IdeaShape { IdeaShape(name: "Log", kind: .form, columns: labels.map { .init(label: $0, type: .text) }) }
+        let fishing = form("Catch", "Bait", "Hours")
+        #expect(form("catch", "Bait", "Time").copies(fishing, for: "Bread: flour, water and rise time"))
+        #expect(!form("Catch", "Bait", "Hours").copies(fishing, for: "Angling: catch, bait, weather"))
+        #expect(!form("Subject", "Hours").copies(fishing, for: "Lessons"), "one word can be a coincidence")
+        let commute = IdeaShape(name: "Commute", kind: .pickOne, options: ["Bus", "Bike", "Car"])
+        #expect(IdeaShape(name: "Lunch", kind: .pickOne, options: ["Bus", "Car"]).copies(commute, for: "What I had for lunch"))
+        #expect(!IdeaShape(name: "Coffee", kind: .count, options: ["Bus", "Car"]).copies(commute, for: "Coffee"), "a count has no choices")
+        #expect(!IdeaShape(name: "Travel", kind: .pickOne, options: ["Bus", "Car"]).copies(commute, for: "Travel by bus or car"))
+    }
+
     @Test func itIsLeftOutOfTheDraft() {
         let guitar = IdeaShape(name: "Guitar", kind: .timer, unit: "minutes", goal: .total(amount: 30, per: .day))
         #expect(!IdeaSpec.text(guitar, typed: "Practise guitar").contains("goal"))

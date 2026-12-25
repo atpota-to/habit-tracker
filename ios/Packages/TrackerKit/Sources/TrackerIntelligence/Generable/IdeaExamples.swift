@@ -36,6 +36,7 @@ struct IdeaExample: Sendable {
             .init(label: "How it drove", type: .rating, unit: ""),
         ]),
         make("Paint the house", "Paint the house", .project, "", .none, "What did you get done on the house today?"),
+        make("Organise a birthday party", "Birthday party", .project, "", .none, "What did you get done for the party today?"),
     ]
 
     private static func make(

@@ -1,11 +1,42 @@
-// Whether a goal the on-device model answers with is the person's own
+// The on-device model's goal held to what the person typed
 // (docs/ios/port/22-foundation-models.md §11.2: "use only their figures"). Told
-// so, the model still gives "practise guitar" thirty minutes a day, and a goal
-// nobody asked for is the one part of a suggestion that is easy to miss.
+// so, the model still gives "practise guitar" thirty minutes a day and "under 2
+// hours" a week to do it in, and a goal nobody asked for is the one part of a
+// suggestion that is easy to miss.
 
 import Foundation
 
 enum StatedGoal {
+    /// The goal over the time the words name, a day when they name none; nil
+    /// when it isn't theirs, or is over a year, which no goal is.
+    static func asStated(_ goal: IdeaShape.Goal, in typed: String) -> IdeaShape.Goal? {
+        let text = typed.lowercased()
+        guard holds(goal, in: text), !year.matches(text) else { return nil }
+        let named = periods.filter { $0.1.matches(text) }.map(\.0)
+        func over(_ per: IdeaShape.Period) -> IdeaShape.Period {
+            switch named.count {
+            case 0: .day
+            case 1: named[0]
+            // "3 times a week, in the morning": the model's own reading.
+            default: per
+            }
+        }
+        return switch goal {
+        case .streak(let times, let per): .streak(times: times, per: over(per))
+        case .total(let x, let per): .total(amount: x, per: over(per))
+        case .average(let x, let per): .average(amount: x, per: over(per))
+        case .limit(let x, let per): .limit(amount: x, per: over(per))
+        case .range: goal
+        }
+    }
+
+    private static let periods: [(IdeaShape.Period, JSPattern)] = [
+        (.day, JSPattern(#"\b(?:days?|daily|nights?|nightly|mornings?|evenings?|afternoons?|today)\b"#)),
+        (.week, JSPattern(#"\bweek(?:s|ly)?\b|"# + weekdays)),
+        (.month, JSPattern(#"\bmonth(?:s|ly)?\b"#)),
+    ]
+    private static let year = JSPattern(#"\b(?:years?|yearly|annual(?:ly)?)\b"#)
+
     /// Each of its figures is in what was typed, as digits or in words and in
     /// hours or in minutes; a streak's words say how often.
     static func holds(_ goal: IdeaShape.Goal, in typed: String) -> Bool {

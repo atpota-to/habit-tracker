@@ -149,7 +149,14 @@ public enum IntelligenceRequest: Sendable, CaseIterable {
     }
 
     public func idea(for text: String) async throws -> IdeaShape {
-        try await answer(.idea, Prompts.idea(text), as: TrackerIdea.self).shape
+        for varied in [false, true] {
+            var shape = try await answer(.idea, Prompts.idea(text), as: TrackerIdea.self, varied: varied).shape
+            guard !IdeaExample.all.contains(where: { shape.copies($0.idea.shape, for: text) }) else { continue }
+            // An example's question about something else is left out.
+            if let example = IdeaExample.all.first(where: { $0.idea.question == shape.question }), example.idea.name != shape.name { shape.question = "" }
+            return shape
+        }
+        throw IntelligenceFailure.other
     }
 
     public func question(about facts: QuestionFacts, again: Bool) async throws -> String {
