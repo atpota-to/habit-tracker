@@ -18,6 +18,7 @@ struct TrackersScreen: View {
     @State private var asked = 0
     @FocusState private var isSearching: Bool
     @AccessibilityFocusState private var heardTile: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollViewReader { scroller in
@@ -66,7 +67,7 @@ struct TrackersScreen: View {
     private var underStatusBar: some View {
         HStack(spacing: 0) {
             layout == .phone ? Palette.page : Palette.canvas
-            if selected != nil { Palette.page.frame(width: Size.inspectorW).transition(.move(edge: .trailing)) }
+            if selected != nil { Palette.page.frame(width: Size.inspectorW).transition(reduceMotion ? .opacity : .move(edge: .trailing)) }
         }
         .animation(.default, value: selected != nil)
         .ignoresSafeArea()

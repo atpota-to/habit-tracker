@@ -473,6 +473,7 @@ struct OptionalDateField: View {
                     Button("Pick a day") { day = cal.dayKey(start) }
                         .buttonStyle(.concept(.outline, size: .sm, icon: .calendar))
                         .accessibilityLabel(Text(verbatim: "\(full), not set. Pick a day"))
+                        .accessibilityInputLabels([Text(verbatim: "Pick a day"), Text(verbatim: spoken)])
                 }
             }
         }

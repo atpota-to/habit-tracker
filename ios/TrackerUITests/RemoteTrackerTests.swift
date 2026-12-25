@@ -100,10 +100,7 @@ nonisolated final class RemoteTrackerTests: XCTestCase {
             app.launch()
             XCTAssertTrue(app.buttons[here].firstMatch.waitForExistence(timeout: 90))
             keep(app, here)
-            try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
-                XCTContext.runActivity(named: "\(here): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-                return issue.element?.elementType == .tabBar
-            }
+            try auditThemes(app, here)
         }
     }
 }

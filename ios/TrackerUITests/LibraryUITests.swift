@@ -126,7 +126,29 @@ nonisolated final class LibraryUITests: XCTestCase {
     }
 
     @MainActor func testTheSheetsPassTheSystemsAudit() throws {
-        try audit(for: [.hitRegion, .sufficientElementDescription, .trait], size: "L")
+        for (sheet, names) in [
+            ("library:Books", ["Add a book", "Close"]),
+            ("library:Books/Piranesi", ["Piranesi", "Susanna Clarke", "Close", "Shelf", "Reading", "On page, optional", "Your stars", "Remove", "Save"]),
+            ("library:Films/Tokyo Story", ["Tokyo Story", "1953", "Close", "Log it"]),
+        ] {
+            let app = open(nil, sheet: sheet)
+            XCTAssertTrue(app.buttons["Close"].firstMatch.waitForExistence(timeout: 60))
+            try assertReads(app, names, sheet)
+            try auditThemes(app, sheet, isSheet: true)
+        }
+    }
+
+    /// The shelves and the pages behind them.
+    @MainActor func testThePagesPassTheSystemsAudit() throws {
+        for (route, names) in [
+            ("detail:Books", ["Books", "This year, 5 books", "Reading now", "Piranesi", "Want to read, 3", "Finished, 6", "Add a book"]),
+            ("detail:Films", ["Films", "This year, 9 films", "Want to watch, 3", "Tokyo Story", "October, 3", "Log a film"]),
+        ] {
+            let app = open(route)
+            XCTAssertTrue(app.staticTexts["This year"].firstMatch.waitForExistence(timeout: 60))
+            try assertReads(app, names, route)
+            try auditThemes(app, route)
+        }
     }
 
     /// Every word can be read, at the largest text. An iPad's sheet leaves the

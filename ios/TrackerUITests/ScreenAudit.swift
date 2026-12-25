@@ -87,10 +87,10 @@ extension XCTestCase {
                 }
                 // The system's own.
                 if [.tabBar, .key, .keyboard].contains(element.elementType) { return true }
-                // How far along a check-in is: a bar 5 high, to be read, with
+                // How far along a flow is: a bar 5 high, to be read, with
                 // nothing there to press.
                 if issue.auditType == .hitRegion {
-                    return element.label == "Check-in progress"
+                    return ["Check-in progress", "New tracker progress"].contains(element.label)
                         || line.map { element.elementType == .staticText && element.label.hasPrefix($0) } ?? false
                 }
                 // A handle is a name, whatever it is made of.
