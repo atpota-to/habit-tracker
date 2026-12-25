@@ -116,6 +116,15 @@ nonisolated final class ShellTests: XCTestCase {
         XCTAssertTrue(toGo.waitForExistence(timeout: 20))
     }
 
+    /// Over a page that says it too, a flow has only the toast to say it.
+    @MainActor func testAFlowSaysThatTheFirstLoadFailed() {
+        let app = open("default", "-first-load", "fail", "-route", "/trackers/new")
+        let words = app.staticTexts["Couldn’t read your trackers from your account. Anything you change is kept on this device."]
+        XCTAssertTrue(words.waitForExistence(timeout: 60))
+        app.buttons["Try again"].firstMatch.tap()
+        XCTAssertTrue(words.waitForNonExistence(timeout: 20))
+    }
+
     /// Turned, an iPad keeps the page, its way back and the sidebar.
     @MainActor func testAnIPadTurnedKeepsItsPage() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
