@@ -15,7 +15,7 @@ struct PublicBar: View {
             ButtonRow(spacing: Space.s2, even: true) { buttons(.lg) }
                 .padding(.vertical, Space.s3)
                 .padding(.horizontal, Space.gutter)
-                .hairline(.top)
+                .footHairline()
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(Text(verbatim: "Sign in or create an account"))
         } else {
@@ -33,7 +33,7 @@ struct PublicBar: View {
                 }
             }
             .padding(.vertical, Space.s3)
-            .background { Palette.canvas.ignoresSafeArea(edges: .top) }
+            .background { Palette.canvas.ignoresSafeArea(edges: [.top, .horizontal]) }
             .hairline()
         }
     }

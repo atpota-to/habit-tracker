@@ -143,10 +143,11 @@ private struct GalleryPage: View {
     let section: GallerySection
     let group: String?
     let layout: LayoutMode?
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.verticalSizeClass) private var heightClass
 
     var body: some View {
-        let layout = layout ?? (sizeClass == .regular ? .desktop : .phone)
+        let layout = layout ?? LayoutMode(width: widthClass, height: heightClass)
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.s10) { section.page }

@@ -50,7 +50,7 @@ struct GalleryLayout: View {
             ForEach(names, id: \.self) { name in
                 Text(verbatim: name).type(.row)
                     .frame(maxWidth: .infinity, minHeight: Size.target, alignment: .leading)
-                    .hairline(.top)
+                    .footHairline()
             }
         }
     }

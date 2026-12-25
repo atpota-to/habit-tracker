@@ -15,10 +15,14 @@ struct TimeFootView: View {
     @State private var picked: String?
     /// Starts and stops, as a count, for the haptic.
     @State private var presses = 0
+    @Environment(\.verticalSizeClass) private var height
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         let foot = page.timeFoot(tracker, picked: picked)
-        VStack(spacing: 10) {
+        // On a phone on its side two rows would take half of the page.
+        let isOneRow = height == .compact && !textSize.isAccessibilitySize
+        (isOneRow ? AnyLayout(HStackLayout(spacing: Space.s4)) : AnyLayout(VStackLayout(spacing: 10))) {
             if !foot.choices.isEmpty {
                 CategoryChoiceControl(label: foot.categoryLabel, choices: foot.choices, category: foot.category) { category in
                     if foot.isRunning { page.store.setClockCategory(category.isEmpty ? nil : category) } else { picked = category }

@@ -35,6 +35,7 @@ struct CheckinHero: View {
     private let headingLevel: Int
 
     @Environment(\.layoutMode) private var screenLayout
+    @Environment(\.verticalSizeClass) private var height
     /// Narrower than an iPad's main column: the phone's sizes. The room inside
     /// the padding, which is what the web's container query measures.
     @State private var isNarrow = false
@@ -71,11 +72,14 @@ struct CheckinHero: View {
     }
 
     private var isPad: Bool { (layout ?? screenLayout) == .desktop }
+    /// Start beside the words: on an iPad, and on a phone on its side, where
+    /// under the chips it would be behind the tab bar.
+    private var isBeside: Bool { isPad || height == .compact }
 
     var body: some View {
         VStack(alignment: .leading, spacing: isPad ? 18 : 14) {
             head
-            if isPad {
+            if isBeside {
                 wideMiddle
                 chips
             } else {
@@ -168,7 +172,7 @@ struct CheckinHero: View {
     private var go: some View {
         VStack(spacing: Space.s2) {
             startButton
-            if let startKey { PressHint(key: startKey) }
+            if isPad, let startKey { PressHint(key: startKey) }
         }
     }
 
@@ -199,7 +203,7 @@ struct CheckinHero: View {
                 Text(verbatim: startLabel).type(.button).multilineTextAlignment(.center)
                 ConceptIconView(.arrowRight, size: 20, relativeTo: .title3)
             }
-            .padding(.horizontal, isPad && !isNarrow ? 34 : Space.s4)
+            .padding(.horizontal, isBeside && !isNarrow ? 34 : Space.s4)
             .padding(.vertical, Space.s2)
             .frame(maxWidth: .infinity, minHeight: Size.startButton)
         }
