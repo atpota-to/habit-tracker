@@ -282,26 +282,6 @@ import Observation
 
     // MARK: Groups
 
-    /// Makes a group with these people in it, in one go, and says when it
-    /// can't. `createGroupSteps` says where it stopped instead.
-    public func createGroup(name: String?, description: String? = nil, members: [String] = []) async -> String? {
-        guard let account, supported else { return nil }
-        update { $0.busy = true }
-        do {
-            let uri = try await account.service.createGroupSpace(did: account.did, name: name, description: description, members: members)
-            guard isCurrent(account) else { return nil }
-            update {
-                $0.add(group: uri)
-                if let name = nonEmpty(name) { $0.labelsBySpace[uri] = .some(name) }
-                $0.busy = false
-            }
-            keep()
-            return uri
-        } catch {
-            return fail(account, error, "Couldn’t create the group space.")
-        }
-    }
-
     /// Makes a group a step at a time, saying where it stopped
     /// (`SpacesCreate.runGroupSteps`); an earlier answer as `resume` carries on
     /// with what is left of the same draft. A space that was made is in

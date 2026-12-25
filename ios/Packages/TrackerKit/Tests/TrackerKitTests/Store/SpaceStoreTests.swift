@@ -354,7 +354,6 @@ import Testing
         for fails in [false, true] {
             await late(Self.listSpaces, fails: fails) { await $0.refresh() != (false, false) }
             await late(Self.createSpace, fails: fails) { await $0.ensurePersonalSpace() != nil }
-            await late(Self.createSpace, fails: fails) { await $0.createGroup(name: "Crew") != nil }
             await late(Self.createSpace, fails: fails) { await $0.createGroupSteps(name: "Crew") != nil }
             await late(Self.putRecord, fails: fails) { await $0.nameGroup(Self.group, name: "Crew") }
             await late(Self.listMembers, fails: fails) { await !$0.loadMembers(Self.group).isEmpty }
@@ -385,23 +384,26 @@ import Testing
 
     // MARK: Groups
 
-    @Test func aGroupInOneGo() async throws {
+    @Test func aGroup() async throws {
         let rig = await Rig.ready(), store = rig.store
-        let uri = try #require(await store.createGroup(name: "Crew", description: "Runs", members: [Self.a]))
+        let made = try #require(await store.createGroupSteps(name: "Crew", description: "Runs", members: [Self.a])), uri = try #require(made.uri)
+        #expect(made.failed == nil && made.pending.isEmpty && made.named)
         #expect(store.groups.map(\.uri) == [uri] && store.labelsBySpace == [uri: "Crew"] && !store.busy)
         #expect(rig.host.calls(Self.putRecord).last?["record"]?.objectValue?["description"] == "Runs")
         // The newest first; one with no name has none.
-        let second = try #require(await store.createGroup(name: ""))
+        let second = try #require(await store.createGroupSteps(name: "")?.uri)
         #expect(store.groups.map(\.uri) == [second, uri] && store.labelsBySpace == [uri: "Crew"])
+        // One that stopped part way is there all the same, and it says nothing.
         rig.host.fail(Self.putMember)
-        #expect(await store.createGroup(name: "Lost") == nil)
-        #expect(rig.said == ["error: Couldn’t create the group space."] && store.groups.count == 2 && store.error == "Bad gateway")
+        let half = try #require(await store.createGroupSteps(name: "Half", members: [Self.a]))
+        #expect(half.failed == .members && half.pending == [Self.me, Self.a] && !half.named)
+        #expect(rig.said.isEmpty && store.groups.map(\.uri) == [half.uri, second, uri] && store.error == "Bad gateway")
 
-        // Neither is offered where spaces don't work.
+        // Not offered where spaces don't work.
         let off = await Rig(spaces: false)
         await off.store.initialize(did: Self.me)
         let none = await off.store.createGroupSteps(name: "Crew", resume: GroupStepsResult(uri: Self.group, failed: .name))
-        #expect(await off.store.createGroup(name: "Crew") == nil && none == nil && off.host.callCount == 0)
+        #expect(none == nil && off.host.callCount == 0)
     }
 
     @Test func stepsThatStopEarly() async throws {
@@ -495,7 +497,7 @@ import Testing
 
     @Test func deletingAGroup() async throws {
         let rig = await Rig.ready(), store = rig.store
-        let uri = try #require(await store.createGroup(name: "Crew"))
+        let uri = try #require(await store.createGroupSteps(name: "Crew")?.uri)
         await store.loadMembers(uri)
         rig.host.fail(Self.deleteSpace)
         #expect(!(await store.deleteGroup(uri)))
