@@ -67,7 +67,7 @@ nonisolated enum ListRowDensity: Sendable, CaseIterable {
 struct ListRow<Leading: View, Subtitle: View, Value: View, Trailing: View>: View {
     private let title: String
     /// What VoiceOver reads after the title.
-    private let a11yValue: String
+    private var a11yValue: String
     private let a11yHint: String
     private let hasSubtitle: Bool
     /// Whether the subtitle and the value are the caller's drawings.
@@ -110,6 +110,8 @@ struct ListRow<Leading: View, Subtitle: View, Value: View, Trailing: View>: View
                 .accessibilityValue(Text(verbatim: a11yValue))
                 .accessibilityHint(Text(verbatim: a11yHint))
                 .accessibilityAddTraits(current ? .isSelected : [])
+                // Voice Control is told what the row shows.
+                .accessibilityInputLabels(spokenTitle.map { [Text(verbatim: title), Text(verbatim: $0)] } ?? [Text(verbatim: title)])
         } else {
             ListRowFace(style: face, isInteractive: false, isPressed: false) { words }
                 .accessibilityElement(children: .ignore)
@@ -244,10 +246,12 @@ extension ListRow {
 
 extension ListRow {
     /// The same row with a badge after its title, a supporter's, and the words
-    /// the title is read as: "1st, Mira Okafor · Supporter".
-    func titled(_ spoken: String, badge: AnyView? = nil) -> Self {
+    /// the title is read as: "1st, Mira Okafor · Supporter". When those say the
+    /// rest of the row too, it is `whole`, and nothing is read after them.
+    func titled(_ spoken: String, whole: Bool = false, badge: AnyView? = nil) -> Self {
         var row = self
         row.spokenTitle = spoken
+        if whole { row.a11yValue = "" }
         row.badge = badge
         return row
     }
