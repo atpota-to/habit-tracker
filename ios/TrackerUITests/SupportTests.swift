@@ -38,7 +38,10 @@ nonisolated final class SupportTests: XCTestCase {
     @MainActor func testItsAccessibility() throws {
         for (state, size) in [("offer", "L"), ("active", "L"), ("offer", "AccessibilityXXXL"), ("loading", "L")] {
             let app = open("-support-state", state, size: size)
-            try auditSheet(app, "support:\(state) at \(size)", covers: size != "L")
+            // An iPad's sheet leaves the page's dimmed words showing round it, at
+            // any text size, and the audit has no element for those.
+            let covers = size != "L" && UIDevice.current.userInterfaceIdiom == .phone
+            try auditSheet(app, "support:\(state) at \(size)", covers: covers)
             app.terminate()
         }
     }
