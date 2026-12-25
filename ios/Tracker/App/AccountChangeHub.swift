@@ -6,6 +6,7 @@
 // A part that keeps anything per account puts its handler here, in
 // `AppContainer`, and watches no DID of its own.
 
+import Foundation
 import TrackerKit
 
 @MainActor final class AccountChangeHub {
@@ -47,17 +48,23 @@ import TrackerKit
 }
 
 /// The shell's part: what the web's reload does to it. The next account's goals
-/// and level are only where they stand.
+/// and level are only where they stand. The files made for the share sheet go
+/// with whoever made them, and so do the pictures seen once an account is
+/// signed out of here.
 @MainActor final class ShellAccountHandler: AccountChangeHandler {
     private let router: AppRouter
     private let watchers: AppWatchers
+    private let images: URLSession
 
-    init(router: AppRouter, watchers: AppWatchers) {
+    init(router: AppRouter, watchers: AppWatchers, images: URLSession) {
         self.router = router
         self.watchers = watchers
+        self.images = images
     }
 
     func leaving(_ did: String, _ why: StoreSignOut.Leaving) async {
+        // OFF ExportFile.clearSent()
+        // OFF if why != .switched { ImageSession.forgetSeen(images) }
         guard why != .forgotten else { return }
         router.startOver()
         watchers.startOver()

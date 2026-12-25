@@ -291,6 +291,32 @@ private let blocks = "trackerapp_block_records", follows = "trackerapp_follow_re
         #expect(social.cx.caches.challengeNotesKept.notes(did: me, uri: "c1").isEmpty)
     }
 
+    /// Signed out of here: neither the notes nor the challenges read stay, and a
+    /// read still on its way puts nothing back. Another account's stay.
+    @Test func nothingIsKeptOfAnAccountSignedOutOf() async throws {
+        let social = try await SocialWorld(), cx = social.cx, kv = social.world.device.kv
+        let note = KeptNote(uri: "at://n1", did: me, text: "Nice", createdAt: "")
+        for did in [me, jonas] { cx.caches.challengeNotesKept.set([note], did: did, uri: "c1") }
+        let uris = ["3kc1", "3kc2"].map { "at://\(mira)/\(TrackerCollection.challenge.nsid)/\($0)" }
+        social.net.put(mira, .challenge, "3kc1", challenge("October"))
+        social.net.put(mira, .challenge, "3kc2", challenge("November"))
+        let reads = cx.caches.remoteChallenges
+        await reads.readChallenge(uris[0], did: me)
+        let kept = [RemoteChallenges.keyPrefix + me, KeptNotes.keyPrefix + me]
+        #expect(kept.allSatisfy { kv.string(forKey: $0) != nil })
+        let gate = social.net.hold("com.atproto.repo.getRecord")
+        async let late = reads.readChallenge(uris[1], did: me)
+        await social.until { gate.waiting == 1 }
+
+        cx.accountLeft()
+        cx.forget(me)
+        gate.open()
+        #expect(await late != nil)
+        #expect(kept.allSatisfy { kv.string(forKey: $0) == nil })
+        #expect(cx.caches.challengeNotesKept.notes(did: me, uri: "c1").isEmpty && cx.caches.remoteChallenges.cachedChallenge(uris[0], did: me) == nil)
+        #expect(cx.caches.challengeNotesKept.notes(did: jonas, uri: "c1") == [note])
+    }
+
     // MARK: Another account
 
     /// Everything read for one account, then the account changes: nothing of it
