@@ -10,7 +10,9 @@ nonisolated final class PublicPagesUITests: XCTestCase {
     @MainActor private func open(_ route: String, _ arguments: String...) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-fixture", "signed-out", "-social", "-route", route] + arguments
+        // A simulator keeps the text size it was last given.
+        let size = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        app.launchArguments = ["-fixture", "signed-out", "-social", "-route", route] + size + arguments
         app.launch()
         return app
     }
