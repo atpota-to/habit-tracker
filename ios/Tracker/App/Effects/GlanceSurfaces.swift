@@ -228,7 +228,7 @@ import WidgetKit
     init(_ social: SocialContext) {
         self.social = social
         joined = JoinedChallengeModel(social)
-        board = ChallengeBoardModel(social)
+        board = ChallengeBoardModel(social, atAGlance: true)
     }
 
     func start() {
