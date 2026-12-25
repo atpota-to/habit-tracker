@@ -82,6 +82,8 @@ struct SelectMenu<Value: Hashable>: View {
         .disabled(disabled)
         .accessibilityLabel(Text(verbatim: label))
         .accessibilityValue(Text(verbatim: current))
+        // What it shows is a name for Voice Control too, where its own isn't drawn.
+        .accessibilityInputLabels([lead, current, label].compactMap { $0 }.filter { !$0.isEmpty }.map { Text(verbatim: $0) })
         .haptic(.select, trigger: choices)
     }
 

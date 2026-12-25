@@ -11,7 +11,10 @@ struct PhoneShell: View {
     @Environment(TrackerStore.self) private var store
 
     var body: some View {
-        let running = RunningClockStrip.shown(store.runningTimer, at: router.path(showing: router.selectedTab))
+        // A page with a bar of its own has the clock at its top. The system hides
+        // the tab bar there and leaves what stood on it.
+        let running = router.hasOwnFoot(router.selectedTab)
+            ? nil : RunningClockStrip.shown(store.runningTimer, at: router.path(showing: router.selectedTab))
         TabView(selection: Binding(get: { router.selectedTab }, set: { router.select($0) })) {
             ForEach(Place.allCases, id: \.self) { place in
                 Tab(value: place) { PlaceStack(place: place).asksOnTabPress() } label: {
@@ -151,6 +154,12 @@ private struct HidesTabBar: ViewModifier {
     @Environment(TrackerStore.self) private var store
 
     func body(content: Content) -> some View {
+        page(content).onChange(of: hides && layout == .phone, initial: true) { _, hasFoot in
+            if let place { router.setOwnFoot(hasFoot, at: route, in: place) }
+        }
+    }
+
+    @ViewBuilder private func page(_ content: Content) -> some View {
         if hides, layout == .phone, let place {
             content
                 // Hidden under a page that is open over this one, it would be
