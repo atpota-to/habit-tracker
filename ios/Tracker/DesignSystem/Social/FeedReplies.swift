@@ -108,8 +108,11 @@ private struct FeedReplyRow: View {
                 words.padding(.top, 6).frame(maxWidth: .infinity, alignment: .leading)
             }
             .accessibilityElement(children: .combine)
+            // Read before its dots, which start higher.
+            .accessibilitySortPriority(1)
             if let more = reply.more { more.padding(.top, -6).padding(.trailing, -6) }
         }
+        .accessibilityElement(children: .contain)
     }
 
     @ViewBuilder private var words: some View {
@@ -160,10 +163,13 @@ private struct FeedReplyField: View {
                 .accessibilityLabel(Text(verbatim: label))
                 .accessibilityHint(Text(verbatim: note ?? ""))
                 .modifier(WrappedPrompt(words: wraps ? label : nil, role: .body, isShown: text.isEmpty))
+                // Read before the button, which starts higher.
+                .accessibilitySortPriority(1)
             Button(action: send) { Text(verbatim: sendLabel) }
                 .buttonStyle(FeedSendStyle())
                 .disabled(isEmpty)
         }
+        .accessibilityElement(children: .contain)
         .padding(.leading, 14)
         .padding(.trailing, 6)
         .frame(minHeight: 48)
