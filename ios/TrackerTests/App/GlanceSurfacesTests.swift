@@ -158,6 +158,46 @@ import TrackerKit
         try await wait { app.asked.clock == nil && app.asked.log.last == "show none" }
     }
 
+    /// A control is drawn again as its intent returns, so the clock it reads is
+    /// the store's by then.
+    @Test func anIntentsClockIsMirroredAsItReturns() async throws {
+        let app = try await launch(), service = app.container.intentService
+        try await wait { app.store.loadedAt != nil }
+        app.store.cancelClock()
+        let started = try await service.startClock(trackerID: try app.tracker("Reading").uri, category: nil).started
+        #expect(app.asked.clock == started)
+        _ = try await service.stopClock()
+        #expect(app.asked.clock == nil)
+    }
+
+    /// Where a widget's own process started a clock it is mirrored at once. The
+    /// tracker has been archived since: no clock runs, and none is left showing.
+    @Test func aStartThatCantBeDone() async throws {
+        let app = try await launch(), did = try #require(app.store.did)
+        try await wait { app.store.loadedAt != nil }
+        app.store.cancelClock()
+        let reading = try app.tracker("Reading"), name = reading.tracker.name
+        app.store.toggleArchive(reading)
+        app.asked.clock = RunningClockSnapshot(trackerID: reading.uri, trackerName: name, category: nil, startedAt: app.now, labelID: .moss)
+        try CoordinatedInboxFile(url: app.files.intentInbox).append(
+            InboxRequest(id: "one", at: ISOTime.string(app.now), day: app.today, kind: .startClock(trackerID: reading.uri, category: nil), did: did).encoded())
+        app.container.becameActive()
+        try await wait { app.asked.clock == nil }
+        #expect(app.store.runningTimer == nil)
+    }
+
+    /// No scene is there to watch the store in a turn in the background, and the
+    /// clock may have been stopped on another device since.
+    @Test func aTurnInTheBackground() async throws {
+        let app = try await launch()
+        try await wait { app.store.loadedAt != nil }
+        app.store.cancelClock()
+        app.asked.clock = RunningClockSnapshot(trackerID: try app.tracker("Reading").uri, trackerName: "Reading", category: nil, startedAt: app.now,
+                                               labelID: .moss)
+        await BackgroundTasks.refresh(app.container)
+        #expect(app.asked.clock == nil && app.asked.log.last == "show none")
+    }
+
     /// What an intent asked for outside the app is done once whose app it is
     /// is known, once, and only for the account that asked.
     @Test func theInbox() async throws {

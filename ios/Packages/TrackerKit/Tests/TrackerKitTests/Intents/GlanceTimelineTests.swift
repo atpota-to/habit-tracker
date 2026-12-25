@@ -45,6 +45,17 @@ import Testing
         #expect(words(GlanceTimeline.today(snapshot(trackers: []), now: now, cal: Self.cal)).first == "There are no trackers for today.")
     }
 
+    /// Santiago's clocks go forward at midnight, so that Sunday starts at one
+    /// in the morning, and the Monday after it at midnight all the same.
+    @Test func afterADayWithNoMidnight() throws {
+        let cal = JSCalendar(timeZone: try #require(TimeZone(identifier: "America/Santiago")))
+        func tomorrow(_ hour: Int, _ day: Int) -> Date? { GlanceTimeline.today(snapshot(), now: cal.make(2026, 8, day, hour), cal: cal).last?.date }
+        #expect(cal.parts(of: cal.startOfDay(cal.make(2026, 8, 6, 12))).hour == 1)
+        #expect(tomorrow(12, 6) == cal.make(2026, 8, 7))
+        #expect(tomorrow(23, 5) == cal.make(2026, 8, 6, 1))
+        #expect(tomorrow(0, 5) == cal.make(2026, 8, 6, 1))
+    }
+
     /// One that fills in is no more to do in an area than in the whole day,
     /// though a hand can log it too.
     @Test func anAreaWithOneThatFillsIn() {
