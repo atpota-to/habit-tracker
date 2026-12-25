@@ -183,6 +183,8 @@ import Observation
     // Apple Health.
     @ObservationIgnored var healthSession = HealthSession()
     @ObservationIgnored var lastHealthView: HealthView?
+    /// What the widgets' snapshot was last made from.
+    @ObservationIgnored let glance = GlanceMemory()
 
     // MARK: Building it
 

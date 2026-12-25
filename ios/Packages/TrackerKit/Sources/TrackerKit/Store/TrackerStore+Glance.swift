@@ -11,14 +11,18 @@ public extension TrackerStore {
     /// - Parameter challenge: the one you are in that ends soonest, in the
     ///   words of who ranks it.
     func widgetSnapshot(now: Date, challenge: ChallengeStandingSnapshot? = nil) -> WidgetSnapshot {
-        guard let did, trackersReady else { return WidgetSnapshot(did: did, writtenAt: ISOTime.string(now)) }
-        let links = health.device.state.trackers
+        guard let did, trackersReady else {
+            glance.keep([])
+            return WidgetSnapshot(did: did, writtenAt: ISOTime.string(now))
+        }
+        let links = health.device.state.trackers, known = Areas.Known(trackers: trackers, challenges: challenges)
+        defer { glance.keep(trackers) }
         return WidgetSnapshot.build(WidgetSnapshot.Reading(
             did: did, isRead: !trackers.isEmpty || loadedAt != nil || settledAt != nil, checkinsRead: checkins != nil || checkinsKnown,
             trackers: trackers, entriesByTracker: glanceEntriesByTracker,
-            areas: folders.filter { Areas.isAreaFolder($0, did: did) }.map { ($0, areaMembers(of: $0)) },
+            areas: folders.filter { Areas.isAreaFolder($0, did: did) }.map { ($0, areaMembers(of: $0, known)) },
             checkins: checkins?.checkins, moments: checkinMoments(now: now, health: links), health: links,
-            challenge: challenge, viewer: unitsViewer, now: now, cal: clock.cal))
+            challenge: challenge, viewer: unitsViewer, now: now, cal: clock.cal), glance)
     }
 
     /// A tracker as an intent names it.
