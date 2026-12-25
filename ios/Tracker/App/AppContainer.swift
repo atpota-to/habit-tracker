@@ -164,7 +164,8 @@ import TrackerKit
         }
         libraries = LibraryStore(environment: .live(store: store, client: services.client))
 
-        clocks = ClockActions(store: store, toasts: toasts, clock: parts.clock, memory: ClockMemory(store: parts.kv))
+        let memory = ClockMemory(store: parts.kv)
+        clocks = ClockActions(store: store, toasts: toasts, clock: parts.clock, memory: memory)
         matches = MatchActions(store: store, toasts: toasts, clock: parts.clock)
         actors = ActorDirectory { try await services.identity.resolveHandleToDid($0) }
 
@@ -216,7 +217,7 @@ import TrackerKit
         intentService = IntentServiceAdapter(IntentServiceAdapter.Parts(
             store: store, social: social, notifications: notifications, links: AppLinks(origin: parts.config.webAppURL?.absoluteString),
             clock: parts.clock, session: { [weak auth] in auth?.session.map { ShareSession(did: $0.did, handle: $0.handle) } },
-            donations: donations, invite: { [weak auth] in share.inviteLink(auth?.session) }, start: { await launch.run() },
+            donations: donations, invite: { [weak auth] in share.inviteLink(auth?.session) }, memory: memory, start: { await launch.run() },
             logged: { [weak glance] in glance?.flush() }))
 
         hub = AccountChangeHub()

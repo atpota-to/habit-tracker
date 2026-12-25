@@ -35,6 +35,11 @@ import UIKit
             return out
         }
 
+        var canBePulled: Bool {
+            func pulled(_ view: UIView) -> Bool { (view as? UIScrollView)?.refreshControl != nil || view.subviews.contains(where: pulled) }
+            return pulled(window)
+        }
+
         func wait(_ what: String, _ isDone: () -> Bool) async throws {
             for _ in 0..<1000 where !isDone() { try await Task.sleep(for: .milliseconds(10)) }
             #expect(isDone(), "\(what): \(over), \(container.router.currentPath), \(container.router.overlays.open.count) open")
@@ -44,6 +49,17 @@ import UIKit
             let run = try #require(container.store.trackers.first { $0.tracker.name == "Run" })
             container.router.overlays.openLogSheet(trackerUri: run.uri)
         }
+    }
+
+    /// Pulling a page down reads it again wherever there is something to read
+    /// (C-65).
+    @Test(arguments: [
+        "/", "/check-ins", "/trackers", "/trackers/board", "/friends", "/friends/groups", "/profile", "/profile/did:plc:preview7friend7mira", "/notifications",
+        "/leaderboard",
+    ]) func pullToRefresh(_ path: String) async throws {
+        let stage = try await Stage()
+        stage.container.router.open(address: path)
+        try await stage.wait("a page to pull at \(path)") { stage.container.router.currentPath == path && stage.canBePulled }
     }
 
     /// A reminder tapped with the log sheet up: the check-in comes, and the
