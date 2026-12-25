@@ -109,6 +109,19 @@ import TrackerKit
         #expect(HandleBreaks.parts("@mira.bsky.social") == "@mira .bsky .social")
     }
 
+    /// "Same as Thursday" beside "Strength" in the column an iPad on its side
+    /// gives the queue.
+    @Test(arguments: [CheckinQueue.RowState.done, .current])
+    func theQueueNeverBreaksAName(_ state: CheckinQueue.RowState) throws {
+        func height(_ width: CGFloat) throws -> CGFloat {
+            let queue = CheckinQueue(title: nil, items: [
+                .init(id: "a", name: "Strength", color: nil, state: state, reading: "Same as Thursday", onSelect: {})
+            ])
+            return try Measured(queue.dynamicTypeSize(.xxxLarge), in: CGSize(width: width, height: 800)).size.height
+        }
+        #expect(try height(240) == height(600))
+    }
+
     /// The value gives way only as far as the word needs, and keeps a third of
     /// the room the two share.
     @Test func theWidestWordIsMeasuredNotDrawn() throws {
