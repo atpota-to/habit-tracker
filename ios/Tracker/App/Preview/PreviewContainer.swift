@@ -12,14 +12,15 @@ extension AppContainer {
     /// - Parameters:
     ///   - notifications: the stand-in a test looks into; `-push`'s otherwise.
     ///   - health: over samples of a test's own; `-health`'s otherwise.
-    ///   - glance: what shows of the account outside the app; nothing does.
+    ///   - glance: what shows of the account outside the app; nothing does,
+    ///     but for the widgets and the clock with `-glance`.
     static func preview(
-        _ world: PreviewWorld, notifications: PreviewNotifications? = nil, health: HealthEngine? = nil, glance: GlanceSystem = GlanceSystem()
+        _ world: PreviewWorld, notifications: PreviewNotifications? = nil, health: HealthEngine? = nil, glance: GlanceSystem? = nil
     ) -> AppContainer {
         guard let outbox = try? Outbox(log: OutboxLog(url: world.files.outboxLog)) else {
             preconditionFailure("The preview's folder can't be written")
         }
-        let connectivity = world.connectivity
+        let connectivity = world.connectivity, showsWidgets = glance == nil && world.arguments.glance
         let container = AppContainer(Parts(
             config: world.config, transport: world.transport, tokens: world.tokens, web: world.authenticator, kv: world.kv,
             clock: world.clock, ids: world.ids, connectivity: connectivity, isKnownOffline: { false }, outbox: outbox,
@@ -27,7 +28,8 @@ extension AppContainer {
             images: PreviewImages.session(world.transport), health: health ?? PreviewHealth.engine(world),
             notifications: world.arguments.push == .system ? SystemNotifications()
                 : notifications ?? PreviewNotifications(world.arguments.push),
-            files: world.files, glance: glance))
+            files: world.files, glance: glance ?? (showsWidgets ? .widgets : GlanceSystem()),
+            widgetSnapshot: showsWidgets ? SharedContainer.url().map { StoreFiles(container: $0).widgetSnapshot } : nil))
         container.theme.sample = .light
         container.support.sample = world.arguments.supportState.map { SupportInputs($0, now: world.clock.now()) }
         if world.arguments.storeKit { container.appStore.start() }
@@ -43,6 +45,21 @@ extension AppContainer {
         } catch {
             preconditionFailure("\(error)")
         }
+    }
+}
+
+extension GlanceSystem {
+    /// The widgets, the controls and the clock, as they are live. Spotlight
+    /// and Siri learn nothing of a sample account.
+    fileprivate static var widgets: GlanceSystem {
+        let live = live
+        var system = GlanceSystem()
+        system.reload = live.reload
+        system.mirrorClock = live.mirrorClock
+        system.showClock = live.showClock
+        system.endClock = live.endClock
+        system.showsChallenge = live.showsChallenge
+        return system
     }
 }
 

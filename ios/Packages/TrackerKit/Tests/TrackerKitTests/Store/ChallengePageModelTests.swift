@@ -211,6 +211,27 @@ private let putMember = "com.atproto.simplespace.putMember"
         model.stop()
     }
 
+    /// Another account is in while the first is still on its way: the rest
+    /// aren't asked for in its name, and nobody is said to be in.
+    @Test func whoIsLeftIsNotAddedAsSomeoneElse() async throws {
+        let social = try await SocialWorld.inGroups([SocialWorld.Net.row(crew, me, .folder, "self", ["name": "Crew", "members": []])])
+        let made = try #require(social.store.createChallenge(km(), space: crew))
+        let model = ChallengePageModel(social.cx, uri: made.uri)
+        model.start()
+        await social.settle()
+        model.openInvite()
+        model.picker.hold([PickedPerson(did: jonas), PickedPerson(did: mira)])
+        let gate = social.repo.hold(putMember)
+        let inviting = Task { await model.invite() }
+        await social.until { gate.isWaiting }
+        await social.change(to: "did:plc:other")
+        await social.world.spaces.initialize(did: "did:plc:other")
+        gate.open()
+        #expect(await inviting.value == .stay)
+        #expect(social.repo.calls.filter { $0.nsid == putMember }.map { $0.input["did"] } == [.string(jonas)] && said(social).isEmpty)
+        model.stop()
+    }
+
     // MARK: Editing and deleting
 
     @Test func editing() async throws {

@@ -124,7 +124,55 @@ import TrackerKit
         try await rig.wait { !sheet.outcome.isReading }
         let weight = try #require(sheet.preset)
         #expect(sheet.outcome.notes == [HealthWords.nothingYet(weight)])
+        // Its own days, logged by hand, aren't drawn as if they were.
+        let own = try rig.tracker("Weight").uri
+        #expect(sheet.outcome.figures == nil && !rig.store.readEntries(for: own).isEmpty)
         #expect(try rig.standing("Weight").nothingYet != nil)
+    }
+
+    // MARK: Its page
+
+    /// What History offers of a day follows whose it is: the owner's own can go,
+    /// what Apple Health filled in is changed there, and one that saves there
+    /// too is typed over from here.
+    @Test func whatADayOnItsPageOffers() async throws {
+        let rig = try await Rig()
+        let page = TrackerPageViewModel(store: rig.store, sync: rig.app.sync, toasts: rig.app.toasts, clocks: rig.app.clocks,
+                                        router: rig.app.router, clock: rig.app.clock, health: rig.store.healthDevice)
+        let uri = try rig.tracker("Weight").uri
+        rig.store.logNumber(try rig.tracker("Weight"), value: 702)
+        try await rig.linked()
+        try await rig.wait { rig.store.healthOverlay.entriesByTracker[uri]?.isEmpty == false }
+        func days() throws -> (own: EntryRef, filled: EntryRef) {
+            let rows = rig.store.readEntries(for: uri)
+            return (try #require(rows.last { !jsTruthy($0.value["auto"]) }), try #require(rows.last { jsTruthy($0.value["auto"]) }))
+        }
+        var t = try rig.tracker("Weight"), day = try days()
+        #expect(page.canDelete(day.own, of: t) && !page.canEdit(day.own, of: t))
+        #expect(!page.canDelete(day.filled, of: t) && !page.canEdit(day.filled, of: t))
+        #expect(page.foot(t, now: rig.app.clock.now()).main == nil)
+        #expect(await page.delete(day.own, of: t, confirm: { _ in true }))
+        #expect(rig.store.entries(for: uri).allSatisfy { $0.rkey != day.own.rkey } && rig.toasts.last?.action?.label == "Undo")
+
+        // Saving too: typed over and cleared, whether or not it is stored.
+        rig.toasts.last?.action?.perform()
+        let sheet = try rig.open(.change, "Weight")
+        sheet.send(.setSave(true))
+        await sheet.askFirst()
+        try await rig.allow(sheet)
+        t = try rig.tracker("Weight")
+        day = try days()
+        #expect(page.foot(t, now: rig.app.clock.now()).main?.label == "Log Weight")
+        #expect(page.canDelete(day.own, of: t) && page.canEdit(day.own, of: t))
+        #expect(page.canDelete(day.filled, of: t) && page.canEdit(day.filled, of: t))
+        let date = try #require(day.filled.entry.date), was = day.filled.entry.value, stored = rig.store.entries(for: uri).count
+        #expect(rig.store.editDay(t, date: date, value: 650).ok)
+        try await rig.wait { rig.store.readEntries(for: uri).first { $0.entry.date == date }?.entry.value == 650 }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(rig.store.readEntries(for: uri).first { $0.entry.date == date }?.entry.value == 650)
+        #expect(await page.delete(day.filled, of: t, confirm: { _ in true }))
+        try await rig.wait { rig.store.readEntries(for: uri).first { $0.entry.date == date }?.entry.value == was }
+        #expect(rig.store.entries(for: uri).count == stored, "none of it an entry")
     }
 
     @Test func onlyTheLastDaysShared() async throws {

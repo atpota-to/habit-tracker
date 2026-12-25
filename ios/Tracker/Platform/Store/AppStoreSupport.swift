@@ -172,7 +172,7 @@ import UIKit
         do {
             switch try await buy(product, [.appAccountToken(token)]) {
             case .success(let result):
-                if case .verified = result { toasts.push(SupportWords.thankYouToast, ttl: .milliseconds(6000)) }
+                if case .verified = result, model.did == did { toasts.push(SupportWords.thankYouToast, ttl: .milliseconds(6000)) }
                 // Before the plans could be pressed again.
                 remember(result)
                 await readStatus()
@@ -185,7 +185,7 @@ import UIKit
             }
         } catch {
             activity(of: did, is: .idle)
-            if let words = StoreKitMapping.words(for: error) { toasts.push(words, .error) }
+            if model.did == did, let words = StoreKitMapping.words(for: error) { toasts.push(words, .error) }
         }
     }
 
@@ -195,17 +195,19 @@ import UIKit
         guard isStarted, model.activity == .idle || model.activity == .pending else { return }
         let did = model.did
         model.activityChanged(.restoring)
-        defer { activity(of: did, is: .idle) }
         do {
             try await sync()
+            await loadOffers()
+            await readStatus()
         } catch StoreKitError.userCancelled {
-            return
+            return activity(of: did, is: .idle)
         } catch {
-            toasts.push(SupportWords.restoreFailed, .error)
+            activity(of: did, is: .idle)
+            if model.did == did { toasts.push(SupportWords.restoreFailed, .error) }
             return
         }
-        await loadOffers()
-        await readStatus()
+        activity(of: did, is: .idle)
+        guard model.did == did else { return }
         switch model.store {
         case .subscription(let held) where held.entitles || held.renewal == .inBillingRetry:
             if held.environment != AppStore.Environment.xcode.rawValue { _ = await model.verify(held) }

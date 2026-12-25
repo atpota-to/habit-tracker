@@ -415,7 +415,7 @@ extension HealthLinkModel {
 
     struct Outcome {
         var message: String?
-        /// Its figures so far, when it reads.
+        /// Its figures so far, once Apple Health has given one.
         var figureTitle = ""
         var figures: HealthFirstFigures?
         var rows: [HealthRowWords] = []
@@ -430,14 +430,19 @@ extension HealthLinkModel {
         guard case .linked(let save, let limitedFrom) = result, let preset, let at = standing else { return out }
         if flow.choice.read {
             let store = tools.store, clock = tools.clock
-            let figures = HealthFirstFigures(at.tracker, entries: store.readEntries(for: at.tracker.uri), now: clock.now(), cal: clock.cal,
-                                             locale: clock.locale, viewer: store.unitsViewer)
             out.figureTitle = HealthWords.figureTitle(preset)
-            out.figures = figures
+            // Until one has come from there, what is logged by hand would pass
+            // for Apple Health's.
+            if at.hasFigures {
+                out.figures = HealthFirstFigures(at.tracker, entries: store.readEntries(for: at.tracker.uri), now: clock.now(), cal: clock.cal,
+                                                 locale: clock.locale, viewer: store.unitsViewer)
+            } else {
+                out.isReading = !hasRead
+            }
             if let from = limitedFrom ?? at.entry?.limitedFrom {
                 out.notes.append(HealthWords.limited(preset, from: from, tools.words))
-            } else if !at.hasFigures {
-                if hasRead { out.notes.append(HealthWords.nothingYet(preset)) } else { out.isReading = true }
+            } else if !at.hasFigures, hasRead {
+                out.notes.append(HealthWords.nothingYet(preset))
             }
         }
         if flow.choice.save {

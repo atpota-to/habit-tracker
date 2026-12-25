@@ -313,14 +313,36 @@ import TrackerKit
         #expect(words == [SupportWords.approvedToast])
     }
 
-    /// Apple's sheet outlasts the account it was opened for.
+    /// Apple's sheet outlasts the account it was opened for: nothing of it is
+    /// said or shown to the next one.
     @Test func boughtAsTheAccountChanged() async throws {
-        await support.loadOffers()
+        support.start()
+        await support.refresh()
+        func changes() { model.accountChanged(to: "did:plc:other") }
+        func back() async throws {
+            #expect(model.activity == .idle && sheet.state != .pending && toasts.toasts.isEmpty)
+            model.accountChanged(to: "did:plc:me")
+            #expect(model.token == .ready(Self.token) && model.activity == .idle)
+        }
         await support.purchase(.monthly) { _, _ in
-            model.accountChanged(to: "did:plc:other")
+            changes()
             return .pending
         }
-        #expect(model.activity == .idle && sheet.state != .pending)
+        try await back()
+        await support.purchase(.monthly) { _, _ in
+            changes()
+            throw StoreKitError.unknown
+        }
+        try await back()
+        await support.restore { changes() }
+        try await back()
+        await support.purchase(.monthly) { product, options in
+            changes()
+            return .success(.verified(try await session.buyProduct(identifier: product.id, options: options)))
+        }
+        // The backend gives this stand-in the same token for anyone, so whose it
+        // is isn't asked here: AccountSwitchTests does.
+        #expect(toasts.toasts.isEmpty && model.activity == .idle)
     }
 
     // MARK: Restoring

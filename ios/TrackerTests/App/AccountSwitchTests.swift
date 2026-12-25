@@ -24,6 +24,9 @@ import UIKit
             var ended: String?
             var closesPage = false
             var pages = 0
+            var held: String?
+            var isHolding = false
+            var written: [String] = []
         }
 
         private let world: PreviewWorld
@@ -36,6 +39,11 @@ import UIKit
         func refuseWrites(_ refuses: Bool = true) { faults.withLock { $0.refusesWrites = refuses } }
         func endSession(_ token: String) { faults.withLock { $0.ended = token } }
         func closePage(_ closes: Bool = true) { faults.withLock { $0.closesPage = closes } }
+        /// Keeps whatever asks this host waiting; nil lets it through.
+        func hold(_ host: String?) { faults.withLock { $0.held = host } }
+        var isHolding: Bool { faults.withLock(\.isHolding) }
+        /// Every collection written straight to a repo, in order.
+        var written: [String] { faults.withLock(\.written) }
 
         func send(_ request: HTTPRequest) async throws -> HTTPResponse {
             let now = faults.withLock { $0 }
@@ -45,6 +53,14 @@ import UIKit
                                     body: Data(#"{"authenticated":false,"code":"FRONTEND_SESSION_INVALID"}"#.utf8))
             }
             let method = request.headers.first { $0.key.lowercased() == "x-xrpc-method" }?.value ?? ""
+            if now.held != nil, now.held == request.url.host() {
+                faults.withLock { $0.isHolding = true }
+                while faults.withLock({ $0.held }) != nil { try await Task.sleep(for: .milliseconds(5)) }
+            }
+            if ["createRecord", "putRecord", "deleteRecord"].contains(where: method.hasSuffix),
+               let body = request.body.flatMap({ try? JSONDecoder().decode(JSONValue.self, from: $0) })?.objectValue {
+                faults.withLock { $0.written.append(body["collection"]?.stringValue ?? "") }
+            }
             if now.refusesWrites, method.hasSuffix("putRecord") {
                 return HTTPResponse(status: 503, headers: ["content-type": "application/json"], body: Data(#"{"error":"UpstreamFailure"}"#.utf8))
             }
@@ -236,6 +252,74 @@ import UIKit
         #expect(support.did == app.alex && support.isSupporter)
         #expect(await c.auth.logout().ok)
         #expect(support.did == nil && support.store == .unknown && !support.isSupporter)
+    }
+
+    // MARK: In the middle of something
+
+    /// The account changes while a book's cover is on its way: the book is the
+    /// first one's, so it goes to nobody, and is said to nobody.
+    @Test func aBookHalfAddedStaysBehind() async throws {
+        let app = try await launch("-fixture library -accounts"), c = app.container
+        let model = BookSheetModel(LibrarySheetViewModel(
+            .books, uri: nil, film: nil, store: c.store, libraries: c.libraries, auth: c.auth, sync: c.sync,
+            transport: c.services.transport, catalog: c.services.catalog, toasts: c.toasts, ids: c.services.ids, clock: c.clock))
+        await model.sheet.open()
+        model.settle()
+        model.sheet.searchChanged("grace adieu", online: true)
+        try await wait { model.sheet.books.status == .done }
+        let hit = try #require(model.sheet.books.results.first { $0.title == "The Ladies of Grace Adieu" })
+        model.choose(hit)
+        app.network.hold(try #require(hit.cover.flatMap { URL(string: $0)?.host() }))
+        let saving = Task { await model.save() }
+        try await wait { app.network.isHolding }
+        app.sheet().leave(by: .switching(try #require(app.other)))
+        try await wait { c.store.did == Self.mira && c.store.loadedAt != nil }
+        app.network.hold(nil)
+        #expect(await !saving.value)
+        #expect(!app.network.written.contains(Library.bookhiveBook))
+        #expect(c.toasts.toasts.isEmpty && c.libraries.entry(.books) == .empty)
+    }
+
+    /// Everyone's evening check-in has the same id: deleting one account's,
+    /// with the reminders still being taken down as another comes in, leaves
+    /// the other's.
+    @Test func aCheckinHalfDeletedIsNotTheNextAccounts() async throws {
+        let app = try await launch(), c = app.container
+        let system = HeldNotifications(), reminders = ReminderCenter(system: system) { _ in }
+        let model = CheckinSetupViewModel(
+            id: "evening", store: c.store, device: c.device, sync: c.sync, toasts: c.toasts, reminders: reminders, clock: c.clock)
+        model.read()
+        #expect(model.state.checkin?.id == "evening")
+        let deleting = Task { await model.delete() }
+        try await wait { system.isHolding.withLock { $0 } }
+        app.sheet().leave(by: .switching(try #require(app.other)))
+        try await wait { c.store.did == Self.mira && c.store.loadedAt != nil }
+        let theirs = try #require(c.store.checkin(byId: "evening"))
+        system.isHeld.withLock { $0 = false }
+        await deleting.value
+        #expect(c.store.checkin(byId: "evening")?.name == theirs.name)
+        #expect(c.toasts.toasts.isEmpty)
+    }
+
+    /// The system's notifications, slow to say what is waiting.
+    nonisolated private final class HeldNotifications: NotificationSystem {
+        let isHeld = Mutex(true), isHolding = Mutex(false)
+        private let system = PreviewNotifications()
+
+        func waiting() async -> [ReminderNotice] {
+            isHolding.withLock { $0 = true }
+            while isHeld.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(5)) }
+            return await system.waiting()
+        }
+
+        @MainActor func start(open: @escaping @MainActor (String) -> Void) { system.start(open: open) }
+        func permission() async -> NotificationPermission { await system.permission() }
+        func requestPermission() async -> NotificationPermission { await system.requestPermission() }
+        func shown() async -> [ReminderNotice] { await system.shown() }
+        func add(_ reminder: PlannedReminder) async -> Bool { await system.add(reminder) }
+        func removeWaiting(_ identifiers: [String]) { system.removeWaiting(identifiers) }
+        func removeShown(_ identifiers: [String]) { system.removeShown(identifiers) }
+        func setBadge(_ count: Int) { system.setBadge(count) }
     }
 
     // MARK: Asking first

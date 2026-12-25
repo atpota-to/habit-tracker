@@ -47,6 +47,7 @@ struct PreviewArgumentsTests {
         #expect(try read("-fixture first-run -bsky-profile error -offline")
             == PreviewArguments("first-run", offline: true, bskyProfile: true, bskyLookup: .error))
         #expect(try read("-fixture default -accounts -social") == PreviewArguments(social: true, accounts: true))
+        #expect(try read("-fixture default -glance -unread") == PreviewArguments(unread: true, glance: true))
         // A flag with nothing after it takes the next one for a flag.
         #expect(try read("-fixture default -spaces -social -offline") == PreviewArguments(social: true, spaces: .on, offline: true))
     }
