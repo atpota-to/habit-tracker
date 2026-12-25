@@ -665,7 +665,7 @@ public enum FeedWords {
         case "list":
             return words(first(item.choice, item.title, item.note, "A note"), max: 26)
         case "dataset":
-            if let workout = workoutText(item, viewer: viewer) { return workout }
+            if let workout = workoutText(item, locale: locale, viewer: viewer) { return workout }
             let row = shownFields(item).lazy.compactMap { rowText($0) }.first
             return words(row ?? "A row", max: 24)
         case "game":
@@ -685,11 +685,11 @@ public enum FeedWords {
 
     /// `feedDetailText`: the quiet second line: the category, the note, a
     /// row's words.
-    public static func detailText(_ item: FeedItem?, viewer: UnitsViewer) -> String {
+    public static func detailText(_ item: FeedItem?, locale: Locale, viewer: UnitsViewer) -> String {
         guard let item else { return "" }
         switch item.substrate {
         case "dataset":
-            if let workout = workoutText(item, viewer: viewer) { return dotted([item.note, workout]) }
+            if let workout = workoutText(item, locale: locale, viewer: viewer) { return dotted([item.note, workout]) }
             let holder = FigureHelpers.itemTracker(item.figureFields)
             let row = shownFields(item).map { field -> String in
                 if let text = rowText(field) { return text }
@@ -777,10 +777,10 @@ public enum FeedWords {
 
     /// A workout's row in its sport's words, else "A run"; nil for an item
     /// that isn't a workout's.
-    private static func workoutText(_ item: FeedItem, viewer: UnitsViewer) -> String? {
+    private static func workoutText(_ item: FeedItem, locale: Locale, viewer: UnitsViewer) -> String? {
         let holder = item.holderRecord
         guard Workout.isWorkout(holder) else { return nil }
-        let figure = Workout.rowFigure(holder, fields: shownFields(item).map(\.json), viewer: viewer) ?? ""
+        let figure = Workout.rowFigure(holder, fields: shownFields(item).map(\.json), locale: locale, viewer: viewer) ?? ""
         return figure.isEmpty ? "A \(Workout.sportEntry(of: holder).noun)" : figure
     }
 
