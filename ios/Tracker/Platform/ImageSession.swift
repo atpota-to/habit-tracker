@@ -1,4 +1,4 @@
-// The session every `AsyncImage` reads through (docs/ios/port/23-swiftui-xcode27.md
+// The session every picture is read through (docs/ios/port/23-swiftui-xcode27.md
 // §6.14): avatars, and the photos an account's host serves by their content's
 // own hash, which never change.
 
