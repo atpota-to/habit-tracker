@@ -568,8 +568,8 @@ public extension Library {
 /// review for each of its rows. Addresses are matched byte for byte.
 private struct ReviewIndex {
     private let reviews: [LibraryRecord]
-    private var byURI: [[UInt8]: Int] = [:]
-    private var byLog: [[UInt8]: Int] = [:]
+    private var byURI: [CodeUnits: Int] = [:]
+    private var byLog: [CodeUnits: Int] = [:]
 
     init(_ reviews: [LibraryRecord]) {
         self.reviews = reviews
@@ -580,13 +580,13 @@ private struct ReviewIndex {
     }
 
     /// The first of them wins, as `find` takes it.
-    private static func note(_ i: Int, at address: String, in index: inout [[UInt8]: Int]) {
-        let key = Array(address.utf8)
+    private static func note(_ i: Int, at address: String, in index: inout [CodeUnits: Int]) {
+        let key = CodeUnits(address)
         if index[key] == nil { index[key] = i }
     }
 
     func review(of log: LibraryRecord) -> LibraryRecord? {
-        let named = Library.truthy(log.value["reviewUri"])?.stringValue.flatMap { byURI[Array($0.utf8)] }
-        return [named, byLog[Array(log.uri.utf8)]].compactMap(\.self).min().map { reviews[$0] }
+        let named = Library.truthy(log.value["reviewUri"])?.stringValue.flatMap { byURI[CodeUnits($0)] }
+        return [named, byLog[CodeUnits(log.uri)]].compactMap(\.self).min().map { reviews[$0] }
     }
 }

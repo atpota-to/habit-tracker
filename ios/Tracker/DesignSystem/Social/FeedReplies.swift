@@ -81,13 +81,8 @@ struct FeedRepliesView: View {
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(replies) { FeedReplyRow(reply: $0) }
                 if !readOnly {
-                    FeedReplyField(text: $text, label: fieldLabel, sendLabel: sendLabel, note: note, focus: focus, onSend: onSend)
-                    if let note {
-                        Text(verbatim: note).type(.micro, weight: .semibold).foregroundStyle(Palette.dim)
-                            .padding(.leading, Space.s1)
-                            // The field's own hint says it.
-                            .accessibilityHidden(true)
-                    }
+                    FeedReplyField(
+                        text: $text, label: fieldLabel, sendLabel: sendLabel, note: note, count: replies.count, focus: focus, onSend: onSend)
                 }
             }
             .foregroundStyle(Palette.ink)
@@ -138,17 +133,32 @@ private struct FeedReplyField: View {
     let label: String
     let sendLabel: String
     let note: String?
+    /// How many replies are over it: one more pushes it down.
+    let count: Int
     let focus: FocusState<Bool>.Binding?
     let onSend: (String) -> Void
     @FocusState private var isFocused: Bool
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            field
+            if let note {
+                Text(verbatim: note).type(.micro, weight: .semibold).foregroundStyle(Palette.dim)
+                    .padding(.leading, Space.s1)
+                    // The field's own hint says it.
+                    .accessibilityHidden(true)
+            }
+        }
+        .keptOverKeyboard(while: isFocused, at: count)
+    }
+
+    private var field: some View {
         let shape: RoundedRectangle = .rounded(Radius.field)
         // At the largest text sizes the button goes under the field.
         let arrangement = textSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 0)) : AnyLayout(HStackLayout(spacing: Space.s2))
-        arrangement {
+        return arrangement {
             let wraps = WrappedPrompt.isNeeded(for: label, at: textSize)
             TextField(text: $text, prompt: wraps ? Text(verbatim: "") : prompt) { Text(verbatim: label) }
                 .type(.body)

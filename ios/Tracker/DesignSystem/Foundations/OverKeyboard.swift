@@ -39,11 +39,17 @@ private struct OverKeyboard: ViewModifier {
         content
             .id(name)
             .task(id: typing) {
-                guard typing.isTyping, let scroller else { return }
-                // Once the keys are up, and the system has moved the page its way.
+                // Once the system has moved the page its way.
                 try? await Task.sleep(for: .milliseconds(450))
-                if !Task.isCancelled { withAnimation(Motion.quick.unless(reduceMotion)) { scroller.scrollTo(name) } }
+                if !Task.isCancelled { bringUp() }
             }
+            // And once the keys are up, however long they took.
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in bringUp() }
+    }
+
+    private func bringUp() {
+        guard typing.isTyping, let scroller else { return }
+        withAnimation(Motion.quick.unless(reduceMotion)) { scroller.scrollTo(name) }
     }
 }
 

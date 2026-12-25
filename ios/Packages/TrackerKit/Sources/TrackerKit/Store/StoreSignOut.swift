@@ -113,7 +113,10 @@ import Foundation
     /// at a sign-in, or the next one after a sign-out.
     public func switchStores(to did: String) async {
         guard !did.isEmpty, did != store.did else { return }
+        // Beside what the others do about the account left.
+        async let isRead: Void = store.readAhead(did: did)
         if let left = store.did { await leaving?(left, .switched) }
+        await isRead
         clearShared()
         letGo()
         store.initialize(did: did, handle: nil)

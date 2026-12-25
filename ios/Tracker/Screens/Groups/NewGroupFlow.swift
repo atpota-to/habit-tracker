@@ -128,7 +128,7 @@ private struct NewGroupPreview: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(verbatim: "How it will look").type(.secondary, weight: .heavy, face: .display).foregroundStyle(Palette.ink)
+            Text(verbatim: "How it will look").type(.secondary, weight: .heavy).foregroundStyle(Palette.ink)
                 .heading(2)
                 .padding(EdgeInsets(top: 6, leading: Space.s1, bottom: Space.s1, trailing: Space.s1))
             ConceptCard(pad: .list) {

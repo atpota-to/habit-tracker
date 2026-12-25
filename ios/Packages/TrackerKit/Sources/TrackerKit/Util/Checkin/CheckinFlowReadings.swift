@@ -288,7 +288,7 @@ public extension CheckinFlow {
         let schema = schema, byKey = DatasetSchema.valuesByKey(e)
         var words: [String] = [], plain: [String] = [], rest: [String] = []
         for f in fields where !(skipKey.map { Units.isString(f.raw["key"], $0) } ?? false) {
-            let text = schema.fieldDisplay(f, byKey[Array(DatasetSchema.keyText(f).utf8)], tracker: tracker)
+            let text = schema.fieldDisplay(f, byKey[CodeUnits(DatasetSchema.keyText(f))], tracker: tracker)
             if text.isEmpty { continue }
             if DatasetSchema.hasType(f, in: ["text", "choice"]) {
                 words.append(text)

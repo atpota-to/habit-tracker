@@ -37,6 +37,12 @@ nonisolated final class SettingsTests: XCTestCase {
         }
     }
 
+    @MainActor func testTheLegalPagesAreLinks() {
+        let app = open("/settings")
+        XCTAssertTrue(app.buttons["Pause check-ins"].waitForExistence(timeout: 60))
+        XCTAssertEqual(app.links.allElementsBoundByIndex.map(\.label), ["Privacy policy", "Terms of use", "Contact"])
+    }
+
     @MainActor func testAChoiceAppliesAtOnce() {
         let app = open("/settings")
         let row = app.buttons["Units"]

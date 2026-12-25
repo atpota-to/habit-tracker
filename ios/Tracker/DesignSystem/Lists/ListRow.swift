@@ -86,7 +86,7 @@ struct ListRow<Leading: View, Subtitle: View, Value: View, Trailing: View>: View
     private var badge: AnyView?
     /// What the title is read as, where that is more than it says.
     private var spokenTitle: String?
-    /// Whether it opens a page outside the app, and is read as a link.
+    /// VoiceOver calls it a link, not a button.
     private var isLink = false
     @Environment(\.dynamicTypeSize) private var textSize
 
@@ -265,12 +265,11 @@ extension ListRow {
         return row
     }
 
-    /// The same row, read as a link: it opens a page outside the app. Added
-    /// round the row, the trait lands on the empty places in it as well, and
-    /// each is a link with no name.
-    func asLink() -> Self {
+    /// The same row, leading out of the app: a web page. A trait on the row
+    /// from outside would be an element of its own, with no name.
+    func link(_ isLink: Bool = true) -> Self {
         var row = self
-        row.isLink = true
+        row.isLink = isLink
         return row
     }
 }
@@ -413,7 +412,8 @@ struct ListRowFace<Content: View>: View {
 // MARK: - The list
 
 /// Rows with a rule between them. The rules either side of a lit row give way,
-/// so its rounded corners never meet a straight line.
+/// so its rounded corners never meet a straight line. A list longer than a few
+/// screens keeps only the rows near the one in front (`LongPage`).
 struct ConceptList<Rows: View>: View {
     private let label: String?
     private let rules: Bool
@@ -432,21 +432,24 @@ struct ConceptList<Rows: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             Group(subviews: rows) { rows in
-                let ids = rows.map(\.id)
-                ForEach(rows) { row in
-                    let next = ids.firstIndex(of: row.id).map { $0 + 1 }.flatMap { $0 < ids.count ? ids[$0] : nil }
-                    row
-                        .onPreferenceChange(LitRow.self) { isLit in
-                            if isLit { lit.insert(row.id) } else { lit.remove(row.id) }
-                        }
-                        .overlay(alignment: .bottom) {
-                            if rules, let next { rule(isShown: !lit.contains(row.id) && !lit.contains(next)) }
-                        }
-                }
+                if rows.count > LongPage.over { LazyVStack(spacing: 0) { ruled(rows) } } else { ruled(rows) }
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: label ?? ""))
+    }
+
+    private func ruled(_ rows: SubviewsCollection) -> some View {
+        let ids = rows.map(\.id), next = Dictionary(zip(ids, ids.dropFirst())) { first, _ in first }
+        return ForEach(rows) { row in
+            row
+                .onPreferenceChange(LitRow.self) { isLit in
+                    if isLit { lit.insert(row.id) } else if lit.contains(row.id) { lit.remove(row.id) }
+                }
+                .overlay(alignment: .bottom) {
+                    if rules, let next = next[row.id] { rule(isShown: !lit.contains(row.id) && !lit.contains(next)) }
+                }
+        }
     }
 
     private func rule(isShown: Bool) -> some View {

@@ -87,16 +87,20 @@ struct BoardView: View {
             }
             .padding(.top, Space.s4)
         case .groups(let groups):
-            VStack(alignment: .leading, spacing: Space.s6) {
-                ForEach(groups, id: \.key) { group in section(group) }
+            let isLong = groups.reduce(0) { $0 + $1.trackers.count } > LongPage.over
+            PageStack(isLong: isLong, spacing: Space.s6) {
+                ForEach(groups, id: \.key) { group in section(group, isLong: isLong) }
             }
             .padding(.top, Space.s3)
         case .state, .pending, .board: EmptyView()
         }
     }
 
-    private func section(_ group: BoardGroup) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+    /// - Parameter isLong: The page holds more tiles than it keeps whole,
+    ///   however few are in this group.
+    private func section(_ group: BoardGroup, isLong: Bool) -> some View {
+        let label = group.title ?? TrackersList.untitled, items = TrackerListItem.items(group.trackers)
+        return VStack(alignment: .leading, spacing: 10) {
             if let title = group.title {
                 FlowLayout(spacing: 10, lineSpacing: 2) {
                     Text(verbatim: title).type(.section).foregroundStyle(Palette.ink).heading(2)
@@ -105,15 +109,24 @@ struct BoardView: View {
                 }
                 .padding(.leading, layout == .phone ? 6 : 4)
             }
-            Board(label: group.title ?? TrackersList.untitled) {
-                ForEach(TrackerListItem.items(group.trackers)) { tile($0.tracker) }
+            if isLong {
+                LongBoard(label: label, items: items) { span(still($0.tracker)) } tile: { tile($0.tracker) }
+            } else {
+                Board(label: label) { ForEach(items) { tile($0.tracker) } }
             }
         }
     }
 
+    /// A tracker's tile but for the clock that may be running on it.
+    private func still(_ tracker: TrackerRef) -> TileModel {
+        kept.words(for: model.facts(tracker, now: now, week: router.trackersView.week)) { model.tile($0, now: now) }
+    }
+
+    private func span(_ tile: TileModel) -> Int { BoardTileLook(tile, phone: layout == .phone).span }
+
     private func tile(_ tracker: TrackerRef) -> some View {
         let isBesidePanel = layout == .desktop, week = router.trackersView.week
-        let still = kept.words(for: model.facts(tracker, now: now, week: week)) { model.tile($0, now: now) }
+        let still = still(tracker)
         // Its own clock alone, so a session running elsewhere redraws nothing.
         return ClockReader(of: tracker.uri) { clock in
             let runsHere = clock.running?.trackerUri == tracker.uri
@@ -126,7 +139,7 @@ struct BoardView: View {
         .opens(.tracker(uri: tracker.uri, suffix: nil))
         .contextMenu { TrackerMenu(tracker: tracker) }
         // A clock's timeline doesn't pass the tile's own on.
-        .boardSpan(BoardTileLook(still, phone: layout == .phone).span)
+        .boardSpan(span(still))
     }
 
     /// A tile shows its tracker in the panel. With Command, Control or Shift

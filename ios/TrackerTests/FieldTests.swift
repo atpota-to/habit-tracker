@@ -27,6 +27,21 @@ import TrackerKit
         #expect(try height(ConceptSearchField(text: .constant("mira"), size: .sm, onClear: {})) == 44)
     }
 
+    /// "Starts" and "Ends", as the web has them on a phone 390 wide.
+    @Test(arguments: ["en_US", "en_GB"])
+    func twoDatesShareAPhonesLine(_ locale: String) throws {
+        func height(_ width: CGFloat) throws -> CGFloat {
+            let pair = FormPair {
+                OptionalDateField(label: "Starts", day: .constant("2026-10-18"), start: .now).formShare(least: 150)
+                OptionalDateField(label: "Ends", day: .constant("2026-11-16"), start: .now).formShare(least: 150)
+            }
+            return try Measured(pair.environment(\.locale, Locale(identifier: locale)), in: CGSize(width: width, height: 1000)).size.height
+        }
+        // A label of 18, 6, a target of 44; one over the other, twice that and 12.
+        #expect(try height(350) == 68)
+        #expect(try height(290) == 148)
+    }
+
     /// At the largest text sizes a prompt that doesn't fit takes another line:
     /// the system would shrink it to fit one.
     @Test func aLongPromptWrapsWhereWordsAreLargest() throws {

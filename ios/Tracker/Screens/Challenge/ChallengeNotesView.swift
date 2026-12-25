@@ -9,11 +9,8 @@ struct ChallengeNotesView: View {
     let model: ChallengePageModel
     let facts: ChallengePage.Facts
     let now: Date
-    let scroller: ScrollViewProxy
     @State private var text = ""
     @State private var moderation = ModerationController()
-    @FocusState private var isWriting: Bool
-    private static let field = "notes"
     @Environment(\.layoutMode) private var layout
     @Environment(\.isSignedOut) private var isSignedOut
     @Environment(\.storeClock) private var clock
@@ -37,10 +34,7 @@ struct ChallengeNotesView: View {
                     if section.canPost {
                         FeedRepliesView(
                             replies: rows, text: $text, fieldLabel: ChallengePage.noteField, sendLabel: ChallengePage.notePost,
-                            note: section.fieldNote.isEmpty ? nil : section.fieldNote, groupLabel: "", focus: $isWriting, onSend: send)
-                            .id(Self.field)
-                            // A new note pushes the field down: it comes back into view.
-                            .onChange(of: notes.notes.count) { if isWriting { scroller.scrollTo(Self.field, anchor: .bottom) } }
+                            note: section.fieldNote.isEmpty ? nil : section.fieldNote, groupLabel: "", onSend: send)
                     } else {
                         FeedRepliesView(readOnly: rows, groupLabel: "")
                         if !section.line.isEmpty {
