@@ -190,6 +190,10 @@ private struct HistoryRow: View {
     let actions: [HistoryAction]
     let focus: AccessibilityFocusState<HistoryFocus?>.Binding
     @Environment(\.dynamicTypeSize) private var textSize
+    /// The day's column, "Tue 29 Sep" on one line at every size it stands at
+    /// the side; the inspector's is narrower.
+    @ScaledMetric(relativeTo: .footnote) private var dayWidth: CGFloat = 76
+    @ScaledMetric(relativeTo: .footnote) private var compactDayWidth: CGFloat = 64
 
     var body: some View {
         // The day over the words at the largest text sizes.
@@ -235,7 +239,7 @@ private struct HistoryRow: View {
             if !item.time.isEmpty { Text(verbatim: item.time).type(.caption, weight: .semibold).foregroundStyle(Palette.faint) }
         }
         .padding(.top, 1)
-        .frame(width: textSize.isAccessibilitySize ? nil : compact ? 64 : 76, alignment: .leading)
+        .frame(width: textSize.isAccessibilitySize ? nil : compact ? compactDayWidth : dayWidth, alignment: .leading)
     }
 
     private var what: some View {
