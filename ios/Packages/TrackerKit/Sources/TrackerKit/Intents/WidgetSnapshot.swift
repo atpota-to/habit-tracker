@@ -81,7 +81,7 @@ extension WidgetSnapshot {
     public func progress(now: Date, cal: JSCalendar) -> DayProgressSnapshot {
         if isOfDay(now, cal: cal) { return today }
         let left = Set(today.remaining.map(\.id))
-        let rest = trackers.filter { !left.contains($0.id) && !$0.isConnected && $0.substrate != .project }
+        let rest = trackers.filter { !left.contains($0.id) && !$0.fillsIn && $0.substrate != .project }
         return DayProgressSnapshot(done: 0, total: today.remaining.count + rest.count, remaining: today.remaining + rest)
     }
 }
@@ -209,6 +209,7 @@ extension TrackerSnapshot {
         let rating = tracker.inputMethod == .rating ? tracker.rating : nil
         let lo = rating?.min ?? 1, hi = rating?.max ?? 5
         let link = HealthGate.effectiveLink(record: tracker.health, device: device)
+        let fillsIn = Connections.logsItself(t, link: link?.link)
         self.init(id: t.uri, name: tracker.name, substrate: t.substrate ?? .number,
                   inputMethod: t.value["inputMethod"]?.stringValue, unit: unit.isEmpty ? nil : unit,
                   dimension: Units.measureOf(holder)?.dimension.rawValue, scale: Figures.recordScale(holder),
@@ -219,7 +220,8 @@ extension TrackerSnapshot {
                   vocabulary: t.substrate == .list ? words(t.value["vocabulary"]) : [],
                   summary: description.isEmpty ? nil : description, labelID: TrackerLabels.colorIdOf(t),
                   inSpace: FieldPrivacy.inSpace(t), inGroupSpace: HealthRepo(tracker: t) == .groupSpace,
-                  isConnected: Connections.logsItself(t, link: link?.link), isArchived: tracker.isArchived, isMood: isMood,
+                  isConnected: fillsIn && !HealthGate.takesInput(t, device: device), fillsIn: fillsIn,
+                  isArchived: tracker.isArchived, isMood: isMood,
                   figuresInApp: !HealthGate.onGlanceSurfaces(link: link?.link, source: link?.source))
     }
 }

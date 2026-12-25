@@ -44,7 +44,7 @@ public extension TrackerStore {
     func reconcileRecentDays() async {
         guard did != nil, health.isAvailable else { return }
         let generation = generation
-        await readHealthLimits()
+        await readHealthSettings()
         guard generation == self.generation else { return }
         let due = HealthDue(days: healthDays(Self.healthWindow), force: true)
         await syncHealth(filledIn.map(\.uri), due)
@@ -153,9 +153,10 @@ extension TrackerStore {
         return days
     }
 
-    /// The first day shared of each type whose history is limited, asked again:
-    /// it is changed in Settings, not here.
-    private func readHealthLimits() async {
+    /// The first day shared of each type whose history is limited, and whether
+    /// each that saves still may, asked again: both are changed in Settings,
+    /// not here.
+    private func readHealthSettings() async {
         guard let access = health.access, let did else { return }
         func mine() -> [(uri: String, metric: String)] {
             health.device.state.trackers.compactMap { uri, entry in
@@ -168,8 +169,14 @@ extension TrackerStore {
         let generation = generation
         let limits = await access.limitedFrom(metrics, cal: clock.cal)
         guard generation == self.generation else { return }
-        for (uri, metric) in mine() where metrics.contains(metric) && health.device.entry(uri)?.limitedFrom != limits[metric] {
-            health.device.update(uri) { $0.limitedFrom = limits[metric] }
+        for (uri, metric) in mine() where metrics.contains(metric) {
+            // A tracker not loaded says nothing of its link.
+            let entry = health.device.entry(uri), saves = healthLinked(uri).map { isSaveTaken($0.link) } ?? entry?.savesHere ?? false
+            guard entry?.limitedFrom != limits[metric] || entry?.savesHere != saves else { continue }
+            health.device.update(uri) {
+                $0.limitedFrom = limits[metric]
+                $0.savesHere = saves
+            }
         }
     }
 

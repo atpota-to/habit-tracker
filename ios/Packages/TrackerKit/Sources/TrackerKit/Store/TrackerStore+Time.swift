@@ -28,7 +28,7 @@ public extension TrackerStore {
     @discardableResult
     func editTimeEntry(_ tracker: RepoRecord, entry: RepoRecord, startedAt: String? = nil, endedAt: String? = nil,
                        category: String?? = .none, note: String?? = .none) -> OkResult {
-        guard did != nil, !entry.rkey.isEmpty else { return OkResult(ok: false) }
+        guard did != nil, !entry.rkey.isEmpty, let entry = heldEntry(entry, of: tracker.uri) else { return OkResult(ok: false) }
         var value = entry.value
         if startedAt != nil || endedAt != nil {
             func held(_ keys: String...) -> String { jsString(keys.compactMap { value[$0] }.first { jsTruthy($0) }) }
@@ -48,7 +48,7 @@ public extension TrackerStore {
     }
 
     func deleteTimeEntry(_ tracker: RepoRecord, entry: RepoRecord) {
-        guard did != nil, !entry.rkey.isEmpty else { return }
+        guard did != nil, !entry.rkey.isEmpty, heldEntry(entry, of: tracker.uri) != nil else { return }
         dropEntries(of: tracker.uri) { $0.rkey == entry.rkey }
         findTimerConflicts()
         persist()
