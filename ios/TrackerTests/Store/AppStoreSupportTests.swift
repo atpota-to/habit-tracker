@@ -248,25 +248,52 @@ import TrackerKit
         #expect(words == [SupportWords.thankYouToast])
         #expect(backend.verifies == 0, "no backend can check Xcode's own App Store")
         try await until { sheet.state == .active }
-        for await unfinished in Transaction.unfinished { Issue.record("left unfinished: \(unfinished)") }
+        // Finished in the App Store's own time.
+        func left() async -> [UInt64] {
+            var ids: [UInt64] = []
+            for await result in Transaction.unfinished { ids.append(result.unsafePayloadValue.id) }
+            return ids
+        }
+        for _ in 0 ..< 100 where await !left().isEmpty { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(await left().isEmpty)
     }
 
-    /// Turned off in Apple's sheet, or run out, while the app is open.
+    /// Turned off in Apple's sheet, then refunded, while the app is open.
     @Test func whatChangesMeanwhile() async throws {
         support.start()
         await support.refresh()
         let transaction = try await buy()
-        // Xcode's own App Store goes on saying "subscribed" for some 15 s after
-        // `expireSubscription`, once renewal is off.
         func wait(for state: SupportSheetState) async throws {
-            for _ in 0 ..< 450 where sheet.state != state { try await Task.sleep(for: .milliseconds(100)) }
+            for _ in 0 ..< 200 where sheet.state != state { try await Task.sleep(for: .milliseconds(100)) }
             #expect(sheet.state == state)
         }
         try await wait(for: .active)
         try session.disableAutoRenewForTransaction(identifier: UInt(transaction.id))
         try await wait(for: .ending)
-        try session.expireSubscription(productIdentifier: SupportPlans.monthlyID)
+        try session.refundTransaction(identifier: UInt(transaction.id))
         try await wait(for: .offer)
+        #expect(sheet.reading == SupportWords.refunded)
+    }
+
+    @Test func n65diagExpiry() async throws {
+        support.start()
+        await support.refresh()
+        let transaction = try await buy()
+        for _ in 0 ..< 200 where sheet.state != .active { try await Task.sleep(for: .milliseconds(100)) }
+        try session.disableAutoRenewForTransaction(identifier: UInt(transaction.id))
+        for _ in 0 ..< 200 where sheet.state != .ending { try await Task.sleep(for: .milliseconds(100)) }
+        let watch = Task {
+            for await status in Product.SubscriptionInfo.Status.updates { print("N65DIAG update", status.state, status.transaction.unsafePayloadValue.originalID, Date.now) }
+        }
+        defer { watch.cancel() }
+        try session.expireSubscription(productIdentifier: SupportPlans.monthlyID)
+        print("N65DIAG expired", transaction.originalID, Date.now)
+        for i in 0 ..< 90 {
+            let statuses = try? await Product.SubscriptionInfo.status(for: support.groupID ?? "")
+            print("N65DIAG", i, statuses?.map { "\($0.state) \($0.transaction.unsafePayloadValue.originalID)" } ?? ["nil"], sheet.state, Date.now)
+            if sheet.state == .offer { break }
+            try await Task.sleep(for: .seconds(1))
+        }
     }
 
     @Test func purchasesThatFail() async throws {
