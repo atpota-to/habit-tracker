@@ -455,18 +455,19 @@ import TrackerKit
         try await until { held?.signedRenewalInfo != nil }
         let now = try #require(held)
         backend.state.withLock { $0.verify = (status, body) }
-        /// Whether it was finished, and what the backend was handed for it.
+        /// Whether it was finished, and what the backend was handed for it:
+        /// "held" for the one held by then, which Xcode may have signed again.
         func settle(_ change: (inout AppStoreSubscription) -> Void = { _ in }) async -> (Bool, [String]) {
             var bought = now, isDone = false
             (bought.signedTransaction, bought.signedRenewalInfo) = ("its.own.words", nil)
             change(&bought)
             backend.state.withLock { $0.handed = [] }
             await support.settle(.init(subscription: bought, environment: .sandbox) { isDone = true })
-            return (isDone, backend.state.withLock { $0.handed })
+            return (isDone, backend.state.withLock { $0.handed }.map { $0 == held?.signedTransaction ? "held" : $0 })
         }
         // Of the purchase held now, or one before it: that says more.
-        #expect(await settle() == (isFinished, [now.signedTransaction]))
-        #expect(await settle { $0.purchasedAt = .distantPast } == (isFinished, [now.signedTransaction]))
+        #expect(await settle() == (isFinished, ["held"]))
+        #expect(await settle { $0.purchasedAt = .distantPast } == (isFinished, ["held"]))
         // One the App Store's lists haven't got to yet, or another
         // subscription, goes in its own words: it is never let go unheard.
         #expect(await settle { $0.purchasedAt = .distantFuture } == (isFinished, ["its.own.words"]))
