@@ -201,6 +201,25 @@ import TrackerKit
         #expect(try Measured(hero(.phone), in: phone).size.width == phone.width)
     }
 
+    /// At the largest text size a card on a phone breaks its words into lines,
+    /// and each line has its height. The audit can't tell: it finds words as
+    /// wide as their longest line cut (GalleryAuditTests).
+    @Test func theHerosWordsWrapWhole() throws {
+        func height(_ view: some View, width: CGFloat = 2000) throws -> CGFloat {
+            try Measured(view.dynamicTypeSize(.accessibility5), in: CGSize(width: width, height: 4000)).size.height
+        }
+        func hero(_ headline: String, start: String) throws -> CGFloat {
+            let hero = CheckinHero(
+                name: "Mood", state: .catchup, headline: headline, startLabel: start, start: .perform {}, layout: .phone)
+            return try height(hero, width: 338)
+        }
+        let short = try hero("One", start: "Answer")
+        let line = try height(Text(verbatim: "One").type(.question))
+        #expect(abs(try hero("One left from last night", start: "Answer") - short - 2 * line) <= 1)
+        let buttonLine = try height(Text(verbatim: "Answer").type(.button))
+        #expect(abs(try hero("One", start: "Answer it now") - short - buttonLine) <= 1)
+    }
+
     @Test(arguments: [ColorScheme.light, .dark])
     func theHeroIsDarkInBothThemes(_ scheme: ColorScheme) throws {
         let hero = CheckinHero(name: "Evening check-in", remaining: 6, start: .perform {}, layout: .phone).frame(width: 362)

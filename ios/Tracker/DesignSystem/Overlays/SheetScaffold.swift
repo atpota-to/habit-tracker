@@ -90,6 +90,8 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
         .presentationDetents(detents)
         .presentationSizing(DialogSizing())
         .interactiveDismissDisabled(closeDisabled)
+        // A page's own sheet; one the app opens is marked already.
+        .marksSheet()
     }
 
     // MARK: Head
@@ -161,6 +163,7 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
         .frame(minHeight: min(contentHeight, Self.leastMiddle))
         .scrollBounceBehavior(.basedOnSize)
         .scrollEdges()
+        .keepsTypingInView()
         .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height > $0.visibleRect.height + 1 } action: {
             scrolls = $1
         }
@@ -188,12 +191,13 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     // MARK: Size
 
     /// As tall as what is in it. One with more than the screen holds can be
-    /// pulled to its full height. A middle the keyboard squeezes scrolls too,
-    /// and the system would pull its sheet up at once.
+    /// pulled to its full height on iPhone. A middle the keyboard squeezes
+    /// scrolls too, and so does an iPad's while its form grows to size: offered
+    /// the full height then, the system takes it for the keyboard.
     private var detents: Set<PresentationDetent> {
         let height = (headScrolls ? 0 : headHeight) + contentHeight + footHeight + bottom
         guard height > bottom else { return [.medium] }
-        return canBePulled ? [.height(height), .large] : [.height(height)]
+        return canBePulled && layout == .phone ? [.height(height), .large] : [.height(height)]
     }
 
     /// Only a keyboard takes this much of a sheet's foot. Its notifications come

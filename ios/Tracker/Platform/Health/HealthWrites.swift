@@ -57,7 +57,7 @@ extension HealthSync {
 
     private func saveDay(_ entry: EntryRef, _ metric: HealthMetric, _ tracker: TrackerRef, _ link: HealthLink, _ editedAt: Date) async throws {
         let cal = calendar()
-        guard let day = entry.value["date"]?.stringValue.flatMap({ LocalDay($0, cal) }), let stored = entry.entry.value else { return }
+        guard let day = entry.value["date"]?.stringValue.flatMap({ HealthDay($0, cal) }), let stored = entry.entry.value else { return }
         guard stored > 0 else { return try await deleteDay(day.key, metric, tracker) }
         let id = HealthSyncID.day(trackerURI: tracker.uri, day: day.key)
         let hash = Self.hash([metric.rawValue, String(stored), entry.value["createdAt"]?.stringValue ?? ""])
@@ -100,7 +100,7 @@ extension HealthSync {
     }
 
     /// When a day's figure was logged, if that was on the day.
-    private func logged(on day: LocalDay, _ entry: EntryRef, _ editedAt: Date, _ cal: JSCalendar) -> Date? {
+    private func logged(on day: HealthDay, _ entry: EntryRef, _ editedAt: Date, _ cal: JSCalendar) -> Date? {
         let created = JSDate.parse(entry.value["createdAt"]?.stringValue, cal: cal)
         // Another device's clock may be ahead, and Apple Health takes nothing yet to come.
         return [created, editedAt].compactMap(\.self).first { $0 >= day.time.start && $0 < day.time.end && $0 <= editedAt }
@@ -231,6 +231,6 @@ extension HealthSync {
     }
 }
 
-nonisolated extension LocalDay {
+nonisolated extension HealthDay {
     var midday: Date { time.start + time.duration / 2 }
 }

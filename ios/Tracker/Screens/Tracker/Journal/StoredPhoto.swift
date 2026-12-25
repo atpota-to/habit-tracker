@@ -20,6 +20,9 @@ struct StoredPhoto<Content: View>: View {
     @Environment(\.services) private var services
     @Environment(SyncStatus.self) private var sync
     @State private var address: Address = .asking
+    /// The one drawn last didn't come: ask again on the next connection.
+    @State private var hasFailed = false
+    @State private var tries = 0
 
     private enum Address: Hashable {
         case asking, unknown
@@ -35,13 +38,18 @@ struct StoredPhoto<Content: View>: View {
                 AsyncImage(url: url) { phase in
                     switch phase {
                     case .success(let picture): content(.shown(picture))
-                    case .failure: content(.failed)
+                    case .failure: content(.failed).onAppear { hasFailed = true }
                     default: content(.loading)
                     }
                 }
-                // One that failed is asked for again on the next connection.
-                .id(sync.online)
+                .id(tries)
             }
+        }
+        // One already drawn stays as it is through both.
+        .onChange(of: sync.online) { _, isOnline in
+            guard isOnline, hasFailed else { return }
+            hasFailed = false
+            tries += 1
         }
         .task(id: Question(did: did, cid: image.image?.cid, online: sync.online)) {
             if case .found = address { return }
