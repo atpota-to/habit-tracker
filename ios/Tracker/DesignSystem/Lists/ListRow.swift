@@ -310,12 +310,18 @@ struct ListRowSubtitle: View {
 /// A row's value, when it is words.
 struct ListRowValueText: View {
     let value: ListRowValue?
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         if let value, !value.words.isEmpty {
+            // At the largest text one word wider than the row would break
+            // inside: "Recommende" and "d". It shrinks to fit.
+            let shrinks = textSize.isAccessibilitySize && !value.words.contains(" ")
             Text("\(strong(value))\(Text(verbatim: value.text))")
                 .type(.rowSm, weight: .semibold)
                 .foregroundStyle(Palette.dim)
+                .lineLimit(shrinks ? 1 : nil)
+                .minimumScaleFactor(shrinks ? 0.6 : 1)
         }
     }
 
@@ -333,6 +339,11 @@ struct ListRowValueText: View {
 nonisolated enum HandleBreaks {
     static func text(_ words: String) -> String {
         words.hasPrefix("@") ? words.replacing(".", with: "\u{200B}\u{2060}.") : words
+    }
+
+    /// The same for a handle among other words: "By @jonas.bsky.social".
+    static func within(_ sentence: String) -> String {
+        sentence.components(separatedBy: " ").map(text).joined(separator: " ")
     }
 
     /// The words with a space at each of those breaks: what no line can part.

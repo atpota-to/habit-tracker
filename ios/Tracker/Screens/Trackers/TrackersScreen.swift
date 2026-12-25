@@ -48,7 +48,7 @@ struct TrackersScreen: View {
         .shortcutSearch($isSearching)
         // One that came with the page, from Siri: the phone's field is there only once it is opened.
         .onChange(of: router.trackersView.query, initial: true) { _, query in if !query.isEmpty { isSearchOpen = true } }
-        .inspector(isPresented: Binding(get: { selected != nil }, set: { if !$0 { close() } })) {
+        .inspector(isPresented: Binding(get: { selected != nil }, set: { heardTile = router.trackersView.systemPanel(isShown: $0) })) {
             if let selected {
                 BoardInspector(tracker: selected, onClose: close, escapeCloses: !isSearching).id("\(selected.uri) \(asked)")
                     .inspectorColumnWidth(Size.inspectorW)

@@ -286,6 +286,8 @@ private struct NewGroupColumns<Content: View, Foot: View, Beside: View>: View {
                         content
                         foot.padding(.top, 28).padding(.bottom, Space.s6)
                     }
+                    // A field's label is in line with the words beside the form.
+                    .environment(\.controlsShareALine, Beside.self != EmptyView.self && !textSize.isAccessibilitySize)
                     beside
                 }
                 .padding(EdgeInsets(top: Space.s10, leading: Space.s8, bottom: Space.s12, trailing: Space.s8))
