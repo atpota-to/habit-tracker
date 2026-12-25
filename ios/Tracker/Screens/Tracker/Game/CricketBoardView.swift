@@ -15,7 +15,9 @@ struct CricketBoardView: View {
     /// Marks pressed, as a count, for the haptic.
     @State private var presses = 0
     @AccessibilityFocusState private var isOnThrower: Bool
-    @ScaledMetric(relativeTo: .callout) private var least: CGFloat = 230
+    /// The least the numbers' column reads at, and a side's marks.
+    @ScaledMetric(relativeTo: .callout) private var keyLeast: CGFloat = 58
+    @ScaledMetric(relativeTo: .callout) private var markLeast: CGFloat = 26
 
     var body: some View {
         let opponent = Scorecard.oppName(session.entry)
@@ -26,11 +28,14 @@ struct CricketBoardView: View {
                 kind: .radio, items: [SegmentItem(value: MatchSide.mine, title: "You throw"), SegmentItem(value: .opp, title: "\(opponent) throws")],
                 selection: turn.thrower, onChange: { turn.thrower = $0 }, label: "Who is throwing")
                 .accessibilityFocused($isOnThrower)
-            MatchTable(least: least) { width in
+            MatchTable(least: keyLeast + 2 * markLeast) { width in
+                // The numbers keep the width their words need, so at a large
+                // text size they are on the screen to be pressed.
+                let side = min(width * 0.38, (width - keyLeast) / 2)
                 VStack(spacing: Space.s1) {
-                    head(opponent, width: width)
+                    head(opponent, side: side)
                     ForEach(grid.rows) { row in
-                        CricketRow(row: row, width: width) { press(row.key) }
+                        CricketRow(row: row, side: side, key: width - 2 * side) { press(row.key) }
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(Text(verbatim: Scorecard.targetWords(row, thrower: turn.thrower, opponent: opponent)))
                             .accessibilityValue(Text(verbatim: Scorecard.standingWords(row, opponent: opponent)))
@@ -60,11 +65,11 @@ struct CricketBoardView: View {
     }
 
     /// Whose marks are whose; the one throwing is underlined.
-    private func head(_ opponent: String, width: CGFloat) -> some View {
+    private func head(_ opponent: String, side: CGFloat) -> some View {
         HStack(spacing: 0) {
-            headWord("You", isThrowing: turn.thrower == .mine).frame(width: width * CricketRow.side)
+            headWord("You", isThrowing: turn.thrower == .mine).frame(width: side)
             Spacer(minLength: 0)
-            headWord(opponent, isThrowing: turn.thrower == .opp).frame(width: width * CricketRow.side)
+            headWord(opponent, isThrowing: turn.thrower == .opp).frame(width: side)
         }
         .accessibilityElement(children: .combine)
     }
@@ -92,16 +97,15 @@ struct CricketBoardView: View {
 // MARK: - A number
 
 private struct CricketRow: View {
-    /// Each side's share of the width.
-    static let side: CGFloat = 0.38
-
     let row: CricketGrid.Row
-    let width: CGFloat
+    /// How wide each side's marks are, and the number between them.
+    let side: CGFloat
+    let key: CGFloat
     let press: () -> Void
 
     var body: some View {
         HStack(spacing: 0) {
-            MarkCell(cell: row.mine).frame(width: width * Self.side)
+            MarkCell(cell: row.mine).frame(width: side)
             Button(action: press) {
                 HStack(spacing: Space.s1) {
                     Text(verbatim: row.label).type(.row, weight: .heavy, face: .display).strikethrough(row.isDead)
@@ -110,10 +114,11 @@ private struct CricketRow: View {
                 .lineLimit(1)
                 .padding(.horizontal, Space.s2)
             }
-            .buttonStyle(TargetStyle(isDead: row.isDead))
-            .frame(maxWidth: .infinity, minHeight: 48)
+            .buttonStyle(TargetStyle(isDead: row.isDead, width: key))
+            .frame(width: key)
+            .frame(minHeight: 48)
             .background(Palette.sunken)
-            MarkCell(cell: row.opp).frame(width: width * Self.side)
+            MarkCell(cell: row.opp).frame(width: side)
         }
         .fixedSize(horizontal: false, vertical: true)
         .clipShape(.rounded(Radius.segment))
@@ -133,13 +138,15 @@ private struct PendingMarks: View {
 /// through, since marks there no longer count.
 private struct TargetStyle: ButtonStyle {
     let isDead: Bool
+    /// The column it stands in.
+    let width: CGFloat
     @ScaledMetric(relativeTo: .callout) private var least: CGFloat = 72
 
     func makeBody(configuration: Configuration) -> some View {
         let shape: RoundedRectangle = .rounded(Radius.segment)
         let key = configuration.label
             .foregroundStyle(isDead ? Palette.dim : Palette.ink)
-            .frame(minWidth: least, minHeight: Size.target)
+            .frame(minWidth: min(least, width), minHeight: Size.target)
             .contentShape(shape)
         Group {
             if isDead {
