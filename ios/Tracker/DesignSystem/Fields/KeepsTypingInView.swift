@@ -25,6 +25,7 @@ private struct KeepsTypingInView: ViewModifier {
             .onReceive(Self.posted(UITextField.textDidBeginEditingNotification)) { _ in moment.keys += 1 }
             .onReceive(Self.posted(UITextView.textDidBeginEditingNotification)) { _ in moment.keys += 1 }
             .onReceive(Self.posted(UITextView.textDidChangeNotification)) { _ in moment.keys += 1 }
+            .onReceive(Self.posted(UIResponder.keyboardWillShowNotification)) { _ in FirstResponder.holdScrollStill() }
             .task(id: moment) {
                 // Once the sheet has its new height.
                 guard (try? await Task.sleep(for: .milliseconds(60))) != nil else { return }
@@ -38,6 +39,17 @@ private struct KeepsTypingInView: ViewModifier {
 }
 
 extension FirstResponder {
+    fileprivate static func holdScrollStill() {
+        var parent = (now as? UIView)?.superview
+        while let view = parent, !(view is UIScrollView) { parent = view.superview }
+        let size = parent?.bounds.size
+        while let view = parent, view.bounds.size == size {
+            view.layer.removeAnimation(forKey: "bounds.size")
+            view.layer.removeAnimation(forKey: "position")
+            parent = view.superview
+        }
+    }
+
     /// Scrolls to the field typing goes to, as little as shows all of it; to
     /// its caret where it is taller than the room there is.
     fileprivate static func scrollIntoView(animated: Bool) {
