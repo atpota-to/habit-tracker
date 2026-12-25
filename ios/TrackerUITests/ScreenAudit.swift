@@ -69,6 +69,14 @@ extension XCTestCase {
         }
     }
 
+    /// The system's own: the tab bar, its keys, and on an iPad the strip of
+    /// suggestions over them, whose places have no name while empty.
+    @MainActor func isSystems(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        if [.tabBar, .key, .keyboard].contains(element.elementType) { return true }
+        let strip = app.otherElements["SystemInputAssistantView"]
+        return strip.exists && strip.frame.contains(element.frame)
+    }
+
     /// False when it found words with no element.
     @MainActor private func audit(_ app: XCUIApplication, for kinds: XCUIAccessibilityAuditType, _ place: String) throws -> Bool {
         var isWhole = true
@@ -80,8 +88,7 @@ extension XCTestCase {
                     isWhole = false
                     return true
                 }
-                // The system's own.
-                if [.tabBar, .key, .keyboard].contains(element.elementType) { return true }
+                if isSystems(element, in: app) { return true }
                 // How far along a check-in is: a bar 5 high, to be read, with
                 // nothing there to press.
                 if issue.auditType == .hitRegion { return element.label == "Check-in progress" }
