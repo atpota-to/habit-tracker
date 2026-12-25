@@ -101,7 +101,7 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
         let edit = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Edit steps'")).firstMatch
         XCTAssertTrue(edit.waitForExistence(timeout: 60))
         // The heading, and the field, before the taller button beside them.
-        try assertReads(app, ["Steps, ", "Steps", "Edit steps", "Add a step", "Add"], "a project's steps")
+        try assertReads(app, ["Steps, 6 of 12", "Steps", "Edit steps", "Add a step", "Add"], "a project's steps")
         try auditThemes(app, "a project's steps")
         edit.tap()
         let down = app.buttons["Move Demo down"]
