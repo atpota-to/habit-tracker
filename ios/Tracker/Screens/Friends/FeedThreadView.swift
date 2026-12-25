@@ -54,6 +54,8 @@ struct FeedThreadView: View {
     @Environment(\.isSignedOut) private var isSignedOut
     @Environment(\.services) private var services
     @Environment(AppRouter.self) private var router
+    @Environment(\.pageScroller) private var scroller
+    @Namespace private var field
     @State private var text = ""
 
     var body: some View {
@@ -69,6 +71,10 @@ struct FeedThreadView: View {
                 }
                 if let note = view.fieldNote {
                     FeedRepliesView(replies: replies(view), text: $text, replyTo: replyTo, note: note, focus: focus, onSend: send)
+                        .id(field)
+                        // A new reply pushes the field down, under the keys: it
+                        // comes back into view.
+                        .onChange(of: view.rows.count) { if focus.wrappedValue { scroller?.scrollTo(field, anchor: .bottom) } }
                 } else {
                     FeedRepliesView(readOnly: replies(view))
                 }

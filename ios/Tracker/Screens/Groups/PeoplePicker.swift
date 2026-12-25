@@ -101,7 +101,6 @@ struct PeoplePicker: View {
             hint: FieldHint.join(hint, status), focus: $isTyping, onClear: {}
         )
         .modifier(FocusedToo(focus: focus))
-        .autocorrectionDisabled()
         .textInputAutocapitalization(.never)
         .accessibilityFocused($read, equals: .field)
         .disabled(model.state.isFull)

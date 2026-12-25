@@ -53,10 +53,13 @@ private struct FriendsScreen: View {
     }
 
     var body: some View {
-        ScrollView {
-            MinuteClock { now in
-                if layout == .phone { phone(now) } else { pad(now) }
+        ScrollViewReader { scroller in
+            ScrollView {
+                MinuteClock { now in
+                    if layout == .phone { phone(now) } else { pad(now) }
+                }
             }
+            .environment(\.pageScroller, scroller)
         }
         .background(layout == .phone ? Palette.page : Palette.canvas)
         .placePage("Friends")
