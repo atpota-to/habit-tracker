@@ -80,10 +80,7 @@ private struct CheckinOrderRow: View {
         VStack(alignment: .leading, spacing: Space.s2) {
             head.padding(.leading, 6)
             if row.asked {
-                ConceptField(
-                    label: "Question", name: "Question for \(row.name)",
-                    text: Binding { model.question(row) } set: { words in model.edit { $0.prompts[row.uri] = words } },
-                    prompt: model.defaultQuestion(row), maxLength: SettingsWords.promptMax)
+                CheckinQuestionField(model: model, row: row)
                     // It starts under the row's icon.
                     .padding(.leading, textSize.isAccessibilitySize ? 0 : 6 + position + Space.s3)
             }
