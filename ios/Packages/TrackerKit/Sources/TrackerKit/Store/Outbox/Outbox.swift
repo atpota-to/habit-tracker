@@ -7,7 +7,9 @@
 // calls were made, and written to its log before a call returns. An actor
 // would not keep that order: two tasks' calls into one may arrive either way,
 // and the older edit could win for good. One queue holds every account's ops,
-// each naming its DID; it outlives signing out.
+// each naming its DID; what was never sent outlives signing out, and what was
+// sent doesn't (C-103): the log holds private values in clear until it is
+// written anew.
 
 import Foundation
 
@@ -15,6 +17,12 @@ import Foundation
     private var ops: [String: OutboxOp]
     /// How many of them are each account's: asked for after every write sent.
     private var counts: [String: Int]
+    /// The accounts signed out of since this was made. One of their writes may
+    /// still be on its way, and is gone from the log as soon as it lands.
+    private var left: Set<String> = []
+    /// The log couldn't be written anew when it had to be: the next change
+    /// tries again.
+    private var owesRewrite = false
     private let log: OutboxLog
 
     /// Reads what an earlier launch left. Throws when the log is there and
@@ -34,7 +42,7 @@ import Foundation
     public func add(_ op: OutboxOp) throws {
         try log.append([.put(op)])
         keep(op)
-        log.compactIfNeeded(live: ops)
+        tidy()
     }
 
     /// `addOps`: queues every op of one enqueue as one: a crash keeps all of
@@ -43,15 +51,15 @@ import Foundation
         guard !list.isEmpty else { return }
         try log.append([.puts(list)])
         for op in list { keep(op) }
-        log.compactIfNeeded(live: ops)
+        tidy()
     }
 
     /// `deleteOp`: whatever is queued under `key`.
     public func delete(key: String) throws {
-        guard ops[key] != nil else { return }
+        guard let op = ops[key] else { return }
         try log.append([.del(key)])
         drop(key)
-        log.compactIfNeeded(live: ops)
+        tidy(after: [op])
     }
 
     /// `deleteOpIf`: only while the op under `key` is still `op`, the one the
@@ -75,8 +83,32 @@ import Foundation
         let isPart: (OutboxOp) -> Bool = { TrackerCollection(nsid: $0.collection)?.isSpaceOnly == true }
         try log.append((gone.filter(isPart) + gone.filter { !isPart($0) }).map { .del($0.key) })
         for op in gone { drop(op.key) }
-        log.compactIfNeeded(live: ops)
+        tidy(after: gone)
         return gone
+    }
+
+    /// Writes the log anew when it has grown long, or at once when it holds
+    /// what an account that left has sent.
+    private func tidy(after gone: [OutboxOp] = []) {
+        if owesRewrite || gone.contains(where: { left.contains($0.did) }) {
+            owesRewrite = !log.compact(live: ops)
+        } else {
+            log.compactIfNeeded(live: ops)
+        }
+    }
+
+    // MARK: An account leaving
+
+    /// `did` was signed out of here, or taken off the list: nothing it has sent
+    /// stays in the log. Its queued writes do, for when it signs in here again.
+    public func forgetSent(of did: String) {
+        left.insert(did)
+        owesRewrite = !log.compact(live: ops)
+    }
+
+    /// `did` is bound: its log is written anew only when it has grown long.
+    public func isBack(_ did: String) {
+        left.remove(did)
     }
 
     private func keep(_ op: OutboxOp) {
