@@ -5,6 +5,7 @@
 
 import Observation
 import SwiftUI
+import TrackerIntelligence
 import TrackerKit
 
 @MainActor @Observable final class NewTrackerViewModel {
@@ -18,7 +19,13 @@ import TrackerKit
     private(set) var state: CreateTrackerState
     private(set) var stop = Stop()
     /// What the ideas are searched for.
-    var query = ""
+    var query = "" {
+        didSet { shaper?.typed(query) }
+    }
+    /// Shape it, where there is a model to ask.
+    @ObservationIgnored let shaper: ShapeItModel?
+    /// The draft came of it: said once, over the first step it filled in.
+    private(set) var isShaped = false
     /// The figures of a connection's preview, for "How it will look".
     var facts: PreviewFacts?
     /// What Apple Health has to ask before the tracker is made.
@@ -36,8 +43,10 @@ import TrackerKit
     ///   - kind: From another app, From Apple Health, Books or Films, already
     ///     chosen.
     ///   - startIn: `.personal` starts who can see it on your private space.
+    ///   - intelligence: The on-device model; nil shapes nothing.
     init(step: NewTrackerStep = .kind, kind: KindID? = nil, startIn: TrackerDestination? = nil, tools: TrackerSettingsTools,
-         engine: HealthEngine? = nil) {
+         engine: HealthEngine? = nil, intelligence: IntelligenceService? = nil) {
+        shaper = intelligence.map { ShapeItModel($0, device: tools.store.healthDeviceWord) }
         self.tools = tools
         self.engine = engine
         // One From Apple Health is any other where there is none.
@@ -121,7 +130,11 @@ import TrackerKit
 
     // MARK: Its answers
 
-    func pickKind(_ kind: KindID) { draft = TrackerForm.pickKind(draft, kind, viewer: viewer) }
+    func pickKind(_ kind: KindID) {
+        isShaped = false
+        draft = TrackerForm.pickKind(draft, kind, viewer: viewer)
+    }
+
     func pickSport(_ sport: String) { draft = TrackerForm.pickSport(draft, sport, system: viewer.system) }
     func choose(_ audience: CreateTrackerState.Audience) { state.choose(audience) }
     func choose(space: String) { state.spaceURI = space }
@@ -135,9 +148,16 @@ import TrackerKit
         }
     }
 
+    /// Shape it: what is typed, as a tracker of its own.
+    func shape(_ go: @escaping @MainActor (Move) -> Void) {
+        shaper?.shape(query, viewer: viewer, cal: cal) { [weak self] draft in
+            if let self, !isLeft, state.step == .kind { go(.shaped(draft)) }
+        }
+    }
+
     // MARK: Moving
 
-    enum Move { case next, back, open(NewTrackerStep), idea(TrackerDraft) }
+    enum Move { case next, back, open(NewTrackerStep), idea(TrackerDraft), shaped(TrackerDraft) }
 
     /// Whether Next moves on; if not, `press` says why, or makes it.
     var canMoveOn: Bool { !state.isLast && state.blocker(cal: cal).isEmpty }
@@ -145,7 +165,7 @@ import TrackerKit
     /// Whether a move is to a step before this one.
     func goesBack(_ move: Move) -> Bool {
         switch move {
-        case .next, .idea: false
+        case .next, .idea, .shaped: false
         case .back: true
         // In order, the one page after the four.
         case .open(let step): NewTrackerStep.allCases.firstIndex(of: step) ?? 0 < NewTrackerStep.allCases.firstIndex(of: state.step) ?? 0
@@ -160,9 +180,16 @@ import TrackerKit
             state.open(step, cal: cal)
             if state.isOnePage { state.seedGoal() }
         case .idea(let draft):
-            query = ""
-            state.pick(draft)
+            start(draft, shaped: false)
+        case .shaped(let draft):
+            start(draft, shaped: true)
         }
+    }
+
+    private func start(_ draft: TrackerDraft, shaped: Bool) {
+        query = ""
+        isShaped = shaped
+        state.pick(draft)
     }
 
     /// Next while something stops it, or Create.
@@ -175,7 +202,10 @@ import TrackerKit
     }
 
     /// Left without making it.
-    func leave() { isLeft = true }
+    func leave() {
+        isLeft = true
+        shaper?.stop()
+    }
 
     // MARK: Create
 

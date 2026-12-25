@@ -6,6 +6,7 @@
 // `FirstRunViewModel` holds every answer. The steps are views of their own.
 
 import SwiftUI
+import TrackerIntelligence
 import TrackerKit
 
 struct FirstRunView: View {
@@ -14,6 +15,7 @@ struct FirstRunView: View {
     @Environment(CheckinDeviceStore.self) private var device
     @Environment(OnboardingState.self) private var onboarding
     @Environment(AppRouter.self) private var router
+    @Environment(IntelligenceService.self) private var intelligence: IntelligenceService?
     @State private var model: FirstRunViewModel?
 
     var body: some View {
@@ -23,7 +25,7 @@ struct FirstRunView: View {
         }
         // Its answers are one account's.
         .onChange(of: store.did, initial: true) {
-            model = social.map { FirstRunViewModel($0, device: device, onboarding: onboarding, router: router) }
+            model = social.map { FirstRunViewModel($0, device: device, onboarding: onboarding, router: router, intelligence: intelligence) }
         }
     }
 }
@@ -136,7 +138,7 @@ private struct FirstRunPage<Foot: View>: View {
         VStack(alignment: .leading, spacing: isPhone ? 18 : Space.s5) {
             head(step)
             switch step {
-            case .ideas: IdeasStepView(state: Bindable(model).state)
+            case .ideas: IdeasStepView(model: model, state: Bindable(model).state)
             case .health: HealthStepView(state: Bindable(model).state, device: model.device)
             case .you: ProfileStepView(model: model)
             case .setup: SetupStepView(model: model)

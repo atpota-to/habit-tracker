@@ -5,6 +5,7 @@
 // asks first.
 
 import SwiftUI
+import TrackerIntelligence
 import TrackerKit
 
 struct CheckinSetupView: View {
@@ -17,6 +18,7 @@ struct CheckinSetupView: View {
     @Environment(ToastCenter.self) private var toasts
     @Environment(ReminderCenter.self) private var reminders
     @Environment(LoadErrorCenter.self) private var loadErrors
+    @Environment(IntelligenceService.self) private var intelligence: IntelligenceService?
     @Environment(AppRouter.self) private var router
     @Environment(\.appRoute) private var route
     @Environment(\.storeClock) private var clock
@@ -25,7 +27,8 @@ struct CheckinSetupView: View {
         CheckinSetupPage(
             model: router.keep(route) {
                 CheckinSetupViewModel(
-                    id: id, store: store, device: device, health: health, sync: sync, toasts: toasts, reminders: reminders, clock: clock)
+                    id: id, store: store, device: device, health: health, sync: sync, toasts: toasts, reminders: reminders, clock: clock,
+                    intelligence: intelligence)
             },
             retry: LoadRetry(center: loadErrors, store: store))
     }
@@ -64,8 +67,14 @@ private struct CheckinSetupPage: View {
                 }) { CheckinLeaveSheet(model: model, question: question) }
         }
         .onAppear { model.read() }
-        .onDisappear { question.settle(false) }
+        .onDisappear {
+            question.settle(false)
+            model.suggestions?.stop()
+        }
         .task { await model.keepUp() }
+#if DEBUG
+        .task { await PreviewIntelligence.press(model) }
+#endif
         .asksBeforeLeaving(when: { model.state.dirty && !isLeaving }, onTabChange: true, ask: ask)
         .guardsBack(when: model.state.dirty && !isLeaving)
     }
