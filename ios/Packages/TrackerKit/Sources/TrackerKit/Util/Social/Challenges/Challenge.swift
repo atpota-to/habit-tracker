@@ -473,7 +473,7 @@ public enum Challenge {
     }
 
     private static func unitKey(_ u: JSONValue?) -> String {
-        JSText.trim(Analytics.truthyString(u) ?? "").lowercased()
+        GoalText.jsLowerCase(JSText.trim(Analytics.truthyString(u) ?? ""))
     }
 
     private static func sameUnitAndScale(_ a: JSONObject, _ b: JSONObject) -> Bool {

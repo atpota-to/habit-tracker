@@ -45,7 +45,7 @@ struct TrackersScreen: View {
             }
             .swipeActionsContainer()
             .scrollDismissesKeyboard(.immediately)
-            .refreshable { await store.refresh() }
+            .pullsToRefresh { await store.refresh() }
         }
         .background(layout == .phone ? Palette.page : Palette.canvas)
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { pageWidth = $0 }

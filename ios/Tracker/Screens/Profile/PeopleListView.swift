@@ -34,7 +34,7 @@ private struct PeopleScreen: View {
             if let page { PeopleRows(page: page, focus: $focus) }
         }
         .environment(\.pageColumn, 720)
-        .refreshable { await page?.profile.refresh() }
+        .pullsToRefresh { await page?.profile.refresh() }
         .onAppear {
             if page == nil, let social {
                 let hint = ProfilePage.hint(did: did, actor: actor, person: router.hints.takeProfile(actor))

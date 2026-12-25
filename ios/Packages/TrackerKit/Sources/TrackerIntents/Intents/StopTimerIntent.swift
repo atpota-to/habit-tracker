@@ -1,5 +1,5 @@
 // Stopping the clock that runs (docs/ios/port/21-appintents-siri.md §7.4), from
-// Siri, the Live Activity's button or a shortcut.
+// Siri or a shortcut, and the one a Live Activity shows, from its button.
 
 #if canImport(AppIntents)
 import AppIntents
@@ -27,6 +27,29 @@ public struct StopTimerIntent: LiveActivityIntent {
         await TimerActivityController.shared.follow(backend.service)
         guard let session else { throw IntentFailure.noClock }
         return .result(value: session.seconds, dialog: "Logged \(spokenDuration(session.seconds)) of \(session.trackerName).")
+    }
+}
+
+/// The Live Activity's Stop, for the clock it shows. When that one has been
+/// stopped elsewhere, it is told what runs now.
+public struct StopShownTimerIntent: LiveActivityIntent {
+    public static let title: LocalizedStringResource = "Stop This Timer"
+    public static let isDiscoverable = false
+    public static var allowedExecutionTargets: IntentExecutionTargets { .main }
+
+    @Parameter(title: "Started")
+    public var startedAt: Date
+
+    @Dependency private var backend: TrackerBackend
+
+    public init() {}
+
+    public init(startedAt: Date) { self.startedAt = startedAt }
+
+    public func perform() async throws -> some IntentResult {
+        try await backend.service.stopClock(begunAt: startedAt)
+        await TimerActivityController.shared.follow(backend.service)
+        return .result()
     }
 }
 #endif

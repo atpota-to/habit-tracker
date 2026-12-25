@@ -131,7 +131,7 @@ private struct ProfileContent: View {
         .background(layout == .phone ? Palette.page : Palette.canvas)
         .toolbar { if let page { ProfileTools(page: page, moderation: moderation, focus: $focus) } }
         .subPage(title, titleInBar: isNameUnder)
-        .refreshable { await page?.refresh() }
+        .pullsToRefresh { await page?.refresh() }
         .moderation(moderation)
     }
 

@@ -61,7 +61,7 @@ private struct YouPage: View {
         }
         .background(layout == .phone ? Palette.page : Palette.canvas)
         .placePage("You")
-        .refreshable { await refresh() }
+        .pullsToRefresh { await refresh() }
         .onAppear {
             read()
             askSupport()

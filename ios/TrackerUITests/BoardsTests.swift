@@ -68,8 +68,11 @@ nonisolated final class BoardsTests: XCTestCase {
         // By hand, any distance.
         app.staticTexts["Run"].firstMatch.press(
             forDuration: 0.8, thenDragTo: app.staticTexts["Strength volume"].firstMatch, withVelocity: 200, thenHoldForDuration: 0.4)
-        XCTAssertTrue(app.buttons["Move Mood up"].wait(for: \.isEnabled, toEqual: false, timeout: 10))
+        // The row lands after the finger has left it.
+        let landed = Date(timeIntervalSinceNow: 10)
+        while app.buttons["Edit Run"].frame.minY <= app.buttons["Edit Water"].frame.minY, Date() < landed {}
         XCTAssertGreaterThan(app.buttons["Edit Run"].frame.minY, app.buttons["Edit Water"].frame.minY)
+        XCTAssertFalse(app.buttons["Move Mood up"].isEnabled)
         app.buttons["Done"].tap()
         wait(app.buttons["Edit the chart Run"], 10)
     }

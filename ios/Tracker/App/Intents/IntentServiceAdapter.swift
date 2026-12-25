@@ -189,17 +189,38 @@ import TrackerKit
         return logged.row
     }
 
-    func setDone(trackerID: String, done: Bool, day: Date) async throws -> Bool {
+    @discardableResult func setDone(trackerID: String, done: Bool, day: Date) async throws -> DayBefore? {
         let tracker = try await loggable(trackerID, .number, called: "number"), date = try self.day(day)
         guard tracker.tracker.inputMethod == .toggle else {
             throw IntentFailure.refused(.wrongKind(name: tracker.tracker.name, expected: "yes or no"))
         }
-        let held = store.readEntries(for: tracker.uri).last { $0.value["date"]?.stringValue == date }
+        let shown = shown(tracker, on: date)
         // Said twice, it is still done, and keeps the note it has.
-        guard (held?.dayValue.value ?? 0 >= 1) != done else { return false }
+        guard Self.isDone(shown) != done else { return nil }
+        // A figure of Apple Health's is never one to put in the repo.
+        let held = store.entries(for: tracker.uri).last { $0.value["date"]?.stringValue == date }
         if done { try log { store.logNumber(tracker, value: 1, date: date) } } else { clear(tracker, date) }
-        return true
+        return DayBefore(trackerID: tracker.uri, day: day, isDone: !done, entry: held == shown ? held : nil)
     }
+
+    func putBack(_ before: DayBefore) async throws {
+        guard let entry = before.entry else {
+            try await setDone(trackerID: before.trackerID, done: before.isDone, day: before.day)
+            return
+        }
+        let tracker = try await loggable(before.trackerID, .number, called: "number"), date = try day(before.day)
+        guard Self.isDone(shown(tracker, on: date)) != before.isDone else { return }
+        store.clearDay(tracker, date: date)
+        store.restoreEntry(tracker, entry: entry)
+        parts.logged()
+    }
+
+    /// The day as its row shows it, Apple Health's figures included.
+    private func shown(_ tracker: RepoRecord, on date: String) -> RepoRecord? {
+        store.readEntries(for: tracker.uri).last { $0.value["date"]?.stringValue == date }
+    }
+
+    private static func isDone(_ day: RepoRecord?) -> Bool { day?.dayValue.value ?? 0 >= 1 }
 
     func clearDay(trackerID: String, day: Date) async throws {
         let tracker = try await loggable(trackerID, .number, called: "number")

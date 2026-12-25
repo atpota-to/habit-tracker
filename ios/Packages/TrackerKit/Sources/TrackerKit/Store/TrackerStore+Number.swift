@@ -161,10 +161,7 @@ public extension TrackerStore {
 
 extension TrackerStore {
     /// `a + b`, stopping at the ends of `Int`: a stored number can be any size.
-    static func sum(_ a: Int, _ b: Int) -> Int {
-        let (sum, overflow) = a.addingReportingOverflow(b)
-        return overflow ? (b < 0 ? .min : .max) : sum
-    }
+    static func sum(_ a: Int, _ b: Int) -> Int { JSEpoch.sum(a, b) }
 
     func isConnected(_ tracker: RepoRecord) -> Bool {
         Connections.hasConnection(currentTracker(tracker.uri) ?? tracker)

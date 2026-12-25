@@ -65,7 +65,7 @@ private struct HomePage: View {
             }
         }
         .background(layout == .phone ? Palette.page : Palette.canvas)
-        .refreshable { await store.refresh() }
+        .pullsToRefresh { await store.refresh() }
     }
 
     private func day(_ layout: HomeDay.Layout) -> HomeDay {

@@ -17,7 +17,7 @@ struct NotificationsView: View {
             if let page { NotificationsList(page: page) }
         }
         .environment(\.pageColumn, 680)
-        .refreshable { await notifications.refresh() }
+        .pullsToRefresh { await notifications.refresh() }
         .onAppear {
             if page == nil, let social { page = NotificationsPageModel(social, notifications) }
             page?.start()

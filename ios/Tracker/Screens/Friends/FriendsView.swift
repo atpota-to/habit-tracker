@@ -63,7 +63,7 @@ private struct FriendsScreen: View {
         }
         .background(layout == .phone ? Palette.page : Palette.canvas)
         .placePage("Friends")
-        .refreshable { await refresh() }
+        .pullsToRefresh { await refresh() }
         .modifier(ReadsAgainAfterAway(refresh: refresh))
         .moderation(moderation)
         .shortcutSearch($isSearching)
