@@ -131,13 +131,8 @@ sections 6 to 11 were computed the same way, from the same fixtures
    no poster (spec §10.34). The words typed leave the device, so the App
    Privacy label and the app's privacy manifest declare them as Search
    History, not linked (the request carries no account), App
-   Functionality, not tracking, once the owner confirms I-12's third
-   item, whose default is to declare it; until then its manifest
-   dictionary waits in an XML comment of its own in 25 §10.4's manifest,
-   as the other types I-12 waits on wait in theirs (00 §2's privacy
-   manifests row, C-80; 25 §10.4). F7.3 settles
-   I-12's label confirmations with the owner; with no answer by then,
-   it goes in on its default (C-80).
+   Functionality, not tracking: the default of I-12's third item, in the
+   manifest as built (25 §10.4, C-80), the owner's to confirm.
 8. **Writing needs the step-up.** Books writes `buzz.bookhive.book`;
    Films writes `social.popfeed.feed.log`, `…review`, `…listItem` and
    `…list`. The sheet asks for every collection of its library in one trip
@@ -1617,7 +1612,7 @@ public extension Library {
   static func catalogBook(_ hit: JSONValue?) -> CatalogBook?
   static func catalogBookLine(_ b: CatalogBook?) -> String
   static func findBook(_ records: [LibraryRecord], hiveId: String?) -> LibraryRecord?
-  static func bookForm(_ value: JSONObject?, pages: Int? = nil) -> BookForm   // a record's value, or nil for a new book
+  static func bookForm(_ value: JSONObject?, pages: Int? = nil, cal: JSCalendar) -> BookForm   // a record's value, or nil for a new book
   static func setBookStatus(_ form: BookForm, _ status: String, today: String) -> BookForm
   static func bookProblem(_ form: BookForm?, today: String?) -> String
   static func bookRecord(prev: JSONObject?, form: BookForm, book: CatalogBook? = nil, cover: JSONValue? = nil,
@@ -1858,7 +1853,7 @@ public struct LibraryList: Sendable, Hashable { public var records: [LibraryReco
 public struct LibraryWritten: Sendable, Hashable { public var op: LibraryOp; public var uri: String; public var cid: String?
   public init(op: LibraryOp, uri: String, cid: String?) }
 public struct LibraryRunFailure: Error, Sendable, Hashable {
-  public var error: XRPCError            // a thrown non-XRPC error wrapped: status nil, code nil, message String(describing:)
+  public var error: XRPCError            // a thrown non-XRPC error wrapped: 03's `XRPCError(error)`, its words the error's own
   public var done: Int                   // puts and deletes that landed before the failure
   public init(error: XRPCError, done: Int)
 }
@@ -2070,7 +2065,7 @@ public struct LibrarySheetState: Sendable, Hashable {
   public static func searchMark(film: FilmWork, logs: [LibraryRecord], items: [LibraryRecord],
                                 lists: [LibraryRecord], ready: Bool) -> String     // "In your diary", "On your watchlist", ""
   public static func bookSave(editing record: LibraryRecord?, book: CatalogBook?, form: BookForm,
-                              shelf: [LibraryRecord], now: Date, cal: JSCalendar) -> BookSave
+                              shelf: [LibraryRecord], now: Date, cal: JSCalendar) -> BookSave?
   public static func bookCreateOp(book: CatalogBook, form: BookForm, cover: JSONValue?, rkey: String,
                                   now: Date, cal: JSCalendar) -> LibraryOp
   public static func bookRemoveOp(_ record: LibraryRecord) -> LibraryOp
@@ -3203,7 +3198,8 @@ Top to bottom, 20 apart (`--s-5`), under the tracker's label (§9.1):
 3. Reading only, two equal columns 12 apart: `ConceptField(label: "On
    page", note: "optional", kind: .number)` and `ConceptField(label:
    "Pages", note: "optional", kind: .number)`, each
-   `.keyboardType(.numberPad)` and keeping only the ASCII digits typed
+   `.keyboardType(.numberPad)` (an iPhone's; `.numbersAndPunctuation` on an
+   iPad) and keeping only the ASCII digits typed
    (`0` to `9`, the web's `/[^\d]/g`: anything else is dropped as it is
    typed).
 4. `FieldLabel("Your stars", note: "optional")`, then 8 below a row (8
@@ -4212,3 +4208,19 @@ files.
   (§5.20 reads a `LibraryRecord` as its value), 05 (L360's rows, §5.6),
   11 (the `.library` overlay, §2.8) and 12 (§7.3, §10.9, §11.4's calls)
   carry what this spec needs already.
+
+## Update log (2026-12-25: as built)
+
+Built (README K3.5a, A5.10a, and P10's parts elsewhere). Corrected in place:
+§3.3, §3.10, §7's page field. The rest, where this spec and the files differ:
+
+| Section | As built |
+|---|---|
+| §3.3, §3.8, §5.1.8, §5.4 | `bookForm(_:pages:cal:)`: its days need the zone (C-31) |
+| §3.8 | a write that throws anything but `XRPCError` is kept as `XRPCError(error)` (03), so its words are the error's own |
+| §3.9 | one dictionary of the newest read a library, with tokens never used twice, does what `latest`, `inFlight` and the generation do |
+| §3.10 | `bookSave` returns nil with neither a record nor a book, which the sheet never asks for |
+| §3.7 | a catalogue's answer is held as a stranger's record is (C-240): no more rows than asked for, and 50 names a work |
+| §5.1.1 row 20 | no exact Swift form (a `RepoRecord` holds only its value): the test asserts that the record's own connection is read |
+| §6.5 | `LibrarySectionView` takes `tracker` and `bare`; `online` comes from the sync status and the heading's level is `SettingsSection`'s |
+| §9.1 | the search opens at the full height, so its results don't move the field |

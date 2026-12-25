@@ -4867,3 +4867,13 @@ it, 3.11's list of what a copy changes did not).
   after the two deliberate differences, names it. So `OrderedJSONTests`
   holds 15 tests (00 §4.6 names the pin), 01's 21 suites 181, and the
   package passes 738 tests in 54 suites.
+
+## Update log (2026-12-25: as built)
+
+Built (README K1.2) and unchanged by the rest of the build but for these:
+
+| Section | As built |
+|---|---|
+| §4.2 | `JSONValue.foreign` (`Model/JSON/JSONValue+Foreign.swift`): what is read from someone else's repo, the AppView or a catalogue is held to a lexicon's most before anything keeps or draws it (C-240): 200 characters on one line, 3,000 for a note, a description or a reply, 500 in a list, 32 levels deep, 8 marks on a letter |
+| §4.2 | the reader takes 512 levels of nesting, and 576 in the app's own kept files, so a record near the limit doesn't lose the file it is in; files are written by `TrackerJSON.encode`, which doesn't recurse (`JSONEncoder` overflowed a background thread's stack on a record some 300 deep) |
+| §3.11 | `copyTracker` and a challenge's clone leave out members nested past 32 levels |

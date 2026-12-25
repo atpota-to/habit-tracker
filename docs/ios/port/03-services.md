@@ -559,7 +559,10 @@ server (fixed, not sliding; §2.4.12).
    `CallbackQuery.read`: `error` → `authError`; `session` AND `did` both
    non-empty → `setToken`, adopt. There is no nonce to check (`signin` is
    never present and is ignored): the protection is structural (§2.5). No
-   other URL the app receives ever reaches this step.
+   other URL the app receives ever reaches this step. **Two checks more, as
+   built (2026-12-25):** the address must be the callback's own, scheme, host
+   and path; and `/oauth/session` is asked with the new token BEFORE it is
+   filed, and a token whose `user.did` isn't the callback's `did` is refused.
 
    `readCallbackQuery(search)`: strip one leading `?`; the text up to the
    next `?` is parsed with `URLSearchParams`, and the text after it is parsed
@@ -1695,6 +1698,10 @@ none for the same protection, because it is structural:
   web, unlike this, reads `error` without a nonce; 00 C-96). The router (11)
   routes the remaining path and query; `?ref=` capture (§2.8.12) reads the
   same stripped URL.
+- as built, the callback's exact address is checked and the server is asked
+  whose session it is before it is kept (§2.2 step 2). A hostile host can
+  still end its own sign-in with a session of an account the person didn't
+  mean, shown under that account's own name: I-117.
 
 What this protects against: a link carrying someone's `session` and `did`
 signing a visitor into that account, on the web or in the app. What it does
@@ -1744,6 +1751,9 @@ service answers its dark value without a request. Schema `trackerapp`.
 body → null; a non-JSON 2xx body → `error = { message: <body> }`), `count` as
 above (only when the request carried `Prefer: count=…` AND the response has a
 `Content-Range` with a `/`; otherwise `count` stays null even with no error).
+(A refusal whose JSON body is `null` gives `error: null` and `data: null` in
+supabase-js, which a service reads as empty; iOS reads it as an error, code
+and message empty.)
 Non-2xx → `error` = the parsed JSON body (`{ code, message, details, hint }`),
 `data: null`; a non-JSON error body → `error = { message: <body> }` (no code);
 two 404 special cases are NOT errors: a 404 whose body is a JSON ARRAY →
@@ -2535,6 +2545,12 @@ the WEB app's `/settings`; nothing in the app returns from them.
 ---
 
 ## 3. Swift mapping
+
+**As built (2026-12-25).** The code blocks below were written before the
+files. Where a name, a type or a parameter differs from the Swift file, the
+file is right; the differences the build noted are in this spec's log
+("As built", at the end). The behaviour in §1 and §2, as corrected there, is
+binding on both.
 
 TrackerKit compiles and tests on Linux: Foundation, FoundationNetworking
 (`URLSession` on Linux), Observation. No CryptoKit (SHA-256 comes from the
@@ -3965,7 +3981,7 @@ Responses (`AppViewClientTests`):
 - Blocks fail closed (block table answering 500, every other read answering `[]`): `loadGlobalFeed` → `[]`, `onError` once, only the block request sent (no entry query); a thrown block fetch → `[]`, `onError` once (postgrest-js sends the GET 4 times: three retries on a fetch error, §2.6); `loadFollowingFeed(followees: [A, A, ""])` → `{ [], 2 }`, `onError` once, no entry query; `loadUserFeed(did: A, viewerDid: V)` → `[]`, `onError` once; `loadEngagement` → `{ 0, false, [] }`, `onError` once (the likes and comments reads were still sent, in parallel); `loadNotificationsResult(V, localOutgoing: true)` → `{ ok: false, items: [] }`.
 - `loadEngagement` with the likes answering 500 → `{ 0, false, [] }`, `onError` once; `loadUserFeed` with the entry query answering 500 → `[]`, `onError` once; signed out (`viewerDid: nil`) → no block request, only the entry query.
 - Profile reads, the follow table answering 500: `loadFollowCounts(A)` → `{0, 0}`, `onError` once (two HEADs sent); `loadFollowingDids(A)` / `loadFollowerDids(A)` → `[]`, `onError` once; `loadFollowingFeed(did: V, followees: [])` → `{ [], 0 }` with NO `onError` (its own `loadFollowingDids` call takes none). The discovery view answering 500: `loadPublicTrackers(A)` → `[]`, `onError` once. Both HEADs answering `Content-Range: */3` → `{3, 3}`, no `onError`.
-- `loadRelationship(V, V)` → `{nil, nil}`, no request; error answers → `{false, false}`; a thrown request → `{nil, nil}`.
+- `loadRelationship(V, V)` → `{nil, nil}`, no request; error answers → `{false, false}`, a request that never got an answer among them (supabase-js hands a failed fetch back as an answer with an error, so the JS `catch` is never reached; the same makes §2.8.7's "Throw" outcomes for the other AppView reads unreachable).
 - `loadUserFeed(did: X)` where X is in the exclusion set → `[]` with no entry query.
 - `loadFollowingFeed` with no AppView and `followees ["a","a",""]` → `followingCount == 2`; all targets blocked → `{ [], 0 }`, no entry query.
 - Enrichment of entry row `{uri:U, did:"did:plc:m", handle:"m.test", tracker_uri:"T", tracker_kind:null, entry_date:"2026-10-18", value:5, created_at:null, indexed_at:"2026-10-18T19:00:00+00:00", record:{images:[{alt:"a"}]}}` with tracker row `{uri:"T", name:"Run", kind:"number", scale:0, unit:null, record:{scale:1, unit:"km", color:"moss", goal:{type:"reach"}}}`, no profile, no level, likes `[{subject:U, did:V}, {subject:U, did:BLOCKED}]`, comments `[{subject:U, did:"did:plc:s"}]`, exclusion `{BLOCKED}` →
@@ -3992,7 +4008,7 @@ Responses (`AppViewClientTests`):
 - `countChallengePeople`: `Content-Range */214` → `{214, true, false}`; a count of `2.7` (decoded) → `2`; `-3` → `0`; an error → `{nil, false, true}`; a space URI or `nil` → `{nil, false, false}`, no request.
 - `loadOpenChallenges(exclude: [u4], blocked: [dB], viewerDid: "did:plc:v", now:)` over upcoming rows
   `u1 {substrate:"game"}` (dropped), `u2 {substrate:"number", allowlist:["did:plc:v"]}` (kept), `u3 by dB` (dropped), `u4` (dropped), `u5 {substrate:"time", allowlist:[]}` (kept), `u6 {substrate:"list", allowlist:["did:plc:z"]}` (dropped)
-  → `[u2, u5]`, then the running query fills to 6; `value` for a row with `record: null` is `{ name }`; `joined` from one count each (an error → 0).
+  → `[u2, u5]`, then the running query fills to 6; (`value` `{ name }` for a row with `record: null` can't be reached: such a row has no substrate and is dropped); `joined` from one count each (an error → 0).
 - `firstFollowedIn(u, ["x", "did:plc:a", "did:plc:a"])` → `did=in.(did:plc:a)`; no rows → `nil`.
 - `loadChallengeStandings` rows decode `total` from an integer or a decimal number; `rank_by` passes through.
 
@@ -5296,3 +5312,30 @@ What the packet had wrong or left out, followed from the code:
   `LibraryService` sends its writes through `procedure` (§3.5). No new
   ruling. `BFFClientTests` row 30 gains L341's two cases (§5.2), no new
   suite.
+
+## Update log (2026-12-25: as built)
+
+The services are built (README K3.1, K3.2, N6.5). Corrected in place: §2.2
+step 2, §2.5, §2.6, §5.10, §5.11. The rest, where §3 and the files differ:
+
+| Section | As built |
+|---|---|
+| §2.6, §5.4 | `Content-Range: 0-24/*` gives no count (supabase-js: `NaN`); a `Retry-After` that is no number waits 0 s, as `parseInt(…) || 0` does, and one past 60 s gives the refusal at once (the web waits however long it says) |
+| §3.1 | `DescribeRepoOutput`, `ListSpacesOutput` and `ListMembersOutput` are not built: §3.5's signatures return `[String]?` and tuples |
+| §3.3 | an answer is read to 32 MB unpacked, then `URLError(.dataLengthExceedsMaximum)`; only http and https are asked; what others wrote passes `JSONValue.foreign` (C-240) |
+| §3.4 | `BFFClient` and `AuthSession` take a trailing `clock: any StoreClock`; `proxyCallData` has `as did`; `AuthSession.openPath` carries `switchAccount`'s `to:`; an answer touches the sign-in state only while the token it was sent with is still the session's; `WebAuthError` is in `XRPCError.swift` (00 §3.5) |
+| §3.4, §3.6, §3.7 | the value types are `Hashable` |
+| §3.6, 05 §2.5.8 | `HTTPResponse.json()` throws `DecodingError.dataCorrupted`, the parse error underneath, so "a page that isn't JSON" reads as failed |
+| §3.8 | `ConnectionService.init(agent:clock:)`, `ImageService.init(agent:identity:clock:)`, `LiveStoreServices.init(client:spaces:identity:transport:ids:clock:)`; `createBskyPost(facets: [Facet]?)`; `uploadEntryImages` returns `[EntryImage]` |
+| §5.5 | an answer with no record in it throws in `loadSingleton`, `updateTracker` and `mutateProject`; the web merges over `{}` and writes the result back |
+| §5.10 | when the read of the trackers fails (500, offline) a feed item's `fields` is nil, so a column kept off its owner's profile isn't shown; a tracker missing from a good answer still keeps them |
+
+Suites: `HTTPTransportTests`, `XRPCErrorTests`, `AppConfigTests`,
+`BFFAccountsTests`, `AuthSessionTests`, `RepoAgentTests`, `BFFFaultTests`,
+`AuthFaultTests` and `SignInFlowTests` beside those §5 names.
+
+Deliberate differences from the web, beside those above: `submitReport` reads
+a 2xx that isn't JSON (a proxy's page) as a failure; `loadBskyFollows` stops
+when a host hands back the cursor it was given; a space's row without its
+record fails that collection's read, so the store keeps what it holds; a
+card's picture not uploaded in 5 s is cancelled.

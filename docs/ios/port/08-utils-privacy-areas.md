@@ -1345,6 +1345,12 @@ dataset:Running (a workout, sport `run`), `workout-ride` dataset:Cycling
 
 ## 3. Swift mapping
 
+**As built (2026-12-25).** The code blocks below were written before the
+files. Where a name, a type or a parameter differs from the Swift file, the
+file is right; the differences the build noted are in this spec's log
+("As built", at the end). The behaviour in §1 and §2, as corrected there, is
+binding on both.
+
 ### 3.1 Files
 
 All under `ios/Packages/TrackerKit/Sources/TrackerKit/`. Foundation only.
@@ -1737,7 +1743,7 @@ public enum Areas {
     public static func existingForPreset(_ preset: OnboardingPreset?, trackers: [TrackerRef]) -> TrackerRef?
     public static func templateDraft(_ template: AreaTemplate?, trackers: [TrackerRef] = []) -> [AreaTemplateRow]
     public static func templateDraft(id: String?, trackers: [TrackerRef] = []) -> [AreaTemplateRow]
-    public static func templateSeedItems(_ draft: [AreaTemplateRow], now: Date, system: UnitSystem) -> [TemplateSeedItem]
+    public static func templateSeedItems(_ draft: [AreaTemplateRow], now: Date, system: UnitSystem, cal: JSCalendar) -> [TemplateSeedItem]
     public static func templateFolderMembers(_ draft: [AreaTemplateRow], created: [String: String] = [:]) -> [String]
 
     // 2.4.10 first run (ideas by id: a caller holding 05's ideas passes `.map(\.id)`)
@@ -1764,7 +1770,7 @@ Porting notes:
    05 `TrackerList.isSpaceDescriptor` the same). `live` is
    `!jsTruthy(value["archivedAt"])`. `norm(s)` =
    `JSText.collapseWS(JSText.trim(s).lowercased())` (JS's `\s` is
-   JSText's whitespace set; `lowercased()` without a locale matches JS
+   JSText's whitespace set; `jsLowerCase` (00 §6.4 pitfall 81: the other side is a name a person typed) matches JS
    `toLowerCase` for every name a preset carries).
 3. **The bare-URI forms.** Where the JS takes a folder or its URI
    (`areaPath`, `folderPartOf`, `folderPartUri`, `folderPartFor`), Swift
@@ -3186,3 +3192,11 @@ the web's at `ddecb23`.
   names are `Workout.routesOf`, `WorkoutRoute.isRouteShape` and
   `.isPublicRoute`, the 07 ones `TrackerMetrics.metricProblem` and
   `.suggestedLabel`, and "07's `UnitSystem`" is 01's (in K1.2 already).
+
+## Update log (2026-12-25: as built)
+
+Built (README K2.4a, K2.7a, K2.9). Corrected in place: §3.5's `templateSeedItems`,
+which takes the calendar a dated goal's days need (C-31), and its note 2. The
+helpers its note 8 has as private are the package's own (`FirstRun.numberWord`,
+`GoalPace.cap`, `JSFormat.pluralize`, `FriendsFeed.listWords`). A goal on a
+private column posts nothing to Bluesky (§2, C-243).

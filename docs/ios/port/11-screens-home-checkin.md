@@ -85,8 +85,9 @@ ios/Tracker/
                                 open*() movers callable from any code (was nav.js movers + RouterBridge)
     AppRoute.swift              enum AppRoute + enum FlowRoute; DeepLink → (tab, [AppRoute], FlowRoute?)
     RecordRoute.swift           a record permalink's view: RecordUriState (§2.2) + recordTarget (port of RecordRoute.jsx)
-    PhoneShell.swift            TabView (4 tabs) + running-clock accessory
-    PadShell.swift              NavigationSplitView: custom sidebar + detail stacks
+    AppShell.swift              the one shell: AppSidebar beside the places where the window is wide (§2.3, C-14)
+    PlaceTabs.swift             TabView (4 tabs, each a NavigationStack) + running-clock accessory; its bar put away beside the sidebar
+    KeptPlaces.swift            where the app was, for when the system ends it while it is away (§2.8)
     AppSidebar.swift            brand · 4 places · New tracker · next check-in · account · sync
     ScreenScaffold.swift        TabRootHeader / SubPageHeader (port of Screen.jsx Page/ScreenHeader)
     FocusScreen.swift           flow container + FocusBar (port of FocusLayout.jsx)
@@ -336,11 +337,11 @@ data-map §5.2 fix 1):
 |---|---|
 | `.booting`, a flow's address (`RouteParser.flowOf(path) != nil`), `GatePhase.flowBootShape(…) == .flow` (the session resolved, or `hadSession()`, and not offline) | the flow's own boot inside `FocusScreen`, never inside the tabs: `BootView(shape: .checkin / .summary / .form)` |
 | `.booting`, a flow's address, `flowBootShape == .neutral` (nobody known yet: the sign-in may be next) | bare `BootView(shape: .neutral)` |
-| `.booting`, any other address, `GatePhase.bootChrome(…) == .shell` | the shell (`PhoneShell`/`PadShell`) around `BootView()` in the address's shape (`GatePhase.bootShape(path:)`), tabs inert, no running clock, unread badge 0 |
+| `.booting`, any other address, `GatePhase.bootChrome(…) == .shell` | the shell (`AppShell`) around `BootView()` in the address's shape (`GatePhase.bootShape(path:)`), tabs inert, no running clock, unread badge 0 |
 | `.booting`, `bootChrome == .bare` | bare `BootView(offline: auth.isReady && sync.online == false)` in the address's shape (bare, so the tabs never flash before first run) |
 | `.signedOut` | by `GatePhase.signedOutView(path)` (§2.15): `.landing` → `LandingView`; `.createAccount` → `CreateAccountView`; `.publicPage` → `PublicLayout` around the route's own screen, read only; `.signIn` → `SignInView`, which opens on Welcome back when this device has accounts (§11.1) and returns to `path` after sign-in. All in one signed-out `NavigationStack` |
 | `.onboarding` | `FirstRunView()` as the whole window (it is not a sheet; it replaces the shell); while it builds, `BootView(shape: .firstRun)` |
-| `.ready` | `PhoneShell` (compact) or `PadShell` (regular) |
+| `.ready` | `AppShell`: the tab bar where the window is narrow or low, the sidebar where it is wide and tall |
 
 The web also holds `.booting` while its launch update gate asks for a new
 build and installs it behind the boot screen (`utils/updateGate.js`, #164,
@@ -717,7 +718,10 @@ public func encodeURIComponent(_ x: String) -> String {
 
 ### 2.3 The shell (`Shell.jsx`)
 
-**Phone (`PhoneShell`)**: a native `TabView(selection: $router.selectedTab)`
+One view, `AppShell`, holds both layouts (C-14), so a window that changes size
+keeps every place's pages.
+
+**Phone (`PlaceTabs`)**: a native `TabView(selection: $router.selectedTab)`
 with four `Tab`s, each holding a `NavigationStack(path:)`:
 
 | Tab | Title | SF Symbol (outline / filled when selected) | Root |
@@ -758,10 +762,10 @@ with four `Tab`s, each holding a `NavigationStack(path:)`:
   that the system's edge effect under the tab bar draws nothing over a
   bottom safe-area inset; if it does, accept it]**.
 
-**iPad (`PadShell`)**: `NavigationSplitView(columnVisibility:)` with
-`AppSidebar` as the sidebar column (232 pt ideal width, `.navigationSplitViewColumnWidth(min: 220, ideal: 232, max: 260)`)
-and the selected place's `NavigationStack` as the detail. Do not use
-`.sidebarAdaptable`: the sidebar must carry New tracker, the dark next-check-in
+**iPad**: `AppSidebar` (232 pt wide, 332 at the accessibility text sizes) beside
+the same `PlaceTabs` with its tab bar put away. Not a `NavigationSplitView`:
+the four stacks could not all stay alive in its detail column, and a place
+came back without its page. Do not use `.sidebarAdaptable`: the sidebar must carry New tracker, the dark next-check-in
 button and the account, which a tab sidebar can't.
 
 `AppSidebar` top to bottom (port of `ui/shell/Sidebar.jsx` as the shell fills it):
@@ -786,7 +790,7 @@ button and the account, which a tab sidebar can't.
    `Start` as plain white words, `--checkin-sidebar-go` transparent; dark:
    the `--checkin-chip` grey with `Start` as the hero's white
    `--checkin-on` button) under the check-in's name (`Evening check-in`,
-   hidden from VoiceOver), its text (`6 to go`, `Next at
+   read as part of the button), its text (`6 to go`, `Next at
    20:30`, `One is waiting`, `Not yet`) and `Start` + arrow; accessibility
    label `{text}, Start {name}` ("6 to go, Start Evening check-in"). Tap →
    `openCheckin(id)`.
@@ -1089,13 +1093,13 @@ TrackerKit `OverlayQueue.holdsCompose(route:, openCount:)`):
   'at://did:plc:me/buzz.bookhive.book/3k', film: null }`.
 - `findOverlay(kind, same, taken:)` (web): the newest open overlay of a
   kind whose payload `same` accepts and whose id is not in `taken`, else
-  nil; the web's import sheet uses it to find its own id for
+  nil; the web's import sheet uses it to find its own id for the web's
   `setOverlayBusy`. Vectors (`t3.mjs`): over `[ov1 log a, ov2 import w,
   ov3 import w]`, `findOverlay('import', trackerUri == 'w')` → `ov3`; with
   `taken: [ov3]` → `ov2`; another tracker → nil; `findOverlay('log')` →
   `ov1`. **Not ported** (C-186): natively the presented sheet is
   handed its `Overlay` (and so its id) when `OverlayHost` builds it, and
-  nothing on iOS calls `setOverlayBusy` with an id.
+  there is no `setOverlayBusy` on iOS.
 - `composeHandler(payload)` is registered at launch with the composer
   registry (web `state/uiStore.js#setBskyComposeHandler`; 02-store's
   `ComposeRequests.setHandler`), which drains anything queued before it
@@ -1124,9 +1128,8 @@ TrackerKit `OverlayQueue.holdsCompose(route:, openCount:)`):
   into `open` first and closed there too, so nothing holds the queue back.
   Signed out, the accounts on this device are Welcome back's (§11.1).
 - Busy flags exist on the web only to defer a PWA reload; there is no
-  equivalent on iOS. `setOverlayBusy` is a no-op (C-186; kept as a
-  name so a later state restoration could use it, called by nothing in
-  this slice); drop the update deferral (the import sheet's and the
+  equivalent on iOS, so there is no `setOverlayBusy` (C-186); drop the update
+  deferral (the import sheet's and the
   library sheet's holds included: an App Store update never reloads a
   running app).
 
@@ -1135,7 +1138,7 @@ TrackerKit `OverlayQueue.holdsCompose(route:, openCount:)`):
 stacked; one presented sheet at a time is the native equivalent, the rest
 wait in `open` order):
 
-- `.log` → `LogSheet` (§8), detents `[.medium, .large]`, starting `.large`
+- `.log` → `LogSheet` (§8), as tall as what is in it (D4b; as built, in place of the detents `[.medium, .large]`), once `.large`
   for a journal/form/session, `.medium` otherwise; on iPad a centred
   form-sheet (`.presentationSizing(.form)` / `.formSheet`, max 520 pt,
   spec §10.4).
@@ -1146,7 +1149,8 @@ wait in `open` order):
 - `.accounts` → `AccountsSheet` (§11.3), detents `[.medium, .large]`
   starting `.medium` (`.large` on Add an account, with the keyboard up);
   on iPad the centred form-sheet; `interactiveDismissDisabled` while a
-  switch runs (the web disables Close then).
+  switch runs (the web disables Close then). As built the sheet is as tall as
+  its step, which is how the web's sits.
 - `.library` → 14's `LibrarySheet(trackerURI:, uri:, film:)`
   (`Screens/Tracker/Library/`, 14 §9.1, drawn in 14 §7 to §9; the web's
   `OverlayHost` loads it lazily, check-shell L626), built from the
@@ -1646,7 +1650,7 @@ on a public page links to one, spec §6) pushes `SignInView` returning to
 that route's path instead, as the web's gate shows the sign-in there.
 
 **The frame** (`PublicLayout`, `App/PublicLayout.swift`). Signed out and not
-booting, `AppRootView` draws `PublicLayout` instead of `PhoneShell`/`PadShell`:
+booting, `AppRootView` draws `PublicLayout` instead of `AppShell`:
 one `NavigationStack` rooted at the public route's screen, with no tab bar,
 sidebar, running clock, sync words, account, unread badge or keyboard
 shortcuts (`N` and `/` are the app shell's; no public screen registers a
@@ -1726,9 +1730,9 @@ doesn't.
 ```swift
 // App/LoadErrorCenter.swift (owner 11; injected by AppRootView)
 @MainActor @Observable final class LoadErrorCenter {
-    private(set) var cardShown: Bool = false     // some screen's own failed-load card is up
-    func register()                              // counted, so two screens can't confuse it
-    func unregister()
+    func cardShown(on page: AppRouter.PageOfPlace?) -> Bool     // that page's own failed-load card is up
+    func register(on page: AppRouter.PageOfPlace? = nil)        // counted by page: a card on the page under this one,
+    func unregister(on page: AppRouter.PageOfPlace? = nil)      // or in another place an iPad keeps drawn, doesn't count here
 }
 
 // App/LoadRetry.swift (owner 11; 12 and 13 use it too)
@@ -1738,7 +1742,7 @@ doesn't.
     private(set) var attempt: Int = 0            // retries that came back; key the card with .id(attempt)
     func isBusy(storeRetrying: Bool) -> Bool     // pressing || store.retrying
     func press()                                 // pressing = true; await retry() (errors swallowed); pressing = false; attempt += 1
-    func cardShown(_ shown: Bool, storeRetrying: Bool)   // registers with the center while shown || busy
+    func cardShown(_ shown: Bool, on page: AppRouter.PageOfPlace? = nil, storeRetrying: Bool)   // registers with the center while shown || busy
 }
 ```
 
@@ -3485,7 +3489,13 @@ the copy:
 Opened with `OverlayCenter.openLogSheet(trackerUri:, date:, rkey:, edit:)`
 from Home's `Log`/`Log something`, a one-tap `Log`, a tracker page's foot
 and History's Edit, Trackers' rows, a `…/log` permalink, and App Intents.
-Sheet on phone (`.medium`/`.large`), centred form sheet on iPad (520 pt).
+Sheet on phone (as tall as its content), centred form sheet on iPad (520 pt).
+
+**Midnight (iOS, 2026-12-25).** Something typed keeps the day it was typed for:
+a sheet open on Today when the day turns says Yesterday and logs there. One
+with nothing typed moves to the new day, and a press that lands on the turn
+shows the new day and waits for another. The web wipes what is typed
+(web-faults.md).
 
 ### 8.1 No tracker yet: the picker
 
@@ -3753,8 +3763,11 @@ them beside the sheet). The note and everything else stay as typed.
   sport's: `a {noun}`); a form's offline line under its photos is `Photos
   need a connection. You can save this {row|run} without them.`; an upload attempted offline throws
   `Images need a connection. Remove them or reconnect.`
-- Images are resized on device (long edge ≤ 2048, ≤ 950 KB JPEG) by
-  TrackerKit `ImagePrep` before `uploadBlob` (NET).
+- Images are resized on device (long edge ≤ 2048, ≤ 950 KB JPEG) by the app's
+  `ImagePrep` before `uploadBlob` (NET). As built, `Add photos` is a menu
+  (`Choose photos`, `Take a photo`) where the device has a camera, as a phone's
+  browser offers for the web's file field; `NSCameraUsageDescription` is "Takes
+  the photos you add to an entry." (00 §2).
 
 ### 8.4 A workout's body (`LogBodies.jsx#WorkoutBody`, P8.5)
 
@@ -4438,8 +4451,9 @@ what was typed, then `@` put back); `Couldn’t look up @a.test just now.`
 `returnPathFor(path)` (`authWords.js`, P6.18/P6.19): `path` is a path with
 its query, if any. Not a string, or not starting with a single `/` → `/`.
 Else resolve it against a dummy origin (`URL(p, 'https://app.invalid')`;
-in Swift `URLComponents` on `https://app.invalid` + path, dot segments
-removed); a resolved path that doesn't start with a single `/`, or that is
+in Swift `WebAddress`, never `URLComponents`: Foundation keeps a backslash, dot
+segments and a host's capitals, so `/\evil.example/x` reads otherwise than in
+a browser); a resolved path that doesn't start with a single `/`, or that is
 `/sign-in` or `/create-account` (a trailing slash allowed) → `/`; else drop
 the query items `ref`, `session`, `did`, `signin`, `error` (the trip's own)
 and return the path and what is left of the query; the hash is dropped.
@@ -5469,3 +5483,32 @@ tokenizer became a linear scanner (with a TEST-ONLY `gpxTokensForTest`),
 names the new export; 09 alone cites those parts (00's Web baseline). None
 of this spec's web files changed, so nothing in it changes but the front
 matter, which now names main (`git diff 7ad3c23e d56a5833`).
+
+## Update log (2026-12-25: as built)
+
+Built (README A4.3 to A4.5, A5.1, A5.3 to A5.5, A5.14). Corrected in place: §1.1,
+§2.1, §2.3, §2.8, §2.16, §8, §8.3, §11.1. The rest, where this spec and the
+files differ:
+
+| Section | As built |
+|---|---|
+| §2.2 | a profile-form key is decoded before its record is looked for; an empty part of an address under a splat is not found; `RecordUriState`'s pure half is TrackerKit's `RecordUriRule` |
+| §2.3 | the four glyphs are outlined, filled only for the place you're in; the sidebar shows at a regular width with a regular height, so a large iPhone on its side keeps the tab bar |
+| §2.6 | `SyncWords`' `pending` has no default: the web's rows that leave it out mean 0 |
+| §2.7 | the clock is drawn by a `TimelineView` over the store's clock, not `Text(timerInterval:)`, so the previews' fixed time holds; the strip is in the bar on a phone's side |
+| §2.8 | the pages open in each place, not the flows or the sheets, are kept when the app leaves the screen and opened again if the system ended it, for that account only (`KeptPlaces`, in `UserDefaults`; not `@SceneStorage`, which an iPad may hand back empty) |
+| §2.8 | the host sets the heights; the corners, the grabber and an iPad's size are `SheetScaffold`'s |
+| §2.9 | the composer's and first run's state is in TrackerKit; a mention by DID alone reads by its short DID |
+| §2.10 | a state toast's view watches `StateToastKeeper.isGone`, never `isUp`: SwiftUI drops an `onChange` whose value changes twice in a frame, and a prompt whose state ended in the frame it came in stayed for good |
+| §2.11 | with no preferences record haptics go back to on; the outbox, reminders, badge and widgets share one pending background request (C-44) |
+| §2.12 | the keys are scene commands, one owner a key, so holding Command lists them |
+| §2.15 | a public challenge opened cold has no bar on an iPad, as the web's |
+| §4 | on a phone's side a card's question is beside its answer (I-129) |
+| §6, §7.1 | rows can be dragged as well as moved by their buttons; `CheckinQuestion` is in TrackerIntelligence (22) |
+| §8.2 | an amount to add starts at what is left of the goal for today only, at the last one logged for another day; a form with a yes/no column can be saved untouched |
+| §9 | first run's bar is `FirstRunBarLayout`; the mark beside the app's name is decorative, the name is read |
+| §10 | `LandingModel.model(now:cal:locale:viewer:)` |
+| §16 | `CheckinSetupDraft` is 04's `CheckinDraft` with `CheckinSetup`; the flow's engine returns a list of `Effect` values |
+
+Small headings are Gabarito (C-245). Opened cold, Create an account and Sign
+in say "What is [App name]?" where the web says Back.

@@ -429,7 +429,7 @@ configuration step (F7.4), not an owner question.
   supporter badge beside the subscriber's name throughout the app (the You
   tab, feed cards, replies, the leaderboard, profiles) and on the web app,
   for as long as the subscription lasts. Nothing else depends on it. To see
-  it: sign in with the demo account below, open You, then Settings, then
+  it: sign in with the demo account below, open You, then All settings, then
   Support the app, and subscribe with a sandbox account. The badge appears on
   the You tab at once." plus the demo account (F7.3).
 - **Review screenshot:** the Support sheet in the `offer` state on an iPhone,
@@ -3579,6 +3579,8 @@ final class AppStoreSupport {
 |---|---|
 | Launch (`AppContainer.live()`) | `start()`: both listeners, then `refresh()` |
 | Foreground (C-41 `scenePhase`, same 30 s floor as the resync) | `refresh()` |
+| The network comes back (as built) | `refresh()` |
+| `Product.SubscriptionInfo.Status.updates` (a third listener, as built) | the plan turned off, ended or refunded shows while the app is open |
 | The Support sheet opens | `refresh()`, `model.loadToken()`, `model` status read (13) |
 | `manageSubscriptionsSheet` closes | `refresh()` |
 | The active DID changes with an account bound (a switch, an account added at sign-in, a sign-out that carries on): the hub's `arrived` | `model.accountChanged(to:)` (§6.7), then `refresh()` |
@@ -3593,13 +3595,21 @@ The background refresh task (C-41) does nothing StoreKit-related.
 |---|---|---|
 | `.success(.verified)`, backend 200 | the sheet shows `active`; thank-you toast | yes |
 | `.success(.verified)`, backend 409 `other_account` | `linkedElsewhere` state | yes (it is delivered: it belongs to another account here) |
-| `.success(.verified)`, backend 400/422 | nothing more (logged) | yes |
+| `.success(.verified)`, backend 400/422 with one of its codes | nothing more (logged) | yes |
 | `.success(.verified)`, backend unreachable | local state shows `active`; re-checks at 3, 8, 15 s | **no**: `Transaction.updates` hands it back at the next launch, and the notification may light the badge first |
 | `.success(.unverified)` | error toast `unverified` | no |
 | `.pending` | `pending` state until `Transaction.updates` delivers it (then the approved toast) | — |
 | `.userCancelled` | nothing | — |
 | throws | the toast from `StoreKitMapping.words(for:)` | — |
 | `environment == .xcode` | local state only | yes, without posting |
+
+As built (2026-12-25): a transaction is finished once the server has answered
+about it, or about a later one of the same subscription, never because an
+older one was handed over. Only `success: true` or a code the endpoint names is
+an answer: a 200 or a 400 with neither (a proxy's page) counts as
+unreachable. The thank-you shows as soon as StoreKit has verified the
+purchase. Restore purchases while Ask to Buy waits goes back to waiting when it
+finds nothing, fails or is cancelled.
 
 ---
 
@@ -3655,7 +3665,7 @@ present from Settings.
 | `hidden` | no backend, or signed out | | | | (row hidden) |
 | `loading` | prices loading, or failed while offline | pitch | (a former reading if any) | two skeletons, disabled | renewal sentence (+ offline line) |
 | `offer` | prices loaded; backend answered; token ready | pitch | none, or `Your support ended on {date}.` / `Your support has ended.` / `Your support was refunded, so the badge is off.` | `{price} a month` (primary), `{price} a year` | renewal sentence |
-| (waiting) | as `offer`, token or status not back yet | pitch | as `offer` | plans disabled | renewal sentence |
+| (waiting) | as `offer`, token, status or the App Store's own reading not back yet | pitch | as `offer` | plans disabled | renewal sentence |
 | `purchasing` | Apple's sheet is up | pitch | as `offer` | the tapped plan busy `Waiting for the App Store`; all disabled | renewal sentence |
 | `pending` | Ask to Buy | pitch | `Waiting for approval. It goes through on its own once it’s approved.` | none | (link row) |
 | `tokenFailed` | prices failed online, or token or status failed | pitch | `Supporting isn’t available right now. Try again later.` | plans disabled (when prices loaded) | renewal sentence (when prices loaded) |
@@ -3668,7 +3678,7 @@ present from Settings.
 | `linkedElsewhere` | this Apple Account's subscription carries another DID's token, or verify said so | pitch (or thanks when this DID supports another way) | `This Apple Account already supports the app for another account you use here.` | `Manage your support` | |
 | `web` | the backend says Stripe (no local subscription) | `You’re a supporter. Thank you.` | `You support the app on the web. You can change it there.` | none | |
 | `patreon` | the backend says Patreon | `You’re a supporter. Thank you.` | `You support the app on Patreon. You can change it there.` | none | |
-| `otherAppleAccount` | the backend says Apple, this device sees none | `You’re a supporter. Thank you.` | `You support the app through the App Store with another Apple Account.` (none until this device's StoreKit reading arrives) | none | |
+| `otherAppleAccount` | the backend says Apple, this device sees none (never while this account's own subscription is held here, ended) | `You’re a supporter. Thank you.` | `You support the app through the App Store with another Apple Account.` (none until this device's StoreKit reading arrives) | none | |
 
 Pitch = `Support pays for running the app, and a supporter badge shows beside
 your name. Nothing you track depends on it.` (web, verbatim). Renewal
@@ -3722,7 +3732,8 @@ new supporter's badge reaches other people within that TTL.
 - The sheet's title is a header; description, reading and notes are static
   text in that order; the plan buttons follow.
 - A plan button's label is `Support monthly, £2.99 a month`
-  (`SupportWords.priceAccessibility`); busy, its value is `Waiting for the
+  (`SupportWords.priceAccessibility`), with the price as an input label for
+  Voice Control (`accessibilityInputLabels`; I-128); busy, its value is `Waiting for the
   App Store`; disabled buttons say so (system).
 - Skeletons are one element, `Loading prices`, `.updatesFrequently`.
 - `Terms of use` and `Privacy policy` carry the link trait; `Restore
@@ -3858,10 +3869,8 @@ nothing outside the app reads support state, whichever account is active
   7), App Functionality, not tracking; in the manifest,
   `NSPrivacyCollectedDataTypeSearchHistory` with
   `NSPrivacyCollectedDataTypeLinked` false. It is I-12's third item,
-  declared once the owner confirms it (default: declare it, not linked;
-  25 §12); until then its dictionary waits in the manifest's XML comment
-  (25 §10.4), and with no answer by F7.3 it goes in on its default
-  (00 C-80). The policy's *Bookhive and Wikidata* line (below) says the
+  declared, not linked, in the manifest as built (its default; 25 §10.4, 00
+  C-80), the owner's confirmation still to come (25 §12). The policy's *Bookhive and Wikidata* line (below) says the
   same to people.
 - **Data kept:** only what §5.3's columns list. The backend never stores a
   JWS, price, currency or storefront, though the transaction carries them.
@@ -4856,3 +4865,23 @@ code block or count moved. #176's scroll edges reach the support sheet only thro
   and the manifest's dictionary, 25 §12 the question, and 24 §9.5 points there.
   24's Purchase History row is unchanged. 14 §0 item 7 and §2.8 say what the searches send.
 - README: S0.10's 24 item (the `POLICY_DATE` history, §9.5) is carried.
+
+## Update log (2026-12-25: as built)
+
+Built (README K3.8, N6.5, S0.7's app half) and driven with Xcode's local App Store;
+Apple's own purchase, Restore and Manage sheets have never been seen, and no
+sandbox account has been used. Corrected in place: §3.4, §7.4, §7.5, §8.3, §8.6. The
+rest, where this spec and the files differ:
+
+| Section | As built |
+|---|---|
+| §3.4 | the review notes to paste are in `docs/ios/app-review.md`; a sandbox purchase lights the badge for the buyer alone |
+| §6.1 | `Util/Social/SupportStatus.swift` was not written: its reading is part of `SupportModel` |
+| §6.4 | an active answer with no `sources` counts as its `source`; a provider the app doesn't know reads as `web`; support that counts is looked at first, whatever else is so; a subscription not yet known to be this account's reads the pitch; how one ended is told only of this account's own; tokens compare ignoring case |
+| §6.7 | `SupportModel(…)` takes its parts in an `init`; `readStatusTwice()` is the read when a page opens (now, and 3 s later); `signedOut()` keeps the plans and `canMakePayments`; a verify that lands drops a status read sent before it |
+| §7.3 | `status(for:)` can answer an empty list instead of throwing, so both fall through to `Transaction.currentEntitlements`, then a transaction handed over since launch, and end in `.none` once the App Store has said what it sells; `Transaction.unfinished` is settled at every refresh with someone signed in |
+| §8.2 | the reading and the notes are 13/600, the web's CSS (`SheetNote`); VoiceOver starts at the title, as in every sheet; the terms and the policy open over the sheet by UIKit, since a `.sheet` round a `SheetScaffold` spoils its height |
+| §8.3 | Manage is `AppStore.showManageSubscriptions(in:subscriptionGroupID:)`, which can fail and so be said to |
+| §9.5 | no part of the privacy manifest waits in a comment (00 §2) |
+| §9.6, §10.3 | the tests buy with `buyProduct`, never `Product.purchase`, which in a test isn't local; Cancel, the errors and `.pending` come from the test's closure |
+| §10.1 | the re-checks' timers are `StoreTimers` (`ManualStoreTimers` in tests) |

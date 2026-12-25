@@ -121,12 +121,12 @@ xcodebuild -runFirstLaunch                               # installs system compo
 xcodebuild -downloadPlatform iOS                         # iOS 27.x Simulator runtime
 xcodebuild -version                                      # expect: Xcode 27.1 / Build version 27A9275
 xcrun swift --version                                    # expect: Apple Swift version 6.4.x
-brew install xcodegen                                    # 2.46.0 (only if you edit project.yml on the Mac)
+brew install xcodegen                                    # 2.48.0 as built (only if you edit project.yml)
 ```
 
-Build and test from the command line. No signing is needed for the Simulator (if Xcode still
-asks for a development team because the targets carry HealthKit / App Group entitlements,
-add `CODE_SIGNING_ALLOWED=NO` to the Simulator build too; whether it asks is **[unverified]**):
+Build and test from the command line. The Simulator needs no team: Xcode signs ad hoc. Never
+pass `CODE_SIGNING_ALLOWED=NO` to a build that will run (checked 2026-12-22): it launches, but
+without entitlements, so the App Group (the snapshot, the widgets) and HealthKit fail:
 
 ```bash
 cd ios
@@ -141,7 +141,7 @@ xcodebuild -project Tracker.xcodeproj -scheme Tracker -destination 'generic/plat
   CODE_SIGNING_ALLOWED=NO build
 # The `.none` lint over the app targets (01 4.5, C-117; the package's half is
 # TrackerKit's SourceLintTests, which reads every target under Packages/TrackerKit/Sources):
-! grep -rnE '[!=]= \.none|case \.none?' --include='*.swift' Tracker TrackerWidgets TrackerTests \
+! grep -rnE '[!=]= \.none|case \.none?' --include='*.swift' Tracker TrackerWidgets TrackerGlance TrackerTests \
   | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//'
 ```
 
@@ -1601,8 +1601,8 @@ Rules:
 
 - **Names are illustrative.** `11-screens-home-checkin.md` §1.2 is binding for the shell:
   `AppRouter` with `selectedTab: Place`, `AppRoute`, a `FlowRoute` presented as a
-  `fullScreenCover`, and a `NavigationSplitView` `PadShell` on iPad instead of
-  `.sidebarAdaptable`. If you keep doc 11's `paths: [Place: NavigationPath]`, note that
+  `fullScreenCover`, and on iPad the sidebar beside the same tab view (`AppShell`, C-14)
+  instead of `.sidebarAdaptable` or a `NavigationSplitView`. If you keep doc 11's `paths: [Place: NavigationPath]`, note that
   `$router.paths[.home, default: NavigationPath()]` does **not** compile (a key-path subscript
   index must be `Hashable`, and the `default:` autoclosure is not) **[L]**; bind it with
   `Binding(get:set:)` or keep one stored path per tab as here.
@@ -2364,6 +2364,10 @@ The exact name mangling, for example whether a trailing "Color" is dropped, is *
 
 ### 6.14 `AsyncImage` with HTTP caching (avatars, entry images over `getBlob`)
 
+**As built, a stranger's picture never goes through `AsyncImage`:** `RemoteImage` reads it over
+`ImageSession` with a cap on its bytes and draws it no larger than it is shown (C-240). What
+follows is what the API does.
+
 ```swift
 enum ImageSession {
     static let shared: URLSession = {
@@ -2523,7 +2527,7 @@ Linux-safe, `Data` in); this section is the Apple half.
   format. So it gets no declaration: `UTType(filenameExtension:
   "fit")`, which is failable and, when no declaration matches, "may
   provide a dynamic type" **[V doc]**. That a dynamic type lets a `.fit`
-  file be picked is **[?]** (I-97).
+  file be picked was tried on the simulator (2026-12-23): it does (I-97).
 - **The type never decides the format.** 09's sniff reads the bytes
   (`routeFiles.sniffFormat`, 09's `WorkoutFileReader.sniffFormat`: `.FIT`
   at offset 8, `<?xml` or `<gpx` after a
@@ -2762,6 +2766,12 @@ for new adoption" rather than deprecated (use the Swift `MetricManager`, iOS 27)
    pitfall 2). The crash mechanism is verified; which APIs trigger it is not. Default to
    `nonisolated` factories.
 6. Whether a GitHub-hosted `xcode-27` runner with 27.1 GA exists today.
+**Answered by the build (2026-12-22 to 24, Xcode 27.2, iOS 27.2 simulators):** item 9 (it
+compiles, with the differences in the log), item 10 with no FIT-declaring app installed, item
+11 likewise (GPX and FIT can be picked, a JSON is greyed out, three at once), and §6.6's scroll
+edge checks 1 to 4 and 6 in part; 7, the mask over a focus effect, wasn't checked. `https`
+callbacks (item 7) wait for the owner's host.
+
 7. Whether the custom callback scheme for `ASWebAuthenticationSession` needs `CFBundleURLTypes`
    (believed not), and which associated-domain service an `https` callback needs: the
    backend's notes say `webcredentials:<host>`, from Apple's error text (backend O4). S0.6
@@ -3348,3 +3358,20 @@ and no tag changed. Nothing here quotes app copy, `notEncrypted` or the app's na
   their behaviour stays unverified, and §6.6 lists the device checks (§8 item 14).
   `GCKeyboard.coalesced`'s declaration is there too. The VoiceOver double-tap on
   `StarRating` is 10's and not listed here.
+
+## Update log (2026-12-25: as built)
+
+Built (README S0.1, S0.3, S0.6, A4.3) with Xcode 27.2 (27B52), Swift 6.4.2, the iOS
+27.2 simulators and XcodeGen 2.48.0, which adds `buildArchitectures = "Automatic"` to
+the scheme and is identical on a second run. Corrected in place: §4.1, §6.1's rules,
+§6.14, §6.18, §8. The rest, where this spec and the files differ:
+
+| Section | As built |
+|---|---|
+| §4.3 | the scene manifest is written out with multiple scenes false, since the generated one says true (00 §2); the widgets' target sets `ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME` itself; a fifth source folder, `TrackerGlance/`, holds the widgets' faces and is compiled into the extension and, in Debug, the app |
+| §6.1 | an optional `@State private var x: T?` given a value in `init` as `x = …` compiles and the value is lost: write `_x = State(initialValue:)` |
+| §6.6 | a scroll view's box is its `visibleRect`: `containerSize` includes the insets |
+| §6.7 | an empty `.swipeActions` still lets a row slide, so it is put on only where there is an action; rows in a scroll view are dragged with `.reorderable()` in a `.reorderContainer`; `contextMenu(preview:)` gets none of the app's environment |
+| §6.9 | the callback's exact address is checked and the server is asked whose session it is before it is kept |
+| §6.10 | `ImagePrep.prepare(_ item:) async throws`, one picture at a time, so one that can't be read is said |
+| §6.18 | a picked file is read through `NSFileCoordinator` (one still in iCloud is fetched first), up to 100 MB; I-97 and I-98 stay on their defaults, the `.data` fallback not needed |

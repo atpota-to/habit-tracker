@@ -1965,7 +1965,7 @@ the newest of today's, else the newest of all → its `record`, else null.
 ### 2.3 `checkinFlowMerge.js`
 
 ```
-LISTS = ['answered', 'skipped', 'entries'], MAX_LIST = 64
+LISTS = ['answered', 'skipped', 'entries'], MAX_LIST = 64      // iOS: 64, 64 and 128, the lexicon's own (I-41 (a))
 strings(v) = array ? unique non-empty strings : []
 time(s)    = Date.parse(s || '') finite ? ms : null
 earliest(a, b): ta = time(a), tb = time(b)
@@ -3542,6 +3542,10 @@ Gotchas: `fmtReal` with scale > 0 has **no** thousands separator
 above 3 prints 3 decimals. `fmtShort` strips trailing zeros only when the text
 contains a `.`; in a locale whose **grouping** separator is `.` (de-DE)
 `fmtShort(1000, 0)` = `"1.000"` → `"1"`, a JS bug (open question 2).
+**iOS (I-28):** it strips only the text `toFixed` made, so a number grouped
+with a `.` keeps its grouping ("1.000"). The same fault, and the same
+correction, sit in `goalText.js`, `kept.js`, `homeModel.js` and
+`friendsProfile.js` (web-faults.md).
 
 #### 2.11.2 Helpers
 
@@ -5611,6 +5615,12 @@ Swift: `GoalFigureFormatter` (3.12); its tests build their own (5.20).
 
 ## 3. Swift mapping
 
+**As built (2026-12-25).** The code blocks below were written before the
+files. Where a name, a type or a parameter differs from the Swift file, the
+file is right; the differences the build noted are in this spec's log
+("As built", at the end). The behaviour in §1 and §2, as corrected there, is
+binding on both.
+
 ### 3.1 Files
 
 All under `ios/Packages/TrackerKit/Sources/TrackerKit/`. No Apple-only
@@ -5852,7 +5862,9 @@ screen today):
   before 15 October 1582, where JS is proleptic Gregorian (`shortDate`
   of `1582-10-09`: JS `Oct 9`, Swift `Sep 29`; 280 cases). `Date.distantPast`
   (year 1) is not early enough as the formatter calendar's
-  `gregorianStartDate`; `Date(timeIntervalSince1970: -8.64e12 - 864e3)`,
+  `gregorianStartDate` (closed since, with the month and day clamps below:
+  k11's follow-up, 2026-12-22);
+  `Date(timeIntervalSince1970: -8.64e12 - 864e3)`,
   just before JS's first date, matched V8 in K2.2's probe on Linux
   Foundation. `Analytics.bucketLabel` reaches it too, and so do
   `GoalPace.dayText`, `whenText`, `paceRows` and `checkpointRow`, and
@@ -6438,7 +6450,7 @@ public struct ClockMemory: Sendable {
     public func writeLastClock(did: String?, uri: String?)
 }
 public enum Clocks {
-    public static func elapsedSeconds(_ startedAt: String?, now: Date) -> Int
+    public static func elapsedSeconds(_ startedAt: String?, now: Date) -> Int       // and elapsedSeconds(_:now:cal:), which reads a start with no offset as local, as the JS
     public static func timeTrackers(_ t: [TrackerRef]) -> [TrackerRef]
     public static func armedClockTracker(_ t: [TrackerRef], running: RunningClock?, lastUri: String?) -> TrackerRef?
 }
@@ -6575,7 +6587,7 @@ public struct ProjectModel: Sendable {
     public func projectSteps(_ p: TrackerRef, ctx: ProjectContext?, where: String, now: Date) -> (done: Int, total: Int)
     public func projectProgress(_ p: TrackerRef, trackers: [TrackerRef], entriesByTracker: [String: [EntryRef]], now: Date, partsState: PartsState = PartsState()) -> ProjectProgress
     public static func linkedNote(_ m: ResolvedMilestone, trackers: [TrackerRef]) -> String
-    public static func projectSpan(_ p: TrackerRef, now: Date) -> (start: Date?, end: Date?)
+    public func projectSpan(_ p: TrackerRef, now: Date) -> (start: Date?, end: Date?)
 }
 ```
 
@@ -6599,7 +6611,7 @@ public struct ProjectSteps: Sendable {
     public func linkCandidates(_ t: [TrackerRef], projectUri: String?, space: String?, now: Date) -> [LinkCandidate]   // goal: 05's TrackerPage.goalRowWords(t, now:, cal: dates.cal, locale: words.locale, viewer: project.engine.viewer)
     public static func linkedLine(_ m: ResolvedMilestone, trackers: [TrackerRef]) -> String
     public func stepNote(_ m: ResolvedMilestone, trackers: [TrackerRef]) -> String
-    public func stepsModel(_ p: TrackerRef, ctx: ProjectContext) -> StepsModel
+    public func stepsModel(_ p: TrackerRef, ctx: ProjectContext, now: Date) -> StepsModel
     public static func stepsMeta(_ m: StepsModel?) -> String
     public func finishByWords(_ p: TrackerRef, now: Date) -> (value: String, set: Bool)
     public func paceLine(_ p: TrackerRef, ctx: ProjectContext, now: Date) -> String
@@ -6824,7 +6836,7 @@ public struct CheckinModel: Sendable {
     // isValidCheckinId(_:) is 01's free function (Util/RecordKeys.swift, K1.3; 00 §5)
     public static func normalizeSchedule(_ s: CheckinSchedule?) -> NormalizedSchedule
     public func runsOn(_ c: CheckinDef, _ day: String) -> Bool
-    public static func isPaused(_ c: CheckinDef?, now: Date?, pausedUntil: String?) -> Bool
+    public func isPaused(_ c: CheckinDef?, now: Date?, pausedUntil: String?) -> Bool      // an end with no offset is local, so it needs the calendar
     public static func randomMinutes(id: String, date: String, count: Int?, window: CheckinWindow?) -> [Int]
     // records
     // occurrenceRkey(checkinId:date:n:) is 01's free function (Util/RecordKeys.swift, K1.3; 2.1.5)
@@ -7009,7 +7021,7 @@ public struct CheckinSetup: Sendable {
     public func dayAfter(_ now: Date, _ n: Int = 1) -> String
     public func pauseEnd(for dayKey: String?) -> Date?
     public func untilWords(_ until: Date?, now: Date?) -> String
-    public static func pauseState(_ config: CheckinsValue?, now: Date?) -> PauseState
+    public func pauseState(_ config: CheckinsValue?, now: Date?) -> PauseState
     public static func suggestTime(_ taken: [String]) -> String
     public static func suggestName(_ used: [String], time: String) -> String
     public static func draftFrom(_ c: CheckinDef?, device: CheckinDevice?, suggest: String = "20:30") -> CheckinDraft
@@ -7994,7 +8006,7 @@ phone = `{ …, answered: [], skipped: [], startedAt: '2026-10-18T20:20:00.000Z'
 | `merge(phone with skipped [run], desktop, nil)` | run in skipped, not in answered |
 | `merge(reopened = desktop without finishedAt, desktop, desktop).finishedAt` | absent |
 | `merge(desktop, nil, nil)` | desktop (identity) |
-| phone entries e0..e39, desktop entries e30..e69 | 64 entries |
+| phone entries e0..e39, desktop entries e30..e69 | all 70 (JS: 64 entries; I-41 (a)) |
 
 ### 5.6 Check-in setup (`CheckinSetupTests`, from `check-checkin-setup.mjs`)
 
@@ -8503,7 +8515,7 @@ The free-text Run on imperial reads `14.1 of 20 km`.
 | a public-URI folder carrying a `space` field | `groupNames 1` |
 | `computeXp({folders 3, groupNames 1})` | total 24; sources `[{folder, 'Areas', 2, 16}, {groupFolder, 'Groups you named', 1, 8, each 8}]` |
 | `computeXp({folders 3, groupNames 9})`; `({folders 1, groupNames -2})` | `[{groupFolder, 'Groups you named', 3, 24, each 8}]` (clamped; no Areas row); `[{folder, 'Areas', 1, 8}]` |
-| check-you's fixture: `stats.groupNames` | 1 |
+| check-you's fixture: `stats.groupNames` | 0; 1 once a group's descriptor folder is appended, as check-you does (XP 4168) |
 | a workout: four hand-logged rows over two days, one a backfill (`check-tracker-models.mjs`) | `entries 2, activeDays 2`; the same XP and sources as a plain form with those rows |
 | imports (P8.6; scratch, the verification's `vC.mjs`): a workout with `auto` rows `a`, `b` on 17 Oct and `c` on 18 Oct, an `auto` + `backfill` row `d` on 1 Aug, and a hand-logged `e` on 18 Oct | `entries 1, autoEntries 2, activeDays 2`, xp 46; sources `[{entry, 'Logs', 1, 12}, {autoEntry, 'Auto-tracked', 2, 6}, {activeDay, 'Active days', 2, 8}, {tracker, 'Trackers', 1, 20}]` |
 
@@ -10277,3 +10289,23 @@ backend's `check-push` 38604, all passing.
 
 - None: 00's Web baseline already says every spec but 09 reads its
   files as at `7ad3c23`.
+
+## Update log (2026-12-25: as built)
+
+Built (README K2.1 to K2.4, K2.9). Corrected in place: §2.3, §2.11.1, §3.2,
+§3.8, §3.11, §5.5, §5.13. The rest, where §3 and the files differ:
+
+| Section | As built |
+|---|---|
+| §2.3 | a time that can't be read always counts as changed in the merge's compare (`NaN` equals nothing), in both apps |
+| §2.7, §3.4 | `habitStreak` ends within the periods logged (C-238) |
+| §2.19.3, `restoreRoundOps` | the JS also edits a round whose two equal cells list their members in another order; a `JSONObject` has no order, so that needless edit isn't written |
+| §3 (`ProjectModel`, `Readings`) and 05 (`Kept`) | the lines that warn once take a `LogSink`; `sink.once()` is the web's one warning a caller |
+| §3.6 | `Readings.notYetToday` gives a `NotYetToday` struct |
+| §3.7 | `LevelStats`, `LevelingInput`, `XPSource` and `Leveling(cal:)` have public inits |
+| §3.8 | `inferRollupDimension` and `serializeRollups` take stored fields and draft rows; `ProjectSteps.paceLine` is empty where the start or finish can't be read (JS: "Behind the pace for …") |
+| §3.8 to §3.10 | inits: `TimeTracking(cal:dates:)`, `TimeEntryForm(cal:)`, `Journal(cal:words:)`, `GameModel(locale:)`, `Scorecard(locale:)`, `GameVariant`, `GameTemplate`; `CricketGrid.Cell`, `.Row`, `.Side` |
+| §3.11 | `CheckinSetup(cal:words:)`, `CheckinModel(cal:)`; `OccurrenceMerge.merge(…, cal:)` and `Reminders.isPausedAt(…, cal:)` take the calendar; `CheckinWindow` reads `from`/`to` before `start`/`end`, field by field |
+| §3 table, §4 row 20 | the check-in's flow is three files: `CheckinFlow.swift`, `CheckinFlowReadings.swift`, `CheckinFlowSummary.swift` |
+| §5.4, the last-session row | `[('Squat',''), …]` is a session with a bare Squat row before the two; the bench's own is the two |
+| §5.6, `howMany` and the random walk | a count kept as text reads as its number, so it takes a `JSONValue?`; the seed is a `Double`, since JS's product passes 2^53 and rounds |

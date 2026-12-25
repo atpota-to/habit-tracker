@@ -1811,6 +1811,12 @@ moved the generation on) and is dropped.
 
 ## 3. Swift mapping
 
+**As built (2026-12-25).** The code blocks below were written before the
+files. Where a name, a type or a parameter differs from the Swift file, the
+file is right; the differences the build noted are in this spec's log
+("As built", at the end). The behaviour in §1 and §2, as corrected there, is
+binding on both.
+
 ### 3.1 Files
 
 All under `ios/Packages/TrackerKit/Sources/TrackerKit/`. Foundation only.
@@ -2279,7 +2285,7 @@ public enum Workout {
     public static func isWorkout(_ t: WorkoutSubject?) -> Bool
     public static func sportOf(_ t: WorkoutSubject?) -> Sport?
     public static func storedSportOf(_ t: WorkoutSubject?) -> String?
-    public static func countWords(_ n: Double?, _ sport: Sport) -> String
+    public static func countWords(_ n: Double?, _ sport: Sport, locale: Locale) -> String     // "20.000 swims" for a German reader, as the web
 
     // The columns (2.5.2)
     public static func isWorkoutKey(_ key: String?) -> Bool
@@ -4763,3 +4769,15 @@ longer holds.
 | 5.2.1 | Merge (2026-12-18): the web's two tokenizer groups named as its own equivalence and timing checks, with what each reads; their port counterparts (`unmatchedTextIsLinear`, K2.1c's differential); the eight unmatched texts that test doesn't read, read by a scratch Swift test; `gpxTokensForTest` has no Swift counterpart and the fixtures' parse heads are unchanged. No vector ported | `check-routes.mjs` L1297 to L1517 at `d56a583`, run with a count printed in a scratch copy (219,923 texts, 852,515 matches, 0 differing); a scratch `GpxWebRowsTests` on `GpxReader` (Swift 6.4.1, debug: the sixteen texts at 300 KB in 0.01 to 0.19 s and at 1.2 MB in 0.03 to 0.65 s, each `damaged`; the 9 MB tag no workouts in 0.58 s); the exporter writing nothing |
 | 5.5.9 | Merge (2026-12-18): its heading names the four `check-routes` groups before the last two | `check-routes.mjs` L1220 to L1295 |
 | Header | Critic (2026-12-18, wave 3 fold): `check-routes` reads `gpxTokensForTest` in the first of its two new groups and lists it among the split group's exports, where the header said it reads it in both new groups; the timing group calls only `parseGpx` | `check-routes.mjs` at `d56a583`: L286 (the split group's export list), L1393 to L1413 (the tokenizer group's calls), L1496 to L1517 (the timing group, `R.parseGpx` alone); the critic's c2B-5 |
+
+## Update log (2026-12-25: as built)
+
+Built (README K2.1b, K2.1c, K2.6, K3.3a, A5.8, N6.3c). Corrected in place: §3's
+`countWords`. The rest:
+
+| Section | As built |
+|---|---|
+| §2.7, "A quirk" | there are two. Besides the count dropping to 0, an append that answers before the replace it was begun after is lost, since the replace writes over it. The port keeps neither (`WorkoutImportState`: one ticket a read; `aReplaceNeverDropsAnAppend`) |
+| §3 | `Workout.rowFigure` takes `locale:` too: its plain figures are grouped as the reader's are ("Calories 1.234 kcal") |
+| §3.8 | the import's view model takes a `StoreClock`; the picked file is read with `NSFileCoordinator`, off the main actor, and one over 100 MB reads as damaged (C-177) |
+| §2.4 to §2.6 | the web's `simplify` and its trim are quadratic on a track that turns back on itself, or whose points share one time (a 2 MB file: 43 to 50 s). The port's give the same line in time that grows with the points (web-faults.md §2) |

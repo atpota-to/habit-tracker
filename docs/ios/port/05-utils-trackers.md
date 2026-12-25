@@ -6983,7 +6983,7 @@ the JS's missing connection (`[]`). `cal` gives the local day (fact
   name; else the last segment capitalized (first UTF-16 unit) or `'Posts'`.
 - `sourceChoices(collections, { query = '' })`: trimmed ids, deduped, not
   hidden, NSID-like → `{ value: id, title: s.name, description: s.about, known }`;
-  sorted by `rank(x) = known ? index in KNOWN_SOURCES : 5`, then
+  sorted by `rank(x) = known ? index in KNOWN_SOURCES : KNOWN_SOURCES.length` (7), then
   `a.value.localeCompare(b.value)`; `q` lowercased and trimmed → keep those
   whose title, value or description lower-cased includes `q`. Fixture order:
   `post, play, like, follow, statusphere`.
@@ -8525,6 +8525,12 @@ Vectors in section 5.18.
 
 ## 3. Swift mapping
 
+**As built (2026-12-25).** The code blocks below were written before the
+files. Where a name, a type or a parameter differs from the Swift file, the
+file is right; the differences the build noted are in this spec's log
+("As built", at the end). The behaviour in §1 and §2, as corrected there, is
+binding on both.
+
 ### 3.1 Files
 
 Paths are under `ios/Packages/TrackerKit/Sources/TrackerKit/` unless they
@@ -9274,7 +9280,7 @@ vector 5.11; the top level gained `entryParts` and `folderParts` at
 `ddecb23`, and `entries` holds each row's public record). 01's `JSONObject` is `[String: JSONValue]`, an unordered
 `Dictionary`, and neither `JSONEncoder` (with or without `.sortedKeys`) nor
 `JSONSerialization` keeps insertion order, so write the top level by hand
-(the 18 keys in the documented order, each value encoded with
+(its 20 keys, `exportedAt` first, in the documented order, each value encoded with
 `TrackerJSON.encoder`) or carry an ordered `[(String, JSONValue)]` for it.
 `StoreSnapshot` is 02's offline snapshot type. The app shares an
 `ExportFile` through `ShareLink(item:)` (a `Transferable` wrapper) or
@@ -10677,7 +10683,7 @@ Node 22, `TZ=Europe/London`):
 
 ```text
 measured run = number { name Run, value, dimension distance, unit m, scale 3, unitOverride mi,
-  presets [{ id p1, value 5000000, op set }] (no label), goal { reach, sum, targetValue 20000000, period week, scope current } }
+  presets [{ id p1, value 5000000, op set }] (no label; read back it has its figure as its label, "5"), goal { reach, sum, targetValue 20000000, period week, scope current } }
   (no visibility: the spec says unlisted)
 →
 name: Run
@@ -14560,3 +14566,25 @@ tokenizer became a linear scanner (with a TEST-ONLY `gpxTokensForTest`),
 names the new export; 09 alone cites those parts (00's Web baseline). None
 of this spec's web files changed, so nothing in it changes but the front
 matter, which now names main (`git diff 7ad3c23e d56a5833`).
+
+## Update log (2026-12-25: as built)
+
+Built (README K2.5 to K2.7, K2.9). Corrected in place: §2.22's rank, §3.3's
+export, §5.4's round trip. The rest, where §3 and the files differ:
+
+| Section | As built |
+|---|---|
+| §2.5.1 to §2.5.14, §2.6, §3.3 | the functions that print a figure or a day take `cal:`, `locale:` or `viewer:` (C-31, C-142): `shapeOf(system:)`, `questionFor(viewer:)`, `previewModel(viewer:locale:)`, `settingsPatch(system:cal:)`, `draftFromTracker(viewer:cal:)`, `buildFields(cal:)`, `presetFields(cal:)`, `seedItems(now:system:cal:)`, `trackerCsv(…, cal:)`, `goalFigureWords(…, locale:)`, `dayWords(_:now:cal:)` and the connection's words among them |
+| §2.5 | `running:` is `RunningClock?`; the model's own scope is `PageGoalScope`; `shiftMonth`, `logKind`, `numberWrite` are optional, and `refusal(for:)` takes an optional tracker ("This tracker is gone."); a tile's `bar` is `HeroProgress?` |
+| §2.5.8 | `OrderedJSON.ParseError` reads as failed, like the `SyntaxError` it stands for (03's log) |
+| §2.10, §2.17, §3.1, §3.3 | `BoardTiles.tileModel` and `rowReading`, `HomeModel.trackerSubtitle` and `OneTap.action` take `device: HealthDeviceEntry?` with no default; `todayTrackers` takes a closure from a URI (C-8, C-214); "· automatic" leaves Books and Films out |
+| §2.10 | `rankLine` takes `locale:` and `viewer:`; `pickChallenge` takes `cal:`; a week row's `id` is the tracker's URI (there are no links); Home's chip is `HomeQueueChip`; `CatchUpCard` is `CatchUpCardModel` |
+| §2.25 | a `RepoAgent` always has `uploadBlob`; signed out, `BFFClient` answers "Not authenticated" |
+| §2.32.2 | `LandingModel.model(now:cal:locale:viewer:)`; a signed-out visitor's viewer is `UnitsViewer(system:, did: nil)` |
+| §3.1 | `CheckinMembership` is defined and used by nothing: not built. `ConnectionPreviewResult` is `ConnectionPreview`; the suite is `ConnectionTests`; `Charts` is `ChartModels` (00 §5); `SyntheticEntry` and `SamplePath` are in `Util/Connections/Connections.swift` |
+| §3.3 | `MilestoneRow` is `ProjectSteps.StepDraft`, whose `link` says unchanged, linked or unlinked where the JS tests for the key; `DraftConfig` has no `entry`; the two export documents are `OrderedJSON` (C-33); `FirstRun.planCheckins` takes `[FirstRunIdea?]`; `ExportContext`, `PauseEnd` and `PauseChoice` are declared |
+| §5.6, §5.7 | the glyph's vectors are §5.7's |
+| §5.13.2 | the seed's `running` is a distance in metres at scale 3, as §5.13.1's row has it |
+
+`getByPath` finds own keys, an array's index and `length`; an inherited JS
+name, or a letter of a text by its index, is nil (§6 question 7).

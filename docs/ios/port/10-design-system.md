@@ -830,15 +830,27 @@ About, or wherever the You port file puts licences). Verify the PostScript
 names at first run in DEBUG (`UIFont.fontNames(forFamilyName:)`) and fail
 loudly if one is missing; a silent fallback to San Francisco would look
 "almost right" and slip past review. Also verify the fonts carry the `tnum`
-feature (Rethink Sans does in the web build; confirm for Gabarito); if a
-family lacks it, `monospacedDigit()` is a no-op for that family and big
-numbers may jitter while a value changes (AmountInput drag): note it in §12.
+feature. **Checked (2026-12-22):** the seven files' names resolve (`FontCheck`
+asserts them at a Debug launch); Gabarito has `tnum`; Rethink Sans has none
+and needs none, its digits being one width at each weight.
 
 ### 4.2 The type scale
 
 CSS px map 1:1 to points. Every role scales with Dynamic Type through
 `Font.custom(name, size:, relativeTo:)`; line height and tracking are applied
-by one modifier, `.type(_ role:, weight:)`.
+by one modifier, `.type(_ role:, weight:)`. The line height is the 27 SDK's
+`lineHeight(.exact(points:))`, and `CentredInLine` moves the letters to the
+middle of the line, where CSS has them (the SDK puts the baseline a point size
+below the line's top, 1 to 13 pt low). Two SDK faults to know: `ImageRenderer`
+misplaces a text with an exact line height and a `minimumScaleFactor`, and
+such a text is cut short where the height runs out, so a widget's line tries
+its roles in turn (`GlanceLine`).
+
+**The face (C-245).** Every heading the web makes with an `h1`, `h2` or `h3`
+is Gabarito, the small ones in a sheet, a flow and a signed-out page too,
+unless an artboard says otherwise. A button's words are Gabarito at 48 and 56,
+its secondary and outline kinds among them; only a small button's are Rethink
+Sans.
 
 | Role (`TypeRole`) | CSS token | Size / line (pt) | Family | Default weight | Tracking | `relativeTo` | Where |
 |---|---|---|---|---|---|---|---|
@@ -1406,9 +1418,10 @@ take `layout: LayoutMode? = nil` and fall back to the environment.
 
 ### 6.3 iPad (regular width)
 
-- `NavigationSplitView` with a 232pt sidebar column (`SidebarColumn`, §9.12)
-  and the detail as a `NavigationStack` per destination; canvas background
-  (`Palette.canvas`) behind content, surfaces on it.
+- A 232pt sidebar column (`SidebarColumn`, §9.12; 332 at the accessibility text
+  sizes) beside the places, no `NavigationSplitView` (C-14): a
+  `NavigationStack` per destination; canvas background (`Palette.canvas`)
+  behind content, surfaces on it.
 - Main content centred, max 1120pt, padding `mainPad`. Page title 42/48 with
   tools on the right.
 - Two columns where a page has context: `PageColumns` (main flexible, min
@@ -2606,7 +2619,9 @@ A label above a 52pt input. D4b, D8, DD4; the outline per spec §10.1.
   `onTapGesture { focus = … }`).
 - Messages: hint 13/18 at 500 `dim`, inset 4; error: a 16pt `alert` icon and
   the words, 13/18 at 700 `ink` (never red), 6 apart.
-- `kind: .number`: a text field with `.keyboardType(.decimalPad)`,
+- `kind: .number`: a text field with `.keyboardType(.decimalPad)` (an iPhone's
+  pad; every number field on an iPad has `.numbersAndPunctuation`, since its
+  pads are the whole keyboard),
   `.autocorrectionDisabled()`, `.textInputAutocapitalization(.never)`; the
   caller parses (accept both "," and "." as the decimal separator; TrackerKit
   `parseDecimal`). `.email`/`.url` set the matching keyboard and content type.
@@ -2629,7 +2644,7 @@ A Field for more than a line: a note, a bio, a journal entry.
   Bool = false, active:, disabled:, readOnly:)` using `TextField(_, text:,
   axis: .vertical).lineLimit(minLines...)`; `CharCount(length:, max:, always:)`.
   `DesignSystem/Fields/TextArea.swift`, `CharCount.swift`.
-- Geometry: the Field box grown: padding 12/16, min height 3 × 21 (body line);
+- Geometry: the Field box grown: padding 12/16, min height its rows × 22 and no less than 63;
   text 16/22 at **400** (notes are body text, not values).
 - CharCount: shows when `always`, or when `max − length ≤ ceil(max × 0.2)`
   (the last 20%). Text: **"1 character left"** / **"N characters left"**,
@@ -4285,13 +4300,13 @@ The phone's bottom bar: Home, Trackers, Friends, You (D1).
 The iPad navigation column: brand · the four places · New tracker (N) · the
 next check-in as a dark "6 to go · Start" button (on pages other than Home) ·
 your account at the bottom · the sync status. DD1, DD3, DD5.
-- Swift: the sidebar column of the shell's `NavigationSplitView`:
+- Swift: the sidebar column of the shell (C-14):
   `SidebarColumn(appName: String = AppInfo.name, selection: Binding<Destination>,
   badges: [Destination: Int], newTracker: (label: "New tracker", kbd: "N",
   run:), checkin: SidebarCheckin?(name:, text:, startLabel: "Start", run:),
   account: SidebarAccount?(name:, handle:, initials:, avatarURL:, run:),
-  sync: some View)`; `.navigationSplitViewColumnWidth(min: 220, ideal:
-  232, max: 260)` (11's `AppSidebar`, 00 §5).
+  sync: some View)`, 232 wide and never dragged, 332 at the accessibility
+  sizes (11's `AppSidebar`, 00 §5). `Destination` is TrackerKit's `Place`.
   `DesignSystem/Shell/SidebarColumn.swift`.
 - Geometry (232 wide, `surface`, a 1pt `rule` on the right; padding 28/16/24,
   sections 24 apart): brand: a 34pt `checkin` rounded square (radius 11, a 1pt
@@ -4344,14 +4359,15 @@ DD2 (check-in), D8, DD4 (New tracker).
   Also provide a drawn `FocusBar` view for places a toolbar cannot reach.
   `DesignSystem/Shell/FocusBar.swift`.
 - Swift: `FocusBar(surface: .checkin | .light, layout: LayoutMode?, exit:
-  FocusExit(label: "Leave" | "Cancel", accessibilityLabel: String?, kbd:
-  "Esc"?, run:), progress: SegmentedProgress?, title: String?, step: String?,
+  FocusExit(label: "Leave" | "Cancel", accessibilityLabel: String?, run:),
+  progress: SegmentedProgress?, title: String?, step: String?,
   context: String?)`.
 - Phone: only a 44pt `xmark` (20) for the exit, named by its accessibility
   label (**"Leave the check-in. Answers so far are saved"**; New tracker:
   "Cancel"); the progress bar fills the middle with the count "3 of 6" (14 at
   700) at the right in a 44 slot; padding 10 below the safe area, 12 right, 6
-  left (so the ring stays on screen). iPad check-in: the exit with its word and
+  left (so the ring stays on screen). iPad sides: 4% of the width, 16 to 40, for
+  a check-in; 3%, 16 to 32, for a light flow. iPad check-in: the exit with its word and
   `KbdHint("Esc")` ("✕ Leave Esc"), the progress (max 640) with "3 of 6"
   centred, the context at the right (15, truncating). iPad light flow (DD4):
   a 64pt `surface` bar with a hairline, the title display 18/22 at 800 in the
@@ -4597,12 +4613,9 @@ Open questions for the owner (iOS-specific; the coordinator should not guess):
    `preferences.haptics` (absent ⇒ on). Recommendation: show the same row on
    iOS (every iPhone can) and gate every `.sensoryFeedback` on it (§5.7). Open
    only whether the iPad, which has no haptics, hides the row.
-8. **Font verification.** Confirm the static instances' PostScript names and
-   that Gabarito carries tabular figures (`tnum`); if not, decide whether big
-   numbers may use Rethink Sans figures or accept proportional digits.
-9. **Line height.** Verify whether the iOS 27 SDK adds a line-height modifier to
-   `Text`; if it does, use it instead of the `lineSpacing` + padding approach in
-   §4.2.
+8. **Font verification.** Answered 2026-12-22 (§4.1): the names resolve and
+   Gabarito carries `tnum`.
+9. **Line height.** Answered 2026-12-22 (§4.2): `lineHeight(.exact(points:))`.
 10. **Dynamic Type caps** on the 96/84/76pt numbers (§4.4: capped at
     `.xxxLarge` with scale-down). Confirm that is acceptable for accessibility
     review. The web has nothing to follow here: it has no Dynamic Type, and
@@ -4661,8 +4674,8 @@ the names below are the built ones)
   `l.mark` on `sunken` pair (§3.7, C-191) is a separate list,
   `iosOnly`, so the parity count stays 520; `decorative` the printed,
   never asserted pairs.
-- Not built yet: `DesignMetrics` (above), and the rest of this section
-  (`ChartGeometry`, `A11yText`, `StepValue`: §2's tree).
+- Built since: `DesignMetrics` (above) and the rest of this section
+  (`ChartGeometry` in parts, `A11yText`, `StepValue`: §2's tree).
 
 **Labels and glyphs** (04's and 05's, listed here because the design
 system draws them; C-23, C-24)
@@ -5993,3 +6006,28 @@ can check)
   position to the scroll range, so a pull past a box's top should show no
   start fade while it bounces, and a box whose content fits none at all;
   check that the offsets run before zero there, as DocC says.
+
+## Update log (2026-12-25: as built)
+
+The design system is built (README A4.1 to A4.3) and every screen drawn from
+it was compared with its artboard and shot in both themes and at the largest
+text. Corrected in place: §4.1, §4.2, §6.3, §9.5, §9.12, §12's items 8 and 9,
+§13. The rest, where this spec and the files differ:
+
+| Section | As built |
+|---|---|
+| §2 | the tree also has `Tokens/PressState.swift`, `Layout/PullToRefresh.swift`, `Layout/WindowControls.swift`, `Lists/RemoteImage.swift`, `Gallery/GalleryParts.swift`; motion is in `Tokens/Metrics.swift`; `Icons.xcassets` is in `Tracker/Resources/`, compiled into the app and the widgets |
+| §3.7 | Increase Contrast draws the next stronger token of each colour (`Color(_:stronger:)`: words at 7:1, outlines at 3:1); `Palette.stepTodo` keeps its grey |
+| §4.4, §5.5, §5.7 | I-30, I-73 and I-50 on their defaults: display figures stop growing at `xxxLarge` and shrink to half on one line; the tick draws in behind a left-to-right mask; a row, a tile and a ledger play no haptic of their own, since the store fires it |
+| §6.4 | `--rail-w-max` holds only beside the main column: under it a rail is as wide as the page |
+| §6.5 | the fades read the scroll view's `visibleRect`, not `containerSize` (SwiftUI leaves the insets out of it). `scrollFoot(…)` takes no `yieldsToTyping`: on a phone a foot goes while the keyboard is up, where the phone is on its side or the text at an accessibility size, and leaves 16 pt; `footHairline()`, `PageBody(bleeds:)` and `placePage(_:)` are new |
+| §8 | a button's name starts with its visible words but for a plan's (24 §8.6, I-128) |
+| §9.2 | `Board` goes to one column at the accessibility sizes; `InspectorPanel`'s title has a line of its own there, still read first |
+| §9.4 | the radio kind of `Segmented` is a native `Picker` to VoiceOver only at the ordinary sizes; the option type is `SelectItem`; `CheckboxRow` and `CheckboxList` (rows past 60 are lazy) are new; a star is not said to be a button |
+| §9.6 | an empty state's line is 281 pt (34ch) |
+| §9.7 | a sheet's middle scrolls to the field being typed in; `escapeCloses:` and `onEscape:` say what Esc does, and the first Esc empties a search; a toast on an iPad at an accessibility size is `min(420, window − 48)` wide; an undo strip's words wrap |
+| §9.8, §9.9 | `Ledger` is equal `HStack`s with fixed columns, not a `Grid` (a modifier on a `GridRow` applies to each cell), takes `scrollLabel:`, and its `.space` footnote carries `notEncrypted`; `PreviewModel.BoardTile`, `ProfilePage.TrackAction` and `TileActionModel` are the names (C-25) |
+| §9.10 | `FeedCard` and `FeedReply` take `badgeName`, read after the person's name; the types are `FeedCardItem`, `FeedCardNote`, `Standings.Row`; strangers' pictures are drawn by `RemoteImage` (C-240) |
+| §9.11 | a check-in's card on a phone's side has its question beside its answer (`CheckinCardLayout`, I-129); long readings wrap in the queue |
+| §9.12 | the bar's middle gives way to its sides; `badgeWords:`; `ActionLink` reads `\.pageOpener` |
+| §13 | a ledger day's `long` is the weekday alone ("Monday"), not `HomeModel.weekLedger`'s "Monday 12"; initials keep a whole emoji |

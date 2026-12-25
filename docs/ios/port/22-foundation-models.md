@@ -275,7 +275,8 @@ Not supported on iOS 27. The adapter-toolkit page: "Version 26.0.0 is the
 last release of this toolkit and is not compatible with macOS, iOS, iPadOS,
 or visionOS 27 and later." A forum reply says "we're no longer supporting
 adapters as of OS 27". The iOS 27 `SystemLanguageModel` page lists no
-`Adapter` and no `init(adapter:)`. No entitlement
+`Adapter` and no `init(adapter:)`, though both are still in the 27.2 SDK's
+interface (2026-12-24). Not used here. No entitlement
 (`com.apple.developer.foundation-model-adapter`) is needed.
 
 ### 2.7 Private Cloud Compute (later, maybe)
@@ -877,6 +878,11 @@ the on-device unavailable states. That the same items remain in 27 is
 ---
 
 ## 11. Features for this app [design]
+
+**Built (2026-12-24, README N6.4): I-17's default set and no more.** `Shape it` in
+New tracker and first run (§11.2), and `Suggest` beside a check-in's question
+(§11.4's last paragraphs). §11.1, §11.3, §11.4's note starters, §11.5 to §11.8 and
+§13, and the parts of §12, §14 and §16 that serve them, are designs for later.
 
 ### 11.0 Rules every feature follows
 
@@ -2502,3 +2508,22 @@ computed with Node 22, `TZ=Europe/London`, `en-US`, a metric account (and one im
   current }` total, and `parseSpec` reads that back with no `scope`, so the goal engine counts
   every entry. `current` is accepted but missing from `spec.js`' header grammar (lines 39-41). No
   web screen calls `parseSpec` or `serializeSpec` today, so nothing on the web shows it.
+
+## Update log (2026-12-25: as built)
+
+Built (README N6.4) and tried with the real model in the iOS 27.2 simulator, which
+borrows the Mac's. Corrected in place: §2.6, §11. The rest, where this spec and
+the files differ:
+
+| Section | As built |
+|---|---|
+| §8 | the misuse cases return `.other` with no `assertionFailure`, so a test can reach them; `.tooLong` in a check-in reads "Couldn’t suggest a question." |
+| §10.2 | `TrackerIdea.goal` isn't optional but has a `none` (the model filled in an optional one every time); its properties are in the order name, kind, unit, goal, then the rest; an answer stops at 400 tokens |
+| §11.2 | sixteen worked examples are in the instructions (`IdeaExamples`), none of them one of the evaluation's; `StatedGoal` keeps a goal only when its figure or period was typed, and reads English words; `own(among:for:)` drops what an answer took from the examples |
+| §11.4 | `Suggest` is told the tracker's usual question and the last four, so none comes back as new; a choice list over five is shortened; a suggestion is brought into sight |
+| §16 | `IdeaEvaluationTests` asks the real model, so it runs only with `TEST_RUNNER_TRACKER_EVALS=1` and a model that is ready. Of its 48 sentences 40 came out right in every part, on the Mac and in the simulator; the kind was right in about nine of ten, the goal in every one it answered |
+| §16.5 | in a Debug build a long press on "Suggested by…" writes a `.feedback` file to the app's Documents |
+
+Not seen: how fast a phone is, a phone with a 4,096-token context, and the states
+"turned off", "still downloading" and "not this device" on a real device (a
+stand-in showed them).

@@ -420,9 +420,13 @@ Multi-process rules:
 - If a second process ever *writes*, coordinate (`NSFileCoordinator`, or a
   Darwin notification `CFNotificationCenterPostNotification` on the darwin
   centre) so the app reloads and flushes the outbox.
-- `SharedClockMirror.write` is `@MainActor`. Intents call it with `await` from
-  their nonisolated `perform()`. It is also the single place that reloads the
-  timer control and the Today widget.
+- As built the app alone writes the running clock (`GlanceSurfaces`), and an
+  extension's service writes it for what it queued; an intent never does, and
+  calls `TimerActivityController.follow(_:)` in place of `show` and `end`.
+- An intent run by a widget's or a control's button writes the file before it
+  returns: the system redraws at once, and a second later is too late.
+- A request left in the inbox by another account waits for that account
+  (`InboxFile.take(where:)`; nothing is dropped, C-223).
 
 ### 3.4 Which process runs what
 
@@ -525,7 +529,8 @@ public protocol TrackerIntentService: Sendable {
     func logNumber(trackerID: String, value: Double, unit: String?, day: Date) async throws -> LoggedNumber   // §3.6
     func logWorkout(trackerID: String, distance: Double?, distanceUnit: String?, moving: String?,
                     elevation: Double?, elevationUnit: String?, day: Date) async throws -> LoggedRow        // §3.6, §7.12
-    func setDone(trackerID: String, done: Bool, day: Date) async throws
+    func setDone(trackerID: String, done: Bool, day: Date) async throws -> DayBefore?   // as built: what the day held, nil when nothing changed
+    func putBack(_ before: DayBefore) async throws                     // as built: Undo puts the day back whole
     func clearDay(trackerID: String, day: Date) async throws
     func startClock(trackerID: String, category: String?) async throws -> ClockChange
     func stopClock() async throws -> SessionSnapshot?
@@ -1563,10 +1568,9 @@ public struct MarkHabitDoneIntent: SetValueIntent, UndoableIntent {
 
     public func perform() async throws -> some IntentResult & ProvidesDialog {
         let habit = self.habit, done = value, service = backend.service
-        try await service.setDone(trackerID: habit.id, done: done, day: .now)
-        // UndoableIntent [26]: the system hands us the most relevant UndoManager (may be nil).
-        await undoManager?.registerUndo(withTarget: backend) { backend in
-            Task { try? await backend.service.setDone(trackerID: habit.id, done: !done, day: .now) }
+        // UndoableIntent [26]: undone, the day is put back as it was (its note, its figure), never toggled.
+        if let before = try await service.setDone(trackerID: habit.id, done: done, day: .now) {
+            await Self.offerUndo(of: before, backend, to: undoManager)
         }
         return .result(dialog: done ? "\(habit.name) is done for today." : "\(habit.name) is cleared for today.")
     }
@@ -1832,6 +1836,11 @@ RootView()
     }
 ```
 
+**As built (2026-12-24)** the intents that open a page do it in `perform()`,
+through `TrackerNavigator`, and are not `TargetContentProvidingIntent`s: under App
+Intents Testing with the app in front `onAppIntentExecution` was never called
+and no page opened. The two blocks above are what the documentation says.
+
 Apple: "The system runs your action closure shortly before foregrounding the
 app. Therefore, you can only read the parameter values from the intent." The
 `onAppIntentExecution(_:perform:)` [26] docs add that the closure runs "before
@@ -1953,7 +1962,7 @@ parameter list can't express. Ship
 `LogRowIntent(tracker: DatasetTrackerEntity, values: String)` where `values` is
 `"reps=10, weight=60"` parsed against the tracker's fields (the MCP `log_row`
 contract). Give it no App Shortcut. A richer form would use a `@UnionValue`
-per field type [unverified usability]. Phase 2.
+per field type [unverified usability]. Phase 2: **not built.**
 
 Since P8.1 and P8.3 (the MCP's `log_row` did the same at `ddecb23`):
 
@@ -2018,6 +2027,9 @@ public struct SearchTrackersIntent: ShowInAppSearchResultsIntent {
   `perform() async throws`); the real SDK is [unverified].
 
 ### 7.11 Test-only seed intent
+
+**Not written.** UI tests launch with `-fixture`, which every other suite uses
+(README "How to build, test and shoot it").
 
 ```swift
 #if DEBUG
@@ -2304,6 +2316,9 @@ Notes:
 
 ## 9. Onscreen awareness and donations
 
+An `NSUserActivity` is offered to the owner's other devices by default, so the
+app opens the page a handed-off one names (Handoff; not tried on two devices).
+
 Annotate what's visible. These are the iOS 18.4 modifiers; WWDC26 calls them
 the "View Annotations API":
 
@@ -2363,7 +2378,9 @@ Donations (`AppIntent.donate()` / `IntentDonationManager.shared.donate(intent:re
 ### 10.1 Interactive "Today" widget
 
 The widget reads the App Group snapshot and its buttons run
-`MarkHabitDoneIntent`. "When the button or toggle's intent completes", WidgetKit
+`MarkHabitDoneIntent`. As built a yes or no is a `Toggle(isOn:intent:)`, which the
+system flips as it is pressed; trackers that can't be ticked are shown too, and
+open their page. "When the button or toggle's intent completes", WidgetKit
 reloads the timeline.
 
 ```swift
@@ -2720,9 +2737,14 @@ struct CompactElapsed: View {
 - Limits are from "Displaying live data with Live Activities": "Static and dynamic
   data … can't exceed a combined size of 4 KB", and eight hours active, then
   "up to four additional hours" on the Lock Screen (12 h maximum).
-- Never hardcode a hex: `Color("Paper")` is an asset colour generated from the
-  tokens (see the design-system port doc).
-- The Stop button runs `StopTimerIntent`. As a `LiveActivityIntent` it runs in
+- Never hardcode a hex. As built the widgets draw from 10's `Palette`: Today's
+  ground is `Palette.surface`, the activity's its tracker's tint, and nothing
+  uses `Color("Paper")`.
+- `Text(timerInterval:)` to `Date.distantFuture` asks for a very wide line; under a
+  `minimumScaleFactor` the real Lock Screen drew it at its smallest and off the
+  line, which no in-app picture shows. `ElapsedText` has a slot of fixed width.
+- The Stop button runs `StopShownTimerIntent(startedAt:)`, which stops the clock the
+  activity shows and no other. As a `LiveActivityIntent` it runs in
   the **app process**, so it can reach the store and outbox and end the
   activity.
 
@@ -3713,3 +3735,25 @@ says so.
   14's `Library`) and the `book` and `film` SF Symbols, checked on a Mac as §17 does the sport
   symbols.
 - README: S0.10's 21 item (Books and Films left out of the logging queries) is carried.
+
+## Update log (2026-12-25: as built)
+
+Built (README A6.1, N6.1, N6.2, K3.7), and run on the simulator through App
+Intents Testing; by voice, in Spotlight's own results, under a Focus, on a real
+Lock Screen and with Handoff nothing has been tried. Corrected in place: §3.3,
+§3.5, §7.2, §7.6, §7.9, §7.11, §9, §10.1, §11.3. The rest, where this spec and the
+files differ:
+
+| Section | As built |
+|---|---|
+| §3.1 | the one `AppShortcutsProvider` is in the app target, and has to be: one in the package gave no App Shortcuts (C-67) |
+| §3.5 | `FolderSnapshot` has `reading`, already worded ("5 trackers and 1 challenge") |
+| §7 | `IntentFailure.notLoaded`: "Your trackers haven’t loaded yet. Try again in a moment.", when a first load doesn't come back in 12 s |
+| §7.1 | a number logged by an intent sets the day's value; it doesn't add to it |
+| §7.4 | `StartTimerIntent.tracker` is optional: with none it takes the usual one (`usualTimer()`: the one running, else the only one) and otherwise asks which; starting the clock that already runs, with the same category or none said, leaves it running |
+| §7.8 | a streak is said in its goal's own period: weeks for a weekly goal |
+| §7 | `ExportDataIntent` is here too; whether it should run on a locked phone is I-116 |
+| §8 | `ShortcutsLink` stands under Settings' last section, not in a row; the Siri tip shows once a device on Home, after the first yes or no ticked by hand |
+| §10 | names and figures are `.privacySensitive()`; the running time isn't. A challenge's widget reads its standings only while one is placed; nobody else on it is named |
+| §10.2 | the timer control with no tracker chosen starts nothing |
+| §11 | the activity has the `.small` family too (Smart Stack, CarPlay), with no Stop there; the island uses the bright colours, being black in either theme |

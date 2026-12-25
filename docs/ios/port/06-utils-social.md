@@ -1582,6 +1582,7 @@ t = { uri: row.uri, value: v }                                                  
 amount(raw):
     time → formatDurationPadded(max(0, jsRound(Number(raw) || 0)))
     n = fmt(fromStored(Number(raw) || 0, scale), scale).replace(/\.0+$/, '')   // "12.0" → "12", "10.50" stays
+                                                                          // iOS (I-28): only on toFixed's own text; the JS turns de-DE's "1.000" into "1"
     substrate === 'list' || basis === 'count' → `${n} ${Number(raw) === 1 ? 'entry' : 'entries'}`
     m = number ? goalFigure(t, g, Number(raw) || 0, { trim: true }) : null; m != null → m   // new (07)
     unit ? `${n} ${unit}` : n
@@ -3620,6 +3621,12 @@ default:     'It’s kept in a private space, and it couldn’t be read just now
 ---
 ## 3. Swift mapping
 
+**As built (2026-12-25).** The code blocks below were written before the
+files. Where a name, a type or a parameter differs from the Swift file, the
+file is right; the differences the build noted are in this spec's log
+("As built", at the end). The behaviour in §1 and §2, as corrected there, is
+binding on both.
+
 ### 3.1 Files
 
 All under `ios/Packages/TrackerKit/Sources/TrackerKit/`. Foundation only.
@@ -4708,7 +4715,7 @@ public enum Referrals {
     public static let invitePublic = "Saying yes writes a public record that names who invited you."
     public static let invitesPublic = "Who joined through your link is public: each yes is a record that names you."
     public static func badgeThreshold(_ badge: Badge?, limit: Int = 1000) -> Int?
-    public static func referralSteps(badges: [Badge] = Leveling.badges, tiers: [(min: Int, name: String)] = ReferralService.tiers) -> [ReferralStep]
+    public static func referralSteps(badges: [Badge] = Leveling.badges, tiers: [(min: Int, name: String)] = ReferralLadder.tiers) -> [ReferralStep]
     public static func stepWords(_ s: ReferralStep?) -> String
     public static func peopleWords(_ n: Int) -> String
     public static func nextStep(_ count: Double?, steps: [ReferralStep]) -> NextStep?
@@ -4716,7 +4723,7 @@ public enum Referrals {
     public static func countWords(count: Double? = 0, state: AppViewState = .dark, online: Bool = true, loading: Bool = false, failed: Bool = false,
                                   locale: Locale) -> ReferralCount
     public static func invitesModel(count: Double? = 0, state: AppViewState = .dark, online: Bool = true, loading: Bool = false, failed: Bool = false,
-                                    badges: [Badge] = Leveling.badges, tiers: [(min: Int, name: String)] = ReferralService.tiers,
+                                    badges: [Badge] = Leveling.badges, tiers: [(min: Int, name: String)] = ReferralLadder.tiers,
                                     locale: Locale) -> InvitesModel
     public static func answerWords(_ a: InviteAnswer?, name: String?, offline: Bool = false, followed: Bool = false) -> String
     public static func inviteQuestion(_ name: String?) -> String
@@ -5400,7 +5407,7 @@ Rows (CH = at://did:plc:mira/to.atpota.tracker.challenge/c1, ENTRY as 5.4):
 Row builder (AppView row as `enrichEntries` shapes it): `row(person, name, color, substrate = number, inputMethod = value, value, unit = "", scale = 0, note = "", at, engagement = nil, choice, title, fields, fieldSchema, trackerUri)`
 with `uri = at://<did>/to.atpota.tracker.entry/3k<seq padded to 11>`, `trackerUri` default
 `at://<did>/<collection>/<name lowercased, non-word removed>`, `date = at.prefix(10)`, `createdAt = indexedAt = at`
-(local strings like `2026-10-18T20:05:00`), counts 0/false/0. People: `mira` (`did:plc:mira7okafor7fixturez`), `jonas`.
+(local strings like `2026-10-18T20:05:00`), counts 0/false/0. People: `mira` (`did:plc:preview7friend7mira`), `jonas`.
 
 ```
 miraEvening = [Run brick 84 scale 1 km note 'Canal loop, finally dry.' 20:05,
@@ -5548,7 +5555,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `(-3, true, "followers")` → `{0, followers}`; `(1, true, "following")` → `{1, following}`; `(0, false, "following")` → `{"", Following}`.
 - `levelChip(xp: 9000)` matches `^Level \d+ · \w+` (`Level 13 · Dedicated`); `xp 50` → `Level 1 · Sprout`; `100` → `Level 2 · Sprout`;
   `0`, nil, `"x"` → `""`. Mira's AppView XP reads `Level 14 · Dedicated` (check-preview-social).
-- `streakWords({23, day})` → `23-day streak`; `{6, week}` → `6-week streak`; `{1, day}` → `1-day streak`; `{2, month}` → `2-day streak`; nil → `""`.
+- `streakWords({23, day})` → `23-day streak`; `{6, week}` → `6-week streak`; `{1, day}` → `1-day streak`; (`{2, month}` → `2-day streak` in the JS: a schedule has no month, so no Swift form); nil → `""`.
 - `bestStreak(false | nil, fixture.checkins.value, records, NOW_FRIENDS)` → nil; `(true, …)` → length ≥ 23, unit day.
 - Tiles (artboard fixture rows `{uri, did, handle, kind: substrate, name, record: value}`): Run → `["Run", "14.1", "km", "this week", "brick"]`;
   Reading → `("4h 31m", "this week")`; Garden log quote matches `Garlic in`; Stretch → `("5", "days")`; Kitchen reno with no entries →
@@ -7315,3 +7322,18 @@ a string, so a non-string aggregation is no sum in either runtime
   (08's `ChallengeCountProblem`) or K2.8 (`Challenge.progress`, C-153).
   No new files, suites, rulings or owner questions; the new 5.15 and
   5.17 rows go in `ChallengeTests` and `ShareLogTests`.
+
+## Update log (2026-12-25: as built)
+
+Built (README K2.8, K2.9). Corrected in place: §2.5's `goalPhrase`, §3.9's
+tiers, §5.8, §5.10. The rest, where §3 and the files differ:
+
+| Section | As built |
+|---|---|
+| §3.3 | `FeedItem.fromRecords` takes `trackerURI:` and `trackerSpace:` too: the route rule asks whether the tracker is in a space |
+| §3.4, §3.5 | `FriendsFeed.itemTime`, `FriendsOccurrences.authorsToRead` and `FriendsProfile.latestEntry` take `cal:`; a workout's tile reads `TrackerMetrics.deriveMetric`, not the tracker page |
+| §3.6, §3.7 | `Challenge.lifecycle` and `draftBlocker` take `cal:`; `gapWords` takes `locale:`; `buildTemplate` is generic over `TemplateDraft`; `TargetKind` is in `GroupsDraft.swift` |
+| §3.10 | `datasetShareLine` takes no `locale`; `challengeCardEmbed` is built; `SharePayload` has `firstRun: Bool?` |
+| §5.10 | the "count" rows' goal carries `basis: count`, not `aggregation: count`; "rolling" is `period: rolling` with `rollingWindowDays` |
+| §5.16 | the workout's column reads "Average heart rate and routes" |
+| §5.19 | a `Badge` is data, so "a test that throws gives nil" has no form |

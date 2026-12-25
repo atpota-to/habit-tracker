@@ -240,9 +240,9 @@ the web paths they serve:
 ### 1.3 Runtime concerns shared by every screen here (TrackerKit)
 
 - **`AppViewTrust`** (port of `useFriendsAppView`; declare it
-  `@MainActor @Observable public final class AppViewTrust` with `public
-  static let shared`, which compiles under Swift 6 strict concurrency on
-  Linux, so views read it synchronously): `configured` (a Supabase client
+  `@MainActor @Observable public final class AppViewTrust`, one an
+  `AppContainer` holds and hands on, with no `static let shared`: a test and a
+  preview have their own): `configured` (a Supabase client
   exists, `!!supabase`), `live` (any AppView read this session came back
   with something: `markLive()` from every read that returns rows,
   idempotent; `live` is reported only while `configured`), and `state`:
@@ -1003,8 +1003,8 @@ cards apart).
     (eye-slash) else `Make {who} public` (globe), where `who` is `it` on a
     single-entry card, else the entry's short name (`entryNames`: "Run",
     "Run 8.4 km" when two share a name, "Strength: Squat", "Garden log
-    (2)"). It calls `setEntryVisibility(tracker, entry, "unlisted" |
-    "public")` (OFF) and on success (`ok`) toasts (info, 4 s) `{long name}
+    (2)"). It calls `setEntryVisibility(tracker, entry, .unlisted |
+    .public)` (OFF) and on success (`ok`) toasts (info, 4 s) `{long name}
     is public: on your profile and in friends’ feeds.` or `{long name} is
     off your profile. It can still be looked up.` An entry's visibility is
     its own `visibility`, else the tracker's; anything but `public` reads as
@@ -1653,7 +1653,7 @@ its time is after `seenAtOpen`, ` · `, and the clock `18:50`
 follow/referral → the actor's profile (`.profile(actor: handle ?? did)`);
 invite/join or a challenge subject → `.challenge(uri:)`; like or an entry
 subject → `.activity(uri:)`; anything else → the record's permalink route
-(`RouteParser.recordPath(uri)`), or no link.
+(`Permalinks.recordPath(forUri:)`), or no link.
 
 ### 4.4 Accessibility and idioms
 
@@ -3641,7 +3641,7 @@ the same everywhere; §19).
 action). It is also where Stripe's checkout returns (`?support=success&
 session_id=…` or `?support=cancelled`; §12.8). Native back: `You`.
 
-### 11.2 The rows model (`SettingsRowsModel`, port of `useRows`)
+### 11.2 The rows model (`SettingsRows`, port of `useRows`)
 
 One model for both surfaces: You's one list (`layout: .list`) and the
 Settings page (`layout: .sections`, `full: true`). Each row `{ id, group,
@@ -4287,8 +4287,9 @@ foot.
    saves now and syncs later.` (first run's line, less `You’re offline.`).
 4. `Field` `Name` (max 64, `DISPLAY_NAME_MAX`: the lexicon's
    `maxGraphemes: 64` / `maxLength: 640`; the web's `<input maxLength>`
-   actually counts UTF-16 units, so it is stricter for emoji; limiting to 64
-   grapheme clusters in Swift stays lexicon-valid; `.textContentType(.name)`;
+   actually counts UTF-16 units, so it is stricter for emoji. iOS counts them
+   too (64, and 256 for About you): 64 family emoji are 1,600 bytes, over the
+   lexicon's `maxLength`; `.textContentType(.name)`;
    placeholder your Bluesky name, else `@handle`; hint `Leave it empty to
    use your Bluesky name.` when you have one, else `Leave it empty to show
    your handle.`).
@@ -4504,7 +4505,7 @@ whole of them (`ownRecordsState == .known`):
 | `.contextMenu` on cards, tiles and rows | The More menu's items on long press | `FriendCardView`, `PublicTilesGrid`, member rows |
 | Swipe actions | `Unblock` on Blocked accounts, `Remove` on a group's members (owner), `Follow`/`Unfollow` on people lists | §5.8, §6.6, §17 |
 | `.refreshable` | Friends, profile, notifications, leaderboard, You | per screen |
-| Haptics (`.sensoryFeedback`) | like (light impact), follow (selection), join (success), copy link (success), block (warning) | gated by `preferences.haptics` (`setHaptics`) |
+| Haptics (`.sensoryFeedback`) | like and follow (light impact, §5.4), join (success), copy link (success), block (warning) | gated by `preferences.haptics` (`setHaptics`) |
 | Foundation Models (on-device) | `Suggest` names in Start something together (§8.8), and optionally a group name in New group; only when `SystemLanguageModel.default.availability == .available`; always a suggestion the user taps, never auto-filled | open question 7 |
 | HealthKit | File 20 keeps Health-derived values on the device by default and makes publishing them an explicit per-tracker consent; a challenge's board needs published entries, so "the challenge join flow asks at join time". The join sheet adds that ask for a compatible tracker linked to Apple Health but not published (§7.9). Otherwise a Health-filled tracker qualifies by `compatibleTrackers` like any other | `JoinChallengeSheet`, file 20 |
 
@@ -5642,3 +5643,24 @@ tokenizer became a linear scanner (with a TEST-ONLY `gpxTokensForTest`),
 names the new export; 09 alone cites those parts (00's Web baseline). None
 of this spec's web files changed, so nothing in it changes but the front
 matter, which now names main (`git diff 7ad3c23e d56a5833`).
+
+## Update log (2026-12-25: as built)
+
+Built (README A5.11 to A5.15, K2.8, K2.9, K3.6, K3.8). Corrected in place:
+§1.3, §8's `setEntryVisibility`, §9.1's link rule, §11.2, §15.2 item 4, §18. The
+rest, where this spec and the files differ:
+
+| Section | As built |
+|---|---|
+| §1.2 | a public challenge opened cold has no bar on an iPad, as on the web |
+| §1.3 | `SocialCaches` is a class; what strangers' records can hold is capped (C-240) |
+| §3 | a report's draft outlives the app being stopped behind the sign-in; it goes once sent, closed, or the account changes |
+| §7, §14 | `FriendsGroupsModel` and `SpaceSettingsModel` are TrackerKit's (`Store/Social/`) |
+| §10 | the badge someone wears is drawn with `BadgeIcon`, where the web prints the emoji |
+| §11.4 | no Check for a new version; Acknowledgements follows the version line |
+| §12.1 | VoiceOver starts on the sheet's title, as in every sheet |
+| §17 | blocking and unblocking queue their write and can't fail there, so the two "Couldn’t …" toasts have nothing to say them |
+| §19.1 item 23 | mended here: a nameless check-in reads "Add it to a check-in" (`JoinCheckin.name` is optional) |
+| §20 | `SettingsRows` names what a row opens by `SettingsRows.Opens`; `ThreadGate.edgeKey` is nil where the web's is `""`; `SupportStatus` is part of 24's `SupportModel` |
+
+Small headings are Gabarito (C-245).

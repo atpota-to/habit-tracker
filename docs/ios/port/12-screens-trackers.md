@@ -311,9 +311,10 @@ needs an account, 14's sheet: Add a book or Log a film), which these
 screens call with the tracker's URI alone (`uri` and `film` are passed
 only by 14's own parts). A deep link builds the full stack:
 `[.tracker(uri)]` under the Trackers tab for a settings link
-(`[.tracker(uri), .trackerSettings(uri, section)]`), so the system back
-button leads to the page, then to Trackers (the web's
-`useBack(trackerPath(uri), name)`).
+(`[.tracker(uri), .trackerSettings(uri, section: nil)]`, and a section's on
+top of that: `[.tracker, .trackerSettings(nil), .trackerSettings(section)]`),
+so the system back button leads from a section to the whole settings, then the
+page, then Trackers (the web's `useBack`: a section goes back to its settings).
 
 A record link whose `:actor` is a handle reaches `TrackerRouteView` and
 `TrackerSettingsView` with `uri == nil` until 11's port of
@@ -1139,8 +1140,9 @@ joined`.
   isShown)`, not `boardGroups.moveMember`), written at once through
   `setAreaMembers`. Announces `{name} moved to {i} of {n}.` (polite, `n`
   the drawn count) and keeps focus on the pressed button (at an end it
-  stays, inert). Native: also offer `.onMove` in an `EditButton`-driven
-  `List`, and keep the two buttons as `accessibilityActions` ("Move up",
+  stays, inert). Native: the rows can be dragged too (`.reorderable()` in a
+  `.reorderContainer`, since the page is a scroll view; there is no `List` and
+  no `EditButton`), and keep the two buttons as `accessibilityActions` ("Move up",
   "Move down") on each row so VoiceOver and Switch Control get the same
   one-step moves and the same announcement.
 - **Remove** (`useArea.remove`): written at once; toast `Removed {name}
@@ -1920,7 +1922,8 @@ conflicts: false`. The foot in flow is no ScrollFoot and has no fade.
 ### 7.3 The body (`TrackerBodyView(tracker, compact:, headingLevel:, editable: true, history: true, conflicts: true)`)
 
 In order (sections 24 pt apart; 20 pt in the compact inspector, where
-section titles become 14/20 at 700 `dim` and lose their 44 pt head):
+section titles become 14/20 at 700 `dim`, as artboard DD3 draws them, and lose
+their 44 pt head; the web's rule for them never matches, web-faults.md):
 
 1. compact only: **`TrackerFigure`** (the inspector's figure, DD3): label
    14/20 at 700 `dim`, the figure 40/44 display 800 with its unit 16 at 700
@@ -2973,8 +2976,7 @@ repeats no count.
   `Step {i}`. Remove → `store.removeMilestone` then toast `Removed {title}`
   (`the step`) (info, 6 s) with `Undo` (puts it back at its index via
   `updateTracker(milestones:)`); focus moves to the field now in its place.
-  Native: `List` with `.onMove` and `.onDelete` in edit mode plus the same
-  accessibility actions.
+  Native: the same buttons, plus the same accessibility actions.
 - Writes (`ProjectStepsModel`, port of `useProjectSteps`): each reads the
   project's **current** record (`store.tracker(byUri: uri)`) so quick edits
   never undo each other; titles are clamped to 200 graphemes and 400 UTF-8
@@ -3046,7 +3048,8 @@ repeats no count.
    the opponent; the legend hidden when solo), a control per round field:
    toggle → checkbox with its label; choice → `SelectMenu` with `Pick
    one` first; number/duration/rating → a numeric `ConceptField` with its
-   unit (`.keyboardType(.decimalPad)`); text → a text field (max 300). With
+   unit (`.keyboardType(.decimalPad)`; on an iPad `.numbersAndPunctuation`,
+   as every number field); text → a text field (max 300). With
    one field per side the field labels hide (the legend names the side).
    Errors after a try: `A number, like 12 or 7.5` on the bad field;
    nothing typed: `Type a score first.` (alert line). Submit `+ Add round
@@ -4992,7 +4995,8 @@ form keeps its draft only while on screen).
   the question (the swipe-back gesture is off while hidden), and
   `AppRouter` asks the screen's `canLeave()` before a programmatic move. A
   tab switch keeps the page (and its draft) alive, so it needs no question.
-  Duplicate and Delete set the bypass first.
+  Delete sets the bypass first; Duplicate doesn't, so with unsaved edits
+  opening the copy asks, as on the web.
 - **An account change over unsaved changes** (P9.1, §1.6). 11 §2.1
   empties every tab's path on a switch, an added account or a sign-out
   that carries on, this page's too, so a draft kept alive in another tab
@@ -7146,3 +7150,24 @@ tokenizer became a linear scanner (with a TEST-ONLY `gpxTokensForTest`),
 names the new export; 09 alone cites those parts (00's Web baseline). None
 of this spec's web files changed, so nothing in it changes but the front
 matter, which now names main (`git diff 7ad3c23e d56a5833`).
+
+## Update log (2026-12-25: as built)
+
+Built (README A5.6 to A5.10, A5.13, K2.9). Corrected in place: §1.2, §3.5,
+§7.3, §8.3's steps, §8's scorecard fields, §10.11. The rest, where this spec
+and the files differ:
+
+| Section | As built |
+|---|---|
+| §1.1 | `RemoteTrackerViewModel` and `RemoteEntriesReader` are TrackerKit's (`Store/Social/`), as every other social page's model is |
+| §2.5, §3 | `rowReading` and `tileModel` take `device:` (05's log) |
+| §3.4 | the count an area's head reads ("7 trackers") leaves out the private trackers set aside; only Delete's question counts them |
+| §7.13 | the import sheet is always at its full height on a phone |
+| §9.1 | an address that names no record says the tracker is gone (the web's page loads for ever); a copy the store refuses says "Couldn’t copy that tracker. Try again." |
+| §10.1 | one settings model a tracker, held weakly by address in the router |
+| §10 | a date stops growing at the third accessibility size, where the system's compact picker is as wide as the page; a date and its clear button, a card's heading and Remove, and a pair of fields then stand one over the other |
+| §10 | exports go through the share sheet, and the file is made when it is asked for |
+| §13 | `startGoal`, `startOn`, `readsAs` and `currentFigure` are in `GoalCards`; `ChartDraft` is `ChartSheetState`; the page parts not named here are listed at 00 §4's "As built" |
+
+Small headings are Gabarito (C-245). `contextMenu(preview:)` gets none of the
+app's environment, so a preview is handed what it draws with.

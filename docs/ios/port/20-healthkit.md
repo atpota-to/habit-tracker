@@ -516,8 +516,9 @@ extension HealthSync {
         }
     }
 
-    /// One day at a time. Use this for the recent reconcile window: the iOS 27 forum report says
-    /// collection buckets can come back empty while this query is right.
+    /// One day at a time. As built it only stands in when the collection says nothing: it counts a
+    /// sample across midnight whole, on both days (1,000 and 1,000), where the collection shares it
+    /// out (750 and 250). Seen on iOS 27.2, 2026-12-24.
     func dayValue(_ type: HKQuantityType, unit: HKUnit, aggregation: HealthAggregation,
                   on day: Date, calendar: Calendar = .autoupdatingCurrent) async throws -> Double? {
         guard let options = aggregation.statisticsOptions else { throw HealthSyncError.notQuantity }
@@ -728,8 +729,10 @@ extension HealthSync {
     /// `while (results.addedSamples != []) && (results.deletedObjects != [])`, which stops as soon as
     /// either list is empty; the stop condition here is "both empty".)
     /// With no saved anchor, the first drain returns the type's whole history (Apple: "Pass nil to
-    /// receive all the matching samples"). Run that first drain at link time in the foreground, not
-    /// in a background wake.
+    /// receive all the matching samples"). As built the first anchor is made at link time, from the
+    /// samples themselves: a query whose answer is empty gives the anchor of the start, not of the
+    /// store's last row, so a type with nothing recent keeps no anchor until something changes.
+    /// An anchor is committed only when what changed was carried through (`healthChanged` true).
     func drainChanges(for type: HKSampleType, batch: Int = 500) async throws -> (Changes, HKQueryAnchor?) {
         var changes = Changes()
         var anchor = anchors[type.identifier]
@@ -1429,7 +1432,8 @@ public struct HealthWorkoutLedger: Sendable, Hashable, Codable {
 }
 ```
 
-The app keeps the ledger in `Application Support/health-workouts.json`, written atomically with
+The app keeps the ledger in `Application Support/health-workouts.json`, through 25's
+`HealthDeviceFileStore` (no store of its own), written atomically with
 `.completeFileProtectionUntilFirstUserAuthentication` and `isExcludedFromBackup = true` after
 each write (25's `HealthDeviceFile` pattern). It holds rkeys only, never a uuid or a figure. A
 tracker's entry is removed when it's unlinked, deleted, or stops reading on this device.
@@ -1467,16 +1471,18 @@ workout in start order:
 9. It matches an earlier workout of this pass (`WorkoutRoute.sameWorkout`), for example the
    Watch's run and another app's copy of it in Health: one is kept and the other is `.duplicate`.
    Keep the one with a route, then the one with more fields, then the earlier start, then the
-   lower rkey.
+   lower rkey. The best is kept first and a workout goes only if it is the same as one that
+   stays, so three in a row whose last is the best keep the run. Two that start together can share
+   an rkey (1 in 1,024): the second is `.duplicate`, whatever its distance.
 10. `Workout.importFields(tracker, summary)` is empty: `.noFigures` (02 `importWorkouts` would skip
     it as `invalid`). Step 2 already refused a workout `importProblem` names; this is the one whose
     figures fill no column the tracker has on.
 11. Otherwise it's an overlay row (`auto: true`, all its fields, hr included, and its route) and a
     copy. With `routes` set, no route, and an end under 15 minutes before `now`, it's `waiting`.
     A copy that would hold no cell (`importFields(tracker, copySummary(summary))` empty: only `hr`
-    or `hrMax` on) and no route is not made: the workout stays an overlay row only, so 02 never
-    gets a row it skips as `invalid` on every pass (the web's `importWorkouts` refuses a row with
-    no fields, part or route; C-217).
+    or `hrMax` on) is not made, route or not: the workout stays an overlay row only, so 02 never
+    gets a row it skips as `invalid` on every pass (the web's `importWorkouts` answers `invalid`
+    for a row with no fields, whatever else it has; C-217).
 
 **Copying.** Copies run only after a whole load this session (rule 9, `state.loadedAt`), because
 `rows`, `held` and the parts must be complete. Before that, a row already on the PDS would look
@@ -1500,7 +1506,7 @@ does, for a tracker with a private column (08 `fieldPrivacy.privateFieldKeys`) a
 private routes: `privatePartSpace` set → the call as above; `partsState.reachable` false
 (unavailable) → each copy's private cells are removed first, as the copy confirmation said ("the
 app doesn’t copy its …", 25), so the store's unsaved-values toast never comes from a Health pass,
-and a copy left with no cell and no route isn't sent; otherwise (still loading) no call this pass,
+and a copy left with no cell isn't sent; otherwise (still loading) no call this pass,
 the copies stay overlay rows like `waiting`'s, and the next pass tries again. A private route or
 private column where the personal space can't be written is saved nowhere, never public (02
 `routeWriteState`). Copies are queued oldest first, with one call per pass, so a burst of Health
@@ -1529,7 +1535,9 @@ answers. The occurrence is a public record, and naming a device-only row in it w
 the workout's start. A run answered by hand and the Health run of it then pair by step 8.
 
 **Waking.** Observe `workoutType()` (an object type, so `.immediate`, as §5.4 picks), and
-`HKSeriesType.workoutRoute()` while a reader's routes are on **[unverified]**. A wake re-reads the
+`HKSeriesType.workoutRoute()` while a reader's routes are on (seen on iOS 27.2: a route saved
+after its workout wakes the observer once and says of which day it is, never of which workout; a
+deleted one says neither). A wake re-reads the
 reader's window rather than only the anchored adds, because the plan needs the whole window for
 steps 6 to 9. Workouts are few, and routes are read once per new rkey. The anchored drain only says
 that something changed. A window longer than 30 days (copying history) runs in the foreground
@@ -1829,9 +1837,15 @@ record's own `unit` and `scale` fix what's stored (§5.2), so the link never nam
 
 ## 12. Not verified yet (check on a device or ask Apple)
 
-1. What a save does with an equal or lower `HKMetadataKeySyncVersion` (ignored or an error).
-2. Whether sync-id replacement covers `HKWorkoutBuilder.finishWorkout()` and `HKStateOfMind`.
-3. Whether `HKStateOfMind` accepts empty `labels`/`associations`.
+**Answered on an iOS 27.2 simulator, 2026-12-23 to 24:** items 1, 3, 8, 10, 16 and 17 whole and 2
+for workouts, each in its line. The rest, and a background wake, a locked phone, a Watch's
+workouts and a second device, need a phone.
+
+1. What a save does with an equal or lower `HKMetadataKeySyncVersion`. **Equal replaces the sample;
+   lower is ignored, with no error. After a delete any version is taken.**
+2. Whether sync-id replacement covers `HKWorkoutBuilder.finishWorkout()` (**yes: one workout left, the
+   newer**) and `HKStateOfMind` (not tried).
+3. Whether `HKStateOfMind` accepts empty `labels`/`associations`. **It does.**
 4. Which types refuse **share** authorization. Docs confirm only `walkingHeartRateAverage`.
    `appleExerciseTime`, `appleStandTime`, `appleStandHour` and `appleMoveTime` are believed disallowed.
    We never request them for writing.
@@ -1839,10 +1853,12 @@ record's own `unit` and `scale` fix what's stored (§5.2), so the link never nam
 6. The status of the iOS 27 `HKStatisticsCollectionQueryDescriptor` empty-bucket report in 27.1 and 27.2 (no Apple reply).
 7. Whether `enableBackgroundDelivery` registration persists across launches. We call it every launch anyway.
 8. The exact limited-history choices. A developer reports "Past 30 Days and Future Data" vs "All Recorded
-   Data and Future Data". Apple's docs say only "a recent limited window".
+   Data and Future Data". Apple's docs say only "a recent limited window". **Those are the words, on a
+   second page after the types. The boundary is the moment of the grant less 30 days, so the first
+   whole day is the next one.**
 9. The unit text and aggregation style of `heartRateVariabilityRMSSD` (the doc page has no discussion yet).
 10. Whether HealthKit prorates cumulative samples that straddle a day boundary in per-day
-    `HKStatisticsQueryDescriptor` runs the way the collection query does.
+    `HKStatisticsQueryDescriptor` runs the way the collection query does. **It doesn't (§5.2).**
 11. Apple Health's own convention for which day a night of sleep belongs to (we use 18:00 → 18:00, ending on the wake day).
 12. Whether Swift 6.4 / SE-0463 imports `HKObserverQueryCompletionHandler` as `@Sendable` in any context.
     The `ObserverAck` box is harmless either way. Also whether the handler may be called from a thread other
@@ -1855,11 +1871,15 @@ record's own `unit` and `scale` fix what's stored (§5.2), so the link never nam
 16. Workouts (§7.6), none of which were in the 2026-10-20 pass: the `HKWorkoutActivityType` cases
     and distance types in §7.6's sport table (`.distanceRowing` above all); `.cyclingCadence` and its
     unit; `HKQuery.predicateForWorkouts(with:)`; `HKMetadataKeyElevationAscended` and its value
-    type; whether `workout.statistics(for:)` needs read permission for each quantity type.
+    type; whether `workout.statistics(for:)` needs read permission for each quantity type. **All as
+    §7.6 has them, the elevation a quantity. `statistics(for:)` needs none of its own: a run gave its
+    calories after Active Energy was refused on Apple's sheet. So asking a column's type is for
+    the person to see, never a condition for its figure; the columns decide (I-123).**
 17. Routes: `HKSeriesType.workoutRoute()` as a read type and as an observer type; reading the
     locations through `HKWorkoutRouteQuery` or a descriptor; whether a route sample can be saved
     after its workout (the 15-minute wait); that a negative `horizontalAccuracy` marks an invalid
-    fix; that reading a route's locations needs no Core Location permission or purpose string.
+    fix; that reading a route's locations needs no Core Location permission or purpose string. **All
+    yes. HealthKit keeps such a fix as given, so the app leaves it out itself.**
 18. That a workout another device of this app saved has `HKSource.default()` as its source here.
     The sync-id prefix check covers it either way.
 19. Whether `HKWorkout.uuid` is stable across a person's devices once Health syncs it. If it isn't,
@@ -2384,3 +2404,21 @@ carry a `health` link (§10), so neither needs anything else here.
 - 02 (for its own spec): the Swift `syncConnectedTracker` takes optional `records` and `capped`
   (#176's library path). §7.3's Health pass is its own reconcile and never calls it.
 - README: S0.9 and S0.10 need nothing of 20 beyond this log (the §7.3 sentence).
+
+## Update log (2026-12-25: as built)
+
+Built (README K2.10, K3.7, K3.7b, N6.3a to N6.3c). Corrected in place: §5.2, §5.4,
+§7.6's steps 9 and 11, Copying, Waking and the ledger, §12. The rest, where this
+spec and the files differ:
+
+| Section | As built |
+|---|---|
+| §4 | a type never asked about fails every query with `errorAuthorizationNotDetermined`, and an observer of several types dies of one such type, so there is one observer for each |
+| §5.2 | a tracker's unit changed since linking gives no figure rather than a wrong one (`HealthMapping.fits`); a statistic a type can't give is refused before HealthKit, which would raise |
+| §6 | a weight for a day gone by is saved at midday, or a second after what was last weighed that day; no sample lies in the future; a link that only saves works without reading ever being asked for |
+| §7.6 | `skipped` is keyed by the workout's uuid; a route is asked for again for a day after its workout, though a copy waits only 15 minutes; a pass whose routes were never asked for copies the workouts without them |
+| §7.6 | `HealthWorkoutLedgerFileStore` was not written: `HealthDeviceFileStore("health-workouts.json")` is the one file code |
+
+The keys, times and routes of 60 varied workouts saved to and read from HealthKit on a
+simulator were the web's own (`importRkey`, `importTimes`, `storedRoute`, `importFields`).
+A Health consent names the metric or the sport it was given for (C-244, 25).
