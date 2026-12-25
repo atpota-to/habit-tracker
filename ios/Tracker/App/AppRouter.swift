@@ -23,6 +23,10 @@ import TrackerKit
     var friendsPath: [AppRoute] = [] { didSet { changed(from: oldValue, to: friendsPath) } }
     var youPath: [AppRoute] = [] { didSet { changed(from: oldValue, to: youPath) } }
 
+    /// The pages with a bar of their own at their foot, on a phone. One stays
+    /// here after it has gone: opened again, it says anew.
+    private var ownFeet: Set<PageOfPlace> = []
+
     /// The flow over the places.
     private(set) var flow: FlowRoute?
     /// Edit profile, a sheet over You.
@@ -120,6 +124,22 @@ import TrackerKit
     /// answers as the page under it.
     func path(showing place: Place) -> String {
         path(of: place).lazy.compactMap(\.path).last ?? rootPath(of: place)
+    }
+
+    private struct PageOfPlace: Hashable {
+        var place: Place
+        /// None is the place's own page.
+        var route: AppRoute?
+    }
+
+    /// Whether the page on top of a place's stack has a bar of its own in place
+    /// of the tab bar.
+    func hasOwnFoot(_ place: Place) -> Bool { ownFeet.contains(PageOfPlace(place: place, route: path(of: place).last)) }
+
+    func setOwnFoot(_ hasFoot: Bool, at route: AppRoute?, in place: Place) {
+        let page = PageOfPlace(place: place, route: route)
+        guard ownFeet.contains(page) != hasFoot else { return }
+        if hasFoot { ownFeet.insert(page) } else { ownFeet.remove(page) }
     }
 
     /// The page showing, as the web's `location.pathname` (and a group page's query).

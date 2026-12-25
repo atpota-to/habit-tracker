@@ -196,6 +196,18 @@ private let putMember = "com.atproto.simplespace.putMember"
         model.stop()
     }
 
+    /// Each is asked for by name, 25 at a time: a record naming ten thousand
+    /// would ask four hundred times each time its page opens.
+    @Test func aChallengeThatNamesEveryone() async throws {
+        let everyone = (0 ..< 10_000).map { JSONValue.string("did:plc:p\($0)") }
+        let (social, model, _) = try await mine(["allowlist": .array(everyone)])
+        #expect(model.invited.count == 500 && model.invited.last?.did == "did:plc:p499")
+        await social.until { social.net.asked("app.bsky.actor.getProfiles").count == 20 }
+        await social.settle()
+        #expect(social.net.asked("app.bsky.actor.getProfiles").count == 20)
+        model.stop()
+    }
+
     @Test func addingPeopleToItsGroup() async throws {
         let social = try await SocialWorld.inGroups([SocialWorld.Net.row(crew, me, .folder, "self", ["name": "Crew", "members": []])])
         let made = try #require(social.store.createChallenge(km(), space: crew))

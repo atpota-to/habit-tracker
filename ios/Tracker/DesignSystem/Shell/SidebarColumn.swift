@@ -187,6 +187,8 @@ struct SidebarColumn<Sync: View>: View {
             .padding(Space.s2)
         }
         .buttonStyle(SidebarButtonStyle())
+        // The handle as it is, without the breaks it is drawn with.
+        .accessibilityLabel(Text(verbatim: [account.name, account.handle].filter { !$0.isEmpty }.joined(separator: ", ")))
     }
 }
 

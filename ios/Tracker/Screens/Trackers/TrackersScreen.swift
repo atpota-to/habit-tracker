@@ -10,14 +10,18 @@ struct TrackersScreen: View {
     @Environment(AppRouter.self) private var router
     @Environment(TrackerStore.self) private var store
     @Environment(\.layoutMode) private var layout
+    @Environment(\.colorScheme) private var colorScheme
     @State private var isSearchOpen = false
     /// The area whose Open on Trackers led here, until its heading is drawn.
     @State private var arriving: String?
     /// Counts the presses on the tile that is up already: the panel's title
     /// takes VoiceOver again.
     @State private var asked = 0
+    /// The page's own width: all of it, while the panel lies over the page.
+    @State private var pageWidth: CGFloat = 0
     @FocusState private var isSearching: Bool
     @AccessibilityFocusState private var heardTile: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollViewReader { scroller in
@@ -44,6 +48,7 @@ struct TrackersScreen: View {
             .refreshable { await store.refresh() }
         }
         .background(layout == .phone ? Palette.page : Palette.canvas)
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { pageWidth = $0 }
         .placePage("Trackers")
         .shortcutSearch($isSearching)
         // One that came with the page, from Siri: the phone's field is there only once it is opened.
@@ -62,13 +67,18 @@ struct TrackersScreen: View {
     }
 
     /// An inspector keeps the page and the panel out of the status bar's strip,
-    /// which showed the system's white over the canvas: each runs up under it.
+    /// which showed the system's white over the canvas: each runs up under it,
+    /// and so does the shade over the page when the panel lies on it (upright).
     private var underStatusBar: some View {
-        HStack(spacing: 0) {
-            layout == .phone ? Palette.page : Palette.canvas
-            if selected != nil { Palette.page.frame(width: Size.inspectorW).transition(.move(edge: .trailing)) }
+        GeometryReader { place in
+            let isOver = selected != nil && pageWidth > place.size.width - Size.inspectorW / 2
+            HStack(spacing: 0) {
+                (layout == .phone ? Palette.page : Palette.canvas)
+                    .overlay(Color.black.opacity(isOver ? colorScheme == .dark ? 0.48 : 0.2 : 0))
+                if selected != nil { Palette.surface.frame(width: Size.inspectorW).transition(reduceMotion ? .opacity : .move(edge: .trailing)) }
+            }
+            .animation(.default, value: selected != nil)
         }
-        .animation(.default, value: selected != nil)
         .ignoresSafeArea()
     }
 

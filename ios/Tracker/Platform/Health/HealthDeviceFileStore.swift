@@ -39,10 +39,19 @@ nonisolated struct HealthDeviceFileStore: HealthDeviceFile {
     /// `health-device.json` becomes `health-device.unreadable.json`, over an
     /// earlier one.
     func moveAside() throws {
-        let aside = url.deletingPathExtension().appendingPathExtension("unreadable").appendingPathExtension(url.pathExtension)
         guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return }
         try? FileManager.default.removeItem(at: aside)
         try FileManager.default.moveItem(at: url, to: aside)
+    }
+
+    func removeAside() throws {
+        do {
+            try FileManager.default.removeItem(at: aside)
+        } catch CocoaError.fileNoSuchFile {}
+    }
+
+    private var aside: URL {
+        url.deletingPathExtension().appendingPathExtension("unreadable").appendingPathExtension(url.pathExtension)
     }
 }
 

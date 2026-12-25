@@ -47,12 +47,19 @@ private struct SaysWindowControls: ViewModifier {
             }
     }
 
-    /// A corner without them is the screen's or the window's curve, the same at
-    /// both ends.
     private static func controls(in window: GeometryProxy) -> CGSize {
-        let start = window.containerCornerInsets.topLeading, end = window.containerCornerInsets.topTrailing
-        guard start.width > end.width + 1 else { return .zero }
-        return CGSize(width: start.width, height: max(start.height - window.safeAreaInsets.top, 0))
+        let corners = window.containerCornerInsets
+        return CGSize.windowControls(leading: corners.topLeading, trailing: corners.topTrailing, safeTop: window.safeAreaInsets.top)
+    }
+}
+
+extension CGSize {
+    /// The room the buttons take of a window whose top corners take this much. A
+    /// corner without them is the screen's or the window's curve, the same at
+    /// both ends.
+    nonisolated static func windowControls(leading: CGSize, trailing: CGSize, safeTop: CGFloat) -> CGSize {
+        guard leading.width > trailing.width + 1 else { return .zero }
+        return CGSize(width: leading.width, height: max(leading.height - safeTop, 0))
     }
 }
 

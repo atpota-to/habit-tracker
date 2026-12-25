@@ -125,6 +125,7 @@ struct UnitPrecision: View {
                     label: "Unit", text: form.binding(\.config.unit, or: ""), prompt: InputEditor.unitExample(form.draft), maxLength: ColumnEditor.unitMax
                 )
                 .formShare(least: 96)
+                .accessibilitySortPriority(1)
                 step(kind)
             }
         }

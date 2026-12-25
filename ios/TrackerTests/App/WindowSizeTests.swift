@@ -178,4 +178,42 @@ import UIKit
             #expect(Self.text(field) == typed && field.isFirstResponder, "\(words): what was typed at \(size.width)")
         }
     }
+
+    // MARK: The window's own buttons
+
+    /// As iPadOS 27 says them: a window's three buttons, or its curve alone.
+    @Test func onlyAWindowWithButtonsLeavesThemRoom() {
+        let curve = CGSize(width: 22, height: 22)
+        #expect(CGSize.windowControls(leading: CGSize(width: 66, height: 53), trailing: curve, safeTop: 10) == CGSize(width: 66, height: 43))
+        #expect(CGSize.windowControls(leading: curve, trailing: curve, safeTop: 10) == .zero)
+        #expect(CGSize.windowControls(leading: .zero, trailing: .zero, safeTop: 24) == .zero)
+    }
+
+    /// A page's first line begins under them and a bar's first button after
+    /// them, each less the room it leaves anyway.
+    @Test(arguments: [CGSize.zero, CGSize(width: 66, height: 43), CGSize(width: 10, height: 8)])
+    func wordsStartClearOfTheButtons(_ controls: CGSize) throws {
+        var line = CGPoint.zero, button = CGPoint.zero
+        let page = ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Color.red.frame(width: 20, height: 20)
+                    .onGeometryChange(for: CGPoint.self) { $0.frame(in: .global).origin } action: { line = $0 }
+                Color.red.frame(width: 20, height: 20)
+                    .onGeometryChange(for: CGPoint.self) { $0.frame(in: .global).origin } action: { button = $0 }
+                    .startsAfterWindowControls(16).padding(.leading, 16)
+            }
+            .padding(.top, 12).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .startsUnderWindowControls(12)
+        .environment(\.windowControls, controls)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 400, height: 400)
+        window.rootViewController = UIHostingController(rootView: page.ignoresSafeArea())
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        #expect(line.y == max(controls.height, 12))
+        #expect(button.x == max(controls.width, 16))
+    }
 }

@@ -87,6 +87,7 @@ struct ConnectionSection: View {
                 maxLength: ColumnEditor.unitMax
             )
             .formShare(least: 96)
+            .accessibilitySortPriority(1)
             if ConnectionWords.asksPrecision(at, editor.state) {
                 Group {
                     if let lock = ConnectionWords.precisionLock(at, dates: dates) {

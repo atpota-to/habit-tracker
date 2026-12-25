@@ -82,4 +82,11 @@ import Testing
         let huge = Cricket.state(Self.match(Self.turn(0, [("n20", 1e300)]), Self.turn(1, [("n20", 9_007_199_254_740_991)])))
         #expect(huge.mine.marks["n20"] == 3 && huge.mine.points > 0)
     }
+
+    /// Nor does a record with more turns than anyone plays.
+    @Test func endlessTurns() {
+        let turn: JSONValue = ["key": "n20", "value": 1e12]
+        let match = Self.match(["index": 0, "fields": .array(Array(repeating: turn, count: 480_000))])
+        #expect(Cricket.state(match).mine.points == 1_000_000_000_000_000)
+    }
 }

@@ -126,7 +126,29 @@ nonisolated final class LibraryUITests: XCTestCase {
     }
 
     @MainActor func testTheSheetsPassTheSystemsAudit() throws {
-        try audit(for: [.hitRegion, .sufficientElementDescription, .trait], size: "L")
+        for (sheet, names) in [
+            ("library:Books", ["Add a book", "Close"]),
+            ("library:Books/Piranesi", ["Piranesi", "Susanna Clarke", "Close", "Shelf", "Reading", "On page, optional", "Your stars", "Remove", "Save"]),
+            ("library:Films/Tokyo Story", ["Tokyo Story", "1953", "Close", "Log it"]),
+        ] {
+            let app = open(nil, sheet: sheet)
+            XCTAssertTrue(app.buttons["Close"].firstMatch.waitForExistence(timeout: 60))
+            try assertReads(app, names, sheet)
+            try auditThemes(app, sheet, isSheet: true)
+        }
+    }
+
+    /// The shelves and the pages behind them.
+    @MainActor func testThePagesPassTheSystemsAudit() throws {
+        for (route, names) in [
+            ("detail:Books", ["Books", "This year, 5 books", "Reading now", "Piranesi", "Want to read, 3", "Finished, 6", "Add a book"]),
+            ("detail:Films", ["Films", "This year, 9 films", "Want to watch, 3", "Tokyo Story", "October, 3", "Log a film"]),
+        ] {
+            let app = open(route)
+            XCTAssertTrue(app.staticTexts["This year"].firstMatch.waitForExistence(timeout: 60))
+            try assertReads(app, names, route)
+            try auditThemes(app, route)
+        }
     }
 
     /// Every word can be read, at the largest text. An iPad's sheet leaves the
@@ -144,10 +166,7 @@ nonisolated final class LibraryUITests: XCTestCase {
             try app.performAccessibilityAudit(for: kinds) { issue in
                 XCTContext.runActivity(named: "\(sheet): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
                 guard let element = issue.element else { return kinds == .elementDetection && UIDevice.current.userInterfaceIdiom == .pad }
-                // The system's own: its keys, and on an iPad the strip of
-                // suggestions over them, whose places have no name while empty.
-                let strip = app.otherElements["SystemInputAssistantView"]
-                return [.tabBar, .key, .keyboard].contains(element.elementType) || strip.exists && strip.frame.contains(element.frame)
+                return self.isSystems(element, in: app)
             }
         }
     }

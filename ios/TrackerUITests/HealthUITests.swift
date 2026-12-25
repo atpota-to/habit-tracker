@@ -193,55 +193,34 @@ nonisolated final class HealthUITests: XCTestCase {
         let app = open("settings:Weight/health", health: "samples",
                        ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
         waitFor(app.staticTexts["Not used"].firstMatch, 60)
-        try checkWidth(app, "the section")
+        try assertFits(app, "the section")
         press(app.buttons["Use Apple Health"].firstMatch, in: app)
         waitFor(app.buttons["Next"].firstMatch)
-        try checkWidth(app, "the choices")
+        try assertFits(app, "the choices")
         press(app.buttons["Next"].firstMatch, in: app)
         waitFor(app.buttons["Continue"].firstMatch)
-        try checkWidth(app, "the explainer")
+        try assertFits(app, "the explainer")
         press(app.buttons["Continue"].firstMatch, in: app)
         waitFor(app.buttons["Done"].firstMatch)
-        try checkWidth(app, "the outcome")
-    }
-
-    @MainActor private func checkWidth(_ app: XCUIApplication, _ what: String) throws {
-        let width = app.frame.width
-        func check(_ element: any XCUIElementSnapshot) {
-            if [.button, .textField, .staticText, .radioButton, .switch].contains(element.elementType), !element.frame.isEmpty {
-                XCTAssertLessThanOrEqual(element.frame.maxX, width + 0.5, "\(what): \(element.label)")
-                XCTAssertGreaterThanOrEqual(element.frame.minX, -0.5, "\(what): \(element.label)")
-            }
-            element.children.forEach(check)
-        }
-        for scroll in app.scrollViews.allElementsBoundByIndex where scroll.exists { check(try scroll.snapshot()) }
+        try assertFits(app, "the outcome")
     }
 
     @MainActor func testItPassesTheSystemsAudit() throws {
-        // Words it reads off the picture are looked for on a page alone: round
-        // a sheet it finds the page's own.
-        func audit(_ app: XCUIApplication, _ what: String, isSheet: Bool = false) throws {
-            let kinds: XCUIAccessibilityAuditType = [.hitRegion, .sufficientElementDescription, .trait]
-            try app.performAccessibilityAudit(for: isSheet ? kinds : kinds.union(.elementDetection)) { issue in
-                XCTContext.runActivity(named: "\(what): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-                return issue.element?.elementType == .tabBar
-            }
-        }
         let review = openReview()
         waitFor(review.buttons["Stop everything"].firstMatch, 60)
-        try audit(review, "Apple Health")
+        try auditThemes(review, "Apple Health")
 
         let app = open("settings:Weight/health", health: "samples")
         waitFor(app.buttons["Use Apple Health"].firstMatch, 60)
-        try audit(app, "the section")
+        try auditThemes(app, "the section")
         press(app.buttons["Use Apple Health"].firstMatch, in: app)
         waitFor(app.buttons["Next"].firstMatch)
-        try audit(app, "the choices", isSheet: true)
+        try auditThemes(app, "the choices", isSheet: true)
         press(app.buttons["Next"].firstMatch, in: app)
         waitFor(app.buttons["Continue"].firstMatch)
-        try audit(app, "the explainer", isSheet: true)
+        try auditThemes(app, "the explainer", isSheet: true)
         press(app.buttons["Continue"].firstMatch, in: app)
         waitFor(app.buttons["Done"].firstMatch)
-        try audit(app, "the outcome", isSheet: true)
+        try auditThemes(app, "the outcome", isSheet: true)
     }
 }

@@ -175,6 +175,13 @@ public struct StoreFiles: Sendable, Hashable {
     /// `outbox/outbox.jsonl`: every account's queued ops, each naming its DID.
     public var outboxLog: URL { root.appendingPathComponent("outbox/outbox.jsonl", isDirectory: false) }
 
+    /// `outbox/outbox.unread-<seconds>.jsonl`: where a log that can't be read
+    /// goes, so the app can queue again. It is the only copy of the changes in
+    /// it, so nothing deletes it.
+    public func setAsideOutbox(at seconds: Int) -> URL {
+        outboxLog.deletingPathExtension().appendingPathExtension("unread-\(seconds).jsonl")
+    }
+
     /// `inbox/intents.jsonl`: what an intent in another process asked for.
     public var intentInbox: URL { root.appendingPathComponent("inbox/intents.jsonl", isDirectory: false) }
 
@@ -191,7 +198,7 @@ public struct StoreFiles: Sendable, Hashable {
         }
         try Self.leaveOutOfBackups(root)
         clearHalfWritten(in: snapshotsFolder) { $0.pathExtension == "json" }
-        clearHalfWritten(in: outboxLog.deletingLastPathComponent()) { $0.lastPathComponent == outboxLog.lastPathComponent }
+        clearHalfWritten(in: outboxLog.deletingLastPathComponent()) { $0.pathExtension == outboxLog.pathExtension }
     }
 
     /// A file is replaced by writing another beside it, then renaming that. The

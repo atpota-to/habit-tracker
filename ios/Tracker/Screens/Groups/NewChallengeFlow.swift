@@ -158,7 +158,9 @@ private struct NewChallengePage: View {
                     VStack(alignment: .leading, spacing: 0) { if !isOneColumn { StepList(steps: steps) } }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .staysUnderBar(Space.s6, end: Self.padEnd)
+                        .accessibilitySortPriority(2)
                 }
+                // The columns are read one after another, not line by line across.
                 VStack(alignment: .leading, spacing: Space.s3) {
                     form
                     if !isPhone {
@@ -167,6 +169,8 @@ private struct NewChallengePage: View {
                             .modifier(PadFoot())
                     }
                 }
+                .accessibilityElement(children: .contain)
+                .accessibilitySortPriority(1)
                 if !isPhone { NewChallengePreview(preview: model.preview).staysUnderBar(Space.s6, end: Self.padEnd) }
             }
             .padding(isPhone
