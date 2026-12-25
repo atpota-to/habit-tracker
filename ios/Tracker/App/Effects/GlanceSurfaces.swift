@@ -111,12 +111,15 @@ import WidgetKit
         self.system = system
         standing = GlanceChallenge(social)
         writer = WidgetSnapshotWriter(store: store, clock: clock, file: file, pause: pause,
-                                      challenge: { [standing] in standing.snapshot(now: clock.now()) },
+                                      challenge: { [standing] in standing.snapshot(now: clock.now(), last: $0) },
                                       didWrite: { [weak self] in self?.changed($0, from: $1) })
     }
 
     /// Called once whose app it is is known.
     func follow() { writer?.follow() }
+
+    /// Writes the file now, for a widget about to be drawn from it.
+    func flush() { writer?.write() }
 
     /// The clock the store has, wherever it was started: mirrored for the
     /// controls, and on the Lock Screen.
@@ -133,7 +136,13 @@ import WidgetKit
     /// The app is in front: the day may be another one.
     func becameActive() {
         writer?.write()
-        Task { if await system.showsChallenge() { standing.start() } }
+        readStanding()
+    }
+
+    /// The standings are read off the network, so only for a widget that shows
+    /// them.
+    private func readStanding() {
+        Task { if await system.showsChallenge(), store.did != nil, store.did != left { standing.start() } }
     }
 
     /// The app may be stopped from here on.
@@ -207,6 +216,7 @@ import WidgetKit
     func bound() {
         left = nil
         writer?.arrived()
+        readStanding()
     }
 
     private func forget(_ did: String, _ ids: [String]) async {
@@ -246,14 +256,24 @@ import WidgetKit
     }
 
     /// nil when you are in none, and for one counted with a tracker whose
-    /// figures show only in the app.
-    func snapshot(now: Date) -> ChallengeStandingSnapshot? {
-        guard let picked = joined.picked(now: now) else { return nil }
+    /// figures show only in the app. One not known here yet stays as it was
+    /// `last`.
+    func snapshot(now: Date, last: ChallengeStandingSnapshot?) -> ChallengeStandingSnapshot? {
         let store = social.store, clock = social.clock
-        let tracker = picked.participation.value["tracker"]?.stringValue.flatMap(store.tracker(byUri:))
-        if let tracker, store.trackerSnapshot(tracker).figuresInApp { return nil }
+        if let last, joined.awaits(last.challenge.id), let mine = store.participation(forChallenge: last.challenge.id) {
+            return mayShow(self.tracker(in: mine)) ? last : nil
+        }
+        guard let picked = joined.picked(now: now) else { return nil }
+        let tracker = self.tracker(in: picked.participation)
+        guard mayShow(tracker) else { return nil }
         if board.challenge?.uri != picked.challenge.uri { board.challenge = picked.challenge }
-        return ChallengeStandingSnapshot(picked.challenge, board: board.board, now: now, words: DateWords(locale: clock.locale, cal: clock.cal),
-                                         viewer: store.unitsViewer)
+        return ChallengeStandingSnapshot(picked.challenge, board: board.board, tracker: tracker, last: last, now: now,
+                                         words: DateWords(locale: clock.locale, cal: clock.cal), viewer: store.unitsViewer)
     }
+
+    private func tracker(in participation: ParticipantRef) -> TrackerRef? {
+        participation.value["tracker"]?.stringValue.flatMap(social.store.tracker(byUri:))
+    }
+
+    private func mayShow(_ tracker: TrackerRef?) -> Bool { tracker.map { !social.store.trackerSnapshot($0).figuresInApp } ?? true }
 }

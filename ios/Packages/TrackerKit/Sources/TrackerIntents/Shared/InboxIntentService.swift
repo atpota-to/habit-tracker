@@ -101,7 +101,7 @@ public struct InboxIntentService: TrackerIntentService {
 
     public func nextCheckin(now: Date) async throws -> CheckinSnapshot? {
         let snapshot = try signedIn().snapshot
-        return snapshot.nextCheckin.flatMap { next in snapshot.checkins.first { $0.id == next.id } }
+        return snapshot.nextCheckin(at: now).flatMap { next in snapshot.checkins.first { $0.id == next.id } }
     }
 
     public func todayProgress(now: Date) async throws -> DayProgressSnapshot { try signedIn().snapshot.progress(now: now, cal: cal()) }
