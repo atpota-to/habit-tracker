@@ -50,7 +50,7 @@ import UIKit
     }
 
     static func live(clock: any StoreClock) -> HealthEngine {
-        HealthEngine(kit: SystemHealthKitStore(), folder: .applicationSupportDirectory, word: DeviceTraits.isPhone ? .iPhone : .iPad,
+        HealthEngine(kit: SystemHealthKitStore(), folder: .applicationSupportDirectory, word: DeviceTraits.word,
                      clock: clock, log: .system("health"))
     }
 

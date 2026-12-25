@@ -7,6 +7,7 @@
 // the web's reload makes them, so nothing a screen kept is the last account's.
 
 import SwiftUI
+import TrackerIntelligence
 import TrackerKit
 
 struct AppRootView: View {
@@ -69,6 +70,7 @@ extension View {
             .environment(container.onboarding)
             .environment(container.celebrations)
             .environment(container.support)
+            .environment(container.appStore)
             .environment(container.leveling)
             .environment(container.theme)
             .environment(container.loadErrors)
@@ -76,6 +78,7 @@ extension View {
             .environment(container.matches)
             .environment(container.focus)
             .environment(container.siriTip)
+            .environment(container.intelligence)
             .environment(\.services, container.services)
             .environment(\.social, container.social)
             .environment(\.actorDirectory, container.actors)

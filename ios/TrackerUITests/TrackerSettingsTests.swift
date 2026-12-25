@@ -94,6 +94,41 @@ nonisolated final class TrackerSettingsTests: XCTestCase {
         XCTAssertTrue(app.buttons["Save changes"].exists)
     }
 
+    /// Typed at once with Return behind it, as fast hands on an iPad's keyboard
+    /// do. A field that reads the row its page was last drawn with loses letters.
+    @MainActor func testAFieldInARowKeepsAllThatIsTyped() {
+        let words = " winter rest"
+        let fields: [(route: String, arguments: [String], opens: [String], label: String, index: Int)] = [
+            ("settings:Strength/input", ["-fixture", "default"], [], "Name", 0),
+            ("settings:Mood/input", ["-fixture", "default"], [], "Answer 1", 0),
+            ("settings:Books/goal", ["-fixture", "pace"], [], "Name, optional", 0),
+            ("settings:Posts/connection", ["-fixture", "connected"], ["Conditions and dates", "Add a condition"], "Value", 0),
+            // Its own name comes before its columns'.
+            ("/trackers/new/details", ["-fixture", "default", "-new-tracker", "game:Rummy"], [], "Name", 1),
+        ]
+        for (route, arguments, opens, label, index) in fields {
+            continueAfterFailure = false
+            let app = XCUIApplication()
+            app.launchArguments = ["-route", route, "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"] + arguments
+            app.launch()
+            let field = app.textFields.matching(NSPredicate(format: "label == %@", label)).element(boundBy: index)
+            XCTAssertTrue(app.buttons.firstMatch.waitForExistence(timeout: 60), route)
+            for name in opens {
+                let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+                _ = button.waitForExistence(timeout: 20)
+                reach(button, in: app)
+                button.tap()
+            }
+            _ = field.waitForExistence(timeout: 20)
+            reach(field, in: app)
+            field.tap()
+            field.typeText(words + "\n")
+            // Its placeholder may be the very name it has, so only the end is told apart.
+            let kept = expectation(for: NSPredicate(format: "value ENDSWITH %@", words), evaluatedWith: field)
+            XCTAssertEqual(XCTWaiter.wait(for: [kept], timeout: 10), .completed, "\(route): \(field.stringValue)")
+        }
+    }
+
     @MainActor func testDeleteAsksThenLeavesForTrackers() {
         let app = open("settings:Water/more")
         let delete = app.buttons["Delete Water"]
@@ -103,7 +138,9 @@ nonisolated final class TrackerSettingsTests: XCTestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         app.buttons["Delete"].firstMatch.tap()
         XCTAssertTrue(title.waitForNonExistence(timeout: 10))
-        XCTAssertTrue(app.tabBars.buttons["Trackers"].wait(for: \.isSelected, toEqual: true, timeout: 10))
+        // In a phone's tab bar, or an iPad's sidebar.
+        let place = UIDevice.current.userInterfaceIdiom == .pad ? app.buttons["Trackers"].firstMatch : app.tabBars.buttons["Trackers"]
+        XCTAssertTrue(place.wait(for: \.isSelected, toEqual: true, timeout: 10))
         XCTAssertTrue(delete.waitForNonExistence(timeout: 10))
     }
 
@@ -144,4 +181,8 @@ nonisolated final class TrackerSettingsTests: XCTestCase {
             }
         }
     }
+}
+
+private extension XCUIElement {
+    var stringValue: String { value as? String ?? "" }
 }

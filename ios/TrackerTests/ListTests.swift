@@ -92,6 +92,42 @@ import TrackerKit
         #expect(try widths(40, in: 200).r > 200, "a short one leaves the words the rest")
     }
 
+    /// At xxxLarge "Run" stood a letter to a line beside "5.9 km · 20.0 of 20
+    /// this week": the value wraps before a word of the title does.
+    @Test func aValueNeverBreaksAWordOfTheTitle() throws {
+        func height(_ width: CGFloat) throws -> CGFloat {
+            let row = ListRow(title: "Meditation", a11yValue: "") {
+                Color.red.frame(width: 32, height: 32)
+            } subtitle: {
+                EmptyView()
+            } value: {
+                Color.blue.frame(minWidth: 0, idealWidth: 400, maxWidth: 400).frame(height: 10)
+            }
+            return try Measured(row.dynamicTypeSize(.xxxLarge), in: CGSize(width: width, height: 800)).size.height
+        }
+        #expect(try height(270) == height(600))
+        #expect(HandleBreaks.parts("@mira.bsky.social") == "@mira .bsky .social")
+    }
+
+    /// The value gives way only as far as the word needs, and keeps a third of
+    /// the room the two share.
+    @Test func theWidestWordIsMeasuredNotDrawn() throws {
+        func place(of word: CGFloat) throws -> CGFloat {
+            let row = RowLayout(gap: 10, valueShare: 0.8) {
+                Color.red.frame(height: 20).layoutValue(key: RowPart.self, value: .words)
+                Color.green.frame(width: word, height: 20).rowMeasure()
+                Color.blue.frame(minWidth: 0, idealWidth: 400, maxWidth: 400).frame(height: 20)
+                    .layoutValue(key: RowPart.self, value: .value)
+            }
+            let painted = try Painted(row.frame(width: 210), scale: 2)
+            #expect(painted.colour(1, 10).r > 200, "the words are first, with no gap for what is measured")
+            return try #require(stride(from: 0.0, to: 210, by: 1).first { painted.colour($0 + 0.5, 10).b > 200 })
+        }
+        #expect(abs(try place(of: 20) - 42) <= 1, "its share")
+        #expect(abs(try place(of: 80) - 90) <= 1, "less, for a word of 80")
+        #expect(abs(try place(of: 300) - 143) <= 1, "a third of 200 is its own")
+    }
+
     /// At the largest text sizes a trailing control goes under the words.
     @Test func aRowsControlGoesUnder() throws {
         let row = ListRow(title: "Priya Nair", subtitle: "Tracks climbing") { EmptyView() } trailing: {
@@ -106,6 +142,7 @@ import TrackerKit
         #expect(HandleBreaks.text("@mira.bsky.social") == "@mira\u{200B}\u{2060}.bsky\u{200B}\u{2060}.social")
         #expect(HandleBreaks.text("Run 8.4 km") == "Run 8.4 km")
         #expect(HandleBreaks.text("mira.bsky.social") == "mira.bsky.social")
+        #expect(HandleBreaks.within("It carries 8.4 km, @mira.test, so far.") == "It carries 8.4 km, @mira\u{200B}\u{2060}.test, so far.")
     }
 
     /// The hairline between two rows is drawn over the seam, takes no room, and

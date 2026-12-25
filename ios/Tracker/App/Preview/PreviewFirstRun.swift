@@ -3,6 +3,7 @@
 //
 //     -fixture first-run -first-run picked    D0a's four ideas picked
 //     -first-run more | typed | none          More ideas open; an idea half typed; Next with nothing picked
+//     -first-run shaped                       the same words added, with -intelligence
 //     -first-run you | import | fresh         the profile step (the last two with -bsky-profile)
 //     -first-run setup | mornings             the check-ins step; with the morning on as well
 //     -first-run areas                        the same, with picks that make two areas
@@ -49,6 +50,9 @@ import TrackerKit
         switch asked {
         case "picked": break
         case "typed": model.state.type("Language practice")
+        case "shaped":
+            model.state.type("Language practice")
+            model.state.add()
         case "skip": model.skip()
         case "you", "health": _ = model.state.next()
         case "filled", "health-setup":

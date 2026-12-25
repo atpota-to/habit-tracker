@@ -126,6 +126,7 @@ struct HistoryList: View {
                         // From the edge inwards.
                         ForEach(actions.reversed()) { action in
                             Button(action.title, role: action.isDelete ? .destructive : nil, action: action.run)
+                                .swipeTint(deletes: action.isDelete)
                         }
                     }
                     .hairline(.bottom, item.id == items.last?.id ? .clear : Palette.rule)

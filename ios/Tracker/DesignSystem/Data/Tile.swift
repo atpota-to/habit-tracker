@@ -363,7 +363,7 @@ private struct TileContent<Chart: View>: View {
 
     /// "By @jonas.bsky.social" breaks before a dot, not inside a name.
     private func noteWords(_ note: String, _ weight: ConceptWeight? = nil) -> some View {
-        words(note.components(separatedBy: " ").map(HandleBreaks.text).joined(separator: " "), .caption, weight: weight)
+        words(HandleBreaks.within(note), .caption, weight: weight)
     }
 
     @ViewBuilder private func line(_ note: TileNote) -> some View {

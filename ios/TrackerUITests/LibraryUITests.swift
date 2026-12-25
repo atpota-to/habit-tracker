@@ -144,7 +144,10 @@ nonisolated final class LibraryUITests: XCTestCase {
             try app.performAccessibilityAudit(for: kinds) { issue in
                 XCTContext.runActivity(named: "\(sheet): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
                 guard let element = issue.element else { return kinds == .elementDetection && UIDevice.current.userInterfaceIdiom == .pad }
-                return [.tabBar, .key, .keyboard].contains(element.elementType)
+                // The system's own: its keys, and on an iPad the strip of
+                // suggestions over them, whose places have no name while empty.
+                let strip = app.otherElements["SystemInputAssistantView"]
+                return [.tabBar, .key, .keyboard].contains(element.elementType) || strip.exists && strip.frame.contains(element.frame)
             }
         }
     }

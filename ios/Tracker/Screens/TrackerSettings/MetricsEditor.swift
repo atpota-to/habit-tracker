@@ -67,7 +67,9 @@ struct MetricsEditor: View {
                         moves(row, at: index)
                     }
                     if isOpen {
-                        MetricFields(row: row, naming: $naming, id: id) { change in edit(id, change) } onDirection: { direction in
+                        MetricFields(row: row, label: label(of: id), naming: $naming, id: id) { change in
+                            edit(id, change)
+                        } onDirection: { direction in
                             turn(id, direction, now: now)
                         } onAmount: { amount in
                             edit(id) { form.setMetricTarget(spec, $0, direction: nil, display: .double(amount), system: system) }
@@ -94,6 +96,13 @@ struct MetricsEditor: View {
     }
 
     // MARK: What a press does
+
+    /// A metric's name as it is now, for the field it is typed in.
+    private func label(of id: String) -> Binding<String> {
+        Binding { zip(MetricRow.ids(metrics), metrics).first { $0.0 == id }?.1.raw["label"]?.stringValue ?? "" } set: { label in
+            edit(id) { MetricForm.editMetric(spec, $0, .label(label)) }
+        }
+    }
 
     private func edit(_ id: String, _ change: (MetricDef) -> MetricDef) {
         guard let index = MetricRow.ids(metrics).firstIndex(of: id) else { return }
@@ -149,6 +158,7 @@ struct MetricsEditor: View {
 
 private struct MetricFields: View {
     let row: MetricRow
+    @Binding var label: String
     let naming: FocusState<String?>.Binding
     let id: String
     let onEdit: ((MetricDef) -> MetricDef) -> Void
@@ -159,8 +169,7 @@ private struct MetricFields: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s3) {
             ConceptField(
-                label: "Name", text: Binding { row.metric.raw["label"]?.stringValue ?? "" } set: { change(.label($0)) },
-                prompt: TrackerMetrics.suggestedLabel(row.spec, row.metric), maxLength: MetricForm.labelMax
+                label: "Name", text: $label, prompt: TrackerMetrics.suggestedLabel(row.spec, row.metric), maxLength: MetricForm.labelMax
             )
             .focused(naming, equals: id)
             FlowLayout(spacing: Space.s2, lineSpacing: Space.s2) {

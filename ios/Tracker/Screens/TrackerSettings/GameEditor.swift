@@ -8,21 +8,22 @@ import TrackerKit
 
 struct GameFields: View {
     let form: DraftForm
-    /// The game picked in Start from.
-    @State private var template = GameEditor.custom
 
-    var body: some View {
-        let editor = GameEditor(
+    /// The scorecard as it is now.
+    private var editor: GameEditor {
+        GameEditor(
             form.draft.config, matches: form.locks?.game == true ? form.locks?.count ?? 0 : 0,
             storedKeys: form.standing?.storedKeys ?? [])
+    }
+
+    var body: some View {
+        let editor = editor
         FormStack {
             if !editor.lock.format {
                 SelectMenu(
                     label: "Start from", lead: "Start from", look: .outline, options: GameEditor.templates,
-                    selection: Binding { template } set: { id in
-                        guard let config = GameEditor.start(from: id, makeId: generateRkey) else { return }
-                        template = id
-                        set(config)
+                    selection: Binding { editor.template } set: { id in
+                        if let config = GameEditor.start(from: id, makeId: generateRkey) { set(config) }
                     })
             }
             played(editor)
@@ -62,20 +63,20 @@ struct GameFields: View {
     }
 
     private func columns(_ editor: GameEditor) -> some View {
-        let rows = form.draft.config.roundFields ?? []
+        let rows = Binding { form.draft.config.roundFields ?? [] } set: { set(self.editor.columns($0)) }
         return FormStack {
             ColumnList(
                 noun: .score, rows: rows, lockedKeys: form.locks?.game == true ? form.locks?.fieldKeys ?? [] : [],
-                storedKeys: form.standing?.storedKeys ?? [], keptKey: editor.keptKey, onChange: { set(editor.columns($0)) }
-            ) { row, index, isLocked in
-                let change = { (next: FieldDraftRow) in set(editor.columns(rows.map { $0.id == next.id ? next : $0 })) }
+                storedKeys: form.standing?.storedKeys ?? [], keptKey: editor.keptKey
+            ) { edited, index, isLocked in
+                let row = edited.wrappedValue, change = { (next: FieldDraftRow) in edited.wrappedValue = next }
                 ColumnType(row: row, noun: .score, isLocked: isLocked, onChange: change)
                 if row.type.isEmpty || row.type == "number" || row.type == "duration" {
                     FormPair {
                         if row.type != "duration" {
                             ConceptField(
-                                label: "Unit", text: Binding { row.unit } set: { change(row.with(\.unit, $0)) },
-                                prompt: ColumnEditor.unitExample(row, index: index, noun: .score), maxLength: ColumnEditor.unitMax
+                                label: "Unit", text: edited.unit, prompt: ColumnEditor.unitExample(row, index: index, noun: .score),
+                                maxLength: ColumnEditor.unitMax
                             )
                             .formShare(least: 96)
                         }
