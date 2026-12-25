@@ -228,6 +228,30 @@ import TrackerKit
         #expect(try await service.runningClock() == nil)
     }
 
+    /// "Start a timer", with none named: the one that runs, else the one this
+    /// device started last, by Siri or on its page, else the only one there is
+    /// (C-27). With none of those Siri asks.
+    @Test func theUsualTimer() async throws {
+        let app = try app(), service = app.service
+        _ = try await service.trackers()
+        app.store.cancelClock()
+        let reading = try app.tracker("Reading")
+        #expect(Clocks.timeTrackers(app.store.trackers).map(\.uri) == [reading.uri])
+        #expect(try await service.usualTimer()?.name == "Reading")
+
+        let piano = try #require(app.store.createTracker(.time, fields: ["name": "Piano", "inputMethod": "clock"]))
+        #expect(try await service.usualTimer() == nil)
+        _ = try await service.startClock(trackerID: piano.uri, category: nil)
+        #expect(try await service.usualTimer()?.name == "Piano", "it runs")
+        _ = try await service.stopClock()
+        #expect(try await service.usualTimer()?.name == "Piano", "Siri started it last")
+        app.container.clocks.remember(reading)
+        #expect(try await service.usualTimer()?.name == "Reading", "its page started it last")
+        // One put away since is no longer the usual one, and leaves one.
+        app.store.updateTracker(reading, RecordPatch(["archivedAt": .string(ISOTime.string(app.now))]))
+        #expect(try await service.usualTimer()?.name == "Piano")
+    }
+
     // MARK: Reading
 
     @Test func readings() async throws {
@@ -328,7 +352,7 @@ import TrackerKit
         // A form's figures may be private ones, and no intent logs one.
         app.store.addRow(strength, fields: [FieldValue(raw: ["key": "exercise", "text": "Squat"])], date: app.today)
         app.container.clocks.start(reading)
-        #expect((donated.popLast() as? StartTimerIntent)?.tracker.id == reading.uri)
+        #expect((donated.popLast() as? StartTimerIntent)?.tracker?.id == reading.uri)
         app.container.clocks.stop()
         #expect(donated.popLast() is StopTimerIntent && donated.isEmpty)
 

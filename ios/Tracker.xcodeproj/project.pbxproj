@@ -258,8 +258,8 @@
 			children = (
 				8160B2A39C457DD1EC615E5B /* Config */,
 				BC640CF3D147B6B9E3775202 /* Packages */,
-				1CF0D7ADE0DEDC9B4D27319C /* Tracker */,
 				0FC695AAE0377E8E166C2465 /* Tracker */,
+				1CF0D7ADE0DEDC9B4D27319C /* Tracker */,
 				B58D9845821FA3BCD610916A /* TrackerGlance */,
 				BEAF2F52819D6283643D81D8 /* TrackerTests */,
 				9C452E62F716754AFB39E76A /* TrackerUITests */,
@@ -651,7 +651,6 @@
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Reads the Apple Health data you link to a tracker, such as steps, sleep or a run and its route, so that tracker fills in on its own. What it reads stays on this device unless you choose to copy it into your account.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Saves what you log in a linked tracker, such as water or weight, to Apple Health.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -771,7 +770,6 @@
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Reads the Apple Health data you link to a tracker, such as steps, sleep or a run and its route, so that tracker fills in on its own. What it reads stays on this device unless you choose to copy it into your account.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Saves what you log in a linked tracker, such as water or weight, to Apple Health.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				LD_RUNPATH_SEARCH_PATHS = (

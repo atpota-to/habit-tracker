@@ -35,6 +35,16 @@ import UIKit
             return out
         }
 
+        /// What pulling the middle of the window down would read again.
+        var pulled: UIScrollView? {
+            var next = window.hitTest(CGPoint(x: window.bounds.midX, y: window.bounds.midY), with: nil)
+            while let view = next {
+                if let page = view as? UIScrollView, page.refreshControl != nil { return page }
+                next = view.superview
+            }
+            return nil
+        }
+
         func wait(_ what: String, _ isDone: () -> Bool) async throws {
             for _ in 0..<1000 where !isDone() { try await Task.sleep(for: .milliseconds(10)) }
             #expect(isDone(), "\(what): \(over), \(container.router.currentPath), \(container.router.overlays.open.count) open")
@@ -43,6 +53,22 @@ import UIKit
         func logRun() throws {
             let run = try #require(container.store.trackers.first { $0.tracker.name == "Run" })
             container.router.overlays.openLogSheet(trackerUri: run.uri)
+        }
+    }
+
+    /// Pulling a page down reads it again wherever there is something to read
+    /// (C-65).
+    @Test(arguments: [
+        "/", "/check-ins", "/trackers", "/trackers/board", "/friends", "/friends/groups", "/profile", "/profile/did%3Aplc%3Apreview7friend7mira", "/notifications",
+        "/leaderboard",
+    ]) func pullToRefresh(_ path: String) async throws {
+        let stage = try await Stage()
+        try await stage.wait("Home") { stage.pulled != nil }
+        guard path != Paths.homePath else { return }
+        let home = stage.pulled
+        stage.container.router.open(address: path)
+        try await stage.wait("a page to pull at \(path)") {
+            stage.container.router.currentPath == path && stage.pulled != nil && stage.pulled !== home
         }
     }
 

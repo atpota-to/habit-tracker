@@ -5,11 +5,11 @@
 import XCTest
 
 nonisolated final class AreaUITests: XCTestCase {
-    @MainActor private func open(_ route: String = "area:Body") -> XCUIApplication {
+    @MainActor private func open(_ route: String = "area:Body", size: String = "L") -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         // A simulator keeps the text size it was last given.
-        let size = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        let size = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"]
         app.launchArguments = ["-fixture", "areas", "-spaces", "-route", route] + size
         app.launch()
         return app
@@ -147,6 +147,21 @@ nonisolated final class AreaUITests: XCTestCase {
         // The buttons are taller than the name beside them.
         try assertReads(app, ["Body, in order", "Run", "Move Run up", "Move Run down", "Remove Run", "Strength"], "Edit")
         try auditThemes(app, "Edit")
+    }
+
+    /// At the largest text nothing runs past the page's side.
+    @MainActor func testTheLargestTextFits() throws {
+        let app = open(size: "AccessibilityXXXL")
+        wait(starting(app, "Run, 14.1"), 60)
+        try assertFits(app, "Body")
+        app.buttons["Edit"].firstMatch.tap()
+        wait(app.buttons["Remove Run"].firstMatch)
+        try assertFits(app, "Edit")
+        let add = app.buttons["Add trackers and challenges"]
+        for _ in 0..<12 where !(add.exists && add.isHittable) { app.swipeUp() }
+        add.tap()
+        wait(starting(app, "Add to Body"))
+        try assertFits(app, "Add to Body")
     }
 
     @MainActor private func becomes(_ done: () -> Bool) -> Bool {
