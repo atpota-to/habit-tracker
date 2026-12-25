@@ -84,43 +84,72 @@ public struct Completions: Sendable {
         self.metrics = metrics
     }
 
+    /// What each tracker last came to. One that follows an account keeps it from
+    /// one snapshot to the next: a change reads the trackers it changed.
+    public final class Memory {
+        fileprivate struct Context: Equatable { var day: String, zone: TimeZone, viewer: UnitsViewer, parts: PartsState }
+        fileprivate var trackers = TrackerMemory<Context, Standing>()
+
+        public init() {}
+    }
+
+    /// Where one tracker stands, whatever stood before. A goal's shape is nil
+    /// for none, `met` while it waits for its private parts, and a streak for
+    /// any but a yes or no.
+    fileprivate struct Standing {
+        var goal: String?
+        var met: Bool?
+        var checkpoints: [CheckpointMark]?
+        var hasPlan = false
+        var streak: Int?
+    }
+
     /// `completionSnapshot(trackers, entriesByTracker, { partsState, prev,
     /// now })`: where every live tracker stands at `now`. `prev` is the
     /// snapshot before, whose word a held goal keeps.
     public func snapshot(_ trackers: [TrackerRef], _ byTracker: [String: [EntryRef]], now: Date,
-                         partsState: PartsState = PartsState(), prev: CompletionSnapshot? = nil) -> CompletionSnapshot {
+                         partsState: PartsState = PartsState(), prev: CompletionSnapshot? = nil, memory: Memory = Memory()) -> CompletionSnapshot {
         var out = CompletionSnapshot()
+        // A goal is read at its day, never at the time of day.
+        memory.trackers.begin(Memory.Context(day: engine.cal.dayKey(now), zone: engine.cal.timeZone, viewer: engine.viewer, parts: partsState),
+                              count: trackers.count)
         for t in trackers where !jsTruthy(t.value["archivedAt"]) {
             let uri = t.uri
             let entries = Analytics.codeUnitLookup(byTracker, uri) ?? []
-            let isProject = t.substrate == .project
-            let hasGoal = !isProject && jsTruthy(t.goal?.raw["type"])
-            if hasGoal { out.goals[uri] = Self.goalSignature(t.goal) }
-            var complete = false
-            var held = false
-            if isProject {
+            let one: Standing
+            if t.substrate == .project {
+                // Its linked steps are other trackers' goals.
                 let steps = project.resolveMilestones(t, trackers: trackers, entriesByTracker: byTracker, now: now,
                                                       partsState: partsState)
-                let p = ProjectModel.progress(steps)
-                held = p.indeterminate && steps.contains { $0.held != nil }
-                complete = !p.indeterminate && p.percent >= 1 && p.total > 0
-            } else if hasGoal {
-                held = ProjectModel.goalPartsHold(t, entries: entries, partsState: partsState) != nil
-                complete = !held && engine.deriveGoalStatus(t, entries: entries, now: now).met == true
+                let p = ProjectModel.progress(steps), held = p.indeterminate && steps.contains { $0.held != nil }
+                one = Standing(met: held ? nil : !p.indeterminate && p.percent >= 1 && p.total > 0)
+            } else {
+                one = memory.trackers.value(uri, t, entries) { standing(t, entries, now: now, partsState: partsState) }
             }
-            if let met = held ? prev?.met[uri] : complete {
-                if out.met.updateValue(met, forKey: uri) == nil { out.order.append(uri) }
+            if let goal = one.goal { out.goals[uri] = goal }
+            if let met = one.met ?? prev?.met[uri], out.met.updateValue(met, forKey: uri) == nil { out.order.append(uri) }
+            if one.hasPlan, let marks = one.met == nil ? prev?.checkpoints[uri] : one.checkpoints { out.checkpoints[uri] = marks }
+            if let streak = one.streak { out.streaks[uri] = streak }
+        }
+        return out
+    }
+
+    private func standing(_ t: TrackerRef, _ entries: [EntryRef], now: Date, partsState: PartsState) -> Standing {
+        var out = Standing(met: false)
+        var held = false
+        if jsTruthy(t.goal?.raw["type"]) {
+            out.goal = Self.goalSignature(t.goal)
+            held = ProjectModel.goalPartsHold(t, entries: entries, partsState: partsState) != nil
+            out.met = held ? nil : engine.deriveGoalStatus(t, entries: entries, now: now).met == true
+        }
+        if !GoalPace.checkpointsOf(t.goal).isEmpty, GoalPace.hasPlan(t, cal: engine.cal) {
+            out.hasPlan = true
+            if !held {
+                out.checkpoints = GoalPace.goalPlan(t, entries: entries, now: now, cal: engine.cal, viewer: engine.viewer).map(Self.marks)
             }
-            if !isProject, !GoalPace.checkpointsOf(t.goal).isEmpty, GoalPace.hasPlan(t, cal: engine.cal) {
-                if held {
-                    if let marks = prev?.checkpoints[uri] { out.checkpoints[uri] = marks }
-                } else if let plan = GoalPace.goalPlan(t, entries: entries, now: now, cal: engine.cal, viewer: engine.viewer) {
-                    out.checkpoints[uri] = Self.marks(plan)
-                }
-            }
-            if t.substrate == .number, t.inputMethod == .toggle {
-                out.streaks[uri] = Metrics.streakMilestone(metrics.habitStreak(entries.map(\.dayValue), now: now))
-            }
+        }
+        if t.substrate == .number, t.inputMethod == .toggle {
+            out.streak = Metrics.streakMilestone(metrics.habitStreak(entries.map(\.dayValue), now: now))
         }
         return out
     }
