@@ -54,6 +54,7 @@ struct TrackersScreen: View {
                     .inspectorColumnWidth(Size.inspectorW)
             }
         }
+        .modifier(ZZBack())
         .saysLoadError(store.status == .error)
         .onAppear(perform: arrive)
         .onChange(of: router.path(of: .trackers).isEmpty) { arrive() }
@@ -85,5 +86,17 @@ struct TrackersScreen: View {
         // A search for something else might leave its heading out.
         router.trackersView.query = ""
         isSearchOpen = false
+    }
+}
+
+private struct ZZBack: ViewModifier {
+    func body(content: Content) -> some View {
+        switch UserDefaults.standard.integer(forKey: "zz") {
+        case 1: content.background { Palette.canvas.ignoresSafeArea() }
+        case 2: content.containerBackground(Palette.canvas, for: .navigation)
+        case 3: content.toolbarBackground(.hidden, for: .navigationBar)
+        case 4: content.toolbarVisibility(.hidden, for: .navigationBar)
+        default: content
+        }
     }
 }
