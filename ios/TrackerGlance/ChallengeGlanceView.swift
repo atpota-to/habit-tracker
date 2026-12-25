@@ -35,16 +35,17 @@ struct ChallengeGlanceView: View {
         return ViewThatFits(in: .vertical) {
             card(glance, figures, .rowSm, .caption)
             card(glance, figures, .micro, .nano)
+            card(glance, figures, .micro, .nano, lines: 1)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
-    private func card(_ glance: ChallengeGlance, _ figures: String, _ role: TypeRole, _ under: TypeRole) -> some View {
+    private func card(_ glance: ChallengeGlance, _ figures: String, _ role: TypeRole, _ under: TypeRole, lines: Int = 2) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(verbatim: glance.name).type(role, weight: .heavy).lineLimit(1).widgetAccentable()
             if !figures.isEmpty { GlanceLine(words: figures, roles: [role, .micro]) }
             if !glance.line.isEmpty {
-                GlanceLine(words: glance.line, roles: [under, .nano], weight: .semibold, lines: figures.isEmpty ? 2 : 1).foregroundStyle(.secondary)
+                GlanceLine(words: glance.line, roles: [under, .nano], weight: .semibold, lines: lines).foregroundStyle(.secondary)
             }
         }
     }

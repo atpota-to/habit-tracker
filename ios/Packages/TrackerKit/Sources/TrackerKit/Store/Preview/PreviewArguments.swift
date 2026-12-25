@@ -31,6 +31,9 @@
 //                             still signed in, and Jonas, signed out
 //   -bsky-profile [hold|error]   the account has a Bluesky profile (first run
 //                             offers it), or its read never answers, or fails
+//   -glance                   the phone's own widgets, controls and Live Activity
+//                             show the sample account; with `-now` at the
+//                             phone's time, which is what they go by
 
 #if DEBUG
 import Foundation
@@ -130,13 +133,15 @@ public struct PreviewArguments: Sendable, Hashable {
     public var bskyLookup: HostMode?
     /// nil: there is no Apple Health.
     public var health: Health?
+    public var glance: Bool
 
     /// `variant` as `-fixture` takes it: `default`, `evening:3`, `signed-out`.
     public init(_ variant: String = "default", route: String? = nil, now: String? = nil, clock: String? = nil, social: Bool = false,
                 appView: AppViewMode? = nil, spaces: Spaces = .unset, host: HostFailure? = nil, offline: Bool = false,
                 booting: Bool = false, firstLoad: FirstLoad? = nil, cold: Bool = false, units: Units? = nil,
                 unread: Bool = false, push: Push = .granted, stripe: Stripe? = nil, referrals: Int = 0, referral: String? = nil,
-                accounts: Bool = false, bskyProfile: Bool = false, bskyLookup: HostMode? = nil, health: Health? = nil) {
+                accounts: Bool = false, bskyProfile: Bool = false, bskyLookup: HostMode? = nil, health: Health? = nil,
+                glance: Bool = false) {
         var flags = variant.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
         signedOut = flags.contains("signed-out")
         flags = flags.compactMap { flag in
@@ -170,6 +175,7 @@ public struct PreviewArguments: Sendable, Hashable {
         self.bskyProfile = bskyProfile
         self.bskyLookup = bskyLookup
         self.health = health
+        self.glance = glance
     }
 
     /// The arguments of a launch, the app's own name first or not. nil when
@@ -214,18 +220,19 @@ public struct PreviewArguments: Sendable, Hashable {
                   cold: has(.cold), units: try value(.units).map(Self.units), unread: has(.unread),
                   push: try one(.push, Push.self) ?? .granted, stripe: try one(.stripe, Stripe.self),
                   referrals: try value(.referrals).map(Self.referrals) ?? 0, referral: value(.referral), accounts: has(.accounts),
-                  bskyProfile: has(.bskyProfile), bskyLookup: try one(.bskyProfile, HostMode.self), health: try one(.health, Health.self))
+                  bskyProfile: has(.bskyProfile), bskyLookup: try one(.bskyProfile, HostMode.self), health: try one(.health, Health.self),
+                  glance: has(.glance))
     }
 
     private enum Flag: String {
         case fixture = "-fixture", route = "-route", now = "-now", clock = "-clock", social = "-social", spaces = "-spaces", pds = "-pds"
         case offline = "-offline", booting = "-booting", firstLoad = "-first-load", cold = "-cold", units = "-units"
         case unread = "-unread", push = "-push", stripe = "-stripe", referrals = "-referrals", referral = "-referral"
-        case accounts = "-accounts", bskyProfile = "-bsky-profile", health = "-health"
+        case accounts = "-accounts", bskyProfile = "-bsky-profile", health = "-health", glance = "-glance"
 
         var takesValue: Bool {
             switch self {
-            case .offline, .booting, .cold, .unread, .accounts: false
+            case .offline, .booting, .cold, .unread, .accounts, .glance: false
             default: true
             }
         }

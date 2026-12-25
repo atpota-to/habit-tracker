@@ -35,6 +35,7 @@ import WidgetKit
         ChallengeGlance(id: "a", name: "Autumn kilometres", place: "3rd of 6", figure: "47.6 km", line: "4.4 km to 2nd", labelID: .brick),
         ChallengeGlance(id: "b", name: "Read together every evening this winter", place: "112th of 1,204", figure: "1,204 pages", line: "Level with the one above", labelID: .plum),
         ChallengeGlance(id: "c", name: "Swim", place: nil, figure: "", line: "Starts on Monday 28 December", labelID: .slate),
+        ChallengeGlance(id: "d", name: "Autumn kilometres", place: nil, figure: "47.6 km", line: "Most km between 7 December and 6 January", labelID: .brick),
     ]
 
     /// How tall a face is when its height is its own. `ViewThatFits` takes the
