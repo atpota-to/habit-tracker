@@ -122,6 +122,25 @@ import UIKit
         #expect(abs(places.view.bounds.width - (width - sidebar)) < 0.5, "the page has the rest")
     }
 
+    /// At the largest text a window that its sidebar would leave no page is a
+    /// narrow one, until the text is smaller or the window wider.
+    @Test func theLargestTextHasASidebarOnlyWhereThePageHasRoom() async throws {
+        #expect(!LargeTextWindow.isNarrow(width: 600, text: .extraExtraExtraLarge))
+        #expect(LargeTextWindow.isNarrow(width: 600, text: .accessibilityMedium))
+        #expect(!LargeTextWindow.isNarrow(width: 744, text: .accessibilityExtraExtraExtraLarge), "an iPad mini")
+        let stage = try await Stage(size: CGSize(width: 600, height: 1000), shape: .wide)
+        try await stage.wait("the sidebar") { stage.container.router.phase == .ready && stage.pageX == 232 }
+        stage.window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        try await stage.wait("the bar of tabs") { stage.pageX == 0 }
+        #expect(stage.window.traitCollection.horizontalSizeClass == .compact)
+        stage.window.frame.size.width = 1000
+        try await stage.wait("the wider sidebar") { stage.pageX == 332 }
+        stage.window.frame.size.width = 600
+        try await stage.wait("the bar of tabs again") { stage.pageX == 0 }
+        stage.window.traitOverrides.preferredContentSizeCategory = .large
+        try await stage.wait("the sidebar again") { stage.pageX == 232 }
+    }
+
     // MARK: Crossing
 
     /// The page itself, where it was scrolled to: made narrower, then wide again.

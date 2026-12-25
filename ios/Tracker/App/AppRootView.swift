@@ -27,6 +27,7 @@ struct AppRootView: View {
             .flowCover(container.config)
             .modifier(AppEffects(container: container))
             .saysWindowControls()
+            .narrowsWindowForLargeText()
             .toastWindow(container, edges: edges)
             .preferredColorScheme(container.theme.colorScheme)
             .environment(\.pageColorScheme, container.theme.colorScheme ?? colorScheme)

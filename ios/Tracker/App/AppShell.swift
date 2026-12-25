@@ -16,6 +16,9 @@ struct AppShell: View {
     var body: some View {
         ShellColumns(hasSidebar: layout == .desktop) { AppSidebar() } detail: { PlaceTabs(hasBar: layout == .phone) }
     }
+
+    /// The largest text needs a wider column to say its four words in.
+    static func sidebarWidth(largeText: Bool) -> CGFloat { Size.sidebarW + (largeText ? 100 : 0) }
 }
 
 /// The shell round a page that isn't here yet (`Shell.jsx`'s `booting`): the
@@ -48,8 +51,7 @@ private struct ShellColumns<Sidebar: View, Detail: View>: View {
             if hasSidebar {
                 sidebar
                     .startsUnderWindowControls(Space.s7)
-                    // The largest text needs a wider column to say its four words in.
-                    .frame(width: Size.sidebarW + (typeSize.isAccessibilitySize ? 100 : 0))
+                    .frame(width: AppShell.sidebarWidth(largeText: typeSize.isAccessibilitySize))
                     // The keyboard is the page's: the account stays where it was.
                     .ignoresSafeArea(.keyboard)
                     .accessibilityElement(children: .contain)

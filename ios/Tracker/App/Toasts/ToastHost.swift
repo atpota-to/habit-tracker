@@ -233,6 +233,7 @@ private struct ToastRegion: View {
                     withAnimation(Motion.sheet.unless(reduceMotion)) { (edges.room, edges.hold) = (room, hold) }
                 }
         }
+        .narrowsWindowForLargeText()
         .onChange(of: toasts.toasts.map(\.id)) { old, new in announce(new.filter { !old.contains($0) }) }
         .onChange(of: toasts.toasts.filter(\.leaving).map(\.id)) { old, new in
             if new.contains(where: { !old.contains($0) && hasVoiceOver($0) }) { landVoiceOver() }
