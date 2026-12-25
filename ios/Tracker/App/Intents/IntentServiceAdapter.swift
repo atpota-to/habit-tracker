@@ -74,7 +74,7 @@ import TrackerKit
     private func tracker(_ id: String) async throws -> RepoRecord {
         let did = try await signedIn()
         if IntentLogging.isAnothers(id, than: did) { throw IntentFailure.otherAccount }
-        guard let tracker = store.tracker(byUri: id) else { throw store.isTrackerGone(id) ? IntentFailure.gone : .notLoaded }
+        guard let tracker = store.tracker(byUri: id) else { throw store.isTrackerGone(id) ? IntentFailure.gone : IntentFailure.notLoaded }
         return tracker
     }
 
