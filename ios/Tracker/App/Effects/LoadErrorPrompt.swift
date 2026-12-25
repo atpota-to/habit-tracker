@@ -20,6 +20,7 @@ struct LoadErrorPromptEffect: ViewModifier {
         let shown = LoadErrorPrompt.isShown(
             isAuthenticated: auth.isAuthenticated, needsSignIn: auth.needsSignIn, status: store.status, retrying: store.retrying,
             cardShown: (router.flow == nil ? loadErrors : loadErrors.flow).cardShown(on: router.pageInFront))
+        let _ = print("ZZ body shown \(shown) held \(hasHeld) \(router.currentPath)")
         content
             .task(id: shown) {
                 hasHeld = false

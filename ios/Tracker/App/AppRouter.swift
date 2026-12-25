@@ -132,10 +132,10 @@ import TrackerKit
         var route: AppRoute?
     }
 
-    /// The page you are looking at. None in a flow, whose cover is over them
-    /// all, and in Edit profile, whose sheet is.
+    /// The page you are looking at, or that a sheet is over. None in a flow,
+    /// whose cover is over them all.
     var pageInFront: PageOfPlace? {
-        flow == nil && !isEditingProfile ? PageOfPlace(place: selectedTab, route: path(of: selectedTab).last) : nil
+        flow == nil ? PageOfPlace(place: selectedTab, route: path(of: selectedTab).last) : nil
     }
 
     /// Whether the page on top of a place's stack has a bar of its own in place

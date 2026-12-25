@@ -32,7 +32,9 @@ extension View {
     var isUp: Bool { toasts.toasts.contains { $0.id == id } }
 
     func update(show: Bool, toast: StateToast) {
-        switch rule.step(show: show, message: toast.message, isUp: isUp) {
+        let step = { rule.step(show: show, message: toast.message, isUp: isUp) }()
+        print("ZZ keeper \(ObjectIdentifier(self).hashValue % 9973) id \(id ?? -1) show \(show) up \(isUp) -> \(step) toasts \(toasts.toasts.map { "\($0.id)\($0.leaving ? "L" : "")" })")
+        switch step {
         case .keep: break
         case .push: push(toast)
         case .replace:
@@ -44,6 +46,7 @@ extension View {
 
     /// What showed the state has gone.
     func end() {
+        print("ZZ keeper \(ObjectIdentifier(self).hashValue % 9973) end id \(id ?? -1)")
         dismiss()
         rule = StateToastRule()
     }

@@ -36,7 +36,10 @@ import UIKit
 
         func wait(_ what: String, _ isDone: () -> Bool) async throws {
             for _ in 0..<1000 where !isDone() { try await Task.sleep(for: .milliseconds(10)) }
-            #expect(isDone(), "\(what): \(container.router.currentPath), \(container.store.status)")
+            #expect(isDone(), """
+                \(what): \(container.router.currentPath), \(container.store.status), \
+                its card \(container.loadErrors.cardShown(on: container.router.pageInFront))
+                """)
         }
 
         /// The page has its own card: the toast stands aside, and stays aside.
@@ -62,12 +65,42 @@ import UIKit
         try await stage.wait("the toast over You") { stage.toast }
         router.goBack()
         try await stage.pageSaysIt("You again")
+        // Its sheet's bar is where a toast would stand, and You is under it.
         router.openEditProfile()
-        try await stage.wait("the toast over Edit profile") { stage.toast }
+        try await stage.pageSaysIt("Edit profile")
         router.isEditingProfile = false
         router.openTrackers()
         try await stage.pageSaysIt("Trackers")
         router.openLeaderboard()
         try await stage.wait("the toast on the leaderboard") { stage.toast }
+    }
+
+    /// Gone back before the page had come, whose going the system then tells
+    /// late.
+    @Test(arguments: [false, true]) func aPushTakenBack(isPad: Bool) async throws {
+        let stage = try await Stage("/profile", isPad: isPad), router = stage.container.router
+        try await stage.pageSaysIt("You")
+        for wait in [0, 40, 120, 250, 350, 450, 550, 700] {
+            router.openSettings()
+            try await Task.sleep(for: .milliseconds(wait))
+            router.goBack()
+            try await Task.sleep(for: .milliseconds(900))
+            #expect(stage.container.loadErrors.cardShown(on: router.pageInFront), "back after \(wait) ms, \(router.currentPath)")
+            #expect(!stage.toast, "back after \(wait) ms")
+        }
+    }
+
+    /// Gone back as the toast comes.
+    @Test(arguments: [false, true]) func backAsItComes(isPad: Bool) async throws {
+        let stage = try await Stage("/profile", isPad: isPad), router = stage.container.router
+        try await stage.pageSaysIt("You")
+        for turn in 0..<14 {
+            router.openSettings()
+            try await stage.wait("the toast, \(turn)") { stage.toast }
+            print("ZZ back \(turn)")
+            router.goBack()
+            try await Task.sleep(for: .milliseconds(900))
+            #expect(!stage.toast, "turn \(turn): \(stage.container.toasts.toasts.map { "\($0.id) \($0.leaving)" })")
+        }
     }
 }
