@@ -418,7 +418,7 @@ private struct GalleryMetricRows: View {
         ConceptList {
             TrackerRow(
                 color: .brick, icon: .run, name: "Run", subtitle: "14.1 of 20 km this week", target: .perform { opened += 1 },
-                action: .init(label: "Log a run", text: "Log", target: .perform { logged += 1 }),
+                action: .init(label: "Log Run", text: "Log", target: .perform { logged += 1 }),
                 details: .init(lines: [
                     .init(id: "month", label: "This month", text: "47.6 km"),
                     .init(id: "longest", label: "Longest day", text: "12.1 km", target: "at least 10 km"),

@@ -29,22 +29,10 @@ public struct NextCheckin: Sendable, Hashable {
                                trackers: [TrackerRef], health: [String: HealthDeviceEntry],
                                entriesByTracker: [String: [EntryRef]], now: Date, cal: JSCalendar,
                                later: (_ id: String, _ date: String) -> [String] = { _, _ in [] }) -> NextCheckin? {
-        let model = CheckinModel(cal: cal)
-        guard let top = model.soonestCheckin(checkins, devices: devices, records: records, now: now), let next = top.next else { return nil }
-        let id = top.checkin.id ?? "", day = next.slot.date
-        let progress = model.progressFor(top.checkin, occurrence: next.record, trackers: CheckinModel.askable(trackers, health: health),
-                                         entriesByTracker: entriesByTracker, later: later(id, day ?? ""), day: day)
-        guard progress.toGo > 0 else { return nil }
-        var text = "\(progress.toGo) to go", time: String?
-        if next.state == .upcoming, !model.dueSoon(top.checkin, next, now: now) {
-            time = model.hhmm(next.slot.at)
-            text = time.map { "Next at \($0)" } ?? "Not yet"
-        } else if next.state == .waiting {
-            text = "One is waiting"
+        var reader = NextCheckinReader(checkins, devices: devices, records: records, now: now, cal: cal)
+        return withoutActuallyEscaping(later) { later in
+            reader.next(at: now, NextCheckinReader.Asked(trackers, health: health, entriesByTracker: entriesByTracker, later: later))
         }
-        let own = top.checkin.name.flatMap { $0.isEmpty ? nil : $0 }
-        return NextCheckin(checkin: top.checkin, next: next, name: "\(own ?? "Your") check-in", text: text, time: time,
-                           toGo: progress.toGo, total: progress.total)
     }
 
     /// The times after `now` at which `summary` may say something else with
@@ -54,28 +42,113 @@ public struct NextCheckin: Sendable, Hashable {
     /// - Parameter days: how far ahead; a week holds every day a schedule names.
     public static func changes(_ checkins: CheckinsValue, devices: CheckinDeviceLookup?, records: [OccurrenceRecord], now: Date,
                                days: Int = 7, cal: JSCalendar) -> [Date] {
-        let model = CheckinModel(cal: cal), today = cal.dayKey(now)
-        let options = CheckinOptions(pausedUntil: checkins.pausedUntil, pauses: checkins.pauses)
+        var reader = NextCheckinReader(checkins, devices: devices, records: records, now: now, cal: cal)
+        return reader.changes(after: now, days: days)
+    }
+}
+
+/// The next check-in at any number of moments from a day on: what they share,
+/// the setup and the occurrences first of all, is read once.
+struct NextCheckinReader {
+    /// What a check-in can ask, and what has been logged of it.
+    struct Asked {
+        let trackers: [String: TrackerRef]
+        let hasEntry: (_ uri: String, _ date: String) -> Bool
+        let later: (_ id: String, _ date: String) -> [String]
+    }
+
+    private struct Place: Hashable {
+        var checkin: Int
+        var day: Int
+        var slot: Int
+    }
+
+    private let model: CheckinModel
+    private let checkins: CheckinsValue
+    /// Each check-in with a valid id, in the setup's order.
+    private var ahead: [CheckinDays]
+    /// How far along each occurrence asked about is, which no moment changes.
+    private var progress: [Place: QueueProgress] = [:]
+
+    /// - Parameter now: the first of the moments. Nothing looks further back
+    ///   than its last night's week.
+    init(_ checkins: CheckinsValue, devices: CheckinDeviceLookup?, records: [OccurrenceRecord], now: Date, cal: JSCalendar) {
+        let model = CheckinModel(cal: cal), options = CheckinOptions(pausedUntil: checkins.pausedUntil, pauses: checkins.pauses)
+        self.model = model
+        self.checkins = checkins
+        let read = model.occurrences(in: records, since: Self.since(now, cal: cal))
+        ahead = (checkins.checkins ?? []).compactMap { checkin in
+            guard let id = checkin.id, isValidCheckinId(id) else { return nil }
+            return CheckinDays(model, checkin, id, devices?[id], read[id] ?? [], options)
+        }
+    }
+
+    /// The first day that matters to what is next at `now` or after it.
+    static func since(_ now: Date, cal: JSCalendar) -> String {
+        CheckinModel.number(ofDay: cal.dayKey(now)).map(CheckinModel.earliest) ?? ""
+    }
+
+    /// `NextCheckin.summary` at a moment.
+    mutating func next(at now: Date, _ asked: Asked) -> NextCheckin? {
+        guard let today = CheckinModel.number(ofDay: model.dayKey(now)) else { return nil }
+        let t = JSEpoch.ms(now)
+        var top: (index: Int, found: CheckinDays.Found)?
+        for i in ahead.indices {
+            guard let found = ahead[i].next(at: t, today: today), top.map({ found.comes(before: $0.found) }) ?? true else { continue }
+            top = (i, found)
+        }
+        guard let top else { return nil }
+        let checkin = ahead[top.index].checkin, id = ahead[top.index].id
+        var next = ahead[top.index].slot(top.found)
+        next.rank = top.found.rank
+        let place = Place(checkin: top.index, day: top.found.day, slot: top.found.index), day = next.slot.date
+        let progress = progress[place] ?? CheckinModel.progress(
+            model.standing(checkin, next.occurrence, asked.trackers, day, hasEntry: asked.hasEntry), asked.later(id, day ?? ""))
+        self.progress[place] = progress
+        guard progress.toGo > 0 else { return nil }
+        var text = "\(progress.toGo) to go", time: String?
+        if next.state == .upcoming, !model.dueSoon(checkin, next, now: now) {
+            time = model.hhmm(next.slot.at)
+            text = time.map { "Next at \($0)" } ?? "Not yet"
+        } else if next.state == .waiting {
+            text = "One is waiting"
+        }
+        let own = checkin.name.flatMap { $0.isEmpty ? nil : $0 }
+        return NextCheckin(checkin: checkin, next: next, name: "\(own ?? "Your") check-in", text: text, time: time,
+                           toGo: progress.toGo, total: progress.total)
+    }
+
+    /// `NextCheckin.changes`.
+    mutating func changes(after now: Date, days: Int = 7) -> [Date] {
+        guard let today = CheckinModel.number(ofDay: model.dayKey(now)) else { return [] }
         var out: Set<Date> = []
         // Last night's is open into today.
-        for ahead in -1 ... days {
-            guard let day = model.addDays(today, Double(ahead)) else { continue }
-            if let begins = model.parseDay(day) { out.insert(begins) }
-            for checkin in checkins.checkins ?? [] {
-                let device = checkin.id.flatMap { devices?[$0] }
-                for slot in model.occurrenceStates(checkin, device: device, records: records, day: day, now: now, opts: options) {
-                    out.insert(slot.closesAt)
-                    guard let at = slot.slot.at else { continue }
+        for day in today - 1 ... today + days {
+            out.insert(model.midnight(day))
+            for i in ahead.indices {
+                for (at, closes) in ahead[i].times(day) {
+                    out.insert(closes)
+                    guard let at else { continue }
                     out.formUnion([at, at.addingTimeInterval(-CheckinModel.soonMinutes * 60)])
                 }
             }
         }
         let paused = (checkins.pauses ?? []) + (checkins.checkins ?? []).flatMap { $0.pauses ?? [] }
         for said in [checkins.pausedUntil] + paused.flatMap({ [$0.start, $0.end] }) {
-            if let at = JSDate.parse(said, cal: cal) { out.insert(at) }
+            if let at = JSDate.parse(said, cal: model.cal) { out.insert(at) }
         }
-        let end = model.addDays(today, Double(days)).flatMap { model.parseDay($0) } ?? now
+        let end = model.midnight(today + days)
         return out.filter { $0 > now && $0 <= end }.sorted()
+    }
+}
+
+extension NextCheckinReader.Asked {
+    /// - Parameter health: one that fills in here is never asked.
+    init(_ trackers: [TrackerRef], health: [String: HealthDeviceEntry], entriesByTracker: [String: [EntryRef]],
+         later: @escaping (_ id: String, _ date: String) -> [String]) {
+        self.init(trackers: CheckinModel.byUri(CheckinModel.askable(trackers, health: health)), hasEntry: { uri, date in
+            entriesByTracker[uri]?.contains { $0.value["date"]?.stringValue.map { JSText.utf8Equal($0, date) } ?? false } ?? false
+        }, later: later)
     }
 }
 

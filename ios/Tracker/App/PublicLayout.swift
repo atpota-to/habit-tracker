@@ -69,8 +69,10 @@ private struct VisitorPage: View {
             .toolbar {
                 if leadsToLanding {
                     ToolbarItem(placement: .topBarLeading) {
-                        // The bar offers it hardly any width, and would break its words.
+                        // The bar offers it hardly any width, and would break its words;
+                        // and it keeps them small, so a long press shows them large.
                         BackLink(LandingLink.title, link: true, target: .perform { router.openLanding() }).fixedSize()
+                            .accessibilityShowsLargeContentViewer()
                     }
                     .sharedBackgroundVisibility(.hidden)
                 }

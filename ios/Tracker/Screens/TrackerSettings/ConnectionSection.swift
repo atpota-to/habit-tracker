@@ -51,7 +51,7 @@ struct ConnectionSection: View {
         // Another source starts again from today, as a first connection does.
         let isSettings = at.isConnected && !ConnectionForm.changesSource(at.connection, draft)
         ConnectionFields(
-            connection: draft, onChange: editor.edit, onSource: editor.pickSource, onMetric: editor.pickMetric,
+            connection: Binding { editor.state.draft ?? draft } set: { editor.edit($0) }, onSource: editor.pickSource, onMetric: editor.pickMetric,
             scale: shapes ? state.saveScale(at) : at.storedScale, unit: shapes ? state.unit : at.tracker.tracker.unit ?? "",
             color: TrackerLabels.colorIdOf(at.tracker), standing: ConnectionPast(
                 connectedAt: isSettings ? at.connection?.connectedAt : nil, backfilledAt: isSettings ? at.connection?.backfilledAt : nil,

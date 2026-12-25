@@ -272,6 +272,26 @@ struct WrappedValue: ViewModifier {
     }
 }
 
+/// The prompt of a field of more than one line: the system cuts one at the end
+/// of its first line, so the words are drawn behind the field, on as many lines
+/// as they take. The field's own is there still, in no colour, for VoiceOver.
+struct PromptBehind: ViewModifier {
+    let words: Text
+    /// Under what is typed they keep their room, so that the box keeps its height.
+    let isShown: Bool
+
+    func body(content: Content) -> some View {
+        ZStack(alignment: .topLeading) {
+            words
+                .fixedSize(horizontal: false, vertical: true)
+                .opacity(isShown ? 1 : 0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            content
+        }
+    }
+}
+
 nonisolated enum FieldHint {
     /// What describes a field, one after another: its unit, its error, its hint.
     static func join(_ parts: String?...) -> String {

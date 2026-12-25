@@ -46,6 +46,11 @@ import TrackerKit
 
     // MARK: - Checkpoints
 
+    /// A checkpoint as it is now, by its row.
+    func checkpoint(_ row: Int) -> CheckpointRow? {
+        state.rowIDs.ids.firstIndex(of: row).flatMap { state.form.checkpoints.indices.contains($0) ? state.form.checkpoints[$0] : nil }
+    }
+
     func add(_ look: GoalFormState.PlanLook, current: Double?, onOpen: Bool = false, model: GoalFormModel, now: Date) {
         let count = state.form.checkpoints.count
         edit {
