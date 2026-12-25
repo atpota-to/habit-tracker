@@ -83,8 +83,11 @@ private struct ImportFiles: View {
                 .trackerLabel(color)
                 .disabled(!model.canImport(list))
         }
-        .fileImporter(isPresented: $isChoosing, allowedContentTypes: WorkoutFileTypes.allowed, allowsMultipleSelection: true) {
-            if case .success(let urls) = $0 { model.choose(urls) }
+        .background {
+            // Behind it: round it, an iPad's dialog is taller than what is in it.
+            Color.clear.fileImporter(isPresented: $isChoosing, allowedContentTypes: WorkoutFileTypes.allowed, allowsMultipleSelection: true) {
+                if case .success(let urls) = $0 { model.choose(urls) }
+            }
         }
         .onChange(of: model.status(list)) {
             if !$1.isEmpty { AccessibilityNotification.Announcement($1).post() }

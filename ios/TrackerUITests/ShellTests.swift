@@ -88,6 +88,19 @@ nonisolated final class ShellTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Settings"].exists)
     }
 
+    /// Gone back to from the page its clock was started on, a place draws its
+    /// own heading only: the system's stood over the clock on an iPad.
+    @MainActor func testAPlaceUnderTheClockHasOneHeading() {
+        let app = open("default", "-route", "detail:Reading")
+        let start = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Start Reading'")).firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 60))
+        start.tap()
+        XCTAssertTrue(app.buttons["Discard the running Reading session"].waitForExistence(timeout: 10))
+        back(app)
+        XCTAssertTrue(app.buttons["Stop Reading"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.navigationBars.staticTexts["Trackers"].exists)
+    }
+
     /// On a phone the page's bar leads to the landing, on an iPad the brand over
     /// the page does (§2.15).
     @MainActor func testAVisitorReadsAPageWithTheWayInUnderIt() {
@@ -114,6 +127,16 @@ nonisolated final class ShellTests: XCTestCase {
         XCTAssertTrue(words.waitForNonExistence(timeout: 20))
         let toGo = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '6 to go'")).firstMatch
         XCTAssertTrue(toGo.waitForExistence(timeout: 20))
+    }
+
+    /// Over a page that says it too, a flow has only the toast to say it.
+    @MainActor func testAFlowSaysThatTheFirstLoadFailed() {
+        let app = open("default", "-first-load", "fail", "-route", "/trackers/new")
+        // The toast says "Error" before them.
+        let words = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'Couldn’t read your trackers from your account. Anything you change is kept on this device.'")).firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 60))
+        app.buttons["Try again"].firstMatch.tap()
+        XCTAssertTrue(words.waitForNonExistence(timeout: 20))
     }
 
     /// Turned, an iPad keeps the page, its way back and the sidebar.

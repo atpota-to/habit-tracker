@@ -85,6 +85,9 @@ struct PlaceStack: View {
         @Bindable var router = router
         NavigationStack(path: path($router)) {
             PlaceRoot(place: place).pageEnd().modifier(ClockOnTop(path: router.rootPath(of: place)))
+                // The root says it too, and isn't heard through the clock's band
+                // when it is first drawn by going back to it.
+                .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: AppRoute.self) { RouteDestination(route: $0).modifier(ClockOnTop(path: $0.path ?? "")) }
         }
         .environment(\.place, place)

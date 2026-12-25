@@ -11,6 +11,7 @@ struct LoadErrorPromptEffect: ViewModifier {
     let auth: AuthSession
     let sync: SyncStatus
     let store: TrackerStore
+    let router: AppRouter
     let loadErrors: LoadErrorCenter
     /// It has held long enough for a screen's own card to have come up.
     @State private var hasHeld = false
@@ -18,7 +19,7 @@ struct LoadErrorPromptEffect: ViewModifier {
     func body(content: Content) -> some View {
         let shown = LoadErrorPrompt.isShown(
             isAuthenticated: auth.isAuthenticated, needsSignIn: auth.needsSignIn, status: store.status, retrying: store.retrying,
-            cardShown: loadErrors.cardShown)
+            cardShown: (router.flow == nil ? loadErrors : loadErrors.flow).cardShown)
         content
             .task(id: shown) {
                 hasHeld = false
