@@ -19,12 +19,15 @@ nonisolated final class OverlayTests: XCTestCase {
 
     // MARK: Keys
 
+    /// The way out of New tracker, whose word is Cancel.
+    private static let leavesNewTracker = "Cancel the new tracker"
+
     /// N opens New tracker from a page.
     @MainActor func testAKeyOpensNewTracker() {
         let app = open()
         XCTAssertTrue(app.staticTexts["Good evening"].waitForExistence(timeout: 60))
         app.typeKey("n", modifierFlags: [])
-        XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons[Self.leavesNewTracker].waitForExistence(timeout: 10))
     }
 
     /// The system's cancel key is a flow's way out; the page's own keys rest
@@ -32,7 +35,7 @@ nonisolated final class OverlayTests: XCTestCase {
     /// these two press the key's other form, ⌘.
     @MainActor func testTheCancelKeyLeavesAFlow() {
         let app = open("-route", "/trackers/new")
-        let cancel = app.buttons["Cancel"]
+        let cancel = app.buttons[Self.leavesNewTracker]
         XCTAssertTrue(cancel.waitForExistence(timeout: 60))
         app.typeKey("n", modifierFlags: [])
         app.typeKey(".", modifierFlags: .command)
@@ -104,7 +107,7 @@ nonisolated final class OverlayTests: XCTestCase {
         let app = open("-sheet", "accounts")
         XCTAssertTrue(app.staticTexts["Accounts"].waitForExistence(timeout: 60))
         app.typeKey("n", modifierFlags: [])
-        XCTAssertTrue(settles(app.buttons["Cancel"]))
+        XCTAssertTrue(settles(app.buttons[Self.leavesNewTracker]))
         XCTAssertTrue(app.staticTexts["Accounts"].exists)
     }
 
