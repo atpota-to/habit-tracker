@@ -91,6 +91,24 @@ nonisolated final class SuggestionsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Save changes"].exists)
     }
 
+    /// The first suggestion brings the Save bar up, which must not cover it.
+    @MainActor func testASuggestionIsNotUnderTheSaveBar() {
+        let app = open("ready", "-fixture", "default", "-route", "/check-ins/evening")
+        let suggest = app.buttons["Suggest a question for Run"]
+        XCTAssertTrue(app.staticTexts["Evening check-in"].waitForExistence(timeout: 90))
+        // As low on the page as it can be pressed.
+        for _ in 0..<40 where !(suggest.exists && suggest.isHittable) {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -70)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        suggest.tap()
+        let label = says(Self.label, in: app), save = app.buttons["Save changes"]
+        XCTAssertTrue(label.waitForExistence(timeout: 10) && save.waitForExistence(timeout: 5))
+        let clear = expectation(for: NSPredicate { _, _ in MainActor.assumeIsolated { label.frame.maxY <= save.frame.minY } }, evaluatedWith: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [clear], timeout: 5), .completed, "\(label.frame) under \(save.frame)")
+        XCTAssertTrue(app.textFields["Question for Run"].isHittable)
+    }
+
     /// Without a model none of it is there, and nothing says so.
     @MainActor func testWithoutAModel() {
         for model in ["turnedOff", "notThisDevice", "preparing"] {

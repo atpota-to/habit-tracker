@@ -391,13 +391,16 @@ struct SupporterServiceTests {
         (.json(["success": false, "code": "not_purchased"], status: 422), .rejected("not_purchased")),
         (.json(["success": false, "code": "no_transaction"], status: 422), .rejected("no_transaction")),
         (.json(["success": false, "code": "invalid"], status: 400), .rejected("invalid")),
-        (.json([:], status: 400), .rejected("invalid")),
         (.json(["success": false, "authenticated": false], status: 401), .unavailable),
         (.json(["success": false, "code": "not_configured"], status: 503), .unavailable),
         (.json(["success": false], status: 500), .unavailable),
         (.json(["success": false, "error": "Method not allowed"], status: 405), .unavailable),
         (.offline, .unavailable), (.text("<html>"), .unavailable), (.text("<html>", status: 400), .unavailable),
-        (.json(["success": false]), .unavailable), (.json([:], status: 409), .unavailable), (.json([:], status: 422), .unavailable),
+        // Not the endpoint's own words, so nobody has the purchase: whatever
+        // stood in between said them.
+        (.json(["success": false]), .unavailable), (.json([:]), .unavailable), (.json(["ok": true]), .unavailable),
+        (.json([:], status: 400), .unavailable), (.json(["error": ["code": "400"]], status: 400), .unavailable),
+        (.json([:], status: 409), .unavailable), (.json([:], status: 422), .unavailable),
     ])
     func whatThePurchaseCameTo(_ answer: MockTransport.Answer, _ expected: SupportVerifyAnswer) async {
         #expect(await Self.verify(answer) == expected)

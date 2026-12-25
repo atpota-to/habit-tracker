@@ -204,8 +204,12 @@ public enum SupportSheetModel {
         var sheet = SupportSheetContent(state: .web, description: SupportWords.thanks, reading: SupportWords.onTheWeb)
         if providers.contains("apple") {
             sheet.state = .otherAppleAccount
-            // Until this device's reading arrives, it may be this Apple Account's own.
-            sheet.reading = i.store == .unknown ? nil : SupportWords.otherAppleAccount
+            // Until this device's reading arrives, it may be this Apple
+            // Account's own. So may one that has just ended here: the backend
+            // hears of that later.
+            var mayBeOwn = i.store == .unknown
+            if case .subscription(let s) = i.store { mayBeOwn = !isLinkedElsewhere(i, s) }
+            sheet.reading = mayBeOwn ? nil : SupportWords.otherAppleAccount
         } else if providers.contains("patreon"), !providers.contains("stripe") {
             sheet.state = .patreon
             sheet.reading = SupportWords.onPatreon

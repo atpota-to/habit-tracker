@@ -124,13 +124,16 @@ import UIKit
 
     // MARK: What this Apple Account holds
 
-    /// Reads this Apple Account's subscription. False when the App Store
-    /// couldn't say: what was known before stands.
-    @discardableResult func readStatus() async -> Bool {
+    /// Reads this Apple Account's subscription. When the App Store can't say,
+    /// what was known before stands.
+    func readStatus() async {
         let statuses: [Product.SubscriptionInfo.Status]? = if let groupID { try? await Product.SubscriptionInfo.status(for: groupID) } else { nil }
         if let statuses, !statuses.isEmpty {
-            model.storeChanged(StoreKitMapping.reading(statuses))
-            return true
+            let reading = StoreKitMapping.reading(statuses)
+            if case .subscription(let listed) = reading, let justBought, listed.ended(before: justBought) {
+                return model.storeChanged(.subscription(justBought))
+            }
+            return model.storeChanged(reading)
         }
         // Nobody has said what is sold (offline at launch), the status can't be
         // read, or there is none, which a read that failed can also say. What
@@ -139,15 +142,9 @@ import UIKit
             guard case .verified(let held) = result, SupportPlans.plan(forProductID: held.productID) != nil,
                   let subscription = StoreKitMapping.subscription(result, await held.subscriptionStatus) else { continue }
             groupID = groupID ?? held.subscriptionGroupID
-            model.storeChanged(.subscription(subscription))
-            return true
+            return model.storeChanged(.subscription(subscription))
         }
-        // Just handed over: the App Store's own lists have it a moment later.
-        if let bought, (bought.unsafePayloadValue.expirationDate ?? .distantPast) > .now,
-           let subscription = StoreKitMapping.subscription(bought, nil) {
-            model.storeChanged(.subscription(subscription))
-            return true
-        }
+        if let justBought { return model.storeChanged(.subscription(justBought)) }
         // No support to find. The plans wait for a reading, so a status that
         // can't be read counts as one once the App Store has said what it sells.
         let isAsked = switch model.offers {
@@ -155,14 +152,19 @@ import UIKit
         case .loading, .failed: false
         }
         if statuses != nil || isAsked && model.store == .unknown { model.storeChanged(.none) }
-        return statuses != nil
+    }
+
+    /// Handed over and still running: the App Store's own lists have it a
+    /// moment later, and until then may have only what ended before it.
+    private var justBought: AppStoreSubscription? {
+        guard let bought, bought.unsafePayloadValue.expirationDate ?? .distantPast > .now else { return nil }
+        return StoreKitMapping.subscription(bought, nil)
     }
 
     private func changed(to status: Product.SubscriptionInfo.Status) {
         guard let subscription = StoreKitMapping.subscription(status.transaction, status) else { return }
-        // An older one that ended says nothing of the support held now.
-        if case .subscription(let held) = model.store, held.entitles, !subscription.entitles,
-           held.originalTransactionID != subscription.originalTransactionID { return }
+        // It says nothing of the support held now.
+        if case .subscription(let held) = model.store, subscription.ended(before: held) { return }
         model.storeChanged(.subscription(subscription))
     }
 
@@ -181,7 +183,13 @@ import UIKit
         do {
             switch try await buy(product, [.appAccountToken(token)]) {
             case .success(let result):
-                if case .verified = result, model.did == did { toasts.push(SupportWords.thankYouToast, ttl: .milliseconds(6000)) }
+                if model.did == did {
+                    if case .verified = result {
+                        toasts.push(SupportWords.thankYouToast, ttl: .milliseconds(6000))
+                    } else {
+                        toasts.push(SupportWords.unverified, .error)
+                    }
+                }
                 // Before the plans could be pressed again.
                 remember(result)
                 await readStatus()
@@ -203,20 +211,23 @@ import UIKit
     func restore(sync: () async throws -> Void = { try await AppStore.sync() }) async {
         guard isStarted, model.activity == .idle || model.activity == .pending else { return }
         let did = model.did
+        // Ask to Buy still waits for its answer, unless its support is found.
+        let before = model.activity
         model.activityChanged(.restoring)
         do {
             try await sync()
             await loadOffers()
             await readStatus()
         } catch StoreKitError.userCancelled {
-            return activity(of: did, is: .idle)
+            return activity(of: did, is: before)
         } catch {
-            activity(of: did, is: .idle)
+            activity(of: did, is: before)
             if model.did == did { toasts.push(SupportWords.restoreFailed, .error) }
             return
         }
-        activity(of: did, is: .idle)
         guard model.did == did else { return }
+        let isFound = if case .subscription(let held) = model.store { held.entitles } else { false }
+        model.activityChanged(isFound ? .idle : before)
         switch model.store {
         case .subscription(let held) where held.entitles || held.renewal == .inBillingRetry:
             if held.environment != AppStore.Environment.xcode.rawValue { _ = await model.verify(held) }
@@ -252,15 +263,12 @@ import UIKit
     private enum Source { case purchase, queue }
 
     private func handle(_ result: VerificationResult<Transaction>, _ source: Source) async {
-        guard case .verified(let transaction) = result else {
-            // Never finished, so the App Store offers it again.
-            if source == .purchase { toasts.push(SupportWords.unverified, .error) }
-            return
-        }
+        // One Apple didn't sign is never finished, so the App Store offers it again.
+        guard case .verified(let transaction) = result else { return }
         // No longer sold, or not the app's.
         guard SupportPlans.plan(forProductID: transaction.productID) != nil else { return await transaction.finish() }
         remember(result)
-        let work = settling[transaction.id] ?? Task { await settle(Purchased(transaction)) }
+        let work = settling[transaction.id] ?? Task { await settle(Purchased(result, transaction)) }
         settling[transaction.id] = work
         await work.value
         settling[transaction.id] = nil
@@ -281,28 +289,27 @@ import UIKit
 
     /// A transaction, as far as settling it goes.
     struct Purchased {
-        var originalTransactionID: String
+        /// nil for one a family member shares, whose own app hands it over.
+        var subscription: AppStoreSubscription?
         var environment: AppStore.Environment
         var finish: () async -> Void
     }
 
-    /// Hands it to the backend, and tells the App Store it is dealt with unless
-    /// the backend couldn't be asked.
+    /// Hands it to the backend, and tells the App Store it is dealt with once
+    /// the backend has answered for it.
     func settle(_ purchased: Purchased) async {
-        let wasRead = await readStatus()
+        await readStatus()
         // Xcode's own App Store, whose word no backend can check.
-        if purchased.environment == .xcode { return await purchased.finish() }
-        guard case .subscription(let held) = model.store, held.originalTransactionID == purchased.originalTransactionID else {
-            // One from before the subscription held now.
-            if wasRead { await purchased.finish() }
-            return
-        }
+        guard purchased.environment != .xcode, let bought = purchased.subscription else { return await purchased.finish() }
+        // What is held now says more, with its renewal, when it is of this
+        // purchase or one since. Otherwise the transaction speaks for itself.
+        let held = if case .subscription(let held) = model.store, held.covers(bought) { held } else { bought }
         if await model.verify(held) != .retryLater { await purchased.finish() }
     }
 }
 
 private extension AppStoreSupport.Purchased {
-    init(_ bought: Transaction) {
-        self.init(originalTransactionID: String(bought.originalID), environment: bought.environment, finish: bought.finish)
+    init(_ result: VerificationResult<Transaction>, _ bought: Transaction) {
+        self.init(subscription: StoreKitMapping.subscription(result, nil), environment: bought.environment, finish: bought.finish)
     }
 }
