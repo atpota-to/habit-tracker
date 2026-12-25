@@ -288,6 +288,10 @@ private struct NewGroupColumns<Content: View, Foot: View, Beside: View>: View {
                     }
                     // A field's label is in line with the words beside the form.
                     .environment(\.controlsShareALine, Beside.self != EmptyView.self && !textSize.isAccessibilitySize)
+                    // Read whole before what stands beside it, whose top is higher
+                    // than the first field's.
+                    .accessibilityElement(children: .contain)
+                    .accessibilitySortPriority(1)
                     beside
                 }
                 .padding(EdgeInsets(top: Space.s10, leading: Space.s8, bottom: Space.s12, trailing: Space.s8))
