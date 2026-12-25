@@ -43,7 +43,7 @@ struct MonthSection: View {
                 ? AnyLayout(FlowLayout(spacing: Space.s1, lineSpacing: 0)) : AnyLayout(HStackLayout(spacing: Space.s1))
             layout {
                 if !compact, !month.meta.isEmpty {
-                    Text(verbatim: month.meta).type(.secondary).foregroundStyle(Palette.dim)
+                    Text(verbatim: month.meta).type(.secondary).foregroundStyle(Palette.dim).accessibilitySortPriority(1)
                 }
                 if hasOthers(month) {
                     HStack(spacing: 0) {

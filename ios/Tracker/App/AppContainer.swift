@@ -297,8 +297,7 @@ import TrackerKit
         } catch {
             log(.error, "The outbox didn't open: \(error)")
         }
-        let aside = files.outboxLog.deletingPathExtension().appendingPathExtension("unread-\(Int(Date().timeIntervalSince1970)).jsonl")
-        try? FileManager.default.moveItem(at: files.outboxLog, to: aside)
+        try? FileManager.default.moveItem(at: files.outboxLog, to: files.setAsideOutbox(at: Int(Date().timeIntervalSince1970)))
         do {
             return try Outbox(log: OutboxLog(url: files.outboxLog))
         } catch {
@@ -348,7 +347,10 @@ import TrackerKit
         inboxWatch = InboxSignal.observe { [weak self] in Task { @MainActor in self?.drainInbox() } }
         let store = store
         watches.append(Task { [weak self] in
-            for await isHere in Observations({ store.did != nil && store.trackersReady }) where isHere { self?.drainInbox() }
+            // Again as a load reads trackers another couldn't: a request may wait for one.
+            for await read in Observations({ store.did != nil && store.trackersReady ? store.trackerReads : nil }) where read != nil {
+                self?.drainInbox()
+            }
         })
         watches.append(Task { [weak self] in
             for await account in Observations({ Account(auth) }) { await self?.bind(account) }

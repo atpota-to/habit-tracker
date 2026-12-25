@@ -50,6 +50,11 @@ struct ProfileHeader: View {
                 .type(role).foregroundStyle(Palette.ink)
                 .accessibilityAddTraits(.isHeader).accessibilityHeading(.h1)
                 .pageTitle()
+                // The picture over it, whose initials are the name again.
+                .alsoCovers { name in
+                    let side = AvatarSize.s76.diameter
+                    return CGRect(x: name.minX, y: name.minY - Space.s3 - side, width: side, height: side)
+                }
                 .onScrollVisibilityChange(threshold: 0.2) { isNameUnder = !$0 }
         }
     }

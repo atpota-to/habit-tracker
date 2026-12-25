@@ -159,6 +159,7 @@ private struct ColumnFields: View {
                         maxLength: ColumnEditor.unitMax
                     )
                     .formShare(least: 96)
+                    .accessibilitySortPriority(1)
                 } else if !isLocked {
                     UnitSelect(
                         unit: durationUnit, options: MeasureOptions.durationUnits(holding: durationUnit)

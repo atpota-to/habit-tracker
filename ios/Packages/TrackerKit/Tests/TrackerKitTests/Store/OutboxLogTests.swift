@@ -215,6 +215,22 @@ import Testing
         try body(folder)
     }
 
+    /// Written over where it is, open or not, and on from its end.
+    @Test func overwrittenOnDisk() throws {
+        try withFolder { folder in
+            let url = StoreFiles(root: folder).outboxLog
+            let file = OutboxDiskFile(url: url)
+            #expect(throws: (any Error).self) { try file.overwrite(with: Data("a".utf8)) }
+            try file.append(Data("a line\n".utf8))
+            try file.overwrite(with: Data("b\n".utf8))
+            #expect(try OutboxDiskFile(url: url).read() == Data("b\n\n\n\n\n\n".utf8))
+            try OutboxDiskFile(url: url).overwrite(with: Data())
+            #expect(throws: (any Error).self) { try file.overwrite(with: Data("too long".utf8)) }
+            try file.append(Data("c\n".utf8))
+            #expect(try OutboxDiskFile(url: url).read() == Data("\n\n\n\n\n\n\nc\n".utf8))
+        }
+    }
+
     @Test func onDisk() throws {
         try withFolder { folder in
             let url = StoreFiles(root: folder).outboxLog

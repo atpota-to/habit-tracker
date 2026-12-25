@@ -88,6 +88,28 @@ nonisolated final class ShellTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Settings"].exists)
     }
 
+    /// A page with a foot of its own has the clock over it, and once: not in the
+    /// tab bar's place as well, whether the app starts there or comes to it.
+    @MainActor func testAPageWithAFootOfItsOwnHasOneClock() {
+        let clocks = NSPredicate(format: "label == 'Stop Reading'")
+        var app = open("legacy-extra", "-route", "detail:Cribbage")
+        XCTAssertTrue(app.buttons["Edit Cribbage"].waitForExistence(timeout: 60))
+        XCTAssertTrue(app.buttons["Stop Reading"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons.matching(clocks).count, 1, "opened there")
+        app = open("legacy-extra", "-route", "/trackers")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Cribbage'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 60))
+        // Clear of the strip over the tab bar, which would take the press.
+        for _ in 0..<8 where row.frame.midY > app.frame.height * 0.6 { drag(app, by: -160) }
+        row.tap()
+        XCTAssertTrue(app.buttons["Edit Cribbage"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons.matching(clocks).count, 1, "come to from Trackers")
+        back(app)
+        XCTAssertTrue(app.buttons["Edit Cribbage"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Stop Reading"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons.matching(clocks).count, 1, "back on Trackers")
+    }
+
     /// On a phone the page's bar leads to the landing, on an iPad the brand over
     /// the page does (§2.15).
     @MainActor func testAVisitorReadsAPageWithTheWayInUnderIt() {

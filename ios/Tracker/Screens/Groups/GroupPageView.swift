@@ -285,8 +285,13 @@ private struct BoardLine: View {
 private struct GroupMembers: View {
     let model: GroupPageModel
     let group: GroupRow
+    /// Where in `removable` the person asked about stands.
+    @State private var askedAt: Int?
+    /// Whose Remove VoiceOver is on.
+    @AccessibilityFocusState private var focused: String?
     @Environment(TrackerStore.self) private var store
     @Environment(SyncStatus.self) private var sync
+    @Environment(AppRouter.self) private var router
 
     var body: some View {
         GroupsSection(title: "Members") {
@@ -296,7 +301,7 @@ private struct GroupMembers: View {
             case .closed: GroupsLine(GroupPage.membersClosed)
             case .list:
                 ConceptList(label: "Members") {
-                    ForEach(model.people.rows, id: \.did) { MemberRow(model: model, person: $0) }
+                    ForEach(model.people.rows, id: \.did) { MemberRow(model: model, person: $0, focus: $focused) }
                 }
             }
             if model.isOwner {
@@ -312,12 +317,31 @@ private struct GroupMembers: View {
                 GroupsLine(GroupPage.notOwner)
             }
         }
+        .onChange(of: model.sheet) { was, now in
+            if case .confirm(.remove(let did, _)) = now { askedAt = removable.firstIndex(of: did) }
+            if now == nil, case .confirm(.remove(let did, _)) = was { moveOn(from: did) }
+        }
+    }
+
+    private var removable: [String] { model.people.rows.map(\.did).filter { $0 != store.did } }
+
+    /// The row takes its Remove with it: VoiceOver goes on to the next one's,
+    /// else the last one's, else the title.
+    private func moveOn(from did: String) {
+        let left = removable
+        guard let at = askedAt, !left.contains(did) else { return }
+        Task {
+            // Once the sheet that asked is down: it hands focus back first.
+            try? await Task.sleep(for: .milliseconds(600))
+            if left.isEmpty { router.focus.focusTitle() } else { focused = left[min(at, left.count - 1)] }
+        }
     }
 }
 
 private struct MemberRow: View {
     let model: GroupPageModel
     let person: BskyProfile
+    let focus: AccessibilityFocusState<String?>.Binding
     @Environment(TrackerStore.self) private var store
     @Environment(SyncStatus.self) private var sync
     @Environment(AppRouter.self) private var router
@@ -333,6 +357,7 @@ private struct MemberRow: View {
                     .buttonStyle(.concept(.text, size: .sm, waits: !sync.online))
                     .accessibilityLabel(Text(verbatim: GroupPage.removeSpoken(words.title)))
                     .accessibilityHint(Text(verbatim: sync.online ? "" : GroupPage.changeOffline))
+                    .accessibilityFocused(focus, equals: person.did)
             }
             .opens(.profile(actor: person.did, tab: nil))
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {

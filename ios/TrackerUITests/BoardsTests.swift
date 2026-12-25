@@ -129,24 +129,15 @@ nonisolated final class BoardsTests: XCTestCase {
     @MainActor func testTheBoardIsSaid() throws {
         let app = open()
         wait(app.buttons["Edit the chart Run"])
-        try audit(app, "the board")
+        try assertReads(app, ["Board", "Arrange", "More for Weekly review", "Run", "Edit the chart Run", "Mood, off your profile"], "the board")
+        try auditThemes(app, "the board")
         app.buttons["Arrange"].tap()
         wait(app.buttons["Edit Run"], 10)
-        try audit(app, "Arrange")
+        try assertReads(app, ["Run", "Move Run up", "Move Run down", "Edit Run", "Mood"], "Arrange")
+        try auditThemes(app, "Arrange")
         app.buttons["Edit Run"].tap()
         wait(app.buttons["Save"], 10)
-        try audit(app, "the chart sheet", isOverThePage: true)
-    }
-
-    /// An iPad's sheet leaves the page's words in sight, dimmed, and the audit
-    /// takes them for words that can't be reached.
-    @MainActor private func audit(_ app: XCUIApplication, _ place: String, isOverThePage: Bool = false) throws {
-        var kinds: XCUIAccessibilityAuditType = [.hitRegion, .sufficientElementDescription, .trait]
-        if !isOverThePage || UIDevice.current.userInterfaceIdiom == .phone { kinds.insert(.elementDetection) }
-        try app.performAccessibilityAudit(for: kinds) { issue in
-            XCTContext.runActivity(named: "\(place): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-            // The system's own tab bar.
-            return issue.element?.elementType == .tabBar
-        }
+        try assertReads(app, ["Change the chart", "On Weekly review", "Close", "How the chart will look"], "the chart sheet")
+        try auditThemes(app, "the chart sheet", isSheet: true)
     }
 }

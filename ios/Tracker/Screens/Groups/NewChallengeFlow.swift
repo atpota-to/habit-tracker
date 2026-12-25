@@ -168,12 +168,16 @@ private struct NewChallengePage: View {
                 VStack(alignment: .leading, spacing: 0) { if !isOneColumn { StepList(steps: steps) } }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .staysUnderBar(Space.s6, end: Self.padEnd)
+                    .accessibilitySortPriority(2)
+                // The columns are read one after another, not line by line across.
                 VStack(alignment: .leading, spacing: Space.s3) {
                     form
                     NewChallengeFoot(model: model, now: now, go: go)
                         .padding(.top, Space.s4).padding(.bottom, Space.s6)
                         .modifier(PadFoot())
                 }
+                .accessibilityElement(children: .contain)
+                .accessibilitySortPriority(1)
                 NewChallengePreview(preview: model.preview).staysUnderBar(Space.s6, end: Self.padEnd)
             }
             .padding(.top, Space.s10).padding(.bottom, Self.padEnd)

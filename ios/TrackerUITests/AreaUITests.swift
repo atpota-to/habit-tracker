@@ -140,17 +140,13 @@ nonisolated final class AreaUITests: XCTestCase {
     @MainActor func testThePagePassesTheSystemsAudit() throws {
         let app = open()
         wait(starting(app, "Run, 14.1"), 60)
-        for mode in ["As it reads", "Edit"] {
-            if mode == "Edit" {
-                app.buttons["Edit"].firstMatch.tap()
-                wait(app.buttons["Remove Run"].firstMatch)
-            }
-            try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
-                XCTContext.runActivity(named: "\(mode): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-                // The system's own tab bar.
-                return issue.element?.elementType == .tabBar
-            }
-        }
+        try assertReads(app, ["Body", "8 trackers", "Run, 14.1", "Log Run", "Strength"], "as it reads")
+        try auditThemes(app, "as it reads")
+        app.buttons["Edit"].firstMatch.tap()
+        wait(app.buttons["Remove Run"].firstMatch)
+        // The buttons are taller than the name beside them.
+        try assertReads(app, ["Body, in order", "Run", "Move Run up", "Move Run down", "Remove Run", "Strength"], "Edit")
+        try auditThemes(app, "Edit")
     }
 
     @MainActor private func becomes(_ done: () -> Bool) -> Bool {

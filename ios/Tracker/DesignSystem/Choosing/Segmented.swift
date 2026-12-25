@@ -84,7 +84,8 @@ struct Segmented<Value: Hashable>: View {
                 // aren't.
                 named(track)
             } else {
-                track.accessibilityRepresentation {
+                // The system's picker keeps its label to itself.
+                named(track.accessibilityRepresentation {
                     Picker(selection: Binding(get: { selection }, set: choose)) {
                         ForEach(items, id: \.value) { item in
                             Text(verbatim: item.title).tag(item.value).selectionDisabled(item.disabled)
@@ -93,7 +94,7 @@ struct Segmented<Value: Hashable>: View {
                         Text(verbatim: label)
                     }
                     .pickerStyle(.segmented)
-                }
+                })
             }
         }
     }

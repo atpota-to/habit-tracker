@@ -5,10 +5,11 @@
 //
 // A read that failed is never an empty space (architecture rule 9): what the
 // store holds of that collection stays, and the load is partial, until it has
-// failed `StoreLimits.spaceFailLimit` loads in a row. The private parts stand
-// apart: a part read that fails holds the parts for as long as it does, never
-// makes the load partial, and never counts toward taking a tracker's absence
-// as true.
+// failed `StoreLimits.spaceFailLimit` loads in a row; the entries of a tracker
+// that is there stay for as long as they can't be read. The private parts
+// stand apart: a part read that fails holds the parts for as long as it does,
+// never makes the load partial, and never counts toward taking a tracker's
+// absence as true.
 
 import Foundation
 
@@ -136,9 +137,13 @@ public enum SpaceMerge {
                 if !failed.contains(part) { out.partsRead = true }
                 if !failed.contains(folderPart) { out.folderPartsRead = true }
             }
-            if holding.contains(TrackerCollection.entry.nsid) {
+            if failed.contains(TrackerCollection.entry.nsid) {
+                // However many loads fail to read them, the entries of a
+                // tracker that is there are never none: its next tap would
+                // write over the day it holds.
+                let isHeld = { (tracker: String) in !accepted || out.slices.trackers.contains { $0.uri == tracker } }
                 for (tracker, entries) in held.entriesByTracker
-                where SpaceURI.spaceOf(tracker).map({ JSText.utf8Equal($0, bundle.space) }) == true {
+                where SpaceURI.spaceOf(tracker).map({ JSText.utf8Equal($0, bundle.space) }) == true && isHeld(tracker) {
                     out.slices.entriesByTracker[tracker] = entries
                 }
             }

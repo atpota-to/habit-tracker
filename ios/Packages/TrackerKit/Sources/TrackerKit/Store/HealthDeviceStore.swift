@@ -59,7 +59,7 @@ extension HealthDeviceState: HealthFileState {
 
     /// Forgets an account's trackers: it signed out here, or was forgotten.
     public func removeAll(did: String) {
-        held.change { $0.removeAll(did: did) }
+        held.forget { $0.removeAll(did: did) }
     }
 
     /// On foreground: reads a file that couldn't be read, with the changes
