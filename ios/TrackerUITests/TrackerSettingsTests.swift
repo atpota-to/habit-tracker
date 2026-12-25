@@ -102,7 +102,7 @@ nonisolated final class TrackerSettingsTests: XCTestCase {
             ("settings:Strength/input", ["-fixture", "default"], [], "Name", 0),
             ("settings:Mood/input", ["-fixture", "default"], [], "Answer 1", 0),
             ("settings:Books/goal", ["-fixture", "pace"], [], "Name, optional", 0),
-            ("settings:Posts/connection", ["-fixture", "connected"], ["Conditions and dates", "Add a condition"], "Value", 0),
+            ("settings:Posts/connection", ["-fixture", "connected"], ["Change it", "Conditions and dates", "Add a condition"], "Value", 0),
             // Its own name comes before its columns'.
             ("/trackers/new/details", ["-fixture", "default", "-new-tracker", "game:Rummy"], [], "Name", 1),
         ]
