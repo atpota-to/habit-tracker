@@ -79,6 +79,16 @@ extension TrackerStore {
         }
     }
 
+    /// An entry about to be changed, as the tracker holds it rather than as
+    /// Apple Health's figures draw it (C-231). nil for one only shown here:
+    /// writing it back would put Apple Health's figure in the account.
+    func heldEntry(_ entry: RepoRecord, of uri: String) -> RepoRecord? {
+        let shown = health.overlay.entriesByTracker[uri]
+        guard shown != nil || health.overlay.heartRate[uri] != nil else { return entry }
+        if let held = self.entry(entry.rkey, of: uri) { return held }
+        return shown?.contains { $0.rkey == entry.rkey } == true ? nil : entry
+    }
+
     /// The same of the store's own copy.
     func healthLinked(_ uri: String) -> HealthLinked? {
         currentTracker(uri).flatMap(healthLinked)
@@ -119,6 +129,15 @@ extension TrackerStore {
         guard linked.saves, health.isAvailable, let metric = linked.link.metric else { return false }
         return HealthGate.save(link: linked.link, source: linked.source, entry: linked.entry, tracker: healthFacts(linked.tracker),
                                isAuto: isAuto, status: health.access?.saveStatus([metric]) ?? .notApplicable) == .save
+    }
+
+    /// `HealthDeviceEntry.savesHere`, as Apple Health's settings are now.
+    func isSaveTaken(_ link: HealthLink) -> Bool {
+        guard link.direction == .write || link.direction == .both, health.isAvailable, let metric = link.metric else { return false }
+        return switch health.access?.saveStatus([metric]) ?? .notApplicable {
+        case .allowed, .notApplicable: true
+        case .notDetermined, .denied: false
+        }
     }
 
     /// `HealthGate.publish`, for one day of a tracker: nil when it isn't to be

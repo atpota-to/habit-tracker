@@ -46,6 +46,9 @@ public struct TrackerSnapshot: Sendable, Hashable, Codable, Identifiable {
     /// It logs itself, from another app or from Apple Health: a hand log is
     /// refused.
     public var isConnected: Bool
+    /// It fills in, whether or not it takes a hand log too: nothing to do about
+    /// it today.
+    public var fillsIn: Bool
     public var isArchived: Bool
     public var isMood: Bool
     /// Its Apple Health figures show only in the app (25 §3.6, C-85).
@@ -55,7 +58,8 @@ public struct TrackerSnapshot: Sendable, Hashable, Codable, Identifiable {
                 dimension: String? = nil, scale: Int = 0, entryMode: String? = nil, sport: String? = nil,
                 ratingRange: ClosedRange<Int>? = nil, categories: [String] = [], vocabulary: [String] = [],
                 summary: String? = nil, labelID: TrackerLabel = .grey, inSpace: Bool = false, inGroupSpace: Bool = false,
-                isConnected: Bool = false, isArchived: Bool = false, isMood: Bool = false, figuresInApp: Bool = false) {
+                isConnected: Bool = false, fillsIn: Bool = false, isArchived: Bool = false, isMood: Bool = false,
+                figuresInApp: Bool = false) {
         self.id = id
         self.name = name
         self.substrate = substrate
@@ -73,6 +77,7 @@ public struct TrackerSnapshot: Sendable, Hashable, Codable, Identifiable {
         self.inSpace = inSpace
         self.inGroupSpace = inGroupSpace
         self.isConnected = isConnected
+        self.fillsIn = fillsIn || isConnected
         self.isArchived = isArchived
         self.isMood = isMood
         self.figuresInApp = figuresInApp

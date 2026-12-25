@@ -44,7 +44,7 @@ public extension TrackerStore {
     @discardableResult
     func editListEntry(_ tracker: RepoRecord, entry: RepoRecord, text: String?? = .none, title: String?? = .none,
                        choice: String?? = .none, images: [EntryImage]? = nil) -> OkResult {
-        guard did != nil, !entry.rkey.isEmpty else { return OkResult(ok: false) }
+        guard did != nil, !entry.rkey.isEmpty, let entry = heldEntry(entry, of: tracker.uri) else { return OkResult(ok: false) }
         var value = entry.value
         func held(_ key: String) -> String? { jsTruthy(value[key]) ? jsString(value[key]) : nil }
         let line = JSONValue.trimmed(text ?? held("note")), pick = JSONValue.trimmed(choice ?? held("choice"))
@@ -64,7 +64,7 @@ public extension TrackerStore {
     }
 
     func deleteListEntry(_ tracker: RepoRecord, entry: RepoRecord) {
-        guard did != nil, !entry.rkey.isEmpty else { return }
+        guard did != nil, !entry.rkey.isEmpty, heldEntry(entry, of: tracker.uri) != nil else { return }
         deleteEntry(tracker, entry.rkey)
     }
 }

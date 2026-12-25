@@ -41,17 +41,20 @@ import UIKit
         try await settle { page.presentedViewController?.isBeingPresented == false }
         let sheet = try #require(page.presentedViewController), presentation = try #require(sheet.presentationController)
         #expect(!sheet.isModalInPresentation)
+        let own = try #require(presentation.delegate)
 
         step.asks = true
-        try await settle { sheet.isModalInPresentation }
-        #expect(sheet.isModalInPresentation)
+        // SwiftUI holds it and the relay takes its place in one update, but not
+        // at one moment.
+        try await settle { sheet.isModalInPresentation && presentation.delegate !== own }
+        #expect(sheet.isModalInPresentation && presentation.delegate !== own)
         // What UIKit does when a swipe on a held sheet ends.
         presentation.delegate?.presentationControllerDidAttemptToDismiss?(presentation)
         #expect(attempts == 1)
 
         step.asks = false
-        try await settle { !sheet.isModalInPresentation }
-        #expect(!sheet.isModalInPresentation)
+        try await settle { !sheet.isModalInPresentation && presentation.delegate === own }
+        #expect(!sheet.isModalInPresentation && presentation.delegate === own)
     }
 
     /// At most five seconds.
