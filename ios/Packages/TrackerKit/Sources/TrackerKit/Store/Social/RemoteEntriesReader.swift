@@ -11,6 +11,9 @@ import Observation
     nonisolated static let pageSize = 100
     /// Past these it stops, and says it is part of the history.
     nonisolated static let maxPages = 100
+    /// And past this many bytes of them: the pages are a stranger's host's to
+    /// fill, and all of them are held at once.
+    nonisolated static let maxBytes = 64 << 20
 
     public enum Status: Sendable, Hashable {
         /// Nothing is read: the page has no use for them.
@@ -119,10 +122,11 @@ import Observation
     @concurrent private static func byItsHost(_ did: String, _ uri: String, _ identity: IdentityResolver) async -> Answer {
         do {
             let host = try await identity.resolvePdsEndpoint(did).pdsEndpoint, entry = TrackerCollection.entry.nsid
-            var out: [EntryRef] = [], cursor: String?
-            for _ in 0 ..< maxPages {
+            var out: [EntryRef] = [], cursor: String?, read = 0
+            for _ in 0 ..< maxPages where read < maxBytes {
                 try Task.checkCancellation()
-                let page = try await identity.listRecordsFromPds(pdsEndpoint: host, did: did, collection: entry, cursor: cursor, limit: pageSize)
+                let (page, bytes) = try await identity.recordsPage(pdsEndpoint: host, did: did, collection: entry, cursor: cursor, limit: pageSize)
+                read += bytes
                 let records = page["records"]?.arrayValue ?? []
                 out += records.compactMap { $0.objectValue.flatMap { row($0, of: uri) } }
                 cursor = page["cursor"]?.stringValue

@@ -91,7 +91,7 @@ struct Avatar: View {
     }
 
     private func picture(_ url: URL) -> some View {
-        AsyncImage(url: url) { phase in
+        RemoteImage(URLRequest(url: url), side: size.diameter) { phase in
             switch phase {
             case .success(let image): image.resizable().scaledToFill().accessibilityIgnoresInvertColors()
             case .failure: Color.clear.onAppear { failedURL = url }

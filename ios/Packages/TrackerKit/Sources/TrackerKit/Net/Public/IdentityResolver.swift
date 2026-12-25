@@ -156,9 +156,16 @@ public actor IdentityResolver {
 
     /// One page of a collection, read signed out: the PDS's `{ records, cursor? }`
     /// as it is. An answer with no list in it throws, where the web's callers
-    /// read it as an empty page; `null` is some hosts' empty one.
+    /// read it as an empty page; `null` is some hosts' empty one. So does a
+    /// page of more than was asked for: how much is held is the asker's to say.
     public func listRecordsFromPds(pdsEndpoint: String, did: String, collection: String,
                                    cursor: String? = nil, limit: Int = 100) async throws -> JSONObject {
+        try await recordsPage(pdsEndpoint: pdsEndpoint, did: did, collection: collection, cursor: cursor, limit: limit).page
+    }
+
+    /// `listRecordsFromPds`, and how many bytes the page was.
+    func recordsPage(pdsEndpoint: String, did: String, collection: String, cursor: String?, limit: Int) async throws
+        -> (page: JSONObject, bytes: Int) {
         let page = cursor.flatMap { $0.isEmpty ? nil : $0 }
         let query = FormURLEncoding.query(items: [
             ("repo", .string(did)), ("collection", .string(collection)), ("limit", .int(limit)),
@@ -172,7 +179,8 @@ public actor IdentityResolver {
         guard let records = answer["records"], records.isNull || records.arrayValue != nil else {
             throw Self.unreadable("The page has no records")
         }
-        return answer
+        guard records.arrayValue?.count ?? 0 <= limit else { throw Self.unreadable("The page has more records than it may") }
+        return (answer, response.body.count)
     }
 
     // MARK: Pieces

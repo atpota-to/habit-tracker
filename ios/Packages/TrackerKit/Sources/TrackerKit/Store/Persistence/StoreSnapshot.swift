@@ -97,7 +97,7 @@ public struct StoreSnapshot: Codable, Sendable, Equatable {
 
     // MARK: JSON
 
-    private enum Key: String, CodingKey, CaseIterable {
+    private enum Key: String, CaseIterable {
         case trackers, entriesByTracker, entryParts, folderParts, folders, challenges, participations, follows, likes
         case blocks, dashboards, widgets, preferences, progress, referral, profile, runningTimer, checkins
         case checkinRecords, known
@@ -157,31 +157,45 @@ public struct StoreSnapshot: Codable, Sendable, Equatable {
     }
 
     /// Every key, one with nothing in it as null.
-    public func encode(to encoder: any Encoder) throws {
-        var c = encoder.container(keyedBy: Key.self)
+    public var json: JSONObject {
+        func record(_ r: RepoRecord?) -> JSONValue { r.map { .object($0.persisted) } ?? .null }
+        func list(_ rows: [RepoRecord]?) -> JSONValue { rows.map { .array($0.map(record)) } ?? .null }
+        var out: JSONObject = [:]
         for key in Key.allCases {
-            switch key {
-            case .trackers: try c.encode(trackers, forKey: key)
-            case .entriesByTracker: try c.encode(entriesByTracker, forKey: key)
-            case .entryParts: try c.encode(entryParts, forKey: key)
-            case .folderParts: try c.encode(folderParts, forKey: key)
-            case .folders: try c.encode(folders, forKey: key)
-            case .challenges: try c.encode(challenges, forKey: key)
-            case .participations: try c.encode(participations, forKey: key)
-            case .follows: try c.encode(follows, forKey: key)
-            case .likes: try c.encode(likes, forKey: key)
-            case .blocks: try c.encode(blocks, forKey: key)
-            case .dashboards: try c.encode(dashboards, forKey: key)
-            case .widgets: try c.encode(widgets, forKey: key)
-            case .preferences: try c.encode(preferences, forKey: key)
-            case .progress: try c.encode(progress, forKey: key)
-            case .referral: try c.encode(referral, forKey: key)
-            case .profile: try c.encode(profile, forKey: key)
-            case .runningTimer: try c.encode(runningTimer, forKey: key)
-            case .checkins: try c.encode(checkins, forKey: key)
-            case .checkinRecords: try c.encode(checkinRecords, forKey: key)
-            case .known: try c.encode(known, forKey: key)
+            out[key.rawValue] = switch key {
+            case .trackers: list(trackers)
+            case .entriesByTracker: entriesByTracker.map { .object($0.mapValues(list)) } ?? .null
+            case .entryParts: list(entryParts)
+            case .folderParts: list(folderParts)
+            case .folders: list(folders)
+            case .challenges: list(challenges)
+            case .participations: list(participations)
+            case .follows: list(follows)
+            case .likes: list(likes)
+            case .blocks: list(blocks)
+            case .dashboards: list(dashboards)
+            case .widgets: list(widgets)
+            case .preferences: record(preferences)
+            case .progress: record(progress)
+            case .referral: record(referral)
+            case .profile: record(profile)
+            case .runningTimer: runningTimer.map { clock in
+                .object(["trackerUri": .string(clock.trackerUri), "startedAt": .string(clock.startedAt),
+                         "category": clock.category.map(JSONValue.string), "note": clock.note.map(JSONValue.string)]
+                    .compactMapValues(\.self))
+            } ?? .null
+            case .checkins: record(checkins)
+            case .checkinRecords: list(checkinRecords)
+            case .known: known.map { .array($0.map(JSONValue.string)) } ?? .null
             }
         }
+        return out
+    }
+
+    /// `json`. The file is written with `TrackerJSON.encode` instead, which
+    /// takes a record nested as deep as a host may send it: `JSONEncoder` goes
+    /// down one level a call, past the end of a secondary thread's stack.
+    public func encode(to encoder: any Encoder) throws {
+        try json.encode(to: encoder)
     }
 }
