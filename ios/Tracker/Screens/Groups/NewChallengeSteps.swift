@@ -220,6 +220,7 @@ private struct WhoStep: View {
             if let stopped = model.stoppedGroup {
                 Text(verbatim: stopped.line).type(.caption, weight: .medium).foregroundStyle(Palette.dim)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Space.s1)
             }
         }
     }
