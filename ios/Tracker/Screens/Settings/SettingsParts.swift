@@ -57,9 +57,10 @@ struct SectionLine: View {
     init(_ words: String) { self.words = words }
 
     var body: some View {
-        Text(verbatim: words).type(.secondary, weight: .semibold).foregroundStyle(Palette.dim)
+        Text(verbatim: HandleBreaks.within(words)).type(.secondary, weight: .semibold).foregroundStyle(Palette.dim)
             .fixedSize(horizontal: false, vertical: true)
             .padding(EdgeInsets(top: Space.s1, leading: 6, bottom: 0, trailing: 6))
+            .accessibilityLabel(Text(verbatim: words))
     }
 }
 

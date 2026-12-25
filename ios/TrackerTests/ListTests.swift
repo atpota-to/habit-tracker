@@ -95,6 +95,7 @@ import TrackerKit
         #expect(HandleBreaks.text("@mira.bsky.social") == "@mira\u{200B}\u{2060}.bsky\u{200B}\u{2060}.social")
         #expect(HandleBreaks.text("Run 8.4 km") == "Run 8.4 km")
         #expect(HandleBreaks.text("mira.bsky.social") == "mira.bsky.social")
+        #expect(HandleBreaks.within("It carries 8.4 km, @mira.test, so far.") == "It carries 8.4 km, @mira\u{200B}\u{2060}.test, so far.")
     }
 
     /// The hairline between two rows is drawn over the seam, takes no room, and
