@@ -6,12 +6,14 @@
 import XCTest
 
 nonisolated final class TrackerPageTests: XCTestCase {
+    private static let size = "-UIPreferredContentSizeCategoryName"
+
     @MainActor private func open(_ route: String, _ arguments: String...) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         // A simulator keeps the text size it was last given.
         app.launchArguments = (arguments.contains("-fixture") ? [] : ["-fixture", "default"]) + ["-route", route] + arguments
-            + ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+            + (arguments.contains(Self.size) ? [] : [Self.size, "UICTContentSizeCategoryL"])
         app.launch()
         return app
     }
@@ -117,6 +119,19 @@ nonisolated final class TrackerPageTests: XCTestCase {
             XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Change the entry from'")).firstMatch.waitForExistence(timeout: 60))
             try assertReads(app, names, route)
             try auditThemes(app, route)
+        }
+    }
+
+    /// At the largest text nothing runs past the page's side, down to its history.
+    @MainActor func testTheLargestTextFits() throws {
+        for (route, fixture) in [("detail:Run", "default"), ("detail:Running", "routes"), ("detail:Garden log", "default"), ("history:Running", "routes")] {
+            let app = open(route, "-fixture", fixture, Self.size, "UICTContentSizeCategoryAccessibilityXXXL")
+            XCTAssertTrue(app.staticTexts.firstMatch.waitForExistence(timeout: 60))
+            try assertFits(app, route)
+            for step in 1...3 {
+                app.swipeUp()
+                try assertFits(app, "\(route), \(step) down")
+            }
         }
     }
 
