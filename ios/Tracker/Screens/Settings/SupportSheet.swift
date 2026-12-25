@@ -33,9 +33,10 @@ struct SupportSheet: View {
             Button(SupportSheetModel.isSupporter(inputs) ? SupportWords.done : SupportWords.notNow) { dismiss() }
                 .buttonStyle(.concept(.secondary, full: true))
         }
-        .legalSheet(services?.config, page: $legal)
+        .modifier(N65Maybe(on: !n65("nolegal")) { $0.legalSheet(services?.config, page: $legal) })
         // As it opens, and when the network is back under it.
         .task(id: sync.online) {
+            if n65("notask") { return }
             support.readStatusTwice()
             async let token: Void = support.loadToken()
             await appStore.refresh()
@@ -123,3 +124,10 @@ private struct PlanPlaces: View {
         .appEnvironment(container)
 }
 #endif
+
+private func n65(_ word: String) -> Bool { ProcessInfo.processInfo.arguments.contains("n65:" + word) }
+private struct N65Maybe<Changed: View>: ViewModifier {
+    let on: Bool
+    @ViewBuilder let change: (Content) -> Changed
+    func body(content: Content) -> some View { if on { change(content) } else { content } }
+}
