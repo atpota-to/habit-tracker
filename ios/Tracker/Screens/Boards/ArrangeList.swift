@@ -63,6 +63,8 @@ private struct ArrangeRow: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
+                // Before its buttons, which small text leaves taller than it.
+                .accessibilitySortPriority(1)
             }
             HStack(spacing: 2) {
                 mover("Move \(heading) up", by: -1, isOff: isFirst).rotationEffect(.degrees(180))
@@ -73,6 +75,7 @@ private struct ArrangeRow: View {
                     .accessibilityFocused(focus, equals: chart.id)
             }
         }
+        .accessibilityElement(children: .contain)
         .padding(.vertical, Space.s2)
         .padding(.horizontal, 6)
         .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
