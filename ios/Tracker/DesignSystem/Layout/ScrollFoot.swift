@@ -22,12 +22,16 @@ extension View {
     ///     page running on says so.
     ///   - isShown: A bar that comes and goes (Save, while something is
     ///     unsaved): the page keeps its place, and what is being typed its focus.
+    ///   - yieldsToTyping: At the largest text sizes a phone's bar of two
+    ///     buttons goes while the keyboard is up: between the two there is no
+    ///     room left to see what is typed.
     ///   - bar: Its controls, with their own padding and hairline.
     func scrollFoot<Bar: View>(
         background: Color = Palette.page, endPadding: CGFloat = 0, hint: AnyHashable? = nil,
-        isShown: Bool = true, @ViewBuilder _ bar: () -> Bar
+        isShown: Bool = true, yieldsToTyping: Bool = false, @ViewBuilder _ bar: () -> Bar
     ) -> some View {
-        modifier(ScrollFootPlacement(background: background, endPadding: endPadding, hint: hint, isShown: isShown, bar: bar()))
+        modifier(ScrollFootPlacement(
+            background: background, endPadding: endPadding, hint: hint, isShown: isShown, yieldsToTyping: yieldsToTyping, bar: bar()))
     }
 }
 
@@ -36,12 +40,17 @@ private struct ScrollFootPlacement<Bar: View>: ViewModifier {
     let endPadding: CGFloat
     let hint: AnyHashable?
     let isShown: Bool
+    let yieldsToTyping: Bool
     let bar: Bar
     @State private var over = false
+    @State private var hasKeyboard = false
     @Environment(\.pageEdges) private var edges
+    @Environment(\.layoutMode) private var layout
+    @Environment(\.dynamicTypeSize) private var textSize
 
     func body(content: Content) -> some View {
         let endPadding = endPadding, room = edges?.room ?? 0
+        let yields = yieldsToTyping && hasKeyboard && layout == .phone && textSize.isAccessibilitySize
         content
             // A toast that stays sits over the bar: the page's end clears it.
             .safeAreaPadding(.bottom, room)
@@ -51,8 +60,10 @@ private struct ScrollFootPlacement<Bar: View>: ViewModifier {
             .scrollIndicatorsFlash(onAppear: hint != nil)
             .scrollIndicatorsFlash(trigger: hint)
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if isShown { ScrollFoot(background: background, over: over) { bar }.pageFoot() }
+                if isShown, !yields { ScrollFoot(background: background, over: over) { bar }.pageFoot() }
             }
+            // More than the tab bar, or a hardware keyboard's bar.
+            .onGeometryChange(for: Bool.self) { $0.safeAreaInsets.bottom > 160 } action: { hasKeyboard = $0 }
     }
 }
 

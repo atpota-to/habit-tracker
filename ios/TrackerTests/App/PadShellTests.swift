@@ -60,8 +60,10 @@ import UIKit
         #expect(stage.window.bounds.width == width)
         try await stage.wait("beside the sidebar") { abs(stage.page.minX - DesignMetrics.Size.sidebarW) < 1 && abs(stage.page.maxX - width) < 1 }
         #expect(stage.page.width >= 320, "the page has room")
-        let bar = try #require(stage.places).tabBar
-        #expect(bar.isHidden || bar.alpha == 0 || bar.convert(bar.bounds, to: stage.window).minY >= stage.window.bounds.maxY, "the sidebar is the only way about")
+        let places = try #require(stage.places), bar = places.tabBar
+        #expect(places.isTabBarHidden, "the sidebar is the only way about")
+        // An iPad takes the bar off the page; an iPhone leaves it there, out of sight.
+        #expect(bar.window == nil || bar.isHidden || bar.alpha == 0 || bar.convert(bar.bounds, to: stage.window).minY >= stage.window.bounds.maxY)
     }
 
     /// A page open under one place is not under the next, and is there again.

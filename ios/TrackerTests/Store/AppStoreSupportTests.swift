@@ -24,6 +24,8 @@ import TrackerKit
             var verify = (status: 200, body: #"{"success":true,"supporter":{"active":true,"tier":"monthly","source":"apple","sources":["apple"]}}"#)
             var token = AppStoreSupportTests.token
             var asked: [String] = []
+            /// The transactions it was handed, as Apple signed them.
+            var handed: [String] = []
         }
 
         let state = Mutex(State())
@@ -32,8 +34,10 @@ import TrackerKit
 
         func send(_ request: HTTPRequest) async throws -> HTTPResponse {
             let path = request.url.path()
+            let handed = request.body.flatMap { try? JSONDecoder().decode([String: String].self, from: $0) }?["signedTransaction"]
             let (status, body) = state.withLock { state in
                 state.asked.append(path)
+                if let handed { state.handed.append(handed) }
                 return switch path {
                 case "/api/appstore/verify": state.verify
                 case "/api/appstore/account-token": (200, #"{"success":true,"appAccountToken":"\#(state.token)"}"#)
@@ -268,6 +272,19 @@ import TrackerKit
         #expect(await left().isEmpty)
     }
 
+    /// Bought again after it ran out: for a moment the App Store's own lists
+    /// still have only the one that ended.
+    @Test func boughtAgain() async throws {
+        await support.loadOffers()
+        try await buy()
+        try session.expireSubscription(productIdentifier: SupportPlans.monthlyID)
+        try await until { held?.renewal == .expired }
+        await press()
+        #expect(model.isSupporter && sheet.actions == [.manage])
+        try await until { held?.expiresAt != nil && held?.entitles == true }
+        #expect(sheet.state == .active)
+    }
+
     /// Turned off in Apple's sheet, then refunded, while the app is open.
     @Test func whatChangesMeanwhile() async throws {
         support.start()
@@ -303,6 +320,25 @@ import TrackerKit
         #expect(words.count == errors.count && model.activity == .idle)
     }
 
+    /// A purchase Apple's signature doesn't vouch for: said to who bought it,
+    /// and to nobody else.
+    @Test func unconfirmed() async throws {
+        await support.loadOffers()
+        let transaction = try await buy()
+        func press(_ meanwhile: () -> Void = {}) async {
+            await support.purchase(.monthly) { _, _ in
+                meanwhile()
+                return .success(.unverified(transaction, .invalidSignature))
+            }
+        }
+        await press { model.accountChanged(to: "did:plc:other") }
+        #expect(toasts.toasts.isEmpty && model.activity == .idle)
+        model.accountChanged(to: "did:plc:me")
+        await model.loadToken()
+        await press()
+        #expect(words == [SupportWords.unverified] && toasts.toasts.last?.kind == .error && model.activity == .idle)
+    }
+
     /// Nothing bought, nothing said: closing Apple's sheet, and a press while
     /// it is up.
     @Test func aPurchaseCancelled() async throws {
@@ -329,6 +365,23 @@ import TrackerKit
         for _ in 0 ..< 100 where model.activity == .pending { try await Task.sleep(for: .milliseconds(100)) }
         #expect(sheet.state == .active && model.isSupporter && model.activity == .idle)
         #expect(words == [SupportWords.approvedToast])
+    }
+
+    /// Restoring finds nothing of what a parent hasn't said yes to yet, and
+    /// the plans stay away meanwhile.
+    @Test func restoringWhileItWaits() async throws {
+        support.start()
+        await support.refresh()
+        await support.purchase(.monthly) { _, _ in .pending }
+        await support.restore { throw StoreKitError.userCancelled }
+        #expect(sheet.state == .pending)
+        await support.restore { throw StoreKitError.networkError(URLError(.notConnectedToInternet)) }
+        #expect(sheet.state == .pending && words == [SupportWords.restoreFailed])
+        await support.restore { #expect(model.activity == .restoring) }
+        #expect(sheet.state == .pending && words.last == SupportWords.nothingToRestore)
+        try await buy()
+        for _ in 0 ..< 100 where model.activity == .pending { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(model.isSupporter && words.last == SupportWords.approvedToast)
     }
 
     /// Apple's sheet outlasts the account it was opened for: nothing of it is
@@ -395,19 +448,34 @@ import TrackerKit
     ])
     func finishing(_ status: Int, _ body: String, _ isFinished: Bool) async throws {
         await support.loadOffers()
-        let transaction = try await buy()
-        try await until { held != nil }
+        try await buy()
+        try await until { held?.signedRenewalInfo != nil }
+        let now = try #require(held)
         backend.state.withLock { $0.verify = (status, body) }
-        var finished = 0
-        await support.settle(.init(originalTransactionID: String(transaction.originalID), environment: .sandbox) { finished += 1 })
-        #expect(backend.verifies == 1 && finished == (isFinished ? 1 : 0))
-        // One from before the subscription held now has nothing left to say.
-        await support.settle(.init(originalTransactionID: "1", environment: .sandbox) { finished += 10 })
-        #expect(backend.verifies == 1 && finished == (isFinished ? 11 : 10))
+        /// Whether it was finished, and what the backend was handed for it.
+        func settle(_ change: (inout AppStoreSubscription) -> Void = { _ in }) async -> (Bool, [String]) {
+            var bought = now, isDone = false
+            (bought.signedTransaction, bought.signedRenewalInfo) = ("its.own.words", nil)
+            change(&bought)
+            backend.state.withLock { $0.handed = [] }
+            await support.settle(.init(subscription: bought, environment: .sandbox) { isDone = true })
+            return (isDone, backend.state.withLock { $0.handed })
+        }
+        // Of the purchase held now, or one before it: that says more.
+        #expect(await settle() == (isFinished, [now.signedTransaction]))
+        #expect(await settle { $0.purchasedAt = .distantPast } == (isFinished, [now.signedTransaction]))
+        // One the App Store's lists haven't got to yet, or another
+        // subscription, goes in its own words: it is never let go unheard.
+        #expect(await settle { $0.purchasedAt = .distantFuture } == (isFinished, ["its.own.words"]))
+        #expect(await settle { $0.originalTransactionID = "1" } == (isFinished, ["its.own.words"]))
+        #expect(await settle { $0.revokedAt = .now } == (isFinished, ["its.own.words"]))
         // Nobody to count it for.
         model.signedOut()
-        await support.settle(.init(originalTransactionID: String(transaction.originalID), environment: .sandbox) { finished += 100 })
-        #expect(backend.verifies == 1 && finished < 100)
+        #expect(await settle() == (false, []))
+        // A family member's is theirs to hand over.
+        var isDone = false
+        await support.settle(.init(subscription: nil, environment: .sandbox) { isDone = true })
+        #expect(isDone && backend.state.withLock { $0.handed }.isEmpty)
     }
 
     /// Nothing is asked of the App Store before the app starts it, as a sample

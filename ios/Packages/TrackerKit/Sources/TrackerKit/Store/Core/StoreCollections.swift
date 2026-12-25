@@ -101,6 +101,22 @@ public struct RecordSlices: Sendable, Equatable {
         set { self[keyPath: Self.path(slice)] = newValue }
     }
 
+    /// The same records, in `held`'s own storage wherever `held` has them
+    /// already. A load reads the whole account again and mostly finds what is
+    /// here: whoever watches the store then sees at once that a list is the one
+    /// it read, where each of them would compare thousands of records.
+    public func sharing(_ held: RecordSlices) -> RecordSlices {
+        var out = self
+        if trackers == held.trackers { out.trackers = held.trackers }
+        for slice in ListSlice.allCases where self[slice] == held[slice] { out[slice] = held[slice] }
+        var isSame = entriesByTracker.count == held.entriesByTracker.count
+        for (uri, list) in entriesByTracker {
+            if let was = held.entriesByTracker[uri], was == list { out.entriesByTracker[uri] = was } else { isSame = false }
+        }
+        if isSame { out.entriesByTracker = held.entriesByTracker }
+        return out
+    }
+
     private static func path(_ slice: ListSlice) -> WritableKeyPath<RecordSlices, [RepoRecord]> {
         switch slice {
         case .folders: \.folders

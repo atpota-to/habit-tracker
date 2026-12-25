@@ -189,6 +189,64 @@ import Testing
         #expect(done())
     }
 
+    /// Read off the main actor before it is asked for: what is asked for next
+    /// is what was read, and what is asked for after that is the file.
+    @Test func readingAhead() async throws {
+        try await withRig { rig in
+            rig.cache.save(state("one"), did: V.me)
+            rig.cache.persistNow()
+            // Two at once share one read.
+            async let first: Void = rig.cache.readAhead(did: V.me)
+            async let second: Void = rig.cache.readAhead(did: V.me)
+            _ = await (first, second)
+            let other = SnapshotCache(files: rig.files, timers: rig.timers)
+            other.save(state("two"), did: V.me)
+            other.persistNow()
+            #expect(name(rig.cache.snapshot(did: V.me)) == "one", "it was read before")
+            #expect(name(rig.cache.snapshot(did: V.me)) == "two", "and is used once")
+            // Another account's, one with no file, and nobody's.
+            await rig.cache.readAhead(did: V.me)
+            await rig.cache.readAhead(did: "did:plc:other")
+            #expect(rig.cache.snapshot(did: "did:plc:other") == nil)
+            await rig.cache.readAhead(did: "")
+            #expect(name(rig.cache.snapshot(did: V.me)) == "two")
+        }
+    }
+
+    /// A change, a delete or a sign-out after the file was read ahead is never
+    /// painted over with it.
+    @Test func whatWasReadAheadGoesStale() async throws {
+        try await withRig { rig in
+            rig.cache.save(state("one"), did: V.me)
+            rig.cache.persistNow()
+            await rig.cache.readAhead(did: V.me)
+            rig.cache.save(state("two"), did: V.me)
+            #expect(name(rig.cache.snapshot(did: V.me)) == "two")
+            await rig.cache.readAhead(did: V.me)
+            rig.cache.remove(did: V.me)
+            #expect(rig.cache.snapshot(did: V.me) == nil)
+
+            rig.cache.save(state("three"), did: V.me)
+            // One still waiting to be written isn't in the file yet.
+            await rig.cache.readAhead(did: V.me)
+            #expect(rig.text() == nil && name(rig.cache.snapshot(did: V.me)) == "three")
+
+            // A change while it is being read.
+            async let read: Void = rig.cache.readAhead(did: V.me)
+            await Task.yield()
+            rig.cache.save(state("four"), did: V.me)
+            await read
+            #expect(name(rig.cache.snapshot(did: V.me)) == "four")
+
+            await rig.cache.readAhead(did: V.me)
+            rig.cache.forgetReadAhead()
+            let other = SnapshotCache(files: rig.files, timers: rig.timers)
+            other.save(state("five"), did: V.me)
+            other.persistNow()
+            #expect(name(rig.cache.snapshot(did: V.me)) == "five")
+        }
+    }
+
     /// A burst is one write, of the last state.
     @Test func aBurst() async throws {
         try await withRig { rig in
