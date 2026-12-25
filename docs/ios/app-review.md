@@ -27,18 +27,23 @@ Guidelines are quoted from the version of October 16, 2026.
 2. **Put the policy's lines on the web page** ([below](#lines-the-privacy-policy-needs)),
    move `POLICY_DATE` on, and deploy it before the build goes in. The app
    opens the live page.
-3. **Answer the defaults** ([below](#put-in-on-a-default)): the four types of
+3. **Name the app (D-14, I-2).** The landing, the sign-in and other screens
+   still say "[App name]", and the Home Screen says "Tracker". Apple asks for
+   "placeholder text" to be gone before a submission (2.1(a)). The name is
+   `AppInfo.name` (`ios/Packages/TrackerKit/Sources/TrackerKit/Model/AppInfo.swift`)
+   and `TRACKER_DISPLAY_NAME` (`ios/Config/Base.xcconfig`).
+4. **Answer the defaults** ([below](#put-in-on-a-default)): the four types of
    I-12, Search History, Contacts and Precise Location.
-4. **Set the release's own values** in `ios/Config/Local.xcconfig` or on the
+5. **Set the release's own values** in `ios/Config/Local.xcconfig` or on the
    command line: the team, the backend, Supabase, the web app's address and
    host, `TRACKER_PRIVACY_POLICY_URL`. A Release build stops without the web
    address or the policy's.
-5. **Make the demo account** App Review signs in with: an Atmosphere account
+6. **Make the demo account** App Review signs in with: an Atmosphere account
    of its own, with a tracker of each kind and a few weeks of entries, past
    first run. Its handle and password go in App Store Connect's sign-in
    fields, never in this repository. Its host must not ask for a code by
    email at sign-in, and the backend must be up while the build is in review.
-6. **App Store Connect**: the record, the privacy answers, the products and
+7. **App Store Connect**: the record, the privacy answers, the products and
    the sandbox run-through (24 §9.1, F7.4), the age rating (the terms and the
    policy say 18 or older, so choose 18+ in place of the calculated rating),
    and a description that names Apple Health (2.5.1) and links the terms and
@@ -57,7 +62,7 @@ This app is a tracker for habits and health, built on the AT Protocol (the open 
 
 APPLE HEALTH is optional. A tracker can fill in from Apple Health (for example steps or sleep) and can save what the person logs (for example water) to Apple Health.
 
-By default, figures read from Apple Health stay on the device: they are shown in the app and never sent anywhere. For each tracker, the person can choose to copy its figures into their account, which makes them public data. Before the first copy, the app shows a confirmation that says exactly that, and nothing is copied without it. Reproductive health, state of mind, heart and blood pressure readings and alcohol can never be copied.
+By default, figures read from Apple Health stay on the device: they are shown in the app and never sent anywhere. For each tracker, the person can choose to copy its figures into their account, which makes them public records, unless the tracker or that column is kept in the person's private space. Before the first copy, the app shows a confirmation that says exactly that, and nothing is copied without it. Reproductive health, state of mind, heart and blood pressure readings and alcohol can never be copied.
 
 A workout tracker (for example Running) can fill in one row for each workout: its distance, moving time, elevation, cadence and calories. Heart rate during a workout is shown on the device and never copied. A workout's route is read only if the person turns routes on for that tracker, and only a simplified line is kept, never the full track: public, with the first and last 500 m cut off, or in the person's private space, as they chose. The copy confirmation names each of these, and a later setting that would copy more waits until the person agrees again.
 
@@ -149,6 +154,10 @@ notification is time-sensitive. Still to come: `webcredentials:<host>` for
 the https sign-in callback, once I-100 names the host. Background modes are
 `fetch` alone, for the app's two refresh tasks. Never use Xcode's Signing &
 Capabilities editor, which adds keys of its own (00 §2).
+
+`ITSAppUsesNonExemptEncryption` is `false`, so App Store Connect asks nothing
+about export: the app has the system's HTTPS and Keychain, and SHA-256 to
+name records, and encrypts nothing itself.
 
 ## Lines the privacy policy needs
 
