@@ -337,6 +337,10 @@ public protocol TrackerIntentService: Sendable {
     /// Undoes a `setDone`, unless the day has been answered otherwise since.
     func putBack(_ before: DayBefore) async throws
     func clearDay(trackerID: String, day: Date) async throws
+    /// Which timer Start means when none is named (`Clocks.armedClockTracker`):
+    /// the one running, else the one started last, else the only one. nil when
+    /// the person has to choose, or has none.
+    func usualTimer() async throws -> TrackerSnapshot?
     /// `category` is one of the tracker's own, however it was said; any other is
     /// refused (`IntentLogging.pick`).
     func startClock(trackerID: String, category: String?) async throws -> ClockChange

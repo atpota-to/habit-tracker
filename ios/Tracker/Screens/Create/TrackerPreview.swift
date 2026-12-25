@@ -268,7 +268,9 @@ private struct PreviewCardInput: View {
                 }
             }
         case .yesno:
-            HStack(spacing: 6) {
+            // Half a phone's card can't hold the second at the largest text.
+            let pair = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
+            pair {
                 ForEach(["Yes", "No, not today"], id: \.self) { answer in
                     chip(answer, height: 40).frame(maxWidth: .infinity)
                 }

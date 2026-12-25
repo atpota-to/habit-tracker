@@ -161,7 +161,7 @@ public enum StoreLimits {
     /// `MAX_CHECKIN_TRACKERS`: the trackers one check-in asks for.
     public static let checkinTrackers = 64
     /// `MAX_OCCURRENCE_ENTRIES`: the entries one occurrence lists.
-    public static let occurrenceEntries = 128
+    public static let occurrenceEntries = OccurrenceMerge.maxEntries
     /// `MAX_PAUSES`: the newest this many are kept.
     public static let pauses = 64
     /// `CHECKIN_NAME_MAX`, in code points.

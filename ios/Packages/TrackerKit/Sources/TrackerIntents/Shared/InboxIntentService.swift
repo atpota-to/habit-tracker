@@ -177,6 +177,14 @@ public struct InboxIntentService: TrackerIntentService {
         try ask(.clearDay(trackerID: tracker.id), day: self.day(day), as: did)
     }
 
+    /// Which was started last only the app knows.
+    public func usualTimer() async throws -> TrackerSnapshot? {
+        let (did, snapshot) = try signedIn()
+        if let running = running(as: did), let tracker = snapshot.trackers.first(where: { $0.id == running.trackerID }) { return tracker }
+        let timers = snapshot.trackers.filter(TimeTrackerEntity.accepts)
+        return timers.count == 1 ? timers[0] : nil
+    }
+
     public func startClock(trackerID: String, category: String?) async throws -> ClockChange {
         let (did, tracker) = try loggable(trackerID, .time, called: "time")
         let category = try value(IntentLogging.pick(category, of: tracker.categories, name: tracker.name))

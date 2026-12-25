@@ -12,5 +12,6 @@ extension View {
     func numberKeyboard(places: Int = 1) -> some View {
         keyboardType(!DeviceTraits.isPhone ? .numbersAndPunctuation : places > 0 ? .decimalPad : .numberPad)
             .autocorrectionDisabled()
+            .writingToolsBehavior(.disabled)
     }
 }
