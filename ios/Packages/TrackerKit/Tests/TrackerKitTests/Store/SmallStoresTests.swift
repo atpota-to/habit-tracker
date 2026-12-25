@@ -322,15 +322,16 @@ import Testing
 
     // MARK: The device's timers
 
-    /// The same stores on real time, once: generous margins, since the test
-    /// machine may be busy.
+    /// The same stores on real time, once. The wait is only how long until it
+    /// is called a failure: a thousand tests share the main actor with it, and
+    /// on a busy machine they take most of a minute.
     @Test func realTime() async throws {
         let toasts = ToastCenter()
         let gone = toasts.push("Saved", ttl: .milliseconds(20))
         let kept = toasts.push("Signed out", ttl: nil)
         let dismissed = toasts.push("Removed", ttl: .milliseconds(30))
         toasts.hold(dismissed, true)
-        let end = ContinuousClock.now + .seconds(20)
+        let end = ContinuousClock.now + .seconds(180)
         while toasts.toasts.contains(where: { $0.id == gone }), ContinuousClock.now < end {
             try await Task.sleep(for: .milliseconds(10))
         }
