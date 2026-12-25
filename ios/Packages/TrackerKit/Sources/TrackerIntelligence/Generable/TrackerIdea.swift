@@ -111,7 +111,7 @@ extension TrackerIdea.Period {
 extension TrackerIdea.GoalIdea {
     fileprivate var shape: IdeaShape.Goal? {
         switch self {
-        case .none: nil
+        case Self.none: nil
         case .streak(let times, let per): .streak(times: times, per: per.shape)
         case .total(let amount, let per): .total(amount: amount, per: per.shape)
         case .average(let amount, let per): .average(amount: amount, per: per.shape)
