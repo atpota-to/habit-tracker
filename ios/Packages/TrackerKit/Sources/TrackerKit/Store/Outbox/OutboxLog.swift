@@ -12,7 +12,8 @@
 // last line short: the next line then begins on a line of its own, never run
 // into it, and opening the log writes nothing. A line that can't be read is
 // skipped, never the whole log. The file is written anew with just the live
-// ops when it has grown well past them.
+// ops when it has grown well past them, and when an account is signed out of:
+// what it sent goes from the file with it.
 //
 // An append returns once the line is the file's, which outlives this process;
 // it is not forced to the disk, as the web's isn't. The log is on the main
@@ -121,11 +122,19 @@ import Foundation
     /// are more than twice them and 64 more. A failure leaves it as it was:
     /// the log is as true long as short.
     func compactIfNeeded(live ops: [String: OutboxOp]) {
-        guard lineCount > 2 * ops.count + 64 else { return }
+        if lineCount > 2 * ops.count + 64 { compact(live: ops) }
+    }
+
+    /// The same however few lines it holds, so that nothing of an op that is
+    /// gone is left in it. False when it couldn't be written.
+    @discardableResult
+    func compact(live ops: [String: OutboxOp]) -> Bool {
+        guard lineCount > 0 else { return true }
         let lines = Outbox.ordered(ops.values).map(Line.put)
-        guard let data = try? Self.bytes(lines), (try? file.replace(with: data)) != nil else { return }
+        guard let data = try? Self.bytes(lines), (try? file.replace(with: data)) != nil else { return false }
         lineCount = lines.count
         endsMidLine = false
+        return true
     }
 
     private static func bytes(_ lines: [Line]) throws -> Data {

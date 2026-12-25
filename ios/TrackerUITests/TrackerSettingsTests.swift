@@ -102,7 +102,7 @@ nonisolated final class TrackerSettingsTests: XCTestCase {
             ("settings:Strength/input", ["-fixture", "default"], [], "Name", 0),
             ("settings:Mood/input", ["-fixture", "default"], [], "Answer 1", 0),
             ("settings:Books/goal", ["-fixture", "pace"], [], "Name, optional", 0),
-            ("settings:Posts/connection", ["-fixture", "connected"], ["Conditions and dates", "Add a condition"], "Value", 0),
+            ("settings:Posts/connection", ["-fixture", "connected"], ["Change it", "Conditions and dates", "Add a condition"], "Value", 0),
             // Its own name comes before its columns'.
             ("/trackers/new/details", ["-fixture", "default", "-new-tracker", "game:Rummy"], [], "Name", 1),
         ]
@@ -122,7 +122,8 @@ nonisolated final class TrackerSettingsTests: XCTestCase {
             _ = field.waitForExistence(timeout: 20)
             reach(field, in: app)
             field.tap()
-            field.typeText(words + "\n")
+            // Return in New tracker is its Next, as it is on the web.
+            field.typeText(route.hasPrefix("/trackers/new") ? words : words + "\n")
             // Its placeholder may be the very name it has, so only the end is told apart.
             let kept = expectation(for: NSPredicate(format: "value ENDSWITH %@", words), evaluatedWith: field)
             XCTAssertEqual(XCTWaiter.wait(for: [kept], timeout: 10), .completed, "\(route): \(field.stringValue)")

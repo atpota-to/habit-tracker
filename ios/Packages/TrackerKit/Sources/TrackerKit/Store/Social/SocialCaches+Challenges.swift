@@ -114,6 +114,8 @@ import Observation
     private var stored: [String: [String: JSONValue]] = [:]
     /// The public ones kept on an earlier visit, by account, as first looked up.
     @ObservationIgnored private var before: [String: [String: JSONValue]] = [:]
+    /// Another took its place: a read still on its way is kept nowhere.
+    @ObservationIgnored private var isClosed = false
     @ObservationIgnored private let reads = SharedReads<Key, RepoRecord?>()
     @ObservationIgnored private let identity: IdentityResolver
     @ObservationIgnored private let groups: GroupChallenges
@@ -214,8 +216,17 @@ import Observation
         return kept
     }
 
+    func close() { isClosed = true }
+
+    /// Takes out what this device kept for `did`.
+    func forget(_ did: String) {
+        stored[did] = nil
+        before[did] = nil
+        kv.setString(nil, forKey: Self.keyPrefix + did)
+    }
+
     private func store(_ uri: String, _ value: JSONObject?, for did: String?) {
-        guard let did, !did.isEmpty else { return }
+        guard let did, !did.isEmpty, !isClosed else { return }
         var all = stored[did] ?? onDevice(did)
         all[uri] = value.map(JSONValue.object)
         stored[did] = all
@@ -321,6 +332,13 @@ public struct KeptNote: Sendable, Hashable {
         byDid[did] = all
         guard let data = try? TrackerJSON.encode(.object(all)) else { return }
         kv.setString(String(decoding: data, as: UTF8.self), forKey: Self.keyPrefix + did)
+    }
+
+    /// Takes out what this device kept for `did`.
+    func forget(_ did: String) {
+        byDid[did] = nil
+        before[did] = nil
+        kv.setString(nil, forKey: Self.keyPrefix + did)
     }
 
     private func onDevice(_ did: String) -> JSONObject {

@@ -75,7 +75,8 @@ import TrackerKit
                 AccessibilityNotification.Announcement(question).post()
             case .failure(.cancelled):
                 break
-            case .success(nil):
+            // Nobody typed the facts, so there is nothing to shorten.
+            case .success(nil), .failure(.tooLong):
                 fail(IntelligenceWords.suggestFailed, uri, before)
             case .failure(let failure):
                 // The button goes with the model, and there is nothing to say.
@@ -111,10 +112,13 @@ struct CheckinQuestionField: View {
 
     var body: some View {
         if let suggestions = model.suggestions, suggestions.isOffered {
+            let note = suggestions.note(row.uri, holding: model.question(row))
             VStack(alignment: .leading, spacing: 0) {
                 heading(suggestions)
-                field(hideLabel: true, hint: suggestions.note(row.uri, holding: model.question(row)))
+                field(hideLabel: true, hint: note)
             }
+            // The first of them brings the Save bar up.
+            .keptInSight(while: suggestions.isAsking(row.uri), saying: note)
             .onAppear { suggestions.prepare() }
         } else {
             field(hideLabel: false, hint: nil)

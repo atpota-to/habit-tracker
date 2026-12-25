@@ -14,15 +14,16 @@ public struct QuestionFacts: Sendable, Hashable {
     public var asked: [String]
 
     /// - Parameter asked: What a card asks when the tracker has no question of
-    ///   its own, what is in its field, and what was suggested before. Blanks
-    ///   and repeats are passed over, and the last few are kept.
+    ///   its own, then what was suggested before and what is in its field.
+    ///   Blanks and repeats are passed over, and the first and the last few
+    ///   are kept.
     public init(_ t: TrackerRef, asked: [String], viewer: UnitsViewer) {
         name = Self.line(Analytics.truthyString(t.value["name"]) ?? "Tracker")
         kind = Self.kind(t, viewer)
         let ways = asked.map(Self.line).filter { !$0.isEmpty }.reduce(into: [String]()) { list, words in
             if !list.contains(where: { Self.same($0, words) }) { list.append(words) }
         }
-        self.asked = Array(ways.suffix(Self.most))
+        self.asked = Array(ways.prefix(1) + ways.dropFirst().suffix(Self.most - 1))
     }
 
     private static let most = 5
@@ -59,7 +60,11 @@ public struct QuestionFacts: Sendable, Hashable {
             return "a rating from \(answers.first?.value ?? 1) to \(answers.last?.value ?? 5)"
         case .time: return "time spent"
         case .note: return "a written note"
-        case .choice: return "one of \(SettingsWords.list(CheckinFlow.vocabulary(t).map(line)))"
+        case .choice:
+            // A few of a long list say what it is about.
+            let answers = CheckinFlow.vocabulary(t).map(line)
+            return answers.count > most ? "one of \(answers.count) answers, such as \(SettingsWords.list(Array(answers.prefix(most))))"
+                : "one of \(SettingsWords.list(answers))"
         case .workout:
             guard Workout.isWorkout(t) else { return form(t) }
             let noun = Workout.sportEntry(of: t).noun

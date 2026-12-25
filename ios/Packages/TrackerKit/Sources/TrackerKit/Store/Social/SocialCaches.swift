@@ -68,9 +68,11 @@ import Observation
     }
 
     /// The account changed or signed out. What is kept on the device by DID
-    /// (the public challenges read, the notes posted) stays there for it.
+    /// (the public challenges read, the notes posted) stays there for it, until
+    /// it is signed out of here (`forget`).
     public func clear() {
         generation += 1
+        remoteChallenges.close()
         let fresh = SocialCaches(services: services, kv: kv, clock: clock, timers: timers)
         blockEdges = fresh.blockEdges
         edges = fresh.edges
@@ -90,6 +92,13 @@ import Observation
         reportDrafts.removeAll()
         // The feed's own copy of people's levels goes with them.
         Task { [services] in await services.levelCache.removeAll() }
+    }
+
+    /// `did` was signed out of here, or taken off the list: what this device
+    /// kept for it goes. A note it never sent is still in the outbox.
+    public func forget(_ did: String) {
+        remoteChallenges.forget(did)
+        challengeNotesKept.forget(did)
     }
 }
 

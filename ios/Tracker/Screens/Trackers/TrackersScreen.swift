@@ -54,10 +54,22 @@ struct TrackersScreen: View {
                     .inspectorColumnWidth(Size.inspectorW)
             }
         }
+        .background { underStatusBar }
         .saysLoadError(store.status == .error)
         .onAppear(perform: arrive)
         .onChange(of: router.path(of: .trackers).isEmpty) { arrive() }
         .onChange(of: layout) { if layout == .phone { router.trackersView.becameCompact() } }
+    }
+
+    /// An inspector keeps the page and the panel out of the status bar's strip,
+    /// which showed the system's white over the canvas: each runs up under it.
+    private var underStatusBar: some View {
+        HStack(spacing: 0) {
+            layout == .phone ? Palette.page : Palette.canvas
+            if selected != nil { Palette.page.frame(width: Size.inspectorW).transition(.move(edge: .trailing)) }
+        }
+        .animation(.default, value: selected != nil)
+        .ignoresSafeArea()
     }
 
     private var isBoard: Bool { router.trackersView.mode == .board }
