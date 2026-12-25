@@ -141,6 +141,10 @@ nonisolated final class CheckinsUITests: XCTestCase {
             let app = open(route)
             // The page, not what opens it.
             XCTAssertTrue(app.buttons[words].waitForExistence(timeout: 60))
+            if route == "/check-ins/evening" {
+                // The buttons are taller than the name beside them.
+                try assertReads(app, ["In this order", "Water", "Move Water up", "Move Water down", "Question for Water"], route)
+            }
             try auditThemes(app, route)
         }
     }
