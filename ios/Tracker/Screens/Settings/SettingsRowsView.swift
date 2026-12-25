@@ -87,9 +87,14 @@ private struct SettingRowSections: View {
         .onAppear { support.readStatusTwice() }
         #if DEBUG
         .task {
-            guard let row = PreviewSheet.takeSetting() else { return }
-            // A sheet put up as the page slides in can be dropped.
+            guard let row = PreviewSheet.setting else { return }
+            // A sheet put up as the page slides in can be dropped, and who
+            // invited you is read after the account.
             try? await Task.sleep(for: .seconds(1))
+            for await isThere in Observations({ row != .referral || model.invite != nil }) where isThere { break }
+            // Cut short by the page going, it is the next one's to open.
+            guard !Task.isCancelled, PreviewSheet.setting != nil else { return }
+            PreviewSheet.setting = nil
             model.press(row)
         }
         #endif
@@ -129,14 +134,17 @@ private struct SettingRowSections: View {
             title: row.title, subtitle: row.subtitle, value: row.value.isEmpty ? nil : ListRowValue(row.value),
             target: .perform { model.press(row.id) }, size: .sm, density: .setting
         )
+        .link(isLegal(row))
         .accessibilityFocused($focused, equals: row.id)
         if let route = row.id.route {
             face.opens(route)
-        } else if case .legal = row.opens {
-            face.accessibilityAddTraits(.isLink)
         } else {
             face
         }
+    }
+
+    private func isLegal(_ row: SettingsRows.Row) -> Bool {
+        if case .legal = row.opens { true } else { false }
     }
 }
 

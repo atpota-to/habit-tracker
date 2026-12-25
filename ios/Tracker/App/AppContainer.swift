@@ -222,7 +222,7 @@ import TrackerKit
         hub = AccountChangeHub()
         if let inbox { hub[.intentInbox] = InboxAccountHandler(inbox, donations) }
         hub[.glance] = glance
-        hub[.shell] = ShellAccountHandler(router: router, watchers: watchers)
+        hub[.shell] = ShellAccountHandler(router: router, watchers: watchers, images: imageSession)
         hub[.reminders] = reminderSync
         hub[.health] = HealthAccountHandler(store)
         hub[.intelligence] = IntelligenceAccountHandler(intelligence)
@@ -269,6 +269,8 @@ import TrackerKit
         } catch {
             log(.error, "The store's folders weren't made: \(error)")
         }
+        // Whatever took them has its own copy by now.
+        ExportFile.clearSent()
         let network = NetworkMonitor(), clock = SystemStoreClock()
         let container = AppContainer(Parts(
             config: .infoPlist, transport: URLSessionTransport(), tokens: KeychainTokenStore(), web: ASWebAuthenticator(),

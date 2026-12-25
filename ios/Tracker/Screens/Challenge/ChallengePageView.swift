@@ -22,13 +22,11 @@ struct ChallengePageView: View {
     @Environment(TrackerStore.self) private var store
 
     var body: some View {
-        ScrollViewReader { scroller in
-            MinuteClock { now in page(now, scroller) }
-        }
-        .haptic(.success, trigger: model.joins)
+        MinuteClock { now in page(now) }
+            .haptic(.success, trigger: model.joins)
     }
 
-    private func page(_ now: Date, _ scroller: ScrollViewProxy) -> some View {
+    private func page(_ now: Date) -> some View {
         let read = read(now), facts = read.facts, color = TrackerLabel(rawValue: model.color(challenge))
         let foot = ChallengePage.foot(facts, now: now, cal: clock.cal), notice = ChallengePage.notice(facts, now: now, cal: clock.cal)
         let actions = ChallengeFootView(model: model, foot: foot, main: read.main, tracker: facts.tracker, color: color,
@@ -41,7 +39,7 @@ struct ChallengePageView: View {
                 VStack(alignment: .leading, spacing: Space.s5) {
                     ChallengeStandingsView(model: model, facts: facts, color: color, now: now)
                     ChallengeInvitedView(people: model.invited)
-                    ChallengeNotesView(model: model, facts: facts, now: now, scroller: scroller)
+                    ChallengeNotesView(model: model, facts: facts, now: now)
                 }
                 .padding(.top, notice == nil ? -2 : 0)
                 .padding(.bottom, Space.s8)
@@ -52,7 +50,7 @@ struct ChallengePageView: View {
                 PageColumns {
                     MainColumn {
                         ChallengeStandingsView(model: model, facts: facts, color: color, now: now)
-                        ChallengeNotesView(model: model, facts: facts, now: now, scroller: scroller)
+                        ChallengeNotesView(model: model, facts: facts, now: now)
                     }
                     ChallengeRail(facts: facts, people: model.invited)
                 }

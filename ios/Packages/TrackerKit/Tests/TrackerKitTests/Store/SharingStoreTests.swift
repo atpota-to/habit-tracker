@@ -293,6 +293,22 @@ import Testing
         #expect(composer.messages == ["Hit my goal on Laps since Dec 17: 3 of 3."] && latched(world, laps) == ["goal"])
     }
 
+    /// A form's goal on a private column, or on one off the profile, is met by
+    /// what only its owner reads: nothing is posted, nor latched, so it still
+    /// can be once the column is public (`goalOnBroadcast`).
+    @Test(arguments: [("private", 0), ("unlisted", 0), (nil, 1)] as [(String?, Int)])
+    func aGoalOnAColumnOthersDontSee(_ visibility: String?, asked: Int) async {
+        let (world, composer, ride) = await sharing(Self.onGoal, PartsWorld.form(
+            "Ride", [("km", "Distance", nil), ("hr", "Heart rate", visibility)],
+            ["goal": ["type": "reach", "basis": "field", "key": "hr", "aggregation": "max", "targetValue": 150, "countFrom": "start",
+                      "startDate": "2026-12-01T12:00:00.000Z"]]), as: .dataset, rkey: "ride", now: Self.december)
+        let row = V.row("entry", "r1", ["tracker": .string(ride.uri), "trackerKind": "dataset", "date": "2026-12-16",
+                                        "fields": PartsWorld.json([("km", 10), ("hr", 190)]), "createdAt": "2026-12-16T08:00:00.000Z"])
+        world.store.entriesByTracker = [ride.uri: [row]]
+        world.store.maybeAutoShare(ride)
+        #expect(composer.asked.count == asked && latched(world, ride).count == asked, "\(composer.messages)")
+    }
+
     @Test func aGoalOfTime() async {
         let (world, composer, practice) = await sharing(Self.onGoal, goal(
             "Practice", ["countFrom": "start", "startDate": "2026-12-03T12:00:00.000Z"], target: 3600), as: .time, rkey: "practice", now: Self.december)

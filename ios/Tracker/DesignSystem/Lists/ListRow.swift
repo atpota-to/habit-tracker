@@ -86,6 +86,8 @@ struct ListRow<Leading: View, Subtitle: View, Value: View, Trailing: View>: View
     private var badge: AnyView?
     /// What the title is read as, where that is more than it says.
     private var spokenTitle: String?
+    /// VoiceOver calls it a link, not a button.
+    private var isLink = false
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
@@ -110,6 +112,8 @@ struct ListRow<Leading: View, Subtitle: View, Value: View, Trailing: View>: View
                 .accessibilityValue(Text(verbatim: a11yValue))
                 .accessibilityHint(Text(verbatim: a11yHint))
                 .accessibilityAddTraits(current ? .isSelected : [])
+                .accessibilityRemoveTraits(isLink ? .isButton : [])
+                .accessibilityAddTraits(isLink ? .isLink : [])
                 // Voice Control is told what the row shows.
                 .accessibilityInputLabels(spokenTitle.map { [Text(verbatim: title), Text(verbatim: $0)] } ?? [Text(verbatim: title)])
         } else {
@@ -258,6 +262,14 @@ extension ListRow {
         row.spokenTitle = spoken
         if whole { row.a11yValue = "" }
         row.badge = badge
+        return row
+    }
+
+    /// The same row, leading out of the app: a web page. A trait on the row
+    /// from outside would be an element of its own, with no name.
+    func link(_ isLink: Bool = true) -> Self {
+        var row = self
+        row.isLink = isLink
         return row
     }
 }
