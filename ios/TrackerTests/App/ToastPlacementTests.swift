@@ -63,6 +63,22 @@ struct ToastPlacementTests {
         #expect(ToastPlacement(with(pad) { $0.size.width = 300 }).width == 252)
     }
 
+    /// What the system says of the keyboard, in the window's points.
+    @Test func whatAKeyboardCovers() {
+        let pad = CGRect(x: 0, y: 0, width: 820, height: 1180), phone = CGRect(x: 0, y: 0, width: 402, height: 874)
+        #expect(ToastKeyboard.height(of: CGRect(x: 0, y: 832, width: 820, height: 348), in: pad) == 348)
+        #expect(ToastKeyboard.height(of: CGRect(x: 0, y: 583, width: 402, height: 291), in: phone) == 291)
+        // Away: under the window, or nowhere.
+        #expect(ToastKeyboard.height(of: CGRect(x: 0, y: 1180, width: 820, height: 348), in: pad) == 0)
+        #expect(ToastKeyboard.height(of: .zero, in: pad) == 0)
+        // One that floats, a number pad in a popover.
+        #expect(ToastKeyboard.height(of: CGRect(x: 300, y: 700, width: 320, height: 260), in: pad) == 0)
+        #expect(ToastKeyboard.height(of: CGRect(x: 100, y: 920, width: 320, height: 260), in: pad) == 0)
+        // The app beside another, or in a window that ends over the keys' top.
+        #expect(ToastKeyboard.height(of: CGRect(x: -410, y: 832, width: 820, height: 348), in: CGRect(x: 0, y: 0, width: 410, height: 1180)) == 348)
+        #expect(ToastKeyboard.height(of: CGRect(x: -40, y: 780, width: 820, height: 348), in: CGRect(x: 0, y: 0, width: 500, height: 700)) == 0)
+    }
+
     /// At the accessibility sizes 280 points break a word: it is as wide as one
     /// gets, wherever it is, and one that stays then lies over the column.
     @Test func anIPadsLargeText() {
