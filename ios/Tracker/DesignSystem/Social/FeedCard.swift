@@ -85,6 +85,7 @@ struct FeedCard<Badge: View, Thread: View, Media: View>: View {
     private let layout: LayoutMode?
     private let headingLevel: Int
     private let metaInHeading: Bool
+    private let badgeName: String?
     private let badge: Badge
     private let thread: Thread
     private let media: Media
@@ -100,7 +101,8 @@ struct FeedCard<Badge: View, Thread: View, Media: View>: View {
     ///     offers too.
     ///   - metaInHeading: Its heading says `meta` too, where every card is the
     ///     same person's: "Mira Okafor · Evening check-in · 20:12".
-    ///   - badge: After the name, outside its link.
+    ///   - badgeName: What `badge` says, read after the name.
+    ///   - badge: After the name, outside its link. The heading reads for it.
     ///   - thread: Under a rule at the foot: a `FeedRepliesView`. One that
     ///     draws nothing draws no rule.
     ///   - media: One drawing after the notes: a public route.
@@ -108,7 +110,7 @@ struct FeedCard<Badge: View, Thread: View, Media: View>: View {
         name: String, initials: String? = nil, avatarURL: URL? = nil, nameTarget: ActionTarget? = nil, meta: String? = nil,
         items: [FeedCardItem] = [], notes: [FeedCardNote] = [], notePrefix: String = DesignStrings.feedOn,
         likes: FeedLikes? = nil, replies: FeedReplies? = nil, more: MoreMenu? = nil, layout: LayoutMode? = nil,
-        headingLevel: Int = 3, metaInHeading: Bool = false, @ViewBuilder badge: () -> Badge = { EmptyView() },
+        headingLevel: Int = 3, metaInHeading: Bool = false, badgeName: String? = nil, @ViewBuilder badge: () -> Badge = { EmptyView() },
         @ViewBuilder thread: () -> Thread = { EmptyView() }, @ViewBuilder media: () -> Media = { EmptyView() }
     ) {
         self.name = name
@@ -125,13 +127,14 @@ struct FeedCard<Badge: View, Thread: View, Media: View>: View {
         self.layout = layout
         self.headingLevel = headingLevel
         self.metaInHeading = metaInHeading && meta != nil
+        self.badgeName = badgeName
         self.badge = badge()
         self.thread = thread()
         self.media = media()
     }
 
     private var isPad: Bool { (layout ?? screenLayout) == .desktop }
-    private var heading: String { metaInHeading ? "\(name) · \(meta ?? "")" : name }
+    private var heading: String { [name, badgeName, metaInHeading ? meta : nil].compactMap(\.self).joined(separator: " · ") }
 
     /// A figure with no count draws nothing, and a row of nothing takes no room.
     private var hasActions: Bool {
