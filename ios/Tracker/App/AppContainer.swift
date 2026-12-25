@@ -18,6 +18,7 @@ import TrackerKit
         if let fixture = PreviewFixture.launch {
             let container = preview(fixture)
             Task { await PreviewSheet.open(in: container) }
+            MotionProbe.start()
             Task { await PreviewFirstRun.replay(in: container) }
             Task { await PreviewHealth.link(in: container) }
             Task { await PreviewJourney.run(in: container) }

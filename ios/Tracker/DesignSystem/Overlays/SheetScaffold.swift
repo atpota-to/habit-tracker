@@ -32,6 +32,7 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     @State private var contentHeight: CGFloat = 0
     @State private var footHeight: CGFloat = 0
     @State private var safeBottom: CGFloat = 0
+    @State private var isSettled = false
     @State private var scrolls = false
     @State private var canBePulled = false
     @AccessibilityFocusState private var isAtTitle: Bool
@@ -73,17 +74,27 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if !headScrolls { head }
-            if has(Content.self) || headScrolls { middle }
-            if has(Foot.self), !footScrolls { footer }
+        SheetRoom(natural: height, settled: isSettled) {
+            VStack(spacing: 0) {
+                if !headScrolls { head }
+                if has(Content.self) || headScrolls { middle }
+                if has(Foot.self), !footScrolls { footer }
+            }
+            .padding(.bottom, bottom)
         }
-        .padding(.bottom, bottom)
         .frame(maxHeight: layout == .phone ? .infinity : nil, alignment: .top)
         .foregroundStyle(Palette.ink)
         .surfaceTone(.page)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { safeBottom = $0 }
         .onChange(of: [scrolls, isTyping]) { if !isTyping { canBePulled = scrolls } }
+        .task(id: safeBottom) {
+            guard isTyping else { return isSettled = false }
+            guard (try? await Task.sleep(for: .milliseconds(100))) != nil else { return }
+            isSettled = true
+        }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { MotionProbe.say("sheet frame \($0)") }
+        .onChange(of: safeBottom) { MotionProbe.say("safeBottom \($1)") }
+        .onChange(of: detents) { MotionProbe.say("detents \($1)") }
         .accessibilityDefaultFocus($isAtTitle, true)
         .presentationBackground(Palette.surface)
         .presentationCornerRadius(layout == .phone ? Radius.sheet : Radius.cardLarge)
@@ -133,6 +144,7 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
         .padding(.horizontal, headScrolls ? 0 : side)
         .accessibilityElement(children: .contain)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
+        .background { ProbeMark(name: "head") }
     }
 
     private func close() {
@@ -170,6 +182,7 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
         .scrollBounceBehavior(.basedOnSize)
         .scrollEdges()
         .keepsTypingInView()
+        .background { ProbeMark(name: "middle") }
         .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height > $0.visibleRect.height + 1 } action: {
             scrolls = $1
         }
@@ -183,6 +196,7 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
             .padding(.top, has(Content.self) ? Space.s4 : Space.s4 + Space.s5)
             .padding(.horizontal, side)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footHeight = $0 }
+            .background { ProbeMark(name: "foot") }
     }
 
     /// At the largest text, and on a phone on its side, the head goes with the
@@ -208,9 +222,14 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     /// scrolls too, and so does an iPad's while its form grows to size: offered
     /// the full height then, the system takes it for the keyboard.
     private var detents: Set<PresentationDetent> {
-        let height = (headScrolls ? 0 : headHeight) + contentHeight + (footScrolls ? 0 : footHeight) + bottom
-        guard height > bottom else { return [.medium] }
+        guard height > 0 else { return [.medium] }
         return canBePulled && layout == .phone ? [.height(height), .large] : [.height(height)]
+    }
+
+    /// What all of it comes to; nothing before it has been laid out.
+    private var height: CGFloat {
+        let parts = (headScrolls ? 0 : headHeight) + contentHeight + (footScrolls ? 0 : footHeight)
+        return parts > 0 ? parts + bottom : 0
     }
 
     /// Only a keyboard takes this much of a sheet's foot. Its notifications come
@@ -218,6 +237,39 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     private var isTyping: Bool { safeBottom > 100 }
 
     private func has<Part: View>(_ part: Part.Type) -> Bool { part != EmptyView.self }
+}
+
+/// Holds what is in a phone's sheet at its own height, from the sheet's top.
+private struct SheetRoom<Content: View>: View {
+    let natural: CGFloat
+    let settled: Bool
+    @ViewBuilder let content: Content
+    @Environment(\.sheetFillsScreen) private var fills
+
+    private static var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+
+    var body: some View {
+        if Self.isPhone {
+            GeometryReader { proxy in
+                content.frame(height: height(proxy.size.height, proxy.safeAreaInsets.bottom), alignment: .top)
+            }
+            .frame(idealHeight: natural)
+        } else {
+            content
+        }
+    }
+
+    private func height(_ room: CGFloat, _ keyboard: CGFloat) -> CGFloat {
+        guard natural > 0, !fills else { return room }
+        let window = UIWindow.inFront
+        let tallest = window.map { $0.bounds.height - $0.safeAreaInsets.top } ?? 0
+        return min(natural, keyboard > 100 && !settled ? max(room, tallest - keyboard) : room)
+    }
+}
+
+extension EnvironmentValues {
+    /// Whether the sheet stands at the screen's whole height, whatever is in it.
+    @Entry var sheetFillsScreen = false
 }
 
 /// The iPad's dialog: at most 520 wide, as tall as what is in it.
