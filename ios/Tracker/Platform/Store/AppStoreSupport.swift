@@ -55,7 +55,8 @@ import UIKit
             },
             // It renewed, was turned off, ran out or was refunded.
             Task { [weak self] in
-                for await _ in Product.SubscriptionInfo.Status.updates { await self?.readStatus() }
+                // As it is handed over: asked now, the App Store can still say what it said before.
+                for await status in Product.SubscriptionInfo.Status.updates { self?.changed(to: status) }
             },
             // Another country's App Store: other prices, or none.
             Task { [weak self] in
@@ -155,6 +156,11 @@ import UIKit
         }
         if statuses != nil || isAsked && model.store == .unknown { model.storeChanged(.none) }
         return statuses != nil
+    }
+
+    private func changed(to status: Product.SubscriptionInfo.Status) {
+        guard let subscription = StoreKitMapping.subscription(status.transaction, status) else { return }
+        model.storeChanged(.subscription(subscription))
     }
 
     // MARK: Buying

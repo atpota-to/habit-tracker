@@ -322,6 +322,7 @@ import TrackerKit
         func back() async throws {
             #expect(model.activity == .idle && sheet.state != .pending && toasts.toasts.isEmpty)
             model.accountChanged(to: "did:plc:me")
+            await model.loadToken()
             #expect(model.token == .ready(Self.token) && model.activity == .idle)
         }
         await support.purchase(.monthly) { _, _ in
