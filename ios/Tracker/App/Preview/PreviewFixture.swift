@@ -4,9 +4,12 @@
 //     -social [hold|error|empty]  -spaces [off]  -pds <mode>  -offline  -booting
 //     -first-load <hold|fail>  -cold  -units <system>  -unread
 //     -health <system|samples|linked|empty|limited|refused|restricted>  -glance
+//     -fixtures <folder>
 //
-// each but the last two what the flag of its name is to the web's harness
+// each but the last three what the flag of its name is to the web's harness
 // (`scripts/preview/shoot.mjs`; TrackerKit's `PreviewArguments` reads them).
+// A file in `-fixtures`' folder, on the Mac a simulator runs on, is read in
+// place of the app's own of that name: `ios/Tools/large-account.mjs`' account.
 // The app starts at the moment asked for, on the route asked for, over an
 // account and a network kept in memory: nothing leaves the device.
 
@@ -27,8 +30,15 @@ enum PreviewFixture {
         }
     }()
 
+    private static let folder: URL? = {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let flag = arguments.firstIndex(of: "-fixtures"), arguments.indices.contains(flag + 1) else { return nil }
+        return URL(filePath: arguments[flag + 1], directoryHint: .isDirectory)
+    }()
+
     static func world(_ arguments: PreviewArguments, timeZone: TimeZone = .current) throws -> PreviewWorld {
         try PreviewWorld(arguments, timeZone: timeZone) { name in
+            if let folder, let data = try? Data(contentsOf: folder.appending(path: name)) { return data }
             guard let url = Bundle.main.url(forResource: name, withExtension: nil) else { throw CocoaError(.fileNoSuchFile) }
             return try Data(contentsOf: url)
         }
