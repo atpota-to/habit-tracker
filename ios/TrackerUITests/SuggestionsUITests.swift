@@ -79,7 +79,7 @@ nonisolated final class SuggestionsUITests: XCTestCase {
         suggest.tap()
         XCTAssertTrue(says(Self.label, in: app).waitForExistence(timeout: 10))
         XCTAssertEqual(field.value as? String, "How far did you run today?")
-        try auditPage(app, "Suggest")
+        try auditPage(app, "Suggest", inAHeldRow: Self.label)
         // The next is another way to put it, and typing in it makes it theirs.
         suggest.tap()
         XCTAssertTrue(field.wait(for: \.isEnabled, toEqual: true, timeout: 5))
