@@ -5325,6 +5325,7 @@ step 2, §2.5, §2.6, §5.10, §5.11. The rest, where §3 and the files differ:
 | §3.3 | an answer is read to 32 MB unpacked, then `URLError(.dataLengthExceedsMaximum)`; only http and https are asked; what others wrote passes `JSONValue.foreign` (C-240) |
 | §3.4 | `BFFClient` and `AuthSession` take a trailing `clock: any StoreClock`; `proxyCallData` has `as did`; `AuthSession.openPath` carries `switchAccount`'s `to:`; an answer touches the sign-in state only while the token it was sent with is still the session's; `WebAuthError` is in `XRPCError.swift` (00 §3.5) |
 | §3.4, §3.6, §3.7 | the value types are `Hashable` |
+| §1.8, §2.8, §3.8 | `createGroupSpace` isn't built: `SpaceStore.createGroupSteps` runs `createSpace`, `putMember` and `writeSpaceDescriptor` one at a time, so that one refused can be gone on with |
 | §3.6, 05 §2.5.8 | `HTTPResponse.json()` throws `DecodingError.dataCorrupted`, the parse error underneath, so "a page that isn't JSON" reads as failed |
 | §3.8 | `ConnectionService.init(agent:clock:)`, `ImageService.init(agent:identity:clock:)`, `LiveStoreServices.init(client:spaces:identity:transport:ids:clock:)`; `createBskyPost(facets: [Facet]?)`; `uploadEntryImages` returns `[EntryImage]` |
 | §5.5 | an answer with no record in it throws in `loadSingleton`, `updateTracker` and `mutateProject`; the web merges over `{}` and writes the result back |

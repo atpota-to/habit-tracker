@@ -3251,7 +3251,10 @@ and has a handle or a display name, as `{ did, handle, displayName }`
   (announced; the same words as the field's error); `Back` (secondary on
   phone, outline on iPad; steps 2 and 3) and the primary (`full`): `Next:
   the rules`, `Next: who it’s for`, then `Create {name}` (else `Create it`),
-  busy `Creating`, the `Return` key hint on iPad. A problem marks its field,
+  busy `Creating`, the `Return` key hint on iPad. While a new group isn't
+  finished it also carries New group's title and status (§6.7), and the
+  button is `Check again` when it can't tell whether the group was made; what
+  is missing is said under Group name. A problem marks its field,
   focuses it, and (on the last step, for an earlier step's problem) goes
   back to that step with it marked.
 
@@ -3364,8 +3367,12 @@ and has a handle or a display name, as `{ did, handle, displayName }`
 
 1. A group: offline → toast `Making a private group needs a connection.`
    (error) and stop. An existing group → `addMember` each invitee (NET);
-   a new one → `createGroup({ name: groupName, members: invitees' DIDs })`
-   (NET; nil stops).
+   a new one → New group's own steps (§6.7; `NewGroupModel` over
+   `SpaceStore.createGroupSteps`, NET). One that stops part way is listed and
+   said, and the challenge waits: the next Create goes on with that group, and
+   nothing else is written until everyone still picked is in it. (The web's
+   `createGroup` leaves such a group on the host, unlisted, and Create again
+   makes a second.)
 2. `createChallenge(challengeFields(...), space:)` (OFF; a public one
    carries the invitees plus you as its `allowlist`; a group's members are
    its list).
@@ -3381,8 +3388,7 @@ and has a handle or a display name, as `{ did, handle, displayName }`
    trackers, spaceOf))` when that is not `grey` and the copy has no colour.
    An existing group's invitees are added one by one before the create
    (`addMember`, failures toast from `spaceStore` and don't stop it); a new
-   group that `createGroup` can't make (nil) stops before anything else is
-   written.
+   group that isn't finished stops before anything else is written.
 4. Show the done state (the steps all done, the page doesn't jump).
 
 ### 8.6 Preview (iPad) and the done state
