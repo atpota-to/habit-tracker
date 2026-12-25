@@ -57,6 +57,15 @@ import UIKit
         }
     }
 
+    /// One window. Its paths, sheets, covers and toasts are the one `AppRouter`'s
+    /// and its effects run once, so a second window on an iPad would mirror the
+    /// first and open every sheet twice.
+    @Test func oneWindow() throws {
+        let scenes: [String: Any] = try #require(info("UIApplicationSceneManifest"))
+        #expect(scenes["UIApplicationSupportsMultipleScenes"] as? Bool == false)
+        #expect(!UIApplication.shared.supportsMultipleScenes)
+    }
+
     /// Every reason the app gives for asking, and no other: 25 §10.6's two and
     /// the camera's (11 §8.3). Photos come through the system's picker, which
     /// asks for nothing, and a workout's route through Apple Health's own.
