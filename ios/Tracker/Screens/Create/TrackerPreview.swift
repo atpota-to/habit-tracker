@@ -107,9 +107,10 @@ struct TrackerPreview: View {
     /// The one tap at the row's end, drawn and never pressed.
     private func action(_ words: String) -> TrackerRowAction? {
         if words.isEmpty { return nil }
-        return words == "Done"
-            ? TrackerRowAction(label: words, icon: .check, kind: .toggle, target: .perform {})
-            : TrackerRowAction(text: words, kind: .tint, target: .perform {})
+        guard words == "Done" else { return TrackerRowAction(text: words, kind: .tint, target: .perform {}) }
+        var done = TrackerRowAction(label: words, icon: .check, kind: .toggle, target: .perform {})
+        done.iconSize = 18
+        return done
     }
 
     // MARK: - On the board
