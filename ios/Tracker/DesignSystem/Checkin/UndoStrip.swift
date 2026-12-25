@@ -47,7 +47,8 @@ struct UndoStrip: View {
         let arrangement = stacks
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: isPad ? 10 : Space.s2))
         arrangement {
-            words.frame(maxWidth: isPad ? nil : .infinity, alignment: .leading)
+            // Before its buttons, which are taller.
+            words.accessibilitySortPriority(1).frame(maxWidth: isPad ? nil : .infinity, alignment: .leading)
             if text != nil {
                 FlowLayout(spacing: isPad ? 10 : Space.s2, lineSpacing: 0) { buttons }
                     .fixedSize(horizontal: !stacks, vertical: false)

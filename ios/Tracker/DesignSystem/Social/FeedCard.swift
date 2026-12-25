@@ -211,9 +211,11 @@ struct FeedCard<Badge: View, Thread: View, Media: View>: View {
 
     private var actions: some View {
         HStack(spacing: Space.s1) {
-            if let likes { FeedLikeButton(likes: likes) }
+            // First, though a figure only read is shorter than a button.
+            if let likes { FeedLikeButton(likes: likes).accessibilitySortPriority(1) }
             if let replies { FeedRepliesButton(replies: replies) }
         }
+        .accessibilityElement(children: .contain)
         .padding(.leading, -Space.s2)
     }
 }

@@ -39,15 +39,18 @@ struct FirstRunBar: View {
                 }
             }
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            // From left to right, though Skip is the tallest.
+            .accessibilitySortPriority(3)
             // One view wherever it is put: making another would lose what it
             // was about to say of the connection.
-            HStack(spacing: 0) { SyncStatusView() }
+            HStack(spacing: 0) { SyncStatusView() }.accessibilitySortPriority(2)
             HStack(spacing: Space.s1) {
                 Text(verbatim: state.count).type(.secondary, weight: .bold)
                     .foregroundStyle(Palette.dim)
                     .contentTransition(.opacity)
                     .lineLimit(1)
                     .accessibilityShowsLargeContentViewer()
+                    .accessibilitySortPriority(1)
                 Button("Skip") { model.skip() }
                     .buttonStyle(.concept(.text, size: .sm, busy: state.busy == .skip))
                     .disabled(state.busy != nil && state.busy != .skip)
@@ -58,6 +61,7 @@ struct FirstRunBar: View {
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
         .padding(EdgeInsets(top: 10, leading: Space.s2, bottom: 0, trailing: Space.s2))
+        .accessibilityElement(children: .contain)
         .background { Palette.page.ignoresSafeArea(edges: .top) }
     }
 }
