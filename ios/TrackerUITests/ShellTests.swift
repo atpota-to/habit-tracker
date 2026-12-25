@@ -60,10 +60,11 @@ nonisolated final class ShellTests: XCTestCase {
         XCTAssertTrue(place("Home", in: app).waitForExistence(timeout: 10))
     }
 
-    @MainActor func testTheRunningClockOpensItsTrackerAndStops() {
+    @MainActor func testTheRunningClockOpensItsTrackerAndStops() throws {
         let app = open("legacy-extra")
         let stop = app.buttons["Stop Reading"]
         XCTAssertTrue(stop.waitForExistence(timeout: 60))
+        try assertReads(app, ["Running clock", "Reading", "Category of the running Reading session", "Reading, running for", "Stop Reading"], "the running clock")
         app.buttons["Reading"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Discard the running Reading session"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == 'Stop Reading'")).count, 1, "its own page draws the clock itself")
