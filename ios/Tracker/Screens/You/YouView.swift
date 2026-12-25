@@ -167,6 +167,7 @@ private struct YouHead: View {
                     .accessibilityLabel(Text(verbatim: name.name))
                     .heading(1)
                     .pageTitle()
+                    .contentShape(.accessibility, NameAndPicture(gap: gap, isUnder: textSize.isAccessibilitySize))
                 if let wearing {
                     HStack(spacing: 0) { BadgeIcon(wearing.id, size: isPhone ? .small : .head) }
                         .accessibilityElement(children: .ignore)
@@ -215,6 +216,23 @@ private struct YouHead: View {
 
     /// The backend's word or the public list's, whichever knows first.
     private var isSupporter: Bool { support.isSupporter || social?.caches.supporters.isSupporter(store.did) ?? false }
+}
+
+/// Your name's place for VoiceOver takes in the picture beside it, or over it:
+/// its initials are the name again, so a finger on them hears the name.
+private nonisolated struct NameAndPicture: Shape {
+    let gap: CGFloat
+    let isUnder: Bool
+
+    func path(in rect: CGRect) -> Path {
+        let picture = AvatarSize.s60.diameter
+        var path = Path(rect)
+        path.addRect(
+            isUnder
+                ? CGRect(x: rect.minX, y: rect.minY - Space.s2 - picture, width: picture, height: picture)
+                : CGRect(x: rect.minX - gap - picture, y: rect.minY, width: picture, height: max(rect.height, picture)))
+        return path
+    }
 }
 
 // MARK: - Your level and badges
