@@ -16,7 +16,8 @@
 //
 // A line the file won't take (a full disk) waits here and goes in front of the
 // next one, so the file only ever misses its newest lines and never has one
-// out of its order.
+// out of its order. Until it does, the live ops are written over the lines
+// already there, as far as they fit.
 //
 // An append returns once the line is the file's, which outlives this process;
 // it is not forced to the disk, as the web's isn't. The log is on the main
@@ -35,6 +36,11 @@ import Foundation
     func append(_ data: Data) throws
     /// Replaces everything in one step: a crash leaves the old or the new.
     func replace(with data: Data) throws
+    /// Writes `data` where the file's own bytes are, and line breaks over the
+    /// rest of them, so the file is as long as it was: a full disk takes that,
+    /// when it takes no more bytes, no new file and no cut. Throws when `data`
+    /// is longer than the file.
+    func overwrite(with data: Data) throws
 }
 
 @MainActor public final class OutboxLog {
@@ -147,12 +153,26 @@ import Foundation
     /// log is as true long as short.
     func compactIfNeeded(live ops: [String: OutboxOp]) {
         guard lineCount + waitingCount > 2 * ops.count + 64 else { return }
+        write(live: ops, file.replace)
+    }
+
+    /// `store`, or else, on a disk with no room, the live ops written over the
+    /// lines there, when they fit. A launch would find those lines otherwise,
+    /// and send older versions over the ones sent since. → whether the file
+    /// has everything now.
+    @discardableResult func store(live ops: [String: OutboxOp]) -> Bool {
+        store() || write(live: ops, file.overwrite)
+    }
+
+    /// Has `put` write the live ops, one line each. → whether it did.
+    @discardableResult private func write(live ops: [String: OutboxOp], _ put: (Data) throws -> Void) -> Bool {
         let lines = Outbox.ordered(ops.values).map(Line.put)
-        guard let data = try? Self.bytes(lines), (try? file.replace(with: data)) != nil else { return }
+        guard let data = try? Self.bytes(lines), (try? put(data)) != nil else { return false }
         lineCount = lines.count
         endsMidLine = false
         waiting = Data()
         waitingCount = 0
+        return true
     }
 
     private static func bytes(_ lines: [Line]) throws -> Data {
@@ -208,6 +228,15 @@ import Foundation
         try? handle?.close()
         handle = nil
         length = UInt64(data.count)
+    }
+
+    func overwrite(with data: Data) throws {
+        let handle = try open()
+        let end = try handle.seekToEnd()
+        guard data.count <= end else { throw CocoaError(.fileWriteOutOfSpace) }
+        try handle.seek(toOffset: 0)
+        try handle.write(contentsOf: data + Data(repeating: UInt8(ascii: "\n"), count: Int(end) - data.count))
+        length = end
     }
 
     private func open() throws -> FileHandle {

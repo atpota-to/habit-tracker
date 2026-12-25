@@ -122,7 +122,7 @@ extension TrackerStore {
         }
         // Online it is on its way whatever the disk says; if it can't be sent
         // either, the pass says so.
-        if !outbox.isStored, !isOnline { sayUnstored() }
+        if !isOnline, !outbox.store() { sayUnstored() }
         bumpPending()
         scheduleFlush()
     }
@@ -283,6 +283,14 @@ private extension TrackerStore {
             // Once a request leaves it may land whatever comes back.
             if op.isMarked { ledger.tried[op.key] = op.id }
             do {
+                if try await yieldsToAnotherClock(op) {
+                    guard generation == self.generation else { return }
+                    try outbox.deleteIf(key: op.key, matching: op)
+                    journal.flushed(op, dropped: true)
+                    losses.reload = true
+                    continue
+                }
+                guard generation == self.generation else { return }
                 let isOccurrence = isOccurrencePut(op)
                 let record = isOccurrence ? try await mergedOccurrence(op) : op.record
                 guard generation == self.generation else { return }
@@ -350,6 +358,8 @@ private extension TrackerStore {
                 }
             }
         }
+        // On a full disk, or the next launch sends older versions again.
+        outbox.store()
         let left = outbox.count(for: did)
         sync.set(online: true, pending: left, syncing: false)
         settle(losses)
