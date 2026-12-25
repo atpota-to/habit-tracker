@@ -6,10 +6,14 @@
 import XCTest
 
 nonisolated final class ProfileTests: XCTestCase {
+    private static let size = "-UIPreferredContentSizeCategoryName"
+
     @MainActor private func open(_ route: String, _ arguments: String...) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-fixture", "default", "-social", "-unread", "-route", route] + arguments
+        // At a size of its own: a shared simulator keeps the last one it was given.
+        app.launchArguments = ["-fixture", "default", "-social", "-unread", "-route", route]
+            + (arguments.contains(Self.size) ? [] : [Self.size, "UICTContentSizeCategoryL"]) + arguments
         app.launch()
         return app
     }
@@ -98,14 +102,32 @@ nonisolated final class ProfileTests: XCTestCase {
     }
 
     @MainActor func testTheyPassTheSystemsAudit() throws {
-        for (route, here) in [("person:Mira", "Mira Okafor"), ("/notifications", "Notifications")] {
-            let app = open(route)
-            XCTAssertTrue(app.staticTexts[here].firstMatch.waitForExistence(timeout: 90))
-            try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
-                XCTContext.runActivity(named: "\(route): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-                // The system's own tab bar; and a handle is a name, whatever it is made of.
-                return issue.element?.elementType == .tabBar || issue.element?.label.hasPrefix("@") == true
-            }
+        let pages: [(route: String, here: String, reads: [String])] = [
+            ("person:Mira", "Track this too: Run",
+             ["Mira Okafor", "@miraokafor.bsky.social", "Runner, slow gardener", "Level 14 · Dedicated", "212 followers", "180 following",
+              "Following Mira Okafor. Unfollow", "Share profile", "Trackers", "Check-ins", "Badges", "Public trackers", "Run",
+              "More: report Run", "Track this too: Run", "Garden log"]),
+            ("person:Mira/followers", "Follow Ana Ruiz", ["Followers", "Mira Okafor", "Jonas Berg", "Following Jonas Berg. Unfollow", "Sam Lee"]),
+            ("/notifications", "Mira Okafor replied", ["Notifications", "Today", "Mira Okafor replied", "Sam Lee liked your entry", "Yesterday"]),
+        ]
+        for page in pages {
+            let app = open(page.route)
+            XCTAssertTrue(anything(app, "label BEGINSWITH '\(page.here)'").waitForExistence(timeout: 90), page.route)
+            try assertReads(app, page.reads, page.route)
+            try auditThemes(app, page.route)
+        }
+        let app = open("/friends", "-sheet", "report")
+        XCTAssertTrue(app.buttons["Send report"].waitForExistence(timeout: 90))
+        try auditThemes(app, "a report", isSheet: true)
+    }
+
+    /// Nothing is cut or past the side at the largest text, and it is all read.
+    @MainActor func testTheLargestText() throws {
+        for (route, here) in [("person:Mira", "Track this too: Run"), ("person:Mira/followers", "Follow Ana Ruiz"), ("/notifications", "Mira Okafor replied")] {
+            let app = open(route, Self.size, "UICTContentSizeCategoryAccessibilityXXXL")
+            XCTAssertTrue(anything(app, "label BEGINSWITH '\(here)'").waitForExistence(timeout: 90), route)
+            try assertFits(app, route)
+            try auditPage(app, route)
         }
     }
 }
