@@ -30,7 +30,8 @@ struct FlowCover: View {
 /// Says when the cover has finished coming up (`onAppear` runs as it starts)
 /// and going down, and keeps VoiceOver off what is under it, which stays in the
 /// window. The tab bar is UIKit's, so SwiftUI's `accessibilityHidden` doesn't
-/// reach it.
+/// reach it. It asks for the status bar again when the cards' dark gives way to
+/// the summary's own theme, which nothing goes up or down for.
 private struct CoverWatch: UIViewControllerRepresentable {
     let isUp: () -> Void, isDown: () -> Void
 
@@ -45,6 +46,14 @@ private struct CoverWatch: UIViewControllerRepresentable {
         override func loadView() {
             view = UIView()
             view.isUserInteractionEnabled = false
+        }
+
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+                // Once the cover has its new style too.
+                Task { @MainActor in self.view.window?.windowScene?.updateToastsStatusBar() }
+            }
         }
 
         override func viewIsAppearing(_ animated: Bool) {

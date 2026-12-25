@@ -207,20 +207,6 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     private func has<Part: View>(_ part: Part.Type) -> Bool { part != EmptyView.self }
 }
 
-extension SheetScaffold where Content == EmptyView {
-    /// A question and its answers, with nothing between them.
-    init(
-        title: String, description: String? = nil, leading: Leading = EmptyView(), showClose: Bool = true,
-        closeLabel: String = DesignStrings.close, closeDisabled: Bool = false, escapeCloses: Bool = true,
-        onClose: (() -> Void)? = nil, @ViewBuilder footer: () -> Foot
-    ) {
-        self.init(
-            title: title, description: description, leading: leading, showClose: showClose, closeLabel: closeLabel,
-            closeDisabled: closeDisabled, escapeCloses: escapeCloses, onClose: onClose, content: { EmptyView() },
-            footer: footer)
-    }
-}
-
 /// The iPad's dialog: at most 520 wide, as tall as what is in it.
 private struct DialogSizing: PresentationSizing {
     func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {

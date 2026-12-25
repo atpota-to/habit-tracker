@@ -31,15 +31,14 @@ struct AmountCardInput: View {
                 card.value = value
                 if let answer = card.log() { ask.answer(answer) }
             })
+            .onChange(of: Source(tracker: ask.tracker, entries: ask.entries, viewer: ask.flow.viewer)) {
+                card.update(ask.flow, ask.tracker, entries: ask.entries, date: ask.date)
+            }
         if card.saysZero {
             Text(verbatim: AmountCard.zeroWords).type(.secondary, weight: .bold).foregroundStyle(label.palette.onSolid)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
                 .saysOnAppear(AmountCard.zeroWords)
         }
-        Color.clear.frame(height: 0).accessibilityHidden(true)
-            .onChange(of: Source(tracker: ask.tracker, entries: ask.entries, viewer: ask.flow.viewer)) {
-                card.update(ask.flow, ask.tracker, entries: ask.entries, date: ask.date)
-            }
     }
 }

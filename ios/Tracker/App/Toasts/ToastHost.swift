@@ -130,6 +130,15 @@ private final class ToastController: UIHostingController<ToastRegion> {
     }
 }
 
+extension UIWindowScene {
+    /// The toasts' window is the one the system asks for the status bar, and it
+    /// answers for the page in front. A page that changes its style in place
+    /// says so here.
+    func updateToastsStatusBar() {
+        for case let window as ToastWindow in windows { window.rootViewController?.setNeedsStatusBarAppearanceUpdate() }
+    }
+}
+
 private extension UIUserInterfaceStyle {
     init(_ scheme: ColorScheme?) {
         self = switch scheme {
