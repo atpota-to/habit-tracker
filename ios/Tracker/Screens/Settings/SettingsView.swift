@@ -11,7 +11,7 @@ struct SettingsView: View {
         ScreenScaffold("Settings", isRoot: false) {
             SettingsRowsView(layout: .sections, full: true)
             // Your trackers as actions, in the Shortcuts app.
-            ShortcutsLink().padding(.top, Space.s6).frame(maxWidth: .infinity)
+            ShortcutsLink().controlSize(.large).padding(.top, Space.s6).frame(maxWidth: .infinity)
         }
         .environment(\.pageColumn, SettingsMeasure.column)
     }
