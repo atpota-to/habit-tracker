@@ -133,7 +133,8 @@ private struct SettingRowSections: View {
         if let route = row.id.route {
             face.opens(route)
         } else if case .legal = row.opens {
-            face.accessibilityAddTraits(.isLink)
+            // One or the other: as both it is a button, and a link of no name.
+            face.accessibilityRemoveTraits(.isButton).accessibilityAddTraits(.isLink)
         } else {
             face
         }
