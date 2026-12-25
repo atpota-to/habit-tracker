@@ -33,6 +33,7 @@ import Testing
 
     private func standing(_ ranked: [(name: String, current: Double, you: Bool)] = [], status: GoalStatus? = HomeChallengeCardTests.status,
                           measure: Groups.BoardMeasure? = .total, inSpace: Bool = false, viewer: UnitsViewer = HomeBench.metric,
+                          answered: Bool = false, last: ChallengeStandingSnapshot? = nil,
                           _ value: JSONObject = [:]) -> ChallengeStandingSnapshot {
         let record: JSONObject = [
             "name": "October distance", "substrate": "number", "visibility": "public",
@@ -46,8 +47,9 @@ import Testing
         let rows = ranked.enumerated().map {
             RankedRow(id: $1.name, did: $1.name, name: $1.name, current: $1.current, you: $1.you, rank: $0 + 1)
         }
-        return ChallengeStandingSnapshot(challenge, board: ChallengeBoard(kind: inSpace ? .group : .public, ranked: rows, measure: measure, status: status),
-                                         now: HomeBench.at("2026-10-18T20:20"), words: DateWords(locale: HomeBench.en, cal: HomeBench.cal),
+        return ChallengeStandingSnapshot(challenge, board: ChallengeBoard(kind: inSpace ? .group : .public, ranked: rows, measure: measure, status: status,
+                                                                          answered: answered),
+                                         last: last, now: HomeBench.at("2026-10-18T20:20"), words: DateWords(locale: HomeBench.en, cal: HomeBench.cal),
                                          viewer: viewer)
     }
 
@@ -73,6 +75,23 @@ import Testing
         #expect(standing(one, status: Self.far, inSpace: true).spoken == "1st of 1 in October distance. 47.60 km.")
         #expect(standing([("Alex", 9, false), ("Mira", 8, false)], status: Self.far).rank == nil, "you aren't on it")
         #expect(standing(status: nil).spoken == "There’s nothing to read in October distance yet.")
+    }
+
+    /// Closed and opened again, the app knows your place before it has heard
+    /// from the standings: while your own progress is what it was.
+    @Test func untilTheStandingsAreHeard() {
+        let mine = standing([("Alex", 52000, false), ("me", 47600, true)], status: Self.far)
+        #expect(mine.own == "47.60 of 100 km" && mine.rank == 2)
+        #expect(standing(status: Self.far, last: mine) == mine)
+        #expect(standing(status: Self.far, inSpace: true, last: mine).rank == nil, "another one's")
+        #expect(standing(status: Self.far, answered: true, last: mine).rank == nil, "you aren't on it now")
+        var further = Self.far
+        further.current = 52600
+        let moved = standing(status: further, last: mine)
+        #expect(moved.rank == nil && moved.gapLine == nil && moved.figure == "52.60 of 100 km")
+        #expect(standing(status: Self.far, viewer: HomeBench.imperial, last: mine).rank == nil, "its words are in the other units")
+        #expect(standing([("me", 47600, true), ("Alex", 12, false)], status: Self.far, last: mine).rank == 1)
+        #expect(standing(status: Self.far, last: nil).rank == nil)
     }
 
     @Test func notYet() {

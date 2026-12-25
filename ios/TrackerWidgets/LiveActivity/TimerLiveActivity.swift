@@ -59,7 +59,7 @@ private struct CompactElapsed: View {
         if isLimited {
             Image(systemName: "stopwatch")
         } else {
-            ElapsedText(start: start, maxWidth: 58).minimumScaleFactor(0.7).lineLimit(1)
+            ElapsedText(start: start, width: 58).minimumScaleFactor(0.7).lineLimit(1)
         }
     }
 }
