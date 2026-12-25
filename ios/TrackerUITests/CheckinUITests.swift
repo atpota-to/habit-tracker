@@ -71,7 +71,8 @@ nonisolated final class CheckinUITests: XCTestCase {
         asks("How many glasses of water today?", in: app)
 
         press("Add a note", in: app)
-        let note = field(in: app)
+        // By its name: the card's own number, under the sheet, is a field too.
+        let note = app.textFields["Note"]
         XCTAssertTrue(note.waitForExistence(timeout: 10))
         note.tap()
         note.typeText("Mostly tea")
