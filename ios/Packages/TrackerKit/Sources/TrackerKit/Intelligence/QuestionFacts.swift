@@ -72,7 +72,8 @@ public struct QuestionFacts: Sendable, Hashable {
     /// Its columns' names, a few, say what it is about. Called a form, it is
     /// asked about as one.
     private static func form(_ t: TrackerRef) -> String {
-        let columns = (t.value["fields"]?.arrayValue ?? []).compactMap { $0["label"]?.stringValue }.map(line).filter { !$0.isEmpty }.prefix(most)
-        return columns.isEmpty ? "several values at once" : "several values at once: \(SettingsWords.list(columns.map { $0.lowercased() }))"
+        let fields: [JSONValue] = t.value["fields"]?.arrayValue ?? []
+        let names = fields.compactMap { $0.objectValue?["label"]?.stringValue }.map { line($0).lowercased() }.filter { !$0.isEmpty }
+        return names.isEmpty ? "several values at once" : "several values at once: \(SettingsWords.list(Array(names.prefix(most))))"
     }
 }

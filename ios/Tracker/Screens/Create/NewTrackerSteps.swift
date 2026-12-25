@@ -9,7 +9,7 @@ import TrackerKit
 struct NewTrackerStepView: View {
     let model: NewTrackerViewModel
     let step: NewTrackerStep
-    let go: (NewTrackerViewModel.Move) -> Void
+    let go: @MainActor (NewTrackerViewModel.Move) -> Void
 
     var body: some View {
         switch step {
@@ -26,7 +26,7 @@ struct NewTrackerStepView: View {
 
 private struct KindStep: View {
     @Bindable var model: NewTrackerViewModel
-    let go: (NewTrackerViewModel.Move) -> Void
+    let go: @MainActor (NewTrackerViewModel.Move) -> Void
     @FocusState private var isSearching: Bool
     @Environment(\.searchFocus) private var searchFocus
 
@@ -55,7 +55,7 @@ private struct KindStep: View {
 private struct Ideas: View {
     let model: NewTrackerViewModel
     let search: IdeaSearch
-    let go: (NewTrackerViewModel.Move) -> Void
+    let go: @MainActor (NewTrackerViewModel.Move) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s2) {

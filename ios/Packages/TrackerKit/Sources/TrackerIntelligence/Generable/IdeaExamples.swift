@@ -1,8 +1,8 @@
 // Ideas already set up, which the model is shown before a person's own
 // (docs/ios/port/22-foundation-models.md §11.2). A small model follows one of
 // these far more surely than a rule: without them it read 14 of the evals' 48
-// sentences right, with them more than twice as many. None is one of the
-// evals'.
+// sentences right in every part, with them 40. It also takes words from them,
+// which `IdeaShape.own` puts right. None is one of the evals'.
 
 #if canImport(FoundationModels)
 import FoundationModels
@@ -28,15 +28,15 @@ struct IdeaExample: Sendable {
         make("Commute: bus, bike or car", "Commute", .pickOne, "", .none, "How did you get to work today?", options: ["Bus", "Bike", "Car"]),
         make("Study 5 hours a week, maths and French", "Study", .timer, "hours", .total(amount: 5, per: .week), "How long did you study today?",
              options: ["Maths", "French"]),
-        make("Fishing: catch, bait and hours", "Fishing", .form, "", .none, "What did you catch today?", columns: [
-            .init(label: "Catch", type: .text, unit: ""), .init(label: "Bait", type: .text, unit: ""), .init(label: "Hours", type: .duration, unit: "hours"),
-        ]),
         make("Fuel with litres, price and how it drove", "Fuel", .form, "", .none, "What did you fill up today?", columns: [
             .init(label: "Litres", type: .number, unit: "L"), .init(label: "Price", type: .number, unit: "$"),
             .init(label: "How it drove", type: .rating, unit: ""),
         ]),
         make("Paint the house", "Paint the house", .project, "", .none, "What did you get done on the house today?"),
+        make("Organise a birthday party", "Birthday party", .project, "", .none, "What did you get done for the party today?"),
     ]
+
+    static let shapes = all.map(\.idea.shape)
 
     private static func make(
         _ said: String, _ name: String, _ kind: TrackerIdea.Kind, _ unit: String, _ goal: TrackerIdea.GoalIdea, _ question: String,

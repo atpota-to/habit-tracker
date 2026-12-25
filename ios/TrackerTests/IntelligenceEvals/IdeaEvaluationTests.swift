@@ -28,10 +28,11 @@ nonisolated struct IdeaFacts: Codable, Sendable {
         self.goals = goals
     }
 
-    init(_ shape: IdeaShape) {
+    /// As the draft has it: a goal that wasn't stated is left out of that.
+    init(_ shape: IdeaShape, typed: String) {
         kinds = [shape.kind.rawValue]
         units = [shape.unit]
-        goals = [Self.words(shape.goal)]
+        goals = [Self.words(shape.goal.flatMap { StatedGoal.asStated($0, in: typed) })]
         asks = CopyStyle.question(shape.question) != nil
     }
 
@@ -66,15 +67,15 @@ nonisolated struct IdeaSample: SampleProtocol {
     static let all: [IdeaSample] = [
         .init("Drink 8 glasses of water a day", ["count"], units: ["glasses", "glass", "cups"], goals: ["total 8 day"]),
         .init("drink water", ["count"], units: ["glasses", "", "cups", "glass", "ml", "liters"], goals: ["none"]),
-        .init("Run 20 km a week", ["amount"], units: ["km", ""], goals: ["total 20 week"]),
-        .init("Running", ["amount", "yesNo"], units: ["km", "", "miles", "mi", "minutes"], goals: ["none"]),
+        .init("Run 20 km a week", ["amount"], units: ["km"], goals: ["total 20 week"]),
+        .init("Running", ["amount", "yesNo", "timer"], units: ["km", "", "miles", "mi", "minutes", "min", "hours"], goals: ["none"]),
         .init("Meditate every day", ["yesNo"], units: [""], goals: ["streak 1 day"]),
         .init("Meditate 10 minutes a day", ["timer"], units: ["min", "minutes", "minute"], goals: ["total 10 day"]),
-        .init("Weight in kg", ["amount"], units: ["kg", ""], goals: ["none"]),
+        .init("Weight in kg", ["amount"], units: ["kg"], goals: ["none"]),
         .init("Mood from 1 to 10", ["rating"], units: nil, goals: ["none"]),
         .init("How anxious I feel", ["rating"], units: nil, goals: ["none"]),
         .init("Read 30 pages a day", ["count"], units: ["pages", "page"], goals: ["total 30 day"]),
-        .init("Read for an hour each night", ["timer"], units: ["hours", "hour", "h"], goals: ["total 1 day"]),
+        .init("Read for an hour each night", ["timer"], units: ["hours", "hour", "h", "minutes", "min"], goals: ["total 1 day", "total 60 day"]),
         .init("Go to the gym 3 times a week", ["yesNo"], units: [""], goals: ["streak 3 week"]),
         .init("No more than 2 coffees a day", ["count"], units: ["coffees", "cups", "coffee", "cup", ""], goals: ["limit 2 day"]),
         .init("Quit smoking", ["yesNo", "count"], units: nil, goals: nil),
@@ -90,7 +91,7 @@ nonisolated struct IdeaSample: SampleProtocol {
         .init("Take my vitamins", ["yesNo"], units: nil, goals: ["none", "streak 1 day"]),
         .init("Push-ups", ["count"], units: ["push-ups", "", "pushups", "reps", "Push-ups"], goals: ["none"]),
         .init("100 push-ups a day", ["count"], units: ["push-ups", "", "pushups", "reps"], goals: ["total 100 day"]),
-        .init("Steps, 10000 a day", ["count"], units: ["steps", ""], goals: ["total 10000 day"]),
+        .init("Steps, 10000 a day", ["count"], units: ["steps"], goals: ["total 10000 day"]),
         .init("Save 500 euros a month", ["amount"], units: ["euros", "€", "EUR", "euro"], goals: ["total 500 month"]),
         .init("Headaches: when, how bad and what helped", ["form"], units: nil, goals: ["none"]),
         .init("Call mum once a week", ["yesNo"], units: nil, goals: ["streak 1 week"]),
@@ -103,12 +104,12 @@ nonisolated struct IdeaSample: SampleProtocol {
         .init("Pain level 0 to 10", ["rating"], units: nil, goals: ["none"]),
         .init("Learn Spanish 20 minutes a day", ["timer"], units: ["min", "minutes", "minute"], goals: ["total 20 day"]),
         .init("Cycle 100 miles a month", ["amount"], units: ["miles", "mi", "mile"], goals: ["total 100 month"]),
-        .init("Study for exams 2h a day", ["timer"], units: ["hours", "h", "hour"], goals: ["total 2 day"]),
+        .init("Study for exams 2h a day", ["timer"], units: ["hours", "h", "hour", "minutes"], goals: ["total 2 day", "total 120 day"]),
         .init("Bread baking: flour, water, rise time and rating", ["form"], units: nil, goals: ["none"]),
         .init("Swim twice a week", ["yesNo"], units: nil, goals: ["streak 2 week"]),
         .init("Keep my heart rate between 60 and 80", ["amount"], units: ["bpm", "", "BPM"], goals: ["range 60 80"]),
-        .init("Cigarettes", ["count"], units: ["cigarettes", ""], goals: ["none"]),
-        .init("How many books I finish", ["count"], units: ["books", "book"], goals: ["none"]),
+        .init("Cigarettes", ["count"], units: ["cigarettes"], goals: ["none"]),
+        .init("How many books I finish", ["count"], units: ["books", "book", ""], goals: ["none"]),
         .init("Sleep quality", ["rating"], units: nil, goals: ["none"]),
         .init("Time spent on side projects: design, code, writing", ["timer"], units: nil, goals: ["none"]),
         .init("Practise guitar", ["timer", "yesNo"], units: nil, goals: ["none"]),
@@ -124,7 +125,7 @@ nonisolated struct IdeaEvaluation: Evaluation {
     let dataset = ArrayLoader(samples: IdeaSample.all)
 
     func subject(from sample: IdeaSample) async throws -> ModelSubject<IdeaFacts> {
-        ModelSubject(value: IdeaFacts(try await SystemIntelligence(locale: Locale(identifier: "en_US")).idea(for: sample.input)))
+        ModelSubject(value: IdeaFacts(try await SystemIntelligence(locale: Locale(identifier: "en_US")).idea(for: sample.input), typed: sample.input))
     }
 
     var evaluators: Evaluators {

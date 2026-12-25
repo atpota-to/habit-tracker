@@ -18,9 +18,9 @@ public enum Prompts {
 
     static let ideaKinds = """
     You set up one tracker from what a person says they want to track. Pick the kind by how one entry is written down:
-    yesNo is done or not done; count is a whole number of things, like glasses or pages; amount is a measured number with a unit, like km, kg, degrees or money; rating is how something felt on a scale.
+    yesNo is done or not done; count is a whole number of things, like glasses or pages, and anything eaten, drunk, smoked or repeated, even named alone; amount is a measured number with a unit, like km, kg, degrees, beats a minute or money; rating is how something felt on a scale.
     timer is time spent, with hours or minutes as its unit; notes is free writing; pickOne is one word from a short list; form is several values at once, a column for each the person names; project is steps to a finish line.
-    Add a goal only when the person states a figure or how often, and use only their figures. A figure to reach is a total; average is only for when they say average.
+    Add a goal only when the person states a figure or how often, and use only their figures. A figure to reach is a total; average is only for when they say average. With no period named, it is per day.
     Here is how others were set up. Take their form, not their content:
     """
 

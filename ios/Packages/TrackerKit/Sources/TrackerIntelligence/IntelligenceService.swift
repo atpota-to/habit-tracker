@@ -149,7 +149,11 @@ public enum IntelligenceRequest: Sendable, CaseIterable {
     }
 
     public func idea(for text: String) async throws -> IdeaShape {
-        try await answer(.idea, Prompts.idea(text), as: TrackerIdea.self).shape
+        for varied in [false, true] {
+            let idea = try await answer(.idea, Prompts.idea(text), as: TrackerIdea.self, varied: varied)
+            if let own = idea.shape.settled.own(among: IdeaExample.shapes, for: text) { return own }
+        }
+        throw IntelligenceFailure.other
     }
 
     public func question(about facts: QuestionFacts, again: Bool) async throws -> String {

@@ -76,6 +76,44 @@ public struct IdeaShape: Sendable, Hashable {
     }
 }
 
+extension IdeaShape {
+    /// The kind its own answers come to, where the one named doesn't fit them:
+    /// notes in columns are a form, and a rating in degrees, or with a goal off
+    /// any scale, is an amount.
+    public var settled: IdeaShape {
+        var out = self
+        if kind == .notes, columns.count > 1 { out.kind = .form }
+        if kind == .rating {
+            let highest: Double = switch goal {
+            case .total(let x, _)?, .average(let x, _)?, .limit(let x, _)?, .range(_, let x)?: x
+            case .streak?, nil: 0
+            }
+            if Units.recogniseUnit(unit) != nil || highest > 10 { out.kind = .amount }
+        }
+        return out
+    }
+
+    /// The idea without what it took from the examples the model was shown.
+    /// "Bread: flour, water and rise time" came back with the columns of a
+    /// fishing log: nil, since nothing of a form or a list is left without
+    /// them. A timer does without its categories, and any without a question.
+    public func own(among examples: [IdeaShape], for typed: String) -> IdeaShape? {
+        let typed = typed.lowercased()
+        var out = self
+        func words(_ shape: IdeaShape) -> [String] {
+            (kind == .form ? shape.columns.map(\.label) : shape.options).map { $0.lowercased() }
+        }
+        if [.form, .pickOne, .timer].contains(kind) {
+            // Two, none of them typed: one can be a coincidence.
+            let copied = examples.contains { Set(words(self)).intersection(words($0).filter { !typed.contains($0) }).count > 1 }
+            if copied, kind != .timer { return nil }
+            if copied { out.options = [] }
+        }
+        if examples.contains(where: { $0.question == question && $0.name.lowercased() != name.lowercased() }) { out.question = "" }
+        return out
+    }
+}
+
 public enum IdeaSpec {
     // MARK: - The lines
 
@@ -97,6 +135,14 @@ public enum IdeaSpec {
     /// The idea as a spec. `typed` names it when the model didn't, and a goal
     /// it doesn't state is left out.
     public static func text(_ shape: IdeaShape, typed: String = "") -> String {
+        var shape = shape
+        if !typed.isEmpty {
+            shape.goal = shape.goal.flatMap { StatedGoal.asStated($0, in: typed) }
+            // "8 hours of sleep a night", with the hours left out of the answer.
+            if shape.kind == .timer, seconds(line(shape.unit)) == nil {
+                shape.unit = typed.lowercased().split { !$0.isLetter }.map(String.init).first { seconds($0) != nil } ?? ""
+            }
+        }
         let (substrate, input) = form(shape.kind)
         var out: [String] = []
         func put(_ key: String, _ value: String) { if !value.isEmpty { out.append("\(key): \(value)") } }
@@ -115,8 +161,7 @@ public enum IdeaSpec {
         if shape.kind == .timer { words(shape.options).forEach { put("category", $0) } }
         if shape.kind == .pickOne { words(shape.options).forEach { put("choice", $0) } }
         if shape.kind == .form { columns(shape).forEach { put("column", $0) } }
-        let isStated = typed.isEmpty || shape.goal.map { StatedGoal.holds($0, in: typed) } ?? true
-        if isStated { put("goal", goal(shape, substrate, input, places)) }
+        put("goal", goal(shape, substrate, input, places))
         return out.joined(separator: "\n")
     }
 

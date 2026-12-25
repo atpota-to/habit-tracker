@@ -225,7 +225,7 @@ private struct NewTrackerPage: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, layout == .phone ? Space.gutterTitle - Space.gutter : 0)
                 .padding(.bottom, layout == .phone ? 0 : 2)
-                NewTrackerStepView(model: model, step: step, go: go)
+                NewTrackerStepView(model: model, step: step) { go($0) }
                     .sheet(item: Binding { model.linking } set: { model.linking = $0 }) { HealthLinkSheet(model: $0) }
                 if layout == .phone || textSize.isAccessibilitySize { onePageLink }
             }
