@@ -80,8 +80,8 @@ import UIKit
         LogSheetState.Reading(
             context: ProjectContext(trackers: store.trackers, entriesByTracker: store.typedEntriesByTracker, partsState: store.partsState),
             load: store.loadFacts, checkinsKnown: store.checkinsKnown, online: sync.online,
-            writable: store.privatePartSpace != nil, health: health?.state.trackers ?? [:], now: clock.now(), cal: clock.cal,
-            locale: clock.locale, viewer: store.unitsViewer)
+            writable: store.privatePartSpace != nil, health: health?.state.trackers ?? [:], word: store.healthDeviceWord,
+            now: clock.now(), cal: clock.cal, locale: clock.locale, viewer: store.unitsViewer)
     }
 
     private var reading: LogSheetState.Reading { Self.reading(store, sync, health, clock) }
