@@ -32,14 +32,16 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   Mac with Xcode 27.2, over the package's first half, built on Linux on 17
   and 18 December.
 - **Tests** (2026-12-25). The package: 5,133 tests in 438 suites, all passing
-  on macOS. `TrackerTests`: 930, all passing on an iPhone 17; on an iPad Air
-  11, all but the last one added were run, and passed. `TrackerUITests`: 286,
-  in 35 files. The last whole run on the iPhone (at `86690e7a`): 275 passed, 8
-  are for an iPad and were skipped, and 3 failed waiting for something to
-  show: `RemoteTrackerTests.testTrackThisToo` and `testMore`, and
-  `AccountsUITests.testAHandleIsFoundAndTurnedDown`. Each passed when run
-  again by itself, and why they failed wasn't found. The iPad's half of that
-  run wasn't over when this was written. Neither build prints a warning.
+  on macOS. `TrackerTests`: 933, all passing on an iPhone 17; on an iPad Air
+  11 the 929 there were at `86690e7a` passed. `TrackerUITests`: 286, in 35
+  files. In the last whole run on the iPhone, at the same commit, 275 passed,
+  8 are for an iPad and were skipped, and 3 failed waiting for something to
+  show. Two of those (`RemoteTrackerTests.testTrackThisToo` and `testMore`)
+  now wait for the toast and the menu; why
+  `AccountsUITests.testAHandleIsFoundAndTurnedDown` failed wasn't found. All
+  three have passed since, run by themselves. On the iPad 15 of the 35
+  classes had been run at that commit when this was written, and none failed.
+  Neither build prints a warning.
 - **It follows the web at `d56a583`** (#179, 2026-12-18), the last change to
   `src/` on this branch. Where it means to differ, 00 §7 or §8 says so.
 - **Seen only in simulators**: an iPhone 17 (upright and on its side) and an
