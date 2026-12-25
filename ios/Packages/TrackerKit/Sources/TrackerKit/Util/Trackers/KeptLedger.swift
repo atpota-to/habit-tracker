@@ -168,11 +168,11 @@ public extension Kept {
         let days = windowKeys(window, cal).map { key in
             (key: key, name: dates.dayName(key), today: key == todayKey, future: Analytics.precedes(todayKey, key))
         }
-        let links = ctx ?? ProjectContext(trackers: trackers, entriesByTracker: entriesByTracker)
+        let keys = Set(days.map(\.key)), links = ctx ?? ProjectContext(trackers: trackers, entriesByTracker: entriesByTracker)
         return trackers.map { t in
             let name = jsTruthy(t.value["name"]) ? jsString(t.value["name"]) : "Untitled"
             let entries = entriesByTracker[t.uri] ?? []
-            let byDay = byDay(entries)
+            let byDay = byDay(entries, only: keys)
             let cells = days.map { day in
                 let cell = day.future ? nil : cellFor(t, byDay[day.key] ?? [], viewer: viewer, locale: locale)
                 let soFar = cell?.mark == .figure && day.today ? ", so far" : ""
@@ -249,13 +249,14 @@ public extension Kept {
         let goal = t.hasActiveGoal ? t.goal?.raw : nil
         let frequency = goal?["cadence"]?.objectValue?["frequency"]
         let daily = !jsTruthy(frequency) || Units.isString(frequency, "daily")
-        let byDay = byDay(entries)
+        let runs = daily && Units.isString(goal?["type"], "streak")
+        let byDay = byDay(entries, only: runs ? nil : Set(keys))
         func kept(_ key: String) -> Bool {
             keptOnDate(t, entries: byDay[key] ?? [], date: key, now: now, cal: cal, viewer: viewer, ctx: ctx, log: log) == true
         }
         func keptDays() -> Int { keys.count(where: kept) }
 
-        if let goal, Units.isString(goal["type"], "streak"), daily {
+        if runs {
             let run = dailyRun(byDay, now: now, cal: cal, kept: kept)
             if run > 0 { return "\(run)-day streak" }
         }
@@ -343,11 +344,12 @@ public extension Kept {
         return keys
     }
 
-    /// The entries that name a day, each day's in the order they came.
-    private static func byDay(_ entries: [EntryRef]) -> [String: [EntryRef]] {
+    /// The entries that name a day, each day's in the order they came; `only`
+    /// these days' when they are given.
+    private static func byDay(_ entries: [EntryRef], only: Set<String>?) -> [String: [EntryRef]] {
         var days: [String: [EntryRef]] = [:]
         for e in entries {
-            guard let day = e.value["date"]?.stringValue, !day.isEmpty else { continue }
+            guard let day = e.value["date"]?.stringValue, !day.isEmpty, only?.contains(day) ?? true else { continue }
             days[day, default: []].append(e)
         }
         return days

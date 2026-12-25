@@ -4,6 +4,7 @@
 // an intent outside the app left to be done.
 
 import Foundation
+import Observation
 import Testing
 import TrackerIntents
 import TrackerKit
@@ -34,18 +35,49 @@ import TrackerKit
         }
     }
 
+    /// The file and whether the store says the same, each worked out again only
+    /// once what it was read from has changed: a wait asks a hundred times a
+    /// second, on the actor the app it waits for needs.
+    private final class Reading {
+        private var data: Data?
+        private var held: WidgetSnapshot?
+        private var isWritten = false
+        /// The file or the store is another since `isWritten`.
+        private var isStale = true
+
+        func held(in file: URL) -> WidgetSnapshot? {
+            let now = try? Data(contentsOf: file)
+            guard now != data else { return held }
+            data = now
+            held = WidgetSnapshotReader(url: file).read()
+            isStale = true
+            return held
+        }
+
+        func isWritten(_ held: WidgetSnapshot?, by store: TrackerStore, now: Date) -> Bool {
+            guard let held else { return false }
+            guard isStale else { return isWritten }
+            isStale = false
+            isWritten = withObservationTracking { held.says(whatIsIn: store.widgetSnapshot(now: now, challenge: held.challenge)) } onChange: { [self] in
+                MainActor.assumeIsolated { isStale = true }
+            }
+            return isWritten
+        }
+    }
+
     private struct App {
         let container: AppContainer
         let asked: Asked
         let files: StoreFiles
+        let reading = Reading()
         var store: TrackerStore { container.store }
         var now: Date { container.clock.now() }
         var today: String { container.clock.cal.dayKey(now) }
 
         func tracker(_ name: String) throws -> RepoRecord { try #require(store.trackers.first { $0.tracker.name == name }, "No \(name)") }
-        var held: WidgetSnapshot? { WidgetSnapshotReader(url: files.widgetSnapshot).read() }
+        var held: WidgetSnapshot? { reading.held(in: files.widgetSnapshot) }
         /// The file says what the store does, whatever challenge it names.
-        var isWritten: Bool { held.map { $0.says(whatIsIn: store.widgetSnapshot(now: now, challenge: $0.challenge)) } ?? false }
+        var isWritten: Bool { reading.isWritten(held, by: store, now: now) }
     }
 
     private func wait(_ isDone: () -> Bool, at place: SourceLocation = #_sourceLocation) async throws {
