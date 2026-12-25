@@ -883,6 +883,14 @@ extension CheckinModel {
         return key.utf8[..<dash].suffix(10).elementsEqual(day.utf8)
     }
 
+    /// The records that can matter to what a check-in is, asks or left at `now`:
+    /// all but the streaks read only these.
+    func recent(_ records: [OccurrenceRecord], now: Date) -> [OccurrenceRecord] {
+        guard let today = Self.number(ofDay: dayKey(now)) else { return records }
+        let since = Self.earliest(today)
+        return records.filter { !Self.isOlder($0.value, key: $0.rkey ?? $0.uri.map(Self.lastSegment) ?? "", than: since) }
+    }
+
     /// One check-in's readable occurrences, oldest first (date, then n); from
     /// the day `since` on when it is given.
     func occurrences(in records: [OccurrenceRecord], of id: String, since: String? = nil) -> [ReadOccurrence] {
