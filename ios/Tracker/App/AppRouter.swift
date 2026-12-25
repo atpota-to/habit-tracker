@@ -37,6 +37,8 @@ import TrackerKit
     /// The Trackers tab: List or Board, how it groups, which board (12 §1.3).
     /// The screen binds to it, a link sets it, and the shell keeps it in the scene.
     var trackersView = TrackersViewState()
+    /// The list or the board a link asked for, until the scene has been read.
+    @ObservationIgnored private var trackersAsked: DeepLink.TrackersPage?
 
     /// Signed out: the visitor's pages, root first; never empty then.
     private(set) var visitor: [VisitorRoute] = [.landing(from: Paths.homePath)] {
@@ -273,6 +275,24 @@ import TrackerKit
         }
     }
 
+    /// What the scene kept of the Trackers tab. A link, or a search Siri opened
+    /// the app for, may be there already where the app was running behind
+    /// (Health woke it), and goes over what was kept.
+    func putBack(_ kept: TrackersViewState) {
+        let query = trackersView.query
+        trackersView = kept
+        trackersView.query = query
+        if let trackersAsked { show(trackersAsked) }
+        trackersAsked = nil
+    }
+
+    private func show(_ page: DeepLink.TrackersPage) {
+        switch page {
+        case .list(let grouping): trackersView.openList(grouping: grouping)
+        case .board(let key, let grouping): trackersView.openBoard(key: key, grouping: grouping)
+        }
+    }
+
     private func goBack(to places: KeptPlaces) {
         let isUntouched = selectedTab == .home && flow == nil && !isEditingProfile && Place.allCases.allSatisfy { path(of: $0).isEmpty }
         guard isUntouched, places.did == me()?.did else { return }
@@ -302,10 +322,9 @@ import TrackerKit
             return
         }
         let place = link.place ?? selectedTab
-        switch link.trackers {
-        case .list(let grouping)?: trackersView.openList(grouping: grouping)
-        case .board(let key, let grouping)?: trackersView.openBoard(key: key, grouping: grouping)
-        case nil: break
+        if let page = link.trackers {
+            trackersAsked = page
+            show(page)
         }
         if let uri = link.addCheckpoint { hints.addCheckpoint.insert(uri) }
         selectedTab = place
@@ -330,6 +349,7 @@ import TrackerKit
         for place in Place.allCases { setPath([], of: place) }
         selectedTab = .home
         trackersView.reset()
+        trackersAsked = nil
         hints.clear()
         focus.clear()
         settingsDrafts.clear()

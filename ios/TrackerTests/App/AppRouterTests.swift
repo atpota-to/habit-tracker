@@ -64,6 +64,31 @@ import UIKit
         #expect(late.placesNow == kept)
     }
 
+    /// The Trackers tab opens at the list or the board it was left at, unless
+    /// the app was opened for the other one: the gate may be open, and the link
+    /// followed, before the scene is read.
+    @Test func whatTrackersIsOpenedAtGoesOverWhatWasKept() {
+        let board = TrackersViewState(mode: .board, grouping: .folder, boardKey: "3kweek")
+        let plain = router(nil)
+        plain.putBack(board)
+        plain.gate(.ready)
+        #expect(plain.trackersView == board)
+        for isRead in [true, false] {
+            let linked = router(nil)
+            if isRead { linked.putBack(board) }
+            linked.open(address: "/trackers")
+            linked.trackersView.query = "run"
+            linked.gate(.ready)
+            if !isRead { linked.putBack(board) }
+            #expect(linked.trackersView.mode == .list && linked.trackersView.grouping == .checkin && linked.trackersView.query == "run")
+            #expect(linked.trackersView.boardKey == "3kweek")
+        }
+        let late = router()
+        late.open(address: "/trackers/board")
+        late.putBack(TrackersViewState())
+        #expect(late.trackersView.mode == .board)
+    }
+
     /// A link, a notification, a page opened meanwhile, first run, a sign-in and
     /// another account all go before where the app was.
     @Test func whatItIsOpenedAtGoesFirst() throws {
