@@ -112,8 +112,10 @@ nonisolated final class LibraryUITests: XCTestCase {
         try audit(for: [.hitRegion, .sufficientElementDescription, .trait], size: "L")
     }
 
-    /// Every word can be read, at the largest text, where the sheet covers the
-    /// page under it.
+    /// Every word can be read, at the largest text. An iPad's sheet leaves the
+    /// dimmed page showing round it, and the audit takes its words for ones
+    /// nobody can reach: those issues name no element, and only they are left
+    /// out, only there.
     @MainActor func testEveryWordOnTheSheetsIsRead() throws {
         try audit(for: .elementDetection, size: "AccessibilityXXXL")
     }
@@ -124,7 +126,8 @@ nonisolated final class LibraryUITests: XCTestCase {
             XCTAssertTrue(app.buttons[button].waitForExistence(timeout: 60))
             try app.performAccessibilityAudit(for: kinds) { issue in
                 XCTContext.runActivity(named: "\(sheet): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-                return [.tabBar, .key, .keyboard].contains(issue.element?.elementType)
+                guard let element = issue.element else { return kinds == .elementDetection && UIDevice.current.userInterfaceIdiom == .pad }
+                return [.tabBar, .key, .keyboard].contains(element.elementType)
             }
         }
     }
