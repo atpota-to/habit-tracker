@@ -6,6 +6,7 @@ import SwiftUI
 import TrackerKit
 
 struct IdeasStepView: View {
+    let model: FirstRunViewModel
     @Binding var state: FirstRunState
     @State private var isMoreOpen = false
 
@@ -17,8 +18,12 @@ struct IdeasStepView: View {
                 Text(verbatim: state.notice).type(.caption, weight: .semibold)
                     .foregroundStyle(Palette.ink2)
                     .padding(.horizontal, 6)
+            } else if let shaping = model.shaping, shaping.hasShaped {
+                FirstRunNote(IntelligenceWords.label(shaping.device))
             }
         }
+        .onChange(of: state.custom.map(\.id), initial: true) { model.shapeTyped() }
+        .onDisappear { model.shaping?.pause() }
         ConceptDisclosure(title: "More ideas", meta: "by interest", isExpanded: $isMoreOpen) {
             VStack(alignment: .leading, spacing: Space.s5) {
                 ForEach(Self.groups) { group in
@@ -58,6 +63,7 @@ struct IdeasStepView: View {
         )
         .submitLabel(.done)
         .onSubmit { state.add() }
+        .onChange(of: state.typed.isEmpty) { if !state.typed.isEmpty { model.shaping?.prepare() } }
         .onChange(of: state.notice) { _, notice in
             if !notice.isEmpty { AccessibilityNotification.Announcement(notice).post() }
         }
