@@ -15,8 +15,12 @@ extension JSONValue {
     static let mostMembers = 500
     /// The most characters a text of paragraphs has (a note's).
     static let mostCharacters = 3000
-    /// More than anything said on one line has (a total's `expr`, 512).
-    static let mostOnOneLine = 600
+    /// The most characters anything said on one line has (an entry's `title`).
+    static let mostOnOneLine = 200
+    /// The most marks on a letter: scripts that stack them use two or three,
+    /// and one letter of fifteen thousand takes three seconds to lay out.
+    static let mostMarks = 8
+    static let longestHandle = 253
     /// The most a route's line has.
     static let longestRoute = 7200
     /// Far past any record's.
@@ -26,6 +30,8 @@ extension JSONValue {
 
     /// What may have line breaks in it. Everything else is a name, a choice, an address or a figure.
     private static let paragraphs: Set<String> = ["note", "text", "description", "alt", "message"]
+    /// What isn't words, and is longer than they are: a total's sum, where a list goes on.
+    private static let codes: Set<String> = ["expr", "cursor"]
     /// A route's line, in a record and in the index.
     private static let routes: Set<String> = ["polyline", "route"]
 
@@ -66,18 +72,18 @@ extension JSONValue {
         // Almost every text there is: short, and ASCII with no spaces side by side.
         if bytes <= mostOnOneLine, isPlain(text.utf8) { return nil }
         if routes.contains(key) { return bytes > longestRoute ? String(text.unicodeScalars.prefix(longestRoute)) : nil }
-        // A name of nothing to see would be a row, and a button, without one.
-        guard text.unicodeScalars.contains(where: isSeen) else { return "" }
-        let most = isParagraphs || text.utf8.prefix(16).contains(UInt8(ascii: ":")) ? mostCharacters : mostOnOneLine
+        let most = isParagraphs || codes.contains(key) || isAddress(text) ? mostCharacters : key == "handle" ? longestHandle : mostOnOneLine
         var out = text
         // A character can hold any number of marks, so what it takes counts too.
         if bytes > most * 10 {
             var left = most * 10
             out = String(String.UnicodeScalarView(text.unicodeScalars.prefix { left -= UTF8.width($0); return left >= 0 }))
         }
-        if bytes > most { out = String(out.prefix(most)) }
+        out = withoutPiles(out)
         out = isParagraphs ? withoutLongGaps(out) : onOneLine(out)
-        out += closers(out)
+        if bytes > most { out = String(out.prefix(most)) }
+        // A name of nothing to see would be a row, and a button, without one.
+        out = out.unicodeScalars.contains(where: isSeen) ? out + closers(out) : ""
         return out.utf8.elementsEqual(text.utf8) ? nil : out
     }
 
@@ -90,6 +96,23 @@ extension JSONValue {
             wasSpace = isSpace
         }
         return true
+    }
+
+    private static func isAddress(_ text: String) -> Bool {
+        ["at://", "did:", "https://", "http://"].contains { text.hasPrefix($0) } && !text.utf8.contains { $0 <= 0x20 }
+    }
+
+    /// Marks on a letter past the most there are.
+    private static func withoutPiles(_ text: String) -> String {
+        var out = String.UnicodeScalarView(), marks = 0
+        for scalar in text.unicodeScalars {
+            switch scalar.properties.generalCategory {
+            case .nonspacingMark, .enclosingMark, .spacingMark: marks += 1
+            default: marks = 0
+            }
+            if marks <= mostMarks { out.append(scalar) }
+        }
+        return String(out)
     }
 
     private static func isSeen(_ scalar: Unicode.Scalar) -> Bool {
