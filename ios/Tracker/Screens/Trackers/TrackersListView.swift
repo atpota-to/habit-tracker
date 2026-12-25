@@ -67,8 +67,9 @@ struct TrackersListView: View {
             }
         }
         .frame(minHeight: Size.target)
-        .padding(layout == .phone ? EdgeInsets(top: 6, leading: 6, bottom: 0, trailing: -4)
-            : EdgeInsets(top: 0, leading: 0, bottom: Space.s2, trailing: 0))
+        // On iPad what comes under them brings the room between the two: the
+        // web's margins there are one, not a sum.
+        .padding(layout == .phone ? EdgeInsets(top: 6, leading: 6, bottom: 0, trailing: -4) : EdgeInsets())
     }
 
     private var newArea: some View {

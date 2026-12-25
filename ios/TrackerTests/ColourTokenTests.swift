@@ -87,6 +87,10 @@ import UIKit
             for words in [Palette.checkinDim, Palette.checkinFaint] {
                 #expect(ratio(words, on: NeutralTokens.checkinPage, theme) >= 7)
             }
+            // A step to do is seen on the page, and told from the ones done.
+            for ground in [NeutralTokens.page, NeutralTokens.canvas, NeutralTokens.ink] {
+                #expect(ratio(Palette.stepTodo, on: ground, theme) >= 3)
+            }
         }
     }
 

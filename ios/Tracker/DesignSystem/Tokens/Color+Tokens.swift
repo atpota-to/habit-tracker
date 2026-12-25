@@ -100,6 +100,9 @@ nonisolated enum Palette {
     static var placeholder: Color { faint }
     /// Chevrons and inactive icons only, never text.
     static let iconDim = Color(NeutralTokens.iconDim, stronger: NeutralTokens.dim)
+    /// A step still to do, beside the ink of the ones done. The same while
+    /// Increase Contrast is on: darker, the two would look alike.
+    static let stepTodo = Color(NeutralTokens.iconDim)
 
     // MARK: Key hints
 

@@ -120,7 +120,6 @@ private struct RulesStep: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(verbatim: "How it’s won").type(.secondary, weight: .heavy).foregroundStyle(Palette.ink)
                     .padding(.horizontal, Space.s1)
-                    .accessibilityHidden(true)
                 FieldMessages(error: problem)
                 ChoiceGroup(legend: "How it’s won", hideLegend: true, selection: Binding { draft.win ?? "" } set: { model.edit(.win($0)) }) {
                     ForEach(wins) { win in
