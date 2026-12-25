@@ -222,6 +222,7 @@ struct WrappedPrompt: ViewModifier {
     /// The field stays as tall once there is text. A search gives the room to
     /// what it found.
     var keepsItsRoom = true
+    @Environment(\.dynamicTypeSize) private var textSize
 
     nonisolated static func isNeeded(for prompt: String?, at size: DynamicTypeSize) -> Bool {
         size.isAccessibilitySize && prompt?.isEmpty == false
@@ -237,7 +238,8 @@ struct WrappedPrompt: ViewModifier {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
-            content
+            // A line as tall as the box puts the caret on its ring.
+            content.padding(.vertical, textSize.isAccessibilitySize ? Space.s2 : 0)
         }
     }
 }
