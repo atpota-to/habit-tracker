@@ -121,6 +121,97 @@ private let down = XRPCError(status: 503, code: nil, message: "down")
         model.stop()
     }
 
+    /// On its last step, for a new group with these people in it.
+    private func readyInANewGroup(_ social: SocialWorld, _ run: RepoRecord, _ people: [String] = [mira, rowan]) -> NewChallengeModel {
+        let model = NewChallengeModel(social.cx)
+        ready(model, run)
+        model.edit(.where(.group))
+        model.edit(.groupName("Night runs"))
+        model.picker.hold(people.map { PickedPerson(did: $0) })
+        return model
+    }
+
+    private func press(_ model: NewChallengeModel) async {
+        #expect(model.submit(now: now) == .create)
+        await model.create()
+        #expect(!model.state.busy)
+    }
+
+    /// The group is there once its space is: it is said to be, with who isn't
+    /// in it yet, and the next press goes on with that one.
+    @Test func someoneWhoCannotBeAdded() async throws {
+        let (social, run) = try await world(spaces: true), model = readyInANewGroup(social, run)
+        social.repo.fail("\(putMember):\(rowan)", with: down, down)
+        await press(model)
+        let group = try #require(social.cx.spaces.groups.first?.uri)
+        #expect(model.state.made == nil && social.store.challenges.isEmpty && said(social).isEmpty)
+        let words = "The group is made, but not finished. Adding people stopped part way, so 1 of the 2 people you picked isn’t in it yet, and it has no name yet."
+        #expect(model.footLine(now: now) == words)
+        // Who is picked now is who isn't in it.
+        #expect(model.picker.state.chosen.map(\.did) == [rowan] && model.draft.invitees.map(\.did) == [rowan])
+
+        await press(model)
+        #expect(model.state.made == nil && social.store.challenges.isEmpty && called(social, putMember) == [me, mira, rowan, rowan])
+        #expect(model.footLine(now: now) == "The group is made, but not finished. Adding people stopped part way, so the person you picked isn’t in it yet, and it has no name yet. It still didn’t finish. Try again in a moment.")
+
+        // Left out, the rest goes ahead without them, in the same group.
+        model.picker.remove(rowan)
+        await press(model)
+        #expect(model.state.made?.spaceURI == group && social.store.challenges.count == 1 && model.footLine(now: now).isEmpty)
+        #expect(called(social, createSpace).count == 1 && social.cx.spaces.groups.map(\.uri) == [group])
+        #expect(social.cx.spaces.labelsBySpace[group] == "Night runs")
+        #expect(Set(await social.cx.spaces.loadMembers(group).map(\.did)) == [me, mira])
+        model.stop()
+    }
+
+    /// Only its name is missing: it takes the one the field has by then.
+    @Test func aGroupWhoseNameDidNotSave() async throws {
+        let (social, run) = try await world(spaces: true), model = readyInANewGroup(social, run)
+        social.repo.fail("com.atproto.space.putRecord", with: down)
+        await press(model)
+        let group = try #require(social.cx.spaces.groups.first?.uri)
+        #expect(model.state.made == nil && social.store.challenges.isEmpty && said(social).isEmpty)
+        #expect(model.footLine(now: now) == "The group is made, but not finished. Everyone you picked is in it, but its name didn’t save, so it shows as “A private group” for now.")
+        model.edit(.groupName("Dawn runs"))
+        await press(model)
+        #expect(model.state.made?.spaceURI == group && social.cx.spaces.labelsBySpace[group] == "Dawn runs")
+        #expect(called(social, createSpace).count == 1 && called(social, putMember) == [me, mira, rowan])
+        model.stop()
+    }
+
+    /// The space's answer was lost and the list didn't come either: it looks
+    /// again before another could be made.
+    @Test func aGroupThatMayBeThere() async throws {
+        let (social, run) = try await world(spaces: true), model = readyInANewGroup(social, run)
+        social.repo.fail(createSpace, with: down)
+        social.repo.fail("com.atproto.space.listSpaces", with: down)
+        await press(model)
+        #expect(model.footLine(now: now) == "Couldn’t tell whether it was made. The answer didn’t come back. Check again before trying once more, so you don’t end up with two groups.")
+        // The words of its page, which the edit of a field doesn't take away.
+        model.edit(.groupName("Dawn runs"))
+        social.repo.has(space: crew, members: [me])
+        await press(model)
+        #expect(model.state.made == nil && model.footLine(now: now).hasPrefix("The group is made, but not finished. Adding people stopped part way, so the 2 people"))
+        await press(model)
+        #expect(model.state.made?.spaceURI == crew && called(social, createSpace).count == 1)
+        #expect(social.cx.spaces.labelsBySpace[crew] == "Dawn runs" && called(social, putMember).suffix(2) == [mira, rowan])
+        model.stop()
+    }
+
+    /// Anywhere but in that group, who is in it already is still picked.
+    @Test func thePicksComeBackForAnotherPlace() async throws {
+        let (social, run) = try await world(spaces: true), model = readyInANewGroup(social, run)
+        social.repo.fail("\(putMember):\(rowan)", with: down)
+        await press(model)
+        #expect(model.picker.state.chosen.map(\.did) == [rowan])
+        model.edit(.where(.public))
+        #expect(model.picker.state.chosen.map(\.did) == [mira, rowan] && model.footLine(now: now).isEmpty)
+        await press(model)
+        #expect(model.state.made?.spaceURI == nil)
+        #expect(model.state.made?.value["allowlist"]?.arrayValue?.compactMap(\.stringValue).sorted() == [me, mira, rowan].sorted())
+        model.stop()
+    }
+
     @Test func inAGroupOfYoursAndOffline() async throws {
         let social = try await SocialWorld.inGroups([SocialWorld.Net.row(crew, me, .folder, "self", ["name": "Crew", "members": []])])
         var run = social.world.create(.number, "run", name: "Run")

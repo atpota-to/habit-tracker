@@ -97,6 +97,23 @@ import Testing
         #expect(s.finished(GroupStepsResult(uri: "at://new", failed: nil, pending: [], named: true)) == .ready(uri: "at://new", toast: "Crew is ready."))
     }
 
+    /// The fields stay open while it is made: who was picked meanwhile isn't
+    /// in it, and is added when it is finished.
+    @Test func pickedWhileItWasMade() {
+        let ana = PickedPerson(did: "did:plc:ana", handle: "ana.test")
+        var s = Self.creating()
+        s.edit(people: [Self.mira, Self.rowan, ana])
+        _ = s.landed(GroupStepsResult(uri: "at://new", failed: .members, pending: ["did:plc:rowan"], named: false))
+        #expect(s.asIs(myDid: Self.me)?.add == [Self.rowan, ana])
+        let finish = s.finish(myDid: Self.me)
+        #expect(finish?.resume.pending == ["did:plc:rowan", "did:plc:ana"])
+        // One taken off isn't.
+        _ = s.finished(GroupStepsResult(uri: "at://new", failed: .members, pending: ["did:plc:rowan", "did:plc:ana"], named: false))
+        s.edit(people: [ana])
+        let last = s.finish(myDid: Self.me)
+        #expect(last?.resume.pending == ["did:plc:ana"])
+    }
+
     /// The space step failed, but its answer may only have been lost: the
     /// spaces are listed again before it says nothing was made.
     @Test func aLostAnswer() {
