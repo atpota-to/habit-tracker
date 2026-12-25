@@ -44,6 +44,7 @@ struct TrackerApp: App {
         // One session for every picture: they keep their cache between launches.
         AppRootView(container: container)
             .asyncImageURLSession(container.imageSession)
+            .environment(\.imageSession, container.imageSession)
             .onOpenURL { container.open($0) }
             .continuesOnscreen(container.router)
     }

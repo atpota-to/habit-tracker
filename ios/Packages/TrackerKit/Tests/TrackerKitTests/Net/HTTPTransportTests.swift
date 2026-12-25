@@ -77,13 +77,19 @@ struct HTTPTransportTests {
             case redirect(String)
             case error(URLError.Code)
             case silence
+            /// Goes on for as long as it is listened to, a megabyte at a time.
+            case endless
         }
 
+        private let isStopped = Mutex(false)
+
+        /// The megabytes the last endless answer sent.
+        static let sent = Mutex(0)
         static let handlers = Mutex<[String: @Sendable (URLRequest) -> Answer]>([:])
 
         override class func canInit(with request: URLRequest) -> Bool { true }
         override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-        override func stopLoading() {}
+        override func stopLoading() { isStopped.withLock { $0 = true } }
 
         override func startLoading() {
             guard let url = request.url, let handler = Self.handlers.withLock({ $0[url.host() ?? ""] }) else {
@@ -100,6 +106,19 @@ struct HTTPTransportTests {
             case .status(let status, let headers, let body): respond(status, headers, body)
             case .error(let code): client?.urlProtocol(self, didFailWithError: URLError(code))
             case .silence: break
+            case .endless:
+                Self.sent.withLock { $0 = 0 }
+                guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [:]) else { return }
+                client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                Thread.detachNewThread { [self] in
+                    let more = Data(repeating: 0x20, count: 1 << 20)
+                    // Far past any limit, should nobody stop it.
+                    while !isStopped.withLock({ $0 }), Self.sent.withLock({ $0 += 1; return $0 }) < 512 {
+                        client?.urlProtocol(self, didLoad: more)
+                        usleep(1000)
+                    }
+                    client?.urlProtocolDidFinishLoading(self)
+                }
             case .redirect(let to):
                 guard let target = URL(string: to),
                       let response = HTTPURLResponse(url: url, statusCode: 302, httpVersion: "HTTP/1.1", headerFields: ["Location": to]) else { return }
@@ -113,11 +132,11 @@ struct HTTPTransportTests {
         }
     }
 
-    private func transport(_ hosts: [String: @Sendable (URLRequest) -> Stub.Answer]) -> URLSessionTransport {
+    private func transport(_ hosts: [String: @Sendable (URLRequest) -> Stub.Answer], maxBody: Int = URLSessionTransport.maxBody) -> URLSessionTransport {
         Stub.handlers.withLock { $0.merge(hosts) { _, new in new } }
         let c = URLSessionTransport.configuration()
         c.protocolClasses = [Stub.self]
-        return URLSessionTransport(configuration: c)
+        return URLSessionTransport(configuration: c, maxBody: maxBody)
     }
 
     private func url(_ s: String) throws -> URL { try #require(URL(string: s)) }
@@ -154,6 +173,36 @@ struct HTTPTransportTests {
         let request = HTTPRequest(method: .GET, url: try url("https://slow.example"), timeout: 0.05)
         let error = await #expect(throws: URLError.self) { try await net.send(request) }
         #expect(error?.code == .timedOut)
+    }
+
+    /// Anyone's DID document names a host, and its answer may never end.
+    @Test func anAnswerWithoutAnEnd() async throws {
+        let net = transport(["endless.example": { _ in .endless }])
+        let request = HTTPRequest(method: .GET, url: try url("https://endless.example"))
+        let error = await #expect(throws: URLError.self) { try await net.send(request) }
+        #expect(error?.code == .dataLengthExceedsMaximum)
+        // It is let go of there, not read to wherever it would have stopped.
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(Stub.sent.withLock { $0 } < 256)
+    }
+
+    @Test func asLongAsAnAnswerMayBe() async throws {
+        let net = transport(["ten.example": { _ in .status(200, [:], "0123456789") }], maxBody: 10)
+        #expect(try await net.send(HTTPRequest(method: .GET, url: url("https://ten.example"))).text == "0123456789")
+        let less = transport(["ten.example": { _ in .status(200, [:], "0123456789") }], maxBody: 9)
+        await #expect(throws: URLError(.dataLengthExceedsMaximum)) {
+            try await less.send(HTTPRequest(method: .GET, url: url("https://ten.example")))
+        }
+    }
+
+    @Test func cancelledBeforeItIsSent() async throws {
+        let net = transport(["held.example": { _ in .silence }])
+        let request = HTTPRequest(method: .GET, url: try url("https://held.example"))
+        for _ in 0 ..< 50 {
+            let task = Task { try await net.send(request) }
+            task.cancel()
+            await #expect(throws: CancellationError.self) { try await task.value }
+        }
     }
 
     @Test func anAnswerBeforeItsTimeout() async throws {

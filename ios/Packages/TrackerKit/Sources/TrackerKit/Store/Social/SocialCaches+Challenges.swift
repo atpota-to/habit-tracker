@@ -209,7 +209,7 @@ import Observation
 
     private func onDevice(_ did: String) -> [String: JSONValue] {
         if let held = before[did] { return held }
-        let kept = kv.string(forKey: Self.keyPrefix + did).flatMap { try? TrackerJSON.decode(Data($0.utf8)) }?.objectValue ?? [:]
+        let kept = kv.string(forKey: Self.keyPrefix + did).flatMap { try? TrackerJSON.decodeKept(Data($0.utf8)) }?.objectValue ?? [:]
         before[did] = kept
         return kept
     }
@@ -325,7 +325,7 @@ public struct KeptNote: Sendable, Hashable {
 
     private func onDevice(_ did: String) -> JSONObject {
         if let held = before[did] { return held }
-        let kept = kv.string(forKey: Self.keyPrefix + did).flatMap { try? TrackerJSON.decode(Data($0.utf8)) }?.objectValue ?? [:]
+        let kept = kv.string(forKey: Self.keyPrefix + did).flatMap { try? TrackerJSON.decodeKept(Data($0.utf8)) }?.objectValue ?? [:]
         before[did] = kept
         return kept
     }

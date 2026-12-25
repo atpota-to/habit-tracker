@@ -140,7 +140,8 @@ public enum Cricket {
             let closing = min(marks, marksToClose - held)
             side.marks[key] = held + closing
             if marks > closing, other.marks[key, default: 0] < marksToClose {
-                side.points += (marks - closing) * faceValue(key)
+                // A record holds any number of turns.
+                side.points = min(1_000_000_000_000_000, side.points + (marks - closing) * faceValue(key))
             }
         }
     }
