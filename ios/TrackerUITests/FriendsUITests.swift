@@ -6,10 +6,15 @@
 import XCTest
 
 nonisolated final class FriendsUITests: XCTestCase {
+    private static let size = "-UIPreferredContentSizeCategoryName"
+    private static let largest = [size, "UICTContentSizeCategoryAccessibilityXXXL"]
+
     @MainActor private func open(_ route: String = "/friends", _ arguments: [String] = ["-social"]) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-fixture", "default", "-route", route] + arguments
+        // At a size of its own: a shared simulator keeps the last one it was given.
+        app.launchArguments = ["-fixture", "default", "-route", route]
+            + (arguments.contains(Self.size) ? [] : [Self.size, "UICTContentSizeCategoryL"]) + arguments
         app.launch()
         return app
     }
@@ -98,14 +103,33 @@ nonisolated final class FriendsUITests: XCTestCase {
     }
 
     @MainActor func testItPassesTheSystemsAudit() throws {
-        for arguments in [["-social"], []] {
-            let app = open("/friends", arguments)
-            let here = arguments.isEmpty ? app.staticTexts["Friends’ check-ins are coming online"] : app.buttons["Mira Okafor"]
-            XCTAssertTrue(here.firstMatch.waitForExistence(timeout: 60))
-            try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
-                XCTContext.runActivity(named: "\(arguments): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }
-                return issue.element?.elementType == .tabBar
-            }
+        var app = open("/friends", ["-social", "-spaces"])
+        XCTAssertTrue(app.buttons["Mira Okafor"].firstMatch.waitForExistence(timeout: 60))
+        // On an iPad the groups stand beside the feed, after it.
+        let groups = ["Groups and challenges", "See all groups and challenges", "Group · 2 days left, Crew 400 km"]
+        let feed = ["Mira Okafor", "Evening check-in · 20:12", "More: report or block Mira Okafor", "Run 8.4 km", "On Run Canal loop",
+                    "Like, 3 likes", "Replies, 1", "Sam Lee"]
+        try assertReads(app, ["Friends"] + (isPad ? feed : ["Following"] + groups + feed), "Friends")
+        try auditThemes(app, "Friends")
+
+        app = open("/friends", [])
+        XCTAssertTrue(app.staticTexts["Friends’ check-ins are coming online"].firstMatch.waitForExistence(timeout: 60))
+        try auditThemes(app, "Friends, coming online")
+
+        app = open("activity:Mira/Run")
+        XCTAssertTrue(app.textFields["Reply to Mira"].waitForExistence(timeout: 60))
+        try assertReads(app, ["Mira Okafor’s check-in", "Mira Okafor", "Run · 20:06", "More: report or block Mira Okafor", "Run 8.4 km",
+                              "Like, 3 likes", "Sam Lee Dry at last", "More: Sam Lee’s reply", "Reply to Mira", "Reply"], "a check-in")
+        try auditThemes(app, "a check-in")
+    }
+
+    /// Nothing is cut or past the side at the largest text, and it is all read.
+    @MainActor func testTheLargestText() throws {
+        for (route, here) in [("/friends", "Mira Okafor"), ("activity:Mira/Run", "More: Sam Lee’s reply")] {
+            let app = open(route, ["-social", "-spaces"] + Self.largest)
+            XCTAssertTrue(app.buttons[here].firstMatch.waitForExistence(timeout: 60), route)
+            try assertFits(app, route)
+            try auditPage(app, route)
         }
     }
 }

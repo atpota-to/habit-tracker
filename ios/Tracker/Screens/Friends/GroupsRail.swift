@@ -62,13 +62,15 @@ struct GroupsRailCard: View {
 
     private var none: some View {
         FlowLayout(spacing: Space.s1, lineSpacing: 0) {
-            Text(verbatim: "No groups or challenges yet.").type(.secondary).foregroundStyle(Palette.dim)
+            // Read before the button, which starts higher.
+            Text(verbatim: "No groups or challenges yet.").type(.secondary).foregroundStyle(Palette.dim).accessibilitySortPriority(1)
             Button { router.openNewChallenge() } label: {
                 Text(verbatim: "Start a challenge").type(.secondary, weight: .bold).underline().foregroundStyle(Palette.ink)
                     .frame(minHeight: Size.target).contentShape(.rect)
             }
             .buttonStyle(.plain)
         }
+        .accessibilityElement(children: .contain)
         .padding(EdgeInsets(top: 0, leading: Space.s1, bottom: Space.s2, trailing: Space.s1))
     }
 }
