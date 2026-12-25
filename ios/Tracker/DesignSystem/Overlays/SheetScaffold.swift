@@ -32,6 +32,9 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     @State private var contentHeight: CGFloat = 0
     @State private var footHeight: CGFloat = 0
     @State private var safeBottom: CGFloat = 0
+    /// Whether the keyboard was up when the sheet last stood still, and nil
+    /// while it moves.
+    @State private var rested: Bool? = false
     @State private var scrolls = false
     @State private var canBePulled = false
     @AccessibilityFocusState private var isAtTitle: Bool
@@ -79,11 +82,21 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
             if has(Foot.self), !footScrolls { footer }
         }
         .padding(.bottom, bottom)
+        .standsStill(natural: height, rested: rested)
         .frame(maxHeight: layout == .phone ? .infinity : nil, alignment: .top)
         .foregroundStyle(Palette.ink)
         .surfaceTone(.page)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { safeBottom = $0 }
         .onChange(of: [scrolls, isTyping]) { if !isTyping { canBePulled = scrolls } }
+        .task(id: isTyping) {
+            if rested != isTyping { rested = nil }
+            // As long as a keyboard moves.
+            guard (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
+            rested = isTyping
+        }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { MotionProbe.say("body frame \($0)") }
+        .onChange(of: safeBottom) { MotionProbe.say("safeBottom \($1)") }
+        .onChange(of: detents) { MotionProbe.say("detents \($1)") }
         .accessibilityDefaultFocus($isAtTitle, true)
         .presentationBackground(Palette.surface)
         .presentationCornerRadius(layout == .phone ? Radius.sheet : Radius.cardLarge)
@@ -133,6 +146,7 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
         .padding(.horizontal, headScrolls ? 0 : side)
         .accessibilityElement(children: .contain)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
+        .background { ProbeMark(name: "head") }
     }
 
     private func close() {
@@ -170,6 +184,7 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
         .scrollBounceBehavior(.basedOnSize)
         .scrollEdges()
         .keepsTypingInView()
+        .background { ProbeMark(name: "middle") }
         .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height > $0.visibleRect.height + 1 } action: {
             scrolls = $1
         }
@@ -183,6 +198,7 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
             .padding(.top, has(Content.self) ? Space.s4 : Space.s4 + Space.s5)
             .padding(.horizontal, side)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footHeight = $0 }
+            .background { ProbeMark(name: "foot") }
     }
 
     /// At the largest text, and on a phone on its side, the head goes with the
@@ -208,14 +224,17 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     /// scrolls too, and so does an iPad's while its form grows to size: offered
     /// the full height then, the system takes it for the keyboard.
     private var detents: Set<PresentationDetent> {
-        let height = (headScrolls ? 0 : headHeight) + contentHeight + (footScrolls ? 0 : footHeight) + bottom
-        guard height > bottom else { return [.medium] }
+        guard height > 0 else { return [.medium] }
         return canBePulled && layout == .phone ? [.height(height), .large] : [.height(height)]
     }
 
-    /// Only a keyboard takes this much of a sheet's foot. Its notifications come
-    /// after the room has gone.
-    private var isTyping: Bool { safeBottom > 100 }
+    /// What all of it comes to, and 0 before it has been laid out.
+    private var height: CGFloat {
+        let parts = (headScrolls ? 0 : headHeight) + contentHeight + (footScrolls ? 0 : footHeight)
+        return parts > 0 ? parts + bottom : 0
+    }
+
+    private var isTyping: Bool { SheetRoom.isKeyboard(safeBottom) }
 
     private func has<Part: View>(_ part: Part.Type) -> Bool { part != EmptyView.self }
 }
