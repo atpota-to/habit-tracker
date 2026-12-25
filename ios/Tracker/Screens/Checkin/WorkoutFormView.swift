@@ -169,7 +169,9 @@ struct WorkoutFormView: View {
         case .text, .number, .movingTime:
             field(cell, isFocused: typing == place) {
                 TextField(
-                    text: Binding { form.text(cell.id, in: row) } set: { type($0, cell, row) },
+                    // The rows as they are when it is asked: letters typed fast
+                    // come two or three between drawings.
+                    text: Binding { (self.form ?? form).text(cell.id, in: row) } set: { type($0, cell, row) },
                     // With none at all, the label would be drawn in the box.
                     prompt: Text(verbatim: cell.input == .movingTime ? "h:mm:ss" : "")
                         .foregroundStyle(label.palette.onSolidDim.opacity(0.85))

@@ -9,8 +9,6 @@ nonisolated enum SourceFiles {
 
     static var isHere: Bool { FileManager.default.fileExists(atPath: root.appending(path: "Tracker").path) }
 
-    static func has(_ folder: String) -> Bool { FileManager.default.fileExists(atPath: root.appending(path: folder).path) }
-
     /// Each line of code under a folder of `ios/`, without its comments. With
     /// `inRelease`, only what a Release build compiles: nothing in `#if DEBUG`.
     static func lines(under folder: String, inRelease: Bool = false) throws -> [(path: String, line: Int, code: String)] {

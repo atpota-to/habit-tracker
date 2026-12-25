@@ -10,7 +10,7 @@ import Testing
     /// Debug build's: a Release build reads none.
     @Test func noLaunchArgumentIsReadInRelease() throws {
         let sample = /\b(?:DesignGallery|GalleryPlace|Preview(?:Fixture|World|Arguments|StoreServices|Transport))\b/.wordBoundaryKind(.simple)
-        for folder in ["Tracker", "TrackerWidgets", "TrackerGlance", "Packages/TrackerKit/Sources"] where SourceFiles.has(folder) {
+        for folder in ["Tracker", "TrackerWidgets", "TrackerGlance", "Packages/TrackerKit/Sources"] {
             for (path, line, code) in try SourceFiles.lines(under: folder, inRelease: true) {
                 #expect(!code.contains("ProcessInfo.processInfo.") && !code.contains("CommandLine."), "\(path):\(line): \(code)")
                 #expect(code.firstMatch(of: sample) == nil, "\(path):\(line): \(code)")
