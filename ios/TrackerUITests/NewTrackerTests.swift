@@ -53,6 +53,23 @@ nonisolated final class NewTrackerTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Glasses"].firstMatch.exists, "its page")
     }
 
+    /// Told it needs a name, typing one and Return at once goes on with all of it.
+    @MainActor func testANameTypedOnceItIsAskedFor() {
+        let app = open("/trackers/new/details", "-new-tracker", "count")
+        let next = app.buttons["Next: goal"].firstMatch
+        XCTAssertTrue(next.waitForExistence(timeout: 60))
+        next.tap()
+        XCTAssertTrue(app.staticTexts["Name it to continue"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Want a goal?"].exists)
+        let name = app.textFields["Name"]
+        name.tap()
+        name.typeText("Winter miles\n")
+        XCTAssertTrue(app.staticTexts["Want a goal?"].waitForExistence(timeout: 10))
+        app.buttons["Back"].firstMatch.tap()
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        XCTAssertEqual(name.value as? String, "Winter miles")
+    }
+
     @MainActor func testNextSaysWhatIsMissing() {
         let app = open()
         let next = app.buttons["Next"].firstMatch
@@ -136,7 +153,7 @@ nonisolated final class NewTrackerTests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
         func keep(_ app: XCUIApplication, _ name: String) {
-            let shot = XCTAttachment(screenshot: app.screenshot())
+            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             (shot.name, shot.lifetime) = (name, .keepAlways)
             add(shot)
         }
@@ -148,6 +165,14 @@ nonisolated final class NewTrackerTests: XCTestCase {
             XCTAssertLessThan(name.frame.maxY, app.frame.midY, "from its top")
             keep(app, step)
         }
+        let kinds = open("/trackers/new", "-new-tracker", "workout")
+        XCTAssertTrue(choice("Yes or no", in: kinds).waitForExistence(timeout: 60))
+        XCTAssertEqual(choice("Yes or no", in: kinds).frame.minY, choice("An amount", in: kinds).frame.minY, accuracy: 1, "three across")
+        // A workout's sports come into view clear of the foot.
+        let last = kinds.buttons["Row"].firstMatch, next = kinds.buttons["Next"].firstMatch
+        for _ in 0..<25 where last.frame.maxY > next.frame.minY { Thread.sleep(forTimeInterval: 0.2) }
+        XCTAssertLessThanOrEqual(last.frame.maxY, next.frame.minY)
+        keep(kinds, "/")
         let app = open("/trackers/new/all", "-new-tracker", "amount:Run;unit=km;color=brick;goal")
         let create = app.buttons["Create Run"].firstMatch
         XCTAssertTrue(create.waitForExistence(timeout: 60))
