@@ -40,6 +40,10 @@ private final class TabFinder: UIViewController {
 
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
+        if let tabs = tabBarController, view.window!.bounds.width >= 1000 || view.window!.bounds.width >= 800, ["1", "2"].contains(ProcessInfo.processInfo.environment["ZFIX"] ?? "") {
+            ZBarProbe.say("GUARD at appearing, was \(tabs.isTabBarHidden)")
+            tabs.setTabBarHidden(true, animated: false)
+        }
         // The first place shown does it for all four.
         guard let tabs = tabBarController, !(tabs.delegate is TabPresses) else { return }
         let presses = TabPresses(router: router, inner: tabs.delegate)
