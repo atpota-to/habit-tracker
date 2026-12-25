@@ -215,7 +215,7 @@ private struct RatingEditor: View {
                 ForEach(Array(rating.answers.enumerated()), id: \.offset) { index, answer in
                     ConceptField(
                         label: InputEditor.Rating.answerLabel(answer),
-                        text: Binding { rating.word(index) } set: { word in change { $0.setWord(index, word) } }, maxLength: 20)
+                        text: Binding { InputEditor.Rating(form.draft.config.rating).word(index) } set: { word in change { $0.setWord(index, word) } }, maxLength: 20)
                 }
             }
             .accessibilityElement(children: .contain)

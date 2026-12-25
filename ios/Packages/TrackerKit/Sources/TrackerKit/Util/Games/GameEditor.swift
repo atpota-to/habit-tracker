@@ -30,8 +30,11 @@ public struct GameEditor: Sendable {
         t.variants.map { $0.map { SelectOption($0.id, "\(t.label): \($0.label)") } } ?? [SelectOption(t.id, t.label)]
     }
 
-    /// What Start from says until one is picked (the editor keeps the pick).
+    /// What Start from says until one is picked.
     public static let custom = "custom"
+
+    /// The one picked, which stays while its scorecard is edited.
+    public var template: String { config.templateId ?? Self.custom }
 
     /// A template's scorecard in place of the whole one; nil for one that
     /// isn't offered.
@@ -48,6 +51,7 @@ public struct GameEditor: Sendable {
         }
         out.scoring = card.scoring
         out.resultMode = card.resultMode
+        out.templateId = id
         return out
     }
 

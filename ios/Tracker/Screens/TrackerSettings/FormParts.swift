@@ -65,6 +65,18 @@ struct DraftForm {
     }
 }
 
+extension Binding {
+    /// One row of a list, read and written in the list as it stands. A field
+    /// asks for its text again before the page is drawn with it: the row the
+    /// last drawing had gives back the text without the letters just typed.
+    func row<Row: Identifiable & Sendable>(_ drawn: Row) -> Binding<Row> where Value == [Row], Row.ID: Sendable {
+        let list = self
+        return Binding<Row> { list.wrappedValue.first { $0.id == drawn.id } ?? drawn } set: { next in
+            list.wrappedValue = list.wrappedValue.map { $0.id == drawn.id ? next : $0 }
+        }
+    }
+}
+
 // MARK: - The layout
 
 /// The form's own column: 14 between fields, 18 on an iPad.
