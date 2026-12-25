@@ -25,6 +25,17 @@ import TrackerKit
         #expect(try abs(height(ListRow(title: "Keyboard shortcuts", subtitle: "On this device only", size: .sm, density: .setting)) - 52.6) < 0.5)
     }
 
+    /// Where words are largest, one word wider than the row shrinks: it would
+    /// break inside.
+    @Test func aValueOfOneWordKeepsItsLine() throws {
+        func height(_ value: ListRowValue) throws -> CGFloat {
+            let row = ListRow(title: "Bluesky", value: value, target: .perform {})
+            return try Measured(row.dynamicTypeSize(.accessibility5), in: CGSize(width: 330, height: 2000)).size.height
+        }
+        #expect(try height("Recommended") == height("Off"))
+        #expect(try height("Every day at 07:00") > height("Off"))
+    }
+
     /// At the largest text sizes a section's action goes under its title, on a
     /// line of its own, and its words stay in it whatever the width leaves.
     @Test(arguments: [320.0, 343, 361, 363.67, 377, 393])

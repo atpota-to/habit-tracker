@@ -36,7 +36,7 @@ nonisolated final class PublicPagesUITests: XCTestCase {
         XCTAssertEqual(app.textFields.count + app.textViews.count, 0, "\(page): nothing to write in")
     }
 
-    @MainActor func testAProfile() {
+    @MainActor func testAProfile() throws {
         let app = open("person:Mira")
         let name = app.staticTexts["Mira Okafor"].firstMatch
         XCTAssertTrue(name.waitForExistence(timeout: 90))
@@ -54,6 +54,7 @@ nonisolated final class PublicPagesUITests: XCTestCase {
         app.buttons["Check-ins"].tap()
         XCTAssertTrue(anything(app, "label == '4 likes'").waitForExistence(timeout: 30), "a figure to read")
         readsOnly(app, "Check-ins")
+        try assertReads(app, ["4 likes", "Replies, 2"], "Check-ins")
         app.buttons["Badges"].tap()
         XCTAssertTrue(anything(app, "label == 'The badge they wear'").waitForExistence(timeout: 30))
         readsOnly(app, "Badges")
