@@ -48,12 +48,14 @@ struct TrackersScreen: View {
         .shortcutSearch($isSearching)
         // One that came with the page, from Siri: the phone's field is there only once it is opened.
         .onChange(of: router.trackersView.query, initial: true) { _, query in if !query.isEmpty { isSearchOpen = true } }
-        .inspector(isPresented: Binding(get: { selected != nil }, set: { if !$0 { close() } })) {
+        .inspector(isPresented: Binding(get: { selected != nil }, set: { NSLog("ZZP set \($0) sel \(selected != nil)"); if !$0 { close() } })) {
+            let _ = NSLog("ZZP content \(selected != nil)")
             if let selected {
                 BoardInspector(tracker: selected, onClose: close, escapeCloses: !isSearching).id("\(selected.uri) \(asked)")
                     .inspectorColumnWidth(Size.inspectorW)
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { NSLog("ZZP width \($0) sel \(selected != nil)") }
         .saysLoadError(store.status == .error)
         .onAppear(perform: arrive)
         .onChange(of: router.path(of: .trackers).isEmpty) { arrive() }

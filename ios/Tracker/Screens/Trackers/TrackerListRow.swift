@@ -30,7 +30,7 @@ struct TrackerListRow: View {
         .contextMenu {
             TrackerMenu(tracker: tracker)
         } preview: {
-            BoardTilePreview(tracker: tracker, now: now)
+            BoardTilePreview(tracker: tracker, now: now, trackers: model)
         }
     }
 

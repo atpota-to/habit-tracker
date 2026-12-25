@@ -62,6 +62,24 @@ nonisolated final class TrackersTests: XCTestCase {
         wait(starting(app, "Meditate, 13-day streak"), 10)
     }
 
+    /// Held, a row lifts its tile over what it offers. The system draws the tile
+    /// in a host with none of the app's environment.
+    @MainActor func testHoldingARowShowsWhatItOffers() {
+        let app = open()
+        wait(starting(app, "Run, 14.1"))
+        for name in ["Run", "Water", "Garden log"] {
+            starting(app, "\(name), ").press(forDuration: 1.2)
+            wait(app.buttons["Open \(name)"], 10)
+            guard name != "Garden log" else { break }
+            // A press outside puts it away.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+            XCTAssertTrue(app.buttons["Open \(name)"].waitForNonExistence(timeout: 10))
+        }
+        app.buttons["Edit"].tap()
+        wait(app.textFields["Name"], 10)
+        XCTAssertEqual(app.textFields["Name"].value as? String, "Garden log")
+    }
+
     @MainActor func testSearch() {
         let app = open()
         wait(starting(app, "Water, "))
