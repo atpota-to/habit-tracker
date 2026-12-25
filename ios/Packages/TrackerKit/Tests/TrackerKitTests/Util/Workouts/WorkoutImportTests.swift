@@ -414,6 +414,7 @@ enum ImportFixtures {
             newer, "run.gpx | Today, 08:00 | nil | nil | checked | open | nil",
         ])
         #expect(list(F.run(), [reexport(name: ""), run]).found.map(\.note) == [nil, "Also in another file."])
+        #expect(list(F.run(), [reexport(name: "a\n\nb.gpx"), run]).found.map(\.note) == [nil, "Also in a b.gpx."])
         // What starts ticked writes it once.
         let ticked = list(F.run(), [run, reexport()]).found.filter(\.checked)
         #expect(I.importRows(F.run(), ticked, cal: cal).map(\.rkey) == ["3mzzzzzzzzzz2"])

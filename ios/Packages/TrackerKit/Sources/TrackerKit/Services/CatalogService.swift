@@ -16,6 +16,8 @@ public struct CatalogService: Sendable {
     public static let minQuery = 2
     /// How many a search asks for.
     public static let defaultLimit = 12
+    /// The most authors or directors one of them has.
+    private static let mostNames = 50
 
     private let transport: any HTTPTransport
     private let config: AppConfig
@@ -26,25 +28,38 @@ public struct CatalogService: Sendable {
     }
 
     /// Books in Bookhive's catalogue matching a title, an author or an ISBN,
-    /// one per hiveId, in its order. Throws `HTTPStatusError` for an answer of
-    /// no, a `DecodingError` for one that isn't JSON, and `CancellationError`
-    /// once the caller has given up.
+    /// one per hiveId, in its order, at most as many as asked for. Throws
+    /// `HTTPStatusError` for an answer of no, a `DecodingError` for one that
+    /// isn't JSON, and `CancellationError` once the caller has given up.
     @concurrent public func searchBooks(_ query: String, limit: Int = defaultLimit) async throws -> [CatalogBook] {
         guard let q = Self.words(query) else { return [] }
         let data = try await answer("\(config.bookhiveURL)/xrpc/buzz.bookhive.searchBooks",
                                     [("q", .string(q)), ("limit", .int(limit))])
         var seen: Set<String> = []
-        return (data.objectValue?["books"]?.arrayValue ?? []).compactMap(Library.catalogBook)
+        let found = (data.objectValue?["books"]?.arrayValue ?? []).lazy.compactMap { Library.catalogBook(Self.held($0)) }
             .filter { seen.insert($0.hiveId).inserted }
+        return Array(found.prefix(limit))
+    }
+
+    /// A book as its readers wrote it, no longer than a record's words. The
+    /// tabs between its authors are the catalogue's own.
+    private static func held(_ book: JSONValue) -> JSONValue {
+        var held = book.foreign.objectValue ?? [:]
+        if let authors = book.objectValue?["authors"]?.stringValue {
+            held["authors"] = .string(authors.unicodeScalars.split(separator: "\t").prefix(mostNames)
+                .map { JSONValue.foreignLine(String($0)) }.joined(separator: "\t"))
+        }
+        return .object(held)
     }
 
     /// Films matching a title, with the ids Popfeed keeps a diary by. Throws
     /// as `searchBooks` does.
     @concurrent public func searchFilms(_ query: String, limit: Int = defaultLimit) async throws -> [FilmWork] {
         guard let q = Self.words(query) else { return [] }
-        return Self.filmsFromSparql(try await answer(
+        let films = Self.filmsFromSparql(try await answer(
             "\(config.wikidataSparqlURL)", [("query", .string(Self.filmQuery(q, limit: limit))), ("format", .string("json"))],
             headers: ["Accept": "application/sparql-results+json"]))
+        return Array(films.prefix(Self.asked(limit)))
     }
 
     /// What was typed, trimmed; nil when it is too short to send.
@@ -83,9 +98,11 @@ public struct CatalogService: Sendable {
         }
         GROUP BY ?item ?title ?tmdb
         ORDER BY ?rank
-        LIMIT \(limit == 0 ? defaultLimit : min(30, max(1, limit)))
+        LIMIT \(asked(limit))
         """
     }
+
+    private static func asked(_ limit: Int) -> Int { limit == 0 ? defaultLimit : min(30, max(1, limit)) }
 
     /// A SPARQL answer's rows as the film model reads them: one per TMDB id,
     /// a row without a good one dropped.
@@ -101,10 +118,11 @@ public struct CatalogService: Sendable {
             let film = Library.catalogFilm([
                 "tmdbId": .string(value("tmdb")),
                 "imdbId": .string(value("imdb")),
-                "title": .string(value("title")),
+                "title": .string(JSONValue.foreignLine(value("title"))),
                 "year": year.utf8.count == 4 && Library.isDigits(year) ? .string(year) : .null,
                 "releaseDate": .string(released),
-                "directors": .array(value("directors").unicodeScalars.split(separator: "|").map { .string(String($0)) }),
+                "directors": .array(value("directors").unicodeScalars.split(separator: "|").prefix(mostNames)
+                    .map { .string(JSONValue.foreignLine(String($0))) }),
             ])
             guard let film, seen.insert(film.tmdbId).inserted else { continue }
             out.append(film)

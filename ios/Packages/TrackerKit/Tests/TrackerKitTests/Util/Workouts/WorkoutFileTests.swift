@@ -516,6 +516,16 @@ enum WorkoutFileJSON {
         }
     }
 
+    /// A file from anyone, named to break the sentence it is said in.
+    @Test func aFileNamedToMislead() {
+        func says(_ name: String, _ line: String) -> Bool {
+            F.problemLine(name: name, problem: .damaged).unicodeScalars.elementsEqual(line.unicodeScalars)
+        }
+        #expect(says("run \u{202E}xpg.gpx", "Couldn’t read run \u{202E}xpg.gpx\u{202C}: it’s damaged or incomplete."))
+        #expect(says("one\n\n\n\ntwo.gpx", "Couldn’t read one two.gpx: it’s damaged or incomplete."))
+        #expect(says("\u{200B}\u{2060}", "Couldn’t read this file: it’s damaged or incomplete."))
+    }
+
     @Test func problemLines() {
         #expect(F.problemLine(name: "morning.fit", problem: .damaged) == "Couldn’t read morning.fit: it’s damaged or incomplete.")
         #expect(F.problemLine(name: "big ride.gpx", problem: .tooBig)
