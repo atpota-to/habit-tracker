@@ -22,8 +22,8 @@ import Testing
     }
 
     static func save(_ d: ChallengeEditDraft, _ c: ChallengeRef = B.november, others: Int? = 0, _ now: Date = B.NOW,
-                     _ viewer: UnitsViewer = B.metric) -> (fields: ChallengeEditFields?, problem: EditProblem?) {
-        E.editFields(c, draft: d, model: model(c, others: others, now, viewer), viewer: viewer)
+                     _ viewer: UnitsViewer = B.metric, locale: Locale = B.gb) -> (fields: ChallengeEditFields?, problem: EditProblem?) {
+        E.editFields(c, draft: d, model: model(c, others: others, now, viewer), viewer: viewer, locale: locale)
     }
 
     // MARK: What may change
@@ -106,6 +106,12 @@ import Testing
         #expect(Self.save(Self.draft(target: " 12 ")).fields?.goal?.raw["targetValue"] == 120)
         #expect(Self.save(Self.draft(target: "62,5")).fields?.goal?.raw["targetValue"] == 625, "a decimal comma")
         #expect(Self.save(Self.draft(target: "12,5"), glasses).problem?.message == "The target is a whole number, 1 or more.")
+        func target(_ typed: String, _ c: ChallengeRef = B.november, locale: Locale = B.gb) -> JSONValue? {
+            Self.save(Self.draft(target: typed), c, locale: locale).fields?.goal?.raw["targetValue"]
+        }
+        let de = Locale(identifier: "de_DE")
+        #expect([target("1,500"), target("1,500", locale: de), target("1.500", locale: de)] == [15000, 15, 15000], "thousands, as English and German write them")
+        #expect(target("1,500", glasses) == 1500)
         #expect(Self.save(Self.draft("2026-11-01", "2026-11-20"), others: 3).problem == EditProblem(field: .end, message: EditLock.laterOnly.rawValue))
         #expect(Self.save(Self.draft("2026-11-01", "2026-11-20"), others: nil).problem == EditProblem(field: .end, message: EditLock.laterUnknown.rawValue))
         let shorter = Self.save(Self.draft("2026-11-01", "2026-11-20"))

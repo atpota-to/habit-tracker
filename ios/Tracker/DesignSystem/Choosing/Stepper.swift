@@ -27,6 +27,7 @@ struct ConceptStepper: View {
     @State private var selection: TextSelection?
     @FocusState private var isTyping: Bool
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.locale) private var locale
     @ScaledMetric(relativeTo: .largeTitle) private var digit: CGFloat = 26
 
     /// - Parameters:
@@ -37,7 +38,8 @@ struct ConceptStepper: View {
     ///   - range: From 0 up unless said. An infinite end is no end.
     ///   - label: Its name: "Goal in km".
     ///   - lessLabel: The minus's name, "1 km less" unless said.
-    ///   - format: Another way to print the figure.
+    ///   - format: Another way to print the figure; grouped ("1,250"), it is
+    ///     shown so until the field has focus, and typed over as a plain one.
     init(
         value: Binding<Double>, step: Double = 1, decimals: Int? = nil, range: ClosedRange<Double>? = nil,
         unit: String? = nil, label: String, lessLabel: String? = nil, moreLabel: String? = nil,
@@ -102,7 +104,7 @@ struct ConceptStepper: View {
                     .minimumScaleFactor(0.5)
                     .multilineTextAlignment(.center)
                     .foregroundStyle(Palette.ink)
-                    .numberKeyboard(places: model.places)
+                    .numberKeyboard(places: model.places(typingOver: value))
                     .focused($isTyping)
                     .submitLabel(.done)
                     .onSubmit(commit)
@@ -122,7 +124,7 @@ struct ConceptStepper: View {
             .onChange(of: typed) { _, new in
                 // The field shows what it was given until its text changes back.
                 guard let new else { return }
-                let clean = StepValue.filterTyped(new, decimals: model.places)
+                let clean = TypedNumber.digits(new, locale: locale, places: model.places(typingOver: value))
                 if clean != new { typed = clean }
             }
             .onChange(of: isTyping) { _, isTyping in
@@ -130,7 +132,7 @@ struct ConceptStepper: View {
             }
     }
 
-    private var shown: String { typed ?? model.text(value) }
+    private var shown: String { typed ?? (isTyping ? model.plain(value) : model.text(value)) }
 
     private var spoken: String {
         typed ?? A11yText.amountText(value: model.text(value), unit: unit)
@@ -166,12 +168,12 @@ struct ConceptStepper: View {
 
     /// Keeps what was typed, if it is a number.
     private func commit() {
-        if let new = model.committed(typed) { set(new) }
+        if let new = model.committed(typed, over: value, locale: locale) { set(new) }
         typed = nil
     }
 
     private func move(by steps: Double) {
-        let from = model.committed(typed) ?? value
+        let from = model.committed(typed, over: value, locale: locale) ?? value
         typed = nil
         set(model.rounded(from + steps * model.step))
     }
@@ -215,13 +217,25 @@ nonisolated struct StepperModel {
         format?(value) ?? StepValue.text(value, step: step, decimals: decimals)
     }
 
+    /// What is typed over: `text`, but plain where a `format` may group it, at
+    /// the places it reads at (one without `decimals` prints up to three).
+    func plain(_ value: Double) -> String {
+        format == nil ? text(value) : TypedNumber.plain(value, places: decimals ?? 3)
+    }
+
+    /// The places the field was filled with, and is read back at.
+    func places(typingOver value: Double) -> Int {
+        max(places, plain(value).split(separator: ".").dropFirst().first?.count ?? 0)
+    }
+
     func rounded(_ value: Double) -> Double {
         StepValue.round(value, toStep: step, decimals: decimals, min: lower, max: upper)
     }
 
-    /// The value typed words ask for; `nil` when they aren't a number.
-    func committed(_ typed: String?) -> Double? {
-        typed.flatMap(StepValue.parseDecimal).map(rounded)
+    /// The value the words typed over `value` ask for, read as `locale` writes
+    /// numbers; `nil` when they aren't one.
+    func committed(_ typed: String?, over value: Double, locale: Locale) -> Double? {
+        typed.flatMap { StepValue.typed($0, locale: locale, places: places(typingOver: value)) }.map(rounded)
     }
 
     /// Where a key leads. `nil` for another key, and for Home or End where that

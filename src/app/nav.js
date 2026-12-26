@@ -418,6 +418,17 @@ export function useGoBack(fallback = HOME_PATH) {
   }, [])
 }
 
+/**
+ * Whether the page a press was made on is still the one up, for a write that
+ * goes over the network before it moves on: `const here = pageHere()` at the
+ * press, `if (here())` once it has answered. Whoever has left stays where they
+ * went.
+ */
+export function pageHere() {
+  const { key } = getLocation() || {}
+  return () => getLocation()?.key === key
+}
+
 const modified = (e) => e && (e.defaultPrevented || e.button > 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
 
 /**

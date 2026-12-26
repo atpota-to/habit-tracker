@@ -31,8 +31,7 @@ public struct JoinOption: Sendable, Hashable, Identifiable {
 /// The check-in a copy would join.
 public struct JoinCheckin: Sendable, Hashable {
     public var id: String
-    /// nil when it has none: "Add it to a check-in". The web stores "your" and
-    /// reads "the your check-in" (13 §19.1 item 23).
+    /// nil when it has none: "Add it to a check-in".
     public var name: String?
 
     public init(id: String, name: String?) {

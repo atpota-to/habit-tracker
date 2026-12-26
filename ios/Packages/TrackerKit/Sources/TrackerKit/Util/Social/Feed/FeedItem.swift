@@ -631,9 +631,6 @@ private extension FeedItem {
 // MARK: - The words a row prints
 
 public enum FeedWords {
-    /// By `getDay()`: 0 is Sunday.
-    public static let dayShort = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
-
     /// Text on one line, cut to `max` UTF-16 units with an ellipsis.
     public static func words(_ s: String?, max: Int = 22) -> String {
         let text = JSText.trim(JSText.collapseWS(s ?? ""))
@@ -718,21 +715,6 @@ public enum FeedWords {
     /// `trackOf`: "Garden log", or "Reading · Papers" for a session's category.
     public static func track(_ item: FeedItem?) -> String {
         dotted([first(item?.name ?? "", "a tracker"), item?.substrate == "time" ? item?.choice ?? "" : ""])
-    }
-
-    /// `clockOf`: "08:20", when an item happened (a session's start), or "".
-    public static func clock(_ item: FeedItem?, cal: JSCalendar) -> String {
-        guard let at = JSDate.parseMs(item?.startedAt, cal: cal) ?? JSDate.parseMs(item?.createdAt, cal: cal) else {
-            return ""
-        }
-        return time(cal.parts(of: JSEpoch.date(ms: Int(at))))
-    }
-
-    /// `stampOf`: "Sat 08:20", or "".
-    public static func stamp(_ iso: String?, cal: JSCalendar) -> String {
-        guard let at = JSDate.parseMs(iso, cal: cal) else { return "" }
-        let parts = cal.parts(of: JSEpoch.date(ms: Int(at)))
-        return "\(dayShort[parts.weekday0]) \(time(parts))"
     }
 
     /// "2 likes · 1 reply", or "" when nobody answered.

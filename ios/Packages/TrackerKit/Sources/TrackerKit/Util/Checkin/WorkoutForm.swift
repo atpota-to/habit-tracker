@@ -107,7 +107,7 @@ public struct WorkoutForm: Sendable {
         (locks, schema) = (now, Self.schema(flow))
         if old != schema.viewer.system {
             for i in rows.indices {
-                rows[i].draft = LogSheetState.draftInSystem(t, fields, rows[i].draft, seed: rows[i].seed, from: old, to: schema.viewer)
+                rows[i].draft = LogSheetState.draftInSystem(t, fields, rows[i].draft, seed: rows[i].seed, from: old, reading: schema)
             }
         }
         if !was.isEmpty || !locked.isEmpty, was != locked {

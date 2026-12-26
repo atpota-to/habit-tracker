@@ -139,6 +139,7 @@ function patchOf(from, to, by = whole) {
 const pad = (n) => String(n).padStart(2, '0')
 const ISO = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{3})?Z$/
 const DATE = /^\d{4}-\d\d-\d\d$/
+const NOON = /^\d{4}-\d\d-\d\dT12:00:00\.000Z$/
 const TID = /^[2-7a-z]{13}$/
 const B32 = '234567abcdefghijklmnopqrstuvwxyz'
 
@@ -200,7 +201,10 @@ function moved(F, map, days, fixed) {
   const out = repoMap()
   for (const [uri, r] of rows) {
     const to = splitUri(uriOf(uri))
-    out.put(to.did, to.space, to.nsid, to.rkey, walk(r.value, null, null))
+    const value = walk(r.value, null, null)
+    // A challenge's days are stored at their noon in UTC, wherever it is.
+    if (r.nsid === `${NS}.challenge`) for (const k of ['startDate', 'endDate']) if (NOON.test(r.value[k])) value[k] = `${date(r.value[k].slice(0, 10))}T12:00:00.000Z`
+    out.put(to.did, to.space, to.nsid, to.rkey, value)
   }
   return out
 }

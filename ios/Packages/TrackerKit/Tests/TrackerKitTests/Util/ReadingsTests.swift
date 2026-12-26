@@ -357,10 +357,7 @@ enum BenchFixtures {
         #expect(Self.r.pickerBounds(B.garden, entries: [], now: Self.now) == nil)
     }
 
-    @Test func typedFiguresAndWrites() {
-        #expect(Readings.typedStored("5.25 km", scale: 2) == 525)
-        #expect(Readings.typedStored("", scale: 1) == nil)
-        #expect(Readings.typedStored("abc", scale: 0) == nil)
+    @Test func aCeilingAndWrites() {
         #expect(Readings.nextCeiling(900, max: 600) == 1125)
         #expect(Readings.nextCeiling(500, max: 600) == 0)
         func write(_ t: TrackerRef, _ v: Double) -> NumberWrite {

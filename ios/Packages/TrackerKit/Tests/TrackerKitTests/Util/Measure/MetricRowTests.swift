@@ -69,6 +69,11 @@ import Testing
         #expect(speed == 25 && by.step == 0.1 && by.decimals == 1 && by.unit == "km/h")
         guard case .figure(let days, let one, _)? = Self.row(FormsFixture.metricRun, "days").target?.amount else { return #expect(Bool(false)) }
         #expect(days == 12 && one.step == 1 && one.decimals == 0 && one.min == 1)
+        // What a source counts goes in one, as in the goal's stepper.
+        let posts = FormsFixture.tracker(.number, "posts", #"{"name":"Posts","inputMethod":"value","unit":"posts","connection":{"collection":"app.bsky.feed.post","metric":"count"}}"#)
+        let most = Self.row(posts, metric: #"{"key":"m","basis":"value","aggregation":"max","period":"week","goal":{"type":"reach","direction":"decrease","targetValue":1}}"#)
+        guard case .figure(1, let post, _)? = most.target?.amount else { return #expect(Bool(false)) }
+        #expect(post.unit(for: 1) == "post" && post.unit(for: 2) == "posts")
         #expect(Self.row(FormsFixture.metricRide, "longest-ride").target == MetricRow.Target(direction: MetricTargetDirection.none, amount: nil))
     }
 

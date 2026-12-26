@@ -31,12 +31,14 @@ import Testing
         #expect(QuickPicksState.unit(Self.pages, system: .metric) == "pages")
     }
 
-    /// In order of size, rounded to the places shown; a comma is the point.
+    /// In order of size, rounded to the places shown; a comma is the point,
+    /// but where it groups thousands as the viewer's language does.
     @Test func adding() {
-        let added = Self.add("7,256", to: Self.km)
+        let added = Self.add("7,2561", to: Self.km)
         #expect(added.draft.map(Self.words) == ["5 km", "7.26 km", "10 km"])
         #expect(added.state.adding && added.state.text.isEmpty)
         #expect(Self.add("2.55", to: Self.pages).draft?.config.presets?.map(\.value) == ["2.6", "10"])
+        #expect(Self.add("1,500", to: Self.pages).draft?.config.presets?.map(\.value) == ["10", "1500"])
     }
 
     @Test func whatStopsOne() {

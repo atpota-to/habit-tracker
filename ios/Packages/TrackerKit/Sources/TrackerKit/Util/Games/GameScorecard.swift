@@ -226,12 +226,13 @@ public struct Scorecard: Sendable {
         return RoundDraft(mine: side, opp: side)
     }
 
-    /// `parseNumber(raw)`: `12`, `7.5` or `7,5` as a number; nil for
-    /// anything else, an exponent, a plus sign or a grouped figure included.
-    public static func parseNumber(_ raw: RowDraftValue?) -> Double? {
+    /// `parseNumber(raw, { locale, places })`: `12`, `7.5` or `7,5` as a
+    /// number, read as the viewer's `locale` writes it at the column's
+    /// `places` (`TypedNumber`); nil for anything else, an exponent and a plus
+    /// sign included.
+    public static func parseNumber(_ raw: RowDraftValue?, locale: Locale?, places: Int? = nil) -> Double? {
         guard case .text(let typed)? = raw else { return nil }
-        var s = JSText.trim(typed)
-        if let comma = s.firstIndex(of: ",") { s.replaceSubrange(comma ... comma, with: ".") }
+        let s = TypedNumber.text(typed, locale: locale, places: places)
         // `/^-?\d*\.?\d+$/`
         var digits = s.utf8[...]
         if digits.first == UInt8(ascii: "-") { digits = digits.dropFirst() }
@@ -243,24 +244,27 @@ public struct Scorecard: Sendable {
         return n.isFinite ? n : nil
     }
 
-    /// `roundFromDraft(fields, draft, { versus })`: the round a form makes,
-    /// numbers at each column's own scale, or nil when nothing was typed.
+    /// `roundFromDraft(fields, draft, { versus, locale })`: the round a form
+    /// makes, numbers at each column's own scale, or nil when nothing was typed.
     /// Their side is left out solo and when it is empty.
-    public static func roundFromDraft(_ f: [FieldDef], _ d: RoundDraft, versus: Bool = true) -> GameRound? {
-        let mine = sideValues(f, d.mine)
-        let opp = versus ? sideValues(f, d.opp) : []
+    public static func roundFromDraft(_ f: [FieldDef], _ d: RoundDraft, versus: Bool = true, locale: Locale) -> GameRound? {
+        let mine = sideValues(f, d.mine, locale)
+        let opp = versus ? sideValues(f, d.opp, locale) : []
         if mine.isEmpty, opp.isEmpty { return nil }
         var round: JSONObject = ["fields": .array(mine)]
         if !opp.isEmpty { round["oppFields"] = .array(opp) }
         return GameRound(raw: round)
     }
 
-    /// `roundErrors(fields, draft, { versus })`: the columns typed with
+    /// `roundErrors(fields, draft, { versus, locale })`: the columns typed with
     /// something that isn't a number.
-    public static func roundErrors(_ f: [FieldDef], _ d: RoundDraft, versus: Bool = true) -> RoundErrors {
+    public static func roundErrors(_ f: [FieldDef], _ d: RoundDraft, versus: Bool = true, locale: Locale) -> RoundErrors {
         func wrong(_ values: [String: RowDraftValue]) -> [String] {
-            f.filter { ["number", "rating", "duration"].contains($0.raw["type"]?.stringValue) }.map(keyText)
-                .filter { !isBlank(values[$0]) && parseNumber(values[$0]) == nil }
+            f.filter { field in
+                let raw = values[keyText(field)]
+                return ["number", "rating", "duration"].contains(field.raw["type"]?.stringValue) && !isBlank(raw)
+                    && parseNumber(raw, locale: locale, places: scale(field)) == nil
+            }.map(keyText)
         }
         return RoundErrors(mine: wrong(d.mine), opp: versus ? wrong(d.opp) : [])
     }
@@ -270,7 +274,7 @@ public struct Scorecard: Sendable {
         RoundDraft(mine: sideDraft(f, r?.raw["fields"]), opp: sideDraft(f, r?.raw["oppFields"]))
     }
 
-    private static func sideValues(_ fields: [FieldDef], _ values: [String: RowDraftValue]) -> [JSONValue] {
+    private static func sideValues(_ fields: [FieldDef], _ values: [String: RowDraftValue], _ locale: Locale) -> [JSONValue] {
         fields.compactMap { field in
             let raw = values[keyText(field)]
             var out: JSONObject = [:]
@@ -285,8 +289,8 @@ public struct Scorecard: Sendable {
             } else if hasType(field, "choice") {
                 out["choice"] = .string(typedText(raw))
             } else {
-                guard let n = parseNumber(raw) else { return nil }
                 let scale = scale(field)
+                guard let n = parseNumber(raw, locale: locale, places: scale) else { return nil }
                 out["value"] = toStored(n, scale: scale).map(JSONValue.int) ?? .double(jsRound(n * Scale.pow10[scale]))
             }
             return .object(out)

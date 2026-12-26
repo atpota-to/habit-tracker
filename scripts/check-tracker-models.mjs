@@ -721,7 +721,6 @@ group('readings', () => {
   ok(readings.pickerBounds(weight, eOf(weight), { ceiling: 5000, now: NOW }).max === 1200, 'never past a guardrail')
   ok(readings.pickerBounds(weight, eOf(weight), { now: NOW }).min === 400 && readings.pickerBounds(weight, eOf(weight), { now: NOW }).logged === false, 'the guardrails bound the span')
   ok(same(readings.pickerBounds(mood, eOf(mood), { now: NOW }), { input: 'rating', value: 4, logged: true, min: 1, max: 5, step: 1, target: null, scale: 0 }), 'a rating spans its points')
-  ok(readings.typedStored('5.25 km', 2) === 525 && readings.typedStored('', 1) === null && readings.typedStored('abc', 0) === null, 'typedStored keeps the exact figure')
   ok(readings.nextCeiling(900, 600) === 1125 && readings.nextCeiling(500, 600) === 0, 'nextCeiling')
   ok(same(readings.numberWrite(run, eOf(run), 50, NOW), { value: 50, op: 'add' }), 'a sum goal adds (nothing logged today)')
   ok(same(readings.numberWrite(water, eOf(water), 5, NOW), { value: 2, op: 'add' }), 'a sum goal adds the difference to today')
@@ -873,7 +872,6 @@ group('goal words', () => {
   ok(goalText.goalWords(reading, { type: 'limit', targetValue: 7200, cadence: { frequency: 'daily' } }) === 'Under 2h a day', 'a time limit in words')
   const dlWords = goalText.goalWords(run, { type: 'reach', aggregation: 'latest', targetValue: 650, direction: 'decrease', deadline }, { now: NOW })
   ok(dlWords === `Down to 65 km · latest · by ${dates.shortDate('2026-10-31')}`, `a deadline reads as the local date: ${dlWords}`)
-  ok(goalText.paceWords(run, { type: 'reach', aggregation: 'sum', period: 'week', targetValue: 200 }) === '2.9 km a day', 'paceWords')
 })
 
 /* ==========================================================================
@@ -1569,6 +1567,16 @@ group('units: columns, rollups, drafts and presets', () => {
       const back = draftM.serializePresets(rows, 3, { measure: km, unit })
       ok(same(back.map((p) => p.value), [5000000, 1234567]) && back[0].label === 'Easy', `${unit}: picks read in the unit and come back to the same integer: ${JSON.stringify(rows.map((r) => r.value))}`)
     }
+    // A °F pick that adds is a difference, one that sets a temperature.
+    const heat = U.measureOfSpec({ dimension: 'temperature' })
+    const inF = { measure: heat, unit: '°F' }
+    const steps = draftM.serializePresets([{ id: 'a', value: '1', op: 'add' }, { id: 'b', value: '-1.8', op: 'add' }, { id: 'c', value: '68', op: 'set' }], 2, inF)
+    ok(same(steps.map((p) => p.value), [56, -100, 2000]), `+1 °F is 0.56 °C more, 68 °F is 20 °C: ${JSON.stringify(steps.map((p) => p.value))}`)
+    const kept = [...Array(601)].map((_, i) => ({ id: `p${i}`, value: i - 300, op: i % 2 ? 'add' : 'set' }))
+    ok(same(draftM.serializePresets(draftM.deserializePresets(kept, 2, inF), 2, inF).map((p) => p.value), kept.map((p) => p.value)), 'and every stored one comes back to the same integer')
+    ok(draftM.deserializePresets([{ value: 100, op: 'add' }], 2, inF).map((p) => Number(p.value).toFixed(1))[0] === '1.8', 'a stored degree more reads 1.8 °F, not 33.8')
+    const bath = { ...draftM.EMPTY_DRAFT, substrate: 'number', inputMethod: 'value', name: 'Bath', config: { dimension: 'temperature', unitPick: '°F', presets: [{ id: 'a', value: '1', op: 'add' }, { id: 'c', value: '68', op: 'set' }] } }
+    ok(draftM.specReadBack(bath).find(([k]) => k === 'quick picks')[1] === '1 · 68', 'read back as typed')
     ok(draftM.deserializePresets([{ value: 5000000 }], 3, { measure: km, unit: 'km' })[0].value === '5', 'a pick in km: "5"')
     ok(same(draftM.serializePresets([{ id: 'x', value: '30' }], 1), [{ id: 'x', value: 300, op: 'set' }]), 'without a measure, as before')
     const runDraft = (config, extra = {}) => ({ ...draftM.EMPTY_DRAFT, substrate: 'number', inputMethod: 'value', name: 'Run', config, ...extra })
@@ -1791,7 +1799,7 @@ try {
 }
 
 const PURE_TRACKER = ['dates', 'duration', 'num', 'clock', 'permalinks', 'project', 'kept', 'readings', 'trackers', 'folders', 'trackerSettings', 'goalText', 'goalForm', 'dataset', 'spec', 'trackerDraft', 'entryActions', 'timeEntry', 'game', 'charts', 'completions'].map((m) => `src/utils/${m}.js`)
-const TRACKER_HOOKS = ['useTrackerDraft', 'useGoalForm', 'useNumberEntry', 'useArmedClock', 'useConnectionEditor', 'useCricketTurn', 'useStableRowIds', 'useImageDrafts', 'useRecordUri', 'useAppUpdater'].map((h) => `src/hooks/${h}.js`)
+const TRACKER_HOOKS = ['useTrackerDraft', 'useGoalForm', 'useArmedClock', 'useConnectionEditor', 'useCricketTurn', 'useStableRowIds', 'useImageDrafts', 'useRecordUri', 'useAppUpdater'].map((h) => `src/hooks/${h}.js`)
 // The UI layers these models and hooks never reach: the primitives and the
 // shell. For the utils that is architecture.md rule 10; for the hooks it is
 // this script's own rule (other hooks may import src/app). The legacy UI they
@@ -1879,7 +1887,7 @@ if (esbuild) {
       'src/utils/images.js': HOOK_IMAGES,
     }
     const customAbs = Object.fromEntries(Object.entries(custom).map(([k, v]) => [path.join(ROOT, k), v]))
-    const entry = `${['useTrackerDraft', 'useGoalForm', 'useNumberEntry', 'useArmedClock', 'useConnectionEditor', 'useCricketTurn', 'useStableRowIds', 'useImageDrafts', 'useProjectSteps'].map((h) => `export * from './${h}.js'`).join('\n')}\nexport { renderHook } from 'react'\n`
+    const entry = `${['useTrackerDraft', 'useGoalForm', 'useArmedClock', 'useConnectionEditor', 'useCricketTurn', 'useStableRowIds', 'useImageDrafts', 'useProjectSteps'].map((h) => `export * from './${h}.js'`).join('\n')}\nexport { renderHook } from 'react'\n`
     const out = await esbuild.build({
       stdin: { contents: entry, loader: 'js', resolveDir: path.join(ROOT, 'src/hooks'), sourcefile: 'check-entry.js' },
       bundle: true,
@@ -2023,29 +2031,6 @@ if (esbuild) {
       const th = H.renderHook(() => H.useGoalForm(tctx, { type: 'reach', targetValue: 8100, aggregation: 'sum' }, () => {}))
       th.render()
       ok(th.result.isTime && th.result.durationWords === 'That is 2h 15m.', `a time goal reads its duration: ${th.result.durationWords}`)
-    })
-
-    await groupAsync('hooks · useNumberEntry', async () => {
-      reset()
-      G.returns.logNumber = () => ({ ok: true })
-      let t = run
-      const list = eOf(run)
-      const h = H.renderHook(() => H.useNumberEntry(t, list))
-      h.render()
-      ok(same(h.result.bounds, readings.pickerBounds(run, list, { ceiling: 0 })), 'the bounds are readings.pickerBounds')
-      ok(h.result.format(29) === '2.9' && h.result.presetLabel({ label: 'Easy', value: 30 }) === 'Easy' && h.result.presetLabel({ value: 50, op: 'add' }) === '+5 km', 'format and quick-pick words')
-      ok(h.result.parse('3.14') === readings.typedStored('3.14', 1), 'a typed figure is kept exactly')
-      await h.result.commit(0, { note: 'Canal' })
-      const w = readings.numberWrite(run, list, readings.typedStored('3.14', 1))
-      ok(same(callsOf('logNumber')[0].slice(2), [w.value, { op: w.op, note: 'Canal' }]) && callsOf('logNumber')[0][1] === run, `the commit writes what was typed, the sum-goal way: ${JSON.stringify(callsOf('logNumber')[0].slice(2))}`)
-      const max = h.result.bounds.max
-      await h.result.commit(max * 3)
-      ok(h.result.bounds.max > max, `a figure past the span grows it: ${max} → ${h.result.bounds.max}`)
-      await h.result.logPreset({ value: 30, op: 'set' }, '')
-      ok(callsOf('applyPreset').length === 1 && callsOf('applyPreset')[0][3] === undefined, 'a quick pick goes through applyPreset')
-      t = water
-      h.render()
-      ok(same(h.result.bounds, readings.pickerBounds(water, list, { ceiling: 0 })), 'another tracker starts with a fresh span')
     })
 
     await groupAsync('hooks · useArmedClock', async () => {

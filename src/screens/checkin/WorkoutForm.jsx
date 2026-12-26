@@ -23,6 +23,7 @@ import { AlertIcon, Button, IconButton, Icons } from '../../ui'
 import { blankDraft, draftInSystem, draftToFields, missingRequired, movingError, namingField, ratingOptions, rowToDraft, unheldFigures } from '../../utils/dataset.js'
 import { countWords, isMovingField, orderedColumns, sportOf } from '../../utils/workout.js'
 import { figureUnit } from '../../utils/figures.js'
+import { viewerLocale } from '../../utils/format.js'
 import { viewerSystem } from '../../utils/units.js'
 import { heldDraft, lockedKeys, unlockedDefs } from '../../utils/rowLocks.js'
 import { usePrivateInputLocks } from '../../hooks/usePrivateInputLocks.js'
@@ -95,7 +96,7 @@ export default function WorkoutForm({
     if (!tracker || was === system) return
     setRows((list) =>
       list.map((r) => {
-        const next = draftInSystem(tracker, fields, r.draft, r.seed, { system: was }, { system })
+        const next = draftInSystem(tracker, fields, r.draft, r.seed, { system: was, locale: viewerLocale() }, { system })
         return next === r.draft ? r : { ...r, draft: next }
       }),
     )
@@ -162,7 +163,8 @@ export default function WorkoutForm({
   const rowName = (r, i) => String((namer && r.draft[namer.key]) || '').trim() || (sport ? (i ? `${sport.label} ${i + 1}` : sport.label) : `Row ${i + 1}`)
   // A locked column is skipped: never written, never required.
   const openDefs = unlockedDefs(fields, locks)
-  const fieldsOf = (r) => draftToFields(openDefs, r.draft, { tracker, seed: r.seed })
+  const optsOf = (r) => ({ tracker, seed: r.seed, locale: viewerLocale() })
+  const fieldsOf = (r) => draftToFields(openDefs, r.draft, optsOf(r))
   const filled = rows.filter((r) => fieldsOf(r).length > 0)
 
   const submit = (e) => {
@@ -180,7 +182,7 @@ export default function WorkoutForm({
     }
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i]
-      const opts = { tracker, seed: r.seed }
+      const opts = optsOf(r)
       if (!fieldsOf(r).length && !unheldFigures(openDefs, r.draft, opts).length) continue
       const missing = missingRequired(openDefs, r.draft, opts)
       if (missing.length) {

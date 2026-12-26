@@ -135,7 +135,7 @@ ios/
       DesignMetrics.swift             radii, space, sizes, durations (§5), as CGFloat-free Doubles; fadeEdge, fadeFoot (§5.3)
       ChartGeometry.swift             MiniBars/MiniLine/TrendLine/Ring/MonthGrid maths, RouteLineLayout, AmountFit and ProgressBarGeometry (§13)
       A11yText.swift                  the composed text alternatives, starText among them (§13)
-      StepValue.swift                 the step rounding, stepText, parseDecimal and StarSteps (§13)
+      StepValue.swift                 the step rounding, stepText, typed and StarSteps (§13)
       ScrollEdgeState.swift           what a scroll edge hides: ScrollEdgeState.box, footOver (§6.5, §13)
     Sources/TrackerKit/Util/
       Labels.swift                    TrackerLabel and TrackerLabels (04's port of utils/labels.js and trackerGlyph.js#colorIdOf) (built)
@@ -2626,8 +2626,8 @@ A label above a 52pt input. D4b, D8, DD4; the outline per spec §10.1.
   pad; every number field on an iPad has `.numbersAndPunctuation`, since its
   pads are the whole keyboard),
   `.autocorrectionDisabled()`, `.textInputAutocapitalization(.never)`; the
-  caller parses (accept both "," and "." as the decimal separator; TrackerKit
-  `parseDecimal`). `.email`/`.url` set the matching keyboard and content type.
+  caller parses (04 §2.12.1's `typedNumber`, with the viewer's locale and the
+  figure's places). `.email`/`.url` set the matching keyboard and content type.
 - Accessibility: the `TextField` is labelled by `label` (also when hidden);
   `.accessibilityHint` joins the unit, error and hint (in that order, as the
   web's describedby); an error additionally announces when it appears. Return
@@ -4618,7 +4618,7 @@ Open questions for the owner (iOS-specific; the coordinator should not guess):
    fully flat app would need `.presentationBackground` everywhere and a custom
    tab bar. Confirm the split.
 5. **Number formatting.** The web formats with a fixed decimal point
-   (`toFixed`) and accepts "," or "." when typing. iOS idiom is the user's locale
+   (`toFixed`) and reads what is typed as the viewer's locale writes it (04 §2.12.1). iOS idiom is the user's locale
    ("5,9 km" in many locales). Recommendation: locale-aware display
    (`FloatingPointFormatStyle` with the step's fraction length), tolerant
    parsing. Spec §7 only says times and dates follow the locale.
@@ -4857,12 +4857,13 @@ system draws them; C-23, C-24)
     "5.0"; (0.5, 1, cm) → "0.5 cm less"; (10, 0, ml) → "10 ml less", "5";
     (1, 2, km) → "1 km less", "5.00"; (0.25, 1, kg) → "0.25 kg less", "5.0";
     (0.5, 2, mi) → "0.5 mi less"; (0.1, 2, no unit) → "0.1 less".
-  - `parseDecimal(_:)` (over `typedNumber`): trim, replace the **first** "," with ".", then parse
-    as a decimal number; empty or non-finite is "no value" (the field reverts).
-    "5." → 5, ".5" → 0.5, "1,5" → 1.5, "1,5,3" → nil. Stepper and CountInput
-    first strip every character but digits (and "." "," for a decimal step);
-    AmountInput does not filter, so trim before `Double(_:)` (which rejects
-    surrounding spaces).
+  - `typed(_:locale:places:)` (over 04 §2.12.1's `typedNumber`): empty or
+    non-finite is "no value" (the field reverts). "5." → 5, ".5" → 0.5, "1,5" →
+    1.5, "1,500" → 1500 in English and 1.5 in German, "1,5,3" → nil. Stepper
+    and CountInput first strip every character but digits (and "." "," for a
+    decimal step: `TypedNumber.digits`). While it is edited a Stepper's field
+    holds the plain figure (`TypedNumber.plain`: "1500"), never the grouped one
+    it shows at rest, so what the app put there reads back as it was.
 - `StarSteps` (StarRating, §9.4; web `7ad3c23`, in `StepValue.swift`; the
   web's code is one component, `StarRating.jsx`, cut and run as is by
   `scratch/stars.mjs`):
@@ -5200,7 +5201,7 @@ Roughly 1,000 individual values and about 470 prose claims in all.
   exact accessible names.
 - §10: the adjustable value text row and Empty's live announcement.
 - §13: `StepValue` (decimals, JS-compatible rounding with `jsRound`, clamp,
-  vectors verified in both JS and Swift 6), `parseDecimal` semantics,
+  vectors verified in both JS and Swift 6), `typed` semantics,
   `formatElapsed`/spoken vectors, `countShows` vectors and UTF-16 length, badge
   rules, ordinal and MonthGrid vectors, and how `ConceptIconName` (TrackerKit)
   maps to the app's `ConceptIcon`.
@@ -6055,6 +6056,6 @@ text. Corrected in place: §4.1, §4.2, §6.3, §9.5, §9.12, §12's items 8 and
 ## Update log (2026-12-26: the web's faults, mended in both)
 
 `../web-faults.md` §2 has each. Here: a standing with no figure has no bar (C-252), a
-number field reads one comma as a decimal comma, and what reads a form's draft
-ends typing first (C-254). The board's inspector draws its section titles small
+number field reads a figure as the viewer's locale writes it (04 §2.12.1), and
+what reads a form's draft ends typing first (C-254). The board's inspector draws its section titles small
 on the web too (12 §7.3).

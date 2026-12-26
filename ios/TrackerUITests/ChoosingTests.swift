@@ -5,12 +5,12 @@
 import XCTest
 
 nonisolated final class ChoosingTests: XCTestCase {
-    @MainActor private func open(_ section: String, _ group: String) -> XCUIApplication {
+    @MainActor private func open(_ section: String, _ group: String, _ more: [String] = []) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = [
             "-gallery", "\(section)/\(group)", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL",
-        ]
+        ] + more
         app.launch()
         return app
     }
@@ -168,6 +168,24 @@ nonisolated final class ChoosingTests: XCTestCase {
         for (key, words) in keys {
             XCTAssertTrue(key.press(), "\(key) could not be sent")
             XCTAssertTrue(goal.wait(for: \.valueText, toEqual: words, timeout: 5), "\(key): \(goal.valueText), not \(words)")
+        }
+    }
+
+    /// Grouped at rest as every measured figure is ("1,250.5"), on a phone set
+    /// to German, where "1,250" would be one and a quarter: typed over it is
+    /// plain, and left alone it stays what it was.
+    @MainActor func testAGroupedFigureIsTypedOverAsAPlainOne() {
+        let app = open("choosing", "Stepper", ["-AppleLocale", "de_DE", "-AppleLanguages", "(en)"])
+        let lifted = app.textFields["Lifted in kg"].firstMatch
+        XCTAssertTrue(lifted.waitForExistence(timeout: 30))
+        XCTAssertEqual(lifted.valueText, "1,250.5 kg")
+        lifted.tap()
+        lifted.typeText("\n")
+        XCTAssertTrue(lifted.wait(for: \.valueText, toEqual: "1,250.5 kg", timeout: 5), lifted.valueText)
+        for (typed, words) in [("1,5", "1.5 kg"), ("1.500", "1,500 kg")] {
+            lifted.tap()
+            lifted.typeText("\(typed)\n")
+            XCTAssertTrue(lifted.wait(for: \.valueText, toEqual: words, timeout: 5), "\(typed): \(lifted.valueText), not \(words)")
         }
     }
 

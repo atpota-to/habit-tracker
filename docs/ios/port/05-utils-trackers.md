@@ -1428,7 +1428,10 @@ becomes record fields.
   `units.storedToDisplay(stored, measure, { unit })` and
   `units.displayToStored(real, measure, { unit })` instead of
   `fromStored`/`toStored`, at full precision, so a pick nobody edits comes
-  back to the same integer; `scale` is then the dimension's
+  back to the same integer. A pick that adds is a difference, so its figure
+  is read from the unit's 0, both ways (`read(stored) - read(0)`,
+  `write(real) - write(0)`): "+1 °F" is stored 56 (0.56 °C more) and reads 1;
+  one that sets is a temperature. `scale` is then the dimension's
   (`units.DIMENSIONS[dim].scale`, 3 for a distance). A label is never
   rewritten (D-25): a pick labelled "5 km" keeps its label in miles.
   `deserializePresets([{ value: 5000000, op: 'set' }, { value: 1609344, op: 'add', label: 'Mile' }], 3, { measure: distance, unit: 'mi' })`
@@ -2874,7 +2877,7 @@ remeasure(spec, dimension, unit, system) → { spec, move, repick?, roundTo? } o
   read = old ? v => units.storedToDisplay(v, old.measure, { unit: old.unit }) : v => fromStored(v, clamp6(spec.scale))
   → { spec: { ...spec, dimension, unitPick: pick }, move: v => units.displayToStored(read(v), next, { unit: pick }) }
 repickPresets(rows, from, to):            // picks typed in `from` re-expressed in `to`, full precision
-  each p: t = String(p?.value ?? '').trim(); n = Number(t.replace(',', '.')); blank or not finite → p
+  each p: t = String(p?.value ?? '').trim(); n = Number(t); blank or not finite → p   // the field's own plain figure
      v = units.toDisplay(units.toBase(n, from), to); if p.op === 'add' → v -= units.toDisplay(units.toBase(0, from), to)   // a step moves as a difference (°F)
      → { ...p, value: String(v) }
 roundPresets(rows, scale):                // back to free text at `scale` places
@@ -4512,7 +4515,9 @@ sums && targetValue != null && day === dayKey(now):
    left = roundTo(target - recordToDisplay(tracker, rec(sumStored)), decimals)
    reachStored = (Number(targetValue) || 0) - sumStored                            // exact, in stored units
 picks = up to 3 presets with value != null:
-   { value: shown(stored), label: pickName(tracker, p) || measuredFigureStored(tracker, stored, { trim: true }), stored }
+   reading = pickReading(tracker, p)                                              // 07 figureHelpers: an add pick from the unit's 0
+   { value: shown(reading), label: pickName(tracker, p) || measuredFigureStored(tracker, reading, { trim: true }), stored: writes(reading) }
+   writes(reading) = mode === 'add' ? reading - storedZero(tracker) : reading       // added to the day it is a difference
 mode === 'add' && leftRecord > 0 && left > 0:
    same = picks.find(p => p.stored === reachStored || sameShown(p.value, left))
    same → same.stored = reachStored                                                 // a pick reading as what is left writes exactly that
@@ -4523,10 +4528,10 @@ last = the last entry (array order) with a date and a value; lastStored, lastSho
 initial, initialStored, in order:
    add && leftRecord > 0 && left > 0 → (left, reachStored)
    set && existing != null           → (existing, existingStored)
-   last                              → (lastShown, lastStored)
+   last                              → (lastShown, writes(lastStored))
    picks[0]                          → (picks[0].value, picks[0].stored)
    else                              → (0, null)
-   initial < min → (min, finite cfg.min ? cfg.min : null); max != null && initial > max → (max, cfg.max)
+   initial < min → (min, finite cfg.min ? writes(cfg.min) : null); max != null && initial > max → (max, writes(cfg.max))
 hint as before with fig = measuredFigure(tracker, rec(existingStored))
 → { mode, existing, existingNote, initial: roundTo(initial, decimals), step, min, max, unit, scale: decimals, decimals,
     picks, hint, target, left, existingStored, initialStored: Number.isInteger(initialStored) ? initialStored : null }
@@ -4574,7 +4579,9 @@ Weight with a value today → `editDay`; seeded empty → `''`; unseen →
 `undefined`.
 
 - `presetWrite(tracker, preset)` →
-  `{ value: Number(preset?.value) || 0, opts: { op: sums || preset?.op === 'add' ? 'add' : 'set', presetNote: preset?.note || undefined } }`
+  `{ value, opts: { op: sums || preset?.op === 'add' ? 'add' : 'set', presetNote: preset?.note || undefined } }`,
+  `value` the pick's stored figure, less `storedZero(tracker)` for one that
+  sets and is added by a summing goal: 68 °F is added as 68 of the reader's degrees
   (02's writer keeps the day's own note over a pick's: 00 C-257).
 - `logLabel(kind, { value, unit = '', scale = 0, plan = null, word = '', yes = null, seconds = null, edit = false, tracker = null })`:
 
@@ -5613,10 +5620,9 @@ loading     → null
   `endOf = Date.parse(endDate)` or `Infinity`, `joined = String(createdAt || rkey || '')`;
   return `active[0] || null`. Two `Infinity` ends → NaN → falls through to `joined`.
   The caller (11's `useJoinedChallenge`, 11 §3.8) passes 06's
-  `Groups.phaseOf(v, now)` as `lifecycleOf` (#177), not
-  `challenge.challengeLifecycle`: a challenge's days are stored as local
-  noon (`groups.dayIso`), so its last day is active all day, where an
-  instant compare ends it at noon. `pickChallenge` itself is unchanged;
+  `Groups.phaseOf(v, now)` as `lifecycleOf` (#177): a challenge's days are
+  stored as local noon (`groups.dayIso`), so its last day is active all day,
+  where comparing instants would end it at noon. `pickChallenge` itself is unchanged;
   the vector is in section 5.8.
 - `daysFmt(n)` = `plural(Math.round(Number(n) || 0), 'day', 'days')` (new;
   a figure counted in days: a streak, a board of days logged; `1.4` →
@@ -9066,7 +9072,7 @@ public enum TrackerPageLog {
     public static func dayChoice(for date: String, now: Date, cal: JSCalendar) -> DayChoice
     public static func amountPlan(_ t: TrackerRef, _ entries: [EntryRef], date: String, now: Date, edit: Bool = false, viewer: UnitsViewer) -> AmountPlan   // 7ad3c23: a total counts from 04 countFromDay (2.6); cal: by 3.2's rule
     public static func numberWrite(_ t: TrackerRef, _ plan: AmountPlan, date: String, real: Double, note: String = "", seededNote: Bool = false, viewer: UnitsViewer) -> Write
-    public static func presetWrite(_ t: TrackerRef, _ p: Preset) -> (value: Int, op: AmountMode, note: String?)
+    public static func presetWrite(_ t: TrackerRef, _ p: Preset, viewer: UnitsViewer) -> (value: Int, op: AmountMode, note: String?)
     public static func logLabel(_ kind: LogKind, _ args: LogLabelArgs, viewer: UnitsViewer) -> String   // LogLabelArgs gains `tracker: TrackerRef?` (ddecb23)
     public static func sheetHeading(_ t: TrackerRef, _ entries: [EntryRef], now: Date, edit: Bool = false, ctx: TrackerContext? = nil, viewer: UnitsViewer) -> (title: String, description: String)
     public static func privacy(for t: TrackerRef, what: String = "entry and its note") -> PrivacySentence
@@ -11982,10 +11988,10 @@ Group "the challenge card: its last day runs all day, and its pace names
 the target", line 1159 (06's `groups.dayIso`, `phaseOf`; `last` a
 challenge from `dayIso('2026-12-01')` to `dayIso('2026-12-17')`, `whole`
 to `dayIso('2026-12-31')`, `eve = new Date(2026, 11, 17, 20, 30)`):
-`[phaseOf(last, eve), challengeLifecycle(last, eve)]` → `['active',
-'ended']`; `pickChallenge([p('a', '1'), p('b', '2')], byUri, v =>
+`phaseOf(last, eve)` → `'active'`, though the noon it stores is past;
+`pickChallenge([p('a', '1'), p('b', '2')], byUri, v =>
 phaseOf(v, eve))?.challenge.uri` → `'a'` (the one ending today, the
-soonest; through `challengeLifecycle` it would be `'b'`, computed). The
+soonest). The
 group's `paceLine` rows are 06's (`challengeView.js`).
 
 Books and Films on Home (#176; check-library.mjs group "the row, the
@@ -14640,4 +14646,6 @@ time (§2.10, C-246), a pick's note (§2.6), `csvCell`, and "no such record"
 entry bounds with its goal, a rating column's From and To are fixed with its
 type once it holds rows, and `ShareBoard`'s and the libraries' words are one
 copy each. The web draws every picture again (§2.25) and gives up on an
-import's line that would take minutes, as the port did.
+import's line that would take minutes, as the port did. The second round: a
+quick pick that adds to a temperature is a difference (§2.2.2, §2.6), and
+every figure typed here is read by 04 §2.12.1.

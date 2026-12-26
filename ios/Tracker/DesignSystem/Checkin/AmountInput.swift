@@ -30,6 +30,7 @@ struct AmountInput: View {
     @State private var draft: String?
     @State private var changes = 0
     @Environment(\.cardRoom) private var room
+    @Environment(\.locale) private var locale
 
     /// - Parameters:
     ///   - step: What a nudge and eight points of a drag move it by.
@@ -48,7 +49,8 @@ struct AmountInput: View {
     ///   - color: The colour of the picks and Log on a page. On a card they
     ///     take the card's.
     ///   - onLog: What Log does with the figure; `nil` draws no Log.
-    ///   - format: Another way to print the figure.
+    ///   - format: Another way to print the figure. It fills the field too, so
+    ///     it is a plain one: a point, no grouping (`TypedNumber`).
     ///   - figureFocus: The screen's hold on VoiceOver's place, to put it on
     ///     the number when this takes another view's place.
     ///   - onTyping: Told the figure being typed, once it is one, and `nil`
@@ -111,11 +113,11 @@ struct AmountInput: View {
         }
         .modifier(InputColor(color: color))
         .haptic(.select, trigger: changes)
-        .onChange(of: draft) { onTyping?(model.committed(draft)) }
+        .onChange(of: draft) { onTyping?(model.committed(draft, over: value, locale: locale)) }
     }
 
     /// What Log would log: the figure being typed, once it is one.
-    private var shown: Double { model.committed(draft) ?? value }
+    private var shown: Double { model.committed(draft, over: value, locale: locale) ?? value }
 
     /// Keeps what is being typed, and says what the value then is.
     private func settled() -> Double {

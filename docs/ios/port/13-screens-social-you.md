@@ -655,20 +655,13 @@ padding top 32, bottom 48.
   when, kind, name }` where `kind` is `Group challenge` in a space, else
   `Challenge`, `name` the record's name else `Challenge`, and `when` is
   `Starts in 2 days` / `13 days left` / `Ends today` / `Ended`. Recompute
-  when the hour changes. **Parity trap:** this list does NOT use
-  `Groups.phaseOf`/`whenWords` (local calendar days). `lifecycle` is
-  `Challenge.challengeLifecycle` (instants: `now < Date(startDate)`, `now >
-  Date(endDate)`, and a challenge stores noon UTC), and `when` is
-  `ChallengeReadings.whenText(lifecycle, challengeWindow(v, now:, cal:))` (`Starts in
-  {ceil((start − now)/day)} day(s)` with the start parsed as local noon of
-  its date part, `{round((end − now)/day)} day(s) left`, `Ends today` at 0,
-  never `Starts tomorrow`), falling back to `Ended` for an ended one. An
+  when the hour changes. `lifecycle` and `when` are Groups' own
+  (`Groups.phaseOf`, `Groups.whenWords`: the reader's calendar days, so also
+  `Starts tomorrow`), and the strip, Groups' row, Home's card and the
+  challenge's page say the same all day. An
   ended challenge stays while `now − (endDate's date part at local
   23:59:59) ≤ 7 days`; ties sort by end/start instant then name
-  (`localeCompare`). So at the same instant the strip can say `Ended` or
-  `Starts in 2 days` while Groups' row says `Ends today` or `Starts
-  tomorrow` (verified with node at UTC−7: end `2026-10-20T12:00Z`, now
-  `2026-10-20T17:00Z`). Port it as the web does and log it (§19.1 item 22).
+  (`localeCompare`).
 - `groups`: only when spaces are supported (`spaceStore.supported`): each
   group space `{ uri, mine, name, members }`, `name` from its descriptor
   (`loadSpaceLabel`, read once) else `A private group`; `members` a count
@@ -2958,11 +2951,8 @@ challenge. No close button (Cancel is the way out; swipe down dismisses).
     as well as {Run}.`; when chosen and a check-in applies (not in a
     space), a `Checkbox` inside it: `Add it to the {Evening} check-in`
     (else `Add it to a check-in`), on by default. The check-in is the one
-    that already holds a compatible tracker, else the first valid one. Web
-    bug to fix, not copy: `joinModel` stores a nameless check-in's name as
-    `"your"`, so `checkinWords` prints `Add it to the your check-in` and
-    its `Add it to a check-in` branch is unreachable (verified with node;
-    §19.1 item 23): keep `name` nil for a nameless check-in.
+    that already holds a compatible tracker, else the first valid one. A
+    nameless one keeps `name` nil.
   - The default each time it opens: the first compatible tracker, else the
     copy (D-3). Focus starts on the first card (the first compatible
     tracker, else the copy), which is the default.
@@ -3453,9 +3443,8 @@ builds `[.achievements, .leaderboard]` (the web's back says Achievements).
 above 0 by XP) once on appear and on `refresh()`, joined with
 `getProfiles`; shown 20 at
 a time (`showMore()` adds 20); each row `{ rank, did, xp, level, title,
-flair, name (display name, else handle, else the DID's first 16 + "…"),
-handle, avatar, you }` (`level`/`title` from `levelingFromXp(xp)`, `flair`
-the equipped badge's legacy emoji, unused by the screen). Blocked either
+name (display name, else handle, else the DID's first 16 + "…"),
+handle, avatar, you }` (`level`/`title` from `levelingFromXp(xp)`). Blocked either
 way are dropped and the ranks close up (`BlockSet.both`); the web filters
 the **shown slice** (after the 20-row page), so a page can hold fewer than
 20 rows. `loading` starts true; a read that throws still ends `loading`.
@@ -4612,21 +4601,12 @@ shipped words are in the section and the difference is said here.
     (`failed`, `StateEmpty`'s failed state, §5.2, §5.5).
 21. **Open.** `whenWords` and `clockFor` hard-code 24-hour English (`20:12`,
     `Sat`, `12 Oct`): see open question 4.
-22. **Open.** Friends' strip and Groups disagree at a day's edge (found in
-    the `ddecb23` verification; still so at `7ad3c23`, where #177 moved
-    Home's rail, the check-in summary's race and the challenge page's pace
-    to `phaseOf`, not the strip): `FriendsGroups.challengeEntries`
-    uses the instant-based `challengeLifecycle` and `ChallengeReadings.whenText`,
-    while Groups' rows and the challenge page use `Groups.phaseOf`/`whenWords`
-    (local calendar days). On a challenge's last day after noon UTC the strip
-    reads `Ended` (it stays listed for 7 more days) while Groups reads `Ends
-    today`; the day before a start the strip reads `Starts in 2 days` where
-    Groups reads `Starts tomorrow` (verified with node, TZ UTC−7; still so on
-    26 December 2026, web-faults.md §1). Port faithfully first (00 I-38); the fix is to build the strip's `lifecycle`
-    and `when` from `phaseOf` and `whenWords`.
-23. **Open on the web** (web-faults.md §1). `Add it to the your check-in` (`groups.js#joinModel` still
-    names a nameless check-in `"your"`, so `checkinWords` never reaches `Add
-    it to a check-in`): keep the name nil in the port.
+22. **Fixed in both** (26 December 2026). Friends' strip counted a challenge's
+    days by the instants it stores and Groups by the reader's days, so on its
+    last afternoon one said `Ended` and the other `Ends today`. Both are
+    `Groups.phaseOf` and `Groups.whenWords` now, and Home's card with them.
+23. **Fixed on the web** (26 December 2026). `Add it to the your check-in` for
+    a check-in with no name: it says `Add it to a check-in`, as here.
 24. **Fixed on the web.** The owner's edit words the unknown-joiners end date
     `It can only move later until who has joined can be read.`
     (`EditLock.laterUnknown`, the web's `LOCK.laterUnknown`, exactly the proposal) (§7.11).
@@ -4704,7 +4684,7 @@ groups and friends checks in `check-tracker-models`).
 | `Engagement` (`ENGAGEMENT_MODES`, `ENGAGEMENT_OPTIONS`, `engagementLabel`, `effectiveEngagement`, `engagementToSave`, `engagementOptions`, `canEngage` (no viewer: false), `needsOwnerEdge`, `needsViewerEdge`, `followsUnknown` (web `FOLLOWS_UNKNOWN`), `followWaits` (web `FOLLOW_WAITS`), `engagementBlockedReason`, `likeCountWithLocal` (`known`, `unliked`)) | `utils/engagement.js` | cards, thread, Follow, settings |
 | `ThreadGate` (the reason rules and constants of `useThread`: no viewer, running, in a space, blocked, follows unknown, limited) | `hooks/useThread.js` | `ThreadModel` |
 | `Groups` (`ordinal`, `peopleWords`, `memberWords`, `joinedCount`, `dayOf`, `dayIso`, `phaseOf`, `windowDays`, `whenWords`, `longDay`, `dayMonth`, `monthOf`, `wholeMonth`, `fmtFor`, `hasTarget`, `whatWords`, `ruleLine`, `ruleSentence`, `rowLine` (replaces `rowSubtitle`), `challengeColor`, `colorTrackerFor`, `challengeGlyph`, `rankOrder`, `rankRows`, `gapWords` (`Level with 1st`), `daysLogged`, `standingFor`, `boardMeasure`, `boardSelfValue`, `boardValue`, `eyebrowFor`, `boardNote`, `togetherWords`, `tidTime`, `groupChoices`, `groupLine`, `joinable`, `notInvited`, `actionWords`, `qualifyWords`, `copyWords`, `joinSentence`, `joinModel`, `checkinWords`, `SCRATCH_KINDS`, `sourceTrackers`, `metricOf`, `winOptions`, `targetKind`, `goalForWin`, `scratchTemplate`, `defaultDates`, `emptyDraft`, `draftProblem`, `bindsAsIs`, `takePartWords`, `setupLeaves`, `challengeFields`, `draftRule`, `NAME_MAX`; since `ddecb23` `challengeUnit`, `challengeMeasured`, `metricTarget`, and the measured, workout and moving-time readings of `fmtFor`, `whatWords`, `standingFor` (nil when stopped), `gapWords`, `togetherWords`, `boardNote`, `qualifyWords`, `joinSentence`, `winOptions`, `goalForWin`, `metricOf`, `scratchTemplate`, `emptyDraft` (`dimension`); since `7ad3c23` `challengeFigure` (the pace's figure formatter, 06; not `FriendsGroups.challengeFigure`)) | `utils/groups.js` | Groups, challenge, join, New challenge, Home rail, intents, widget |
-| `Challenge` (`rankDescriptor`, `challengeLifecycle`, `LIFECYCLE_LABEL`, `challengeProgressFor`, `rankParticipants`, `TEMPLATE_KEYS`, `CHALLENGE_SUBSTRATES`, `templateFromTracker`, `templateFromDraft`, `buildTemplate`, `metricFor`, `goalAggregation`, `compatibleTrackers`; since `ddecb23` `challengeStoppedWords`, the `stopped` status, `TEMPLATE_KEYS` with `dimension`, and `compatibleTrackers`' dimension, workout and private-column rules; since `7ad3c23` `challengeProgressFor` counts a tracker's own goal over the challenge's days, its `countFrom` and `startDate` dropped, 06) | `utils/challenge.js` | store, boards, join |
+| `Challenge` (`rankDescriptor`, `challengeProgressFor`, `rankParticipants`, `TEMPLATE_KEYS`, `CHALLENGE_SUBSTRATES`, `templateFromTracker`, `templateFromDraft`, `buildTemplate`, `metricFor`, `goalAggregation`, `compatibleTrackers`; since `ddecb23` `challengeStoppedWords`, the `stopped` status, `TEMPLATE_KEYS` with `dimension`, and `compatibleTrackers`' dimension, workout and private-column rules; since `7ad3c23` `challengeProgressFor` counts a tracker's own goal over the challenge's days, its `countFrom` and `startDate` dropped, 06) | `utils/challenge.js` | store, boards, join |
 | `ChallengeEdit` (`EditLock` (web `LOCK`) with `laterUnknown`, `othersJoined`, `targetField`, `targetToStored` (measured, moving time and workout counts since `ddecb23`), `editModel`, `editFields` (an untouched measured target writes nothing), `leaveModel` (`participations`, `nameOf` → `LeaveModel.also`, `.note`)) | `utils/challengeEdit.js` | edit and leave sheets |
 | `ChallengeReadings` (06; `fmtDate`, `windowText`, `challengeWindow`, `heroReading`, `readingText`, `paceLine`, `valueFormatter`, `challengeCount`, `whenText`; `readingFormat` since `ddecb23`; since `7ad3c23` `paceLine`'s `withTarget`, the page's pace in §7.4 taking none) | `utils/challengeView.js` | entries, Home, the challenge page's pace |
 | `GroupsNotes` (`NOTE_MAX`, `mergeNotes`, `noteAuthor`, `notesPrivacy`) | `utils/groupsNotes.js` | notes |
@@ -5683,4 +5663,7 @@ stopped part way), §7.6 (`Groups.boardRows`, C-252), §8.4 (a target in whole
 things), §19.1 items 18, 23, 26 and 28. Someone you blocked stays blocked on
 every page while your own list is out, by the AppView's row (C-251). The rows
 above that name `usePeopleActor` or `groupBoardRows` are the record of what
-was read then: `useResolvedActor` and `groups.js#boardRows` took their place.
+was read then: `useResolvedActor` and `groups.js#boardRows` took their place. The
+second round: §2.4 (the strip's days are Groups' days), §19.1 items 22 and 23,
+the leaderboard's row without the emoji nothing drew, and a private group made
+after its flow was left, which opens nothing (`AppRouter.pageHere()`).

@@ -154,8 +154,10 @@ public struct MetricRow: Sendable {
         default:
             let count = ts.kind == .count, step = count ? 1 : ts.step > 0 ? ts.step : 1, places = count ? 0 : ts.decimals
             let measured = ts.kind == .measure || ts.kind == .speed
+            // What a source counts goes in one, as in the goal's stepper.
+            let one = metric.raw["basis"]?.stringValue == "value" && Connections.hasConnection(spec) ? Connections.unitFor(spec, 1) : nil
             amount = .figure(jsNumber(string: jsToFixed(shown, Scale.clamp(places))),
-                             GoalStepper(step: step, decimals: places, min: step, unit: ts.unit, format: measured ? .measured(unit: ts.unit) : .plain),
+                             GoalStepper(step: step, decimals: places, min: step, unit: ts.unit, one: one, format: measured ? .measured(unit: ts.unit) : .plain),
                              signed: ts.signed == true)
         }
         return Target(direction: row.direction, amount: amount)

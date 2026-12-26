@@ -101,7 +101,7 @@ import { generateRkey } from './tid.js'
 import { questionFor as cardQuestion } from './checkinFlow.js'
 import * as U from './units.js'
 import { displayToRecord, figureDecimals, figureUnit, isMeasured, measuredFigure, pickName } from './figures.js'
-import { goalFigure } from './figureHelpers.js'
+import { goalFigure, pickReading } from './figureHelpers.js'
 import { checkpointProblemCount, dayText, mapGoalFigures } from './goalPace.js'
 import { countFromDay } from './goals.js'
 import { countNouns, goalSpan } from './goalText.js'
@@ -623,7 +623,7 @@ function repickPresets(rows, from, to) {
   if (!Array.isArray(rows) || from === to) return rows
   return rows.map((p) => {
     const t = String(p?.value ?? '').trim()
-    const n = Number(t.replace(',', '.'))
+    const n = Number(t)
     if (!t || !Number.isFinite(n)) return p
     let v = U.toDisplay(U.toBase(n, from), to)
     if (p.op === 'add') v -= U.toDisplay(U.toBase(0, from), to)
@@ -635,7 +635,7 @@ function repickPresets(rows, from, to) {
 function roundPresets(rows, scale) {
   return rows.map((p) => {
     const t = String(p?.value ?? '').trim()
-    const n = Number(t.replace(',', '.'))
+    const n = Number(t)
     if (!t || !Number.isFinite(n)) return p
     return { ...p, value: String(Math.round(n * 10 ** scale) / 10 ** scale) }
   })
@@ -1375,7 +1375,7 @@ export function previewModel(d, { subtitle = 'No goal yet' } = {}) {
   const unit = figureUnit(s, { owner: true })
   const pickWords = (s.presets || [])
     .slice(0, 2)
-    .map((p) => pickName(s, p, { owner: true }) || (measuredFigure(s, fromStored(p.value, s.scale), { owner: true, trim: true }) ?? `${formatNum(fromStored(p.value, s.scale))}${unit ? ` ${unit}` : ''}`))
+    .map((p) => pickName(s, p, { owner: true }) || (measuredFigure(s, fromStored(pickReading(s, p, { owner: true }), s.scale), { owner: true, trim: true }) ?? `${formatNum(fromStored(p.value, s.scale))}${unit ? ` ${unit}` : ''}`))
   const open = isMeasured(s) ? (0).toFixed(figureDecimals(s, { owner: true })) : zero(s.scale)
   let card = { kind: 'yesno' }
   let action = 'Log'
