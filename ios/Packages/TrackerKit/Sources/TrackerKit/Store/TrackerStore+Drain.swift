@@ -153,10 +153,11 @@ extension TrackerStore {
         return ops
     }
 
-    /// `bumpPending`.
+    /// `bumpPending`. A past copy of Apple Health's isn't a change that waits
+    /// (26-health-history.md §5.4).
     func bumpPending() {
         guard let did else { return }
-        sync.set(pending: outbox.count(for: did))
+        sync.set(pending: outbox.pending(for: did))
     }
 
     /// `scheduleFlush`: sends the queue shortly, once for a burst of edits.
@@ -176,11 +177,14 @@ public extension TrackerStore {
     /// Sends what is queued. While a pass is under way this waits for that one:
     /// `refresh` reads only once the writes before it have landed, so a clock
     /// just started isn't read back as absent and stopped.
+    ///
+    /// Past copies of Apple Health's stay queued: `sendPastCopy` sends those
+    /// one at a time, and a pass waits for one that is on its way, never more.
     func flush() async {
         guard let did, mayWrite(did) else { return }
         if let drain { return await drain.task.value }
         lastDrainId += 1
-        let id = lastDrainId, generation = generation, left = leftPasses[did]
+        let id = lastDrainId, generation = generation, left = leftPasses[did], copy = healthSession.past.sending?.task
         let task = Task {
             // Signed out and in again: the pass left ends with the request it
             // has out, which must not reach the host after a newer write of
@@ -189,6 +193,7 @@ public extension TrackerStore {
                 await left.value
                 if generation == self.generation { leftPasses[did] = nil }
             }
+            await copy?.value
             await drainOutbox(did: did, generation: generation)
             if drain?.id == id { drain = nil }
         }
@@ -224,6 +229,16 @@ private struct Losses {
     var reload = false
 }
 
+/// How a pass ended, for the job that sends past copies.
+struct PassEnd: Sendable {
+    /// The host turned a write down for good.
+    var isRefused = false
+    /// Something was left for a later pass.
+    var isWaiting = false
+    /// The answer that ended it, worth trying again.
+    var error: (any Error)?
+}
+
 /// What a refusal decided about the private part riding with the write.
 private enum PartFate {
     /// A newer write of the record is queued: the part waits for that one.
@@ -234,24 +249,61 @@ private enum PartFate {
     case replaced(OutboxOp, by: OutboxOp)
 }
 
+extension TrackerStore {
+    /// Sends one past copy, with the private part that goes with it, by itself
+    /// and with a pass's own checks (26-health-history.md §5.4). It waits for a
+    /// pass under way, and one asked for meanwhile waits for it.
+    ///
+    /// - Returns: nil when it wasn't sent for, being taken out or edited since.
+    func sendPastCopy(_ copy: OutboxOp, of trackerURI: String) async -> PassEnd? {
+        guard let did, copy.did == did else { return nil }
+        let generation = generation
+        // A pass of an earlier session's that is still out is waited for there.
+        if leftPasses[did] != nil { await flush() }
+        while generation == self.generation, let drain { await drain.task.value }
+        guard generation == self.generation, mayWrite(did), outbox.op(forKey: copy.key)?.id == copy.id else { return nil }
+        let pass = Task { await drainOutbox(did: did, generation: generation, only: copy) }
+        healthSession.past.sending = (trackerURI, Task { _ = await pass.value })
+        let end = await pass.value
+        if generation == self.generation { healthSession.past.sending = nil }
+        return end
+    }
+
+    /// Where the account's limit at its host stands, after any write: past
+    /// copies leave a tenth of it to the person.
+    func noteHostLimit(_ limit: RateLimit?) {
+        if let wait = AccountDeletion.roomWait(limit) { pauseHealthPast(for: wait) }
+    }
+}
+
 private extension TrackerStore {
     /// One pass over the queue, oldest first. It stops at a write worth trying
     /// again, leaving it and the rest queued.
-    func drainOutbox(did: String, generation: Int) async {
-        guard generation == self.generation else { return }
+    ///
+    /// - Parameter copy: a past copy to send, it and its part alone; nil:
+    ///   everything but those. Nothing is said of one while it goes.
+    @discardableResult
+    func drainOutbox(did: String, generation: Int, only copy: OutboxOp? = nil) async -> PassEnd {
+        var end = PassEnd()
+        guard generation == self.generation else { return end }
         guard isOnline else {
             sync.set(online: false)
-            return
+            end.isWaiting = true
+            return end
         }
-        guard await mayStillSend(did, generation: generation), generation == self.generation, mayWrite(did) else { return }
+        guard await mayStillSend(did, generation: generation), generation == self.generation, mayWrite(did) else {
+            end.isWaiting = true
+            return end
+        }
         // The pass sends what it reads here, even an op an edit replaces
         // meanwhile, so each is marked taken: an edit over it starts a stamp
         // of its own.
         // Those left without a clear answer go last.
-        let queued = outbox.ops(for: did)
+        let split = DrainOrder.split(outbox.ops(for: did))
+        let queued = copy.map { copy in split.past.filter { $0.id == copy.id || $0.isPart(of: copy) } } ?? split.now
         var ops = DrainOrder.order(queued.filter { !unclearOps.contains($0.id) } + queued.filter { unclearOps.contains($0.id) })
         for op in ops where op.isMarked { ledger.sent[op.key] = op.id }
-        sync.set(online: true, pending: ops.count, syncing: !ops.isEmpty)
+        if copy == nil { sync.set(online: true, pending: ops.count, syncing: !ops.isEmpty) }
 
         var losses = Losses()
         /// Keys of parts this pass won't send.
@@ -293,7 +345,7 @@ private extension TrackerStore {
                 // A clock's write may give way to another device's first, and a
                 // change to the clock goes only over the one it was chosen for.
                 let clockWrite = try await settleClock(op, generation: generation)
-                guard generation == self.generation else { return }
+                guard generation == self.generation else { return end }
                 switch clockWrite {
                 case .toSend, .written: break
                 case .waits:
@@ -311,19 +363,20 @@ private extension TrackerStore {
                 if isOccurrence {
                     record = try await putMergedOccurrence(op, generation: generation)
                     if record == nil {
-                        guard generation == self.generation else { return }
+                        guard generation == self.generation else { return end }
                         // Nothing queued needs this one first, so the rest goes on.
                         waiting.insert(op.id)
                         continue
                     }
                 } else if clockWrite == .toSend {
-                    try await send(op)
+                    let limit = try await send(op)
+                    if generation == self.generation { noteHostLimit(limit) }
                 }
                 guard generation == self.generation else {
                     // Another account is bound. The write landed, so its op
                     // goes, and nothing else of it touches this session.
                     try? outbox.deleteIf(key: op.key, matching: op)
-                    return
+                    return end
                 }
                 unclear = 0
                 unclearOps.remove(op.id)
@@ -336,9 +389,10 @@ private extension TrackerStore {
                     refusedChanged()
                 }
                 if isOccurrence, let record { occurrenceFlushed(op, written: record) }
-                sync.set(pending: outbox.count(for: did))
+                sync.set(pending: outbox.pending(for: did))
             } catch {
-                guard generation == self.generation else { return }
+                guard generation == self.generation else { return end }
+                noteHostLimit(XRPCError(error).limit)
                 // A host that doesn't serve spaces never will for this op, and
                 // holding it would hold everything queued behind it. The names
                 // come as the host gave them: no SDK reads a space's answer.
@@ -355,12 +409,13 @@ private extension TrackerStore {
                     waiting.formUnion(([op] + parts).map(\.id))
                     unclear += 1
                     if unclear < StoreLimits.unclearAnswers { continue }
-                    return stop(ops[(i + 1)...], losses)
+                    return stop(ops[(i + 1)...], losses, copy: copy, error)
                 }
                 if !isFinal, retryable(error, online: isOnline) {
                     if op.isMarked { ledger.ambiguous.insert(op.id) }
-                    return stop(ops[(i + 1)...], losses)
+                    return stop(ops[(i + 1)...], losses, copy: copy, error)
                 }
+                end.isRefused = true
                 unclear = 0
                 unclearOps.remove(op.id)
                 if op.part != nil {
@@ -380,7 +435,7 @@ private extension TrackerStore {
                 do {
                     fate = try decideRefused(op)
                 } catch {
-                    return stop(ops[i...], losses)
+                    return stop(ops[i...], losses, copy: copy, error)
                 }
                 switch fate {
                 case .unchanged: break
@@ -408,23 +463,31 @@ private extension TrackerStore {
                 }
             }
         }
+        end.isWaiting = !waiting.isEmpty
+        guard copy == nil else {
+            outbox.store()
+            settle(losses)
+            return end
+        }
         // On a full disk, or the next launch sends older versions again.
         if !outbox.store(), !waiting.isEmpty { sayUnstored() }
-        let left = outbox.count(for: did)
+        let left = outbox.pending(for: did)
         sync.set(online: true, pending: left, syncing: false)
         settle(losses)
         // Queued or replaced while the pass ran; the flush it scheduled may
         // have come and only joined this one.
-        if left > 0, outbox.ops(for: did).contains(where: { !waiting.contains($0.id) }) { scheduleFlush() }
+        if left > 0, DrainOrder.split(outbox.ops(for: did)).now.contains(where: { !waiting.contains($0.id) }) { scheduleFlush() }
+        return end
     }
 
     /// The pass ends early. The ops it never sent are no longer taken; the one
     /// it stopped at stays so, since it may have landed.
-    func stop(_ unsent: ArraySlice<OutboxOp>, _ losses: Losses) {
+    func stop(_ unsent: ArraySlice<OutboxOp>, _ losses: Losses, copy: OutboxOp?, _ error: any Error) -> PassEnd {
         for op in unsent where ledger.sent[op.key] == op.id { ledger.sent[op.key] = nil }
-        if !outbox.store() { sayUnstored() }
-        sync.set(online: isOnline, syncing: false)
+        if !outbox.store(), copy == nil { sayUnstored() }
+        if copy == nil { sync.set(online: isOnline, syncing: false) }
         settle(losses)
+        return PassEnd(isRefused: !losses.dropped.isEmpty, isWaiting: true, error: error)
     }
 
     /// Says what the pass threw away, then reads the host's copy back.
@@ -452,17 +515,19 @@ private extension TrackerStore {
         return nil
     }
 
-    func send(_ op: OutboxOp) async throws {
+    func send(_ op: OutboxOp) async throws -> RateLimit? {
         switch (op.type, op.space) {
         case (.put, let space?):
-            try await services.spacePutRecord(space: space, did: op.did, collection: op.collection, rkey: op.rkey,
-                                              record: op.record ?? [:])
+            return try await services.spacePutRecord(space: space, did: op.did, collection: op.collection, rkey: op.rkey,
+                                                     record: op.record ?? [:])
         case (.put, nil):
-            try await services.putRecord(did: op.did, collection: op.collection, rkey: op.rkey, record: op.record ?? [:])
+            return try await services.putRecord(did: op.did, collection: op.collection, rkey: op.rkey, record: op.record ?? [:])
         case (.delete, let space?):
             try await services.spaceDeleteRecord(space: space, did: op.did, collection: op.collection, rkey: op.rkey)
+            return nil
         case (.delete, nil):
             try await services.deleteRecord(did: op.did, collection: op.collection, rkey: op.rkey)
+            return nil
         }
     }
 

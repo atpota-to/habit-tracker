@@ -46,6 +46,7 @@ public extension TrackerStore {
             guard generation == self.generation else { return }
             if readsHere { await syncHealth(tracker.uri, HealthDue(days: healthDays(Self.healthFirstRead), force: true)) }
             guard generation == self.generation else { return }
+            continueHealthPast()
             saveRecentToHealth()
         }
         return true
@@ -129,10 +130,18 @@ extension TrackerStore {
 
     /// Takes its queued copies out of the queue, each with its private part.
     /// One the drain has already sent can't be called back.
-    func purgeHealthPuts(of uri: String) {
-        guard let did, let tracker = currentTracker(uri) else { return }
-        let isWorkout = Workout.isWorkout(tracker), queued = outbox.ops(for: did)
-        let puts = queued.filter { isHealthPut($0, isWorkout: isWorkout) && $0.record?["tracker"]?.stringValue == uri }
+    ///
+    /// - Parameter held: only those the gate no longer lets go.
+    func purgeHealthPuts(of uri: String, held: Bool = false) {
+        guard let did else { return }
+        // Of one that is gone, only what the pass queued.
+        let isWorkout = currentTracker(uri).map(Workout.isWorkout) ?? true, queued = outbox.ops(for: did)
+        let puts = queued.filter { op in
+            guard isHealthPut(op, isWorkout: isWorkout), op.record?["tracker"]?.stringValue == uri else { return false }
+            guard held else { return true }
+            if case .drop? = healthHold(op) { return true }
+            return false
+        }
         guard !puts.isEmpty else { return }
         let parts = queued.filter { op in puts.contains { op.isPart(of: $0) } }
         let gone = Set((puts + parts).map(\.id))
@@ -145,9 +154,20 @@ extension TrackerStore {
         for op in puts { journal.flushed(op, dropped: true) }
         for part in parts { dropHeldPart(part) }
         health.ledger.uncopied(Set(puts.map(\.rkey)), from: uri)
+        pastTakenOut(puts, of: uri)
         bumpPending()
         health.log(.info, "health: \(puts.count) queued copies removed")
         reloadSoon()
+    }
+
+    /// Past copies taken out of the queue unsent weren't made after all: their
+    /// days may be copied again, and those done with begin after them (26
+    /// §4.5). A workout's key in the ledger says the same.
+    private func pastTakenOut(_ puts: [OutboxOp], of uri: String) {
+        guard let done = health.device.entry(uri)?.receipt?.copy?.pastDone,
+              let newest = puts.filter(\.isPastCopy).compactMap({ $0.record?["date"]?.stringValue }).max(by: Analytics.precedes),
+              let after = CheckinModel(cal: clock.cal).addDays(newest, 1), Analytics.precedes(done, after) else { return }
+        health.device.update(uri) { $0.receipt?.copy?.pastDone = after }
     }
 
     /// The private part of a write that isn't sent: this device's copy of it
@@ -258,7 +278,10 @@ extension TrackerStore {
         }
         try? outbox.deleteIf(key: op.key, matching: op)
         journal.flushed(op, dropped: true)
-        if let uri = op.record?["tracker"]?.stringValue { health.ledger.uncopied([op.rkey], from: uri) }
+        if let uri = op.record?["tracker"]?.stringValue {
+            health.ledger.uncopied([op.rkey], from: uri)
+            pastTakenOut([op], of: uri)
+        }
         return parts.map(\.key)
     }
 
