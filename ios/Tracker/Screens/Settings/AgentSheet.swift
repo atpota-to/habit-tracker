@@ -32,7 +32,7 @@ struct AgentSheet: View {
             Button("Copy") { Task { await copy() } }
                 .buttonStyle(.concept(.secondary, busy: model.making == .copy, busyLabel: "Copying"))
                 .disabled(!isReady || model.making == .file)
-            Button("Download SKILL.md") { Task { file = await model.skillFile() } }
+            Button("Download SKILL.md") { SaveLog.say("action agent"); Task { file = await model.skillFile() } }
                 .buttonStyle(.concept(.primary, full: true, busy: model.making == .file, busyLabel: "Making the file"))
                 .disabled(!isReady || model.making == .copy)
                 .accessibilityFocused($isAtDownload)
