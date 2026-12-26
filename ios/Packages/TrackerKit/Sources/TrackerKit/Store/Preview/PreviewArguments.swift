@@ -40,6 +40,8 @@
 //   -glance                   the phone's own widgets, controls and Live Activity
 //                             show the sample account; with `-now` at the
 //                             phone's time, which is what they go by
+//   -deleting [<state>], -deletes <state>, -keep <new|on>
+//                             the account's data being deleted (`PreviewDeletion`)
 
 #if DEBUG
 import Foundation
@@ -142,6 +144,12 @@ public struct PreviewArguments: Sendable, Hashable {
     /// nil: there is no Apple Health.
     public var health: Health?
     public var glance: Bool
+    /// The account's deletion had begun when the app last closed.
+    public var deleting: Bool
+    /// Where a deletion comes to stand; nil: it goes to its end.
+    public var deletes: DeletionSample?
+    /// nil: what this launch leaves on the device goes with it.
+    public var keep: Keep?
 
     /// `variant` as `-fixture` takes it: `default`, `evening:3`, `signed-out`.
     public init(_ variant: String = "default", route: String? = nil, now: String? = nil, clock: String? = nil, social: Bool = false,
@@ -149,7 +157,8 @@ public struct PreviewArguments: Sendable, Hashable {
                 booting: Bool = false, firstLoad: FirstLoad? = nil, cold: Bool = false, units: Units? = nil,
                 unread: Bool = false, push: Push = .granted, stripe: Stripe? = nil, supportState: SupportSample? = nil,
                 storeKit: Bool = false, referrals: Int = 0, referral: String? = nil, accounts: Bool = false,
-                bskyProfile: Bool = false, bskyLookup: HostMode? = nil, health: Health? = nil, glance: Bool = false) {
+                bskyProfile: Bool = false, bskyLookup: HostMode? = nil, health: Health? = nil, glance: Bool = false,
+                deleting: Bool = false, deletes: DeletionSample? = nil, keep: Keep? = nil) {
         var flags = variant.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
         signedOut = flags.contains("signed-out")
         flags = flags.compactMap { flag in
@@ -167,7 +176,7 @@ public struct PreviewArguments: Sendable, Hashable {
         self.appView = appView
         // The variant's private parts live in the personal space, so the web
         // makes the run say whether there is one; here there is.
-        self.spaces = spaces == .unset && flags.contains("private-fields") ? .on : spaces
+        self.spaces = spaces == .unset && (flags.contains("private-fields") || deletes?.needsSpaces == true) ? .on : spaces
         self.host = host
         self.offline = offline
         self.booting = booting
@@ -186,6 +195,9 @@ public struct PreviewArguments: Sendable, Hashable {
         self.bskyLookup = bskyLookup
         self.health = health
         self.glance = glance
+        self.deleting = deleting
+        self.deletes = deletes
+        self.keep = keep
     }
 
     /// The arguments of a launch, the app's own name first or not. nil when
@@ -232,7 +244,8 @@ public struct PreviewArguments: Sendable, Hashable {
                   supportState: try one(.supportState, SupportSample.self), storeKit: has(.storeKit),
                   referrals: try value(.referrals).map(Self.referrals) ?? 0, referral: value(.referral), accounts: has(.accounts),
                   bskyProfile: has(.bskyProfile), bskyLookup: try one(.bskyProfile, HostMode.self), health: try one(.health, Health.self),
-                  glance: has(.glance))
+                  glance: has(.glance), deleting: has(.deleting),
+                  deletes: try one(.deletes, DeletionSample.self) ?? one(.deleting, DeletionSample.self), keep: try one(.keep, Keep.self))
     }
 
     private enum Flag: String {
@@ -241,6 +254,7 @@ public struct PreviewArguments: Sendable, Hashable {
         case unread = "-unread", push = "-push", stripe = "-stripe", supportState = "-support-state", storeKit = "-storekit"
         case referrals = "-referrals", referral = "-referral"
         case accounts = "-accounts", bskyProfile = "-bsky-profile", health = "-health", glance = "-glance"
+        case deleting = "-deleting", deletes = "-deletes", keep = "-keep"
 
         var takesValue: Bool {
             switch self {
@@ -249,7 +263,7 @@ public struct PreviewArguments: Sendable, Hashable {
             }
         }
 
-        var valueIsOptional: Bool { self == .social || self == .spaces || self == .bskyProfile }
+        var valueIsOptional: Bool { self == .social || self == .spaces || self == .bskyProfile || self == .deleting }
     }
 
     private static func unknown(_ flag: Flag, _ word: String, _ known: [String]) -> PreviewArgumentError {

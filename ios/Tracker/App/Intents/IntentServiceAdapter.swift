@@ -58,6 +58,8 @@ import TrackerKit
     /// The account you're in, once something of it is here.
     private func signedIn() async throws -> String {
         await parts.start()
+        // An account being deleted is bound to nothing.
+        if let did = parts.session()?.did, !store.mayWrite(did) { throw IntentFailure.deleting }
         guard let did = store.did else { throw IntentFailure.signedOut }
         let store = store
         await wait(patience.load) { store.trackersReady || store.did != did }

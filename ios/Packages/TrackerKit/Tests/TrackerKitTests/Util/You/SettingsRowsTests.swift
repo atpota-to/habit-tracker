@@ -27,7 +27,7 @@ import Testing
     @Test func theSettingsPage() {
         let rows = Self.rows(Self.inputs())
         #expect(rows.map(\.id) == [.checkins, .pause, .visibility, .engagement, .streak, .spaces, .autoShare, .theme, .units, .accounts, .notifications,
-                                   .blocked, .data, .agent, .invite, .replay, .privacy, .terms, .contact, .acknowledgements])
+                                   .blocked, .data, .agent, .deleteAccount, .invite, .replay, .privacy, .terms, .contact, .acknowledgements])
         #expect(rows.map(\.label) == [
             "Check-ins, 3", "Pause check-ins, Off", "New trackers start as, Off your profile", "Who can like and reply, People you follow",
             "Show my streak on my profile, Off", "Private spaces, 2 groups", "Post to Bluesky as you log, On", "Theme, System", "Units, Metric",

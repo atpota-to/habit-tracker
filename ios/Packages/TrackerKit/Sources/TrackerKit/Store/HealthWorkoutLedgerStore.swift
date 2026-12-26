@@ -57,6 +57,12 @@ extension HealthWorkoutLedger: HealthFileState {
         held.forget { $0.removeAll(did: did) }
     }
 
+    /// The same for one whose data was deleted; whether it went. `isAlone`: no
+    /// other account is on this device (`HealthFile.erase`).
+    func eraseAll(did: String, isAlone: Bool) -> Bool {
+        held.erase(isAlone: isAlone) { $0.removeAll(did: did) }
+    }
+
     /// On foreground: `HealthDeviceStore.reload`.
     public func reload() { held.reload() }
 }

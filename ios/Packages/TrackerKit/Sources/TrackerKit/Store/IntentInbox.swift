@@ -94,6 +94,30 @@ public protocol InboxFile: Sendable {
         replay(mine)
     }
 
+    /// Drops what was asked as an account that leaves this device for good.
+    /// None of it is done.
+    public func drop(_ did: String) {
+        do {
+            _ = try file.take { line in Self.request(line).map { JSText.utf8Equal($0.did, did) } ?? false }
+        } catch {
+            log(.warning, "intent inbox: not cleared")
+        }
+    }
+
+    /// Whether anything asked as an account is still here, or can't be read.
+    public func holds(_ did: String) -> Bool {
+        var isHeld = false
+        do {
+            _ = try file.take { line in
+                if let request = Self.request(line), JSText.utf8Equal(request.did, did) { isHeld = true }
+                return false
+            }
+        } catch {
+            return true
+        }
+        return isHeld
+    }
+
     private static func request(_ line: Data) -> InboxRequest? {
         try? JSONDecoder().decode(InboxRequest.self, from: line)
     }

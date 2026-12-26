@@ -16,7 +16,7 @@ import Observation
 /// What became of a purchase handed to the backend, and so whether its
 /// transaction is finished: every answer but `.retryLater` is final (C-92).
 public enum SupportVerifyOutcome: Sendable, Hashable {
-    case verified, otherAccount, rejected, retryLater
+    case verified, otherAccount, unclaimed, rejected, retryLater
 }
 
 @MainActor @Observable public final class SupportModel {
@@ -29,6 +29,9 @@ public enum SupportVerifyOutcome: Sendable, Hashable {
 
     /// The backend's status for the active account.
     public private(set) var server: SupportServerReading = .unknown
+    /// Every way the active account's support is paid for; nil until the
+    /// backend has said (docs/design/account-deletion.md §9.2).
+    public private(set) var billing: [SupportBill]?
     public private(set) var store: AppStoreReading = .unknown
     public private(set) var offers: SupportOffersReading = .unavailable
     public private(set) var activity: SupportActivity = .idle
@@ -36,6 +39,10 @@ public enum SupportVerifyOutcome: Sendable, Hashable {
     public private(set) var token: SupportTokenReading = .unknown
     /// The backend said this Apple Account's subscription is another account's.
     public private(set) var linkedElsewhere = false
+    /// The backend said this Apple Account's subscription is no account's.
+    public private(set) var unclaimed = false
+    /// The backend has said this session that it is the active account's.
+    public private(set) var claimed = false
     public private(set) var canMakePayments = true
 
     /// The session token an account's calls go out with; nil when it isn't
@@ -64,6 +71,8 @@ public enum SupportVerifyOutcome: Sendable, Hashable {
     /// apart any other way after a switch.
     @ObservationIgnored private var holders: [Purchase: String] = [:]
     @ObservationIgnored private var refusals: [Purchase: Set<String>] = [:]
+    /// Those that belong to no account, until a Restore claims them.
+    @ObservationIgnored private var ownerless: Set<Purchase> = []
 
     /// A subscription as the backend answers for it. A new start after a lapse
     /// keeps the original transaction but carries the token of the account that
@@ -115,7 +124,8 @@ public enum SupportVerifyOutcome: Sendable, Hashable {
         #endif
         return SupportInputs(
             backendConfigured: backendConfigured, signedIn: signedIn, online: online, canMakePayments: canMakePayments, server: server,
-            store: store, offers: offers, activity: activity, token: token, linkedElsewhere: linkedElsewhere)
+            store: store, offers: offers, activity: activity, token: token, linkedElsewhere: linkedElsewhere,
+            unclaimed: unclaimed, claimed: claimed)
     }
 
     /// Whether the active account wears the badge.
@@ -134,9 +144,29 @@ public enum SupportVerifyOutcome: Sendable, Hashable {
     /// carries a token needs the account's own to tell, so it is asked for
     /// here as well as by the sheet.
     private func placeSubscription() {
-        guard let did, case .subscription(let s) = store else { return }
-        linkedElsewhere = isKnownElsewhere(Purchase(s), from: did)
+        guard let did, case .subscription(let s) = store else {
+            (unclaimed, claimed) = (false, false)
+            return
+        }
+        place(Purchase(s), for: did)
         if s.appAccountToken != nil { wantToken() }
+    }
+
+    private func place(_ purchase: Purchase, for did: String) {
+        linkedElsewhere = isKnownElsewhere(purchase, from: did)
+        unclaimed = ownerless.contains(purchase)
+        claimed = holders[purchase] == did
+    }
+
+    /// The sheet opened. A subscription that carries another account's token
+    /// is that account's, or nobody's since it deleted its data, which only
+    /// the backend can say. Asked once a session.
+    public func askWhose() async {
+        guard let did, case .subscription(let s) = store, let theirs = s.appAccountToken, case .ready(let mine) = token,
+              theirs.lowercased() != mine.lowercased(), s.entitles || s.renewal == .inBillingRetry else { return }
+        let purchase = Purchase(s)
+        guard holders[purchase] == nil, refusals[purchase] == nil, !ownerless.contains(purchase) else { return }
+        _ = await answer(s, for: did, claim: false)
     }
 
     /// Whether the backend has said that a subscription isn't `did`'s.
@@ -190,6 +220,7 @@ public enum SupportVerifyOutcome: Sendable, Hashable {
         endRead()
         if info.ok {
             answered(info.supporter)
+            billing = info.billing ?? billing
         } else if case .answered = server {
             // A failed read changes nothing this account already knew: a
             // supporter is never offered a plan again on a flaky connection.
@@ -264,10 +295,17 @@ public enum SupportVerifyOutcome: Sendable, Hashable {
     /// Hands a subscription to the backend, which decides whose it is. The
     /// outcome says whether its transaction is finished, whichever account is
     /// active by then. With nobody signed in it waits.
-    public func verify(_ s: AppStoreSubscription) async -> SupportVerifyOutcome {
+    ///
+    /// - Parameter claim: Restore was pressed: one that is no account's
+    ///   becomes this one's. Nothing else claims one.
+    public func verify(_ s: AppStoreSubscription, claim: Bool = false) async -> SupportVerifyOutcome {
         guard let did else { return .retryLater }
+        return await answer(s, for: did, claim: claim)
+    }
+
+    private func answer(_ s: AppStoreSubscription, for did: String, claim: Bool) async -> SupportVerifyOutcome {
         let answer = await service.verifyAppStore(token: await sessionToken(did), signedTransaction: s.signedTransaction,
-                                                  signedRenewalInfo: s.signedRenewalInfo)
+                                                  signedRenewalInfo: s.signedRenewalInfo, claim: claim)
         let active = did == self.did
         let purchase = Purchase(s)
         // The App Store may hold another subscription by now, which this
@@ -276,18 +314,28 @@ public enum SupportVerifyOutcome: Sendable, Hashable {
         switch answer {
         case .supporter(let info):
             holders[purchase] = did
+            ownerless.remove(purchase)
             if active {
                 answered(info)
-                linkedElsewhere = isKnownElsewhere(held, from: did)
+                place(held, for: did)
                 // A status read sent before this answer may not count the purchase.
                 if reading != nil { endRead() }
             }
             return .verified
         case .otherAccount:
             refusals[purchase, default: []].insert(did)
+            ownerless.remove(purchase)
             if holders[purchase] == did { holders[purchase] = nil }
-            if active { linkedElsewhere = isKnownElsewhere(held, from: did) }
+            if active { place(held, for: did) }
             return .otherAccount
+        case .unclaimed(let info):
+            ownerless.insert(purchase)
+            holders[purchase] = nil
+            if active {
+                answered(info)
+                place(held, for: did)
+            }
+            return .unclaimed
         case .rejected:
             return .rejected
         case .unavailable:
@@ -328,6 +376,7 @@ public enum SupportVerifyOutcome: Sendable, Hashable {
         asking = [:]
         holders = [:]
         refusals = [:]
+        ownerless = []
     }
 
     private func leaveAccount() {
@@ -337,8 +386,10 @@ public enum SupportVerifyOutcome: Sendable, Hashable {
         reading = nil
         lastRead = nil
         server = .unknown
+        billing = nil
         token = .unknown
         linkedElsewhere = false
+        (unclaimed, claimed) = (false, false)
         activity = .idle
     }
 

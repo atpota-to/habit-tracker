@@ -113,6 +113,7 @@ import TrackerKit
         case .notifications: router.openNotifications()
         case .blocked: router.openBlockedAccounts()
         case .invite: router.openInvites()
+        case .deleteAccount: router.openDeleteAccount()
         case .acknowledgements: router.openAcknowledgements()
         default: assertionFailure("\(row) opens no page")
         }
@@ -129,6 +130,7 @@ extension SettingsRows.RowID {
         case .notifications: .notifications
         case .blocked: .blockedAccounts
         case .invite: .invites
+        case .deleteAccount: .deleteAccount
         case .acknowledgements: .acknowledgements
         default: nil
         }

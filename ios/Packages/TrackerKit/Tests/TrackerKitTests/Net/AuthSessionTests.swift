@@ -338,9 +338,9 @@ private let home = "to.atpota.tracker://oauth/callback"
         #expect(await stage.auth.signOutAccount(a) == SignOutResult(ok: false))
         #expect(await stage.auth.signOutAccount("") == SignOutResult(ok: false))
 
-        #expect(await stage.auth.forgetAccount(a) == false)
+        #expect(await stage.auth.forgetAccount(a) == .refused)
         #expect(stage.coordinator.calls.isEmpty)
-        #expect(await stage.auth.forgetAccount(b))
+        #expect(await stage.auth.forgetAccount(b) == .forgotten)
         #expect(stage.coordinator.calls == ["forgetAccountOnDevice(did:plc:b)"] && stage.auth.accounts.map(\.id) == [a])
     }
 

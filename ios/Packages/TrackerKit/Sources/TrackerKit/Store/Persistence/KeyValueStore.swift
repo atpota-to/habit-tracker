@@ -22,6 +22,9 @@ public protocol KeyValueStore: Sendable {
     func setData(_ value: Data?, forKey key: String)
     /// Removes every key that starts with `prefix` (compared by code units).
     func removeAll(withPrefix prefix: String)
+    /// Every key held that starts with `prefix` (compared by code units), in
+    /// no order.
+    func keys(withPrefix prefix: String) -> [String]
 }
 
 /// `UserDefaults`: the App Group's suite in the app, so the widget and the
@@ -57,9 +60,11 @@ public final class UserDefaultsKeyValueStore: KeyValueStore, @unchecked Sendable
     /// `dictionaryRepresentation()` also lists the system's own domains;
     /// removing one of their keys from this suite changes nothing there.
     public func removeAll(withPrefix prefix: String) {
-        for key in defaults.dictionaryRepresentation().keys where key.utf8.starts(with: prefix.utf8) {
-            defaults.removeObject(forKey: key)
-        }
+        for key in keys(withPrefix: prefix) { defaults.removeObject(forKey: key) }
+    }
+
+    public func keys(withPrefix prefix: String) -> [String] {
+        defaults.dictionaryRepresentation().keys.filter { $0.utf8.starts(with: prefix.utf8) }
     }
 }
 
@@ -95,6 +100,10 @@ public final class MemoryKeyValueStore: KeyValueStore {
         values.withLock { all in
             all = all.filter { !$0.key.utf8.starts(with: prefix.utf8) }
         }
+    }
+
+    public func keys(withPrefix prefix: String) -> [String] {
+        values.withLock { $0.keys.filter { $0.utf8.starts(with: prefix.utf8) } }
     }
 
     /// Every key held, sorted: what a test asks after a sign-out.

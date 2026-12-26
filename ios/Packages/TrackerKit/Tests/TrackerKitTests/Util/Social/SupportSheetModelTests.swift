@@ -396,6 +396,8 @@ private func through(_ sources: String...) -> SupportServerReading {
             (thanks, "The App Store couldn’t take the last payment. Your badge stays until Saturday 24 October while it tries again.", manage, false)
         case .billingRetry:
             ("Your support didn’t renew.", "The App Store is still trying to take the payment. The badge comes back once it does.", manage, false)
+        case .unclaimed:
+            (SupportWords.pitch, "This Apple Account pays for support that isn’t linked to an account. Restore it to this one?", [.claim], false)
         case .linkedElsewhere:
             (SupportWords.pitch, "This Apple Account already supports the app for another account you use here.", manage, false)
         case .web: (thanks, "You support the app on the web. You can change it there.", [], false)

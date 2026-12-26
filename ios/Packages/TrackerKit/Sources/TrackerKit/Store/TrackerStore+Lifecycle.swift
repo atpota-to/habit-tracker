@@ -11,10 +11,12 @@ public extension TrackerStore {
     /// `initTrackers`: binds an account. What this device saved of it is
     /// painted at once, the writes still queued for it laid over (C-43), and a
     /// resync starts. For the account already bound it only takes a handle it
-    /// lacked; another one's is reset first.
+    /// lacked; another one's is reset first. One whose deletion has begun is
+    /// never bound (docs/design/account-deletion.md §7).
     func initialize(did next: String, handle: String?) {
         guard !next.isEmpty else { return }
         if let did, did != next { reset() }
+        guard mayWrite(next) else { return }
         let handle = handle.flatMap { $0.isEmpty ? nil : $0 }
         if let handle { self.handle = handle }
         guard did == nil else { return }

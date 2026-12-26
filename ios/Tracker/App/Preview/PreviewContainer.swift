@@ -33,7 +33,10 @@ extension AppContainer {
             notifications: world.arguments.push == .system ? SystemNotifications()
                 : notifications ?? PreviewNotifications(world.arguments.push),
             files: world.files, glance: glance ?? (showsWidgets ? .widgets : GlanceSystem()),
-            widgetSnapshot: showsWidgets ? SharedContainer.url().map { StoreFiles(container: $0).widgetSnapshot } : nil))
+            widgetSnapshot: showsWidgets ? SharedContainer.url().map { StoreFiles(container: $0).widgetSnapshot } : nil,
+            // A host that doesn't answer has been asked for the last time at
+            // once; one that limits is waited for.
+            deletionSleep: { try await Task.sleep(for: $0 > .seconds(60) ? $0 : .milliseconds(20)) }))
         container.theme.sample = .light
         container.support.sample = world.arguments.supportState.map { SupportInputs($0, now: world.clock.now()) }
         if world.arguments.storeKit { container.appStore.start() }
@@ -41,6 +44,7 @@ extension AppContainer {
         if ProcessInfo.processInfo.arguments.contains("-keep-place") { container.placesKept = UserDefaultsKeyValueStore(suiteName: SharedContainer.groupID) }
         if let route = world.route { container.router.open(address: route) }
         Task { await world.follow(container.store) }
+        if world.arguments.deleting, let state = world.arguments.deletes { Task { await PreviewDeletionRun.go(to: state, in: container) } }
         return container
     }
 

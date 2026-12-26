@@ -97,6 +97,7 @@ private struct AccountsSteps: View {
 
     @ViewBuilder private func list(_ flow: AccountsFlow) -> some View {
         let listing = model.listing
+        if let current = listing.current, model.isBeingDeleted(current) { note(AccountDeletionWords.waits) }
         ConceptList(label: "Signed in here") {
             if let current = listing.current { AccountRow(current, subtitle: AccountList.accountHandle(current), isCurrent: true) }
             ForEach(listing.others, id: \.did) { account in
@@ -123,14 +124,15 @@ private struct AccountsSteps: View {
         _ account: AccountEntry, _ flow: AccountsFlow, edit: String, editLabel: String,
         press: @escaping () -> Void, change: @escaping () -> Void
     ) -> some View {
+        let unfinished = model.isBeingDeleted(account) ? AccountDeletionWords.accountsRow : nil
         if flow.isEditing {
-            AccountRow(account, subtitle: AccountList.accountHandle(account), trailing: {
+            AccountRow(account, subtitle: unfinished ?? AccountList.accountHandle(account), trailing: {
                 Button(edit, action: change)
                     .buttonStyle(.concept(.text, size: .sm))
                     .accessibilityLabel(Text(verbatim: editLabel))
             })
         } else {
-            AccountRow(account, busy: flow.busyWords(did: account.did), action: press)
+            AccountRow(account, subtitle: unfinished, busy: flow.busyWords(did: account.did), action: press)
         }
     }
 

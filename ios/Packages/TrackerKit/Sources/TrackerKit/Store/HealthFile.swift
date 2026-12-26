@@ -21,6 +21,10 @@ public protocol HealthDeviceFile: Sendable {
     func moveAside() throws
     /// Deletes the one kept so, if there is one.
     func removeAside() throws
+    /// The one kept so; nil when there is none.
+    func readAside() throws -> Data?
+    /// Atomic, over it.
+    func writeAside(_ data: Data) throws
 }
 
 /// What such a file holds.
@@ -96,6 +100,36 @@ protocol HealthFileState: Hashable, Sendable {
             try file.removeAside()
         } catch {
             log(.warning, "\(name): the one set aside is still there")
+        }
+    }
+
+    /// `forget` for an account whose data was deleted
+    /// (docs/design/account-deletion.md §8.2). A copy set aside may be the only
+    /// one there is of another account's: with others on this device it is read
+    /// once more, and only this account's part goes, or it stays as it is.
+    ///
+    /// - Returns: whether the account's part is gone from the disk.
+    func erase(isAlone: Bool, _ make: @escaping (inout State) -> Void) -> Bool {
+        if isAlone {
+            forget(make)
+        } else {
+            change(make)
+            if keepsOldFile, !isHeld { save(state) }
+        }
+        guard let file else { return true }
+        guard !isHeld, !isUnsaved else { return false }
+        do {
+            guard let aside = try file.readAside() else { return true }
+            guard !isAlone else { return false }
+            let read = State.read(aside)
+            var next = read.state
+            make(&next)
+            guard read.whole, next != read.state else { return true }
+            if next == State() { try file.removeAside() } else { try file.writeAside(next.encoded()) }
+            return true
+        } catch {
+            log(.warning, "\(name): the one set aside wasn't gone through")
+            return false
         }
     }
 

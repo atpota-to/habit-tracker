@@ -356,4 +356,6 @@ nonisolated final class FakeHealthFile: HealthDeviceFile {
     }
 
     func removeAside() throws { state.withLock { $0.aside = nil } }
+    func readAside() throws -> Data? { aside }
+    func writeAside(_ data: Data) throws { state.withLock { $0.aside = data } }
 }

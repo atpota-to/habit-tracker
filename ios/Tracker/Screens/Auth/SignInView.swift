@@ -117,14 +117,16 @@ private struct SignInSteps: View {
 
     @ViewBuilder private func row(_ account: DeviceAccount) -> some View {
         let entry = account.entry
+        let unfinished = !auth.marks.isFlagged(entry.did) ? nil
+            : account.signedIn ? AccountDeletionWords.accountsRow : AccountDeletionWords.welcomeRow
         if flow.isEditing {
-            AccountRow(entry, trailing: {
+            AccountRow(entry, subtitle: unfinished, trailing: {
                 Button("Forget") { forget(account) }
                     .buttonStyle(.concept(.text, size: .sm))
                     .accessibilityLabel(Text(verbatim: "Forget \(AccountList.accountLabel(entry)) on this device"))
             })
         } else {
-            AccountRow(entry, busy: flow.busyWords(did: entry.did), action: { goOn(as: account, from: .account(did: entry.did)) })
+            AccountRow(entry, subtitle: unfinished, busy: flow.busyWords(did: entry.did), action: { goOn(as: account, from: .account(did: entry.did)) })
         }
     }
 
@@ -236,7 +238,12 @@ private struct SignInSteps: View {
                 let result = await auth.signOutAccount(entry.did, discardClock: flow.discardsClock(of: entry.did, at: now))
                 if !result.ok, result.reason == "clock" { return flow.refusedForClock(entry, at: now) }
             }
-            if auth.accounts.contains(where: { $0.entry.did == entry.did }) { _ = await auth.forgetAccount(entry.did) }
+            if auth.accounts.contains(where: { $0.entry.did == entry.did }) {
+                let answer = await auth.forgetAccount(entry.did, losing: flow.losesRest(of: entry.did, at: now))
+                if let words = AccountDeletionWords.forget(answer, entry, locale: clock.locale) {
+                    return flow.refusedForLoss(entry, words, at: now)
+                }
+            }
             step { $0.forgot(hasAccounts: !auth.accounts.isEmpty) }
         }
     }

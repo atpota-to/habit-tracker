@@ -36,6 +36,7 @@ struct RouteDestination: View {
         case .blockedAccounts: BlockedAccountsView()
         case .spaces: PrivateSpacesView()
         case .invites: InvitesView()
+        case .deleteAccount: DeleteAccountView()
         // Edit profile is a sheet over You (`AppRouter.isEditingProfile`).
         case .editProfile: EditProfileView()
         case .acknowledgements: AcknowledgementsView()

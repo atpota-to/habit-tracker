@@ -60,6 +60,12 @@ import TrackerKit
         write(reading())
     }
 
+    /// The trackers the file has of an account; nil when it isn't that one's.
+    func shown(of did: String) -> [String]? {
+        guard let last, last.did == did else { return nil }
+        return last.trackers.map(\.id)
+    }
+
     /// Someone is in the app again.
     func arrived() {
         left = nil
@@ -75,6 +81,9 @@ import TrackerKit
     private func write(_ next: WidgetSnapshot) {
         // Nothing of the account has been read yet: what was last known stands.
         if next.did != nil, next.did == last?.did, !store.trackersReady { return }
+        // An account being deleted is bound to nothing, and its file stays until
+        // it is gone: an intent outside the app then says why it does nothing.
+        if next.did == nil, let shown = last?.did, shown != left, !store.mayWrite(shown) { return }
         if last?.says(whatIsIn: next) == true { return }
         do {
             try next.write(to: file)

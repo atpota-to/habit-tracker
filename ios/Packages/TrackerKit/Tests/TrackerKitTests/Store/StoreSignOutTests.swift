@@ -279,6 +279,61 @@ import Testing
         #expect(rig.world.accountKeys(Self.c) == Self.kept)
     }
 
+    // MARK: Erasing one (docs/design/account-deletion.md §8)
+
+    /// Everything this device keeps under an account's name goes, what a
+    /// sign-out leaves too, and nothing of another's or the device's own.
+    @Test(arguments: [true, false])
+    func erasingAnAccount(inUse: Bool) async throws {
+        let rig = Rig(), kv = rig.world.device.kv
+        var removals = 0
+        rig.world.store.device.removeReminders = { removals += 1 }
+        await rig.world.signIn(Self.b)
+        rig.world.create(.number, "b")
+        await rig.stores.switchStores(to: Self.me)
+        rig.world.create(.number, "a")
+        rig.world.create(.number, "a2")
+        rig.world.store.snapshots.persistNow()
+        for did in [Self.b, Self.me] { rig.world.seedAccount(did) }
+        // One no version of the app has written yet, and the flag.
+        for did in [Self.b, Self.me] { kv.setString("x", forKey: "tracker-something-new-\(did)") }
+        #expect(DeletionFlags(kv: kv).begin(Self.me, DeletionFlag()))
+        ClockMemory(store: kv).writeLastClock(did: Self.b, uri: "at://\(Self.b)/to.atpota.tracker.time/x")
+        ClockMemory(store: kv).writeLastClock(did: Self.me, uri: "at://\(Self.me)/to.atpota.tracker.time/x")
+        for key in ["ui-theme", "tracker-keyboard-shortcuts", "tracker-accounts"] { kv.setString("x", forKey: key) }
+        if !inUse { await rig.stores.switchStores(to: Self.b) }
+        rig.heard.removeAll()
+
+        #expect(await rig.stores.eraseAccountOnDevice(Self.me, inUse: inUse))
+        #expect(rig.heard.first == "leaving \(Self.me) erased(inUse: \(inUse))")
+        #expect(rig.world.store.did == (inUse ? nil : Self.b) && removals == (inUse ? 1 : 0))
+        #expect(kv.keys.filter { $0.contains(Self.me) } == [DeletionFlags.key(did: Self.me)], "the flag goes last, by whoever asked")
+        #expect(!rig.world.hasSnapshot(Self.me) && rig.world.outbox.count(for: Self.me) == 0)
+        #expect(ClockMemory(store: kv).readLastClock(did: Self.me) == nil)
+
+        #expect(rig.world.hasSnapshot(Self.b) && rig.world.outbox.count(for: Self.b) == 1)
+        #expect(rig.world.accountKeys(Self.b) == StoreWorld.accountKeys && kv.string(forKey: "tracker-something-new-\(Self.b)") != nil)
+        #expect(ClockMemory(store: kv).readLastClock(did: Self.b) != nil)
+        #expect(["ui-theme", "tracker-keyboard-shortcuts", "tracker-accounts"].allSatisfy { kv.string(forKey: $0) == "x" })
+        // The queue's log keeps nothing of it for the next launch either.
+        #expect(try rig.world.device.log.open().ops(for: Self.me).isEmpty)
+    }
+
+    /// One thing that won't go, or a module that says it still holds something:
+    /// it isn't said to be gone, and the rest went all the same.
+    @Test func somethingThatStays() async throws {
+        let rig = Rig()
+        await rig.world.signIn(Self.me)
+        rig.world.create(.number, "a")
+        rig.world.seedAccount(Self.me)
+        rig.stores.stillHolds = { _ in true }
+        #expect(!(await rig.stores.eraseAccountOnDevice(Self.me, inUse: true)))
+        #expect(rig.world.outbox.count(for: Self.me) == 0 && rig.world.device.kv.keys.filter { $0.contains(Self.me) }.isEmpty)
+        rig.stores.stillHolds = { _ in false }
+        #expect(await rig.stores.eraseAccountOnDevice(Self.me, inUse: false))
+        #expect(!(await rig.stores.eraseAccountOnDevice("", inUse: false)))
+    }
+
     // MARK: Its spaces
 
     /// What this device keeps of an account's spaces waits for it through a

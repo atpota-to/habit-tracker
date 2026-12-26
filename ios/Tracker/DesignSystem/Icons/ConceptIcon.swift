@@ -13,7 +13,7 @@ nonisolated enum ConceptIcon: String, Sendable, CaseIterable {
     case yesNo, count, amount, rating, time, notes, form, project, film, plug
 
     // Everything else.
-    case check, dash, plus, minus, close, arrowRight, chevronLeft, chevronRight, chevronDown,
+    case check, dash, plus, minus, close, arrowRight, external, chevronLeft, chevronRight, chevronDown,
          dots, search, invite, bell, share, globe, eyeOff, lock, pencil, edit, noteDoc, alert,
          calendar, bubble, heart, heartFilled, flag, block, leave, people, star, offline, play, stop
     /// Apple Health, never drawn with its own icon (25 §2.4).
@@ -35,6 +35,8 @@ nonisolated enum ConceptIcon: String, Sendable, CaseIterable {
         case .plus: "plus"
         case .close: "xmark"
         case .arrowRight: "arrow.right"
+        // Out of the app: the web turns its arrow.
+        case .external: "arrow.up.right"
         case .chevronLeft: "chevron.left"
         case .chevronRight: "chevron.right"
         case .chevronDown: "chevron.down"
@@ -92,7 +94,7 @@ nonisolated enum ConceptIcon: String, Sendable, CaseIterable {
     var weight: Font.Weight {
         switch self {
         case .check: .bold
-        case .dash, .plus, .minus, .close, .arrowRight, .chevronLeft, .chevronRight, .chevronDown, .dots: .semibold
+        case .dash, .plus, .minus, .close, .arrowRight, .external, .chevronLeft, .chevronRight, .chevronDown, .dots: .semibold
         default: .medium
         }
     }

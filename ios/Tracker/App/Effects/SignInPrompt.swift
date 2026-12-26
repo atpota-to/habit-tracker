@@ -12,18 +12,21 @@ struct SignInPromptEffect: ViewModifier {
     let toasts: ToastCenter
 
     func body(content: Content) -> some View {
-        content.stateToast(SignInPrompt.isShown(isAuthenticated: auth.isAuthenticated, needsSignIn: auth.needsSignIn),
+        // An account being deleted says so on its own screen.
+        let isShown = SignInPrompt.isShown(isAuthenticated: auth.isAuthenticated, needsSignIn: auth.needsSignIn)
+            && !auth.marks.isFlagged(auth.session?.did)
+        content.stateToast(isShown,
                            SignInPrompt.toast(reason: auth.signInReason?.rawValue, online: sync.online)) {
             Task { await Self.signIn(auth, toasts) }
         }
     }
 
     /// Signs in again as the account you're in, and says what went wrong, if
-    /// anything did. `login` throws nothing: `authError` is its answer (C-137).
+    /// anything did. By its DID: a handle may be someone else's by now. `login`
+    /// throws nothing: `authError` is its answer (C-137).
     static func signIn(_ auth: AuthSession, _ toasts: ToastCenter) async {
         guard let session = auth.session else { return }
-        let handle = session.handle ?? ""
-        await auth.login(handle.isEmpty ? session.did : handle)
+        await auth.login(session.did)
         let words = AuthWords.signInErrorWords(auth.authError)
         if !words.isEmpty, words != AuthWords.cancelled { toasts.push(words, .error) }
     }

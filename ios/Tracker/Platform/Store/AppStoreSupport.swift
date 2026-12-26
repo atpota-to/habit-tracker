@@ -206,7 +206,8 @@ import UIKit
         }
     }
 
-    /// Asks the App Store again for what this Apple Account has bought.
+    /// Asks the App Store again for what this Apple Account has bought. The
+    /// one way a subscription that is no account's becomes this one's.
     /// - Parameter sync: The App Store's own, which may ask for the password.
     func restore(sync: () async throws -> Void = { try await AppStore.sync() }) async {
         guard isStarted, model.activity == .idle || model.activity == .pending else { return }
@@ -230,7 +231,10 @@ import UIKit
         model.activityChanged(isFound ? .idle : before)
         switch model.store {
         case .subscription(let held) where held.entitles || held.renewal == .inBillingRetry:
-            if held.environment != AppStore.Environment.xcode.rawValue { _ = await model.verify(held) }
+            guard held.environment != AppStore.Environment.xcode.rawValue else { return }
+            let isAsked = model.unclaimed, outcome = await model.verify(held, claim: true)
+            // Asked for by name: that it wasn't is said.
+            if isAsked, outcome == .retryLater, model.did == did { toasts.push(SupportWords.restoreFailed, .error) }
         case .unknown: toasts.push(SupportWords.restoreFailed, .error)
         default: toasts.push(SupportWords.nothingToRestore)
         }

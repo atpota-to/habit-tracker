@@ -73,7 +73,7 @@ public struct ConnectionService: Sendable {
     /// which isn't an account with nothing in it.
     public func listRepoCollections(did: String) async -> [String]? {
         do {
-            return try await agent.describeRepo(repo: did) ?? []
+            return try await agent.describeRepo(repo: did)
         } catch {
             return nil
         }

@@ -37,6 +37,8 @@ import TrackerKit
 
     var listing: AccountsFlow.Listing { AccountsFlow.Listing(auth.accounts) }
     var standing: AccountsFlow.Standing? { flow.standing(in: auth.accounts) }
+    /// Accounts whose deletion has begun and isn't over.
+    func isBeingDeleted(_ account: AccountEntry) -> Bool { auth.marks.isFlagged(account.did) }
     private var isOpen: Bool { router.overlays.open.contains { $0.id == id } }
 
     // MARK: Opening and closing
@@ -162,8 +164,12 @@ import TrackerKit
     }
 
     func forget(_ account: AccountEntry) {
+        let now = clock.now()
         Task {
-            _ = await auth.forgetAccount(account.did)
+            let answer = await auth.forgetAccount(account.did, losing: flow.losesRest(of: account.did, at: now))
+            if let words = AccountDeletionWords.forget(answer, account, locale: clock.locale) {
+                return flow.refusedForLoss(account, words, at: now)
+            }
             flow.edited(listing)
         }
     }

@@ -31,7 +31,7 @@ extension SocialServices {
 
     func leaving(_ did: String, _ why: StoreSignOut.Leaving) async {
         // One that is forgotten was never on screen.
-        if why != .forgotten { social.accountLeft() }
+        if why.isInUse { social.accountLeft() }
         if why != .switched { social.forget(did) }
     }
 }

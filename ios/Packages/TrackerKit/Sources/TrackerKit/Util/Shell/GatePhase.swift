@@ -12,6 +12,11 @@ public enum GatePhase: String, Sendable, Equatable, CaseIterable {
     /// The session is resolving; or signed in with the first load still out;
     /// or signed in, online, over an empty snapshot with no load back yet.
     case booting
+    /// An account's data was deleted here, and Done hasn't been pressed.
+    case deleted
+    /// The account you're in is being deleted, or this device couldn't let go
+    /// of one that was.
+    case deleting
     /// Nobody is signed in.
     case signedOut
     /// First run, or its replay.
@@ -41,10 +46,32 @@ public enum GatePhase: String, Sendable, Equatable, CaseIterable {
         public init(online: Bool) { self.online = online }
     }
 
+    /// The deletions this device knows of, as the gate reads them
+    /// (docs/design/account-deletion.md §4.2).
+    public struct Deletion: Sendable, Hashable {
+        /// One is done, and not yet acknowledged, whoever is signed in.
+        public var isDone: Bool
+        /// This device still holds something of one the server let go of.
+        public var isStuck: Bool
+        /// The account the app is in has begun, or its flag can't be read.
+        public var isUnderWay: Bool
+
+        public init(isDone: Bool = false, isStuck: Bool = false, isUnderWay: Bool = false) {
+            self.isDone = isDone
+            self.isStuck = isStuck
+            self.isUnderWay = isUnderWay
+        }
+    }
+
     /// `gatePhase`.
-    public static func of(auth: Auth, store: OnboardingFacts, sync: Sync, onboardingOpen: Bool) -> GatePhase {
+    public static func of(
+        auth: Auth, store: OnboardingFacts, sync: Sync, onboardingOpen: Bool, deletion: Deletion = Deletion()
+    ) -> GatePhase {
         if !auth.isReady { return .booting }
+        if deletion.isDone { return .deleted }
+        if deletion.isStuck { return .deleting }
         if !auth.isAuthenticated { return .signedOut }
+        if deletion.isUnderWay { return .deleting }
         if store.load.status == .idle || store.load.status == .loading { return .booting }
         if onboardingOpen || Onboarding.needsOnboarding(store, online: sync.online) { return .onboarding }
         if awaitingFirstLoad(auth: auth, store: store, sync: sync) { return .booting }

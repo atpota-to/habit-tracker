@@ -362,6 +362,33 @@ import TrackerKit
         #expect(locked.aside == nil && locked.data != nil)
     }
 
+    /// What was saved for an account whose data was deleted goes, and another's
+    /// stays, in the file and in a copy of it that was set aside.
+    @Test func rowsOfOneAccountErased() throws {
+        struct Row: Codable, Equatable, Sendable { var did: String }
+        func encoded(_ rows: [String: Row]) throws -> Data { try PropertyListEncoder().encode(rows) }
+        func held(_ data: Data?) throws -> [String] { try PropertyListDecoder().decode([String: Row].self, from: try #require(data)).keys.sorted() }
+        let both = try encoded(["1": Row(did: "a"), "2": Row(did: "b")]), file = FakeHealthFile(both)
+        try file.writeAside(both)
+        var table = HealthTable<Row>(file)
+        try table.erase(isAlone: false) { $0.did == "a" }
+        #expect(try held(file.data) == ["2"] && held(file.aside) == ["2"])
+        try table.erase(isAlone: false) { $0.did == "a" }
+        #expect(file.writes == 1, "nothing of it is left to write")
+        try file.writeAside(encoded(["1": Row(did: "a")]))
+        try table.erase(isAlone: false) { $0.did == "a" }
+        #expect(file.aside == nil)
+        // One that can't be read stays, unless nobody else is here.
+        try file.writeAside(Data("no".utf8))
+        try table.erase(isAlone: false) { $0.did == "a" }
+        #expect(file.aside == Data("no".utf8))
+        try table.erase(isAlone: true) { $0.did == "b" }
+        #expect(try file.aside == nil && held(file.data).isEmpty)
+        // A locked file isn't said to be clear.
+        var locked = HealthTable<Row>(FakeHealthFile(both, isLocked: true))
+        #expect(throws: CocoaError.self) { try locked.erase(isAlone: false) { $0.did == "a" } }
+    }
+
     // MARK: Permission
 
     @Test func whatPermissionSays() async {

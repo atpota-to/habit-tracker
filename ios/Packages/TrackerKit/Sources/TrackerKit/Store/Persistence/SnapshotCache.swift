@@ -147,6 +147,11 @@ import Synchronization
         }
     }
 
+    /// Whether anything of the account is kept, or on its way to be.
+    func holds(_ did: String) -> Bool {
+        pending?.did == did || inHand[did] != nil || FileManager.default.fileExists(atPath: files.snapshot(did: did).path)
+    }
+
     /// Deletes the account's file, after any write on its way.
     public func remove(did: String) {
         if pending?.did == did { _ = takePending() }

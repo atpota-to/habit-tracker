@@ -23,6 +23,17 @@ nonisolated struct KeptPlaces: Codable, Equatable, Sendable {
         kv.setData(places.flatMap { try? JSONEncoder().encode($0) }, forKey: key)
     }
 
+    /// Forgets those of an account whose data was deleted; what can't be read
+    /// may be its own.
+    static func forget(_ did: String, in kv: any KeyValueStore) {
+        if areKept(of: did, in: kv) { keep(nil, in: kv) }
+    }
+
+    static func areKept(of did: String, in kv: any KeyValueStore) -> Bool {
+        guard let kept = kv.data(forKey: key) else { return false }
+        return (try? JSONDecoder().decode(KeptPlaces.self, from: kept)).map { $0.did == did } ?? true
+    }
+
     /// What was kept, once.
     static func take(from kv: any KeyValueStore) -> KeptPlaces? {
         guard let kept = kv.data(forKey: key) else { return nil }

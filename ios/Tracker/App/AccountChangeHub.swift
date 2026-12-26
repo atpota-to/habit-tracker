@@ -44,6 +44,11 @@ import TrackerKit
         signOut.arrived = { [self] did in
             for place in Place.allCases { await handlers[place]?.arrived(did) }
         }
+        signOut.stillHolds = { [self] did in
+            var isHeld = false
+            for place in Place.allCases where await handlers[place]?.stillHolds(did) == true { isHeld = true }
+            return isHeld
+        }
     }
 }
 
@@ -55,20 +60,26 @@ import TrackerKit
     private let router: AppRouter
     private let watchers: AppWatchers
     private let images: URLSession
+    /// Where the pages it was at are kept.
+    private let places: () -> any KeyValueStore
 
-    init(router: AppRouter, watchers: AppWatchers, images: URLSession) {
+    init(router: AppRouter, watchers: AppWatchers, images: URLSession, places: @escaping () -> any KeyValueStore) {
         self.router = router
         self.watchers = watchers
         self.images = images
+        self.places = places
     }
 
     func leaving(_ did: String, _ why: StoreSignOut.Leaving) async {
         ExportFile.clearSent()
         if why != .switched { ImageSession.forgetSeen(images) }
-        guard why != .forgotten else { return }
+        if why.isErased { KeptPlaces.forget(did, in: places()) }
+        guard why.isInUse else { return }
         router.startOver()
         watchers.startOver()
     }
+
+    func stillHolds(_ did: String) async -> Bool { KeptPlaces.areKept(of: did, in: places()) }
 }
 
 /// What a widget or an intent asked for goes in as the account that asked.
@@ -82,20 +93,47 @@ import TrackerKit
     }
 
     func leaving(_ did: String, _ why: StoreSignOut.Leaving) async {
+        // What an account asked for that is being deleted is never done.
+        if why.isErased { return inbox.drop(did) }
         if why != .forgotten { donations.withoutDonating { inbox.drain() } }
     }
+
+    func stillHolds(_ did: String) async -> Bool { inbox.holds(did) }
 }
 
 /// Apple Health's part: what an account's trackers read, and what was agreed,
 /// go with it, and its figures here. The next account's are asked for at once.
 @MainActor final class HealthAccountHandler: AccountChangeHandler {
     private let store: TrackerStore
+    /// nil in a sample account, which saves nothing there.
+    private let sync: HealthSync?
+    /// Whether nobody but this account has signed in on this device.
+    private let isAlone: @MainActor (_ did: String) async -> Bool
+    /// Those of whom something couldn't be taken off this device.
+    private var kept: Set<String> = []
 
-    init(_ store: TrackerStore) { self.store = store }
+    init(_ store: TrackerStore, _ sync: HealthSync? = nil, isAlone: @escaping @MainActor (_ did: String) async -> Bool = { _ in false }) {
+        self.store = store
+        self.sync = sync
+        self.isAlone = isAlone
+    }
 
     func leaving(_ did: String, _ why: StoreSignOut.Leaving) async {
-        if why != .switched { store.forgetHealth(did: did) }
+        if why.isErased {
+            let isAlone = await isAlone(did)
+            var isGone = store.eraseHealth(did: did, isAlone: isAlone)
+            do {
+                try await sync?.forgetSaved(ofAccount: did, isAlone: isAlone)
+            } catch {
+                isGone = false
+            }
+            if isGone { kept.remove(did) } else { kept.insert(did) }
+        } else if why != .switched {
+            store.forgetHealth(did: did)
+        }
     }
+
+    func stillHolds(_ did: String) async -> Bool { kept.contains(did) }
 
     func arrived(_ did: String) async {
         let store = store

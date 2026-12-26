@@ -26,6 +26,10 @@ public struct XRPCAgent: RepoAgent {
         try await client.proxyCall(.POST, nsid, body: input, as: did)
     }
 
+    public func limited(_ nsid: String, input: JSONObject) async throws -> (output: JSONValue, limit: RateLimit?) {
+        try await client.proxyWrite(nsid, body: input, as: did)
+    }
+
     public func uploadBlob(_ bytes: Data, encoding: String?) async throws -> JSONValue {
         try await client.uploadBlob(bytes, encoding: encoding, as: did)
     }

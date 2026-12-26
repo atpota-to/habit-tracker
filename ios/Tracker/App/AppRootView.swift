@@ -43,7 +43,9 @@ struct AppRootView: View {
         return GatePhase.of(
             auth: GatePhase.Auth(isReady: auth.isReady, isAuthenticated: auth.isAuthenticated, offline: auth.offline),
             store: store.onboardingFacts, sync: GatePhase.Sync(online: container.sync.online),
-            onboardingOpen: container.onboarding.open)
+            onboardingOpen: container.onboarding.open,
+            deletion: GatePhase.Deletion(isDone: auth.marks.note != nil, isStuck: auth.marks.stuck != nil,
+                                         isUnderWay: auth.marks.isFlagged(auth.session?.did)))
     }
 }
 
@@ -60,6 +62,7 @@ extension View {
     func appEnvironment(_ container: AppContainer) -> some View {
         environment(container.router)
             .environment(container.auth)
+            .environment(container.deletion)
             .environment(container.store)
             .environment(container.spaces)
             .environment(container.sync)
@@ -101,6 +104,8 @@ private struct Gate: View {
     var body: some View {
         switch phase {
         case .booting: booting
+        case .deleted: AccountDeletedView()
+        case .deleting: DeletingAccountView()
         case .signedOut: PublicLayout()
         // The next account may be here before a frame is drawn without one, and
         // the phase then never leaves `.ready`.

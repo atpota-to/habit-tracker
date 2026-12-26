@@ -44,6 +44,11 @@ final class FakeRepoAgent: RepoAgent {
         state.withLock { $0.records[space, default: [:]][collection, default: [:]][rkey] = record }
     }
 
+    /// Takes one away without a call, as another device would have.
+    func remove(_ collection: String, _ rkey: String) {
+        state.withLock { $0.records[""]?[collection]?[rkey] = nil }
+    }
+
     /// A space there already, with who is in it. A host tells only its owner:
     /// nobody, for one who isn't.
     func has(space: String, members: [String] = []) {
@@ -68,6 +73,8 @@ final class FakeRepoAgent: RepoAgent {
     }
 
     var calls: [Call] { state.withLock { $0.calls } }
+    /// The public collections that hold a record.
+    var held: [String] { state.withLock { ($0.records[""] ?? [:]).filter { !$0.value.isEmpty }.keys.sorted() } }
 
     func record(_ collection: String, _ rkey: String, space: String = "") -> JSONObject? {
         state.withLock { $0.records[space]?[collection]?[rkey] }
@@ -136,6 +143,12 @@ final class FakeRepoAgent: RepoAgent {
             return ["uri": .string(uri(key)), "cid": .string("cid\(s.written)")]
         case "com.atproto.repo.deleteRecord", "com.atproto.space.deleteRecord":
             s.records[space]?[collection]?[rkey] = nil
+            return [:]
+        case "com.atproto.repo.applyWrites":
+            for case .object(let write) in input["writes"]?.arrayValue ?? [] {
+                guard let collection = write["collection"]?.stringValue, let rkey = write["rkey"]?.stringValue else { continue }
+                s.records[""]?[collection]?[rkey] = nil
+            }
             return [:]
         case "com.atproto.repo.getRecord", "com.atproto.space.getRecord":
             guard let record = s.records[space]?[collection]?[rkey] else {

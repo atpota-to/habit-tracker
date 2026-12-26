@@ -93,9 +93,9 @@ import Testing
         #expect(world.device.store.kv.string(forKey: "tracker-checkin-device-\(Self.a)") == nil)
         #expect(world.queued(Self.a) == ["put number/one"])
 
-        // The other is taken off this device; nothing of it was yours.
-        #expect(await world.auth.forgetAccount(Self.a))
-        #expect(world.heard.last == "leaving \(Self.a) forgotten" && world.store.did == Self.b)
+        // Taking the other off this device would lose what waits, so it is said first.
+        #expect(await world.auth.forgetAccount(Self.a) == .unsent(1))
+        #expect(world.heard.count == 4 && world.queued(Self.a) == ["put number/one"])
 
         // Signed in again, what waited goes out with the new session.
         world.backend.refuseWrites(nil)
@@ -103,6 +103,23 @@ import Testing
         await world.signIn(Self.a)
         await world.settle { world.queued(Self.a).isEmpty && world.store.status == .ready }
         #expect(world.backend.takeWrites() == ["tok-3-a put number/one"] && world.store.trackers.map(\.rkey) == ["one"])
+    }
+
+    /// Forget takes everything of the account off this device, what it never
+    /// sent too once that was said, and nothing of yours.
+    @Test func forgetTakesEverything() async {
+        let world = await world(), kv = world.device.store.kv
+        for did in [Self.a, Self.b] { kv.setString("{}", forKey: "tracker-share-\(did)") }
+        world.backend.refuseWrites(503)
+        world.create(.number, "one")
+        #expect(await world.auth.logout() == SignOutResult(ok: true, next: Self.b))
+        await world.follow()
+        #expect(kv.string(forKey: "tracker-share-\(Self.a)") != nil, "a sign-out leaves it")
+        #expect(await world.auth.forgetAccount(Self.b) == .refused)
+        #expect(await world.auth.forgetAccount(Self.a, losing: true) == .forgotten)
+        #expect(world.heard.last == "leaving \(Self.a) erased(inUse: false)" && world.store.did == Self.b)
+        #expect(world.queued(Self.a).isEmpty && kv.keys.filter { $0.contains(Self.a) }.isEmpty)
+        #expect(kv.string(forKey: "tracker-share-\(Self.b)") != nil && world.auth.accounts.map(\.entry.did) == [Self.b])
     }
 
     /// A session found over in the middle of a pass: the pass stops, what is
