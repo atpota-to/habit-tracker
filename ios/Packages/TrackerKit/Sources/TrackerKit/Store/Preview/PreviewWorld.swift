@@ -77,7 +77,6 @@ public struct PreviewWorld: Sendable {
         let ofDevice = units.map { $0.device || arguments.signedOut } ?? false
         clock = FixedStoreClock(now: shown, timeZone: timeZone, locale: Locale(identifier: arguments.region ?? (ofDevice && units?.system == .imperial ? "en_US" : "en_GB")))
         ids = PreviewIDSource(now: shown)
-        connectivity = PreviewConnectivity()
 
         // The records, and what goes wrong with them.
         let routes = PreviewRoutes(records: records, servesSpaces: arguments.spaces == .on)
@@ -119,6 +118,7 @@ public struct PreviewWorld: Sendable {
         }
         if arguments.spaces == .on { host.open(records.spaces, members: records.members) }
         self.host = host
+        connectivity = PreviewConnectivity(host)
 
         // The network over them.
         let catalogues = PreviewCatalogues(json: try json("fixture-catalogues.json"))
@@ -296,8 +296,16 @@ public struct PreviewWorld: Sendable {
 
 /// `navigator.onLine`, for a preview.
 @MainActor public final class PreviewConnectivity: ConnectivityProvider {
-    public internal(set) var isOnline = true
+    private let host: PreviewHost
+    private var isOn = true
 
-    nonisolated init() {}
+    /// Never true once a request has met no network, as on a device: the
+    /// deletion asks this as soon as one fails.
+    public internal(set) var isOnline: Bool {
+        get { isOn && !host.isOffline }
+        set { isOn = newValue }
+    }
+
+    nonisolated init(_ host: PreviewHost) { self.host = host }
 }
 #endif

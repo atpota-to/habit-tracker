@@ -180,6 +180,15 @@ import Testing
         #expect(await PreviewRun.isHeld { _ = try await transport.send(HTTPRequest(method: .GET, url: url, timeout: 0.01)) })
     }
 
+    /// A request that meets no network finds a device that knows it: a deletion
+    /// told otherwise says its host is silent.
+    @Test func theDeviceIsOfflineAsSoonAsARequestIs() throws {
+        let world = try PreviewRun(PreviewArguments()).world
+        #expect(world.connectivity.isOnline)
+        world.host.goOffline()
+        #expect(!world.connectivity.isOnline)
+    }
+
     @Test func offlineTheNetworkGoesOnceItHasLoaded() async throws {
         let run = try PreviewRun(PreviewArguments(offline: true))
         try await run.start()
