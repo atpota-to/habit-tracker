@@ -712,20 +712,6 @@ group('readings', () => {
   ok(readings.quickInputFor({ ...weight, value: { ...weight.value, inputMethod: 'timer' } }) === 'value', 'the retired timer input reads as an amount')
   ok(readings.quickInputFor(null) === null, 'quickInputFor(null)')
 
-  // pickerBounds: the amount picker's span, step and target.
-  const wb = readings.pickerBounds(water, eOf(water), { now: NOW })
-  ok(wb.target === 8 && wb.value === 3 && wb.logged && wb.step === 1, `a counter steps by one toward its daily 8: ${JSON.stringify(wb)}`)
-  const rb = readings.pickerBounds(run, eOf(run), { now: NOW })
-  ok(rb.target === 29 && rb.min === 0 && rb.max === 150 && rb.step === 2 && !rb.logged, `a weekly sum picks toward its daily pace, over ten units or more: ${JSON.stringify(rb)}`)
-  ok(readings.pickerBounds(run, eOf(run), { ceiling: 500, now: NOW }).max === 500, 'a typed figure past the span grows it')
-  ok(readings.pickerBounds(weight, eOf(weight), { ceiling: 5000, now: NOW }).max === 1200, 'never past a guardrail')
-  ok(readings.pickerBounds(weight, eOf(weight), { now: NOW }).min === 400 && readings.pickerBounds(weight, eOf(weight), { now: NOW }).logged === false, 'the guardrails bound the span')
-  ok(same(readings.pickerBounds(mood, eOf(mood), { now: NOW }), { input: 'rating', value: 4, logged: true, min: 1, max: 5, step: 1, target: null, scale: 0 }), 'a rating spans its points')
-  ok(readings.nextCeiling(900, 600) === 1125 && readings.nextCeiling(500, 600) === 0, 'nextCeiling')
-  ok(same(readings.numberWrite(run, eOf(run), 50, NOW), { value: 50, op: 'add' }), 'a sum goal adds (nothing logged today)')
-  ok(same(readings.numberWrite(water, eOf(water), 5, NOW), { value: 2, op: 'add' }), 'a sum goal adds the difference to today')
-  ok(same(readings.numberWrite(weight, eOf(weight), 700, NOW), { value: 700, op: 'set' }), 'anything else sets the day')
-
   ok(readings.fmtReal(null) === '' && readings.fmtReal('x') === '', 'fmtReal of nothing')
 
   ok(readings.itemReading(null) === '', 'itemReading(null)')

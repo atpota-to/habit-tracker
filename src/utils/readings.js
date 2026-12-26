@@ -1,18 +1,17 @@
 // Readings (pure): the figure-with-a-unit-and-a-scope every tracker prints
-// under its name, the running total of a period, a solo head's figure, one
-// entry's words, and the bounds an amount picker spans.
+// under its name, the running total of a period, a solo head's figure and one
+// entry's words.
 //
 // Salvaged from the legacy timeline engine (`timeline.formatReading`,
 // `runningTotal`, `notYetToday`, the private `entryText`), `homeView.js`
-// (`laneInputFor`, `laneScrub`), `soloView.js`, `profileView.js#itemReading`
-// and the bounds three legacy screens computed by hand (QuickLogSheet,
-// HistorySheet, NumberEntryBar). The arithmetic is unchanged; the copy is
-// rewritten to docs/design/spec.md §7: scopes in words ("this week", never
-// "wk"), durations as "1h 06m", "Done" for a yes, no em dashes.
+// (`laneInputFor`), `soloView.js` and `profileView.js#itemReading`. The
+// arithmetic is unchanged; the copy is rewritten to docs/design/spec.md §7:
+// scopes in words ("this week", never "wk"), durations as "1h 06m", "Done" for
+// a yes, no em dashes.
 
-import { fromStored, toStored } from './scale.js'
+import { fromStored } from './scale.js'
 import { formatNum, formatReading as figureWithUnit } from './format.js'
-import { habitPeriod, habitTarget, valuesByDate, allTimeMaxScaled, PERIOD_LABEL, PERIOD_THIS } from './metrics.js'
+import { habitPeriod, habitTarget, valuesByDate, PERIOD_LABEL, PERIOD_THIS } from './metrics.js'
 import { deriveGoalStatus } from './goals.js'
 import { winLossRecord } from './analytics.js'
 import { substrateOf, inputMethodOf, goalOf } from '../constants/kinds.js'
@@ -409,90 +408,6 @@ export function quickInputFor(tracker) {
   if (hasConnection(tracker)) return null
   const input = inputMethodOf(tracker) || 'value'
   return input === 'timer' ? 'value' : input
-}
-
-/**
- * The scaled-integer span an amount picker covers for today, or null when the
- * tracker takes no quick input. One rule for every picker (it merges the four
- * legacy copies):
- *
- *   toggle  0..1
- *   rating  the rating's min..max, one step per point
- *   else    the guardrails (`value.entry.min/max`) when set; otherwise 0 up to
- *           1.5 × the largest of the daily pace, the best day so far, today
- *           and ten units, grown to `ceiling` when a typed figure went past
- *           it; a counter steps by its own step, everything else by its
- *           guardrail step or about a hundredth of the span
- *
- * `target` is the goal's per-day pace (scaled), the notch to drag toward.
- * `now` picks which day is today (default the real clock, as the legacy
- * pickers read it).
- *
- * @returns {{ input, value, logged, min, max, step, target, scale } | null}
- */
-export function pickerBounds(tracker, entries, { ceiling = 0, now = new Date() } = {}) {
-  const input = quickInputFor(tracker)
-  if (!input) return null
-  const v = tracker.value || {}
-  const scale = v.scale || 0
-  const today = valuesByDate(entries)[dayKey(now)]
-  const logged = today != null
-  const value = today == null ? 0 : today
-
-  if (input === 'toggle') return { input, value, logged, min: 0, max: 1, step: 1, target: null, scale }
-
-  if (input === 'rating') {
-    const r = v.rating || {}
-    const rmin = Number.isFinite(Number(r.min)) ? Number(r.min) : 1
-    const rmax = Number.isFinite(Number(r.max)) ? Number(r.max) : 5
-    return {
-      input,
-      value,
-      logged,
-      min: toStored(rmin, scale),
-      max: toStored(Math.max(rmax, rmin + 1), scale),
-      step: toStored(1, scale) || 1,
-      target: null,
-      scale,
-    }
-  }
-
-  const cfg = v.entry || {}
-  const one = toStored(1, scale) || 1
-  const pace = paceFor(tracker)
-  const target = pace != null ? toStored(pace, scale) : null
-  const min = Number.isFinite(cfg.min) ? cfg.min : 0
-  let max = Number.isFinite(cfg.max) ? cfg.max : null
-  if (max == null) {
-    const base = Math.max(target || 0, allTimeMaxScaled(entries) || 0, value || 0, one * 10)
-    max = Math.max(Math.ceil(base * 1.5), Number(ceiling) || 0)
-  }
-  if (max <= min) max = min + one
-  const step =
-    input === 'counter'
-      ? toStored(Number(cfg.step) > 0 ? Number(cfg.step) : 1, scale) || 1
-      : Number.isFinite(cfg.step) && cfg.step > 0
-        ? cfg.step
-        : Math.max(1, Math.round((max - min) / 100))
-  return { input, value, logged, min, max, step, target, scale }
-}
-
-/** The picker ceiling after a write of `value`: 1.25 × it when it went past `max`, else 0. */
-export function nextCeiling(value, max) {
-  return Number(value) > Number(max) ? Math.round(Number(value) * 1.25) : 0
-}
-
-/**
- * How a picked amount is written for today: a tracker with a summing reach
- * goal ADDS the difference to the day's running total (`op: 'add'`), every
- * other one SETS the day (`op: 'set'`). Pass the result to
- * `trackerStore.logNumber(tracker, value, { op })`. `now` picks today.
- */
-export function numberWrite(tracker, entries, value, now = new Date()) {
-  const goal = tracker?.value?.goal
-  const isSum = goal?.type === 'reach' && goal?.aggregation === 'sum'
-  const todayScaled = valuesByDate(entries)[dayKey(now)] || 0
-  return isSum ? { value: value - todayScaled, op: 'add' } : { value, op: 'set' }
 }
 
 /**
