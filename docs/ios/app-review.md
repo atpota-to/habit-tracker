@@ -18,12 +18,12 @@ Guidelines are quoted from the version of October 16, 2026.
 
 ## Yours to do
 
-1. **Decide how an account is deleted (5.1.1(v)).** The app offers Create an
-   account, so Apple asks that deleting one can be started in the app, and
-   says that sending people to a browser to sign up doesn't change that.
-   Nothing in the app, the web or the specs does it today. This is the one
-   thing here that is likely to be a rejection; see
-   [What review may object to](#what-review-may-object-to).
+1. **Put the server's part of Delete account live before the build goes in**
+   (5.1.1(v)): `sql/028`, the backend and the consumer, steps 1 to 6 of the
+   [README](README.md)'s "Yours to do, in order". The app has the page, and
+   without the server its button says "Our server isn’t answering, so nothing
+   is deleted yet." How it works, and what is unproven:
+   `docs/design/account-deletion.md`.
 2. **Put the policy's lines on the web page** ([below](#lines-the-privacy-policy-needs)),
    move `POLICY_DATE` on, and deploy it before the build goes in. The app
    opens the live page.
@@ -43,6 +43,10 @@ Guidelines are quoted from the version of October 16, 2026.
    first run. Its handle and password go in App Store Connect's sign-in
    fields, never in this repository. Its host must not ask for a code by
    email at sign-in, and the backend must be up while the build is in review.
+   **And a second one to delete**, with a few records in it and nothing you
+   want to keep: its handle and password go into the notes of App Review
+   Information, never in this repository. Once it has been used it is
+   empty, and can be filled again for the next build.
 7. **App Store Connect**: the record, the privacy answers, the products and
    the sandbox run-through (24 §9.1, F7.4), the age rating (the terms and the
    policy say 18 or older, so choose 18+ in place of the calculated rating),
@@ -51,9 +55,11 @@ Guidelines are quoted from the version of October 16, 2026.
 
 ## Notes for App Review
 
-For App Review Information › Notes, at most 4,000 characters with both parts.
+For App Review Information › Notes, at most 4,000 characters with both parts:
+they come to 3,793, which leaves room for one line with the second account's
+handle and password. App Store Connect's sign-in fields hold only the first.
 Every path was read from the app's own code. If the app has a name by then
-(D-14), begin with it.
+(D-14), begin with it, and put it where "[App name]" stands.
 
 ### The app and Apple Health
 
@@ -74,6 +80,8 @@ To see it, signed in with the demo account: open Trackers, tap New, choose From 
 ### Supporters and the rest
 
 ```text
+DELETING AN ACCOUNT (5.1.1(v)): You, then All settings, then Delete account. "Delete my [App name] data" deletes what this app keeps in the account, on our server and on the device, in the app, and says when it is done. A subscriber is told that Apple goes on billing, with a button to manage the subscription. The account itself belongs to the person's account host (for example Bluesky) and works in other apps, so "Delete my whole account" opens that host's own account page in Safari: no app can delete it for them. To try it, use the second account in the sign-in notes.
+
 SUPPORTER (monthly or yearly) shows a supporter badge beside the subscriber's name throughout the app (the You tab, feed cards, replies, the leaderboard, profiles) and on the web app, for as long as the subscription lasts. Nothing else depends on it. To see it: open You, then All settings, then Support the app, and subscribe with a sandbox account. The badge appears on the You tab at once. A sandbox purchase does not light it for other people.
 
 OTHER PEOPLE'S CONTENT: someone else's profile, tracker, check-in, reply or challenge can be reported from its More menu, and the person blocked from their profile, tracker, check-in or reply. Reports go privately to our moderators, and blocking hides both people from each other. Settings, Contact has our address.
@@ -201,9 +209,11 @@ there. This file changes no web page.
 added to its Copying item, since a private space is never indexed. The
 Reminders, Keychain and search lines are I-74's and this review's.
 
-Two lines more, each only if it ships: suggestions by Apple Intelligence
-(22; "worked out on your device, and what they read isn’t sent to us or to
-Apple’s servers"), and how an account is deleted.
+How an account is deleted is written there already
+(`docs/design/account-deletion.md` §15.1): three of its lines rest on the
+consumer, so the page goes out after it. One line more, only if it ships:
+suggestions by Apple Intelligence (22; "worked out on your device, and what
+they read isn’t sent to us or to Apple’s servers").
 
 ## Put in on a default
 
@@ -224,16 +234,17 @@ dictionary from `ios/Tracker/Resources/PrivacyInfo.xcprivacy`, its name from
 ## What review may object to
 
 - **Account deletion, 5.1.1(v).** "If your app supports account creation, you
-  must also offer account deletion within the app." Create an account opens
-  the chosen host's own sign-up page. The account is the host's, works in
-  every other Atmosphere app, and can't be deleted by ours: no permission we
-  ask for allows it. The choices: (a) a Delete account row in Settings that
-  opens the host's own page for it, says what stays, and has our server drop
-  what it keeps (sessions, supporter record, index); (b) take Create an
-  account out of the iOS app, so that it only signs in; (c) submit as it is
-  and argue the paragraph above. Apple accepts a link "directly to the page"
-  where deletion is finished. (a) is the safest and needs a design; (b) is
-  the smallest.
+  must also offer account deletion within the app." The app deletes all of its
+  own: every record it keeps in the account, what our server has, and the
+  device's copies. The account itself is the host's, works in every other
+  Atmosphere app, and no permission we ask for lets an app delete it, so
+  **Delete my whole account** opens the host's page. Apple accepts a link
+  "directly to the page" where deletion is finished, and what we open is the
+  host's sign-in, one menu short of it: the reference host's Delete account is
+  inside its account page. Newer hosts have an address of their own for it. If
+  you see it work on bsky.social (the README's step 7), one line in
+  `PDSHosts.swift` makes the app open that. The fallback is to take Create an
+  account out of the iOS app, so that it only signs in.
 - **Where sign-in tokens are kept, 5.1.1(v).** "An app may not store
   credentials or tokens to social networks off of the device." Our backend
   holds the host's OAuth tokens and the phone holds a session of ours. The

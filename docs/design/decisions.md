@@ -42,6 +42,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-29 | Signing in: look the account up first, and several accounts on one device | P9.1 | decided |
 | D-30 | Pace toward a goal: a date to reach it by, checkpoints, and challenges | P9.2 | decided |
 | D-31 | Books and films kept in Bookhive and Popfeed | P10.1 to P10.3 | decided |
+| D-32 | Deleting an account | P11.1 to P11.4 | decided |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -872,3 +873,36 @@ trackers ... with a nicely designed form for entering that data").**
    your profile, never in a space, and the sheet says where it is saved.
 
 Built as P10.1 to P10.3. What it leaves open is spec §10.34.
+
+## D-32 · Deleting an account
+
+**Question.** The iOS app offers Create an account, so Apple asks that an
+account can be deleted in it (5.1.1(v)), and nothing on either platform did.
+The account belongs to the person's host and works in every other Atmosphere
+app: no permission we ask for lets us delete it. What can Delete account be?
+
+**Decision (2026-12-25, chosen by the owner).** Of the three choices put to
+him (a page in the app, no Create an account on iOS, or submitting as it was
+and arguing), the first: one Delete account page in Settings, on the web and
+on iOS. The rest was settled in the design, and §19 of the contract lists what
+is still his to change.
+
+1. **Two things, each said for what it is.** *Delete my [App name] data*: every
+   `to.atpota.tracker.*` record in the repo and in the private spaces, all that
+   our server keeps, and this device's copies. *Delete my whole account*: the
+   host's own page, in the browser.
+2. **Told first, asked once.** The page counts what goes and says what stays:
+   posts and photos that are other apps' too, copies elsewhere, comments by
+   other people. The confirmation names the groups that go for everybody.
+3. **The app does it, with the person watching.** No server deletes in the
+   background. Closed half way it asks at the next launch, never by itself, and
+   Stop keeps what is left.
+4. **It never says more than it did.** "Your data is deleted" stands only when
+   nothing is left; else each thing that is left is named, with why.
+5. **Nothing comes back.** While it goes on nothing of the account is written
+   from this device; another device hears it from the server and empties itself.
+6. **The network's own word counts too.** The consumer deletes an account's
+   copy when its host says it is gone, and after 90 days when it is only paused.
+
+The whole contract is `docs/design/account-deletion.md`: built as P11.1 to
+P11.3, not deployed (P11.4). What it leaves for the owner is its §19.
