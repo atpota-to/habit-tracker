@@ -1,6 +1,6 @@
 // The words that ask for a press again before something only this device holds
 // is lost: a clock, changes that were never sent, a deletion that isn't
-// finished (`src/screens/accounts/useForget.js`).
+// finished (`src/screens/accounts/useForget.js`, `useSignOutOther.js`).
 
 /// What was said of which account, and since when. Instants, not dates: a
 /// clock somebody sets is no part of it.
@@ -9,7 +9,7 @@ public struct AskedAgain: Sendable, Equatable {
     public static let window: Duration = .seconds(60)
     /// How long words that ask are up before a press answers them. A double
     /// press on what brought them up ends on them, unread
-    /// (`src/utils/accountDeletion.js#READ_MS`).
+    /// (`src/utils/readFirst.js#READ_MS`).
     public static let reading: Duration = .milliseconds(600)
 
     private let did: String

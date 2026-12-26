@@ -429,10 +429,9 @@ flag's `spaces`, the spaces cache or the snapshot names.
    and anything else that it couldn't be reached. A space that refuses
    doesn't keep the others: the rest are done first, then it is said.
 
-After **Go on without them** the web still asks once, and goes on if they don't
-load; iOS goes on without asking. If something else stops it later, Try again
-on iOS asks for them from the start; the web keeps to what was chosen for as
-long as the page is open.
+After **Go on without them** it still asks once, and goes on if they don't load.
+If something else stops it later, Try again keeps to what was chosen, for as
+long as the page (on iOS the screen) is open.
 
 **Never another account's.** Before `deleteSpace` the URI is parsed
 (`spaceUri.js`) and its authority must be the flag's DID; before

@@ -515,6 +515,27 @@ struct AccountDeletionRunnerTests {
         #expect(note.left == .init(spaces: .perhaps))
     }
 
+    /// "Go on without them" is answered once: stopped by something else after
+    /// it, Try again doesn't come back to the question. What loads by then goes.
+    @Test(arguments: [false, true])
+    func goingOnWithoutThemIsRemembered(theyLoad: Bool) async {
+        let host = Self.host(entries: 1), rig = DeletionRig(host, known: [Self.personal]), down = Mutex("space")
+        host.onCall { _, call in
+            if call.method.contains(down.withLock { $0 }) { throw XRPCError(status: 502, code: nil, message: "") }
+        }
+        #expect(await rig.runner.run() == .halted(.spaces))
+        down.withLock { $0 = "describeRepo" }
+        #expect(await rig.runner.run(.withoutSpaces) == .halted(.hostSilent))
+        down.withLock { $0 = theyLoad ? "nothing" : "space" }
+        let before = rig.waits.seconds.count, outcome = await rig.runner.run()
+        guard case .serverDone(let note) = outcome else { return #expect(Bool(false), "\(outcome)") }
+        #expect(note.left == .init(spaces: theyLoad ? nil : .known))
+        // It asks for them once.
+        #expect(rig.waits.seconds.count == before)
+        if theyLoad { isAllGone(host) }
+        isOthersWhole(host)
+    }
+
     /// A group they made that won't go is never called gone, and doesn't keep
     /// what comes after it.
     @Test(arguments: [400, 500])
