@@ -700,7 +700,7 @@ Just you).
     which asks "Delete the Body area?" ("Its 3 trackers stay, with
     everything logged. Only the area goes.", the count including private
     trackers this device can't draw; Keep it and Delete area), goes
-    back to Trackers and toasts "Deleted the Body area. Its trackers are
+    back to the page before it (Trackers when opened cold) and toasts "Deleted the Body area. Its trackers are
     still here." with Undo.
   - **An empty area** says "Add trackers to this area" with Add, and draws
     no count and no Edit.

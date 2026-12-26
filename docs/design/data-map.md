@@ -612,7 +612,7 @@ wasn't saved."); the drain drops either if one is ever queued.
 `hooks/useArea.js#useArea(uri, { now, did })` →
 `{ folder, part, gate, model, drawn, items, candidates(query), add(uris),
 remove(uri), move(uri, ±1), saveDetails({ name, description }),
-deleteArea({ leave }) }`: the folder (your area, or null), `folderPartOf`,
+deleteArea() }`: the folder (your area, or null), `folderPartOf`,
 `areaGateFor`, the join (`areas.js#areaMembers` over `useAreaPartsState()`'s
 `privateRead`), what it draws (every tracker and project, and each challenge
 `hooks/useChallengeList.js` holds), the challenge rows' items, and the edits,
@@ -2345,7 +2345,7 @@ viewer DID. What makes it work:
   it while `useSignedOut()`.
 - **`isPushed(location)` and `FIRST_OF_VISIT`** (`app/nav.js`). `isPushed` is
   true when the key isn't `'default'` and `state.firstOfVisit` isn't set;
-  `canGoBack`, `goBack`, `useGoBack`, `usePublicBack`,
+  `canGoBack`, `goBack`, `useGoBack`, `leaveRecord`, `usePublicBack`,
   `hooks/useYouBack.js#backParent`, `screens/tracker/Tracker.jsx`,
   `screens/challenge/Challenge.jsx`, `screens/profile/Profile.jsx#TabLink`
   and the three flows (`NewTracker`, `NewGroup`, `NewChallenge`) ask it.

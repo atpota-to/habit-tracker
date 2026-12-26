@@ -461,6 +461,44 @@ await group('nav · isPushed, canGoBack and goBack (a cold Back, F1)', async () 
     routerBridge.setNavigator(null)
     routerBridge.setLocation(null)
   }
+  // A deleted tracker's page and a deleted area's: Back never opens one of its pages again.
+  const T = `at://${ME}/${NS}.number/run`
+  const page = nav.trackerPath(T)
+  const visit = (...paths) => {
+    globalThis.window = { history: { state: null } }
+    paths.forEach((pathname, idx) => {
+      window.history.state = { idx, ...(idx ? { key: `k${idx}` } : {}) }
+      routerBridge.setLocation({ pathname, key: idx ? `k${idx}` : 'default', state: null })
+    })
+  }
+  routerBridge.setNavigator((to, o) => calls.push([to, o]))
+  try {
+    for (const [paths, back] of [
+      [['/trackers', page], -1],
+      [['/', '/trackers', page, `${page}/edit`, `${page}/edit/more`], -3],
+      [['/', nav.trackerPath(`at://${ME}/${NS}.number/walk`), `${page}/edit`], -1],
+      [[page, '/friends', page, `${page}/history`, `${page}/edit`], -3],
+    ]) {
+      visit(...paths)
+      ok(nav.leaveRecord(T, '/trackers') === null && eq(calls.splice(0), [[back, undefined]]), `leaveRecord: ${paths.join(' ')} goes ${back}`)
+    }
+    const place = ['/trackers', { replace: true, state: { firstOfVisit: true } }]
+    visit(page)
+    ok(nav.leaveRecord(T, '/trackers') === null && eq(calls.splice(0), [place]), 'leaveRecord: opened cold, the fallback in its place')
+    visit(page, `${page}/edit`)
+    const rest = nav.leaveRecord(T, '/trackers')
+    ok(eq(calls.splice(0), [[-1, undefined]]), 'leaveRecord: its settings, opened cold: to its first page')
+    rest()
+    ok(eq(calls.splice(0), [place]), 'and the fallback in that one’s place')
+    // A page reloaded further in knows of nothing before it.
+    window.history.state = { idx: 9, key: 'k9' }
+    routerBridge.setLocation({ pathname: page, key: 'k9', state: null })
+    ok(nav.leaveRecord(T, '/trackers') === null && eq(calls.splice(0), [['/trackers', { replace: true }]]), 'leaveRecord: after a reload, the fallback in its place')
+  } finally {
+    delete globalThis.window
+    routerBridge.setNavigator(null)
+    routerBridge.setLocation(null)
+  }
   // A deleted challenge's page and a deleted group's go back the same way: put
   // in their place, Groups would be there twice.
   const { readFileSync } = await import('node:fs')

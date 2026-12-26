@@ -462,7 +462,10 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
   `state/router.js`, so a store callback or a toast's action can move.
   `goBack` and `useBack` are the way out of a sub-page: back in history when
   the app pushed the page, else replace it with the parent, so a page opened
-  cold from a shared link still leads into the app. The one legacy opener
+  cold from a shared link still leads into the app. A page that deletes its
+  own record leaves by `useLeaveRecord(uri, fallback)`: back past every page
+  of that record (`state/router.js#getTrail`), so Back never opens one that is
+  gone, and the delete runs once the page has gone. The one legacy opener
   the store still calls, `openBskyCompose`, stays in `state/uiStore.js`
   (rule 10). The other legacy names (`openDetail`, `openHistory`,
   `openChallengeDetail`, `openUserProfile`, `closeSheet`) are kept as aliases
