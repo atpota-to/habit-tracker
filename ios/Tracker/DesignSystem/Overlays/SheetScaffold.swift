@@ -95,8 +95,7 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
         }
         .task(id: isTyping) {
             if rested != isTyping { rested = nil }
-            // As long as a keyboard moves.
-            guard (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
+            guard (try? await Task.sleep(for: .seconds(Self.keyboardMoves))) != nil else { return }
             rested = isTyping
         }
         .accessibilityDefaultFocus($isAtTitle, true)
@@ -183,7 +182,7 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
         }
         .frame(minHeight: min(contentHeight, leastMiddle))
         .scrollBounceBehavior(.basedOnSize)
-        .scrollEdges()
+        .scrollEdges(after: isTyping && rested != true ? Self.keyboardMoves : 0)
         .keepsTypingInView()
         .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height > $0.visibleRect.height + 1 } action: {
             scrolls = $1
@@ -234,6 +233,9 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     }
 
     private var isTyping: Bool { SheetRoom.isKeyboard(safeBottom) }
+
+    /// How long a keyboard takes to come or go.
+    private static var keyboardMoves: TimeInterval { 0.4 }
 
     private func has<Part: View>(_ part: Part.Type) -> Bool { part != EmptyView.self }
 }
