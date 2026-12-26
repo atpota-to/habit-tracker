@@ -42,7 +42,7 @@ private struct ScrollEdges: ViewModifier {
                 )
                 // Kept under Reduce Motion: nothing slides.
                 .animation(
-                    Motion.easeOut(DesignMetrics.Duration.fade).delay(edges == .none ? 0 : delay),
+                    Motion.easeOut(DesignMetrics.Duration.fade).delay(edges.moreStart || edges.moreEnd ? delay : 0),
                     value: [edges.moreStart, edges.moreEnd, keyboard])
                 // What a scroll view draws past its safe area stays drawn.
                 .ignoresSafeArea()
