@@ -140,7 +140,7 @@ public enum AccountDeletion {
         if code == "SCOPE_MISSING" { return error.base ? .halt(.scope) : .without }
         if deactivated.contains(code) { return .halt(.deactivated) }
         if barred.contains(code) { return .halt(.barred) }
-        let isAnswer = error.status.map { !isTransientStatus($0) } ?? false
+        let isAnswer = isHostsNo(error)
         switch ask {
         case .read:
             return tries <= pauses.count ? .again(pauses[tries - 1]) : .halt(.hostSilent)
@@ -150,6 +150,12 @@ public enum AccountDeletion {
             if isAnswer { return .refused }
             return tries < 3 ? .again(pauses[tries - 1]) : .unanswered
         }
+    }
+
+    /// Whether the host itself said no. A server in front of it said
+    /// `HOST_UNCLEAR` (backend/lib/unclear-answer.js), which refuses nothing.
+    private static func isHostsNo(_ error: XRPCError) -> Bool {
+        error.status.map { !isTransientStatus($0) } ?? false
     }
 
     /// What a failed call to our server says of whether it did its part.
@@ -191,11 +197,11 @@ public enum AccountDeletion {
         case ask
     }
 
-    /// Whether a refusal says there is no such space: any 4xx that isn't about
-    /// the sign-in, the host's limit or the account itself.
+    /// Whether a refusal says there is no such space: any 4xx that names why,
+    /// and not the sign-in, the host's limit or the account itself.
     static func saysGone(_ error: any Error) -> Bool {
         let error = XRPCError(error), code = error.code ?? ""
-        guard let status = error.status, (400 ..< 500).contains(status), !isTransientStatus(status), status != 401 else { return false }
+        guard let status = error.status, (400 ..< 500).contains(status), status != 401, isHostsNo(error), !code.isEmpty else { return false }
         return code != "SCOPE_MISSING" && !deactivated.contains(code) && !barred.contains(code)
     }
 
