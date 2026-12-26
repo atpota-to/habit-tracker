@@ -237,7 +237,7 @@ public enum HealthWords {
     }
 
     public static func firstRunStatus(_ count: Int) -> String {
-        count == 0 ? "None from Apple Health" : "\(number(count)) from Apple Health"
+        count == 0 ? "None from Apple Health" : "\(count) from Apple Health"
     }
 
     /// The setup step's line for the ones left out of the check-ins; nil for none.
@@ -401,9 +401,11 @@ public enum HealthWords {
     /// "steps, sleep and weight": every one of them.
     static func list(_ words: [String]) -> String { Library.namesText(words) }
 
-    static func number(_ n: Int) -> String { JSFormat.formatNum(Double(n), locale: Units.enUS) }
+    static func number(_ n: Int, _ locale: Locale) -> String { JSFormat.formatNum(Double(n), locale: locale) }
 
-    static func count(_ n: Int, _ one: String, _ many: String) -> String { "\(number(n)) \(n == 1 ? one : many)" }
+    static func count(_ n: Int, _ one: String, _ many: String, _ locale: Locale) -> String {
+        "\(number(n, locale)) \(n == 1 ? one : many)"
+    }
 
     /// A local day key as the reader writes a date; the key itself when it
     /// isn't a day.

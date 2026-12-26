@@ -334,12 +334,13 @@ struct PrecisionField: View {
     var note: String? = MeasureOptions.fixedNote
     var surface: SegmentedSurface = .page
     let onChange: (Int) -> Void
+    @Environment(\.locale) private var locale
 
     var body: some View {
         FormGroup(label: "How precise", note: note) {
             Segmented(
                 kind: .radio,
-                items: TrackerForm.precisionOptions(current: scale).map {
+                items: TrackerForm.precisionOptions(current: scale, locale: locale).map {
                     SegmentItem(value: $0.value, title: $0.label, disabled: isLocked && $0.value != scale)
                 },
                 selection: scale, onChange: onChange, label: FieldLabel.name("How precise", note: note), surface: surface)

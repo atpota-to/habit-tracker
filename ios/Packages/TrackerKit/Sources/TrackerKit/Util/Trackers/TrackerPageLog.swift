@@ -278,7 +278,7 @@ public enum TrackerPageLog {
                 figure = "\(Figures.displayNumberText(holder, .double(value), viewer: viewer)) \(Figures.figureUnit(holder, viewer: viewer))"
             } else {
                 let n = kind == .count ? JSFormat.formatNum(value, locale: locale)
-                    : Readings.fmtReal(value, scale: Double(args.scale), locale: locale)
+                    : Readings.fmtReal(value, scale: Double(args.scale), locale: locale, viewer: viewer)
                 figure = args.unit.isEmpty ? n : "\(n) \(args.unit)"
             }
             if !args.edit, let plan = args.plan, plan.mode == .set, plan.existing != nil { return "Set to \(figure)" }

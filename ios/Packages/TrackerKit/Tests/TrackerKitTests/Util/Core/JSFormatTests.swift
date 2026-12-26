@@ -60,8 +60,8 @@ import Testing
         for (n, want) in rows {
             #expect(JSFormat.formatCompact(n, locale: Self.enUS) == want, "formatCompact(\(String(describing: n)))")
         }
-        // toFixed's point whatever the locale; formatNum's under 1,000
-        #expect(JSFormat.formatCompact(1250, locale: Locale(identifier: "de_DE")) == "1.3k")
+        // In the reader's signs on either side of 1,000.
+        #expect(JSFormat.formatCompact(1250, locale: Locale(identifier: "de_DE")) == "1,3k")
         #expect(JSFormat.formatCompact(999.5, locale: Locale(identifier: "de_DE")) == "999,5")
     }
 

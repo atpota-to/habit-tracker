@@ -170,9 +170,9 @@ struct PageAmount {
     }
 
     /// `fmtReal`: "14.2".
-    func full(_ n: Double) -> String { Readings.fmtReal(n, scale: places, locale: reader.locale) }
+    func full(_ n: Double) -> String { Readings.fmtReal(n, scale: places, locale: reader.locale, viewer: reader.viewer) }
     /// `fmtShort`: "20" for 20.0.
-    func short(_ n: Double) -> String { Readings.fmtShort(n, scale: places, locale: reader.locale) }
+    func short(_ n: Double) -> String { Readings.fmtShort(n, scale: places, locale: reader.locale, viewer: reader.viewer) }
 
     /// `text`, which prints `n`, with its unit: a count of another app's
     /// records singular for one ("1 post").

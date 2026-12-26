@@ -16,17 +16,44 @@ public enum JSFormat {
         return JSLocaleNumber.format(n, minimumFractionDigits: 0, maximumFractionDigits: 3, locale: locale)
     }
 
+    /// `formatPlaces(n, places, { trim })`: a figure at `places` decimals in
+    /// the reader's own signs ("1,650.50", "1.650,50"); `trim` drops the zeros
+    /// at its end ("20", not "20.0"). What rounds to nothing has no minus.
+    public static func formatPlaces(_ n: Double, _ places: Int, trim: Bool = false, locale: Locale) -> String {
+        atPlaces(n, places, trim: trim, grouped: true, locale: locale)
+    }
+
+    /// `formatFixed(n, places, { trim })`: `toFixed` for a reader: the same
+    /// digits, no thousands sign, the reader's decimal sign ("1500,25").
+    public static func formatFixed(_ n: Double, _ places: Int, trim: Bool = false, locale: Locale) -> String {
+        atPlaces(jsNumber(string: jsToFixed(n, places)), places, trim: trim, grouped: false, locale: locale)
+    }
+
+    private static func atPlaces(_ n: Double, _ places: Int, trim: Bool, grouped: Bool, locale: Locale) -> String {
+        let value = abs(n) < 0.5 / pow(10, Double(places)) ? 0 : n
+        return JSLocaleNumber.format(value, minimumFractionDigits: trim ? 0 : places, maximumFractionDigits: places,
+                                     grouped: grouped, locale: locale)
+    }
+
+    /// `readerDigits(text)`: a clock's text ("52:10") in the reader's own
+    /// digits, so it reads as the figures beside it do.
+    public static func readerDigits(_ text: String, locale: Locale) -> String {
+        let digits = NumberSymbols.of(locale).digits
+        guard digits[9] != "9" else { return text }
+        return text.unicodeScalars.reduce(into: "") { out, c in
+            if let d = Int(String(c)), c.isASCII { out += digits[d] } else { out.unicodeScalars.append(c) }
+        }
+    }
+
     /// `formatCompact(n)`: under 1,000 as `formatNum`; above, one decimal of
     /// B, M or k with a trailing `.0` dropped (`1250` → `"1.3k"`, `12000` →
-    /// `"12k"`). The decimal is `toFixed`'s, so always `.` whatever the locale.
+    /// `"12k"`).
     public static func formatCompact(_ n: Double?, locale: Locale) -> String {
         guard let n, !n.isNaN else { return "0" }
         let magnitude = abs(n)
         if magnitude < 1000 { return formatNum(n, locale: locale) }
         for (size, suffix) in [(1e9, "B"), (1e6, "M"), (1e3, "k")] where magnitude >= size {
-            var text = jsToFixed(n / size, 1)
-            if text.hasSuffix(".0") { text.removeLast(2) }
-            return text + suffix
+            return formatFixed(n / size, 1, trim: true, locale: locale) + suffix
         }
         return formatNum(n, locale: locale)
     }

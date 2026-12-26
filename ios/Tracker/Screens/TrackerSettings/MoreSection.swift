@@ -51,7 +51,7 @@ struct MoreSection: View {
                 body: {
                     if let saved, saved.count != 0 {
                         HealthSavedCheckbox(
-                            words: HealthWords.removeSaved(count: saved.count, allowed: saved.canRemove), canRemove: saved.canRemove,
+                            words: HealthWords.removeSaved(count: saved.count, allowed: saved.canRemove, locale: clock.locale), canRemove: saved.canRemove,
                             isOn: $removesSaved)
                     }
                 }

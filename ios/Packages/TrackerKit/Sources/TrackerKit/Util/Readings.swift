@@ -121,32 +121,28 @@ public struct Readings: Sendable {
     /// `fmtReal(n, scale)`: a real number in the tracker's own voice ("14.2",
     /// "1,250"); `""` for nil or one that isn't finite.
     public func fmtReal(_ n: Double?, scale: Int = 0) -> String {
-        Self.fmtReal(n, scale: Double(scale), locale: locale)
+        Self.fmtReal(n, scale: Double(scale), locale: locale, viewer: viewer)
     }
 
     /// `fmtShort(n, scale)`: a target as short as it is true, "20", not
     /// "20.0".
     public func fmtShort(_ n: Double?, scale: Int = 0) -> String {
-        Self.fmtShort(n, scale: Double(scale), locale: locale)
+        Self.fmtShort(n, scale: Double(scale), locale: locale, viewer: viewer)
     }
 
-    /// `fmtReal` on the raw stored scale as a JS number.
-    static func fmtReal(_ n: Double?, scale: Double, locale: Locale) -> String {
+    /// `fmtReal` on the raw stored scale as a JS number. A scale prints that
+    /// many places in the viewer's signs, which are American in what is
+    /// written for others; without one it is grouped as `locale` groups.
+    static func fmtReal(_ n: Double?, scale: Double, trim: Bool = false, locale: Locale, viewer: UnitsViewer) -> String {
         guard let n, n.isFinite else { return "" }
-        return scale > 0 ? jsToFixed(n, Int(min(scale, 3).rounded(.towardZero))) : JSFormat.formatNum(n, locale: locale)
+        guard scale > 0 else { return JSFormat.formatNum(n, locale: locale) }
+        return JSFormat.formatFixed(n, Int(min(scale, 3).rounded(.towardZero)), trim: trim, locale: viewer.locale)
     }
 
-    /// `fmtShort` on the raw stored scale: `/\.?0+$/` dropped from a text with
-    /// a `.` in it. Only `toFixed`'s text, which a scale gives, has a decimal
-    /// `.` to drop from: a locale's grouping keeps its zeros ("1.000", I-28).
-    static func fmtShort(_ n: Double?, scale: Double, locale: Locale) -> String {
-        let text = fmtReal(n, scale: scale, locale: locale)
-        guard scale > 0, text.utf8.contains(UInt8(ascii: ".")) else { return text }
-        var kept = Substring(text).unicodeScalars
-        guard kept.last == "0" else { return text }
-        while kept.last == "0" { kept.removeLast() }
-        if kept.last == "." { kept.removeLast() }
-        return String(Substring(kept))
+    /// `fmtShort` on the raw stored scale: the zeros at a figure's end dropped,
+    /// never a whole number's ("1.000", I-28).
+    static func fmtShort(_ n: Double?, scale: Double, locale: Locale, viewer: UnitsViewer) -> String {
+        fmtReal(n, scale: scale, trim: true, locale: locale, viewer: viewer)
     }
 
     private static func withUnit(_ s: String, _ unit: String) -> String { unit.isEmpty ? s : "\(s) \(unit)" }
@@ -174,8 +170,8 @@ public struct Readings: Sendable {
         func real(_ v: Double?) -> Double { fromStored(Analytics.numberOr0(v), scale: stored) }
     }
 
-    private func real(_ n: Double?, _ p: Places) -> String { Self.fmtReal(n, scale: p.raw, locale: locale) }
-    private func short(_ n: Double?, _ p: Places) -> String { Self.fmtShort(n, scale: p.raw, locale: locale) }
+    private func real(_ n: Double?, _ p: Places) -> String { Self.fmtReal(n, scale: p.raw, locale: locale, viewer: viewer) }
+    private func short(_ n: Double?, _ p: Places) -> String { Self.fmtShort(n, scale: p.raw, locale: locale, viewer: viewer) }
 
     /// `realOf(entry, scale)`: nil for one that isn't a finite number.
     private static func realOf(_ e: EntryRef, _ p: Places) -> Double? {
@@ -550,7 +546,7 @@ public struct Readings: Sendable {
         return WeekNumberFigures(
             kept: kept, short: short, days: days.count, total: Self.withUnit(real(total, p), Connections.unitFor(t, total)),
             best: best.map { Self.withUnit(real($0, p), Connections.unitFor(t, $0)) },
-            mean: mean.map { Self.withUnit(Self.fmtShort(jsRound($0 * 10) / 10, scale: places, locale: locale), unit) },
+            mean: mean.map { Self.withUnit(Self.fmtShort(jsRound($0 * 10) / 10, scale: places, locale: locale, viewer: viewer), unit) },
             unit: unit)
     }
 
