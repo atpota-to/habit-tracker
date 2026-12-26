@@ -19,14 +19,21 @@ public enum ProfilePictureDraft: Sendable {
     /// Saving, or copying Bluesky's.
     public private(set) var isBusy = false
     /// There is a Bluesky profile to copy, and none here yet.
-    public var canImport: Bool { hasBluesky == cx.store.did && cx.store.did != nil && !effective.hasCustom }
+    public var canImport: Bool { bluesky == .found }
+    /// It couldn't be read, so nobody knows whether there is one.
+    public var isBlueskyUnread: Bool { bluesky == .failed }
+    public private(set) var isLookingForBluesky = false
 
     @ObservationIgnored private let cx: SocialContext
     @ObservationIgnored private let watch = SocialWatch()
     @ObservationIgnored private let reads = LatestRead()
     private var held = Draft()
-    /// The account whose Bluesky profile was found.
-    private var hasBluesky: String?
+    /// What the look for a Bluesky profile came to, and whose it was.
+    private var looked: (did: String, is: Look)?
+
+    private enum Look { case found, none, failed }
+
+    private var bluesky: Look? { looked?.did == cx.store.did && !effective.hasCustom ? looked?.is : nil }
 
     /// What was typed and picked, and by whom: it is never saved to another
     /// account.
@@ -90,18 +97,39 @@ public enum ProfilePictureDraft: Sendable {
             return Probe(did: cx.store.did)
         }) { [weak self] probe in
             guard let self, let did = probe?.did else {
-                self?.reads.drop()
+                self?.dropLook()
                 return
             }
-            reads.run(cx, { [store = cx.store] in await store.getBskyProfileRecord() != nil }) { [weak self] found in
-                self?.hasBluesky = found ? did : nil
-            }
+            look(for: did)
         }
+        watch.whenBackOnline(cx.sync) { [weak self] in
+            if self?.isBlueskyUnread == true { self?.lookForBluesky() }
+        }
+    }
+
+    /// Try again, after a look that failed.
+    public func lookForBluesky() {
+        if let did = cx.store.did, watch.isRunning { look(for: did) }
+    }
+
+    private func look(for did: String) {
+        isLookingForBluesky = true
+        reads.run(cx, { [store = cx.store] () -> Look in
+            do { return try await store.getBskyProfileRecord() == nil ? .none : .found } catch { return .failed }
+        }) { [weak self] found in
+            self?.looked = (did, found)
+            self?.isLookingForBluesky = false
+        }
+    }
+
+    private func dropLook() {
+        reads.drop()
+        isLookingForBluesky = false
     }
 
     public func stop() {
         watch.stop()
-        reads.drop()
+        dropLook()
     }
 
     /// Uploads a new picture first, since only the record can wait for the
@@ -149,8 +177,12 @@ public enum ProfilePictureDraft: Sendable {
         isBusy = true
         defer { isBusy = false }
         let ticket = cx.ticket
-        let result = await cx.store.importBskyProfile()
+        let result = try? await cx.store.importBskyProfile()
         guard cx.holds(ticket) else { return false }
+        guard let result else {
+            cx.toasts.push("Couldn’t import. Try again.", .error)
+            return false
+        }
         if result.ok {
             cx.toasts.push("Imported your Bluesky profile", .success)
             return true

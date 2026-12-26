@@ -24,20 +24,20 @@ public extension TrackerStore {
         return OkResult(ok: true)
     }
 
-    /// The account's own `app.bsky.actor.profile` record; nil when it has none
-    /// or it couldn't be read.
-    func getBskyProfileRecord() async -> JSONObject? {
+    /// The account's own `app.bsky.actor.profile` record; nil when it has none.
+    /// Throws when it couldn't be read.
+    func getBskyProfileRecord() async throws -> JSONObject? {
         guard let did else { return nil }
-        return await services.loadBskyProfileRecord(did: did)
+        return try await services.loadBskyProfileRecord(did: did)
     }
 
     /// Copies the Bluesky profile's name, bio and pictures into the app's own.
     /// The pictures are in the same repo, so their blobs are named again, not
-    /// uploaded again.
+    /// uploaded again. Throws when it couldn't be read.
     @discardableResult
-    func importBskyProfile() async -> ProfileImportResult {
+    func importBskyProfile() async throws -> ProfileImportResult {
         let generation = generation
-        guard let theirs = await getBskyProfileRecord() else { return ProfileImportResult(ok: false, empty: true) }
+        guard let theirs = try await getBskyProfileRecord() else { return ProfileImportResult(ok: false, empty: true) }
         // Never into the profile of whoever signed in meanwhile.
         guard generation == self.generation else { return ProfileImportResult(ok: false, refused: true) }
         let fields = theirs.filter { ["displayName", "description", "avatar", "banner"].contains($0.key) && jsTruthy($0.value) }
