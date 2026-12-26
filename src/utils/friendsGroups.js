@@ -9,8 +9,7 @@
 // is the older card figure, kept for its callers. The featured card falls
 // back to a public challenge from the AppView (`featuredFromDiscovery`).
 
-import { challengeLifecycle } from './challenge.js'
-import { challengeWindow, whenText } from './challengeView.js'
+import { phaseOf, whenWords } from './groups.js'
 import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { spaceOfUri } from './spaceUri.js'
@@ -42,6 +41,7 @@ export const ENDED_KEEP_DAYS = 7
  * The challenges to show, in order: running ones ending soonest first, then
  * upcoming ones starting soonest, then ones that ended in the last week. Each
  * `{ uri, challenge, joined, participation, space, lifecycle, when, kind }`;
+ * `lifecycle` and `when` go by the day, as Groups' rows do (groups.js);
  * `kind` is 'Group challenge' in a space, else 'Challenge'. `challenges` are
  * records (`{ uri, value }`), deduped by URI; `participations` your
  * `challengeParticipant` records.
@@ -55,7 +55,7 @@ export function challengeEntries({ challenges = [], participations = [], now = n
     if (!c?.uri || !c.value || seen.has(c.uri)) continue
     seen.add(c.uri)
     const v = c.value
-    const lifecycle = challengeLifecycle(v, now)
+    const lifecycle = phaseOf(v, now)
     if (lifecycle === 'ended') {
       const end = v.endDate ? Date.parse(`${String(v.endDate).slice(0, 10)}T23:59:59`) : NaN
       if (!Number.isFinite(end) || now.getTime() - end > ENDED_KEEP_DAYS * DAY) continue
@@ -68,7 +68,7 @@ export function challengeEntries({ challenges = [], participations = [], now = n
       participation: joinedBy.get(c.uri) || null,
       space,
       lifecycle,
-      when: whenText(lifecycle, challengeWindow(v, now)) || (lifecycle === 'ended' ? 'Ended' : ''),
+      when: whenWords(v, now),
       kind: space ? 'Group challenge' : 'Challenge',
       name: v.name || 'Challenge',
     })

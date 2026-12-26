@@ -1095,7 +1095,6 @@ const PACE = await import('../src/utils/goalPace.js')
 const { dayStamp: stampOf } = await import('../src/utils/dates.js')
 const { paceLine: challengePace } = await import('../src/utils/challengeView.js')
 const { dayIso, phaseOf } = await import('../src/utils/groups.js')
-const { challengeLifecycle } = await import('../src/utils/challenge.js')
 const NOW_P = new Date(2026, 11, 17, 12)
 const LATER_P = new Date(2027, 0, 5, 12)
 const pday = (date, value) => ({ uri: `at://${PREVIEW_DID}/to.atpota.tracker.entry/${date}`, value: { date, value } })
@@ -1191,19 +1190,19 @@ check('kept.js#paceFor: a total in all sets no day’s benchmark (D-30)', () => 
 })
 
 check('the challenge card: its last day runs all day, and its pace names the target', () => {
-  // Stored as local noon (groups.js#dayIso), its last evening is still running
-  // by its days (phaseOf, the card's), where an instant compare had ended it.
+  // Stored as noon UTC (groups.js#dayIso), its last evening is still running
+  // by its days (phaseOf, the card's), though that instant has gone by.
   const runs = { name: 'December runs', substrate: 'dataset', goal: { type: 'reach', basis: 'count', targetValue: 20 }, template: { name: 'Running', inputMethod: 'form', entryMode: 'workout', sport: 'run', fields: W.workoutColumns('run') } }
   const last = { ...runs, startDate: dayIso('2026-12-01'), endDate: dayIso('2026-12-17') }
   const whole = { ...runs, startDate: dayIso('2026-12-01'), endDate: dayIso('2026-12-31') }
   const eve = new Date(2026, 11, 17, 20, 30)
-  eq([phaseOf(last, eve), challengeLifecycle(last, eve)], ['active', 'ended'], 'by its days, still active on its last evening')
+  eq([phaseOf(last, eve), eve > new Date(last.endDate)], ['active', true], 'by its days, still active on its last evening')
   const byUri = { a: { uri: 'a', value: last }, b: { uri: 'b', value: whole } }
   const p = (uri, createdAt) => ({ rkey: uri, value: { challenge: uri, createdAt } })
   eq(H.pickChallenge([p('a', '1'), p('b', '2')], (u) => byUri[u], (v) => phaseOf(v, eve))?.challenge.uri, 'a', 'the rail shows the one ending today, the soonest')
   const st = (current, target = 20) => ({ type: 'reach', direction: 'increase', current, target, met: current >= target })
   eq(challengePace(last, st(15), phaseOf(last, eve), eve, { withTarget: true }), 'Behind the pace, 5 runs today reaches 20 runs.', 'its last day: what is left today, the target named in its sport’s nouns')
-  eq(challengePace(last, st(15), challengeLifecycle(last, eve), eve, { withTarget: true }), '', 'read as ended, it would have said nothing')
+  eq(challengePace(last, st(15), 'ended', eve, { withTarget: true }), '', 'read as ended, it would have said nothing')
   eq(challengePace(whole, st(5), phaseOf(whole, NOW_P), NOW_P, { withTarget: true }), 'Behind the pace, 1 run a day reaches 20 runs.', 'behind: the rate, the target named')
   eq(challengePace(whole, st(5), phaseOf(whole, NOW_P), NOW_P), 'Behind the pace, 1 run a day gets you there.', 'the page’s own line leaves the target to the head')
   eq(challengePace(whole, st(12), phaseOf(whole, NOW_P), NOW_P, { withTarget: true }), 'On pace, 21 runs at this rate.', 'on pace: the projection, floored to whole runs')

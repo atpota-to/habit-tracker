@@ -101,8 +101,8 @@ export function dayIso(key) {
 
 /**
  * 'upcoming' | 'active' | 'ended', by local days: a challenge runs all of its
- * first and last day (utils/challenge.js#challengeLifecycle compares instants,
- * and a challenge stores local noon, so it would end at noon on its last day).
+ * first and last day (what it stores is noon UTC on each: compared as an
+ * instant, it would end at noon on its last day).
  */
 export function phaseOf(v, now = new Date()) {
   const today = dayKey(now)
