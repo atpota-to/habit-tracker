@@ -39,12 +39,12 @@ async function uploadImageFromUrl(agent, url) {
 }
 
 // Low-level: create one post. `text` is plain; `facets`/`embed` are optional
-// pre-built objects (see utils/richtext.js). Returns { uri, rkey, cid }.
-export async function createBskyPost(agent, did, { text, facets, embed, langs } = {}) {
+// pre-built objects (see utils/richtext.js); `rkey` is the one an earlier try
+// of the same post had. Returns { uri, rkey, cid }.
+export async function createBskyPost(agent, did, { text, facets, embed, langs, rkey = generateRkey() } = {}) {
   if (!agent || !did) throw new Error('not signed in')
   const body = String(text || '').trim()
   if (!body) throw new Error('empty post')
-  const rkey = generateRkey()
   const record = {
     $type: BSKY_POST,
     text: body,
@@ -64,7 +64,7 @@ export async function createBskyPost(agent, did, { text, facets, embed, langs } 
 // user typed. Clamps the message to leave room for the mention line. If
 // `ogImageUrl` is given (and the embed has no thumb yet), the OG card is fetched
 // and uploaded as the card image — best-effort, never blocks the post.
-export async function sendComposedPost(agent, did, { message, mentions = [], embed, ogImageUrl, langs } = {}) {
+export async function sendComposedPost(agent, did, { message, mentions = [], embed, ogImageUrl, langs, rkey } = {}) {
   const clean = (mentions || []).filter((m) => m && m.did && m.handle)
   // The mention line as utils/richtext.js#postBudget counts it (the
   // composer's "N left"), so a message the composer accepts is never cut.
@@ -87,5 +87,5 @@ export async function sendComposedPost(agent, did, { message, mentions = [], emb
     const thumb = await Promise.race([uploadImageFromUrl(agent, ogImageUrl), new Promise((r) => setTimeout(() => r(null), THUMB_WAIT_MS))])
     if (thumb) finalEmbed = { ...embed, external: { ...embed.external, thumb } }
   }
-  return createBskyPost(agent, did, { text, facets, embed: finalEmbed, langs })
+  return createBskyPost(agent, did, { text, facets, embed: finalEmbed, langs, rkey })
 }

@@ -350,13 +350,13 @@ import Testing
 
     @Test("the board: yours named You and never linked") func board() throws {
         let (ranked, v) = Self.crew(measured: false)
-        let rows = V.groupBoardRows(ranked, v, hrefFor: { did, _ in "/profile/\(did)" }, locale: B.gb, viewer: B.metric)
+        let rows = Groups.boardRows(ranked, v, hrefFor: { did, _ in "/profile/\(did)" }, locale: B.gb, viewer: B.metric)
         #expect(rows.map(\.rank) == [1, 2, 3])
         #expect(rows.map(\.name) == ["Rowan", "You", "Imani"])
         #expect(rows.map(\.value) == ["48.6", "37.9", "16.3"])
         #expect(rows.map(\.you) == [false, true, false])
         #expect(rows.map(\.href) == ["/profile/\(Self.ROWAN)", nil, "/profile/\(Self.IMANI)"])
-        let linked = V.groupBoardRows(ranked, v, hrefFor: { did, r in
+        let linked = Groups.boardRows(ranked, v, hrefFor: { did, r in
             r.trackerUri.map { "/space/\($0.dropFirst(5))" } ?? "/profile/\(did)"
         }, locale: B.gb, viewer: B.metric)
         let href = try #require(linked[0].href)
@@ -364,7 +364,8 @@ import Testing
         #expect(href.hasSuffix("/\(Self.ROWAN)/to.atpota.tracker.number/t1"))
         #expect(linked[1].href == nil)
         #expect(rows[0].fraction == 1)
-        #expect(rows[2].fraction > 0.33 && rows[2].fraction < 0.35)
+        let last = try #require(rows[2].fraction)
+        #expect(last > 0.33 && last < 0.35)
         #expect(V.groupPlace(ranked) == Groups.Standing(strong: "2nd", rest: "of 3", kind: ""))
         #expect(V.groupPlace(ranked.filter(\.you)) == nil)
     }
@@ -379,7 +380,7 @@ import Testing
 
         let (measured, mv) = Self.crew(measured: true)
         #expect(measured.first?.current == 48600)
-        func values(_ viewer: UnitsViewer) -> [String] { V.groupBoardRows(measured, mv, locale: B.gb, viewer: viewer).map(\.value) }
+        func values(_ viewer: UnitsViewer) -> [String] { Groups.boardRows(measured, mv, locale: B.gb, viewer: viewer).map(\.value) }
         #expect(values(B.metric) == ["48.60", "37.90", "16.30"])
         #expect(V.boardLine(measured, mv, locale: B.gb, viewer: B.metric) == km)
         #expect(values(B.imperial) == ["30.20", "23.55", "10.13"])
@@ -391,13 +392,16 @@ import Testing
         let limit = B.value(#"{"substrate":"number","goal":{"type":"limit","targetValue":50},"template":{"inputMethod":"value","unit":"km","scale":1}}"#)
         let ranked = [RankedRow(id: "a", current: 1, rank: 1), RankedRow(id: "b", did: "did:b", current: 4, you: true, rank: 2),
                       RankedRow(id: "c", did: "did:c", current: nil, rank: 3), RankedRow(id: "d", did: "did:d", name: "Dee", current: 0, rank: 4)]
-        let rows = V.groupBoardRows(ranked, limit, hrefFor: { did, _ in "/p/\(did)" }, locale: B.gb, viewer: B.metric)
+        let rows = Groups.boardRows(ranked, limit, hrefFor: { did, _ in "/p/\(did)" }, locale: B.gb, viewer: B.metric)
         #expect(rows.map(\.value) == ["1.0", "4.0", "", "0.0"])
-        #expect(rows.map(\.fraction) == [0, 0, 0, 1])
+        #expect(rows.map(\.fraction) == [0, 0, nil, 1])
         #expect(rows.map(\.name) == ["A member", "You", "A member", "Dee"])
         #expect(rows.map(\.href) == [nil, nil, "/p/did:c", "/p/did:d"])
+        // One that couldn't be read moves nobody's bar.
+        let read = Groups.boardRows(Array(ranked.prefix(3)), limit, locale: B.gb, viewer: B.metric)
+        #expect(read.map(\.fraction) == [1, 0.25, nil])
         let streak = B.value(#"{"substrate":"number","goal":{"type":"streak"}}"#)
-        let days = V.groupBoardRows([RankedRow(id: "a", current: 3, rank: 1), RankedRow(id: "b", current: 1, rank: 2)], streak,
+        let days = Groups.boardRows([RankedRow(id: "a", current: 3, rank: 1), RankedRow(id: "b", current: 1, rank: 2)], streak,
                                     locale: B.gb, viewer: B.metric)
         #expect(days.map(\.value) == ["3", "1"])
         #expect(days.map(\.fraction) == [1, 1.0 / 3])

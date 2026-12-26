@@ -409,7 +409,7 @@ import Testing
 
     @Test func apiaSkippedDay() {
         // Samoa skipped 30 December 2011: `setDate` into it lands on the 31st,
-        // so the JS lists the 31st twice (its daily streak walk would loop there).
+        // so the JS lists the 31st twice.
         let cal = JSCalendar(timeZone: TimeZone(identifier: "Pacific/Apia")!)
         let m = Metrics(cal: cal)
         let now = cal.make(2012, 0, 1, 12)

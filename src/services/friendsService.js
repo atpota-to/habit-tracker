@@ -14,6 +14,7 @@
 
 import { supabase } from './supabase.js'
 import { buildXrpcUrl } from '../utils/appViewService.js'
+import { foreign } from '../utils/foreign.js'
 
 const DISCOVERY = 'trackerapp_tracker_discovery'
 /** DIDs per AppView query (they go in the query string). */
@@ -32,7 +33,7 @@ export async function loadBskyFollows(did, { max = 200 } = {}) {
     while (out.length < max) {
       const res = await fetch(buildXrpcUrl('app.bsky.graph.getFollows', { actor: did, limit: Math.min(100, max - out.length), cursor }))
       if (!res.ok) break
-      const data = await res.json()
+      const data = foreign(await res.json())
       answered = true
       for (const p of data?.follows || []) {
         if (p?.did) out.push({ did: p.did, handle: p.handle || '', displayName: p.displayName || '', avatar: p.avatar || '' })

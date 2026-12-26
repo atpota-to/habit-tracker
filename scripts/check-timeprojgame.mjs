@@ -175,6 +175,7 @@ group('projects: the steps in order with their state', () => {
   ok(P.finishByWords({ value: {} }, NOW).value === 'Not set', 'or not set')
   ok(/^Behind the pace for (28 Nov|Nov 28)\.$/.test(P.paceLine(PROJECT, ctx, NOW)), 'behind the pace (a quarter done, most of the time gone)')
   ok(P.paceLine({ value: { ...PROJECT.value, startDate: undefined } }, ctx, NOW) === '', 'no start, no pace')
+  ok(P.paceLine({ value: { ...PROJECT.value, targetDate: 'soon' } }, ctx, NOW) === '' && P.paceLine({ value: { ...PROJECT.value, startDate: 'soon' } }, ctx, NOW) === '', 'a date that names no day, no pace')
 })
 
 group('projects: the draft edits (settings, New tracker)', () => {
@@ -264,6 +265,8 @@ group('games: a match reads, totals and rounds', () => {
   ok(same(G.roundRows(NIGHT, m).map((r) => [r.n, r.mine, r.opp]), [[1, '44', '38'], [2, '29', '35']]), 'rounds as table rows')
   ok(G.matchHead(NIGHT, m) === 'vs Sam' && G.oppName(m) === 'Sam' && G.oppName(match('x', [])) === 'Them', 'who it is against')
   ok(G.matchHead(GOLF, match('g', [])) === 'Solo', 'solo')
+  ok(G.followStored('win', 'win', 'loss') === 'loss', 'a corrected round changes the winner: the sheet follows')
+  ok(G.followStored('draw', 'win', 'loss') === 'draw', 'a result you picked stays')
   ok(G.totalUnit(NIGHT) === 'points' && G.totalUnit(DARTS) === 'points', 'counted in points')
 })
 

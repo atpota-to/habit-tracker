@@ -295,7 +295,8 @@ writes exactly what it always did.
   folder) op carries the stamp of the oldest write it stands for that no
   pass has sent: its own, or, when it replaces a queued op under its key
   that no pass in this tab has taken, the one that op carried (the outbox
-  coalesces, last write wins). It is stored with the op. An op replacing
+  coalesces, last write wins). A new stamp is later than every one found
+  waiting, whatever the device's clock says. It is stored with the op. An op replacing
   one that may have been sent starts its own: one in a pass's snapshot
   (`_sent`: the pass sends what it read, even when an edit replaces it
   meanwhile), one whose request has left (`_tried`, kept when the pass

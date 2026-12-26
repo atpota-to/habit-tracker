@@ -36,10 +36,10 @@ export function fmtReal(n, scale = 0) {
   return scale > 0 ? v.toFixed(Math.min(scale, 3)) : formatNum(v)
 }
 
-/** A target as short as it is true: "20", not "20.0". */
+/** A target as short as it is true: "20", not "20.0". Only `toFixed`'s "." is a decimal one: a grouped "1.000" keeps its zeros. */
 export function fmtShort(n, scale = 0) {
   const s = fmtReal(n, scale)
-  return s.includes('.') ? s.replace(/\.?0+$/, '') : s
+  return scale > 0 && s.includes('.') ? s.replace(/\.?0+$/, '') : s
 }
 
 function realOf(entry, scale) {
