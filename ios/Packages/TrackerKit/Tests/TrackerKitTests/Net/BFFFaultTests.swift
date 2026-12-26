@@ -275,13 +275,15 @@ struct BFFFaultTests {
         #expect(rig.entry(a)?.signedOut == true && rig.entry(b)?.signedOut == nil)
     }
 
-    /// A refusal of the token that was asked about says nothing of the one signed in with since.
-    @Test func aTokenReplacedWhileItIsAskedAbout() async {
+    /// A refusal of the token that was asked about says nothing of the one
+    /// signed in with since, a deletion of the account's data least of all.
+    @Test(arguments: [nil, "DATA_DELETED"]) func aTokenReplacedWhileItIsAskedAbout(_ code: String?) async {
+        let over: JSONObject = ["authenticated": false].merging(code.map { ["code": .string($0)] } ?? [:]) { $1 }
         let gates = Gates()
         let rig = BFFRig(tokens: [a: "tok-a", b: "tok-b"], active: a) { request in
             if request.bearer == "tok-b" {
                 await gates.wait(request.path)
-                return try MockTransport.Answer.json(["authenticated": false], status: 401).get()
+                return try MockTransport.Answer.json(.object(over), status: 401).get()
             }
             return try MockTransport.Answer.json(BFFRig.session(a)).get()
         }
@@ -291,7 +293,9 @@ struct BFFFaultTests {
         await waitFor(rig, 2)
         rig.tokens.setToken("tok-b2", for: b)
         gates.open("/oauth/session")
-        #expect(await move.value.ok == false)
+        let answer = await move.value
+        #expect(!answer.ok && answer.reason != .deleted)
+        #expect(await rig.client.deletedAccounts().isEmpty)
         #expect(rig.tokens.token(for: b) == "tok-b2" && rig.entry(b)?.signedOut == nil)
 
         rig.tokens.setToken("tok-b", for: b)
