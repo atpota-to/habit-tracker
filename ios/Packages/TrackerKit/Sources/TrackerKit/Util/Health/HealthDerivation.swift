@@ -106,8 +106,9 @@ public enum HealthDerivation {
             if oneADay, let day = entry.value["date"]?.stringValue { days.insert(day) }
             return entry
         }
-        rows += read.values.filter {
-            !held.contains($0.rkey) && !days.contains($0.value["date"]?.stringValue ?? "") && !starts.contains($0.value["startedAt"]?.stringValue ?? "")
+        // In the order they are in, so that years of them aren't sorted anew.
+        rows += overlay.compactMap { held.insert($0.rkey).inserted ? read[$0.rkey] : nil }.filter {
+            !days.contains($0.value["date"]?.stringValue ?? "") && !starts.contains($0.value["startedAt"]?.stringValue ?? "")
         }
         return rows.inEntryOrder()
     }

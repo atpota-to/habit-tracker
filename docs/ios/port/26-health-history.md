@@ -253,7 +253,7 @@ goes under its day, as in the import sheet.
 | The sheet open while earlier days are being copied | Copying them waits until it closes, so the numbers on it hold |
 | The tracker is deleted, or unlinked, while it runs | The job stops at its next step; what was queued is taken out (`purgeHealthPuts`), and the range and ticks go with the device entry. A copy already sent stays, as 25 §9.5 step 5 says, and *Delete them* takes it |
 | Archived meanwhile | It stops (`HealthGate.read` holds) and goes on after Unarchive, without a copy that was deleted meanwhile (§4.5) |
-| Signing out | Device entry, figures and ledger go, as today; copies that hadn't been made aren't, and one that was queued is dropped when the account is next in front here. They aren't counted as unsaved changes |
+| Signing out | Device entry, figures and ledger go, as today; copies that hadn't been made aren't, and one that was queued goes from the outbox (§5.4). They aren't counted as unsaved changes |
 | Another account chosen | The job stops and goes on when this account is back |
 | Deleting the account | Nothing new to clear: everything is in files that go already. The job doesn't run while the account is flagged (`mayWrite`) |
 | The app is closed halfway | What is in the tracker stays, the rest is still shown here, and it goes on the next time the app is in front |
@@ -745,7 +745,8 @@ work too.
 | overlay file: size | 0.12 MB | 1.2 MB | 9.4 MB |
 | encode and write it (off the main actor) | 4 | 29 | 230 |
 | read it at launch (on the main actor) | 2 | 16 | 138 |
-| one figure changed, then every tracker's view | 1 | 17 | 18 |
+| every tracker's view the first time, as at launch | 0.3 | 3 | 27 |
+| one figure changed, then every tracker's view | 0.5 | 4 | 5 |
 | tracker page: head, tiles, month, week, 50 of History | 2 | 17 | 19 |
 | all of History as lines | 2 | 15 | 18 |
 | goal watcher's look at every tracker | 1 | 9 | 76 |
@@ -754,6 +755,7 @@ work too.
 | a lot of 50 chosen, read again and queued | 5 | 23 | 21 |
 | all of it copied, to a fake host | 190 | 4,750 | not timed |
 | memory, rows and view | 1 MB | 7 MB | 30 MB |
+| memory after such a launch, with what reading the file leaves | 2 MB | 13 MB | 62 MB |
 
 | 5,000 workouts | ms |
 |---|---|
@@ -771,8 +773,10 @@ work too.
 What follows from it:
 
 - **Screens and the file stand ten years as they are.** So does the launch with one
-  or two such trackers; eight add 138 ms here and more on a phone, which §6.5
-  times. The overlay is still read in `init`, before anything is drawn: one that came
+  or two such trackers; eight add 165 ms here, the file and then the first view,
+  and more on a phone, which §6.5 times. `HealthDerivation.view` keeps the rows in
+  the order they are in: taken from a dictionary they were sorted anew, which made
+  that first view 155 ms. The overlay is still read in `init`, before anything is drawn: one that came
   later would let `GoalWatcher` take its first look without it and celebrate old
   goals, and draw trackers empty.
 - **The view is made per tracker.** Before, one tracker's new figure worked out every
@@ -911,9 +915,11 @@ many are left, not how long: it depends on the host and on the app being open.
   past waits until the app is next started: the host would refuse the rest too.
 - **They aren't "unsaved changes".** `SyncStatus.pending`, `changesLeft` and the
   questions before a sign-out or a switch count and wait only for what isn't a past
-  copy. Those queued stay for their account at a switch. At a sign-out they stay in the
-  outbox too, as what couldn't be sent does, but the consent goes: the gate drops them
-  when the account is next in front here, and nothing sends them before.
+  copy. Those queued stay for their account at a switch. At a sign-out they go from
+  the outbox (`forgetHealth(did:)`), where the person's own changes stay: they are
+  figures of Apple Health's, and nobody is told that they wait. An account found
+  emptied at its next sign-in (`account-deletion.md` §4.6) takes them with the rest
+  of its queue, and the toast counts only the rest.
 - **Closed halfway:** about 50 are in the outbox and go next time; the rest are
   rows of the overlay, found again by `toCopy`.
 
