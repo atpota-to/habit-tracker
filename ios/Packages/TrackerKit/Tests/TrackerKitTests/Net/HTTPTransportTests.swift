@@ -74,7 +74,9 @@ struct HTTPTransportTests {
     final class Stub: URLProtocol, @unchecked Sendable {
         enum Answer: Sendable {
             case status(Int, [String: String], String)
-            case redirect(String)
+            /// The answer itself comes only where nobody follows it: finished
+            /// while the next is on its way, it can end the whole request.
+            case redirect(String, isHeld: Bool = false)
             case error(URLError.Code)
             case silence
             /// Goes on for as long as it is listened to, a megabyte at a time.
@@ -119,7 +121,7 @@ struct HTTPTransportTests {
                     }
                     client?.urlProtocolDidFinishLoading(self)
                 }
-            case .redirect(let to):
+            case .redirect(let to, let isHeld):
                 guard let target = URL(string: to),
                       let response = HTTPURLResponse(url: url, statusCode: 302, httpVersion: "HTTP/1.1", headerFields: ["Location": to]) else { return }
                 var next = request
@@ -127,7 +129,10 @@ struct HTTPTransportTests {
                 // As the real one does: a redirect loses the header, whatever its origin.
                 next.setValue(nil, forHTTPHeaderField: "Authorization")
                 client?.urlProtocol(self, wasRedirectedTo: next, redirectResponse: response)
-                respond(302, ["Location": to], "")
+                if isHeld {
+                    if url.host() == "later.example" { usleep(10_000) }
+                    respond(302, ["Location": to], "")
+                }
             }
         }
     }
@@ -221,6 +226,28 @@ struct HTTPTransportTests {
         await #expect(throws: CancellationError.self) { try await task.value }
     }
 
+    @Test(arguments: ["now", "later"]) func zLoop(how: String) async throws {
+        let net = transport(["\(how).example": { _ in .redirect("https://landed.example/", isHeld: true) }])
+        let to = try url("https://\(how).example/")
+        let bad = await withTaskGroup(of: [String].self) { group in
+            for _ in 0..<24 {
+                group.addTask {
+                    var bad: [String] = []
+                    for _ in 0..<150 {
+                        do {
+                            let r = try await net.send(HTTPRequest(method: .GET, url: to, headers: [:], timeout: 5, followRedirects: false))
+                            if r.status != 302 { bad.append("status \(r.status)") }
+                        } catch { bad.append("\((error as NSError).code)") }
+                        if bad.count > 2 { break }
+                    }
+                    return bad
+                }
+            }
+            return await group.reduce(into: [String: Int]()) { sum, one in for x in one { sum[x, default: 0] += 1 } }
+        }
+        print("ZLOOP", how, bad)
+    }
+
     @Test func redirects() async throws {
         let seen: @Sendable (URLRequest) -> Stub.Answer = {
             .status(200, [:], "\($0.url?.host() ?? "") \($0.value(forHTTPHeaderField: "Authorization") ?? "none")")
@@ -230,6 +257,7 @@ struct HTTPTransportTests {
             "same.example": { $0.url?.path() == "/new" ? seen($0) : .redirect("https://same.example/new") },
             "round.example": { $0.url?.path() == "/new" ? seen($0) : .redirect("https://trip.example/") },
             "trip.example": { _ in .redirect("https://round.example/new") },
+            "held.example": { _ in .redirect("https://landed.example/", isHeld: true) },
         ])
         func send(_ address: String, follow: Bool) async throws -> HTTPResponse {
             try await net.send(HTTPRequest(method: .GET, url: url(address), headers: ["Authorization": "Bearer t"], followRedirects: follow))
@@ -237,7 +265,7 @@ struct HTTPTransportTests {
         #expect(try await send("https://away.example/", follow: true).text == "landed.example none")
         #expect(try await send("https://same.example/old", follow: true).text == "same.example Bearer t")
         #expect(try await send("https://round.example/old", follow: true).text == "round.example none")
-        let held = try await send("https://away.example/", follow: false)
+        let held = try await send("https://held.example/", follow: false)
         #expect(held.status == 302)
         #expect(held.header("location") == "https://landed.example/")
     }
