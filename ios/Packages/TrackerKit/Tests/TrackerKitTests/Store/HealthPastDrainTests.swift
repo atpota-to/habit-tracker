@@ -66,7 +66,7 @@ import Testing
         queue(other, 10 ... 11)
         goOnline()
         store.continueHealthPast()
-        await world.settle { world.queued.isEmpty }
+        await world.settle { !world.queued.contains { $0.collection.contains("entry") } }
         #expect(landed() == ["17 past", "11 past", "16 past", "10 past", "15 past"], "a tracker in turn")
         #expect(world.sync.pending == 0 && !world.sync.syncing && world.messages.isEmpty)
     }
@@ -108,7 +108,7 @@ import Testing
             await log.value
             #expect(landed().prefix(2) == ["17 past", "18"], "the log goes before the next one")
         }
-        await world.settle { world.queued.isEmpty }
+        await world.settle { !world.queued.contains { $0.collection.contains("entry") } }
         #expect(landed().filter { $0.hasSuffix("past") }.count == 7)
     }
 
@@ -127,7 +127,7 @@ import Testing
         #expect(world.queued.map(\.collection) == ["\(V.ns).entry", "\(V.ns).entryPart"] && world.sync.pending == 0)
         goOnline()
         store.continueHealthPast()
-        await world.settle { world.queued.isEmpty }
+        await world.settle { !world.queued.contains { $0.collection.contains("entry") } }
         #expect(world.services.landed.filter { $0.collection.contains("entry") }.map(\.collection) == ["\(V.ns).entry", "\(V.ns).entryPart"])
     }
 
@@ -167,7 +167,7 @@ import Testing
         #expect(landed().count == 2)
         world.services.sayLimit { _ in RateLimit(limit: 5000, remaining: 5000, resetIn: 3600) }
         world.timers.advance(by: .seconds(1200))
-        await world.settle { world.queued.isEmpty }
+        await world.settle { !world.queued.contains { $0.collection.contains("entry") } }
         #expect(landed().count == 8)
     }
 
@@ -208,7 +208,7 @@ import Testing
         await world.settle()
         #expect(world.queued.count == 2)
         world.timers.advance(by: .seconds(60))
-        await world.settle { world.queued.isEmpty }
+        await world.settle { !world.queued.contains { $0.collection.contains("entry") } }
         #expect(landed() == ["18", "17 past", "16 past"])
     }
 
@@ -229,7 +229,7 @@ import Testing
 
         let next = HealthWorld(w, launch: 1)
         await next.world.signIn()
-        await next.world.settle { next.world.queued.isEmpty }
+        await next.world.settle { !next.world.queued.contains { $0.collection.contains("entry") } }
         #expect(landed().prefix(2) == ["16 past", "15 past"])
     }
 
@@ -246,7 +246,7 @@ import Testing
         }
         goOnline()
         store.continueHealthPast()
-        await world.settle { world.queued.isEmpty }
+        await world.settle { !world.queued.contains { $0.collection.contains("entry") } }
         #expect(landed() == ["17 past", "16 past", "15 past"])
         #expect(w.device.entry(tracker.uri)?.receipt?.copy?.pastDone == "2026-10-15")
     }
@@ -265,7 +265,7 @@ import Testing
         await world.settle()
         #expect(world.queued.count == 2)
         store.releaseHealthPast(tracker.uri)
-        await world.settle { world.queued.isEmpty }
+        await world.settle { !world.queued.contains { $0.collection.contains("entry") } }
         #expect(landed() == ["17 past", "16 past"])
     }
 
