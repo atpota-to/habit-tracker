@@ -410,4 +410,12 @@ public enum HealthWords {
     static func date(_ day: String, _ template: DateTemplate, _ dates: DateWords) -> String {
         dates.cal.parseLocal(day: day).map { dates.string($0, template) } ?? day
     }
+
+    /// "5 Dec", with its year when that isn't this one.
+    static func day(_ day: String, _ c: Context) -> String {
+        let thisYear = c.today.isEmpty || day.utf8.prefix(4).elementsEqual(c.today.utf8.prefix(4))
+        return date(day, thisYear ? .dayMonthShort : .monthDayYearShort, c.dates)
+    }
+
+    static func capitalized(_ word: String) -> String { word.prefix(1).uppercased() + word.dropFirst() }
 }

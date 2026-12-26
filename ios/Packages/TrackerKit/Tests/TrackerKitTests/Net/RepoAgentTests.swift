@@ -41,6 +41,20 @@ struct RepoAgentTests {
         #expect(deleted.0 == #"POST com.atproto.repo.deleteRecord {"collection":"to.atpota.tracker.entry","repo":"did:plc:x","rkey":"1"}"#)
     }
 
+    /// What the backend says of the host's limit comes back with either put
+    /// (26-health-history.md §5.4), and with neither when it says nothing.
+    @Test func whereTheLimitStands() async throws {
+        let rig = await BFFRig.signedIn(), limit = RateLimit(limit: 5000, remaining: 12, resetIn: 340)
+        let said: JSONValue = ["limit": 5000, "remaining": 12, "resetIn": 340]
+        rig.net.enqueue(.json(["success": true, "data": ["uri": "at://1"], "limit": said]), .json(["success": true, "data": ["uri": "at://2"], "limit": said]),
+                        .json(["success": true, "data": [:]]))
+        let agent = rig.client.agent
+        #expect(try await agent.putRecord(repo: Self.me, collection: "a.b.c", rkey: "1", record: [:]) == WriteOutput(uri: "at://1", limit: limit))
+        let inSpace = try await agent.limitedSpacePut(space: Self.space, repo: Self.me, collection: "a.b.c", rkey: "1", record: [:])
+        #expect(inSpace.output == ["uri": "at://2"] && inSpace.limit == limit)
+        #expect(try await agent.putRecord(repo: Self.me, collection: "a.b.c", rkey: "1", record: [:]).limit == nil)
+    }
+
     @Test func readsRecords() async throws {
         let (me, entry) = (Self.me, "to.atpota.tracker.entry")
         let one = try await sent(["uri": "at://1", "value": ["n": 1]]) { try await $0.getRecord(repo: me, collection: entry, rkey: "self") }
