@@ -372,6 +372,8 @@ group('challengeView · pinned', () => {
   ok(readingText(statuses[1]) === '268 of 400 km', 'a paired reading')
   ok(readingText(statuses[7]) === '42,750 ml', 'a 0 target is not a target')
   ok(heroReading(null).big === null && readingText(null) === '', 'no status reads nothing')
+  ok(readingText({ type: 'range', current: null, target: null, unit: 'km' }) === '' && readingText({ type: 'reach', current: null, target: 20, unit: 'km' }) === '', 'nothing to read is no figure, not a 0')
+  ok(readingText({ type: 'reach', current: 0, target: 20, unit: 'km' }) === '0 of 20 km', 'a read 0 is a 0')
   // The pace (D-30 §6): from nothing on the first day to the target at the end of the last.
   const km = { ...windows[0], substrate: 'number', goal: { type: 'reach', aggregation: 'sum', targetValue: 400 }, template: { name: 'Autumn km', unit: 'km', scale: 1 } }
   ok(paceLine(km, statuses[1], 'active', NOW) === 'On pace, 462 km at this rate.', `the pace line ${paceLine(km, statuses[1], 'active', NOW)}`)

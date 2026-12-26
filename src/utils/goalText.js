@@ -67,12 +67,12 @@ const num6 = (n) => {
 }
 const real = (stored, scale = 0) => num6(fromStored(stored, scale))
 
-/** A target as short as it is true: "20", not "20.0". */
+/** A target as short as it is true: "20", not "20.0". Only `toFixed`'s "." is a decimal one: a grouped "1.000" keeps its zeros. */
 function fmtShort(n, scale = 0) {
   if (n == null || !Number.isFinite(Number(n))) return ''
   const v = Number(n)
   const s = scale > 0 ? v.toFixed(Math.min(scale, 3)) : formatNum(v)
-  return s.includes('.') ? s.replace(/\.?0+$/, '') : s
+  return scale > 0 && s.includes('.') ? s.replace(/\.?0+$/, '') : s
 }
 
 function basisWords(goal) {
