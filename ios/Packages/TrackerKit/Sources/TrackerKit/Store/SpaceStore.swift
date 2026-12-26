@@ -135,9 +135,10 @@ import Observation
                 $0.groups = kept.groups
                 $0.labelsBySpace = kept.names.mapValues(Optional.some)
                 $0.status = kept.supported ? .ready : .unsupported
+                $0.reason = nil
             }
         } else {
-            update { $0.status = .checking }
+            update { $0.status = .checking; $0.reason = nil }
         }
         await refresh()
     }
