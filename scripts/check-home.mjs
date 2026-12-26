@@ -185,6 +185,35 @@ check('rank line names ranks, not people', () => {
   eq(line(time, [{ current: 5400 }, { you: true, current: 3000 }], 'h'), '40m to 1st.')
 })
 
+// An automatic figure is stamped with its day's noon in UTC (trackerStore.js):
+// no time anything was logged, so none is printed.
+check('a figure stamped with only its day has no clock', () => {
+  const now = new Date('2026-06-18T09:00')
+  const day = '2026-06-18'
+  const noon = `${day}T12:00:00.000Z`
+  const songs = { uri: 'at://me/n/songs', substrate: 'number', value: { name: 'Songs', inputMethod: 'value', unit: 'songs' } }
+  const says = (value) => H.soFarToday({ trackers: [songs], entriesByTracker: { [songs.uri]: [{ rkey: 'a', value: { date: day, value: 3, ...value } }] }, now })[0]?.value
+  eq(says({ createdAt: noon, auto: true }), '3 songs')
+  eq(says({ createdAt: noon }), '3 songs', 'changed by hand since, its stamp kept')
+  eq(says({ createdAt: noon, updatedAt: new Date('2026-06-18T08:15').toISOString() }), '3 songs · 08:15', 'a time of its own')
+  const clock = (iso) => new Date(iso).toTimeString().slice(0, 5)
+  eq(says({ createdAt: '2026-06-17T12:00:00.000Z' }), `3 songs · ${clock(noon)}`, 'another day’s noon is a time')
+  const run = { uri: 'at://me/d/run', substrate: 'dataset', value: { name: 'Run', inputMethod: 'form', fields: [] } }
+  eq(
+    H.soFarToday({ trackers: [run], entriesByTracker: { [run.uri]: [{ rkey: 'b', value: { date: day, createdAt: noon, startedAt: noon, auto: true } }] }, now })[0].value,
+    `Done · ${clock(noon)}`,
+    'a run that started at noon has its time',
+  )
+  // A friend's, as the AppView writes its stamps.
+  const it = (name, createdAt, extra = {}) => ({ actorDid: 'mira', actorName: 'Mira', name, trackerUri: name, date: day, createdAt, substrate: 'number', inputMethod: 'counter', value: 3, ...extra })
+  const time = (...items) => H.friendsToday(items, new Date('2026-06-18T18:00'), 'me')[0].time
+  eq(time(it('Songs', `${day}T12:00:00+00:00`)), '')
+  eq(time(it('Songs', noon), it('Water', new Date('2026-06-18T07:05').toISOString())), '07:05', 'the latest that has a time')
+  // Started then, on the day it was for whoever reads it.
+  const read = new Date(Date.parse(noon) + 60000)
+  eq(H.friendsToday([it('Run', noon, { startedAt: noon })], read, 'me')[0].time, clock(noon))
+})
+
 check('friends today: today only, each tracker once, latest first, never you', () => {
   const now = new Date('2026-10-18T20:20')
   const it = (actorDid, name, createdAt, extra = {}) => ({ actorDid, actorName: actorDid.toUpperCase(), name, createdAt: new Date(createdAt).toISOString(), substrate: 'number', inputMethod: 'toggle', ...extra })

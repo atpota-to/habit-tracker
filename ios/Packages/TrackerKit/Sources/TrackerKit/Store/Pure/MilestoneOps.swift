@@ -33,6 +33,16 @@ public enum MilestoneOps {
         ProjectModel.stepsInOrder(milestones) { $0.objectValue?["order"] }
     }
 
+    /// `nextStepOrder`: the `order` of a step added after the last one drawn:
+    /// one more than the highest there (how many there are, while they are
+    /// numbered by their places), never past what a record holds exactly.
+    public static func nextOrder(_ milestones: [JSONValue]) -> Int {
+        milestones.enumerated().reduce(0) { next, step in
+            let rank = ProjectModel.stepRank(step.element.objectValue?["order"], at: step.offset)
+            return max(next, Int(max(0, min((rank + 1).rounded(.down), 0x1p53 - 1))))
+        }
+    }
+
     /// `moveMilestone`: the step `id` changes places with the one `by` slots
     /// on (-1 up, 1 down). nil when there is no such step or slot: nothing is
     /// written.

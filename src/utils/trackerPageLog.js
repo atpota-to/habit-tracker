@@ -391,14 +391,14 @@ function addedStored(tracker, plan, real) {
  * A quick pick's write (the page foot's "5 km", the inspector's): the
  * sum-goal rule again, so a pick on a tracker whose goal adds up ADDS to the
  * day, as the log sheet does (a check-in writes the day's total instead);
- * anything else follows the preset's own op. `{ value, opts: { op, note } }`
- * for logNumber (scaled value).
+ * anything else follows the preset's own op. `{ value, opts: { op,
+ * presetNote } }` for logNumber (scaled value).
  */
 export function presetWrite(tracker, preset) {
   const g = goalOf(tracker)
   const sums = g?.type === 'reach' && g.aggregation === 'sum'
   const op = sums || preset?.op === 'add' ? 'add' : 'set'
-  return { value: Number(preset?.value) || 0, opts: { op, note: preset?.note || undefined } }
+  return { value: Number(preset?.value) || 0, opts: { op, presetNote: preset?.note || undefined } }
 }
 
 /**

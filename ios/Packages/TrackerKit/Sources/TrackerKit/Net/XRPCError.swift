@@ -58,19 +58,35 @@ public struct XRPCError: Error, Sendable, Hashable, CustomStringConvertible {
         code == "RecordNotFound" || Self.saysNoRecord(message)
     }
 
+    /// The PDS refused a write because the record isn't the version it named
+    /// (`swapRecord`): `InvalidSwap`, or its 400 "Record was at …".
+    public var isSwapRefused: Bool {
+        code == "InvalidSwap" || (status == 400 && Self.says(["record was at"], message))
+    }
+
     public var description: String { message }
 
-    /// `/could not locate record|record not found/i`. Without the `u` flag JS
-    /// folds no non-ASCII letter onto these, so only A to Z are folded.
+    /// `/could not locate record|record not found/i`.
     static func saysNoRecord(_ message: String) -> Bool {
+        says(["could not locate record", "record not found"], message)
+    }
+
+    /// `/one|another/i`. Without the `u` flag JS folds no non-ASCII letter onto
+    /// these, so only A to Z are folded.
+    private static func says(_ any: [String], _ message: String) -> Bool {
         let folded = message.utf8.map { (0x41...0x5A).contains($0) ? $0 + 0x20 : $0 }
-        return ["could not locate record", "record not found"].contains { folded.firstRange(of: Array($0.utf8)) != nil }
+        return any.contains { folded.firstRange(of: Array($0.utf8)) != nil }
     }
 }
 
 /// `utils/recordNotFound.js` over any error: an `XRPCError` that says so.
 public func isRecordNotFound(_ error: any Error) -> Bool {
     (error as? XRPCError)?.isRecordNotFound == true
+}
+
+/// `trackerStore.js#isSwapRefused` over any error.
+public func isSwapRefused(_ error: any Error) -> Bool {
+    (error as? XRPCError)?.isSwapRefused == true
 }
 
 /// A status that may pass on its own: 5xx, 408 or 429. Every other one is an answer.

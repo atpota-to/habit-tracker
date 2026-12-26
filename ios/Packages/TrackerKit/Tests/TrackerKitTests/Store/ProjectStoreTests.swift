@@ -65,6 +65,17 @@ import Testing
         #expect(!store.addLinkedMilestone(reno, trackerUri: "", title: "Nothing").ok && ids.count == 3 && sent == steps)
     }
 
+    /// One taken out of the middle leaves a gap in the numbers: the next goes
+    /// after the last drawn all the same.
+    @Test func addedAfterOneTakenOut() async {
+        let reno = await open([["id": "a", "order": 0], ["id": "b", "order": 1], ["id": "c", "order": 2]])
+        store.removeMilestone(reno, id: "a")
+        store.addMilestone(reno, title: "Tile")
+        #expect(store.addLinkedMilestone(reno, trackerUri: Self.run, title: "Run").ok)
+        let drawn = MilestoneOps.stepsInOrder(steps?.arrayValue ?? []).compactMap(\.objectValue)
+        #expect(drawn.map { $0["title"] ?? $0["id"] } == ["b", "c", "Tile", "Run"] && drawn.map { $0["order"] } == [1, 2, 3, 4])
+    }
+
     /// A public project never names a tracker kept in a space, and says so; one
     /// in the space may.
     @Test func linked() async {

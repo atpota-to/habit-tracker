@@ -4,8 +4,8 @@
 // the tests' `FakeRepoAgent` answers from memory.
 //
 // Records go in and come out as the JSON they are (a typed model would drop
-// what it doesn't know). A caller that names the version it replaces
-// (`swapRecord`: the Books and Films writes) sends its input through
+// what it doesn't know). A put may name the version it replaces
+// (`SwapRecord`); the Books and Films writes send their whole input through
 // `procedure`.
 
 import Foundation
@@ -22,6 +22,15 @@ public protocol RepoAgent: Sendable {
     func uploadBlob(_ bytes: Data, encoding: String?) async throws -> JSONValue
 }
 
+/// The version a put replaces (`swapRecord`). The host refuses the put when it
+/// holds another (`XRPCError.isSwapRefused`).
+public enum SwapRecord: Sendable, Hashable {
+    /// The one with this cid.
+    case version(String)
+    /// None: there is no record yet.
+    case absent
+}
+
 // MARK: com.atproto.repo
 
 public extension RepoAgent {
@@ -30,11 +39,20 @@ public extension RepoAgent {
         WriteOutput(json: try await procedure("com.atproto.repo.createRecord", input: input))
     }
 
+    /// - Parameter swap: the version it replaces; nil replaces whatever is
+    ///   there.
     @discardableResult
-    func putRecord(repo: String, collection: String, rkey: String, record: JSONObject) async throws -> WriteOutput {
-        WriteOutput(json: try await procedure("com.atproto.repo.putRecord", input: [
+    func putRecord(repo: String, collection: String, rkey: String, record: JSONObject,
+                   swap: SwapRecord? = nil) async throws -> WriteOutput {
+        var input: JSONObject = [
             "repo": .string(repo), "collection": .string(collection), "rkey": .string(rkey), "record": .object(record),
-        ]))
+        ]
+        switch swap {
+        case .version(let cid)?: input["swapRecord"] = .string(cid)
+        case .absent?: input["swapRecord"] = .null
+        case nil: break
+        }
+        return WriteOutput(json: try await procedure("com.atproto.repo.putRecord", input: input))
     }
 
     func deleteRecord(repo: String, collection: String, rkey: String) async throws {
