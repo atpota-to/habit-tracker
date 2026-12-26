@@ -268,6 +268,12 @@ export async function forgetAway(did) {
   else await asked(supabase.from(AWAY).delete().eq('did', did));
 }
 
+/** The account is active, whatever becomes of its reading: the days it was away begin again. */
+export async function sawActive(did, at) {
+  if (config.dryRun) logger.info('[dry-run] would begin the days again', { did });
+  else await asked(supabase.from(AWAY).update({ since: new Date(at).toISOString() }).eq('did', did));
+}
+
 /** Runs one of 028's functions that write; null in a dry run. */
 export async function run(name, args = {}) {
   if (!config.dryRun) return asked(supabase.rpc(name, args));

@@ -19,7 +19,7 @@ import { config } from './config.js';
 import { logger } from './logger.js';
 import { WANTED_COLLECTIONS } from './collections.js';
 import { inOrder, isBusy } from './order.js';
-import { drop, droppedSince, flush, forgetAway, isDropped, nextDids, readAway, run, undrop, whichWeHold } from './db.js';
+import { drop, droppedSince, flush, forgetAway, isDropped, nextDids, readAway, run, sawActive, undrop, whichWeHold } from './db.js';
 import { askHost, listCollections } from './hosts.js';
 import { readRepo } from './ingest.js';
 import { isTracked } from './resolver.js';
@@ -152,6 +152,9 @@ export function createAccounts({ now = Date.now, after = later, looksPath = path
       away.delete(did);
       return;
     }
+    // Its row stays until it is read whole, but the days that end in a deletion
+    // are only ever days in a row. (Silent ones never end in one.)
+    if (held && held.said !== 'silent') await sawActive(did, now());
     if (now() - (readAt.get(did) ?? -Infinity) < cfg.readAgainMs) return;
     readAt.set(did, now());
     const read = { stopped: false, touched: new Set() };

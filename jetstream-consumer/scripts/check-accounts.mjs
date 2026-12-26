@@ -88,6 +88,11 @@ function database() {
         return new Response(null, { status: 201 });
       }
       const [column, how] = [...url.searchParams].find(([k]) => !['select', 'order', 'limit'].includes(k)) ?? [];
+      if (method === 'PATCH') {
+        db.calls.push(`change ${name}`);
+        for (const row of db.rows(name)) if (row[column] === how.slice(3)) Object.assign(row, JSON.parse(init.body));
+        return json(null, 204);
+      }
       if (method === 'DELETE') {
         const wanted = how.startsWith('eq.') ? [how.slice(3)] : how.slice(4, -1).split(',').map((v) => v.replace(/^"|"$/g, ''));
         db.calls.push(`delete ${name} ${wanted.length}`);
@@ -632,6 +637,23 @@ async function main() {
     await t.w.pass(7 * DAY);
     await t.w.accounts.daily();
     same(db.deleted, [t.did], 'then');
+    // Back in between, at a host that can't be read whole: the row is still there.
+    for (const [word, days] of [['gone', 6], ['paused', 89]]) {
+      t = await table(`${word}, back for a day, and ${word} again`, word);
+      net.repos.set(t.did, { [`${C}entry`]: () => ({ status: 500 }) });
+      await t.w.pass(days * DAY);
+      net.says.set(t.did, hostOf.active);
+      await t.w.accounts.daily();
+      await quiet();
+      ok(db.away(t.did), 'not read');
+      net.says.set(t.did, hostOf[word]);
+      await t.w.pass(2 * DAY);
+      await t.w.accounts.daily();
+      ok(t.kept(), 'only days in a row count');
+      await t.w.pass(days * DAY);
+      await t.w.accounts.daily();
+      same(db.deleted, [t.did], 'then it goes');
+    }
     t = await table('gone at the directory by the next day', 'gone');
     net.docs.set(t.did, { status: 410, json: {} });
     await t.w.pass(DAY);
@@ -999,6 +1021,13 @@ async function main() {
     await w.accounts.daily();
     ok(db.held.has(quietOne) && !db.deleted.includes(quietOne), 'what our server keeps never does');
     net.says.set(quietOne, hostOf.active);
+    net.repos.set(quietOne, { [`${C}entry`]: () => ({ status: 500 }) });
+    await w.pass(DAY);
+    await w.accounts.daily();
+    await quiet();
+    w.start(); // a restart
+    await w.accounts.load();
+    ok(db.away(quietOne) && !has(quietOne), 'not read whole: it is still to do');
     net.repos.set(quietOne, { [`${C}entry`]: [['1', {}]] });
     await w.pass(DAY);
     await w.accounts.daily();
