@@ -1244,32 +1244,39 @@ await check('a clock only this device has is discarded by a second press that wa
   }
 })
 
-await check('signing out of another account: its clock is asked for the same way, and a double press takes one account', async () => {
-  const world = (globalThis.__world = { clocks: [MIRA], out: [] })
+await check('Accounts, Edit: a clock is asked for the same way, and a double press takes one account, out or forgotten', async () => {
+  const world = (globalThis.__world = { clocks: [MIRA], out: [], gone: [] })
   const useAuth = `
     const w = globalThis.__world
-    export const useAuth = () => ({ signOutAccount: async (did, o) => {
-      if (!o.discardClock && w.clocks.includes(did)) return { ok: false, reason: 'clock' }
-      w.out.push(did)
-      return { ok: true }
-    } })`
+    export const useAuth = () => ({
+      signOutAccount: async (did, o) => {
+        if (!o.discardClock && w.clocks.includes(did)) return { ok: false, reason: 'clock' }
+        w.out.push(did)
+        return { ok: true }
+      },
+      forgetCosts: async () => ({ unsent: 0, flagged: false }),
+      forgetAccount: async (did) => !!w.gone.push(did),
+    })`
   const clock = pressClock()
   try {
-    const M = await load({ Out: 'src/screens/accounts/useSignOutOther.js', React: 'react' }, { react: MINI_REACT, 'useAuth.js': useAuth })
+    const M = await load({ Out: 'src/screens/accounts/useSignOutOther.js', Gone: 'src/screens/accounts/useForget.js', React: 'react' }, { react: MINI_REACT, 'useAuth.js': useAuth })
     const said = []
-    const h = M.React.renderHook(() => M.Out.useSignOutOther((words) => said.push(words)))
+    const say = (words) => said.push(words)
+    const h = M.React.renderHook(() => ({ signOut: M.Out.useSignOutOther(say), forget: M.Gone.useForget(say) }))
     h.render()
-    const signOut = h.result
     const [mira, sam] = [MIRA, SAM].map((did) => ({ did, handle: `${did.slice(8)}.test` }))
-    const press = async (after, account) => {
+    const press = async (after, what, account) => {
       clock.at(after)
-      await signOut(account)
-      return world.out.length
+      await h.result[what](account)
+      return [world.out.length, world.gone.length]
     }
-    eq([await press(0, mira), await press(120, mira), said.length], [0, 0, 1], 'asked once, a double press or not')
-    eq([await press(600, mira), said.at(-1)], [1, null], 'read, and pressed again')
-    eq([await press(120, sam), await press(600, sam)], [1, 2], 'the row that came up under the finger')
-    eq(world.out, [MIRA, SAM])
+    eq([await press(0, 'signOut', mira), await press(120, 'signOut', mira), said.length], [[0, 0], [0, 0], 1], 'asked once, a double press or not')
+    eq([await press(600, 'signOut', mira), said.at(-1)], [[1, 0], null], 'read, and pressed again')
+    world.clocks = []
+    eq([await press(120, 'signOut', sam), await press(600, 'signOut', sam)], [[1, 0], [2, 0]], 'the row that came up under the finger')
+    eq([await press(120, 'forget', sam), await press(600, 'forget', sam)], [[2, 0], [2, 1]], 'its button is Forget now: the end of a double press on Sign out forgets nobody')
+    eq([await press(120, 'signOut', mira), await press(600, 'signOut', mira)], [[2, 1], [3, 1]], 'and the end of one on Forget signs nobody out')
+    eq([world.out, world.gone], [[MIRA, SAM, MIRA], [SAM]])
   } finally {
     clock.done()
   }
