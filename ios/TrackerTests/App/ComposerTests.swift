@@ -3,6 +3,7 @@
 // it does. What the draft may do and says is TrackerKit's, tested there.
 
 import Foundation
+import Synchronization
 import Testing
 import TrackerKit
 
@@ -174,6 +175,27 @@ import TrackerKit
         outside.meanwhile = { [container] in await container.signOut.switchStores(to: "did:plc:next") }
         #expect(await composer.post())
         #expect(toasts.isEmpty)
+    }
+
+    /// It goes to the Bluesky of the account it opened as, whichever the app is
+    /// in by the time it leaves.
+    @Test func aPostGoesAsTheAccountItOpenedAs() async throws {
+        let host = Host(), kept = InMemorySessionTokenStore(tokens: ["did:plc:next": "theirs"])
+        let services = AppServices(config: container.config, transport: host, tokens: kept, kv: MemoryKeyValueStore(), clock: container.clock,
+                                   ids: container.services.ids) { false }
+        _ = try await ComposerViewModel.Work.live(services) { _ in }.post("did:plc:next", ComposedPost(message: "Ran 5.9 km."))
+        #expect(host.sessions.withLock { $0 } == ["Bearer theirs"])
+    }
+
+    /// Takes whatever is written, and keeps whose session it came with.
+    private final class Host: HTTPTransport {
+        let sessions = Mutex<[String]>([])
+
+        func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+            sessions.withLock { $0.append(request.headers["Authorization"] ?? "") }
+            return HTTPResponse(status: 200, headers: ["content-type": "application/json"],
+                                body: Data(#"{"success":true,"data":{"uri":"at://did:plc:next/app.bsky.feed.post/3abc","cid":"c"}}"#.utf8))
+        }
     }
 
     /// Nothing to post, or something in a private space: it never comes up, and

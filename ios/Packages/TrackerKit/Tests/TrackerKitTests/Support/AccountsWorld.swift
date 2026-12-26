@@ -39,6 +39,9 @@ import Testing
             /// What was asked with each account's sessions, and which of it waits.
             var asked: [String: Int] = [:]
             var holdRequest: (did: String, number: Int, gate: FakeStoreServices.Gate)?
+            var holdPage: (did: String, collection: String, gate: FakeStoreServices.Gate)?
+            /// Reads of one account's records with another's session.
+            var crossed: [String] = []
         }
 
         private let state = Mutex(State())
@@ -99,6 +102,18 @@ import Testing
             state.withLock { $0.holdRequest = (did, ($0.asked[did] ?? 0) + n, gate) }
             return gate
         }
+
+        /// The next page of `did`'s records of `collection` waits at its host
+        /// until the gate opens.
+        func holdPage(of collection: String, as did: String) -> FakeStoreServices.Gate {
+            let gate = FakeStoreServices.Gate()
+            state.withLock { $0.holdPage = (did, collection, gate) }
+            return gate
+        }
+
+        /// Every read of one account's records that came with another's
+        /// session, `token method repo`.
+        var crossed: [String] { state.withLock { $0.crossed } }
 
         /// Each write asked for since the last time, `token put collection/rkey`.
         func takeWrites() -> [String] {
@@ -177,6 +192,14 @@ import Testing
             do {
                 guard request.method == .POST else {
                     let items = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                    let named = Dictionary(items.map { ($0.name, $0.value ?? "") }) { $1 }
+                    let gate = state.withLock { state in
+                        if let repo = named["repo"], repo != did { state.crossed.append("\(token) \(nsid) \(repo)") }
+                        guard let hold = state.holdPage, hold.did == did, hold.collection == named["collection"] else { return nil as FakeStoreServices.Gate? }
+                        state.holdPage = nil
+                        return hold.gate
+                    }
+                    try await gate?.wait()
                     return try Self.success(try await host.query(nsid, params: items.map { item in
                         (item.name, item.value.map { value in Int(value).map(QueryValue.int) ?? .string(value) })
                     }, atprotoProxy: nil))
@@ -266,13 +289,11 @@ import Testing
         sync = SyncStatus(timers: timers)
         toasts = ToastCenter(timers: timers)
         let client = client, ids = SequenceIDSource(startMicros: 1_792_351_200_000_000 + launch * 1_000_000, opPrefix: "op-\(launch)-")
-        let support = SpaceSupportCache(kv: kv) { clock.now() }
-        spaces = SpaceStore(kv: kv, toasts: toasts, ids: ids) {
-            SpaceService(agent: client.agent(as: $0), client: client, cache: support, ids: ids, clock: clock)
-        }
+        let anyones = SpaceService(agent: client.agent, client: client, cache: SpaceSupportCache(kv: kv) { clock.now() }, ids: ids, clock: clock)
+        spaces = SpaceStore(kv: kv, toasts: toasts, ids: ids) { anyones.of($0) }
         let checkins = CheckinDeviceStore(kv: kv, clock: clock, timers: timers), compose = ComposeRequests()
         store = TrackerStore(services: LiveStoreServices(
-                                 client: client, spaces: SpaceService(agent: client.agent, client: client, cache: support, ids: ids, clock: clock),
+                                 client: client, spaces: anyones,
                                  identity: IdentityResolver(hosts: HostSettings(kv: kv), transport: net), transport: net, ids: ids, clock: clock),
                              outbox: outbox, snapshots: snapshots, kv: kv, sync: sync, toasts: toasts, spaces: spaces, device: checkins,
                              shares: ShareLedger(kv: kv), compose: compose, links: AppLinks(origin: StoreWorld.webApp), clock: clock, ids: ids,
@@ -285,7 +306,7 @@ import Testing
         let auth = auth, hosts = HostSettings(kv: kv), net = net
         deletion = AccountDeletionModel(auth: auth) { [store, spaces] did in
             .live(did: did, client: client, people: IdentityService(hosts: hosts, transport: net),
-                  spaces: SpaceService(agent: client.agent(as: did), client: client, cache: support, ids: ids, clock: clock),
+                  spaces: anyones.of(did),
                   flags: auth.marks.flags, isOnline: { reach.isOnline }, knownSpaces: { await store.spacesKnown(of: did, spaces) },
                   held: { await $0() }, now: { clock.now() }, sleep: { _ in try await Task.sleep(for: .milliseconds(1)) })
         }
