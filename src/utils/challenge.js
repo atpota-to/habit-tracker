@@ -28,17 +28,6 @@ export function rankDescriptor(value) {
   return 'Ranked by goal'
 }
 
-// Lifecycle bucket from the challenge window vs now: 'upcoming' | 'active' | 'ended'.
-export function challengeLifecycle(value, now = new Date()) {
-  const start = value?.startDate ? new Date(value.startDate) : null
-  const end = value?.endDate ? new Date(value.endDate) : null
-  if (start && now < start) return 'upcoming'
-  if (end && now > end) return 'ended'
-  return 'active'
-}
-
-export const LIFECYCLE_LABEL = { upcoming: 'Upcoming', active: 'Active', ended: 'Ended' }
-
 // ---- scoring one participant ----
 
 /**
