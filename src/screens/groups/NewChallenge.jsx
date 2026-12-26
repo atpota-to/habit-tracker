@@ -15,7 +15,11 @@
 //
 // The draft lives here only; leaving with something chosen asks first.
 // Writes go through the store (createChallenge, joinChallenge,
-// joinChallengeByClone) and spaceStore (createGroup, addMember). Opened from
+// joinChallengeByClone) and spaceStore (createGroupSteps, addMember). A new
+// group is made as New group makes one (utils/groupMaking.js): where that
+// stops part way, a line under its name says what is missing, the next press
+// goes on with the same group, and the challenge waits until everyone still
+// picked is in it. Opened from
 // a group's page (`location.state.group`), it starts in that group; from a
 // profile's "Invite to a challenge" (`location.state.invite`, people as
 // `{ did, handle, displayName }`), with them already invited.
@@ -64,7 +68,7 @@ import { FocusScreen } from '../../app/FocusLayout.jsx'
 import { GROUPS_PATH, challengePath, isPushed } from '../../app/nav.js'
 import { stepTransition } from '../../app/viewTransitions.js'
 import { createChallenge, joinChallenge, joinChallengeByClone, spaceOf, updateTracker, useTrackers } from '../../state/trackerStore.js'
-import { addMember, createGroup, loadSpaceLabel, useSpaces } from '../../state/spaceStore.js'
+import { addMember, createGroupSteps, getSpaceState, loadSpaceLabel, refreshSpaces, useSpaces } from '../../state/spaceStore.js'
 import { openBskyCompose } from '../../state/uiStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
@@ -73,6 +77,8 @@ import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { challengeInvitePayload } from '../../utils/shareText.js'
+import { groupMaker, unfinished } from '../../utils/groupMaking.js'
+import { newGroupWhy, stoppedGroup } from '../../utils/spacesView.js'
 import { sameRepo } from '../../utils/spaceUri.js'
 import { kindById, kindOf, precisionOptions } from '../../utils/trackerForm.js'
 import { inputMethodOf, substrateOf } from '../../constants/kinds.js'
@@ -296,12 +302,14 @@ function RulesStep({ draft, patch, metric, problem, refs }) {
   )
 }
 
-function WhoStep({ draft, patch, spaces, tracker, myGroups, problem, groupRef }) {
+function WhoStep({ draft, patch, spaces, tracker, myGroups, problem, groupRef, inside, stopped }) {
   const group = draft.where === 'group'
   const take = takePartWords(tracker, draft, spaceOf)
   const leaves = setupLeaves(tracker, draft, spaceOf)
   const setupName = tracker?.value?.name || 'your tracker'
   const groupError = problem?.field === 'group' ? problem.message : undefined
+  // Who is in the group already isn't asked for in it again.
+  const isIn = (p) => inside.includes(p.did)
   return (
     <>
       {spaces.supported ? (
@@ -334,6 +342,8 @@ function WhoStep({ draft, patch, spaces, tracker, myGroups, problem, groupRef })
                     error={groupError}
                   />
                 )}
+                {/* The foot says that it stopped; what is missing is said here. */}
+                {stopped && <p className={s.hint}>{stopped.line}</p>}
               </div>
             )}
           </ChoiceCard>
@@ -352,8 +362,9 @@ function WhoStep({ draft, patch, spaces, tracker, myGroups, problem, groupRef })
         </PrivacyNote>
       )}
       <PeoplePicker
-        value={draft.invitees}
-        onChange={(v) => patch({ invitees: v })}
+        value={draft.invitees.filter((p) => !isIn(p))}
+        onChange={(v) => patch({ invitees: [...draft.invitees.filter(isIn), ...v] })}
+        exclude={inside}
         label={group ? 'Add people' : 'Invite people'}
         verb={group ? 'Add' : 'Invite'}
         hint={group ? 'They become members of the group.' : 'Only the people you invite, and you, count on the board. Leave it empty to let anyone join.'}

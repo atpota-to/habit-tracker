@@ -221,39 +221,17 @@ export async function ensurePersonalSpace() {
 
 // ---- group spaces ----
 
-/** A new group space under this account, with `members` (DIDs) invited. */
-export async function createGroup({ name, description, members = [] } = {}) {
-  if (!agent || !did || !state.supported) return null
-  const g = gen
-  set({ busy: true })
-  try {
-    const uri = await spaces.createGroupSpace(agent, did, { name, description, members })
-    if (g !== gen) return null
-    const p = parseSpaceUri(uri)
-    set({
-      groups: [{ uri, authority: p.authority, skey: p.skey, mine: true }, ...state.groups],
-      labelsBySpace: { ...state.labelsBySpace, ...(name ? { [uri]: name } : {}) },
-      busy: false,
-    })
-    writeCache()
-    return uri
-  } catch (e) {
-    set({ busy: false, error: e.message })
-    pushToast('Couldn’t create the group space.', 'error')
-    return null
-  }
-}
-
 /**
- * createGroup, step by step, saying where it stopped (utils/spacesCreate.js
- * #runGroupSteps): `{ uri, failed: null | 'space' | 'members' | 'name',
- * pending, named, error }`. Pass an earlier result as `resume` to carry on
- * with the steps that are left (the same draft: its name, its people).
+ * A new group space under this account, step by step, saying where it stopped
+ * (utils/spacesCreate.js#runGroupSteps): `{ uri, failed: null | 'space' |
+ * 'members' | 'name', pending, named, error }`. Pass an earlier result as
+ * `resume` to carry on with the steps that are left. The screens call it
+ * through utils/groupMaking.js, which keeps what was made between presses.
  *
- * Unlike createGroup it never toasts (the caller says what happened, and a
- * "Couldn't create" toast over a group that exists would be wrong), and a
- * space that was made is put in the list at once, finished or not, so it
- * can be opened. Its name is cached once written.
+ * It never toasts (the caller says what happened, and a "Couldn't create"
+ * toast over a group that exists would be wrong), and a space that was made is
+ * put in the list at once, finished or not, so it can be opened. Its name is
+ * cached once written.
  */
 export async function createGroupSteps({ name, description, members = [] } = {}, resume = null) {
   if (!agent || !did || !state.supported) return { uri: resume?.uri || null, failed: 'space', pending: resume?.pending || [], named: !!resume?.named, error: null, unsupported: true }

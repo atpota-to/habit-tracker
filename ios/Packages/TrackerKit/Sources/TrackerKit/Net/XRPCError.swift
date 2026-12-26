@@ -3,8 +3,9 @@
 // two readings every caller shares.
 //
 // `XRPCError` is the JS `Error` the BFF agent throws, with its `status`,
-// `code` and the #166 scope tags; `HTTPStatusError` the one `didResolver.js`
-// and the catalogue throw (`err.status`); `PostgRESTError` the AppView's
+// `code` and the #166 scope tags, and a public host's refusal of a record;
+// `HTTPStatusError` the one the rest of `didResolver.js` and the catalogue
+// throw (`err.status`); `PostgRESTError` the AppView's
 // `error` value. The words of a message are the web's, verbatim: some are
 // matched on (`isRecordNotFound`), none is shown to people as it is.
 
@@ -48,31 +49,28 @@ public struct XRPCError: Error, Sendable, Hashable, CustomStringConvertible {
 
     public static let notAuthenticated = XRPCError(status: nil, code: nil, message: "Not authenticated")
 
-    /// The PDS answered that the record isn't there: `RecordNotFound`, a 404,
-    /// or a message matching `/could not locate record/i` (older PDS builds
-    /// answer 400 `InvalidRequest` with it).
+    /// The host said the record isn't there: `RecordNotFound`, or a message
+    /// matching `/could not locate record|record not found/i` (older PDS
+    /// builds answer 400 `InvalidRequest` with the first, others a 404 with
+    /// the second). Never the status alone: a server in front of the host says
+    /// 404 too, while the host is away.
     public var isRecordNotFound: Bool {
-        code == "RecordNotFound" || status == 404 || Self.saysNoRecord(message)
+        code == "RecordNotFound" || Self.saysNoRecord(message)
     }
 
     public var description: String { message }
 
-    /// `/could not locate record/i`. Without the `u` flag JS folds no
-    /// non-ASCII letter onto these, so only A to Z are folded.
-    private static func saysNoRecord(_ message: String) -> Bool {
+    /// `/could not locate record|record not found/i`. Without the `u` flag JS
+    /// folds no non-ASCII letter onto these, so only A to Z are folded.
+    static func saysNoRecord(_ message: String) -> Bool {
         let folded = message.utf8.map { (0x41...0x5A).contains($0) ? $0 + 0x20 : $0 }
-        return folded.firstRange(of: Array("could not locate record".utf8)) != nil
+        return ["could not locate record", "record not found"].contains { folded.firstRange(of: Array($0.utf8)) != nil }
     }
 }
 
-/// `trackerStore.js` and `firstRunProfile.js#isRecordNotFound` over any error:
-/// an `XRPCError` that says so, an `HTTPStatusError` 404; false for anything else.
+/// `utils/recordNotFound.js` over any error: an `XRPCError` that says so.
 public func isRecordNotFound(_ error: any Error) -> Bool {
-    switch error {
-    case let e as XRPCError: e.isRecordNotFound
-    case let e as HTTPStatusError: e.status == 404
-    default: false
-    }
+    (error as? XRPCError)?.isRecordNotFound == true
 }
 
 /// A status that may pass on its own: 5xx, 408 or 429. Every other one is an answer.

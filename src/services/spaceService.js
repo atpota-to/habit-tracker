@@ -173,27 +173,14 @@ export async function ensurePersonalSpace(agent, did) {
 }
 
 /**
- * A fresh group space under this account, keyed by TID.
+ * Write (or replace) the folder record that names a group space.
  *
- * A simplespace space has no name of its own — it's just (authority, type,
- * skey) — so the group's identity is a DESCRIPTOR record the creator writes
+ * A simplespace space has no name of its own (it's just authority, type and
+ * skey), so the group's identity is this DESCRIPTOR record its creator writes
  * into it: a `folder`, which already means "a named collection of trackers"
  * and is in the group space type's declared collections. Members read it to
  * learn what the group is called.
  */
-export async function createGroupSpace(agent, did, { name, description, members = [] } = {}) {
-  const skey = generateTid()
-  const uri = (await createSpace(agent, SPACE_TYPES.group, { skey })) || buildSpaceUri(did, SPACE_TYPES.group, skey)
-  // The creator is a member of their own group; everyone else is invited.
-  const dids = [did, ...members.filter((m) => m && m !== did)]
-  for (const m of dids) {
-    await putMember(agent, uri, m, { read: true, write: true })
-  }
-  if (name) await writeSpaceDescriptor(agent, did, uri, { name, description })
-  return uri
-}
-
-/** Write (or replace) the folder record that names a group space. */
 export async function writeSpaceDescriptor(agent, did, space, { name, description, rkey } = {}) {
   const collection = TRACKER_COLLECTIONS.folder
   const key = rkey || generateTid()

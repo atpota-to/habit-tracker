@@ -15,7 +15,7 @@
 //   - a new group's draft: what stops Create and what the foot says
 //     (newGroupProblem, newGroupWhy), what it writes (cleanGroupDraft), and
 //     after a failed create, whether it was made (afterFailedCreate) and
-//     what is left to do in words (halfMadeWords);
+//     what is left to do in words (halfMadeWords, stoppedGroup);
 //   - what deleting a group takes with it (deleteGroupWords);
 //   - a group challenge's standings as Standings rows (groupBoardRows) and
 //     the line under them (boardLine: the combined total without a target,
@@ -229,7 +229,7 @@ export function newGroupProblem(d = {}, { online = true, supported = true } = {}
   return null
 }
 
-/** What createGroup is called with: a trimmed, clamped name and description, and each member's DID once. */
+/** What createGroupSteps is called with: a trimmed, clamped name and description, and each member's DID once. */
 export function cleanGroupDraft(d = {}, myDid = null) {
   const name = clampText(String(d.name || '').trim(), GROUP_NAME_MAX, GROUP_NAME_MAX * 2).trim()
   const description = clampText(String(d.description || '').trim(), GROUP_ABOUT_MAX, GROUP_ABOUT_MAX * 2).trim()
@@ -307,6 +307,34 @@ export function halfMadeWords({ failed, pending = [], owner = null, picked = 0 }
         : `the ${picked} people you picked aren’t`
       : `${left} of the ${picked} people you picked ${left === 1 ? 'isn’t' : 'aren’t'}`
   return `Adding people stopped part way, so ${who} in it yet, and it has no name yet.`
+}
+
+/**
+ * Where making a group stopped, from utils/groupMaking.js' state: made but not
+ * finished, or it couldn't tell whether it was made. `{ title, line, status,
+ * action, busyLabel }` (`status` the foot's line, '' for none), or null while
+ * there is nothing to go on with.
+ */
+export function stoppedGroup(made, { owner = null, online = true } = {}) {
+  if (made?.half) {
+    return {
+      title: 'The group is made, but not finished',
+      line: halfMadeWords({ ...made.half, owner, picked: made.picked }),
+      status: !online ? 'You’re offline. Finishing it needs a connection.' : made.retried ? 'It still didn’t finish. Try again in a moment.' : '',
+      action: 'Finish it',
+      busyLabel: 'Finishing',
+    }
+  }
+  if (made?.outcome === 'unsure') {
+    return {
+      title: 'Couldn’t tell whether it was made',
+      line: 'The answer didn’t come back. Check again before trying once more, so you don’t end up with two groups.',
+      status: !online ? 'You’re offline. Checking needs a connection.' : made.checkedAgain ? 'Still couldn’t tell. Try again in a moment.' : '',
+      action: 'Check again',
+      busyLabel: 'Checking',
+    }
+  }
+  return null
 }
 
 /**
