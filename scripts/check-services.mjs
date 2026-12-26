@@ -13,6 +13,8 @@
  *     write; it never reads as an empty space
  *   utils/eachCursor.js   a listing whose cursors go in a circle fails, in
  *     every reader of one; Bluesky follows stop with what came
+ *   utils/images.js   no picked file goes up as it is: every one is drawn
+ *     again, in the format that keeps it, under the cap
  *
  *   node scripts/check-services.mjs     → exits 0, prints a line per check
  */
@@ -329,6 +331,96 @@ await check('Bluesky follows stop with what came', async () => {
   } finally {
     globalThis.fetch = saved
   }
+})
+
+/* --------------------------------------------- a picture, before it goes up */
+
+/**
+ * A page that can draw: `pictures` names what each file decodes to (its size,
+ * and whether it can be seen through), `bytes(type, canvas, quality)` how big
+ * an encoding comes out. Nothing here can carry a file's own bytes along.
+ */
+async function withCanvas({ pictures, bytes = () => 1000, writes = ['image/png', 'image/webp', 'image/jpeg'] }, fn) {
+  const saved = { createImageBitmap: globalThis.createImageBitmap, document: globalThis.document, Image: globalThis.Image }
+  const seen = []
+  globalThis.createImageBitmap = async (file, options) => {
+    const picture = pictures[file.name]
+    if (!picture || picture.vector) throw new Error('InvalidStateError')
+    seen.push(options)
+    return { ...picture, close() {} }
+  }
+  globalThis.Image = class {
+    async decode() {
+      if (!this.src?.startsWith('blob:') || !Object.values(pictures).some((p) => p.vector)) throw new Error('EncodingError')
+      Object.assign(this, { naturalWidth: 100, naturalHeight: 80, seeThrough: true })
+    }
+  }
+  const canvas = () => ({
+    getContext() {
+      const self = this
+      return (self.ctx ||= {
+        drawImage: (source) => (self.drawn = source),
+        fillRect: () => (self.filled = true),
+        getImageData: () => ({ data: self.drawn.seeThrough ? [0, 0, 0, 255, 0, 0, 0, 120] : [0, 0, 0, 255, 0, 0, 0, 255] }),
+      })
+    },
+    toBlob(done, type, quality) {
+      const as = writes.includes(type) ? type : 'image/png'
+      const size = bytes(as, this, quality)
+      done({ type: as, size, drawn: this.drawn, white: !!this.filled, edge: Math.max(this.width, this.height), quality, arrayBuffer: async () => new TextEncoder().encode(`drawn again as ${as}`).buffer })
+    },
+  })
+  globalThis.document = { createElement: canvas }
+  try {
+    return await fn(seen)
+  } finally {
+    Object.assign(globalThis, saved)
+  }
+}
+const CAMERA = 'Exif 52.5200 13.4050'
+const picked = (name, type, size = 0) => new File([CAMERA, new Uint8Array(size)], name, { type })
+
+await check('a small photo is drawn again before it goes up, as every picture is: nothing its file says goes with it', async () => {
+  const I = await load('src/utils/images.js')
+  const pictures = { 'walk.jpg': { width: 1200, height: 900 }, 'me.png': { width: 400, height: 400 }, 'phone.heic': { width: 4032, height: 3024 }, 'pic.webp': { width: 640, height: 480 } }
+  await withCanvas({ pictures }, async (seen) => {
+    const sent = []
+    const client = { agent: { uploadBlob: async (body, { encoding }) => (sent.push([encoding, new TextDecoder().decode(body)]), { data: { blob: { $type: 'blob' } } }) } }
+    await I.uploadEntryImages(client, [{ file: picked('walk.jpg', 'image/jpeg', 900_000), alt: ' The river ' }, { file: picked('phone.heic', 'image/heic', 3_000_000) }])
+    await I.uploadBlobImage(client, picked('me.png', 'image/png'))
+    await I.uploadBlobImage(client, picked('pic.webp', 'image/webp'))
+    eq(sent, [['image/jpeg', 'drawn again as image/jpeg'], ['image/jpeg', 'drawn again as image/jpeg'], ['image/png', 'drawn again as image/png'], ['image/jpeg', 'drawn again as image/jpeg']])
+    ok(seen.every((o) => o?.imageOrientation === 'from-image'), 'each the right way up')
+  })
+})
+
+await check('one you can see through stays see-through, and every one under the cap', async () => {
+  const I = await load('src/utils/images.js')
+  const pictures = { 'cut.png': { width: 3000, height: 2000, seeThrough: true }, 'cut.webp': { width: 800, height: 800, seeThrough: true }, 'shot.png': { width: 3000, height: 2000 }, 'dance.gif': { width: 300, height: 200 }, 'logo.svg': { vector: true } }
+  const big = (type, c, q) => (type === 'image/png' ? Math.max(c.width, c.height) * 900 : type === 'image/webp' ? 1_000_000 * (q || 1) * 1.2 : 900_000)
+  const of = (b) => [b.type, b.edge, b.white]
+  await withCanvas({ pictures }, async () => {
+    eq(of(await I.prepareImage(picked('cut.png', 'image/png'))), ['image/png', 2048, false])
+    eq(of(await I.prepareImage(picked('cut.webp', 'image/webp'))), ['image/png', 800, false])
+    eq(of(await I.prepareImage(picked('dance.gif', 'image/gif'))), ['image/png', 300, false], 'an animation is its first frame')
+    eq(of(await I.prepareImage(picked('logo.svg', 'image/svg+xml'))), ['image/png', 100, false], 'a drawing createImageBitmap won’t read')
+  })
+  await withCanvas({ pictures, bytes: big }, async () => {
+    eq(of(await I.prepareImage(picked('cut.png', 'image/png'))), ['image/webp', 2048, false], 'too big for a PNG')
+    eq(of(await I.prepareImage(picked('shot.png', 'image/png'))), ['image/jpeg', 2048, false], 'nothing shows through this one')
+  })
+  await withCanvas({ pictures, bytes: big, writes: ['image/png', 'image/jpeg'] }, async () => {
+    eq(of(await I.prepareImage(picked('cut.png', 'image/png'))), ['image/png', 1024, false], 'a browser that writes no WebP: smaller, until it fits')
+  })
+  await withCanvas({ pictures, bytes: (type) => (type === 'image/jpeg' ? 900_000 : 2_000_000) }, async () => {
+    eq(of(await I.prepareImage(picked('cut.png', 'image/png'))), ['image/jpeg', 2048, true], 'last, on white')
+  })
+  await withCanvas({ pictures, bytes: () => 2_000_000 }, async () => {
+    eq((await thrown(() => I.prepareImage(picked('shot.png', 'image/png'))))?.message, 'That image is too large even after resizing.')
+  })
+  await withCanvas({ pictures: {} }, async () => {
+    eq((await thrown(() => I.prepareImage(picked('notes.jpg', 'image/jpeg'))))?.message, 'That image couldn’t be read. Try another.', 'never sent as it is')
+  })
 })
 
 /* ---------------------------------------------------------------- result */

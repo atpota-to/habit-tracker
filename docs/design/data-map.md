@@ -721,10 +721,13 @@ check, so pass list trackers only; `images` is cut to 4),
 `[{ image, alt }]` (NET: refuse offline and say so; images cannot ride the
 outbox), then `addListEntry({ ..., images })`. Show them with
 `resolveImageUrl(did, img)` (async, NET). Max `MAX_ENTRY_IMAGES` (4);
-`prepareImage` passes a file of 950 KB or less through untouched (unless it is
-HEIC/HEIF) and re-encodes anything larger as JPEG, long edge at most 2048px,
-under 950 KB, throwing "That image is too large even after resizing." when no
-quality step fits. Both upload helpers call it, so a screen never does. The
+`prepareImage` draws every picture again, a small one too, so nothing the
+camera wrote (where a photo was taken) goes up with it: a PNG or GIF stays a
+PNG while it fits, one you can see through stays see-through, the rest are
+JPEGs, long edge at most 2048px, under 950 KB, an animation its first frame.
+It throws "That image couldn’t be read. Try another." or "That image is too
+large even after resizing." Both upload helpers call it, so a screen never
+does. The
 log sheet re-picks an entry's word, or None, through `editListEntry(…, {
 choice })` (`screens/log/JournalBody.jsx`); a journal's page, its photos and
 the composer's rules are `utils/journal.js` (photos through
