@@ -95,11 +95,15 @@ public struct PreviewArguments: Sendable, Hashable {
     /// or one kept in memory with a few weeks of samples. `linked` has some of
     /// the account's trackers using it already; `empty` holds nothing,
     /// `limited` shares ten days, `refused` lets nothing be saved, and
-    /// `restricted` can't be asked. `history` has years of them, and
-    /// `history-limited` shares those from 21 September.
+    /// `restricted` can't be asked. `history` has years of them,
+    /// `history-limited` shares those from 21 September, `history-many` has
+    /// 4,000 runs, and `history-unread` can't list them.
     public enum Health: String, Sendable, CaseIterable {
         case system, samples, linked, empty, limited, refused, restricted, history
-        case historyLimited = "history-limited"
+        case historyLimited = "history-limited", historyMany = "history-many", historyUnread = "history-unread"
+
+        /// Years of samples, or what is shared of them.
+        public var hasYears: Bool { [.history, .historyLimited, .historyMany, .historyUnread].contains(self) }
     }
 
     /// `--stripe`: nothing sold here, sold on the web, or already given, on
