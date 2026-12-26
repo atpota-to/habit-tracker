@@ -67,17 +67,18 @@ const Stepper = forwardRef(function Stepper(
     const x = clamp(v)
     if (x !== current) onChange?.(x)
   }
+  // What is typed over is a plain figure, at the places it reads at (a
+  // `format` without `decimals` prints up to three), and read back at those.
+  const plain = format ? plainFigure(current, decimalsProp ?? 3) : fmt(current)
+  const places = Math.max(decimals, decimalsOf(plain))
   const commit = () => {
     if (draft == null) return
-    const n = typedNumber(draft, { locale: viewerLocale(), places: decimals })
+    const n = typedNumber(draft, { locale: viewerLocale(), places })
     if (draft.trim() !== '' && Number.isFinite(n)) set(n)
     setDraft(null)
   }
   const atMin = min != null && current <= min
   const atMax = max != null && current >= max
-  // What is typed over is a plain figure, at the places it reads at (a
-  // `format` without `decimals` prints up to three).
-  const plain = format ? plainFigure(current, decimalsProp ?? 3) : fmt(current)
   const text = draft ?? (focused ? plain : fmt(current))
   useLayoutEffect(() => {
     focused?.select()
@@ -99,7 +100,7 @@ const Stepper = forwardRef(function Stepper(
           ref={ref}
           className={s.field}
           type="text"
-          inputMode={decimals ? 'decimal' : 'numeric'}
+          inputMode={places ? 'decimal' : 'numeric'}
           autoComplete="off"
           role="spinbutton"
           aria-label={label}
@@ -110,7 +111,7 @@ const Stepper = forwardRef(function Stepper(
           value={text}
           style={{ width: `${Math.max(1, text.length) + 0.6}ch` }}
           onFocus={(e) => setFocused(e.target)}
-          onChange={(e) => setDraft(typedDigits(e.target.value, { locale: viewerLocale(), places: decimals }))}
+          onChange={(e) => setDraft(typedDigits(e.target.value, { locale: viewerLocale(), places }))}
           onBlur={() => {
             commit()
             setFocused(null)
