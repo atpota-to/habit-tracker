@@ -247,11 +247,32 @@ struct IdentityTests {
         let doc = MockTransport.Answer.json(Self.document("https://pds.example"))
         let net = MockTransport(doc, .json(["error": "RecordNotFound"], status: 400), doc, .text("<html>"), doc, .offline)
         let r = resolver(net)
-        await #expect(throws: HTTPStatusError(status: 400, message: "getRecord 400 for did:plc:a/c.d.e/r")) {
+        await #expect(throws: XRPCError(status: 400, code: "RecordNotFound", message: "getRecord 400 for did:plc:a/c.d.e/r")) {
             try await r.getRecordFromPds("did:plc:a", collection: "c.d.e", rkey: "r")
         }
         await #expect(throws: DecodingError.self) { try await r.getRecordFromPds("did:plc:a", collection: "c.d.e", rkey: "r") }
         await #expect(throws: URLError.self) { try await r.getRecordFromPds("did:plc:a", collection: "c.d.e", rkey: "r") }
+    }
+
+    /// Only the host's word that a record isn't there: a 404 is also what a
+    /// server in front of it says, and that one is asked again.
+    @Test func aRecordThatIsNotThere() async throws {
+        let answers: [(MockTransport.Answer, RemoteReadFailure)] = [
+            (.json(["error": "RecordNotFound", "message": "Record not found"], status: 404), .missing),
+            (.json(["error": "InvalidRequest", "message": "Could not locate record: at://x"], status: 400), .missing),
+            (.text("record not found", status: 404), .missing),
+            (.json(["error": "RepoTakendown", "message": "Repo is unavailable"], status: 400), .missing),
+            (.text("<html><body>404 Not Found</body></html>", status: 404), .failed),
+            (.text(" <p>DNS record not found</p>", status: 404), .failed),
+            (.text("404 page not found", status: 404), .failed),
+            (.json(["message": "no Route matched with those values"], status: 404), .failed),
+            (.status(404), .failed), (.status(502), .failed),
+        ]
+        for (i, (answer, want)) in answers.enumerated() {
+            let net = MockTransport(.json(Self.document("https://pds.example")), answer), r = resolver(net)
+            let error = await #expect(throws: XRPCError.self) { try await r.getRecordFromPds("did:plc:a", collection: "c.d.e", rkey: "r") }
+            #expect(TrackerPage.remoteReadFailure(try #require(error)) == want, "\(i)")
+        }
     }
 
     @Test func aPageOfRecords() async throws {

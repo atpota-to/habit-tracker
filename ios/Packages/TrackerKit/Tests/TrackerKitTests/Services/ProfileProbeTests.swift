@@ -22,7 +22,7 @@ struct ProfileProbeTests {
 
     @Test(arguments: [
         XRPCError(status: 400, code: "RecordNotFound", message: "Could not locate record: at://did:plc:x/app.bsky.actor.profile/self"),
-        XRPCError(status: 404, code: nil, message: "Not Found"),
+        XRPCError(status: 404, code: "RecordNotFound", message: "Record not found"),
         XRPCError(status: 400, code: nil, message: "could not locate record"),
     ])
     func noProfile(_ error: XRPCError) async {
@@ -35,7 +35,8 @@ struct ProfileProbeTests {
     @Test func aProfileThatCouldntBeAskedFor() async {
         let errors: [any Error] = [
             XRPCError(status: 502, code: nil, message: "down"), XRPCError(status: 401, code: "ExpiredToken", message: "expired"),
-            XRPCError(status: nil, code: nil, message: "offline"), URLError(.timedOut), CancellationError(),
+            XRPCError(status: nil, code: nil, message: "offline"), XRPCError(status: 404, code: nil, message: "Not Found"),
+            URLError(.timedOut), CancellationError(),
         ]
         for error in errors {
             let repo = FakeRepoAgent(did: Self.me)
