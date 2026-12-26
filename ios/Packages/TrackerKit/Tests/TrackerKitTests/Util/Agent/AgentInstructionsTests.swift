@@ -95,17 +95,23 @@ import Testing
         }
         let abc = "did:plc:abc"
         for viewer in [Self.metric, Self.imperial] {
-            pin(Self.doc(Self.everyKind, viewer, handle: "alice.test", did: abc), 16693, 333,
-                "6b873244bd717efda7510be277ac5a28b8bddaccdd10d7fe6fd401b7d9ae0d39", "every kind")
-            pin(Self.doc([], viewer, handle: nil, did: nil), 14732, 321,
-                "b38eac0c8f0a7cf916ac6cb13d0d3582e3240ec3ecf920900c301d1bb55276c5", "nothing known")
-            pin(A.skillFile(AgentContext(handle: "alice.test", viewer: viewer)), 15059, 325,
-                "1315a416e5a16b12261bf6dd3175faa851c83dd9f565f45bf22a129296aa986d", "the skill")
+            pin(Self.doc(Self.everyKind, viewer, handle: "alice.test", did: abc), 16957, 339,
+                "892b5d3876404bb8febcdd80b5369555f6bf19417190c90b6c8f851bc21d81f2", "every kind")
+            pin(Self.doc([], viewer, handle: nil, did: nil), 14996, 327,
+                "a2edef7d4328b5493c18a6bc2d5b2edb41fc0e7e8de9c449c522cd81a5dbe476", "nothing known")
+            pin(A.skillFile(AgentContext(handle: "alice.test", viewer: viewer)), 15323, 331,
+                "123be53b6bbeef291625dded35ff22dc2b211f6dc78708951eb72032fc0b9b81", "the skill")
         }
-        pin(Self.doc(Self.measured, Self.metric, handle: "alice.test", did: abc), 17558, 336,
-            "0552b8c2bfec273758ba51b1aa1f473b92ac5883ca0db45268146e57d60f3a20", "measured, metric")
-        pin(Self.doc(Self.measured, Self.imperial, handle: "alice.test", did: abc), 17560, 336,
-            "be75a2521ef606681a1d18f038301d954957e53602cc2913fb0fcc29d9ae5f12", "measured, imperial")
+        pin(Self.doc(Self.measured, Self.metric, handle: "alice.test", did: abc), 17822, 342,
+            "378a2031bac6235b91adf7fd1a7aad8a6617c04410f8c61f9e3b4d75e31b255d", "measured, metric")
+        pin(Self.doc(Self.measured, Self.imperial, handle: "alice.test", did: abc), 17824, 342,
+            "6c74d14e03a8ae3d4fad3048dd0676cdef6858281c54aca46dfefdb998a9e4e2", "measured, imperial")
+    }
+
+    @Test func aDayWrittenAgainKeepsItsNoteAndAPhotoLosesItsPlace() {
+        let said = Self.doc([]).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        #expect(said.contains("Writing a day again replaces its **whole record**: `getRecord` it first, and keep its `note` unless I give you a new one."))
+        #expect(said.contains("Before you upload a picture, here or on a dataset row, take out of the file where it was taken (its EXIF location): anyone can download it."))
     }
 
     @Test func theTable() {

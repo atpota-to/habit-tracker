@@ -12,7 +12,7 @@ import { network } from './hosts.js';
 
 const PAGE = 100; // listRecords' most
 const PAGE_MS = 15_000;
-const FLUSH_EVERY = 200;
+const PAGE_BYTES = 5_000_000; // 100 of the longest notes there are take 4
 
 /** Queue the rows for the notifications a record causes, never for its own author. */
 export function enqueueNotifications(def, { record, did, handle, uri }) {
@@ -45,14 +45,16 @@ export async function ingest(did, collection, rec, { notify = true, skip } = {})
 
 /**
  * Every record of one collection. A cursor seen before ends it. Throws when the
- * host doesn't answer: what was read until then isn't the whole.
+ * host doesn't answer: what was read until then isn't the whole. `read.bytes`
+ * counts what came.
  */
-export async function* listRecords(pds, did, collection, { until = Infinity } = {}) {
+export async function* listRecords(pds, did, collection, { until = Infinity, read = { bytes: 0 }, limit = PAGE, bytes = PAGE_BYTES } = {}) {
   const seen = new Set();
   let cursor;
   do {
-    const url = `${pds}/xrpc/com.atproto.repo.listRecords?repo=${encodeURIComponent(did)}&collection=${collection}&limit=${PAGE}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
-    const got = await network.get(url, { ms: Math.min(PAGE_MS, until - Date.now()) });
+    const url = `${pds}/xrpc/com.atproto.repo.listRecords?repo=${encodeURIComponent(did)}&collection=${collection}&limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+    const got = await network.get(url, { ms: Math.min(PAGE_MS, until - Date.now()), bytes });
+    read.bytes += got?.size ?? 0;
     if (got?.status !== 200 || !Array.isArray(got.json?.records)) {
       throw Object.assign(new Error(`listRecords: ${got ? `status ${got.status}` : 'no answer'}`), { answered: Boolean(got) });
     }
@@ -63,28 +65,44 @@ export async function* listRecords(pds, did, collection, { until = Infinity } = 
   } while (cursor && Date.now() < until);
 }
 
+/** True when the host, asked for one record of each kind, has none; false when it has, or didn't say. */
+export async function hasNone(pds, did, { ms = 60_000 } = {}) {
+  const until = Date.now() + ms;
+  try {
+    for (const collection of WANTED_COLLECTIONS) {
+      const first = await listRecords(pds, did, collection, { until, limit: 1, bytes: 256_000 }).next();
+      if (!first.done) return false;
+    }
+  } catch {
+    return false;
+  }
+  return Date.now() < until;
+}
+
 /**
- * Every record this app indexes of one account, `max` of them and `ms` at most:
- * a host is a stranger's, and could go on for ever. `live()` false stops it.
+ * Every record this app indexes of one account; `max` of them, `bytes` and `ms`
+ * at most: a host is a stranger's, and could go on for ever. `live()` false stops it.
  * Returns how many were queued; throws when the host didn't give all of it.
  */
-export async function readRepo(did, pds, { max = 50_000, ms = 600_000, live = () => true, notify = false, skip } = {}) {
+export async function readRepo(did, pds, { max = 50_000, bytes = 100_000_000, ms = 600_000, live = () => true, notify = false, skip } = {}) {
   const until = Date.now() + ms;
+  const read = { bytes: 0 };
+  const isOver = () => listed >= max || read.bytes >= bytes || Date.now() >= until;
   let listed = 0;
   let queued = 0;
   let failed = null;
   for (const collection of WANTED_COLLECTIONS) {
     let n = 0;
     try {
-      for await (const rec of listRecords(pds, did, collection, { until })) {
-        if (!live() || listed >= max || Date.now() >= until) break;
+      for await (const rec of listRecords(pds, did, collection, { until, read })) {
+        if (!live() || isOver()) break;
         listed += 1;
         const took = await ingest(did, collection, rec, { notify, skip }).catch((err) => {
           logger.debug('A record could not be read', { did, collection, err });
         });
         if (!took) continue;
         n += 1;
-        if (n % FLUSH_EVERY === 0) await flush();
+        if (n % PAGE === 0) await flush(); // never more than a page or two waits here
       }
     } catch (err) {
       if (Date.now() < until) {
@@ -96,8 +114,8 @@ export async function readRepo(did, pds, { max = 50_000, ms = 600_000, live = ()
     queued += n;
     if (n) logger.debug('Read', { did, collection, records: n });
     if (!live()) break;
-    if (listed >= max || Date.now() >= until) {
-      logger.warn('A repo was too much to read whole', { records: listed });
+    if (isOver()) {
+      logger.warn('A repo was too much to read whole', { records: listed, bytes: read.bytes });
       break;
     }
   }

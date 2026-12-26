@@ -7,6 +7,7 @@ const { NodeOAuthClient } = require('@atproto/oauth-client-node');
 const { JoseKey } = require('@atproto/jwk-jose');
 const { AtprotoDohHandleResolver } = require('@atproto-labs/handle-resolver');
 const config = require('./config');
+const { ownHostFetch, publicFetch } = require('./hosts');
 // Supabase-based storage for OAuth sessions, state, and the cross-instance lock.
 const { sessionStore, stateStore, requestLock } = require('./oauth-storage');
 const { TtlCache } = require('./ttl-cache');
@@ -98,6 +99,8 @@ class OAuthClientWrapper {
         sessionStore,
         requestLock,
         handleResolver,
+        // The account's host, and the server it names to sign in at.
+        fetch: ownHostFetch,
       });
 
       // Listen for session events
@@ -131,7 +134,9 @@ class OAuthClientWrapper {
   createHandleResolverWithFallback() {
     // Create the primary DNS over HTTPS resolver
     const dohResolver = new AtprotoDohHandleResolver({
-      dohEndpoint: 'https://dns.google/resolve'
+      dohEndpoint: 'https://dns.google/resolve',
+      // It asks the handle's own domain too.
+      fetch: publicFetch,
     });
 
     // Wrap it with HTTP fallback logic

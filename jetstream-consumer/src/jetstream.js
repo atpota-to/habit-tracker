@@ -27,6 +27,7 @@ function createConnection(host, onEvent) {
   let heartbeat = null;
   let backoff = config.reconnectBaseMs;
   let closedByUs = false;
+  let paused = false;
 
   function connect() {
     logger.info('Connecting to Jetstream', { host, collections: WANTED_COLLECTIONS.length });
@@ -35,6 +36,7 @@ function createConnection(host, onEvent) {
     ws.on('open', () => {
       backoff = config.reconnectBaseMs;
       logger.info('Connected to Jetstream', { host });
+      if (paused) ws.pause();
       heartbeat = setInterval(() => {
         if (ws?.readyState === WebSocket.OPEN) ws.ping();
       }, 30000);
@@ -51,7 +53,7 @@ function createConnection(host, onEvent) {
       }
       const failed = (err) => logger.error('Event handler error', { err });
       try {
-        onEvent(event)?.catch(failed);
+        onEvent(event, data)?.catch(failed);
       } catch (err) {
         failed(err);
       }
@@ -72,6 +74,15 @@ function createConnection(host, onEvent) {
   connect();
 
   return {
+    /** Nothing more is read until `resume`; what the host can't send it keeps, or sends again from the cursor. */
+    pause() {
+      paused = true;
+      ws.pause();
+    },
+    resume() {
+      paused = false;
+      ws.resume();
+    },
     close() {
       closedByUs = true;
       if (heartbeat) clearInterval(heartbeat);
@@ -88,6 +99,8 @@ export function connectJetstream({ onEvent }) {
   logger.info('Starting Jetstream connections', { hosts: config.jetstreamHosts });
   const conns = config.jetstreamHosts.map((host) => createConnection(host, onEvent));
   return {
+    pause: () => conns.forEach((c) => c.pause()),
+    resume: () => conns.forEach((c) => c.resume()),
     close() {
       conns.forEach((c) => c.close());
     },

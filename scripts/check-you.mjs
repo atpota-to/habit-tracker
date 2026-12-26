@@ -165,6 +165,8 @@ check('no em dashes and no exclamation marks in any copy', () => {
     Y.ENGAGEMENT_SHEET_WORDS,
     Y.signOutWarning(1),
     Y.signOutWarning(3),
+    Y.signOutWarning(1, 1),
+    Y.signOutWarning(3, 2),
     Y.signOutMessage(2, true),
     Y.YOUR_DATA_WORDS,
     Y.updateCheckWords(true),
@@ -437,6 +439,16 @@ check('sign-out warns about changes still to sync', () => {
   eq(Y.signOutWarning(3), '3 changes haven’t synced yet. They stay on this device and sync the next time you sign in here.')
 })
 
+check('…and says which of them this device can’t keep', () => {
+  eq(Y.signOutWarning(1, 1), 'One change hasn’t synced yet. This device can’t keep it, and signing back in won’t bring it back.')
+  eq(Y.signOutWarning(3, 3), '3 changes haven’t synced yet. This device can’t keep them, and signing back in won’t bring them back.')
+  eq(Y.signOutWarning(3, 1), '2 changes haven’t synced yet. They stay on this device and sync the next time you sign in here. This device can’t keep one more, and signing back in won’t bring it back.')
+  eq(Y.signOutWarning(3, 2), 'One change hasn’t synced yet. It stays on this device and syncs the next time you sign in here. This device can’t keep 2 more, and signing back in won’t bring them back.')
+  eq(Y.signOutWarning(0, 2), '', 'synced since')
+  eq(Y.signOutWarning(1, 2), Y.signOutWarning(1, 1))
+  eq(Y.signOutMessage(1, true, null, 1), `${Y.signOutWarning(1, 1)} ${Y.SIGN_OUT_DEVICE_LINE}`)
+})
+
 check('sign-out asks when it would lose this device\'s check-in settings', () => {
   ok(Y.hasDeviceCheckinSettings({ checkins: fx.device?.checkins || { evening: { times: ['20:30'] } }, later: {} }))
   ok(!Y.hasDeviceCheckinSettings({ checkins: {}, later: {} }))
@@ -582,7 +594,10 @@ check('the policy says what deleting does (account-deletion.md §15.1), and link
   for (const line of [
     'you can delete a tracker, an entry, or your {app} data as a whole (Settings, under [[Delete account|/settings/delete-account]]). Copies other services already made may remain.',
     'Deleting your {app} data deletes the reports you sent, but not those others sent about you.',
-    'or the account itself is deleted, deactivated, suspended or taken down, we remove our copy once the network tells us, or within a month if your account host stops answering.',
+    'or the account itself is deleted, deactivated, suspended or taken down, we remove our copy once the network tells us, or within about six weeks if your account host stops answering us and the network has nothing new from your account.',
+    // the longest the server and the consumer can take, account-deletion.md §15.1
+    'Sign-in steps in progress are deleted within about a day.',
+    'we delete what our server keeps under it, within about two weeks.',
     'Deleting your {app} data clears that account from the device you do it on, and from your other devices the next time they connect while signed in. On a device you’ve signed out of, forget the account in Accounts.',
     'Delete your {app} data in Settings, under [[Delete account|/settings/delete-account]]: your records, what our server keeps under your account, and the copy on your device. The same page opens your account host’s own, where you can delete the whole account.',
     'Ask us what we hold about you, or to delete any one thing we keep, through the [[Contact page|/contact]].',
@@ -782,6 +797,12 @@ check('agent access says what a measured tracker or column stores, from utils/un
   } finally {
     unpinUnits()
   }
+})
+
+check('agent access: a day written again keeps its note, and a photo goes up without its place', () => {
+  const doc = AI.buildAgentInstructions({ did: 'did:plc:x', trackers: [] }).replace(/\s+/g, ' ')
+  ok(doc.includes('Writing a day again replaces its **whole record**: `getRecord` it first, and keep its `note` unless I give you a new one.'), 'the day’s note')
+  ok(doc.includes('Before you upload a picture, here or on a dataset row, take out of the file where it was taken (its EXIF location): anyone can download it.'), 'where a picture was taken')
 })
 
 // ---------------------------------------------------------------- private fields (D-26, P8.3)
@@ -1228,6 +1249,63 @@ check('mcp/src/privacy.js: a private column is marked, and log_row refuses it wi
       const readme = readFileSync(new URL('../mcp/README.md', import.meta.url), 'utf8')
       ok(server.includes('A workout row with a public route carries it as route: Google’s encoded polyline (precision 5) with its first and last 500 m already cut off; a route kept in the user’s private space is never returned.'), 'get_entries’ description')
       ok(/\| `get_entries` \|[^\n]*public route carries it as `route`[^\n]*never returned\./.test(readme), 'the README’s get_entries row')
+    })
+    const cups = { uri: `at://${PDID}/to.atpota.tracker.number/cups`, value: { name: 'Cups', inputMethod: 'counter', visibility: 'public' } }
+    // The day log writes, held already (`held`) or read as `getRecord` answers.
+    const logging = (getRecord, entries = []) => {
+      const wrote = []
+      const own = { listRecords: async ({ collection }) => ({ data: { records: collection === 'to.atpota.tracker.number' ? [cups] : collection === 'to.atpota.tracker.entry' ? entries : [] } }), getRecord, putRecord: async (a) => (wrote.push(a), { data: { uri: `at://${PDID}/${a.collection}/${a.rkey}` } }) }
+      return { wrote, repo: new TrackerRepo({ com: { atproto: { repo: own } } }, PDID, { timezone: 'Europe/London' }) }
+    }
+    const says = (status, error, message) => async () => {
+      throw Object.assign(new Error(message), { status, error })
+    }
+    await run('log keeps the day’s note unless it is given one, as the app does', async () => {
+      const held = { tracker: cups.uri, value: 2, note: 'Two before the run', createdAt: '2026-10-18T07:00:00.000Z' }
+      const asked = []
+      const again = logging(async (a) => (asked.push(a), { data: { value: held } }))
+      const r = await again.repo.log({ tracker: 'Cups', value: 3, date: '2026-10-18' })
+      eq([again.wrote[0].record.value, again.wrote[0].record.note], [3, held.note], 'the value is new, the note is the day’s')
+      eq([asked.length, asked[0].rkey], [1, again.wrote[0].rkey], 'the record read is the one written')
+      eq(r.note, held.note, 'and the agent is told what the day says')
+      await again.repo.log({ tracker: 'Cups', value: 4, date: '2026-10-18', note: 'Four' })
+      eq([again.wrote[1].record.note, asked.length], ['Four', 1], 'one given replaces it, with nothing to read')
+      const fresh = logging(says(400, 'RecordNotFound', 'Could not locate record: at://x'))
+      await fresh.repo.log({ tracker: 'Cups', value: 1, date: '2026-10-18' })
+      ok(fresh.wrote.length === 1 && !('note' in fresh.wrote[0].record), 'a day with nothing on it is written without one')
+    })
+    await run('log writes nothing over a day it couldn’t read', async () => {
+      for (const [what, getRecord] of Object.entries({ 'an error': says(502, 'UpstreamFailure', 'Upstream Failure'), 'no answer': says(1, undefined, 'fetch failed'), 'an answer with no record': async () => ({ data: {} }) })) {
+        const { repo: away, wrote } = logging(getRecord)
+        let msg = ''
+        await away.log({ tracker: 'Cups', value: 3, date: '2026-10-18' }).catch((e) => (msg = e.message))
+        ok(msg.startsWith('Couldn\'t read what "Cups" has for 2026-10-18, so nothing was logged'), `${what}: ${msg}`)
+        eq(wrote.length, 0, what)
+      }
+    })
+    await run('log: a 404 that names no record is settled by the list', async () => {
+      const bare = says(404, undefined, 'Not Found')
+      const first = logging(bare)
+      await first.repo.log({ tracker: 'Cups', value: 3, date: '2026-10-18' })
+      ok(!('note' in first.wrote[0].record), 'not in the list: the day is new')
+      const uri = `at://${PDID}/to.atpota.tracker.entry/${first.wrote[0].rkey}`
+      const listed = logging(bare, [{ uri, value: { tracker: cups.uri, value: 2, note: 'Kept' } }])
+      await listed.repo.log({ tracker: 'Cups', value: 3, date: '2026-10-18' })
+      eq(listed.wrote[0].record.note, 'Kept', 'in the list: its note is kept')
+    })
+    await run('a list whose cursors go in a circle fails instead of going on for ever', async () => {
+      // An object is a new one in every answer: they are told apart by their words.
+      for (const cursors of [['a', 'b'], [{ at: 1 }, { at: 1 }]]) {
+        let n = 0
+        const round = new TrackerRepo({ com: { atproto: { repo: { listRecords: async ({ collection }) => {
+          if (collection !== 'to.atpota.tracker.entry') return { data: { records: collection === 'to.atpota.tracker.number' ? [cups] : [] } }
+          if (++n > 50) throw new Error('still asking')
+          return { data: { records: [], cursor: structuredClone(cursors[n % 2]) } }
+        } } } } }, PDID)
+        let msg = ''
+        await round.getEntries({ tracker: 'Cups' }).catch((e) => (msg = e.message))
+        ok(msg.endsWith('goes in a circle'), `it says so: ${msg}`)
+      }
     })
     for (const [name, err] of results)
       check(`mcp · ${name}`, () => {

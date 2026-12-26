@@ -111,8 +111,13 @@ getDelegationToken (your PDS, OAuth)
 `backend/lib/spaces.js` implements it; `backend/api/spaces/read.js` exposes it at
 `POST /spaces/read` and returns `{ records, members, partial, failures }`.
 `partial` is true when a member's host didn't answer (each has 8 seconds for a
-collection, so one that hangs holds nobody else up), and callers must surface
-that rather than present a short list as the whole group.
+collection, and the whole read 25, so one that hangs holds nobody else up), and
+callers must surface that rather than present a short list as the whole group.
+
+A member's host is whatever their DID document says, so the backend asks only
+`https` hosts at public addresses, at the usual port, and follows no redirect
+(`backend/lib/hosts.js`); a member at any other counts as one whose host didn't
+answer. Your own host may be at a port of its own.
 
 Both reads need a session, so nothing in a space is read signed out. The
 public pages a visitor can open (P6.19, `app/nav.js#publicPageOf`) leave out
@@ -158,7 +163,12 @@ through `com.atproto.simplespace`. Existing sessions keep the scope they were
 granted, so flipping the flag requires signing out and back in.
 
 **2. The account's PDS must serve Spaces.** `spaceService.probeSupport` calls
-`listSpaces` once and caches the answer in `localStorage` for that account. Today this means the
+`listSpaces` once and caches the answer in `localStorage` for that account. Only an answer that
+says the method is unknown is a no: an XRPC `MethodNotImplemented` (501) or
+`XRPCNotSupported` (404: the reference PDS passes on what it doesn't serve to
+its AppView), or words to that effect. Anything else (a bare 404, a page, a
+5xx, a refusal) says nothing: what was known stays, and it is asked again next
+time. Today this means the
 alpha sandbox PDS; sign-up needs an invite code and the data is wiped after the
 alpha. Settings → Private spaces (`/settings/spaces`) says which gate failed and
 offers Check again, except for gate 1, where only signing out and back in once
@@ -277,8 +287,12 @@ writes exactly what it always did.
   stored entry didn't already hold ("A change that would have made private
   space data public wasn’t saved."). The flush drops a queued part bound
   anywhere else without sending it. A host that answers a space write with
-  a 501 (or `MethodNotImplemented`) is permanent too: no retry changes it, so
-  the op is dropped like a 4xx rather than holding every op queued behind it.
+  a 501 (or `MethodNotImplemented`, or a 404 named `XRPCNotSupported`) is
+  permanent too: no retry changes it, so the op is dropped like a refused
+  write rather than sent for ever. An answer that isn't the host's word (a
+  404, 403, 405 or 410 with no error name of its own:
+  `trackerStore.js#isUnclear`) refuses nothing: the op waits, the parts that
+  follow it with it, and the rest goes on.
   The form-row writers (`addRow`, `editRow`, `setEntryVisibility`,
   `restoreEntry`) ask the backstop before they change anything on the
   device: a refused write leaves the store's row and the snapshot as they
@@ -317,7 +331,8 @@ writes exactly what it always did.
   0 or riding with a write this tab saw land, then the newest per write,
   none of a write this tab saw refused (`pruneVersions`).
 - **A refused write never takes a private value with it.** When the
-  server turns an entry's put or delete down for good (a 4xx) and the
+  server turns an entry's put or delete down for good (a 4xx in the host's
+  own words) and the
   drain drops it, the host keeps the entry as it was, unless an earlier
   attempt of that op landed (one that may have landed, below: an attempt
   whose answer never came, or a send from before this page queued it). Its live part op is

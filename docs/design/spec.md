@@ -1684,7 +1684,10 @@ Just you).
   account with changes it couldn't send asks first ("Switch to @…?", "One
   change hasn’t synced yet. It stays on this device and syncs when you’re
   back as @…", Stay or Switch); they stay in this device's outbox, keyed to
-  that account. Offline, signing in says "You’re offline. Signing in needs a
+  that account. One the browser wouldn't store can't stay, and the question
+  says so, here, at Sign out and where a page has to be reloaded ("One change
+  hasn’t synced yet. This device can’t keep it, and signing back in won’t
+  bring it back."; "coming back as @…", "reloading"). Offline, signing in says "You’re offline. Signing in needs a
   connection." The list (`tracker-accounts`) keeps only public fields: the
   DID, handle, name and avatar, and when the account was last used here.
 

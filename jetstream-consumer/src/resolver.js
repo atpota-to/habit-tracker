@@ -10,6 +10,7 @@
 import { config } from './config.js';
 import { logger } from './logger.js';
 import { backfillHandle, flush } from './db.js';
+import { network } from './hosts.js';
 
 const cache = new Map(); // did -> { handle, expires }
 const seen = new Map(); // did -> Set(table) — tables this DID has rows in
@@ -125,11 +126,11 @@ async function resolveViaWeb(did) {
   const parts = did.slice('did:web:'.length).split(':').map(decodeURIComponent);
   const host = parts[0];
   const path = parts.length > 1 ? `/${parts.slice(1).join('/')}/did.json` : '/.well-known/did.json';
-  const data = await fetchJson(`https://${host}${path}`);
-  return handleFromDidDoc(data);
+  const got = await network.get(`https://${host}${path}`, { ms: config.handleHttpTimeoutMs }); // a stranger's server
+  return got?.status === 200 ? handleFromDidDoc(got.json) : null;
 }
 
 function handleFromDidDoc(doc) {
-  const aka = Array.isArray(doc?.alsoKnownAs) ? doc.alsoKnownAs.find((v) => v.startsWith('at://')) : null;
+  const aka = Array.isArray(doc?.alsoKnownAs) ? doc.alsoKnownAs.find((v) => typeof v === 'string' && v.startsWith('at://')) : null;
   return aka ? aka.replace('at://', '') : null;
 }

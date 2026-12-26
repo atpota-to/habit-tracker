@@ -107,13 +107,17 @@ if (!process.env.MEASURE) {
       setImmediate(() => { this.emit('open'); this.pump(this.n ? -300 : 0); });
     }
     ping() {} close() {}
+    pause() { this.waits = true; }
+    resume() { this.waits = false; this.go?.(); this.go = null; }
     pump(at) {
+      if (this.waits) return (this.go = () => this.pump(at));
       if (!started) { started = performance.now(); cpu = process.cpuUsage(); }
       const to = Math.min(at + 200, lines.length);
       for (let i = Math.max(at, 0); i < to; i++) this.emit('message', Buffer.from(lines[i]));
       if (this.n) peak = Math.max(peak, process.memoryUsage().heapUsed);
       if (to < lines.length) setImmediate(() => this.pump(to));
       else if (++ended === 2) finish(performance.now());
+      return undefined;
     }
   }
   globalThis.__Socket = Socket;

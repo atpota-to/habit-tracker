@@ -69,8 +69,15 @@ export const config = {
   // slower host's older event is ignored: half as many records at least.
   revCacheMax: int('REV_CACHE_MAX', 100000),
 
-  // How long to wait before each new try of a write the database didn't take.
+  // How long to wait before each new try of a write the database didn't take,
+  // and, when it answers nothing at all, before it is asked again whether it does.
   writeRetryMs: [1000, 5000],
+  writeAwayMs: 15_000,
+
+  // How much of what came may be in memory at once, in bytes as pressure.js
+  // weighs them, and how long the sockets wait for handles and hosts then.
+  holdMax: int('HOLD_MAX_BYTES', 16_000_000),
+  holdMs: 30_000,
 
   // Accounts that left their host or were deleted (accounts.js).
   accounts: {
@@ -81,6 +88,7 @@ export const config = {
     readAgainMs: 20 * 3_600_000, // once a day for one account; short of 24 h so the day's look isn't refused
     readMaxRecords: 50_000,
     readMaxMs: 600_000,
+    signMs: 600_000, // what the network brings this long after an account was called away is newer than that
     boardMs: 600_000, // the standings, at most this often
     firstLookMs: 60_000, // after launch, then every dayMs
     dayMs: 24 * 3_600_000,

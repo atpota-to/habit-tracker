@@ -176,14 +176,18 @@ const tierOf = (subscription) => planForPriceId(subscription?.items?.data?.[0]?.
 const CANCEL_CALL = { timeout: 6000, maxNetworkRetries: 0 };
 const CANCEL_AT_ONCE = 5;
 
-/** True when Stripe has no such live subscription: cancelled before, or never there. */
+/**
+ * True when Stripe has no such live subscription: cancelled before, or never
+ * there. Not when it says the subscription is there for a live key and ours is
+ * a test one: that one goes on being charged.
+ */
 async function isOver(stripe, id, error) {
   if (!error || error.type !== 'StripeInvalidRequestError') return false;
   try {
     const sub = await stripe.subscriptions.retrieve(id, {}, CANCEL_CALL);
     return ['canceled', 'incomplete_expired'].includes(sub.status);
   } catch (e) {
-    return !!e && (e.code === 'resource_missing' || e.statusCode === 404);
+    return !!e && (e.code === 'resource_missing' || e.statusCode === 404) && !/exists in live mode/i.test(String(e.message));
   }
 }
 

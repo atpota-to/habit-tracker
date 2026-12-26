@@ -8,7 +8,8 @@ import dns from 'dns';
 import net from 'net';
 
 const PLC = 'https://plc.directory';
-const MAX_BYTES = 10_000_000;
+const MAX_BYTES = 256_000; // every answer but a page of records
+const MAX_VALUES = 300_000;
 export const ASK_MS = 10_000;
 
 // --- a GET to a stranger's server ---------------------------------------------
@@ -39,7 +40,17 @@ export function publicLookup(name, options, done, resolve = dns.lookup) {
   });
 }
 
-/** `{ status, json }`, `json` undefined when it wasn't any; null when there was no answer. */
+/**
+ * How many values there can be in some JSON. Little text can be a great many:
+ * 10 MB of `{},{},…` take 225 MB once read, and this process has 256.
+ */
+export function valuesIn(text) {
+  let marks = 0;
+  for (let i = 0; i < text.length; i += 1) if (text[i] === 0x2c || text[i] === 0x5b || text[i] === 0x7b) marks += 1; // , [ {
+  return marks;
+}
+
+/** `{ status, json, size }`, `json` undefined when it wasn't any; null when there was no answer. */
 export function publicGet(address, { ms = ASK_MS, bytes = MAX_BYTES, request = https.get } = {}) {
   let url;
   try {
@@ -68,13 +79,14 @@ export function publicGet(address, { ms = ASK_MS, bytes = MAX_BYTES, request = h
       res.on('error', () => end(null));
       res.on('aborted', () => end(null));
       res.on('end', () => {
+        const text = Buffer.concat(parts);
         let json;
         try {
-          json = JSON.parse(Buffer.concat(parts).toString('utf8'));
+          if (valuesIn(text) <= MAX_VALUES) json = JSON.parse(text.toString('utf8'));
         } catch {
           /* not JSON */
         }
-        end({ status: res.statusCode, json });
+        end({ status: res.statusCode, json, size });
       });
     });
     req.on('error', () => end(null));
@@ -119,28 +131,30 @@ export async function resolvePds(did, ms = ASK_MS) {
 
 /**
  * What an account's present host says of it: `{ said: 'active' | 'paused' |
- * 'gone' }`, with `sure` when it was the directory that said gone; null for no
- * answer, which proves nothing. Only an exact RepoNotFound, in JSON, is gone.
+ * 'gone' }`; null for no answer, which proves nothing. Only an exact RepoNotFound,
+ * in JSON, is gone, or a DID the directory has closed (which its owner can still
+ * undo for three days).
+ * A host that can't say how a repo is but shows it has the account there.
  */
 export async function askHost(did, ms = ASK_MS) {
   const until = Date.now() + ms;
   const doc = await document(did, ms);
-  if (doc?.gone) return { said: 'gone', sure: true };
+  if (doc?.gone) return { said: 'gone' };
   const pds = doc && hostIn(doc.json);
   if (!pds) return null;
   const got = await network.get(`${pds}/xrpc/com.atproto.sync.getRepoStatus?did=${encodeURIComponent(did)}`, { ms: until - Date.now() });
-  if (!isObject(got?.json)) return null;
-  if (got.status === 200 && got.json.did === did) {
+  if (!got) return null;
+  if (got.status === 200 && got.json?.did === did) {
     if (got.json.active === true) return { said: 'active', pds };
     if (got.json.active === false) return { said: 'paused' };
   }
-  if (got.status >= 400 && got.status < 500 && got.json.error === 'RepoNotFound') return { said: 'gone' };
-  return null;
+  if (got.status >= 400 && got.status < 500 && got.json?.error === 'RepoNotFound') return { said: 'gone' };
+  return (await listCollections(pds, did, until - Date.now())) ? { said: 'active', pds } : null;
 }
 
 /** The kinds of record a repo holds, or null when the host didn't say. */
-export async function listCollections(pds, did) {
-  const got = await network.get(`${pds}/xrpc/com.atproto.repo.describeRepo?repo=${encodeURIComponent(did)}`);
+export async function listCollections(pds, did, ms = ASK_MS) {
+  const got = await network.get(`${pds}/xrpc/com.atproto.repo.describeRepo?repo=${encodeURIComponent(did)}`, { ms });
   const ok = got?.status === 200 && isObject(got.json) && got.json.did === did && Array.isArray(got.json.collections);
   return ok ? got.json.collections : null;
 }

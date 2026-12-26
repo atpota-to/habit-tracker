@@ -14,7 +14,9 @@ const { frontendSessionStore } = require('../../lib/oauth-storage');
 const { Agent } = require('@atproto/api');
 const { isSpaceNsid, rawXrpc } = require('../../lib/spaces');
 const { sayingNoRecord } = require('../../lib/record-not-found');
+const { namingUnclear } = require('../../lib/unclear-answer');
 const { hostErrorCode, rateLimitOf, retryAfterOf } = require('../../lib/host-answer');
+const { statusOf } = require('../../lib/xrpc-status');
 const scopes = require('../../lib/scopes');
 
 // A write the session's grant doesn't cover, in one shape the frontend can act
@@ -204,7 +206,8 @@ module.exports = async (req, res) => {
         });
       }
 
-      const agent = new Agent(xrpcMethod === 'com.atproto.repo.getRecord' ? sayingNoRecord(session) : session);
+      const answering = xrpcMethod === 'com.atproto.repo.getRecord' ? sayingNoRecord : req.method === 'POST' ? namingUnclear : (s) => s;
+      const agent = new Agent(answering(session));
       let targetAgent = agent;
 
       if (proxyHeader) {
@@ -312,7 +315,7 @@ module.exports = async (req, res) => {
           code: 'OAUTH_SESSION_MISSING'
         });
       }
-      const errorStatus = xrpcError.status || xrpcError.statusCode;
+      const errorStatus = statusOf(xrpcError);
       return res.status(errorStatus || 500).json({
         success: false,
         error: xrpcError.message,
@@ -332,7 +335,7 @@ module.exports = async (req, res) => {
       // re-auth, and clean 4xx (a real not-found/bad-request just repeats on
       // Bluesky). The retry reuses the same PDS session, only swapping which
       // AppView the PDS forwards to.
-      const status = xrpcError.status || xrpcError.statusCode;
+      const status = statusOf(xrpcError);
       const isUpstreamFailure = !status || status >= 500;
       if (isReadRequest && usingCustomAppView && !xrpcError.reauth && isUpstreamFailure) {
         console.warn(`⚠️ [Proxy] AppView failed for ${xrpcMethod} (${status || 'network error'}); falling back to Bluesky AppView`);

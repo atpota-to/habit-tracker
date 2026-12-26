@@ -55,6 +55,8 @@ export async function bundleApp() {
         export * as toasts from ${from('src/state/toastStore.js')}
         export * as auth from ${from('src/hooks/useAuth.js')}
         export * as gate from ${from('src/app/gate.js')}
+        export * as asks from ${from('src/hooks/useBeginDeletion.js')}
+        export { useForget } from ${from('src/screens/accounts/useForget.js')}
         export { renderHook } from 'react'
         export { TRACKER_COLLECTIONS } from ${from('src/services/trackerService.js')}
         export { SPACE_COLLECTIONS, SPACE_TYPES } from ${from('src/constants/spaces.js')}
@@ -684,6 +686,8 @@ class Page {
         return device.online
       },
       userAgent: 'check',
+      // This browser's own push subscription, where a check gives it one.
+      ...(device.subscribed == null ? {} : { serviceWorker: { getRegistration: async () => ({ pushManager: { getSubscription: async () => (device.subscribed ? { unsubscribe: async () => (device.subscribed = false) } : null) } }), addEventListener() {} } }),
       ...(device.hasLocks ? { locks: { request: (name, opts, fn) => device.lock(page, name, opts, fn) } } : {}),
     }
     class PageDate extends Date {

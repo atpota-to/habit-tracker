@@ -146,10 +146,10 @@ kept as data in `backend/scripts/account-tables.mjs`.
 | Table | Rows of the account | Rule |
 |---|---|---|
 | `…_tracker_records`, `…_entry_records`, `…_challenge_records`, `…_challenge_participant_records`, `…_folder_records`, `…_comment_records`, `…_follow_records`, `…_like_records`, `…_block_records`, `…_progress_records`, `…_referral_records` | `did` | deleted (index) |
-| `…_notifications` | `recipient_did`, `actor_did` | deleted, both ways |
+| `…_notifications` | `recipient_did`, `actor_did` | deleted, both ways (for an account that is only away, §11.2, those it caused) |
 | `…_challenge_leaderboard` (materialized view) | | worked out again when they were on it |
 | `…_oauth_sessions` | `sub` | deleted, after the tokens are revoked at the host |
-| `…_oauth_state` | the DID anywhere in `state_data` | deleted |
+| `…_oauth_state` | the DID as a value in `state_data` (not inside an address: someone else may be signing in from their page) | deleted |
 | `…_oauth_locks` | `key` ends with the DID | deleted |
 | `…_frontend_sessions` | `user_did` | the DID is taken out and the row marked `data_deleted` for a year: it is how the person's other devices learn it (§9.3) |
 | `…_push_subscriptions`, `…_push_schedules`, `…_oauth_wanted`, `…_appstore_accounts` | `did` | deleted |
@@ -245,7 +245,7 @@ it. It needs no network.
 | State | On screen (§13) | What it does | Next |
 |---|---|---|---|
 | **Page** | both ways | nothing | Confirm |
-| **Confirm** | the sheet | "Delete it all" first asks `/oauth/session` afresh, not a cache: `authenticated` and `capabilities.accountDeletion: true`. Anything else and nothing has begun: "Our server isn’t answering, so nothing is deleted yet." Then the flag, then this device is held still (§7) | Records |
+| **Confirm** | the sheet | "Delete it all" first asks `/oauth/session` afresh, not a cache: `authenticated` and `capabilities.accountDeletion: true`. Anything else and nothing has begun: "Our server isn’t answering, so nothing is deleted yet." Then the flag, then this device is held still (§7). A page that was left before the answer begins nothing; nor does a press in the sheet’s first 0.6 s, the end of a double press on what opened it | Records |
 | **Question** | "Go on deleting?" | where every launch, reload and sign-in with a flag begins | Go on: Records. Stop |
 | **Records** | the bar, "640 of 1,316 deleted" | §5: rounds, until the host lists nothing of ours | Spaces |
 | **Spaces** | "Deleting your private spaces." | §6 | Server |
@@ -269,7 +269,9 @@ What each does when it can't go on is §5.4, §6 and §9.1; what it says is
   from the server (§4.6).
 - **Accounts** opens the app's own sheet, in every state but Device.
   Switching stops the runner, on both platforms: deleting goes on only while
-  the person is in that account, and the words say so. In Accounts and in
+  the person is in that account, and the words say so. A sign-in that is given
+  up (the host's page never opens, the browser's Back) leaves the page at the
+  question. In Accounts and in
   Welcome back the account reads "Deleting isn’t finished". Coming back to it
   begins at the question.
 - **A sign-in that ended** (`OAUTH_SESSION_MISSING`, `FRONTEND_SESSION_INVALID`):
@@ -493,7 +495,8 @@ device holds is dropped, not logged.
 2. `DATA_DELETED` (§4.6).
 3. **Forget** in Accounts, which leaves the queue and more behind today. When
    changes were never sent it asks by a second press, as Sign out does for a
-   clock: "@b has 3 changes that were never sent. Forget it again to lose
+   clock (one made after the words had been up for 0.6 s: a double press loses
+   nothing): "@b has 3 changes that were never sent. Forget it again to lose
    them." With a flag: "Deleting @b isn’t finished. Forget it again to leave
    the rest in the account."
 
@@ -525,7 +528,7 @@ again."
 | `tracker-notif-seen-<did>`, `tracker-share-<did>` | when notifications were last read; what was shared | **stay** | removed |
 | `tracker-last-clock` | one map for all accounts | **stays** | the account's entry goes |
 | IndexedDB `tracker-outbox-v2` | unsent changes | **stay** (on purpose) | `outbox.deleteAll(did)`, new: every op of the DID in one transaction, and what `held` and `lastRead` keep in memory |
-| report drafts (`reportDraftKey`, session storage) | an unsent report | the tab's life | removed |
+| report drafts (`reportDraftKey`, session storage; `by` names who wrote it) | an unsent report | the tab's life | removed, theirs only |
 | the push subscription | reminders | dropped when nobody else here uses it | the same (`forgetPushAccount(did)`) |
 | `tracker-deleting-<did>` | the flag | | removed **last** |
 | the device's own: `tracker-deleted`, `tracker-erased`, `tracker-backend-signin`, `tracker-had-session`, `tracker-push-config`, `tracker-pending-ref`, `tracker-keyboard-shortcuts`, `tracker-friends-scope`, `tracker-appview-url`, `tracker-plc-directory-url`, `ui-theme`, `tracker-update-*`, `screen-error-reload`, and `tracker-spaces-support` from before that was kept per account | no account in them | | kept |
@@ -610,7 +613,7 @@ drive it with no Supabase; its rules are in `lib/account-delete.js`:
 2. Unless `recordsKept`: **what the host still lists**. `describeRepo`, no
    sign-in, at the host in a **fresh** DID document (`pdsFor(did, { fresh: true })`;
    its cache is 10 minutes, and an account may have just moved), over https,
-   8 s with the document. Only a JSON object with an array `collections`, and
+   without redirects, 1 MB, 8 s with the document. Only a JSON object with an array `collections`, and
    no other account's `did`, is an answer. Any of `APP_COLLECTIONS` in it is
    `RECORDS_LEFT`. `RepoDeactivated` or `AccountDeactivated` in a JSON error
    that isn't a 5xx is `"deactivated"`; `RepoSuspended`, `RepoTakendown`,
@@ -635,8 +638,10 @@ drive it with no Supabase; its rules are in `lib/account-delete.js`:
 
 A second call takes the same path from 5: the row's `expires_at` less 365 days
 is when 4 ran, so its wait is only what is left of the 32 s. It cancels
-nothing (`/push/send` does), and works the standings out again, since the
-first call may not have got that far. A marked session no longer says whose it
+nothing (`/push/send` does), and in the first hour works the standings out
+again, since the first call may not have got that far (after that the consumer
+does, every day, and a marked session is good for a year of asking). A marked
+session no longer says whose it
 was, so nothing of the `did` in the body is touched.
 
 `backend/vercel.json` gets the rewrite, a headers block for `/account/(.*)` as
@@ -658,11 +663,12 @@ logs the code and the counts, never the token.
 
 | Endpoint | Gains |
 |---|---|
-| `/oauth/session` | `capabilities.accountDeletion: true`; `issuer` (the token's `iss`; §12); 401 `DATA_DELETED` with `authenticated: false` for a marked session (an older app reads it as one that ran out) |
+| `/oauth/session` | `capabilities.accountDeletion`: `true` once 028 has been run (the session's row has its column), `false` before: an app would delete every record, and then our part would fail for good; `issuer` (the token's `iss`; §12); 401 `DATA_DELETED` with `authenticated: false` for a marked session (an older app reads it as one that ran out) |
 | `/oauth/proxy` | on every repo or space write, beside `data` or `error`: `"limit": { "limit": 5000, "remaining": 612, "resetIn": 1840 }`, from the host's `RateLimit-*` headers. `resetIn` is seconds, `RateLimit-Reset` less the same answer's `Date`, so no clock is trusted. A 429 also has `retryAfter` (seconds, from `Retry-After`, else `resetIn`, else 60) |
 | `/api/stripe/status` | `billing`: every row not over, **in any environment** (a reviewer's Sandbox purchase too), `[{ "provider": "stripe" \| "apple" \| "patreon", "renews": true \| false \| null, "until": "2027-03-03T…" \| null }]`. Not over: `active`, `grace` or `billing_retry`, and no more than 60 days past its date |
 | `/api/appstore/verify` | takes `claim: true`; answers `unclaimed: true` (§9.6) |
 | `/oauth/proxy`, `/spaces/read` | a host's own error name that is one of ours (`DATA_DELETED`, `FRONTEND_SESSION_INVALID`, `OAUTH_SESSION_MISSING`, `SCOPE_MISSING`) becomes `HOST_ERROR`. Today a host can sign someone out of the app with one |
+| `/oauth/proxy` | a write answered 403, 404, 405 or 410 with no error name is `HOST_UNCLEAR`, its status kept: a server in front of the host said it, so nothing was refused (`backend/lib/unclear-answer.js`) |
 
 On the web `proxyCall` puts `limit` and `retryAfter` on the error, and the
 agent's `applyWrites` returns `{ data, limit }`; the same on iOS.
@@ -700,7 +706,8 @@ account is the list of what is still to cancel**; nothing else makes one.
 `lib/stripe.js#cancelUnowned({ ids, limit })` cancels each, at once, with no
 refund and no last invoice (`subscriptions.cancel(id, { invoice_now: false,
 prorate: false })`), and sets it `inactive`; already cancelled or missing is
-done. It is called
+done, but not "exists in live mode, but a test mode key was used": that one goes
+on being charged. It is called
 
 - in the endpoint, for this account's (8 s; what isn't done is `"pending"`);
 - by `/push/send`, every five minutes, after the secret is checked and
@@ -851,8 +858,10 @@ $$;
 -- ── 5. The index's copy of one account ──────────────────────────────────────
 -- What the account wrote, and the notifications to it and from it. What other
 -- people wrote (their follows, replies, invitations naming it) is theirs.
+-- p_received FALSE: the notifications to it stay, for an account that may come
+-- back: they are of other people's records, and nothing reads them again.
 -- Returns { rows, board }: board when it was on a challenge's standings.
-CREATE OR REPLACE FUNCTION trackerapp.trackerapp_forget_index(p_did TEXT)
+CREATE OR REPLACE FUNCTION trackerapp.trackerapp_forget_index(p_did TEXT, p_received BOOLEAN DEFAULT TRUE)
 RETURNS JSONB
 LANGUAGE plpgsql
 SET search_path = ''
@@ -894,7 +903,7 @@ BEGIN
   END LOOP;
 
   DELETE FROM trackerapp.trackerapp_notifications
-   WHERE recipient_did = p_did OR actor_did = p_did;
+   WHERE actor_did = p_did OR (p_received AND recipient_did = p_did);
 
   RETURN jsonb_build_object('rows', v_total, 'board', v_board);
 END;
@@ -1005,8 +1014,10 @@ BEGIN
      WHERE user_did = p_did;
   END IF;
   DELETE FROM trackerapp.trackerapp_oauth_sessions WHERE sub = p_did;
+  -- A sign-in under way: the DID as a value of its own, not inside an address
+  -- (someone else signing in from this account's page).
   DELETE FROM trackerapp.trackerapp_oauth_state
-   WHERE position(p_did IN state_data::TEXT) > 0;
+   WHERE position('"' || p_did || '"' IN replace(state_data::TEXT, '\"', '"')) > 0;
   DELETE FROM trackerapp.trackerapp_oauth_locks
    WHERE key = '@atproto-oauth-client-' || p_did;
   v_support := trackerapp.trackerapp_forget_private(p_did);
@@ -1018,7 +1029,7 @@ $$;
 
 -- ── 9. An account that isn't at its host ────────────────────────────────────
 -- 'silent' never takes the place of another word. For the other two the
--- index's copy goes and reminders stop, at once.
+-- index's copy goes, but for the notifications to it, and reminders stop, at once.
 CREATE OR REPLACE FUNCTION trackerapp.trackerapp_set_away(p_did TEXT, p_said TEXT)
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -1039,7 +1050,7 @@ BEGIN
   RETURNING a.said, a.since INTO v_said, v_since;
 
   IF v_said <> 'silent' OR v_since < NOW() - INTERVAL '30 days' THEN
-    v_index := trackerapp.trackerapp_forget_index(p_did);
+    v_index := trackerapp.trackerapp_forget_index(p_did, FALSE);
   END IF;
   IF v_said <> 'silent' THEN
     DELETE FROM trackerapp.trackerapp_push_schedules WHERE did = p_did;
@@ -1104,14 +1115,14 @@ $$;
 -- The server's key only. Never a signed-in or signed-out browser. (11 keeps
 -- the grants 027 gave it.)
 REVOKE ALL ON FUNCTION trackerapp.trackerapp_next_dids(TEXT, INTEGER) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION trackerapp.trackerapp_forget_index(TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION trackerapp.trackerapp_forget_index(TEXT, BOOLEAN) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION trackerapp.trackerapp_refresh_leaderboard() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION trackerapp.trackerapp_forget_private(TEXT, BOOLEAN) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION trackerapp.trackerapp_delete_account(TEXT, TEXT) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION trackerapp.trackerapp_set_away(TEXT, TEXT) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION trackerapp.trackerapp_sweep_sessions() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_next_dids(TEXT, INTEGER) TO service_role;
-GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_forget_index(TEXT) TO service_role;
+GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_forget_index(TEXT, BOOLEAN) TO service_role;
 GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_refresh_leaderboard() TO service_role;
 GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_forget_private(TEXT, BOOLEAN) TO service_role;
 GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_delete_account(TEXT, TEXT) TO service_role;
@@ -1161,7 +1172,19 @@ one's create puts the row back and its delete is dropped as a repeat
   and a delete carries it;
 - in one batch the deletes go before the upserts. The second host's copy no
   longer writes a row twice, so a write the database didn't answer is tried
-  twice more, and a value it refuses costs that record, not its batch;
+  twice more, and while it answers nothing at all (or doesn't take our key) the
+  writer waits for it: a delete that came in those minutes would never be heard
+  again. What one record does (a date that is none, an address too long for its
+  index, a value nested too deep to be sent) costs that record, not its batch,
+  which holds other people's;
+- over 16 MB, as they weigh in memory, of records that aren't written yet, both
+  sockets wait until they are (`src/pressure.js`). 300 records of 900 KB from one
+  stranger ended the process, and again at each start, since it began again
+  before them;
+- the cursor is saved at the oldest event that isn't written yet, not at the
+  newest received: one that waits for a handle, or for the look at its
+  account, would be lost at a restart. The file is replaced whole: one cut off
+  half way reads as none, and everything while the consumer was down is lost;
 - a delete in a collection that notifies also deletes the notification it
   caused (`reason_uri`), which holds a copy of the record and is left behind
   today.
@@ -1184,12 +1207,24 @@ one's create puts the row back and its delete is dropped as a repeat
 |---|---|---|---|
 | active | | if it was away: read it all again (§11.4), then its row goes | |
 | not active, whatever the reason | `paused` | the index's copy goes, reminders stop | `trackerapp_delete_account(did)` after 90 days |
-| exactly `RepoNotFound`, in JSON; or the directory answers 410 for the DID | `gone` | the same | `trackerapp_delete_account(did)`: at once when the network's notice said `deleted` or the directory said 410, else when the host still says so 7 days on, or after 90 days |
+| exactly `RepoNotFound`, in JSON; or the directory answers 410 for the DID | `gone` | the same | `trackerapp_delete_account(did)`: at once when the network's notice said `deleted`, else when it is still so 7 days on, or after 90 days. (A DID the directory has closed can be opened again by its owner for three days, as when someone else closed it) |
 | nothing, a page of HTML, any other error, a `did:web` whose document can't be had | | asked again after 1, 5, 30 and 120 minutes | then `paused`, if the notice said it wasn't active |
 
 `trackerapp_set_away` does the "at once" and answers `since`. One wrong word
 from a host (one restored from an empty backup says `RepoNotFound` for
-everyone) costs a copy that is read again, never what only we hold.
+everyone) costs a copy that is read again, never what only we hold. What
+others sent the account (their follows, replies and invitations) isn't read
+again, so it stays until the account is deleted (`p_received`, §10).
+
+A host that answers `getRepoStatus` with something else (it may not know the
+question) is asked `describeRepo`: the repo shown there is `active`, and
+nothing else in it counts.
+
+**Only we may be unable to reach a host** (it turns our server away, or is
+down for us). So a commit, or a notice that says `active`, that the network
+brings 10 minutes or more after an account was called away is a sign of it,
+and with no answer from the host its days begin again each time: 90 days end
+in a deletion only when they brought neither an answer nor a sign.
 
 The index's copy goes for a paused account because its records can't be read
 at the host either. A filter in every view and query instead was turned down:
@@ -1218,10 +1253,17 @@ notice missed while the consumer was down (the place is kept in
 `tracker-looks.json` beside the cursor, so a restart goes on from there): the
 table above, except that
 
-- **no answer** is `silent`: after 30 days the index's copy goes, and what our
-  server keeps never does;
-- an **active** account whose `describeRepo` lists none of our collections
-  gets `trackerapp_forget_index`: the last guard for a delete that was missed.
+- **no answer** is `silent`: after 30 days without a sign of the account
+  (§11.2) the index's copy goes, and what our server keeps never does;
+- an **active** account whose `describeRepo` lists none of our collections, and
+  whose host then has no record in any of them (`listRecords`, one each), gets
+  `trackerapp_forget_index`, without what others sent it (someone invited who
+  hasn't made a record yet): the last guard for a delete that was missed. Both
+  are asked because what goes here isn't read again: a host that lists no
+  collections for anyone would cost everyone on it their copy.
+
+The place is saved before each look, so a look that ends the process isn't the
+first one after it.
 
 The leaderboard is worked out again when a call said `board`, at most once in
 10 minutes for all accounts together.
@@ -1230,13 +1272,16 @@ The leaderboard is worked out again when a call said `board`, at most once in
 
 `backfill.js`'s `ingest` and `listRecords` move to `src/ingest.js`, and
 `resolvePds` to `src/hosts.js` with the questions to a host, used by both. A
-host is a stranger's, so: at most 50,000 records and 10 minutes for one
+host is a stranger's, so: at most 50,000 records, 100 MB and 10 minutes for one
 account; a cursor seen before ends it; only `https` to a public address, by
-name, without redirects, 10 MB an answer; a queue of its own, two at a time,
-apart from the looks; once a day (20 hours) for one account, so one that
-switches itself on and off stays away until the next look.
+name, without redirects; 256 KB an answer, 5 MB and 300,000 values a page of
+records (10 MB of `{},` take 225 MB once read, and the process has 256); a queue
+of its own, two at a time, apart from the looks; once a day (20 hours) for one
+account, so one that switches itself on and off stays away until the next look.
+A `did:web`'s document is asked for the same way for its handle.
 
-Its events go on being written while it is read, and win over what is read. A
+Its events go on being written from its first page on, and win over what is
+read; those that came while it waited its turn are read with the rest. A
 host that stops half way leaves the row, and the next day's look reads it
 again; one that never ends counts as read. The 7 and the 90 days are days in a
 row: an active answer sets `since` to now, even when the reading then fails. It writes no notifications: they
@@ -1311,13 +1356,16 @@ Manage subscription is `AppStoreSupport.manage()` on iOS and
 | "Challenges you made end for everyone. The trackers people joined with stay theirs." | they made one |
 | "You stay on the member list of groups you’re in until their owners remove you." | they are in someone else's |
 | "Your support through Stripe ends. The days left aren’t refunded." | Stripe's is live |
+| "Support through Stripe, if you pay that way, ends. The days left aren’t refunded." | the status couldn't be read |
 
 > Every other device is signed out when it finishes, and what it hasn’t sent
 > is lost. This can’t be undone.
 
-Over 4,500 records: "Your host may only let an app delete about 5,000 records
-an hour, so this can take about 3 hours. It isn’t finished until this page
-says so: keep [App name] on this device until then." Hours are total ÷ 4,500,
+Over 4,500 records: "bsky.social may only let an app delete about 5,000
+records an hour, so this can take about 3 hours. It isn’t finished until this
+page says so: keep [App name] on this device until then." The host is named
+wherever it is known, here and below, since few people have heard of a "host";
+"Your host" only until it is. Hours are total ÷ 4,500,
 rounded up; over 31,500, "about 2 days" (÷ 31,500).
 
 **This stays** (a List)
@@ -1327,7 +1375,7 @@ rounded up; over 31,500, "about 2 days" (÷ 31,500).
 - iOS, when something is saved to it: "What [App name] saved to Apple Health"
 - "Copies others already made"
 - "What others wrote to you, and reports others sent about you, so they can be looked into"
-- "A record of past payments, without your account, so a late notice from Stripe or Apple can’t bring your support back" (when any support is or was theirs)
+- "A record of past payments, without your account, so a late notice from Stripe or Apple can’t bring your support back" (when any support is or was theirs, or it couldn't be read)
 - "Server logs and backups, until they run out"
 
 A link, "Privacy policy" (`/privacy`).
@@ -1348,10 +1396,12 @@ Offline it is off: "You’re offline."
 > Delete account. Once it’s gone, we delete what our server keeps.
 
 With Stripe live: "Your support through Stripe goes on billing unless you
-delete your [App name] data first."
+delete your [App name] data first." With the status unread: "If you pay for
+support through Stripe, it goes on billing unless you delete your [App name]
+data first."
 
 **Open bsky.social** (`secondary`, the link-out arrow). Under it: "No such
-page? Ask your host."
+page? Ask bsky.social."
 
 ### 13.2 The confirmation
 
@@ -1409,7 +1459,7 @@ Accounts are on every row after them but the last. "Leave the rest" is
 | nowhere to keep the flag | "This browser won’t let [App name] save anything, so it couldn’t go on after a stop. Try another browser." | |
 | our server, before it begins | "Our server isn’t answering, so nothing is deleted yet." | Try again |
 | offline | "You’re offline. It goes on when you’re back." | |
-| the host's limit | "Your host limits how much can be deleted at a time. It goes on at about 15:40 if this page is still open." (another day: "tomorrow at about 09:10"; iOS: "if [App name] is still open") | |
+| the host's limit | "bsky.social limits how much can be deleted at a time. It goes on at about 15:40 if this page is still open." (another day: "tomorrow at about 09:10"; iOS: "if [App name] is still open") | |
 | the host doesn't answer | "bsky.social isn’t answering." | Try again · Leave the rest |
 | the host refused some | "bsky.social refused to delete 3 records." | Try again · Leave the rest |
 | deactivated | "Your account is deactivated at bsky.social, so its records can’t be deleted now. Reactivate it and come back, or delete the whole account there." | Open bsky.social · Try again · Leave the rest |
@@ -1546,16 +1596,23 @@ The same contract. What is the platform's own:
 
 The builder writes the lines; `POLICY_DATE` is moved at the release, to its
 day, and never before §17's step 4: a policy mustn't promise what isn't there.
+The longest each can take: a silent host is found within 8 days (the weekly
+look starts on a day's), then 30 days and a day; an account that is gone with
+no notice heard within 8, then 7 and one; a sign-in step an hour, then the
+day's sweep.
 
 ```js
 // PRIVACY, 'What you save in your account': the Deleting item becomes
 '**Deleting:** you can delete a tracker, an entry, or your {app} data as a whole (Settings, under [[Delete account|/settings/delete-account]]). Copies other services already made may remain.',
 
+// PRIVACY, 'What our server keeps': in the Sign-in item, the sentence on steps becomes
+'… Sign-in steps in progress are deleted within about a day. …',
+
 // PRIVACY, 'What our server keeps': the end of the Reports item becomes
 '… We keep a report as long as we need it to review and act on it. Deleting your {app} data deletes the reports you sent, but not those others sent about you.',
 
 // PRIVACY, 'What our server keeps': the end of the Index item becomes
-'… When a record is deleted from an account, or the account itself is deleted, deactivated, suspended or taken down, we remove our copy once the network tells us, or within a month if your account host stops answering.',
+'… When a record is deleted from an account, or the account itself is deleted, deactivated, suspended or taken down, we remove our copy once the network tells us, or within about six weeks if your account host stops answering us and the network has nothing new from your account.',
 
 // PRIVACY, 'On your device': the end of the first paragraph becomes
 'Signing out removes the session token. Deleting your {app} data clears that account from the device you do it on, and from your other devices the next time they connect while signed in. On a device you’ve signed out of, forget the account in Accounts. Clearing your browser’s data for {app} removes the rest.',
@@ -1573,7 +1630,7 @@ day, and never before §17's step 4: a policy mustn't promise what isn't there.
 '**Supporter records:** we keep them after your support ends, marked as ended, along with the log of updates for App Store support. When you delete your {app} data we take your account ID off them. Stripe, Apple and Patreon keep their own billing records.',
 '**The App Store random ID:** until you delete your {app} data, whether or not you went on to support {app}, because a purchase made with it later must still find your account.',
 '**Reports:** as long as we need them to review and act on them. Those you sent go when you delete your {app} data.',
-'**Accounts that are gone:** if your account host deletes your account, we delete what our server keeps under it, within about a week. If the account is deactivated, suspended or taken down, we remove our copy of its public records and its reminders, keep your account ID and check with your host once a day, and delete the rest after 90 days.',
+'**Accounts that are gone:** if your account host deletes your account, we delete what our server keeps under it, within about two weeks. If the account is deactivated, suspended or taken down, we remove our copy of its public records and its reminders, keep your account ID and check with your host once a day, and delete the rest after 90 days.',
 
 // TERMS, 'Ending': the first sentence becomes
 'You can stop using {app} at any time: sign out, or delete your data in Settings under Delete account. Support bought through the App Store or Patreon goes on until you cancel it there.',
@@ -1634,20 +1691,23 @@ For whoever coordinates, once the three parts are in; no builder edits these.
 1. **`sql/028`**, proven first. Nothing calls it yet, and what runs today
    doesn't mind its column.
 2. **The backend.** Before 028 it signs people in as ever (it reads the whole
-   session row), but a deletion answers `SERVER_DELETE_FAILED` and Stripe's
-   webhook a 500 for a payment it hasn't seen before. Try `/account/delete`
-   with a throwaway account.
+   session row) and tells no app that it can delete (§9.2), so none begins; a
+   call all the same answers `SERVER_DELETE_FAILED`, and Stripe's webhook a 500
+   for a payment it hasn't seen before. Try `/account/delete` with a throwaway
+   account.
 3. **The consumer.** Watch one deletion and one deactivation of a throwaway
    account come through.
 4. **The web app**, with the policy's lines and `POLICY_DATE` in the same
-   release.
+   release. Three of those lines are the consumer's work alone: the six weeks
+   for a host that is silent, the accounts that are gone, and the day for
+   sign-in steps.
 5. **The iOS build**, with the notes for App Review.
 
 4 and 5 are harmless before 2, since the app asks for the capability before
 it deletes anything, but the page would only ever say our server isn't
-answering, and the policy would promise what isn't there. 3 can come after 4:
-until then the index's copy goes by `/account/delete`, and only the network's
-notice goes unheard.
+answering, and the policy would promise what isn't there. Were 4 to go before
+3, deleting would work whole (the index's copy goes by `/account/delete`), but
+those three lines would have to wait for 3.
 
 Going back: each of 3, 4 and 5 by itself. A backend from before step 2 works
 on the new column, and reads a marked session as signed out.
