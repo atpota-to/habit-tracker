@@ -269,6 +269,29 @@ import Testing
         #expect(landed() == ["17 past", "16 past"])
     }
 
+    /// A copy that waits for a pass under way when the sheet opens stays too:
+    /// the sheet has counted it as only shown.
+    @Test func heldWhileItWaits() async {
+        await world.signInThenOffline()
+        let tracker = steps(), mine = w.link("mine", "bodyMass", .write)
+        queue(tracker, 16 ... 17)
+        world.log(mine, 5)
+        goOnline()
+        let gate = world.services.hold { $0.puts(.entry) }
+        let pass = Task { await store.flush() }
+        await world.settle { gate.isWaiting }
+        store.continueHealthPast()
+        await world.settle()
+        store.holdHealthPast(tracker.uri)
+        gate.open()
+        await pass.value
+        await world.settle()
+        #expect(landed() == ["18"] && world.queued.count == 2)
+        store.releaseHealthPast(tracker.uri)
+        await world.settle { !world.queued.contains { $0.collection.contains("entry") } }
+        #expect(landed() == ["18", "17 past", "16 past"])
+    }
+
     /// Nothing of another account's is sent for this one, nor waited on.
     @Test func anotherAccountMeanwhile() async {
         await world.signInThenOffline()
