@@ -196,7 +196,7 @@ public struct WorkoutForm: Sendable {
         let open = openFields
         if sport != nil {
             for row in rows {
-                let bad = DatasetSchema.movingError(open, draft: row.draft, tracker: tracker)
+                let bad = DatasetSchema.movingError(open, draft: row.draft, tracker: tracker, locale: schema.locale)
                 if bad.isEmpty { continue }
                 error = rows.count > 1 ? "\(name(of: row)): \(bad)" : bad
                 badMoving = row.id
@@ -227,8 +227,8 @@ public struct WorkoutForm: Sendable {
         schema.draftToFields(openFields, draft: row.draft, tracker: tracker, seed: row.seed)
     }
 
-    /// A row with a figure too large to keep is no blank one, even with
-    /// nothing else in it.
+    /// A row typed with what can't be kept is no blank one, even with nothing
+    /// else in it.
     private func holdsUnheld(_ row: Row) -> Bool {
         !schema.unheldFigures(openFields, draft: row.draft, tracker: tracker, seed: row.seed).isEmpty
     }

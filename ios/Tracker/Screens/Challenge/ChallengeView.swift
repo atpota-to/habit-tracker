@@ -82,7 +82,7 @@ private struct ChallengeUnavailable: View {
                 case .retry: TryAgainButton { model.retry() }
                 case .remove:
                     Button(ChallengePage.removeLabel) {
-                        if model.remove(why) { router.openGroups(replace: true) }
+                        if model.remove(why) { router.goBack(fallback: Paths.groupsPath) }
                     }
                     .buttonStyle(.concept(.secondary, busy: model.isRemoving, busyLabel: ChallengePage.removeBusy))
                 case .groups, .home: ChallengeWayOn()

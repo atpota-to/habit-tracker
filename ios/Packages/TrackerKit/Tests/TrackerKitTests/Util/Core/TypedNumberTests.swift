@@ -62,6 +62,11 @@ import Testing
         #expect(digits("\u{0663}4", "en-US") == "4", "another language's digit is not one")
     }
 
+    @Test func theViewersOwnDigits() {
+        #expect(TypedNumber.latinDigits("٥٢:١٠", locale: Locale(identifier: "ar-EG")) == "52:10")
+        #expect(TypedNumber.latinDigits("٥٢:10", locale: Locale(identifier: "en-US")) == "٥٢:10" && TypedNumber.latinDigits("1h 5m", locale: nil) == "1h 5m")
+    }
+
     @Test func aPlainFigure() {
         #expect(TypedNumber.plain(12500) == "12500" && TypedNumber.plain(71.4, places: 2) == "71.4" && TypedNumber.plain(1.005, places: 2) == "1")
         #expect(TypedNumber.plain(-0.001, places: 2) == "0" && TypedNumber.plain(.nan) == "" && TypedNumber.plain(2.5, places: -1) == "3")

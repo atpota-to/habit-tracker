@@ -18,6 +18,7 @@ struct BookSheet: View {
     @Environment(\.storeClock) private var clock
     @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.locale) private var locale
 
     var body: some View {
         Group {
@@ -145,7 +146,7 @@ struct BookSheet: View {
         ConceptField(label: label, note: "optional", text: text)
             .numberKeyboard(places: 0)
             .onChange(of: text.wrappedValue) { _, typed in
-                let digits = BookSheetModel.digits(typed)
+                let digits = BookSheetModel.digits(typed, locale: locale)
                 if digits != typed { text.wrappedValue = digits }
             }
     }

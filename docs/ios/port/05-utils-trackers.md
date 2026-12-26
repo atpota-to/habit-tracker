@@ -5621,7 +5621,7 @@ loading     → null
   return `active[0] || null`. Two `Infinity` ends → NaN → falls through to `joined`.
   The caller (11's `useJoinedChallenge`, 11 §3.8) passes 06's
   `Groups.phaseOf(v, now)` as `lifecycleOf` (#177): a challenge's days are
-  stored as local noon (`groups.dayIso`), so its last day is active all day,
+  stored as noon UTC (`groups.dayIso`), so its last day is active all day,
   where comparing instants would end it at noon. `pickChallenge` itself is unchanged;
   the vector is in section 5.8.
 - `daysFmt(n)` = `plural(Math.round(Number(n) || 0), 'day', 'days')` (new;
