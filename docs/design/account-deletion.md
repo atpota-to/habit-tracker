@@ -589,13 +589,14 @@ drive it with no Supabase; its rules are in `lib/account-delete.js`:
    whether it worked, since the library doesn't say.
 4. **`trackerapp_delete_account(did, token)`** (§10): everything, in one
    transaction, or nothing. `NULL` means the session had ended meanwhile:
-   back to 1, once.
+   back to 1, once. Its `support` rows, less their `id`, are the answer's
+   `billing`; the Stripe ids are what 5 cancels.
 5. At the same time: cancel Stripe (§9.5); `trackerapp_refresh_leaderboard()`
    when 4 said `board` (a failure of either is logged and changes no answer);
-   and **wait until 32 s after 4**. With the OAuth row
-   gone nobody can write to the account through us, whatever a copy of this
-   server still has cached: the library reads that row for every request. Only
-   a request already under way can, and a function runs for 30 s at most.
+   and **wait until 32 s after 4**. With the OAuth row gone nobody can write to
+   the account through us, whatever a copy of this server still has cached: the
+   library reads that row for every request. Only a request already under way
+   can, and a function runs for 30 s at most.
 6. Unless `recordsKept`: **the host is asked once more**, for `recordsLeft`.
 
 A second call takes the same path from 5: the row's `expires_at` less 365 days
@@ -1557,8 +1558,9 @@ on the new column, and reads a marked session as signed out.
   records are about seven hours, over as many days as the person likes.
 - **A device they signed out of** isn't told. Its queue is dropped when they
   sign in there again (§4.6), unless they have used the app anew elsewhere
-  since, or a changed setting waits in it: then it is sent. Forget in Accounts clears it, as the policy says. A
-  device that doesn't connect for a year is in the same place.
+  since, or a changed setting waits in it: then it is sent. Forget in Accounts
+  clears it, as the policy says. A device that doesn't connect for a year is
+  in the same place.
 - **A tab still running a build from before this one** knows nothing of the
   flag and can save a record while it is deleted. The rounds and the server's
   two looks find it; after that it has no session to save with.
