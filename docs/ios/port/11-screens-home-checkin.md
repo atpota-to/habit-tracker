@@ -3737,8 +3737,8 @@ measured figure moves into the new system through its stored integer, never
 re-read as typed: an amount through the old plan's seeds (ADD: a delta, the
 difference from zero, so an affine unit such as °F moves a true step; SET:
 `typedToStored`), a form's measured cells through the draft's seed
-(`amountInSystem`, `draftInSystem`, private helpers in `LogSheet.jsx`; port
-them beside the sheet). The note and everything else stay as typed.
+(`amountInSystem`, a private helper in `LogSheet.jsx`, and
+`dataset.js#draftInSystem`; port them beside the sheet). The note and everything else stay as typed.
 
 ### 8.3 The journal composer (`JournalBody.jsx`)
 

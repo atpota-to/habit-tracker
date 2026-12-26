@@ -831,8 +831,9 @@ public struct DatasetSchema: Sendable {
 
     /// Typed text that reads as a number, whatever its size.
     private static func typedFigure(_ val: JSONValue?) -> Double? {
-        guard let val, !JSText.trim(jsString(val)).isEmpty, case let n = jsNumber(val), !n.isNaN else { return nil }
-        return n
+        guard let val, !JSText.trim(jsString(val)).isEmpty else { return nil }
+        let n = if case .string(let typed) = val { typedNumber(typed) } else { jsNumber(val) }
+        return n.isNaN ? nil : n
     }
 
     /// `unheldFigures(fields, draft, opts)`: the columns whose typed figure is

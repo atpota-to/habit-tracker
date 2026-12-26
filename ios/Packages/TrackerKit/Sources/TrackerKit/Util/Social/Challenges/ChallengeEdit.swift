@@ -325,7 +325,7 @@ public enum ChallengeEdit {
         }
 
         if let target = model.target, target.editable, let text = draft.target, !text.isEmpty {
-            let real = jsNumber(string: text)
+            let real = typedNumber(text)
             let isMeasured = measuredOpts(v, FigureHolder(jsObject: template(v))) != nil
             if !(isMeasured && real == target.value) {
                 let stored = targetToStored(v, real, viewer: viewer)

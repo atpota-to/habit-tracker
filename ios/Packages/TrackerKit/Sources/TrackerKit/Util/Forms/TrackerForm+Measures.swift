@@ -275,8 +275,7 @@ extension TrackerForm {
     private static func typed(_ p: PresetRow) -> Double? {
         let text = JSText.trim(p.value)
         guard !text.isEmpty else { return nil }
-        let comma = text.firstIndex(of: ",").map { text.replacingCharacters(in: $0 ... $0, with: ".") } ?? text
-        let n = jsNumber(string: comma)
+        let n = typedNumber(text)
         return n.isFinite ? n : nil
     }
 

@@ -590,9 +590,8 @@ public struct LogSheetState: Sendable {
             let scale = (t.value["roundFields"]?.arrayValue ?? []).compactMap(\.objectValue)
                 .first { Units.isString($0["key"], key) }.map { Scale.clamp($0["scale"]) } ?? 0
             func score(_ typed: String) -> [FieldValue]? {
-                toStored(Analytics.numberOr0(.string(typed)), scale: scale).map {
-                    [FieldValue(raw: ["key": .string(key), "value": .int($0)])]
-                }
+                let n = typedNumber(typed)
+                return toStored(n.isNaN ? 0 : n, scale: scale).map { [FieldValue(raw: ["key": .string(key), "value": .int($0)])] }
             }
             guard let mine = score(match.mine) else { return nil }
             var round = GameRound()
@@ -888,9 +887,9 @@ extension LogSheetState {
             let key = DatasetSchema.keyText(f)
             let opts = FigureOpts(field: .column(key)), old = FigureOpts(field: .column(key), system: from)
             guard Figures.isMeasured(holder, opts), case .text(let typed)? = draft[key], !JSText.trim(typed).isEmpty,
-                  !jsNumber(string: typed).isNaN else { continue }
+                  case let n = typedNumber(typed), !n.isNaN else { continue }
             let filledFrom = cells.first { Units.isString($0["key"], key) }?["value"].flatMap { Units.isNullish($0) ? nil : $0 }
-            guard let stored = FigureHelpers.typedToStored(holder, jsNumber(string: typed),
+            guard let stored = FigureHelpers.typedToStored(holder, n,
                                                            seeds: [filledFrom.map { FigureSeed(stored: .double(jsNumber($0))) }],
                                                            old, viewer: viewer) else { continue }
             let shown = Figures.storedToDisplayNumber(holder, Double(stored), opts, viewer: viewer)

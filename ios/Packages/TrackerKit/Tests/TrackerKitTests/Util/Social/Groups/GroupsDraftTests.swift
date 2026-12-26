@@ -129,6 +129,9 @@ import Testing
         #expect(said("count", "1000") == "" && said("amount", "0.04", scale: 1) == above && said("amount", "0.4", scale: 1) == "")
         #expect(said("amount", "0.0000001", dimension: "distance") == above && said("amount", "0.5", dimension: "distance") == "")
         #expect(said("time", "0.5") == "" && said("time", "0.0001") == above)
+        // A pad set to a language that writes 2,5 has no point to type.
+        #expect(said("amount", "2,5", scale: 1) == "" && said("time", "1,5") == "" && said("count", "2,5") == whole)
+        #expect(Groups.goalForWin("reach", DraftMetric(substrate: .time), target: "1,5", viewer: B.metric)?["targetValue"] == 5400)
     }
 
     @Test func theFlow() throws {

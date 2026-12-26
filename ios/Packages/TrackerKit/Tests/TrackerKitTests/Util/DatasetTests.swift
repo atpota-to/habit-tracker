@@ -368,13 +368,13 @@ import Testing
         func stored(_ text: String) -> JSONValue? {
             Self.metric.draftToFields(n, draft: ["n": .text(text)]).first?.raw["value"]
         }
-        // Node: `Number(text)`, `Math.round(n * 10 ** scale)`.
+        // Node: `typedNumber(text)`, `Math.round(n * 10 ** scale)`.
         #expect(stored(" 1.005 ") == 100)
         #expect(stored("2.675") == 268)
         #expect(stored("-2.5") == -250)
         #expect(stored("1e3") == 100_000)
+        #expect(stored("2,675") == 268 && stored(" 7,5 ") == 750 && stored("1,2,3") == nil, "a decimal comma")
         #expect(stored("0x10") == 1600)
-        #expect(stored("1,5") == nil)
         #expect(stored("abc") == nil)
         #expect(stored("   ") == nil)
     }

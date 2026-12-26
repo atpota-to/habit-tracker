@@ -4855,7 +4855,7 @@ system draws them; C-23, C-24)
     "5.0"; (0.5, 1, cm) → "0.5 cm less"; (10, 0, ml) → "10 ml less", "5";
     (1, 2, km) → "1 km less", "5.00"; (0.25, 1, kg) → "0.25 kg less", "5.0";
     (0.5, 2, mi) → "0.5 mi less"; (0.1, 2, no unit) → "0.1 less".
-  - `parseDecimal(_:)`: trim, replace the **first** "," with ".", then parse
+  - `parseDecimal(_:)` (over `typedNumber`): trim, replace the **first** "," with ".", then parse
     as a decimal number; empty or non-finite is "no value" (the field reverts).
     "5." → 5, ".5" → 0.5, "1,5" → 1.5, "1,5,3" → nil. Stepper and CountInput
     first strip every character but digits (and "." "," for a decimal step);

@@ -447,6 +447,13 @@ import Testing
         }
         #expect(rounds.count == 1 && rounds[0].fields?.map(\.raw) == [["key": "pts", "value": 35]] && rounds[0].oppFields?.map(\.raw) == [["key": "pts", "value": 20]])
         #expect(opponent == "Alex" && result == nil && date == "2026-10-18")
+        var typed = World(game([:])).open()
+        (typed.match.mine, typed.match.theirs) = ("7,5", "6,2")
+        guard case .write(.addMatch(let commas, _, _, _)) = typed.save() else {
+            Issue.record("no match")
+            return
+        }
+        #expect(commas.first?.fields?.map(\.raw) == [["key": "pts", "value": 75]] && commas.first?.oppFields?.map(\.raw) == [["key": "pts", "value": 62]], "7,5 is 7.5, never 0")
         #expect(s.saved(true) == "Logged a match of Chess")
         #expect(World(game(["resultMode": "none"])).open().matchAsks == (false, true, true))
         #expect(World(game(["resultMode": "none", "scoring": .null, "format": "solo"])).open().matchAsks == (true, false, false))
@@ -527,5 +534,11 @@ import Testing
             return
         }
         #expect(fields.last?.raw == ["key": "weight", "value": 801_237])
+
+        // One typed with a decimal comma moves as its number does.
+        s.draft["weight"] = .text("176,5")
+        world.system = .metric
+        s.update(world.reading)
+        #expect(s.draft["weight"] == .text("80.1"))
     }
 }

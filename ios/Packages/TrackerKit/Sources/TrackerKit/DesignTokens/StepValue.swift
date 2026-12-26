@@ -59,12 +59,8 @@ public enum StepValue {
     /// nil for nothing typed or anything that isn't a finite number, when the
     /// field goes back to its value.
     public static func parseDecimal(_ text: String) -> Double? {
-        var draft = text
-        if let comma = draft.firstIndex(of: ",") { draft.replaceSubrange(comma ... comma, with: ".") }
-        draft = JSText.trim(draft)
-        guard !draft.isEmpty else { return nil }
-        let n = jsNumber(string: draft)
-        return n.isFinite ? n : nil
+        let n = typedNumber(text)
+        return n.isFinite && !JSText.trim(text).isEmpty ? n : nil
     }
 }
 

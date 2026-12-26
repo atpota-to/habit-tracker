@@ -336,7 +336,7 @@ public extension Groups {
             if m.substrate != .time { goal["basis"] = "value" }
         }
         guard win == "reach" else { return goal }
-        let typed = target.map(jsNumber(string:)) ?? 0
+        let typed = target.map(typedNumber) ?? 0
         var stored: Int?
         if typed.isFinite, typed > 0 {
             if m.substrate == .time {
@@ -387,7 +387,7 @@ public extension Groups {
     /// whole, so 2.5 never becomes 3, and nothing is stored as 0, a target of
     /// nothing.
     static func targetProblem(_ m: DraftMetric?, _ target: String, viewer: UnitsViewer) -> String {
-        let n = jsNumber(string: target)
+        let n = typedNumber(target)
         guard n > 0 else { return "Set a target above 0." }
         guard let m else { return "" }
         if m.countsEntries || (m.substrate == .number && m.dimension == nil && m.scale == 0) {

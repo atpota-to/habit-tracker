@@ -3285,14 +3285,14 @@ target editable && !untouched && draft.target not undefined/null/'':
 
   `untouched` (new): a measured target left as it was shown writes nothing,
   because read back from the viewer's unit it would not be the stored figure
-  (62.14 mi is not 100 km to the metre). `Number(draft.target)` is JS
-  `Number` (`jsNumber`, `" 62.14 "` → 62.14); a draft target of `''` or
+  (62.14 mi is not 100 km to the metre). The draft's target is read by
+  `typedNumber` (04: `" 62.14 "` and `"62,14"` → 62.14); one of `''` or
   `null` is `0` there and `undefined` is NaN, and neither equals a target
   above 0 (Swift's nil takes either reading: the outcome is the same).
 
   Swift: `ChallengeEditDraft.target` is the field's `String?` and
   `targetToStored` takes a `Double?`, so `editFields` converts with
-  `jsNumber(draft.target)` (01-model) after the nil/empty test: `"abc"` →
+  `typedNumber(draft.target)` after the nil/empty test: `"abc"` →
   NaN → nil → `Give it a target above 0.`; `" 12 "` → 12 (JS `Number` trims).
 
   `description: undefined` means "remove the key" (store `updateChallenge`).
@@ -4518,7 +4518,7 @@ workout, the fallback for an unknown sport), and that `Sport` is what
 (`scale: '1'` in check-groups) and `clamp6` coerces it with `Number`, so the
 screen converts the text with `jsNumber` (NaN → 0) before storing it;
 `emptyDraft` holds `0`, as the JS. `target` stays a `String` (the JS keeps
-`''` and tests `Number(target) > 0`). `goalForWin` returns a `JSONObject`,
+`''` and tests `typedNumber(target) > 0`, so `"2,5"` is 2.5). `goalForWin` returns a `JSONObject`,
 which is unordered (C-33): a test against the JS output compares semantically
 (`JSONValue ==`), never the serialized key order.
 
