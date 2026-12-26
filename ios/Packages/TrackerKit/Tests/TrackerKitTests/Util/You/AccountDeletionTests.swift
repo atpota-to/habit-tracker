@@ -73,6 +73,11 @@ struct AccountDeletionTests {
         // A batch that is refused goes one by one, and one that isn't answered is tried again first.
         #expect(after(error(400), .batch) == .oneByOne && after(error(404), .batch) == .oneByOne)
         #expect((1 ... 3).map { after(error(500), .batch, tries: $0) } == [.again(2), .again(8), .oneByOne])
+        // A server in front of the host refuses nothing.
+        for status in [400, 403, 404] {
+            #expect((1 ... 3).map { after(error(status, "HOST_UNCLEAR"), .batch, tries: $0) } == [.again(2), .again(8), .oneByOne])
+            #expect((1 ... 3).map { after(error(status, "HOST_UNCLEAR"), .single, tries: $0) } == [.again(2), .again(8), .unanswered])
+        }
         #expect(after(error(400), .single) == .refused)
         #expect((1 ... 3).map { after(error(503), .single, tries: $0) } == [.again(2), .again(8), .unanswered])
     }
@@ -98,9 +103,11 @@ struct AccountDeletionTests {
     // MARK: Whose a space is (§6)
 
     @Test func aSpaceThatIsGone() {
-        for status in [400, 403, 404, 410] { #expect(AccountDeletion.saysGone(error(status)), "\(status)") }
-        for status in [nil, 401, 408, 429, 500, 503] { #expect(!AccountDeletion.saysGone(error(status)), "\(status ?? 0)") }
-        for code in ["SCOPE_MISSING", "RepoDeactivated", "RepoTakendown"] { #expect(!AccountDeletion.saysGone(error(403, code)), "\(code)") }
+        for status in [400, 403, 404, 410] { #expect(AccountDeletion.saysGone(error(status, "SpaceNotFound")), "\(status)") }
+        for status in [nil, 401, 408, 429, 500, 503] { #expect(!AccountDeletion.saysGone(error(status, "SpaceNotFound")), "\(status ?? 0)") }
+        // With no name it is a server in front of the host, not its word.
+        for status in [400, 403, 404, 410] { #expect(!AccountDeletion.saysGone(error(status)), "\(status)") }
+        for code in ["HOST_UNCLEAR", "SCOPE_MISSING", "RepoDeactivated", "RepoTakendown"] { #expect(!AccountDeletion.saysGone(error(403, code)), "\(code)") }
     }
 
     @Test func whoseASpaceIs() {
