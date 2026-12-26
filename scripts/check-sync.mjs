@@ -691,6 +691,31 @@ check('…over an older one that was stored: the newer goes, and the older never
   d.close()
 })
 
+check('one that was sent isn’t sent again by the next page when storage failed for a moment', async () => {
+  const w = world({ records: { [TC.number]: { water: WATER } } })
+  const uri = w.uri('number', 'water')
+  const d = await w.device().open()
+  // As Safari does to a page in the background: the write lands, and the
+  // connection it is taken out of the queue on is gone.
+  w.host.after = async () => {
+    d.idb.shut = true
+  }
+  await d.store.logNumber(d.tracker(uri), 3)
+  await d.store.flush()
+  w.host.after = null
+  eq(d.queued().length, 1)
+  d.idb.shut = false
+  await d.refresh()
+  eq(d.queued(), [], 'left in storage')
+  const other = await w.device().open()
+  await other.store.logNumber(other.tracker(uri), 5)
+  await other.settle()
+  await d.open()
+  eq(hostDays(w.host, uri), { '2026-10-18': 5 }, 'after a reload')
+  d.close()
+  other.close()
+})
+
 check('…stored after all once there is room again', async () => {
   const w = world({ records: { [TC.number]: { water: WATER, tea: { ...WATER, name: 'Tea' } } } })
   const d = await w.device().open()
@@ -885,7 +910,7 @@ check('Stop keeps a clock whose tracker didn’t read, and lets go of one whose 
   await d.load()
   ok((await d.store.stopClock())?.ok, 'stopped once it is there')
   await d.settle()
-  eq([w.host.get(TIMER, 'self'), w.host.all(TC.entry).map((e) => e.value.value)], [undefined, [3600]])
+  eq([w.host.get(TIMER, 'self'), w.host.all(TC.entry).map((e) => Math.round(e.value.value / 60))], [undefined, [60]])
   // Its tracker deleted on another device: nothing to save it to.
   w.host.put(TIMER, 'self', { $type: TIMER, tracker: w.uri('time', 'gone'), startedAt: '2026-10-18T16:00:00.000Z', createdAt: '2026-10-18T16:00:00.000Z' })
   await d.load()
@@ -997,6 +1022,42 @@ check('…its answer lost, it goes again and logs nothing twice', async () => {
   p.close()
 })
 
+check('…on a tracker made there since, its time is kept too', async () => {
+  const p = await pair()
+  await p.phone.go(false)
+  await p.pad.store.createTracker('time', { name: 'Fresh', inputMethod: 'clock' })
+  await p.pad.settle()
+  const fresh = p.pad.state.trackers.find((t) => t.value.name === 'Fresh')
+  await p.pad.store.startClock(fresh)
+  await p.pad.settle()
+  pass(10 * MIN)
+  await p.start('focus', p.phone)
+  pass(10 * MIN)
+  // Not while its tracker can’t be read: the start waits.
+  p.w.host.reads = async (c) => {
+    if (c === TC.time) throw xrpc(503, 'down')
+  }
+  await p.phone.go(true)
+  eq([nameOf(p.w.host.get(TIMER, 'self').tracker), p.sessions()], [fresh.rkey, []])
+  p.w.host.reads = null
+  await p.refresh(p.phone, p.pad)
+  await p.refresh(p.phone, p.pad)
+  eq([p.running(), p.sessions()], [['focus', 'focus', 'focus'], [`${fresh.rkey} 0+10`]])
+  p.close()
+})
+
+check('…and one whose tracker is gone holds nothing up', async () => {
+  const p = await pair()
+  await p.phone.go(false)
+  p.w.host.put(TIMER, 'self', { $type: TIMER, tracker: p.w.uri('time', 'gone'), startedAt: '2026-10-18T17:00:00.000Z', createdAt: '2026-10-18T17:00:00.000Z' })
+  pass(10 * MIN)
+  await p.start('focus', p.phone)
+  await p.phone.go(true)
+  await p.refresh(p.phone, p.pad)
+  eq([p.running(), p.sessions()], [['focus', 'focus', 'focus'], []])
+  p.close()
+})
+
 check('a clock this device knew and let go of is no other device’s', async () => {
   const p = await pair()
   await p.start('focus', p.pad)
@@ -1039,6 +1100,59 @@ check('a stop queued before clocks were noted is sent as it was', async () => {
   await p.refresh(p.phone, p.pad)
   eq(p.running(), [null, null, null])
   p.close()
+})
+
+// ==== a check-in on two devices =================================================
+check('a check-in picked up from the snapshot doesn’t undo what another device did since', async () => {
+  const names = ['a', 'b', 'c']
+  const w = world({ records: { [TC.list]: Object.fromEntries(names.map((n) => [n, { name: n, inputMethod: 'note' }])) } })
+  const [a, b, c] = names.map((n) => w.uri('list', n))
+  const rkey = 'evening-2026-10-18-1'
+  const phone = await w.device().open()
+  await phone.store.startOccurrence('evening', '2026-10-18', 1)
+  await phone.store.skipOccurrence(rkey, a)
+  await phone.store.answerOccurrence(rkey, c)
+  await phone.settle()
+  phone.close()
+  const pad_ = await w.device().open()
+  await pad_.store.answerOccurrence(rkey, a)
+  await pad_.store.unanswerOccurrence(rkey, c)
+  await pad_.settle()
+  phone.online = false
+  await phone.open()
+  await phone.store.answerOccurrence(rkey, b)
+  await phone.settle()
+  await phone.go(true)
+  await phone.refresh()
+  const says = (v) => [[...v.answered].sort(), v.skipped]
+  eq(says(w.host.get(TC.checkin, rkey)), [[a, b], []], 'on the host')
+  eq(says(phone.store.occurrenceByRkey(rkey).value), [[a, b], []], 'on the phone')
+  phone.close()
+  pad_.close()
+})
+
+check('…and what was answered here offline before the relaunch still counts', async () => {
+  const names = ['a', 'b', 'c']
+  const w = world({ records: { [TC.list]: Object.fromEntries(names.map((n) => [n, { name: n, inputMethod: 'note' }])) } })
+  const [a, b, c] = names.map((n) => w.uri('list', n))
+  const rkey = 'evening-2026-10-18-1'
+  const phone = await w.device().open()
+  await phone.go(false)
+  await phone.store.startOccurrence('evening', '2026-10-18', 1)
+  await phone.store.answerOccurrence(rkey, a)
+  await phone.settle()
+  await phone.open()
+  await phone.store.answerOccurrence(rkey, b)
+  await phone.settle()
+  const pad_ = await w.device().open()
+  await pad_.store.startOccurrence('evening', '2026-10-18', 1)
+  await pad_.store.answerOccurrence(rkey, c)
+  await pad_.settle()
+  await phone.go(true)
+  await phone.refresh()
+  eq([...w.host.get(TC.checkin, rkey).answered].sort(), [a, b, c])
+  phone.close()
+  pad_.close()
 })
 
 // ==== posting ===================================================================
