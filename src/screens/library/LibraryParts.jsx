@@ -15,7 +15,7 @@ import { Button, Empty, Icons, List, ListRow, Loading, ProgressBar, Section, Ske
 import { openLibrarySheet } from '../../app/overlays.js'
 import { loadLibrary, useLibrary } from '../../state/libraryStore.js'
 import { MAX_PAGES } from '../../services/libraryService.js'
-import { BOOKHIVE_BOOK, LIBRARIES, POPFEED, bookShelf, filmDiary, filmWatchlist, libraryOf } from '../../utils/library.js'
+import { BOOKHIVE_BOOK, LIBRARIES, LIBRARY_WORDS, POPFEED, bookShelf, filmDiary, filmWatchlist, libraryOf } from '../../utils/library.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import Cover, { didOfUri } from './Cover.jsx'
@@ -103,7 +103,7 @@ function Shelf({ tracker, entry, headingLevel, now }) {
   if (!shelf.total) {
     return (
       <Section title="Your shelf" headingLevel={headingLevel}>
-        <Empty headingLevel={headingLevel + 1} icon={<Icons.book />} title="Nothing on your shelf yet">
+        <Empty headingLevel={headingLevel + 1} icon={<Icons.book />} title={LIBRARY_WORDS.books.empty}>
           Add a book you’re reading, or one you want to read.
         </Empty>
       </Section>
@@ -162,7 +162,7 @@ function Diary({ tracker, entry, headingLevel, now }) {
   if (!diary.total && !watchlist.length) {
     return (
       <Section title="Your diary" headingLevel={headingLevel}>
-        <Empty headingLevel={headingLevel + 1} icon={<Icons.film />} title="Nothing in your diary yet">
+        <Empty headingLevel={headingLevel + 1} icon={<Icons.film />} title={LIBRARY_WORDS.films.empty}>
           Log a film you’ve watched, or one you want to watch.
         </Empty>
       </Section>

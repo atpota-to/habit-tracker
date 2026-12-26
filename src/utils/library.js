@@ -24,6 +24,7 @@
 // overwritten blind.
 
 import { getByPath, recordLocalDate } from './connection.js'
+import { starWords } from './format.js'
 
 export const BOOKHIVE_BOOK = 'buzz.bookhive.book'
 export const POPFEED = Object.freeze({
@@ -88,7 +89,7 @@ export const LIBRARY_WORDS = Object.freeze({
     add: 'Add a book',
     find: 'Find a book',
     findHint: 'Title, author or ISBN',
-    empty: 'Nothing on your shelf yet.',
+    empty: 'Nothing on your shelf yet',
     none: 'No books match.',
     access: 'Saving to Bookhive needs your account’s say-so once.',
   }),
@@ -99,7 +100,7 @@ export const LIBRARY_WORDS = Object.freeze({
     add: 'Log a film',
     find: 'Find a film',
     findHint: 'A film’s title',
-    empty: 'Nothing in your diary yet.',
+    empty: 'Nothing in your diary yet',
     none: 'No films match.',
     access: 'Saving to Popfeed needs your account’s say-so once.',
   }),
@@ -157,15 +158,7 @@ export function cleanStars(n) {
   return r >= 1 && r <= 10 ? r : null
 }
 
-/** "4½ stars", "1 star", "½ star"; '' for none. */
-export function starWords(n) {
-  const v = cleanStars(n)
-  if (v == null) return ''
-  const whole = Math.floor(v / 2)
-  const half = v % 2 === 1
-  const figure = `${whole || ''}${half ? '½' : ''}`
-  return `${figure} ${v <= 2 ? 'star' : 'stars'}`
-}
+export { starWords }
 
 /* ==========================================================================
    Dates

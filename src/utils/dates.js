@@ -111,8 +111,9 @@ export function weekDays(now = new Date()) {
 
 /**
  * A typed 'YYYY-MM-DD' → the ISO instant of that day's LOCAL midnight, or
- * undefined when the text is not a real year-month-day. This is how a goal
- * deadline and a challenge's dates are written.
+ * undefined when the text isn't written so (a day past its month's end is
+ * the next month's). Only a goal's spec text reads a date this way
+ * (spec.js): a goal's own days and a challenge's are noon UTC (dayStamp).
  */
 export function dateToIso(d) {
   const s = String(d || '').trim()

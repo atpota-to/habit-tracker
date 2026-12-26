@@ -4,7 +4,7 @@
 // and change there): a page reads them when it opens, and keeps them for the
 // session. Keyed by the account, so a switch reads its own.
 //
-//   useLibrary(id)            { status, records, capped, error, online } for 'books' or 'films'
+//   useLibrary(id)            { status, records, capped, error, loadedAt, refreshing } for 'books' or 'films'
 //   loadLibrary(id, opts)     read it (again with { force: true }); counts every tracker of it after
 //   saveLibrary(id, ops)      run a plan (utils/library.js), then read again and count
 //
