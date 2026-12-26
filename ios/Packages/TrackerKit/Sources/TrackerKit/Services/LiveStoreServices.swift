@@ -117,6 +117,20 @@ public struct LiveStoreServices: StoreServices {
         try await answered { try await client.agent(as: did).deleteRecord(repo: did, collection: collection, rkey: rkey) }
     }
 
+    public func spaceGetRecord(space: String, did: String, collection: String, rkey: String) async throws -> RepoRecord? {
+        try await answered {
+            do {
+                let held = try await client.agent(as: did).spaceGetRecord(space: space, repo: did, collection: collection, rkey: rkey)
+                return held?["value"]?.objectValue.map {
+                    RepoRecord(uri: SpaceURI.buildRecord(spaceUri: space, authorDid: did, collection: collection, rkey: rkey) ?? "", rkey: rkey,
+                               cid: held?["cid"]?.stringValue, collection: collection, value: $0)
+                }
+            } catch where isRecordNotFound(error) {
+                return nil
+            }
+        }
+    }
+
     @discardableResult
     public func spacePutRecord(space: String, did: String, collection: String, rkey: String, record: JSONObject) async throws -> RateLimit? {
         try await answered {

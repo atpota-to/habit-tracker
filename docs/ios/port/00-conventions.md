@@ -1452,7 +1452,8 @@ entries with each stored `auto` entry replaced by the overlay entry of the
 same rkey, plus the overlay entries that match no stored entry; an overlay
 entry whose rkey matches a stored **manual** entry is dropped. Every other
 tracker: stored entries only. So copied days are never counted twice, held
-days still show, and a hand-logged day wins. **A workout tracker** (C-209)
+days still show, and a hand-logged day wins. A copied session stands as stored
+(it may carry a note or its owner's times), and hides one of the same start. **A workout tracker** (C-209)
 replaces step 3: a stored row is never replaced; on this device it gains
 only the `hr` and `hrMax` cells it lacks, display only (C-231: every path
 that writes or sends a row starts from the stored row, and

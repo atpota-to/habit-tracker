@@ -40,6 +40,7 @@ struct LiveStoreServicesTests {
                 ("loadSingleton", { _ = try await $0.loadSingleton(did: did, collection: .preferences) }),
                 ("loadBskyProfileRecord", { _ = try await $0.loadBskyProfileRecord(did: did) }),
                 ("getRecord", { _ = try await $0.getRecord(did: did, collection: entry, rkey: "1") }),
+                ("spaceGetRecord", { _ = try await $0.spaceGetRecord(space: space, did: did, collection: entry, rkey: "1") }),
                 ("listForeignRecords", { _ = try await $0.listForeignRecords(did: did, collection: "a.b.c", maxPages: 1) }),
                 ("previewConnection", { _ = try await $0.previewConnection(did: did, connection: connection, scale: 0) }),
                 ("listRepoCollections", { _ = await $0.listRepoCollections(did: did) }),
@@ -142,6 +143,18 @@ struct LiveStoreServicesTests {
         rig.net.enqueue(.json(["error": "down"], status: 502), .json(["success": true, "data": [:]]))
         #expect(await rig.refusal { _ = try await store.getRecord(did: Self.me, collection: "a.b.c", rkey: "1") }?.status == 502)
         #expect(await rig.refusal { _ = try await store.getRecord(did: Self.me, collection: "a.b.c", rkey: "1") }?.status == .some(nil))
+    }
+
+    @Test func oneRecordOfASpace() async throws {
+        let rig = await BFFRig.signedIn(Self.me), space = "at://\(Self.me)/space/to.atpota.tracker.personal/self"
+        let store = live(rig)
+        rig.net.enqueue(.json(["success": true, "data": ["cid": "c1", "value": ["n": 1]]]))
+        let held = try await store.spaceGetRecord(space: space, did: Self.me, collection: "a.b.c", rkey: "1")
+        #expect(held?.value == ["n": 1] && held?.cid == "c1" && held?.spaceURI == space)
+        let missing = MockTransport.Answer.json(["error": "Could not locate record", "code": "RecordNotFound"], status: 400)
+        rig.net.enqueue(missing, .json(["error": "down"], status: 502))
+        #expect(try await store.spaceGetRecord(space: space, did: Self.me, collection: "a.b.c", rkey: "1") == nil)
+        #expect(await rig.refusal { _ = try await store.spaceGetRecord(space: space, did: Self.me, collection: "a.b.c", rkey: "1") }?.status == 502)
     }
 
     @Test func listsInTheirOrder() async throws {

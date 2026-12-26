@@ -4688,7 +4688,7 @@ public struct OutboxOp: Codable, Sendable, Hashable {
   public var record: JSONObject?      // put only
   public var space: String?           // encoded as null when absent (JS writes null)
   public var ts: Int64                // ms since epoch
-  public var base: JSONObject?        // occurrence puts only; absent ≠ present (encodeIfPresent)
+  public var base: JSONObject?        // occurrence puts, the clock's, and a Health pass's deletes (25 §9.5 step 4); absent ≠ present (encodeIfPresent)
   public var since: Int64?            // P8.3: public entry and folder ops (§2.3, §2.26); encodeIfPresent
   public var versions: [PartVersion]? // P8.3, P8.4: entryPart and folderPart ops, oldest first; encodeIfPresent
   public var origin: String?          // C-210: "health" on the Health pass's ops only (25's re-check and purge); encodeIfPresent
