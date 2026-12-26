@@ -219,6 +219,7 @@ class Host {
               await this.reads?.(collection, null, rkey)
               const value = this.get(collection, rkey)
               if (!value) throw xrpc(400, 'Could not locate record', 'RecordNotFound')
+              if (this.empty === collection) return { data: {} }
               return { data: { uri: `at://${this.did}/${collection}/${rkey}`, cid: this.cids.get(`${collection}/${rkey}`), value: structuredClone(value) } }
             },
             describeRepo: async () => ({ data: { collections: [] } }),
@@ -1386,6 +1387,30 @@ check('…nor while a server in front of the host answers 404 for it', async () 
     eq([nameOf(p.w.host.get(TIMER, 'self').tracker), p.sessions(), p.w.host.all(TC.number).length], [fresh.rkey, [], 1], away)
   }
   p.w.host.reads = null
+  await p.refresh(p.phone, p.pad)
+  await p.refresh(p.phone, p.pad)
+  eq([p.running(), p.sessions()], [['focus', 'focus', 'focus'], [`${fresh.rkey} 0+10`]])
+  p.close()
+})
+
+check('…nor by an answer with no record in it', async () => {
+  const p = await pair()
+  await p.phone.go(false)
+  await p.pad.store.createTracker('time', { name: 'Fresh', inputMethod: 'clock' })
+  await p.pad.settle()
+  const fresh = p.pad.state.trackers.find((t) => t.value.name === 'Fresh')
+  await p.pad.store.startClock(fresh)
+  await p.pad.settle()
+  pass(10 * MIN)
+  await p.start('focus', p.phone)
+  pass(10 * MIN)
+  p.w.host.empty = TC.time
+  p.w.host.reads = async (c, _, rkey) => {
+    if (c === TC.time && !rkey) throw xrpc(502, 'down')
+  }
+  await p.phone.go(true)
+  eq([nameOf(p.w.host.get(TIMER, 'self').tracker), p.sessions()], [fresh.rkey, []])
+  p.w.host.empty = p.w.host.reads = null
   await p.refresh(p.phone, p.pad)
   await p.refresh(p.phone, p.pad)
   eq([p.running(), p.sessions()], [['focus', 'focus', 'focus'], [`${fresh.rkey} 0+10`]])

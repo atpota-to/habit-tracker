@@ -885,7 +885,8 @@ async function clockTracker(running) {
   if (repo !== did || collection !== C_.time) return null
   try {
     const { data } = await agent.com.atproto.repo.getRecord({ repo, collection, rkey })
-    return data?.value ? { uri: running.trackerUri, cid: data.cid || null, rkey, substrate: 'time', value: data.value } : null
+    if (!data?.value) throw new Error('the answer had no record in it')
+    return { uri: running.trackerUri, cid: data.cid || null, rkey, substrate: 'time', value: data.value }
   } catch (e) {
     const list = async () => ({ records: await svc.loadTrackersOfKind(agent, did, 'time') })
     if (await isRecordMissing(e, rkey, list)) return null
