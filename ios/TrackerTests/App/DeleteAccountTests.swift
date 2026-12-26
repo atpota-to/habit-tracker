@@ -8,6 +8,7 @@
 import AppIntents
 import Foundation
 import SwiftUI
+import Synchronization
 import Testing
 import TrackerKit
 import UIKit
@@ -73,9 +74,10 @@ import UIKit
         }
     }
 
-    private func launch(_ words: String) async throws -> App {
+    private func launch(_ words: String, left: (PreviewWorld) throws -> Void = { _ in }) async throws -> App {
         let arguments = try #require(try PreviewArguments(launch: ["Tracker"] + words.split(separator: " ").map(String.init)))
         let world = try PreviewFixture.world(arguments, timeZone: TimeZone(identifier: "Europe/London") ?? .gmt)
+        try left(world)
         let notices = PreviewNotifications(arguments.push), glance = Glance()
         let container = AppContainer(AppContainer.Parts(
             config: world.config, transport: world.transport, tokens: world.tokens, web: world.authenticator, kv: world.kv, clock: world.clock,
@@ -155,15 +157,97 @@ import UIKit
         #expect(c.auth.marks.note == nil)
     }
 
-    /// The only account here: the landing is behind Done.
+    /// The files about Apple Health, and the copies of them that couldn't be
+    /// read once: this account's part of each goes, and Mira's stays, even in a
+    /// copy nobody can read, which may be the only one there is of hers.
+    @Test func whatIsKeptAboutAppleHealth() async throws {
+        let names = ["health-device.json", "health-device.unreadable.json", "health-overlay.json", "health-hashes.plist", "health-hashes.unreadable.plist"]
+        let app = try await launch("-fixture default -accounts -health linked") { world in
+            let mine = "at://\(try #require(world.did))/to.atpota.tracker.number/steps", hers = "at://\(Self.mira)/to.atpota.tracker.number/steps"
+            let device = HealthDeviceState(trackers: [mine: .init(syncHere: true), hers: .init(syncHere: true)]).encoded()
+            let saved = try PropertyListEncoder().encode([
+                "1": HealthSync.SavedSample(hash: Data([1]), version: 1, tracker: mine),
+                "2": HealthSync.SavedSample(hash: Data([2]), version: 1, tracker: hers),
+            ])
+            let overlay = Data(#"{"version":1,"knownFrom":{"\#(hers)":"2026-10-01"}}"#.utf8), files = [device, device, overlay, saved, saved]
+            for (name, data) in zip(names, files) { try Self.leave(data, name, in: world) }
+            try Self.leave(Data("{".utf8), "health-workouts.unreadable.json", in: world)
+        }
+        // What this phone reads for its trackers now.
+        let store = app.container.store
+        for tracker in store.trackers where tracker.spaceURI == nil {
+            guard case .link(let presets) = store.healthStanding(tracker).offer, let preset = presets.first.flatMap(HealthPresets.preset) else { continue }
+            let choice = HealthChoice(preset: preset.id, read: true, save: false, destination: .device, copyPast: false)
+            store.applyHealth(HealthApply(choice: choice, linkIn: preset.isSensitive ? .device : .record), to: tracker.uri)
+        }
+        try await wait { ["health-device.json", "health-overlay.json"].allSatisfy { app.kept()[$0]?.contains(app.alex) == true } }
+        let before = app.kept()
+        for name in names { #expect(before[name]?.contains(app.alex) == true && before[name]?.contains(Self.mira) == true, "\(name)") }
+
+        let page = app.page()
+        await page.start()
+        page.ask()
+        await page.confirm()
+        try await wait { app.container.auth.marks.note != nil }
+        let after = app.kept()
+        for name in names { #expect(after[name]?.contains(app.alex) == false && after[name]?.contains(Self.mira) == true, "\(name)") }
+        #expect(after["health-workouts.unreadable.json"] == "{")
+    }
+
+    /// The token its purchases carry is asked for anew should it sign in here
+    /// again; one that was only switched from keeps it.
+    @Test func whatItsPurchasesCarry() async {
+        let server = TokenServer()
+        let model = SupportModel(service: SupporterService(config: AppConfig(
+            backendURL: URL(string: "https://backend.test"), supabaseURL: nil, supabaseAnonKey: nil, webAppURL: nil,
+            oauthCallbackURL: AppConfig.defaultOAuthCallback), transport: server, db: nil), connectivity: Online(), sessionToken: { _ in "session" })
+        let handler = SupportAccountHandler(model, AppStoreSupport(model: model, toasts: ToastCenter())), mine = "did:plc:me"
+        for (why, asked) in [(nil, 1), (.switched, 1), (.erased(inUse: false), 2)] as [(StoreSignOut.Leaving?, Int)] {
+            model.accountChanged(to: Self.mira)
+            if let why { await handler.leaving(mine, why) }
+            model.accountChanged(to: mine)
+            await model.loadToken()
+            #expect(server.asked.withLock { $0 } == asked, "\(String(describing: why))")
+        }
+    }
+
+    private final class Online: ConnectivityProvider {
+        let isOnline = true
+    }
+
+    /// Our server, as far as a purchase's token goes.
+    private final class TokenServer: HTTPTransport {
+        let asked = Mutex(0)
+
+        func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+            guard request.url.path() == "/api/appstore/account-token" else {
+                return HTTPResponse(status: 503, headers: [:], body: Data())
+            }
+            asked.withLock { $0 += 1 }
+            let body = #"{"success":true,"appAccountToken":"8f6c2a4e-6b1d-4c7e-9a43-2f0d3b1e5c77"}"#
+            return HTTPResponse(status: 200, headers: ["content-type": "application/json"], body: Data(body.utf8))
+        }
+    }
+
+    /// Leaves a file about Apple Health from an earlier launch.
+    private static func leave(_ data: Data, _ name: String, in world: PreviewWorld) throws {
+        let folder = world.files.root.appending(path: "snapshots/health", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try data.write(to: folder.appending(path: name))
+    }
+
+    /// The only account here: the landing is behind Done, and a file nobody can
+    /// read is nobody else's.
     @Test func theOnlyAccount() async throws {
-        let app = try await launch("-fixture default"), c = app.container, page = app.page()
+        let app = try await launch("-fixture default -health samples") { try Self.leave(Data("{".utf8), "health-device.unreadable.json", in: $0) }
+        let c = app.container, page = app.page()
+        #expect(app.kept()["health-device.unreadable.json"] == "{")
         await page.start()
         page.ask()
         await page.confirm()
         try await wait { c.auth.marks.note != nil }
         #expect(!c.auth.isAuthenticated && c.store.did == nil && app.named(app.alex) == [])
-        #expect(app.naming(app.alex, but: Self.mira) == [])
+        #expect(app.naming(app.alex, but: Self.mira) == [] && app.kept()["health-device.unreadable.json"] == nil)
     }
 
     /// Keep it, the sheet put away, and a device with no connection: nothing
@@ -186,10 +270,12 @@ import UIKit
     /// An intent in the app, a widget outside it and what was asked before are
     /// told that the account's data is going, and none of it is done.
     @Test func anIntentMeanwhile() async throws {
-        let app = try await launch("-fixture default -deleting"), c = app.container
+        let app = try await launch("-fixture default -deleting -spaces"), c = app.container
         #expect(c.store.did == nil && c.auth.session?.did == app.alex)
         c.deletion.attend()
-        #expect(c.deletion.stage == .question)
+        // Long enough for its spaces to have been read, had anyone asked for them.
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(c.deletion.stage == .question && c.spaces.personal == nil && c.spaces.allSpaceUris.isEmpty)
         func said(_ work: () async throws -> Void) async -> String? {
             do {
                 try await work()
@@ -211,6 +297,23 @@ import UIKit
         #expect(await said { _ = try await widget.nextCheckin(now: now) } == AccountDeletionWords.meanwhile)
         #expect(await said { try await widget.setDone(trackerID: "at://x/y/z", done: true, day: now) } == AccountDeletionWords.meanwhile)
         #expect(try inbox.take { _ in true }.isEmpty)
+    }
+
+    /// The widgets' file goes on naming the account while its deletion waits,
+    /// or a widget would offer what nobody does.
+    @Test func theWidgetsFileMeanwhile() async throws {
+        let app = try await launch("-fixture default -deletes refused"), c = app.container
+        func named() throws -> String? { try JSONDecoder().decode(WidgetSnapshot.self, from: Data(contentsOf: app.world.files.widgetSnapshot)).did }
+        c.glance?.flush()
+        #expect(try named() == app.alex)
+        let page = app.page()
+        await page.start()
+        page.ask()
+        await page.confirm()
+        try await wait { if case .halted = c.deletion.stage { true } else { false } }
+        #expect(c.store.did == nil)
+        c.glance?.flush()
+        #expect(try named() == app.alex)
     }
 
     // MARK: Its states

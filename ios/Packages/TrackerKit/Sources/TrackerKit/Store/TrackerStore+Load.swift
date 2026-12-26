@@ -14,7 +14,7 @@ public extension TrackerStore {
     /// and without one the store stays `loading` rather than call an account
     /// it never read empty.
     func load() async {
-        guard let did, isOnline, mayWrite(did) else { return }
+        guard let did, isOnline, Mutant.on("load") || mayWrite(did) else { return }
         let retry = status == .error
         if retry {
             retries += 1

@@ -95,7 +95,7 @@ actor HealthSync: HealthSource {
     /// group's space is its author's. What is in Apple Health stays there.
     /// `isAlone`: no other account is on this device.
     func forgetSaved(ofAccount did: String, isAlone: Bool) throws {
-        try saved.erase(isAlone: isAlone) { HealthDeviceState.isOwn($0.tracker, did) }
+        if Mutant.on("saved") { return }; try saved.erase(isAlone: isAlone) { HealthDeviceState.isOwn($0.tracker, did) }
     }
 
     /// No tracker of anyone on this device uses Apple Health any more.

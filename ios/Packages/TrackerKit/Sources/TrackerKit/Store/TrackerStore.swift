@@ -317,7 +317,7 @@ import Observation
     /// now. The file is written a moment later (`SnapshotCache`), and at once
     /// by `persistNow`.
     func persist() {
-        guard let did, mayWrite(did) else { return }
+        guard let did, Mutant.on("persist") || mayWrite(did) else { return }
         snapshots.save(snapshot, did: did)
     }
 

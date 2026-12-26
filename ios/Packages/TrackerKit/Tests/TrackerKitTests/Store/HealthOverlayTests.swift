@@ -73,6 +73,22 @@ import Testing
         #expect(overlay().entriesByTracker.isEmpty && first.entriesByTracker.isEmpty)
     }
 
+    /// One whose data was deleted (docs/design/account-deletion.md §8.2): it is
+    /// said to be gone only when the file says so.
+    @Test func anErasedAccountsFigures() throws {
+        defer { try? FileManager.default.removeItem(at: url) }
+        let first = overlay()
+        for uri in [Self.mine, Self.theirs] { first.replace(trackerURI: uri, entries: [], knownFrom: "2026-10-01") }
+        first.persistNow()
+        let held = try #require(text)
+        #expect(first.eraseAll(did: "did:plc:me") && overlay().knownFrom == [Self.theirs: "2026-10-01"])
+        #expect(first.eraseAll(did: "did:plc:me"), "nothing of it is left to write")
+        // Something put the older file back, and there is nothing to take out of memory.
+        try Data(held.utf8).write(to: url)
+        #expect(!first.eraseAll(did: "did:plc:me"))
+        #expect(HealthOverlay(cacheURL: nil, timers: timers).eraseAll(did: "did:plc:me"))
+    }
+
     @Test(arguments: ["", "{", "[]", #"{"version":2,"entries":{}}"#, #"{"version":1,"entries":{"a":7,"b":[7]},"knownFrom":7}"#])
     func whatIsNoFileIsNothing(_ text: String) throws {
         defer { try? FileManager.default.removeItem(at: url) }

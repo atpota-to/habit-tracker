@@ -83,7 +83,7 @@ import TrackerKit
         if next.did != nil, next.did == last?.did, !store.trackersReady { return }
         // An account being deleted is bound to nothing, and its file stays until
         // it is gone: an intent outside the app then says why it does nothing.
-        if next.did == nil, let shown = last?.did, shown != left, !store.mayWrite(shown) { return }
+        if next.did == nil, let shown = last?.did, shown != left, !store.mayWrite(shown), !Mutant.on("widget") { return }
         if last?.says(whatIsIn: next) == true { return }
         do {
             try next.write(to: file)

@@ -114,9 +114,13 @@ import Foundation
 
     /// `did` was signed out of here, or taken off the list: nothing it has sent
     /// stays in the log. Its queued writes do, for when it signs in here again.
-    public func forgetSent(of did: String) {
+    ///
+    /// - Returns: whether the log was written anew. False on a disk that takes
+    ///   nothing: what was sent is still in it, and the next change tries again.
+    @discardableResult public func forgetSent(of did: String) -> Bool {
         left.insert(did)
         owesRewrite = !log.compact(live: ops)
+        return !owesRewrite
     }
 
     /// `did` is bound: its log is written anew only when it has grown long.

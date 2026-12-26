@@ -110,7 +110,7 @@ protocol HealthFileState: Hashable, Sendable {
     ///
     /// - Returns: whether the account's part is gone from the disk.
     func erase(isAlone: Bool, _ make: @escaping (inout State) -> Void) -> Bool {
-        if isAlone {
+        if isAlone || Mutant.on("aside") {
             forget(make)
         } else {
             change(make)
@@ -120,7 +120,7 @@ protocol HealthFileState: Hashable, Sendable {
         guard !isHeld, !isUnsaved else { return false }
         do {
             guard let aside = try file.readAside() else { return true }
-            guard !isAlone else { return false }
+            guard !isAlone, !Mutant.on("alone") else { return !Mutant.on("alone") ? false : true }
             let read = State.read(aside)
             var next = read.state
             make(&next)

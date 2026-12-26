@@ -478,6 +478,16 @@ import Testing
         store.forgetHealth(did: StoreWorld.me)
         #expect(Array(w.device.state.trackers.keys) == [other] && Array(w.overlay.entriesByTracker.keys) == [other])
         #expect(Array(w.ledger.state.trackers.keys) == [other])
+        // The other's data is deleted: none of the three may still be on the
+        // disk for it to be said to be gone.
+        for file in [w.file, w.ledgerFile] {
+            file.writeFails = true
+            #expect(!store.eraseHealth(did: "did:plc:other", isAlone: false))
+            file.writeFails = false
+        }
+        #expect(store.eraseHealth(did: "did:plc:other", isAlone: false))
+        #expect(w.device.state.trackers.isEmpty && w.overlay.entriesByTracker.isEmpty && w.ledger.state.trackers.isEmpty)
+        for data in [w.file.data, w.ledgerFile.data] { #expect(!String(decoding: data ?? Data(), as: UTF8.self).contains("did:plc:other")) }
     }
 }
 
