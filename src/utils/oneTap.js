@@ -55,8 +55,8 @@ export function oneTapFor(tracker, entries = [], running = null) {
       }
     }
     if (input === 'counter') {
-      // A counter's step is a real number (value.entry.step), as
-      // readings.pickerBounds reads it; stepCounter takes the scaled delta.
+      // A counter's step is a real number (value.entry.step);
+      // stepCounter takes the scaled delta.
       const scale = v.scale || 0
       const stepReal = Number(v.entry?.step) > 0 ? Number(v.entry.step) : 1
       const step = toStored(stepReal, scale) || 1
