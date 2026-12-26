@@ -41,9 +41,15 @@ import TrackerKit
     /// The backend has answered about their support, or couldn't be asked.
     private(set) var isSupportRead = false
     private var savedToHealth = false
+    /// When the confirmation came up.
+    @ObservationIgnored private var cameUp: ContinuousClock.Instant?
     @ObservationIgnored private let parts: Parts
+    @ObservationIgnored private let instant: () -> ContinuousClock.Instant
 
-    init(_ parts: Parts) { self.parts = parts }
+    init(_ parts: Parts, instant: @escaping () -> ContinuousClock.Instant = { .now }) {
+        self.parts = parts
+        self.instant = instant
+    }
 
     // MARK: What it is drawn from
 
@@ -76,7 +82,7 @@ import TrackerKit
             counts: counts, ownGroups: spaces.ownGroups(asked: asked), hasSpaces: !spaces.allSpaceUris.isEmpty,
             isInOthersGroup: spaces.groups.contains { !$0.mine }, hasChallenges: !store.challenges.isEmpty,
             hasLibraryTracker: store.trackers.contains { Library.libraryOf($0) != nil }, savedToHealth: savedToHealth,
-            billing: support.billing, everSupported: support.server.supporter != nil)
+            billing: support.billing, isBillingUnread: isBillingUnread, everSupported: support.server.supporter != nil)
     }
 
     /// Nothing is counted before a whole load has come back.
@@ -92,10 +98,15 @@ import TrackerKit
 
     var goes: [String] { AccountDeletionWords.goes(facts(asked: true), locale: parts.clock.locale) }
     var stays: [String] { AccountDeletionWords.stays(facts(asked: true)) }
-    var howLong: String? { AccountDeletionWords.howLong(counts?.total) }
+    var howLong: String? { AccountDeletionWords.howLong(counts?.total, host: hostPage.name) }
     var confirmLines: [String] { AccountDeletionWords.confirmLines(facts(asked: false), locale: parts.clock.locale) }
     var accountLede: String { AccountDeletionWords.accountLede(host: hostPage.name, handle: parts.auth.session?.handle) }
-    var hasStripe: Bool { AccountDeletionWords.hasStripe(parts.support.billing) }
+    /// What Stripe goes on doing when the account itself is deleted.
+    var accountStripe: String? {
+        if AccountDeletionWords.hasStripe(parts.support.billing) { return AccountDeletionWords.accountStripe }
+        return isBillingUnread ? AccountDeletionWords.accountStripePerhaps : nil
+    }
+    private var isBillingUnread: Bool { isSupportRead && parts.support.billing == nil }
     /// The button that begins it: another try once our server didn't answer.
     var confirmLabel: String {
         problem == AccountDeletionWords.notYet ? AccountDeletionWords.button(.tryAgain, host: nil) : AccountDeletionWords.confirm
@@ -107,6 +118,7 @@ import TrackerKit
 
     func ask() {
         problem = nil
+        cameUp = instant()
         isAsking = true
     }
 
@@ -117,7 +129,10 @@ import TrackerKit
     }
 
     /// "Delete it all". Once it has begun the app draws its own screen for it.
+    /// A press in the sheet's first moment is the end of a double press on
+    /// "Delete my data": it answers a question nobody has read.
     func confirm() async {
+        guard let cameUp, AskedAgain.wasRead(since: cameUp, at: instant()) else { return }
         problem = nil
         switch await parts.deletion.begin(flag) {
         case nil, .dropped: isAsking = false

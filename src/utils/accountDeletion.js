@@ -467,10 +467,10 @@ export function groupsLine(groups) {
 const HOURLY = 4500
 const DAILY = 31500
 /** How long the host's limit makes it, for a very large account; '' for the rest. */
-export function longLine(total) {
+export function longLine(total, host = null) {
   if (!(total > HOURLY)) return ''
   const time = total > DAILY ? `about ${n(Math.ceil(total / DAILY), 'day')}` : `about ${n(Math.ceil(total / HOURLY), 'hour')}`
-  return `Your host may only let an app delete about 5,000 records an hour, so this can take ${time}. It isn’t finished until this page says so: keep ${APP_NAME} on this device until then.`
+  return `${HostStart(host)} may only let an app delete about 5,000 records an hour, so this can take ${time}. It isn’t finished until this page says so: keep ${APP_NAME} on this device until then.`
 }
 
 export const DELETE_WORDS = {
@@ -488,7 +488,7 @@ export const DELETE_WORDS = {
   offline: 'You’re offline.',
   accountTitle: 'Delete my whole account',
   accountStripe: `Your support through Stripe goes on billing unless you delete your ${APP_NAME} data first.`,
-  noPage: 'No such page? Ask your host.',
+  accountStripePerhaps: `If you pay for support through Stripe, it goes on billing unless you delete your ${APP_NAME} data first.`,
   noHost: 'Your host didn’t answer. Try again.',
   tryAgain: 'Try again',
   keep: 'Keep it',
@@ -510,8 +510,8 @@ export const DELETE_WORDS = {
   accountsNote: 'Deleting waits while you use another account.',
 }
 
-/** What "Delete my data" takes: the page's lines. */
-export function goesLines({ counts = {}, spaces = {}, madeChallenge = false, billing = null } = {}) {
+/** What "Delete my data" takes: the page's lines. `billing` null: it couldn't be read; undefined: not yet. */
+export function goesLines({ counts = {}, spaces = {}, madeChallenge = false, billing } = {}) {
   const { whole, trackers = 0, entries = 0 } = counts
   const counted = [trackers ? n(trackers, 'tracker') : '', entries ? n(entries, 'entry', 'entries') : ''].filter(Boolean)
   const out = [
@@ -527,6 +527,7 @@ export function goesLines({ counts = {}, spaces = {}, madeChallenge = false, bil
   if (madeChallenge) out.push('Challenges you made end for everyone. The trackers people joined with stay theirs.')
   if (spaces.theirs) out.push('You stay on the member list of groups you’re in until their owners remove you.')
   if (has(billing, 'stripe')) out.push('Your support through Stripe ends. The days left aren’t refunded.')
+  if (billing === null) out.push('Support through Stripe, if you pay that way, ends. The days left aren’t refunded.')
   return out
 }
 
@@ -545,6 +546,9 @@ export function staysLines({ library = false, paid = false } = {}) {
 /** Under "Delete my whole account". */
 export const wholeAccountWords = (host, handle) =>
   `This deletes the account itself: your Bluesky, and what every other Atmosphere app keeps in it. It’s done on ${str(host) ? `${host}’s` : 'your host’s'} own page, with your password and a code by email. Make sure it says ${at(handle)} there, then choose Delete account. Once it’s gone, we delete what our server keeps.`
+
+/** Under it, for a host whose page is somewhere else. */
+export const noPageWords = (host) => `No such page? Ask ${hostName(host)}.`
 
 export const openHostWords = (host) => `Open ${hostName(host)}`
 
@@ -669,7 +673,7 @@ export function deletingView(state = {}, now = Date.now()) {
     out.line =
       wait === 'offline'
         ? 'You’re offline. It goes on when you’re back.'
-        : `Your host limits how much can be deleted at a time. It goes on ${whenWords(wait.until, now)} if this page is still open.`
+        : `${HostStart(host)} limits how much can be deleted at a time. It goes on ${whenWords(wait.until, now)} if this page is still open.`
     out.status = out.line
     if (step === 'records') out.more = progressWords(deleted, total)
     return out

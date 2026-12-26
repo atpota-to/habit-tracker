@@ -123,15 +123,10 @@ public struct AccountsFlow: Sendable, Equatable {
     /// Up in the sheet's place until it is answered.
     public private(set) var asking: Question?
     /// The last Sign out refused for a clock.
-    private var clockWarning: ClockWarning?
+    private var clockWarning: AskedAgain?
 
     /// The last Forget held back for what it loses.
-    private var lossWarning: ClockWarning?
-
-    private struct ClockWarning: Sendable, Equatable {
-        var did: String
-        var at: Date
-    }
+    private var lossWarning: AskedAgain?
 
     public init(intent: AccountsIntent? = nil) {
         step = intent == .add ? .add : .list
@@ -326,28 +321,26 @@ public struct AccountsFlow: Sendable, Equatable {
     public mutating func toggleEditing() { isEditing.toggle() }
 
     /// Whether this Sign out discards the clock the one before was refused for.
-    public func discardsClock(of did: String, at now: Date) -> Bool {
-        guard let clockWarning, clockWarning.did == did else { return false }
-        return now.timeIntervalSince(clockWarning.at) < SignInFlow.clockWindow
+    public func discardsClock(of did: String, at now: ContinuousClock.Instant) -> Bool {
+        clockWarning?.isAnswered(for: did, at: now) ?? false
     }
 
     /// Signing out would lose a clock running only on this device.
-    public mutating func refusedForClock(_ account: AccountEntry, at now: Date) {
-        clockWarning = ClockWarning(did: account.did, at: now)
+    public mutating func refusedForClock(_ account: AccountEntry, at now: ContinuousClock.Instant) {
+        clockWarning = AskedAgain(account.did, at: now, after: clockWarning)
         show(SignInFlow.Notice(text: "\(AccountList.accountLabel(account)) has a clock running only on this device. "
             + "Sign out again to discard it."))
     }
 
     /// Whether this Forget is the second, after what it loses was said.
-    public func losesRest(of did: String, at now: Date) -> Bool {
-        guard let lossWarning, lossWarning.did == did else { return false }
-        return now.timeIntervalSince(lossWarning.at) < SignInFlow.clockWindow
+    public func losesRest(of did: String, at now: ContinuousClock.Instant) -> Bool {
+        lossWarning?.isAnswered(for: did, at: now) ?? false
     }
 
     /// Forgetting would lose changes that were never sent, or a deletion that
     /// isn't finished (docs/design/account-deletion.md §8). `words` say which.
-    public mutating func refusedForLoss(_ account: AccountEntry, _ words: String, at now: Date) {
-        lossWarning = ClockWarning(did: account.did, at: now)
+    public mutating func refusedForLoss(_ account: AccountEntry, _ words: String, at now: ContinuousClock.Instant) {
+        lossWarning = AskedAgain(account.did, at: now, after: lossWarning)
         show(SignInFlow.Notice(text: words))
     }
 

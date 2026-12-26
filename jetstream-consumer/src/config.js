@@ -81,6 +81,7 @@ export const config = {
     readAgainMs: 20 * 3_600_000, // once a day for one account; short of 24 h so the day's look isn't refused
     readMaxRecords: 50_000,
     readMaxMs: 600_000,
+    signMs: 600_000, // what the network brings this long after an account was called away is newer than that
     boardMs: 600_000, // the standings, at most this often
     firstLookMs: 60_000, // after launch, then every dayMs
     dayMs: 24 * 3_600_000,

@@ -15,7 +15,7 @@ export function createRouter({ accounts, counts = { matched: 0 } }) {
     const { did, commit } = event;
     const uri = makeUri(did, def.nsid, commit.rkey);
     if (!isNewer(uri, commit.rev)) return undefined;
-    accounts.touch(did, uri);
+    accounts.touch(did, uri, event.time_us);
 
     if (commit.operation === 'delete') {
       counts.matched++;
