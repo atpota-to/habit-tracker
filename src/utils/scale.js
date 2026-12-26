@@ -34,12 +34,12 @@ function signsOf(locale) {
 }
 
 // `{ groups, grouped }`: every thousands sign in a text, as it is typed (any
-// space for a space, a straight apostrophe for the Swiss one), and a figure
+// space for a space, either apostrophe for the Swiss one), and a figure
 // grouped all through, in threes or, where the locale does (12,34,567), 3;2.
 // Its decimals follow either sign but the one that groups.
 function groupedAs(group, lakh) {
   if (!group) return { groups: null, grouped: null }
-  const g = /\s/.test(group) ? '\\s' : group === '’' ? "[’']" : `[${group}]`
+  const g = /\s/.test(group) ? '\\s' : /[’']/.test(group) ? "[’']" : `[${group}]`
   const d = group === '.' ? ',' : group === ',' ? '\\.' : '[.,]'
   const whole = `[1-9]\\d{0,2}(?:${g}\\d{3})+${lakh ? `|[1-9]\\d?(?:${g}\\d{2})+${g}\\d{3}` : ''}`
   return { groups: new RegExp(g, 'g'), grouped: new RegExp(`^[+-]?(?:${whole})(?:${d}\\d*)?$`) }
