@@ -38,6 +38,7 @@ let state = {
   personal: null, // the account's own private space URI, once created
   groups: [], // [{ uri, authority, skey, mine }]
   membersBySpace: {}, // uri -> [{ did, read, write }]
+  membersRead: {}, // uri -> true once its members were read: an empty list alone may be a failed read
   labelsBySpace: {}, // uri -> the group's human name, from its descriptor record
   busy: false,
   error: null,
@@ -148,7 +149,7 @@ export function resetSpaces({ forgetCache = false } = {}) {
   agent = null
   did = null
   oauthClient = null
-  set({ status: 'idle', supported: false, reason: null, personal: null, groups: [], membersBySpace: {}, labelsBySpace: {}, busy: false, error: null, errorStatus: null })
+  set({ status: 'idle', supported: false, reason: null, personal: null, groups: [], membersBySpace: {}, membersRead: {}, labelsBySpace: {}, busy: false, error: null, errorStatus: null })
 }
 
 /**
@@ -322,13 +323,15 @@ export async function loadMembers(space) {
   try {
     const members = await spaces.listMembers(agent, space)
     if (g !== gen) return []
-    set({ membersBySpace: { ...state.membersBySpace, [space]: members } })
+    set({ membersBySpace: { ...state.membersBySpace, [space]: members }, membersRead: { ...state.membersRead, [space]: true } })
     return members
   } catch (e) {
     if (g !== gen) return []
     // listMembers needs read access; a member who isn't the authority may well
-    // be refused. An empty list is the honest answer, not an error banner.
-    set({ membersBySpace: { ...state.membersBySpace, [space]: [] } })
+    // be refused. An empty list is the honest answer, not an error banner;
+    // `membersRead` says it was never read, for whoever must know (Delete
+    // account names a group whose members it couldn't see).
+    set({ membersBySpace: { ...state.membersBySpace, [space]: [] }, membersRead: { ...state.membersRead, [space]: false } })
     return []
   }
 }

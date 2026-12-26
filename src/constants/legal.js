@@ -19,7 +19,7 @@
 // the day they went live. Move it on with every change to their words.
 export const POLICY_DATE = 'December 17, 2026'
 
-export const CONTACT_EMAIL = 'contact@atpota.to'
+export { CONTACT_EMAIL } from './app.js'
 
 export const PRIVACY_PATH = '/privacy'
 export const TERMS_PATH = '/terms'

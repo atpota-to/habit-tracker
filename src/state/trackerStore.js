@@ -54,6 +54,8 @@ import { forgetChallengesOnDevice } from './challengeDevice.js'
 import { withoutDeviceFields } from '../utils/checkin.js'
 import { mergeOccurrenceValues, sameOccurrence } from '../utils/checkinFlowMerge.js'
 import { isRecordNotFound } from '../utils/recordNotFound.js'
+import { mayWriteHere, needsQueueCheck, queueChecked } from './deletionStore.js'
+import { emptiedWords, isOurs } from '../utils/accountDeletion.js'
 
 let agent = null
 let did = null
@@ -183,6 +185,7 @@ function readCache(d) {
 // written away.
 function persist() {
   if (!did) return // signed out: nothing to snapshot, and no key to write it under
+  if (!mayWriteHere(did)) return // the account is being deleted, or this tab missed its end
   try {
     localStorage.setItem(
       cacheKey(did),
@@ -335,6 +338,22 @@ export function resetTrackers({ forgetSnapshot = false, keepDeviceSubscription =
   initCheckinDevice(null)
   set({ ...INITIAL_STATE })
   setSync({ pending: 0, syncing: false })
+}
+
+/**
+ * Delete account (docs/design/account-deletion.md §7), once its flag is
+ * stored: a load or drain under way drops its answer, and the request that is
+ * out is waited for, a little. Nothing goes on from here (mayWriteHere): the
+ * queue and the snapshot stay as they are, so a Stop's reload has them back.
+ */
+const CLOSE_MS = 10 * 1000
+export async function closeForDeletion() {
+  const draining = _flushP
+  sessionGen++
+  if (_flushTimer) clearTimeout(_flushTimer)
+  _flushTimer = null
+  _sharing = false
+  if (draining) await Promise.race([draining.catch(() => {}), new Promise((done) => setTimeout(done, CLOSE_MS))])
 }
 
 /**
@@ -580,7 +599,7 @@ let appliedLoadSeq = 0
 let retries = 0
 
 export async function load() {
-  if (!agent || !did) return
+  if (!agent || !did || !mayWriteHere(did)) return
   // Offline there's nothing to read. A painted snapshot is already 'ready';
   // without one the store stays 'loading' rather than calling an account it
   // has never read empty and 'ready' (the first-run wizard would open over an
@@ -1194,6 +1213,7 @@ export async function syncConnectedTracker(tracker, { history = false, records: 
 
 // Forward-sync every connected tracker (called after each load).
 async function syncAllConnections(trackers) {
+  if (!mayWriteHere(did)) return
   const connected = (trackers || []).filter((t) => hasConnection(t) && !t.value?.archivedAt)
   for (const t of connected) await syncConnectedTracker(t, { history: false })
 }
@@ -1417,13 +1437,48 @@ function scheduleFlush() {
 // enqueued after this flush's snapshot are covered by load()'s outbox
 // reconciliation and the next scheduled flush.)
 export function flush() {
-  if (!agent || !did) return Promise.resolve()
+  if (!agent || !did || !mayWriteHere(did)) return Promise.resolve()
   if (_flushP) return _flushP
   const p = _drainOutbox().finally(() => {
     if (_flushP === p) _flushP = null
   })
   _flushP = p
   return p
+}
+
+// The first drain after a sign-in, with something queued: this device may
+// have been signed out when the account's data was deleted elsewhere, and
+// sending the queue would put a little of it back. An account that lists
+// nothing of ours was emptied since, unless a first run waits here
+// (`preferences`): the queue is dropped, and said. No answer waits, as
+// offline does. → may the drain go on? (account-deletion.md §4.6)
+async function queueStillWanted() {
+  const gen = sessionGen
+  const ops = await outbox.getOps(did)
+  if (gen !== sessionGen) return false
+  if (ops.length && !ops.some((op) => op.type === 'put' && !op.space && op.collection === C_.preferences)) {
+    let listed = null
+    try {
+      listed = (await agent.com.atproto.repo.describeRepo({ repo: did }))?.data?.collections
+    } catch {}
+    if (gen !== sessionGen) return false
+    if (!Array.isArray(listed)) {
+      setSync({ online: isOnline(), syncing: false })
+      return false
+    }
+    if (!listed.some(isOurs)) {
+      try {
+        await outbox.deleteAll(did)
+      } catch {
+        return false
+      }
+      if (gen !== sessionGen) return false
+      ops.forEach((op) => journalFlushed(op, true))
+      pushToast(emptiedWords(ops.length), 'info', 8000)
+    }
+  }
+  queueChecked(did)
+  return true
 }
 
 // The order a pass sends its ops in: the outbox's (by `ts`), except that a
@@ -1696,6 +1751,8 @@ async function _drainOutbox() {
   }
   // The account this drain is for: a sign-out mid-drain stops it.
   const gen = sessionGen
+  if (needsQueueCheck(did) && !(await queueStillWanted())) return
+  if (gen !== sessionGen) return
   // This pass sends what it read, even an op an edit replaces meanwhile, so
   // an entry or folder write queued from now on over one of these may land
   // behind it: it starts its own `since` (sinceFor).
@@ -1727,7 +1784,7 @@ async function _drainOutbox() {
   const held = new Set()
   for (let i = 0; i < ops.length; i++) {
     const op = ops[i]
-    if (gen !== sessionGen) return
+    if (gen !== sessionGen || !mayWriteHere(did)) return
     if (skip.has(op)) continue
     // The leak rule's backstop: every writer refuses to put a space URI in a
     // public record, but an op queued before one of them learned to (the
@@ -2010,6 +2067,7 @@ function enqueue(op) {
 }
 // One write's ops: journaled, queued, and a flush on its way.
 async function enqueueOps(ops) {
+  if (!mayWriteHere(ops[0]?.did)) return
   // Journaled before the first await, so a load landing while they are being
   // stored still keeps them.
   ops.forEach(journalWrite)
@@ -2658,7 +2716,7 @@ async function sendWaitingShares() {
   try {
     for (;;) {
       const w = shareStore.waitingShares(did).find((x) => !tried.has(x.post))
-      if (!w) return
+      if (!w || !mayWriteHere(did)) return
       tried.add(w.post)
       const forget = () => shareStore.dropShare(did, w.uri, w.event)
       const cur = currentTracker(w.uri)
