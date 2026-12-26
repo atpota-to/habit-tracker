@@ -14,6 +14,33 @@ import CoreLocation
 import HealthKit
 import TrackerKit
 
+/// The samples a type's reading counts, where it leaves some of them out.
+nonisolated enum HealthPart: Sendable, Hashable {
+    /// Of a night, not the time in bed, nor awake.
+    case asleep
+    /// Of the hours, not those sat through.
+    case stood
+    /// Of a mind, not a passing emotion.
+    case dailyMood
+
+    var predicate: NSPredicate {
+        switch self {
+        case .asleep: HKCategoryValueSleepAnalysis.predicateForSamples(equalTo: HKCategoryValueSleepAnalysis.allAsleepValues)
+        case .stood: HKCategoryValueAppleStandHour.predicateForSamples(.equalTo, value: .stood)
+        case .dailyMood: HKQuery.predicateForStatesOfMind(with: .dailyMood)
+        }
+    }
+
+    func contains(_ sample: HKSample) -> Bool {
+        switch self {
+        case .asleep: (sample as? HKCategorySample).flatMap { HKCategoryValueSleepAnalysis(rawValue: $0.value) }
+            .map(HKCategoryValueSleepAnalysis.allAsleepValues.contains) ?? false
+        case .stood: (sample as? HKCategorySample)?.value == HKCategoryValueAppleStandHour.stood.rawValue
+        case .dailyMood: (sample as? HKStateOfMind)?.kind == .dailyMood
+        }
+    }
+}
+
 /// Which samples.
 nonisolated struct HealthQuery: Sendable {
     var type: HKSampleType
@@ -25,8 +52,11 @@ nonisolated struct HealthQuery: Sendable {
     var savedFor: String?
     /// Only those this app saved under one of these identifiers.
     var syncIDs: [String]?
+    /// Only those this app didn't save, on this device or another.
+    var isOthers = false
     /// Only the workouts of one kind.
     var activity: HKWorkoutActivityType?
+    var part: HealthPart?
     var uuid: UUID?
 }
 
@@ -60,6 +90,8 @@ nonisolated protocol HealthKitStore: Sendable {
 
     /// Oldest first.
     func samples(_ query: HealthQuery) async throws -> [HKSample]
+    /// The one that started first; nil when there are none.
+    func first(_ query: HealthQuery) async throws -> HKSample?
     /// One figure over every app's samples in a stretch of time (a day at
     /// most), two devices' counted once, a total's sample shared out over the
     /// days it covers. nil when there are none. `how` must suit the type
@@ -132,7 +164,13 @@ nonisolated struct SystemHealthKitStore: HealthKitStore {
         if q.savedFor != nil || q.syncIDs != nil { all.append(HKQuery.predicateForObjects(from: HKSource.default())) }
         if let uri = q.savedFor { all.append(HKQuery.predicateForObjects(withMetadataKey: HealthMetadata.trackerKey, allowedValues: [uri])) }
         if let ids = q.syncIDs { all.append(HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeySyncIdentifier, allowedValues: ids)) }
+        if q.isOthers {
+            // The same app on another device may be another source: the tracker it names tells.
+            let ours = [HKQuery.predicateForObjects(from: HKSource.default()), HKQuery.predicateForObjects(withMetadataKey: HealthMetadata.trackerKey)]
+            all += ours.map(NSCompoundPredicate.init(notPredicateWithSubpredicate:))
+        }
         if let activity = q.activity { all.append(HKQuery.predicateForWorkouts(with: activity)) }
+        if let part = q.part { all.append(part.predicate) }
         if let uuid = q.uuid { all.append(HKQuery.predicateForObject(with: uuid)) }
         return all.isEmpty ? nil : NSCompoundPredicate(andPredicateWithSubpredicates: all)
     }
@@ -140,6 +178,11 @@ nonisolated struct SystemHealthKitStore: HealthKitStore {
     func samples(_ query: HealthQuery) async throws -> [HKSample] {
         try await HKSampleQueryDescriptor(predicates: [.sample(type: query.type, predicate: predicate(query))],
                                           sortDescriptors: [SortDescriptor(\.startDate)]).result(for: store)
+    }
+
+    func first(_ query: HealthQuery) async throws -> HKSample? {
+        try await HKSampleQueryDescriptor(predicates: [.sample(type: query.type, predicate: predicate(query))],
+                                          sortDescriptors: [SortDescriptor(\.startDate)], limit: 1).result(for: store).first
     }
 
     func figure(_ type: HKQuantityType, _ how: HealthAggregation, in unit: HKUnit, _ time: DateInterval) async throws -> Double? {

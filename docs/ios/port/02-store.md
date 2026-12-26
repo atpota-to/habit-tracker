@@ -3138,7 +3138,9 @@ catch e: if g != gen: { false, false }
     (`tracker-notif-seen-<did>`) stay too. Only its snapshot, its three
     check-in device keys, `pushService`'s `tracker-push-sent-<did>`
     (`forgetPushAccount`; nothing on iOS) and (through `useAuth`) its
-    spaces cache go (§2.30).
+    spaces cache go (§2.30). Since 26 December 2026 this is a sign-out's
+    alone: **Forget takes everything**, the queued ops too, after saying
+    how many there are (`eraseAccountOnDevice`, 00 C-258).
 38. P9.1: `deviceClockOf` for the bound DID reads the state, never the
     file, and for another DID any parse failure, a missing clock or a
     `trackerUri` that isn't a space URI reads false: an unreadable
@@ -5260,7 +5262,7 @@ TrackerKit `Store/StoreSignOut.swift` (00 §3.16) implements 03's
 
 ```swift
 @MainActor public final class StoreSignOut: SignOutCoordinator {
-  public enum Leaving: Sendable, Hashable { case signedOut, switched, forgotten }
+  public enum Leaving: Sendable, Hashable { case signedOut, switched, forgotten, erased(inUse: Bool) }   // erased: 00 C-258
   public init(store: TrackerStore, spaces: SpaceStore, device: CheckinDeviceStore, notifications: NotificationStore,
               toasts: ToastCenter, compose: ComposeRequests, celebrations: CelebrationCenter, onboarding: OnboardingState,
               libraries: LibraryStore)                 // P10: 14 §3.9's store
@@ -5348,12 +5350,24 @@ The shell has started over at step 2 (11 §2.1, the hub's row 2), and the
 reminders, the glance surfaces, the Health pass and support follow the
 account at step 9 (the hub's rows 3, 4, 5 and 7; 11 C-197).
 
-**`forgetAccountOnDevice(_:)`** (another account signed out of, or a
-signed-out one forgotten): empty or the bound DID → nothing; `await
+**`forgetAccountOnDevice(_:)`** (another account signed out of; a
+signed-out one forgotten goes through `eraseAccountOnDevice` since 26
+December 2026, below): empty or the bound DID → nothing; `await
 leaving?(did, .forgotten)`; `store.forgetAccountOnDevice(did)`;
 `spaces.forgetCache(of: did)`. The library store needs nothing here: it
 holds only the bound account's reads, dropped at every switch and
 sign-out, and never persists.
+
+**`eraseAccountOnDevice(_:inUse:) -> Bool`** (00 C-258;
+`docs/design/account-deletion.md` §8): nothing of the account may stay.
+`leaving?(did, .erased(inUse:))`, which every row of the hub below answers
+as it does `.signedOut` (the account in use) or `.forgotten` (another), and
+drops what those keep (the inbox drops what waits there, never writing it);
+then the store's own files, its queued ops and its
+values; then each part reads back (`stillHolds`), and true means all of it is
+gone. `mayWrite(did)` (`TrackerStore+Deletion.swift`, over `DeletionFlags`) is
+asked first by `enqueue`, `enqueueBatch`, `flush`, a load, a persist, a clock
+write and a Health pass.
 
 **The account-change hub** (C-129). One hub carries every account
 change to every module that keeps anything per account: the app's
@@ -7793,3 +7807,15 @@ pass on a full disk may send an older version again.
 `areaPartsTaken`, and no `createGroup` in either app. Suites:
 `ConnectedSyncTests`, `SharingStoreTests`, `ClockTwoDevicesTests`,
 `OccurrenceStoreTests`, over the vectors of the web's `check-sync.mjs`.
+
+## Update log (2026-12-26: Delete account)
+
+00 I-110 settled, C-258; the contract is `docs/design/account-deletion.md`.
+Here: `Leaving.erased(inUse:)`, `eraseAccountOnDevice(_:inUse:)` and
+`stillHolds` (§3.10), Forget taking the queued ops too (§5's quirk 37),
+`mayWrite(_:)` before anything is written, queued, sent or read,
+`closeForDeletion()` (10 s at most for the write that is out), `erase(_:)`,
+`Outbox.removeQueued(where:)`, `OutboxLog.forgetSent(of:)` and
+`ClockMemory.forget(did:)`. The first drain after a sign-in asks first whether
+the account was emptied since (`tracker-first-drain-<did>`, the contract's
+§4.6). Suite: `DeletionOnADeviceTests`.

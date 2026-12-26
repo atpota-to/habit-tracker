@@ -21,7 +21,7 @@ public enum HealthWorkoutSkip: String, Sendable, Hashable, Codable {
     /// It started before 1970, so it has no key.
     case noKey
     case noStart
-    /// Before the day its tracker reads from.
+    /// Before the day its tracker reads from, and not picked.
     case beforeWindow
     /// Another tracker holds it.
     case elsewhere
@@ -96,12 +96,14 @@ extension HealthWorkouts {
     ///   - routes: where the tracker's routes go now
     ///     (`WorkoutImport.readerRoutes`); nil asks for none.
     ///   - overlay: the rkeys whose route was asked for before.
+    ///   - picked: the rkeys brought in from before the window.
     /// - Returns: their uuids, oldest first.
     public static func needsRoute(_ ws: [HealthWorkout], tracker: TrackerRef, routes: RouteVisibility?, rows: [EntryRef],
                                   held: [String: String], ledger: HealthWorkoutLedger.Entry, overlay: Set<String>, windowStart: String,
-                                  cal: JSCalendar) -> [String] {
+                                  picked: Set<String> = [], cal: JSCalendar) -> [String] {
         guard routes != nil else { return [] }
-        let new = sorted(ws, tracker: tracker, rows: rows, held: held, ledger: ledger, windowStart: windowStart, now: nil, cal: cal).new
+        let new = sorted(ws, tracker: tracker, rows: rows, held: held, ledger: ledger, windowStart: windowStart, picked: picked, now: nil,
+                         cal: cal).new
             .filter { !$0.fields.isEmpty }
         let known = new.filter { $0.workout.route != nil }
         return new.filter { w in
@@ -116,14 +118,17 @@ extension HealthWorkouts {
     ///   - rows: the tracker's stored rows.
     ///   - held: every stored entry's rkey and its tracker (`heldEntryRkeys`).
     ///   - windowStart: the first local day the tracker reads.
+    ///   - picked: the rkeys of the workouts from before it that were brought
+    ///     in (26 §3.6).
     public static func plan(_ ws: [HealthWorkout], tracker: TrackerRef, routes: RouteVisibility?, rows: [EntryRef],
-                            held: [String: String], ledger: HealthWorkoutLedger.Entry, windowStart: String, now: Date,
-                            cal: JSCalendar) -> HealthWorkoutPlan {
+                            held: [String: String], ledger: HealthWorkoutLedger.Entry, windowStart: String,
+                            picked: Set<String> = [], now: Date, cal: JSCalendar) -> HealthWorkoutPlan {
         let nowMs = Double(JSEpoch.ms(now))
-        var (new, plan) = sorted(ws, tracker: tracker, rows: rows, held: held, ledger: ledger, windowStart: windowStart, now: nowMs, cal: cal)
+        var (new, plan) = sorted(ws, tracker: tracker, rows: rows, held: held, ledger: ledger, windowStart: windowStart, picked: picked, now: nowMs,
+                                 cal: cal)
         for i in new.indices where routes == nil { new[i].workout.route = nil }
 
-        for w in kept(new, skipped: &plan.skipped, cal: cal) {
+        for w in kept(new, picked: picked, skipped: &plan.skipped, cal: cal) {
             guard !w.fields.isEmpty else {
                 plan.skipped[w.workout.uuid] = .noFigures
                 continue
@@ -150,7 +155,7 @@ extension HealthWorkouts {
     // MARK: Which are new
 
     /// A workout that no row of any tracker is.
-    private struct NewWorkout {
+    struct NewWorkout {
         var workout: HealthWorkout
         let rkey: String
         let times: ImportTimes
@@ -180,9 +185,9 @@ extension HealthWorkouts {
     }
 
     /// The workouts no row is yet, oldest first, and what is said of the rest.
-    private static func sorted(_ ws: [HealthWorkout], tracker: TrackerRef, rows: [EntryRef], held: [String: String],
-                               ledger: HealthWorkoutLedger.Entry, windowStart: String, now: Double?,
-                               cal: JSCalendar) -> (new: [NewWorkout], plan: HealthWorkoutPlan) {
+    static func sorted(_ ws: [HealthWorkout], tracker: TrackerRef, rows: [EntryRef], held: [String: String],
+                       ledger: HealthWorkoutLedger.Entry, windowStart: String, picked: Set<String>, now: Double?,
+                       cal: JSCalendar) -> (new: [NewWorkout], plan: HealthWorkoutPlan) {
         var plan = HealthWorkoutPlan(), new: [NewWorkout] = []
         let copied = Set(ledger.copied), sport = Workout.storedSportOf(tracker)
         let started = ws.map { (workout: $0, ms: JSDate.parseMs($0.startedAt, cal: cal) ?? -.infinity) }.sorted {
@@ -193,7 +198,7 @@ extension HealthWorkouts {
         // another one of the same length that day.
         for (w, _) in started {
             guard let rkey = rkey(w, cal: cal), let row = ledger.sameAs[rkey] else { continue }
-            stored.take(row, for: w)
+            stored.take(row, for: .init(w))
         }
 
         for (w, ms) in started {
@@ -223,7 +228,7 @@ extension HealthWorkouts {
                 skip(.noKey)
                 continue
             }
-            if Analytics.precedes(times.date, windowStart) {
+            if Analytics.precedes(times.date, windowStart), !picked.contains(rkey) {
                 skip(.beforeWindow)
             } else if let holder = held[rkey], !JSText.utf8Equal(holder, tracker.uri) {
                 skip(.elsewhere)
@@ -234,8 +239,8 @@ extension HealthWorkouts {
             } else if let row = ledger.sameAs[rkey] {
                 skip(.sameAs)
                 isRow(row)
-            } else if let row = stored.row(of: w, ms: ms, date: times.date) {
-                stored.take(row, for: w)
+            } else if let row = stored.row(of: .init(w), ms: ms, date: times.date) {
+                stored.take(row, for: .init(w))
                 plan.sameAs[rkey] = row
                 skip(.matched)
                 isRow(row)
@@ -248,11 +253,17 @@ extension HealthWorkouts {
 
     /// One of each, oldest first. The best is kept before the rest are looked
     /// at, so what goes is always the same workout as one that stays: the
-    /// first and last of three in a row needn't be the same as each other.
-    private static func kept(_ new: [NewWorkout], skipped: inout [String: HealthWorkoutSkip], cal: JSCalendar) -> [NewWorkout] {
+    /// first and last of three in a row needn't be the same as each other. One
+    /// the person brought in comes before any other record of it.
+    static func kept(_ new: [NewWorkout], picked: Set<String>, skipped: inout [String: HealthWorkoutSkip], cal: JSCalendar) -> [NewWorkout] {
         let reach = WorkoutRoute.sameWorkoutSeconds * 1000
         var out: [NewWorkout] = [], byTime: [Int: [NewWorkout]] = [:]
-        for w in new.sorted(by: { $0.isKept(over: $1) }) {
+        func isBetter(_ a: NewWorkout, _ b: NewWorkout) -> Bool {
+            let (first, second) = (isPicked(a), isPicked(b))
+            return first == second ? a.isKept(over: b) : first
+        }
+        func isPicked(_ w: NewWorkout) -> Bool { picked.contains(w.rkey) && !w.fields.isEmpty }
+        for w in new.sorted(by: isBetter) {
             let slot = Int((w.ms / reach).rounded(.down))
             if (slot - 1 ... slot + 1).contains(where: { byTime[$0]?.contains { $0.rkey == w.rkey || $0.isSame(as: w, cal: cal) } == true }) {
                 skipped[w.workout.uuid] = .duplicate
@@ -281,14 +292,26 @@ extension HealthWorkouts {
 
     /// The tracker's rows, looked up by start and by day, so that a long
     /// history beside a long history never compares every pair.
-    private struct StoredRows {
+    struct StoredRows {
+        /// When a workout started and how far it went: what a row is told by.
+        struct Mark {
+            var startedAt: String
+            var distance: Double?
+
+            init(startedAt: String, distance: Double?) {
+                self.startedAt = startedAt
+                self.distance = distance
+            }
+            init(_ w: HealthWorkout) { self.init(startedAt: w.startedAt, distance: w.summary.distance) }
+        }
+
         private var rkeys: Set<String> = []
         /// Those with a start, oldest first.
         private var started: [(ms: Double, rkey: String, shape: ImportRowShape)] = []
         /// Those logged by hand, by day.
         private var byHand: [String: [(rkey: String, shape: ImportRowShape)]] = [:]
         /// Rows logged by hand, and the workout each is.
-        private var taken: [String: HealthWorkout] = [:]
+        private var taken: [String: Mark] = [:]
         private let cal: JSCalendar
 
         init(_ rows: [EntryRef], cal: JSCalendar) {
@@ -307,13 +330,12 @@ extension HealthWorkouts {
 
         func holds(_ rkey: String) -> Bool { rkeys.contains(rkey) }
 
-        mutating func take(_ rkey: String, for w: HealthWorkout) { if taken[rkey] == nil { taken[rkey] = w } }
+        mutating func take(_ rkey: String, for w: Mark) { if taken[rkey] == nil { taken[rkey] = w } }
 
         /// The rkey of the row that is this workout.
-        func row(of w: HealthWorkout, ms: Double, date: String) -> String? {
-            let distance = w.summary.distance
+        func row(of w: Mark, ms: Double, date: String) -> String? {
             func isIt(_ shape: ImportRowShape) -> Bool {
-                WorkoutImport.rowIsWorkout(shape, startedAt: w.startedAt, date: date, distance: distance, cal: cal)
+                WorkoutImport.rowIsWorkout(shape, startedAt: w.startedAt, date: date, distance: w.distance, cal: cal)
             }
             let reach = WorkoutRoute.sameWorkoutSeconds * 1000
             var low = 0, high = started.count
@@ -328,8 +350,8 @@ extension HealthWorkouts {
             return byHand[date]?.first { row in
                 guard isIt(row.shape) else { return false }
                 guard let other = taken[row.rkey] else { return true }
-                return WorkoutRoute.sameWorkout(startedAtA: other.startedAt, distanceA: other.summary.distance, startedAtB: w.startedAt,
-                                                distanceB: distance, cal: cal)
+                return WorkoutRoute.sameWorkout(startedAtA: other.startedAt, distanceA: other.distance, startedAtB: w.startedAt,
+                                                distanceB: w.distance, cal: cal)
             }?.rkey
         }
     }

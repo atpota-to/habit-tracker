@@ -11,11 +11,11 @@ rulings (§7) while they port, and treat every spec-local name listed in §5 as
 an alias for the canonical one.
 
 Owner questions are in §8 (I-1 … I-129; none was added by the update of
-26 December 2026, which settled I-51 and I-122 and part of I-41). I-6 and I-12 were decided by the
+26 December 2026, which settled I-51, I-110 and I-122 and part of I-41). I-6 and I-12 were decided by the
 owner on 2026-10-20 (24 and 25 specify them); I-42 to I-49 are the questions
 those two specs raised, I-54 to I-108 the 2026-12-16 and 2026-12-17
 updates' (web `ddecb23` and `2ac5180`), I-109 that of the update to
-web `7ad3c23`, and I-110 to I-129 what the build raised (2026-12-25). The build proceeds on each open one's RECOMMENDED
+web `7ad3c23`, and I-110 to I-129 what the build raised (2026-12-25; I-110, deleting an account, is settled). The build proceeds on each open one's RECOMMENDED
 default until the owner answers; never block on them, and never "decide" one
 differently in code.
 
@@ -1310,7 +1310,7 @@ built on `PreviewStoreServices`. DesignGallery and every `#Preview` use
 | `IntentInbox`, `InboxRequest`, `InboxFile` | 02 (21 for the Apple halves), `Store/IntentInbox.swift` | §3.17, §7 C-16 |
 | `HealthSource`, `HealthOverlay` | 20 (behaviour), `Util/Health/HealthSource.swift`, `Store/HealthOverlay.swift` | §3.17, §7 C-81 |
 | `SharedContainer` | 21, `Store/Persistence/SharedContainer.swift` | `groupID`, `url() -> URL?` (nil on Linux / missing group); no `defaults` member (Apple-only code builds `UserDefaults(suiteName: SharedContainer.groupID)`, §5) |
-| `StoreSignOut`, `AccountChangeHandler` | 02, `Store/StoreSignOut.swift` | `@MainActor public final class StoreSignOut: SignOutCoordinator { public enum Leaving: Sendable, Hashable { case signedOut, switched, forgotten }; public init(store:spaces:device:notifications:toasts:compose:celebrations:onboarding:libraries:); public var leaving: (@MainActor (_ did: String, _ why: Leaving) async -> Void)?; public var arrived: (@MainActor (_ did: String) async -> Void)? }`, the implementer of 03's protocol (C-47), with its members `settleLocalClock()`, `resetAfterSignOut(carryOn:)`, `spacesNeedRefresh()` and P9.1's `flushPending() async -> Int`, `switchStores(to:)`, `deviceClock(of:) -> Bool`, `forgetAccountOnDevice(_:)` (C-127, C-136); `leaving` runs first on every account change, `arrived` last in `switchStores(to:)`, both set by `AppContainer.live()` to the app's `AccountChangeHub` (C-129). `@MainActor public protocol AccountChangeHandler: AnyObject { func leaving(_ did: String, _ why: StoreSignOut.Leaving) async; func arrived(_ did: String) async }`, one per hub row (02 §3.10) |
+| `StoreSignOut`, `AccountChangeHandler` | 02, `Store/StoreSignOut.swift` | `@MainActor public final class StoreSignOut: SignOutCoordinator { public enum Leaving: Sendable, Hashable { case signedOut, switched, forgotten, erased(inUse: Bool) }; public init(store:spaces:device:notifications:toasts:compose:celebrations:onboarding:libraries:); public var leaving: (@MainActor (_ did: String, _ why: Leaving) async -> Void)?; public var arrived: (@MainActor (_ did: String) async -> Void)? }`, the implementer of 03's protocol (C-47), with its members `settleLocalClock()`, `resetAfterSignOut(carryOn:)`, `spacesNeedRefresh()` and P9.1's `flushPending() async -> Int`, `switchStores(to:)`, `deviceClock(of:) -> Bool`, `forgetAccountOnDevice(_:)` (C-127, C-136); `leaving` runs first on every account change, `arrived` last in `switchStores(to:)`, both set by `AppContainer.live()` to the app's `AccountChangeHub` (C-129). `@MainActor public protocol AccountChangeHandler: AnyObject { func leaving(_ did: String, _ why: StoreSignOut.Leaving) async; func arrived(_ did: String) async }`, one per hub row (02 §3.10) |
 | `LibraryStore`, `LibraryEntry`, `LibraryStatus`, `LibraryAccount`, `LibraryStoreEnvironment` | 14, `Store/LibraryStore.swift` | `@MainActor @Observable public final class LibraryStore { public private(set) var entries: [String: LibraryEntry]; public init(environment: LibraryStoreEnvironment); entry(_:); load(_:force:) async; save(_:ops:) async -> LibraryRunResult; reset() }`, entries keyed `"did::id"`, never persisted (14 §2.10, §3.9); `LibraryStatus` `idle loading ready error offline`. Built in `AppContainer.live()` with the leaf stores and handed to `StoreSignOut` (`libraries:`), whose sign-out and switch call `reset()` (C-47, C-127) |
 
 ### 3.17 Widget snapshot, intent inbox and Health overlay (owners 21, 02, 20; added by this file)
@@ -1713,7 +1713,8 @@ extension and into the Debug app, whose `-glance` page draws them.
 | `Store/TrackerStore+HealthWorkouts.swift` | the Health workouts pass: window, routes, `HealthWorkouts.plan`, `HealthGate.publish`, the part space's wait, one `importWorkouts` call, the ledger; C-209's view (02 file, 20 behaviour) | — |
 | `Store/HealthWorkoutLedgerStore.swift` | `@MainActor @Observable final class HealthWorkoutLedgerStore` over an injected 25 `HealthDeviceFile` (owner 20) | — |
 | `Store/HealthDeviceStore.swift` | `HealthDeviceFile`, `HealthDeviceStore` (§3.16; 02's small-store pattern; reads throw for an unreadable file and hold writes until `reload()`) | 25 §9.2, §9.4 (owner 25) |
-| `Store/StoreSignOut.swift` | `StoreSignOut: SignOutCoordinator` (C-47; `init(store:spaces:device:notifications:toasts:compose:celebrations:onboarding:libraries:)`, `enum Leaving { signedOut, switched, forgotten }`, `leaving`/`arrived`, the `AccountChangeHandler` protocol, `flushPending`, `switchStores(to:)`, `deviceClock(of:)`, `forgetAccountOnDevice(_:)`; C-127, C-129) | 03 names the protocol only |
+| `Store/StoreSignOut.swift` | `StoreSignOut: SignOutCoordinator` (C-47; `init(store:spaces:device:notifications:toasts:compose:celebrations:onboarding:libraries:)`, `enum Leaving { signedOut, switched, forgotten, erased(inUse:) }`, `leaving`/`arrived`/`stillHolds`, `eraseAccountOnDevice(_:inUse:)` (C-258), the `AccountChangeHandler` protocol, `flushPending`, `switchStores(to:)`, `deviceClock(of:)`, `forgetAccountOnDevice(_:)`; C-127, C-129) | 03 names the protocol only |
+| `Store/DeletionFlag.swift`, `AccountDeletionModel.swift`, `TrackerStore+Deletion.swift`, `Services/AccountDeletionRunner.swift`, `Util/You/AccountDeletion.swift`, `AccountDeletionWords.swift`, `Util/Auth/AskedAgain.swift` | Delete account (C-258): `DeletionFlags`, `DeletionMarks`, `DeletionFlag`; what the screens press; the store held still and emptied; the runner, an actor for one DID; the model and the shapes; every word; a press that answers only words that were read. Owner 02 the store's, 03 the runner, 13 the rest | `docs/design/account-deletion.md` §14 |
 | `Store/IntentInbox.swift` | `IntentInbox`, `InboxRequest` (+ `did`, C-223; `.logNumber(trackerID:stored:)`, C-219), `InboxFile` (§3.17; no `NSFileCoordinator`, no Darwin notifications: both are Apple-only and live in `TrackerIntents/Shared/`) | 21 §3.4 "shared outbox + Darwin notification" |
 | `Store/SyncStatus.swift`, `SpaceStore.swift`, `CheckinDeviceStore.swift`, `ShareLedger.swift`, `ToastCenter.swift`, `CelebrationCenter.swift`, `NotificationStore.swift`, `OnboardingState.swift`, `ComposeRequests.swift` | small stores | 10 `DesignSystem/Overlays/ToastCenter.swift`; 11 `SyncState`, `OnboardingStore` |
 | `Store/LibraryStore.swift` | `LibraryStatus`, `LibraryEntry`, `LibraryAccount`, `LibraryStoreEnvironment`, `LibraryStore` (`@MainActor @Observable`, §3.16; `libraryStore.js`, read each time, never persisted; owner 14, 14 §3.9) | — |
@@ -1824,6 +1825,7 @@ take the 10th App Shortcut.
 | `Tracker/App/Effects/WidgetSnapshotWriter.swift` | writes `widgets/widget-snapshot.json` from `WidgetSnapshot.build` (debounced after store changes and after each `ChallengeBoardModel` read), then `WidgetCenter.shared.reloadTimelines(ofKind:)`; on an account change written with `did: nil` at the hub's `leaving` and for the next account at `arrived`, then every timeline and control reloaded (C-222) (owner 21) | 21 §10, 11 §3.9, 13 §18 |
 | `Tracker/App/Keyboard/ShortcutLayer.swift` | hardware keyboard | |
 | `Tracker/App/Intents/TrackerShortcuts.swift`, `TrackerAppIntentsPackage.swift`, `IntentServiceAdapter.swift` | the one `AppShortcutsProvider`, the app's `AppIntentsPackage`, the `TrackerIntentService` adapter (owner 21) | 21 §3 |
+| `Tracker/App/Preview/PreviewDeletionRun.swift` (with TrackerKit's `Store/Preview/PreviewDeletion.swift`) | DEBUG: `-deleting`, `-deletes`, `-keep`, a deletion in each state (C-258; owner 13) | — |
 | `Tracker/App/Preview/PreviewContainer.swift`, `PreviewFixture.swift` | DEBUG previews over `Resources/Preview/fixture-*.json` with TrackerKit's `PreviewStoreServices` and `PreviewWorld` (§3.15; owner 23) | 20 §11 harness |
 
 **DesignSystem/** (owner 10; file names as 10 §2, `ToastCenter.swift` removed, `ConfirmSheet.swift` added)
@@ -1994,7 +1996,10 @@ among them.
 ### 4.7 Outside `ios/`: backend, SQL, web and docs (paths from the repo root)
 
 The port changes the server in two places only: the native redirect (S0.5)
-and App Store supporters (S0.7). The lexicons, the AppView tables other than
+and App Store supporters (S0.7). A third change since is the web's and iOS's
+alike: Delete account (C-258), `sql/028_account_deletion.sql`,
+`backend/api/account/delete.js` with its libraries, and the consumer's
+accounts that leave (`docs/design/account-deletion.md`). The lexicons, the AppView tables other than
 the supporters', the consumer and every other endpoint are reused unchanged.
 Health needs no server change (25 has no SQL: copied figures are ordinary
 `auto` entries). Books and Films (P10, 14) need none from the port either:
@@ -2941,6 +2946,7 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-255 | A settings Save over a record changed meanwhile (05 §2.3, 12 §10): a project's steps were written whole, and quick picks, the goal and targets at the form's precision though a first entry had locked the record's | each step's name, link and place goes only where it was changed here; one removed elsewhere stays gone, one added stays. Every stored figure is written at the precision and the measure the record is left with, and a form still open goes back to a setting that has locked. Owner 05 (`TrackerForm+Save.swift`, `mergeMilestones(stored:rows:opened:)`) | a Save says what the person changed, not what the page held |
 | C-256 | A connection built by hand that matches a library's (12 §10.9, §12.4, 14 §11 item 3): New tracker turned into the library's form half-way | New tracker keeps From another app's form (`TrackerDraft.connectionByHand`, never saved), and refuses a private space for it as for a library. Stored, it is the library's: the record can't say which way it was made. Owners 05, 12, 14 | the form a person is in must not change under them |
 | C-257 | A day logged again and its note (02 §1, 01 §4): `logNumber` and `stepCounter` wrote the day without the note it had | with none given the day keeps its note; a note given replaces it; a quick pick's own (`presetNote`) goes only on a day with none; clearing the day clears it. Siri, the widgets, the inbox and a check-in go through the same writer. Owner 02 | a tap on +1 is not an edit of the note |
+| C-258 | An account whose data is being deleted (I-110, web D-32; `docs/design/account-deletion.md` §7, §14): the store, the widgets, the intents, Apple Health and reminders each write for an account by themselves | while `tracker-deleting-<did>` is there the account is the runner's alone. Whatever else reads or writes for a DID asks `DeletionFlags.mayWrite(_:)` first, at the moment it does it, and does nothing when the answer is no; the extensions ask the same App Group value. `AccountDeletionRunner` is made for one DID and sends as it (`agent(as:)`, a `SpaceService` of its own), never through `TrackerStore` or `SpaceStore`, which follow the account in use. Nothing in the background begins a deletion or goes on with one. A press answers for the account it was asked of (`AccountDeletionModel.begin(_:_:)`) and only for words that were up for 0.6 s (`AskedAgain`). A module that keeps something of an account drops it at `.erased(inUse:)` and says in `stillHolds` whether it is gone. Owner 02, the runner 03, the screens 13 | deleting while something else writes would leave behind, or delete, what nobody asked for |
 
 ---
 
@@ -2987,8 +2993,9 @@ I-109**, under Lexicon and web-parity fixes. It is the web's question too.
 tagline), I-122 (`swapRecord`) and I-41 (a) (128 entries).**
 
 **Raised by the build (2026-12-22 to 25): I-110 to I-129**, under "Raised by
-the build" at the end. I-110 stops a submission until it is answered. I-122
-is settled. I-119 and I-127 are the web's questions too.
+the build" at the end. I-110 (Delete account, chosen by the owner on 25
+December 2026) and I-122 are settled. I-119 and I-127 are the web's questions
+too.
 
 **Copy, identity, accounts**
 
@@ -3804,14 +3811,16 @@ is settled. I-119 and I-127 are the web's questions too.
 
 **Raised by the build (2026-12-22 to 25)**
 
-- **I-110 Deleting an account (App Review 5.1.1(v)).** The app offers Create
-  an account, and Apple asks that deleting one can be started in the app.
-  Nothing does it, here or on the web. Options: (a) a Delete account row in
-  Settings that opens the host's own page for it, says what stays, and has
-  our server drop what it keeps; (b) take Create an account out of the iOS
-  app; (c) submit as it is and argue that the account is the host's.
-  **No default is built: it needs a decision, and (a) a design.** The likely
-  rejection of `docs/ios/app-review.md`. Touches 11, 13, 03.
+- **I-110 Deleting an account (App Review 5.1.1(v)). SETTLED: (a), chosen by
+  the owner on 25 December 2026** (web D-32): one Delete account page in
+  Settings, on the web and here, that deletes everything this app keeps (the
+  records too, not only our server's part) and opens the host's own page for
+  the account itself. Built on 25 and 26 December; the binding contract is
+  `docs/design/account-deletion.md`, whose §14 is iOS's part, and C-258 has the
+  rule for the rest of the app. Not chosen: (b) no Create an account in the iOS
+  app; (c) submitting as it was and arguing. What is left of the risk is in
+  `docs/ios/app-review.md`, what is the owner's in the contract's §19. Touches
+  03, 11, 13, 24, 25.
 - **I-111 Sign-in tokens kept on our server (5.1.1(v)).** Apple forbids
   keeping "credentials or tokens to social networks off of the device"; the
   backend holds the host's OAuth tokens and the phone a session of ours.
@@ -4207,3 +4216,12 @@ Here:
   amended, most of them because the web now does the same; C-248 to C-257 new.
 - §8: I-51, I-122 and I-41 (a) settled.
 - The next free numbers are 258 for a ruling and 130 for an owner question.
+
+**Delete account (2026-12-26).** Built on 25 and 26 December to
+`docs/design/account-deletion.md`, which is its spec here too. Here:
+
+- §3.16 and §4.1: `StoreSignOut.Leaving.erased(inUse:)`, `stillHolds` and
+  `eraseAccountOnDevice(_:inUse:)`; the rows of its files. §4.7: the server's
+  third change.
+- §7: C-258 new. §8: I-110 settled.
+- The next free numbers are 259 for a ruling and 130 for an owner question.

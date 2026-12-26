@@ -561,6 +561,12 @@ Rules (§5.5 `claimFor`, `ownerFor`; all checked):
   the notification that stored it still claims it (§5.7). With the In-App
   Purchase key configured the backend then stamps the DID's token on it with
   **Set App Account Token**, so later notifications name the DID too.
+- **A token whose account deleted its data belongs to nobody** (since 26
+  December 2026; `docs/design/account-deletion.md` §9.6): `verify` answers the
+  caller's own `supporter` with `unclaimed: true` and claims nothing. Only
+  Restore sends `claim: true`, which claims it. The app hands every renewal
+  over by itself, so without this the next account on the phone would have
+  got a public badge nobody asked for.
 - **notifications** take the token's DID, else the row's, else store the
   row unclaimed (`did` NULL: no badge for anyone until a verify claims it).
 - A DID in a request body is ignored, always.
@@ -1585,7 +1591,8 @@ beside `apply`, `byExternalId` and `forDid` (§5.4). Their URLs are
 | | 503 | `{ success:false, code:'not_configured' }` (no App Store settings or Supabase; checked first) | throws: `.failed` |
 | | 503 | `{ success:false, code:'retry' }` (the token couldn't be read or written) | throws: `.failed` |
 | | 405 | not a POST | throws: `.failed` |
-| `verify` (Bearer; `{ signedTransaction, signedRenewalInfo? }`, each ≤ 16 KB) | 200 | `{ success:true, supporter }` (the status's union after this purchase; also when the event was older than the one stored, which then only claims an unclaimed purchase) | `.supporter(info)` |
+| `verify` (Bearer; `{ signedTransaction, signedRenewalInfo?, claim? }`, each JWS ≤ 16 KB) | 200 | `{ success:true, supporter, unclaimed:true }`: the token is of an account that deleted its data, and no `claim` was sent | `.unclaimed(info)` |
+| | 200 | `{ success:true, supporter }` (the status's union after this purchase; also when the event was older than the one stored, which then only claims an unclaimed purchase) | `.supporter(info)` |
 | | 400 | `{ success:false, code:'invalid' }` (didn't verify, or isn't a JWS) | `.rejected("invalid")` |
 | | 401, 503 | `{ success:false, authenticated:false }` (the session) | `.unavailable` |
 | | 409 | `{ success:false, code:'other_account' }` (another DID's token or row, or a claim another DID won after this verify read the row) | `.otherAccount` |
@@ -4885,3 +4892,19 @@ rest, where this spec and the files differ:
 | §9.5 | no part of the privacy manifest waits in a comment (00 §2) |
 | §9.6, §10.3 | the tests buy with `buyProduct`, never `Product.purchase`, which in a test isn't local; Cancel, the errors and `.pending` come from the test's closure |
 | §10.1 | the re-checks' timers are `StoreTimers` (`ManualStoreTimers` in tests) |
+
+## Update log (2026-12-26: Delete account)
+
+00 I-110 settled, C-258; `docs/design/account-deletion.md` §9.6, §10, §13.6.
+Here: a purchase whose account deleted its data (§4.2, §5.7). As built:
+
+- `SupportSheetState` has `unclaimed`, drawn before `linkedElsewhere`:
+  "This Apple Account pays for support that isn’t linked to an account. Restore
+  it to this one?" with Restore, which sends `claim: true`.
+- The status also answers `billing`, `[{ provider, renews, until }]`: what goes
+  on billing the account, for Delete account's lines. An App Store subscription
+  can't be cancelled by us; both apps say so before and after.
+- `sql/028_account_deletion.sql` takes `trackerapp_apply_entitlement` up with
+  one line about `did`: run it again after any rerun of `027`.
+
+Restore after a deletion has only met the fakes, never Apple's sandbox.

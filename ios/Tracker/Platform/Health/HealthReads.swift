@@ -57,7 +57,7 @@ extension HealthSync {
         guard how == .count || how == .sum else { throw HealthSyncError.notQuantity }
         let unit = try HealthFigureUnit.seconds(tracker)
         return try await started(HealthMetric.standHours, days, cal).compactMapValues { samples in
-            let hours = Set(samples.filter { ($0 as? HKCategorySample)?.value == HKCategoryValueAppleStandHour.stood.rawValue }.map(\.startDate))
+            let hours = Set(samples.filter(HealthPart.stood.contains).map(\.startDate))
             return hours.isEmpty ? nil : Double(hours.count) * 3600 / unit
         }
     }
@@ -82,10 +82,9 @@ extension HealthSync {
         guard how == .sum else { throw HealthSyncError.notQuantity }
         let unit = try HealthFigureUnit.seconds(tracker)
         let nights = days.compactMap { day in HealthDay.night(day.key, cal).map { (day.key, $0) } }
-        let asleep = Set(HKCategoryValueSleepAnalysis.allAsleepValues.map(\.rawValue))
         let samples = try await kit.samples(HealthQuery(type: HKCategoryType(.sleepAnalysis), from: nights.map(\.1.start).min(),
                                                         until: nights.map(\.1.end).max()))
-            .filter { ($0 as? HKCategorySample).map { asleep.contains($0.value) } ?? false }
+            .filter(HealthPart.asleep.contains)
             .map { DateInterval(start: $0.startDate, end: $0.endDate) }
         return nights.reduce(into: [:]) { values, night in
             let slept = Intervals.unionDuration(samples.compactMap { $0.intersection(with: night.1) })
@@ -112,14 +111,38 @@ extension HealthSync {
         return Dictionary(grouping: try await kit.samples(query)) { cal.dayKey($0.startDate) }.filter { wanted.contains($0.key) }
     }
 
+    // MARK: How far back
+
+    /// One question, answered with one sample: how much there is isn't asked.
+    func firstDay(metric: String, sport: SportID?, cal: JSCalendar) async throws -> String? {
+        guard kit.isAvailable else { throw HealthSyncError.unavailable }
+        guard let metric = HealthMetric(rawValue: metric) else { return nil }
+        var query = HealthQuery(type: metric == .bloodPressure ? HKCorrelationType(.bloodPressure) : metric.sampleTypes[0], isOthers: true,
+                                activity: sport?.activity)
+        query.part = switch metric {
+        case .sleep: .asleep
+        case .standHours: .stood
+        case .stateOfMind: .dailyMood
+        default: nil
+        }
+        guard let first = try await kit.first(query) else { return nil }
+        return metric == .sleep ? HealthDay.night(of: first.startDate, cal) : cal.dayKey(first.startDate)
+    }
+
     // MARK: An entry each
 
     func events(_ link: HealthLink, of tracker: TrackerRef, since: Date, cal: JSCalendar) async throws -> [AutoEntryDiff.Derived] {
+        try await events(link, of: tracker, since: since, until: nil, cal: cal)
+    }
+
+    func events(_ link: HealthLink, of tracker: TrackerRef, since: Date, until: Date?, cal: JSCalendar) async throws -> [AutoEntryDiff.Derived] {
         let metric = try metric(link, of: tracker)
+        let query = HealthQuery(type: metric == .bloodPressure ? HKCorrelationType(.bloodPressure) : metric.sampleTypes[0], from: since, until: until,
+                                isByStart: true)
         switch metric {
-        case .mindfulSession, .workout: return try await sessions(metric, link, tracker, since, cal)
-        case .bloodPressure: return try await readings(tracker, since, cal)
-        case .menstrualFlow, .menopausalState: return try await lines(metric, tracker, since, cal)
+        case .mindfulSession, .workout: return try await sessions(metric, link, tracker, query, cal)
+        case .bloodPressure: return try await readings(tracker, query, cal)
+        case .menstrualFlow, .menopausalState: return try await lines(metric, tracker, query, cal)
         default: throw HealthSyncError.doesNotFit
         }
     }
@@ -130,10 +153,11 @@ extension HealthSync {
     }
 
     /// A time tracker's: under the category the person said is this, or none.
-    private func sessions(_ metric: HealthMetric, _ link: HealthLink, _ tracker: TrackerRef, _ since: Date, _ cal: JSCalendar) async throws -> [AutoEntryDiff.Derived] {
+    private func sessions(_ metric: HealthMetric, _ link: HealthLink, _ tracker: TrackerRef, _ query: HealthQuery,
+                          _ cal: JSCalendar) async throws -> [AutoEntryDiff.Derived] {
         guard tracker.substrate == .time else { throw HealthSyncError.doesNotFit }
         let map = link.categoryMap ?? []
-        return try await kit.samples(HealthQuery(type: metric.sampleTypes[0], from: since, isByStart: true)).compactMap { sample in
+        return try await kit.samples(query).compactMap { sample in
             // Its own entry is already here (20 §7.2, invariant 4).
             guard sample.trackerURI != tracker.uri else { return nil }
             let seconds = Int(sample.endDate.timeIntervalSince(sample.startDate))
@@ -148,9 +172,8 @@ extension HealthSync {
     }
 
     /// Blood pressure: a row for each reading, in the form's own columns.
-    private func readings(_ tracker: TrackerRef, _ since: Date, _ cal: JSCalendar) async throws -> [AutoEntryDiff.Derived] {
+    private func readings(_ tracker: TrackerRef, _ query: HealthQuery, _ cal: JSCalendar) async throws -> [AutoEntryDiff.Derived] {
         let columns = Dictionary((tracker.tracker.fields ?? []).map { ($0.key ?? "", $0.scale) }, uniquingKeysWith: { first, _ in first })
-        let query = HealthQuery(type: HKCorrelationType(.bloodPressure), from: since, isByStart: true)
         return try await kit.samples(query).compactMap { sample in
             guard let reading = sample as? HKCorrelation else { return nil }
             let cells: [JSONValue] = [("systolic", HKQuantityType(.bloodPressureSystolic)), ("diastolic", HKQuantityType(.bloodPressureDiastolic))]
@@ -166,9 +189,9 @@ extension HealthSync {
 
     /// A day's flow or stage: one line, the last one logged, in the tracker's
     /// own word for it.
-    private func lines(_ metric: HealthMetric, _ tracker: TrackerRef, _ since: Date, _ cal: JSCalendar) async throws -> [AutoEntryDiff.Derived] {
+    private func lines(_ metric: HealthMetric, _ tracker: TrackerRef, _ query: HealthQuery, _ cal: JSCalendar) async throws -> [AutoEntryDiff.Derived] {
         let words = Dictionary((tracker.tracker.vocabulary ?? []).map { (JSText.trim($0).lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
-        let samples = try await kit.samples(HealthQuery(type: metric.sampleTypes[0], from: since, isByStart: true))
+        let samples = try await kit.samples(query)
         let last = Dictionary(samples.map { (cal.dayKey($0.startDate), $0) }, uniquingKeysWith: { _, later in later })
         return last.values.compactMap { sample in
             guard let word = (sample as? HKCategorySample).flatMap({ Self.word(metric, $0.value) }) else { return nil }

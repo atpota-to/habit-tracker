@@ -149,10 +149,17 @@ nonisolated final class FakeHealthKit: HealthKitStore {
         return state.withLock { $0.kept.filter { Self.isIn(query, $0) }.map(\.sample).sorted { $0.startDate < $1.startDate } }
     }
 
+    func first(_ query: HealthQuery) async throws -> HKSample? {
+        try ask("first \(query.type.identifier)", of: query.type)
+        return state.withLock { $0.kept.filter { Self.isIn(query, $0) }.map(\.sample).min { $0.startDate < $1.startDate } }
+    }
+
     private static func isIn(_ q: HealthQuery, _ kept: Kept) -> Bool {
         let s = kept.sample
         guard s.sampleType == q.type else { return false }
         if q.savedFor != nil || q.syncIDs != nil, !kept.isOurs { return false }
+        if q.isOthers, kept.isOurs || s.trackerURI != nil { return false }
+        if let part = q.part, !part.contains(s) { return false }
         if let uri = q.savedFor, s.trackerURI != uri { return false }
         if let ids = q.syncIDs, !ids.contains(s.syncID ?? "") { return false }
         if let uuid = q.uuid, s.uuid != uuid { return false }
