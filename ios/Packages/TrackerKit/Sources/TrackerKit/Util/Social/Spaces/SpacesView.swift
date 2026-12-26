@@ -131,20 +131,20 @@ public struct DeleteGroupWords: Sendable, Hashable {
     }
 }
 
-/// A member's row on a group challenge's board.
+/// A row on a challenge's board.
 public struct GroupBoardRow: Sendable, Hashable, Identifiable {
     public var id: String
     public var rank: Int
     /// Yours is "You".
     public var name: String
-    /// '' for one with nothing to read.
+    /// '' for a figure that couldn't be read.
     public var value: String
-    /// Of the leader, 0…1.
-    public var fraction: Double
+    /// Of the leader, 0…1; nil, and no bar, for a figure that couldn't be read.
+    public var fraction: Double?
     public var you: Bool
     public var href: String?
 
-    public init(id: String, rank: Int, name: String, value: String, fraction: Double, you: Bool, href: String? = nil) {
+    public init(id: String, rank: Int, name: String, value: String, fraction: Double?, you: Bool, href: String? = nil) {
         self.id = id
         self.rank = rank
         self.name = name
@@ -413,30 +413,6 @@ public enum SpacesView {
     }
 
     // MARK: A group challenge's board
-
-    /// A ranked board as rows: rank, name (yours is "You"), the figure, and the
-    /// bar's fraction of the leader. `hrefFor` links a member's row; yours has
-    /// no link.
-    ///
-    /// A member with nothing read counts as 0 for the leader, as on the web, so
-    /// where the least wins their row takes everyone's bar to 0.
-    public static func groupBoardRows(_ ranked: [RankedRow], _ v: ChallengeValue?, hrefFor: ((String, RankedRow) -> String?)? = nil,
-                                      locale: Locale, viewer: UnitsViewer) -> [GroupBoardRow] {
-        let leastWins = Groups.rankOrder(v) == .asc
-        let values = ranked.map { $0.current ?? 0 }.filter(\.isFinite)
-        let top = (leastWins ? values.min() : values.max()) ?? 0
-        let fmt = Groups.fmtFor(v, kind: isStreak(v) ? "streak" : "reach", locale: locale, viewer: viewer)
-        return ranked.map { r in
-            let current = r.current.flatMap { $0.isFinite ? $0 : nil }
-            var fraction = 0.0
-            if let current { fraction = leastWins ? (current > 0 ? top / current : 1) : top > 0 ? current / top : 0 }
-            let did = r.did ?? ""
-            return GroupBoardRow(id: r.id.isEmpty ? did : r.id, rank: r.rank,
-                                 name: r.you ? "You" : r.name.flatMap { $0.isEmpty ? nil : $0 } ?? "A member",
-                                 value: current.map(fmt) ?? "", fraction: max(0, min(1, fraction)), you: r.you,
-                                 href: r.you || did.isEmpty ? nil : hrefFor?(did, r))
-        }
-    }
 
     private static func isStreak(_ v: ChallengeValue?) -> Bool { Units.isString(v?.raw["goal"]?.objectValue?["type"], "streak") }
 

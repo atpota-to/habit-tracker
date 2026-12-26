@@ -334,6 +334,8 @@ check('every badge has a look: an icon, a label colour, a name and how to earn i
     ok(l.name[0] === l.name[0].toUpperCase() && l.name.slice(1) === l.name.slice(1).toLowerCase(), `sentence case: ${l.name}`)
   }
   eq(Y.badgeLook('nope').color, 'grey')
+  eq(Y.wornBadge('firstSteps'), Y.badgeLook('firstSteps'), 'someone else’s reads as yours does')
+  eq([Y.wornBadge('nope'), Y.wornBadge('toString'), Y.wornBadge(''), Y.wornBadge(null)], [null, null, null, null], 'an id the app doesn’t know is no badge')
 })
 
 check('the gallery splits earned and locked, and wears only an earned badge', () => {
@@ -1201,7 +1203,8 @@ const ops = (globalThis.__youOps = new Map())
 export const opKey = (did, collection, rkey, space = null) => (space ? did + '::' + space + '::' + collection + '::' + rkey : did + '::' + collection + '::' + rkey)
 export async function addOp(op) { ops.set(op.key, op) }
 export async function addOps(list) { for (const op of list) ops.set(op.key, op) }
-export async function deleteOp(key) { ops.delete(key) }
+export const isStored = () => true
+export const store = async () => true
 export async function deleteOpIf(key, op) { if (ops.get(key)?.id === op.id) ops.delete(key) }
 export async function getOps(did) { return [...ops.values()].filter((o) => o.did === did).sort((a, b) => a.ts - b.ts) }
 export async function getOp(key) { return ops.get(key) }

@@ -157,7 +157,7 @@ through `com.atproto.simplespace`. Existing sessions keep the scope they were
 granted, so flipping the flag requires signing out and back in.
 
 **2. The account's PDS must serve Spaces.** `spaceService.probeSupport` calls
-`listSpaces` once and caches the answer in `localStorage`. Today this means the
+`listSpaces` once and caches the answer in `localStorage` for that account. Today this means the
 alpha sandbox PDS; sign-up needs an invite code and the data is wiped after the
 alpha. Settings → Private spaces (`/settings/spaces`) says which gate failed and
 offers Check again, except for gate 1, where only signing out and back in once
@@ -295,7 +295,8 @@ writes exactly what it always did.
   folder) op carries the stamp of the oldest write it stands for that no
   pass has sent: its own, or, when it replaces a queued op under its key
   that no pass in this tab has taken, the one that op carried (the outbox
-  coalesces, last write wins). It is stored with the op. An op replacing
+  coalesces, last write wins). A new stamp is later than every one found
+  waiting, whatever the device's clock says. It is stored with the op. An op replacing
   one that may have been sent starts its own: one in a pass's snapshot
   (`_sent`: the pass sends what it read, even when an edit replaces it
   meanwhile), one whose request has left (`_tried`, kept when the pass

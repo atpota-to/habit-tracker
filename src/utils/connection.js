@@ -272,6 +272,12 @@ export function cleanConnection(draft) {
   return out
 }
 
+/** What a connection counts, for telling two apart: not when it started, nor that its past was brought in. '' for none. */
+export function connectionDefinition(c) {
+  const clean = c?.collection ? cleanConnection(c) : null
+  return clean ? JSON.stringify(clean) : ''
+}
+
 // A short human summary of a derived series, for the connection editor preview.
 export function summarizeEntries(entries, metric = 'count') {
   const days = entries.length
@@ -310,4 +316,17 @@ export function summarizePreview(res, connection, scale = 0, now = new Date()) {
   const start = previewWindowStart(connection, now)
   const past = entries.filter((e) => (e.value?.date || '') < start).length
   return { ...res, days: sum.days, total: fromStored(sum.total, scale), past }
+}
+
+/**
+ * The local day a read that stopped at its cap got to: that day may be read
+ * in part, and the ones before it weren't read. `records` come the newest
+ * added first (as `listForeignRecords` returns them), but any one may be
+ * dated back, so it is the latest day among the last few. Null when none of
+ * those has a date.
+ */
+const LAST_FEW = 10
+export function reachedDay(records, connection) {
+  const days = (records || []).slice(-LAST_FEW).map((r) => recordLocalDate(r, connection?.dateField || 'createdAt'))
+  return days.filter(Boolean).sort().pop() || null
 }

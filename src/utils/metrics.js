@@ -1,5 +1,6 @@
 // Pure metric helpers derived from a tracker's entries. Entries are
 // { value: { date:'YYYY-MM-DD', value:<scaled int>, ... } }.
+import { dayBefore } from './dates.js'
 
 function localKey(d) {
   const y = d.getFullYear()
@@ -76,7 +77,7 @@ function prevPeriodStart(d, period) {
   if (period === 'weekly') s.setDate(s.getDate() - 7)
   else if (period === 'monthly') s.setMonth(s.getMonth() - 1)
   else if (period === 'yearly') s.setFullYear(s.getFullYear() - 1)
-  else s.setDate(s.getDate() - 1)
+  else return dayBefore(s)
   return s
 }
 

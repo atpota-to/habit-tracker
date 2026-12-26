@@ -843,7 +843,7 @@ export function newWeekReadings({ trackers = [], entriesByTracker = {}, config =
         const sum = (set) => inSet(set).reduce((n, e) => n + fromStored(Number(e.value?.value) || 0, scale), 0)
         const short = (n) => {
           const s = figure(n, scale)
-          return s.includes('.') ? s.replace(/\.?0+$/, '') : s
+          return scale > 0 && s.includes('.') ? s.replace(/\.?0+$/, '') : s
         }
         const target = fromStored(Number(g.targetValue) || 0, scale)
         const unit = unitFor(t, target)
@@ -1149,6 +1149,20 @@ export function pickChallenge(participations, challengeOf, lifecycleOf) {
 
 /** A figure counted in days, as words: "1 day", "5 days" (a streak, a board of days logged). */
 export const daysFmt = (n) => plural(Math.round(Number(n) || 0), 'day', 'days')
+
+/**
+ * Your own figure in a challenge, where the rail has no standings to show:
+ * "47.6 km", "5 days" on a streak; '' with nothing to read (a range with
+ * nothing logged in its days, a column the form no longer has, a tracker that
+ * stopped counting), which is no figure rather than a 0. `fmt` formats it,
+ * `unit` follows it.
+ */
+export function ownFigure(status, { streak = false, fmt = String, unit = '' } = {}) {
+  if (!status || status.stopped || status.indeterminate || status.current == null) return ''
+  const n = Number(status.current)
+  if (!Number.isFinite(n)) return ''
+  return streak ? daysFmt(n) : `${fmt(n)}${unit ? ` ${unit}` : ''}`
+}
 
 /**
  * The words around a challenge's standings, ranks not names (spec 2.5):

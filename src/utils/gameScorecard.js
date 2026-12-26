@@ -298,6 +298,13 @@ export function recentOpponents(entries = [], limit = 4) {
   return out
 }
 
+/**
+ * What a match's sheet shows for a stored value (its result, who it was
+ * against) that changed under it, as a corrected round changes the winner: the
+ * new one, unless you had changed yours.
+ */
+export const followStored = (shown, was, stored) => (shown === was ? stored : shown)
+
 /** "vs Sam", "Solo" or "" for a match's head line. */
 export function matchHead(tracker, session) {
   const opp = String(session?.value?.opponent || '').trim()

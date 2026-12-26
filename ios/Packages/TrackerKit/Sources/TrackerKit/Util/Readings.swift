@@ -174,9 +174,8 @@ public struct Readings: Sendable {
     }
 
     /// `fmtShort` on the raw stored scale: `/\.?0+$/` dropped from a text with
-    /// a `.` in it. Only `toFixed`'s text has a decimal `.` to drop from: the
-    /// web strips a locale's grouping too ("1.000" to "1" in German), which
-    /// I-28 has fixed here.
+    /// a `.` in it. Only `toFixed`'s text, which a scale gives, has a decimal
+    /// `.` to drop from: a locale's grouping keeps its zeros ("1.000", I-28).
     static func fmtShort(_ n: Double?, scale: Double, locale: Locale) -> String {
         let text = fmtReal(n, scale: scale, locale: locale)
         guard scale > 0, text.utf8.contains(UInt8(ascii: ".")) else { return text }

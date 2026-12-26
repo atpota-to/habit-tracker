@@ -62,7 +62,10 @@ import Observation
     private var isSignedIn: Bool { cx.store.did?.isEmpty == false }
     /// Yours, on its public page or read back out of a group.
     public var isMine: Bool { isSignedIn && cx.store.did == did }
-    private var youBlocked: Bool { !isMine && cx.store.isBlocked(did) }
+    /// By the store's own blocks, or the AppView's row until it has read them.
+    private var youBlocked: Bool {
+        !isMine && (cx.store.isBlocked(did) || (cx.store.ownRecords != .known && blocks.blockedBy(did).iBlocked))
+    }
     private var eitherBlocked: Bool { !isMine && isSignedIn && blocks.both.contains(did) }
 
     public var person: PersonRef {

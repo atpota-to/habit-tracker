@@ -132,12 +132,12 @@ export function finishByWords(project, now = new Date()) {
 
 /**
  * The pace against the finish-by date, in words ('' without a start and a
- * finish, or once every step is done): "On pace for 28 Nov." or "Behind
+ * finish that name a day, or once every step is done): "On pace for 28 Nov." or "Behind
  * the pace for 28 Nov." (the share done against the share of time gone).
  */
 export function paceLine(project, ctx = {}, now = new Date()) {
   const v = project?.value || {}
-  if (!v.startDate || !v.targetDate) return ''
+  if (!isoToDate(v.startDate) || !isoToDate(v.targetDate)) return ''
   const p = projectProgress(project, ctx.trackers || [], ctx.entriesByTracker || {}, { partsState: ctx.partsState })
   if (!p.total || p.indeterminate || p.percent >= 1) return ''
   const pace = projectPace({ startDate: v.startDate, targetDate: v.targetDate, actualPct: p.percent, today: now })

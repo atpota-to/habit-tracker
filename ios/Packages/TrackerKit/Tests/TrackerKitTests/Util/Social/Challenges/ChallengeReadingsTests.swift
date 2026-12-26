@@ -80,8 +80,8 @@ import Testing
         func text(_ s: GoalStatus?) -> String { R.readingText(s, fmt: Self.num) }
         #expect(text(Self.s1) == "268 of 400 km" && text(Self.s7) == "42,750 ml" && text(nil) == "")
         #expect(R.heroReading(nil, fmt: Self.num) == HeroReading(big: nil))
-        // Node: a status's null figure reads as 0, and one with nothing finite reads nothing.
-        #expect(text(Self.reach(nil, 4, unit: "km")) == "0 of 4 km" && text(Self.reach(.nan, 4)) == "")
+        // One with nothing to read reads nothing, never a 0.
+        #expect(text(Self.reach(nil, 4, unit: "km")) == "" && text(Self.reach(.nan, 4)) == "")
         #expect(R.heroReading(Self.s1, fmt: Self.num, unit: "") == HeroReading(big: "268 of 400", unit: "", paired: true))
         #expect(R.heroReading(Self.s1, fmt: Self.num, target: { _ in "far" }, unit: "mi") == HeroReading(big: "268 of far", unit: "mi", paired: true))
         let duration = R.valueFormatter(substrate: "time", status: Self.s6, locale: B.us, viewer: B.metric)

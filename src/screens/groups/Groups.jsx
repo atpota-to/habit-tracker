@@ -44,11 +44,11 @@ import { useOwnRecords } from '../../hooks/useOwnRecords.js'
 import {
   challengeColor,
   colorTrackerFor,
-  dayOf,
   groupLine,
   joinedCount,
   longDay,
   phaseOf,
+  saidDay,
   standingFor,
   togetherWords,
   whenWords,
@@ -206,7 +206,7 @@ function PrivateGroups({ groups, myDid, now, desk }) {
 function soonMeta(item, now) {
   const v = item.value || {}
   const joined = item.joined ? `${joinedCount(item.joined)} joined` : ''
-  const when = phaseOf(v, now) === 'upcoming' && dayOf(v.startDate) ? `Starts ${longDay(dayOf(v.startDate))}` : whenWords(v, now)
+  const when = phaseOf(v, now) === 'upcoming' && saidDay(v.startDate) ? `Starts ${longDay(saidDay(v.startDate))}` : whenWords(v, now)
   return [when, joined].filter(Boolean).join(' · ')
 }
 

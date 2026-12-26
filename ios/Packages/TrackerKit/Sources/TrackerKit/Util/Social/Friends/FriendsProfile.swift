@@ -505,9 +505,8 @@ public enum FriendsProfile {
         return jsRound(real * power) / power
     }
 
-    /// `fmt` with no decimals where they are all zeros: "20", not "20.00". The
-    /// web strips `.0+` off the text, which takes a grouping "." for the
-    /// decimal one ("1.000" in German); I-28 has only the decimals go.
+    /// `fmt` with no decimals where they are all zeros: "20", not "20.00". A
+    /// locale's grouping keeps its own ("1.000" in German, I-28).
     private static func short(_ real: Double, scale: Int, locale: Locale) -> String {
         let shown = rounded(real, scale: scale)
         return fixed(shown, scale: shown.rounded(.towardZero) == shown ? 0 : scale, locale: locale)

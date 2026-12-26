@@ -183,7 +183,7 @@ import Observation
                 keep(key, record)
                 store(uri, record?.value, for: did)
                 return record
-            } catch let answer as HTTPStatusError where [400, 404].contains(answer.status) && answer.message.hasPrefix("getRecord ") {
+            } catch let answer as XRPCError where answer.status == 400 || answer.isRecordNotFound {
                 // The owner's host says there is no such record. The same
                 // answer about the account itself is one that may pass.
                 keep(key, nil)
