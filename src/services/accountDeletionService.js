@@ -49,7 +49,9 @@ import {
   deleteWrites,
   erasedWords,
   inDeletionOrder,
+  isUnclear,
   noteFrom,
+  saysNo,
   spaceRule,
   spacesNamedBy,
   spacesPlan,
@@ -467,10 +469,9 @@ export function makeDeletion({ did, client, deps = {} }) {
             gone += 1
             counted(collection, [rkey])
           } catch (e) {
-            const answered = e?.status >= 400 && e.status < 500 && ![401, 408, 429].includes(e.status)
-            const lost = !e?.status || e.status >= 500 || e.status === 408
+            const lost = !e?.status || e.status >= 500 || e.status === 408 || isUnclear(e)
             const own = afterFailure(e, { online: online() })
-            if (own.next !== 'stop' && own.next !== 'skip' && (answered || (lost && online() && (!patient || n.tries >= 3)))) {
+            if (saysNo(e) || (own.next !== 'stop' && own.next !== 'skip' && lost && online() && (!patient || n.tries >= 3))) {
               if (lost) {
                 patient = false
                 await firstRecords(collection, refused) // throws when the host has stopped answering
@@ -649,7 +650,7 @@ export function makeDeletion({ did, client, deps = {} }) {
     const personal = (s) => s.p.type === `${OUR_PREFIX}personal`
     const order = [...spaces.filter((s) => s.rule === 'records'), ...spaces.filter((s) => s.rule === 'space' && !personal(s)), ...spaces.filter((s) => s.rule === 'space' && personal(s))]
     // A known space the host never listed: refused by its own address, it is gone.
-    const goneIf = (s, e) => !listed.has(s.uri) && e?.status >= 400 && e.status < 500 && ![401, 408, 429].includes(e.status) && e.code !== 'SCOPE_MISSING'
+    const goneIf = (s, e) => !listed.has(s.uri) && saysNo(e)
     let refused = null // one that won't go doesn't keep the others
     for (const s of order) {
       try {
