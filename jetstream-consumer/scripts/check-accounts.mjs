@@ -1,0 +1,1077 @@
+// check-accounts.mjs: the consumer over a made-up database, made-up hosts and a
+// made-up clock (docs/design/account-deletion.md §11 and §16). Nothing leaves
+// this machine. `npm run check`.
+import { spawn } from 'node:child_process';
+import { EventEmitter } from 'node:events';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const here = fileURLToPath(import.meta.url);
+const DAY = 86_400_000;
+const MIN = 60_000;
+const C = 'to.atpota.tracker.';
+const [ANN, BEN, STRANGER] = ['did:plc:ann', 'did:plc:ben', 'did:plc:stranger'];
+
+// --- a made-up PostgREST -------------------------------------------------------
+function database() {
+  const db = {
+    tables: new Map(), calls: [], reads: [], deleted: [], sweeps: 0, boards: 0, held: new Set(), fail: null, slow: 0, board: false, clock: () => Date.now(), open: 0,
+    rows: (name) => {
+      if (!db.tables.has(name)) db.tables.set(name, []);
+      return db.tables.get(name);
+    },
+    uris: (name) => db.rows(`trackerapp_${name}_records`).map((r) => r.uri),
+    away: (did) => db.rows('trackerapp_away_accounts').find((r) => r.did === did),
+  };
+  const forget = (did) => {
+    for (const [name, rows] of db.tables) {
+      if (name.endsWith('_records')) db.tables.set(name, rows.filter((r) => r.did !== did));
+      if (name === 'trackerapp_notifications') db.tables.set(name, rows.filter((r) => r.recipient_did !== did && r.actor_did !== did));
+    }
+    return { rows: 0, board: db.board };
+  };
+  const holds = (did) => db.held.has(did) || [...db.tables].some(([name, rows]) => name.endsWith('_records') && rows.some((r) => r.did === did));
+  // sql/028's functions, in few words; check-account-sql.mjs has the real ones.
+  const functions = {
+    trackerapp_set_away({ p_did, p_said }) {
+      const rows = db.rows('trackerapp_away_accounts');
+      let row = rows.find((r) => r.did === p_did);
+      if (!row) rows.push((row = { did: p_did, said: p_said, since: new Date(db.clock()).toISOString() }));
+      else {
+        if (![row.said, 'silent'].includes(p_said)) row.since = new Date(db.clock()).toISOString();
+        if (p_said !== 'silent') row.said = p_said;
+      }
+      const hides = row.said !== 'silent' || db.clock() - Date.parse(row.since) > 30 * DAY;
+      return { ...(hides ? forget(p_did) : {}), said: row.said, since: row.since };
+    },
+    trackerapp_delete_account({ p_did }) {
+      const out = forget(p_did);
+      db.held.delete(p_did);
+      db.deleted.push(p_did);
+      db.tables.set('trackerapp_away_accounts', db.rows('trackerapp_away_accounts').filter((r) => r.did !== p_did));
+      return out;
+    },
+    trackerapp_forget_index: ({ p_did }) => forget(p_did),
+    trackerapp_next_dids: ({ p_after }) => [...new Set([...db.held, ...[...db.tables].filter(([n]) => n.endsWith('_records')).flatMap(([, rows]) => rows.map((r) => r.did))])].sort().filter((d) => d > p_after).slice(0, 2),
+    trackerapp_sweep_sessions: () => { db.sweeps += 1; return null; },
+    trackerapp_refresh_leaderboard: () => { db.boards += 1; return null; },
+  };
+  const json = (body, status = 200) => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  db.fetch = async (url, init) => {
+    const name = url.pathname.split('/').pop();
+    const method = init.method || 'GET';
+    db.open += 1;
+    try {
+      if (db.slow) await new Promise((r) => setTimeout(r, db.slow));
+      else await null;
+      const refused = db.fail?.({ name, method, body: init.body });
+      if (refused === 'dead') throw new TypeError('fetch failed');
+      if (refused) return json(refused.error, refused.status);
+      if (url.pathname.includes('/rpc/')) {
+        const args = JSON.parse(init.body || '{}');
+        db.calls.push([name.replace('trackerapp_', ''), args.p_did, args.p_said].filter(Boolean).join(' '));
+        return json(functions[name](args));
+      }
+      if (method === 'POST') {
+        const key = url.searchParams.get('on_conflict');
+        for (const row of JSON.parse(init.body)) {
+          const rows = db.rows(name).filter((r) => r[key] !== row[key]);
+          rows.push(row);
+          db.tables.set(name, rows);
+        }
+        db.calls.push(`write ${name} ${JSON.parse(init.body).length}`);
+        return new Response(null, { status: 201 });
+      }
+      const [column, how] = [...url.searchParams].find(([k]) => !['select', 'order', 'limit'].includes(k)) ?? [];
+      if (method === 'DELETE') {
+        const wanted = how.startsWith('eq.') ? [how.slice(3)] : how.slice(4, -1).split(',').map((v) => v.replace(/^"|"$/g, ''));
+        db.calls.push(`delete ${name} ${wanted.length}`);
+        db.tables.set(name, db.rows(name).filter((r) => !wanted.includes(r[column])));
+        return json(null, 204);
+      }
+      db.reads.push(name);
+      if (name === 'trackerapp_account_dids') return json(how.slice(4, -1).split(',').filter(holds).slice(0, 1).map((did) => ({ did })));
+      return json(db.rows(name).filter((r) => r.did > how.slice(3)).sort((a, b) => (a.did < b.did ? -1 : 1)).slice(0, 2));
+    } finally {
+      db.open -= 1;
+    }
+  };
+  return db;
+}
+
+if (process.env.CHECK_INDEX) await asIndex();
+else await main();
+
+// --- src/index.js itself, in a process of its own ---------------------------------
+async function asIndex() {
+  const { registerHooks } = await import('node:module');
+  const db = database();
+  db.rows('trackerapp_away_accounts').push({ did: BEN, said: 'paused', since: new Date().toISOString() });
+  db.slow = 20;
+  const urls = [];
+  let handles = 0;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(String(input?.url ?? input));
+    if (url.host === 'db.invalid') return db.fetch(url, init);
+    handles += 1;
+    await new Promise((r) => setTimeout(r, 400));
+    return new Response(JSON.stringify({ handle: 'ann.example' }), { status: 200 });
+  };
+  class Socket extends EventEmitter {
+    static OPEN = 1;
+    constructor(url) {
+      super();
+      urls.push([url, db.reads.length]);
+      setTimeout(() => {
+        this.emit('open');
+        const at = (did, n) => ({ did, time_us: 1000 + n, kind: 'commit', commit: { rev: `r${n}`, operation: 'create', collection: `${C}entry`, rkey: `${n}`, cid: `c${n}`, record: { createdAt: '2026-12-26T00:00:00Z' } } });
+        for (const event of [at(ANN, 1), at(BEN, 2), at(ANN, 3)]) this.emit('message', Buffer.from(JSON.stringify(event)));
+        this.emit('message', Buffer.from('not json'));
+        if (urls.length === 2) setTimeout(() => process.emit('SIGTERM'), 50);
+      }, 5);
+    }
+    ping() {} close() {}
+  }
+  globalThis.__Socket = Socket;
+  registerHooks({ resolve: (s, c, next) => (s === 'ws' ? { url: 'data:text/javascript,export default globalThis.__Socket', shortCircuit: true } : next(s, c)) });
+  const exit = process.exit;
+  process.exit = (code) => {
+    process.stdout.write(`${JSON.stringify({ code, urls, handles, uris: db.uris('entry') })}\n`, () => exit(code));
+  };
+}
+
+// --- the checks --------------------------------------------------------------------
+async function main() {
+  Object.assign(process.env, { SUPABASE_URL: 'http://db.invalid', SUPABASE_KEY: 'k', LOG_LEVEL: 'none', DRY_RUN: 'false' });
+  const src = pathToFileURL(join(here, '..', '..', 'src')).href;
+  const { config } = await import(`${src}/config.js`);
+  const { logger } = await import(`${src}/logger.js`);
+  const { network, askHost, isPublicAddress, publicLookup, publicGet, resolvePds } = await import(`${src}/hosts.js`);
+  const writer = await import(`${src}/db.js`);
+  const order = await import(`${src}/order.js`);
+  const { createAccounts, limiter } = await import(`${src}/accounts.js`);
+  const { createRouter } = await import(`${src}/router.js`);
+  const { ingest, readRepo } = await import(`${src}/ingest.js`);
+  const { WANTED_COLLECTIONS } = await import(`${src}/collections.js`);
+  config.writeRetryMs = [1, 1];
+  const scratch = mkdtempSync(join(tmpdir(), 'tracker-check-'));
+  const said = [];
+  for (const level of ['warn', 'error', 'info']) logger[level] = (msg) => said.push(`${level}: ${msg}`);
+
+  let passed = 0;
+  let failed = 0;
+  let about = '';
+  const ok = (truth, words) => {
+    if (truth) passed += 1;
+    else {
+      failed += 1;
+      console.log(`✗ ${about}: ${words}`);
+    }
+  };
+  const same = (got, want, words) => ok(JSON.stringify(got) === JSON.stringify(want), `${words}: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
+
+  // Each group has a world of its own; the modules are one, so the DIDs differ.
+  let worlds = 0;
+  let db;
+  let handleMs = 0;
+  let handleGate = null;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(String(input?.url ?? input));
+    if (url.host === 'db.invalid') return db.fetch(url, init);
+    if (handleGate) await handleGate;
+    if (handleMs) await new Promise((r) => setTimeout(r, handleMs));
+    return new Response(JSON.stringify({ handle: 'someone.example' }), { status: 200 });
+  };
+  const tick = () => new Promise((r) => setImmediate(r));
+  /** Until nothing is under way. */
+  async function quiet() {
+    for (let still = 0; still < 6; ) {
+      await tick();
+      still = db.open || net.open ? 0 : still + 1;
+    }
+  }
+
+  let net;
+  const hostOf = { active: { status: 200, json: { active: true } }, paused: { status: 200, json: { active: false, status: 'deactivated' } }, gone: { status: 400, json: { error: 'RepoNotFound', message: 'Could not find repo' } }, nothing: null };
+  function world() {
+    worlds += 1;
+    const w = { ann: `${ANN}${worlds}`, ben: `${BEN}${worlds}`, stranger: `${STRANGER}${worlds}`, now: Date.parse('2026-12-26T00:00:00Z'), timers: [], events: 0 };
+    db = database();
+    db.clock = () => w.now;
+    w.db = db;
+    // The hosts: did -> what each question gets.
+    net = { open: 0, asked: [], docs: new Map(), says: new Map(), repos: new Map(), pages: 0, gate: null };
+    w.net = net;
+    network.get = async (address, opts) => {
+      const url = new URL(address);
+      const kind = url.host === 'plc.directory' ? 'doc' : url.pathname.split('.').pop();
+      const did = kind === 'doc' ? decodeURIComponent(url.pathname.slice(1)) : url.searchParams.get('did') ?? url.searchParams.get('repo') ?? `did:web:${url.host}`;
+      net.asked.push(`${kind} ${did}`);
+      net.open += 1;
+      try {
+        await null;
+        if (kind === 'doc' || kind === 'json') {
+          if (net.docs.has(did)) return net.docs.get(did);
+          return { status: 200, json: { id: did, service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: 'https://pds.example/' }] } };
+        }
+        if (kind === 'getRepoStatus') {
+          const answer = net.says.get(did) ?? hostOf.nothing;
+          return typeof answer === 'function' ? answer() : answer && { ...answer, json: answer.json?.active === undefined ? answer.json : { did, ...answer.json } };
+        }
+        const repo = net.repos.get(did) ?? {};
+        if (kind === 'describeRepo') return repo.describe ?? { status: 200, json: { did, collections: Object.keys(repo) } };
+        net.pages += 1;
+        if (net.gate) await net.gate;
+        const records = repo[url.searchParams.get('collection')] ?? [];
+        if (typeof records === 'function') return records(url.searchParams.get('cursor'), opts);
+        return { status: 200, json: { records: records.map(([rkey, value, cid = `c-${rkey}`]) => ({ uri: `at://${did}/x/${rkey}`, cid, value })) } };
+      } finally {
+        net.open -= 1;
+      }
+    };
+    const after = (ms, task) => {
+      const timer = { at: w.now + ms, task };
+      w.timers.push(timer);
+      return () => { w.timers = w.timers.filter((t) => t !== timer); };
+    };
+    w.place = join(scratch, `looks${worlds}.json`);
+    w.start = () => {
+      w.accounts = createAccounts({ now: () => w.now, after, looksPath: w.place });
+      w.route = createRouter({ accounts: w.accounts });
+    };
+    w.start();
+    /** Time goes on, and what was due in it happens. */
+    w.pass = async (ms) => {
+      const until = w.now + ms;
+      await quiet();
+      for (;;) {
+        const due = w.timers.filter((t) => t.at <= until).sort((a, b) => a.at - b.at)[0];
+        if (!due) break;
+        w.timers = w.timers.filter((t) => t !== due);
+        w.now = Math.max(due.at, w.now);
+        due.task();
+        await quiet();
+      }
+      w.now = until;
+      await quiet();
+    };
+    w.commit = (did, operation, kind, rkey, rev, record = {}) => w.route({ did, time_us: 1, kind: 'commit', commit: { rev, operation, collection: C + kind, rkey, ...(operation === 'delete' ? {} : { cid: `c-${rev}`, record: { createdAt: '2026-12-26T00:00:00Z', ...record } }) } });
+    w.notice = (did, active, status, time = `t${(w.events += 1)}`) => w.route({ did, time_us: 1, kind: 'account', account: { did, active, ...(status ? { status } : {}), seq: 1, time } });
+    w.write = async () => { await quiet(); await writer.flush(); await quiet(); };
+    /** An account with one entry in the index and a purchase on our server. */
+    w.has = async (did) => {
+      db.held.add(did);
+      if (!net.says.has(did)) {
+        net.says.set(did, hostOf.active);
+        net.repos.set(did, { [`${C}entry`]: [['1', {}]] });
+      }
+      w.commit(did, 'create', 'entry', '1', 'r1');
+      await w.write();
+      db.calls.length = db.reads.length = net.asked.length = 0;
+    };
+    return w;
+  }
+  const uri = (did, kind, rkey) => `at://${did}/${C}${kind}/${rkey}`;
+  const group = async (name, run) => {
+    about = name;
+    handleMs = 0;
+    handleGate = null;
+    try {
+      await run();
+    } catch (err) {
+      ok(false, `threw ${err.stack}`);
+    }
+    db.fail = null;
+    db.slow = 0;
+    await quiet();
+  };
+
+  await group('events in order', async () => {
+    let w = world();
+    let let_go;
+    handleGate = new Promise((r) => (let_go = r));
+    w.commit(w.ann, 'create', 'entry', 'a', 'r1');
+    w.commit(w.ann, 'delete', 'entry', 'a', 'r2');
+    w.commit(w.ann, 'create', 'entry', 'b', 'r3');
+    await quiet();
+    ok(order.isBusy(w.ann), 'the account waits for its handle');
+    const done = w.commit(w.ben, 'delete', 'entry', 'x', 'r1');
+    ok(done === undefined && !order.isBusy(w.ben), 'nobody else waits');
+    let_go();
+    handleGate = null;
+    await w.write();
+    same(db.uris('entry'), [uri(w.ann, 'entry', 'b')], 'a create still waiting when its delete comes is not there');
+    ok(!order.isBusy(w.ann), 'nothing is left behind');
+
+    // The second host is behind: the same events again.
+    w.commit(w.ann, 'create', 'entry', 'a', 'r1');
+    w.commit(w.ann, 'delete', 'entry', 'a', 'r2');
+    db.calls.length = 0;
+    w.commit(w.ann, 'create', 'entry', 'b', 'r3');
+    await w.write();
+    same(db.uris('entry'), [uri(w.ann, 'entry', 'b')], 'the second host’s late create does not bring it back');
+    same(db.calls, [], 'a repeat writes nothing');
+    w.commit(w.ann, 'create', 'entry', 'a', 'r4');
+    w.commit(w.ann, 'update', 'entry', 'b', 'r5', { note: 'new' });
+    await w.write();
+    w.commit(w.ann, 'update', 'entry', 'b', 'r3', { note: 'old' });
+    await w.write();
+    same(db.uris('entry').sort(), [uri(w.ann, 'entry', 'a'), uri(w.ann, 'entry', 'b')], 'made again later, it is there');
+    same(db.rows('trackerapp_entry_records').find((r) => r.uri.endsWith('/b')).note, 'new', 'an older edit does not win');
+
+    // In one batch.
+    w = world();
+    await w.has(w.ann);
+    w.commit(w.ann, 'delete', 'entry', '1', 'r2');
+    w.commit(w.ann, 'create', 'entry', '1', 'r3', { note: 'again' });
+    w.commit(w.ann, 'create', 'progress', 'self', 'r4');
+    w.commit(w.ann, 'delete', 'progress', 'self', 'r5');
+    w.commit(w.ann, 'create', 'progress', 'self', 'r6', { claimedLevel: 3 });
+    w.commit(w.ann, 'create', 'referral', 'self', 'r7');
+    w.commit(w.ann, 'delete', 'referral', 'self', 'r8');
+    await w.write();
+    same(db.rows('trackerapp_entry_records').map((r) => r.note), ['again'], 'deleted and made again in one batch');
+    same(db.rows('trackerapp_progress_records').map((r) => r.claimed_level), [3], 'the same for a row kept by account');
+    same(db.uris('referral'), [], 'made and deleted in one batch');
+    ok(order.isNewer('x', undefined) && order.isNewer('x', undefined), 'an event with no revision is always taken');
+
+    const most = config.revCacheMax;
+    config.revCacheMax = 8;
+    for (let i = 0; i < 3; i++) order.isNewer(`fill${i}`, 'r9');
+    order.isNewer('kept', 'r9');
+    for (let i = 0; i < 3; i++) order.isNewer(`more${i}`, 'r9');
+    ok(!order.isNewer('kept', 'r8'), 'the last records are remembered');
+    for (let i = 0; i < 8; i++) order.isNewer(`later${i}`, 'r9');
+    ok(order.isNewer('kept', 'r8'), 'the oldest are let go');
+    config.revCacheMax = most;
+
+    await order.inOrder('did:x', async () => { throw new Error('x'); }).catch(() => {});
+    let ran = 0;
+    const first = order.inOrder('did:x', () => new Promise((_, no) => setTimeout(no, 5, new Error('x'))));
+    const second = order.inOrder('did:x', () => { ran += 1; });
+    await Promise.allSettled([first, second]);
+    ok(ran === 1, 'one that fails does not stop the next');
+    const turns = [];
+    const turn = (n, ms) => order.inOrder('did:y', async () => { turns.push(n); await new Promise((r) => setTimeout(r, ms)); turns.push(-n); });
+    const one = turn(1, 5);
+    const two = turn(2, 15);
+    await one;
+    await tick();
+    await Promise.all([two, turn(3, 1)]);
+    same(turns, [1, -1, 2, -2, 3, -3], 'nor does the end of one let a third in beside the second');
+    order.inOrder('did:slow', () => new Promise((r) => setTimeout(r, 60)));
+    same(await order.settled(5), 1, 'closing waits no longer than it may');
+    same(await order.settled(2000), 0, 'and until all is done when it can');
+  });
+
+  await group('identities', async () => {
+    const w = world();
+    const id = (did, handle) => w.route({ did, kind: 'identity', identity: { did, handle } });
+    ok(id(w.stranger, 'x.example') === undefined, 'a stranger’s is nothing');
+    const seen = [];
+    db.fail = ({ name, method, body }) => { if (method === 'PATCH') seen.push(`${name} ${body}`); if (method === 'POST') seen.push(`write ${JSON.parse(body)[0].handle}`); return method === 'PATCH' ? { status: 200, error: [] } : null; };
+    w.commit(w.ann, 'create', 'entry', 'a', 'r1');
+    id(w.ann, 'new.example');
+    await w.write();
+    same(seen, ['write someone.example', 'trackerapp_entry_records {"handle":"new.example"}'], 'a row still waiting is written before its handle is changed');
+  });
+
+  await group('a notification goes with the record it is of', async () => {
+    const w = world();
+    const theirs = () => db.rows('trackerapp_notifications').map((r) => `${r.type} ${r.recipient_did === w.ben}`);
+    const like = { subject: uri(w.ben, 'entry', '1'), subjectDid: w.ben };
+    w.commit(w.ann, 'create', 'like', 'l', 'r1', like);
+    w.commit(w.ann, 'create', 'comment', 'c', 'r2', { subject: like.subject, subjectDid: w.ben, text: 'well done' });
+    w.commit(w.ann, 'create', 'challengeParticipant', 'p', 'r3', { challenge: uri(w.ben, 'challenge', '1') });
+    w.commit(w.ann, 'create', 'challenge', 'h', 'r4', { allowlist: [w.ben, w.stranger, w.ann] });
+    await w.write();
+    same(db.rows('trackerapp_notifications').length, 5, 'one each, none to oneself');
+    w.commit(w.ann, 'delete', 'comment', 'c', 'r5');
+    w.commit(w.ann, 'delete', 'challengeParticipant', 'p', 'r6');
+    w.commit(w.ann, 'delete', 'challenge', 'h', 'r7');
+    await w.write();
+    same(theirs(), ['like true'], 'they go with the comment, the joining and the challenge');
+    w.commit(w.ann, 'delete', 'like', 'l', 'r8');
+    w.commit(w.ann, 'create', 'like', 'l', 'r9', like);
+    w.commit(w.ann, 'create', 'challengeParticipant', 'p', 'r10', { challenge: uri(w.ben, 'challenge', '1') });
+    w.commit(w.ann, 'delete', 'challengeParticipant', 'p', 'r11');
+    w.commit(w.ann, 'create', 'challengeParticipant', 'q', 'r12', { challenge: uri(w.ben, 'challenge', '1') });
+    w.commit(w.ann, 'delete', 'challengeParticipant', 'q', 'r13');
+    w.commit(w.ann, 'create', 'challengeParticipant', 'q', 'r14', { challenge: uri(w.ben, 'challenge', '1') });
+    await w.write();
+    same(theirs().sort(), ['challenge_join true', 'like true'], 'undone and done again in one batch: there; done and undone: not');
+  });
+
+  await group('the writer', async () => {
+    const w = world();
+    db.slow = 15;
+    w.commit(w.ann, 'create', 'entry', '1', 'r1');
+    await order.settled(1000);
+    const first = writer.flush();
+    await tick();
+    w.commit(w.ann, 'create', 'entry', '2', 'r2');
+    const second = writer.flush();
+    await first;
+    same(db.uris('entry').length, 1, 'a flush resolves when what was queued before it is sent');
+    await second;
+    same(db.uris('entry').length, 2, 'also when another was under way');
+    db.slow = 0;
+
+    let times = 0;
+    db.fail = ({ method }) => (method !== 'GET' && (times += 1) < 3 ? { status: 503, error: { message: 'away' } } : null);
+    w.commit(w.ann, 'create', 'entry', '3', 'r3');
+    await writer.flush();
+    same([db.uris('entry').length, times], [3, 3], 'a database that is away for a moment is asked again');
+    times = 0;
+    db.fail = ({ method }) => (method === 'DELETE' && (times += 1) < 2 ? 'dead' : null);
+    w.commit(w.ann, 'delete', 'entry', '3', 'r4');
+    await writer.flush();
+    same([db.uris('entry').length, times], [2, 2], 'a delete too, and when nothing answers');
+    times = 0;
+    db.fail = ({ method }) => (method === 'DELETE' ? { status: 400, error: { message: 'no', code: 'PGRST100', n: (times += 1) } } : null);
+    writer.resetStats();
+    w.commit(w.ann, 'delete', 'entry', '2', 'r5');
+    await writer.flush();
+    same([times, writer.getStats().errors], [1, 1], 'one that is refused is not');
+
+    db.fail = ({ method, body }) => (method === 'POST' && JSON.parse(body).some((r) => r.created_at === 'soon') ? { status: 400, error: { code: '22007', message: 'invalid input syntax for type timestamp' } } : null);
+    writer.resetStats();
+    for (let i = 0; i < 9; i++) w.commit(i === 4 ? w.ben : w.ann, 'create', 'entry', `n${i}`, `r2${i}`, i === 4 ? { createdAt: 'soon' } : {});
+    await w.write();
+    same([db.uris('entry').filter((u) => u.includes('/n')).length, writer.getStats().errors], [8, 1], 'one bad record does not cost the others of its batch');
+    times = 0;
+    db.fail = ({ method }) => (method === 'POST' && (times += 1) ? { status: 400, error: { code: 'PGRST204', message: 'Could not find the column' } } : null);
+    for (let i = 0; i < 9; i++) w.commit(w.ann, 'create', 'entry', `m${i}`, `r3${i}`);
+    await writer.flush();
+    same(times, 1, 'a column that is missing is not asked for row by row');
+    db.fail = null;
+
+    const most = config.batchMaxRows;
+    config.batchMaxRows = 5;
+    db.calls.length = 0;
+    for (let i = 0; i < 5; i++) w.commit(w.ann, 'create', 'entry', `k${i}`, `r4${i}`);
+    await quiet();
+    same(db.calls, ['write trackerapp_entry_records 5'], 'a full batch goes by itself');
+    config.batchMaxRows = most;
+    config.dryRun = true;
+    db.calls.length = 0;
+    w.commit(w.ann, 'create', 'entry', 'dry', 'r50');
+    w.commit(w.ann, 'delete', 'entry', 'k1', 'r51');
+    await writer.flush();
+    same(db.calls, [], 'a dry run writes nothing');
+    config.dryRun = false;
+  });
+
+  await group('a stranger’s notice', async () => {
+    const w = world();
+    ok(w.notice(w.stranger, true) === undefined, 'active: nothing at all');
+    await quiet();
+    same([db.reads, net.asked], [[], []], 'not even a question');
+    w.notice(w.stranger, false, 'deleted', 'T1');
+    await w.pass(0);
+    same([db.reads, net.asked], [['trackerapp_account_dids'], []], 'not active: one read');
+    db.calls.length = 0;
+    w.notice(w.stranger, false, 'deleted', 'T1');
+    await w.pass(3 * 60 * MIN);
+    same([db.reads.length, net.asked, db.calls], [1, [], []], 'and the other host’s copy of it none');
+    // A wave of them, and two of ours in it.
+    const wave = Array.from({ length: 301 }, (_, i) => `${w.stranger}n${String(i).padStart(3, '0')}`);
+    for (const did of [wave[7], wave[290]]) { db.held.add(did); net.says.set(did, hostOf.paused); }
+    db.reads.length = 0;
+    for (const did of wave) w.notice(did, false, 'takendown');
+    await w.pass(0);
+    ok(db.reads.length < 40, `many at once are asked about together: ${db.reads.length} reads`);
+    same(db.rows('trackerapp_away_accounts').map((r) => r.did).sort(), [wave[7], wave[290]], 'and ours among them are found');
+    ok(w.route({ did: w.stranger, kind: 'account', account: {} }) === undefined && w.route({ did: w.stranger, kind: 'account' }) === undefined, 'one that says nothing is nothing');
+    db.fail = ({ name }) => (name === 'trackerapp_account_dids' ? { status: 404, error: { code: 'PGRST205', message: "Could not find the table 'trackerapp.trackerapp_account_dids' in the schema cache" } } : null);
+    w.notice(w.stranger, false, 'deleted', 'T2');
+    await quiet();
+    ok(!w.timers.length && said.some((s) => s.includes('028')), 'before sql/028: said, and nobody is ours');
+  });
+
+  const table = async (name, answer, { status = 'deactivated', doc, web } = {}) => {
+    const w = world();
+    const did = web ? `did:web:h${worlds}.example` : w.ann;
+    await w.has(did);
+    await w.has(w.ben);
+    net.says.set(did, typeof answer === 'string' ? hostOf[answer] : answer);
+    if (doc !== undefined) net.docs.set(did, doc);
+    w.notice(did, false, status);
+    await quiet();
+    about = name;
+    return { w, did, there: () => db.uris('entry').some((u) => u.includes(`${did}/`)), kept: () => db.held.has(did) && !db.deleted.length, others: () => db.uris('entry').some((u) => u.includes(`${w.ben}/`)) && db.held.has(w.ben) };
+  };
+
+  await group('what the host says', async () => {
+    let t = await table('active', 'active', { status: 'deleted' });
+    await t.w.pass(100 * DAY);
+    ok(t.there() && t.kept(), 'an old host’s word, after a move, changes nothing');
+    same(db.calls.filter((c) => !/^write/.test(c)), [], 'and nothing is run');
+
+    t = await table('paused', 'paused');
+    ok(!t.there() && t.kept() && t.others(), 'the index’s copy goes, what only we hold stays, nobody else is touched');
+    same(db.calls, [`set_away ${t.did} paused`], 'at once');
+    t = await table('taken down', { status: 200, json: { active: false, status: 'takendown' } }, { status: 'takendown' });
+    same(db.away(t.did)?.said, 'paused', 'whatever the reason');
+    t = await table('deleted, says a 200', { status: 200, json: { active: false, status: 'deleted' } }, { status: 'deleted' });
+    ok(!t.there() && t.kept(), 'only an exact RepoNotFound is gone');
+
+    t = await table('gone, and the network said deleted', 'gone', { status: 'deleted' });
+    same([db.deleted, t.others()], [[t.did], true], 'everything goes at once');
+    same(db.calls, [`set_away ${t.did} gone`, `delete_account ${t.did}`], 'the row first, so that a failure is tried again');
+    t.w.commit(t.did, 'create', 'entry', 'late', 'r9');
+    await t.w.write();
+    ok(!t.there(), 'the second host’s late create does not come back');
+    t = await table('gone, says the directory', 'nothing', { doc: { status: 410, json: { message: 'DID not available' } } });
+    same(db.deleted, [t.did], 'everything goes at once');
+    t = await table('gone, without the network’s word', 'gone');
+    ok(!t.there() && t.kept(), 'the copy goes, and nothing else that day');
+
+    for (const [name, answer, more] of [
+      ['a page of HTML with RepoNotFound in it', { status: 400, json: undefined }],
+      ['RepoNotFound with a 5xx', { status: 500, json: { error: 'RepoNotFound' } }],
+      ['another error', { status: 400, json: { error: 'InvalidRequest', message: 'RepoNotFound' } }],
+      ['another account’s answer', { status: 200, json: { did: 'did:plc:other', active: false } }],
+      ['an answer with no word', { status: 200, json: { active: 'no' } }],
+      ['nothing', null],
+      ['a did:web with no document', 'gone', { web: true, doc: { status: 410, json: {} } }],
+      ['a document of someone else’s', 'gone', { doc: { status: 200, json: { id: 'did:plc:other', service: [{ id: '#atproto_pds', serviceEndpoint: 'https://pds.example' }] } } }],
+      ['a document with no host', 'gone', { doc: { status: 200, json: { id: null } } }],
+      ['a directory that is down', 'gone', { doc: { status: 503, json: {} } }],
+    ]) {
+      t = await table(name, answer, { status: 'deleted', ...more });
+      ok(t.there() && t.kept(), 'nothing goes at once');
+      const asked = () => net.asked.filter((q) => q.startsWith(more ? (more.web ? 'json' : 'doc') : 'getRepoStatus')).length;
+      const times = [asked()];
+      for (const minutes of [1, 5, 30]) { await t.w.pass(minutes * MIN); times.push(asked()); ok(t.there(), `still there after ${minutes} more minutes`); }
+      await t.w.pass(119 * MIN);
+      ok(t.there(), 'and just before the last');
+      await t.w.pass(MIN);
+      times.push(asked());
+      same(times, [1, 2, 3, 4, 5], 'asked again after 1, 5, 30 and 120 minutes');
+      ok(!t.there() && t.kept() && db.away(t.did)?.said === 'paused', 'then it counts as paused');
+      same(t.w.timers.filter((x) => x.at - t.w.now !== 10 * MIN && x.at !== t.w.now).length, 0, 'and no more');
+    }
+
+    t = await table('nothing, then an answer', null);
+    net.says.set(t.did, hostOf.active);
+    await t.w.pass(MIN);
+    ok(t.there() && !db.away(t.did) && !t.w.timers.length, 'the answer is what counts');
+
+    t = await table('nothing, then it is said to be back', null);
+    t.w.notice(t.did, true);
+    await quiet();
+    await t.w.pass(200 * MIN);
+    ok(t.there() && !db.away(t.did), 'the newest notice is the one that counts');
+
+    const w = world();
+    await w.has(w.ann);
+    net.says.set(w.ann, hostOf.gone);
+    order.inOrder(w.ann, tick); // something of theirs is under way
+    w.notice(w.ann, false, 'deactivated');
+    w.notice(w.ann, false, 'deleted');
+    await quiet();
+    same([db.deleted, net.asked.filter((q) => q.startsWith('getRepoStatus')).length], [[w.ann], 1], 'two waiting are one look, for the newest');
+
+    const x = world();
+    await x.has(x.ann);
+    let answer;
+    net.says.set(x.ann, () => new Promise((r) => (answer = r)));
+    x.notice(x.ann, false, 'deactivated');
+    for (let i = 0; i < 20; i++) await tick();
+    x.notice(x.ann, true);
+    net.says.set(x.ann, hostOf.active);
+    answer({ status: 200, json: { did: x.ann, active: false } });
+    await quiet();
+    ok(!db.away(x.ann) && db.uris('entry').length === 1, 'and one that comes while the host is asked is not lost');
+  });
+
+  await group('the days after', async () => {
+    let t = await table('paused for 90 days', 'paused');
+    for (let day = 1; day < 90; day++) { await t.w.pass(DAY); await t.w.accounts.daily(); await quiet(); }
+    ok(t.kept() && db.away(t.did), 'on the 89th everything only we hold is there');
+    await t.w.pass(DAY + 1);
+    await t.w.accounts.daily();
+    same([db.deleted, t.others()], [[t.did], true], 'on the 90th it goes');
+    t = await table('paused, and the host goes quiet', 'paused');
+    net.says.set(t.did, null);
+    await t.w.pass(89 * DAY);
+    await t.w.accounts.daily();
+    same([db.away(t.did)?.said, db.deleted], ['paused', []], 'no answer keeps what was said');
+    await t.w.pass(DAY + 1);
+    await t.w.accounts.daily();
+    same(db.deleted, [t.did], 'after 90 days a host that has gone quiet does not keep a row for ever');
+
+    t = await table('gone for 7 days', 'gone');
+    await t.w.pass(6 * DAY + 23 * 60 * MIN);
+    await t.w.accounts.daily();
+    ok(t.kept(), 'not before');
+    net.says.set(t.did, null);
+    await t.w.pass(60 * MIN);
+    await t.w.accounts.daily();
+    ok(t.kept(), 'the 7 days need that day’s own answer');
+    net.says.set(t.did, hostOf.paused);
+    await t.w.accounts.daily();
+    ok(t.kept() && db.away(t.did).said === 'paused', 'nor when it says paused by then');
+    net.says.set(t.did, hostOf.gone);
+    await t.w.pass(DAY);
+    await t.w.accounts.daily();
+    ok(t.kept(), 'and the days begin again');
+    await t.w.pass(7 * DAY);
+    await t.w.accounts.daily();
+    same(db.deleted, [t.did], 'then');
+    t = await table('gone at the directory by the next day', 'gone');
+    net.docs.set(t.did, { status: 410, json: {} });
+    await t.w.pass(DAY);
+    await t.w.accounts.daily();
+    same(db.deleted, [t.did], 'at once');
+    t = await table('gone for a day, a wrong word', 'gone');
+    net.repos.set(t.did, { [`${C}entry`]: [['1', {}]] });
+    net.says.set(t.did, hostOf.active);
+    await t.w.pass(DAY);
+    await t.w.accounts.daily();
+    await quiet();
+    ok(t.there() && t.kept() && !db.away(t.did), 'costs a copy that is read again');
+  });
+
+  await group('a row under way when the account goes', async () => {
+    const w = world();
+    await w.has(w.ann);
+    net.says.set(w.ann, hostOf.paused);
+    w.commit(w.ann, 'create', 'entry', '2', 'r2'); // in the writer
+    db.slow = 10;
+    const writing = writer.flush(); // and on its way
+    await tick();
+    w.commit(w.ann, 'create', 'entry', '3', 'r3');
+    w.notice(w.ann, false, 'deactivated');
+    w.commit(w.ann, 'create', 'entry', '4', 'r4'); // right behind the notice
+    await writing;
+    await w.write();
+    same(db.uris('entry'), [], 'none of them comes back');
+    w.commit(w.ann, 'create', 'entry', '5', 'r5');
+    w.commit(w.ann, 'create', 'like', '6', 'r6', { subject: uri(w.ben, 'entry', '1') });
+    w.commit(w.ben, 'create', 'entry', '7', 'r7');
+    await w.write();
+    same([db.uris('entry'), db.uris('like'), db.rows('trackerapp_notifications')], [[uri(w.ben, 'entry', '7')], [], []], 'what they still send is not written, nobody else’s is left out');
+
+    // Nothing of theirs is in the database yet: only in the writer.
+    const x = world();
+    net.says.set(x.ann, hostOf.gone);
+    x.commit(x.ann, 'create', 'entry', '1', 'r1');
+    await order.settled(1000);
+    x.notice(x.ann, false, 'deleted');
+    await x.write();
+    same([db.uris('entry'), db.deleted], [[], [x.ann]], 'someone we have just met is ours too');
+
+    // Their records are being read again, and one of them waits for the handle.
+    const y = world();
+    const did = `${y.ann}y`;
+    db.held.add(did);
+    db.rows('trackerapp_away_accounts').push({ did, said: 'paused', since: new Date(y.now - DAY).toISOString() });
+    await y.accounts.load();
+    net.says.set(did, hostOf.active);
+    net.repos.set(did, { [`${C}entry`]: [['1', {}]] });
+    let open;
+    handleGate = new Promise((r) => (open = r));
+    y.notice(did, true);
+    for (let i = 0; i < 30; i++) await tick();
+    db.slow = 30;
+    net.says.set(did, hostOf.paused);
+    y.notice(did, false, 'deactivated');
+    for (let i = 0; i < 30; i++) await tick();
+    open();
+    handleGate = null;
+    await order.settled(1000);
+    await y.write();
+    same([db.uris('entry'), db.away(did)?.said], [[], 'paused'], 'nor does the one that was being read');
+  });
+
+  await group('the database fails', async () => {
+    const w = world();
+    await w.has(w.ann);
+    net.says.set(w.ann, hostOf.gone);
+    db.fail = ({ name }) => (name.startsWith('trackerapp_delete') ? { status: 500, error: { message: 'timeout' } } : null);
+    w.notice(w.ann, false, 'deleted');
+    await quiet();
+    ok(db.away(w.ann) && !db.deleted.length, 'the row says so');
+    db.fail = null;
+    await w.pass(MIN);
+    same(db.deleted, [w.ann], 'tried again');
+    const x = world();
+    await x.has(x.stranger);
+    db.fail = () => ({ status: 500, error: { message: 'no' } });
+    const y = `${x.ann}y`;
+    db.held.add(y);
+    net.says.set(y, hostOf.paused);
+    x.notice(y, false, 'deactivated');
+    await quiet();
+    same(net.asked, [], 'whether it is ours is not known');
+    db.fail = null;
+    await x.pass(MIN);
+    same(db.away(y)?.said, 'paused', 'so it is asked again');
+  });
+
+  await group('back again', async () => {
+    const w = world();
+    await w.has(w.ann);
+    net.says.set(w.ann, hostOf.paused);
+    w.notice(w.ann, false, 'deactivated');
+    await quiet();
+    ok(!db.uris('entry').length, 'away');
+    // One like is edited and one deleted by the network while the host is read.
+    net.repos.set(w.ann, { [`${C}entry`]: [['1', { note: 'read' }], ['2', { note: 'read' }], ['3', { note: 'read' }]], [`${C}like`]: [['l', { subject: uri(w.ben, 'entry', '1'), subjectDid: w.ben }]], [`${C}checkins`]: [['self', {}]] });
+    let open;
+    net.gate = new Promise((r) => (open = r));
+    net.says.set(w.ann, hostOf.active);
+    w.notice(w.ann, true);
+    for (let i = 0; i < 20; i++) await tick();
+    ok(net.pages === 1 && db.away(w.ann), 'its row stays while it is read');
+    w.commit(w.ann, 'update', 'entry', '2', 's2', { note: 'live' });
+    w.commit(w.ann, 'delete', 'entry', '3', 's3');
+    w.commit(w.ann, 'create', 'entry', '4', 's4', { note: 'live' });
+    open();
+    net.gate = null;
+    await w.write();
+    same(db.rows('trackerapp_entry_records').map((r) => `${r.uri.split('/').pop()} ${r.note}`).sort(), ['1 read', '2 live', '4 live'], 'read again, and what the network said meanwhile is newer');
+    same([db.uris('like').length, db.rows('trackerapp_notifications')], [1, []], 'with no notification for an old like');
+    ok(!db.away(w.ann) && !w.accounts.away.has(w.ann), 'then its row goes');
+    ok(net.asked.filter((q) => q.startsWith('listRecords')).length === WANTED_COLLECTIONS.length, 'only the kinds this app has');
+    w.commit(w.ann, 'create', 'entry', '5', 's5');
+    await w.write();
+    ok(db.uris('entry').includes(uri(w.ann, 'entry', '5')), 'and what comes is written');
+    ok(db.boards === 0 && w.timers.length === 1, 'the standings follow');
+
+    // On and off again.
+    net.says.set(w.ann, hostOf.paused);
+    await w.pass(60 * MIN);
+    w.notice(w.ann, false, 'deactivated');
+    await quiet();
+    net.pages = 0;
+    net.says.set(w.ann, hostOf.active);
+    w.notice(w.ann, true);
+    await quiet();
+    ok(!net.pages && db.away(w.ann) && !db.uris('entry').length, 'a second time that day it stays away');
+    await w.pass(DAY);
+    await w.accounts.daily();
+    await quiet();
+    ok(net.pages && !db.away(w.ann) && db.uris('entry').length === 3, 'until the next day’s look');
+
+    // Gone again in the middle of being read.
+    const x = world();
+    await x.has(x.ann);
+    net.says.set(x.ann, hostOf.paused);
+    x.notice(x.ann, false, 'deactivated');
+    await quiet();
+    net.pages = 0;
+    net.repos.set(x.ann, { [WANTED_COLLECTIONS[0]]: (cursor) => ({ status: 200, json: { cursor: `${Number(cursor ?? 0) + 1}`, records: Number(cursor ?? 0) < 9 ? [{ uri: `at://${x.ann}/x/${cursor}`, cid: 'c', value: {} }] : [] } }) });
+    net.gate = new Promise((r) => (open = r));
+    net.says.set(x.ann, hostOf.active);
+    x.notice(x.ann, true);
+    for (let i = 0; i < 20; i++) await tick();
+    net.says.set(x.ann, hostOf.paused);
+    x.notice(x.ann, false, 'deactivated');
+    for (let i = 0; i < 20; i++) await tick();
+    open();
+    net.gate = null;
+    await x.write();
+    ok(!db.uris('tracker').length && db.away(x.ann), 'the reading stops and nothing of it is left');
+    same(net.pages, 1, 'no page more is asked for');
+    x.commit(x.ann, 'create', 'entry', '9', 's9');
+    await x.write();
+    ok(!db.uris('entry').length, 'nor written afterwards');
+
+    // The host fails half way.
+    const y = world();
+    await y.has(y.ann);
+    net.says.set(y.ann, hostOf.gone);
+    y.notice(y.ann, false, 'deactivated');
+    await quiet();
+    net.says.set(y.ann, hostOf.active);
+    net.repos.set(y.ann, { [`${C}number`]: [['t', {}]], [`${C}entry`]: () => ({ status: 500 }), [`${C}like`]: [['l', {}]] });
+    y.notice(y.ann, true);
+    await quiet();
+    ok(db.away(y.ann) && db.uris('tracker').length === 1 && db.uris('like').length === 1, 'a kind the host refuses: the others are read, and the row stays');
+    net.repos.set(y.ann, { [`${C}number`]: [['t', {}]], [`${C}entry`]: [['1', {}]] });
+    await y.pass(DAY);
+    await y.accounts.daily();
+    await quiet();
+    ok(!db.away(y.ann) && db.uris('entry').length === 1, 'for the next day');
+
+    // Deleted, and there after all.
+    const z = world();
+    await z.has(z.ann);
+    net.says.set(z.ann, hostOf.gone);
+    z.notice(z.ann, false, 'deleted');
+    await quiet();
+    net.says.set(z.ann, hostOf.active);
+    net.repos.set(z.ann, { [`${C}entry`]: [['1', {}]] });
+    z.notice(z.ann, true);
+    await quiet();
+    z.commit(z.ann, 'create', 'entry', '2', 's2');
+    await z.write();
+    same(db.uris('entry').length, 2, 'an account deleted and then active is written again');
+  });
+
+  await group('a host that never ends', async () => {
+    const w = world();
+    const did = w.ann;
+    let page = 0;
+    const many = (cursor) => ({ status: 200, json: { cursor: `c${(page += 1)}`, records: Array.from({ length: 100 }, (_, i) => ({ uri: `at://${did}/x/${page}-${i}`, cid: 'c', value: {} })) } });
+    net.repos.set(did, { [`${C}entry`]: many });
+    same(await readRepo(did, 'https://pds.example', { max: 250 }), 250, 'a repo of no end is left at its most');
+    net.repos.set(did, { [`${C}entry`]: (cursor) => (net.pages > 500 ? null : { ...many(), json: { ...many().json, cursor: 'same' } }) });
+    net.pages = 0;
+    same(await readRepo(did, 'https://pds.example', { max: 1e6 }), 200, 'a cursor seen before ends it');
+    net.repos.set(did, { [`${C}number`]: async () => { await new Promise((r) => setTimeout(r, 2)); return { status: 200, json: { cursor: `c${(page += 1)}`, records: [] } }; }, [`${C}entry`]: [['1', {}]] });
+    const at = Date.now();
+    same(await readRepo(did, 'https://pds.example', { ms: 80 }), 0, 'empty pages for ever');
+    ok(Date.now() - at < 1500, 'end when the time is over');
+    net.repos.set(did, { [`${C}entry`]: () => ({ status: 200, json: { records: [{ uri: `at://${w.ben}/${C}entry/mine`, cid: 'c', value: { note: 'x' } }, null, { uri: 7 }, { uri: 'at://x/y/z', value: 'text' }] } }), [`${C}like`]: [['bad', { subject: 7, subjectDid: 7 }]], [`${C}challengeParticipant`]: [['bad', { challenge: { uri: 7 } }]] });
+    db.tables.clear();
+    await readRepo(did, 'https://pds.example', { notify: true });
+    same([db.uris('entry'), db.uris('like').length], [[uri(did, 'entry', 'mine')], 1], 'a record that says it is another’s is the asked account’s; what is no record is left out');
+    await ok((await readRepo(did, 'https://pds.example', { live: () => false })) === 0, 'it stops when told');
+    config.accounts.readMaxRecords === 50_000 && config.accounts.readMaxMs === 600_000 ? ok(true) : ok(false, '50,000 records, 10 minutes');
+
+    const running = [0, 0];
+    const two = limiter(2);
+    await Promise.all(Array.from({ length: 7 }, () => two(async () => { running[0] += 1; running[1] = Math.max(running[1], running[0]); await tick(); running[0] -= 1; })));
+    same(running, [0, 2], 'two at a time');
+    let after = 0;
+    await Promise.allSettled([limiter(1)(async () => { throw new Error(); }), two(async () => { after += 1; })]);
+    ok(after === 1, 'one that fails lets the next begin');
+  });
+
+  await group('once a day', async () => {
+    const w = world();
+    await w.has(w.ann);
+    await w.has(w.ben);
+    db.rows('trackerapp_away_accounts').push({ did: w.ann, said: 'paused', since: new Date(w.now - DAY).toISOString() }, { did: `${w.ann}b`, said: 'silent', since: new Date(w.now - DAY).toISOString() }, { did: `${w.ann}c`, said: 'gone', since: new Date(w.now - DAY).toISOString() });
+    net.says.set(w.ann, hostOf.paused);
+    net.says.set(`${w.ann}b`, hostOf.active);
+    net.says.set(`${w.ann}c`, hostOf.gone);
+    // A restart: the table is read before anything is written.
+    await w.accounts.load();
+    for (const did of [w.ann, `${w.ann}b`, `${w.ann}c`]) w.commit(did, 'create', 'entry', 'new', 'z1');
+    await w.write();
+    same(db.uris('entry').filter((u) => u.endsWith('/new')), [uri(`${w.ann}b`, 'entry', 'new')], 'after a restart nothing of the ones away is written; one that only does not answer is still there');
+    w.accounts.start();
+    await w.pass(59_000);
+    same(db.sweeps, 0, 'not at once');
+    await w.pass(2000);
+    same([db.sweeps, db.boards], [1, 1], 'a minute after launch: the old sessions, and the standings');
+    ok(!db.away(`${w.ann}b`) && !net.pages, 'one that is there after all needs no reading: its copy never went');
+    same(db.calls.filter((c) => c.startsWith('set_away')), [`set_away ${w.ann} paused`, `set_away ${w.ann}c gone`], 'each is asked about');
+    const asked = net.asked.length;
+    await w.pass(DAY - 1000);
+    ok(db.sweeps === 2 && net.asked.length > asked, 'and every day');
+
+    // Its owner came back while we weren't looking, deleted everything here, and goes on.
+    const x = world();
+    await x.has(x.ann);
+    net.says.set(x.ann, hostOf.paused);
+    x.notice(x.ann, false, 'deactivated');
+    await quiet();
+    db.tables.set('trackerapp_away_accounts', []);
+    await x.accounts.load();
+    x.commit(x.ann, 'create', 'entry', 'new', 'z1');
+    await x.write();
+    same(db.uris('entry'), [uri(x.ann, 'entry', 'new')], 'the table is what counts');
+    net.says.set(x.ann, hostOf.gone);
+    x.notice(x.ann, false, 'deleted');
+    await quiet();
+    await x.accounts.load();
+    ok(writer.isDropped(x.ann), 'one just deleted is still left out');
+    await x.pass(DAY + 1);
+    await x.accounts.load();
+    ok(!writer.isDropped(x.ann), 'a day later nothing of it is kept in mind');
+    await x.has(x.ben);
+    net.says.set(x.ben, hostOf.paused);
+    x.notice(x.ben, false, 'deactivated');
+    await x.pass(3 * DAY);
+    await x.accounts.load();
+    ok(writer.isDropped(x.ben), 'one that is away is, however long');
+    db.fail = ({ name }) => (name === 'trackerapp_sweep_sessions' ? 'dead' : null);
+    db.boards = 0;
+    await x.accounts.daily();
+    same(db.boards, 1, 'one part that fails leaves the others');
+  });
+
+  await group('the standings', async () => {
+    const w = world();
+    db.board = true;
+    for (const did of [w.ann, w.ben, `${w.ann}c`, `${w.ann}d`]) { await w.has(did); net.says.set(did, hostOf.paused); }
+    db.board = true;
+    w.notice(w.ann, false, 'deactivated');
+    await w.pass(0);
+    same(db.boards, 1, 'worked out again when someone on them goes');
+    w.notice(w.ben, false, 'deactivated');
+    w.notice(`${w.ann}c`, false, 'deactivated');
+    w.notice(`${w.ann}d`, false, 'deactivated');
+    await w.pass(9 * MIN);
+    same(db.boards, 1, 'but not twice in 10 minutes');
+    await w.pass(MIN);
+    same(db.boards, 2, 'once for all who went meanwhile');
+    await w.pass(60 * MIN);
+    same(db.boards, 2, 'and no more');
+    db.board = false;
+    const x = world();
+    await x.has(x.ann);
+    net.says.set(x.ann, hostOf.paused);
+    x.notice(x.ann, false, 'deactivated');
+    await x.pass(60 * MIN);
+    same(db.boards, 0, 'not for someone who was on none');
+  });
+
+  await group('once a week', async () => {
+    const w = world();
+    const [quietOne, emptied, there, left] = ['a', 'b', 'c', 'd'].map((x) => `did:plc:w${worlds}${x}`);
+    for (const did of [quietOne, emptied, there, left]) await w.has(did);
+    db.held.add('nonsense');
+    net.says.set(quietOne, null);
+    net.says.set(left, hostOf.gone);
+    net.repos.set(emptied, { 'app.bsky.feed.post': [] });
+    net.repos.set(there, { [`${C}entry`]: [['1', {}]] });
+    const has = (did) => db.uris('entry').some((u) => u.includes(`${did}/`));
+    const all = w.accounts.weekly();
+    await w.pass(1500);
+    same(net.asked.filter((q) => q.startsWith('doc')).length, 1, 'one account a second');
+    await w.pass(1000);
+    w.accounts.close();
+    await w.pass(1000);
+    await all;
+    const place = JSON.parse(readFileSync(w.place, 'utf8'));
+    same(place.at, emptied, 'where it is, is kept');
+    ok(!has(emptied) && db.held.has(emptied) && !db.away(emptied), 'an active account with nothing of ours: the copy goes, and only that');
+    w.start(); // a restart
+    await w.accounts.load();
+    net.asked.length = 0;
+    const rest = w.accounts.weekly();
+    await w.pass(10_000);
+    await rest;
+    ok(!net.asked.includes(`doc ${emptied}`) && net.asked.includes(`doc ${there}`) && !net.asked.includes('doc nonsense'), 'a restart goes on from there');
+    ok(has(there), 'one with something of ours keeps it');
+    ok(!has(left) && db.held.has(left) && db.away(left).said === 'gone', 'a notice missed is made up for');
+    ok(has(quietOne) && db.away(quietOne).said === 'silent', 'no answer takes nothing yet');
+    net.asked.length = 0;
+    await w.pass(6 * DAY);
+    await w.accounts.weekly();
+    same(net.asked, [], 'not again within the week');
+    await w.pass(DAY);
+    net.repos.set(there, { describe: { status: 200, json: { did: there } } });
+    const again = w.accounts.weekly();
+    await w.pass(10_000);
+    await again;
+    ok(net.asked.includes(`doc ${there}`) && has(there), 'then again; a host that lists nothing it can read proves nothing');
+    net.repos.set(there, { describe: { status: 200, json: { did: 'did:plc:other', collections: [] } } });
+    await w.pass(7 * DAY);
+    const third = w.accounts.weekly();
+    await w.pass(10_000);
+    await third;
+    ok(has(there), 'nor one that speaks of someone else');
+
+    // Silent: 30 days, and never what only we hold.
+    net.says.set(left, null);
+    await w.pass(15 * DAY);
+    await w.accounts.daily();
+    w.commit(quietOne, 'create', 'entry', 'new', 'y1');
+    await w.write();
+    ok(has(quietOne) && db.uris('entry').includes(uri(quietOne, 'entry', 'new')), 'silent for 29 days: still there, and still written');
+    await w.pass(2 * DAY);
+    await w.accounts.daily();
+    ok(!has(quietOne) && db.held.has(quietOne), 'after 30 the copy goes');
+    w.commit(quietOne, 'create', 'entry', 'late', 'z1');
+    await w.write();
+    ok(!has(quietOne), 'and is not written');
+    await w.pass(200 * DAY);
+    await w.accounts.daily();
+    ok(db.held.has(quietOne) && !db.deleted.includes(quietOne), 'what our server keeps never does');
+    net.says.set(quietOne, hostOf.active);
+    net.repos.set(quietOne, { [`${C}entry`]: [['1', {}]] });
+    await w.pass(DAY);
+    await w.accounts.daily();
+    await quiet();
+    ok(has(quietOne) && !db.away(quietOne), 'and it is read again when it answers');
+  });
+
+  await group('a dry run', async () => {
+    const w = world();
+    await w.has(w.ann);
+    config.dryRun = true;
+    net.says.set(w.ann, hostOf.gone);
+    w.notice(w.ann, false, 'deleted');
+    await quiet();
+    await w.accounts.daily();
+    const all = w.accounts.weekly();
+    await w.pass(20_000);
+    await all;
+    same(db.calls.filter((c) => c !== 'next_dids'), [], 'asks, and writes nothing');
+    ok(db.uris('entry').length === 1 && !existsSync(w.place), 'here or there');
+    net.says.set(w.ann, hostOf.active);
+    w.notice(w.ann, true);
+    await quiet();
+    same(db.calls.filter((c) => c !== 'next_dids'), [], 'also when it is back');
+    config.dryRun = false;
+  });
+
+  await group('a stranger’s server', async () => {
+    world();
+    for (const a of ['8.8.8.8', '1.1.1.1', '172.32.0.1', '2606:4700::1111', '2a00:1450:4001::1']) ok(isPublicAddress(a), `${a} is public`);
+    for (const a of ['127.0.0.1', '10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '224.0.0.1', '255.255.255.255', '198.18.0.1', '::1', '::', 'fe80::1', 'fd00::1', '::ffff:10.0.0.1', '::ffff:8.8.8.8', '64:ff9b::a00:1', '2002:a00:1::', '2001:db8::1', '2001::1', 'ff02::1', 'x']) ok(!isPublicAddress(a), `${a} is not`);
+    const look = (found, options = {}) => new Promise((r) => publicLookup('h.example', options, (err, ...rest) => r(err ? 'refused' : rest), (_, __, done) => done(null, found)));
+    const [pub, priv] = [{ address: '8.8.8.8', family: 4 }, { address: '10.0.0.1', family: 4 }];
+    same(await look([pub]), ['8.8.8.8', 4], 'a public name');
+    same(await look([pub], { all: true }), [[pub]], 'as Node asks for it');
+    same([await look([priv]), await look([pub, priv]), await look([])], ['refused', 'refused', 'refused'], 'a private address, or one among public ones');
+    let sent = 0;
+    const never = () => { sent += 1; return new EventEmitter(); };
+    for (const address of ['http://pds.example/', 'https://127.0.0.1/', 'https://0x7f.1/', 'https://[::1]/', 'https://8.8.8.8/', 'file:///etc/hosts', 'nonsense']) same(await publicGet(address, { request: never, ms: 5 }), null, `${address} is not asked`);
+    same(sent, 0, 'none of them');
+    same(await publicGet('https://localhost/', { ms: 3000 }), null, 'this machine by its name');
+    const answer = (status, parts, end = true) => (url, options, done) => {
+      ok(options.lookup === publicLookup, 'every name goes through the lookup');
+      const req = Object.assign(new EventEmitter(), { destroy() { req.destroyed = true; } });
+      setImmediate(() => { const res = Object.assign(new EventEmitter(), { statusCode: status }); done(res); for (const p of parts) res.emit('data', Buffer.from(p)); if (end) res.emit('end'); });
+      last = req;
+      return req;
+    };
+    let last;
+    same(await publicGet('https://a.example/', { request: answer(200, ['{"a":', '1}']) }), { status: 200, json: { a: 1 } }, 'JSON in parts');
+    same(await publicGet('https://a.example/', { request: answer(400, ['<html>RepoNotFound']) }), { status: 400 }, 'a page is no JSON');
+    same(await publicGet('https://a.example/', { request: answer(200, ['12345', '67890', '1']), bytes: 10 }), null, 'an answer too long is cut');
+    ok(last.destroyed, 'and hung up on');
+    same(await publicGet('https://a.example/', { request: answer(200, ['{'], false), ms: 20 }), null, 'one that never ends too');
+    same(await publicGet('https://a.example/', { request: () => { const r = Object.assign(new EventEmitter(), { destroy() {} }); setImmediate(() => r.emit('error', new Error('x'))); return r; } }), null, 'nor one that fails');
+
+    const seen = [];
+    network.get = async (url) => { seen.push(url); return null; };
+    await resolvePds('did:web:a.example');
+    await resolvePds('did:web:a.example:u:ann');
+    await resolvePds('did:web:a.example%3A8443');
+    await resolvePds('did:web:%');
+    await askHost('did:plc:x y');
+    same(seen, ['https://a.example/.well-known/did.json', 'https://a.example/u/ann/did.json', 'https://a.example:8443/.well-known/did.json', 'https://plc.directory/did%3Aplc%3Ax%20y'], 'where a DID’s document is');
+    same(await ingest('did:plc:x', `${C}checkins`, { uri: 'at://a/b/c', value: {} }), false, 'a kind that isn’t indexed');
+  });
+
+  await group('the whole of it, started and stopped', async () => {
+    world();
+    const cwd = scratch;
+    const child = spawn(process.execPath, ['--import', pathToFileURL(here).href, fileURLToPath(`${src}/index.js`)], { cwd, env: { PATH: process.env.PATH, CHECK_INDEX: '1', SUPABASE_URL: 'http://db.invalid', SUPABASE_KEY: 'k', LOG_LEVEL: 'error', JETSTREAM_HOSTS: 'a.invalid,b.invalid' } });
+    let out = '';
+    child.stdout.on('data', (d) => (out += d));
+    child.stderr.on('data', (d) => (out += d));
+    await new Promise((r) => child.on('close', r));
+    let got = {};
+    try { got = JSON.parse(out.trim().split('\n').at(-1)); } catch { ok(false, `it said ${out}`); }
+    same([got.code, got.uris], [0, [uri(ANN, 'entry', '1'), uri(ANN, 'entry', '3')]], 'records waiting for a handle when it is stopped are written, those of an account away are not');
+    ok(got.urls?.length === 2 && got.urls.every(([url, reads]) => url.includes('/subscribe?wantedCollections=') && !url.includes('cursor=') && reads > 0), 'both hosts, once it knows who is away');
+    same(readFileSync(join(cwd, 'tracker-cursor.txt'), 'utf8'), '1003', 'and the cursor is kept');
+  });
+  rmSync(scratch, { recursive: true, force: true });
+
+  console.log(`${passed}/${passed + failed} checks passed`);
+  process.exit(failed ? 1 : 0);
+}
