@@ -418,7 +418,7 @@ group('a reader’s figures are in the reader’s signs on every screen, and a p
   // Each in a process of its own: the device's language is read once.
   const code = `
     const { buildFixture, ARTBOARD_NOW, PREVIEW_DID } = await import('./scripts/preview/fixture.mjs')
-    const [B, P, H, G, L, S, X, U, F, R, D] = await Promise.all(['boardTiles', 'trackerPage', 'homeModel', 'goalText', 'shareLog', 'shareBoard', 'exportData', 'units', 'format', 'figureHelpers', 'readings'].map((f) => import('./src/utils/' + f + '.js')))
+    const [B, P, H, G, L, S, X, U, F, R, D, T, O, J] = await Promise.all(['boardTiles', 'trackerPage', 'homeModel', 'goalText', 'shareLog', 'shareBoard', 'exportData', 'units', 'format', 'figureHelpers', 'readings', 'goals', 'oneTap', 'groups'].map((f) => import('./src/utils/' + f + '.js')))
     const now = new Date(ARTBOARD_NOW)
     const texts = (x) => (typeof x === 'string' ? [x] : x && typeof x === 'object' ? Object.entries(x).flatMap(([k, y]) => (k === 'entry' || k === 'tracker' ? [] : texts(y))) : [])
     const screens = [], others = []
@@ -440,7 +440,9 @@ group('a reader’s figures are in the reader’s signs on every screen, and a p
     const km = { uri: 'at://x/to.atpota.tracker.number/a', value: { inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3 } }
     const m = U.measureOfSpec(km.value)
     const some = [U.formatMeasure(5230, m), U.formatMeasure(1234560, m), U.formatMeasure(20000, m, { trim: true }), U.formatMeasure(-1, m), D.fmtReal(1500.25, 2), D.fmtShort(20, 1), F.formatCompact(1500), F.forOthers(() => U.formatMeasure(5230, m)), R.measuredChange(km, 1000, 1001).zero, R.measuredChange(km, 1000, 2000).zero, U.formatPace(3130, 10200, { system: 'metric' })]
-    console.log(JSON.stringify({ screens, others, some }))
+    const run = { uri: 'at://x/to.atpota.tracker.number/b', substrate: 'number', value: { name: 'Run', inputMethod: 'counter', unit: 'km', scale: 1, entry: { step: 0.5 }, goal: { type: 'reach', aggregation: 'sum', targetValue: 205, cadence: { frequency: 'weekly' } } } }
+    const steps = [T.deriveGoalStatus(run, [{ value: { date: '2026-10-18', value: 141 } }], new Date('2026-10-18T20:20')).label, O.oneTapFor(run, []).label, J.joinedCount(1250), J.joinedCount(1000)]
+    console.log(JSON.stringify({ screens, others, some, steps }))
   `
   const read = (l) => {
     const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, LC_ALL: `${l}.UTF-8` }, encoding: 'utf8', timeout: 60000, maxBuffer: 1 << 26 })
@@ -452,6 +454,8 @@ group('a reader’s figures are in the reader’s signs on every screen, and a p
   same(en.some, ['5.23 km', '1,234.56 km', '20 km', '0.00 km', '1500.25', '20', '1.5k', '5.23 km', true, false, '5:07 /km'], 'English')
   same(de.some, ['5,23 km', '1.234,56 km', '20 km', '0,00 km', '1500,25', '20', '1,5k', '5.23 km', true, false, '5:07 /km'], 'German')
   same(ar.some, ['٥٫٢٣ km', '١٬٢٣٤٫٥٦ km', '٢٠ km', '٠٫٠٠ km', '١٥٠٠٫٢٥', '٢٠', '١٫٥k', '5.23 km', true, false, '٥:٠٧ /km'], 'Arabic')
+  // A linked step's goal, a button's step, how many joined.
+  same([en, de, ar].map((x) => x.steps), [['14.1 / 20.5 km', '+0.5', '1.3k', '1k'], ['14,1 / 20,5 km', '+0,5', '1,3k', '1k'], ['١٤٫١ / ٢٠٫٥ km', '+٠٫٥', '١٫٣k', '١k']], 'a step')
   // A point before anything but three digits is a decimal one; a stamp ("T20:20:00.000Z") has three.
   const points = de.screens.filter((x) => /\d\.(?!\d{3}(?!\d))\d/.test(x))
   ok(de.screens.length > 5000 && de.screens.some((x) => /\d,\d/.test(x)) && !points.length, `${points.length} of ${de.screens.length} German texts have a decimal point: ${points.slice(0, 5).join('; ')}`)

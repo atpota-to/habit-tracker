@@ -24,7 +24,7 @@
 
 import { substrateOf, inputMethodOf } from '../constants/kinds.js'
 import { LABEL_IDS, labelOf } from './labels.js'
-import { formatNum } from './format.js'
+import { formatFixed, formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { dayKey, parseDayKey } from './dates.js'
 import { fromStored, toStored, typedNumber } from './scale.js'
@@ -72,7 +72,7 @@ export function joinedCount(n) {
   const x = Math.max(0, Math.trunc(Number(n) || 0))
   if (x < 1000) return String(x)
   const k = x / 1000
-  return `${formatNum(k >= 10 ? Math.round(k) : Math.round(k * 10) / 10)}k`
+  return `${formatFixed(k >= 10 ? Math.round(k) : Math.round(k * 10) / 10, 1, { trim: true })}k`
 }
 
 /* ==========================================================================

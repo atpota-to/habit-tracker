@@ -18,6 +18,7 @@
 // analytics helpers before running the shared number logic.
 
 import { fromStored } from './scale.js'
+import { formatFixed } from './format.js'
 import { substrateOf, goalOf } from '../constants/kinds.js'
 import {
   habitStreak,
@@ -297,7 +298,7 @@ function deriveLimit(goal, series, outputScale, targetScale, unit, now) {
 
 function round(n) {
   if (n == null || !Number.isFinite(n)) return ''
-  return Math.round(n * 100) / 100
+  return formatFixed(n, 2, { trim: true })
 }
 
 /**
