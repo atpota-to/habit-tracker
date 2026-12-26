@@ -41,8 +41,10 @@ import TrackerKit
     /// The backend has answered about their support, or couldn't be asked.
     private(set) var isSupportRead = false
     private var savedToHealth = false
-    /// When the confirmation came up.
+    /// When the confirmation came up, and the account it asks about: a press
+    /// answers for that one alone.
     @ObservationIgnored private var cameUp: ContinuousClock.Instant?
+    @ObservationIgnored private var askedOf: String?
     @ObservationIgnored private let parts: Parts
     @ObservationIgnored private let instant: () -> ContinuousClock.Instant
 
@@ -119,6 +121,7 @@ import TrackerKit
     func ask() {
         problem = nil
         cameUp = instant()
+        askedOf = parts.auth.session?.did
         isAsking = true
     }
 
@@ -132,9 +135,9 @@ import TrackerKit
     /// A press in the sheet's first moment is the end of a double press on
     /// "Delete my data": it answers a question nobody has read.
     func confirm() async {
-        guard let cameUp, AskedAgain.wasRead(since: cameUp, at: instant()) else { return }
+        guard let cameUp, let askedOf, AskedAgain.wasRead(since: cameUp, at: instant()) else { return }
         problem = nil
-        switch await parts.deletion.begin(flag) {
+        switch await parts.deletion.begin(askedOf, flag) {
         case nil, .dropped: isAsking = false
         case .noAnswer: say(AccountDeletionWords.notYet)
         case .notKept: say(AccountDeletionWords.cantKeep)

@@ -63,9 +63,11 @@ import Observation
     /// "Delete it all". The backend is asked afresh whether it can delete, not
     /// from what it said at launch, and nothing has begun until it says so.
     ///
+    /// - Parameter did: the account the person was asked about. When the app
+    ///   has gone on as another one since, theirs isn't touched.
     /// - Returns: nil once it has begun: the app then draws the screen for it.
-    public func begin(_ flag: DeletionFlag) async -> DeletionRefusal? {
-        guard !isChecking, let did = auth.session?.did else { return .dropped }
+    public func begin(_ did: String, _ flag: DeletionFlag) async -> DeletionRefusal? {
+        guard !isChecking, auth.session?.did == did else { return .dropped }
         isChecking = true
         checks += 1
         let check = checks

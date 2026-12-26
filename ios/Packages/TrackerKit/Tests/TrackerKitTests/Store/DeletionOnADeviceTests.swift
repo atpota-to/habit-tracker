@@ -61,7 +61,7 @@ import Testing
 
     @Test func fromConfirmToDone() async {
         let world = await world()
-        #expect(await world.deletion.begin(Self.flag) == nil)
+        #expect(await world.deletion.begin(Self.a, Self.flag) == nil)
         await world.settle { world.auth.marks.note != nil }
         #expect(world.backend.host(Self.a).held == ["app.bsky.feed.post"])
         #expect(world.backend.isEmptied(Self.a))
@@ -85,20 +85,33 @@ import Testing
         let world = await world()
         _ = world.backend.takeWrites()
         world.backend.setDeletes(false)
-        #expect(await world.deletion.begin(Self.flag) == .noAnswer)
+        #expect(await world.deletion.begin(Self.a, Self.flag) == .noAnswer)
         world.backend.setDeletes(true)
         world.backend.setDown(true)
-        #expect(await world.deletion.begin(Self.flag) == .noAnswer)
+        #expect(await world.deletion.begin(Self.a, Self.flag) == .noAnswer)
         world.backend.setDown(false)
         await world.settle()
         #expect(!world.auth.marks.isFlagged(Self.a) && world.store.did == Self.a && !world.deletion.isChecking)
         #expect(world.backend.takeWrites().isEmpty && world.backend.host(Self.a).held.count == 3)
     }
 
+    /// Asked about `a`, and pressed when the app had gone on as `b`: nothing of
+    /// either's goes.
+    @Test func askedOfAnotherAccount() async {
+        let world = await world()
+        #expect(await world.auth.switchAccount(Self.b).ok)
+        _ = world.backend.takeWrites()
+        #expect(await world.deletion.begin(Self.a, Self.flag) == .dropped)
+        await world.settle()
+        #expect(world.auth.marks.flags.dids().isEmpty && world.auth.session?.did == Self.b && world.backend.takeWrites().isEmpty)
+        #expect(world.backend.host(Self.a).held.count == 3)
+        await isBWhole(world)
+    }
+
     /// Keep it, pressed while the backend was still being asked.
     @Test func keptWhileItWasAsked() async {
         let world = await world(), deletion = world.deletion
-        async let answer = deletion.begin(Self.flag)
+        async let answer = deletion.begin(Self.a, Self.flag)
         while !deletion.isChecking { await Task.yield() }
         deletion.keep()
         #expect(await answer == .dropped)
@@ -114,7 +127,7 @@ import Testing
         world.create(.number, "two")
         async let sent: Void = world.store.flush()
         await world.settle { gate.isWaiting }
-        async let begun = world.deletion.begin(Self.flag)
+        async let begun = world.deletion.begin(Self.a, Self.flag)
         await world.settle()
         #expect(world.auth.marks.isFlagged(Self.a) && world.store.did == nil)
         #expect(!world.backend.takeWrites().contains { $0.contains("batch") }, "nothing goes while it is out")
@@ -195,7 +208,7 @@ import Testing
         world.backend.refuseWrites(nil)
         // The host answers nothing: the deletion halts, and the person stops it.
         world.backend.host(Self.a).fail("com.atproto.repo.applyWrites", with: XRPCError(status: 400, code: "RepoDeactivated", message: "no"))
-        #expect(await world.deletion.begin(Self.flag) == nil)
+        #expect(await world.deletion.begin(Self.a, Self.flag) == nil)
         await world.settle { world.deletion.stage == .halted(.deactivated) }
         #expect(world.store.did == nil && world.queued(Self.a) == ["put number/two"])
         #expect(await world.deletion.stop() == .stopped)
@@ -212,7 +225,7 @@ import Testing
     @Test func anUnfinishedOneForgotten() async {
         let world = await world()
         world.backend.host(Self.a).fail("com.atproto.repo.applyWrites", with: XRPCError(status: 400, code: "RepoDeactivated", message: "no"))
-        #expect(await world.deletion.begin(Self.flag) == nil)
+        #expect(await world.deletion.begin(Self.a, Self.flag) == nil)
         await world.settle { world.deletion.stage == .halted(.deactivated) }
         #expect(await world.auth.logout() == SignOutResult(ok: true, next: Self.b))
         await world.follow()
@@ -230,7 +243,7 @@ import Testing
     @Test func aSwitchStopsIt() async {
         let world = await world()
         let gate = world.backend.holdWrite()
-        #expect(await world.deletion.begin(Self.flag) == nil)
+        #expect(await world.deletion.begin(Self.a, Self.flag) == nil)
         await world.settle { gate.isWaiting }
         async let moved = world.auth.switchAccount(Self.b)
         await world.settle()
@@ -251,7 +264,7 @@ import Testing
     @Test func aSwitchAtEachRequest() async {
         let whole = await world()
         let before = whole.backend.asked(as: Self.a)
-        #expect(await whole.deletion.begin(Self.flag) == nil)
+        #expect(await whole.deletion.begin(Self.a, Self.flag) == nil)
         await whole.settle { whole.auth.marks.note != nil }
         let count = whole.backend.asked(as: Self.a) - before
         #expect(count > 5 && whole.auth.marks.note != nil)
@@ -259,7 +272,7 @@ import Testing
         for n in 1 ... count {
             let world = await world()
             let gate = world.backend.holdRequest(n, as: Self.a)
-            async let begun = world.deletion.begin(Self.flag)
+            async let begun = world.deletion.begin(Self.a, Self.flag)
             await world.settle { gate.isWaiting }
             #expect(gate.isWaiting, "request \(n)")
             async let moved = world.auth.switchAccount(Self.b)
