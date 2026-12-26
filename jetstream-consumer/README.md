@@ -121,11 +121,12 @@ Jetstream ws ──▶ router (index.js) ──▶ batch writer (db.js) ──�
 - **Batched, de-duplicated writes** (`src/db.js`) — buffered per table, de-duped
   by conflict key (fixes "ON CONFLICT cannot affect row twice"), deletes before
   upserts. A database that doesn't answer is asked twice more; a value it refuses
-  costs that record, not the batch.
+  costs that record, not the batch (whoever else's are in it).
 - **Accounts that leave** (`src/accounts.js`, `sql/028_account_deletion.sql`) — see
   below.
 - **Cursor persistence** (`src/cursor.js`) — resumes from `tracker-cursor.txt`
-  (5 s rewind) so a quick restart loses no events.
+  (5 s rewind): saved every 5 s at the oldest event that isn't in the database
+  yet, so a restart or a crash loses none that waited for a handle or a host.
 
 ## Accounts that leave
 
@@ -137,9 +138,13 @@ event by itself:
 | It says | At once | Then |
 |---|---|---|
 | active | an account that was away is read again (`ingest.js`), without notifications | |
-| not active | the index's copy goes, reminders stop | everything we hold of it after 90 days |
+| not active | the index's copy goes (what others sent them stays, in case they come back), reminders stop | everything we hold of it after 90 days |
 | `RepoNotFound`, or 410 from the directory | the same | everything at once when the notice said `deleted` or the directory said so, else when the host still says so 7 days on |
-| nothing | asked again after 1, 5, 30 and 120 minutes | then as not active |
+| nothing | asked again after 1, 5, 30 and 120 minutes | then as not active; while the network still brings what they do, the 90 days begin again |
+
+A host is a stranger's server: an answer is 256 KB at most, a page of records
+5 MB and 300,000 values, one account 50,000 records, 100 MB and 10 minutes. All of
+it fits beside the rest in the 256 MB this process has.
 
 A minute after launch and once a day: old sessions are swept, each account that
 is away is asked about again, and the standings are worked out. Once a week, one
