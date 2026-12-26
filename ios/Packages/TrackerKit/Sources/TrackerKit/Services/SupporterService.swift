@@ -151,7 +151,7 @@ public struct SupporterService: Sendable {
                                claim: Bool = false) async -> SupportVerifyAnswer {
         var body = [OrderedJSON.Member("signedTransaction", .string(signedTransaction))]
         if let signedRenewalInfo { body.append(.init("signedRenewalInfo", .string(signedRenewalInfo))) }
-        if claim { body.append(.init("claim", .bool(true))) }
+        if claim || Mutant.on("claim") { body.append(.init("claim", .bool(true))) }
         guard let request = request("/api/appstore/verify", method: .POST, token: token, body: .object(body)),
               let response = try? await transport.send(request),
               let data = (try? response.json())?.objectValue else { return .unavailable }
@@ -161,7 +161,7 @@ public struct SupporterService: Sendable {
         switch response.status {
         case 200 where data["success"] == .bool(true):
             let supporter = data["supporter"].flatMap(Self.info)
-            return data["unclaimed"] == .bool(true) ? .unclaimed(supporter) : .supporter(supporter)
+            return data["unclaimed"] == .bool(true) && !Mutant.on("unclaimed") ? .unclaimed(supporter) : .supporter(supporter)
         case 409 where code == "other_account":
             return .otherAccount
         case 400, 422:

@@ -317,6 +317,23 @@ import Testing
         #expect(["ui-theme", "tracker-keyboard-shortcuts", "tracker-accounts"].allSatisfy { kv.string(forKey: $0) == "x" })
         // The queue's log keeps nothing of it for the next launch either.
         #expect(try rig.world.device.log.open().ops(for: Self.me).isEmpty)
+        #expect(!rig.world.device.log.text.contains(Self.me) && rig.world.device.log.text.contains(Self.b), "nor what was sent of it")
+    }
+
+    /// A switch to an account whose deletion had begun: the one left has its
+    /// goodbye, and nothing is bound, read or told that anyone arrived.
+    @Test func aSwitchToOneBeingDeleted() async {
+        let rig = Rig()
+        await rig.world.signIn(Self.me)
+        #expect(DeletionFlags(kv: rig.world.device.kv).begin(Self.b, DeletionFlag()))
+        let before = rig.heard.count
+        await rig.stores.switchStores(to: Self.b)
+        #expect(Array(rig.heard.dropFirst(before)) == ["leaving \(Self.me) switched"] && rig.world.store.did == nil)
+        #expect(rig.world.spaces.allSpaceUris.isEmpty && rig.world.accountKeys(Self.b).isEmpty)
+        // Leaving it again says goodbye to it, and the first one is back whole.
+        await rig.stores.switchStores(to: Self.me)
+        #expect(Array(rig.heard.dropFirst(before + 1)) == ["leaving \(Self.b) switched", "arrived \(Self.me)"])
+        #expect(rig.world.store.did == Self.me)
     }
 
     /// One thing that won't go, or a module that says it still holds something:
@@ -332,6 +349,16 @@ import Testing
         rig.stores.stillHolds = { _ in false }
         #expect(await rig.stores.eraseAccountOnDevice(Self.me, inUse: false))
         #expect(!(await rig.stores.eraseAccountOnDevice("", inUse: false)))
+
+        // A disk that takes nothing: the queue is gone here, and still in the file a launch would send from.
+        await rig.world.signIn(Self.b)
+        rig.world.create(.number, "b")
+        rig.world.device.log.failsWrites = true
+        #expect(!(await rig.stores.eraseAccountOnDevice(Self.b, inUse: true)))
+        #expect(try rig.world.outbox.count(for: Self.b) == 0 && !rig.world.device.log.open().ops(for: Self.b).isEmpty)
+        rig.world.device.log.failsWrites = false
+        #expect(await rig.stores.eraseAccountOnDevice(Self.b, inUse: false))
+        #expect(try rig.world.device.log.open().ops(for: Self.b).isEmpty)
     }
 
     // MARK: Its spaces

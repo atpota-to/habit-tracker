@@ -147,7 +147,7 @@ import Foundation
         clearShared()
         letGo()
         held = nil
-        guard store.mayWrite(did) else {
+        guard Mutant.on("switchTo") || store.mayWrite(did) else {
             held = did
             return
         }

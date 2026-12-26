@@ -689,7 +689,7 @@ public final class AuthSession {
     public func forgetAccount(_ did: String, losing: Bool = false) async -> ForgetAnswer {
         await oneAtATime {
             guard await self.client.mayForget(did) else { return .refused }
-            if !losing {
+            if !losing, !Mutant.on("presses") {
                 if self.marks.isFlagged(did) { return .deleting }
                 let unsent = self.coordinator.unsent(of: did)
                 if unsent > 0 { return .unsent(unsent) }

@@ -16,7 +16,7 @@ public extension TrackerStore {
     func initialize(did next: String, handle: String?) {
         guard !next.isEmpty else { return }
         if let did, did != next { reset() }
-        guard mayWrite(next) else { return }
+        guard Mutant.on("initialize") || mayWrite(next) else { return }
         let handle = handle.flatMap { $0.isEmpty ? nil : $0 }
         if let handle { self.handle = handle }
         guard did == nil else { return }

@@ -72,15 +72,15 @@ extension TrackerStore {
         guard !did.isEmpty, did != self.did else { return false }
         forgetAccountOnDevice(did)
         _ = try? outbox.removeQueued { $0.did == did }
-        outbox.forgetSent(of: did)
+        if !Mutant.on("sent") { outbox.forgetSent(of: did) }
         let isStored = outbox.store()
         leftPasses[did] = nil
-        ClockMemory(store: kv).forget(did: did)
+        if !Mutant.on("clockmem") { ClockMemory(store: kv).forget(did: did) }
         for key in valueKeys(of: did) {
             kv.setString(nil, forKey: key)
             kv.setData(nil, forKey: key)
         }
-        return isStored && outbox.count(for: did) == 0 && !snapshots.holds(did) && valueKeys(of: did).isEmpty
+        return (isStored || Mutant.on("stored")) && outbox.count(for: did) == 0 && !snapshots.holds(did) && valueKeys(of: did).isEmpty
             && ClockMemory(store: kv).readLastClock(did: did) == nil
     }
 

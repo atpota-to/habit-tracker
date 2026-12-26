@@ -106,8 +106,6 @@ import Testing
         #expect(!world.auth.marks.isFlagged(Self.a) && world.store.did == Self.a && world.backend.host(Self.a).held.count == 3)
     }
 
-    /// A launch and a change of account never begin it, nor go on with it: the
-    /// person is asked, and only a press does anything (R6).
     /// What the store was sending when it began has ended before the first
     /// record goes, so nothing it saves lands behind the deletion's back. A
     /// request that never ends holds the deletion ten seconds and no longer.
@@ -131,6 +129,8 @@ import Testing
         await isAGone(world)
     }
 
+    /// A launch and a change of account never begin it, nor go on with it: the
+    /// person is asked, and only a press does anything (R6).
     @Test func aRelaunchAsks() async {
         let world = await world()
         #expect(world.auth.marks.begin(Self.a, Self.flag))
@@ -176,6 +176,7 @@ import Testing
         await world.settle()
         #expect(world.queued(Self.a) == ["put number/two"], "nothing is queued, and nothing that was is sent")
         #expect(world.backend.takeWrites().isEmpty && world.backend.host(Self.a).calls.count == reads)
+        #expect(world.snapshots.snapshot(did: Self.a)?.trackers?.map(\.rkey).contains("three") == false, "nor is it kept in the copy here")
         // Nor is it bound again by anything that asks for it.
         await world.signOut.closeForDeletion(Self.a)
         world.store.initialize(did: Self.a, handle: nil)

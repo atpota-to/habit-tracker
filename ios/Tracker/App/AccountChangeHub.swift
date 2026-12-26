@@ -73,7 +73,7 @@ import TrackerKit
     func leaving(_ did: String, _ why: StoreSignOut.Leaving) async {
         ExportFile.clearSent()
         if why != .switched { ImageSession.forgetSeen(images) }
-        if why.isErased { KeptPlaces.forget(did, in: places()) }
+        if why.isErased, !Mutant.on("places") { KeptPlaces.forget(did, in: places()) }
         guard why.isInUse else { return }
         router.startOver()
         watchers.startOver()
@@ -94,7 +94,7 @@ import TrackerKit
 
     func leaving(_ did: String, _ why: StoreSignOut.Leaving) async {
         // What an account asked for that is being deleted is never done.
-        if why.isErased { return inbox.drop(did) }
+        if why.isErased { return Mutant.on("inbox") ? donations.withoutDonating { inbox.drain() } : inbox.drop(did) }
         if why != .forgotten { donations.withoutDonating { inbox.drain() } }
     }
 
@@ -121,7 +121,7 @@ import TrackerKit
     func leaving(_ did: String, _ why: StoreSignOut.Leaving) async {
         if why.isErased {
             let isAlone = await isAlone(did)
-            var isGone = store.eraseHealth(did: did, isAlone: isAlone)
+            var isGone = Mutant.on("health") || store.eraseHealth(did: did, isAlone: isAlone)
             do {
                 try await sync?.forgetSaved(ofAccount: did, isAlone: isAlone)
             } catch {
@@ -153,7 +153,7 @@ import TrackerKit
     }
 
     func leaving(_ did: String, _ why: StoreSignOut.Leaving) async {
-        if why != .switched { support.forgetToken(of: did) }
+        if why != .switched, !Mutant.on("token") { support.forgetToken(of: did) }
     }
 
     func arrived(_ did: String) async {

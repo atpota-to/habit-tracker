@@ -94,7 +94,7 @@ nonisolated struct HealthTable<Row: Codable & Sendable>: Sendable {
     /// another's: read once more, it loses those rows, or stays as it is.
     mutating func erase(isAlone: Bool, _ isGone: (Row) -> Bool) throws {
         if try rows().values.contains(where: isGone) { try change { $0 = $0.filter { !isGone($0.value) } } }
-        guard !isAlone else { return try file.removeAside() }
+        guard !isAlone, !Mutant.on("savedaside") else { return try file.removeAside() }
         guard let data = try file.readAside(), let aside = try? PropertyListDecoder().decode([String: Row].self, from: data) else { return }
         let left = aside.filter { !isGone($0.value) }
         guard left.count < aside.count else { return }

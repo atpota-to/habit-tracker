@@ -68,10 +68,10 @@ public enum GatePhase: String, Sendable, Equatable, CaseIterable {
         auth: Auth, store: OnboardingFacts, sync: Sync, onboardingOpen: Bool, deletion: Deletion = Deletion()
     ) -> GatePhase {
         if !auth.isReady { return .booting }
-        if deletion.isDone { return .deleted }
-        if deletion.isStuck { return .deleting }
+        if deletion.isDone, !Mutant.on("gatedone") { return .deleted }
+        if deletion.isStuck, !Mutant.on("gatestuck") { return .deleting }
         if !auth.isAuthenticated { return .signedOut }
-        if deletion.isUnderWay { return .deleting }
+        if deletion.isUnderWay, !Mutant.on("gateunder") { return .deleting }
         if store.load.status == .idle || store.load.status == .loading { return .booting }
         if onboardingOpen || Onboarding.needsOnboarding(store, online: sync.online) { return .onboarding }
         if awaitingFirstLoad(auth: auth, store: store, sync: sync) { return .booting }

@@ -416,7 +416,7 @@ import TrackerKit
         guard store.did == nil || store.did == did else { return }
         support.accountChanged(to: did)
         Task { await appStore.refresh() }
-        guard store.mayWrite(did) else {
+        guard Mutant.on("bind") || store.mayWrite(did) else {
             // Its deletion has begun: nothing of it is read or written here but
             // by the deletion itself, which asks before it goes on.
             signOut.hold(did)
