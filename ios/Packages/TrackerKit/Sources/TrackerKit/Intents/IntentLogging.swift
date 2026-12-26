@@ -91,7 +91,7 @@ public enum IntentLogging {
                 return .failure(.notItsUnit(name: t.name, units: dimension.units.map(\.words)))
             }
             // With the unit forced, neither a pin nor whose tracker it is counts.
-            let measure = Measure(dimension: dimension), viewer = UnitsViewer(system: .metric, did: nil, locale: locale)
+            let measure = Measure(dimension: dimension), viewer = UnitsViewer(system: .metric, did: nil)
             guard value.isFinite, let stored = held(Units.displayToStored(value, measure, FigureOpts(unit: reads), viewer: viewer)) else {
                 return .failure(.unreadable(name: t.name))
             }
@@ -166,7 +166,7 @@ public enum IntentLogging {
             }
             if let elevation { cells.append(try figure(.elevation, elevation, elevationUnit)) }
             guard !cells.isEmpty else { throw .nothingToLog }
-            let line = Workout.rowFigure(subject, fields: cells.map { .object($0.raw) }, locale: viewer.locale, viewer: viewer) ?? ""
+            let line = Workout.rowFigure(subject, fields: cells.map { .object($0.raw) }, locale: Units.enUS, viewer: viewer) ?? ""
             return .success((cells, LoggedRow(trackerName: name, noun: Workout.sportEntry(of: subject).noun, line: line)))
         } catch {
             return .failure(error)

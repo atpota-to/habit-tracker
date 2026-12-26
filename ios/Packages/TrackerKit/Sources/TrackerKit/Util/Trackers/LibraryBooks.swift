@@ -232,13 +232,9 @@ public extension Library {
         return next
     }
 
-    static func reviewTooLong(_ most: Int, _ locale: Locale) -> String {
-        "A review holds \(JSFormat.formatNum(Double(most), locale: locale)) characters at most."
-    }
-
     /// What stops the book sheet's Save, in words, or "". With no `today`, no
     /// day is still to come.
-    static func bookProblem(_ form: BookForm?, today: String?, locale: Locale) -> String {
+    static func bookProblem(_ form: BookForm?, today: String?) -> String {
         guard let form, let status = form.status else { return "Choose a shelf for it." }
         let page = PageCount(form.page), pages = PageCount(form.pages)
         let today = today.flatMap { $0.isEmpty ? nil : $0 }
@@ -254,7 +250,7 @@ public extension Library {
         if status == .finished, !form.started.isEmpty, !form.finished.isEmpty, form.finished < form.started {
             return "It finishes before it starts."
         }
-        if graphemeCount(form.review) > bookReviewMax { return reviewTooLong(bookReviewMax, locale) }
+        if graphemeCount(form.review) > bookReviewMax { return "A review holds 15,000 characters at most." }
         return ""
     }
 

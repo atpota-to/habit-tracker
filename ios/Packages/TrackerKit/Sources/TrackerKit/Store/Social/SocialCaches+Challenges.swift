@@ -62,7 +62,7 @@ import Observation
             let collection = TrackerCollection.challenge.nsid
             let read: Read
             do {
-                let answer = try await spaces.of(did).readAcrossMembers(space: space, collections: [collection])
+                let answer = try await spaces.readAcrossMembers(space: space, collections: [collection])
                 var challenges = answer.records.compactMap { row -> RepoRecord? in
                     guard row.collection == collection, !row.uri.isEmpty, let value = row.value?.objectValue else { return nil }
                     return RepoRecord(uri: row.uri, rkey: row.rkey, cid: row.cid, collection: collection, space: space, value: value)
@@ -269,12 +269,12 @@ import Observation
         self.timers = timers
     }
 
-    public func load(space: String, substrate: String, did: String?) async throws -> SpaceChallengeField {
-        let key = "\(did ?? "") \(space) \(substrate)"
+    public func load(space: String, substrate: String) async throws -> SpaceChallengeField {
+        let key = "\(space) \(substrate)"
         if let hit = under[key], timers.now - hit.at < Self.window { return try await hit.task.value }
         last += 1
         let id = last
-        let task = Task { [spaces] in try await spaces.of(did).loadSpaceChallengeField(space: space, substrate: substrate) }
+        let task = Task { [spaces] in try await spaces.loadSpaceChallengeField(space: space, substrate: substrate) }
         under[key] = Shared(id: id, at: timers.now, task: task)
         defer { if under[key]?.id == id { under[key] = nil } }
         return try await task.value

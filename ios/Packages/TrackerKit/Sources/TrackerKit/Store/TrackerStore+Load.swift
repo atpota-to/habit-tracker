@@ -198,7 +198,7 @@ private extension TrackerStore {
 
         let timerKey = OutboxOp.key(did: did, collection: TrackerCollection.timer.nsid, rkey: "self")
         let resolved = ClockResolution.resolve(held: runningTimer, read: reads.clock, local: local[timerKey],
-                                               changedHere: timerEpoch != clockEpoch, cal: clock.cal) { isLogged($0, among: landed.entriesByTracker[$0.trackerUri]) }
+                                               changedHere: timerEpoch != clockEpoch, cal: clock.cal)
         let now = clock.now()
         known.formUnion(reads.confirmed)
         trackerReads = reads.trackersRead
@@ -271,12 +271,12 @@ private extension TrackerStore {
     /// are: the next load finds them again.
     func settleClock(_ clock: ClockResolution) {
         guard let handoff = clock.handoff else {
-            if let gone = clock.drop { enqueueTimer(nil, knowing: gone) }
+            if clock.dropSingleton { enqueueTimer(nil, knowing: nil) }
             return
         }
         func settle(on tracker: RepoRecord?) {
             endUnlessLogged(handoff.running, on: tracker, at: handoff.endedAt)
-            if let gone = clock.drop { enqueueTimer(nil, knowing: gone) }
+            if clock.dropSingleton { enqueueTimer(nil, knowing: handoff.running) }
         }
         if let tracker = currentTracker(handoff.running.trackerUri) { return settle(on: tracker) }
         let generation = generation, epoch = timerEpoch

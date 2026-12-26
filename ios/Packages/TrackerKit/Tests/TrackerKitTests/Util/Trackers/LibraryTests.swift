@@ -503,7 +503,7 @@ import Testing
     }
 
     @Test func whatStopsABook() {
-        func problem(_ form: BookForm?, today: String? = Self.today) -> String { Library.bookProblem(form, today: today, locale: Units.enUS) }
+        func problem(_ form: BookForm?, today: String? = Self.today) -> String { Library.bookProblem(form, today: today) }
         func reading(_ change: (inout BookForm) -> Void) -> String { problem(Self.with(Self.reading, change)) }
         func done(_ change: (inout BookForm) -> Void) -> String { problem(Self.with(Self.done, change)) }
         #expect(reading { $0.page = "300"; $0.pages = "245" } == "The page is past the last one, 245.")        // 6
@@ -728,17 +728,17 @@ import Testing
     }
 
     @Test func whatStopsAFilm() {
-        func problem(_ change: (inout FilmForm) -> Void) -> String { Library.filmProblem(Self.with(Self.ff, change), today: Self.today, locale: Units.enUS) }
+        func problem(_ change: (inout FilmForm) -> Void) -> String { Library.filmProblem(Self.with(Self.ff, change), today: Self.today) }
         #expect(problem { $0.review = "Great" } == "Give it stars to keep a review: Popfeed keeps a review with its stars.") // 3
         #expect(problem { $0.day = "2026-12-18" } == "That day is still to come.")                             // 4
         #expect(problem { $0.stars = 7; $0.review = "Great" } == "")                                           // 5
         #expect(problem { $0.status = .watchlist; $0.day = "" } == "")                                         // 6
         #expect(problem { $0.status = nil } == "Choose watched or want to watch.")                             // 7
-        #expect(Library.filmProblem(nil, today: nil, locale: Units.enUS) == "Choose watched or want to watch.")
+        #expect(Library.filmProblem(nil, today: nil) == "Choose watched or want to watch.")
         #expect(problem { $0.day = "" } == "Choose the day you watched it.")                                   // 8
         #expect(problem { $0.stars = 7; $0.review = String(repeating: "x", count: 15001) } == "A review holds 15,000 characters at most.") // 9
         #expect(problem { $0.review = "   " } == "")                                                           // 10
-        #expect(Library.filmProblem(Self.with(Self.ff) { $0.day = "2026-12-18" }, today: nil, locale: Units.enUS) == "")
+        #expect(Library.filmProblem(Self.with(Self.ff) { $0.day = "2026-12-18" }, today: nil) == "")
     }
 
     // MARK: 5.1.12 A film's writes, in order
@@ -915,8 +915,8 @@ import Testing
     @Test func theWords() {
         var words = BookStatus.allCases.flatMap { [$0.label, $0.heading] }                                     // 1
         words += [
-            Library.bookProblem(BookForm(status: nil), today: nil, locale: Units.enUS),
-            Library.filmProblem(FilmForm(status: .watched, day: Self.today, review: "x"), today: nil, locale: Units.enUS),
+            Library.bookProblem(BookForm(status: nil), today: nil),
+            Library.filmProblem(FilmForm(status: .watched, day: Self.today, review: "x"), today: nil),
             Library.libraryHero(Self.books, entries: [], now: Self.now, cal: Self.cal)!.note,
             Library.libraryRowWords(Self.books, entries: [], now: Self.now, cal: Self.cal),
             Library.libraryTile(Self.books, entries: [], now: Self.now, cal: Self.cal)!.note,

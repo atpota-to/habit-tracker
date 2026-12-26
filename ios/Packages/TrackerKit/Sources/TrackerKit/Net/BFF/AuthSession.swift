@@ -161,7 +161,6 @@ public final class AuthSession {
     private static let sessionHint = "tracker-had-session"
     /// `DISCARD_CLOCK_WINDOW_MS`: how soon a second sign-out counts as meant.
     private static let discardClockWindow: TimeInterval = 60
-    private static let reading: TimeInterval = AskedAgain.reading / .seconds(1)
     /// What `AuthWords` reads as a sheet somebody closed, and as a host that didn't answer.
     private static let cancelledError = "access_denied"
     private static let noAnswerError = "network request failed"
@@ -580,8 +579,7 @@ public final class AuthSession {
     ///
     /// A clock running only on this device is saved first. When it can't be,
     /// the first call refuses (`"clock"`), and a second within a minute, or
-    /// `discardClock`, signs out and loses it. One that comes before the
-    /// refusal can be read does nothing (`ok` false, no reason).
+    /// `discardClock`, signs out and loses it.
     ///
     /// Changes this phone's storage wouldn't take are sent first, since the
     /// account's queue is only in memory; when they can't be, it refuses
@@ -611,10 +609,8 @@ public final class AuthSession {
 
     private func leave(discardClock: Bool, losing: Int) async -> SignOutResult {
         if !coordinator.settleLocalClock() {
-            let now = clock.now(), warned = clockWarnedAt.map { now.timeIntervalSince($0) }
-            // The end of a double press, with the warning still unread.
-            if let warned, !discardClock, (0 ..< Self.reading).contains(warned) { return SignOutResult(ok: false) }
-            let again = warned.map { $0 < Self.discardClockWindow } ?? false
+            let now = clock.now()
+            let again = clockWarnedAt.map { now.timeIntervalSince($0) < Self.discardClockWindow } ?? false
             guard discardClock || again else {
                 clockWarnedAt = now
                 return SignOutResult(ok: false, reason: "clock")

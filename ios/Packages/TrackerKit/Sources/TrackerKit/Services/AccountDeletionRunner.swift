@@ -42,7 +42,7 @@ public enum DeletionOutcome: Sendable, Hashable {
 /// How a run begins. Every one of them asks what is left first.
 public enum DeletionStart: Sendable, Hashable {
     case everything
-    /// "Go on without them": spaces that still don't load are left, and named at the end.
+    /// "Go on without them": the spaces are left, and named at the end.
     case withoutSpaces
     /// "Delete what our server keeps and leave the rest", from the row it stood in.
     case leaving(DeletionHalt)
@@ -137,10 +137,6 @@ public actor AccountDeletionRunner {
     /// theirs, whether this device knew of any or not.
     private var hasListed = false
 
-    /// "Go on without them" is answered once, for as long as the screen is up:
-    /// every run after it asks for the spaces once and goes on.
-    private var leavesSpaces = false
-
     /// Kept from one run to the next, so Leave the rest can say what is left:
     /// the collections no sign-in of ours may delete from, and the records the
     /// host won't let go of (`collection/rkey`).
@@ -196,7 +192,6 @@ public actor AccountDeletionRunner {
     private func go(_ start: DeletionStart) async -> DeletionOutcome {
         (limited, newRounds, named) = (0, 0, [])
         if start != .serverAgain { closing = nil }
-        if start == .withoutSpaces { leavesSpaces = true }
         deleted = parts.flags.read(parts.did).flag?.deleted ?? 0
         do {
             return .serverDone(try await everything(start))
@@ -223,7 +218,7 @@ public actor AccountDeletionRunner {
         case .everything, .withoutSpaces, .serverAgain:
             (refused, closed) = ([], [])
             try await records()
-            next = try await afterRecords()
+            next = try await afterRecords(start)
         }
         let host = await parts.host()
         while true {
@@ -235,15 +230,14 @@ public actor AccountDeletionRunner {
                 closing = nil
                 named = AccountDeletion.ours(collections)
                 try await records()
-                next = try await afterRecords()
+                next = try await afterRecords(start)
             }
         }
     }
 
-    private func afterRecords() async throws -> Closing {
-        guard leavesSpaces else { return Closing(spacesOff: try await spaces()) }
-        let (left, off) = try await spacesOnce()
-        return Closing(left: .init(spaces: left), spacesOff: off)
+    private func afterRecords(_ start: DeletionStart) async throws -> Closing {
+        guard start == .withoutSpaces else { return Closing(spacesOff: try await spaces()) }
+        return Closing(left: .init(spaces: spacesLeft(await known())))
     }
 
     private func plan(_ closing: Closing, host: String) -> DeletionPlan {
@@ -556,7 +550,7 @@ public actor AccountDeletionRunner {
         throw Exit.halt(.spaces)
     }
 
-    /// Leave the rest, and Go on without them: once, going on whatever it hears.
+    /// Leave the rest: once, going on whatever it hears.
     private func spacesOnce() async throws -> (left: DeletionNote.Spaces?, off: Bool) {
         await say(.spaces)
         once = true

@@ -372,7 +372,7 @@ private extension GroupBoard.Place {
         }
         held.begin(place)
         reads.run(cx, { [cx] in
-            try? await cx.caches.spaceFieldShare.load(space: subject.space, substrate: subject.substrate, did: subject.did)
+            try? await cx.caches.spaceFieldShare.load(space: subject.space, substrate: subject.substrate)
         }) { [weak self] field in
             guard let self else { return }
             if let field { held.land(field) } else { held.fail() }

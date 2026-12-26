@@ -144,17 +144,17 @@ public enum TrackerForm {
     /// `routeTrimWords(system)`: what a public route has cut off each end, in
     /// the reader's units: "500 m", or "0.3 mi". One place at most, rounded
     /// down, so the words never say more is cut than is.
-    public static func routeTrimWords(system: UnitSystem, locale: Locale) -> String {
+    public static func routeTrimWords(system: UnitSystem) -> String {
         let unit: MeasureUnit = system == .imperial ? .mi : .m
         let real = Units.toDisplay(Double(WorkoutRoute.trimMetres), unit.rawValue) ?? 0
         let shown = (real * 10 + 1e-9).rounded(.down) / 10
-        return "\(Units.formatNumberIn(shown, unit.rawValue, trim: true, locale: locale)) \(unit.rawValue)"
+        return "\(Units.formatNumberIn(shown, unit.rawValue, trim: true)) \(unit.rawValue)"
     }
 
     /// `routePublicWords(system)`: what Public means for a route, which the
     /// choice itself can't show.
-    public static func routePublicWords(system: UnitSystem, locale: Locale) -> String {
-        "Routes are public for good once saved. The first and last \(routeTrimWords(system: system, locale: locale)) are cut off before saving."
+    public static func routePublicWords(system: UnitSystem) -> String {
+        "Routes are public for good once saved. The first and last \(routeTrimWords(system: system)) are cut off before saving."
     }
 
     /// `ROUTE_PRIVATE_WORDS`: what A private space means for a route (the card

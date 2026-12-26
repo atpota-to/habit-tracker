@@ -202,7 +202,7 @@ public extension HomeModel {
         }
         // Nothing reads as the phone's "A new week" does: "0 days at 8".
         let none = "No days at "
-        var out = zeroOf(summary.hasPrefix(none) ? "0 days at \(summary.dropFirst(none.count))" : summary, viewer.locale)
+        var out = zeroOf(summary.hasPrefix(none) ? "0 days at \(summary.dropFirst(none.count))" : summary)
         let unit = " \(Figures.figureUnit(FigureHolder(t), viewer: viewer))"
         let digits = out.prefix { $0.isASCII && $0.isNumber }, tail = out[digits.endIndex...]
         if unit.count > 1, !digits.isEmpty, tail.hasPrefix(" day at ") || tail.hasPrefix(" days at "), out.hasSuffix(unit) {

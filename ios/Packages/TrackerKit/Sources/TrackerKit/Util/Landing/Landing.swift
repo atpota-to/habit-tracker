@@ -384,18 +384,15 @@ public enum LandingModel {
     /// time, a project, a measurement, a journal).
     public static let tiles = ["Run", "Water", "Stretch", "Mood", "Reading", "Kitchen reno", "Weight", "Garden log"]
 
-    /// `LANDING_CHALLENGE`, its figures in the reader's signs.
-    public static func challenge(_ locale: Locale) -> LandingChallenge {
-        let km = { (n: Double) in JSFormat.formatFixed(n, 1, locale: locale) }
-        return LandingChallenge(
-            name: "Autumn kilometres", meta: "Public challenge · 13 days left", unit: "km", color: .brick,
-            rows: [
-                .init(id: "jb", rank: 1, name: "Jonas Berg", initials: "JB", value: km(58.3), fraction: 1, you: false),
-                .init(id: "mo", rank: 2, name: "Mira Okafor", initials: "MO", value: km(52), fraction: 52 / 58.3, you: false),
-                .init(id: "you", rank: 3, name: "You", initials: nil, value: km(47.6), fraction: 47.6 / 58.3, you: true),
-            ],
-            line: "\(km(4.4)) km to 2nd. Tonight’s run counts.")
-    }
+    /// `LANDING_CHALLENGE`.
+    public static let challenge = LandingChallenge(
+        name: "Autumn kilometres", meta: "Public challenge · 13 days left", unit: "km", color: .brick,
+        rows: [
+            .init(id: "jb", rank: 1, name: "Jonas Berg", initials: "JB", value: "58.3", fraction: 1, you: false),
+            .init(id: "mo", rank: 2, name: "Mira Okafor", initials: "MO", value: "52.0", fraction: 52 / 58.3, you: false),
+            .init(id: "you", rank: 3, name: "You", initials: nil, value: "47.6", fraction: 47.6 / 58.3, you: true),
+        ],
+        line: "4.4 km to 2nd. Tonight’s run counts.")
 
     /// `landingModel(now)`: the sample week at the Sunday evening on or
     /// before `now`, so a Monday's visitor sees the same whole week as a
@@ -410,7 +407,7 @@ public enum LandingModel {
             LandingTile(tracker: t, model: shortMeta(BoardTiles.tileModel(
                 t, sample.entriesByTracker[t.uri] ?? [], now: moment, ctx: ctx, device: nil, viewer: viewer, cal: cal, locale: locale)))
         }
-        return LandingScreen(moment: moment, sample: sample, tiles: board, challenge: challenge(locale))
+        return LandingScreen(moment: moment, sample: sample, tiles: board, challenge: challenge)
     }
 
     /// `shortMeta(model)`: a trend's "−0.9 kg this month" wraps beside its

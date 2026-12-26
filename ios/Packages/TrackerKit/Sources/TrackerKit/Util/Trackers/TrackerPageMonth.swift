@@ -138,7 +138,7 @@ extension TrackerPage {
         // One place at least, so an average of whole numbers isn't rounded away.
         let places = max(amount.places, 1)
         let k = pow(10, places)
-        let average = Readings.fmtShort(jsRound(mean * k) / k, scale: places, locale: page.locale, viewer: page.viewer)
+        let average = Readings.fmtShort(jsRound(mean * k) / k, scale: places, locale: page.locale)
         return "Average \(average)\(amount.unit.isEmpty ? "" : " \(amount.unit)") · \(days)"
     }
 

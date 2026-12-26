@@ -868,23 +868,6 @@ public struct DatasetSchema: Sendable {
             .map(Self.missing)
     }
 
-    /// `unheldWords(unheld)`: "Reps and Weight need a number, like 12 or 7.5.",
-    /// what columns filled in with what can't be kept are asked for; `""` for
-    /// none.
-    public func unheldWords(_ unheld: [MissingField]) -> String {
-        if unheld.isEmpty { return "" }
-        return "\(unheld.map(\.label).joined(separator: " and ")) \(unheld.count == 1 ? "needs" : "need") a number, like 12 or \(JSFormat.formatNum(7.5, locale: locale))."
-    }
-
-    /// `rowNeeds(missing, unheld, noun)`: why a row can't be logged yet: "Fill
-    /// in Reps to log this row." of what is empty, `unheldWords` of what is
-    /// there and can't be read, or both; `""` when it can.
-    public func rowNeeds(_ missing: [MissingField], unheld: [MissingField], noun: String = "row") -> String {
-        let empty = missing.filter { !unheld.contains($0) }.map(\.label)
-        let fill = empty.isEmpty ? "" : "Fill in \(empty.joined(separator: " and ")) to log this \(noun)."
-        return [fill, unheldWords(unheld)].filter { !$0.isEmpty }.joined(separator: " ")
-    }
-
     private func writtenKeys(_ fields: [FieldDef], _ draft: RowDraft, _ tracker: TrackerRef?, _ seed: EntryRef?) -> [JSONValue?] {
         draftToFields(fields, draft: draft, tracker: tracker, seed: seed).map { $0.raw["key"] }
     }
@@ -934,16 +917,11 @@ public struct DatasetSchema: Sendable {
         if Self.hasType(f, "text") { return Analytics.truthyString(raw["text"]) ?? "" }
         if Self.hasType(f, "choice") { return Analytics.truthyString(raw["choice"]) ?? "" }
         if Units.isNullish(value) { return "" }
-        if holder.isMoving(f) { return clock(Self.movingSeconds(f, value)) }
+        if holder.isMoving(f) { return Workout.movingText(Self.movingSeconds(f, value)) }
         if let measured = Figures.measuredFigureStored(holder.figures, value, holder.opts(f, bare: bare), viewer: viewer) {
             return measured
         }
         return plain(fromStored(Analytics.numberOr0(value), scale: Self.scale(f)), bare ? nil : f)
-    }
-
-    /// A workout's moving time, as its field has it but in the reader's digits.
-    private func clock(_ seconds: Double) -> String {
-        JSFormat.readerDigits(Workout.movingText(seconds), locale: viewer.locale)
     }
 
     /// A real figure at two places at most, then the column's own unit.
@@ -1085,7 +1063,7 @@ public struct DatasetSchema: Sendable {
             guard let best else { continue }
             // A workout's moving time: its longest, as a clock.
             let text = holder.isMoving(f)
-                ? clock(best * Double(Workout.movingUnitSeconds(f.raw)))
+                ? Workout.movingText(best * Double(Workout.movingUnitSeconds(f.raw)))
                 : bestText(best, f, holder)
             out.append("\(Self.nameText(f)) \(text)")
         }

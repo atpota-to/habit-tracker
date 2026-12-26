@@ -135,19 +135,19 @@ extension HealthWords {
 
     /// Over "Keep them" and "Delete them". A workout tracker counts only what
     /// this device copied, in its sport's words.
-    public static func copiedLegend(_ n: Int, sport: String?, _ device: DeviceWord, locale: Locale) -> String {
-        guard let sport else { return "The \(entries(n, locale)) it copied" }
-        return "The \(workouts(n, sport, locale)) \(self.device(device)) copied"
+    public static func copiedLegend(_ n: Int, sport: String?, _ device: DeviceWord) -> String {
+        guard let sport else { return "The \(entries(n)) it copied" }
+        return "The \(workouts(n, sport)) \(self.device(device)) copied"
     }
 
     public static let keepCopied = HealthCardWords(title: "Keep them",
                                                    description: "They stay in your account as they are.")
 
     /// `others`: a workout tracker's rows from a file or another device, which stay.
-    public static func deleteCopied(others: Int, sport: String? = nil, locale: Locale) -> HealthCardWords {
+    public static func deleteCopied(others: Int = 0, sport: String? = nil) -> HealthCardWords {
         let line = "They leave your account. Apps that already read them may keep a copy."
         guard others > 0 else { return HealthCardWords(title: "Delete them", description: line) }
-        let rows = sport.map { workouts(others, $0, locale) } ?? entries(others, locale)
+        let rows = sport.map { workouts(others, $0) } ?? entries(others)
         return HealthCardWords(title: "Delete them",
                                description: "\(line) \(rows) from files or another device \(others == 1 ? "stays" : "stay").")
     }
@@ -155,9 +155,9 @@ extension HealthWords {
     /// The checkbox for what the app saved to Apple Health; `count` nil when
     /// it can't be read, `allowed` false once Apple Health no longer lets the
     /// app change them, which disables it.
-    public static func removeSaved(count n: Int?, allowed: Bool, locale: Locale) -> HealthCardWords {
+    public static func removeSaved(count n: Int?, allowed: Bool) -> HealthCardWords {
         HealthCardWords(
-            title: "Also remove the \(n.map { entries($0, locale) } ?? "entries") this app saved to Apple Health",
+            title: "Also remove the \(n.map(entries) ?? "entries") this app saved to Apple Health",
             description: allowed ? "Left off, \(n == 1 ? "it stays" : "they stay") in Apple Health."
                 : "Apple Health no longer lets this app change \(n == 1 ? "it" : "them"). You can remove \(n == 1 ? "it" : "them") in Apple Health.")
     }
@@ -235,7 +235,7 @@ extension HealthWords {
     public static func copyConfirmWorkout(_ p: HealthPreset, _ tracker: String, _ repo: HealthRepo,
                                           groupName: String? = nil, takeOver: Bool = false, more: Bool = false,
                                           scope: HealthCopyScope, heartRate: Bool, parts: PartsHere, metrics: Bool,
-                                          system: UnitSystem, locale: Locale, _ device: DeviceWord) -> HealthConfirmLines {
+                                          system: UnitSystem, _ device: DeviceWord) -> HealthConfirmLines {
         var lines: [String]
         if more {
             let line = "\(start(tracker)) now keeps more of each \(noun(p)). \(capitalized(plural(p))) from Apple Health that aren’t copied yet are copied this way."
@@ -251,7 +251,7 @@ extension HealthWords {
         if heartRate { lines.append(heartRateStays(device)) }
         switch scope.route {
         case .off: break
-        case .entry: lines.append("The entry also holds its route. \(TrackerForm.routePublicWords(system: system, locale: locale))")
+        case .entry: lines.append("The entry also holds its route. \(TrackerForm.routePublicWords(system: system))")
         case .part:
             lines.append(parts == .writable ? "Your private space holds its route." : TrackerForm.routesUnavailableNote)
         }
@@ -268,7 +268,7 @@ extension HealthWords {
     /// The box for the days this device already shows, which are copied while
     /// the app is open (26 §4).
     public static func copyPast(_ p: HealthPreset, count n: Int, from: String, _ c: Context) -> HealthCardWords {
-        HealthCardWords(title: "Also copy the \(pastCount(n, p, c.dates.locale)) already here",
+        HealthCardWords(title: "Also copy the \(pastCount(n, p)) already here",
                         description: "From \(day(from, c)). Left off, copying starts today. \(whileOpen("copied", n))")
     }
 
@@ -442,14 +442,12 @@ extension HealthWords {
     }
 
     /// Added when the copied entries were deleted.
-    public static func deletedEntries(_ n: Int, sport: String?, locale: Locale) -> String {
-        " Deleted \(sport.map { workouts(n, $0, locale) } ?? entries(n, locale))."
+    public static func deletedEntries(_ n: Int, sport: String?) -> String {
+        " Deleted \(sport.map { workouts(n, $0) } ?? entries(n))."
     }
 
     /// Added once the samples the app saved are gone.
-    public static func removedSamples(_ n: Int, locale: Locale) -> String {
-        " Removed \(number(n, locale)) from Apple Health."
-    }
+    public static func removedSamples(_ n: Int) -> String { " Removed \(number(n)) from Apple Health." }
 
     public static let removeFailed = "Couldn’t remove what it saved to Apple Health. You can remove it in Apple Health."
 
@@ -467,10 +465,10 @@ extension HealthWords {
 
     public static let notSaved = "Couldn’t save that to Apple Health. Try again."
 
-    static func entries(_ n: Int, _ locale: Locale) -> String { count(n, "entry", "entries", locale) }
+    static func entries(_ n: Int) -> String { count(n, "entry", "entries") }
 
     /// "12 runs", "1 ride" (09 `workout.countWords`).
-    static func workouts(_ n: Int, _ sport: String, _ locale: Locale) -> String {
-        Workout.countWords(Double(n), Workout.sportEntry(sport), locale: locale)
+    static func workouts(_ n: Int, _ sport: String) -> String {
+        Workout.countWords(Double(n), Workout.sportEntry(sport), locale: Units.enUS)
     }
 }

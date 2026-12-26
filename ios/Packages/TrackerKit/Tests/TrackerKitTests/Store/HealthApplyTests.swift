@@ -158,7 +158,7 @@ import Testing
         store.applyHealth(HealthApply(choice: nil, linkIn: .record, removeSaved: true), to: water.uri)
         await world.settle()
         #expect(w.health.saved(for: water.uri).isEmpty && w.stored(water) == ["17 = 100", "18 = 200"])
-        #expect(world.messages == [JSText.trim(HealthWords.removedSamples(1, locale: Units.enUS))])
+        #expect(world.messages == [JSText.trim(HealthWords.removedSamples(1))])
         world.dismissToasts()
         // Locked: it says that it couldn't, and nothing else goes back.
         let again = w.link("tea", "water", .write)

@@ -138,7 +138,7 @@ public extension TrackerStore {
     var unitsViewer: UnitsViewer {
         _ = localeRevision
         return UnitsViewer(system: Units.systemFromPreference(preferences?.value["units"]?.stringValue,
-                                                              locale: clock.locale), did: did, locale: clock.locale)
+                                                              locale: clock.locale), did: did)
     }
 
     /// The account's units, on every device.

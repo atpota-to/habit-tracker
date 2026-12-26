@@ -430,7 +430,7 @@ import Testing
                     default: break
                     }
                     var next = place
-                    let effects = next.flow.send(Self.given(event, place.flow, start), now: K.now, cal: K.cal, locale: Units.enUS, tracker: start.tracker,
+                    let effects = next.flow.send(Self.given(event, place.flow, start), now: K.now, cal: K.cal, tracker: start.tracker,
                                                  flags: start.flags)
                     let from = place.flow.step
                     if from == .closed, !effects.isEmpty || next != place { wrong.insert("\(start.name): alive after it closed") }

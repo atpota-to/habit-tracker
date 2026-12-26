@@ -198,18 +198,21 @@ public enum Figures {
 
     /// `displayNumberText(t, display, opts)`: a display number at the
     /// reader's places, no unit. Measured: `formatNumberIn` with the
-    /// measure's trim unless `opts.trim` says otherwise. Free text: at
-    /// `figureDecimals` places, trimmed when `opts.trim`. In the viewer's
-    /// signs; what rounds to nothing has no minus. `""` for nothing.
+    /// measure's trim unless `opts.trim` says otherwise (a lone `-0` loses
+    /// its minus). Free text: en-US at `figureDecimals` places, trimmed when
+    /// `opts.trim`, and no minus fix (`"-0.0"`). `""` for nothing.
     public static func displayNumberText(_ t: FigureHolder?, _ display: JSONValue?, _ opts: FigureOpts = .init(),
                                          viewer: UnitsViewer) -> String {
         let n = jsNumber(display)
         guard !Units.isNullish(display), n.isFinite else { return "" }
         if let m = measureFor(t, opts) {
             let trim = m.trim && opts.trim == nil ? true : opts.trim ?? false
-            return Units.formatNumberIn(.double(n), Units.unitFor(m, opts, viewer: viewer).rawValue, trim: trim, locale: viewer.locale)
+            return Units.formatNumberIn(.double(n), Units.unitFor(m, opts, viewer: viewer).rawValue, trim: trim)
         }
-        return JSFormat.formatPlaces(n, figureDecimals(t, opts, viewer: viewer), trim: opts.trim == true, locale: viewer.locale)
+        let d = figureDecimals(t, opts, viewer: viewer)
+        var s = JSLocaleNumber.fixed(n, digits: d, locale: Units.enUS)
+        if opts.trim == true { s = Units.trimZeros(s) }
+        return s
     }
 
     public static func displayNumberText(_ t: FigureHolder?, _ display: Double, _ opts: FigureOpts = .init(),

@@ -122,8 +122,7 @@ private typealias K = HealthCase
                          heartRate: Bool = true, parts: W.PartsHere = .writable, metrics: Bool = true,
                          system: UnitSystem = .metric) -> HealthConfirmLines {
         W.copyConfirmWorkout(K.preset("workout-\(sport)"), name, repo, groupName: "Runners", takeOver: takeOver, more: more,
-                             scope: scope, heartRate: heartRate, parts: parts, metrics: metrics, system: system,
-                             locale: Units.enUS, .iPhone)
+                             scope: scope, heartRate: heartRate, parts: parts, metrics: metrics, system: system, .iPhone)
     }
 
     @Test func workoutCopyW14toW17() {
@@ -175,8 +174,8 @@ private typealias K = HealthCase
 
     /// The Routes control's words, which the confirmation shares (`trackerForm.js`, read in Node).
     @Test func theRoutesControlsWords() {
-        #expect(TrackerForm.routeTrimWords(system: .metric, locale: Units.enUS) == "500 m" && TrackerForm.routeTrimWords(system: .imperial, locale: Units.enUS) == "0.3 mi")
-        #expect(TrackerForm.routePublicWords(system: .imperial, locale: Units.enUS)
+        #expect(TrackerForm.routeTrimWords(system: .metric) == "500 m" && TrackerForm.routeTrimWords(system: .imperial) == "0.3 mi")
+        #expect(TrackerForm.routePublicWords(system: .imperial)
             == "Routes are public for good once saved. The first and last 0.3 mi are cut off before saving.")
         #expect(TrackerForm.routePrivateWords == "Kept in your private space.")
         #expect(TrackerForm.routesUnavailableNote
@@ -184,19 +183,19 @@ private typealias K = HealthCase
     }
 
     @Test func countsW18() {
-        #expect(W.copiedLegend(12, sport: "run", .iPhone, locale: Units.enUS) == "The 12 runs this iPhone copied")
-        #expect(W.deletedEntries(12, sport: "run", locale: Units.enUS) == " Deleted 12 runs.")
-        #expect(W.workouts(1, "ride", Units.enUS) == "1 ride")
-        #expect(W.workouts(1234, "row", Units.enUS) == "1,234 rows")
-        #expect(W.copiedLegend(214, sport: nil, .iPhone, locale: Units.enUS) == "The 214 entries it copied")
-        #expect(W.deletedEntries(1, sport: nil, locale: Units.enUS) == " Deleted 1 entry.")
-        #expect(W.deleteCopied(others: 3, sport: "run", locale: Units.enUS).description
+        #expect(W.copiedLegend(12, sport: "run", .iPhone) == "The 12 runs this iPhone copied")
+        #expect(W.deletedEntries(12, sport: "run") == " Deleted 12 runs.")
+        #expect(W.workouts(1, "ride") == "1 ride")
+        #expect(W.workouts(1234, "row") == "1,234 rows")
+        #expect(W.copiedLegend(214, sport: nil, .iPhone) == "The 214 entries it copied")
+        #expect(W.deletedEntries(1, sport: nil) == " Deleted 1 entry.")
+        #expect(W.deleteCopied(others: 3, sport: "run").description
             == "They leave your account. Apps that already read them may keep a copy. 3 runs from files or another device stay.")
-        #expect(W.removeSaved(count: 58, allowed: true, locale: Units.enUS) == HealthCardWords(
+        #expect(W.removeSaved(count: 58, allowed: true) == HealthCardWords(
             title: "Also remove the 58 entries this app saved to Apple Health", description: "Left off, they stay in Apple Health."))
-        #expect(W.removeSaved(count: 1, allowed: true, locale: Units.enUS).description == "Left off, it stays in Apple Health.")
-        #expect(W.removeSaved(count: nil, allowed: false, locale: Units.enUS).title == "Also remove the entries this app saved to Apple Health")
-        #expect(W.copiedLegend(214, trackers: 2, locale: Units.enUS) == "The 214 entries copied into 2 trackers")
+        #expect(W.removeSaved(count: 1, allowed: true).description == "Left off, it stays in Apple Health.")
+        #expect(W.removeSaved(count: nil, allowed: false).title == "Also remove the entries this app saved to Apple Health")
+        #expect(W.copiedLegend(214, trackers: 2) == "The 214 entries copied into 2 trackers")
     }
 
     private func workoutExplainer(_ ask: W.WorkoutAsk, _ to: HealthWhere) -> [HealthSentence] {
@@ -388,7 +387,7 @@ private typealias K = HealthCase
             W.continueLabel, W.continueHint, W.tryAgain, W.done, W.lastDays, W.savedToast, W.removeFailed, W.howLogged,
             W.howLoggedLock, W.emptyScreen.title, W.emptyScreen.description, W.elsewhereHeading, W.stopSwipe, W.useHereShort,
             W.allowsHeading, W.allowsText, W.factsTitle, W.stopEverything, W.elsewhereStays, W.stoppedEverything,
-            W.duplicated("Steps copy"), W.logsItself("Steps"), W.onlyInApp("Cycle"), W.removedSamples(58, locale: Units.enUS),
+            W.duplicated("Steps copy"), W.logsItself("Steps"), W.onlyInApp("Cycle"), W.removedSamples(58),
             W.stopEverythingConfirm(trackers: 1).message, W.stopEverythingConfirm(trackers: 3).message,
             W.metricsLine(tracker: "Water"), W.sportTaken(by: "Long runs"), W.pastTitle, W.pastFirstDay, W.pastNoAnswer,
             W.pastTickAll(true), W.pastTickAll(false), W.pastStopped(nil),
@@ -406,7 +405,7 @@ private typealias K = HealthCase
             for spaces in [true, false] {
                 let c = W.Context(device: device, dates: K.words, spaces: spaces)
                 out += W.facts(c).map(\.text)
-                for count in [0, 1, 1234] { out += [W.firstRunStatus(count), W.deletedEntries(count, sport: nil, locale: Units.enUS)] }
+                for count in [0, 1, 1234] { out += [W.firstRunStatus(count), W.deletedEntries(count, sport: nil)] }
             }
             let c = W.Context(device: device, dates: K.words, spaces: true)
             for group in HealthPresetGroup.allCases { out.append(W.groupHeading(group, device)) }
@@ -439,15 +438,15 @@ private typealias K = HealthCase
                     out += [W.readLine(p, saves: on, hasManualEntries: true, heartRate: on, device),
                             W.bothNote(p, copies: on, device), W.savingRefused(p, reads: on)]
                     add(W.joinCheckbox(p, tracker: "Steps", from: "2026-11-01", today: "2026-10-20", isGroup: on, K.words))
-                    add(W.removeSaved(count: on ? 3 : nil, allowed: on, locale: Units.enUS))
+                    add(W.removeSaved(count: on ? 3 : nil, allowed: on))
                     add(W.copyPast(p, count: on ? 5 : 1, from: "2026-03-12", c))
                 }
                 for stops in [[HealthStop.all], [.reading], [.saving], [.copying], [.saving, .copying]] {
                     add(W.stopConfirm(stops, p, tracker: "Water", figuresGo: true, device))
                     out += [W.stopAction(stops), W.stoppedToast(stops, name: "Water", device)]
                 }
-                add(W.deleteCopied(others: 3, sport: p.sport, locale: Units.enUS))
-                out += [W.copiedLegend(3, sport: p.sport, device, locale: Units.enUS), W.copiedLegend(3, trackers: 2, locale: Units.enUS)]
+                add(W.deleteCopied(others: 3, sport: p.sport))
+                out += [W.copiedLegend(3, sport: p.sport, device), W.copiedLegend(3, trackers: 2)]
                 for outcome in outcomes {
                     out.append(W.outcomeTitle(outcome, name: "Water", takeOver: true, device))
                     add(W.outcomeMessage(outcome, name: "Water", device))
@@ -501,7 +500,7 @@ private typealias K = HealthCase
                             for on in [true, false] {
                                 let copy = W.copyConfirmWorkout(p, "Running", repo, takeOver: on, more: !on, scope: scope,
                                                                 heartRate: true, parts: parts, metrics: true,
-                                                                system: on ? .metric : .imperial, locale: Units.enUS, device)
+                                                                system: on ? .metric : .imperial, device)
                                 out += [copy.title] + copy.lines
                                 out += W.explainer([p], trackers: ["Running"], read: true, save: false, where: .tracker, repo: repo,
                                                    firstRun: false, workout: W.WorkoutAsk(
@@ -576,7 +575,7 @@ private typealias K = HealthCase
             for day in [P.today, "2019-02-03"] { add(W.pastCard(HealthPastCard(range: range, firstDay: day), p, c)) }
         }
         for n in [0, 1, 214] {
-            out += [W.pastFound(n, p, locale: Units.enUS), W.pastTicked(n, p, locale: Units.enUS)]
+            out += [W.pastFound(n, p), W.pastTicked(n, p)]
             add(W.pastBox(from: "2019-02-03", count: n, p, c))
             for step in [P.step(limited: true, sport: p.sport, was: was).at(.start), runs(n), runs(n, was: was)] {
                 out += W.pastNotes(step, p, tracker: "Water", c) + [W.pastPrimary(step, box: 0, p, c), W.pastPrimary(step, box: n, p, c),
@@ -658,9 +657,9 @@ private typealias K = HealthCase
     }
 
     @Test func theList() {
-        #expect([0, 1, 1214].map { W.pastFound($0, Self.run, locale: Units.enUS) }
+        #expect([0, 1, 1214].map { W.pastFound($0, Self.run) }
             == ["Apple Health shares no runs from those days.", "1 run found", "1,214 runs found"])
-        #expect([0, 1, 214].map { W.pastTicked($0, Self.run, locale: Units.enUS) } == ["None ticked", "1 run ticked", "214 runs ticked"])
+        #expect([0, 1, 214].map { W.pastTicked($0, Self.run) } == ["None ticked", "1 run ticked", "214 runs ticked"])
         #expect(W.pastTickAll(false) == "Tick all" && W.pastTickAll(true) == "Untick all")
         #expect([HealthPastWorkout.Standing.offered, .here, .elsewhere("Cycling"), .elsewhere(" "), .deletedHere].map(W.pastRow)
             == [nil, "Already here.", "Already in Cycling.", "Already in another tracker.", "You deleted it here."])

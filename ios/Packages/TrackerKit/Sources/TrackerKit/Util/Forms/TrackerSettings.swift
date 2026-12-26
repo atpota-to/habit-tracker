@@ -379,8 +379,7 @@ public enum TrackerSettings {
         }
         func isType(_ name: String) -> Bool { Units.isString(f["type"], name) }
         if !measured, isType("number") || isType("duration"), jsTruthy(f["scale"]) {
-            let scale = jsNumber(f["scale"])
-            bits.append("step \(JSFormat.formatFixed(1 / pow(10, scale), Scale.clamp(f["scale"]), locale: viewer.locale))")
+            bits.append("step \(jsNumberString(1 / pow(10, jsNumber(f["scale"]))))")
         }
         func orElse(_ v: JSONValue?, _ fallback: String) -> String { Units.isNullish(v) ? fallback : jsString(v) }
         if isType("rating") { bits.append("\(orElse(f["min"], "1")) to \(orElse(f["max"], "5"))") }

@@ -292,20 +292,11 @@ public struct UnitsViewer: Sendable, Hashable {
     /// The signed-in DID; nil signed out. `""` is stored as nil, as the JS
     /// registry stores it (`typeof did === 'string' && did ? did : null`).
     public var did: String?
-    /// Whose signs a figure at set places is printed in ("5.90", "5,90"):
-    /// American unless a reader's is given.
-    public var locale: Locale
 
-    public init(system: UnitSystem, did: String?, locale: Locale = Units.enUS) {
+    public init(system: UnitSystem, did: String?) {
         self.system = system
         self.did = did?.isEmpty == false ? did : nil
-        self.locale = locale
     }
-
-    /// `forOthers`: the same reader, for text written once for other people (a
-    /// post, a card), whose figures are printed as American English does,
-    /// since nobody knows where it is read.
-    public var forOthers: UnitsViewer { UnitsViewer(system: system, did: did) }
 }
 
 // MARK: - Units
@@ -325,7 +316,7 @@ public enum Units {
     /// IMPERIAL_REGIONS: the US, Liberia, Myanmar, and the US territories.
     public static let imperialRegions: Set<String> = ["US", "LR", "MM", "PR", "GU", "VI", "AS", "MP", "UM"]
 
-    /// What is written once for others is printed in this one (`UnitsViewer.forOthers`).
+    /// The one print locale (C-159).
     public static let enUS = Locale(identifier: "en_US")
 
     /// `isDimension(id)`: a string naming a dimension (own key).
@@ -444,19 +435,49 @@ public enum Units {
 
     // MARK: Printing (2.1.7)
 
-    /// `formatNumberIn(realDisplay, unitId, { trim })`: grouped, in the
-    /// reader's signs, at the unit's places (0 for an unknown unit), half away
-    /// from zero on the shortest decimal; `trim` drops the zeros at its end;
-    /// what rounds to nothing has no minus. `""` for nil, `.null` or a
+    /// `formatNumberIn(realDisplay, unitId, { trim })`: grouped en-US at the
+    /// unit's places (0 for an unknown unit), half away from zero on the
+    /// shortest decimal; `trim` drops trailing zeros when there is a `.`; a
+    /// lone `-0`, `-0.0`… loses its minus. `""` for nil, `.null` or a
     /// non-finite number.
-    public static func formatNumberIn(_ realDisplay: JSONValue?, _ unit: String?, trim: Bool = false, locale: Locale) -> String {
+    public static func formatNumberIn(_ realDisplay: JSONValue?, _ unit: String?, trim: Bool = false) -> String {
         let n = jsNumber(realDisplay)
         if isNullish(realDisplay) || !n.isFinite { return "" }
-        return JSFormat.formatPlaces(n, decimalsFor(unit), trim: trim, locale: locale)
+        var s = groupNumber(n, decimalsFor(unit))
+        if trim { s = trimZeros(s) }
+        return dropNegativeZero(s)
     }
 
-    public static func formatNumberIn(_ realDisplay: Double, _ unit: String?, trim: Bool = false, locale: Locale) -> String {
-        formatNumberIn(.double(realDisplay), unit, trim: trim, locale: locale)
+    public static func formatNumberIn(_ realDisplay: Double, _ unit: String?, trim: Bool = false) -> String {
+        formatNumberIn(.double(realDisplay), unit, trim: trim)
+    }
+
+    /// `groupNumber(n, d)`: `n.toLocaleString('en-US', { min/max d })` (C-159).
+    static func groupNumber(_ n: Double, _ decimals: Int) -> String {
+        JSLocaleNumber.fixed(n, digits: decimals, locale: enUS)
+    }
+
+    /// `s.includes('.') ? s.replace(/\.?0+$/, '') : s`.
+    static func trimZeros(_ s: String) -> String {
+        guard s.utf8.contains(UInt8(ascii: ".")) else { return s }
+        var bytes = Array(s.utf8)
+        var zeros = 0
+        while let last = bytes.last, last == UInt8(ascii: "0") {
+            bytes.removeLast()
+            zeros += 1
+        }
+        guard zeros > 0 else { return s }
+        if bytes.last == UInt8(ascii: ".") { bytes.removeLast() }
+        return String(decoding: bytes, as: UTF8.self)
+    }
+
+    /// `/^-0(\.0+)?$/.test(s) ? s.slice(1) : s`.
+    static func dropNegativeZero(_ s: String) -> String {
+        let b = Array(s.utf8)
+        guard b.count >= 2, b[0] == UInt8(ascii: "-"), b[1] == UInt8(ascii: "0") else { return s }
+        if b.count == 2 { return String(s.dropFirst()) }
+        guard b.count >= 4, b[2] == UInt8(ascii: "."), b[3...].allSatisfy({ $0 == UInt8(ascii: "0") }) else { return s }
+        return String(s.dropFirst())
     }
 
     // MARK: Pace and speed (2.1.8)
@@ -472,7 +493,7 @@ public enum Units {
     /// (or nil) reads per 1. The clock is 04's `clockText` of
     /// `s / (m / (per.toBase(1) * count))`, `"0:00"` when that rounds to nothing.
     public static func formatPace(seconds: JSONValue?, metres: JSONValue?, per: MeasureUnit? = nil,
-                                  count: Double? = nil, bare: Bool = false, system: UnitSystem, locale: Locale = enUS) -> String {
+                                  count: Double? = nil, bare: Bool = false, system: UnitSystem) -> String {
         let s = jsNumber(seconds)
         let m = jsNumber(metres)
         guard s.isFinite, m.isFinite, s > 0, m > 0 else { return "" }
@@ -480,32 +501,32 @@ public enum Units {
         let c = count.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 1
         let text = DurationText.clockText(s / (m / (unit.toBase(1) * c)))
         let clock = text.isEmpty ? "0:00" : text
-        return JSFormat.readerDigits(bare ? clock : "\(clock) /\(c != 1 ? "\(jsNumberString(c)) " : "")\(unit.rawValue)", locale: locale)
+        if bare { return clock }
+        return "\(clock) /\(c != 1 ? "\(jsNumberString(c)) " : "")\(unit.rawValue)"
     }
 
     public static func formatPace(seconds: Double, metres: Double, per: MeasureUnit? = nil,
-                                  count: Double? = nil, bare: Bool = false, system: UnitSystem, locale: Locale = enUS) -> String {
-        formatPace(seconds: .double(seconds), metres: .double(metres), per: per, count: count, bare: bare, system: system,
-                   locale: locale)
+                                  count: Double? = nil, bare: Bool = false, system: UnitSystem) -> String {
+        formatPace(seconds: .double(seconds), metres: .double(metres), per: per, count: count, bare: bare, system: system)
     }
 
     /// `formatSpeed(seconds, metres, { trim, bare, system })`: "30.0 km/h",
     /// always in the system's speed unit. `""` unless both are finite, the
     /// seconds above zero and the metres not below it.
     public static func formatSpeed(seconds: JSONValue?, metres: JSONValue?, trim: Bool? = nil,
-                                   bare: Bool = false, system: UnitSystem, locale: Locale = enUS) -> String {
+                                   bare: Bool = false, system: UnitSystem) -> String {
         let s = jsNumber(seconds)
         let m = jsNumber(metres)
         guard s.isFinite, m.isFinite, s > 0, m >= 0 else { return "" }
         let speed = Measure(dimension: .speed)
         let opts = FigureOpts(unit: MeasureDimension.speed.unit(system), trim: trim, bare: bare)
         // A forced unit never reads the viewer.
-        return formatMeasure(.double(m / s), speed, opts, viewer: UnitsViewer(system: system, did: nil, locale: locale))
+        return formatMeasure(.double(m / s), speed, opts, viewer: UnitsViewer(system: system, did: nil))
     }
 
     public static func formatSpeed(seconds: Double, metres: Double, trim: Bool? = nil,
-                                   bare: Bool = false, system: UnitSystem, locale: Locale = enUS) -> String {
-        formatSpeed(seconds: .double(seconds), metres: .double(metres), trim: trim, bare: bare, system: system, locale: locale)
+                                   bare: Bool = false, system: UnitSystem) -> String {
+        formatSpeed(seconds: .double(seconds), metres: .double(metres), trim: trim, bare: bare, system: system)
     }
 
     // MARK: Record fields (2.1.9)

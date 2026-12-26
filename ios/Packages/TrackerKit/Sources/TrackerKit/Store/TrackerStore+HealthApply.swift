@@ -368,7 +368,7 @@ extension TrackerStore {
                 }
             }
             guard generation == self.generation else { return }
-            if count > 0 { toasts.push(JSText.trim(HealthWords.removedSamples(count, locale: clock.locale)), .success) }
+            if count > 0 { toasts.push(JSText.trim(HealthWords.removedSamples(count)), .success) }
             if failed { toasts.push(HealthWords.removeFailed, .error) }
         }
     }

@@ -238,6 +238,11 @@ public struct GoalEngine: Sendable {
         var durations = false
         /// Every goal on it counts (a list, a game, a form's rows).
         var basisCount = false
+
+        /// `disp = series.fmt || round`: a figure in a plain label.
+        func disp(_ n: Double) -> String {
+            durations ? DurationText.formatDuration(n) : GoalEngine.round(n)
+        }
     }
 
     private enum Resolved {
@@ -373,7 +378,7 @@ public struct GoalEngine: Sendable {
         if let figure {
             label = "\(figure(current, FigureOpts(bare: true))) / \(figure(target, FigureOpts(trim: true)))"
         } else {
-            label = JSText.trim("\(disp(current, s)) / \(disp(target, s)) \(s.unit)")
+            label = JSText.trim("\(s.disp(current)) / \(s.disp(target)) \(s.unit)")
         }
         return GoalStatus(type: "reach", met: met,
                           progress: Self.clamp01(Self.targetFraction(current, start, target, increases: direction.increases)),
@@ -407,7 +412,7 @@ public struct GoalEngine: Sendable {
             let bounds = FigureOpts(trim: true, bare: true)
             label = JSText.trim("\(figure(current)) (\(figure(min, bounds))\u{2013}\(figure(max, bounds)))")
         } else {
-            label = JSText.trim("\(round(current)) \(s.unit) (\(round(min))\u{2013}\(round(max)))")
+            label = JSText.trim("\(Self.round(current)) \(s.unit) (\(Self.round(min))\u{2013}\(Self.round(max)))")
         }
         return GoalStatus(type: "range", met: current == nil ? nil : met,
                           progress: current == nil ? nil : (met ? 1 : 0), current: current, min: min, max: max,
@@ -438,7 +443,7 @@ public struct GoalEngine: Sendable {
         if let figure {
             label = "\(figure(current, FigureOpts(bare: true))) / \(figure(target, FigureOpts(trim: true)))"
         } else {
-            label = JSText.trim("\(disp(current, s)) / \(disp(target, s)) \(s.unit)")
+            label = JSText.trim("\(s.disp(current)) / \(s.disp(target)) \(s.unit)")
         }
         return GoalStatus(type: "limit", met: met, progress: progress, current: current, target: target,
                           unit: s.unit, direction: direction.text, label: label)
@@ -481,16 +486,11 @@ public struct GoalEngine: Sendable {
         return fromStored(last, scale: scale)
     }
 
-    /// `disp = series.fmt || round`: a figure in a plain label.
-    private func disp(_ n: Double, _ s: Series) -> String {
-        s.durations ? DurationText.formatDuration(n) : round(n)
-    }
-
-    /// `round(n)`: `""` for nil or not finite, else at most two decimals in
-    /// the reader's signs.
-    private func round(_ n: Double?) -> String {
+    /// `round(n)` as a template prints it: `""` for nil or not finite, else
+    /// `Math.round(n * 100) / 100`.
+    private static func round(_ n: Double?) -> String {
         guard let n, n.isFinite else { return "" }
-        return JSFormat.formatFixed(n, 2, trim: true, locale: viewer.locale)
+        return jsNumberString(jsRound(n * 100) / 100)
     }
 
     /// `x || 0` on a number: NaN and -0 are 0.

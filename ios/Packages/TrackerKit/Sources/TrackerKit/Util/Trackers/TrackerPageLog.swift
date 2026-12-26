@@ -6,8 +6,8 @@
 // The sum-goal rule: for a tracker whose goal sums (20 km a week) the amount
 // is ADDED to the day ("Log 5.9 km" on a day with 3 km makes 8.9); every other
 // number SETS the day, and a day already logged says "Saving changes it". A
-// check-in's amount card writes the day's total instead. Editing a past day
-// from History always sets it.
+// check-in's amount card writes the day's total instead (`Readings`' own
+// `NumberWrite`). Editing a past day from History always sets it.
 //
 // Units: a measured amount plans in the person's DISPLAY numbers (km or
 // miles), and every figure the plan offers carries the stored integer it came
@@ -278,7 +278,7 @@ public enum TrackerPageLog {
                 figure = "\(Figures.displayNumberText(holder, .double(value), viewer: viewer)) \(Figures.figureUnit(holder, viewer: viewer))"
             } else {
                 let n = kind == .count ? JSFormat.formatNum(value, locale: locale)
-                    : Readings.fmtReal(value, scale: Double(args.scale), locale: locale, viewer: viewer)
+                    : Readings.fmtReal(value, scale: Double(args.scale), locale: locale)
                 figure = args.unit.isEmpty ? n : "\(n) \(args.unit)"
             }
             if !args.edit, let plan = args.plan, plan.mode == .set, plan.existing != nil { return "Set to \(figure)" }

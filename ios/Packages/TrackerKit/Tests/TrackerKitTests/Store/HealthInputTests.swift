@@ -90,7 +90,7 @@ import Testing
                                    cal: V.london, locale: world.clock.locale, viewer: store.unitsViewer)
         }
         func tap(_ t: RepoRecord) -> OneTapKind? {
-            OneTap.action(for: t, entries: [], running: nil, device: w.device.entry(t.uri), now: world.clock.now(), cal: V.london, locale: Units.enUS)?.kind
+            OneTap.action(for: t, entries: [], running: nil, device: w.device.entry(t.uri), now: world.clock.now(), cal: V.london)?.kind
         }
         func refusal(_ t: RepoRecord) -> String { TrackerPageLog.refusal(for: t, device: w.device.entry(t.uri)) }
         await store.reconcileRecentDays()
@@ -451,7 +451,7 @@ import Testing
         gate.open()
         await world.settle()
         #expect(w.health.saved(for: water.uri).isEmpty)
-        #expect(world.messages == [JSText.trim(HealthWords.removedSamples(1, locale: Units.enUS))])
+        #expect(world.messages == [JSText.trim(HealthWords.removedSamples(1))])
     }
 
     /// Entries of a private space that couldn't be read aren't entries deleted:

@@ -104,7 +104,7 @@ struct HomeDayTests {
         for t in home.today.all {
             let row = try #require(home.rows[t.uri])
             #expect(row.subtitle == b.subtitle(t, b.entriesByTracker[t.uri] ?? []))
-            #expect(row.action == OneTap.action(for: t, entries: b.entriesByTracker[t.uri] ?? [], running: nil, device: nil, now: b.now, cal: B.cal, locale: B.en))
+            #expect(row.action == OneTap.action(for: t, entries: b.entriesByTracker[t.uri] ?? [], running: nil, device: nil, now: b.now, cal: B.cal))
         }
         // The week ledger's footnote says who sees what, so the rows don't.
         let wide = day(b, .wide)

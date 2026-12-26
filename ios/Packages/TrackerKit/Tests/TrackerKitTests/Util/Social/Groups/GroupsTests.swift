@@ -37,10 +37,10 @@ import Testing
         #expect(G.ordinal(0) == "0th" && G.ordinal(-1) == "-1th" && G.ordinal(1.7) == "1st" && G.ordinal(1001) == "1001st")
         #expect(G.ordinal(nil) == "" && G.ordinal(.nan) == "" && G.ordinal(.infinity) == "")
         #expect(G.peopleWords(6) == "6 people" && G.peopleWords(1) == "1 person" && G.memberWords(4) == "4 members")
-        #expect(G.joinedCount(214, locale: Units.enUS) == "214" && G.joinedCount(1200, locale: Units.enUS) == "1.2k" && G.joinedCount(15400, locale: Units.enUS) == "15k")
-        #expect([0, 999, 1000, 1049, 1050, 1250, 9949, 9950, 9999, 10000, 15500, 999_999, -5].map { G.joinedCount($0, locale: Units.enUS) }
+        #expect(G.joinedCount(214) == "214" && G.joinedCount(1200) == "1.2k" && G.joinedCount(15400) == "15k")
+        #expect([0, 999, 1000, 1049, 1050, 1250, 9949, 9950, 9999, 10000, 15500, 999_999, -5].map { G.joinedCount($0) }
             == ["0", "999", "1k", "1k", "1.1k", "1.3k", "9.9k", "10k", "10k", "10k", "16k", "1000k", "0"])
-        #expect(G.joinedCount(nil, locale: Units.enUS) == "0")
+        #expect(G.joinedCount(nil) == "0")
     }
 
     // MARK: When it runs

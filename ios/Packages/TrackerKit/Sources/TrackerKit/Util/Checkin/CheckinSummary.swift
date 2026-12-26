@@ -154,7 +154,6 @@ public struct CheckinSummary: Sendable {
     ///
     /// - Parameter showsStreak: the account shows its streak on its profile.
     public func share(showsStreak: Bool, session: ShareSession?, links: AppLinks) -> SharePayload? {
-        let flow = CheckinFlow(model: flow.model, words: flow.words, locale: flow.locale, viewer: flow.viewer.forOthers)
         let answers = rows.filter { $0.kind == .answered }.map { row -> SummaryAnswer in
             let t = row.item.tracker, entries = reading.entriesByTracker[t.uri] ?? []
             let mine = flow.occurrenceEntries(reading.occurrence, tracker: t, entries: entries)

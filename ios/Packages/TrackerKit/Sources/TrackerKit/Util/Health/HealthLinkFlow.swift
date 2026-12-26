@@ -168,8 +168,6 @@ public struct HealthLinkFlow: Sendable, Hashable {
     private var asked: HealthReceipt?
     /// This device's consent before, which a later change's box adds to.
     private var held: CopyConsent?
-    /// How the reader writes a count, from the event at hand.
-    private var locale = Units.enUS
 
     public init(origin: Origin, original: HealthChoice?, choice: HealthChoice, device: DeviceWord) {
         self.origin = origin
@@ -333,9 +331,8 @@ public struct HealthLinkFlow: Sendable, Hashable {
 
     /// What the person did, or Apple Health answered. An event that doesn't
     /// belong to the step does nothing.
-    public mutating func send(_ event: HealthFlowEvent, now: Date, cal: JSCalendar, locale: Locale, tracker: HealthTrackerFacts,
+    public mutating func send(_ event: HealthFlowEvent, now: Date, cal: JSCalendar, tracker: HealthTrackerFacts,
                               flags: HealthFlags) -> [HealthFlowEffect] {
-        self.locale = locale
         switch (step, event) {
         case (.choose, .setPreset(let id)): setPreset(id, tracker: tracker)
         case (.choose, .setRead(let on)):
@@ -406,7 +403,7 @@ public struct HealthLinkFlow: Sendable, Hashable {
                     if on { ticked += 1 }
                 }
             }
-            return [.announce(HealthWords.pastTicked(ticked, HealthPresets.known(choice.preset), locale: locale))]
+            return [.announce(HealthWords.pastTicked(ticked, HealthPresets.known(choice.preset)))]
         case (.history, .setCopyPast(let on)):
             // Only while the box is there to be ticked.
             _ = change { $0.copyPast = on }
@@ -540,7 +537,7 @@ public struct HealthLinkFlow: Sendable, Hashable {
     /// How many the list has, for a screen reader.
     private var announced: [HealthFlowEffect] {
         guard let past, past.sport != nil, past.range != .start, past.found != nil else { return [] }
-        return [.announce(HealthWords.pastFound(past.listed.count, HealthPresets.known(choice.preset), locale: locale))]
+        return [.announce(HealthWords.pastFound(past.listed.count, HealthPresets.known(choice.preset)))]
     }
 
     /// The list, or that it couldn't be read. An answer that comes after the
@@ -677,7 +674,7 @@ public struct HealthLinkFlow: Sendable, Hashable {
         guard !stopped.isEmpty else { return HealthWords.savedToast }
         let deletes = !keepCopied && stopped.contains { $0 != .saving }
         return HealthWords.stoppedToast(stopped, name: tracker.name, device)
-            + (deletes ? HealthWords.deletedEntries(tracker.copiedCount, sport: tracker.sport, locale: locale) : "")
+            + (deletes ? HealthWords.deletedEntries(tracker.copiedCount, sport: tracker.sport) : "")
     }
 
     private mutating func close() -> [HealthFlowEffect] {

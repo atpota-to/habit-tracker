@@ -392,7 +392,7 @@ public extension Library {
 
     /// What stops the film sheet's Save, in words, or "". With no `today`, no
     /// day is still to come.
-    static func filmProblem(_ form: FilmForm?, today: String?, locale: Locale) -> String {
+    static func filmProblem(_ form: FilmForm?, today: String?) -> String {
         guard let form, let status = form.status else { return "Choose watched or want to watch." }
         if status == .watchlist { return "" }
         if !isDay(form.day) { return "Choose the day you watched it." }
@@ -400,7 +400,7 @@ public extension Library {
         if !JSText.trim(form.review).isEmpty, cleanStars(form.stars) == nil {
             return "Give it stars to keep a review: Popfeed keeps a review with its stars."
         }
-        if graphemeCount(form.review) > filmReviewMax { return reviewTooLong(filmReviewMax, locale) }
+        if graphemeCount(form.review) > filmReviewMax { return "A review holds 15,000 characters at most." }
         return ""
     }
 

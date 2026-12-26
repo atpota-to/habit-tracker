@@ -21,8 +21,6 @@ extension JSONValue {
     /// and one letter of fifteen thousand takes three seconds to lay out.
     static let mostMarks = 8
     static let longestHandle = 253
-    /// What the index writes where it can't confirm an account's handle.
-    static let noHandle = "unknown"
     /// The most a route's line has.
     static let longestRoute = 7200
     /// Far past any record's.
@@ -74,7 +72,6 @@ extension JSONValue {
     private static func held(_ text: String, key: String) -> String? {
         let bytes = text.utf8.count, isParagraphs = paragraphs.contains(key)
         guard bytes > 0 else { return nil }
-        if text == noHandle, key.hasSuffix("handle") { return "" }
         // Almost every text there is: short, and ASCII with no spaces side by side.
         if bytes <= mostOnOneLine, isPlain(text.utf8) { return nil }
         if routes.contains(key) { return bytes > longestRoute ? String(text.unicodeScalars.prefix(longestRoute)) : nil }

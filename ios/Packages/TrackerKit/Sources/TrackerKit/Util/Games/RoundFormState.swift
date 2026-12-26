@@ -43,7 +43,7 @@ public struct RoundFormState: Sendable, Hashable {
         }
     }
 
-    public static func notANumber(_ locale: Locale) -> String { "A number, like 12 or \(JSFormat.formatNum(7.5, locale: locale))" }
+    public static let notANumber = "A number, like 12 or 7.5"
     public static let typeAScore = "Type a score first."
     public static let noFields = "This game has no score columns yet. Add one in its settings."
 
@@ -51,7 +51,7 @@ public struct RoundFormState: Sendable, Hashable {
     public func error(_ input: Input, of t: TrackerRef, locale: Locale) -> String? {
         guard tried else { return nil }
         let errors = Scorecard.roundErrors(Scorecard.roundFields(t), draft, versus: Scorecard.isVersus(t), locale: locale)
-        return (input.side == .mine ? errors.mine : errors.opp).contains(input.key) ? Self.notANumber(locale) : nil
+        return (input.side == .mine ? errors.mine : errors.opp).contains(input.key) ? Self.notANumber : nil
     }
 
     /// The round to write, or nil with what is wrong now said.

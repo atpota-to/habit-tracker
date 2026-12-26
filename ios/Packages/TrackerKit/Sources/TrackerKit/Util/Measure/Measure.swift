@@ -274,7 +274,7 @@ extension Units {
         let unit = forcedUnit(m, opts, viewer: viewer)
         let trim = opts.trim ?? m.trim
         let display = toDisplay(realBase, unit.rawValue)
-        let s = formatNumberIn(display.map(JSONValue.double), unit.rawValue, trim: trim, locale: viewer.locale)
+        let s = formatNumberIn(display.map(JSONValue.double), unit.rawValue, trim: trim)
         return opts.bare ? s : "\(s) \(unit.rawValue)"
     }
 

@@ -46,7 +46,7 @@ public enum OneTap {
     /// Health links, nil for none; it has no default, since leaving it out
     /// would offer a tap on a tracker that fills itself in.
     public static func action(for t: TrackerRef?, entries: [EntryRef], running: RunningClock?, device: HealthDeviceEntry?,
-                              now: Date, cal: JSCalendar, locale: Locale) -> OneTapAction? {
+                              now: Date, cal: JSCalendar) -> OneTapAction? {
         guard let t, !t.uri.isEmpty, !t.tracker.isArchived else { return nil }
         let name = t.tracker.name.isEmpty ? "this tracker" : t.tracker.name
         // Books and Films are kept in their app and added from the row.
@@ -58,7 +58,7 @@ public enum OneTap {
         guard TrackerPage.filledBy(t, device: device) == nil else { return nil }
         switch t.substrate {
         case .number:
-            return number(t, name, entries, now, cal, locale)
+            return number(t, name, entries, now, cal)
         case .time:
             return running?.trackerUri == t.uri
                 ? OneTapAction(kind: .stop, label: "Stop", ariaLabel: "Stop the clock on \(name)")
@@ -84,8 +84,7 @@ public enum OneTap {
         }
     }
 
-    private static func number(_ t: TrackerRef, _ name: String, _ entries: [EntryRef], _ now: Date, _ cal: JSCalendar,
-                               _ locale: Locale) -> OneTapAction {
+    private static func number(_ t: TrackerRef, _ name: String, _ entries: [EntryRef], _ now: Date, _ cal: JSCalendar) -> OneTapAction {
         let logged = Metrics(cal: cal).todayValueScaled(entries.map(\.dayValue), now: now)
         let today = (logged ?? nil) ?? 0
         switch t.tracker.inputMethod {
@@ -97,7 +96,7 @@ public enum OneTap {
             let typed = jsNumber(t.value["entry"]?.objectValue?["step"])
             let step = typed > 0 ? typed : 1
             let scaled = toStored(step, scale: t.tracker.effectiveScale) ?? 0
-            let text = JSFormat.formatNum(step, locale: locale)
+            let text = jsNumberString(step)
             return OneTapAction(kind: .step, label: "+\(text)", ariaLabel: "Add \(text) to \(name)", done: today > 0,
                                 step: scaled == 0 ? 1 : scaled)
         default:

@@ -203,16 +203,10 @@ public struct WorkoutForm: Sendable {
                 return .fix(.cell(row: row.id, key: WorkoutKey.moving.rawValue))
             }
         }
-        for row in rows {
-            let unheld = schema.unheldFigures(open, draft: row.draft, tracker: tracker, seed: row.seed)
-            // A row typed with what can't be kept is no blank one, even with
-            // nothing else in it.
-            if written(row).isEmpty, unheld.isEmpty { continue }
-            // What is empty first, then what is there and can't be read.
-            let empty = schema.missingRequired(open, draft: row.draft, tracker: tracker, seed: row.seed).filter { !unheld.contains($0) }
-            guard let first = empty.first ?? unheld.first else { continue }
-            error = empty.isEmpty ? "\(name(of: row)): \(schema.unheldWords(unheld))"
-                : "\(name(of: row)) needs \(empty.map { $0.label.lowercased() }.joined(separator: " and "))."
+        for row in rows where !written(row).isEmpty || holdsUnheld(row) {
+            let missing = schema.missingRequired(open, draft: row.draft, tracker: tracker, seed: row.seed)
+            guard let first = missing.first else { continue }
+            error = "\(name(of: row)) needs \(missing.map { $0.label.lowercased() }.joined(separator: " and "))."
             return .fix(.cell(row: row.id, key: first.key))
         }
         let filled = filled
@@ -231,6 +225,12 @@ public struct WorkoutForm: Sendable {
 
     private func written(_ row: Row) -> [FieldValue] {
         schema.draftToFields(openFields, draft: row.draft, tracker: tracker, seed: row.seed)
+    }
+
+    /// A row typed with what can't be kept is no blank one, even with nothing
+    /// else in it.
+    private func holdsUnheld(_ row: Row) -> Bool {
+        !schema.unheldFigures(openFields, draft: row.draft, tracker: tracker, seed: row.seed).isEmpty
     }
 
     private mutating func add(_ draft: RowDraft, _ seed: EntryRef?) {

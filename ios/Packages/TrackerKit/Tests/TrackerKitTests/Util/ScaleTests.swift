@@ -42,6 +42,28 @@ import Testing
         #expect(fromStored(1.25, scale: 1) == 0.125)
     }
 
+    @Test func formatStoredRows() {
+        let rows: [(Int, Int?, String)] = [
+            (15, 1, "1.5"), (2675, 2, "26.75"), (-25, 1, "-2.5"), (5, 0, "5"), (1, 3, "0.001"), (5, 2, "0.05"),
+            (125, 2, "1.25"), (-5, 1, "-0.5"), (0, 2, "0.00"), (1_234_567, 6, "1.234567"), (7, 9, "0.000007"),
+            // Node: the quotient has too few bits for the integer's last digit here
+            (8_215_986_821_699_064, 5, "82159868216.99065"), (-8_900_726_992_527_350, 6, "-8900726992.527349"),
+            (4_503_599_627_370_497, 6, "4503599627.370497"),
+        ]
+        for (stored, scale, want) in rows {
+            #expect(formatStored(stored, scale: scale) == want, "formatStored(\(stored), \(String(describing: scale)))")
+        }
+        #expect(formatStored(15, scale: Scale.clamp(0.5)) == "15")
+        // Node: any double, through toFixed
+        let doubles: [(Double, Int?, String)] = [
+            (1.25, 1, "0.1"), (-0.4, 0, "-0"), (1e21, 0, "1e+21"), (-1e21, 2, "-10000000000000000000.00"),
+            (.nan, 2, "NaN"), (2.5, 0, "3"), (-2.5, 0, "-3"),
+        ]
+        for (stored, scale, want) in doubles {
+            #expect(formatStored(stored, scale: scale) == want, "formatStored(\(stored), \(String(describing: scale)))")
+        }
+    }
+
     @Test func clampJSONValue() {
         let rows: [(JSONValue?, Int)] = [
             (.int(2), 2), (.double(2.9), 2), (.string("2"), 0), (.null, 0), (nil, 0), (.int(-3), 0),

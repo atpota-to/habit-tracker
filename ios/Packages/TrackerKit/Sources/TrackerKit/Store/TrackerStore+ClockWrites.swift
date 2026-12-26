@@ -143,13 +143,9 @@ extension TrackerStore {
     /// Its session is there already when it was stopped since, or when this
     /// comes round again.
     func endUnlessLogged(_ running: RunningClock, on tracker: RepoRecord?, at end: String) {
-        guard let tracker, !isLogged(running, among: entries(for: tracker.uri)) else { return }
-        commitClock(running, on: tracker, endedAt: end)
-    }
-
-    /// Whether a clock's session is among its tracker's `rows`.
-    func isLogged(_ running: RunningClock, among rows: [RepoRecord]?) -> Bool {
-        rows?.contains { $0.value["startedAt"]?.stringValue == running.startedAt } ?? false
+        guard let tracker else { return }
+        let isLogged = entries(for: tracker.uri).contains { $0.value["startedAt"]?.stringValue == running.startedAt }
+        if !isLogged { commitClock(running, on: tracker, endedAt: end) }
     }
 }
 

@@ -521,12 +521,8 @@ extension CheckinFlow {
     private static func places(_ t: TrackerRef) -> Readings.Places { Readings.Places(t.value["scale"]) }
 
     /// `fmtReal` ("14.1") and `fmtShort` ("20") at the tracker's places.
-    private func long(_ n: Double, _ p: Readings.Places) -> String {
-        Readings.fmtReal(n, scale: p.raw, locale: locale, viewer: viewer)
-    }
-    private func short(_ n: Double, _ p: Readings.Places) -> String {
-        Readings.fmtShort(n, scale: p.raw, locale: locale, viewer: viewer)
-    }
+    private func long(_ n: Double, _ p: Readings.Places) -> String { Readings.fmtReal(n, scale: p.raw, locale: locale) }
+    private func short(_ n: Double, _ p: Readings.Places) -> String { Readings.fmtShort(n, scale: p.raw, locale: locale) }
 
     private static func withUnit(_ s: String, _ unit: String) -> String { unit.isEmpty ? s : "\(s) \(unit)" }
 

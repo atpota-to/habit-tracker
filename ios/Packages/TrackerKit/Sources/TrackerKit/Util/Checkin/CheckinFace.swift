@@ -226,8 +226,8 @@ public extension CheckinFlow {
         case .time: return "\(jsNumberString(v))m"
         default:
             if let figure = Figures.measuredFigure(FigureHolder(t), v, viewer: viewer) { return figure }
-            let unit = Self.unitOf(t), figure = JSFormat.formatFixed(v, 6, trim: true, locale: locale)
-            return unit.isEmpty ? figure : "\(figure) \(unit)"
+            let unit = Self.unitOf(t)
+            return unit.isEmpty ? jsNumberString(v) : "\(jsNumberString(v)) \(unit)"
         }
     }
 }

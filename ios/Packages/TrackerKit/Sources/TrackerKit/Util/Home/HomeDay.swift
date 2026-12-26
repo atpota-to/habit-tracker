@@ -225,8 +225,7 @@ public struct HomeDay: Sendable, Hashable {
                     tracker: t, name: t.tracker.name.isEmpty ? "Untitled" : t.tracker.name,
                     subtitle: HomeModel.trackerSubtitle(t, entries, now: f.now, ctx: ctx, offProfile: offProfile, device: f.health[t.uri],
                                                         viewer: f.viewer, cal: f.cal, locale: f.locale),
-                    action: OneTap.action(for: t, entries: entries, running: f.running, device: f.health[t.uri], now: f.now, cal: f.cal,
-                                          locale: f.locale)))
+                    action: OneTap.action(for: t, entries: entries, running: f.running, device: f.health[t.uri], now: f.now, cal: f.cal)))
             }) { first, _ in first }
         } else if layout == .phone {
             soFar = HomeModel.soFarToday(trackers: f.listed, entriesByTracker: f.entriesByTracker, config: f.config,

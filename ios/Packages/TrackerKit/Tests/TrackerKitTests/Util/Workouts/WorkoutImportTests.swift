@@ -722,19 +722,19 @@ enum ImportFixtures {
     }
 
     @Test func thePrivacyNote() {
-        func note(_ s: RouteWriteState?) -> ImportPrivacyNote? { I.importPrivacyNote(s, viewer: UnitsViewer(system: .metric, did: nil)) }
+        func note(_ s: RouteWriteState?) -> ImportPrivacyNote? { I.importPrivacyNote(s, system: .metric) }
         #expect(note(.public) == ImportPrivacyNote(kind: .public, text: "Routes are public for good once saved. The first and last 500 m are cut off before saving."))
-        #expect(I.importPrivacyLine(.public, viewer: UnitsViewer(system: .metric, did: nil)) == note(.public)?.text)
-        #expect(I.importPrivacyLine(.public, viewer: UnitsViewer(system: .imperial, did: nil))
+        #expect(I.importPrivacyLine(.public, system: .metric) == note(.public)?.text)
+        #expect(I.importPrivacyLine(.public, system: .imperial)
             == "Routes are public for good once saved. The first and last 0.3 mi are cut off before saving.")
         #expect(note(.private) == ImportPrivacyNote(kind: .space, text: "Routes are kept in your private space.",
                                                     notEncrypted: SpaceCopy.notEncrypted))
-        #expect(I.importPrivacyLine(.private, viewer: UnitsViewer(system: .metric, did: nil)) == "Routes are kept in your private space. A space limits who can ask for the data. It isn’t encrypted: the server that hosts your account, and any app you sign in to, can still read it.")
+        #expect(I.importPrivacyLine(.private, system: .metric) == "Routes are kept in your private space. A space limits who can ask for the data. It isn’t encrypted: the server that hosts your account, and any app you sign in to, can still read it.")
         #expect(note(.unavailable) == ImportPrivacyNote(kind: .note, text: "Private spaces aren’t available here, so no route is saved on this device."))
-        #expect(I.importPrivacyLine(.unavailable, viewer: UnitsViewer(system: .metric, did: nil)) == note(.unavailable)?.text)
+        #expect(I.importPrivacyLine(.unavailable, system: .metric) == note(.unavailable)?.text)
         #expect(note(.loading) == ImportPrivacyNote(kind: .note, text: "Waiting for your private space."))
-        #expect(I.importPrivacyLine(.loading, viewer: UnitsViewer(system: .metric, did: nil)) == "Waiting for your private space.")
-        #expect(note(nil) == nil && I.importPrivacyLine(nil, viewer: UnitsViewer(system: .metric, did: nil)) == nil)
+        #expect(I.importPrivacyLine(.loading, system: .metric) == "Waiting for your private space.")
+        #expect(note(nil) == nil && I.importPrivacyLine(nil, system: .metric) == nil)
     }
 
     @Test func readerRoutes() {
@@ -757,7 +757,7 @@ enum ImportFixtures {
                      I.importedWords(2, F.run(), locale: Units.enUS), I.chooseWords(true), I.description, I.waitingWords, I.nothingWords,
                      I.workoutProblemLine(name: "a.gpx", problem: .noStart),
                      I.workoutProblemLine(name: "a.gpx", problem: .noFigures, count: 3)]
-        words += RouteWriteState.allCases.compactMap { I.importPrivacyLine($0, viewer: UnitsViewer(system: .metric, did: nil)) }
+        words += RouteWriteState.allCases.compactMap { I.importPrivacyLine($0, system: .metric) }
         words += found.map { "\($0.label) \($0.figure) \($0.note ?? "") \($0.routeLabel ?? "")" }
         #expect(words.allSatisfy { !$0.contains("—") && !$0.contains("–") })
     }

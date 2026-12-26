@@ -110,7 +110,7 @@ import Observation
         if status == .idle || status == .offline { set(.loading) }
         isReading = true
         running = reads.run(cx, { [uri, did, space, maxBytes, services = cx.services] in
-            if let space { await Self.inSpace(space, did, uri, services.spaces.of(ask.did)) } else { await Self.byItsHost(did, uri, maxBytes, services.identity) }
+            if let space { await Self.inSpace(space, did, uri, services.spaces) } else { await Self.byItsHost(did, uri, maxBytes, services.identity) }
         }) { [weak self] (answer: Answer) in
             guard let self else { return }
             isReading = false

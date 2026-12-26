@@ -638,9 +638,9 @@ import Testing
         #expect(line(1000, scale: 0, 1250, "de_DE") == "1.250 of 1.000 steps · last week 1.250")
         #expect(line(1250, scale: 0, 1000, "de_DE") == "1.000 of 1.250 steps · last week 1.000")
         #expect(line(1000, scale: 0, 1250, "en_US") == "1,250 of 1,000 steps · last week 1,250")
-        #expect(line(200, scale: 1, 50, "de_DE") == "5,0 of 20 steps · last week 5,0")
-        #expect(line(205, scale: 1, 50, "de_DE") == "5,0 of 20,5 steps · last week 5,0")
-        #expect(line(100_000, scale: 2, 0, "de_DE") == "0 of 1000 steps · last week 0,00")
+        #expect(line(200, scale: 1, 50, "de_DE") == "5.0 of 20 steps · last week 5.0")
+        #expect(line(205, scale: 1, 50, "de_DE") == "5.0 of 20.5 steps · last week 5.0")
+        #expect(line(100_000, scale: 2, 0, "de_DE") == "0 of 1000 steps · last week 0.00")
     }
 
     /// A weekly total of time.

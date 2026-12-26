@@ -493,7 +493,7 @@ import Testing
         for (mine, theirs, bad) in [("1.234,5", "6", (true, false)), ("21", "six", (false, true)), ("1e400", "1e30", (true, true)), ("", "six", (false, true))] {
             (s.match.mine, s.match.theirs) = (mine, theirs)
             #expect(s.canSave && s.save() == .refused && !s.busy && s.error.isEmpty, "\(mine), \(theirs)")
-            #expect((s.scoreErrors.mine == RoundFormState.notANumber(world.locale), s.scoreErrors.theirs == RoundFormState.notANumber(world.locale)) == bad)
+            #expect((s.scoreErrors.mine == RoundFormState.notANumber, s.scoreErrors.theirs == RoundFormState.notANumber) == bad)
         }
         // Their score alone was left out, and the match saved without a word.
         s.match = LogSheetState.Match()

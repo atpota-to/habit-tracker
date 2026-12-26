@@ -495,18 +495,17 @@ public enum Workout {
     /// A pace from record numbers (seconds, metres) in `system`: "5:07 /km",
     /// "1:52 /100 m"; `""` when either is missing, zero or negative.
     public static func paceOf(seconds: Double?, metres: Double?, sport: Sport = Workout.fallback,
-                              system: UnitSystem, bare: Bool = false, locale: Locale = Units.enUS) -> String {
+                              system: UnitSystem, bare: Bool = false) -> String {
         let p = paceDistance(sport, system: system)
         return Units.formatPace(seconds: seconds.map { .double($0) }, metres: metres.map { .double($0) },
-                                per: p.unit, count: Double(p.count), bare: bare, system: system, locale: locale)
+                                per: p.unit, count: Double(p.count), bare: bare, system: system)
     }
 
     /// A speed from record numbers: "24.3 km/h", "15.1 mph"; `""` when either is missing.
     public static func speedOf(seconds: Double?, metres: Double?, system: UnitSystem, bare: Bool = false,
-                               trim: Bool = false, locale: Locale = Units.enUS) -> String {
+                               trim: Bool = false) -> String {
         guard let seconds, let metres else { return "" }
-        return Units.formatSpeed(seconds: seconds, metres: metres, trim: trim ? true : nil, bare: bare, system: system,
-                                 locale: locale)
+        return Units.formatSpeed(seconds: seconds, metres: metres, trim: trim ? true : nil, bare: bare, system: system)
     }
 
     // MARK: Reading a row (2.5.5)
@@ -647,14 +646,14 @@ public enum Workout {
             Figures.measuredFigureStored(h, $0, FigureOpts(field: .column("distance"), system: system, owner: owner),
                                          viewer: viewer)
         } ?? ""
-        let movingTxt = moving.map { JSFormat.readerDigits(DurationText.clockText($0), locale: viewer.locale) } ?? ""
+        let movingTxt = moving.map { DurationText.clockText($0) } ?? ""
         var figure: WorkoutFigureKind?
         var figureText = ""
         if let distance, distance > 0, let moving, moving > 0 {
             figure = sport.figure
             figureText = sport.figure == .speed
-                ? speedOf(seconds: moving, metres: distance, system: sys, locale: viewer.locale)
-                : paceOf(seconds: moving, metres: distance, sport: sport, system: sys, locale: viewer.locale)
+                ? speedOf(seconds: moving, metres: distance, system: sys)
+                : paceOf(seconds: moving, metres: distance, sport: sport, system: sys)
         }
         var others: [ReadingOther] = []
         for k in keys where k != .distance && k != .moving {
