@@ -79,12 +79,17 @@ the flag, what follows a failure, every word), `src/state/deletionStore.js`
 (the flag, `mayWrite`, the done note; it imports no other store),
 `src/services/accountDeletionService.js` (the runner, `eraseAccountOnDevice`),
 `src/screens/settings/DeleteAccount.jsx` and `DeletingAccount.jsx`,
-`scripts/check-account-deletion.mjs`. Changed: `oauth-client-backend.js`;
+`src/hooks/useSignInHost.js` (the sign-in's host, for a page),
+`src/screens/accounts/useForget.js` (Forget's two presses),
+`scripts/check-account-deletion.mjs` over `scripts/deletion-world.mjs` (a fake
+host, server and device), `scripts/preview/deletion.mjs` (every state of §13
+for the harness). Changed: `oauth-client-backend.js`;
 `src/main.jsx`; in `src/app/` `gate.js`, `AppRoot.jsx`, `routes.jsx`,
-`screens.jsx`, `nav.js`, `effects/useBoot.js`, `effects/SignInPrompt.jsx`;
-`src/hooks/useAuth.js`; in `src/state/` `trackerStore.js`, `outbox.js`,
-`spaceStore.js`; `src/services/supporterService.js`; `src/utils/accounts.js`;
-`src/config/pdsHosts.js`; `src/constants/legal.js`;
+`screens.jsx`, `nav.js`, `Shell.jsx`, `PublicLayout.jsx`,
+`effects/useBoot.js`, `effects/SignInPrompt.jsx`; in `src/hooks/`
+`useAuth.js`, `useReminders.js`, `useSupportInfo.js`; in `src/state/` `trackerStore.js`, `outbox.js`,
+`spaceStore.js`; `src/services/supporterService.js`; `src/utils/clock.js`;
+`src/config/pdsHosts.js`; `src/constants/legal.js`, `app.js`;
 `src/screens/settings/SettingsRows.jsx`,
 `src/screens/accounts/AccountsSheet.jsx`, `src/screens/auth/SignIn.jsx`;
 `scripts/check-shell.mjs`, `check-you.mjs`, `check-spaces.mjs`;
@@ -175,7 +180,8 @@ One key on the device, `tracker-deleting-<did>` (`localStorage`; the App
 Group's defaults on iOS):
 
 ```js
-{ v: 1, handle, deleted: 0, total: 1316, spaces: ['at://…'], billing: [], device: null }
+{ v: 1, handle, deleted: 0, total: 1316, spaces: ['at://…'], billing: [],
+  plan: null, device: null }
 ```
 
 - `spaces`: every space of theirs this device knew when they confirmed (the
@@ -183,10 +189,16 @@ Group's defaults on iOS):
 - `billing`: what the status said of their support then (§9.2), for the done
   page when the answer is lost. `null` when it couldn't be read.
 - `total`: null when no whole load had come back; then no total is said.
+- `plan`: null until the one call to the server, then what it was made with:
+  `{ host, spacesOff, left }`, the parts of the note only this device knows.
+  Written before the call goes out, so that an answer that was lost still has
+  its done page, and "it never went out" can be told from "it was lost"
+  (§4.6). Gone again when the call was refused, or when the runner goes back
+  to Records.
 - `device`: null until the server has done its part, then the done page's note
   (below): only this device's copies are left.
 
-**Only Confirm makes one.** Every later write (the count, `device`) reads the
+**Only Confirm makes one.** Every later write (the count, `plan`, `device`) reads the
 key first and does nothing when it is gone. An unreadable one counts as a
 flag. If the key can't be stored, deleting doesn't begin (§13.4).
 
@@ -290,14 +302,19 @@ there.
 One function in each client reads every refusal of `/oauth/session`, for
 whichever account was asked about, **before the token is dropped**: in
 `initialize`, `revalidate`, `switchTo` and `checkAccounts`
-(`oauth-client-backend.js`; the same four in `BFFClient.swift`). On
-`DATA_DELETED`:
+(`oauth-client-backend.js`; the same four in `BFFClient.swift`). An answer
+that doesn't say `authenticated`, true or false (a page of HTML with a 200, a
+wrong turn of a proxy), is no answer: nobody is signed out by it and nothing
+is cleared. On `DATA_DELETED`:
 
 - if the token kept for that DID is no longer the refused one, nothing: a
   sign-in came between;
-- **with a flag** for that DID, this device's own call had worked and its
-  answer was lost: the Device state, then Done, with `support` unknown;
-- **with none**, `eraseAccountOnDevice(did)` (§8), then a toast (§13.6), kept
+- **with a flag** for that DID that has a `plan`, this device's own call had
+  worked and its answer was lost: the Device state, then Done, with `support`
+  unknown;
+- **with none, or one whose call was never made** (another device finished
+  first: what is left at the host isn't known here, so no done page is
+  shown), `eraseAccountOnDevice(did)` (§8), then a toast (§13.6), kept
   in `sessionStorage` (`tracker-erased`) when the page reloads for it. No call
   to `/oauth/logout`: there is nothing left to end.
 
@@ -332,7 +349,9 @@ and reaches nothing that belongs to whichever account is in use (§6, §14).
 3. For each collection: list up to 200 records (`listRecords`, two pages of
    100, always **from the start**: a cursor over a list being deleted from
    skips), delete them in one `applyWrites`, list again, until the list is
-   empty. Small collections may share a batch.
+   empty. Small collections may share a batch. One that has come to its end
+   three times and still gets new records is left to the next round, which
+   counts it (§5.4).
 
    ```js
    applyWrites({ repo: did, writes: [{ $type: 'com.atproto.repo.applyWrites#delete', collection, rkey }] })
@@ -372,7 +391,8 @@ record of §3.1 the store holds for the bar. While `deleted <= total`: "640 of
 
 | The answer | What it does |
 |---|---|
-| no connection, a timeout | waits for `online`, then a new round |
+| no connection while the device says it is offline | waits for `online`, then a new round |
+| no connection or a timeout while it says it is online | as a 5xx: a server that is down looks the same, and "You’re offline" would be untrue |
 | 429 | waits, §5.2 |
 | 401 `FRONTEND_SESSION_INVALID` | §4.4: Sign in |
 | 401 `OAUTH_SESSION_MISSING` | the same, and **Leave the rest** (below): they may no longer be able to sign in there, and our own session is still good |
@@ -381,7 +401,7 @@ record of §3.1 the store holds for the bar. While `deleted <= total`: "640 of
 | the host says the account is **deactivated, suspended, taken down or gone**: `RepoDeactivated`, `RepoSuspended`, `RepoTakendown`, `RepoNotFound`, `AccountDeactivated`, `AccountTakedown` | no app can delete its records now. Says so, with Open bsky.social and **Leave the rest**, at once |
 | 5xx, or an answer that can't be read | lists and tries again after 2, 8 and 30 s; then "bsky.social isn’t answering." with Try again and **Leave the rest** |
 | any other 4xx, or a batch that failed three times | that page one record at a time with `deleteRecord`, then a new round |
-| records that still can't be deleted | goes on with the others; then "bsky.social refused to delete 3 records." with Try again and **Leave the rest** |
+| records that still can't be deleted | goes on with the others (a page whose first 20 are all refused one by one closes its collection); then "bsky.social refused to delete 3 records." with Try again and **Leave the rest** |
 | three rounds in a row that end with new records (its own, or the server's `RECORDS_LEFT`) | "Something else is still saving [App name] records in this account…" with Try again and **Leave the rest** |
 | `RECORDS_LEFT` names collections that the next `describeRepo` doesn't | the account has moved to another host since this sign-in: §4.4's Sign in |
 
@@ -420,8 +440,10 @@ flag's `spaces`, the spaces cache or the snapshot names.
    `spaceService.deleteSpace(agent, space)`. The host deletes the records with
    it.
 3. `refreshSpaces({ force: true })` again. Done when it lists none of theirs;
-   for a known space it never listed, a 4xx says it is gone and anything else
-   that it couldn't be reached.
+   for a known space it never listed, a 4xx (but 401, 408, 429 and
+   `SCOPE_MISSING`) says it is gone and anything else that it couldn't be
+   reached. A space that refuses doesn't keep the others: the rest are done
+   first, then it is said.
 
 **Never another account's.** Before `deleteSpace` the URI is parsed
 (`spaceUri.js`) and its authority must be the flag's DID; before
@@ -457,7 +479,9 @@ and the intents can ask it). It is false when
 
 At Confirm, once the flag is written: `closeForDeletion()` (it bumps
 `sessionGen`, so an answer still under way is dropped), then `await` the drain
-that is running. The queue is **kept, closed**, until the Device state: a Stop
+that is running, for 10 seconds at most: a request that never comes back
+can't keep the deletion from beginning, and what it still saves is found by
+the listing. The queue is **kept, closed**, until the Device state: a Stop
 gives it back. An open composer closes with the overlays. A clock only this
 device holds is dropped, not logged.
 
@@ -475,8 +499,9 @@ device holds is dropped, not logged.
 
 **Then it reads back.** `outbox.getOps(did)` must answer an empty list and
 every key of the table must be absent. A failure in one doesn't stop the
-others. **The session token goes after all of them, and the account's entry in
-the list with it**; with a flag, the flag after that. So whatever stops it, the
+others. **The session token goes after all of them, the account's entry in the
+list just before it** (a page closed between the two would otherwise leave an
+account listed that nothing clears again); with a flag, the flag after that. So whatever stops it, the
 next launch tries again: the flag's `device` is finished before the gate, a
 token that is still there hears `DATA_DELETED` again (the app is signed out
 meanwhile), and an account that couldn't be forgotten is still listed. The
@@ -503,7 +528,7 @@ again."
 | report drafts (`reportDraftKey`, session storage) | an unsent report | the tab's life | removed |
 | the push subscription | reminders | dropped when nobody else here uses it | the same (`forgetPushAccount(did)`) |
 | `tracker-deleting-<did>` | the flag | | removed **last** |
-| the device's own: `tracker-deleted`, `tracker-erased`, `tracker-backend-signin`, `tracker-had-session`, `tracker-push-config`, `tracker-pending-ref`, `tracker-keyboard-shortcuts`, `tracker-friends-scope`, `tracker-appview-url`, `tracker-plc-directory-url`, `ui-theme`, `tracker-update-*`, `screen-error-reload` | no account in them | | kept |
+| the device's own: `tracker-deleted`, `tracker-erased`, `tracker-backend-signin`, `tracker-had-session`, `tracker-push-config`, `tracker-pending-ref`, `tracker-keyboard-shortcuts`, `tracker-friends-scope`, `tracker-appview-url`, `tracker-plc-directory-url`, `ui-theme`, `tracker-update-*`, `screen-error-reload`, and `tracker-spaces-support` from before that was kept per account | no account in them | | kept |
 
 When it was the account in use, it ends as `signOutEverywhere` does: the
 stores reset, the next account if one is signed in here, and
@@ -1130,9 +1155,12 @@ one's create puts the row back and its delete is dropped as a repeat
   accounts, from both hosts: a chain of promises per DID, dropped when it is
   empty;
 - the 60-second filter goes. The newest `commit.rev` of each record is kept in
-  memory (100,000 records, the oldest let go), and an event that isn't newer
-  is ignored. `rev` is the repo's own, the same from both hosts, and a delete
-  carries it;
+  memory (the last 50,000 records at least, 100,000 at most), and an event that
+  isn't newer is ignored. `rev` is the repo's own, the same from both hosts,
+  and a delete carries it;
+- in one batch the deletes go before the upserts. The second host's copy no
+  longer writes a row twice, so a write the database didn't answer is tried
+  twice more, and a value it refuses costs that record, not its batch;
 - a delete in a collection that notifies also deletes the notification it
   caused (`reason_uri`), which holds a copy of the record and is left behind
   today.
@@ -1141,9 +1169,11 @@ one's create puts the row back and its delete is dropped as a repeat
 
 `src/accounts.js#onAccount(event)`:
 
-1. **Is it ours?** One look at `trackerapp_account_dids`; with `active: true`
-   only an account in `trackerapp_away_accounts` matters (kept in memory).
-   Almost every event ends here.
+1. **Is it ours?** One look at `trackerapp_account_dids`, shared by the notices
+   that come together (a wave of takedowns), and none for the other host's copy
+   of a notice; with `active: true` only an account in
+   `trackerapp_away_accounts` matters (kept in memory). Almost every event ends
+   here.
 2. **Is it true?** The event is what one server said, and after a move that
    may be the *old* host. Ask the present one: `com.atproto.sync.getRepoStatus`
    at the host in a fresh DID document.
@@ -1165,9 +1195,12 @@ at the host either. A filter in every view and query instead was turned down:
 one forgotten read shows someone who hid themselves.
 
 Before `set_away` or `delete_account` is called, the DID goes in an in-memory
-set whose commits are dropped, and `db.js`'s writer is drained to the end
-(`flush()` must return a promise of that): a row it held would come back.
-The DID leaves the set when the account is active again.
+set whose creates and updates are dropped (deletes still go), and `db.js`'s
+writer is drained to the end (`flush()` returns a promise of that): a row it
+held would come back. The set is read from the table at launch, before the
+first event. The DID leaves it when its records are about to be read again, a
+day after it was deleted, or when its row is gone from the table because its
+owner came back and deleted it.
 
 ### 11.3 Once a day, and once a week
 
@@ -1176,9 +1209,13 @@ each away account is asked about again and the table above followed (10 s
 each); then `trackerapp_refresh_leaderboard()`, which nothing calls today.
 The 7 days need that day's own answer; after 90, anything but an active
 account is enough, so a host that has gone quiet doesn't keep a row for ever.
+A notice still being asked about when the consumer stops is lost, and the
+weekly look has it.
 
 **Once a week**, one account a second over `trackerapp_next_dids`, for a
-notice missed while the consumer was down: the table above, except that
+notice missed while the consumer was down (the place is kept in
+`tracker-looks.json` beside the cursor, so a restart goes on from there): the
+table above, except that
 
 - **no answer** is `silent`: after 30 days the index's copy goes, and what our
   server keeps never does;
@@ -1190,14 +1227,20 @@ The leaderboard is worked out again when a call said `board`, at most once in
 
 ### 11.4 Reading an account again
 
-`backfill.js`'s `ingest`, `resolvePds` and `listRecords` move to
-`src/ingest.js`, used by both. A host is a stranger's, so: at most 50,000
-records and 10 minutes for one account; a cursor seen before ends it; only
-`https` to a public address; a queue of its own, two at a time, apart from the
-looks; once a day for one account, so one that switches itself on and off
-stays away until the next look. It writes no notifications: they would light
-everyone's bell again for old likes. `backfill.js` skips accounts that are
-away. `DRY_RUN` logs all of this and writes none.
+`backfill.js`'s `ingest` and `listRecords` move to `src/ingest.js`, and
+`resolvePds` to `src/hosts.js` with the questions to a host, used by both. A
+host is a stranger's, so: at most 50,000 records and 10 minutes for one
+account; a cursor seen before ends it; only `https` to a public address, by
+name, without redirects, 10 MB an answer; a queue of its own, two at a time,
+apart from the looks; once a day (20 hours) for one account, so one that
+switches itself on and off stays away until the next look.
+
+Its events go on being written while it is read, and win over what is read. A
+host that stops half way leaves the row, and the next day's look reads it
+again; one that never ends counts as read. The 7 and the 90 days are days in a
+row: an active answer sets `since` to now, even when the reading then fails. It writes no notifications: they
+would light everyone's bell again for old likes. `backfill.js` skips accounts
+that are away. `DRY_RUN` logs all of this and writes none.
 
 ## 12. The host's page
 
@@ -1576,8 +1619,8 @@ For whoever coordinates, once the three parts are in; no builder edits these.
 | backend | `scripts/check-account-delete.mjs`, new, in `npm run check` | every row of §9.1 with fake dependencies; **a table** in any `CREATE TABLE` of `sql/*.sql` that §3.2's list (kept in the script) hasn't, or that 028 doesn't name where the list says it goes; a second call that isn't 200; a token in a query, a form, a body or a cookie; `limit` from the host's headers; one of our codes from a host; `set` outside a callback making a row; each endpoint of §9.3 on the cache it may use |
 | | the same, Stripe | each row of §9.5's table; a cancel that fails is tried again by `/push/send`, with reminders not set up; a `legacy:` row never sent to Stripe |
 | | `check-appstore` | reads `apply` from 028, with its `did` line; `claim` and `unclaimed` |
-| SQL | PGlite over 001 to 028 | two accounts' rows in every table, one deleted, the other's untouched; NULL and nothing changed for a session that ended; run twice; anon and authenticated can call nothing; `set_away` through every pair of words; §10's list |
-| consumer | `scripts/check-accounts.mjs`, new, `npm run check` | each row of §11.2 with a fake host; `RepoNotFound` in HTML, or with no notice, deletes nothing that day; an event for a stranger costs one read; a create still waiting when its delete comes; the second host's late create; a row in the writer when the account goes; `active` reads again with no notification; a repo that never ends |
+| SQL | `backend/scripts/check-account-sql.mjs`, new, in `npm run check`: PGlite over 001 to 028 | two accounts' rows in every table, one deleted, the other's untouched; NULL and nothing changed for a session that ended; run twice; anon and authenticated can call nothing; `set_away` through every pair of words; §10's list |
+| consumer | `jetstream-consumer/scripts/check-accounts.mjs`, new, `npm run check`; `npm run measure`, events a second | each row of §11.2 with a fake host; `RepoNotFound` in HTML, or with no notice, deletes nothing that day; an event for a stranger costs one read; a create still waiting when its delete comes; the second host's late create; a row in the writer when the account goes; `active` reads again with no notification; a repo that never ends |
 | iOS | `AccountDeletionTests`, `AccountDeletionRunnerTests` (TrackerKitTests) | the model and the words beside the web's; the rounds over the fake host; **a switch while it waits: nothing of the other account's is deleted**; `TrackerCollection.allCases` in the order |
 | | `BFFClientTests`, `OutboxTests`, `StoreSignOutTests` | the client's and the store's rows above |
 | | `DeleteAccountTests` (TrackerTests) | each handler's `.erased`; every App Group key and file of §8.2 gone, the other account's there (its unreadable copies too); an intent while it goes on; the views' states, dark, large text and VoiceOver labels |

@@ -74,8 +74,10 @@ import TrackerKit
         var rows: [EntryRef]
         var held: [String: String]
         var names: [String: String]
-        /// All of the clock that a list says.
+        /// All of the clock that a list says, and what says it.
         var today: String
+        var cal: JSCalendar
+        var locale: Locale
         var viewer: UnitsViewer
     }
 
@@ -85,11 +87,11 @@ import TrackerKit
         let from = Listing(
             tracker: tracker, reads: state.reads, rows: store.entries(for: trackerUri), held: store.heldEntryRkeys,
             names: Dictionary(store.trackers.map { ($0.uri, $0.tracker.name) }, uniquingKeysWith: { first, _ in first }),
-            today: clock.cal.dayKey(now), viewer: store.unitsViewer)
+            today: clock.cal.dayKey(now), cal: clock.cal, locale: locale, viewer: store.unitsViewer)
         if let listed, listed.from == from { return listed.as }
         let found = WorkoutImport.importCandidates(
             from.tracker, from.reads, held: from.held, rows: from.rows, trackerNames: from.names, now: now,
-            dates: Dates(cal: clock.cal, words: DateWords(locale: locale, cal: clock.cal)), viewer: from.viewer)
+            dates: Dates(cal: from.cal, words: DateWords(locale: from.locale, cal: from.cal)), viewer: from.viewer)
         listed = (from, found)
         return found
     }

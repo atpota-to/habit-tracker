@@ -54,6 +54,8 @@ import { forgetChallengesOnDevice } from './challengeDevice.js'
 import { withoutDeviceFields } from '../utils/checkin.js'
 import { mergeOccurrenceValues, sameOccurrence } from '../utils/checkinFlowMerge.js'
 import { isRecordNotFound } from '../utils/recordNotFound.js'
+import { mayWriteHere, needsQueueCheck, queueChecked } from './deletionStore.js'
+import { emptiedWords, isOurs } from '../utils/accountDeletion.js'
 
 let agent = null
 let did = null
@@ -106,8 +108,8 @@ let state = { ...INITIAL_STATE }
 // record first, or refuse (confirmSingleton).
 let known = new Set()
 // Check-in occurrences as this device last saw them on the PDS (rkey → value),
-// from a load with no local write pending for that rkey, or from a drain that
-// wrote one. An occurrence's rkey is deterministic (D-2), so another device
+// from a load with no local write pending for that rkey, from a drain that
+// wrote one, or, until either has, from the snapshot (noteOccurrencesHeld). An occurrence's rkey is deterministic (D-2), so another device
 // may have written the same record since: the drain reads the PDS copy and
 // merges against this one (utils/checkinFlowMerge.js) instead of overwriting.
 const _occSeen = new Map()
@@ -183,6 +185,7 @@ function readCache(d) {
 // written away.
 function persist() {
   if (!did) return // signed out: nothing to snapshot, and no key to write it under
+  if (!mayWriteHere(did)) return // the account is being deleted, or this tab missed its end
   try {
     localStorage.setItem(
       cacheKey(did),
@@ -267,8 +270,12 @@ export function initTrackers(agentArg, didArg, handleArg) {
 
   attachConnectivityListeners()
   outbox.countOps(did).then((n) => setSync({ pending: n, online: isOnline() })).catch(() => {})
+  if (cached?.checkinRecords?.length) noteOccurrencesHeld(cached.checkinRecords).catch(() => {})
   resync()
 }
+
+/** Is this the account the store is bound to? */
+export const trackersAreOf = (didArg) => !!didArg && didArg === did
 
 /**
  * Forget the signed-in account: memory back to empty, no agent, and anything
@@ -335,6 +342,22 @@ export function resetTrackers({ forgetSnapshot = false, keepDeviceSubscription =
   initCheckinDevice(null)
   set({ ...INITIAL_STATE })
   setSync({ pending: 0, syncing: false })
+}
+
+/**
+ * Delete account (docs/design/account-deletion.md §7), once its flag is
+ * stored: a load or drain under way drops its answer, and the request that is
+ * out is waited for, a little. Nothing goes on from here (mayWriteHere): the
+ * queue and the snapshot stay as they are, so a Stop's reload has them back.
+ */
+const CLOSE_MS = 10 * 1000
+export async function closeForDeletion() {
+  const draining = _flushP
+  sessionGen++
+  if (_flushTimer) clearTimeout(_flushTimer)
+  _flushTimer = null
+  _sharing = false
+  if (draining) await Promise.race([draining.catch(() => {}), new Promise((done) => setTimeout(done, CLOSE_MS))])
 }
 
 /**
@@ -418,7 +441,8 @@ export function startForegroundResync({ minIntervalMs = FOREGROUND_RESYNC_MIN_MS
 }
 export function useForegroundResync(options) {
   const minIntervalMs = options?.minIntervalMs
-  useEffect(() => startForegroundResync(minIntervalMs != null ? { minIntervalMs } : undefined), [minIntervalMs])
+  const held = !!options?.held
+  useEffect(() => (held ? undefined : startForegroundResync(minIntervalMs != null ? { minIntervalMs } : undefined)), [minIntervalMs, held])
 }
 
 // ---- local writes vs. a load in flight ----
@@ -580,7 +604,7 @@ let appliedLoadSeq = 0
 let retries = 0
 
 export async function load() {
-  if (!agent || !did) return
+  if (!agent || !did || !mayWriteHere(did)) return
   // Offline there's nothing to read. A painted snapshot is already 'ready';
   // without one the store stays 'loading' rather than calling an account it
   // has never read empty and 'ready' (the first-run wizard would open over an
@@ -797,15 +821,44 @@ function resolveClock(timerRec, timerLocal, epochAtStart) {
   }
   return { running: mine, handoff: { running: remote, endedAt: mine.startedAt }, dropSingleton: true }
 }
-function settleClock({ handoff, dropSingleton } = {}) {
+async function settleClock({ handoff, dropSingleton } = {}) {
+  let tracker = null
+  if (handoff) {
+    const [gen, epoch] = [sessionGen, timerEpoch]
+    try {
+      tracker = await clockTracker(handoff.running)
+    } catch {
+      return // both clocks are as they were: the next load finds them again
+    }
+    if (gen !== sessionGen || epoch !== timerEpoch) return
+  }
+  if (handoff) endUnlessLogged(tracker, handoff.running, handoff.endedAt).catch(() => {})
   if (dropSingleton) enqueueTimer(null, handoff?.running).catch(() => {})
-  if (handoff) commitClockAt(handoff.running, handoff.endedAt).catch(() => {})
 }
-// Commit a clock that another one replaced as a session ending at `endedAt`.
-// Nothing to commit for a tracker that's gone or archived, or under a second.
-async function commitClockAt(running, endedAt) {
-  const tracker = currentTracker(running?.trackerUri)
+// The tracker a clock runs on. One this device hasn't read (made on another
+// since its last load) is read off the host, so that the clock's time isn't
+// lost with it. null when it's gone, or not a public one of this account's.
+// Throws when that can't be told yet.
+async function clockTracker(running) {
+  const held = currentTracker(running.trackerUri)
+  if (held) return held
+  const [, repo, collection, rkey] = AT_URI_RE.exec(running.trackerUri) || []
+  if (repo !== did || collection !== C_.time) return null
+  try {
+    const { data } = await agent.com.atproto.repo.getRecord({ repo, collection, rkey })
+    return data?.value ? { uri: running.trackerUri, cid: data.cid || null, rkey, substrate: 'time', value: data.value } : null
+  } catch (e) {
+    if (!isRecordNotFound(e) && retryable(e)) throw e
+    return null
+  }
+}
+// End a clock another one replaced, as a session on `tracker` ending at
+// `endedAt`. Nothing for a tracker that's gone or archived, or under a second;
+// nor when its session is there already: it was stopped since, or this comes
+// round again.
+async function endUnlessLogged(tracker, running, endedAt) {
   if (!tracker || tracker.value?.archivedAt) return
+  if ((state.entriesByTracker[tracker.uri] || []).some((e) => e.value?.startedAt === running.startedAt)) return
   if (!(Date.parse(endedAt) - Date.parse(running.startedAt) >= 1000)) return
   await addTimeEntry(tracker, { startedAt: running.startedAt, endedAt, category: running.category, note: running.note })
 }
@@ -1194,6 +1247,7 @@ export async function syncConnectedTracker(tracker, { history = false, records: 
 
 // Forward-sync every connected tracker (called after each load).
 async function syncAllConnections(trackers) {
+  if (!mayWriteHere(did)) return
   const connected = (trackers || []).filter((t) => hasConnection(t) && !t.value?.archivedAt)
   for (const t of connected) await syncConnectedTracker(t, { history: false })
 }
@@ -1417,13 +1471,48 @@ function scheduleFlush() {
 // enqueued after this flush's snapshot are covered by load()'s outbox
 // reconciliation and the next scheduled flush.)
 export function flush() {
-  if (!agent || !did) return Promise.resolve()
+  if (!agent || !did || !mayWriteHere(did)) return Promise.resolve()
   if (_flushP) return _flushP
   const p = _drainOutbox().finally(() => {
     if (_flushP === p) _flushP = null
   })
   _flushP = p
   return p
+}
+
+// The first drain after a sign-in, with something queued: this device may
+// have been signed out when the account's data was deleted elsewhere, and
+// sending the queue would put a little of it back. An account that lists
+// nothing of ours was emptied since, unless a first run waits here
+// (`preferences`): the queue is dropped, and said. No answer waits, as
+// offline does. → may the drain go on? (account-deletion.md §4.6)
+async function queueStillWanted() {
+  const gen = sessionGen
+  const ops = await outbox.getOps(did)
+  if (gen !== sessionGen) return false
+  if (ops.length && !ops.some((op) => op.type === 'put' && !op.space && op.collection === C_.preferences)) {
+    let listed = null
+    try {
+      listed = (await agent.com.atproto.repo.describeRepo({ repo: did }))?.data?.collections
+    } catch {}
+    if (gen !== sessionGen) return false
+    if (!Array.isArray(listed)) {
+      setSync({ online: isOnline(), syncing: false })
+      return false
+    }
+    if (!listed.some(isOurs)) {
+      try {
+        await outbox.deleteAll(did)
+      } catch {
+        return false
+      }
+      if (gen !== sessionGen) return false
+      ops.forEach((op) => journalFlushed(op, true))
+      pushToast(emptiedWords(ops.length), 'info', 8000)
+    }
+  }
+  queueChecked(did)
+  return true
 }
 
 // The order a pass sends its ops in: the outbox's (by `ts`), except that a
@@ -1696,6 +1785,8 @@ async function _drainOutbox() {
   }
   // The account this drain is for: a sign-out mid-drain stops it.
   const gen = sessionGen
+  if (needsQueueCheck(did) && !(await queueStillWanted())) return
+  if (gen !== sessionGen) return
   // This pass sends what it read, even an op an edit replaces meanwhile, so
   // an entry or folder write queued from now on over one of these may land
   // behind it: it starts its own `since` (sinceFor).
@@ -1727,7 +1818,7 @@ async function _drainOutbox() {
   const held = new Set()
   for (let i = 0; i < ops.length; i++) {
     const op = ops[i]
-    if (gen !== sessionGen) return
+    if (gen !== sessionGen || !mayWriteHere(did)) return
     if (skip.has(op)) continue
     // The leak rule's backstop: every writer refuses to put a space URI in a
     // public record, but an op queued before one of them learned to (the
@@ -1885,6 +1976,9 @@ async function _drainOutbox() {
       }
     }
   }
+  // What went and couldn't be taken out: the next page would send it again,
+  // over whatever was written since.
+  await outbox.store()
   const left = await outbox.countOps(did)
   if (gen !== sessionGen) return
   setSync({ pending: left, syncing: false, online: true })
@@ -2010,6 +2104,7 @@ function enqueue(op) {
 }
 // One write's ops: journaled, queued, and a flush on its way.
 async function enqueueOps(ops) {
+  if (!mayWriteHere(ops[0]?.did)) return
   // Journaled before the first await, so a load landing while they are being
   // stored still keeps them.
   ops.forEach(journalWrite)
@@ -2609,7 +2704,7 @@ function shareDue(cur, event, what = {}) {
     if (content) openBskyCompose({ kind: 'log', trackerUri: cur.uri, firstRun: true, message: content.message, embed: content.embed, link: content.link, ogImageUrl: content.ogImageUrl })
     return
   }
-  shareStore.holdShare(did, cur.uri, event, { ...what, day: svc.todayLocalDate(), post: generateRkey() })
+  shareStore.holdShare(did, cur.uri, event, { ...what, day: svc.todayLocalDate(), tab: TAB, post: generateRkey() })
 }
 
 // What a due post says, from what is logged now; null once it isn't so any
@@ -2640,6 +2735,14 @@ function dueShareContent(cur, w) {
   return before > 0 && valueScaled > before ? logShareContent(cur, { note: entry.value?.note, event: 'record', valueScaled }) : null
 }
 
+// The ledger is the browser's, and an entry another tab logged isn't here until
+// a load brings it: that log's post is that tab's to let go, until its day ends.
+const TAB = generateRkey()
+function loggedInAnotherTab(w) {
+  const isHere = !w.entry || (state.entriesByTracker[w.uri] || []).some((e) => e.rkey === w.entry)
+  return !isHere && !!w.tab && w.tab !== TAB && w.day === svc.todayLocalDate()
+}
+
 // Sends the posts that are due, those a lost connection held back first.
 // Asked after every new log and every resync (launch, back online, the app
 // put in front again); one pass at a time.
@@ -2658,7 +2761,7 @@ async function sendWaitingShares() {
   try {
     for (;;) {
       const w = shareStore.waitingShares(did).find((x) => !tried.has(x.post))
-      if (!w) return
+      if (!w || !mayWriteHere(did)) return
       tried.add(w.post)
       const forget = () => shareStore.dropShare(did, w.uri, w.event)
       const cur = currentTracker(w.uri)
@@ -2670,7 +2773,7 @@ async function sendWaitingShares() {
       const content = w.day === svc.todayLocalDate() && postsItself(cur) ? dueShareContent(cur, w) : null
       // Several logs waiting on one tracker may come to the same words.
       if (!content || said.has(`${w.uri} ${content.message}`)) {
-        if (!milestone) forget()
+        if (!milestone && !loggedInAnotherTab(w)) forget()
         continue
       }
       try {
@@ -3171,22 +3274,20 @@ async function yieldsToAnotherClock(op) {
   if (!Number.isFinite(from) || !Number.isFinite(to)) return false
   // The later start runs, and the earlier one ends where it began.
   if (from < to) {
-    endUnlessLogged(theirs, ours.startedAt)
+    const tracker = await clockTracker(theirs)
+    // Queued before the clock it is of is gone from the host.
+    if (gen === sessionGen) await endUnlessLogged(tracker, theirs, ours.startedAt)
     return false
   }
-  endUnlessLogged(ours, theirs.startedAt)
+  const tracker = await clockTracker(ours)
+  if (gen === sessionGen) await endUnlessLogged(tracker, ours, theirs.startedAt)
+  if (gen !== sessionGen) return false
   if (sameClock(state.runningTimer, ours)) {
     bumpTimerEpoch()
     set({ runningTimer: theirs })
     persist()
   }
   return true
-}
-// Its session is there already when it was stopped since the write was
-// queued, or when the write is sent again.
-function endUnlessLogged(running, endedAt) {
-  if ((state.entriesByTracker[running.trackerUri] || []).some((e) => e.value?.startedAt === running.startedAt)) return
-  commitClockAt(running, endedAt).catch(() => {})
 }
 
 // Start the clock on a tracker. One global timer: if a clock is already running
@@ -5945,6 +6046,20 @@ function noteOccurrencesSeen(records, local) {
     if (!pending(r.rkey)) _occSeen.set(r.rkey, r.value)
   }
   for (const rkey of [..._occSeen.keys()]) if (!seen.has(rkey) && !pending(rkey)) _occSeen.delete(rkey)
+}
+
+// The snapshot's occurrences are what an earlier page last saw, but for one
+// with a write of its own still queued. An edit made before this page has read
+// the PDS builds on them: taken for this device's own answers, they would undo
+// what another device changed since.
+async function noteOccurrencesHeld(records) {
+  const gen = sessionGen
+  const queued = new Set((await outbox.getOps(did)).map((op) => op.key))
+  if (gen !== sessionGen) return
+  for (const r of records) {
+    const key = outbox.opKey(did, C_.checkin, r?.rkey)
+    if (r?.rkey && !queued.has(key) && !journal.has(key) && !_occSeen.has(r.rkey)) _occSeen.set(r.rkey, r.value)
+  }
 }
 
 const isOccurrencePut = (op) => op.type === 'put' && !op.space && op.collection === svc.TRACKER_COLLECTIONS.checkin

@@ -7,8 +7,11 @@
 //     signed in here, each a press away (useAuth().switchAccount: the page
 //     reloads as it), and the signed-out ones, each pressed to sign back in
 //     at its host. Edit signs out of another one (its snapshot and check-in
-//     times go, as a sign-out's do) or forgets a signed-out one. The account
-//     you're in signs out from Settings' Sign out, never here.
+//     times go, as a sign-out's do) or forgets a signed-out one (useForget:
+//     what it never sent goes with it, asked by a second press). The account
+//     you're in signs out from Settings' Sign out, never here. One whose
+//     deletion isn't finished says so, and while the account you're in is
+//     being deleted a line says that waits for as long as you're away.
 //   - add, "Add an account": the handle, looked up as the sign-in page does
 //     (useIdentityLookup); no such handle is said under the field.
 //   - found, "Is this you?": the face, then "Continue at bsky.social" and
@@ -29,7 +32,10 @@ import { NO_HANDLE, handleProblem, signInErrorWords } from '../auth/authWords.js
 import { useOnline } from '../auth/useOnline.js'
 import { useRestored } from '../auth/useRestored.js'
 import { AccountFace, AccountRow } from './AccountFace.jsx'
+import { useForget } from './useForget.js'
 import { useIdentityLookup } from './useIdentityLookup.js'
+import { useFlaggedDids } from '../../state/deletionStore.js'
+import { DELETE_WORDS, UNFINISHED } from '../../utils/accountDeletion.js'
 import { loadAccountProfiles, resolveSignInHost } from '../../services/identityService.js'
 import { accountHandle, accountLabel, needsRefresh, switchPendingWords } from '../../utils/accounts.js'
 import {
@@ -48,7 +54,8 @@ const TITLES = { list: 'Accounts', add: 'Add an account', found: 'Is this you?' 
 const CLOCK_WINDOW_MS = 60 * 1000
 
 export default function AccountsSheet({ open, onClose, intent = null }) {
-  const { accounts, oauthClient, login, switchAccount, unsyncedChanges, signOutAccount, forgetAccount, checkAccounts } = useAuth()
+  const { accounts, oauthClient, login, switchAccount, unsyncedChanges, signOutAccount, checkAccounts } = useAuth()
+  const unfinished = useFlaggedDids()
   const online = useOnline()
   const [step, setStep] = useState(intent === 'add' ? 'add' : 'list')
   const [editing, setEditing] = useState(false)
@@ -190,10 +197,9 @@ export default function AccountsSheet({ open, onClose, intent = null }) {
     setNotice(null)
   }
 
-  const forget = (account) => {
-    forgetAccount(account.did)
-    setNotice(null)
-    if (!others.length && signedOut.length <= 1) setEditing(false)
+  const forgetOne = useForget((text) => setNotice(text ? { text } : null))
+  const forget = async (account) => {
+    if ((await forgetOne(account)) && !others.length && signedOut.length <= 1) setEditing(false)
   }
 
   const say = (words) => {
@@ -297,6 +303,7 @@ export default function AccountsSheet({ open, onClose, intent = null }) {
     )
   }
 
+  const underName = (a) => (unfinished.includes(a.did) ? UNFINISHED : editing ? accountHandle(a) : undefined)
   const busyWords = (a) => (leaving?.what === a.did ? (leaving.switching ? 'Switching' : openingWords(leaving.host)) : '')
 
   return (
@@ -325,13 +332,14 @@ export default function AccountsSheet({ open, onClose, intent = null }) {
 
           {step === 'list' && (
             <>
+              {current && unfinished.includes(current.did) && <p className={s.note}>{DELETE_WORDS.accountsNote}</p>}
               <List label="Signed in here" className={s.list}>
                 {current && <AccountRow account={current} current value={<Icons.check size={18} />} subtitle={accountHandle(current)} />}
                 {others.map((a) => (
                   <AccountRow
                     key={a.did}
                     account={a}
-                    subtitle={editing ? accountHandle(a) : undefined}
+                    subtitle={underName(a)}
                     onClick={editing ? undefined : () => pickOther(a)}
                     busy={busyWords(a)}
                     chevron={editing ? false : undefined}
@@ -355,7 +363,7 @@ export default function AccountsSheet({ open, onClose, intent = null }) {
                       <AccountRow
                         key={a.did}
                         account={a}
-                        subtitle={editing ? accountHandle(a) : undefined}
+                        subtitle={underName(a)}
                         onClick={editing ? undefined : () => pickSignedOut(a)}
                         busy={busyWords(a)}
                         chevron={editing ? false : undefined}

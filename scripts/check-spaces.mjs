@@ -511,8 +511,8 @@ const agent = {
   com: {
     atproto: {
       space: {
-        listSpaces: async () => {
-          if (fake.failList) throw xrpcError(502, 'Bad gateway')
+        listSpaces: async ({ limit } = {}) => {
+          if (fake.failList === true || (fake.failList === 'pages' && limit !== 1)) throw xrpcError(502, 'Bad gateway')
           return { data: { spaces: fake.spaces.map((uri) => ({ uri })) } }
         },
         putRecord: async (p) => {
@@ -556,6 +556,24 @@ S.notListed = await store.refreshSpaces()
 fake.failList = false
 S.named = await store.nameGroup(S.half.uri, { name: '  Crew two ' })
 S.renamedLabel = store.getSpaceState().labelsBySpace[S.half.uri]
+
+// Delete account's words and its plan, from this same store.
+const AD = await import('../src/utils/accountDeletion.js')
+const DW = {}
+{
+  const words = () => AD.spacesForWords(store.getSpaceState(), { did: ME })
+  const theirs = 'at://did:plc:else/space/to.atpota.tracker.group/g9'
+  const plan = async (known) => AD.spacesPlan({ ...(await store.refreshSpaces({ force: true })), reason: store.getSpaceState().reason, known })
+  fake.spaces.push(theirs)
+  DW.listed = [await plan(true), words()]
+  fake.failList = true
+  DW.unread = [await plan(true), await plan(false)]
+  fake.failList = 'pages' // it says it has spaces, and doesn't list them
+  DW.unread.push(await plan(false))
+  fake.failList = false
+  fake.spaces.pop()
+  DW.left = [await plan(true), words().theirs]
+}
 
 // Making a group press by press (utils/groupMaking.js), over the same store
 // and host: New group's and Start something together's one way to make one.
@@ -5076,6 +5094,37 @@ if (!storeSkipped) {
       eq(SW.u2_later, bodyWhole()))
   })
 }
+group('delete account: whose groups, and a list that wasn’t read', () => {
+  const g = (uri, mine) => ({ uri, mine })
+  const words = (state, opts) => AD.spacesForWords(state, { did: 'did:me', ...opts })
+  const lines = (spaces) => AD.goesLines({ spaces }).filter((t) => /group|space/.test(t))
+  check('theirs and others’ told apart, and a list that failed is “unread”, never none', () => {
+    ok(DW.listed[0] === 'delete' && DW.listed[1].theirs && DW.listed[1].mine.length === 1 && DW.listed[1].mine[0].name === 'Crew two', JSON.stringify(DW.listed))
+    eq(DW.unread, ['unread', 'unread', 'unread'])
+    eq(DW.left, ['delete', false])
+  })
+  check('none at all: nothing is said of them', () => {
+    eq(words({}), { any: false, theirs: false, mine: [] })
+    eq(lines(words({})), [])
+    eq(lines(words({}, { named: ['at://x'] })), ['Your private space, and what you added to groups'])
+  })
+  check('a group of theirs: its people counted once with the owner, unreadable said, unread waited for', () => {
+    const state = { groups: [g('a', true), g('b', true), g('c', true), g('d', false)], labelsBySpace: { a: 'Crew km', b: 'Swims' }, membersRead: { a: true, b: false }, membersBySpace: { a: [{ did: 'did:me' }, { did: 'did:x' }], b: [] } }
+    eq(words(state).mine, [
+      { name: 'Crew km', read: true, people: 2 },
+      { name: 'Swims', read: true, people: null },
+      { name: '', read: false, people: null },
+    ])
+    eq(lines(words(state)), [
+      'Your private space, and what you added to groups',
+      '3 groups you made, for everyone in them: Crew km (2 people), Swims (we couldn’t see who’s in it), A group with no name (we couldn’t see who’s in it).',
+      'You stay on the member list of groups you’re in until their owners remove you.',
+    ])
+  })
+  check('only another person’s: no group is said to go', () => {
+    eq(lines(words({ groups: [g('d', false)] })), ['Your private space, and what you added to groups', 'You stay on the member list of groups you’re in until their owners remove you.'])
+  })
+})
 group('copy (spec §7, the honesty rule)', () => {
   check('no em dash, no PDS, never encrypted', () => {
     for (const t of said) {

@@ -33,6 +33,7 @@ public extension TrackerStore {
         // An earlier session's writes are journaled as this one's are: sent
         // while a load is out, one its reads missed still stands.
         for op in queued { journal.write(op) }
+        noteOccurrencesHeld()
         sync.set(online: isOnline, pending: queued.count)
         startResync()
     }

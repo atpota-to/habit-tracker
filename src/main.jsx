@@ -8,7 +8,10 @@
 //   3. The device guards, the update check and the launch update gate
 //      (utils/updateGate.js: a new build found now installs behind the
 //      boot screen and reloads before the old one is drawn).
-//   4. The data router over app/routes.jsx, under StrictMode, with page
+//   4. What a closed page left of a deletion on this device, before anything
+//      is drawn from it (services/accountDeletionService.js#finishClearing).
+//      It needs no network, and there is nearly always nothing.
+//   5. The data router over app/routes.jsx, under StrictMode, with page
 //      transitions (app/viewTransitions.js).
 import React from 'react'
 import ReactDOM from 'react-dom/client'
@@ -18,6 +21,9 @@ import { initTheme } from './app/theme.js'
 import { initMobileAutofocusGuard } from './utils/mobileAutofocus.js'
 import { init as initUpdates } from './utils/versionService.js'
 import { startUpdateGate } from './utils/updateGate.js'
+import { clearingDids } from './state/deletionStore.js'
+import { finishClearing } from './services/accountDeletionService.js'
+import { getOAuthClient } from './hooks/useAuth.js'
 import './ui/fonts.css'
 import './ui/tokens.css'
 import './ui/base.css'
@@ -48,8 +54,11 @@ const router = withPageTransitions(() =>
   }),
 )
 
-ReactDOM.createRoot(document.getElementById('root')).render(
-  <React.StrictMode>
-    <RouterProvider router={router} future={{ v7_startTransition: true }} />
-  </React.StrictMode>,
-)
+const draw = () =>
+  ReactDOM.createRoot(document.getElementById('root')).render(
+    <React.StrictMode>
+      <RouterProvider router={router} future={{ v7_startTransition: true }} />
+    </React.StrictMode>,
+  )
+if (clearingDids().length) finishClearing(getOAuthClient()).catch(() => {}).then(draw)
+else draw()

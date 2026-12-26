@@ -91,6 +91,8 @@ import TrackerKit
         let parts: PartsState
         let device: HealthDeviceEntry?
         let viewer: UnitsViewer
+        let cal: JSCalendar
+        let locale: Locale
         let week: TrackersViewState.Week
         /// A project's linked steps are judged by every other tracker.
         let others: Others?
@@ -106,7 +108,7 @@ import TrackerKit
         return Facts(
             tracker: t, entries: store.readEntries(for: t.uri), minute: Self.minute(now),
             running: runsHere ? reading?.running : nil, liveSeconds: runsHere ? reading?.liveSeconds ?? 0 : 0, parts: store.partsState,
-            device: health?.entry(t.uri), viewer: store.unitsViewer, week: week,
+            device: health?.entry(t.uri), viewer: store.unitsViewer, cal: clock.cal, locale: clock.locale, week: week,
             others: t.substrate == .project ? Facts.Others(trackers: store.trackers, entries: store.effectiveEntriesByTracker) : nil)
     }
 
@@ -124,17 +126,17 @@ import TrackerKit
         return RowWords(
             reading: BoardTiles.rowReading(
                 t, f.entries, now: now, ctx: context(f, now: now), running: f.running, liveSeconds: f.liveSeconds, device: f.device,
-                viewer: f.viewer, cal: clock.cal, locale: clock.locale),
+                viewer: f.viewer, cal: f.cal, locale: f.locale),
             details: BoardTiles.metricLines(
-                t, f.entries, now: now, cal: clock.cal, locale: clock.locale, running: f.running, liveSeconds: f.liveSeconds,
+                t, f.entries, now: now, cal: f.cal, locale: f.locale, running: f.running, liveSeconds: f.liveSeconds,
                 wait: waits ? { FieldPrivacy.metricReadsPrivate(t, $0) } : nil, viewer: f.viewer),
-            tap: OneTap.action(for: t, entries: f.entries, running: f.running, device: f.device, now: now, cal: clock.cal))
+            tap: OneTap.action(for: t, entries: f.entries, running: f.running, device: f.device, now: now, cal: f.cal))
     }
 
     func tile(_ f: Facts, now: Date) -> TileModel {
         BoardTiles.tileModel(
             f.tracker, f.entries, now: now, weekOffset: f.week.rawValue, ctx: context(f, now: now), liveSeconds: f.liveSeconds,
-            device: f.device, viewer: f.viewer, cal: clock.cal, locale: clock.locale)
+            device: f.device, viewer: f.viewer, cal: f.cal, locale: f.locale)
     }
 
     private static func minute(_ now: Date) -> Int { Int((now.timeIntervalSince1970 / 60).rounded(.down)) }

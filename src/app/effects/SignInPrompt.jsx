@@ -25,7 +25,8 @@ export default function SignInPrompt() {
   const { online } = useSync()
   const signIn = () => {
     try {
-      login(session?.handle || session?.did)
+      // The DID: a handle can have changed hands since.
+      login(session?.did || session?.handle)
     } catch (e) {
       pushToast(e?.message || 'Couldn’t start signing in.', 'error')
     }

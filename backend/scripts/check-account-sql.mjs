@@ -549,8 +549,11 @@ await group(`with ${ENTRIES.toLocaleString('en')} entries of theirs`, async () =
     SELECT 'n' || i, CASE WHEN i % 2 = 0 THEN '${ANN}' ELSE '${BEN}' END, '${CAT}', 'like', 'at://x/' || i FROM generate_series(1, ${ENTRIES}) i;
     ANALYZE;`);
   const time = async (fn) => { const t = performance.now(); const r = await fn(); return [Math.round(performance.now() - t), r]; };
-  const [look] = await time(() => q(db, `SELECT did FROM trackerapp.trackerapp_account_dids WHERE did = 'did:plc:strangerstrangerstranger' LIMIT 1`));
-  const plan = (await q(db, `EXPLAIN SELECT did FROM trackerapp.trackerapp_account_dids WHERE did = 'did:plc:strangerstrangerstranger' LIMIT 1`)).map((r) => r['QUERY PLAN']).join('\n');
+  // One stranger's notice, and fifty together, as the consumer asks.
+  const among = (n) => `SELECT did FROM trackerapp.trackerapp_account_dids WHERE did IN (${Array.from({ length: n }, (_, i) => `'did:plc:stranger${i}'`)}) LIMIT 1`;
+  const [look] = await time(() => q(db, among(1)));
+  const [looks] = await time(() => q(db, among(50)));
+  const plan = (await q(db, `EXPLAIN ${among(1)}`)).concat(await q(db, `EXPLAIN ${among(50)}`)).map((r) => r['QUERY PLAN']).join('\n');
   ok(!/Seq Scan on trackerapp_(entry|notif)/.test(plan), `a stranger's notice reads no big table through:\n${plan}`);
   const [page] = await time(() => q(db, `SELECT * FROM trackerapp.trackerapp_next_dids('', 500)`));
   const [refresh] = await time(() => call(db, 'trackerapp_refresh_leaderboard'));
@@ -558,7 +561,7 @@ await group(`with ${ENTRIES.toLocaleString('en')} entries of theirs`, async () =
   ok(r.rows === ENTRIES + 13, `all of them (${r.rows})`);
   ok((await q(db, `SELECT COUNT(*)::int AS n FROM trackerapp.trackerapp_entry_records WHERE did = $1`, [BEN]))[0].n === ENTRIES + 2, 'the other account\'s stay');
   ok(took < 8000, `inside the API roles' own 8 s, in WASM (${took} ms)`);
-  console.log(`    deleted in ${took} ms; the board in ${refresh} ms; "is it ours?" in ${look} ms; a page of accounts in ${page} ms (WASM, one core)`);
+  console.log(`    deleted in ${took} ms; the board in ${refresh} ms; "is it ours?" in ${look} ms, of fifty in ${looks} ms; a page of accounts in ${page} ms (WASM, one core)`);
   await db.close();
 });
 

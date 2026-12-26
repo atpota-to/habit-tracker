@@ -31,6 +31,8 @@ import TrackerKit
         let tracker: TrackerRef?
         let entries: [EntryRef]
         let viewer: UnitsViewer
+        let cal: JSCalendar
+        let locale: Locale
         let minute: Int
     }
 
@@ -92,14 +94,14 @@ import TrackerKit
     private func tile(_ facts: Facts, now: Date) -> WidgetTile {
         if let held = kept[facts.widget.uri], held.facts == facts { return held.tile }
         let tile = Dashboard.widgetTile(
-            facts.widget, tracker: facts.tracker, entries: facts.entries, viewer: facts.viewer, now: now, cal: clock.cal, locale: clock.locale)
+            facts.widget, tracker: facts.tracker, entries: facts.entries, viewer: facts.viewer, now: now, cal: facts.cal, locale: facts.locale)
         kept[facts.widget.uri] = (facts, tile)
         return tile
     }
 
     private func facts(_ widget: WidgetRef, _ tracker: TrackerRef?, now: Date) -> Facts {
         Facts(widget: widget, tracker: tracker, entries: tracker.map { store.entries(for: $0.uri) } ?? [], viewer: store.unitsViewer,
-              minute: Int((now.timeIntervalSince1970 / 60).rounded(.down)))
+              cal: clock.cal, locale: clock.locale, minute: Int((now.timeIntervalSince1970 / 60).rounded(.down)))
     }
 
     // MARK: Arrange

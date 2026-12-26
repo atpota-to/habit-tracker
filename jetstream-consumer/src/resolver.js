@@ -9,7 +9,7 @@
 
 import { config } from './config.js';
 import { logger } from './logger.js';
-import { backfillHandle } from './db.js';
+import { backfillHandle, flush } from './db.js';
 
 const cache = new Map(); // did -> { handle, expires }
 const seen = new Map(); // did -> Set(table) — tables this DID has rows in
@@ -33,6 +33,14 @@ function cachePut(did, handle, ttl) {
 /** Whether we've ever written a record for this DID (so identity events matter). */
 export function isTracked(did) {
   return seen.has(did);
+}
+
+/** The handle when it is known already, so that nothing has to wait; else null. */
+export function knownHandle(did, table) {
+  const cached = cache.get(did);
+  if (!cached || cached.expires <= Date.now()) return null;
+  rememberTable(did, table);
+  return cached.handle;
 }
 
 /**
@@ -78,6 +86,7 @@ export async function onIdentity(did, handle) {
   logger.debug('Identity update', { did, handle });
   const tables = seen.get(did);
   if (!tables) return;
+  await flush(); // a row still waiting has the old one
   for (const table of tables) await backfillHandle(table, did, handle);
 }
 
