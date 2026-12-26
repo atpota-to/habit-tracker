@@ -174,7 +174,7 @@ extension HealthWords {
     private static func pastCopiesValue(_ link: HealthActiveLink, _ p: HealthPreset, _ c: Context) -> String? {
         guard case .copied = link.summary.figures, let copies = link.pastCopies else { return nil }
         guard p.sport != nil else { return "Copied in from \(day(copies.firstDay, c))" }
-        return figuresValue(link.summary.figures, c).map { "\($0), and \(pastCount(copies.count, p, earlier: true))" }
+        return figuresValue(link.summary.figures, c).map { "\($0), and \(pastCount(copies.count, p, earlier: true, c.dates.locale))" }
     }
 
     /// The `Its figures` row's value; nil when it only saves.
