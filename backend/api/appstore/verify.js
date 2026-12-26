@@ -3,12 +3,18 @@
  * once instead of waiting for Apple's notification (docs/SUPPORTERS.md "App
  * Store (iOS)").
  *
- * POST, Bearer session token, JSON { signedTransaction, signedRenewalInfo? }
+ * POST, Bearer session token, JSON { signedTransaction, signedRenewalInfo?, claim? }
  * (StoreKit's VerificationResult.jwsRepresentation). The DID is the
  * session's, never the body's. Answers:
  *   200 { success:true, supporter }             applied (or older than what is stored: then
  *                                               only an unclaimed purchase's did is filled);
  *                                               supporter is the union, as /api/stripe/status
+ *   200 { success:true, supporter, unclaimed:true }  the purchase carries an ID of an account
+ *                                               that isn't here any more (its data was
+ *                                               deleted) and nobody holds it: nothing
+ *                                               written, `supporter` is the caller's own.
+ *                                               `claim: true`, which only Restore sends,
+ *                                               claims it (account-deletion.md §9.6)
  *   400 { success:false, code:'invalid' }       didn't verify, or isn't a JWS
  *   401 { success:false, authenticated:false }  no or invalid session (503 when the
  *                                               session store failed: retry)
@@ -59,8 +65,14 @@ async function handleVerify(req, res, deps) {
 
     const tokenDid = e.token ? await deps.appleDb.didForToken(e.token) : null;
     const existing = await deps.entitlements.byExternalId('apple', e.externalId);
-    const claim = claimFor({ sessionDid: did, tokenDid, existingDid: existing && existing.did });
+    const claim = claimFor({
+      sessionDid: did, tokenDid, existingDid: existing && existing.did, token: e.token, claim: req.body.claim === true,
+    });
     if (claim.conflict) return res.status(409).json({ success: false, code: claim.conflict });
+    if (claim.unclaimed) {
+      const { supporter } = await readSupport(did, { store: deps.entitlements, nowMs });
+      return res.status(200).json({ success: true, supporter, unclaimed: true });
+    }
 
     // A purchase nobody held when it was read is applied without a did, then
     // claimed on its own (the claim fills only an empty did, atomically): an
@@ -78,9 +90,10 @@ async function handleVerify(req, res, deps) {
         if (stored && stored.did && stored.did !== did) return res.status(409).json({ success: false, code: 'other_account' });
       }
     }
-    // Bought outside the app (an offer code in the App Store) or before tokens:
-    // stamp this DID's token on it so later notifications name the DID too.
-    if (!e.token && claim.claimed && landed && deps.setAppAccountToken) {
+    // Bought outside the app (an offer code in the App Store), before tokens, or
+    // by an account that was deleted: stamp this DID's token on it so later
+    // notifications name the DID too, and the app's own comparison is right.
+    if (claim.claimed && landed && deps.setAppAccountToken) {
       try {
         await deps.setAppAccountToken(environment, e.externalId, await deps.appleDb.tokenFor(did));
       } catch (err) {

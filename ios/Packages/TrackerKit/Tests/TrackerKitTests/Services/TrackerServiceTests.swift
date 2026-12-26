@@ -117,8 +117,8 @@ struct TrackerServiceTests {
 
     /// A host whose cursors go in a circle would be read for ever, and part of
     /// a list is not one.
-    @Test(arguments: [["c1", "c1"], ["c1", "c2", "c1"]])
-    func cursorsInACircle(_ cursors: [String]) async {
+    @Test(arguments: [["c1", "c1"], ["c1", "c2", "c1"], [["after": 3], ["after": 3]], [["c1"], "c1"]] as [[JSONValue]])
+    func cursorsInACircle(_ cursors: [JSONValue]) async {
         let host = ScriptedRepoAgent.circling(cursors, "records", ["uri": "at://did:plc:x/a.b.c/3c", "value": [:]])
         let service = TrackerService(agent: host, ids: SequenceIDSource(), clock: Self.clock)
         for read in [{ _ = try await service.loadOwnCollection(did: Self.me, collection: "a.b.c") },

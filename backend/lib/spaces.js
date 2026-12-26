@@ -50,6 +50,12 @@ const credentialCache = new TtlCache({ ttlMs: 90 * 60 * 1000, max: 500 });
 const spaceHostCache = new TtlCache({ ttlMs: 10 * 60 * 1000, max: 2000 });
 const repoHostCache = new TtlCache({ ttlMs: 10 * 60 * 1000, max: 5000 });
 
+// How long one host has for all the pages of a list. A member's host that never
+// answers, or always has another page, is a member who couldn't be read; without
+// a limit it holds the whole group up until the function is stopped (30 s, for a
+// challenge's three collections one after another).
+const HOST_READ_MS = 8000;
+
 const SPACE_NSID_RE = /^com\.atproto\.(space|simplespace)\.[a-zA-Z][a-zA-Z0-9]*$/;
 
 /** Is this NSID one of the Spaces methods we pass through raw? */
@@ -82,7 +88,8 @@ function parseSpaceUri(uri) {
 
 /**
  * Call an XRPC method through the user's OAuth session without the SDK.
- * Mirrors the Agent's `{ data }` result shape so proxy.js can treat it the same.
+ * Mirrors the Agent's `{ data, headers }` result shape so proxy.js can treat it
+ * the same; a failure carries the answer's headers too (its rate limit).
  */
 async function rawXrpc(session, nsid, { method = 'GET', params = {}, body = null } = {}) {
   let path = `/xrpc/${nsid}`;
@@ -103,8 +110,10 @@ async function rawXrpc(session, nsid, { method = 'GET', params = {}, body = null
   }
 
   const res = await session.fetchHandler(path, init);
-  return { data: await readXrpcResponse(res, nsid) };
+  return { data: await readXrpcResponse(res, nsid), headers: headersOf(res) };
 }
+
+const headersOf = (res) => (res.headers && typeof res.headers.entries === 'function' ? Object.fromEntries(res.headers.entries()) : {});
 
 /**
  * Parse an XRPC response, throwing a proxy-shaped error on failure.
@@ -130,6 +139,7 @@ async function readXrpcResponse(res, label) {
   const err = new Error(parsed?.message || `${label} failed (HTTP ${res.status})`);
   err.status = res.status;
   err.error = parsed?.error;
+  err.headers = headersOf(res);
   throw err;
 }
 
@@ -341,8 +351,8 @@ function evictCredentials(userDid) {
 
 // ─── reads with a credential ────────────────────────────────────────────────
 
-/** A GET against a repo/space host, authorized by the space credential. */
-async function credentialedGet(entry, hostOrigin, nsid, params) {
+/** A GET against a repo/space host, authorized by the space credential, until `signal` aborts. */
+async function credentialedGet(entry, hostOrigin, nsid, params, signal) {
   const url = new URL(`/xrpc/${nsid}`, hostOrigin);
   for (const [k, v] of Object.entries(params || {})) {
     if (v === undefined || v === null) continue;
@@ -350,13 +360,18 @@ async function credentialedGet(entry, hostOrigin, nsid, params) {
   }
   // htu excludes the query string per RFC 9449.
   const proof = await dpopProof(entry.key, 'GET', `${url.origin}${url.pathname}`, entry.credential);
-  const res = await fetch(url, {
-    headers: {
-      authorization: `DPoP ${entry.credential}`,
-      dpop: proof,
-    },
-  });
-  return readXrpcResponse(res, nsid);
+  try {
+    const res = await fetch(url, {
+      headers: {
+        authorization: `DPoP ${entry.credential}`,
+        dpop: proof,
+      },
+      signal,
+    });
+    return await readXrpcResponse(res, nsid);
+  } catch (e) {
+    throw signal.aborted ? httpError(504, `${nsid}: the host took too long`) : e;
+  }
 }
 
 /**
@@ -372,8 +387,9 @@ function rowsOf(page, key) {
 /** The next cursor, none after the last page. One seen before would read the same pages for ever. */
 function nextCursor(seen, page) {
   const cursor = page.cursor || undefined;
-  if (seen.has(cursor)) throw httpError(502, "The host's list goes in a circle");
-  if (cursor) seen.add(cursor);
+  // By its words: JSON makes an object cursor a new one in every answer.
+  if (cursor && seen.has(String(cursor))) throw httpError(502, "The host's list goes in a circle");
+  if (cursor) seen.add(String(cursor));
   return cursor;
 }
 
@@ -383,13 +399,14 @@ async function listSpaceRepos(entry, spaceUri) {
   const host = await resolveSpaceHost(parsed.authority);
   const dids = [];
   const seen = new Set();
+  const signal = AbortSignal.timeout(HOST_READ_MS);
   let cursor;
   do {
     const page = await credentialedGet(entry, host, 'com.atproto.space.listRepos', {
       space: parsed.spaceUri,
       limit: 100,
       cursor,
-    });
+    }, signal);
     for (const r of rowsOf(page, 'repos')) if (r?.did) dids.push(r.did);
     cursor = nextCursor(seen, page);
   } while (cursor && dids.length < 1000);
@@ -401,6 +418,7 @@ async function listMemberRecords(entry, spaceUri, did, collection) {
   const host = await resolveRepoHost(did);
   const out = [];
   const seen = new Set();
+  const signal = AbortSignal.timeout(HOST_READ_MS);
   let cursor;
   do {
     const page = await credentialedGet(entry, host, 'com.atproto.space.listRecords', {
@@ -409,7 +427,7 @@ async function listMemberRecords(entry, spaceUri, did, collection) {
       collection,
       limit: 100,
       cursor,
-    });
+    }, signal);
     for (const r of rowsOf(page, 'records')) {
       out.push({
         did,

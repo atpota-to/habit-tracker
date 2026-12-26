@@ -261,6 +261,7 @@ struct IdentityTests {
             (.json(["error": "RecordNotFound", "message": "Record not found"], status: 404), .missing),
             (.json(["error": "InvalidRequest", "message": "Could not locate record: at://x"], status: 400), .missing),
             (.text("record not found", status: 404), .missing),
+            (.text("\"record not found\"", status: 404), .missing), (.text("[\"record not found\"]", status: 404), .missing),
             (.json(["error": "RepoTakendown", "message": "Repo is unavailable"], status: 400), .missing),
             (.text("<html><body>404 Not Found</body></html>", status: 404), .failed),
             (.text(" <p>DNS record not found</p>", status: 404), .failed),

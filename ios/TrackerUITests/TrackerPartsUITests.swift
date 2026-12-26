@@ -241,6 +241,8 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
         mine.tap()
         mine.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + "60")
         keep.tap()
+        // On an iPad the number pad is a popover: the first press only closes it.
+        if !keep.waitForNonExistence(timeout: 3) { keep.tap() }
         XCTAssertTrue(starting("Round 1. You 60", in: app).waitForExistence(timeout: 10))
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Fri 16'"))
         XCTAssertTrue(row.matching(NSPredicate(format: "label CONTAINS 'Won'")).firstMatch.waitForExistence(timeout: 10))
