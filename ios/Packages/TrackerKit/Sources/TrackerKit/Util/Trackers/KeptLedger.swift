@@ -326,15 +326,14 @@ public extension Kept {
     /// today, or yesterday while today is still open.
     private static func dailyRun(_ byDay: [String: [EntryRef]], now: Date, cal: JSCalendar, kept: (String) -> Bool) -> Int {
         var day = now
-        if !kept(cal.dayKey(day)) { day = cal.addingDays(-1, to: day) }
+        if !kept(cal.dayKey(day)) { day = cal.dayBefore(day) }
         let first = byDay.keys.reduce(cal.dayKey(day)) { Analytics.precedes($1, $0) ? $1 : $0 }
         var run = 0
-        // As `habitStreak`: a day kept is one of `byDay`'s, so its count ends
-        // the walk where the day before is the same day again (31 December
-        // 2011 in Apia). The JS never returns there.
+        // As `habitStreak`: a day kept is one of `byDay`'s, so its count bounds
+        // the walk.
         while run < byDay.count, case let key = cal.dayKey(day), !Analytics.precedes(key, first), kept(key) {
             run += 1
-            day = cal.addingDays(-1, to: day)
+            day = cal.dayBefore(day)
         }
         return run
     }
