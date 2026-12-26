@@ -348,6 +348,18 @@ public enum Connections {
         return JSText.utf16Count(s) > 40 ? JSText.utf16Prefix(s, 39) + "…" : s
     }
 
+    /// `reachedDay(records, connection)`: the day a read that stopped at its
+    /// limit stopped in. That day was read in part, and the ones before it
+    /// weren't read. `records` come the newest added first, but any one may be
+    /// dated back, so it is the latest day among the last few. nil when none
+    /// of those has a date.
+    public static func reachedDay(_ records: [JSONValue], connection: ConnectionConfig?, cal: JSCalendar) -> String? {
+        let dateField = text(connection?.raw["dateField"])
+        return records.suffix(10).compactMap {
+            recordLocalDate($0, dateField: dateField.isEmpty ? "createdAt" : dateField, cal: cal)
+        }.max()
+    }
+
     // MARK: Records into days
 
     /// `deriveEntries(records, connection, scale, { since })`: the records'

@@ -30,7 +30,7 @@ public extension TrackerStore {
         value["title"] = JSONValue.trimmed(title)
         value["images"] = Self.keptImages(images)
         putEntry(tracker, rkey, value)
-        maybeAutoShare(tracker, note: line?.stringValue)
+        maybeAutoShare(tracker, entry: rkey)
         didLog?(tracker, nil)
         return OkResult(ok: true, rkey: rkey)
     }

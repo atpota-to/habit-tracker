@@ -53,23 +53,70 @@ public enum AutoEntryDiff {
         }
     }
 
+    /// What a read of another app's records that stopped at its limit can say.
+    /// It proves nothing about the day it stopped in or the days before: what
+    /// was counted there stays as it is, and no other day is taken away either.
+    public struct Cut: Sendable, Hashable {
+        /// The day it stopped in (`Connections.reachedDay`); nil when that
+        /// can't be told, and then nothing is written.
+        public var reached: String?
+        /// For a count of first times (`distinct`), the day it counts from, ""
+        /// for all of them; nil for any other. A value first seen before what
+        /// was read looks new on the next day it comes up: up to the last day
+        /// counted, the count made when the read still reached further is the
+        /// right one, and a day can only come down.
+        public var firstTimesFrom: String?
+        /// The owner has just changed what is counted: every day read whole is
+        /// counted again, and one with nothing left to count goes.
+        public var isRecount: Bool
+
+        public init(reached: String?, firstTimesFrom: String? = nil, isRecount: Bool = false) {
+            self.reached = reached
+            self.firstTimesFrom = firstTimesFrom
+            self.isRecount = isRecount
+        }
+
+        func mayDelete(_ date: String) -> Bool {
+            reached.map { isRecount && Analytics.precedes($0, date) } ?? false
+        }
+    }
+
     /// How much of the past the source was read for, which decides what may be
-    /// taken away.
+    /// changed and taken away.
     public enum Mode: Sendable, Hashable {
         /// From the day it was connected on: an earlier day is left alone.
-        case forward(connectedDay: String)
-        /// The whole collection. `capped`: the read stopped at its limit, so a
-        /// day it didn't see proves nothing and nothing is deleted.
-        case history(capped: Bool)
+        /// `cut`: the read stopped at its limit.
+        case forward(connectedDay: String, cut: Cut? = nil)
+        /// The whole collection, `cut` likewise. Days before the one it stopped
+        /// in are still brought in, never changed.
+        case history(cut: Cut? = nil)
         /// Health: only the days its data can vouch for. None: it only adds.
         case health(deletableDays: Set<String>)
 
         func mayDelete(_ date: String) -> Bool {
             switch self {
-            case .forward(let connected): !Analytics.precedes(date, connected)
-            case .history(let capped): !capped
+            case .forward(let connected, let cut): !Analytics.precedes(date, connected) && cut?.mayDelete(date) != false
+            case .history(let cut): cut?.mayDelete(date) != false
             case .health(let days): days.contains(date)
             }
+        }
+
+        /// Is a derived day left as it is, whatever it now comes to?
+        ///
+        /// - Parameter lastDay: the latest day counted already.
+        func leaves(_ entry: Derived, over held: RepoRecord?, lastDay: String?) -> Bool {
+            let cut: Cut?, bringsIn: Bool
+            switch self {
+            case .forward(_, let c): (cut, bringsIn) = (c, false)
+            case .history(let c): (cut, bringsIn) = (c, true)
+            case .health: return false
+            }
+            guard let cut else { return false }
+            guard let reached = cut.reached, entry.date != reached else { return true }
+            if Analytics.precedes(entry.date, reached) { return !bringsIn || held != nil }
+            guard let from = cut.firstTimesFrom, let lastDay, !Analytics.precedes(entry.date, from),
+                  Analytics.precedes(entry.date, lastDay) else { return false }
+            return held.map { jsNumber(entry.fields["value"]) >= jsNumber($0.value["value"]) } ?? true
         }
     }
 
@@ -97,8 +144,10 @@ public enum AutoEntryDiff {
             let kind = entry.value["trackerKind"]?.stringValue.flatMap(Substrate.init(rawValue:))
             if kind?.usesDayRkey ?? true, let day = entry.value["date"]?.stringValue { heldDays.insert(day) }
         }
+        let lastDay = auto.values.compactMap { $0.value["date"]?.stringValue }.max()
         let puts = wanted.values.filter { entry in
             if heldRkeys.contains(entry.rkey) || heldDays.contains(entry.date) { return false }
+            if mode.leaves(entry, over: auto[entry.rkey], lastDay: lastDay) { return false }
             guard let previous = auto[entry.rkey]?.value else { return true }
             return (compareKeys ?? Array(entry.fields.keys)).contains { !same(previous[$0], entry.fields[$0], key: $0) }
         }
