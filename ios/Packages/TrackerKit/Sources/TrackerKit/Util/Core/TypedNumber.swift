@@ -1,5 +1,5 @@
 // How a typed number is read (`scale.js`' `typedText`, `typedNumber`,
-// `typedDigits`, `plainFigure`; docs/ios/port/04-utils-core.md §2.12.1). Every
+// `typedDigits`, `latinDigits`, `plainFigure`; docs/ios/port/04-utils-core.md §2.12.1). Every
 // number field of the app is read here, so one text means one thing all over it.
 //
 // The app fills a field with the plain figure in every language: a point for
@@ -48,6 +48,10 @@ public enum TypedNumber {
     public static func digits(_ text: String, locale: Locale?, places: Int = 0) -> String {
         string(latin(text, Signs(locale)).unicodeScalars.filter { isDigit($0) || (places > 0 && ($0 == "." || $0 == ",")) })
     }
+
+    /// `latinDigits`: the text with the viewer's own digits as 0 to 9 ("٥٢:١٠" →
+    /// "52:10"), for what isn't a plain figure.
+    public static func latinDigits(_ text: String, locale: Locale?) -> String { latin(text, Signs(locale)) }
 
     /// `plainFigure`: a figure as a field is filled with it: a point for the
     /// decimals, at most `places`, and no grouping. "" for no number.

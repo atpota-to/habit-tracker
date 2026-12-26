@@ -472,6 +472,28 @@ import Testing
         #expect(World(game(["entryMode": "cricket"])).open().matchAsks == (true, true, false))
     }
 
+    /// A score that isn't a number, or no record can hold, is said under its
+    /// field: never stored as 0.
+    @Test func aScoreThatDoesntRead() {
+        var world = World(B.record("game", "chess", ["name": "Chess", "format": "versus", "scoring": ["key": "pts", "winner": "high"],
+                                                     "roundFields": [["key": "pts", "type": "number", "scale": 1]]], did: B.me))
+        world.locale = Locale(identifier: "en_US")
+        var s = world.open()
+        s.match.result = .win
+        for (mine, theirs, bad) in [("1.234,5", "6", (true, false)), ("21", "six", (false, true)), ("1e400", "1e30", (true, true))] {
+            (s.match.mine, s.match.theirs) = (mine, theirs)
+            #expect(s.canSave && s.save() == .refused && !s.busy, "\(mine), \(theirs)")
+            #expect((s.scoreErrors.mine == RoundFormState.notANumber, s.scoreErrors.theirs == RoundFormState.notANumber) == bad)
+        }
+        (s.match.mine, s.match.theirs) = ("1,234.5", " ")
+        #expect(s.scoreErrors == (nil, nil))
+        guard case .write(.addMatch(let rounds, _, _, _)) = s.save() else {
+            Issue.record("no match")
+            return
+        }
+        #expect(rounds.map(\.raw) == [["fields": [["key": "pts", "value": 12345]]]])
+    }
+
     // MARK: Who sees it, and photos
 
     @Test func theWordsUnderIt() {
