@@ -450,6 +450,13 @@ await group('nav · isPushed, canGoBack and goBack (a cold Back, F1)', () => {
     routerBridge.setLocation({ key: 'k4', state: null })
     nav.goBack('/')
     ok(eq(calls.pop(), [-1, undefined]), 'pushed: back in history')
+    // A write that takes a while moves on only from the page it was pressed on.
+    const here = nav.pageHere()
+    ok(here() && here(), 'pageHere: nothing moved')
+    routerBridge.setLocation({ key: 'k5', state: null })
+    ok(!here(), 'pageHere: somewhere else by the time it answered')
+    routerBridge.setLocation({ key: 'k6', state: null })
+    ok(!here(), 'pageHere: the same address opened again is another page')
   } finally {
     routerBridge.setNavigator(null)
     routerBridge.setLocation(null)
