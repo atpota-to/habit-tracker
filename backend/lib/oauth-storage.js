@@ -471,8 +471,9 @@ class FrontendSessionStore {
    * @param {string} token - The session token
    * @param {{ cached?: boolean }} [options] - `cached: true` accepts an answer
    *   up to a minute old: only for the calls that go to the account's host.
-   * @returns {Promise<{ userDid: string|null, error: string|null, expiresAt?: number, dataDeleted?: true }>}
-   *   - userDid set  → token is valid
+   * @returns {Promise<{ userDid: string|null, error: string|null, expiresAt?: number, dataDeleted?: true, canDelete?: boolean }>}
+   *   - userDid set  → token is valid; from the table, `canDelete` says whether
+   *     sql/028 has been run, so whether /account/delete can do its part
    *   - userDid null + error null → token not found / expired (definitive)
    *   - userDid null + dataDeleted → the person deleted this account's data
    *     (sql/028); only /oauth/session and /account/delete look at it
@@ -536,7 +537,7 @@ class FrontendSessionStore {
 
         console.log(`✅ [FrontendSessionStore] Token valid for: ${data.user_did}`);
         tokenDidCache.set(token, { userDid: data.user_did, expiresAt });
-        return { userDid: data.user_did, error: null, expiresAt };
+        return { userDid: data.user_did, error: null, expiresAt, canDelete: Object.hasOwn(data, 'data_deleted') };
 
       } catch (error) {
         console.error(`❌ [FrontendSessionStore] Exception (attempt ${attempt}):`, error.message);

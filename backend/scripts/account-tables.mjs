@@ -28,7 +28,7 @@ export const ACCOUNT_TABLES = [
   { table: 'trackerapp_notifications', column: ['recipient_did', 'actor_did'], rule: 'delete', in: 'trackerapp_forget_index' },
   // What only the server holds.
   signIn('oauth_sessions', 'sub'),
-  signIn('oauth_state', 'state_data', 'contains'), // the DID anywhere in it
+  signIn('oauth_state', 'state_data', 'value'), // the DID as a value in it, at any depth
   signIn('oauth_locks', 'key', 'ends'), // '@atproto-oauth-client-<did>'
   signIn('frontend_sessions', 'user_did', 'mark'), // the DID out, data_deleted, a year
   server('oauth_wanted', 'did'),

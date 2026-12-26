@@ -359,6 +359,10 @@ await group('asked again after it worked: 200, and only what is left of the wait
     ok(!w.steps.some((x) => /forget|tokens|stripe/.test(x)) && w.db.forgets === forgot, `${token}: nothing asked of the database again (${w.steps})`);
     ok(w.db.refreshed === 1, `${token}: the standings are worked out, in case the first call never got there`);
   }
+  // A marked session lasts a year: it is no way to keep the database busy.
+  w.db.tables.get('trackerapp_frontend_sessions').find((x) => x.token === 'ann-laptop').expires_at = new Date(w.at - 2 * 3_600_000 + 365 * DAY).toISOString();
+  w.db.refreshed = 0;
+  ok((await w.ask(undefined, { token: 'ann-laptop' })).statusCode === 200 && w.db.refreshed === 0, 'two hours on, the standings are left to the consumer');
   // The clock of a marked session can't make it wait longer than the 32 s.
   w.db.tables.get('trackerapp_frontend_sessions').find((x) => x.token === 'ann-phone').expires_at = new Date(w.at + 366 * DAY).toISOString();
   await w.ask();
@@ -454,6 +458,7 @@ await group('what counts as the host\'s answer', async () => {
   same(await look(answer(200, { did: ANN, handle: 'x', collections: [`${NS}.entry`, 'app.bsky.feed.post', `${NS}.checkin`, `${NS}.other`] })), { collections: [`${NS}.entry`, `${NS}.checkin`].sort((a, b) => require('../lib/scopes.js').APP_COLLECTIONS.indexOf(a) - require('../lib/scopes.js').APP_COLLECTIONS.indexOf(b)) }, 'ours it lists, and only ours');
   ok(asked[0].fresh === true, 'at the host in a fresh DID document');
   ok(asked[1].url === `https://pds.example/xrpc/com.atproto.repo.describeRepo?repo=${encodeURIComponent(ANN)}` && !JSON.stringify(asked[1].init).toLowerCase().includes('authorization'), `with no sign-in (${asked[1].url})`);
+  ok(asked[1].init.redirect === 'error', 'and nowhere it sends us on to');
   same(await look(answer(200, { collections: [] })), { collections: [] }, 'none');
   for (const [what, a] of Object.entries({
     'a page of HTML with a 200': answer(200, '<html>Welcome</html>', 'text/html'),
@@ -468,6 +473,7 @@ await group('what counts as the host\'s answer', async () => {
     'a 400 that says nothing we know': answer(400, { error: 'InvalidRequest', message: 'Could not find user' }),
     'an error named after a method of every object': answer(400, { error: 'constructor' }),
     'a 429': answer(429, { error: 'RateLimitExceeded' }),
+    'an answer larger than any host\'s': answer(200, { collections: [], pad: 'x'.repeat(1_100_000) }),
     'a dropped connection': async () => { throw new TypeError('fetch failed'); },
     'an answer that never comes': () => new Promise(() => {}),
   })) same(await look(a), { unreachable: true }, what);
@@ -614,7 +620,7 @@ await group('the OAuth client: the callback, the issuer, and ending the tokens',
 /* ── The other answers ───────────────────────────────────────────────────── */
 
 await group('/oauth/session: a marked session, the capability and the issuer', async () => {
-  const db = database({ frontend_sessions: [{ token: 'ann', user_did: ANN, expires_at: inDays(9) }, { token: 'deleted', user_did: '', data_deleted: true, expires_at: inDays(364) }] });
+  const db = database({ frontend_sessions: [{ token: 'ann', user_did: ANN, data_deleted: false, expires_at: inDays(9) }, { token: 'before', user_did: ANN, expires_at: inDays(9) }, { token: 'deleted', user_did: '', data_deleted: true, expires_at: inDays(364) }] });
   const realFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response('{}', { status: 502 });
   try {
@@ -623,6 +629,8 @@ await group('/oauth/session: a marked session, the capability and the issuer', a
     const get = (token) => call(handler, { method: 'GET', headers: { authorization: `Bearer ${token}` } });
     let r = await get('ann');
     ok(r.statusCode === 200 && r.body.capabilities.accountDeletion === true && r.body.issuer === 'https://bsky.social' && r.body.user.did === ANN, `signed in (${JSON.stringify(r.body)})`);
+    r = await get('before');
+    ok(r.statusCode === 200 && r.body.authenticated === true && r.body.capabilities.accountDeletion === false, `before sql/028: signed in, and nothing can be deleted (${JSON.stringify(r.body.capabilities)})`);
     r = await get('deleted');
     ok(r.statusCode === 401 && r.body.code === 'DATA_DELETED' && r.body.authenticated === false, `marked: 401 DATA_DELETED (${JSON.stringify(r.body)})`);
     r = await get('nobody');
@@ -765,6 +773,20 @@ await group('cancelling what a deleted account left at Stripe', () => withEnv(EN
   ok(r.statusCode === 401 && stateOf(db, 'sub_down') === 'active', '/push/send with the wrong secret: nothing');
   r = await call(send, { method: 'POST', headers: { authorization: 'Bearer cron' } });
   ok(r.statusCode === 503 && r.body.configured === false && stateOf(db, 'sub_down') === 'inactive' && subs.sub_down.status === 'canceled', `/push/send tries it again, with reminders not set up (${r.statusCode})`);
+}));
+
+await group('a test key where a live one belongs', () => withEnv(ENV, async () => {
+  const stripe = fakeStripe({});
+  const no = (mode, other) => Object.assign(new Error(`No such subscription: 'sub_1'; a similar object exists in ${mode} mode, but a ${other} mode key was used to make this request.`), { type: 'StripeInvalidRequestError', code: 'resource_missing', statusCode: 404 });
+  const db = database({ supporter_entitlements: [nobody('sub_1')] });
+  const L = load('lib/stripe.js', { stripe: stripe.package, './supabase': supabase(db) });
+  let error = no('live', 'test');
+  stripe.client.subscriptions.retrieve = async () => { throw error; };
+  stripe.client.subscriptions.cancel = async () => { throw error; };
+  same(await L.cancelUnowned(), { cancelled: [], failed: ['sub_1'] }, 'it is there, and is still charged for');
+  ok(stateOf(db, 'sub_1') === 'active', 'so it stays to be cancelled');
+  error = no('test', 'live');
+  same(await L.cancelUnowned(), { cancelled: ['sub_1'], failed: [] }, 'a test one was never money');
 }));
 
 await group('Stripe not set up: the ids are logged for the owner, and stay', () => withEnv({ ...ENV, STRIPE_SECRET_KEY: undefined }, async () => {

@@ -17,6 +17,10 @@ const BOARD_MS = 26 * 1000; // sql/028 gives the refresh 25 s
 // request that had read it can still be writing to the account.
 const SETTLE_MS = 32 * 1000;
 const MARK_MS = 365 * 24 * 60 * 60 * 1000; // sql/028's 365 days
+// How long after 4 another call still works out the standings, 25 s of the
+// database's each. Later the consumer has: it does every day.
+const BOARD_AGAIN_MS = 60 * 60 * 1000;
+const HOST_BYTES = 1_000_000; // a host is a stranger's server; what is asked for is a few KB
 
 /** What the host says when it will let nobody at the account's records. */
 const REFUSALS = {
@@ -49,6 +53,7 @@ function within(ms, promise, late) {
  *   { unreachable: true }                   no answer, or none that can be read
  * Only a JSON object with an array `collections`, for this account, is an
  * answer: a page of HTML with a 200 would otherwise read as "nothing left".
+ * Nor is it one from where a host sends us on to, or one of a size no host has.
  */
 async function lookAtHost(did, { pdsFor, fetch: ask = ownHostFetch, timeoutMs = HOST_MS }) {
   const signal = AbortSignal.timeout(timeoutMs);
@@ -63,8 +68,8 @@ async function lookAtHost(did, { pdsFor, fetch: ask = ownHostFetch, timeoutMs = 
     }
     if (!host || !/^https:\/\//i.test(host)) return { unreachable: true };
     const url = `${String(host).replace(/\/+$/, '')}/xrpc/com.atproto.repo.describeRepo?repo=${encodeURIComponent(did)}`;
-    const res = await ask(url, { headers: { accept: 'application/json' }, signal });
-    const body = await res.json();
+    const res = await ask(url, { headers: { accept: 'application/json' }, redirect: 'error', signal });
+    const body = JSON.parse(await textOf(res, HOST_BYTES));
     if (!body || typeof body !== 'object') return { unreachable: true };
     if (res.ok) {
       if (!Array.isArray(body.collections) || (body.did != null && body.did !== did)) return { unreachable: true };
@@ -74,6 +79,18 @@ async function lookAtHost(did, { pdsFor, fetch: ask = ownHostFetch, timeoutMs = 
     return { unreachable: true };
   };
   return within(timeoutMs, look().catch(() => ({ unreachable: true })), { unreachable: true });
+}
+
+/** An answer's text; throws once it is longer than `most` bytes. */
+async function textOf(res, most) {
+  const parts = [];
+  let size = 0;
+  for await (const part of res.body || []) {
+    size += part.length;
+    if (size > most) throw new Error('too long'); // which ends the request
+    parts.push(part);
+  }
+  return Buffer.concat(parts).toString('utf8');
 }
 
 /** The session, from the table: `{ did }`, `{ again, ranAt }`, or a refusal. */
@@ -131,10 +148,11 @@ async function deleteAccount({ token, did, recordsKept }, deps) {
   // 5. Stripe, the standings, and the wait, at once.
   const support = done && Array.isArray(done.support) ? done.support : [];
   const stripeIds = support.filter((s) => s.provider === 'stripe' && !String(s.id).startsWith('legacy:')).map((s) => s.id);
+  const board = again ? ranAt !== null && deps.now() - ranAt < BOARD_AGAIN_MS : !!(done && done.board);
   const [stripe] = await Promise.all([
     stripeIds.length ? within(STRIPE_MS, cancel(stripeIds, deps), 'pending') : null,
     // A call that worked and whose answer was lost may never have got this far.
-    again || (done && done.board) ? within(BOARD_MS, refresh(deps), null) : null,
+    board ? within(BOARD_MS, refresh(deps), null) : null,
     deps.sleep(Math.min(SETTLE_MS, Math.max(0, (ranAt ?? deps.now()) + SETTLE_MS - deps.now()))),
   ]);
 
