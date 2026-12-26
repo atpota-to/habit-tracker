@@ -39,6 +39,7 @@ import * as draftM from '../src/utils/trackerDraft.js'
 import * as entryActions from '../src/utils/entryActions.js'
 import * as timeEntry from '../src/utils/timeEntry.js'
 import * as game from '../src/utils/game.js'
+import * as gameScorecard from '../src/utils/gameScorecard.js'
 import * as charts from '../src/utils/charts.js'
 import * as completions from '../src/utils/completions.js'
 
@@ -50,7 +51,9 @@ import * as U from '../src/utils/units.js'
 import { defaultMetrics, workoutColumns } from '../src/utils/workout.js'
 import { deriveLeveling } from '../src/utils/leveling.js'
 import { buildTemplate, templateFromTracker } from '../src/utils/challenge.js'
-import { isBrokenMetric } from '../src/utils/trackerMetrics.js'
+import { deriveMetric, isBrokenMetric } from '../src/utils/trackerMetrics.js'
+import * as analytics from '../src/utils/analytics.js'
+import { rollupInputs } from '../src/utils/fieldPrivacy.js'
 import { presetWrite } from '../src/utils/trackerPageLog.js'
 import { TRACKER_COLLECTIONS as C } from '../src/services/trackerService.js'
 
@@ -1093,6 +1096,26 @@ group('dataset', () => {
    11. spec.js ⇐ mt/spec.js
    ========================================================================== */
 
+// Entries and columns another app wrote, or a hand.
+group('records in a shape of their own', () => {
+  const odd = [{ value: { date: '2026-01-02', value: 60 } }, { value: { date: 20260101, value: 30 } }, { value: { date: '2026-01-01', value: 5 } }, { value: { date: '2026-01-02', value: 1 } }]
+  ok(same(analytics.dailyItemCounts(odd).map((e) => e.value), [{ date: '2026-01-01', value: 1 }, { date: '2026-01-02', value: 2 }]), 'an entry whose date isn’t text is on no day')
+  ok(same(analytics.dailyDurationTotals(odd).map((e) => e.value), [{ date: '2026-01-01', value: 5 }, { date: '2026-01-02', value: 61 }]), '…nor are its seconds')
+  const at = new Date('2026-01-02T12:00:00')
+  const streak = { type: 'streak', cadence: { frequency: 'daily', timesPerPeriod: 1 } }
+  const as = (substrate, inputMethod) => ({ uri: `at://me/${C[substrate]}/x`, substrate, value: { name: 'X', inputMethod, goal: streak, createdAt: '2026-01-01T00:00:00Z' } })
+  const kinds = [as('list', 'note'), as('dataset', 'form'), as('game', 'scorecard'), as('time', 'clock')]
+  ok(same(kinds.map((t) => deriveGoalStatus(t, odd, { now: at }).met), [true, true, true, true]), 'a goal is read over the rest')
+  const level = deriveLeveling({ trackers: [kinds[3]], entriesByTracker: { [kinds[3].uri]: odd }, folders: [], challenges: [], participations: [], follows: [], likes: [], now: at })
+  ok(level.xp > 0, 'and so is the level')
+
+  const holed = { uri: 'at://me/d/holed', substrate: 'dataset', value: { inputMethod: 'form', fields: [null, { key: 'a', label: 'A', type: 'number', scale: 1 }], rollups: [{ key: 'r', label: 'R', expr: 'a * 2' }] } }
+  ok(same(dataset.fieldScalesOf(holed.value.fields), { a: 1 }), 'a column that is null is no column')
+  const total = { key: 'm', label: 'M', basis: 'rollup', field: 'r', aggregation: 'sum', period: 'all' }
+  const rows = [{ value: { date: '2026-01-02', fields: [{ key: 'a', value: 25 }] } }]
+  ok(deriveMetric(holed, rows, total, { now: at }).value === 5 && same(rollupInputs(holed, 'r').map((f) => f.key), ['a']), 'the form’s metrics and its totals’ privacy are read all the same')
+})
+
 group('spec', () => {
   for (const t of trackers) {
     const fresh = spec.serializeSpec(t)
@@ -1642,6 +1665,15 @@ group('games', () => {
   ok(game.matchReading(darts, { ...eOf(darts)[2], rkey: 'live1' }, { liveRkey: 'live1' }) === 'In play · 121–98', 'the match in play says so, never like a finished one')
   ok(game.matchReading({ value: { format: 'versus' } }, { rkey: 'x', value: {} }, { liveRkey: 'x' }) === 'In play' && game.matchReading({ value: {} }, { rkey: 'y', value: {} }) === 'Unfinished', 'no score yet')
   ok(game.readingOf === game.matchReading, 'readingOf is matchReading')
+  // Its rounds counted, which needs no column: read as the scorecard totals it.
+  const counted = (scoring, format = 'solo') => ({ value: { format, scoring, roundFields: [] } })
+  const three = { rkey: 'c', value: { date: '2026-10-18', rounds: [{ index: 0 }, { index: 1 }, { index: 2 }] } }
+  const byCount = { aggregation: 'count' }
+  ok(game.matchReading(counted(byCount), three) === '3' && gameScorecard.matchTotals(counted(byCount), three).mineText === '3', 'a match scored by its rounds reads them')
+  ok(game.matchReading(counted(byCount, 'versus'), three) === '3–3' && game.matchReading(counted(byCount), three, { liveRkey: 'c' }) === 'In play · 3', '…against someone, and in play')
+  ok(game.matchRecord(counted(byCount), [{ rkey: 'd', value: { ...three.value, endedAt: '2026-10-18T10:00:00Z' } }]).bestText === '3 rounds', '…and has a best')
+  ok(game.matchReading(counted({ aggregation: 'sum' }), three) === 'Unfinished' && game.matchRecord(counted({}), [three]).best === null, 'with no column to add up it has no score')
+  ok(game.derivedResult({ value: { ...counted(byCount, 'versus').value, resultMode: 'derived' } }, three) === null, 'and it still ends with no result of its own')
   ok(game.matchWho(darts, eOf(darts)[0]) === 'vs Sam · 2 rounds' && game.matchWho({ value: { format: 'solo' } }, { value: {} }) === 'Solo', 'matchWho')
   const derivedT = { ...darts, value: { ...darts.value, resultMode: 'derived' } }
   ok(game.derivedResult(derivedT, eOf(darts)[2]) === 'win' && game.derivedResult(derivedT, null) === null && game.derivedResult({ value: { format: 'solo' } }, eOf(darts)[2]) === null, 'derivedResult')
@@ -2767,6 +2799,16 @@ export function subscribeSpaces() { return () => {} }
         const first = await makeProject([])
         await store.addMilestone(first, 'a')
         ok(S().trackers.find((x) => x.uri === first.uri).value.milestones[0].order === 0, 'the first step is 0')
+
+        // ---- a copy's plan starts by the clock of the page that asked
+        const plan = { type: 'reach', aggregation: 'sum', targetValue: 24, startDate: '2026-01-01T12:00:00.000Z', deadline: '2026-12-31T12:00:00.000Z', countFrom: 'start' }
+        const copied = await store.copyTracker('number', { name: 'Books', inputMethod: 'counter', goal: plan, createdAt: '2026-01-01T08:00:00Z' }, undefined, { now: new Date('2031-03-05T10:00:00') })
+        ok(copied.value.goal.startDate === '2031-03-05T12:00:00.000Z' && copied.value.goal.deadline > '2032-02', `a copy's plan runs from the page's day: ${JSON.stringify(copied.value.goal)}`)
+        const since = await store.copyTracker('number', { name: 'Books', inputMethod: 'counter', goal: { type: 'reach', aggregation: 'sum', targetValue: 24, startDate: plan.startDate } }, undefined, { now: new Date('2031-03-05T10:00:00') })
+        ok(since.value.goal.startDate === '2031-03-05T12:00:00.000Z', `…and one with a start alone: ${since.value.goal.startDate}`)
+        const before = dates.dayKey(new Date())
+        const undated = await store.copyTracker('number', { ...since.value }, undefined)
+        ok([before, dates.dayKey(new Date())].includes(undated.value.goal.startDate.slice(0, 10)), `with no clock given, today: ${undated.value.goal.startDate}`)
 
         // ---- an Undo puts an entry back in its day's place
         const list = async (substrate, over) => {
