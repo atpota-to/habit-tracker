@@ -276,7 +276,7 @@ export default function BookSheet({ open, onClose, trackerUri, uri = null }) {
             <Button variant="secondary" onClick={() => setConfirm(false)}>
               Keep it
             </Button>
-            <Button full onClick={remove}>
+            <Button full data-final="" onClick={remove}>
               Remove
             </Button>
           </>
