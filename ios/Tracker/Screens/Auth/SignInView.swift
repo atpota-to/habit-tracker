@@ -31,6 +31,8 @@ private struct SignInSteps: View {
     @State private var lookup = IdentityLookup()
     /// The trip to a host, until its sheet is up.
     @State private var trip: Task<Void, Never>?
+    /// When an account was forgotten last.
+    @State private var forgotten: ContinuousClock.Instant?
     @FocusState private var isTyping: Bool
     @Environment(AuthSession.self) private var auth
     @Environment(AppRouter.self) private var router
@@ -232,18 +234,22 @@ private struct SignInSteps: View {
     }
 
     private func forget(_ account: DeviceAccount) {
-        let entry = account.entry, now = clock.now()
+        let entry = account.entry, now = ContinuousClock.now
+        // The next row comes up under the finger: the end of a double press is
+        // no Forget of that one.
+        if let forgotten, !AskedAgain.wasRead(since: forgotten, at: now) { return }
         Task {
             if account.signedIn {
                 let result = await auth.signOutAccount(entry.did, discardClock: flow.discardsClock(of: entry.did, at: now))
-                if !result.ok, result.reason == "clock" { return flow.refusedForClock(entry, at: now) }
+                if !result.ok, result.reason == "clock" { return flow.refusedForClock(entry, at: .now) }
             }
             if auth.accounts.contains(where: { $0.entry.did == entry.did }) {
                 let answer = await auth.forgetAccount(entry.did, losing: flow.losesRest(of: entry.did, at: now))
                 if let words = AccountDeletionWords.forget(answer, entry, locale: clock.locale) {
-                    return flow.refusedForLoss(entry, words, at: now)
+                    return flow.refusedForLoss(entry, words, at: .now)
                 }
             }
+            forgotten = .now
             step { $0.forgot(hasAccounts: !auth.accounts.isEmpty) }
         }
     }

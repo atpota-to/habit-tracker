@@ -50,11 +50,16 @@ import UIKit
             return kept().filter { !theirs.contains($0.key) && $0.value.contains(did) }.keys.sorted()
         }
 
-        /// The page behind Settings.
-        func page() -> DeleteAccountViewModel {
+        /// The page behind Settings, and someone who takes `reading` over what
+        /// it asks.
+        func page(reading: Duration = .seconds(1)) -> DeleteAccountViewModel {
             let c = container
+            var now = ContinuousClock.now
             return DeleteAccountViewModel(.init(store: c.store, spaces: c.spaces, support: c.support, auth: c.auth, sync: c.sync,
-                                                deletion: c.deletion, health: nil, clock: c.clock))
+                                                deletion: c.deletion, health: nil, clock: c.clock)) {
+                now += reading
+                return now
+            }
         }
     }
 
@@ -270,6 +275,17 @@ import UIKit
         c.sync.set(online: false)
         #expect(!page.isOnline)
         try await Task.sleep(for: .milliseconds(50))
+        #expect(!c.auth.marks.isFlagged(app.alex) && c.store.did == app.alex && c.auth.marks.note == nil)
+    }
+
+    /// A double press on "Delete my data" ends on the sheet's own button as it
+    /// comes up. Nobody has read what it asks, and nothing begins.
+    @Test func theEndOfADoublePressIsNoYes() async throws {
+        let app = try await launch("-fixture default"), c = app.container, page = app.page(reading: .milliseconds(250))
+        await page.start()
+        page.ask()
+        await page.confirm()
+        #expect(page.isAsking && page.problem == nil)
         #expect(!c.auth.marks.isFlagged(app.alex) && c.store.did == app.alex && c.auth.marks.note == nil)
     }
 
