@@ -21,7 +21,7 @@
 
 import { generateTid, deterministicEntryRkey } from '../utils/tid.js'
 import { buildSpaceRecordUri } from '../utils/spaceUri.js'
-import { isRecordNotFound } from '../utils/recordNotFound.js'
+import { isRecordMissing } from '../utils/recordNotFound.js'
 import { eachCursor, rowsOf } from '../utils/eachCursor.js'
 
 // Single source of truth for the namespace — the only place to touch on rename.
@@ -204,7 +204,8 @@ async function loadSingleton(agent, did, collection) {
     if (!value || typeof value !== 'object') throw new Error(`${collection} wasn't read`)
     return { uri: res.data.uri, cid: res.data.cid || null, rkey: 'self', value }
   } catch (e) {
-    if (isRecordNotFound(e)) return null
+    const list = async () => (await agent.com.atproto.repo.listRecords({ repo: did, collection, limit: 100 })).data
+    if (await isRecordMissing(e, 'self', list)) return null
     throw e
   }
 }
@@ -288,14 +289,10 @@ export function loadProfile(agent, did) {
 // onboarding to (a) detect whether they already have a Bluesky profile and (b)
 // import its fields (displayName/description + the avatar/banner blob refs, which
 // stay valid re-referenced within the same repo — no re-upload). Returns the
-// record value, or null when they have no Bluesky profile record.
+// record value, or null when they have no Bluesky profile record; throws on a
+// failed read (loadSingleton).
 export async function loadBskyProfileRecord(agent, did) {
-  try {
-    const res = await agent.com.atproto.repo.getRecord({ repo: did, collection: 'app.bsky.actor.profile', rkey: 'self' })
-    return res?.data?.value || null
-  } catch (e) {
-    return null
-  }
+  return (await loadSingleton(agent, did, 'app.bsky.actor.profile'))?.value ?? null
 }
 
 // Overwrite a tracker's fields (merge onto existing record).

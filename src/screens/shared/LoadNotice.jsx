@@ -23,9 +23,10 @@ export function loadNotice({ status, loadedAt, settledAt, total, online = true, 
 /**
  * loadNotice's line: always mounted, so its words are announced when they
  * arrive. Saying nothing it takes no room (out of the flow, so no gap of the
- * column it sits in falls around it).
+ * column it sits in falls around it). `onRetry` (busy while `busy`) for a read
+ * of the screen's own; without it Try again loads the store.
  */
-export default function LoadNotice({ notice, className }) {
+export default function LoadNotice({ notice, className, onRetry, busy }) {
   const Icon = notice?.offline ? Icons.offline : Icons.alert
   return (
     <div className={notice ? [s.note, className].filter(Boolean).join(' ') : 'sr'}>
@@ -36,7 +37,7 @@ export default function LoadNotice({ notice, className }) {
         </p>
         {notice?.retry && (
           <span className={s.retry}>
-            <TryAgainButton size="sm" variant="text" />
+            <TryAgainButton size="sm" variant="text" onRetry={onRetry} busy={busy} />
           </span>
         )}
       </div>

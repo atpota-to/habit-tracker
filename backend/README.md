@@ -183,3 +183,8 @@ npm run dev   # vercel dev
 For local OAuth you need the `OAUTH_CLIENT_ID` / `OAUTH_REDIRECT_URI` to be a
 publicly reachable URL the PDS can fetch and redirect to — point them at the
 deployed backend or a tunnel (e.g. ngrok), not `localhost`.
+
+The backend asks the hosts accounts name only over https and only at public
+addresses (`lib/hosts.js`; `npm run check` covers it). To have it read from a PDS
+on your own machine, name that origin in `PRIVATE_HOST_ORIGINS`
+(`env.example`), in development only.

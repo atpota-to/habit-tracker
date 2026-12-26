@@ -205,6 +205,40 @@ private struct Picture: PreparedImage {
         draft.stop()
     }
 
+    /// One that couldn't be read is not "none": it says so, and is asked for
+    /// again by hand and when the connection comes back. As
+    /// `check-services.mjs`' "Edit profile: …" has it.
+    @Test func blueskysThatDidntLoad() async throws {
+        let social = try await SocialWorld()
+        let services = social.world.services, away = StoreWorld.error(502)
+        services.fail { $0.collection == bluesky ? away : nil }
+        await social.world.signIn()
+        let draft = ProfileDraftModel(social.cx)
+        #expect(!draft.isBlueskyUnread && !draft.isLookingForBluesky)
+        draft.start()
+        #expect(draft.isLookingForBluesky)
+        await social.until { draft.isBlueskyUnread }
+        #expect(!draft.canImport && !draft.isLookingForBluesky)
+        services.answer()
+        social.world.host.put(["displayName": "Sam on Bluesky"], did: me, collection: bluesky, rkey: "self")
+        draft.lookForBluesky()
+        await social.until { draft.canImport }
+        #expect(!draft.isBlueskyUnread && !draft.isLookingForBluesky)
+        // Nor is importing one that can't be read "none to import".
+        services.fail { $0.collection == bluesky ? away : nil }
+        #expect(await !draft.importFromBluesky())
+        #expect(social.world.messages == ["Couldn’t import. Try again."] && !draft.isBusy)
+        draft.lookForBluesky()
+        await social.until { draft.isBlueskyUnread }
+        await social.set(online: false)
+        services.answer()
+        await social.settle()
+        #expect(draft.isBlueskyUnread)
+        await social.set(online: true)
+        await social.until { draft.canImport }
+        draft.stop()
+    }
+
     // MARK: First run
 
     @Test func whatTheProfileStepWrites() async throws {

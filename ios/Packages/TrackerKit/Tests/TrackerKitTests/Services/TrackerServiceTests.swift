@@ -199,12 +199,16 @@ struct TrackerServiceTests {
         // A 404 from in front of the host: read as none, the next save would
         // write a record of nothing over the one there.
         let front = XRPCError(status: 404, code: "XRPCNotSupported", message: "XRPCNotSupported")
+        repo.fail("com.atproto.repo.listRecords", with: front)
         await #expect(throws: front) { try await answer(front) }
+        // One whose own list goes without it says so.
+        #expect(try await answer(front) == nil)
         await #expect(throws: URLError.self) {
             repo.fail("com.atproto.repo.getRecord", with: URLError(.timedOut))
             _ = try await service.loadSingleton(did: Self.me, collection: collection)
         }
         repo.put(collection, "self", ["theme": "dark"])
+        await #expect(throws: front) { try await answer(front) }
         #expect(try await service.loadSingleton(did: Self.me, collection: collection)
             == RepoRecord(uri: "at://did:plc:x/\(collection)/self", rkey: "self", collection: collection, value: ["theme": "dark"]))
     }
@@ -227,12 +231,13 @@ struct TrackerServiceTests {
         #expect(host.calls.allSatisfy { $0.nsid.hasSuffix(".getRecord") } && host.calls.count == 4)
     }
 
-    @Test func blueskyProfile() async {
-        #expect(await service.loadBskyProfileRecord(did: Self.me) == nil)
+    @Test func blueskyProfile() async throws {
+        #expect(try await service.loadBskyProfileRecord(did: Self.me) == nil)
         repo.put("app.bsky.actor.profile", "self", ["displayName": "Alex"])
-        #expect(await service.loadBskyProfileRecord(did: Self.me) == ["displayName": "Alex"])
-        repo.fail("com.atproto.repo.getRecord", with: XRPCError(status: 502, code: nil, message: "down"))
-        #expect(await service.loadBskyProfileRecord(did: Self.me) == nil)
+        #expect(try await service.loadBskyProfileRecord(did: Self.me) == ["displayName": "Alex"])
+        let down = XRPCError(status: 502, code: nil, message: "down")
+        repo.fail("com.atproto.repo.getRecord", with: down)
+        await #expect(throws: down) { try await service.loadBskyProfileRecord(did: Self.me) }
     }
 
     @Test func entriesByTracker() async throws {

@@ -452,6 +452,9 @@ The integer to store in \`value\` depends on the tracker's **inputMethod**:
   the tracker record; the table spells out each tracker's factor and unit.
 - **rating** → a plain integer within the tracker's \`rating.min\`..\`rating.max\`.
 
+Writing a day again replaces its **whole record**: \`getRecord\` it first, and
+keep its \`note\` unless I give you a new one.
+
 To **clear a day**, \`deleteRecord\` that same deterministic rkey.
 
 ### time sessions — appended intervals (TID rkey, never the day rkey)
@@ -513,8 +516,11 @@ count/streak math uniform); the content lives in \`note\`/\`title\`/\`choice\`:
 
 \`images\` is optional (up to 4). Each \`image\` is a blob ref returned by
 \`com.atproto.repo.uploadBlob\` (image/*, ≤1MB each) — upload first, then embed
-the ref. For a \`choice\`-input list, set \`choice\` to one of the tracker
-record's \`vocabulary\` labels (leave \`note\` empty unless adding free text).
+the ref. Before you upload a picture, here or on a dataset row, take out of the
+file where it was taken (its EXIF location): anyone can download it.
+
+For a \`choice\`-input list, set \`choice\` to one of the tracker record's
+\`vocabulary\` labels (leave \`note\` empty unless adding free text).
 
 Editing a page = \`putRecord\` on **its existing rkey**; deleting = \`deleteRecord\`
 on that rkey. Never write a list page with the deterministic day rkey — it would

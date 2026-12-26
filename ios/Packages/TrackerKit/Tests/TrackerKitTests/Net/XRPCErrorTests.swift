@@ -35,6 +35,32 @@ struct XRPCErrorTests {
         #expect(!isRecordNotFound(CancellationError()))
     }
 
+    /// A 404 that doesn't say is settled by the host's own list, asked for
+    /// then and never otherwise. As `check-services.mjs`' "a 404 that doesn’t
+    /// say …" has it.
+    @Test func aRecordThatIsMissing() async {
+        func missing(_ status: Int?, code: String? = nil, says message: String = "Not found", list: ListRecordsOutput?) async -> [Bool] {
+            var asked = false
+            let said = await isRecordMissing(XRPCError(status: status, code: code, message: message), rkey: "self") {
+                asked = true
+                guard let list else { throw XRPCError(status: 404, code: nil, message: "404 page not found") }
+                return list
+            }
+            return [said, asked]
+        }
+        func row(_ rkey: String) -> ListedRecord { ListedRecord(uri: "at://did:plc:a/a.b.c/\(rkey)", value: [:]) }
+        let none = ListRecordsOutput(), others = ListRecordsOutput(records: [row("other"), row("myself")])
+        #expect(await missing(404, list: none) == [true, true])
+        #expect(await missing(404, code: "NotFound", list: others) == [true, true])
+        #expect(await missing(404, list: ListRecordsOutput(records: [row("other"), row("self")])) == [false, true])
+        // There is more of it.
+        #expect(await missing(404, list: ListRecordsOutput(records: [row("other")], cursor: "other")) == [false, true])
+        #expect(await missing(404, list: nil) == [false, true])
+        #expect(await missing(404, code: "RecordNotFound", list: others) == [true, false])
+        #expect(await missing(400, code: "InvalidRequest", says: "Could not locate record: at://x", list: nil) == [true, false])
+        for status in [nil, 400, 401, 403, 410, 500, 502] as [Int?] { #expect(await missing(status, list: none) == [false, false]) }
+    }
+
     @Test(arguments: [(200, false), (400, false), (404, false), (407, false), (408, true), (409, false), (428, false),
                       (429, true), (430, false), (499, false), (500, true), (503, true), (599, true), (0, false)])
     func transientStatuses(_ status: Int, _ transient: Bool) {

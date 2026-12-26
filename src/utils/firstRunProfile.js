@@ -6,11 +6,10 @@
 //   profileWrite(mode, draft, typed)   what Finish hands commitOnboardingProfile
 //
 // The probe tells "there is no Bluesky profile" apart from "Bluesky couldn't
-// be asked" (offline, a 5xx, a timeout), which the store's
-// getBskyProfileRecord folds together as null. Only the first may start the
-// profile fresh; the second is retried and said.
+// be asked" (offline, a 5xx, a timeout). Only the first may start the profile
+// fresh; the second is retried and said.
 
-import { isRecordNotFound } from './recordNotFound.js'
+import { isRecordMissing } from './recordNotFound.js'
 
 /**
  * Read the account's `app.bsky.actor.profile/self` with the store's agent
@@ -18,12 +17,14 @@ import { isRecordNotFound } from './recordNotFound.js'
  */
 export async function probeBskyProfile(agent, did) {
   if (!agent?.com?.atproto?.repo?.getRecord || !did) return { status: 'failed', record: null }
+  const at = { repo: did, collection: 'app.bsky.actor.profile' }
   try {
-    const res = await agent.com.atproto.repo.getRecord({ repo: did, collection: 'app.bsky.actor.profile', rkey: 'self' })
+    const res = await agent.com.atproto.repo.getRecord({ ...at, rkey: 'self' })
     const record = res?.data?.value || null
     return record ? { status: 'found', record } : { status: 'absent', record: null }
   } catch (e) {
-    return { status: isRecordNotFound(e) ? 'absent' : 'failed', record: null }
+    const absent = await isRecordMissing(e, 'self', async () => (await agent.com.atproto.repo.listRecords({ ...at, limit: 100 })).data)
+    return { status: absent ? 'absent' : 'failed', record: null }
   }
 }
 

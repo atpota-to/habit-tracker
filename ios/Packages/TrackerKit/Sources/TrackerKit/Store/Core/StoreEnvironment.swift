@@ -114,9 +114,8 @@ public protocol StoreServices: Sendable {
     func loadOwnCollection(did: String, collection: TrackerCollection) async throws -> [RepoRecord]
     /// nil: the host says there is none (a failed read throws).
     func loadSingleton(did: String, collection: TrackerCollection) async throws -> RepoRecord?
-    /// The account's `app.bsky.actor.profile`; nil when there is none or it
-    /// couldn't be read.
-    func loadBskyProfileRecord(did: String) async -> JSONObject?
+    /// The account's `app.bsky.actor.profile`; nil when there is none.
+    func loadBskyProfileRecord(did: String) async throws -> JSONObject?
     // Raw repo reads and writes: the drain and `confirmSingleton`.
     /// The record, with the `cid` of the version it is; nil when the host has
     /// none.

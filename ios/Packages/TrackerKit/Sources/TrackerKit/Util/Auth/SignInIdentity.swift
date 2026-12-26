@@ -51,6 +51,21 @@ public struct SignInIdentity: Sendable, Hashable {
     }
 }
 
+extension SignInIdentity {
+    /// Whether `resolveHandle`'s refusal says that no account has the handle:
+    /// the reference server's 400 "Unable to resolve handle", the lexicon's
+    /// HandleNotFound, or that no handle is written so. `said` is its XRPC
+    /// error, nil for a page. Any other refusal, a 403 or a bare 404 too, may
+    /// come from in front of the server and says nothing about the handle.
+    static func saysNoAccount(_ status: Int, _ said: JSONObject?) -> Bool {
+        guard status == 400 || status == 404, let said else { return false }
+        if said["error"]?.stringValue == "HandleNotFound" { return true }
+        // /unable to resolve handle|handle not found|valid handle/i
+        let words = (said["message"]?.stringValue ?? "").utf8.map { (0x41...0x5A).contains($0) ? $0 + 0x20 : $0 }
+        return ["unable to resolve handle", "handle not found", "valid handle"].contains { words.firstRange(of: Array($0.utf8)) != nil }
+    }
+}
+
 // MARK: - What was typed
 
 extension SignInIdentity {

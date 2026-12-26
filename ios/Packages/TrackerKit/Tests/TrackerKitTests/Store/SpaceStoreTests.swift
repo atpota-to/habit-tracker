@@ -290,6 +290,16 @@ import Testing
         rig.host.recover()
         #expect(await rig.store.refresh() == (true, true))
         #expect(rig.store.error == nil && rig.store.errorStatus == nil)
+        // A 404 with no word of the method is no answer either.
+        rig.host.fail(Self.listSpaces, XRPCError(status: 404, code: nil, message: "com.atproto.space.listSpaces failed (HTTP 404)"))
+        #expect(await rig.store.refresh(force: true) == (false, false))
+        #expect(rig.store.supported && rig.kept?["supported"] == true)
+        // A no the host gave stands when it is asked again and nobody answers.
+        rig.host.fail(Self.listSpaces, XRPCError(status: 501, code: "MethodNotImplemented", message: "Method Not Implemented"))
+        #expect(await rig.store.refresh(force: true) == (true, false))
+        rig.host.fail(Self.listSpaces)
+        #expect(await rig.store.refresh(force: true) == (false, false))
+        #expect(!rig.store.supported && rig.store.reason == .pds)
         // Nobody signed in: nothing asked.
         #expect(await SpaceStore().refresh() == (false, false))
     }
@@ -327,7 +337,7 @@ import Testing
         store.reset()
         #expect(store.status == .idle && !store.supported && store.allSpaceUris.isEmpty && store.membersBySpace.isEmpty && rig.kept != nil)
         // The next account's host is asked for itself, even straight after.
-        rig.other.fail(Self.listSpaces, XRPCError(status: 404, code: nil, message: "Not found"))
+        rig.other.fail(Self.listSpaces, XRPCError(status: 404, code: "XRPCNotSupported", message: "XRPCNotSupported"))
         await store.initialize(did: "did:plc:other")
         #expect(store.status == .unsupported && store.reason == .pds && store.personal == nil)
 

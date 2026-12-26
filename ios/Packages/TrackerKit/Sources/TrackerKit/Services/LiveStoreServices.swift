@@ -62,8 +62,8 @@ public struct LiveStoreServices: StoreServices {
         try await answered { try await trackers.loadSingleton(did: did, collection: collection.nsid) }
     }
 
-    public func loadBskyProfileRecord(did: String) async -> JSONObject? {
-        await trackers.loadBskyProfileRecord(did: did)
+    public func loadBskyProfileRecord(did: String) async throws -> JSONObject? {
+        try await answered { try await trackers.loadBskyProfileRecord(did: did) }
     }
 
     public func getRecord(did: String, collection: String, rkey: String) async throws -> RepoRecord? {
