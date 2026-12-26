@@ -122,6 +122,7 @@ nonisolated final class LibraryUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Delete Perfect Days from your diary?"].waitForExistence(timeout: 10))
         keep.tap()
         XCTAssertTrue(keep.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(row.exists)
         delete.tap()
         XCTAssertTrue(keep.waitForExistence(timeout: 10))
         app.button("Delete", beside: keep)?.tap()
