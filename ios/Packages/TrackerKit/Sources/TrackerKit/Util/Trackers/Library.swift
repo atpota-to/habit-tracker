@@ -203,7 +203,7 @@ public enum Library {
             add: "Add a book",
             find: "Find a book",
             findHint: "Title, author or ISBN",
-            empty: "Nothing on your shelf yet.",
+            empty: "Nothing on your shelf yet",
             none: "No books match.",
             access: "Saving to Bookhive needs your account’s say-so once."))
 
@@ -220,7 +220,7 @@ public enum Library {
             add: "Log a film",
             find: "Find a film",
             findHint: "A film’s title",
-            empty: "Nothing in your diary yet.",
+            empty: "Nothing in your diary yet",
             none: "No films match.",
             access: "Saving to Popfeed needs your account’s say-so once."))
 

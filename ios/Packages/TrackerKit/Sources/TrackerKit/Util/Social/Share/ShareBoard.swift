@@ -13,15 +13,10 @@
 //
 // The links are public: a chart opens its tracker's permalink, a board your
 // profile, since the Board itself is yours alone.
-//
-// `tagline` is this file's own sentence, as on the web, not `AppInfo.tagline`:
-// a board's card ends with it, a chart's with the app's (§6 item 11).
 
 import Foundation
 
 public enum ShareBoard {
-    public static let tagline = "Track your habits and goals in the Atmosphere."
-
     /// Is a chart of a PUBLIC tracker held back because its figure would read
     /// something that isn't public: its column or a total over one, the rate a
     /// goal reading one was met or that goal's line, or a row keeping a column
@@ -124,7 +119,7 @@ public enum ShareBoard {
                                        ("subtitle", ShareText.clip(headings.joined(separator: " · "), 120)), ("handle", session?.handle)]
         let ref = session?.handle.flatMap { $0.isEmpty ? nil : $0 } ?? session?.did
         let link = links.shareURL(og + [("to", ShareText.profileSharePath(session))], ref: ref)
-        let description = "\(ShareText.clip(headings.joined(separator: ", "), 200)). \(tagline)"
+        let description = "\(ShareText.clip(headings.joined(separator: ", "), 200)). \(AppInfo.tagline)"
         return SharePayload(kind: .log, message: ShareText.fitPostLines(head: "\(name):", lines: tiles.map(line)),
                             embed: RichText.externalEmbed(uri: link, title: "\(name) · \(ShareText.appName)", description: description),
                             link: link, ogImageUrl: links.ogImageURL(og), subject: board.uri.isEmpty ? nil : board.uri,

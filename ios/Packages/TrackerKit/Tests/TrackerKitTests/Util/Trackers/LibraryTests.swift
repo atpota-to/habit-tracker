@@ -943,13 +943,13 @@ import Testing
             "books", "Bookhive", "https://bookhive.buzz", "Books", "book", "books", "book", "buzz.bookhive.book",
             "Count the books you’ve already finished", "From your Bookhive shelf, each on the day you finished it.",
             "Books you add are saved to your Bookhive shelf, where anyone can see them.", "Add a book", "Find a book",
-            "Title, author or ISBN", "Nothing on your shelf yet.", "No books match.", "Saving to Bookhive needs your account’s say-so once.",
+            "Title, author or ISBN", "Nothing on your shelf yet", "No books match.", "Saving to Bookhive needs your account’s say-so once.",
         ])
         #expect(info(Library.films) == [
             "films", "Popfeed", "https://popfeed.social", "Films", "film", "films", "film", "social.popfeed.feed.log",
             "Count the films already in your diary", "From your Popfeed diary, each on the day you watched it.",
             "Films you log are saved to your Popfeed diary, where anyone can see them.", "Log a film", "Find a film",
-            "A film’s title", "Nothing in your diary yet.", "No films match.", "Saving to Popfeed needs your account’s say-so once.",
+            "A film’s title", "Nothing in your diary yet", "No films match.", "Saving to Popfeed needs your account’s say-so once.",
         ])
     }
 }

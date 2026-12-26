@@ -269,11 +269,8 @@ public enum A11yText {
     /// `StarRating.jsx#starText`: "3½ stars", "½ star", "No stars" for
     /// nothing or anything outside 0 to 10.
     public static func starText(_ v: Double?) -> String {
-        let n = jsRound(v.map { $0.isNaN ? 0 : $0 } ?? 0)
-        guard n >= 1, n <= 10 else { return "No stars" }
-        let halves = Int(n)
-        let whole = halves / 2
-        return (whole > 0 ? "\(whole)" : "") + (halves % 2 == 1 ? "\u{BD}" : "") + (halves <= 2 ? " star" : " stars")
+        let words = Library.starWords(v.map { .double($0) })
+        return words.isEmpty ? "No stars" : words
     }
 
     public static func starText(_ v: Int?) -> String {
