@@ -395,6 +395,10 @@ private let home = "to.atpota.tracker://oauth/callback"
         stage.coordinator.clockSettles = false
         #expect(await stage.auth.logout() == refused)
         #expect(stage.auth.isAuthenticated && stage.asked.isEmpty)
+        // The end of a double press comes before the warning can be read, and
+        // is told nothing again.
+        stage.rig.device.pass(0.5)
+        #expect(await stage.auth.logout() == SignOutResult(ok: false))
         // A minute later it is a first press again.
         stage.rig.device.pass(60)
         #expect(await stage.auth.logout() == refused)

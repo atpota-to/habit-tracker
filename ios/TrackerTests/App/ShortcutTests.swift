@@ -142,17 +142,17 @@ import UIKit
         }
 
         /// The one that holds a command says who runs it.
-        func press() async throws {
+        func press(_ key: String = UIKeyCommand.inputEscape) async throws {
             var found: (holder: UIResponder, command: UIKeyCommand)?
             for _ in 0..<40 where found == nil {
                 for holder in responders where found == nil {
-                    found = holder.keyCommands?.first { $0.input == UIKeyCommand.inputEscape && $0.modifierFlags.isEmpty }.map { (holder, $0) }
+                    found = holder.keyCommands?.first { $0.input == key && $0.modifierFlags.isEmpty }.map { (holder, $0) }
                 }
                 if found == nil { try await Task.sleep(for: .milliseconds(50)) }
             }
-            let escape = try #require(found), action = try #require(escape.command.action)
-            let target = try #require(escape.holder.target(forAction: action, withSender: escape.command))
-            UIApplication.shared.sendAction(action, to: target, from: escape.command, for: nil)
+            let held = try #require(found), action = try #require(held.command.action)
+            let target = try #require(held.holder.target(forAction: action, withSender: held.command))
+            UIApplication.shared.sendAction(action, to: target, from: held.command, for: nil)
         }
     }
 
@@ -190,6 +190,28 @@ import UIKit
         try await stage.press()
         for _ in 0..<40 where kept == 0 { try await Task.sleep(for: .milliseconds(25)) }
         #expect(kept == 1 && left == 0)
+    }
+
+    /// The end of a double press on what brought it up lands on an answer
+    /// before a word is read. A key stands for the finger here.
+    @Test(arguments: [true, false]) func anAnswerWaitsToBeRead(keeps: Bool) async throws {
+        for _ in 0..<20 {
+            var kept = 0, left = 0
+            let cameUp = ContinuousClock.now
+            let stage = try Stage(ConfirmSheet(title: "Leave Autumn kilometres?", keep: ConfirmAnswer("Stay", isDisabled: !keeps) { kept += 1 },
+                                               confirm: ConfirmAnswer("Leave", isDisabled: keeps) { left += 1 })
+                .keyboardShortcut("a", modifiers: []))
+            try await stage.press("a")
+            // The machine is shared: it may have been up for longer than that.
+            guard cameUp.duration(to: .now) < AskedAgain.reading else { continue }
+            try await Task.sleep(for: AskedAgain.reading)
+            #expect(kept == 0 && left == 0)
+            try await stage.press("a")
+            for _ in 0..<40 where kept + left == 0 { try await Task.sleep(for: .milliseconds(25)) }
+            #expect(kept == (keeps ? 1 : 0) && left == (keeps ? 0 : 1))
+            return
+        }
+        Issue.record("never pressed soon enough")
     }
 }
 

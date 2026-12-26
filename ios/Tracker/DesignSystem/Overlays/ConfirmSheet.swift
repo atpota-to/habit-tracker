@@ -44,6 +44,10 @@ struct ConfirmSheet<Details: View>: View {
     private let details: Details
     /// The confirming answer is being carried out.
     @State private var isRunning = false
+    /// Since when it has been up. In another sheet's place its wide answer is
+    /// where the button that asked was, and the end of a double press there
+    /// answers nothing (`AskedAgain.reading`).
+    @State private var cameUp: ContinuousClock.Instant?
 
     /// - Parameters:
     ///   - confirm: While its action runs the button is busy and nothing closes
@@ -75,13 +79,16 @@ struct ConfirmSheet<Details: View>: View {
         SheetScaffold(title: title, description: message, closeLabel: closeLabel, closeDisabled: isBusy, onClose: close) {
             details
         } footer: {
-            Button(keep.label) { Task { await keep.action() } }
+            Button(keep.label) {
+                guard wasRead else { return }
+                Task { await keep.action() }
+            }
                 .buttonStyle(.concept(.secondary, waits: keep.waits))
                 .disabled(isBusy || keep.isDisabled)
             Button(confirm.label) {
                 // As it is now, not as it was when the button was drawn: a second
                 // press can come first.
-                guard !busy, !isRunning else { return }
+                guard !busy, !isRunning, wasRead else { return }
                 isRunning = true
                 Task {
                     await confirm.action()
@@ -91,7 +98,10 @@ struct ConfirmSheet<Details: View>: View {
             .buttonStyle(.concept(.primary, full: true, busy: isBusy, busyLabel: busyLabel, waits: confirm.waits))
             .disabled(confirm.isDisabled)
         }
+        .onAppear { cameUp = .now }
     }
+
+    private var wasRead: Bool { cameUp.map { AskedAgain.wasRead(since: $0, at: .now) } ?? false }
 
     private func close() {
         if let onClose { onClose() } else { Task { await keep.action() } }
