@@ -52,6 +52,7 @@ import { dayKey, dayStamp, stampDay } from './dates.js'
 import { formatNum } from './format.js'
 import { WORKOUT_FALLBACK, isWorkout, sportOf, storedSportOf } from './workout.js'
 import { unitFor } from './connection.js'
+import { countNouns } from './goalText.js'
 import { MAX_CHECKPOINTS, buildsOverTime, checkpointIssuesFor, orderCheckpoints } from './goalPace.js'
 import { clampText } from './trackerDraft.js'
 
@@ -622,8 +623,21 @@ export function goalFormPace(form, ctx) {
   if (ctx.measured) return `That is ${formatNumberIn(perDay, ctx.unit)} ${ctx.unit} a day.`
   const n = Math.round(perDay * 10) / 10
   // One of what a source counts reads singular ("1 post a day").
-  const unit = ctx.spec?.connection ? unitFor({ value: ctx.spec }, n) : ctx.unit
+  const unit = goalUnit(ctx, n)
   return `That is ${formatNum(n)}${unit ? ` ${unit}` : ''} a day.`
+}
+
+/**
+ * The unit beside the figure `n` in the goal's steppers: a count's noun and
+ * what a source counts go in one ("1 run", "1 post"); a unit someone typed
+ * stays as they typed it.
+ */
+export function goalUnit(ctx, n, { isCount = false } = {}) {
+  if (isCount) {
+    const w = countNouns(formTracker(ctx))
+    return Number(n) === 1 ? w.one : w.many
+  }
+  return (ctx.spec?.connection ? unitFor({ value: ctx.spec }, n) : ctx.unit) || ''
 }
 
 /** "That is 2h 15m.": the duration a time form's hours and minutes make, or ''. */
