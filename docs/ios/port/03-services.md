@@ -2022,7 +2022,8 @@ both cases.
 #### 2.8.4 `postService`
 
 - `createBskyPost`: `!agent || !did` throws `'not signed in'`;
-  `text = String(text || '').trim()`; empty throws `'empty post'`; rkey = TID;
+  `text = String(text || '').trim()`; empty throws `'empty post'`; rkey = the
+  one given, else a TID (auto-share keeps one to try again with, 02 §2.12);
   record `{ $type: 'app.bsky.feed.post', text, createdAt: now ISO, langs: langs?.length ? langs : ['en'] }`
   + `facets` when non-empty + `embed` when truthy; `repo.putRecord` (NOT
   createRecord and NOT the outbox: a retry with the same rkey overwrites
@@ -3470,11 +3471,13 @@ public struct SampleFields: Sendable, Hashable { public var sample: OrderedJSON?
 public struct Mention: Sendable, Hashable, Codable { public var did: String; public var handle: String }
 public struct PostResult: Sendable, Hashable { public var uri: String; public var cid: String?; public var rkey: String }
 public struct ComposedPost: Sendable, Hashable { public var message: String; public var mentions: [Mention]   // 00 §3.7 (C-6)
-    public var embed: JSONObject?; public var ogImageUrl: URL?; public var langs: [String]? }
+    public var embed: JSONObject?; public var ogImageUrl: URL?; public var langs: [String]?
+    public var rkey: String? }                                                                                 // nil: a new TID
 public struct PostService: Sendable {
   public static let collection = "app.bsky.feed.post", maxThumbBytes = 976 * 1024, thumbWait: Duration = .seconds(5)
   public init(agent: any RepoAgent, transport: any HTTPTransport, ids: any IDSource, clock: any StoreClock)
-  public func createBskyPost(did: String, text: String, facets: [JSONValue]? = nil, embed: JSONObject? = nil, langs: [String]? = nil) async throws -> PostResult
+  public func createBskyPost(did: String, text: String, facets: [JSONValue]? = nil, embed: JSONObject? = nil, langs: [String]? = nil,
+                             rkey: String? = nil) async throws -> PostResult
   public func sendComposedPost(did: String, post: ComposedPost) async throws -> PostResult   // C-6: StoreServices' shape
 }
 

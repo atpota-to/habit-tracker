@@ -181,6 +181,10 @@ import Observation
     // Actions.
     /// Connected trackers with a sync under way.
     @ObservationIgnored var syncing: Set<String> = []
+    /// Trackers told to count another way, and not counted again yet.
+    @ObservationIgnored var recounts: Set<String> = []
+    /// The posts that are due are being sent.
+    @ObservationIgnored var isSharing = false
     /// A clock being stopped: `stopClock` must not start again inside itself.
     @ObservationIgnored var isStoppingClock = false
     /// Ticks with every assignment of `entriesByTracker`; what

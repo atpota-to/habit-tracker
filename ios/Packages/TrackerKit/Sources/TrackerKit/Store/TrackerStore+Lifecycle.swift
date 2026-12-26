@@ -146,6 +146,8 @@ public extension TrackerStore {
         areaPartsTaken = [:]
         deletedRows = []
         syncing = []
+        recounts = []
+        isSharing = false
         isStoppingClock = false
         heldRkeys = nil
         healthSession.todayTimers.values.forEach { $0.cancel() }
@@ -164,6 +166,8 @@ public extension TrackerStore {
         await flush()
         guard generation == self.generation else { return }
         await load()
+        guard generation == self.generation else { return }
+        sendWaitingShares()
     }
 
     private func startResync() {
