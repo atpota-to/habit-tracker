@@ -13,6 +13,7 @@
 import { SPACE_TYPES, PERSONAL_SKEY, POLICY, APP_ACCESS, spaceAcceptsCollection } from '../constants/spaces.js'
 import { buildSpaceUri, parseSpaceUri } from '../utils/spaceUri.js'
 import { generateTid } from '../utils/tid.js'
+import { eachCursor, rowsOf } from '../utils/eachCursor.js'
 import { foreign } from '../utils/foreign.js'
 import { TRACKER_COLLECTIONS, TRACKER_SUBSTRATES, byEntryTime } from './trackerService.js'
 
@@ -108,12 +109,11 @@ export async function probeSupport(oauthClient, { force = false } = {}) {
 /** Every space this account holds a repo in. */
 export async function listSpaces(agent, { type } = {}) {
   const out = []
-  let cursor
-  do {
+  await eachCursor(async (cursor) => {
     const res = await agent.com.atproto.space.listSpaces({ limit: 100, cursor, ...(type ? { type } : {}) })
-    for (const s of res?.data?.spaces || []) if (s?.uri) out.push(s.uri)
-    cursor = res?.data?.cursor
-  } while (cursor)
+    for (const s of rowsOf(res, 'spaces')) if (s?.uri) out.push(s.uri)
+    return res.data.cursor
+  })
   return out
 }
 
@@ -242,12 +242,11 @@ export async function loadSpaceLabel(oauthClient, space) {
 
 export async function listMembers(agent, space) {
   const out = []
-  let cursor
-  do {
+  await eachCursor(async (cursor) => {
     const res = await agent.com.atproto.simplespace.listMembers({ space, limit: 100, cursor })
-    for (const m of res?.data?.members || []) out.push({ did: m.did, read: !!m.read, write: !!m.write })
-    cursor = res?.data?.cursor
-  } while (cursor)
+    for (const m of rowsOf(res, 'members')) out.push({ did: m.did, read: !!m.read, write: !!m.write })
+    return res.data.cursor
+  })
   return out
 }
 
@@ -290,10 +289,9 @@ export async function getSpaceRecord(agent, space, did, collection, rkey) {
  */
 export async function listSpaceRecords(agent, space, did, collection) {
   const out = []
-  let cursor
-  do {
+  await eachCursor(async (cursor) => {
     const res = await agent.com.atproto.space.listRecords({ space, repo: did, collection, limit: 100, cursor })
-    for (const r of res?.data?.records || []) {
+    for (const r of rowsOf(res, 'records')) {
       out.push({
         uri: `${space}/${did}/${r.collection || collection}/${r.rkey}`,
         cid: r.cid,
@@ -304,8 +302,8 @@ export async function listSpaceRecords(agent, space, did, collection) {
         value: r.value ?? null,
       })
     }
-    cursor = res?.data?.cursor
-  } while (cursor)
+    return res.data.cursor
+  })
   return out
 }
 

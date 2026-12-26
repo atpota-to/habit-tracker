@@ -8,6 +8,11 @@
  *     is no such record is believed: the words real hosts use for it, through
  *     the real proxy, and never a 404 from in front of the host, which would
  *     have the next save rebuild a singleton from nothing
+ *   backend/lib/spaces.js   a host's 200 that isn't an answer fails the read
+ *     (your own records in a space, a member's in a group: `partial`) and the
+ *     write; it never reads as an empty space
+ *   utils/eachCursor.js   a listing whose cursors go in a circle fails, in
+ *     every reader of one; Bluesky follows stop with what came
  *
  *   node scripts/check-services.mjs     → exits 0, prints a line per check
  */
@@ -101,14 +106,15 @@ function loadBackend(rel, stubs = {}) {
   }
 }
 
-/** The backend's functions log each refusal; these are asked for. */
+/** The backend's functions log each refusal; these are asked for, several at once. */
+const spoken = { log: console.log, warn: console.warn, error: console.error }
+let quiet = 0
 async function quietly(fn) {
-  const saved = { log: console.log, warn: console.warn, error: console.error }
-  for (const k of Object.keys(saved)) console[k] = () => {}
+  if (!quiet++) Object.assign(console, { log() {}, warn() {}, error() {} })
   try {
     return await fn()
   } finally {
-    Object.assign(console, saved)
+    if (!--quiet) Object.assign(console, spoken)
   }
 }
 
@@ -200,6 +206,126 @@ await check('someone else’s record, and a challenge you joined, the same way o
     for (const who of ['a front server’s page', 'a router’s plain text', 'an empty 404', 'a gateway’s JSON', 'a server error']) eq(await why(NO_ANSWER[who]), 'failed', who)
     eq(await why(NO_ANSWER['a repo it refuses']), 'missing', 'a refusal is an answer')
     eq(await why(() => page('<p>DNS record not found</p>', 404)), 'failed', 'a page is never the host’s word')
+  } finally {
+    globalThis.fetch = saved
+  }
+})
+
+/* ------------------------------------------------- a 200 that is no answer */
+
+const PERSONAL = `at://${ME}/space/to.atpota.tracker.personal/self`
+const GROUP = `at://${ME}/space/to.atpota.tracker.group/3kg`
+const CHECKIN_PAGE = () => page('<html><body>Sign in to the network</body></html>')
+
+await check('your own records in a space: a page in place of an answer is a failed read, never an empty space', async () => {
+  const svc = await load('src/services/spaceService.js')
+  const list = (host) => svc.listSpaceRecords(agentThrough(host), PERSONAL, ME, 'to.atpota.tracker.number')
+  for (const [what, host] of Object.entries({
+    'a page': CHECKIN_PAGE,
+    'an answer cut short': () => page('{"records":[{"rk', 200, 'application/json'),
+    'an empty body': () => page('', 200, 'application/json'),
+    'null': () => json(null),
+    'a list of its own': () => json([]),
+    'no list in it': () => json({}),
+  })) ok(await thrown(() => list(host)), what)
+  eq(await list(() => json({ records: [] })), [], 'an empty list is one')
+  eq(await list(() => json({ records: null })), [], 'and so is null, as some hosts say it')
+  eq((await list(() => json({ records: [{ rkey: 'a', cid: 'c', value: { name: 'Run' } }] }))).map((r) => r.value.name), ['Run'])
+  const out = await svc.loadSpaceBundle(agentThrough(CHECKIN_PAGE), ME, PERSONAL)
+  ok(out.failed.includes('to.atpota.tracker.number') && out.failed.includes('to.atpota.tracker.entryPart'), 'the store is told which reads failed, and keeps what it has')
+})
+
+await check('a write answered with a page was not saved: it waits in the queue', async () => {
+  const gone = (host) => agentThrough(host).com.atproto.space.deleteRecord({ space: PERSONAL, repo: ME, collection: 'a.b.c', rkey: 'x' })
+  eq((await thrown(() => gone(CHECKIN_PAGE)))?.status, 502, 'a status the outbox tries again on')
+  eq(await thrown(() => gone(() => page('', 200))), null, 'no body at all is how a write may answer')
+})
+
+// The space's own host, and two members' hosts; `jose` signs nothing here.
+const JOSE = `data:text/javascript,${encodeURIComponent('export const generateKeyPair = async () => ({}); export const exportJWK = async () => ({}); export class SignJWT { setProtectedHeader() { return this } setIssuedAt() { return this } async sign() { return "proof" } }')}`
+async function readGroup({ repos = () => json({ repos: [{ did: ME }, { did: 'did:plc:mira' }] }), mine, mira }) {
+  const hooks = Module.registerHooks({ resolve: (name, ctx, next) => (name === 'jose' ? { url: JOSE, shortCircuit: true } : next(name, ctx)) })
+  const lib = loadBackend('backend/lib/spaces.js', {
+    '@atproto/identity': { IdResolver: class { did = { resolve: async (did) => ({ id: did, service: [{ id: '#atproto_pds', serviceEndpoint: did === ME ? HOST : 'https://mira.test' }] }) } } },
+  })
+  const session = { fetchHandler: async () => json({ token: 't' }) }
+  const saved = globalThis.fetch
+  globalThis.fetch = async (url) => {
+    const at = new URL(url)
+    if (at.pathname.endsWith('getSpaceCredential')) return json({ credential: 'c' })
+    if (at.pathname.endsWith('listRepos')) return repos(at)
+    return at.origin === HOST ? mine(at) : mira(at)
+  }
+  try {
+    return await lib.readSpaceCollection(session, ME, GROUP, 'to.atpota.tracker.entry')
+  } finally {
+    globalThis.fetch = saved
+    hooks.deregister()
+  }
+}
+const entries = (...rkeys) => () => json({ records: rkeys.map((rkey) => ({ rkey, value: { value: 1 } })) })
+
+await check('a group: a member whose host answers with a page is one who couldn’t be read, not one with nothing', async () => {
+  const out = await readGroup({ mine: entries('a'), mira: CHECKIN_PAGE })
+  eq([out.records.map((r) => r.rkey), out.partial, out.failures.map((f) => f.did)], [['a'], true, ['did:plc:mira']])
+  const none = await readGroup({ mine: entries('a'), mira: () => json({ message: 'hello' }) })
+  eq(none.partial, true, 'nor is an answer with no list in it')
+  const whole = await readGroup({ mine: entries('a'), mira: entries() })
+  eq([whole.records.length, whole.partial], [1, false], 'one with nothing is')
+  ok(await thrown(() => readGroup({ repos: CHECKIN_PAGE, mine: entries('a'), mira: entries() })), 'and a group whose members can’t be listed is not an empty one')
+})
+
+/* ------------------------------------------------- a cursor that goes round */
+
+await check('a listing whose cursors go in a circle fails instead of going on for ever', async () => {
+  const T = await load('src/services/trackerService.js')
+  const Sp = await load('src/services/spaceService.js')
+  const Co = await load('src/services/connectionService.js')
+  let asked = 0
+  // A host that never says no: past 200 pages the reader isn't going to stop.
+  const round = (key, row) => async () => {
+    if (++asked > 200) throw new Error('still asking')
+    return { data: { [key]: [row], cursor: asked % 2 ? 'a' : 'b' } }
+  }
+  const record = { uri: `at://${ME}/a.b.c/x`, rkey: 'x', value: { tracker: 't' } }
+  const agent = { com: { atproto: { repo: { listRecords: round('records', record) }, space: { listRecords: round('records', record), listSpaces: round('spaces', { uri: PERSONAL }) }, simplespace: { listMembers: round('members', { did: ME }) } } } }
+  for (const [what, read] of Object.entries({
+    'the trackers': () => T.loadTrackersOfKind(agent, ME, 'number'),
+    'the folders': () => T.loadFolders(agent, ME),
+    'a collection': () => T.loadFollows(agent, ME),
+    'one tracker’s entries': () => T.loadEntries(agent, ME, 't'),
+    'every entry': () => T.loadEntriesByTracker(agent, ME),
+    'the spaces': () => Sp.listSpaces(agent),
+    'a group’s members': () => Sp.listMembers(agent, GROUP),
+    'a space’s records': () => Sp.listSpaceRecords(agent, PERSONAL, ME, 'a.b.c'),
+    'another app’s records': () => Co.listForeignRecords(agent, ME, 'a.b.c'),
+  })) {
+    asked = 0
+    const e = await thrown(() => ends(read(), what))
+    ok(e && e.message !== 'still asking' && asked <= 4, `${what}: ${e ? e.message : 'read as whole'}, after ${asked} pages`)
+  }
+  let mine = 0
+  await readGroup({ mine: () => json({ records: ++mine > 60 ? [] : [{ rkey: `r${mine}`, value: {} }], cursor: 'a' }), mira: entries() }).then((out) => eq([out.partial, mine], [true, 2], 'a member’s host: that member couldn’t be read'))
+})
+
+await check('a listing of several pages is read to its end, and another app’s stops where it is capped', async () => {
+  const T = await load('src/services/trackerService.js')
+  const Co = await load('src/services/connectionService.js')
+  const agent = { com: { atproto: { repo: { listRecords: async ({ cursor }) => { const n = Number(cursor || 0); return { data: { records: [{ uri: `at://${ME}/a.b.c/${n}`, value: { tracker: 't', n } }], ...(n < 4 ? { cursor: String(n + 1) } : { cursor: '' }) } } } } } } }
+  eq((await T.loadEntries(agent, ME, 't')).length, 5)
+  eq([(await Co.listForeignRecords(agent, ME, 'a.b.c')).records.length, (await Co.listForeignRecords(agent, ME, 'a.b.c')).capped], [5, false])
+  const capped = await Co.listForeignRecords(agent, ME, 'a.b.c', { maxPages: 2 })
+  eq([capped.records.length, capped.capped], [2, true])
+  eq((await Co.listForeignRecords(agent, ME, 'a.b.c', { maxPages: 5 })).capped, false, 'nothing left past the cap')
+})
+
+await check('Bluesky follows stop with what came', async () => {
+  const saved = globalThis.fetch
+  let asked = 0
+  globalThis.fetch = async () => (++asked > 50 ? page('stop', 500) : json({ follows: [{ handle: 'nobody.test' }], cursor: 'a' }))
+  try {
+    const F = await load('src/services/friendsService.js', { 'services/supabase.js': 'export const supabase = null', './supabase.js': 'export const supabase = null' })
+    eq([await ends(F.loadBskyFollows(ME), 'the follows'), asked], [{ follows: [], answered: true }, 2], 'a page naming nobody with a DID, its cursor its own')
   } finally {
     globalThis.fetch = saved
   }
