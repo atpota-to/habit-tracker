@@ -62,6 +62,14 @@ public protocol HealthSource: Sendable {
     /// this tracker: its own entry is already there.
     func events(_ link: HealthLink, of tracker: TrackerRef, since: Date, cal: JSCalendar) async throws -> [AutoEntryDiff.Derived]
 
+    /// The same, of the samples from before `until`; nil: no end.
+    func events(_ link: HealthLink, of tracker: TrackerRef, since: Date, until: Date?, cal: JSCalendar) async throws -> [AutoEntryDiff.Derived]
+
+    /// The local day of the first figure another app or device gave it, by the
+    /// same rules as its reading (a night's is the day it ends on); nil: none.
+    /// `sport`: a workout tracker's, for its workouts alone.
+    func firstDay(metric: String, sport: SportID?, cal: JSCalendar) async throws -> String?
+
     // MARK: Saving
 
     /// Saves what was logged by hand, over what an earlier save of the same
@@ -97,4 +105,14 @@ public protocol HealthSource: Sendable {
     /// other error only while Apple Health can't be read: the pass is then
     /// made again later. Its points live only as long as the call.
     func route(of uuid: String, visibility: RouteVisibility) async throws -> JSONObject?
+}
+
+/// For a source that can't say how far back it goes: no first day, and
+/// `events` without an end.
+public extension HealthSource {
+    func firstDay(metric: String, sport: SportID?, cal: JSCalendar) async throws -> String? { nil }
+
+    func events(_ link: HealthLink, of tracker: TrackerRef, since: Date, until: Date?, cal: JSCalendar) async throws -> [AutoEntryDiff.Derived] {
+        try await events(link, of: tracker, since: since, cal: cal)
+    }
 }
