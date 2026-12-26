@@ -33,7 +33,7 @@ import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore }
 import { Link, useBlocker, useLocation, useNavigate } from 'react-router-dom'
 import { Button, Card, Field, Icons, List, ListRow, Loading, PrivacyNote, ResponsiveSheet, RowIcon, SkeletonText } from '../../ui'
 import { FocusScreen } from '../../app/FocusLayout.jsx'
-import { GROUPS_PATH, SPACES_PATH, groupPagePath, isPushed } from '../../app/nav.js'
+import { GROUPS_PATH, SPACES_PATH, groupPagePath, isPushed, pageHere } from '../../app/nav.js'
 import { createGroupSteps, getSpaceState, refreshSpaces, useSpaces } from '../../state/spaceStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
@@ -143,10 +143,12 @@ export default function NewGroup() {
   const clean = cleanGroupDraft(draft, myDid)
 
   // Made and finished: on to it, whoever was picked meanwhile still to add.
-  const go = (uri) => {
+  // Left while it was made, it only says so.
+  const go = (uri, here) => {
     if (!uri) return
     done.current = true
     pushToast(`${clean.name} is ready.`)
+    if (!here()) return
     const add = maker.late()
     navigate(groupPagePath(uri), { replace: true, ...(add.length ? { state: { add } } : {}) })
   }
@@ -158,14 +160,18 @@ export default function NewGroup() {
       if (problem.field === 'name') nameRef.current?.focus()
       return
     }
-    go(await maker.create())
+    const here = pageHere()
+    go(await maker.create(), here)
   }
   const onSubmit = (e) => {
     e.preventDefault()
     create()
   }
 
-  const finish = async () => go(await maker.finish())
+  const finish = async () => {
+    const here = pageHere()
+    go(await maker.finish(), here)
+  }
 
   // Whether spaces work at all, asked again (the check had no answer).
   const recheck = async () => {

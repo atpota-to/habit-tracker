@@ -54,7 +54,7 @@ import {
   Standings,
 } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
-import { GROUPS_PATH, NEW_CHALLENGE_PATH, challengePath, profilePath, trackerPath, useBack, useGoBack } from '../../app/nav.js'
+import { GROUPS_PATH, NEW_CHALLENGE_PATH, challengePath, profilePath, trackerPath, pageHere, useBack, useGoBack } from '../../app/nav.js'
 import { spaceOf, useTrackers } from '../../state/trackerStore.js'
 import { addMember, deleteGroup, nameGroup, removeMember } from '../../state/spaceStore.js'
 import { pushToast } from '../../state/toastStore.js'
@@ -523,10 +523,11 @@ export default function GroupPage({ uri }) {
         if (await removeMember(uri, confirm.did)) pushToast(`${confirm.name} is out of ${name}.`)
         setConfirm(null)
       } else if (confirm.kind === 'delete') {
+        const here = pageHere()
         if (await deleteGroup(uri)) {
           pushToast(`${name} is deleted.`)
           setConfirm(null)
-          leave()
+          if (here()) leave()
         }
       }
     } finally {
