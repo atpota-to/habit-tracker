@@ -103,6 +103,7 @@ export function makeSocialNet({ directory, repos = null, liveRepo = null, did = 
         return p ? answer(profileView(p)) : answer({ error: 'InvalidRequest', message: 'Profile not found' }, 400)
       }
       case 'com.atproto.identity.resolveHandle': {
+        if (q.get('handle') === 'busy.test') return answer({ error: 'x' }, 503)
         const p = byHandle.get(lower(q.get('handle')))
         return p ? answer({ did: p.did }) : answer({ error: 'InvalidRequest', message: 'Unable to resolve handle' }, 400)
       }

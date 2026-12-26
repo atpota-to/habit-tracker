@@ -59,7 +59,7 @@ struct IdentityServiceTests {
     }
 
     @Test(arguments: [
-        MockTransport.Answer.status(502), .offline, .text("<html>"), .json([:]), .json(["did": ""]), .status(304),
+        MockTransport.Answer.status(502), .offline, .text("<html>"), .json([:]), .json(["did": ""]), .status(304), .status(408), .status(429),
     ])
     func aLookupThatCouldNotAsk(_ answer: MockTransport.Answer) async throws {
         let net = MockTransport(.status(400), answer)

@@ -3,8 +3,8 @@
 // nothing the camera wrote goes with it, where it was taken least of all
 // (C-56), and what is left is small enough for a record.
 //
-// The web sends a small file as it is, metadata and all. Here everything is a
-// JPEG: that is the only way to be sure of the rule above.
+// The web keeps one you can see through in a format that shows it. Here
+// everything is a JPEG, on white: one way out for whatever was picked.
 
 import CoreGraphics
 import Foundation
