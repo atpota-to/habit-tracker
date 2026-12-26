@@ -118,10 +118,11 @@ Title `How far back?`. No description. The parts, top to bottom:
    Under it one privacy note, the copy step's own. Public repo:
    `PrivacyNote(kind: .offProfile)` `Copied figures are public data, like an
    unlisted link.`, then `TrackerForm.routePublicWords(system:)` where the scope
-   puts routes in the entry. A space, or a private part: `HealthWords.privacyNote`
-   and `SpaceCopy.notEncrypted`.
-6. **The workouts** (a workout tracker, with any card but `start`): §1.3.
-7. The blocker line, as on the other steps.
+   puts routes in the entry. A space: `HealthWords.privacyNote` and
+   `SpaceCopy.notEncrypted`; a private part of a public one: both notes.
+6. The blocker line, as on the other steps, and the page goes to it when the
+   button says it: under the list it would be thousands of rows away.
+7. **The workouts** (a workout tracker, with any card but `start`): §1.3.
 
 Foot: `Cancel` (secondary) and the primary, full: `Next` on a first link, `Save`
 on a later change. A workout tracker's says what it does: `Bring in {214 runs}`
@@ -1125,9 +1126,11 @@ the section with each note and `Stop copying earlier days`.
 - **Preview**: `-health history`: what `samples` has, and one steps, water and sleep
   sample a day, and a weight and ten mindful minutes a week, back to 3 February 2019;
   214 runs over those years before today (two in the last month are the sample
-  account's own rows, so `Already here.` is drawn) and one ride. `-health-sheet history` opens the step on a first link, `past` with `all`
-  chosen, `history-change` the later one; `-health history-limited` shares from 21
-  September.
+  account's own rows, so `Already here.` is drawn) and one ride. `-health history-limited` shares from 21 September,
+  `history-many` has 4,000 runs, and `history-unread` can't read its workouts.
+  `-health-sheet history` opens the step on a first link with `all` chosen:
+  `history-default` as it opens, `history-day` with the date row, `history-copy`
+  copied and with the box on, `history-change` a later one that takes in less.
 - **Simulator, real HealthKit**: copy `tmp/n63b-optin/seed` (`Seed.swift`,
   `build.sh`; bundle `to.atpota.healthseed`) into the item's own `tmp` folder and
   add `-years 10` (a steps sample a day and a weight a week, saved 1,000 at a time)

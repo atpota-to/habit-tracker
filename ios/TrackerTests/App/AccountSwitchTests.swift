@@ -210,7 +210,8 @@ import UIKit
             await sheet.askFirst()
             let wasAsked = sheet.flow.step == .explain
             if wasAsked { sheet.send(.continueToSystem) }
-            try await wait { sheet.flow.step == .outcome }
+            try await wait { sheet.flow.step == .history }
+            sheet.choosePast()
             sheet.send(.done)
             try await wait { device.entry(run.uri)?.syncHere == true && c.sync.pending == 0 }
             return (run.uri, wasAsked)

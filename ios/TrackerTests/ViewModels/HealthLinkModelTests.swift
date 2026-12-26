@@ -42,11 +42,31 @@ import TrackerKit
         }
         func standing(_ name: String) throws -> HealthStanding { store.healthStanding(try tracker(name)) }
 
-        /// Through the explainer and Apple's sheet, to what came of it.
+        /// Through the explainer and Apple's sheet, to what came of it: as far
+        /// back as it says by itself.
         func allow(_ sheet: HealthLinkModel) async throws {
             #expect(sheet.flow.step == .explain)
             sheet.send(.continueToSystem)
-            try await wait { sheet.flow.step == .outcome }
+            try await wait { sheet.flow.step == .outcome || sheet.flow.step == .history }
+            if sheet.flow.step == .history { sheet.choosePast() }
+            #expect(sheet.flow.step == .outcome)
+        }
+
+        /// A first link of `name`, as far as How far back.
+        func askHowFar(_ name: String, copies: Bool = false) async throws -> HealthLinkModel {
+            let sheet = try open(.use, name)
+            if copies { sheet.send(.setDestination(.tracker)) }
+            await sheet.askFirst()
+            if copies { sheet.send(.confirmCopy) }
+            #expect(sheet.flow.step == .explain)
+            sheet.send(.continueToSystem)
+            try await wait { sheet.flow.step != .waiting }
+            #expect(sheet.page == .history && sheet.history != nil)
+            return sheet
+        }
+
+        func change(_ name: String) async throws -> HealthLinkModel {
+            try #require(await HealthLinkModel.history(of: try tracker(name), tools: tools))
         }
 
         /// Weight, filled in from Apple Health.
@@ -183,7 +203,8 @@ import TrackerKit
             Issue.record("Nothing says what is shared")
             return
         }
-        #expect(try rig.standing("Weight").entry?.limitedFrom == from && sheet.outcome.notes.count == 1)
+        // The step said so already.
+        #expect(try rig.standing("Weight").entry?.limitedFrom == from && sheet.outcome.notes.isEmpty)
     }
 
     // MARK: Copying
@@ -231,6 +252,231 @@ import TrackerKit
         #expect(try rig.standing("Weight").link?.publish != true)
     }
 
+    // MARK: How far back (26 §6.3)
+
+    private static let years = "-fixture default -health history", runs = "-fixture workouts -health history"
+
+    @Test func howFarBack() async throws {
+        let rig = try await Rig(Self.years), sheet = try await rig.askHowFar("Weight"), at = try #require(sheet.history)
+        #expect(at.cards.map(\.range) == [.start, .year, .all, .day] && at.cards.map(\.firstDay).prefix(3) == ["2026-12-17", "2025-12-18", "2019-02-03"])
+        #expect(at.step.range == .year && !at.hasList && at.box == nil && sheet.title == HealthWords.pastTitle)
+        // Nothing is written before it is answered.
+        #expect(try rig.standing("Weight").link == nil)
+        sheet.send(.setRange(.all))
+        sheet.choosePast()
+        #expect(try sheet.page == .outcome && rig.standing("Weight").entry?.history == .all)
+        try await rig.wait { rig.store.readEntries(for: (try? rig.tracker("Weight").uri) ?? "").compactMap(\.entry.date).min() == "2019-02-03" }
+        #expect(sheet.outcome.notes.isEmpty)
+        sheet.send(.done)
+
+        // The section says it, and has the way to change it.
+        let now = try rig.standing("Weight"), facts = await rig.store.healthDeviceFacts(for: now.tracker)
+        let section = try #require(HealthWords.section(now.state(facts), tracker: now.facts, rig.tools.words))
+        #expect(section.rows.contains { $0.value == "Everything it shares" } && section.actions.contains(.history) && !section.actions.contains(.stopPast))
+
+        // Later, from its button.
+        let later = try await rig.change("Weight")
+        #expect(later.page == .history && later.history?.step.range == .all && later.history?.step.leaving(today: "2026-12-17", cal: rig.app.clock.cal) == 0)
+        later.choosePast()
+        #expect(later.flow.blocker == HealthWords.unchangedBlocker && later.stopped == 1 && !later.isClosed)
+        later.send(.setRange(.start))
+        #expect(later.flow.blocker == nil)
+        later.choosePast()
+        #expect(try later.isClosed && rig.toasts.last?.message == HealthWords.savedToast && rig.standing("Weight").entry?.history == .from("2026-12-17"))
+        // Drawn as it was, while the sheet goes.
+        #expect(later.page == .history && later.history?.step.range == .start)
+        try await rig.wait { rig.store.readEntries(for: (try? rig.tracker("Weight").uri) ?? "").allSatisfy { !jsTruthy($0.value["auto"]) || $0.entry.date == "2026-12-17" } }
+    }
+
+    @Test func puttingHowFarBackAwayWritesNothing() async throws {
+        let rig = try await Rig(Self.years), before = try rig.tracker("Weight").value, sheet = try await rig.askHowFar("Weight", copies: true)
+        sheet.send(.setRange(.all))
+        sheet.send(.setCopyPast(true))
+        sheet.send(.cancel)
+        #expect(try sheet.isClosed && rig.tracker("Weight").value == before && rig.standing("Weight").entry == nil)
+    }
+
+    /// Nothing earlier, and nothing said: the link goes on as it did.
+    @Test func noStepWithoutAnEarlierDay() async throws {
+        let rig = try await Rig("-fixture default -health empty"), sheet = try rig.open(.use, "Weight")
+        await sheet.askFirst()
+        sheet.send(.continueToSystem)
+        try await rig.wait { sheet.flow.step != .waiting }
+        #expect(sheet.page == .outcome && sheet.history == nil)
+        sheet.send(.done)
+        // Asked for later, it says so in one line.
+        let later = try await rig.change("Weight")
+        #expect(later.page == .history && later.history?.step.first == nil)
+        later.send(.cancel)
+        #expect(later.isClosed)
+    }
+
+    @Test func noStepWithoutAnAnswer() async throws {
+        let rig = try await Rig(Self.years), kit = try #require(rig.app.health?.kit as? PreviewHealthKit), sheet = try rig.open(.use, "Weight")
+        await sheet.askFirst()
+        kit.isLocked = true
+        sheet.send(.continueToSystem)
+        try await rig.wait { sheet.flow.step != .waiting }
+        #expect(try sheet.page == .outcome && rig.standing("Weight").isUsedHere)
+        sheet.send(.done)
+        #expect(try await HealthLinkModel.history(of: rig.tracker("Weight"), tools: rig.tools) == nil)
+        #expect(rig.toasts.last?.message == HealthWords.pastNoAnswer && rig.toasts.last?.kind == .error)
+        // One that isn't linked has nothing to change, and nothing to say.
+        let said = rig.toasts.count
+        #expect(try await HealthLinkModel.history(of: rig.tracker("Meditate"), tools: rig.tools) == nil && rig.toasts.count == said)
+    }
+
+    @Test func aTakeOverAsksToo() async throws {
+        let rig = try await Rig(Self.years)
+        rig.store.updateTracker(try rig.tracker("Weight"), ["health": .set([
+            "metric": "bodyMass", "direction": "read", "publish": false, "linkedAt": "2026-12-05T09:00:00.000Z",
+        ])])
+        let sheet = try rig.open(.useHere, "Weight")
+        await sheet.askFirst()
+        sheet.send(.continueToSystem)
+        try await rig.wait { sheet.flow.step != .waiting }
+        #expect(sheet.page == .history && sheet.history?.step.range == .year && sheet.history?.step.was == nil)
+        sheet.choosePast()
+        #expect(try sheet.page == .outcome && rig.standing("Weight").entry?.history == .from("2025-12-18"))
+    }
+
+    /// What is shared from a day says so on the step, and not again after it.
+    @Test func aLimitIsSaidOnce() async throws {
+        let rig = try await Rig("-fixture default -health history-limited"), sheet = try await rig.askHowFar("Weight"), weight = try #require(sheet.preset)
+        let at = try #require(sheet.history)
+        #expect(at.step.limitedFrom == "2026-09-21" && at.cards.map(\.range) == [.start, .year, .day])
+        #expect(at.cards[1].firstDay == at.step.first && at.step.first.map { $0 >= "2026-09-21" } == true)
+        #expect(HealthWords.pastNotes(at.step, weight, tracker: "Weight", rig.tools.words) == [HealthWords.limited(weight, from: "2026-09-21", rig.tools.words)])
+        sheet.choosePast()
+        #expect(try sheet.outcome.notes.isEmpty && rig.standing("Weight").entry?.limitedFrom == "2026-09-21")
+    }
+
+    /// Copied, everything with the box: what is private to say of it, and the
+    /// receipt it leaves.
+    @Test func theBoxAgreesToTheEarlierDays() async throws {
+        let rig = try await Rig(Self.years), sheet = try await rig.askHowFar("Weight", copies: true)
+        #expect(sheet.history?.box?.from == "2025-12-18" && sheet.history?.step.copyPast == false)
+        #expect(sheet.pastPrivacy.publicly == "Copied figures are public data, like an unlisted link." && sheet.pastPrivacy.inSpace == nil)
+        sheet.send(.setCopyPast(true))
+        // Ticked for less than this.
+        sheet.send(.setRange(.all))
+        #expect(sheet.history?.step.copyPast == false && sheet.history?.box?.from == "2019-02-03")
+        sheet.send(.setCopyPast(true))
+        sheet.choosePast()
+        let consent = try #require(try rig.standing("Weight").entry?.receipt?.copy)
+        #expect(consent.from == "2026-12-17" && consent.copyPast && consent.pastFrom == "2019-02-03")
+        #expect(sheet.outcome.rows == [HealthWords.copyingRow(try #require(sheet.preset), past: try #require(sheet.flow.past), rig.tools.words)])
+    }
+
+    // MARK: The past workouts
+
+    @Test func thePastRuns() async throws {
+        let rig = try await Rig(Self.runs), sheet = try await rig.askHowFar("Running")
+        // From today until told otherwise, so there is no list.
+        #expect(sheet.history?.step.range == .start && sheet.history?.hasList == false && sheet.flow.past?.isReading == false)
+        sheet.send(.setRange(.all))
+        #expect(sheet.history?.waitsForList == true)
+        // Not before the list is in.
+        sheet.choosePast()
+        #expect(sheet.page == .history)
+        try await rig.wait { sheet.history?.waitsForList == false }
+        let found = try #require(sheet.history)
+        #expect(found.listed.count == 214 && found.canTick == found.ticked && found.canTick < 214 && found.listed.first?.date == "2026-12-14")
+        sheet.send(.tickAll(false))
+        #expect(sheet.history?.ticked == 0)
+        let two = found.listed.filter(\.canTick).prefix(2).map(\.rkey)
+        for one in two { sheet.send(.tick(one, true)) }
+        #expect(sheet.history?.ticked == 2)
+        sheet.choosePast()
+        let uri = try rig.tracker("Running").uri
+        #expect(try sheet.page == .outcome && rig.standing("Running").entry?.picked == Set(two))
+        try await rig.wait { Set(rig.store.readEntries(for: uri).map(\.rkey)).isSuperset(of: two) }
+        sheet.send(.done)
+
+        // Later, it is read as it opens on a card with a list, and those two
+        // are ticked, no others.
+        let later = try await rig.change("Running")
+        #expect(later.history?.hasList == true && later.flow.past?.isReading == true)
+        try await rig.wait { later.history?.waitsForList == false }
+        #expect(later.history?.ticked == 2)
+        later.send(.setRange(.start))
+        #expect(later.history?.step.leaving(today: "2026-12-17", cal: rig.app.clock.cal) == 2)
+        later.choosePast()
+        #expect(try later.isClosed && rig.standing("Running").entry?.picked == nil)
+        try await rig.wait { Set(rig.store.readEntries(for: uri).map(\.rkey)).isDisjoint(with: two) }
+    }
+
+    /// Copied, some of them already: every one of them either goes or stays.
+    @Test func whatALaterChangeLeaves() async throws {
+        let rig = try await Rig(Self.runs), sheet = try await rig.askHowFar("Running", copies: true)
+        sheet.send(.setRange(.all))
+        try await rig.wait { sheet.history?.waitsForList == false }
+        sheet.send(.tickAll(false))
+        let five = try #require(sheet.history).listed.filter(\.canTick).prefix(5).map(\.rkey)
+        for one in five { sheet.send(.tick(one, true)) }
+        #expect(sheet.history?.box?.count == 5)
+        sheet.send(.setCopyPast(true))
+        sheet.choosePast()
+        sheet.send(.done)
+        let uri = try rig.tracker("Running").uri
+        func stored() -> Int { Set(rig.store.entries(for: uri).map(\.rkey)).intersection(five).count }
+        try await rig.wait { stored() > 0 }
+
+        let later = try await rig.change("Running")
+        later.send(.setRange(.start))
+        let step = try #require(later.history?.step), today = "2026-12-17", cal = rig.app.clock.cal
+        let leaving = step.leaving(today: today, cal: cal), staying = step.staying(today: today, cal: cal)
+        #expect(leaving + staying == 5, "\(leaving) leave, \(staying) stay, \(stored()) here, \(String(describing: step.was))")
+    }
+
+    @Test func aListThatCantBeRead() async throws {
+        let rig = try await Rig(Self.runs), kit = try #require(rig.app.health?.kit as? PreviewHealthKit), sheet = try await rig.askHowFar("Running")
+        kit.isLocked = true
+        sheet.send(.setRange(.year))
+        try await rig.wait { sheet.history?.step.hasFailed == true }
+        sheet.choosePast()
+        #expect(sheet.page == .history && sheet.history?.waitsForList == false)
+        kit.isLocked = false
+        sheet.send(.retry)
+        #expect(sheet.history?.waitsForList == true)
+        try await rig.wait { sheet.history?.step.found != nil }
+        #expect(sheet.history?.listed.isEmpty == false && sheet.history?.step.hasFailed == false)
+    }
+
+    /// Closed while the list is read: what comes in after that changes nothing.
+    @Test func theListEndsWithTheSheet() async throws {
+        let rig = try await Rig(Self.runs), sheet = try await rig.askHowFar("Running")
+        sheet.send(.setRange(.all))
+        sheet.send(.cancel)
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(try sheet.isClosed && sheet.history?.step.found == nil && rig.standing("Running").link == nil)
+    }
+
+    /// Past copies wait while a sheet about the tracker is open, and go on once
+    /// it has gone: closed, or with its page.
+    @Test(arguments: [true, false]) func copyingWaitsForTheSheet(isClosed: Bool) async throws {
+        let rig = try await Rig(Self.years), uri = try rig.tracker("Weight").uri
+        func copied() -> Int { rig.store.entries(for: uri).count { jsTruthy($0.value["auto"]) } }
+        try await rig.linked()
+        try await rig.wait { rig.store.readEntries(for: uri).count > 40 }
+        var sheet: HealthLinkModel? = try rig.open(.change, "Weight")
+        sheet?.send(.setDestination(.tracker))
+        await sheet?.askFirst()
+        #expect(sheet?.flow.step == .confirmCopy && sheet?.flow.firstDayHere != nil)
+        sheet?.send(.setCopyPast(true))
+        // Another window has one open too.
+        var other: HealthLinkModel? = try rig.open(.stop, "Weight")
+        sheet?.send(.confirmCopy)
+        #expect(sheet?.isClosed == true)
+        try await Task.sleep(for: .milliseconds(500))
+        let before = copied()
+        #expect(before <= 1, "today's alone")
+        if isClosed { other?.send(.cancelStop) }
+        other = nil
+        sheet = nil
+        try await rig.wait { copied() > before }
+    }
+
     // MARK: Stopping and asking again
 
     @Test func keepingIt() async throws {
@@ -276,8 +522,10 @@ import TrackerKit
         // The explainer's only way out is Apple's sheet.
         away.send(.cancel)
         #expect(!away.isClosed && heard.isEmpty)
-        try await settle(away) { away.isClosed || away.flow.step == .outcome }
-        away.send(.done)
+        try await settle(away) { away.flow.step == .history }
+        #expect(heard.isEmpty)
+        away.choosePast()
+        #expect(away.isClosed)
         #expect(heard.count == 1 && heard[0].0?.choice == choice && heard[0].0?.receiptRequest != nil)
         #expect(rig.store.trackers.allSatisfy { $0.tracker.name != "Steps" })
 
