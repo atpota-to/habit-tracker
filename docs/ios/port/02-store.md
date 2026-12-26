@@ -161,7 +161,7 @@ at the end (2026-12-17: web 7ad3c23) lists what changed from `2ac5180`.
 | `sessionGen` | `0` | Bumped by `resetTrackers` (and by binding another account via reset); every async path captures it and drops its result if it changed |
 | `INITIAL_STATE` / `state` | see 1.2 | The observed state |
 | `known` | `new Set()` | Singleton slices whose value the PDS confirmed (record or absent) this session, or as of the snapshot |
-| `_occSeen` | `new Map()` | Check-in occurrence rkey → value as this device last saw it on the PDS (merge base) |
+| `_occSeen` | `new Map()` | Check-in occurrence rkey → value as this device last saw it on the PDS, or held it in the snapshot (merge base) |
 | `stopping` | `null` | Single-flight promise for `stopClock` |
 | `timerEpoch` | `0` | Bumped on every LOCAL running-clock change; `load()` compares |
 | `listeners` | `Set` | Subscribers (React `useSyncExternalStore`) |
@@ -414,8 +414,9 @@ or, for an area, `folderPartUri(space, folderUri)`.
 | `clockFrom(v)` | | `v?.tracker ? { trackerUri: v.tracker, startedAt: v.startedAt, category: v.category \|\| null, note: v.note \|\| null } : null` |
 | `sameClock(a, b)` | | same `trackerUri` and same `startedAt` |
 | `resolveClock(timerRec, timerLocal, epochAtStart)` | `→ { running, handoff?, dropSingleton? }` | §2.8 |
-| `settleClock({handoff, dropSingleton})` | | `dropSingleton` → `enqueueDelete(timer,'self')`; `handoff` → `commitClockAt(handoff.running, handoff.endedAt)` (both fire-and-forget) |
-| `commitClockAt(running, endedAt)` | async | tracker = current(running.trackerUri); none or archived → return; `Date.parse(endedAt) - Date.parse(startedAt) >= 1000` else return; `addTimeEntry(tracker, {startedAt, endedAt, category, note})` |
+| `settleClock({handoff, dropSingleton})` | async | `handoff` → tracker = `clockTracker(handoff.running)` (it throws → return, both clocks as they were; the session or `timerEpoch` changed since → return), then `endUnlessLogged(tracker, handoff.running, handoff.endedAt)`; `dropSingleton` → the timer's delete, knowing `handoff.running` (fire-and-forget) |
+| `clockTracker(running)` | async | the tracker held here; else, when the URI is this account's own public `…time`, its record off the host; `null` when it's gone or not one; throws when that can't be told yet |
+| `endUnlessLogged(tracker, running, endedAt)` | async | none or archived → return; a session with `running.startedAt` there already → return; `Date.parse(endedAt) - Date.parse(startedAt) >= 1000` else return; `addTimeEntry(tracker, {startedAt, endedAt, category, note})` |
 | `mergeSpaceData(base, read)` | async `→ {trackers, entriesByTracker, folders, challenges, participations, entryParts, folderParts, partial, partsRead?, folderPartsRead?}` | §2.10 |
 | `withHeldSpaceRecords(base)` | | base + every space record already in state (trackers re-sorted byNewest; entries for space-URI trackers copied over; `entryParts` and `folderParts` the held ones in a space) |
 | `heldInSpaces(list)` | | `list.filter(r => spaceOf(r))` |
@@ -1822,7 +1823,8 @@ same clock, or one started no later than the op. A flushed op loses only to a
 DIFFERENT clock started strictly after it (another device's newer start). Two
 clocks (a device-local space clock and a PDS clock): the later start runs, the
 earlier is committed as a session ending where the later began
-(`commitClockAt`, needs ≥ 1000 ms and a live, unarchived tracker). A PDS
+(`endUnlessLogged`, needs ≥ 1000 ms and a live, unarchived tracker; one not
+loaded here is read off the host first, `clockTracker`). A PDS
 singleton naming a space tracker (`leaked`) moves to this device and the public
 record is deleted.
 
@@ -1833,8 +1835,9 @@ clock’s tracker hasn’t loaded yet. Try again in a moment.` And each write of
 the timer carries the clocks this device knew of (iOS the op's `base`,
 `{"clocks": [startedAt…]}`; the web's `op.clocks`), reads the record before
 writing it, and settles a clock it never knew as a load does: the later start
-runs, the earlier ends where that began. One `getRecord` more a start or a
-stop (`TrackerStore+ClockWrites.swift`, `ClockTwoDevicesTests`;
+runs, the earlier ends where that began, on a tracker this device hasn't read
+too (while its record can't be read, the write waits). One `getRecord` more a
+start or a stop (`TrackerStore+ClockWrites.swift`, `ClockTwoDevicesTests`;
 `trackerStore.js#yieldsToAnotherClock`, `check-sync`).
 
 **Conflicts** (`timerConflicts`): `findSessionConflicts(entriesByTracker)`
@@ -2718,6 +2721,9 @@ entries?: [entryUri], startedAt, finishedAt?, createdAt, updatedAt }`.
 - `noteOccurrencesSeen(records, local)` (only when the occurrence read
   succeeded): for each loaded record whose key has no local write, `_occSeen[rkey]
   = value`; forget every `_occSeen` rkey not in the load and not pending.
+- `noteOccurrencesHeld(records)` (at init, with the snapshot's records): the
+  same for each with no op queued, so an edit made before the first load has
+  landed doesn't undo what another device changed since.
 - `mergedOccurrence(op)` (in the drain, before the put):
 
 ```
@@ -3838,7 +3844,7 @@ ios/Packages/TrackerKit/Sources/TrackerKit/Store/
                                   unsavedPrivateWords, unsavedPrivateKeys, joinNames
   TrackerStore.swift              the @Observable class: state, init, reset, set/persist helpers
   TrackerStore+Lifecycle.swift    initialize(...), reset(...), resync, refresh, foregroundResync, connectivityChanged
-  TrackerStore+Load.swift         load(), settleClock, commitClockAt, spaces observer
+  TrackerStore+Load.swift         load(), settleClock, commitClock, spaces observer
   TrackerStore+Drain.swift        flush(), scheduleFlush, drain, enqueue*, enqueueBatch, addStamped, decideRefused,
                                   bumpPending, sayDropped, the refused bookkeeping + wasRefused/claimRefused (§1.18)
   TrackerStore+Parts.swift        P8.3: privatePartSpace, partsUnreachable, partsState, goalHeld, the part rows

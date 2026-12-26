@@ -233,8 +233,7 @@ private extension TrackerStore {
 
     /// A clock whose tracker isn't here. It is let go only once the tracker is
     /// known to be gone, and goes on while it may only not have loaded: its
-    /// session would be lost, on every device. (The web lets a public one go
-    /// as soon as any load has landed.)
+    /// session would be lost, on every device.
     func settleGoneTracker(of running: RunningClock) {
         guard isTrackerGone(running.trackerUri) else {
             if trackersReady || isLocalClock(running) { sayClock(.clockNotLoaded) }
