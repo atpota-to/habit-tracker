@@ -50,16 +50,16 @@ extension TrackerForm {
     }
 
     /// `setPrecision(draft, scale)`: the quick picks stay as typed; the goal
-    /// and the metrics on the amount are re-written to read the same. A
-    /// measured one's are in its base unit, so only the hidden free-text
-    /// precision moves.
+    /// and the metrics on the amount are re-written to read the same (a count
+    /// of entries stays). A measured one's are in its base unit, so only the
+    /// hidden free-text precision moves.
     public static func setPrecision(_ d: TrackerDraft, _ scale: Int, viewer: UnitsViewer) -> TrackerDraft {
         let from = Scale.clamp(d.config.scale), to = Scale.clamp(scale)
         if from == to { return d }
         var out = d
         out.config.scale = to
         if draftMeasure(d, system: viewer.system) != nil { return out }
-        out.goal = rescaleGoal(d.goal, from: from, to: to)
+        out.goal = moveGoal(d.goal, rescale(from, to))
         out.metrics = moveTargets(d.metrics, onAmount) { _ in rescale(from, to) }
         return out
     }
@@ -70,7 +70,7 @@ extension TrackerForm {
         from == to ? g : GoalPace.mapGoalFigures(g, rescale(from, to))
     }
 
-    private static func rescale(_ from: Int, _ to: Int) -> FigureMove {
+    static func rescale(_ from: Int, _ to: Int) -> FigureMove {
         { Drafts.storedNumber(fromStored($0, scale: from), scale: to) }
     }
 
@@ -82,7 +82,7 @@ extension TrackerForm {
         return GoalPace.mapGoalFigures(g, move)
     }
 
-    private static func onAmount(_ m: JSONObject) -> Bool { Units.isString(m["basis"], "value") }
+    static func onAmount(_ m: JSONObject) -> Bool { Units.isString(m["basis"], "value") }
 
     static func isOnColumn(_ m: JSONObject, _ key: String) -> Bool {
         Units.isString(m["basis"], "field") && Units.isString(m["field"], key)

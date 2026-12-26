@@ -88,7 +88,7 @@ public extension HomeModel {
             let word = ratingWord(t, real)
             return DayWords(text: word.isEmpty ? figure(real, t, locale) : word, clock: true)
         default:
-            let unit = Connections.text(t.value["unit"])
+            let unit = Connections.unitFor(t, real)
             let text = Figures.measuredFigure(FigureHolder(t), real, viewer: viewer)
                 ?? "\(figure(real, t, locale))\(unit.isEmpty ? "" : " \(unit)")"
             return DayWords(text: text, clock: true)
@@ -293,7 +293,7 @@ public extension HomeModel {
         }
         // This week's figure as its row reads it ("5.0"), the target as short
         // as it is true ("20").
-        let unit = Connections.text(t.value["unit"]), said = figure(target, t, locale)
+        let unit = Connections.unitFor(t, target), said = figure(target, t, locale)
         // Only `toFixed`'s text, which a scale gives, has a decimal "." to
         // trim to: a locale's grouping keeps its zeros ("1.000", I-28).
         let short = jsNumber(t.value["scale"]) > 0 ? trimmed(said) : said

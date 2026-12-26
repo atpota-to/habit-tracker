@@ -201,6 +201,11 @@ import Testing
         #expect(s.label == "Log Good" && s.canSave)
         #expect(Self.number(s.save())?.value == 4)
         #expect(s.saved(true) == "Logged Good for Mood")
+        // One kept from outside its range has no word.
+        s = World(Self.mood, entries: [B.day("2026-10-18", 9)]).open()
+        #expect(s.label == "Log")
+        _ = s.save()
+        #expect(s.saved(true) == "Logged Mood")
         s = World(Self.mood, entries: [B.day("2026-10-18", 2)]).open()
         #expect(s.rating == 2 && s.hint == "Today is rated already. Saving changes it.")
         s = World(Self.mood, entries: [B.day("2026-10-17", 2)]).open(date: "2026-10-17")

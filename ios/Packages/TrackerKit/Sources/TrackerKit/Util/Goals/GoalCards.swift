@@ -16,7 +16,10 @@ public struct GoalCards: Sendable {
     public let goal: Goal?
     public let model: GoalFormModel
 
-    public init(shape: DraftShape, goal: Goal?, model: GoalFormModel) {
+    /// `createdAt` is the tracker's own; nil for one not made yet.
+    public init(shape: DraftShape, goal: Goal?, model: GoalFormModel, createdAt: String? = nil) {
+        var shape = shape
+        shape.createdAt = createdAt
         self.shape = shape
         self.goal = goal
         self.model = model
