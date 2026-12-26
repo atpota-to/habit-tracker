@@ -101,7 +101,9 @@ function database() {
       }
       db.reads.push(name);
       if (name === 'trackerapp_account_dids') return json(how.slice(4, -1).split(',').filter(holds).slice(0, 1).map((did) => ({ did })));
-      return json(db.rows(name).filter((r) => r.did > how.slice(3)).sort((a, b) => (a.did < b.did ? -1 : 1)).slice(0, 2));
+      if (how?.startsWith('eq.')) return json(db.rows(name).filter((r) => r[column] === how.slice(3)));
+      // Two rows are a page here, as PostgREST gives 1,000 whatever is asked for.
+      return json(db.rows(name).filter((r) => !how || r.did > how.slice(3)).sort((a, b) => (a.did < b.did ? -1 : 1)).slice(0, 2));
     } finally {
       db.open -= 1;
     }
@@ -117,15 +119,14 @@ async function asIndex() {
   const { registerHooks } = await import('node:module');
   const db = database();
   db.rows('trackerapp_away_accounts').push({ did: BEN, said: 'paused', since: new Date().toISOString() });
+  for (const n of [1, 2, 3, 4, 5]) db.rows('trackerapp_progress_records').push({ did: `did:plc:held${n}`, uri: `at://did:plc:held${n}/${C}progress/self` });
   db.slow = 20;
   const urls = [];
   const stops = [];
   let early = null;
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(String(input?.url ?? input));
-    if (url.host === 'db.invalid') return db.fetch(url, init);
-    await new Promise((r) => setTimeout(r, 400));
-    return new Response(JSON.stringify({ handle: 'ann.example' }), { status: 200 });
+    return db.fetch(url, init);
   };
   class Socket extends EventEmitter {
     static OPEN = 1;
@@ -151,10 +152,14 @@ async function asIndex() {
     process.stdout.write(`${JSON.stringify({ code, early, urls, stops, uris: db.uris('entry'), told: db.rows('trackerapp_notifications').length })}\n`, () => exit(code));
   };
   const { network } = await import(process.env.CHECK_INDEX);
-  network.get = async (address) => { // for the backfill
+  network.get = async (address) => {
     const url = new URL(address);
     const did = decodeURIComponent(url.pathname.slice(1));
-    if (url.host === 'plc.directory') return { status: 200, json: { id: did, service: [{ id: '#atproto_pds', serviceEndpoint: 'https://pds.example' }] } };
+    if (url.host === 'plc.directory') return { status: 200, json: { id: did, alsoKnownAs: [`at://${did.slice(8)}.example`], service: [{ id: '#atproto_pds', serviceEndpoint: 'https://pds.example' }] } };
+    if (url.searchParams.has('handle')) {
+      await new Promise((r) => setTimeout(r, 400));
+      return { status: 200, json: { did: `did:plc:${url.searchParams.get('handle').split('.')[0]}` } };
+    }
     const kind = url.searchParams.get('collection').replace(C, '');
     const value = { entry: {}, like: { subject: `at://${BEN}/${C}entry/1`, subjectDid: BEN } }[kind];
     return { status: 200, json: { records: value ? [{ uri: 'at://x/y/9', cid: 'c', value }] : [] } };
@@ -174,7 +179,7 @@ async function main() {
   const { createAccounts, limiter } = await import(`${src}/accounts.js`);
   const { createRouter } = await import(`${src}/router.js`);
   const { ingest, readRepo } = await import(`${src}/ingest.js`);
-  const { resolveHandle } = await import(`${src}/resolver.js`);
+  const { resolveHandle, isTracked } = await import(`${src}/resolver.js`);
   const { recordCursor, saveCursor } = await import(`${src}/cursor.js`);
   const { createPressure } = await import(`${src}/pressure.js`);
   const { ALL_TABLES, WANTED_COLLECTIONS } = await import(`${src}/collections.js`);
@@ -197,14 +202,11 @@ async function main() {
   // Each group has a world of its own; the modules are one, so the DIDs differ.
   let worlds = 0;
   let db;
-  let handleMs = 0;
   let handleGate = null;
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(String(input?.url ?? input));
-    if (url.host === 'db.invalid') return db.fetch(url, init);
-    if (handleGate) await handleGate;
-    if (handleMs) await new Promise((r) => setTimeout(r, handleMs));
-    return new Response(JSON.stringify({ handle: 'someone.example' }), { status: 200 });
+    if (url.host !== 'db.invalid') throw new TypeError(`only the database is asked this way, not ${url.host}`);
+    return db.fetch(url, init);
   };
   const tick = () => new Promise((r) => setImmediate(r));
   /** Until nothing is under way. */
@@ -224,11 +226,18 @@ async function main() {
     db.clock = () => w.now;
     w.db = db;
     // The hosts: did -> what each question gets.
-    net = { open: 0, asked: [], docs: new Map(), says: new Map(), repos: new Map(), pages: 0, gate: null };
+    net = { open: 0, asked: [], docs: new Map(), says: new Map(), repos: new Map(), pages: 0, gate: null, names: new Map(), holders: new Map() };
     w.net = net;
     network.get = async (address, opts) => {
       const url = new URL(address);
       const kind = url.host === 'plc.directory' ? 'doc' : url.pathname.split('.').pop();
+      if (kind === 'resolveHandle') {
+        const handle = url.searchParams.get('handle');
+        net.asked.push(`${kind} ${handle}`);
+        if (handleGate) await handleGate;
+        if (net.holders.has(handle)) return net.holders.get(handle);
+        return { status: 200, json: { did: `did:plc:${handle.split('.')[0]}` } };
+      }
       const did = kind === 'doc' ? decodeURIComponent(url.pathname.slice(1)) : url.searchParams.get('did') ?? url.searchParams.get('repo') ?? `did:web:${url.host}`;
       net.asked.push(`${kind} ${did}`);
       net.open += 1;
@@ -236,7 +245,7 @@ async function main() {
         await null;
         if (kind === 'doc' || kind === 'json') {
           if (net.docs.has(did)) return net.docs.get(did);
-          return { status: 200, json: { id: did, service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: 'https://pds.example/' }] } };
+          return { status: 200, json: { id: did, alsoKnownAs: net.names.get(did) ?? [`at://${did.split(':')[2]}.example`], service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: 'https://pds.example/' }] } };
         }
         if (kind === 'getRepoStatus') {
           const answer = net.says.get(did) ?? hostOf.nothing;
@@ -246,8 +255,10 @@ async function main() {
         if (kind === 'describeRepo') return repo.describe ?? (net.says.get(did) === hostOf.active ? { status: 200, json: { did, collections: Object.keys(repo) } } : { status: 400, json: { error: 'RepoDeactivated' } });
         net.pages += 1;
         if (net.gate) await net.gate;
-        const records = repo[url.searchParams.get('collection')] ?? [];
+        let records = repo[url.searchParams.get('collection')] ?? [];
         if (typeof records === 'function') return records(url.searchParams.get('cursor'), opts);
+        records = [...records].sort((a, b) => (a[0] < b[0] ? 1 : -1)); // the newest first, unless it's asked otherwise
+        if (url.searchParams.get('reverse') === 'true') records.reverse();
         return { status: 200, json: { records: records.map(([rkey, value, cid = `c-${rkey}`]) => ({ uri: `at://${did}/x/${rkey}`, cid, value })) } };
       } finally {
         net.open -= 1;
@@ -298,7 +309,6 @@ async function main() {
   const uri = (did, kind, rkey) => `at://${did}/${C}${kind}/${rkey}`;
   const group = async (name, run) => {
     about = name;
-    handleMs = 0;
     handleGate = null;
     try {
       await run();
@@ -388,20 +398,138 @@ async function main() {
     same(await order.settled(2000), 0, 'and until all is done when it can');
   });
 
-  await group('identities', async () => {
-    const w = world();
-    const id = (did, handle) => w.route({ did, kind: 'identity', identity: { did, handle } });
-    ok(id(w.stranger, 'x.example') === undefined, 'a stranger’s is nothing');
-    const seen = [];
-    db.fail = ({ name, method, body }) => { if (method === 'PATCH') seen.push(`${name} ${body}`); if (method === 'POST') seen.push(`write ${JSON.parse(body)[0].handle}`); return method === 'PATCH' ? { status: 200, error: [] } : null; };
-    w.commit(w.ann, 'create', 'entry', 'a', 'r1');
-    id(w.ann, 'new.example');
+  await group('handles', async () => {
+    const no = { status: 200, json: { did: 'did:plc:theowner' } }; // somebody else's
+    const none = { status: 400, json: { error: 'HandleNotFound', message: 'Unable to resolve handle' } };
+    const says = (w, did, handle) => w.route({ did, kind: 'identity', identity: { did, ...(handle ? { handle } : {}) } });
+    const shown = (did) => [...new Set([...db.tables].filter(([n]) => n.endsWith('_records')).flatMap(([, rows]) => rows).filter((r) => r.did === did).map((r) => r.handle))].join(' ');
+    const told = (did) => db.rows('trackerapp_notifications').filter((r) => r.actor_did === did).map((r) => r.actor_handle);
+    const looks = (did) => net.asked.filter((q) => q === `doc ${did}`).length;
+    const { retryMs } = config.accounts;
+    config.handleGapMs = 0;
+    config.accounts.retryMs = [];
+    // A look still to come waits until it is let go here.
+    const plain = [globalThis.setTimeout, globalThis.clearTimeout];
+    const later = new Map();
+    globalThis.setTimeout = (run, ms, ...rest) => {
+      if (ms < 50_000) return plain[0](run, ms, ...rest);
+      const timer = {};
+      later.set(timer, run);
+      return timer;
+    };
+    globalThis.clearTimeout = (timer) => later.delete(timer) || plain[1](timer);
+    const goOn = async (w) => {
+      const runs = [...later.values()];
+      later.clear();
+      for (const run of runs) run();
+      await w.write();
+      return runs.length;
+    };
+
+    for (const [what, doc, holder, want] of [
+      ['its own', ['at://own.example'], 'own', 'own.example'],
+      ['in capitals, after what is no handle', ['https://a.example', 7, 'at://x', 'at://a_b.example', 'at://Own.Example', 'at://bsky.app'], 'own', 'own.example'],
+      ['somebody else’s', ['at://bsky.app'], no, 'unknown'],
+      ['somebody else’s, and its own second', ['at://bsky.app', 'at://own.example'], no, 'unknown'],
+      ['nobody’s', ['at://bsky.app'], none, 'unknown'],
+      ['no answer', ['at://bsky.app'], null, 'unknown'],
+      ['none at all', undefined, null, 'unknown'],
+    ]) {
+      const w = world();
+      net.docs.set(w.ann, { status: 200, json: { id: w.ann, alsoKnownAs: doc } });
+      net.holders.set('bsky.app', holder).set('own.example', { status: 200, json: { did: w.ann } });
+      w.commit(w.ann, 'create', 'follow', '1', 'r1', { subject: w.ben });
+      await w.write();
+      same([shown(w.ann), told(w.ann)], [want, [want]], `a document that names ${what}`);
+    }
+
+    let w = world();
+    await w.has(w.ann);
+    const own = `ann${worlds}.example`;
+    w.commit(w.ann, 'create', 'follow', '1', 'r2', { subject: w.ben });
     await w.write();
-    same(seen, ['write someone.example', 'trackerapp_entry_records {"handle":"new.example"}'], 'a row still waiting is written before its handle is changed');
-    seen.length = 0;
-    const waits = Array.from({ length: 500 }, (_, i) => id(w.ann, `n${i}.example`)).filter(Boolean).length;
+    ok(says(w, w.stranger, 'x.example') === undefined && !isTracked(w.stranger), 'a stranger’s event is nothing');
+    net.asked.length = 0;
+    says(w, w.ann, own);
     await w.write();
-    same([waits, seen.at(-1), seen.length < 5], [2, 'trackerapp_entry_records {"handle":"n499.example"}', true], 'of many changes at once the first is made, and the newest');
+    same(net.asked, [], 'nor one with the handle it has');
+
+    // The event's word alone, and the document's.
+    says(w, w.ann, 'bsky.app');
+    await w.write();
+    same([shown(w.ann), looks(w.ann)], [own, 1], 'what an event says is looked up');
+    net.names.set(w.ann, ['at://bsky.app']);
+    net.holders.set('bsky.app', null);
+    says(w, w.ann, 'bsky.app');
+    await w.write();
+    same([shown(w.ann), told(w.ann)], [own, [own]], 'no answer is no yes: the last one confirmed stays');
+    w.commit(w.ann, 'create', 'entry', '2', 'r3');
+    await w.write();
+    same(shown(w.ann), own, 'on new rows too');
+    net.holders.set('bsky.app', no);
+    says(w, w.ann, 'bsky.app');
+    await w.write();
+    same([shown(w.ann), told(w.ann)], ['unknown', ['unknown']], 'one that leads to somebody else is never theirs, and the last one no longer is');
+    net.names.set(w.ann, ['at://new.example']);
+    net.holders.set('new.example', { status: 200, json: { did: w.ann } });
+    says(w, w.ann);
+    await w.write();
+    same([shown(w.ann), told(w.ann)], ['new.example', ['new.example']], 'a true change reaches every row and notification, without the event naming it');
+
+    // Beside everything else.
+    let open;
+    handleGate = new Promise((r) => (open = r));
+    net.names.set(w.ann, ['at://newer.example']);
+    net.holders.set('newer.example', { status: 200, json: { did: w.ann } });
+    const waits = says(w, w.ann, 'newer.example');
+    for (let i = 0; i < 20; i++) await tick();
+    ok(waits === undefined && !order.isBusy(w.ann), 'a look holds up neither the account nor the cursor');
+    w.commit(w.ann, 'create', 'entry', '3', 'r4');
+    await writer.flush();
+    ok(db.uris('entry').includes(uri(w.ann, 'entry', '3')), 'rows are written meanwhile');
+    w.commit(w.ann, 'create', 'entry', '4', 'r5'); // in the writer still
+    open();
+    handleGate = null;
+    await w.write();
+    same(shown(w.ann), 'newer.example', 'and put right after it, one that was waiting too');
+
+    // However often it is said.
+    net.asked.length = 0;
+    says(w, w.ann, 'n.example');
+    config.handleGapMs = 60_000;
+    for (let i = 0; i < 500; i++) says(w, w.ann, `n${i}.example`);
+    net.names.set(w.ann, ['at://last.example']);
+    net.holders.set('last.example', { status: 200, json: { did: w.ann } });
+    says(w, w.ann, 'last.example');
+    await w.write();
+    same([looks(w.ann), later.size], [1, 1], 'of many changes at once one more look is to come');
+    await goOn(w);
+    same([looks(w.ann), shown(w.ann)], [2, 'last.example'], 'and it has the newest');
+    says(w, w.ann, 'm.example');
+    await w.write();
+    same([looks(w.ann), later.size], [2, 1], 'a minute after the last at the earliest');
+    later.clear();
+    config.handleGapMs = 0;
+
+    // Asked again.
+    w = world();
+    config.accounts.retryMs = [60_000, 120_000, 240_000];
+    net.docs.set(w.ann, null);
+    w.commit(w.ann, 'create', 'entry', '1', 'r1');
+    await w.write();
+    same(shown(w.ann), 'unknown', 'a directory that is down');
+    net.docs.delete(w.ann);
+    await goOn(w);
+    same([shown(w.ann), looks(w.ann)], [`ann${worlds}.example`, 2], 'is asked again, and the rows put right');
+    net.names.set(w.ben, []);
+    w.commit(w.ben, 'create', 'entry', '1', 'r1');
+    await w.write();
+    let more = 0;
+    while (await goOn(w)) more += 1;
+    same([shown(w.ben), looks(w.ben), more], ['unknown', 4, 3], 'so often and no more');
+    [globalThis.setTimeout, globalThis.clearTimeout] = plain;
+    config.accounts.retryMs = retryMs;
+    config.handleGapMs = 60_000;
   });
 
   await group('a notification goes with the record it is of', async () => {
@@ -1183,6 +1311,7 @@ async function main() {
     ok(has(there), 'nor one that speaks of someone else');
 
     // Silent: 30 days, and never what only we hold.
+    net.repos.set(there, { [`${C}entry`]: [['1', {}]] });
     net.says.set(left, null);
     await w.pass(15 * DAY);
     await w.accounts.daily();
@@ -1211,6 +1340,45 @@ async function main() {
     await w.accounts.daily();
     await quiet();
     ok(has(quietOne) && !db.away(quietOne), 'and it is read again when it answers');
+  });
+
+  await group('once a week, what nobody heard', async () => {
+    const { retryMs } = config.accounts;
+    config.accounts.retryMs = [];
+    const w = world();
+    const [renamed, back, whole, fails] = ['a', 'b', 'c', 'd'].map((x) => `did:plc:v${worlds}${x}`);
+    for (const did of [renamed, back, whole, fails]) await w.has(did);
+    const row = (did, kind, rkey) => db.rows(kind === 'number' ? 'trackerapp_tracker_records' : 'trackerapp_entry_records').find((r) => r.uri === uri(did, kind, rkey));
+    // Renamed while this was down, and a name from before anyone checked.
+    row(renamed, 'entry', '1').handle = 'old.example';
+    db.rows('trackerapp_notifications').push({ key: 'n', actor_did: renamed, recipient_did: whole, actor_handle: 'bsky.app' });
+    // Deleted and back while this was down, and an entry made since.
+    net.repos.set(back, { [`${C}number`]: [['0', { name: 'Run' }], ['2', { name: 'Swim' }]], [`${C}entry`]: [['0', {}], ['00', {}], ['1', {}]], 'app.bsky.feed.post': [['0', {}]] });
+    db.rows('trackerapp_tracker_records').push({ did: back, uri: uri(back, 'number', '2') });
+    net.repos.set(fails, { [`${C}entry`]: () => ({ status: 500 }) });
+    w.start(); // a restart
+    await w.accounts.load();
+    w.notice(back, true); // sent again from where this stopped: it can't say that it is news
+    await quiet();
+    same(db.uris('entry').filter((u) => u.includes(back)).length, 1, 'only what it made since is there');
+    net.asked.length = db.calls.length = 0;
+    const all = w.accounts.weekly();
+    await w.pass(10_000);
+    await all;
+    await w.write();
+    same([row(renamed, 'entry', '1').handle, db.rows('trackerapp_notifications')[0].actor_handle], [`${renamed.slice(8)}.example`, `${renamed.slice(8)}.example`], 'a handle nobody confirmed, or that changed, is put right');
+    same([db.uris('entry').filter((u) => u.includes(back)).length, db.uris('tracker').length, Boolean(db.away(back))], [3, 2, false], 'an account whose oldest records are missing is read again');
+    same(net.asked.filter((q) => q === `listRecords ${whole}`).length, 1, 'one that has them costs a question for each kind it has');
+    same(net.asked.filter((q) => q === `listRecords ${fails}`).length, 1, 'and no answer is no reason to read');
+    ok(!db.calls.some((c) => /set_away|delete_account|forget_index/.test(c)), 'nothing goes for it');
+    // The next week it is whole.
+    net.asked.length = 0;
+    await w.pass(7 * DAY);
+    const next = w.accounts.weekly();
+    await w.pass(10_000);
+    await next;
+    same(net.asked.filter((q) => q === `listRecords ${back}`).length, 2, 'once');
+    config.accounts.retryMs = retryMs;
   });
 
   await group('a look that ends this process', async () => {
@@ -1288,12 +1456,9 @@ async function main() {
     network.get = async (url, opts) => { seen.push(url); limits.push(opts?.bytes); return null; };
     await readRepo('did:plc:x', 'https://pds.example').catch(() => {});
     same([limits.length, limits[0]], [1, 5_000_000], 'a page of records may be longer');
-    const plain = globalThis.fetch;
-    globalThis.fetch = async (url) => { seen.push(`fetch ${new URL(url).host}`); return new Response('{}', { status: 404 }); };
     seen.length = 0;
     await resolveHandle(`did:web:b${worlds}.example`, 'x');
-    globalThis.fetch = plain;
-    same(seen, [`https://b${worlds}.example/.well-known/did.json`, 'fetch public.api.bsky.app'], 'the server of a did:web is a stranger’s too');
+    same(seen, [`https://b${worlds}.example/.well-known/did.json`], 'the server of a did:web is a stranger’s too');
     seen.length = 0;
     await resolvePds('did:web:a.example');
     await resolvePds('did:web:a.example:u:ann');
@@ -1302,6 +1467,16 @@ async function main() {
     await askHost('did:plc:x y');
     same(seen, ['https://a.example/.well-known/did.json', 'https://a.example/u/ann/did.json', 'https://a.example:8443/.well-known/did.json', 'https://plc.directory/did%3Aplc%3Ax%20y'], 'where a DID’s document is');
     same(await ingest('did:plc:x', `${C}checkins`, { uri: 'at://a/b/c', value: {} }), false, 'a kind that isn’t indexed');
+  });
+
+  await group('.env.example', async () => {
+    const read = (...at) => readFileSync(join(here, '..', '..', ...at), 'utf8');
+    const code = ['config.js', 'logger.js'].map((file) => read('src', file)).join('\n');
+    const used = [...new Set([...code.matchAll(/process\.env\.([A-Z_]+)|(?:int|bool)\('([A-Z_]+)'/g)].map((m) => m[1] ?? m[2]))].sort();
+    const lines = read('.env.example').split('\n').filter((line) => line && !line.startsWith('#'));
+    ok(used.length > 15 && lines.every((line) => /^[A-Z_]+=$/.test(line)), `names alone: ${lines}`);
+    same(lines.map((line) => line.slice(0, -1)).sort(), used, 'every one the code reads, and no other');
+    for (const file of ['README.md', 'tracker-jetstream.service']) ok(read(file).includes('.env.example') && !read(file).includes('.env.template'), `${file} says to copy it`);
   });
 
   await group('sql/028 has what is asked of it', async () => {
@@ -1377,8 +1552,10 @@ async function main() {
       await new Promise((r) => child.on('close', r));
       try { return JSON.parse(out.trim().split('\n').at(-1)); } catch { ok(false, `it said ${out}`); return {}; }
     };
-    const [got, filled] = await Promise.all([start('index.js'), start('backfill.js', ANN, BEN)]);
+    const [got, filled, every, named] = await Promise.all([start('index.js'), start('backfill.js', ANN, BEN), start('backfill.js'), start('backfill.js', '@ann.example')]);
     same([filled.code, filled.uris, filled.told], [0, [uri(ANN, 'entry', '9')], 1], 'the backfill reads an account, notifications and all, and leaves one that is away');
+    same(every.uris, [1, 2, 3, 4, 5].map((n) => uri(`did:plc:held${n}`, 'entry', '9')), 'with no name it reads every account there is, however many pages they are');
+    same(named.uris, [uri(ANN, 'entry', '9')], 'and one by its handle');
     same([got.code, got.uris], [0, [uri(ANN, 'entry', '1'), uri(ANN, 'entry', '3')]], 'records waiting for a handle when it is stopped are written, those of an account away are not');
     ok(got.urls?.length === 2 && got.urls.every(([url, reads]) => url.includes('/subscribe?wantedCollections=') && !url.includes('cursor=') && reads > 0), 'both hosts, once it knows who is away');
     same(got.stops, ['pause', 'pause', 'pause', 'resume', 'resume'], 'more than it may hold: both hosts wait, one that connects meanwhile too, and go on');

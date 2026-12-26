@@ -58,12 +58,12 @@ export const config = {
   batchMaxRows: int('BATCH_MAX_ROWS', 100),
   batchFlushMs: int('BATCH_FLUSH_MS', 1000),
 
-  // Handle resolution (DID -> handle) runs in the background, off the write path.
-  handleCacheTtlMs: int('HANDLE_CACHE_TTL_MS', 60 * 60 * 1000), // 1h for found
-  handleNegativeTtlMs: int('HANDLE_NEGATIVE_TTL_MS', 10 * 60 * 1000), // 10m for failures
+  // Handles (DID -> handle, resolver.js).
+  handleCacheTtlMs: int('HANDLE_CACHE_TTL_MS', 60 * 60 * 1000), // 1h for one that was confirmed
+  handleNegativeTtlMs: int('HANDLE_NEGATIVE_TTL_MS', 10 * 60 * 1000), // 10m for the rest
   handleMaxCache: int('HANDLE_MAX_CACHE', 20000),
-  handleConcurrency: int('HANDLE_CONCURRENCY', 4),
-  handleHttpTimeoutMs: int('HANDLE_HTTP_TIMEOUT_MS', 10000),
+  handleHttpTimeoutMs: int('HANDLE_HTTP_TIMEOUT_MS', 10000), // one look, all its questions together
+  handleGapMs: 60_000, // however often the network says an account changed
 
   // The newest revision of each record is remembered, so that a repeat or the
   // slower host's older event is ignored: half as many records at least.

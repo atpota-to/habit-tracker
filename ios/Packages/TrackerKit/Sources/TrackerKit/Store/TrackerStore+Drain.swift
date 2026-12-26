@@ -301,7 +301,11 @@ private extension TrackerStore {
         // Those left without a clear answer go last.
         let split = DrainOrder.split(outbox.ops(for: did))
         let queued = copy.map { copy in split.past.filter { $0.id == copy.id || $0.isPart(of: copy) } } ?? split.now
-        var ops = DrainOrder.order(queued.filter { !unclearOps.contains($0.id) } + queued.filter { unclearOps.contains($0.id) })
+        let byId = Dictionary(queued.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        let last = unclearOps.compactMap { byId[$0] }, unclearIds = Set(unclearOps)
+        // A copy's own pass says nothing of the others'.
+        if copy == nil { unclearOps = last.map(\.id) }
+        var ops = DrainOrder.order(queued.filter { !unclearIds.contains($0.id) } + last)
         for op in ops where op.isMarked { ledger.sent[op.key] = op.id }
         if copy == nil { sync.set(online: true, pending: ops.count, syncing: !ops.isEmpty) }
 
@@ -379,7 +383,7 @@ private extension TrackerStore {
                     return end
                 }
                 unclear = 0
-                unclearOps.remove(op.id)
+                unclearOps.removeAll { $0 == op.id }
                 if op.isTimer { clockSent = op.record?["startedAt"]?.stringValue }
                 if op.part != nil { ledger.landed.insert(WriteLedger.tagKey(op.key, WriteLedger.sinceOf(op))) }
                 try outbox.deleteIf(key: op.key, matching: op)
@@ -403,7 +407,8 @@ private extension TrackerStore {
                 // and the pass ends, since the host is away.
                 if !isFinal, isOnline, isUnclear(error) {
                     if op.isMarked { ledger.ambiguous.insert(op.id) }
-                    unclearOps.insert(op.id)
+                    unclearOps.removeAll { $0 == op.id }
+                    unclearOps.append(op.id)
                     let parts = ops[(i + 1)...].filter { DrainOrder.partFollows($0).contains(op.key) }
                     skipped.formUnion(parts.map(\.key))
                     waiting.formUnion(([op] + parts).map(\.id))
@@ -417,7 +422,7 @@ private extension TrackerStore {
                 }
                 end.isRefused = true
                 unclear = 0
-                unclearOps.remove(op.id)
+                unclearOps.removeAll { $0 == op.id }
                 if op.part != nil {
                     if !ledger.mayHaveLanded(op) {
                         ledger.refusedSince.insert(WriteLedger.tagKey(op.key, WriteLedger.sinceOf(op)))

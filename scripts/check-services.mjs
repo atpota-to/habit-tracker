@@ -331,7 +331,8 @@ const PERSONAL = `at://${ME}/space/to.atpota.tracker.personal/self`
 
 await check('a write turned back by a server in front of the host isn’t named as the host’s refusal', async () => {
   const put = (host) => thrown(() => agentThrough(host).com.atproto.repo.putRecord({ repo: ME, collection: 'to.atpota.tracker.entry', rkey: 'x', record: { $type: 'to.atpota.tracker.entry' } }))
-  for (const status of [403, 404, 405, 410]) {
+  // The SDK numbers a bare 402, 405, 408, 410 or 421 a 400 of its own.
+  for (const status of [401, 402, 403, 404, 405, 408, 410, 421]) {
     for (const [who, answer] of Object.entries({
       'a page': () => page('<h1>Not here</h1>', status),
       'nothing': () => new Response(null, { status }),
@@ -352,6 +353,11 @@ await check('a write turned back by a server in front of the host isn’t named 
     eq([e.status, e.code, e.message], [status, body.error, body.message])
   }
   eq((await put(() => page('<h1>Bad gateway</h1>', 502))).status, 502)
+  // And one about the request itself, or its limit, whoever says it.
+  for (const status of [400, 413, 429]) {
+    const e = await put(() => page('<h1>No</h1>', status))
+    ok(e.status === status && e.code !== 'HOST_UNCLEAR', `${status}: ${e.status} ${e.code}`)
+  }
   // Into a space the name is the host's own, or there is none.
   const gone = (host) => thrown(() => agentThrough(host).com.atproto.space.deleteRecord({ space: PERSONAL, repo: ME, collection: 'a.b.c', rkey: 'x' }))
   for (const [body, code] of [[{ error: 'XRPCNotSupported' }, 'XRPCNotSupported'], [{ message: 'no Route matched' }, undefined]]) eq((await gone(() => json(body, 404))).code, code)

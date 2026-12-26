@@ -13,6 +13,11 @@
 // when a type is new here and Apple Health would ask. A change that added
 // nothing to read or save ends with a toast instead of an outcome.
 //
+// HOW FAR BACK (26 §1) comes last, since Apple Health tells nothing before it
+// was asked, and only where reading is new here and it shares something from
+// before the start. Its box is a consent of its own, for the past alone:
+// left off, what was agreed a step before stands word for word.
+//
 // The explainer has no way out but Apple's sheet, as the HIG asks of a
 // pre-alert screen: `.cancel` does nothing there.
 
@@ -132,7 +137,7 @@ public struct HealthLinkFlow: Sendable, Hashable {
     public var outcome: HealthOutcome?
     /// The first day of figures already shown here, before today: the copy
     /// step offers those days, and a consent to copy them starts there. nil
-    /// where there are none, and then `copyPast` agrees to nothing.
+    /// where there are none, and then `copyPast` agrees to no day.
     public var firstDayHere: String?
     /// The past workouts shown here, by rkey, which the copy step's own box
     /// agrees to beside the days from `firstDayHere`.
@@ -157,6 +162,12 @@ public struct HealthLinkFlow: Sendable, Hashable {
     private var removeSaved = false
     private var consent: CopyConsent?
     private var explainedAt: String?
+    /// How far back, as Apple Health's answer brought it, until its step opens.
+    private var offered: HealthPastStep?
+    /// What was asked, while that step is answered.
+    private var asked: HealthReceipt?
+    /// This device's consent before, which a later change's box adds to.
+    private var held: CopyConsent?
 
     public init(origin: Origin, original: HealthChoice?, choice: HealthChoice, device: DeviceWord) {
         self.origin = origin
@@ -217,6 +228,7 @@ public struct HealthLinkFlow: Sendable, Hashable {
     public static func history(_ choice: HealthChoice, past: HealthPastStep, held: CopyConsent?, device: DeviceWord) -> HealthLinkFlow {
         var flow = HealthLinkFlow(origin: .settings, original: choice, choice: choice, device: device)
         flow.past = past
+        flow.held = held
         flow.open(on: .history)
         return flow
     }
@@ -290,11 +302,22 @@ public struct HealthLinkFlow: Sendable, Hashable {
 
     /// Does this link have the step How far back (26 §1.1's first two
     /// conditions)? `TrackerStore.healthPast` is asked only when it does.
-    public var wantsPast: Bool { false }
+    public var wantsPast: Bool {
+        guard [.newTracker, .settings, .takeOver].contains(origin), !asksAgain, choice.read else { return false }
+        guard let original, original.read else { return true }
+        return original.preset != choice.preset
+    }
 
     /// The step's copy box: from which day, and how many workouts (0 for days
-    /// and sessions). nil: no box.
-    public var pastBox: (from: String, count: Int)? { nil }
+    /// and sessions). nil: no box, since this device doesn't copy it, or what
+    /// is chosen has nothing earlier that isn't agreed to.
+    public var pastBox: (from: String, count: Int)? { uncovered.map { ($0.from, $0.picked.count) } }
+
+    private var uncovered: (from: String, picked: Set<String>)? {
+        guard step == .history, choice.settled.copies, HealthPresets.preset(choice.preset)?.isSensitive == false,
+              let consent = consent ?? held else { return nil }
+        return past?.uncovered(by: consent)
+    }
 
     /// Does the change copy where it didn't, so it has to be agreed?
     private var addsCopying: Bool {
@@ -327,8 +350,9 @@ public struct HealthLinkFlow: Sendable, Hashable {
         case (.choose, .setCopyPast(let on)), (.confirmCopy, .setCopyPast(let on)):
             choice.copyPast = on
 
-        case (.choose, .next(let request, let save, let limitedFrom, _)):
+        case (.choose, .next(let request, let save, let limitedFrom, let past)):
             self.request = request
+            offered = past
             known = .linked(save: choice.save ? save : .notApplicable, limitedFrom: choice.read ? limitedFrom : nil)
             // A take-over starts from the record, which may copy what this build can't.
             if addsCopying, !mayCopy(flags) { choice.destination = .device }
@@ -350,7 +374,7 @@ public struct HealthLinkFlow: Sendable, Hashable {
             // Already so on this device, and nothing else asked for: nothing to write.
             if stops.isEmpty, !adds, original?.settled == choice.settled { return close() }
             return afterCopy(now: now, cal: cal, tracker: tracker)
-        case (.confirmCopy, .notNow) where origin == .scope, (.confirmCopy, .cancel), (.choose, .cancel), (.history, .cancel):
+        case (.confirmCopy, .notNow) where origin == .scope, (.confirmCopy, .cancel), (.choose, .cancel):
             return close()
 
         case (.explain, .continueToSystem):
@@ -359,6 +383,42 @@ public struct HealthLinkFlow: Sendable, Hashable {
             return [ask(tracker)]
         case (.waiting, .systemFinished(let result)):
             return finished(result, now: now, tracker: tracker)
+
+        case (.history, .setRange(let range)):
+            return change { step in
+                guard step.cards(today: step.today, cal: step.cal).contains(where: { $0.range == range }) else { return }
+                step.range = range
+            }
+        case (.history, .setDay(let day)) where CheckinModel.number(ofDay: day) != nil:
+            return change { $0.day = $0.clamped(day, cal: $0.cal) }
+        case (.history, .tick(let rkey, let on)):
+            _ = change { step in
+                if step.found?.contains(where: { $0.rkey == rkey && $0.canTick }) == true { step.ticks[rkey] = on }
+            }
+        case (.history, .tickAll(let on)) where past?.found != nil:
+            var ticked = 0
+            _ = change { step in
+                for w in step.listed where w.canTick {
+                    step.ticks[w.rkey] = on
+                    if on { ticked += 1 }
+                }
+            }
+            return [.announce(HealthWords.pastTicked(ticked, HealthPresets.known(choice.preset)))]
+        case (.history, .setCopyPast(let on)):
+            // Only while the box is there to be ticked.
+            _ = change { $0.copyPast = on }
+        case (.history, .pastRead(let found)):
+            return read(found)
+        case (.history, .retry) where past?.hasFailed == true:
+            _ = change { step in
+                step.hasFailed = false
+                step.isReading = step.wantsList
+            }
+        case (.history, .choosePast):
+            return choosePast(now: now, tracker: tracker, flags: flags)
+        case (.history, .done) where past?.first == nil, (.history, .cancel):
+            return close()
+
         case (.outcome, .retry) where outcome == .failed:
             // The explainer was shown already.
             outcome = nil
@@ -440,7 +500,72 @@ public struct HealthLinkFlow: Sendable, Hashable {
             step = .explain
             return []
         }
-        return finish(asked: nil, now: now, tracker: tracker)
+        return settle(asked: nil, now: now, tracker: tracker)
+    }
+
+    // MARK: How far back (26 §1.2)
+
+    /// Everything else is settled: that is asked where there is a past to
+    /// choose from, and else the change is written.
+    private mutating func settle(asked: HealthReceipt?, now: Date, tracker: HealthTrackerFacts) -> [HealthFlowEffect] {
+        guard wantsPast, let offered, offered.first != nil else { return finish(asked: asked, now: now, tracker: tracker) }
+        self.asked = asked
+        past = offered
+        step = .history
+        return []
+    }
+
+    /// Changes the step, and what follows from it: the box goes off when it was
+    /// ticked for less or isn't there any more, and the list is wanted, or
+    /// said again, when another card or day changes what it has.
+    private mutating func change(_ body: (inout HealthPastStep) -> Void) -> [HealthFlowEffect] {
+        guard var next = past else { return [] }
+        blocker = nil
+        let was = (range: next.range, firstDay: next.firstDay)
+        body(&next)
+        let moved = next.range != was.range || next.firstDay != was.firstDay
+        if Analytics.precedes(next.firstDay, was.firstDay) { next.copyPast = false }
+        if moved {
+            next.isReading = next.wantsList
+            next.hasFailed = false
+        }
+        past = next
+        if uncovered == nil { past?.copyPast = false }
+        return moved ? announced : []
+    }
+
+    /// How many the list has, for a screen reader.
+    private var announced: [HealthFlowEffect] {
+        guard let past, past.sport != nil, past.range != .start, past.found != nil else { return [] }
+        return [.announce(HealthWords.pastFound(past.listed.count, HealthPresets.known(choice.preset)))]
+    }
+
+    /// The list, or that it couldn't be read. An answer that comes after the
+    /// first card was chosen is kept for when another is.
+    private mutating func read(_ found: [HealthPastWorkout]?) -> [HealthFlowEffect] {
+        guard past?.sport != nil, found != nil || past?.isReading == true else { return [] }
+        _ = change { step in
+            step.found = found ?? step.found
+            step.hasFailed = found == nil
+            step.isReading = false
+        }
+        return found == nil ? [] : announced
+    }
+
+    /// Next, or Save on a later change.
+    private mutating func choosePast(now: Date, tracker: HealthTrackerFacts, flags: HealthFlags) -> [HealthFlowEffect] {
+        guard let past, past.first != nil, !past.wantsList else { return [] }
+        let chosen = past.choice
+        let box = past.copyPast && mayCopy(flags) ? uncovered : nil
+        // Another tracker may have taken the sport while the list was read.
+        blocker = opening == .history && chosen == nil && box == nil ? HealthWords.unchangedBlocker : cannotRead(tracker)
+        if let blocker { return [.announce(blocker)] }
+        if let box, let agreed = consent ?? held {
+            consent = HealthPast.renewed(agreed, from: box.from, picked: box.picked, confirmedAt: ISOTime.string(now))
+        }
+        // What isn't chosen isn't agreed to either.
+        if let chosen { consent = consent.map { HealthPast.cut($0, to: chosen) } }
+        return finish(asked: asked, now: now, tracker: tracker)
     }
 
     private func ask(_ tracker: HealthTrackerFacts) -> HealthFlowEffect {
@@ -461,9 +586,16 @@ public struct HealthLinkFlow: Sendable, Hashable {
             c.from = renewing.from
             c.copyPast = renewing.copyPast
             c.pastFrom = renewing.pastFrom
-        } else if choice.copyPast, let first = firstDayHere, !HealthGate.isOnOrAfter(first, today) {
-            c.copyPast = true
-            c.pastFrom = first
+            c.pastCopiedAt = renewing.pastCopiedAt
+            c.picked = renewing.picked
+            c.pastDone = renewing.pastDone
+        } else if choice.copyPast {
+            if let first = firstDayHere, !HealthGate.isOnOrAfter(first, today) {
+                c.copyPast = true
+                c.pastFrom = first
+            }
+            // By name: not every workout since the oldest of them.
+            if tracker.sport != nil, !pickedHere.isEmpty { c.picked = pickedHere }
         }
         return c
     }
@@ -480,13 +612,14 @@ public struct HealthLinkFlow: Sendable, Hashable {
 
     private mutating func finished(_ result: HealthSystemResult, now: Date, tracker: HealthTrackerFacts) -> [HealthFlowEffect] {
         switch result {
-        case .completed(let save, let limitedFrom, _):
+        case .completed(let save, let limitedFrom, let past):
+            offered = past
             let (read, saved) = asks
             known = .linked(save: choice.save || others.contains(where: \.save) ? save : .notApplicable,
                             limitedFrom: limitedFrom)
             let receipt = HealthReceipt(explainedAt: explainedAt, wordsVersion: HealthWords.consentVersion,
                                         requestedRead: read, requestedSave: saved, requestedAt: ISOTime.string(now))
-            return finish(asked: receipt, now: now, tracker: tracker)
+            return settle(asked: receipt, now: now, tracker: tracker)
         case .restricted: outcome = .restricted
         case .unavailable: outcome = .unavailable
         case .failed: outcome = .failed
@@ -529,10 +662,10 @@ public struct HealthLinkFlow: Sendable, Hashable {
         if case .linked(_, let from) = known { limitedFrom = from }
         return HealthApply(choice: settled.direction == nil ? nil : settled,
                            linkIn: HealthPolicy.linkLivesInRecord(metric) ? .record : .device,
-                           keepsRecord: origin == .takeOver || asksAgain, consent: consent,
+                           keepsRecord: origin == .takeOver || asksAgain || opening == .history, consent: consent,
                            stopCopying: copied && !settled.copies && origin != .takeOver,
                            deleteCopied: endsFilling && !keepCopied, removeSaved: endsSaving && removeSaved,
-                           receiptRequest: asked, limitedFrom: limitedFrom)
+                           receiptRequest: asked, limitedFrom: limitedFrom, past: past?.choice)
     }
 
     /// The samples removed aren't said here: that ends later, and can fail
@@ -546,6 +679,7 @@ public struct HealthLinkFlow: Sendable, Hashable {
 
     private mutating func close() -> [HealthFlowEffect] {
         step = .closed
+        past = nil
         return [.close]
     }
 }

@@ -125,15 +125,14 @@ extension HealthWords {
             let locked = s.figures == .device(locked: true)
             rows.append(HealthRowWords(figuresTitle(p), value, lock: locked ? destinationLock(p) : nil))
         }
-        if let from = link.limitedFrom {
-            rows.append(HealthRowWords("History", "From \(date(from, .dayMonthShort, c.dates))"))
-        }
+        if let history = historyValue(link, p, c) { rows.append(HealthRowWords("History", history)) }
         if link.saving == .notAllowed { notes.append(HealthSectionNote(saveNotAllowed(p))) }
-        if link.limitedFrom != nil {
-            notes.append(HealthSectionNote("Earlier days stay blank. To share more, go to \(settingsPath)."))
-        }
+        if let limit = limitNote(link, p, c) { notes.append(HealthSectionNote(limit)) }
         if link.nothingYet { notes.append(HealthSectionNote(nothingYet(p))) }
-        var actions: [HealthSectionAction] = [.change, .stop]
+        if let left = link.past.flatMap({ pastLeft($0, p, c) }) { notes.append(HealthSectionNote(left)) }
+        var actions: [HealthSectionAction] = [.change]
+        if let past = link.past { actions += past.isCopying ? [.history, .stopPast] : [.history] }
+        actions.append(.stop)
         var copies = true
         switch s.figures {
         case .notApplicable, .device: copies = false
@@ -150,6 +149,24 @@ extension HealthWords {
                 : HealthSectionNote("Copied figures are public data, like an unlisted link.", kind: .offProfile))
         }
         return HealthSection(rows: rows, notes: notes, actions: actions)
+    }
+
+    /// The `History` row (26 §1.4); nil when it reads nothing here.
+    private static func historyValue(_ link: HealthActiveLink, _ p: HealthPreset, _ c: Context) -> String? {
+        guard let past = link.past else { return link.limitedFrom.map { "From \(day($0, c))" } }
+        if past.isAll, !past.isCut { return "Everything it shares" }
+        let from = "From \(day(past.firstDay, c))"
+        return p.sport == nil || past.picked == 0 ? from : "\(from), and \(pastCount(past.picked, p, earlier: true))"
+    }
+
+    /// Why there is less than was asked for. A range that begins inside a
+    /// limited window has none: nothing chosen is missing.
+    private static func limitNote(_ link: HealthActiveLink, _ p: HealthPreset, _ c: Context) -> String? {
+        if let past = link.past {
+            guard past.isCut else { return nil }
+            if p.sport != nil { return limited(p, from: link.limitedFrom ?? past.firstDay, c) }
+        } else if link.limitedFrom == nil { return nil }
+        return "Earlier days stay blank. To share more, go to \(settingsPath)."
     }
 
     /// The `Its figures` row's value; nil when it only saves.

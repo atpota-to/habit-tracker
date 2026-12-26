@@ -1,20 +1,30 @@
 // resolver.js
 // DID -> handle resolution.
 //
-// Saved-record volume is low (the only high-volume collection is bsky *deletes*,
-// which need no handle), so we resolve the handle BEFORE writing the row. That
-// guarantees rows land with the correct handle instead of a placeholder, which
-// is what the downstream feeds display. A cache + in-flight de-dup keeps repeat
-// DIDs instant, and firehose identity events keep handles fresh over time.
+// The app names people by these handles, so one is stored only once it leads
+// back to the account (hosts.js#askHandle). Nobody promises that of the one in
+// the network's identity events: it "might have been validated or passed-through
+// from an upstream source" (com.atproto.sync.subscribeRepos#identity), and anyone
+// can write any handle in their own DID document.
+//
+// A row waits for its handle, so that it lands with it instead of a placeholder;
+// a cache + in-flight de-dup keeps repeat DIDs instant. A change is looked into
+// beside everything else: rows go on with the last handle that was confirmed. No
+// answer isn't a no: that handle stays, and it is asked again.
 
 import { config } from './config.js';
 import { logger } from './logger.js';
 import { backfillHandle, flush } from './db.js';
-import { network } from './hosts.js';
+import { askHandle } from './hosts.js';
+import { inOrder } from './order.js';
 
-const cache = new Map(); // did -> { handle, expires }
+const NONE = 'unknown'; // an account with no handle that leads back to it, as far as we know
+
+const cache = new Map(); // did -> { handle, at, expires }
 const seen = new Map(); // did -> Set(table) — tables this DID has rows in
 const inFlight = new Map(); // did -> Promise<string> (handle)
+const due = new Map(); // did -> the timer of a look still to come
+const doubted = new Map(); // did -> the tables whose rows are put right whatever they were
 
 function rememberTable(did, table) {
   let set = seen.get(did);
@@ -27,7 +37,7 @@ function rememberTable(did, table) {
 }
 
 function cachePut(did, handle, ttl) {
-  cache.set(did, { handle, expires: Date.now() + ttl });
+  cache.set(did, { handle, at: Date.now(), expires: Date.now() + ttl });
   if (cache.size > config.handleMaxCache) cache.delete(cache.keys().next().value);
 }
 
@@ -44,93 +54,65 @@ export function knownHandle(did, table) {
   return cached.handle;
 }
 
-/**
- * Resolve the handle to store for a record. Returns a real handle, or 'unknown'
- * only if resolution genuinely fails (negatively cached so we don't retry hard).
- */
+/** The handle to store for a record: one that leads back to the account, or 'unknown'. */
 export async function resolveHandle(did, table) {
   rememberTable(did, table);
+  return knownHandle(did, table) ?? look(did);
+}
 
-  const cached = cache.get(did);
-  if (cached && cached.expires > Date.now()) return cached.handle;
+/** The network says something about an account's identity changed. `said` is the handle it gives, if any. */
+export function onIdentity(did, said) {
+  const held = cache.get(did);
+  if (said && said === held?.handle) return;
+  lookAgain(did, inFlight.has(did) ? config.handleGapMs : Math.max((held?.at ?? 0) + config.handleGapMs - Date.now(), 0));
+}
 
+/** The weekly look: for a change nobody heard, and rows from before handles were confirmed. */
+export function renewHandle(did, tables) {
+  doubted.set(did, tables);
+  return look(did);
+}
+
+function lookAgain(did, ms, step = 0) {
+  clearTimeout(due.get(did));
+  due.delete(did);
+  if (ms <= 0) look(did, step);
+  else if (due.size < config.handleMaxCache) {
+    const timer = setTimeout(() => {
+      due.delete(did);
+      look(did, step);
+    }, ms);
+    timer.unref?.();
+    due.set(did, timer);
+  }
+}
+
+function look(did, step = 0) {
   if (inFlight.has(did)) return inFlight.get(did);
-
-  const promise = (async () => {
-    const handle = did.startsWith('did:web:')
-      ? (await resolveViaWeb(did)) || (await resolveViaBsky(did))
-      : (await resolveViaBsky(did)) || (await resolveViaPlc(did));
-    if (handle) {
-      cachePut(did, handle, config.handleCacheTtlMs);
-      logger.debug('Resolved handle', { did, handle });
-      return handle;
-    }
-    cachePut(did, 'unknown', config.handleNegativeTtlMs); // negative cache
-    logger.debug('Could not resolve handle', { did });
-    return 'unknown';
-  })();
-
+  const promise = ask(did, step).finally(() => inFlight.delete(did));
   inFlight.set(did, promise);
-  try {
-    return await promise;
-  } finally {
-    inFlight.delete(did);
-  }
+  return promise;
 }
 
-/** Apply a handle learned from a firehose identity event (handles renames). */
-export async function onIdentity(did, handle) {
-  if (!did || !handle) return;
-  const prev = cache.get(did)?.handle;
-  cachePut(did, handle, config.handleCacheTtlMs);
-  if (prev === handle) return;
-  logger.debug('Identity update', { did, handle });
-  const tables = seen.get(did);
-  if (!tables) return;
+async function ask(did, step) {
+  const told = await askHandle(did, config.handleHttpTimeoutMs).catch(() => null);
+  const last = cache.get(did)?.handle;
+  const handle = (told ? told.handle : last) ?? NONE;
+  cachePut(did, handle, told?.handle ? config.handleCacheTtlMs : config.handleNegativeTtlMs);
+  logger.debug('Looked up a handle', { did, handle, answered: Boolean(told) });
+
+  const tables = new Set(last && last !== handle ? seen.get(did) : []);
+  if (told) for (const table of doubted.get(did) ?? []) tables.add(table);
+  const again = config.accounts.retryMs[step];
+  if (!told?.handle && again) lookAgain(did, again, step + 1);
+  else doubted.delete(did);
+  // Not waited for: a row that waits for this answer is before it.
+  if (tables.size) inOrder(did, () => putRight(did, [...tables, 'trackerapp_notifications']));
+  return handle;
+}
+
+async function putRight(did, tables) {
   await flush(); // a row still waiting has the old one
-  for (const table of tables) await backfillHandle(table, did, handle);
-}
-
-async function fetchJson(url) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), config.handleHttpTimeoutMs);
-  try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: { 'User-Agent': 'TrackerJetstream/1.0', Accept: 'application/json' },
-    });
-    if (!res.ok) return null;
-    return await res.json();
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function resolveViaBsky(did) {
-  const data = await fetchJson(
-    `https://public.api.bsky.app/xrpc/com.atproto.repo.describeRepo?repo=${encodeURIComponent(did)}`,
-  );
-  return data?.handle && data.handle !== 'handle.invalid' ? data.handle : null;
-}
-
-async function resolveViaPlc(did) {
-  const data = await fetchJson(`https://plc.directory/${encodeURIComponent(did)}`);
-  return handleFromDidDoc(data);
-}
-
-// did:web:example.com -> https://example.com/.well-known/did.json
-// did:web:example.com:path -> https://example.com/path/did.json
-async function resolveViaWeb(did) {
-  const parts = did.slice('did:web:'.length).split(':').map(decodeURIComponent);
-  const host = parts[0];
-  const path = parts.length > 1 ? `/${parts.slice(1).join('/')}/did.json` : '/.well-known/did.json';
-  const got = await network.get(`https://${host}${path}`, { ms: config.handleHttpTimeoutMs }); // a stranger's server
-  return got?.status === 200 ? handleFromDidDoc(got.json) : null;
-}
-
-function handleFromDidDoc(doc) {
-  const aka = Array.isArray(doc?.alsoKnownAs) ? doc.alsoKnownAs.find((v) => typeof v === 'string' && v.startsWith('at://')) : null;
-  return aka ? aka.replace('at://', '') : null;
+  const { handle } = cache.get(did) ?? {};
+  if (handle) for (const table of tables) await backfillHandle(table, did, handle);
 }

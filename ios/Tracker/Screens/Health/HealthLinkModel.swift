@@ -377,7 +377,7 @@ extension HealthLinkModel {
         // A space's page is its members' own.
         let metrics = !repo.isSpace && (at.tracker.tracker.metrics ?? []).contains { FieldPrivacy.metricShownToOthers(at.tracker, $0) }
         let past = more ? nil : at.earlier.map {
-            HealthWords.copyPast(preset, count: $0.count, from: $0.firstDay, far: $0.isFar, tools.words.dates)
+            HealthWords.copyPast(preset, count: $0.count, from: $0.firstDay, tools.words)
         }
         if preset.sport != nil, let scope = facts.scope {
             let words = HealthWords.copyConfirmWorkout(
