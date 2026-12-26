@@ -12,6 +12,7 @@ struct Ring: View {
     private let label: String?
     private let unit: String?
     @Environment(\.trackerLabel) private var trackerLabel
+    @Environment(\.locale) private var locale
 
     /// - Parameters:
     ///   - size: Across; the drawing keeps its proportions, and gives way
@@ -35,7 +36,7 @@ struct Ring: View {
         RingBox(size: size) {
             GeometryReader { box in drawing(box.size.width) }
         }
-        .chartElement(label ?? A11yText.ringText(value: value, max: max, unit: unit))
+        .chartElement(label ?? A11yText.ringText(value: value, max: max, unit: unit, locale: locale))
     }
 
     private func drawing(_ size: CGFloat) -> some View {
@@ -62,9 +63,9 @@ struct Ring: View {
     /// The ring never grows, so the count in it stops at the largest ordinary
     /// text size and shrinks to fit from there.
     private var count: some View {
-        let done = Text(verbatim: jsNumberString(value))
+        let done = Text(verbatim: JSFormat.formatFixed(value, 6, trim: true, locale: locale))
             .font(TypeRole.ringValue.font()).foregroundStyle(Palette.ink)
-        let target = Text(verbatim: "/\(jsNumberString(max))")
+        let target = Text(verbatim: "/\(JSFormat.formatFixed(max, 6, trim: true, locale: locale))")
             .font(TypeRole.ringTarget.font()).foregroundStyle(trackerLabel.palette.ink)
         return Text("\(done)\(target)")
             .lineLimit(1)

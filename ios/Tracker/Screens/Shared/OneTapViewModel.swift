@@ -21,7 +21,7 @@ import TrackerKit
     /// another app or by Apple Health.
     func action(for t: TrackerRef, now: Date) -> OneTapAction? {
         OneTap.action(for: t, entries: store.readEntries(for: t.uri), running: store.runningTimer, device: health?.entry(t.uri),
-                      now: now, cal: clock.cal)
+                      now: now, cal: clock.cal, locale: clock.locale)
     }
 
     /// The store plays the haptic; the clock says what it logged.

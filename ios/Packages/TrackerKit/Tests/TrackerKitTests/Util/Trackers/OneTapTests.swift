@@ -18,7 +18,7 @@ import Testing
     }
     static func action(_ t: TrackerRef?, _ entries: [EntryRef] = [], running: String? = nil, device: HealthDeviceEntry? = nil) -> OneTapAction? {
         OneTap.action(for: t, entries: entries, running: running.map { RunningClock(trackerUri: $0, startedAt: "2026-10-18T19:00:00.000Z") },
-                      device: device, now: now, cal: cal)
+                      device: device, now: now, cal: cal, locale: Units.enUS)
     }
 
     @Test func aToggleSaysWhetherItIsDone() {

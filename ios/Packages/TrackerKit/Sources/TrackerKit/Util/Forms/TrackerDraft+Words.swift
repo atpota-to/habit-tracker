@@ -21,7 +21,7 @@ extension Drafts {
         if let m {
             out.append(("unit", "\(m.pick.rawValue) · \(m.dimension.label.lowercased())"))
         } else if !unit.isEmpty || scale > 0 {
-            let step = scale > 0 ? " · step \(jsNumberString(1 / Scale.pow10[scale]))" : ""
+            let step = scale > 0 ? " · step \(JSFormat.formatFixed(1 / Scale.pow10[scale], scale, locale: locale))" : ""
             out.append(("unit", (unit.isEmpty ? "none" : unit) + step))
         }
         let measured = m.map { (measure: $0.measure, unit: $0.pick) }
@@ -30,7 +30,8 @@ extension Drafts {
                 let value = pick.objectValue?["value"]
                 if let measured {
                     let adds = Units.isString(pick.objectValue?["op"], "add")
-                    return Units.formatNumberIn(shownPick(jsNumber(value), adds: adds, measured), measured.unit.rawValue, trim: true)
+                    return Units.formatNumberIn(shownPick(jsNumber(value), adds: adds, measured), measured.unit.rawValue, trim: true,
+                                                locale: locale)
                 }
                 return JSFormat.formatNum(fromStored(jsNumber(value), scale: scale), locale: locale)
             }

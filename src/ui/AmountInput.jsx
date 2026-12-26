@@ -4,7 +4,7 @@ import { PickGroup } from './Pick.jsx'
 import { Icons } from './icons.jsx'
 import { labelAttr } from './labels.js'
 import { typedNumber } from '../utils/scale.js'
-import { viewerLocale } from '../utils/format.js'
+import { formatFixed, viewerLocale } from '../utils/format.js'
 import s from './AmountInput.module.css'
 
 // How wide a figure is, in digits (a point or comma is half as wide), which
@@ -59,9 +59,6 @@ const decimalsOf = (step) => {
  *   surface           "card" (on a check-in card) or "page"
  *   color             a label id for the picks and the Log button on a page
  *                     (on a card they take the card's colour)
- *   format(v)         how the number reads (default: the step's decimals). It
- *                     fills the field too, so it is a plain figure: a point,
- *                     no grouping (utils/scale.js#typedNumber)
  *   dragPx            pixels of drag per step (default 8)
  */
 const AmountInput = forwardRef(function AmountInput({
@@ -84,15 +81,14 @@ const AmountInput = forwardRef(function AmountInput({
   moreLabel,
   surface = 'card',
   color,
-  format,
   dragPx = 8,
   className,
 }, ref) {
   const stepDecimals = decimalsOf(step)
   const decimals = decimalsProp ?? stepDecimals
-  const fmt = format || ((v) => Number(v ?? 0).toFixed(decimals))
+  const fmt = (v) => formatFixed(v ?? 0, decimals)
   // The nudges name the step at its own places ("0.1 km less").
-  const stepText = decimals === stepDecimals ? fmt(step) : Number(step).toFixed(stepDecimals)
+  const stepText = formatFixed(step, stepDecimals)
   const current = Number.isFinite(value) ? value : 0
   const unitText = unit ? ` ${unit}` : ''
   // Given `decimals` (a measured figure's places), a value is never snapped
@@ -146,14 +142,14 @@ const AmountInput = forwardRef(function AmountInput({
 
   const startEdit = (seed) => {
     seeded.current = seed != null
-    setDraft(seed ?? fmt(current))
+    // A field holds a plain figure (utils/scale.js#typedText).
+    setDraft(seed ?? current.toFixed(decimals))
     setEditing(true)
   }
 
   const finishEdit = (keep, refocus) => {
     if (keep) {
-      // At the places the field was filled with, where they are more.
-      const n = typedNumber(draft, { locale: viewerLocale(), places: Math.max(decimals, decimalsOf(fmt(current))) })
+      const n = typedNumber(draft, { locale: viewerLocale(), places: decimals })
       if (draft.trim() !== '' && Number.isFinite(n)) set(n)
     }
     setEditing(false)

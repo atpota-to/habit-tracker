@@ -211,7 +211,7 @@ export default function DeleteAccount() {
             <Button variant="secondary" onClick={close} disabled={busy}>
               {DELETE_WORDS.keep}
             </Button>
-            <Button full onClick={begin} busy={busy} busyLabel={DELETE_WORDS.checking}>
+            <Button full data-final="" onClick={begin} busy={busy} busyLabel={DELETE_WORDS.checking}>
               {problem && problem !== 'storage' ? DELETE_WORDS.tryAgain : DELETE_WORDS.confirm}
             </Button>
           </>

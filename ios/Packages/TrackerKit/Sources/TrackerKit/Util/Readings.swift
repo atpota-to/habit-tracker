@@ -1,8 +1,8 @@
 // Readings (docs/ios/port/04-utils-core.md §1.10, §2.11, §3.6;
 // `src/utils/readings.js`): the figure with a unit and a scope every tracker
 // prints under its name ("14.2 of 20 km", "3 of 8 today", "4h 10m this
-// week"), the running total of a period, a page's head figure, one entry's
-// words, and the bounds an amount picker spans.
+// week"), the running total of a period, a page's head figure and one entry's
+// words.
 //
 // NUMBERS. Computed on record numbers (stored / 10^scale). A measured amount
 // (D-24) prints in the reader's units through 07's figures; free text prints
@@ -67,43 +67,6 @@ public struct WeekNumberFigures: Sendable, Hashable {
     }
 }
 
-/// The scaled span an amount picker covers for today.
-public struct PickerBounds: Sendable, Hashable {
-    public var input: QuickInput
-    /// Today's stored value, 0 with none.
-    public var value: Double
-    public var logged: Bool
-    public var min: Double
-    public var max: Double
-    public var step: Double
-    /// The goal's per-day pace, the notch to drag toward.
-    public var target: Double?
-    public var scale: Int
-
-    public init(input: QuickInput, value: Double, logged: Bool, min: Double, max: Double, step: Double,
-                target: Double?, scale: Int) {
-        self.input = input
-        self.value = value
-        self.logged = logged
-        self.min = min
-        self.max = max
-        self.step = step
-        self.target = target
-        self.scale = scale
-    }
-}
-
-/// How a picked amount is written for today.
-public struct NumberWrite: Sendable, Hashable {
-    public var value: Double
-    public var op: CounterOp
-
-    public init(value: Double, op: CounterOp) {
-        self.value = value
-        self.op = op
-    }
-}
-
 /// A live tracker with nothing logged today.
 public struct NotYetToday: Sendable, Hashable {
     public var uri: String
@@ -158,32 +121,28 @@ public struct Readings: Sendable {
     /// `fmtReal(n, scale)`: a real number in the tracker's own voice ("14.2",
     /// "1,250"); `""` for nil or one that isn't finite.
     public func fmtReal(_ n: Double?, scale: Int = 0) -> String {
-        Self.fmtReal(n, scale: Double(scale), locale: locale)
+        Self.fmtReal(n, scale: Double(scale), locale: locale, viewer: viewer)
     }
 
     /// `fmtShort(n, scale)`: a target as short as it is true, "20", not
     /// "20.0".
     public func fmtShort(_ n: Double?, scale: Int = 0) -> String {
-        Self.fmtShort(n, scale: Double(scale), locale: locale)
+        Self.fmtShort(n, scale: Double(scale), locale: locale, viewer: viewer)
     }
 
-    /// `fmtReal` on the raw stored scale as a JS number.
-    static func fmtReal(_ n: Double?, scale: Double, locale: Locale) -> String {
+    /// `fmtReal` on the raw stored scale as a JS number. A scale prints that
+    /// many places in the viewer's signs, which are American in what is
+    /// written for others; without one it is grouped as `locale` groups.
+    static func fmtReal(_ n: Double?, scale: Double, trim: Bool = false, locale: Locale, viewer: UnitsViewer) -> String {
         guard let n, n.isFinite else { return "" }
-        return scale > 0 ? jsToFixed(n, Int(min(scale, 3).rounded(.towardZero))) : JSFormat.formatNum(n, locale: locale)
+        guard scale > 0 else { return JSFormat.formatNum(n, locale: locale) }
+        return JSFormat.formatFixed(n, Int(min(scale, 3).rounded(.towardZero)), trim: trim, locale: viewer.locale)
     }
 
-    /// `fmtShort` on the raw stored scale: `/\.?0+$/` dropped from a text with
-    /// a `.` in it. Only `toFixed`'s text, which a scale gives, has a decimal
-    /// `.` to drop from: a locale's grouping keeps its zeros ("1.000", I-28).
-    static func fmtShort(_ n: Double?, scale: Double, locale: Locale) -> String {
-        let text = fmtReal(n, scale: scale, locale: locale)
-        guard scale > 0, text.utf8.contains(UInt8(ascii: ".")) else { return text }
-        var kept = Substring(text).unicodeScalars
-        guard kept.last == "0" else { return text }
-        while kept.last == "0" { kept.removeLast() }
-        if kept.last == "." { kept.removeLast() }
-        return String(Substring(kept))
+    /// `fmtShort` on the raw stored scale: the zeros at a figure's end dropped,
+    /// never a whole number's ("1.000", I-28).
+    static func fmtShort(_ n: Double?, scale: Double, locale: Locale, viewer: UnitsViewer) -> String {
+        fmtReal(n, scale: scale, trim: true, locale: locale, viewer: viewer)
     }
 
     private static func withUnit(_ s: String, _ unit: String) -> String { unit.isEmpty ? s : "\(s) \(unit)" }
@@ -211,8 +170,8 @@ public struct Readings: Sendable {
         func real(_ v: Double?) -> Double { fromStored(Analytics.numberOr0(v), scale: stored) }
     }
 
-    private func real(_ n: Double?, _ p: Places) -> String { Self.fmtReal(n, scale: p.raw, locale: locale) }
-    private func short(_ n: Double?, _ p: Places) -> String { Self.fmtShort(n, scale: p.raw, locale: locale) }
+    private func real(_ n: Double?, _ p: Places) -> String { Self.fmtReal(n, scale: p.raw, locale: locale, viewer: viewer) }
+    private func short(_ n: Double?, _ p: Places) -> String { Self.fmtShort(n, scale: p.raw, locale: locale, viewer: viewer) }
 
     /// `realOf(entry, scale)`: nil for one that isn't a finite number.
     private static func realOf(_ e: EntryRef, _ p: Places) -> Double? {
@@ -587,7 +546,7 @@ public struct Readings: Sendable {
         return WeekNumberFigures(
             kept: kept, short: short, days: days.count, total: Self.withUnit(real(total, p), Connections.unitFor(t, total)),
             best: best.map { Self.withUnit(real($0, p), Connections.unitFor(t, $0)) },
-            mean: mean.map { Self.withUnit(Self.fmtShort(jsRound($0 * 10) / 10, scale: places, locale: locale), unit) },
+            mean: mean.map { Self.withUnit(Self.fmtShort(jsRound($0 * 10) / 10, scale: places, locale: locale, viewer: viewer), unit) },
             unit: unit)
     }
 
@@ -601,83 +560,6 @@ public struct Readings: Sendable {
     public static func quickInputFor(_ t: TrackerRef?) -> QuickInput? {
         guard let t, !jsTruthy(t.value["archivedAt"]), t.substrate == .number, !Connections.hasConnection(t) else { return nil }
         return t.inputMethod.flatMap { QuickInput(rawValue: $0.rawValue) } ?? .value
-    }
-
-    /// `pickerBounds(tracker, entries, { ceiling, now })`: the scaled span an
-    /// amount picker covers for today; nil when the tracker takes no quick
-    /// input. The guardrails when set; otherwise 0 up to 1.5 × the largest of
-    /// the daily pace, the best day so far, today and ten units, grown to
-    /// `ceiling` when a typed figure went past it.
-    public func pickerBounds(_ t: TrackerRef, entries: [EntryRef], ceiling: Double = 0, now: Date) -> PickerBounds? {
-        guard let input = Self.quickInputFor(t) else { return nil }
-        let places = Scale.clamp(t.value["scale"])
-        let today = Self.value(on: cal.dayKey(now), entries)
-        let value = today.map { jsNumber($0) } ?? 0
-        /// `toStored(x, scale)`, a JS number.
-        func stored(_ n: Double) -> Double { jsRound(n * Scale.pow10[places]) }
-        /// `toStored(x, scale) || 1`.
-        func step(_ n: Double) -> Double {
-            let s = stored(n)
-            return s == 0 || s.isNaN ? 1 : s
-        }
-        func bounds(_ min: Double, _ max: Double, step: Double, target: Double? = nil) -> PickerBounds {
-            PickerBounds(input: input, value: value, logged: today != nil, min: min, max: max, step: step, target: target,
-                         scale: places)
-        }
-        if input == .toggle { return bounds(0, 1, step: 1) }
-        if input == .rating {
-            let r = t.value["rating"]?.objectValue
-            func end(_ raw: JSONValue?, _ missing: Double) -> Double {
-                let n = jsNumber(raw)
-                return n.isFinite ? n : missing
-            }
-            let low = end(r?["min"], 1)
-            return bounds(stored(low), stored(max(end(r?["max"], 5), low + 1)), step: step(1))
-        }
-        let guardrails = t.value["entry"]?.objectValue
-        /// `Number.isFinite(x)`: a JSON number, never a string of one.
-        func number(_ key: String) -> Double? {
-            guardrails?[key]?.doubleValue.flatMap { $0.isFinite ? $0 : nil }
-        }
-        let one = step(1)
-        let target = Kept.paceFor(t).map(stored)
-        let low = number("min") ?? 0
-        var high: Double
-        if let own = number("max") {
-            high = own
-        } else {
-            let best = entries.reduce(0) { max($0, Analytics.numberOr0($1.value["value"])) }
-            let base = [Analytics.numberOr0(target), best, Analytics.numberOr0(value), one * 10].max() ?? 0
-            high = max((base * 1.5).rounded(.up), Analytics.numberOr0(ceiling))
-        }
-        if high <= low { high = low + one }
-        let by: Double
-        if input == .counter {
-            let own = jsNumber(guardrails?["step"])
-            by = step(own > 0 ? own : 1)
-        } else if let own = number("step"), own > 0 {
-            by = own
-        } else {
-            by = max(1, jsRound((high - low) / 100))
-        }
-        return bounds(low, high, step: by, target: target)
-    }
-
-    /// `nextCeiling(value, max)`: the picker's ceiling after a write of
-    /// `value`: 1.25 × it when it went past `max`, else 0.
-    public static func nextCeiling(_ value: Double, max: Double) -> Double {
-        value > max ? jsRound(value * 1.25) : 0
-    }
-
-    /// `numberWrite(tracker, entries, value, now)`: how a picked amount is
-    /// written for today: a summing reach adds the difference to the day's
-    /// running total, every other tracker sets the day.
-    public func numberWrite(_ t: TrackerRef, entries: [EntryRef], value: Double, now: Date) -> NumberWrite {
-        guard let goal = Self.goal(t, "reach"), Units.isString(goal["aggregation"], "sum") else {
-            return NumberWrite(value: value, op: .set)
-        }
-        let today = Self.value(on: cal.dayKey(now), entries)
-        return NumberWrite(value: value - (jsTruthy(today) ? jsNumber(today) : 0), op: .add)
     }
 
     // MARK: Someone else's entry

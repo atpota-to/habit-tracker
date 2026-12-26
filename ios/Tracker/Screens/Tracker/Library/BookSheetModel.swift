@@ -106,7 +106,7 @@ import TrackerKit
         form = Library.setBookStatus(form, status.rawValue, today: Library.dayOf(now, cal: cal))
     }
 
-    func problem(now: Date) -> String { Library.bookProblem(form, today: Library.dayOf(now, cal: cal)) }
+    func problem(now: Date) -> String { Library.bookProblem(form, today: Library.dayOf(now, cal: cal), locale: sheet.clock.locale) }
 
     var blocked: String {
         LibrarySheetState.blocked(.books, online: sheet.online, editing: isEditing, status: sheet.entry.status)

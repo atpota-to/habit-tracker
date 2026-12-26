@@ -279,7 +279,7 @@ public extension Kept {
             return within.isEmpty ? "" : "\(within.count) played · \(won) won"
         case .dataset?:
             if let reach, weekly, Units.isString(reach["basis"], "count") {
-                return "\(within.count) of \(Readings.fmtShort(Analytics.numberOr0(reach["targetValue"]), scale: 0, locale: locale))"
+                return "\(within.count) of \(Readings.fmtShort(Analytics.numberOr0(reach["targetValue"]), scale: 0, locale: locale, viewer: viewer))"
             }
             if Workout.isWorkout(t) {
                 return within.isEmpty ? "" : Workout.countWords(Double(within.count), Workout.sportEntry(of: t), locale: locale)
@@ -298,7 +298,7 @@ public extension Kept {
 
         if how == "rating" {
             guard !values.isEmpty else { return "" }
-            return "Average \(Readings.fmtShort(jsRound(sum / Double(values.count) * 10) / 10, scale: 1, locale: locale))"
+            return "Average \(Readings.fmtShort(jsRound(sum / Double(values.count) * 10) / 10, scale: 1, locale: locale, viewer: viewer))"
         }
         if let reach, how != "toggle" {
             let target = fromStored(Analytics.numberOr0(reach["targetValue"]), scale: isTime ? 0 : figures.scale)
@@ -401,7 +401,7 @@ public extension Kept {
             isMeasured ? Figures.measuredFigure(holder, real, opts, viewer: viewer) : nil
         }
         /// `fmtFigure(n, scale)`: every decimal, no unit.
-        func real(_ n: Double) -> String { Readings.fmtReal(n, scale: Double(scale), locale: locale) }
+        func real(_ n: Double) -> String { Readings.fmtReal(n, scale: Double(scale), locale: locale, viewer: viewer) }
         /// `s`, which prints `n`, with its unit ("1 post").
         func withUnit(_ s: String, of n: Double) -> String {
             let unit = Connections.unitFor(tracker, n)
@@ -412,12 +412,12 @@ public extension Kept {
         func full(_ n: Double) -> String { measured(n) ?? withUnit(real(n), of: n) }
         /// A target, as short as it is true: "20 km".
         func short(_ n: Double) -> String {
-            measured(n, FigureOpts(trim: true)) ?? withUnit(Readings.fmtShort(n, scale: Double(scale), locale: locale), of: n)
+            measured(n, FigureOpts(trim: true)) ?? withUnit(Readings.fmtShort(n, scale: Double(scale), locale: locale, viewer: viewer), of: n)
         }
         /// "14.1 of 20 km".
         func of(_ n: Double, _ target: Double) -> String {
             (isMeasured ? FigureHelpers.measuredOf(holder, n, target, viewer: viewer) : nil)
-                ?? withUnit("\(real(n)) of \(Readings.fmtShort(target, scale: Double(scale), locale: locale))", of: target)
+                ?? withUnit("\(real(n)) of \(Readings.fmtShort(target, scale: Double(scale), locale: locale, viewer: viewer))", of: target)
         }
         /// "−0.4 kg", or "No change" when it prints as none.
         func change(from first: Double, to last: Double) -> String {

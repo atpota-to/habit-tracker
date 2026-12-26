@@ -731,15 +731,16 @@ public struct TrackerMetrics: Sendable {
             let per = Workout.paceDistance(sport, system: system)
             let words = Workout.paceUnitText(sport, system: system)
             func pace(_ n: Double, bare: Bool) -> String {
-                Units.formatPace(seconds: n, metres: 1, per: per.unit, count: Double(per.count), bare: bare, system: system)
+                Units.formatPace(seconds: n, metres: 1, per: per.unit, count: Double(per.count), bare: bare, system: system,
+                                 locale: viewer.locale)
             }
             return Printer(text: { pace($0, bare: false) }, bare: { pace($0, bare: true) },
                            trim: { pace($0, bare: false) }, unit: { _ in words }, base: "s/m")
         case .speed:
             let unit = MeasureDimension.speed.unit(system).rawValue
-            return Printer(text: { Units.formatSpeed(seconds: 1, metres: $0, system: system) },
-                           bare: { Units.formatSpeed(seconds: 1, metres: $0, bare: true, system: system) },
-                           trim: { Units.formatSpeed(seconds: 1, metres: $0, trim: true, system: system) },
+            return Printer(text: { Units.formatSpeed(seconds: 1, metres: $0, system: system, locale: viewer.locale) },
+                           bare: { Units.formatSpeed(seconds: 1, metres: $0, bare: true, system: system, locale: viewer.locale) },
+                           trim: { Units.formatSpeed(seconds: 1, metres: $0, trim: true, system: system, locale: viewer.locale) },
                            unit: { _ in unit }, base: "m/s")
         case .measure:
             let holder = t.map(FigureHolder.init)
@@ -766,11 +767,11 @@ public struct TrackerMetrics: Sendable {
         let scale = Double(Figures.recordScale(t.map(FigureHolder.init)))
         let mean = Self.aggregation(metric) == .mean
         func number(_ n: Double) -> String {
-            mean ? Readings.fmtShort(jsRound(n * 10) / 10, scale: max(scale, 1), locale: locale)
-                : Readings.fmtReal(n, scale: scale, locale: locale)
+            mean ? Readings.fmtShort(jsRound(n * 10) / 10, scale: max(scale, 1), locale: locale, viewer: viewer)
+                : Readings.fmtReal(n, scale: scale, locale: locale, viewer: viewer)
         }
         return Printer(text: { Self.withUnit(number($0), Connections.unitFor(t, $0)) }, bare: number,
-                       trim: { Self.withUnit(Readings.fmtShort($0, scale: scale, locale: locale), Connections.unitFor(t, $0)) },
+                       trim: { Self.withUnit(Readings.fmtShort($0, scale: scale, locale: locale, viewer: viewer), Connections.unitFor(t, $0)) },
                        unit: { Connections.unitFor(t, $0) }, base: unit)
     }
 

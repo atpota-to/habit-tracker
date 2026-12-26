@@ -48,6 +48,35 @@ export function formatNum(n) {
   return Number(n).toLocaleString(undefined, { maximumFractionDigits: 3 })
 }
 
+let once = false
+/**
+ * Runs `write`, whose text is written once for other people (a post, a card):
+ * the figures at a set number of places are printed as American English does,
+ * since nobody knows where it is read. `write` must finish before it returns.
+ */
+export function forOthers(write) {
+  const was = once
+  once = true
+  try {
+    return write()
+  } finally {
+    once = was
+  }
+}
+
+/** A figure at `places` decimals in the reader's own signs ("1,650.50", "1.650,50"); `trim` drops the zeros at its end ("20", not "20.0"). */
+export function formatPlaces(n, places, { trim = false, grouped = true } = {}) {
+  // What rounds to nothing has no minus.
+  const v = Math.abs(n) < 0.5 / 10 ** places ? 0 : Number(n)
+  return v.toLocaleString(once ? 'en-US' : viewerLocale(), { minimumFractionDigits: trim ? 0 : places, maximumFractionDigits: places, ...(grouped ? {} : { useGrouping: false }) })
+}
+
+/** `toFixed` for a reader: the same digits, no thousands sign, the reader's decimal sign. */
+export const formatFixed = (n, places, { trim = false } = {}) => formatPlaces(Number(n).toFixed(places), places, { trim, grouped: false })
+
+/** A clock's text ("52:10") in the reader's own digits, so it reads as the figures beside it do. */
+export const readerDigits = (text) => (formatPlaces(9, 0) === '9' ? text : text.replace(/\d/g, (d) => formatPlaces(d, 0)))
+
 // Compact number for tight spots (chart axes, chips) where a full grouped number
 // overflows: 12,000 → "12k", 1,500 → "1.5k", 2,300,000 → "2.3M". Values under
 // 1,000 keep their exact formatting. One decimal, trailing ".0" dropped.
@@ -62,7 +91,7 @@ export function formatCompact(n) {
     { v: 1e3, s: 'k' },
   ]
   for (const u of units) {
-    if (abs >= u.v) return `${(num / u.v).toFixed(1).replace(/\.0$/, '')}${u.s}`
+    if (abs >= u.v) return `${formatFixed(num / u.v, 1, { trim: true })}${u.s}`
   }
   return formatNum(num)
 }

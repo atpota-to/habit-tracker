@@ -388,11 +388,11 @@ public enum SettingsWords {
                                  viewer: UnitsViewer) -> String? {
         let day = cal.dayKey(now), scale = Scale.clamp(t.value["scale"])
         switch kind {
-        case .count?: return jsToFixed(CheckinFlow.realValue(t, CheckinFlow.dayEntry(entries, date: day)) ?? 0, scale)
+        case .count?: return JSFormat.formatFixed(CheckinFlow.realValue(t, CheckinFlow.dayEntry(entries, date: day)) ?? 0, scale, locale: viewer.locale)
         case .amount?:
             let holder = FigureHolder(t)
             let places = Figures.isMeasured(holder) ? Figures.figureDecimals(holder, viewer: viewer) : scale
-            return jsToFixed(flow.amountStart(t, entries, date: day), places)
+            return JSFormat.formatFixed(flow.amountStart(t, entries, date: day), places, locale: viewer.locale)
         default: return nil
         }
     }

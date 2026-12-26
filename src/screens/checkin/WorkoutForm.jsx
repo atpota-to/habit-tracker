@@ -20,7 +20,7 @@
 // reason. Lifts and plain forms are drawn as they were.
 import { useEffect, useId, useRef, useState } from 'react'
 import { AlertIcon, Button, IconButton, Icons } from '../../ui'
-import { blankDraft, draftInSystem, draftToFields, missingRequired, movingError, namingField, ratingOptions, rowToDraft, unheldFigures } from '../../utils/dataset.js'
+import { blankDraft, draftInSystem, draftToFields, missingRequired, movingError, namingField, ratingOptions, rowToDraft, unheldFigures, unheldWords } from '../../utils/dataset.js'
 import { countWords, isMovingField, orderedColumns, sportOf } from '../../utils/workout.js'
 import { figureUnit } from '../../utils/figures.js'
 import { viewerLocale } from '../../utils/format.js'
@@ -183,11 +183,14 @@ export default function WorkoutForm({
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i]
       const opts = optsOf(r)
-      if (!fieldsOf(r).length && !unheldFigures(openDefs, r.draft, opts).length) continue
-      const missing = missingRequired(openDefs, r.draft, opts)
-      if (missing.length) {
-        setError(`${rowName(r, i)} needs ${missing.map((m) => m.label.toLowerCase()).join(' and ')}.`)
-        formRef.current?.querySelector(`[data-row="${r.id}"] [name="${missing[0].key}"]`)?.focus()
+      const unheld = unheldFigures(openDefs, r.draft, opts)
+      if (!fieldsOf(r).length && !unheld.length) continue
+      // What is empty first, then what is there and can't be read.
+      const empty = missingRequired(openDefs, r.draft, opts).filter((f) => !unheld.some((u) => u.key === f.key))
+      const first = empty[0] || unheld[0]
+      if (first) {
+        setError(empty.length ? `${rowName(r, i)} needs ${empty.map((m) => m.label.toLowerCase()).join(' and ')}.` : `${rowName(r, i)}: ${unheldWords(unheld)}`)
+        formRef.current?.querySelector(`[data-row="${r.id}"] [name="${first.key}"]`)?.focus()
         return
       }
     }

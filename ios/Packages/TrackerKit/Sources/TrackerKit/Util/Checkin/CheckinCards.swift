@@ -120,7 +120,7 @@ public extension CheckinFlow {
 
     /// "of 8", beside the count; nil with no goal for the day.
     func countTarget(_ t: TrackerRef) -> String? {
-        Self.dailyTarget(t).map { "of \(Readings.fmtShort($0, scale: Readings.Places(t.value["scale"]).raw, locale: locale))" }
+        Self.dailyTarget(t).map { "of \(Readings.fmtShort($0, scale: Readings.Places(t.value["scale"]).raw, locale: locale, viewer: viewer))" }
     }
 
     /// "Water, glasses today".

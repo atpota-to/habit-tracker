@@ -1,36 +1,13 @@
 // A challenge in words (docs/ios/port/06-utils-social.md §2.25, §3.6; vectors
-// §5.15; `src/utils/challengeView.js`): the window, the pace, a standing's
-// reading, and how its figures are written. It derives no goal and no rank
+// §5.15; `src/utils/challengeView.js`): the pace, a standing's reading,
+// and how its figures are written. It derives no goal and no rank
 // (`GoalEngine`, `Challenge`): it only turns what they return into words, so
 // every challenge surface says the same thing the same way.
-//
-// THE WINDOW IS MILLISECONDS between local noons and now, not `Groups`' whole
-// local days: the two answer differently within a day, and both are kept
-// (fact 5).
 //
 // THE UNITS ARE THE TEMPLATE'S: it has no uri, so every viewer reads their own
 // system and never someone's pin (D-25).
 
 import Foundation
-
-/// A window, in days as `challengeWindow` counts them. nil where a bound is
-/// missing or they are inverted, so callers skip the pace instead of dividing
-/// by zero.
-public struct ChallengeWindow: Sendable, Hashable {
-    public var totalDays: Int?
-    /// Held to 1…total.
-    public var daysElapsed: Int?
-    public var daysLeft: Int?
-    /// Set only while the start is still ahead.
-    public var startsInDays: Int?
-
-    public init(totalDays: Int? = nil, daysElapsed: Int? = nil, daysLeft: Int? = nil, startsInDays: Int? = nil) {
-        self.totalDays = totalDays
-        self.daysElapsed = daysElapsed
-        self.daysLeft = daysLeft
-        self.startsInDays = startsInDays
-    }
-}
 
 /// A standing's figure: "268 of 400" and "km". `big` nil: nothing to read yet.
 public struct HeroReading: Sendable, Hashable {
@@ -63,43 +40,8 @@ public struct ReadingFormat: Sendable {
 }
 
 public enum ChallengeReadings {
-    private static let day = 86_400_000.0
-
     /// A number held to 0…1; anything not finite reads as 0.
     public static func clamp01(_ n: Double) -> Double { n.isFinite ? max(0, min(1, n)) : 0 }
-
-    /// A short date ("Oct 1", "1 Oct"), optionally with the year; '' when there
-    /// is none, so callers drop the clause. A date with no time is UTC midnight
-    /// (fact 4): the day before, west of Greenwich.
-    public static func fmtDate(_ iso: String?, withYear: Bool = false, words: DateWords) -> String {
-        guard let iso, !iso.isEmpty else { return "" }
-        guard let date = JSDate.parse(iso, cal: words.cal) else { return JSFormat.invalidDate }
-        return words.string(date, withYear ? .monthDayYearShort : .monthDayShort)
-    }
-
-    /// "Jul 1 – Aug 1" (an en dash range), one bound alone, or '': never a
-    /// dangling dash.
-    public static func windowText(_ v: ChallengeValue?, withYear: Bool = false, words: DateWords) -> String {
-        [v?.startDate, v?.endDate].map { fmtDate($0, withYear: withYear, words: words) }.filter { !$0.isEmpty }
-            .joined(separator: " – ")
-    }
-
-    /// Local noon of a datetime's date part, so the day math can't slip a day
-    /// across zones or a clock change; nil for one that names no day.
-    private static func noon(_ iso: String?, _ cal: JSCalendar) -> Double? {
-        guard let iso, !iso.isEmpty else { return nil }
-        return JSDate.parse(JSText.utf16Prefix(iso, 10) + "T12:00:00", cal: cal).map { Double(JSEpoch.ms($0)) }
-    }
-
-    /// The window in days: noon to noon, and noon to the instant it is now.
-    public static func challengeWindow(_ v: ChallengeValue?, now: Date, cal: JSCalendar) -> ChallengeWindow {
-        let start = noon(v?.startDate, cal), end = noon(v?.endDate, cal), now = Double(JSEpoch.ms(now))
-        let startsIn = start.flatMap { now < $0 ? Int(max(0, (($0 - now) / day).rounded(.up))) : nil }
-        guard let start, let end, end >= start else { return ChallengeWindow(startsInDays: startsIn) }
-        let total = max(1, jsRound((end - start) / day) + 1)
-        return ChallengeWindow(totalDays: Int(total), daysElapsed: Int(min(total, max(1, ((now - start) / day).rounded(.down) + 1))),
-                               daysLeft: Int(max(0, jsRound((end - now) / day))), startsInDays: startsIn)
-    }
 
     /// The standing's reading: "{current} of {target}" when both resolve, the
     /// bare current otherwise, and nothing before there is a standing.
@@ -221,13 +163,5 @@ public enum ChallengeReadings {
         if active != 0 { bits.append("\(active) running") }
         if joined != 0 { bits.append("\(joined) joined") }
         return bits.joined(separator: " · ")
-    }
-
-    /// When a challenge runs: "Starts in 2 days", "13 days left", "Ends today",
-    /// or nil when the window can't say (an ended one, a missing bound).
-    public static func whenText(_ lifecycle: ChallengeLifecycle, _ w: ChallengeWindow?) -> String? {
-        if lifecycle == .upcoming, let days = w?.startsInDays { return "Starts in \(JSFormat.pluralize(days, "day"))" }
-        if lifecycle == .active, let left = w?.daysLeft { return left == 0 ? "Ends today" : "\(JSFormat.pluralize(left, "day")) left" }
-        return nil
     }
 }

@@ -42,6 +42,7 @@ public enum ShareLog {
                                       engine: GoalEngine, metrics: Metrics, locale: Locale, cal: JSCalendar,
                                       viewer: UnitsViewer) -> ShareFigure {
         guard let t else { return ShareFigure() }
+        let viewer = viewer.forOthers
         switch t.substrate {
         case .number:
             return number(t, entries, valueScaled: valueScaled, now: now, engine: engine, metrics: metrics, locale: locale, cal: cal,

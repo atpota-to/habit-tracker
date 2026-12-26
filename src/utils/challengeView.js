@@ -4,7 +4,7 @@
 // behaviour unchanged. Nothing here derives a goal, a rank or an XP figure:
 // `utils/goals.js` (through `trackerStore.challengeSelfProgress`),
 // `utils/challenge.js` and `utils/leveling.js` own all of that. This file only
-// turns what they return into words (a window, a pace sentence, a reading) so
+// turns what they return into words (a pace sentence, a reading) so
 // every challenge surface says the same thing the same way.
 //
 // Copy follows spec §7: the noun is "challenge" (the legacy screens said
@@ -17,60 +17,8 @@ import { statusFigureOpts } from './figureHelpers.js'
 import { challengePaceWords } from './goalPace.js'
 import { challengeFigure, dayOf } from './groups.js'
 
-const MS_DAY = 86400000
-
 /** Clamp a number into 0..1; anything non-finite reads as 0. */
 export const clamp01 = (n) => (Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0)
-
-/**
- * A short locale date ("Oct 1", "1 Oct"), optionally with the year. Returns ''
- * when there is no date, so callers drop the clause (filter(Boolean),
- * conditional joins) rather than printing a placeholder.
- */
-export function fmtDate(iso, withYear = false) {
-  if (!iso) return ''
-  try {
-    return new Date(iso).toLocaleDateString(undefined, {
-      month: 'short',
-      day: 'numeric',
-      ...(withYear ? { year: 'numeric' } : null),
-    })
-  } catch {
-    return String(iso).slice(0, 10)
-  }
-}
-
-/** "Jul 1 – Aug 1" (an en dash range), one bound alone, or '': never a dangling dash. */
-export function windowText(v, withYear = false) {
-  if (!v) return ''
-  return [fmtDate(v.startDate, withYear), fmtDate(v.endDate, withYear)].filter(Boolean).join(' – ')
-}
-
-// Anchor date-only strings at local noon so the day math can't slip a day
-// across timezones/DST.
-const parseDay = (iso) => {
-  if (!iso) return null
-  const d = new Date(`${String(iso).slice(0, 10)}T12:00:00`)
-  return Number.isNaN(d.getTime()) ? null : d
-}
-
-/**
- * The challenge window in whole days (inclusive):
- * `{ totalDays, daysElapsed, daysLeft, startsInDays }`. Missing or inverted
- * bounds return nulls so callers skip pace math instead of dividing by zero;
- * elapsed is clamped to [1, total] so a just-started or long-ended window
- * stays sane. `startsInDays` is set only while the start is still ahead.
- */
-export function challengeWindow(v, now = new Date()) {
-  const start = parseDay(v?.startDate)
-  const end = parseDay(v?.endDate)
-  const startsInDays = start && now < start ? Math.max(0, Math.ceil((start - now) / MS_DAY)) : null
-  if (!start || !end || end < start) return { totalDays: null, daysElapsed: null, daysLeft: null, startsInDays }
-  const totalDays = Math.max(1, Math.round((end - start) / MS_DAY) + 1)
-  const daysElapsed = Math.min(totalDays, Math.max(1, Math.floor((now - start) / MS_DAY) + 1))
-  const daysLeft = Math.max(0, Math.round((end - now) / MS_DAY))
-  return { totalDays, daysElapsed, daysLeft, startsInDays }
-}
 
 /**
  * The standing's reading: `{ big, unit, paired }`. "{current} of {target}"
@@ -206,18 +154,4 @@ export function challengeCount(total, active, joined) {
   if (active) bits.push(`${active} running`)
   if (joined) bits.push(`${joined} joined`)
   return bits.join(' · ')
-}
-
-const days = (n) => `${n} day${n === 1 ? '' : 's'}`
-
-/**
- * When a challenge runs, relative to now: "Starts in 2 days", "13 days left",
- * "Ends today", or null when the window can't say (an ended challenge, a
- * missing bound). Was the inline `starts in Nd` / `Nd left` the two legacy
- * challenge screens each built for themselves.
- */
-export function whenText(lifecycle, win) {
-  if (lifecycle === 'upcoming' && win?.startsInDays != null) return `Starts in ${days(win.startsInDays)}`
-  if (lifecycle === 'active' && win?.daysLeft != null) return win.daysLeft === 0 ? 'Ends today' : `${days(win.daysLeft)} left`
-  return null
 }

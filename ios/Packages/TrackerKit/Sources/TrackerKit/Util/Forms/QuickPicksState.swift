@@ -128,7 +128,7 @@ public struct QuickPicksState: Sendable, Hashable {
         func asRead(_ n: Double?) -> Double? { measured == nil ? n : n.map(round) }
 
         func say(_ n: Double) -> String {
-            if let measured { return "\(Units.formatNumberIn(n, measured.unit, trim: true)) \(measured.unit)" }
+            if let measured { return "\(Units.formatNumberIn(n, measured.unit, trim: true, locale: locale)) \(measured.unit)" }
             return "\(JSFormat.formatNum(n, locale: locale))\(unit.isEmpty ? "" : " \(unit)")"
         }
     }

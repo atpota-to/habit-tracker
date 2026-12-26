@@ -60,8 +60,8 @@ public struct RankedRow: Sendable, Hashable, Identifiable {
     }
 }
 
-/// A phase where a lifecycle is read (`ChallengeReadings.paceLine`,
-/// `whenText`): case for case, and it never fails.
+/// A phase where a lifecycle is read (`ChallengeReadings.paceLine`): case for
+/// case, and it never fails.
 public extension ChallengeLifecycle {
     init(_ phase: Groups.Phase) {
         switch phase {
@@ -167,11 +167,11 @@ public enum Groups {
     public static func memberWords(_ n: Int) -> String { plural(Double(n), "member") }
 
     /// "1.2k" for a joined count on a card; exact below a thousand.
-    public static func joinedCount(_ n: Double?) -> String {
+    public static func joinedCount(_ n: Double?, locale: Locale) -> String {
         let x = max(0, Analytics.numberOr0(n).rounded(.towardZero))
         if x < 1000 { return jsNumberString(x) }
         let k = x / 1000
-        return jsNumberString(k >= 10 ? jsRound(k) : jsRound(k * 10) / 10) + "k"
+        return JSFormat.formatFixed(k >= 10 ? jsRound(k) : jsRound(k * 10) / 10, 1, trim: true, locale: locale) + "k"
     }
 
     // MARK: When it runs (local days)

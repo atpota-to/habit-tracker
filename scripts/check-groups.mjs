@@ -96,6 +96,7 @@ check('people, members, joined counts', () => {
   eq(G.joinedCount(214), '214')
   eq(G.joinedCount(1200), '1.2k')
   eq(G.joinedCount(15400), '15k')
+  eq(G.joinedCount(999999), '1000k')
 })
 
 /* ---- when it runs ---- */

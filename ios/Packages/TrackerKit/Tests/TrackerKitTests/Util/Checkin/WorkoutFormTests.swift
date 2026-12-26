@@ -78,9 +78,9 @@ import Testing
         let added = f.addRow(), row = f.rows[1].id
         #expect(added != nil)
         f.set("sets", in: row, to: .text("1e400"))
-        #expect(f.submit() == .fix(.cell(row: row, key: "exercise")) && f.error == "Row 2 needs exercise and sets.")
+        #expect(f.submit() == .fix(.cell(row: row, key: "exercise")) && f.error == "Row 2 needs exercise.")
         f.set("exercise", in: row, to: .text("Bench"))
-        #expect(f.submit() == .fix(.cell(row: row, key: "sets")) && f.error == "Bench needs sets.")
+        #expect(f.submit() == .fix(.cell(row: row, key: "sets")) && f.error == "Bench: Sets needs a number, like 12 or 7.5.")
         f.set("sets", in: row, to: .text("5"))
         #expect(Self.rows(f.submit())?.count == 2)
     }

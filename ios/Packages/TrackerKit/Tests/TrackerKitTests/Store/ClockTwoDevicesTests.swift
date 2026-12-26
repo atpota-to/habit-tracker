@@ -177,6 +177,33 @@ import Testing
         #expect(running == ["focus", "focus", "focus"] && sessions == ["chores 0+10"])
     }
 
+    /// Its answer lost, and stopped on the iPad before it goes again: it stays
+    /// stopped. Undo puts a stopped one back as it was, and that goes on.
+    @Test func sentAgainOnceStopped() async throws {
+        phone.services.loseAnswers { $0.collection == TrackerCollection.timer.nsid && $0.kind == .put ? URLError(.networkConnectionLost) : nil }
+        await start("focus", on: phone)
+        await online(phone, false)
+        phone.services.loseAnswers { _ in nil }
+        await refresh(pad)
+        pass(minutes: 10)
+        pad.store.stopClock()
+        await pad.flush()
+        #expect(phone.queuedKeys == ["put timer/self"] && running == [nil, "focus", nil])
+        await online(phone, true)
+        await refresh(phone, pad)
+        #expect(running == [nil, nil, nil] && sessions == ["focus 0+10"] && phone.queued.isEmpty)
+        await start("focus", on: phone)
+        let was = try #require(phone.store.runningTimer), tracker = try #require(phone.store.tracker(byUri: was.trackerUri))
+        pass(minutes: 5)
+        let stopped = phone.store.stopClock()
+        await phone.flush()
+        phone.store.deleteTimeEntry(tracker, entry: try #require(phone.store.entries(for: tracker.uri).first { $0.rkey == stopped?.rkey }))
+        #expect(phone.store.restoreClock(was).ok)
+        await phone.flush()
+        await refresh(phone, pad)
+        #expect(running == ["focus", "focus", "focus"] && sessions == ["focus 0+10"])
+    }
+
     /// A clock this device knew and let go of is no other device's.
     @Test func cancelledOffline() async {
         await start("focus", on: pad)

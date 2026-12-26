@@ -143,7 +143,7 @@ struct TrackerPreview: View {
         let week = [Double?](repeating: nil, count: 7)
         switch tile.chart {
         case .bars: MiniBars(values: week, height: 36, label: "No entries yet")
-        case .ring: Ring(value: 0, max: tile.max ?? 1, size: 64, label: "0 of \(jsNumberString(tile.max ?? 0)) today")
+        case .ring: Ring(value: 0, max: tile.max ?? 1, size: 64)
         case .boxes: DayBoxes(days: [DayBoxState](repeating: .future, count: 7), label: "No days yet")
         case .line: MiniLine(values: week, height: 40, label: "No ratings yet")
         case .session: TileSession(when: nil, rows: ["No rows yet"])

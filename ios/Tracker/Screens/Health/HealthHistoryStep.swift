@@ -128,6 +128,7 @@ private struct HealthPastList: View {
     let model: HealthLinkModel
     let at: HealthLinkModel.History
     let preset: HealthPreset
+    @Environment(\.storeClock) private var clock
 
     var body: some View {
         if at.step.hasFailed {
@@ -138,9 +139,9 @@ private struct HealthPastList: View {
         } else if at.step.found == nil {
             LoadingRegion(label: "Reading Apple Health") { SkeletonText(lines: 3) }.sheetText()
         } else if at.listed.isEmpty {
-            HealthLines(lines: [HealthWords.pastFound(0, preset)])
+            HealthLines(lines: [HealthWords.pastFound(0, preset, locale: clock.locale)])
         } else {
-            let legend = HealthWords.pastFound(at.listed.count, preset), picksAll = at.canTick > 1
+            let legend = HealthWords.pastFound(at.listed.count, preset, locale: clock.locale), picksAll = at.canTick > 1
             VStack(alignment: .leading, spacing: 0) {
                 if picksAll { head(legend) }
                 CheckboxList(legend: legend, hideLegend: picksAll) {

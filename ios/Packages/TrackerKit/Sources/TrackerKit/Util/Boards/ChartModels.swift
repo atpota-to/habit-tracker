@@ -77,7 +77,7 @@ public enum ChartFormat: Sendable, Hashable {
     /// `formatNum(Math.round(n * 10^places) / 10^places)`: an average's one
     /// decimal, a goal's two.
     case rounded(places: Int)
-    /// `formatStored(Math.round(n * 10^s), s)`: every decimal of the tracker's
+    /// `formatFixed(Math.round(n * 10^s) / 10^s, s)`: every decimal of the tracker's
     /// scale, ungrouped ("2000", "71.50").
     case stored(scale: Int)
     /// Minutes as a duration ("1h 06m").
@@ -98,20 +98,21 @@ public enum ChartFormat: Sendable, Hashable {
         return .measured(m, bare ? opts.merged(with: FigureOpts(bare: true)) : opts)
     }
 
-    /// The number in words. `viewer` reads a measured one, `locale` groups a
-    /// plain one.
+    /// The number in words. `viewer` reads a measured one, and one at set
+    /// places in its signs; `locale` groups the rest.
     public func text(_ v: Double, viewer: UnitsViewer, locale: Locale) -> String {
         switch self {
         case .plain(let scale):
-            return Self.real(v, scale, locale)
+            return Readings.fmtReal(v, scale: Double(scale), locale: locale, viewer: viewer)
         case .unit(let unit, let scale):
-            let number = Self.real(v, scale, locale)
+            let number = Readings.fmtReal(v, scale: Double(scale), locale: locale, viewer: viewer)
             return unit.isEmpty ? number : "\(number) \(unit)"
         case .rounded(let places):
             let p = Scale.pow10[Scale.clamp(places)]
             return JSFormat.formatNum(jsRound(v * p) / p, locale: locale)
         case .stored(let scale):
-            return formatStored(jsRound(v * Scale.pow10[Scale.clamp(scale)]), scale: scale)
+            let places = Scale.clamp(scale), power = Scale.pow10[places]
+            return JSFormat.formatFixed(jsRound(v * power) / power, places, locale: viewer.locale)
         case .minutesAsDuration:
             return DurationText.formatDurationPadded(v * 60)
         case .secondsAsDuration:
@@ -121,12 +122,6 @@ public enum ChartFormat: Sendable, Hashable {
         case .measured(let measure, let opts):
             return Units.formatMeasure(v, measure, opts, viewer: viewer)
         }
-    }
-
-    /// `readings.fmtReal(n, scale)`: "" for what isn't finite.
-    private static func real(_ n: Double, _ scale: Int, _ locale: Locale) -> String {
-        guard n.isFinite else { return "" }
-        return scale > 0 ? jsToFixed(n, Swift.min(scale, 3)) : JSFormat.formatNum(n, locale: locale)
     }
 }
 

@@ -782,7 +782,7 @@ export async function load() {
     // after a load that read the folders and the parts whole.
     const goneFolderParts = folderPartsRead && !partial ? partsOfGoneFolders(slices.folderParts, [...slices.folders, ...(merged.folders || [])], { did }).filter((p) => !_areasDeletedHere.has(partRkey(p))) : []
     if (goneFolderParts.length) slices.folderParts = slices.folderParts.filter((p) => !goneFolderParts.includes(p))
-    const clock = resolveClock(timerRec, local.get(outbox.opKey(did, svc.TRACKER_COLLECTIONS.timer, 'self')), timerEpochAtStart)
+    const clock = resolveClock(timerRec, local.get(outbox.opKey(did, svc.TRACKER_COLLECTIONS.timer, 'self')), timerEpochAtStart, slices.entriesByTracker)
     const timerConflicts = findSessionConflicts(slices.entriesByTracker)
     for (const k of confirmed) known.add(k)
     _trackerReads = trackersRead
@@ -831,11 +831,16 @@ export async function load() {
 // the PDS never mentions it. If the PDS shows another device's clock, there
 // are two clocks for one account: the later start wins, and the earlier one
 // stops where the later one began, which is what startClock does on one
-// device. `handoff` is the session to commit and `dropSingleton` deletes the
-// public record; settleClock does both once the load has landed.
+// device. `handoff` is the session to commit and `drop` the clock whose
+// public record goes; settleClock does both once the load has landed.
+//
+// A clock whose session is among the `rows` has been stopped: its start's
+// answer was lost, and sending it again put it back after another device's
+// stop. It goes, here and on the host.
 const clockFrom = (v) => (v?.tracker ? { trackerUri: v.tracker, startedAt: v.startedAt, category: v.category || null, note: v.note || null } : null)
 const sameClock = (a, b) => a?.trackerUri === b?.trackerUri && a?.startedAt === b?.startedAt
-function resolveClock(timerRec, timerLocal, epochAtStart) {
+const isLogged = (rows, running) => (rows || []).some((e) => e.value?.startedAt === running.startedAt)
+function resolveClock(timerRec, timerLocal, epochAtStart, rows) {
   // The clock changed locally mid-load, or the read failed: keep whatever the
   // local mutators have set (their outbox writes are authoritative).
   if (timerEpoch !== epochAtStart || timerRec === undefined) return { running: state.runningTimer }
@@ -847,20 +852,22 @@ function resolveClock(timerRec, timerLocal, epochAtStart) {
   const opClock = op?.type === 'put' ? clockFrom(op.record) : null
   const opAt = opClock ? Date.parse(opClock.startedAt) : op?.ts || 0
   const local = op && (timerLocal.queued || !read || sameClock(read, opClock) || !(Date.parse(read.startedAt) > opAt)) ? op : null
-  const remote = local ? opClock : read
+  const latest = local ? opClock : read
+  const stopped = !!latest && isLogged(rows[latest.trackerUri], latest)
+  const remote = stopped ? null : latest
   // A singleton naming a space tracker was written before space clocks went
   // device-local, and it publishes the space's URI: the clock moves to this
   // device and the public copy goes.
-  const leaked = !local && isLocalClock(remote)
+  const drop = stopped || (!local && isLocalClock(remote)) ? latest : null
   const mine = isLocalClock(state.runningTimer) ? state.runningTimer : null
-  if (!mine) return { running: remote, dropSingleton: leaked }
-  if (!remote || sameClock(remote, mine)) return { running: mine, dropSingleton: leaked }
+  if (!mine) return { running: remote, drop }
+  if (!remote || sameClock(remote, mine)) return { running: mine, drop }
   if (Date.parse(remote.startedAt) >= Date.parse(mine.startedAt)) {
-    return { running: remote, handoff: { running: mine, endedAt: remote.startedAt }, dropSingleton: leaked }
+    return { running: remote, handoff: { running: mine, endedAt: remote.startedAt }, drop }
   }
-  return { running: mine, handoff: { running: remote, endedAt: mine.startedAt }, dropSingleton: true }
+  return { running: mine, handoff: { running: remote, endedAt: mine.startedAt }, drop: remote }
 }
-async function settleClock({ handoff, dropSingleton } = {}) {
+async function settleClock({ handoff, drop } = {}) {
   let tracker = null
   if (handoff) {
     const [gen, epoch] = [sessionGen, timerEpoch]
@@ -872,7 +879,7 @@ async function settleClock({ handoff, dropSingleton } = {}) {
     if (gen !== sessionGen || epoch !== timerEpoch) return
   }
   if (handoff) endUnlessLogged(tracker, handoff.running, handoff.endedAt).catch(() => {})
-  if (dropSingleton) enqueueTimer(null, handoff?.running).catch(() => {})
+  if (drop) enqueueTimer(null, drop).catch(() => {})
 }
 // The tracker a clock runs on. One this device hasn't read (made on another
 // since its last load) is read off the host, so that the clock's time isn't
@@ -900,7 +907,7 @@ async function clockTracker(running) {
 // round again.
 async function endUnlessLogged(tracker, running, endedAt) {
   if (!tracker || tracker.value?.archivedAt) return
-  if ((state.entriesByTracker[tracker.uri] || []).some((e) => e.value?.startedAt === running.startedAt)) return
+  if (isLogged(state.entriesByTracker[tracker.uri], running)) return
   if (!(Date.parse(endedAt) - Date.parse(running.startedAt) >= 1000)) return
   await addTimeEntry(tracker, { startedAt: running.startedAt, endedAt, category: running.category, note: running.note })
 }

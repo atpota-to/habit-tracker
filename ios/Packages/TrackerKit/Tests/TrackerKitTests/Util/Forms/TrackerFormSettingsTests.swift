@@ -293,8 +293,8 @@ import Testing
         }
         #expect(F.rescaleGoal(dated(2405, 155), from: 1, to: 0) == dated(241, 16))
         #expect(F.rescaleGoal(nil, from: 1, to: 2) == nil)
-        #expect(F.precisionOptions().map(\.label) == ["5", "5.2", "5.25"])
-        #expect(F.precisionOptions(current: 4).map(\.value) == [0, 1, 2, 4])
+        #expect(F.precisionOptions(locale: Units.enUS).map(\.label) == ["5", "5.2", "5.25"])
+        #expect(F.precisionOptions(current: 4, locale: Units.enUS).map(\.value) == [0, 1, 2, 4])
         // It moves the goal's figure and never what was typed.
         let run = X.pick(.amount).with(#"{"name":"Run","config":{"unit":"km","scale":1},"goal":{"type":"reach","targetValue":200}}"#)
         let two = F.setPrecision(run, 2, viewer: X.metric)
