@@ -269,7 +269,8 @@ extension EnvironmentValues {
     /// Makes what How far back draws, and reads its list when that is wanted.
     private func drawHistory() {
         guard flow.step == .history, let step = flow.past else { return }
-        history = History(step, box: flow.pastBox, today: cal.dayKey(tools.clock.now()), cal: cal)
+        // The day it opened on, past midnight too, as the flow has it.
+        history = History(step, box: flow.pastBox, today: history?.today ?? cal.dayKey(tools.clock.now()), cal: cal)
         guard step.isReading, reading == nil, let tracker = standing?.tracker else { return }
         reading = Task { [weak self, store = tools.store] in
             let found = await store.healthPastWorkouts(for: tracker)
@@ -486,10 +487,12 @@ extension HealthLinkModel {
         var ticked: Int
         /// The copy box; nil: none.
         var box: (from: String, count: Int)?
+        let today: String
 
         init(_ step: HealthPastStep, box: (from: String, count: Int)?, today: String, cal: JSCalendar) {
             self.step = step
             self.box = box
+            self.today = today
             cards = step.cards(today: today, cal: cal)
             listed = step.listed(today: today, cal: cal)
             canTick = listed.count(where: \.canTick)

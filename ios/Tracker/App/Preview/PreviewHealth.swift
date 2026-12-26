@@ -126,6 +126,7 @@ nonisolated final class PreviewHealthKit: HealthKitStore {
         private(set) var samples: [HKSampleType: [HKSample]] = [:]
         /// What it was asked to share, and to save.
         var read: Set<HKObjectType> = [], saved: Set<HKSampleType> = []
+        var isLocked = false
 
         mutating func add(_ more: [HKSample]) {
             for (type, some) in Dictionary(grouping: more, by: \.sampleType) {
@@ -266,7 +267,14 @@ nonisolated final class PreviewHealthKit: HealthKitStore {
 
     // MARK: Reading
 
-    private func held(_ query: HealthQuery) -> [HKSample] {
+    /// As behind a locked phone: nothing can be read.
+    var isLocked: Bool {
+        get { state.withLock { $0.isLocked } }
+        set { state.withLock { $0.isLocked = newValue } }
+    }
+
+    private func held(_ query: HealthQuery) throws -> [HKSample] {
+        if isLocked { throw HKError(.errorDatabaseInaccessible) }
         let all = state.withLock { $0.samples[query.type] } ?? []
         // None here is longer than a night.
         let first = query.from.map { from in all.partitioningIndex { $0.startDate >= from - (query.isByStart ? 0 : 86400) } } ?? 0
@@ -282,13 +290,13 @@ nonisolated final class PreviewHealthKit: HealthKitStore {
 
     func samples(_ query: HealthQuery) async throws -> [HKSample] {
         if mode == .historyUnread, query.type == .workoutType() { throw HKError(.errorDatabaseInaccessible) }
-        return held(query)
+        return try held(query)
     }
 
-    func first(_ query: HealthQuery) async throws -> HKSample? { held(query).first }
+    func first(_ query: HealthQuery) async throws -> HKSample? { try held(query).first }
 
     func figure(_ type: HKQuantityType, _ how: HealthAggregation, in unit: HKUnit, _ time: DateInterval) async throws -> Double? {
-        let values = held(HealthQuery(type: type, from: time.start, until: time.end, isByStart: true))
+        let values = try held(HealthQuery(type: type, from: time.start, until: time.end, isByStart: true))
             .compactMap { ($0 as? HKQuantitySample)?.quantity.doubleValue(for: unit) }
         return switch how {
         case .sum: values.isEmpty ? nil : values.reduce(0, +)
@@ -325,7 +333,7 @@ nonisolated final class PreviewHealthKit: HealthKitStore {
     func saveWorkout(_ activity: HKWorkoutActivityType, _ time: DateInterval, _ metadata: HealthMetadata) async throws {}
 
     func delete(_ query: HealthQuery) async throws -> Int {
-        let gone = Set(held(query).map(\.uuid))
+        let gone = Set(try held(query).map(\.uuid))
         state.withLock { $0.remove(query.type) { gone.contains($0.uuid) } }
         return gone.count
     }
