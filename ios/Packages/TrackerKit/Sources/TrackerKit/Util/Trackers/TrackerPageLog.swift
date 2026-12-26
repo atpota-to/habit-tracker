@@ -528,6 +528,9 @@ extension TrackerPageLog {
         let shown = { (n: Double) in jsNumber(string: jsToFixed(n, max(0, min(6, decimals)))) }
         let least = day.limits.min.map(display) ?? 0, most = day.limits.max.map(display)
         let existing = day.stored.map(display)
+        // A reading as this sheet writes it: added to the day it is a difference.
+        let zero = FigureHelpers.storedZero(t, viewer: viewer)
+        let writes = { (reading: Double) in day.mode == .add ? reading - zero : reading }
 
         // The figure left to the goal, and the stored one that meets it exactly.
         var target: Double?, left: Double?
@@ -542,9 +545,10 @@ extension TrackerPageLog {
         }
 
         var picks = day.presets.map { p in
-            (value: shown(display(p.stored)), stored: p.stored, sub: String?.none,
-             label: Figures.pickName(t, label: p.raw["label"])
-                ?? Figures.measuredFigureStored(t, p.stored, FigureOpts(trim: true), viewer: viewer) ?? "")
+            let reading = FigureHelpers.pickReading(t, p.raw, viewer: viewer)
+            return (value: shown(display(reading)), stored: writes(reading), sub: String?.none,
+                    label: Figures.pickName(t, label: p.raw["label"])
+                        ?? Figures.measuredFigureStored(t, reading, FigureOpts(trim: true), viewer: viewer) ?? "")
         }
         if let reaching, let goal = day.goal {
             let same = { (n: Double) in FigureHelpers.inputText(t, n, viewer: viewer) }
@@ -561,11 +565,11 @@ extension TrackerPageLog {
 
         var initial: (value: Double, stored: Double?) = if let reaching { (reaching.value, reaching.stored) }
             else if day.mode == .set, let existing { (existing, day.stored) }
-            else if let last = day.lastStored { (display(last), last) }
+            else if let last = day.lastStored { (display(last), writes(last)) }
             else if let first = picks.first { (first.value, first.stored) }
             else { (0, nil) }
-        if initial.value < least { initial = (least, day.limits.min) }
-        if let most, initial.value > most { initial = (most, day.limits.max) }
+        if initial.value < least { initial = (least, day.limits.min.map(writes)) }
+        if let most, initial.value > most { initial = (most, day.limits.max.map(writes)) }
         return AmountPlan(
             mode: day.mode, existing: existing, existingNote: day.note, initial: shown(initial.value),
             step: Figures.figureStep(t, viewer: viewer), min: least, max: most, unit: unit, scale: decimals,
@@ -621,11 +625,14 @@ extension TrackerPageLog {
 
     /// `presetWrite(tracker, preset)`: a quick pick's write (the foot's "5 km",
     /// the inspector's): added to the day under a summing goal, as the sheet
-    /// does, else by the pick's own op. `presetNote` is for a day with none.
-    public static func presetWrite(_ t: TrackerRef, _ p: Preset) -> (value: Int, op: AmountMode, presetNote: String?) {
+    /// does, else by the pick's own op. `presetNote` is for a day with none. A
+    /// pick that sets, added by such a goal, adds the figure it reads as, from
+    /// the reader's 0.
+    public static func presetWrite(_ t: TrackerRef, _ p: Preset, viewer: UnitsViewer) -> (value: Int, op: AmountMode, presetNote: String?) {
         let g = t.goal?.raw
         let sums = Units.isString(g?["type"], "reach") && Units.isString(g?["aggregation"], "sum")
-        return (toStored(Analytics.numberOr0(p.raw["value"])) ?? 0, sums || Units.isString(p.raw["op"], "add") ? .add : .set,
-                Analytics.truthyString(p.raw["note"]))
+        let own = Units.isString(p.raw["op"], "add"), stored = Analytics.numberOr0(p.raw["value"])
+        let value = sums && !own ? stored - FigureHelpers.storedZero(FigureHolder(t), viewer: viewer) : stored
+        return (toStored(value) ?? 0, sums || own ? .add : .set, Analytics.truthyString(p.raw["note"]))
     }
 }

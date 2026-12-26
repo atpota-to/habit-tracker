@@ -230,6 +230,15 @@ public enum ChallengeEdit {
                            step: scale == 0 ? 1 : 1 / Scale.pow10[min(scale, 2)])
     }
 
+    /// `targetPlaces(v)`: the places its field is filled at (`targetField`),
+    /// which a typed one is read by.
+    private static func targetPlaces(_ v: ChallengeValue, viewer: UnitsViewer) -> Int {
+        if isTyped(inHours: v) { return 2 }
+        let template = template(v), holder = FigureHolder(jsObject: template)
+        if let opts = measuredOpts(v, holder) { return Figures.figureDecimals(holder, opts, viewer: viewer) }
+        return counts(v) ? 0 : Groups.clamp6(template["scale"])
+    }
+
     /// A real target as the record stores it: seconds, a whole count, or
     /// scaled; a measured one typed in the viewer's unit, stored in the base.
     /// nil for none, one that isn't above 0, or one no record can hold.
@@ -289,9 +298,10 @@ public enum ChallengeEdit {
     ///
     /// A measured target left as it was shown writes nothing: read back from
     /// the viewer's unit it would not be the stored figure (62.14 mi is not
-    /// 100 km to the metre).
-    public static func editFields(_ c: ChallengeRef, draft: ChallengeEditDraft, model: EditModel,
-                                  viewer: UnitsViewer) -> (fields: ChallengeEditFields?, problem: EditProblem?) {
+    /// 100 km to the metre). `locale` is the viewer's, which the target is read
+    /// by.
+    public static func editFields(_ c: ChallengeRef, draft: ChallengeEditDraft, model: EditModel, viewer: UnitsViewer,
+                                  locale: Locale) -> (fields: ChallengeEditFields?, problem: EditProblem?) {
         func fail(_ field: EditField, _ message: String) -> (ChallengeEditFields?, EditProblem?) {
             (nil, EditProblem(field: field, message: message))
         }
@@ -325,7 +335,7 @@ public enum ChallengeEdit {
         }
 
         if let target = model.target, target.editable, let text = draft.target, !text.isEmpty {
-            let real = typedNumber(text)
+            let real = typedNumber(text, locale: locale, places: targetPlaces(v, viewer: viewer))
             let isMeasured = measuredOpts(v, FigureHolder(jsObject: template(v))) != nil
             if !(isMeasured && real == target.value) {
                 let stored = targetToStored(v, real, viewer: viewer)

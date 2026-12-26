@@ -8,7 +8,8 @@ import Testing
 @Suite struct NewChallengeStateTests {
     static let me = "did:plc:me"
     static let cal = JSCalendar(timeZone: TimeZone(identifier: "Europe/London")!)
-    static let words = DateWords(locale: Locale(identifier: "en_US"), cal: cal)
+    static let locale = Locale(identifier: "en_US")
+    static let words = DateWords(locale: locale, cal: cal)
     /// 18 October 2026, 20:20.
     static let now = Date(timeIntervalSince1970: 1_792_351_200)
     static let metric = UnitsViewer(system: .metric, did: me)
@@ -43,7 +44,7 @@ import Testing
         return s
     }
 
-    static func submit(_ s: inout NewChallengeState) -> NewChallengeState.Press { s.submit(trackers: trackers, now: now, cal: cal, viewer: UnitsViewer(system: .metric, did: nil)) }
+    static func submit(_ s: inout NewChallengeState) -> NewChallengeState.Press { s.submit(trackers: trackers, now: now, cal: cal, viewer: UnitsViewer(system: .metric, did: nil), locale: Self.locale) }
 
     /// The people a profile sent along: real DIDs with a name to show, not
     /// you, once each (`seedInvitees`).
@@ -74,7 +75,7 @@ import Testing
     /// A step starts unmarked: a problem shows only once the button is pressed.
     @Test func aStepIsMarkedByThePress() {
         var s = Self.fresh()
-        func foot() -> String { s.footLine(trackers: Self.trackers, now: Self.now, cal: Self.cal, viewer: UnitsViewer(system: .metric, did: nil)) }
+        func foot() -> String { s.footLine(trackers: Self.trackers, now: Self.now, cal: Self.cal, viewer: UnitsViewer(system: .metric, did: nil), locale: Self.locale) }
         #expect(foot() == "" && s.buttonLabel == "Next: the rules")
         let press = Self.submit(&s)
         #expect(press == .fix(.source) && foot() == "Pick what it counts.")
@@ -223,7 +224,7 @@ import Testing
     /// challenge's colour.
     @Test func takingPart() throws {
         func made(_ s: NewChallengeState, in space: String? = nil) throws -> ChallengeRef {
-            let fields = try #require(Groups.challengeFields(s.draft, trackers: Self.trackers, myDid: Self.me, viewer: Self.metric))
+            let fields = try #require(Groups.challengeFields(s.draft, trackers: Self.trackers, myDid: Self.me, viewer: Self.metric, locale: Self.locale))
             return ChallengeRef(uri: "\(space.map { $0 + "/" } ?? "at://")\(Self.me)/to.atpota.tracker.challenge/new", rkey: "new",
                                 collection: TrackerCollection.challenge.nsid, space: space, value: fields.json)
         }

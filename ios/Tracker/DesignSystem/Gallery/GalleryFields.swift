@@ -7,6 +7,7 @@ import SwiftUI
 import TrackerKit
 
 struct GalleryFields: View {
+    @Environment(\.locale) private var locale
     @State private var weight = "71.4"
     @State private var goal = "twenty"
     @State private var glasses = "8"
@@ -35,7 +36,7 @@ struct GalleryFields: View {
                     label: "Weight", text: $weight, hint: "Your last was 71.6 kg on Friday.", unit: "kg", kind: .number)
                 ConceptField(
                     label: "Goal", text: $goal,
-                    error: StepValue.parseDecimal(goal) == nil ? "Use a number, like 20." : nil, unit: "km", kind: .number)
+                    error: StepValue.typed(goal, locale: locale, places: 1) == nil ? "Use a number, like 20." : nil, unit: "km", kind: .number)
                 ConceptField(label: "Glasses a day", text: $glasses, unit: "glasses", kind: .number)
             }
         }
