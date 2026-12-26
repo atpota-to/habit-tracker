@@ -3988,7 +3988,9 @@ locale nothing is grouped. The locale is the viewer's, passed in (C-31):
 
 `typedDigits(text, { locale, places })` is what a stepper lets into its field:
 digits, with a point or a comma where the value has `places`; a book's pages go
-through it too. `latinDigits(text, locale)` (`TypedNumber.latinDigits`) turns
+through it too. Swift writes a field over only where something in it can't stay
+(`TypedNumber.cleaned`): the web's field has its new text before the next key,
+SwiftUI's a moment later, and digits typed quickly in Arabic were lost. `latinDigits(text, locale)` (`TypedNumber.latinDigits`) turns
 only the locale's digits, for what isn't a plain figure ("٥٢:١٠" is "52:10").
 
 | Text | en-US, en-GB | de-DE | fr-FR | hi-IN |
