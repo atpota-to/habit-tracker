@@ -227,6 +227,7 @@ private let home = "to.atpota.tracker://oauth/callback"
         #expect(await stage.auth.switchAccount(b).ok)
         #expect(await stage.auth.logout() == SignOutResult(ok: false, reason: "clock"))
         #expect(stage.auth.session?.did == b)
+        stage.rig.device.pass(1)
         #expect(await stage.auth.logout().ok)
     }
 

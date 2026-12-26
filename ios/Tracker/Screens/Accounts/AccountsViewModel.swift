@@ -24,8 +24,9 @@ import TrackerKit
     @ObservationIgnored private let lookup = IdentityLookup()
     @ObservationIgnored private var faces: Task<Void, Never>?
     @ObservationIgnored private var hasOpened = false
-    /// When an account was forgotten last.
-    @ObservationIgnored private var forgotten: ContinuousClock.Instant?
+    /// When an account was signed out of or forgotten last. The next row comes
+    /// up under the finger: the end of a double press is no press of that one's.
+    @ObservationIgnored private var moved: ContinuousClock.Instant?
 
     init(intent: AccountsIntent?, id: String, auth: AuthSession, router: AppRouter, sync: SyncStatus, people: IdentityService?, clock: any StoreClock) {
         flow = AccountsFlow(intent: intent)
@@ -158,24 +159,24 @@ import TrackerKit
 
     func signOut(of account: AccountEntry) {
         let now = ContinuousClock.now
+        if let moved, !AskedAgain.wasRead(since: moved, at: now) { return }
         Task {
             let result = await auth.signOutAccount(account.did, discardClock: flow.discardsClock(of: account.did, at: now))
             if !result.ok, result.reason == "clock" { return flow.refusedForClock(account, at: .now) }
+            moved = .now
             flow.edited(listing)
         }
     }
 
     func forget(_ account: AccountEntry) {
         let now = ContinuousClock.now
-        // The next row comes up under the finger: the end of a double press is
-        // no Forget of that one.
-        if let forgotten, !AskedAgain.wasRead(since: forgotten, at: now) { return }
+        if let moved, !AskedAgain.wasRead(since: moved, at: now) { return }
         Task {
             let answer = await auth.forgetAccount(account.did, losing: flow.losesRest(of: account.did, at: now))
             if let words = AccountDeletionWords.forget(answer, account, locale: clock.locale) {
                 return flow.refusedForLoss(account, words, at: .now)
             }
-            forgotten = .now
+            moved = .now
             flow.edited(listing)
         }
     }

@@ -27,16 +27,13 @@ struct AppServices {
     let referrals: ReferralService
     let supporters: SupporterService
     let reports: ReportService
-    let connections: ConnectionService
     let images: ImageService
-    let posts: PostService
     /// Where a book or a film to add is found.
     let catalog: CatalogService
     /// What this device keeps for itself: the scope Friends was left on.
     let kv: any KeyValueStore
     /// New records' keys.
     let ids: any IDSource
-    private let spaceSupport: SpaceSupportCache
     private let clock: any StoreClock
 
     init(config: AppConfig, transport: any HTTPTransport, tokens: any SessionTokenStore, kv: any KeyValueStore,
@@ -52,8 +49,7 @@ struct AppServices {
         people = IdentityService(hosts: hosts, transport: transport)
         self.ids = ids
         self.clock = clock
-        spaceSupport = SpaceSupportCache(kv: kv, now: { clock.now() })
-        spaces = SpaceService(agent: agent, client: client, cache: spaceSupport, ids: ids, clock: clock)
+        spaces = SpaceService(agent: agent, client: client, cache: SpaceSupportCache(kv: kv, now: { clock.now() }), ids: ids, clock: clock)
         bsky = BskyService(appView: appView)
         levels = LevelingService(db: db)
         levelCache = UserLevelCache()
@@ -65,17 +61,13 @@ struct AppServices {
         referrals = ReferralService(db: db, kv: kv, webAppURL: config.webAppURL)
         supporters = SupporterService(config: config, transport: transport, db: db)
         reports = ReportService(config: config, transport: transport)
-        connections = ConnectionService(agent: agent, clock: clock)
         images = ImageService(agent: agent, identity: identity, clock: clock)
-        posts = PostService(agent: agent, transport: transport, ids: ids, clock: clock)
         catalog = CatalogService(transport: transport, config: config)
     }
 
     /// One account's spaces: every call goes as that one, whoever is signed in
     /// by the time it leaves (C-128).
-    func spaces(of did: String) -> SpaceService {
-        SpaceService(agent: client.agent(as: did), client: client, cache: spaceSupport, ids: ids, clock: clock)
-    }
+    func spaces(of did: String) -> SpaceService { spaces.of(did) }
 
     /// What deletes one account's data, as that account.
     func deletion(
@@ -90,5 +82,10 @@ struct AppServices {
     /// One account's pictures: every upload goes as that one, as above.
     func images(of did: String) -> ImageService {
         ImageService(agent: client.agent(as: did), identity: identity, clock: clock)
+    }
+
+    /// One account's posts, with their cards' pictures.
+    func posts(of did: String) -> PostService {
+        PostService(agent: client.agent(as: did), transport: transport, ids: ids, clock: clock)
     }
 }

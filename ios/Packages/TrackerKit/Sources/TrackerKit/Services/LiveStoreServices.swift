@@ -2,17 +2,15 @@
 // §3.8; 02-store.md §3.3): `StoreServices` over the services and the signed-in
 // client.
 //
-// The store reads as whoever is signed in, since a repo's records are anyone's
-// to read. It writes as the account it names (C-128): the pass of an account
-// just left can still be sending after the client has moved on, and its write
-// must land in its own repo or not go at all.
+// Every call goes as the account it names (C-128): a load or a pass of an
+// account just left can still be under way after the client has moved on. Its
+// write must land in its own repo or not go at all, and what it reads, its
+// private spaces above all, is no business of the next account's host.
 
 import Foundation
 
 public struct LiveStoreServices: StoreServices {
     private let client: BFFClient
-    private let trackers: TrackerService
-    private let connections: ConnectionService
     private let spaces: SpaceService
     private let identity: IdentityResolver
     private let transport: any HTTPTransport
@@ -23,8 +21,6 @@ public struct LiveStoreServices: StoreServices {
     public init(client: BFFClient, spaces: SpaceService, identity: IdentityResolver, transport: any HTTPTransport,
                 ids: any IDSource, clock: any StoreClock) {
         self.client = client
-        trackers = TrackerService(agent: client.agent, ids: ids, clock: clock)
-        connections = ConnectionService(agent: client.agent, clock: clock)
         self.spaces = spaces
         self.identity = identity
         self.transport = transport
@@ -42,34 +38,38 @@ public struct LiveStoreServices: StoreServices {
         }
     }
 
+    private func trackers(of did: String) -> TrackerService { TrackerService(agent: client.agent(as: did), ids: ids, clock: clock) }
+    private func connections(of did: String) -> ConnectionService { ConnectionService(agent: client.agent(as: did), clock: clock) }
+
     // MARK: Reads
 
     public func loadTrackers(did: String, substrate: Substrate) async throws -> [RepoRecord] {
-        try await answered { try await trackers.loadNewest(did, substrate.collection) }
+        try await answered { try await trackers(of: did).loadNewest(did, substrate.collection) }
     }
 
     public func loadEntriesByTracker(did: String) async throws -> [String: [RepoRecord]] {
-        try await answered { try await trackers.loadEntriesByTracker(did: did) }
+        try await answered { try await trackers(of: did).loadEntriesByTracker(did: did) }
     }
 
     public func loadOwnCollection(did: String, collection: TrackerCollection) async throws -> [RepoRecord] {
         try await answered {
-            collection == .checkin ? try await trackers.loadCheckinRecords(did: did) : try await trackers.loadNewest(did, collection)
+            let trackers = trackers(of: did)
+            return collection == .checkin ? try await trackers.loadCheckinRecords(did: did) : try await trackers.loadNewest(did, collection)
         }
     }
 
     public func loadSingleton(did: String, collection: TrackerCollection) async throws -> RepoRecord? {
-        try await answered { try await trackers.loadSingleton(did: did, collection: collection.nsid) }
+        try await answered { try await trackers(of: did).loadSingleton(did: did, collection: collection.nsid) }
     }
 
     public func loadBskyProfileRecord(did: String) async throws -> JSONObject? {
-        try await answered { try await trackers.loadBskyProfileRecord(did: did) }
+        try await answered { try await trackers(of: did).loadBskyProfileRecord(did: did) }
     }
 
     public func getRecord(did: String, collection: String, rkey: String) async throws -> RepoRecord? {
         try await answered {
             do {
-                let held = try await client.agent.getRecord(repo: did, collection: collection, rkey: rkey)
+                let held = try await client.agent(as: did).getRecord(repo: did, collection: collection, rkey: rkey)
                 return held.value.map {
                     RepoRecord(uri: held.uri ?? buildAtUri(did: did, collection: collection, rkey: rkey), rkey: rkey,
                                cid: held.cid, collection: collection, value: $0)
@@ -81,30 +81,30 @@ public struct LiveStoreServices: StoreServices {
     }
 
     public func listForeignRecords(did: String, collection: String, maxPages: Int) async throws -> (records: [JSONValue], capped: Bool) {
-        try await answered { try await connections.listForeignRecords(did: did, collection: collection, maxPages: maxPages) }
+        try await answered { try await connections(of: did).listForeignRecords(did: did, collection: collection, maxPages: maxPages) }
     }
 
     public func previewConnection(did: String, connection: ConnectionConfig, scale: Int) async throws -> ConnectionPreview {
-        try await answered { try await connections.previewConnection(did: did, connection: connection, scale: scale) }
+        try await answered { try await connections(of: did).previewConnection(did: did, connection: connection, scale: scale) }
     }
 
     public func listRepoCollections(did: String) async -> [String]? {
-        await connections.listRepoCollections(did: did)
+        await connections(of: did).listRepoCollections(did: did)
     }
 
     public func fetchSampleFields(did: String, collection: String) async -> SampleFields {
-        await connections.fetchSampleFields(did: did, collection: collection)
+        await connections(of: did).fetchSampleFields(did: did, collection: collection)
     }
 
     public func loadSpaceBundle(did: String, space: String) async -> SpaceBundle {
-        await spaces.loadSpaceBundle(did: did, space: space)
+        await spaces.of(did).loadSpaceBundle(did: did, space: space)
     }
 
     public func resolveHandleToDid(_ handle: String) async throws -> String? {
         try await answered { try await identity.resolveHandleToDid(handle) }
     }
 
-    // MARK: Writes, as the account they name
+    // MARK: Writes
 
     @discardableResult
     public func putRecord(did: String, collection: String, rkey: String, record: JSONObject, swap: SwapRecord?) async throws -> RateLimit? {

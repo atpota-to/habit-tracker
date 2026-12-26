@@ -449,8 +449,13 @@ import UIKit
     @Test func signingOutOfAnother() async throws {
         let app = try await launch(), sheet = app.sheet(), mira = try #require(app.other)
         sheet.toggleEditing()
+        let pressed = ContinuousClock.now
         sheet.signOut(of: mira)
         try await wait { sheet.listing.others.isEmpty }
+        // The end of a double press lands on the row that took its place. On a
+        // busy machine it comes too late to be one.
+        if pressed.duration(to: .now) < AskedAgain.reading { sheet.forget(sheet.listing.signedOut[0]) }
+        try await Task.sleep(for: AskedAgain.reading)
         #expect(sheet.listing.signedOut.count == 2 && sheet.flow.isEditing)
         for account in sheet.listing.signedOut { sheet.forget(account) }
         try await wait { !sheet.flow.isEditing }

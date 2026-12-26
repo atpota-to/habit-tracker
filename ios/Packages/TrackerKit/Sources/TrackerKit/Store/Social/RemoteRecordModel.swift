@@ -94,8 +94,8 @@ import Observation
         guard let at else { return }
         if tracker == nil, !isBlip { read = .loading }
         isReading = true
-        reads.run(cx, { [uri, space, services = cx.services] in
-            if let space { await Self.inSpace(space, at, uri, services.spaces) } else { await Self.byItsHost(at, uri, services.identity) }
+        reads.run(cx, { [uri, space, reader, services = cx.services] in
+            if let space { await Self.inSpace(space, at, uri, services.spaces.of(reader)) } else { await Self.byItsHost(at, uri, services.identity) }
         }) { [weak self] answer in
             guard let self else { return }
             isReading = false

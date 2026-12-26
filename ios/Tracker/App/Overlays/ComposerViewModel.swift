@@ -25,7 +25,7 @@ import UIKit
         var open: (_ url: URL) -> Void
 
         static func live(_ services: AppServices, open: @escaping (URL) -> Void) -> Work {
-            Work(post: { try await services.posts.sendComposedPost(did: $0, post: $1) },
+            Work(post: { try await services.posts(of: $0).sendComposedPost(did: $0, post: $1) },
                  handle: { await services.identity.resolveDidToHandle($0) }, open: open)
         }
     }
