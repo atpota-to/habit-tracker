@@ -75,7 +75,9 @@ struct ConnectionServiceTests {
         #expect(await service(agent).listRepoCollections(did: Self.me) == [])
         agent.put(Self.post, "1", [:])
         #expect(await service(agent).listRepoCollections(did: Self.me) == [Self.post])
-        #expect(await service(ScriptedRepoAgent { _ in ["did": "x"] }).listRepoCollections(did: Self.me) == [])
+        // Without a list nobody said there is nothing: what waits to be sent is let go of over an empty one.
+        #expect(await service(ScriptedRepoAgent { _ in ["did": "x"] }).listRepoCollections(did: Self.me) == nil)
+        #expect(await service(ScriptedRepoAgent { _ in ["did": "x", "collections": []] }).listRepoCollections(did: Self.me) == [])
     }
 
     /// What it would count, by this device's days: 23:30Z on the 17th of June is the 18th in London.

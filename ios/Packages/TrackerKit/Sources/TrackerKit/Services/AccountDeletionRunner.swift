@@ -483,7 +483,7 @@ public actor AccountDeletionRunner {
         if let error = probe.error { throw error }
         switch probe.reason {
         case .backend: return .off
-        case .pds: return .none
+        case .pds: return .unserved
         case nil:
             guard probe.supported else { return .nothing }
             try check()

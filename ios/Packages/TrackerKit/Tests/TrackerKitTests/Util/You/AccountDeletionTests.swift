@@ -120,10 +120,10 @@ struct AccountDeletionTests {
         func after(_ hearing: AccountDeletion.SpaceHearing, _ known: [String]) -> AccountDeletion.AfterSpaces {
             AccountDeletion.afterSpaces(hearing, known: known, did: Self.alex)
         }
-        #expect(after(.none, []) == .done && after(.off, []) == .doneOff && after(.nothing, []) == .ask)
-        for hearing in [AccountDeletion.SpaceHearing.none, .off, .nothing] { #expect(after(hearing, mine) == .ask) }
+        #expect(after(.unserved, []) == .done && after(.off, []) == .doneOff && after(.nothing, []) == .ask)
+        for hearing in [AccountDeletion.SpaceHearing.unserved, .off, .nothing] { #expect(after(hearing, mine) == .ask) }
         // One of another app's isn't one they have here.
-        #expect(after(.none, ["at://\(Self.alex)/space/com.example.notes/self"]) == .done)
+        #expect(after(.unserved, ["at://\(Self.alex)/space/com.example.notes/self"]) == .done)
         #expect(after(.listed([]), mine) == .delete(.init(listed: [], known: mine, did: Self.alex)))
     }
 

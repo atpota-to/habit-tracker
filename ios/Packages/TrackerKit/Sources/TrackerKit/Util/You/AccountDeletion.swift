@@ -176,7 +176,7 @@ public enum AccountDeletion {
     enum SpaceHearing: Sendable, Hashable {
         case listed([String])
         /// The host said now that it has none to serve.
-        case none
+        case unserved
         /// Our server has them switched off.
         case off
         /// Nobody said.
@@ -202,9 +202,9 @@ public enum AccountDeletion {
     static func afterSpaces(_ hearing: SpaceHearing, known: [String], did: String) -> AfterSpaces {
         switch hearing {
         case .listed(let uris): .delete(SpacePlan(listed: uris, known: known, did: did))
-        case .none where SpacePlan(listed: [], known: known, did: did).isEmpty: .done
+        case .unserved where SpacePlan(listed: [], known: known, did: did).isEmpty: .done
         case .off where SpacePlan(listed: [], known: known, did: did).isEmpty: .doneOff
-        case .none, .off, .nothing: .ask
+        case .unserved, .off, .nothing: .ask
         }
     }
 

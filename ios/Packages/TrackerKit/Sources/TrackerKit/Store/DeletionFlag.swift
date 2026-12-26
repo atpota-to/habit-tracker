@@ -30,7 +30,7 @@ public struct DeletionFlags: Sendable {
     // MARK: The flag
 
     public enum Reading: Sendable, Hashable {
-        case none
+        case absent
         case flag(DeletionFlag)
         /// It is there and can't be read, so the person is asked, as for any flag.
         case unreadable
@@ -38,7 +38,7 @@ public struct DeletionFlags: Sendable {
         /// What is known of it: nothing yet, when it can't be read.
         public var flag: DeletionFlag? {
             switch self {
-            case .none: nil
+            case .absent: nil
             case .flag(let flag): flag
             case .unreadable: DeletionFlag()
             }
@@ -47,9 +47,9 @@ public struct DeletionFlags: Sendable {
 
     public func read(_ did: String) -> Reading {
         let key = Self.key(did: did)
-        guard !did.isEmpty else { return .none }
+        guard !did.isEmpty else { return .absent }
         // What another version kept as data counts too.
-        guard let text = kv.string(forKey: key) else { return kv.data(forKey: key) == nil ? .none : .unreadable }
+        guard let text = kv.string(forKey: key) else { return kv.data(forKey: key) == nil ? .absent : .unreadable }
         guard let flag = DeletionFlag(json: Self.json(text)) else { return .unreadable }
         return .flag(flag)
     }
@@ -57,7 +57,7 @@ public struct DeletionFlags: Sendable {
     /// Whether `did`'s deletion has begun and isn't over.
     public func isFlagged(_ did: String?) -> Bool {
         guard let did else { return false }
-        return read(did) != .none
+        return read(did) != .absent
     }
 
     /// Whether anything here but the deletion may read or write that account:
