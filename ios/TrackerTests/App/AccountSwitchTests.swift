@@ -462,6 +462,21 @@ import UIKit
         #expect(!sheet.listing.canEdit && sheet.listing.current?.did == app.alex && app.container.store.did == app.alex)
     }
 
+    /// The sheet stands on its foot: with a row gone from it, the ones above
+    /// come down under the finger.
+    @Test func theEndOfADoublePressOnForget() async throws {
+        let app = try await launch(), sheet = app.sheet(), mira = try #require(app.other)
+        sheet.toggleEditing()
+        let pressed = ContinuousClock.now
+        sheet.forget(try #require(sheet.listing.signedOut.first))
+        try await wait { sheet.listing.signedOut.isEmpty }
+        if pressed.duration(to: .now) < AskedAgain.reading { sheet.signOut(of: mira) }
+        try await Task.sleep(for: AskedAgain.reading)
+        #expect(sheet.listing.others.map(\.did) == [mira.did])
+        sheet.signOut(of: mira)
+        try await wait { sheet.listing.others.isEmpty }
+    }
+
     // MARK: Standing aside
 
     @Test func aSheetThatStandsAside() {
