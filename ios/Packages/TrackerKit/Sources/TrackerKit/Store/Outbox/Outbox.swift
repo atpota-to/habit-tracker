@@ -22,6 +22,8 @@ import Foundation
     private var ops: [String: OutboxOp]
     /// How many of them are each account's: asked for after every write sent.
     private var counts: [String: Int]
+    /// How many of those are past copies of Apple Health's and their parts.
+    private var past: [String: Int] = [:]
     /// The accounts signed out of since this was made. One of their writes may
     /// still be on its way, and is gone from the log as soon as it lands.
     private var left: Set<String> = []
@@ -37,6 +39,7 @@ import Foundation
         self.log = log
         ops = try log.replay()
         counts = ops.values.reduce(into: [:]) { $0[$1.did, default: 0] += 1 }
+        for op in ops.values where op.isPastCopy { past[op.did, default: 0] += pastOps(inRowOf: op) }
         log.compactIfNeeded(live: ops)
     }
 
@@ -51,9 +54,9 @@ import Foundation
     @discardableResult public func store() -> Bool { log.store(live: ops) }
 
     /// `countUnstored`: how many of an account's changes the log misses. They
-    /// go when the app stops.
+    /// go when the app stops. A past copy isn't one: it is worked out again.
     public func unstored(for did: String) -> Int {
-        isStored ? 0 : log.unwritten.count { $0.did == did && ops[$0.key]?.id == $0.id }
+        isStored ? 0 : DrainOrder.split(log.unwritten.filter { $0.did == did && ops[$0.key]?.id == $0.id }).now.count
     }
 
     /// `addOp`: queues `op`, in place of any under its key. Throws, with
@@ -136,13 +139,34 @@ import Foundation
 
     private func keep(_ op: OutboxOp) {
         drop(op.key)
+        let before = pastOps(inRowOf: op)
         ops[op.key] = op
         counts[op.did, default: 0] += 1
+        past[op.did, default: 0] += pastOps(inRowOf: op) - before
     }
 
     private func drop(_ key: String) {
-        guard let op = ops.removeValue(forKey: key) else { return }
+        guard let op = ops[key] else { return }
+        let before = pastOps(inRowOf: op)
+        ops[key] = nil
         counts[op.did, default: 0] -= 1
+        past[op.did, default: 0] += pastOps(inRowOf: op) - before
+    }
+
+    /// How many ops of the row `op` writes, an entry or its part, are a past
+    /// copy: none, the entry alone, or both.
+    private func pastOps(inRowOf op: OutboxOp) -> Int {
+        let entry: OutboxOp?
+        switch op.collection {
+        case TrackerCollection.entry.nsid: entry = ops[op.key]
+        case TrackerCollection.entryPart.nsid:
+            entry = ops[OutboxOp.key(did: op.did, collection: TrackerCollection.entry.nsid, rkey: op.rkey)]
+        default: return 0
+        }
+        guard let entry, entry.isPastCopy else { return 0 }
+        let part = ops[OutboxOp.key(did: op.did, collection: TrackerCollection.entryPart.nsid, rkey: op.rkey,
+                                    space: PartBackstop.personalSpace(of: op.did))]
+        return part?.isPart(of: entry) == true ? 2 : 1
     }
 
     // MARK: Reading
@@ -161,6 +185,12 @@ import Foundation
     /// `countOps`.
     public func count(for did: String) -> Int {
         counts[did] ?? 0
+    }
+
+    /// Those that are somebody's change: all but past copies of Apple Health's
+    /// and their parts (`DrainOrder.split`).
+    public func pending(for did: String) -> Int {
+        count(for: did) - (past[did] ?? 0)
     }
 
     static func ordered(_ ops: some Sequence<OutboxOp>) -> [OutboxOp] {

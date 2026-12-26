@@ -60,8 +60,9 @@ extension TrackerStore {
         return uris
     }
 
-    /// How many of an account's changes were never sent.
-    func unsent(of did: String) -> Int { outbox.count(for: did) }
+    /// How many of an account's changes were never sent. A past copy of Apple
+    /// Health's isn't one.
+    func unsent(of did: String) -> Int { outbox.pending(for: did) }
 
     /// Drops everything the store keeps of an account that isn't bound: its
     /// snapshot, its queue with what the queue's log still says of it, its

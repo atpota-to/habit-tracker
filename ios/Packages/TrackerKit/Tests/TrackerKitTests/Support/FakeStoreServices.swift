@@ -73,6 +73,7 @@ final class FakeStoreServices: StoreServices {
         var posts: [ComposedPost] = []
         var rule: Rule = { _ in nil }
         var lost: Rule = { _ in nil }
+        var limit: @Sendable (Call) -> RateLimit? = { _ in nil }
         var holds: [(matches: @Sendable (Call) -> Bool, gate: Gate)] = []
     }
 
@@ -99,6 +100,11 @@ final class FakeStoreServices: StoreServices {
     /// and an error says it didn't.
     func loseAnswers(_ rule: @escaping Rule) {
         script.withLock { $0.lost = rule }
+    }
+
+    /// Where the host says the account's limit stands after a put it took.
+    func sayLimit(_ limit: @escaping @Sendable (Call) -> RateLimit?) {
+        script.withLock { $0.limit = limit }
     }
 
     /// The next call that matches waits until its gate opens.
@@ -130,11 +136,13 @@ final class FakeStoreServices: StoreServices {
     }
 
     /// A write: asked, taken by the host, and its answer perhaps lost.
-    private func write(_ call: Call, _ take: () async throws -> Void) async throws {
+    @discardableResult
+    private func write(_ call: Call, _ take: () async throws -> Void) async throws -> RateLimit? {
         try await ask(call)
         try await take()
         script.withLock { $0.landed.append(call) }
         if let error = script.withLock({ $0.lost })(call) { throw error }
+        return script.withLock { $0.limit }(call)
     }
 
     private func read(_ did: String, _ collection: String, _ rkey: String? = nil, space: String? = nil) async throws {
@@ -173,7 +181,7 @@ final class FakeStoreServices: StoreServices {
         return try await host.getRecord(did: did, collection: collection, rkey: rkey)
     }
 
-    func putRecord(did: String, collection: String, rkey: String, record: JSONObject, swap: SwapRecord?) async throws {
+    func putRecord(did: String, collection: String, rkey: String, record: JSONObject, swap: SwapRecord?) async throws -> RateLimit? {
         try await write(Call(kind: .put, did: did, collection: collection, rkey: rkey, record: record, swap: swap)) {
             try await host.putRecord(did: did, collection: collection, rkey: rkey, record: record, swap: swap)
         }
@@ -185,7 +193,7 @@ final class FakeStoreServices: StoreServices {
         }
     }
 
-    func spacePutRecord(space: String, did: String, collection: String, rkey: String, record: JSONObject) async throws {
+    func spacePutRecord(space: String, did: String, collection: String, rkey: String, record: JSONObject) async throws -> RateLimit? {
         try await write(Call(kind: .put, did: did, collection: collection, rkey: rkey, space: space, record: record)) {
             try await host.spacePutRecord(space: space, did: did, collection: collection, rkey: rkey, record: record)
         }
