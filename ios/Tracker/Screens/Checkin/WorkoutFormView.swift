@@ -171,7 +171,7 @@ struct WorkoutFormView: View {
                 TextField(
                     // The rows as they are when it is asked: letters typed fast
                     // come two or three between drawings.
-                    text: Binding { (self.form ?? form).text(cell.id, in: row) } set: { type($0, cell, row) },
+                    text: Binding { (self.form ?? form).text(cell.id, in: row) } set: { set(cell, row, .text($0)) },
                     // With none at all, the label would be drawn in the box.
                     prompt: Text(verbatim: cell.input == .movingTime ? "h:mm:ss" : "")
                         .foregroundStyle(label.palette.onSolidDim.opacity(0.85))
@@ -240,13 +240,6 @@ struct WorkoutFormView: View {
             $0.set(cell.id, in: row, to: value)
             return nil
         }
-    }
-
-    private func type(_ text: String, _ cell: WorkoutForm.Cell, _ row: Int) {
-        // A decimal pad's comma, where that is the region's point.
-        var text = text
-        if cell.input == .number, let comma = text.firstIndex(of: ",") { text.replaceSubrange(comma ... comma, with: ".") }
-        set(cell, row, .text(text))
     }
 
     private func edit(_ change: (inout WorkoutForm) -> WorkoutForm.Focus?) {

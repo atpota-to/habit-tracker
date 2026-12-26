@@ -65,14 +65,6 @@ public func jsNumber(string s: String) -> Double {
     return d
 }
 
-/// `scale.js#typedNumber(typed)`: a figure as someone typed it, as `Number()`
-/// reads it but for a decimal comma: "7,5" is 7.5. The number pad of a phone
-/// whose language writes it so has no point.
-public func typedNumber(_ typed: String) -> Double {
-    guard let comma = typed.firstIndex(of: ",") else { return jsNumber(string: typed) }
-    return jsNumber(string: typed.replacingCharacters(in: comma ... comma, with: "."))
-}
-
 /// JS `String(x)`: `undefined` (nil) is `"undefined"`, `null` `"null"`, a
 /// boolean `"true"`/`"false"`, a number `Number#toString` (`jsNumberString`;
 /// an `.int` past 2^53 prints as the double JS would hold), a string itself,

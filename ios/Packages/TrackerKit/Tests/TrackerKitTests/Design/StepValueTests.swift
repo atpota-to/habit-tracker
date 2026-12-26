@@ -88,17 +88,10 @@ struct StepValueTests {
 
     @Test(arguments: [
         ("5.", 5), (".5", 0.5), ("1,5", 1.5), ("1,5,3", nil), ("", nil), ("   ", nil), (" 7 ", 7), ("7", 7),
-        ("abc", nil), ("Infinity", nil), ("1e3", 1000), ("-3", -3), ("1.5,3", nil), (",", nil), ("0", 0),
+        ("abc", nil), ("Infinity", nil), ("1e3", 1000), ("-3", -3), ("1.5,3", nil), (",", nil), ("0", 0), ("1,500", 1500),
     ] as [(String, Double?)])
-    func parseDecimal(_ text: String, _ expected: Double?) {
-        #expect(StepValue.parseDecimal(text) == expected)
-    }
-
-    @Test func filterTyped() {
-        #expect(StepValue.filterTyped("a1b2.5,c", decimals: 1) == "12.5,")
-        #expect(StepValue.filterTyped("a1b2.5,c", decimals: 0) == "125")
-        #expect(StepValue.filterTyped("-3 km", decimals: 2) == "3")
-        #expect(StepValue.filterTyped("\u{0663}4", decimals: 0) == "4")   // an Arabic-Indic digit is not one
+    func typed(_ text: String, _ expected: Double?) {
+        #expect(StepValue.typed(text, locale: Locale(identifier: "en_US"), places: 2) == expected)
     }
 
     // MARK: Stars

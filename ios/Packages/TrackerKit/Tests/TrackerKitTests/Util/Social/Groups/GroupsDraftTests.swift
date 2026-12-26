@@ -25,11 +25,11 @@ import Testing
     }
 
     static func problem(_ d: ChallengeDraft?, step: DraftStep? = nil) -> DraftProblem? {
-        G.draftProblem(d, trackers: trackers, now: B.NOW, step: step, cal: B.cal, viewer: B.metric)
+        G.draftProblem(d, trackers: trackers, now: B.NOW, step: step, cal: B.cal, viewer: B.metric, locale: B.gb)
     }
 
     static func blocker(_ d: ChallengeDraft?, step: DraftStep? = nil) -> String {
-        G.draftBlocker(d, trackers: trackers, now: B.NOW, step: step, cal: B.cal, viewer: B.metric)
+        G.draftBlocker(d, trackers: trackers, now: B.NOW, step: step, cal: B.cal, viewer: B.metric, locale: B.gb)
     }
 
     static func rule(_ fields: ChallengeFields?) -> String {
@@ -88,7 +88,7 @@ import Testing
         let km = DraftMetric(substrate: .number, inputMethod: "value", unit: "km", scale: 1)
         let time = DraftMetric(substrate: .time, inputMethod: "clock"), list = DraftMetric(substrate: .list, inputMethod: "note")
         func goal(_ win: String?, _ m: DraftMetric?, _ target: String? = nil) -> JSONObject? {
-            G.goalForWin(win, m, target: target, viewer: B.metric)
+            G.goalForWin(win, m, target: target, viewer: B.metric, locale: B.gb)
         }
         let sum: JSONObject = ["type": "reach", "basis": "value", "aggregation": "sum", "direction": "increase"]
         func aims(_ goal: JSONObject, _ n: Int) -> JSONObject { goal.merging(["targetValue": .int(n)]) { $1 } }
@@ -131,7 +131,22 @@ import Testing
         #expect(said("time", "0.5") == "" && said("time", "0.0001") == above)
         // A pad set to a language that writes 2,5 has no point to type.
         #expect(said("amount", "2,5", scale: 1) == "" && said("time", "1,5") == "" && said("count", "2,5") == whole)
-        #expect(Groups.goalForWin("reach", DraftMetric(substrate: .time), target: "1,5", viewer: B.metric)?["targetValue"] == 5400)
+        #expect(Groups.goalForWin("reach", DraftMetric(substrate: .time), target: "1,5", viewer: B.metric, locale: B.gb)?["targetValue"] == 5400)
+    }
+
+    /// Grouped as the viewer's language groups, it is that number.
+    @Test func aTargetOfThousands() throws {
+        let de = Locale(identifier: "de_DE")
+        func stored(_ target: String, _ locale: Locale, _ m: DraftMetric = DraftMetric(substrate: .number, scale: 1)) -> JSONValue? {
+            G.goalForWin("reach", m, target: target, viewer: B.metric, locale: locale)?["targetValue"]
+        }
+        #expect(["1,500", "12,000", "2,5"].map { stored($0, B.gb) } == [15000, 120_000, 25])
+        #expect(["1,500", "1.500", "2,5"].map { stored($0, de) } == [15, 15000, 25])
+        #expect(stored("1,500", B.gb, DraftMetric(substrate: .list)) == 1500)
+        let steps = Self.scratch("count", unit: "steps", win: "reach", target: "1,500")
+        #expect(Self.blocker(steps, step: .rules) == "")
+        #expect(G.targetProblem(DraftMetric(substrate: .number), "1,500", viewer: B.metric, locale: de) == G.wholeTarget)
+        #expect(G.draftRule(steps, words: B.words, cal: B.cal, viewer: B.metric).hasPrefix("Reach 1,500 steps"))
     }
 
     @Test func theFlow() throws {
@@ -155,7 +170,7 @@ import Testing
 
         d.invitees = [Mention(did: "did:plc:mira", handle: "mira.bsky.social"), Mention(did: "did:plc:mira", handle: "")]
         func fields(_ d: ChallengeDraft, _ me: String? = nil) -> ChallengeFields? {
-            G.challengeFields(d, trackers: Self.trackers, myDid: me, viewer: B.metric)
+            G.challengeFields(d, trackers: Self.trackers, myDid: me, viewer: B.metric, locale: B.gb)
         }
         let f = try #require(fields(d))
         #expect(f.name == "100 km in November" && f.substrate == .number && f.allowlist == ["did:plc:mira"])
@@ -211,16 +226,16 @@ import Testing
         let reno = try FriendsBench.preview.tracker("Kitchen reno")
         let build = Self.draft { $0.source = .tracker; $0.trackerUri = reno.uri; $0.name = "Reno" }
         #expect(Self.problem(build) == nil)
-        #expect(G.challengeFields(build, trackers: Self.trackers, viewer: B.metric)?.goal == nil)
+        #expect(G.challengeFields(build, trackers: Self.trackers, viewer: B.metric, locale: B.gb)?.goal == nil)
     }
 
     @Test func fromScratch() throws {
         let km = Self.scratch("amount", unit: "km", scale: 1, win: "most", name: "Autumn kilometres", "2026-10-01", "2026-10-31")
-        let f = try #require(G.challengeFields(km, viewer: B.metric))
+        let f = try #require(G.challengeFields(km, viewer: B.metric, locale: B.gb))
         #expect(f.template == ["inputMethod": "value", "unit": "km", "scale": 1] && f.icon == nil && f.allowlist == nil)
         #expect(f.goal == ["type": "reach", "basis": "value", "aggregation": "sum", "direction": "increase"])
         #expect(Self.rule(f) == "Most km in October")
-        let yes = try #require(G.challengeFields(Self.scratch("yesno", unit: "ignored", win: "daily", "2026-10-01", "2026-10-31"), viewer: B.metric))
+        let yes = try #require(G.challengeFields(Self.scratch("yesno", unit: "ignored", win: "daily", "2026-10-01", "2026-10-31"), viewer: B.metric, locale: B.gb))
         #expect(yes.template == ["inputMethod": "toggle"] && Self.rule(yes) == "Every day in October")
     }
 
@@ -275,13 +290,13 @@ import Testing
         #expect(G.metricTarget(measures("temperature"), viewer: B.metric) == MetricTarget(unit: "°C", step: 0.1, decimals: 1))
 
         func stored(_ m: DraftMetric?, _ target: String, _ viewer: UnitsViewer) -> JSONValue? {
-            G.goalForWin("reach", m, target: target, viewer: viewer)?["targetValue"]
+            G.goalForWin("reach", m, target: target, viewer: viewer, locale: B.gb)?["targetValue"]
         }
         #expect(stored(m, "100", B.metric) == 100_000_000 && stored(m, "100", B.imperial) == 160_934_400)
         #expect(stored(measures("mass"), "10", B.imperial) == 45359)
         #expect(G.scratchTemplate(m) == B.baseKm)
         let d = Self.scratch("amount", unit: "km", scale: 1, dimension: "distance", win: "reach", target: "100")
-        let f = try #require(G.challengeFields(d, viewer: B.metric))
+        let f = try #require(G.challengeFields(d, viewer: B.metric, locale: B.gb))
         #expect(f.template == B.baseKm && f.goal?["targetValue"] == 100_000_000 && Self.rule(f) == "Reach 100 km between 1 and 30 November")
     }
 
@@ -293,7 +308,7 @@ import Testing
         }
         let mine = B.mineRunning
         func fields(_ d: ChallengeDraft, _ t: TrackerRef) throws -> ChallengeFields {
-            try #require(G.challengeFields(d, trackers: [t], myDid: "did:plc:me", viewer: B.metric))
+            try #require(G.challengeFields(d, trackers: [t], myDid: "did:plc:me", viewer: B.metric, locale: B.gb))
         }
         let f = try fields(from(mine, "most"), mine)
         #expect(f.substrate == .dataset && f.icon == "🏃")

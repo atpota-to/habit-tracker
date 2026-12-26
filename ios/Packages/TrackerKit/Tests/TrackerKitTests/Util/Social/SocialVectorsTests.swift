@@ -119,7 +119,7 @@ import Testing
             #expect(model(others).start == EditFieldState(editable: false, reason: "Fixed once it starts."))
         }
         let sooner = ChallengeEditDraft(name: "x", about: "", start: "2026-10-01", end: "2026-10-25", target: "")
-        let held = ChallengeEdit.editFields(Self.freeKm, draft: sooner, model: model(nil), viewer: B.metric)
+        let held = ChallengeEdit.editFields(Self.freeKm, draft: sooner, model: model(nil), viewer: B.metric, locale: B.gb)
         #expect(held.fields == nil)
         #expect(held.problem == EditProblem(field: .end, message: "It can only move later until who has joined can be read."))
     }
@@ -266,7 +266,7 @@ import Testing
             #expect(m == c.metric)
             #expect(Self.both { G.winOptions(m, viewer: $0).map(\.title) } == c.first.map { [$0, "Reach a target", "Every day"] })
             #expect(Self.both { G.metricTarget(m, viewer: $0) } == c.target)
-            let goals = Self.both { G.goalForWin("reach", m, target: "10", viewer: $0) }
+            let goals = Self.both { G.goalForWin("reach", m, target: "10", viewer: $0, locale: B.gb) }
             #expect(goals.map { $0?["targetValue"]?.intValue } == c.stored)
             #expect(goals.allSatisfy { ($0?["basis"] == "count") == (c.metric.substrate == .dataset) })
         }

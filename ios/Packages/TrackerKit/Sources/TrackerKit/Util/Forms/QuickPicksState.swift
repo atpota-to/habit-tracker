@@ -63,11 +63,12 @@ public struct QuickPicksState: Sendable, Hashable {
     /// The draft with the figure typed, in order of size; nil when the error
     /// says why. At the most, the field closes.
     public mutating func add(to d: TrackerDraft, makeId: () -> String, system: UnitSystem, locale: Locale) -> TrackerDraft? {
-        guard !JSText.trim(text).isEmpty, let typed = Self.figure(text) else {
+        let reading = Reading(d, system: system, locale: locale), rows = Self.rows(d)
+        guard let typed = StepValue.typed(text, locale: locale, places: reading.places) else {
             error = "Use a number, like 5."
             return nil
         }
-        let reading = Reading(d, system: system, locale: locale), rows = Self.rows(d), rounded = reading.round(typed)
+        let rounded = reading.round(typed)
         if rows.contains(where: { reading.asRead(Self.figure($0.value)) == rounded }) {
             error = "\(reading.measured == nil ? JSFormat.formatNum(rounded, locale: locale) : reading.say(rounded)) is already a quick pick."
             return nil
@@ -98,11 +99,9 @@ public struct QuickPicksState: Sendable, Hashable {
         (d.config.presets ?? []).filter { !JSText.trim($0.value).isEmpty }
     }
 
-    /// A comma reads as the decimal point; nil for anything not a number.
+    /// A pick the draft holds, as a number.
     private static func figure(_ s: String) -> Double? {
-        var units = Array(s.unicodeScalars)
-        if let comma = units.firstIndex(of: ",") { units[comma] = "." }
-        let n = jsNumber(string: String(String.UnicodeScalarView(units)))
+        let n = jsNumber(string: s)
         return n.isFinite ? n : nil
     }
 

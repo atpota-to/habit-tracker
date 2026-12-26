@@ -590,7 +590,7 @@ public struct LogSheetState: Sendable {
             let scale = (t.value["roundFields"]?.arrayValue ?? []).compactMap(\.objectValue)
                 .first { Units.isString($0["key"], key) }.map { Scale.clamp($0["scale"]) } ?? 0
             func score(_ typed: String) -> [FieldValue]? {
-                let n = typedNumber(typed)
+                let n = typedNumber(typed, locale: reading.locale, places: scale)
                 return toStored(n.isNaN ? 0 : n, scale: scale).map { [FieldValue(raw: ["key": .string(key), "value": .int($0)])] }
             }
             guard let mine = score(match.mine) else { return nil }
@@ -767,7 +767,7 @@ public struct LogSheetState: Sendable {
         if kind == .amount {
             amount = Self.amountInSystem(tracker, amount, was.plan, from: was.system, to: reading.viewer)
         } else if kind == .form {
-            draft = Self.draftInSystem(tracker, fields, draft, seed: draftSeed, from: was.system, to: reading.viewer)
+            draft = Self.draftInSystem(tracker, fields, draft, seed: draftSeed, from: was.system, reading: schema)
         }
     }
 
@@ -879,15 +879,15 @@ extension LogSheetState {
     /// cells in the reader's new units, each left as it was filled going
     /// through the stored figure it came from.
     static func draftInSystem(_ t: TrackerRef, _ defs: [FieldDef], _ draft: RowDraft, seed: EntryRef?, from: UnitSystem,
-                              to viewer: UnitsViewer) -> RowDraft {
-        let holder = FigureHolder(t)
+                              reading schema: DatasetSchema) -> RowDraft {
+        let holder = FigureHolder(t), viewer = schema.viewer
         let cells = (seed?.value["fields"]?.arrayValue ?? []).compactMap(\.objectValue)
         var next = draft
         for f in defs {
             let key = DatasetSchema.keyText(f)
             let opts = FigureOpts(field: .column(key)), old = FigureOpts(field: .column(key), system: from)
-            guard Figures.isMeasured(holder, opts), case .text(let typed)? = draft[key], !JSText.trim(typed).isEmpty,
-                  case let n = typedNumber(typed), !n.isNaN else { continue }
+            guard Figures.isMeasured(holder, opts), case .text(let typed)? = draft[key],
+                  let n = schema.typedFigure(t, f, .string(typed), system: from) else { continue }
             let filledFrom = cells.first { Units.isString($0["key"], key) }?["value"].flatMap { Units.isNullish($0) ? nil : $0 }
             guard let stored = FigureHelpers.typedToStored(holder, n,
                                                            seeds: [filledFrom.map { FigureSeed(stored: .double(jsNumber($0))) }],

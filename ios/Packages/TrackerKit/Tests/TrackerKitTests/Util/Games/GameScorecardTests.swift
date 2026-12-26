@@ -10,7 +10,8 @@ import Testing
 
 @Suite struct GameScorecardTests {
     typealias F = GameFixtures
-    static let sc = Scorecard(locale: Locale(identifier: "en_US"))
+    static let en = Locale(identifier: "en_US")
+    static let sc = Scorecard(locale: en)
     static let points = Scorecard.roundFields(F.night)
     static let hole = Scorecard.roundFields(F.golf)
 
@@ -23,17 +24,17 @@ import Testing
     @Test func aRoundAgainstSomeone() {
         let f = Self.points
         #expect(Scorecard.blankRound(f) == RoundDraft(mine: ["points": .text("")], opp: ["points": .text("")]))
-        #expect(Scorecard.roundFromDraft(f, Scorecard.blankRound(f)) == nil)
+        #expect(Scorecard.roundFromDraft(f, Scorecard.blankRound(f), locale: Self.en) == nil)
         let both = RoundDraft(mine: ["points": .text("44")], opp: ["points": .text("38")])
-        #expect(Scorecard.roundFromDraft(f, both)
+        #expect(Scorecard.roundFromDraft(f, both, locale: Self.en)
             == Self.round(["fields": [Self.cell("points", 44)], "oppFields": [Self.cell("points", 38)]]))
-        #expect(Scorecard.roundFromDraft(f, RoundDraft(mine: ["points": .text("44")], opp: ["points": .text("")]))
+        #expect(Scorecard.roundFromDraft(f, RoundDraft(mine: ["points": .text("44")], opp: ["points": .text("")]), locale: Self.en)
             == Self.round(["fields": [Self.cell("points", 44)]]))
-        #expect(Scorecard.roundFromDraft(f, both, versus: false) == Self.round(["fields": [Self.cell("points", 44)]]))
+        #expect(Scorecard.roundFromDraft(f, both, versus: false, locale: Self.en) == Self.round(["fields": [Self.cell("points", 44)]]))
         // Theirs alone still makes a round, with nothing on my side.
-        #expect(Scorecard.roundFromDraft(f, RoundDraft(opp: ["points": .text("38")]))
+        #expect(Scorecard.roundFromDraft(f, RoundDraft(opp: ["points": .text("38")]), locale: Self.en)
             == Self.round(["fields": [], "oppFields": [Self.cell("points", 38)]]))
-        #expect(Scorecard.roundErrors(f, RoundDraft(mine: ["points": .text("abc")], opp: ["points": .text("3")]))
+        #expect(Scorecard.roundErrors(f, RoundDraft(mine: ["points": .text("abc")], opp: ["points": .text("3")]), locale: Self.en)
             == RoundErrors(mine: ["points"], opp: []))
     }
 
@@ -41,7 +42,7 @@ import Testing
         let f = Self.hole
         let typed: [String: RowDraftValue] = ["hole": .text("3"), "strokes": .text("4,5"), "note": .text(" Windy "),
                                               "water": .flag(true)]
-        let made = try #require(Scorecard.roundFromDraft(f, RoundDraft(mine: typed), versus: false))
+        let made = try #require(Scorecard.roundFromDraft(f, RoundDraft(mine: typed), versus: false, locale: Self.en))
         #expect(made == Self.round(["fields": [Self.cell("hole", 3), Self.cell("strokes", 45),
                                                ["key": "note", "text": "Windy"], Self.cell("water", 1)]]))
         #expect(Scorecard.roundToDraft(f, made).mine
@@ -54,13 +55,14 @@ import Testing
 
     @Test func typedNumbers() {
         for (raw, want) in [("7.5", 7.5), ("", nil), ("1e3", nil),
-                            // Node: one decimal comma, no grouping, no plus.
+                            // Node: one decimal comma, grouped as English does, no plus.
+                            ("1,500", 1500), ("12,000", 12000), ("1,500,000", 1_500_000),
                             ("7,5", 7.5), ("1,2,3", nil), (".5", 0.5), ("5.", nil), ("-4", -4), ("+4", nil), (" 12 ", 12),
                             ("٣", nil), ("-", nil), (".", nil), ("1.2.3", nil),
                             (String(repeating: "9", count: 400), nil)] as [(String, Double?)] {
-            #expect(Scorecard.parseNumber(.text(raw)) == want, "\(raw.prefix(8))")
+            #expect(Scorecard.parseNumber(.text(raw), locale: Self.en, places: 1) == want, "\(raw.prefix(8))")
         }
-        #expect(Scorecard.parseNumber(nil) == nil && Scorecard.parseNumber(.flag(true)) == nil)
+        #expect(Scorecard.parseNumber(nil, locale: Self.en) == nil && Scorecard.parseNumber(.flag(true), locale: Self.en) == nil)
     }
 
     /// Node: a rating is stored whole whatever its scale, a duration at its
@@ -72,7 +74,7 @@ import Testing
                  FieldDef(raw: ["key": "t", "label": "T", "type": "text"])]
         let long = " " + String(repeating: "x", count: 400)
         let made = try #require(Scorecard.roundFromDraft(f, RoundDraft(mine: [
-            "a": .text("4.5"), "b": .text("1.25"), "c": .text(" Red "), "t": .text(long)])))
+            "a": .text("4.5"), "b": .text("1.25"), "c": .text(" Red "), "t": .text(long)]), locale: Self.en))
         #expect(made.raw["fields"] == [Self.cell("a", 5), Self.cell("b", 13), ["key": "c", "choice": " Red "],
                                        ["key": "t", "text": .string(String(repeating: "x", count: 300))]])
         let stored = Self.round(["fields": [Self.cell("a", 4), Self.cell("b", 15), ["key": "c", "choice": "Red"]],
@@ -83,8 +85,8 @@ import Testing
         // Only a number, a rating or a duration can be wrong, and only on a side that is asked.
         let wrong = RoundDraft(mine: ["a": .text("x"), "b": .text(" "), "c": .text("x"), "t": .text("x")],
                                opp: ["a": .text("x")])
-        #expect(Scorecard.roundErrors(f, wrong, versus: false) == RoundErrors(mine: ["a"], opp: []))
-        #expect(Scorecard.roundErrors(f, wrong) == RoundErrors(mine: ["a"], opp: ["a"]))
+        #expect(Scorecard.roundErrors(f, wrong, versus: false, locale: Self.en) == RoundErrors(mine: ["a"], opp: []))
+        #expect(Scorecard.roundErrors(f, wrong, locale: Self.en) == RoundErrors(mine: ["a"], opp: ["a"]))
     }
 
     @Test func aSideInWords() {
