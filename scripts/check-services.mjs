@@ -569,9 +569,16 @@ await check('a group’s challenge is what the group’s last read says, on its 
   }
   await Groups.loadGroupChallenges(oauthClient, GROUP, { force: true })
   eq(shown(), ['ready', 'November'])
+  const again = async () => (await Groups.loadGroupChallenges(oauthClient, GROUP, { force: true })).challenges.map((c) => c.value.name)
+  const jonas = { uri: `${GROUP}/did:plc:jonas/to.atpota.tracker.challenge/3kc2`, rkey: '3kc2', did: 'did:plc:jonas', collection: 'to.atpota.tracker.challenge', value: { name: 'Swim' } }
+  answer = () => ({ records: [jonas], members: [], partial: true })
+  eq([await again(), shown()], [['Swim', 'November'], ['ready', 'November']], 'one member’s host silent: theirs stays, beside what was read')
+  answer = () => ({ records: [{ ...jonas, value: { name: 'Long swim' } }], members: [], partial: true })
+  eq(await again(), ['Long swim', 'November'], 'and what was read is the new one, once')
+  Groups.forgetGroupChallenge(jonas.uri)
   answer = () => ({ records: [], members: [], partial: true })
-  await Groups.loadGroupChallenges(oauthClient, GROUP, { force: true })
-  eq(shown(), ['unreachable', null])
+  eq(await again(), ['November'], 'one deleted here doesn’t come back')
+  eq(Read.readState(jonas.uri), 'unreachable', 'and of one it never had, a partial read says nothing')
   answer = () => ({ records: [], members: [], partial: false })
   await Groups.loadGroupChallenges(oauthClient, GROUP, { force: true })
   eq(shown(), ['gone', null], 'deleted')

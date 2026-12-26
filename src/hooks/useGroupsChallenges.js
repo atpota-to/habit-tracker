@@ -24,7 +24,8 @@ const notify = () => {
  * Resolves `{ status, challenges: [{ uri, cid, rkey, did, space, value }], partial }`
  * (`partial`: a member's host didn't answer, so one may be missing) or null
  * when space reads aren't available. Never throws; a failed read keeps what
- * was read before and says 'error'. Cached for the session; `force` re-reads.
+ * was read before and says 'error', and a partial one keeps what it couldn't
+ * reach. Cached for the session; `force` re-reads.
  */
 export function loadGroupChallenges(oauthClient, space, { force = false } = {}) {
   if (!space || !oauthClient?.readSpace) return Promise.resolve(null)
@@ -37,6 +38,11 @@ export function loadGroupChallenges(oauthClient, space, { force = false } = {}) 
       const challenges = (out?.records || [])
         .filter((r) => r && r.collection === collection && r.value && r.uri)
         .map((r) => ({ uri: r.uri, cid: r.cid || null, rkey: r.rkey, did: r.did, space, value: r.value }))
+      if (out?.partial) {
+        // What it couldn't reach stays as it was, until a whole read.
+        const found = new Set(challenges.map((c) => c.uri))
+        challenges.push(...(groupCache.get(space)?.challenges || []).filter((c) => !found.has(c.uri)))
+      }
       const entry = { status: 'ready', challenges, partial: !!out?.partial, at: Date.now() }
       groupCache.set(space, entry)
       return entry
