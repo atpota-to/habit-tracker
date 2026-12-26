@@ -116,6 +116,11 @@ nonisolated final class GroupsUITests: XCTestCase {
         let name = app.textFields["Name"].firstMatch
         name.tap()
         name.typeText("Sunday swims")
+        // Leaving asks, and staying loses nothing typed.
+        app.buttons["Cancel the new group"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Leave without making Sunday swims?"].firstMatch.waitForExistence(timeout: 10))
+        app.buttons["Keep going"].tap()
+        XCTAssertTrue(app.buttons["Keep going"].waitForNonExistence(timeout: 10))
         // The bar's keyboard is over it on a phone.
         app.buttons["Create Sunday swims"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Sunday swims"].firstMatch.waitForExistence(timeout: 30))

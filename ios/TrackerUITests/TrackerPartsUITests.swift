@@ -219,6 +219,37 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
         XCTAssertTrue(starting("End ", in: app).waitForExistence(timeout: 5))
     }
 
+    /// A match already played opens in a sheet of its own: a round put right
+    /// turns its result round, and another can be picked.
+    @MainActor func testAPastMatchIsCorrected() {
+        let app = open("detail:Game night", "depth")
+        /// The front one: the match in play, under the sheets, has the same.
+        func front(_ all: XCUIElementQuery, _ name: String) -> XCUIElement {
+            let same = all.matching(identifier: name)
+            return same.element(boundBy: same.count - 1)
+        }
+        XCTAssertTrue(app.buttons["Discard this match"].waitForExistence(timeout: 60))
+        let more = starting("Change the entry from Fri 16", in: app)
+        reach(more, in: app)
+        more.tap()
+        app.buttons["Edit"].firstMatch.tap()
+        let save = app.buttons["Save changes"], keep = app.buttons["Save the round"]
+        XCTAssertTrue(save.waitForExistence(timeout: 10))
+        front(app.buttons, "Change round 1").tap()
+        app.buttons["Edit"].firstMatch.tap()
+        XCTAssertTrue(keep.waitForExistence(timeout: 10))
+        let mine = front(app.textFields, "You, Points")
+        mine.tap()
+        mine.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + "60")
+        keep.tap()
+        XCTAssertTrue(starting("Round 1. You 60", in: app).waitForExistence(timeout: 10))
+        let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Fri 16'"))
+        XCTAssertTrue(row.matching(NSPredicate(format: "label CONTAINS 'Won'")).firstMatch.waitForExistence(timeout: 10))
+        app.buttons["Drew"].tap()
+        save.tap()
+        XCTAssertTrue(row.matching(NSPredicate(format: "label CONTAINS 'Drew'")).firstMatch.waitForExistence(timeout: 10))
+    }
+
     @MainActor func testATurnOnTheCricketBoard() throws {
         let app = open("detail:Darts", "depth")
         XCTAssertTrue(app.buttons["Discard this match"].waitForExistence(timeout: 60))
