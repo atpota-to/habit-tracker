@@ -922,6 +922,8 @@ check('a write answered by a bare 404 waits, and goes once the host is back', as
     'a 403 from in front of the host': () => xrpc(403, 'no clear answer', 'HOST_UNCLEAR'),
     'a 410, as the SDK numbers it': () => xrpc(400, 'no clear answer', 'HOST_UNCLEAR'),
     'a page where the backend was': () => xrpc(405, 'Proxy call failed (405)'),
+    'a sign-in page in front of it': () => xrpc(401, 'Proxy call failed (401)'),
+    'a backend switched off': () => xrpc(402, 'Proxy call failed (402)'),
   })) {
     w.host.before = async () => {
       throw away()
@@ -946,6 +948,8 @@ check('…and one the host itself turns down is given up, and said', async () =>
     () => xrpc(404, 'Could not find repo', 'InvalidRequest'),
     () => xrpc(404, 'Record not found', 'NotFound'),
     () => xrpc(403, 'This account may not write here', 'Forbidden'),
+    () => xrpc(401, 'Authentication Required', 'AuthenticationRequired'),
+    () => xrpc(413, 'Proxy call failed (413)'),
     () => xrpc(400, 'Record was at bafy', 'InvalidSwap'),
   ]) {
     const d = await w.device().open()
@@ -1015,6 +1019,30 @@ check('…a host that is away is asked about a few of them, not every one, and t
   w.host.before = null
   await d.store.flush()
   eq([w.host.all(TC.entry).length, d.queued()], [12, []])
+  d.close()
+})
+
+check('…and however many never get through, each of the others is asked', async () => {
+  const names = ['a', 'b', 'c', 'd', 'e']
+  const w = world({ records: { [TC.number]: Object.fromEntries(names.map((n) => [n, { ...WATER, name: n }])) } })
+  const d = await w.device().open()
+  await d.go(false)
+  for (const n of names) await d.store.logNumber(d.tracker(w.uri('number', n)), 1)
+  w.host.before = async () => {
+    throw BARE()
+  }
+  d.online = true
+  for (let i = 0; i < 2; i++) await d.store.flush() // every one of them, once
+  const asked = []
+  w.host.before = async (kind, c, r, record) => {
+    const n = record.tracker.split('/').pop()
+    asked.push(n)
+    if ('abc'.includes(n)) throw BARE()
+  }
+  await d.store.flush()
+  await d.store.flush()
+  eq(w.host.all(TC.entry).map((e) => e.value.tracker.split('/').pop()).sort(), ['d', 'e'], `asked ${asked}`)
+  eq([d.queued().length, notSaved(d)], [3, []])
   d.close()
 })
 

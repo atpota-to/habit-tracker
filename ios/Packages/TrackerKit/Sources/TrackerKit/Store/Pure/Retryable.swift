@@ -34,17 +34,23 @@ public func retryable(_ error: (any Error)?, online: Bool) -> Bool {
 /// it, or in front of the backend, says while it is away. A 404 is its word
 /// only by a name a host gives one, or in words (`isRecordNotFound`);
 /// `XRPCNotSupported` isn't one, since the backend's SDK calls a bare 404 that.
-/// A 403, 405 or 410 is its word by any name: the backend gives those that came
-/// without one its own (`backend/lib/unclear-answer.js`).
+/// Any other refusal is its word by any name (`isNameless`): the backend gives
+/// those that came without one its own (`backend/lib/unclear-answer.js`).
 public func isUnclear(_ error: (any Error)?) -> Bool {
     guard let error else { return false }
     let answer = XRPCError(error), name = answer.code ?? ""
     if name == "HOST_UNCLEAR" { return true }
-    switch answer.status {
-    case 404: return !hostSays404.contains(name) && !answer.isRecordNotFound
-    case 403, 405, 410: return name.isEmpty
-    default: return false
-    }
+    if answer.status == 404 { return !hostSays404.contains(name) && !answer.isRecordNotFound }
+    return name.isEmpty && isNameless(answer.status)
+}
+
+/// `src/utils/unclearAnswer.js`: a 4xx that says nothing when it comes without
+/// a name, as from the page that asks for a sign-in of its own (401) or a
+/// deployment that is switched off (402). One about the request itself is
+/// taken at its word whoever answers, and 408 and 429 ask to wait.
+private func isNameless(_ status: Int?) -> Bool {
+    guard let status, 400 ..< 500 ~= status, !isTransientStatus(status) else { return false }
+    return [403, 405, 410].contains(status)
 }
 
 private let hostSays404: Set<String> = [

@@ -249,7 +249,9 @@ private extension TrackerStore {
         // of its own.
         // Those left without a clear answer go last.
         let queued = outbox.ops(for: did)
-        var ops = DrainOrder.order(queued.filter { !unclearOps.contains($0.id) } + queued.filter { unclearOps.contains($0.id) })
+        let last = queued.filter { unclearOps.contains($0.id) }
+        unclearOps = last.map(\.id)
+        var ops = DrainOrder.order(queued.filter { !unclearOps.contains($0.id) } + last)
         for op in ops where op.isMarked { ledger.sent[op.key] = op.id }
         sync.set(online: true, pending: ops.count, syncing: !ops.isEmpty)
 
@@ -326,7 +328,7 @@ private extension TrackerStore {
                     return
                 }
                 unclear = 0
-                unclearOps.remove(op.id)
+                unclearOps.removeAll { $0 == op.id }
                 if op.isTimer { clockSent = op.record?["startedAt"]?.stringValue }
                 if op.part != nil { ledger.landed.insert(WriteLedger.tagKey(op.key, WriteLedger.sinceOf(op))) }
                 try outbox.deleteIf(key: op.key, matching: op)
@@ -349,7 +351,8 @@ private extension TrackerStore {
                 // and the pass ends, since the host is away.
                 if !isFinal, isOnline, isUnclear(error) {
                     if op.isMarked { ledger.ambiguous.insert(op.id) }
-                    unclearOps.insert(op.id)
+                    unclearOps.removeAll { $0 == op.id }
+                    unclearOps.append(op.id)
                     let parts = ops[(i + 1)...].filter { DrainOrder.partFollows($0).contains(op.key) }
                     skipped.formUnion(parts.map(\.key))
                     waiting.formUnion(([op] + parts).map(\.id))
@@ -362,7 +365,7 @@ private extension TrackerStore {
                     return stop(ops[(i + 1)...], losses)
                 }
                 unclear = 0
-                unclearOps.remove(op.id)
+                unclearOps.removeAll { $0 == op.id }
                 if op.part != nil {
                     if !ledger.mayHaveLanded(op) {
                         ledger.refusedSince.insert(WriteLedger.tagKey(op.key, WriteLedger.sinceOf(op)))

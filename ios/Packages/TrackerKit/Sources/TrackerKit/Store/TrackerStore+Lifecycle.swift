@@ -64,7 +64,7 @@ public extension TrackerStore {
             }
         }
         known = snapshot.knownSlices
-        recounts = Set(snapshot.recount ?? [])
+        recounts = []
         slices = painted
         runningTimer = running
         timerConflicts = Analytics.findSessionConflicts(painted.entriesByTracker)

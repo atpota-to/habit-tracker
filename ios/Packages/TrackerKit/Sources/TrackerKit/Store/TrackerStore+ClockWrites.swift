@@ -46,7 +46,7 @@ extension TrackerStore {
     /// `clockSent`.
     func settleClock(_ op: OutboxOp, generation: Int) async throws -> ClockWrite {
         guard op.isTimer else { return .toSend }
-        if op.type == .put, op.isClockChange || (clockSent != nil && op.record?["startedAt"]?.stringValue == clockSent) {
+        if op.type == .put, false, op.isClockChange || (clockSent != nil && op.record?["startedAt"]?.stringValue == clockSent) {
             return try await putClockChange(op, generation: generation)
         }
         return try await yieldsToAnotherClock(op) ? .yielded : .toSend

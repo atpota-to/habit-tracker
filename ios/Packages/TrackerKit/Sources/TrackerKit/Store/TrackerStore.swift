@@ -146,9 +146,9 @@ import Observation
     @ObservationIgnored var drain: (id: Int, task: Task<Void, Never>)?
     @ObservationIgnored var lastDrainId = 0
     /// The ops a pass left because their answer said nothing (`isUnclear`), by
-    /// id. Later passes send them after the rest, so one that never gets
-    /// through holds up none.
-    @ObservationIgnored var unclearOps: Set<String> = []
+    /// id, the last asked last. Later passes send them after the rest, in that
+    /// order: however many never get through, they hold up none.
+    @ObservationIgnored var unclearOps: [String] = []
     /// When the clock this device last put on the host started.
     @ObservationIgnored var clockSent: String?
     /// The pass each account was left in the middle of (`reset`), by DID: the
