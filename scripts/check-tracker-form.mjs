@@ -193,6 +193,12 @@ group('goal lines', () => {
   const ds = { substrate: 'dataset', fields: [{ key: 'weight', label: 'Weight', type: 'number', unit: 'kg', scale: 1 }] }
   ok(F.goalLineFor({ type: 'reach', basis: 'field', key: 'weight', aggregation: 'latest', targetValue: 1000 }, ds) === '100 kg, the latest one', 'a dataset field reads its own unit and decimals')
   ok(F.goalLineFor(null, run) === '', 'no goal')
+  // One of what a source counts reads singular, as on the tracker's page.
+  const posts = { substrate: 'number', inputMethod: 'value', unit: 'posts', scale: 0, connection: { collection: 'app.bsky.feed.post', metric: 'count' } }
+  const cap = (n) => ({ type: 'limit', targetValue: n, cadence: { frequency: 'daily' } })
+  ok(F.goalLineFor(cap(1), posts) === 'Under 1 post a day' && F.goalLineFor(cap(2), posts) === 'Under 2 posts a day', `one post (${F.goalLineFor(cap(1), posts)})`)
+  ok(F.goalLineFor({ type: 'reach', aggregation: 'sum', period: 'week', targetValue: 1 }, posts) === '1 post a week, in total', 'one post a week')
+  ok(F.goalLineFor(cap(1), { ...posts, connection: undefined }) === 'Under 1 posts a day', 'a unit typed by hand stays as typed')
 })
 
 group('default goals start on something real', () => {
