@@ -1172,9 +1172,15 @@ one's create puts the row back and its delete is dropped as a repeat
   and a delete carries it;
 - in one batch the deletes go before the upserts. The second host's copy no
   longer writes a row twice, so a write the database didn't answer is tried
-  twice more, and what one record does (a date that is none, an address too
-  long for its index, a value nested too deep to be sent) costs that record,
-  not its batch, which holds other people's;
+  twice more, and while it answers nothing at all (or doesn't take our key) the
+  writer waits for it: a delete that came in those minutes would never be heard
+  again. What one record does (a date that is none, an address too long for its
+  index, a value nested too deep to be sent) costs that record, not its batch,
+  which holds other people's;
+- over 16 MB, as they weigh in memory, of records that aren't written yet, both
+  sockets wait until they are (`src/pressure.js`). 300 records of 900 KB from one
+  stranger ended the process, and again at each start, since it began again
+  before them;
 - the cursor is saved at the oldest event that isn't written yet, not at the
   newest received: one that waits for a handle, or for the look at its
   account, would be lost at a restart. The file is replaced whole: one cut off
