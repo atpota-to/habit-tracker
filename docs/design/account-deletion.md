@@ -540,15 +540,16 @@ stores reset, the next account if one is signed in here, and
 |---|---|---|---|
 | Keychain `to.atpota.tracker.bff-session`, account = DID | the token | removed | removed; `active` moves on |
 | `snapshots/<did>.json` | the snapshot | removed | removed |
-| `outbox/outbox.jsonl` | unsent changes | **stay** | `removeQueued(where: { $0.did == did })`, then `forgetSent(of: did)` |
+| `outbox/outbox.jsonl` | unsent changes | **stay** | `removeQueued(where: { $0.did == did })`, then `forgetSent(of: did)`, which says whether the log was written anew: one that wasn't still names the account, and nothing is said to be gone |
 | `inbox/intents.jsonl` | what Siri and the widgets asked | drained (sent) | this account's lines dropped, never drained |
 | `widgets/widget-snapshot.json` | the widgets' copy | `writer.clear(did)` | the same, then every kind reloaded |
 | App Group defaults with the web's names | as 8.1 | as 8.1 | as 8.1; the clock's entry by a new `ClockMemory.forget(did)` |
 | `tracker-accounts` | the list | the entry stays | the entry goes (`BFFClient.forgetAccount`) |
-| `tracker-places` (`KeptPlaces`) | where each tab was | stays | `keep(nil)` when it was the account in use |
+| `tracker-places` (`KeptPlaces`) | where each tab was | stays | removed when they are this account's |
 | `runningClock` mirror, Live Activity | the clock | removed | the same |
+| `tracker-first-drain-<did>`, new | that a queue was here when it signed in (§4.6) | | removed, as every value named for the account is |
 | `health-device.json`, `health-overlay.json`, `health-workouts.json` | links, figures, what was agreed | removed (`forgetHealth(did:)`) | the same |
-| `health-hashes.plist` | what was saved to Apple Health | only when nobody links anything | the rows whose tracker's URI is this DID's: `HealthSync.forgetSaved(of:)`, new |
+| `health-hashes.plist` | what was saved to Apple Health | only when nobody links anything | the rows whose tracker's URI is this DID's: `HealthSync.forgetSaved(ofAccount:isAlone:)`, new |
 | `*.unreadable.json`, `*.unreadable.plist` beside them | the only copy of a file that couldn't be read, perhaps another account's | stays | removed only when no other account is signed in or listed here. Otherwise read once more: if it reads, this DID's rows go; if not, it stays |
 | `exports/` in the temporary folder | shared exports | `ExportFile.clearSent()` | the same |
 | Notifications `checkin.<id>.<date>.<n>`, the Spotlight index, donations | | removed | the same |
@@ -1484,8 +1485,11 @@ Then, in either case, each only when it is so:
 The same contract. What is the platform's own:
 
 - **New files.** In TrackerKit `Util/You/AccountDeletion.swift` (the model and
-  the words), `Services/AccountDeletionRunner.swift` (an actor made for one
-  DID), `Store/DeletionFlag.swift`; in the app
+  the shapes) and `AccountDeletionWords.swift` (§13's words),
+  `Services/AccountDeletionRunner.swift` (an actor made for one DID),
+  `Store/DeletionFlag.swift`, `Store/AccountDeletionModel.swift` (what the
+  screens press) and `Store/TrackerStore+Deletion.swift` (the store held still,
+  and emptied); in the app
   `Screens/Settings/DeleteAccountView.swift` and `DeletingAccountView.swift`.
 - **Changed.** In TrackerKit `Net/BFF/BFFClient.swift`, `Net/BFF/RepoAgent.swift`,
   `Store/StoreSignOut.swift`, `Store/TrackerStore.swift` and its drain,
@@ -1507,7 +1511,7 @@ The same contract. What is the platform's own:
   the same process, and a runner that woke then would delete **that** account's
   groups. Switching, signing out and `sessionEnded` cancel it and wait for the
   request that is out.
-- **Leaving.** `StoreSignOut.Leaving` gains `.erased`, sent by the Device
+- **Leaving.** `StoreSignOut.Leaving` gains `.erased(inUse:)`, sent by the Device
   state, by `DATA_DELETED` and by Forget (`.forgotten` stays for signing out of
   another account). `eraseAccountOnDevice(did)` is `leaving(did, .erased)`,
   then §8.2's rows, then the read back; for the account in use it then goes on
@@ -1516,8 +1520,8 @@ The same contract. What is the platform's own:
   | Handler | `.erased` |
   |---|---|
   | `InboxAccountHandler` | drops this account's lines; never drains |
-  | `ShellAccountHandler` | when it is the account in use: starts over, and `KeptPlaces.keep(nil)`; else nothing |
-  | `HealthAccountHandler` | `forgetHealth(did:)`, `forgetSaved(of:)`, and §8.2's rule for the unreadable copies |
+  | `ShellAccountHandler` | forgets the places kept when they are this account's; starts over when it is the account in use |
+  | `HealthAccountHandler` | `eraseHealth(did:isAlone:)`, `forgetSaved(ofAccount:isAlone:)`: §8.2's rule for the unreadable copies |
   | `SupportAccountHandler` | `forgetToken(of:)` |
   | the others | as for a sign-out |
 
