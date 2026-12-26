@@ -50,8 +50,48 @@ import Testing
 
     @Test func history() {
         let days = derived([("13", 1), ("15", 2), ("17", 7)])
-        #expect(say(Diff.diff(derived: days, existing: existing, mode: .history(capped: false))) == ["- 14", "13 = 1", "17 = 7"])
-        #expect(say(Diff.diff(derived: days, existing: existing, mode: .history(capped: true))) == ["13 = 1", "17 = 7"])
+        #expect(say(Diff.diff(derived: days, existing: existing, mode: .history())) == ["- 14", "13 = 1", "17 = 7"])
+        #expect(say(Diff.diff(derived: days, existing: existing, mode: .history(cut: Diff.Cut(reached: "2026-10-12")))) == ["13 = 1", "17 = 7"])
+    }
+
+    // MARK: A read cut short
+
+    /// The day it stopped in was read in part, and the days before it weren't:
+    /// what was counted there stays, and no other day goes.
+    @Test func cutShort() {
+        let days = derived([("13", 1), ("14", 9), ("15", 1), ("17", 7), ("18", 1)])
+        func ops(_ days: [Diff.Derived], _ mode: Diff.Mode) -> [String] { say(Diff.diff(derived: days, existing: existing, mode: mode)) }
+        let cut = Diff.Cut(reached: "2026-10-15")
+        #expect(ops(days, .forward(connectedDay: "2026-10-01", cut: cut)) == ["17 = 7", "18 = 1"])
+        #expect(ops([], .forward(connectedDay: "2026-10-01", cut: cut)).isEmpty)
+        #expect(ops(days, .history(cut: cut)) == ["13 = 1", "17 = 7", "18 = 1"], "an import still brings in a day it finds")
+        #expect(ops([], .history(cut: cut)).isEmpty)
+        for mode in [Diff.Mode.forward(connectedDay: "2026-10-01", cut: Diff.Cut(reached: nil)), .history(cut: Diff.Cut(reached: nil))] {
+            #expect(ops(days, mode).isEmpty, "where it stopped can't be told")
+        }
+    }
+
+    /// Told to count another way, the days it read whole are counted again,
+    /// those with nothing left too.
+    @Test func cutShortAndCountedAnotherWay() {
+        let cut = Diff.Cut(reached: "2026-10-14", isRecount: true)
+        for mode in [Diff.Mode.forward(connectedDay: "2026-10-01", cut: cut), .history(cut: cut)] {
+            let ops = Diff.diff(derived: derived([("14", 9), ("17", 1)]), existing: existing, mode: mode)
+            #expect(say(ops) == ["- 15", "17 = 1"])
+        }
+    }
+
+    /// A value first seen before what was read looks new on the next day it
+    /// comes up. The last day counted, and those after, may grow.
+    @Test func firstTimesCutShort() {
+        let held = [entry("12", 4), entry("15", 2), entry("17", 3), entry("20", 1)]
+        let days = derived([("12", 6), ("15", 1), ("17", 5), ("18", 2), ("20", 3), ("21", 1)])
+        func ops(from day: String?) -> [String] {
+            say(Diff.diff(derived: days, existing: held, mode: .history(cut: Diff.Cut(reached: "2026-10-10", firstTimesFrom: day))))
+        }
+        #expect(ops(from: "") == ["15 = 1", "20 = 3", "21 = 1"])
+        #expect(ops(from: "2026-10-15") == ["12 = 6", "15 = 1", "20 = 3", "21 = 1"], "nothing was counted before that")
+        #expect(ops(from: nil) == ["12 = 6", "15 = 1", "17 = 5", "18 = 2", "20 = 3", "21 = 1"], "not a count of first times")
     }
 
     /// The 3rd holds two books, then one; the 20th only a whole read.
@@ -63,8 +103,8 @@ import Testing
         #expect(ops([("03", 2)], [], connected) == ["03 = 2"])
         #expect(ops([("03", 2)], [entry("03", 2)], connected).isEmpty)
         #expect(ops([("03", 1)], [entry("03", 2)], connected) == ["03 = 1"])
-        #expect(ops([("03", 1)], [entry("03", 2), entry("02", 1)], .history(capped: true)) == ["03 = 1"])
-        #expect(ops([("03", 1)], [entry("03", 1), entry("02", 1)], .history(capped: false)) == ["- 02"])
+        #expect(ops([("03", 1)], [entry("03", 2), entry("02", 1)], .history(cut: Diff.Cut(reached: "2026-10-01"))) == ["03 = 1"])
+        #expect(ops([("03", 1)], [entry("03", 1), entry("02", 1)], .history()) == ["- 02"])
     }
 
     /// `Number(prev) !== Number(value)`.
@@ -102,13 +142,13 @@ import Testing
                             existing: existing, mode: .health(deletableDays: ["2026-10-17"]), compareKeys: nil)
         #expect(ops == [.delete(rkey: "c", date: "2026-10-17"), .put(night("b", 60, end: "y")), .put(night("d", 30, end: "x"))],
                 "one logged by hand that day doesn't hold the day, only its own rkey")
-        let byValue = Diff.diff(derived: [night("b", 60, end: "y")], existing: [held("b", 60, end: "x")], mode: .history(capped: true))
+        let byValue = Diff.diff(derived: [night("b", 60, end: "y")], existing: [held("b", 60, end: "x")], mode: .history(cut: Diff.Cut(reached: "2026-10-01")))
         #expect(byValue.isEmpty)
     }
 
     @Test func theLastOfTwo() {
-        let ops = Diff.diff(derived: derived([("03", 1), ("03", 4)]), existing: [], mode: .history(capped: false))
+        let ops = Diff.diff(derived: derived([("03", 1), ("03", 4)]), existing: [], mode: .history())
         #expect(say(ops) == ["03 = 4"])
-        #expect(Diff.diff(derived: [], existing: [], mode: .history(capped: false)).isEmpty)
+        #expect(Diff.diff(derived: [], existing: [], mode: .history()).isEmpty)
     }
 }
