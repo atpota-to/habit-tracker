@@ -9,6 +9,12 @@ import { logger } from './logger.js';
 
 const cursorPath = path.resolve(process.cwd(), config.cursorFile);
 
+/** Whole or not at all: a stop half way through leaves the file as it was, not empty. */
+export function saveFile(file, text) {
+  fs.writeFileSync(`${file}.new`, text);
+  fs.renameSync(`${file}.new`, file);
+}
+
 let latest = null;
 const underWay = new Set(); // events still being dealt with, in the order they came
 
@@ -48,7 +54,7 @@ export async function saveCursor(flush) {
   if (cursor == null) return;
   await flush();
   try {
-    fs.writeFileSync(cursorPath, String(cursor));
+    saveFile(cursorPath, String(cursor));
     logger.debug('Saved cursor', { cursor });
   } catch (err) {
     logger.error('Failed to save cursor', { err });

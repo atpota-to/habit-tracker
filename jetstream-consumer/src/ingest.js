@@ -48,12 +48,12 @@ export async function ingest(did, collection, rec, { notify = true, skip } = {})
  * host doesn't answer: what was read until then isn't the whole. `read.bytes`
  * counts what came.
  */
-export async function* listRecords(pds, did, collection, { until = Infinity, read = { bytes: 0 } } = {}) {
+export async function* listRecords(pds, did, collection, { until = Infinity, read = { bytes: 0 }, limit = PAGE, bytes = PAGE_BYTES } = {}) {
   const seen = new Set();
   let cursor;
   do {
-    const url = `${pds}/xrpc/com.atproto.repo.listRecords?repo=${encodeURIComponent(did)}&collection=${collection}&limit=${PAGE}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
-    const got = await network.get(url, { ms: Math.min(PAGE_MS, until - Date.now()), bytes: PAGE_BYTES });
+    const url = `${pds}/xrpc/com.atproto.repo.listRecords?repo=${encodeURIComponent(did)}&collection=${collection}&limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+    const got = await network.get(url, { ms: Math.min(PAGE_MS, until - Date.now()), bytes });
     read.bytes += got?.size ?? 0;
     if (got?.status !== 200 || !Array.isArray(got.json?.records)) {
       throw Object.assign(new Error(`listRecords: ${got ? `status ${got.status}` : 'no answer'}`), { answered: Boolean(got) });
@@ -63,6 +63,20 @@ export async function* listRecords(pds, did, collection, { until = Infinity, rea
     if (seen.has(cursor)) return;
     seen.add(cursor);
   } while (cursor && Date.now() < until);
+}
+
+/** True when the host, asked for one record of each kind, has none; false when it has, or didn't say. */
+export async function hasNone(pds, did, { ms = 60_000 } = {}) {
+  const until = Date.now() + ms;
+  try {
+    for (const collection of WANTED_COLLECTIONS) {
+      const first = await listRecords(pds, did, collection, { until, limit: 1, bytes: 256_000 }).next();
+      if (!first.done) return false;
+    }
+  } catch {
+    return false;
+  }
+  return Date.now() < until;
 }
 
 /**

@@ -3,7 +3,7 @@
 // this machine. `npm run check`.
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import fs, { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -1260,6 +1260,22 @@ async function main() {
     for (const table of ALL_TABLES) ok(forgets.includes(`'${table}'`) && knows.includes(`trackerapp.${table}\n`), `${table} is one it knows and forgets`);
   });
 
+  await group('a host that lists no collections of anyone’s', async () => {
+    for (const [what, repo, stays] of [
+      ['but shows the records', { [`${C}entry`]: [['1', {}]] }, true],
+      ['and fails when asked for each', { [`${C}progress`]: () => ({ status: 500 }) }, true],
+      ['and has none', {}, false],
+    ]) {
+      const w = world();
+      await w.has(w.ann);
+      net.repos.set(w.ann, { ...repo, describe: { status: 200, json: { did: w.ann, collections: [] } } });
+      const all = w.accounts.weekly();
+      await w.pass(3000);
+      await all;
+      ok(net.asked.includes(`describeRepo ${w.ann}`) && db.uris('entry').length > 0 === stays, `${what}: the copy ${stays ? 'stays' : 'goes'}`);
+    }
+  });
+
   await group('where a restart begins', async () => {
     const kept = () => readFileSync(process.env.CURSOR_FILE, 'utf8');
     let open;
@@ -1280,6 +1296,17 @@ async function main() {
     written();
     await saving;
     same(kept(), '12', 'then after what was done with by then');
+    const real = fs.writeFileSync;
+    try {
+      fs.writeFileSync = (file) => {
+        real(file, ''); // stopped, or no room left, half way through
+        throw new Error('stopped');
+      };
+      await saveCursor(async () => {});
+    } finally {
+      fs.writeFileSync = real;
+    }
+    same(kept(), '12', 'and a stop while it is saved leaves the one before');
   });
 
   await group('the whole of it, started and stopped', async () => {
