@@ -85,8 +85,9 @@ public enum HealthDerivation {
     // MARK: Read together
 
     /// A tracker's entries as this device shows them (25 §9.5 step 3): the
-    /// stored ones, a copied one as Apple Health has it now, and what was
-    /// never copied. In entry-time order.
+    /// stored ones, a day's copied figure as Apple Health has it now, and what
+    /// was never copied. A copied session is shown as stored: its owner may
+    /// have written on it, or changed its times. In entry-time order.
     public static func view(stored: [EntryRef], overlay: [EntryRef], of tracker: TrackerRef) -> [EntryRef] {
         guard !overlay.isEmpty else { return stored }
         let read = Dictionary(overlay.map { ($0.rkey, $0) }, uniquingKeysWith: { _, last in last })
@@ -94,7 +95,7 @@ public enum HealthDerivation {
         var held: Set<String> = [], days: Set<String> = []
         var rows = stored.map { entry in
             held.insert(entry.rkey)
-            if jsTruthy(entry.value["auto"]) { return read[entry.rkey] ?? entry }
+            if jsTruthy(entry.value["auto"]) { return oneADay ? read[entry.rkey] ?? entry : entry }
             // Another client may have logged the day under a key of its own.
             if oneADay, let day = entry.value["date"]?.stringValue { days.insert(day) }
             return entry

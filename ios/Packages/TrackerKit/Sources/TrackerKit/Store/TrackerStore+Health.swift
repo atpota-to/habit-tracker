@@ -468,6 +468,7 @@ extension TrackerStore {
             ops.removeAll { $0.date == today }
             copyTodayLater(uri, after: left)
         }
+        if tracker.substrate?.usesDayRkey != true { ops.removeAll { op in held.contains { $0.rkey == op.rkey && isLeft($0, by: op) } } }
         guard !ops.isEmpty else { return }
         if ops.contains(where: { $0.date == today }) { healthSession.todayCopiedAt[uri] = timers.now }
         var gone: [String] = [], puts: [(rkey: String, value: JSONObject)] = []
@@ -480,6 +481,20 @@ extension TrackerStore {
         keepCopies(puts, deleting: gone, of: tracker)
     }
 
+    /// A session is copied once. Apple Health never changes one, so other times
+    /// or another category are its owner's; and one with a note stays when it
+    /// goes from there, as a workout does (I-85).
+    private func isLeft(_ held: RepoRecord, by op: AutoEntryDiff.Op) -> Bool {
+        if case .put = op { return true }
+        return !Self.isOnlyACopy(held)
+    }
+
+    /// Is an entry as the app copied it? A day corrected by hand is `auto` no
+    /// more, and a session someone wrote on has their note.
+    static func isOnlyACopy(_ entry: RepoRecord) -> Bool {
+        jsTruthy(entry.value["auto"]) && !jsTruthy(entry.value["note"])
+    }
+
     /// Writes copies into a tracker of days or sessions, and takes others out,
     /// in one change.
     func keepCopies(_ puts: [(rkey: String, value: JSONObject)], deleting gone: [String] = [], of tracker: RepoRecord) {
@@ -490,7 +505,7 @@ extension TrackerStore {
         entriesByTracker[uri] = Array(rows.values).inEntryOrder()
         if tracker.substrate == .time { findTimerConflicts() }
         persist()
-        enqueueBatch(gone.map { BatchItem(type: .delete, collection: entry.nsid, rkey: $0, space: tracker.spaceURI, origin: Self.healthOrigin) }
+        enqueueBatch(gone.map { BatchItem(type: .delete, collection: entry.nsid, rkey: $0, space: tracker.spaceURI, origin: Self.healthOrigin, base: ["auto": true]) }
             + puts.map { BatchItem(type: .put, collection: entry.nsid, rkey: $0.rkey, record: $0.value, origin: Self.healthOrigin) })
     }
 

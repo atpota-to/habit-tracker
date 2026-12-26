@@ -1669,6 +1669,9 @@ In `Store/TrackerStore+Health.swift` (02 file, 20 engine, this gate):
    `deletableDays` limited to published days the window vouches for. Puts are
    stamped `auto: true`, `backfill` from the decision, `visibility:
    "unlisted"`. A held entry is never enqueued; it stays in the overlay.
+   A copied session is never put again: Apple Health doesn't change one, so
+   other times, another category or a note are its owner's; and one with a
+   note stays when it is deleted there, as a workout does (I-85).
    A workout tracker takes 20 §7.6's path instead (`HealthWorkouts.plan`,
    then each copy checked with `HealthGate.publish`, then one 02
    `importWorkouts` call with `visibility: "unlisted"` and `origin:
@@ -1676,8 +1679,9 @@ In `Store/TrackerStore+Health.swift` (02 file, 20 engine, this gate):
    `widened` included, and its row split (entry, part, route) is 08
    `fieldPrivacy.splitRow`'s, as §2.2 shows.
 3. **The view.** `effectiveEntriesByTracker`: for a tracker this device
-   reads, its stored entries with each stored `auto` entry replaced by the
-   overlay entry of the same rkey, plus the overlay entries that match no
+   reads, its stored entries with each stored `auto` entry of a day replaced by
+   the overlay entry of the same rkey (a stored session stands: it may carry a
+   note or its owner's times), plus the overlay entries that match no
    stored entry; an overlay entry whose rkey matches a stored **manual**
    entry is dropped (a hand-logged number day keeps its entry, as C-9's
    diff skips it). For every other tracker, stored entries only. This
@@ -1697,6 +1701,14 @@ In `Store/TrackerStore+Health.swift` (02 file, 20 engine, this gate):
    the personal space), so no private part lands for an entry that didn't. As
    built a queued copy is dropped too when it holds a column or a route that
    the tracker's settings no longer allow there.
+   **Never over the person's own.** A phone that Apple Health wakes may have
+   read the account hours ago. A copy of a session, a workout or the past is
+   put with `swapRecord: null`. For a day's figure, and for a delete by a pass
+   (its op has a `base`), the drain first asks the host for the entry: a put
+   names the version it read, or null where that isn't `auto`, and a delete goes
+   only while it is `auto` and without a note. What is refused leaves the queue
+   without a word, and the account is read again. A space has no swap and isn't
+   asked.
 5. **Stopping purges** the outbox: stop copying, stop reading, unlink and
    stop everything remove that tracker's queued `origin: "health"` puts and
    their part ops
