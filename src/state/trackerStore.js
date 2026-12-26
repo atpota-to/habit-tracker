@@ -53,7 +53,7 @@ import { initCheckinDevice, forgetCheckinDevice, forgetCheckinDeviceAccount, set
 import { forgetChallengesOnDevice } from './challengeDevice.js'
 import { withoutDeviceFields } from '../utils/checkin.js'
 import { mergeOccurrenceValues, sameOccurrence } from '../utils/checkinFlowMerge.js'
-import { isRecordNotFound } from '../utils/recordNotFound.js'
+import { isRecordMissing, isRecordNotFound } from '../utils/recordNotFound.js'
 
 let agent = null
 let did = null
@@ -825,10 +825,15 @@ async function clockTracker(running) {
     const { data } = await agent.com.atproto.repo.getRecord({ repo, collection, rkey })
     return data?.value ? { uri: running.trackerUri, cid: data.cid || null, rkey, substrate: 'time', value: data.value } : null
   } catch (e) {
-    if (!isRecordNotFound(e) && retryable(e)) throw e
+    const list = async () => ({ records: await svc.loadTrackersOfKind(agent, did, 'time') })
+    if (await isRecordMissing(e, rkey, list)) return null
+    if (retryable(e) || e.status === 404) throw unread(e)
     return null
   }
 }
+// A read that says nothing, as one to try again: a 404 that isn't the host's
+// word (utils/recordNotFound.js) comes from in front of one that is away.
+const unread = (e) => (e?.status === 404 ? new Error('The record wasn’t read') : e)
 // End a clock another one replaced, as a session on `tracker` ending at
 // `endedAt`. Nothing for a tracker that's gone or archived, or under a second;
 // nor when its session is there already: it was stopped since, or this comes
@@ -3200,7 +3205,7 @@ async function yieldsToAnotherClock(op) {
   try {
     theirs = clockFrom((await svc.loadRunningTimer(agent, did))?.value)
   } catch (e) {
-    if (retryable(e)) throw e
+    if (retryable(e) || e.status === 404) throw unread(e)
     return false
   }
   if (gen !== sessionGen || !theirs || isLocalClock(theirs) || op.clocks.includes(theirs.startedAt)) return false
@@ -6197,16 +6202,17 @@ export async function saveProfile(fields = {}) {
   return { ok: true }
 }
 
-// Read the user's raw Bluesky profile record (or null). Onboarding uses this to
-// detect whether they already have a Bluesky profile before offering to import.
+// Read the user's raw Bluesky profile record, to see whether there is one to
+// import. null when there is none; throws when it couldn't be read.
 export async function getBskyProfileRecord() {
   if (!agent || !did) return null
-  return svc.loadBskyProfileRecord(agent, did).catch(() => null)
+  return svc.loadBskyProfileRecord(agent, did)
 }
 
 // Copy the user's existing Bluesky profile into our custom profile record. The
 // avatar/banner blobs are re-referenced by CID from the same repo (no re-upload).
 // Returns { ok, empty } — `empty` when there was no Bluesky profile to import.
+// Throws when it couldn't be read.
 export async function importBskyProfile() {
   const bsky = await getBskyProfileRecord()
   if (!bsky) return { ok: false, empty: true }

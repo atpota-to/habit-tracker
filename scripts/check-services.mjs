@@ -240,6 +240,67 @@ await check('someone else’s record, and a challenge you joined, the same way o
   }
 })
 
+// A 404 in words of a host's own: what its list says settles it.
+const OWN_WORDS = { ...NO_ANSWER, 'its own words': () => json({ error: 'NotFound', message: 'Not found' }, 404) }
+for (const who of ['a server error', 'a repo it refuses']) delete OWN_WORDS[who]
+const BLOCK = 'bafyreib2rxk3rybk3aobmv5cjuql3bm2twh4jo5uxgf5kpqcsgz7soitae'
+const row = (rkey) => ({ uri: `at://${ME}/a.b.c/${rkey}`, cid: BLOCK, value: {} })
+const LISTS = {
+  'a whole list without it': [() => json({ records: [] }), true],
+  'one with others in it': [() => json({ records: [row('other')] }), true],
+  'the list has it': [() => json({ records: [row('self')] }), false],
+  'there is more of the list': [() => json({ records: [row('other')], cursor: 'other' }), false],
+  'the list isn’t answered': [() => page('404 page not found', 404, 'text/plain'), false],
+  'a page in its place': [() => page('<html>', 200), false],
+  'a repo it doesn’t have': [() => json({ error: 'InvalidRequest', message: 'Could not find repo' }, 400), false],
+}
+await check('a 404 that doesn’t say is settled by the host’s own list, with one more request; nothing else asks for one', async () => {
+  const T = await load('src/services/trackerService.js')
+  const P = await load('src/utils/firstRunProfile.js')
+  const R = await load('src/utils/didResolver.js')
+  let asked = []
+  const host = (record, list) => (url) => {
+    const nsid = url.pathname.split('.').pop()
+    asked.push([nsid, url.searchParams.get('repo')])
+    return nsid === 'getRecord' ? record() : list()
+  }
+  const saved = globalThis.fetch
+  const doc = { service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: HOST }] }
+  const readers = {
+    'a singleton': (h) => T.loadPreferences(agentThrough(h), ME).then((r) => r === null),
+    'your Bluesky profile': (h) => T.loadBskyProfileRecord(agentThrough(h), ME).then((r) => r === null),
+    'first run’s look for it': async (h) => {
+      const { status } = await P.probeBskyProfile(agentThrough(h), ME)
+      if (status === 'failed') throw new Error('failed')
+      return status === 'absent'
+    },
+    'someone’s record': async (h) => {
+      globalThis.fetch = async (url) => (String(url).startsWith(HOST) ? h(new URL(url)) : json(doc))
+      const e = await thrown(() => R.getRecordFromPds(ME, 'a.b.c', 'self'))
+      if (e && e.code !== 'RecordNotFound') throw e
+      return !!e
+    },
+  }
+  try {
+    for (const [who, read] of Object.entries(readers)) {
+      for (const [how, record] of Object.entries(OWN_WORDS))
+        for (const [what, [list, gone]] of Object.entries(LISTS)) {
+          asked = []
+          const e = await thrown(async () => ok(await read(host(record, list)), 'read as something'))
+          eq([e === null, asked], [gone, [['getRecord', ME], ['listRecords', ME]]], `${who}, ${how}, ${what}`)
+        }
+      for (const [how, record] of Object.entries({ ...NO_RECORD, 'a server error': NO_ANSWER['a server error'], 'a refusal': NO_ANSWER['a repo it refuses'], 'the record': () => json({ uri: `at://${ME}/a.b.c/self`, cid: BLOCK, value: { a: 1 } }) })) {
+        asked = []
+        await thrown(() => read(host(record, () => json({ records: [] }))))
+        eq(asked.length, 1, `${who}: one request after ${how}`)
+      }
+    }
+    ok(await readers['someone’s record'](host(OWN_WORDS['its own words'], () => json({ records: null }))), 'null is some hosts’ empty list')
+  } finally {
+    globalThis.fetch = saved
+  }
+})
+
 /* ------------------------------------------------- a 200 that is no answer */
 
 const PERSONAL = `at://${ME}/space/to.atpota.tracker.personal/self`
@@ -818,6 +879,46 @@ await check('access given in another tab: asking for it learns it is there', asy
     eq(c.hasWriteAccess(NSID), true)
   } finally {
     Object.assign(globalThis, saved)
+    delete globalThis.localStorage
+  }
+})
+
+/* ------------------------------------------------- your Bluesky profile */
+
+await check('Edit profile: a Bluesky profile that wasn’t read is not “none”, and asked again', async () => {
+  let answer = NO_ANSWER['a server error']
+  const { H, Sync, Store, React } = await load(
+    { H: 'src/hooks/useProfileDraft.js', Sync: 'src/state/syncStore.js', Store: 'src/state/trackerStore.js', React: 'react' },
+    { react: HOOKED.react, 'useAuth.js': HOOKED['useAuth.js'], 'useAvatarUrl.js': 'export const useAvatarUrl = () => null' },
+  )
+  device()
+  const profile = () => json({ uri: `at://${ME}/app.bsky.actor.profile/self`, cid: BLOCK, value: { displayName: 'Alex' } })
+  const client = agentThrough((url) => (url.searchParams.get('collection') === 'app.bsky.actor.profile' ? answer() : url.pathname.endsWith('getRecord') ? NO_RECORD['the reference PDS']() : json({ records: [] })))
+  const form = React.renderHook(() => H.useProfileDraft())
+  form.render()
+  const said = async () => {
+    await tick(60)
+    return [form.result.hasBsky, form.result.bskyFailed, form.result.lookingForBsky]
+  }
+  try {
+    Store.initTrackers(client, ME, 'me.test')
+    eq(await said(), [false, true, false], 'it didn’t load, which is not that there is none')
+    answer = profile
+    form.result.lookForBsky()
+    eq(await said(), [true, false, false], 'Try again finds it')
+    answer = NO_ANSWER['a front server’s page']
+    eq(await thrown(() => Store.importBskyProfile()).then((e) => !!e), true, 'nor is importing one that can’t be read “none to import”')
+    form.result.lookForBsky()
+    eq(await said(), [false, true, false])
+    Sync.setSync({ online: false })
+    answer = NO_RECORD['the reference PDS']
+    eq(await said(), [false, true, false], 'offline, nothing is asked')
+    Sync.setSync({ online: true })
+    eq(await said(), [false, false, false], 'the connection back, it is asked again: there is none')
+    eq(await Store.importBskyProfile(), { ok: false, empty: true })
+  } finally {
+    form.unmount()
+    Store.resetTrackers()
     delete globalThis.localStorage
   }
 })
