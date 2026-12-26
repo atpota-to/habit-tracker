@@ -661,7 +661,7 @@ export function newestFirst(entries = []) {
 /** `{ [fieldKey]: scale }` for a schema, what `rowRollup` and `rollupSeries` read. */
 export function fieldScalesOf(fields = []) {
   const m = {}
-  for (const f of fields || []) m[f.key] = f.scale || 0
+  for (const f of fields || []) if (f) m[f.key] = f.scale || 0
   return m
 }
 

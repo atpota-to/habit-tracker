@@ -379,6 +379,29 @@ import Testing
         #expect(stored("   ") == nil)
     }
 
+    /// A record has only whole numbers, and safe ones: a figure past them is
+    /// never written, and its column is named so the save is refused.
+    @Test(arguments: ["1e400", "-1e400", "Infinity", "1e30", "9007199254740992"])
+    func aFigureTooLarge(_ big: String) {
+        let draft = Self.texts(["lift": "Squat", "reps": "5", "weight": big])
+        #expect(Self.metric.draftToFields(Self.strength, draft: draft) == Self.values([["key": "lift", "text": "Squat"], ["key": "reps", "value": 5]]))
+        #expect(Self.metric.missingRequired(Self.strength, draft: draft).map(\.label) == ["Weight"])
+        // Named though it isn't required, and in a measured column too.
+        let load = Self.defs([["key": "load", "label": "Load", "type": "number", "dimension": "mass", "unit": "g", "scale": 1]])
+        let tracker = RepoRecord(uri: "at://did:plc:me/to.atpota.tracker.dataset/load", rkey: "load", collection: "to.atpota.tracker.dataset",
+                                 value: ["fields": .array(load.map { .object($0.raw) })])
+        #expect(Self.metric.draftToFields(load, draft: Self.texts(["load": big]), tracker: tracker).isEmpty)
+        #expect(Self.metric.missingRequired(load, draft: Self.texts(["load": big]), tracker: tracker).map(\.key) == ["load"])
+        #expect(Self.metric.unheldFigures(Self.strength, draft: Self.texts(["weight": big])).map(\.key) == ["weight"])
+    }
+
+    @Test func theLargestFigureKept() {
+        let draft = Self.texts(["weight": "900719925474099.1"])
+        #expect(Self.metric.draftToFields(Self.strength, draft: draft) == Self.values([["key": "weight", "value": 9_007_199_254_740_991]]))
+        #expect(Self.metric.unheldFigures(Self.strength, draft: draft).isEmpty)
+        #expect(Self.metric.unheldFigures(Self.strength, draft: Self.texts(["lift": "1e400", "weight": ""])).isEmpty, "words, and nothing typed")
+    }
+
     // MARK: 04 §5.16, the page's summaries
 
     @Test func headlines() {

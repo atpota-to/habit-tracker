@@ -203,7 +203,7 @@ public struct WorkoutForm: Sendable {
                 return .fix(.cell(row: row.id, key: WorkoutKey.moving.rawValue))
             }
         }
-        for row in rows where !written(row).isEmpty {
+        for row in rows where !written(row).isEmpty || holdsUnheld(row) {
             let missing = schema.missingRequired(open, draft: row.draft, tracker: tracker, seed: row.seed)
             guard let first = missing.first else { continue }
             error = "\(name(of: row)) needs \(missing.map { $0.label.lowercased() }.joined(separator: " and "))."
@@ -225,6 +225,12 @@ public struct WorkoutForm: Sendable {
 
     private func written(_ row: Row) -> [FieldValue] {
         schema.draftToFields(openFields, draft: row.draft, tracker: tracker, seed: row.seed)
+    }
+
+    /// A row with a figure too large to keep is no blank one, even with
+    /// nothing else in it.
+    private func holdsUnheld(_ row: Row) -> Bool {
+        !schema.unheldFigures(openFields, draft: row.draft, tracker: tracker, seed: row.seed).isEmpty
     }
 
     private mutating func add(_ draft: RowDraft, _ seed: EntryRef?) {
