@@ -15,10 +15,17 @@
 // `accounts` lists the ones this device has signed in with (signed out ones
 // too), `switchAccount(did)` moves to another signed in here (the page
 // reloads as it), `signOutAccount(did)` ends another one's session here,
-// `forgetAccount(did)` takes a signed-out one off the list and
-// `checkAccounts()` asks the backend which saved sessions still stand.
+// `forgetAccount(did)` takes a signed-out one off this device with everything
+// it left here (`forgetCosts(did)` says what would be lost) and
+// `checkAccounts()` asks the backend which saved sessions still stand, once
+// at each launch online too.
 // Signing out of the account you're in carries on as the next one signed in
 // here, when there is one.
+//
+// Delete account (docs/design/account-deletion.md): this is where the client
+// hears that an account's data was deleted (`onDataDeleted`), where a page
+// learns which account it started with (deletionStore#pageStartsWith), and
+// where leaving the account stops its runner (`pauseDeletion`).
 //
 // Write access beyond the app's own lexicons is asked for when it's needed:
 // `hasWriteAccess(nsid)` (true / false / null when unknown) and
@@ -32,6 +39,8 @@ import { resetLibraries } from '../state/libraryStore.js'
 import { settleDeviceSignOut } from '../state/checkinDevice.js'
 import { countOps } from '../state/outbox.js'
 import { pushToast } from '../state/toastStore.js'
+import { pageLeaves, pageSignedIn, pageStartsWith, readFlag, removeFlag, sayAfterReload, watchDeletion } from '../state/deletionStore.js'
+import { eraseAccountOnDevice, heardDeleted, pauseDeletion } from '../services/accountDeletionService.js'
 
 const useBackend = import.meta.env.VITE_USE_BACKEND_OAUTH !== 'false'
 
@@ -75,6 +84,11 @@ function setState(patch) {
   _subs.forEach((fn) => fn(_state))
 }
 
+/** The one client, for what runs before React does (main.jsx). */
+export function getOAuthClient() {
+  return getClient()
+}
+
 function getClient() {
   if (!_client) {
     if (!useBackend) {
@@ -91,13 +105,32 @@ function watchClient(client) {
   if (_watching) return
   _watching = true
   client.onAccountsChange((accounts) => setState({ accounts }))
+  // The account's data was deleted, on another device or by a call of this
+  // one's whose answer was lost: gone from here too, then said.
+  client.onDataDeleted(async (did) => {
+    const r = await heardDeleted(did, client)
+    if (r.running) return
+    if (r.inUse && typeof window !== 'undefined') {
+      if (r.words) sayAfterReload(r.words)
+      rememberSession(!!client.nextAccount())
+      pageLeaves()
+      window.location.replace('/')
+      return
+    }
+    setState({ accounts: client.accounts() })
+    if (r.words) pushToast(r.words, 'info', 8000)
+  })
+  watchDeletion(() => (_state.isAuthenticated ? client.userDid : null))
   client.onChange((s) => {
     if (!_state.isAuthenticated) return
     const wasOffline = _state.offline
     setState({ offline: s.offline, needsSignIn: s.needsSignIn, signInReason: s.signInReason, session: s.session || _state.session })
     // Back from an offline launch: the spaces probe ran without the backend
     // (or on cached capabilities), so ask again now that it can answer.
-    if (wasOffline && !s.offline) refreshSpaces().catch(() => {})
+    if (wasOffline && !s.offline) {
+      refreshSpaces().catch(() => {})
+      askAboutOthers(client)
+    }
   })
   if (typeof window === 'undefined') return
   const recheck = () => {
@@ -111,14 +144,28 @@ function watchClient(client) {
   }
 }
 
+// Which of the other accounts' sessions still stand, once a visit: one of
+// them may have been deleted on another device.
+let _askedAboutOthers = false
+function askAboutOthers(client) {
+  if (_askedAboutOthers || client.offline || (typeof navigator !== 'undefined' && navigator.onLine === false)) return
+  _askedAboutOthers = true
+  client.checkAccounts().catch(() => {})
+}
+
 async function ensureInit() {
   if (_initPromise) return _initPromise
   _initPromise = (async () => {
     const client = getClient()
     watchClient(client)
     try {
-      const { authenticated, session } = await client.initialize()
+      const { authenticated, session, deleted } = await client.initialize()
+      if (deleted) return // the page is on its way to whoever is next (onDataDeleted)
       rememberSession(authenticated)
+      if (authenticated) {
+        pageStartsWith(client.userDid)
+        if (client.signedInNow) pageSignedIn(client.signedInNow)
+      }
       setState({
         isReady: true,
         isAuthenticated: authenticated,
@@ -129,6 +176,7 @@ async function ensureInit() {
         signInReason: authenticated ? client.signInReason : null,
         accounts: client.accounts(),
       })
+      askAboutOthers(client)
     } catch (e) {
       rememberSession(false)
       setState({ isReady: true, isAuthenticated: false, session: null, authError: e.message, offline: false, needsSignIn: false, signInReason: null, accounts: client.accounts() })
@@ -174,6 +222,7 @@ async function signOutEverywhere(opts) {
   _clockWarnedAt = 0
   const client = getClient()
   const carryOn = !!client.nextAccount()
+  pageLeaves()
   const { next } = await client.signOut()
   resetTrackers({ forgetSnapshot: true, keepDeviceSubscription: carryOn })
   resetSpaces({ forgetCache: true })
@@ -199,6 +248,7 @@ const SWITCH_FLUSH_MS = 4000
 async function unsyncedChanges() {
   const from = getClient().userDid
   if (!from) return 0
+  if (readFlag(from)) return 0 // being deleted: nothing of it will sync
   await Promise.race([flush().catch(() => {}), wait(SWITCH_FLUSH_MS)])
   return countOps(from).catch(() => 0)
 }
@@ -225,6 +275,8 @@ async function switchAccount(toDid, opts = {}) {
   const r = await client.switchTo(toDid)
   setState({ accounts: client.accounts() })
   if (!r.ok) return r
+  pauseDeletion()
+  pageLeaves()
   rememberSession(true)
   // `to`: a same-origin path to land on (the sign-in page's deep link), else Home.
   const to = typeof opts.to === 'string' && /^\/(?!\/)/.test(opts.to) ? opts.to : '/'
@@ -250,14 +302,25 @@ async function signOutAccount(otherDid, opts = {}) {
   return { ok: true }
 }
 
-/** Take a signed-out account off this device, with what it left here. */
-function forgetAccount(otherDid) {
+/** What forgetting an account would lose: `{ unsent, flagged }`, its changes never sent and a deletion begun. */
+async function forgetCosts(otherDid) {
+  return { unsent: await countOps(otherDid).catch(() => 0), flagged: !!readFlag(otherDid) }
+}
+
+/**
+ * Take a signed-out account off this device, with everything it left here
+ * (accountDeletionService#eraseAccountOnDevice: its queue too). Resolves
+ * false for the account in use or one still signed in, and when the device
+ * wouldn't let go of all of it: then it is still listed.
+ */
+async function forgetAccount(otherDid) {
   const client = getClient()
-  if (!client.forgetAccount(otherDid)) return false
-  forgetAccountOnDevice(otherDid, { keepDeviceSubscription: true })
-  forgetSpacesCacheOf(otherDid)
+  const entry = client.accounts().find((a) => a.did === otherDid)
+  if (!entry || entry.signedIn || entry.active) return false
+  const { ok } = await eraseAccountOnDevice(otherDid, { client })
+  if (ok) removeFlag(otherDid)
   setState({ accounts: client.accounts() })
-  return true
+  return ok
 }
 
 // Stable across renders, so an effect can depend on it.
@@ -274,7 +337,10 @@ export function useAuth() {
   }, [])
 
   // `opts.redirectPath`: where OAuth returns (default: this page's path).
-  const login = (handle, opts) => getClient().signIn(handle, opts)
+  const login = (handle, opts) => {
+    pauseDeletion()
+    return getClient().signIn(handle, opts)
+  }
   // Legacy callers pass the click event (onClick={logout}); it has no
   // `reload` or `discardClock`, so it behaves like the default.
   const logout = (opts) => signOutEverywhere(opts)
@@ -295,6 +361,7 @@ export function useAuth() {
     unsyncedChanges,
     signOutAccount,
     forgetAccount,
+    forgetCosts,
     checkAccounts,
   }
 }

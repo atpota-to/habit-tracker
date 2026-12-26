@@ -8,6 +8,14 @@
  * account-creation flow (choose a handle, agree to terms, pass anti-abuse
  * checks); when the visitor finishes, the host redirects back here signed in.
  *
+ * `accountPath`, given to no host yet, is the page of a host's own on which one
+ * account is deleted, with `<did>` where its DID goes
+ * ('/account/u/<did>/manage'). Without one Delete account opens the host's
+ * /account, which shows whichever account the browser is signed in to there.
+ * A host gets one once it has been seen to lead to Delete account signed out,
+ * signed in, and signed in as another (docs/design/account-deletion.md §12,
+ * §19.4).
+ *
  * `region` is the geographic location of the host's servers (where the account's data lives).
  */
 export const PDS_HOSTS = [
@@ -41,3 +49,6 @@ export const PDS_HOSTS = [
     region: 'United States',
   },
 ]
+
+/** A sign-in host's `accountPath` ('bsky.social'), or null. */
+export const accountPathOf = (host) => PDS_HOSTS.find((h) => h.domain === host)?.accountPath || null
