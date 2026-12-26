@@ -167,7 +167,7 @@ import Testing
         #expect(flow.leave(by: .switching(Self.mira), online: false) == true)
         #expect(flow.busyWords(did: Self.mira.did) == "Switching" && flow.busyWords(did: Self.jonas.did) == nil && flow.isSwitching)
         #expect(flow.leave(by: .back(Self.jonas), online: true) == false)
-        #expect(flow.sent(leaving: 0, by: .switching(Self.mira)) && flow.isSwitching)
+        #expect(flow.sent(leaving: ChangesLeft(), by: .switching(Self.mira)) && flow.isSwitching)
         // Refused, its host is next, whose address nothing looked up.
         #expect(flow.refused(online: true) && !flow.isSwitching && flow.busyWords(did: Self.mira.did) == "Opening your host")
         // Refused offline, it stops there.
@@ -196,13 +196,13 @@ import Testing
         var flow = AccountsFlow()
         #expect(flow.confirm() == nil)
         _ = flow.leave(by: .switching(Self.mira), online: true)
-        #expect(flow.sent(leaving: 3, by: .switching(Self.mira)) == false)
-        #expect(flow.asking == AccountsFlow.Question(pending: 3, departure: .switching(Self.mira)) && flow.leaving == nil)
+        #expect(flow.sent(leaving: ChangesLeft(pending: 3, unkept: 1), by: .switching(Self.mira)) == false)
+        #expect(flow.asking == AccountsFlow.Question(pending: 3, unkept: 1, departure: .switching(Self.mira)) && flow.leaving == nil)
         #expect(flow.leave(by: .back(Self.jonas), online: true) == false)
         flow.stay()
         #expect(flow.asking == nil && flow.leaving == nil && flow.step == .list)
         _ = flow.leave(by: .switching(Self.mira), online: true)
-        _ = flow.sent(leaving: 1, by: .switching(Self.mira))
+        _ = flow.sent(leaving: ChangesLeft(pending: 1), by: .switching(Self.mira))
         #expect(flow.confirm() == .switching(Self.mira))
         #expect(flow.asking == nil && flow.isSwitching)
     }

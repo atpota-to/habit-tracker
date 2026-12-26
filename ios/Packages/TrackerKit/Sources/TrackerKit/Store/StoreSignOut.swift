@@ -79,10 +79,13 @@ import Foundation
         store.settleLocalClock()
     }
 
-    /// `unsyncedChanges()`: how many writes are left after trying to send them
-    /// for at most 4 s.
-    public func flushPending() async -> Int {
-        await store.unsyncedChanges()
+    /// `changesLeft()`: the writes left after trying to send them for at most 4 s.
+    public func flushPending() async -> ChangesLeft {
+        await store.changesLeft()
+    }
+
+    public func unkeptChanges() async -> Int {
+        await store.unkeptChanges()
     }
 
     public func deviceClock(of did: String) -> Bool {

@@ -108,8 +108,8 @@ import TrackerKit
         findHost(of: departure)
         Task {
             guard await router.canLeave(under: id) else { return closed() }
-            let pending = await auth.unsyncedChanges()
-            guard isOpen, flow.sent(leaving: pending, by: departure) else { return }
+            let left = await auth.changesLeft()
+            guard isOpen, flow.sent(leaving: left, by: departure) else { return }
             await go(by: departure)
         }
     }

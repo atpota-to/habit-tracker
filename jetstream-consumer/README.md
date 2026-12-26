@@ -120,13 +120,19 @@ Jetstream ws ──▶ router (index.js) ──▶ batch writer (db.js) ──�
   in-flight-deduped, and refreshed on firehose identity (rename) events.
 - **Batched, de-duplicated writes** (`src/db.js`) — buffered per table, de-duped
   by conflict key (fixes "ON CONFLICT cannot affect row twice"), deletes before
-  upserts. A database that doesn't answer is asked twice more; a value it refuses
-  costs that record, not the batch (whoever else's are in it).
+  upserts. A database that doesn't answer is asked twice more, then waited for
+  (or for a key it takes: that needs a restart); a value it refuses costs that
+  record, not the batch (whoever else's are in it).
+- **No more than it can hold** (`src/pressure.js`) — over about 16 MB
+  (`HOLD_MAX_BYTES`) of records that aren't written yet, both sockets wait until
+  they are. A flood of long records, or a database that is away, costs time, not
+  the process.
 - **Accounts that leave** (`src/accounts.js`, `sql/028_account_deletion.sql`) — see
   below.
 - **Cursor persistence** (`src/cursor.js`) — resumes from `tracker-cursor.txt`
   (5 s rewind): saved every 5 s at the oldest event that isn't in the database
-  yet, so a restart or a crash loses none that waited for a handle or a host.
+  yet, so a restart or a crash loses none that waited for a handle or a host. The
+  file is replaced whole, never written in place.
 
 ## Accounts that leave
 
@@ -150,7 +156,8 @@ A minute after launch and once a day: old sessions are swept, each account that
 is away is asked about again, and the standings are worked out. Once a week, one
 account a second, every account is looked at, for a notice missed while this was
 down (`tracker-looks.json`, beside the cursor, has the place; deleting it only
-starts the week again). `DRY_RUN` asks all of this and writes none of it.
+starts the week again). A copy goes there only when the host lists none of this
+app's collections and, asked for a record of each, has none. `DRY_RUN` asks all of this and writes none of it.
 
 `sql/028` goes first. Without it this runs as before and says once that accounts
 that leave go unheard. The rules are in

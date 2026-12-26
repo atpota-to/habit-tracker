@@ -9,7 +9,7 @@ import net from 'net';
 
 const PLC = 'https://plc.directory';
 const MAX_BYTES = 256_000; // every answer but a page of records
-const MAX_MARKS = 300_000;
+const MAX_VALUES = 300_000;
 export const ASK_MS = 10_000;
 
 // --- a GET to a stranger's server ---------------------------------------------
@@ -41,13 +41,13 @@ export function publicLookup(name, options, done, resolve = dns.lookup) {
 }
 
 /**
- * Little text can be a great many values: 10 MB of `{},{},…` take 225 MB once
- * read, and this process has 256.
+ * How many values there can be in some JSON. Little text can be a great many:
+ * 10 MB of `{},{},…` take 225 MB once read, and this process has 256.
  */
-function isCostly(text) {
+export function valuesIn(text) {
   let marks = 0;
-  for (const c of text) if (c === 0x2c || c === 0x5b || c === 0x7b) marks += 1; // , [ {
-  return marks > MAX_MARKS;
+  for (let i = 0; i < text.length; i += 1) if (text[i] === 0x2c || text[i] === 0x5b || text[i] === 0x7b) marks += 1; // , [ {
+  return marks;
 }
 
 /** `{ status, json, size }`, `json` undefined when it wasn't any; null when there was no answer. */
@@ -82,7 +82,7 @@ export function publicGet(address, { ms = ASK_MS, bytes = MAX_BYTES, request = h
         const text = Buffer.concat(parts);
         let json;
         try {
-          if (!isCostly(text)) json = JSON.parse(text.toString('utf8'));
+          if (valuesIn(text) <= MAX_VALUES) json = JSON.parse(text.toString('utf8'));
         } catch {
           /* not JSON */
         }

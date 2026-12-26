@@ -18,12 +18,13 @@
 import fs from 'fs';
 import path from 'path';
 import { config } from './config.js';
+import { saveFile } from './cursor.js';
 import { logger } from './logger.js';
 import { WANTED_COLLECTIONS } from './collections.js';
 import { inOrder, isBusy } from './order.js';
 import { drop, droppedSince, flush, forgetAway, isDropped, nextDids, readAway, run, sawActive, undrop, whichWeHold } from './db.js';
 import { askHost, listCollections } from './hosts.js';
-import { readRepo } from './ingest.js';
+import { hasNone, readRepo } from './ingest.js';
 import { isTracked } from './resolver.js';
 
 const DAY = 86_400_000;
@@ -318,7 +319,7 @@ export function createAccounts({ now = Date.now, after = later, looksPath = path
   function savePlace(place) {
     if (config.dryRun) return;
     try {
-      fs.writeFileSync(looksPath, JSON.stringify(place));
+      saveFile(looksPath, JSON.stringify(place));
     } catch (err) {
       logger.warn("Could not save where the week's look is", { err });
     }
@@ -330,8 +331,11 @@ export function createAccounts({ now = Date.now, after = later, looksPath = path
     if (answer.said !== 'active') return undefined;
     const has = await listCollections(answer.pds, did);
     if (!has || WANTED_COLLECTIONS.some((nsid) => has.includes(nsid))) return undefined;
-    // Nothing of ours is there: the last guard for a delete that was missed. What
-    // others sent them (an invitation, before their first record) stays.
+    // Nothing of ours is there: the last guard for a delete that was missed. Asked
+    // for each kind too, since what goes here isn't read again and a host may
+    // list no collections of anyone's. What others sent them (an invitation,
+    // before their first record) stays.
+    if (!(await hasNone(answer.pds, did))) return undefined;
     await flush();
     const out = await run('trackerapp_forget_index', { p_did: did, p_received: false });
     if (out?.board) boardSoon();

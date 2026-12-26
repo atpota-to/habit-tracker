@@ -33,8 +33,8 @@ public struct OutboxOp: Codable, Sendable, Hashable {
     /// When it was queued, in epoch milliseconds: the drain's order.
     public var ts: Int
     /// A check-in occurrence's merge base: the record as this device last saw
-    /// it on the host. The running clock's: the clocks this device knew of
-    /// (`enqueueTimer`). Nothing else's.
+    /// it on the host. The running clock's: the clocks this device knew of,
+    /// and whether it only changes one (`enqueueTimer`). Nothing else's.
     public var base: JSONObject?
     /// A public entry or folder op's: the stamp of the oldest write it stands
     /// for that no pass has sent (`WriteLedger`).

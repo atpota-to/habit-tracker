@@ -1172,12 +1172,19 @@ one's create puts the row back and its delete is dropped as a repeat
   and a delete carries it;
 - in one batch the deletes go before the upserts. The second host's copy no
   longer writes a row twice, so a write the database didn't answer is tried
-  twice more, and what one record does (a date that is none, an address too
-  long for its index, a value nested too deep to be sent) costs that record,
-  not its batch, which holds other people's;
+  twice more, and while it answers nothing at all (or doesn't take our key) the
+  writer waits for it: a delete that came in those minutes would never be heard
+  again. What one record does (a date that is none, an address too long for its
+  index, a value nested too deep to be sent) costs that record, not its batch,
+  which holds other people's;
+- over 16 MB, as they weigh in memory, of records that aren't written yet, both
+  sockets wait until they are (`src/pressure.js`). 300 records of 900 KB from one
+  stranger ended the process, and again at each start, since it began again
+  before them;
 - the cursor is saved at the oldest event that isn't written yet, not at the
   newest received: one that waits for a handle, or for the look at its
-  account, would be lost at a restart;
+  account, would be lost at a restart. The file is replaced whole: one cut off
+  half way reads as none, and everything while the consumer was down is lost;
 - a delete in a collection that notifies also deletes the notification it
   caused (`reason_uri`), which holds a copy of the record and is left behind
   today.
@@ -1248,9 +1255,12 @@ table above, except that
 
 - **no answer** is `silent`: after 30 days without a sign of the account
   (§11.2) the index's copy goes, and what our server keeps never does;
-- an **active** account whose `describeRepo` lists none of our collections
-  gets `trackerapp_forget_index`, without what others sent it (someone invited
-  who hasn't made a record yet): the last guard for a delete that was missed.
+- an **active** account whose `describeRepo` lists none of our collections, and
+  whose host then has no record in any of them (`listRecords`, one each), gets
+  `trackerapp_forget_index`, without what others sent it (someone invited who
+  hasn't made a record yet): the last guard for a delete that was missed. Both
+  are asked because what goes here isn't read again: a host that lists no
+  collections for anyone would cost everyone on it their copy.
 
 The place is saved before each look, so a look that ends the process isn't the
 first one after it.
@@ -1586,16 +1596,23 @@ The same contract. What is the platform's own:
 
 The builder writes the lines; `POLICY_DATE` is moved at the release, to its
 day, and never before §17's step 4: a policy mustn't promise what isn't there.
+The longest each can take: a silent host is found within 8 days (the weekly
+look starts on a day's), then 30 days and a day; an account that is gone with
+no notice heard within 8, then 7 and one; a sign-in step an hour, then the
+day's sweep.
 
 ```js
 // PRIVACY, 'What you save in your account': the Deleting item becomes
 '**Deleting:** you can delete a tracker, an entry, or your {app} data as a whole (Settings, under [[Delete account|/settings/delete-account]]). Copies other services already made may remain.',
 
+// PRIVACY, 'What our server keeps': in the Sign-in item, the sentence on steps becomes
+'… Sign-in steps in progress are deleted within about a day. …',
+
 // PRIVACY, 'What our server keeps': the end of the Reports item becomes
 '… We keep a report as long as we need it to review and act on it. Deleting your {app} data deletes the reports you sent, but not those others sent about you.',
 
 // PRIVACY, 'What our server keeps': the end of the Index item becomes
-'… When a record is deleted from an account, or the account itself is deleted, deactivated, suspended or taken down, we remove our copy once the network tells us, or within a month if your account host stops answering.',
+'… When a record is deleted from an account, or the account itself is deleted, deactivated, suspended or taken down, we remove our copy once the network tells us, or within about six weeks if your account host stops answering us and the network has nothing new from your account.',
 
 // PRIVACY, 'On your device': the end of the first paragraph becomes
 'Signing out removes the session token. Deleting your {app} data clears that account from the device you do it on, and from your other devices the next time they connect while signed in. On a device you’ve signed out of, forget the account in Accounts. Clearing your browser’s data for {app} removes the rest.',
@@ -1613,7 +1630,7 @@ day, and never before §17's step 4: a policy mustn't promise what isn't there.
 '**Supporter records:** we keep them after your support ends, marked as ended, along with the log of updates for App Store support. When you delete your {app} data we take your account ID off them. Stripe, Apple and Patreon keep their own billing records.',
 '**The App Store random ID:** until you delete your {app} data, whether or not you went on to support {app}, because a purchase made with it later must still find your account.',
 '**Reports:** as long as we need them to review and act on them. Those you sent go when you delete your {app} data.',
-'**Accounts that are gone:** if your account host deletes your account, we delete what our server keeps under it, within about a week. If the account is deactivated, suspended or taken down, we remove our copy of its public records and its reminders, keep your account ID and check with your host once a day, and delete the rest after 90 days.',
+'**Accounts that are gone:** if your account host deletes your account, we delete what our server keeps under it, within about two weeks. If the account is deactivated, suspended or taken down, we remove our copy of its public records and its reminders, keep your account ID and check with your host once a day, and delete the rest after 90 days.',
 
 // TERMS, 'Ending': the first sentence becomes
 'You can stop using {app} at any time: sign out, or delete your data in Settings under Delete account. Support bought through the App Store or Patreon goes on until you cancel it there.',
@@ -1681,14 +1698,16 @@ For whoever coordinates, once the three parts are in; no builder edits these.
 3. **The consumer.** Watch one deletion and one deactivation of a throwaway
    account come through.
 4. **The web app**, with the policy's lines and `POLICY_DATE` in the same
-   release.
+   release. Three of those lines are the consumer's work alone: the six weeks
+   for a host that is silent, the accounts that are gone, and the day for
+   sign-in steps.
 5. **The iOS build**, with the notes for App Review.
 
 4 and 5 are harmless before 2, since the app asks for the capability before
 it deletes anything, but the page would only ever say our server isn't
-answering, and the policy would promise what isn't there. 3 can come after 4:
-until then the index's copy goes by `/account/delete`, and only the network's
-notice goes unheard.
+answering, and the policy would promise what isn't there. Were 4 to go before
+3, deleting would work whole (the index's copy goes by `/account/delete`), but
+those three lines would have to wait for 3.
 
 Going back: each of 3, 4 and 5 by itself. A backend from before step 2 works
 on the new column, and reads a marked session as signed out.
