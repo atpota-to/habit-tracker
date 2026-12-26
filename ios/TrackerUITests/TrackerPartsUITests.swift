@@ -77,21 +77,30 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
     @MainActor func testAPhotoOpensAndAnEntryGoes() throws {
         let app = open("detail:Garden log", "journal")
         let photo = starting("Open photo", in: app)
-        XCTAssertTrue(photo.waitForExistence(timeout: 60) || app.buttons.count > 0)
+        XCTAssertTrue(app.buttons["Add a note"].waitForExistence(timeout: 60))
         reach(photo, in: app)
         try auditThemes(app, "a journal")
         photo.tap()
-        let next = app.buttons["Next"], close = app.buttons["Close"].firstMatch
-        XCTAssertTrue(next.waitForExistence(timeout: 10) || close.exists)
-        if next.exists {
-            next.tap()
-            XCTAssertTrue(starting("Photo 2 of ", in: app).waitForExistence(timeout: 5))
-            app.buttons["Previous"].tap()
-            XCTAssertTrue(starting("Photo 1 of ", in: app).waitForExistence(timeout: 5))
-        }
+        let next = app.buttons["Next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 10))
+        next.tap()
+        XCTAssertTrue(starting("Photo 2 of ", in: app).waitForExistence(timeout: 5))
+        app.buttons["Previous"].tap()
+        XCTAssertTrue(starting("Photo 1 of ", in: app).waitForExistence(timeout: 5))
         try auditThemes(app, "a photo", isSheet: true)
-        close.tap()
+        app.buttons["Close"].firstMatch.tap()
         XCTAssertTrue(next.waitForNonExistence(timeout: 10))
+
+        // With photos it asks first, as there is no Undo; a no keeps the entry.
+        let more = app.buttons["Change Bean rows"], question = app.staticTexts["Delete “Bean rows”?"]
+        for (answer, goes) in [("Cancel", false), ("Delete the entry", true)] {
+            more.tap()
+            app.buttons["Delete"].firstMatch.tap()
+            XCTAssertTrue(question.waitForExistence(timeout: 10))
+            app.buttons[answer].firstMatch.tap()
+            XCTAssertTrue(question.waitForNonExistence(timeout: 10))
+            XCTAssertEqual(more.waitForNonExistence(timeout: goes ? 10 : 0), goes, answer)
+        }
     }
 
     // MARK: - A project
