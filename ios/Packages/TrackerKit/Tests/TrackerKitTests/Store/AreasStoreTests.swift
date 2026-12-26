@@ -372,6 +372,56 @@ import Testing
         #expect(loaded.members("folder") == [Self.run, Self.walk] && loaded.members("folderPart") == [Self.run, Self.resting, Self.pulse, Self.walk])
     }
 
+    // MARK: The last private one taken out, before the parts are read
+
+    /// An area holding one private tracker, its part held from the snapshot
+    /// alone.
+    private func snapshotOnly() async -> World {
+        let world = await World.signedIn()
+        await world.step { $0.setAreaMembers(world.body, [Self.run, Self.resting]) }
+        world.parts.down.parts = [.folderPart]
+        await world.parts.signIn()
+        return world
+    }
+
+    /// The part goes with it, and this area's is known to be gone, so its Undo
+    /// isn't refused.
+    @Test func takenOutAndUndone() async {
+        let world = await snapshotOnly(), before = world.store.folderPart(of: world.body)?.value["createdAt"]
+        #expect(world.store.folderPartsAt == nil && world.order(world.body) == [Self.run, Self.resting] && before != nil)
+        let out = await world.step { $0.setAreaMembers(world.body, [Self.run]) }
+        #expect(out.ops == ["delete folderPart/body personal"] && world.hostMembers("folderPart", "body") == nil)
+        #expect(world.store.areaGate(for: world.body) == .ready && world.store.areaGate(for: world.home) == .loading)
+        var got: AreaWriteResult?
+        let undo = await world.step { got = $0.setAreaMembers(world.body, [Self.run, Self.resting]) }
+        #expect(got == Self.ok && undo.said.isEmpty && undo.ops == ["put folderPart/body personal"])
+        #expect(world.order(world.body) == [Self.run, Self.resting] && world.hostMembers("folderPart", "body") == [Self.run, Self.resting])
+        #expect(world.store.folderPart(of: world.body)?.value["createdAt"] == before)
+    }
+
+    /// The same with the delete not sent yet.
+    @Test func undoneBeforeItIsSent() async {
+        let world = await snapshotOnly()
+        let step = await world.step {
+            $0.setAreaMembers(world.body, [Self.run])
+            #expect($0.setAreaMembers(world.body, [Self.run, Self.resting]) == Self.ok)
+        }
+        #expect(step.ops == ["put folderPart/body personal"] && step.said.isEmpty)
+        #expect(world.hostMembers("folderPart", "body") == [Self.run, Self.resting])
+    }
+
+    /// The area deleted then: only its folder, no part's delete sent blind. The
+    /// next session waits for the parts again.
+    @Test func takenOutThenDeleted() async {
+        let world = await snapshotOnly()
+        await world.step { $0.setAreaMembers(world.body, [Self.run]) }
+        #expect(await world.step { $0.deleteFolder(world.body) }.ops == ["delete folder/body"])
+        let next = await snapshotOnly()
+        await next.step { $0.setAreaMembers(next.body, [Self.run]) }
+        await next.parts.signIn()
+        #expect(next.store.areaGate(for: next.body) == .loading)
+    }
+
     // MARK: Where the part can't be written
 
     /// The parts not read: a private one added is left out and said.

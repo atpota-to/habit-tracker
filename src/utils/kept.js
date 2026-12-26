@@ -19,9 +19,10 @@
 import { fromStored } from './scale.js'
 import { habitTarget } from './metrics.js'
 import { substrateOf, inputMethodOf, goalOf, hasActiveGoal } from '../constants/kinds.js'
-import { dayKey, dayName, parseDayKey } from './dates.js'
+import { dayBefore, dayKey, dayName, parseDayKey } from './dates.js'
 import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
+import { unitFor } from './connection.js'
 import { projectSteps } from './project.js'
 import { isMeasured, measuredFigure } from './figures.js'
 import { measuredChange, measuredOf } from './figureHelpers.js'
@@ -143,10 +144,11 @@ function fmtFigure(n, scale = 0) {
   return formatNum(n)
 }
 
-// A target as short as it is true: "20", not "20.0".
+// A target as short as it is true: "20", not "20.0". Only `toFixed`'s "." is
+// a decimal one: a grouped "1.000" keeps its zeros.
 function fmtShort(n, scale = 0) {
   const s = fmtFigure(n, scale)
-  return s.includes('.') ? s.replace(/\.?0+$/, '') : s
+  return scale > 0 && s.includes('.') ? s.replace(/\.?0+$/, '') : s
 }
 
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
@@ -180,7 +182,6 @@ function cellFor(tracker, list) {
   }
   if (substrate !== 'number') return { mark: 'figure', figure: `${n}`, text: `${n} played` }
   const scale = scaleOf(tracker)
-  const unit = tracker.value?.unit || ''
   const real = fromStored(Number(list[list.length - 1].value?.value) || 0, scale)
   const input = inputMethodOf(tracker) || 'value'
   if (input === 'toggle') return real > 0 ? { mark: 'done', figure: '', text: 'Done' } : { mark: 'not-done', figure: '', text: 'Not done' }
@@ -192,7 +193,7 @@ function cellFor(tracker, list) {
   // A measured amount: the figure on the tint in its reader's units ("8.76"), its words with the unit.
   const m = measuredFigure(tracker, real)
   if (m != null) return { mark: 'figure', figure: measuredFigure(tracker, real, { bare: true }), text: m }
-  return { mark: 'figure', figure, text: withUnit(figure, unit) }
+  return { mark: 'figure', figure, text: withUnit(figure, unitFor(tracker, real)) }
 }
 
 // The day keys of a `{ start, end }` window, oldest first.
@@ -206,13 +207,13 @@ function windowKeys(window) {
 // The current run of kept days ending today (or yesterday while today is
 // still open), as the goal engine counts a daily streak but from `now`.
 function dailyRun(tracker, entries, now, ctx) {
-  const d = new Date(now)
-  if (!keptOnDate(tracker, entries, dayKey(d), now, ctx)) d.setDate(d.getDate() - 1)
+  let d = new Date(now)
+  if (!keptOnDate(tracker, entries, dayKey(d), now, ctx)) d = dayBefore(d)
   const first = (entries || []).reduce((m, e) => (e?.value?.date && e.value.date < m ? e.value.date : m), dayKey(d))
   let n = 0
   while (dayKey(d) >= first && keptOnDate(tracker, entries, dayKey(d), now, ctx)) {
     n += 1
-    d.setDate(d.getDate() - 1)
+    d = dayBefore(d)
   }
   return n
 }
@@ -275,12 +276,11 @@ export function weekSummary(tracker, entries, { window, now = new Date(), ctx } 
 
   const isTime = substrate === 'time'
   const scale = isTime ? 0 : scaleOf(tracker)
-  const unit = isTime ? '' : tracker.value?.unit || ''
   const input = isTime ? 'clock' : inputMethodOf(tracker) || 'value'
   const values = within.map((e) => realOf(e, scale)).filter((v) => v != null)
   // A measured amount reads in its reader's units; the sums stay record numbers.
   const measured = !isTime && isMeasured(tracker)
-  const fmt = (n) => (isTime ? formatDurationPadded(n) : measured ? measuredFigure(tracker, n, { trim: true }) : withUnit(fmtShort(n, scale), unit))
+  const fmt = (n) => (isTime ? formatDurationPadded(n) : measured ? measuredFigure(tracker, n, { trim: true }) : withUnit(fmtShort(n, scale), unitFor(tracker, n)))
   const sum = values.reduce((a, b) => a + b, 0)
 
   if (input === 'rating') {
@@ -291,7 +291,7 @@ export function weekSummary(tracker, entries, { window, now = new Date(), ctx } 
     const target = fromStored(Number(g.targetValue) || 0, scale)
     if (freq === 'weekly' && g.aggregation === 'sum') {
       if (measured) return measuredOf(tracker, sum, target)
-      return isTime ? `${formatDurationPadded(sum)} of ${formatDurationPadded(target)}` : withUnit(`${fmtFigure(sum, scale)} of ${fmtShort(target, scale)}`, unit)
+      return isTime ? `${formatDurationPadded(sum)} of ${formatDurationPadded(target)}` : withUnit(`${fmtFigure(sum, scale)} of ${fmtShort(target, scale)}`, unitFor(tracker, target))
     }
     if (freq === 'daily') {
       const n = keptDays()
@@ -311,13 +311,13 @@ export function weekSummary(tracker, entries, { window, now = new Date(), ctx } 
       const ch = measuredChange(tracker, values[0], values[values.length - 1])
       return ch.zero ? 'No change' : `${ch.sign}${ch.text}`
     }
-    if (values.length === 1) return withUnit(fmtFigure(values[0], scale), unit)
+    if (values.length === 1) return withUnit(fmtFigure(values[0], scale), unitFor(tracker, values[0]))
     const diff = Math.round((values[values.length - 1] - values[0]) * 10 ** scale) / 10 ** scale
     if (diff === 0) return 'No change'
-    return withUnit(`${diff > 0 ? '+' : '−'}${fmtFigure(Math.abs(diff), scale)}`, unit)
+    return withUnit(`${diff > 0 ? '+' : '−'}${fmtFigure(Math.abs(diff), scale)}`, unitFor(tracker, Math.abs(diff)))
   }
   if (measured) return measuredFigure(tracker, sum)
-  return isTime ? formatDurationPadded(sum) : withUnit(fmtFigure(sum, scale), unit)
+  return isTime ? formatDurationPadded(sum) : withUnit(fmtFigure(sum, scale), unitFor(tracker, sum))
 }
 
 /**

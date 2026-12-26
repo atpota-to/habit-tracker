@@ -119,7 +119,7 @@ nonisolated final class OverlayTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Good evening"].waitForExistence(timeout: 60))
         XCTAssertTrue(app.buttons["Post"].waitForExistence(timeout: 20))
         app.buttons["Post"].tap()
-        XCTAssertTrue(app.staticTexts["Post to Bluesky"].exists)
+        XCTAssertTrue(app.staticTexts["Write something to post."].waitForExistence(timeout: 5))
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.buttons["Post"].waitForNonExistence(timeout: 10))
     }

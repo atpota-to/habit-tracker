@@ -111,8 +111,9 @@ export function weekDays(now = new Date()) {
 
 /**
  * A typed 'YYYY-MM-DD' → the ISO instant of that day's LOCAL midnight, or
- * undefined when the text is not a real year-month-day. This is how a goal
- * deadline and a challenge's dates are written.
+ * undefined when the text isn't written so (a day past its month's end is
+ * the next month's). Only a goal's spec text reads a date this way
+ * (spec.js): a goal's own days and a challenge's are noon UTC (dayStamp).
  */
 export function dateToIso(d) {
   const s = String(d || '').trim()
@@ -143,6 +144,21 @@ export function dayStamp(key) {
 }
 
 /**
+ * Is `iso` only the day `key` (its noon in UTC, in any form of ISO), and no
+ * time anything happened? What an automatic figure carries (trackerStore.js),
+ * and keeps when it is changed by hand since.
+ */
+export function isDayStamp(iso, key) {
+  const noon = dayStamp(key)
+  return !!noon && !!iso && Date.parse(iso) === Date.parse(noon)
+}
+
+/** The same for a feed item. What started at a time has one, at noon too. */
+export function isDayOnly(item) {
+  return !!item && !item.startedAt && isDayStamp(item.createdAt, item.date)
+}
+
+/**
  * The day a goal's stored date names ('' when none): the date part of a
  * day stamp (noon UTC, `dayStamp`'s), else the reader's local day of an
  * older full instant (local midnight, as goals were written before; a
@@ -162,6 +178,16 @@ export function stampDay(iso) {
 export function plusDays(n, from = new Date()) {
   const base = from instanceof Date ? new Date(from.getTime()) : parseDayKey(String(from))
   return dayKey(addDays(base, Number(n) || 0))
+}
+
+/**
+ * The day before a moment's, at the same clock time. Where the calendar
+ * skipped a day (Samoa had no 30 December 2011), a step back into it lands on
+ * the day it left, so a walk goes on to the one before that.
+ */
+export function dayBefore(d) {
+  const x = addDays(d, -1)
+  return dayKey(x) === dayKey(d) ? addDays(d, -2) : x
 }
 
 /** 'HH:MM' local wall clock of a Date or an ISO stamp; '' when there is none. */

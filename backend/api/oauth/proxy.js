@@ -13,6 +13,7 @@ const oauthClient = require('../../lib/oauth-client');
 const { frontendSessionStore } = require('../../lib/oauth-storage');
 const { Agent } = require('@atproto/api');
 const { isSpaceNsid, rawXrpc } = require('../../lib/spaces');
+const { sayingNoRecord } = require('../../lib/record-not-found');
 const scopes = require('../../lib/scopes');
 
 // A write the session's grant doesn't cover, in one shape the frontend can act
@@ -201,7 +202,7 @@ module.exports = async (req, res) => {
         });
       }
 
-      const agent = new Agent(session);
+      const agent = new Agent(xrpcMethod === 'com.atproto.repo.getRecord' ? sayingNoRecord(session) : session);
       let targetAgent = agent;
 
       if (proxyHeader) {

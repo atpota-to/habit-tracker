@@ -259,22 +259,13 @@ public struct ConnectionEditorState: Sendable, Hashable {
                 patch.setJSON("metrics", .array(next))
             }
         }
+        // Its quick picks and its bounds move the same way.
+        let picks = TrackerForm.moveStoredPicks(v["presets"], read), bounds = TrackerForm.moveEntry(v["entry"], read)
+        if !TrackerForm.sameValue(picks, v["presets"]) { patch.setJSON("presets", picks) }
+        if !TrackerForm.sameValue(bounds, v["entry"]) { patch.setJSON("entry", bounds) }
         guard measured else { return (patch, shape) }
         patch.remove("dimension")
         patch.remove("unitOverride")
-        // An add pick is a step: it moves as a difference (a °F step is right).
-        if let presets = v["presets"]?.arrayValue, !presets.isEmpty {
-            patch.setJSON("presets", .array(presets.map { p in
-                guard var o = p.objectValue, !Units.isNullish(o["value"]) else { return p }
-                let value = read(jsNumber(o["value"])) ?? 0
-                o["value"] = number(Units.isString(o["op"], "add") ? value - (read(0) ?? 0) : value)
-                return .object(o)
-            }))
-        }
-        if var entry = v["entry"]?.objectValue, !Units.isNullish(entry["min"]) || !Units.isNullish(entry["max"]) {
-            for k in ["min", "max"] where !Units.isNullish(entry[k]) && jsNumber(entry[k]).isFinite { entry[k] = number(read(jsNumber(entry[k]))) }
-            patch.setJSON("entry", .object(entry))
-        }
         return (patch, shape)
     }
 

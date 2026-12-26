@@ -132,11 +132,12 @@ public struct GoalText: Sendable {
     /// `GoalEngine.countFromDay` takes it (nil reads the goal's own).
     public func goalSpan(_ t: TrackerRef?, _ g: Goal?, agg: String?, now: Date) -> String {
         guard let g, GoalPace.buildsOverTime(t, g) else { return "" }
-        let by = dates.stampDay(raw: g.raw["deadline"])
-        let from = engine.countFromDay(g, agg: agg, tracker: t)
-        if !from.isEmpty, !by.isEmpty { return "from \(dayText(from, now)) to \(dayText(by, now))" }
-        if !from.isEmpty { return "since \(dayText(from, now))" }
-        return by.isEmpty ? "" : "by \(dayText(by, now))"
+        // A stored day that is none ("2026-13-45") has no words, and is left out.
+        let by = dayText(dates.stampDay(raw: g.raw["deadline"]), now)
+        let from = dayText(engine.countFromDay(g, agg: agg, tracker: t), now)
+        if !from.isEmpty, !by.isEmpty { return "from \(from) to \(by)" }
+        if !from.isEmpty { return "since \(from)" }
+        return by.isEmpty ? "" : "by \(by)"
     }
 
     private func dayText(_ day: String, _ now: Date) -> String {
@@ -270,7 +271,6 @@ public struct GoalText: Sendable {
         let substrate = t.substrate
         let time = substrate == .time
         let scale: JSONValue = substrate == .number && jsTruthy(v["scale"]) ? v["scale"]! : .int(0)
-        let unit = time || !jsTruthy(v["unit"]) ? "" : jsString(v["unit"])
         let cadence = goal["cadence"]?.objectValue
         let freq: JSONValue = jsTruthy(cadence?["frequency"]) ? cadence!["frequency"]! : .string("daily")
         // A measured goal reads in the reader's units.
@@ -283,6 +283,7 @@ public struct GoalText: Sendable {
             }
             let r = fromStored(Self.numberOr0(raw), scale: Scale.clamp(scale))
             if time { return DurationText.formatDurationPadded(r) }
+            let unit = Connections.unitFor(t, r)
             return "\(Readings.fmtShort(r, scale: jsNumber(scale), locale: locale))\(unit.isEmpty ? "" : " \(unit)")"
         }
         let type = goal["type"]
@@ -416,10 +417,10 @@ public struct GoalText: Sendable {
         if jsTruthy(goal["aggregation"]), let w = Self.lookup(Self.aggWord, goal["aggregation"]) { bits.append(w) }
         if jsTruthy(goal["period"]), let w = Self.lookup(Self.periodEvery, goal["period"]) { bits.append(w) }
         let counts = Units.isString(goal["basis"], "count") || substrate == .list || substrate == .game
-        let from = engine.countFromDay(g, agg: (counts ? Agg.sum : Agg(goal["aggregation"])).param, tracker: t)
-        if !from.isEmpty { bits.append("from \(dayText(from, now))") }
-        let by = dates.stampDay(raw: goal["deadline"])
-        if !by.isEmpty { bits.append("by \(dayText(by, now))") }
+        let from = dayText(engine.countFromDay(g, agg: (counts ? Agg.sum : Agg(goal["aggregation"])).param, tracker: t), now)
+        if !from.isEmpty { bits.append("from \(from)") }
+        let by = dayText(dates.stampDay(raw: goal["deadline"]), now)
+        if !by.isEmpty { bits.append("by \(by)") }
         return bits.joined(separator: " · ")
     }
 

@@ -96,6 +96,14 @@ public struct JSCalendar: Sendable, Hashable {
         return makeRaw(p.year, p.month0, JSEpoch.sum(p.day, n), p.hour, p.minute, p.second, p.millisecond)
     }
 
+    /// `dayBefore(x)`: the day before a moment's, at the same wall time. Where the
+    /// calendar skipped a day (Samoa had no 30 December 2011), a step back into
+    /// it lands on the day it left, so a walk goes on to the one before that.
+    public func dayBefore(_ date: Date) -> Date {
+        let before = addingDays(-1, to: date)
+        return dayKey(before) == dayKey(date) ? addingDays(-2, to: date) : before
+    }
+
     /// `x.setMonth(x.getMonth() + n)`: the day overflows (Jan 31 + 1 month = Mar 3).
     public func addingMonths(_ n: Int, to date: Date) -> Date {
         let p = parts(of: date)

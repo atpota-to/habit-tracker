@@ -169,6 +169,11 @@ nonisolated final class ChallengeUITests: XCTestCase {
 
         let create = app.buttons["Create Winter miles"].firstMatch
         XCTAssertTrue(create.waitForExistence(timeout: 10))
+        // Leaving asks, and staying loses nothing picked.
+        app.buttons["Cancel starting something together"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Leave without making Winter miles?"].firstMatch.waitForExistence(timeout: 10))
+        app.buttons["Keep going"].tap()
+        XCTAssertTrue(app.buttons["Keep going"].waitForNonExistence(timeout: 10))
         create.tap()
         XCTAssertTrue(app.staticTexts["Winter miles is ready"].firstMatch.waitForExistence(timeout: 20))
         app.buttons["Open it"].firstMatch.tap()

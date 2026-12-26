@@ -74,7 +74,8 @@ import Testing
             about: "Each book on your Bookhive shelf", dateField: "finishedAt", known: true))
         #expect(C.sourceOf("social.popfeed.feed.log") == KnownSource(
             collection: "social.popfeed.feed.log", name: "Popfeed diary", one: "entry", many: "entries",
-            about: "Each film, show or book in your Popfeed diary", dateField: "experiencedOn", known: true))
+            about: "Each film, show or book in your Popfeed diary", dateField: "experiencedOn", known: true,
+            units: [.init(one: "film", many: "films")]))
         #expect(C.sourceOf(" xyz.statusphere.status ") == KnownSource(
             collection: "xyz.statusphere.status", name: "xyz.statusphere.status", one: "record", many: "records",
             about: "From statusphere.xyz", dateField: "createdAt", known: false))

@@ -79,6 +79,23 @@ nonisolated final class GroupsUITests: XCTestCase {
         XCTAssertTrue(remove.waitForNonExistence(timeout: 20))
     }
 
+    /// Its owner deletes it, once asked, with what they kept in it.
+    @MainActor func testAGroupIsDeleted() {
+        let app = open(Self.crew)
+        let delete = app.buttons["Delete the group"].firstMatch, question = app.staticTexts["Delete Morning run crew?"].firstMatch
+        XCTAssertTrue(says(app, "103 km together").waitForExistence(timeout: 60))
+        for answer in ["Keep it", "Delete it and 1 tracker"] {
+            scroll(app, to: delete)
+            delete.tap()
+            XCTAssertTrue(question.waitForExistence(timeout: 10), answer)
+            app.buttons[answer].tap()
+            XCTAssertTrue(question.waitForNonExistence(timeout: 20), answer)
+        }
+        XCTAssertTrue(says(app, "Morning run crew is deleted.").waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Autumn kilometres"].firstMatch.waitForExistence(timeout: 20), "the list of groups")
+        XCTAssertFalse(app.buttons["Morning run crew"].exists)
+    }
+
     /// Someone is found, a name is asked for, then the group is made and its
     /// page opens.
     @MainActor func testANewGroup() {
@@ -99,6 +116,11 @@ nonisolated final class GroupsUITests: XCTestCase {
         let name = app.textFields["Name"].firstMatch
         name.tap()
         name.typeText("Sunday swims")
+        // Leaving asks, and staying loses nothing typed.
+        app.buttons["Cancel the new group"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Leave without making Sunday swims?"].firstMatch.waitForExistence(timeout: 10))
+        app.buttons["Keep going"].tap()
+        XCTAssertTrue(app.buttons["Keep going"].waitForNonExistence(timeout: 10))
         // The bar's keyboard is over it on a phone.
         app.buttons["Create Sunday swims"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Sunday swims"].firstMatch.waitForExistence(timeout: 30))

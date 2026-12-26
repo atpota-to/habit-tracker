@@ -43,18 +43,21 @@ public struct LibraryWords: Sendable, Hashable {
     public let importNote: String
     public let kept: String
     public let add: String
+    /// The title of a sheet whose record isn't there.
+    public let item: String
     public let find: String
     public let findHint: String
     public let empty: String
     public let none: String
     public let access: String
 
-    public init(importLabel: String, importNote: String, kept: String, add: String, find: String,
+    public init(importLabel: String, importNote: String, kept: String, add: String, item: String, find: String,
                 findHint: String, empty: String, none: String, access: String) {
         self.importLabel = importLabel
         self.importNote = importNote
         self.kept = kept
         self.add = add
+        self.item = item
         self.find = find
         self.findHint = findHint
         self.empty = empty
@@ -201,9 +204,10 @@ public enum Library {
             importNote: "From your Bookhive shelf, each on the day you finished it.",
             kept: "Books you add are saved to your Bookhive shelf, where anyone can see them.",
             add: "Add a book",
+            item: "A book",
             find: "Find a book",
             findHint: "Title, author or ISBN",
-            empty: "Nothing on your shelf yet.",
+            empty: "Nothing on your shelf yet",
             none: "No books match.",
             access: "Saving to Bookhive needs your account’s say-so once."))
 
@@ -218,9 +222,10 @@ public enum Library {
             importNote: "From your Popfeed diary, each on the day you watched it.",
             kept: "Films you log are saved to your Popfeed diary, where anyone can see them.",
             add: "Log a film",
+            item: "A film",
             find: "Find a film",
             findHint: "A film’s title",
-            empty: "Nothing in your diary yet.",
+            empty: "Nothing in your diary yet",
             none: "No films match.",
             access: "Saving to Popfeed needs your account’s say-so once."))
 

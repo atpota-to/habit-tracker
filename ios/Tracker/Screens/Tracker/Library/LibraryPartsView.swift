@@ -53,7 +53,8 @@ private struct LibraryParts: View {
         if isRetrying || status == .error || status == .offline {
             let isOffline = status == .offline
             EmptyState(
-                title: LibraryPartsWords.didNotLoad(library), message: LibraryPartsWords.notLoadedLine(library, offline: isOffline),
+                title: isOffline ? LibraryPartsWords.offline : LibraryPartsWords.didNotLoad(library),
+                message: isOffline ? LibraryPartsWords.offlineLine(library) : LibraryPartsWords.notLoadedLine(library),
                 icon: isOffline ? .offline : .alert, headingLevel: headingLevel + 1, live: true
             ) {
                 if !isOffline {
@@ -80,7 +81,7 @@ private struct LibraryParts: View {
             case .error:
                 // The same card, whose words haven't changed: said again.
                 AccessibilityNotification.Announcement(A11yText.emptyAnnouncement(
-                    title: LibraryPartsWords.didNotLoad(library), message: LibraryPartsWords.notLoadedLine(library, offline: false)
+                    title: LibraryPartsWords.didNotLoad(library), message: LibraryPartsWords.notLoadedLine(library)
                 )).post()
             default: break
             }
@@ -96,7 +97,7 @@ private struct LibraryParts: View {
             case .books:
                 let shelf = Library.bookShelf(entry.records(Library.bookhiveBook) ?? [], now: now, cal: cal)
                 if shelf.total == 0 {
-                    nothing("Nothing on your shelf yet", "Add a book you’re reading, or one you want to read.", .book)
+                    nothing("Add a book you’re reading, or one you want to read.", .book)
                 } else {
                     ShelfView(shelf: shelf, trackerURI: tracker.uri, headingLevel: headingLevel, isArriving: $isArriving)
                 }
@@ -107,7 +108,7 @@ private struct LibraryParts: View {
                     logs: entry.records(Library.Popfeed.log) ?? [], reviews: entry.records(Library.Popfeed.review) ?? [],
                     now: now, cal: cal)
                 if diary.total == 0, watchlist.isEmpty {
-                    nothing("Nothing in your diary yet", "Log a film you’ve watched, or one you want to watch.", .film)
+                    nothing("Log a film you’ve watched, or one you want to watch.", .film)
                 } else {
                     DiaryView(
                         watchlist: watchlist, months: diary.months, trackerURI: tracker.uri, headingLevel: headingLevel,
@@ -123,9 +124,9 @@ private struct LibraryParts: View {
         .trackerLabel(TrackerLabels.colorIdOf(tracker))
     }
 
-    private func nothing(_ title: String, _ message: String, _ icon: ConceptIcon) -> some View {
+    private func nothing(_ message: String, _ icon: ConceptIcon) -> some View {
         SectionBlock(title: LibraryWords.section(library), headingLevel: headingLevel) {
-            EmptyState(title: title, message: message, icon: icon, headingLevel: headingLevel + 1)
+            EmptyState(title: Library.info(library).words.empty, message: message, icon: icon, headingLevel: headingLevel + 1)
         }
         .takesArrival($isArriving)
     }

@@ -51,14 +51,20 @@ import Testing
         #expect(world.messages.isEmpty && world.haptics.felt.isEmpty)
     }
 
-    /// A note is kept as given, and only for the log it came with; another day
-    /// is another entry, in its place by time.
+    /// A note is kept as given, and by the day when it is logged again; another
+    /// day is another entry, in its place by time.
     @Test func numberDaysAndNotes() async throws {
         let run = await own(.number, "run", ["visibility": "public"])
         store.logNumber(run, value: 5, note: " Easy ")
         #expect(try only(run).value["note"] == " Easy " && only(run).value["visibility"] == "public")
         store.logNumber(run, value: 6)
-        #expect(try only(run).value["note"] == nil)
+        store.logNumber(run, value: 1, op: .add, note: "")
+        #expect(try only(run).value["note"] == " Easy " && only(run).entry.value == 7 && world.queued[0].record?["note"] == " Easy ")
+        store.logNumber(run, value: 6, note: "Wet")
+        #expect(try only(run).value["note"] == "Wet")
+        store.clearDay(run)
+        store.logNumber(run, value: 6)
+        #expect(try only(run).value["note"] == nil, "a day cleared has none to keep")
         store.logNumber(run, value: 2, date: "2026-10-16", note: "")
         store.logNumber(run, value: 1, date: "")
         #expect(entries(run).map(\.dayValue) == [DayValue(date: "2026-10-16", value: 2), DayValue(date: Self.today, value: 1)])
@@ -136,6 +142,13 @@ import Testing
         // A day cleared counts from nothing again.
         store.clearDay(water)
         #expect(store.stepCounter(water, date: "") == CounterResult(ok: true, value: 1))
+        // A tap keeps the day's note; one given with it replaces it.
+        store.editDay(water, date: Self.today, value: 1, note: "Hot day")
+        store.stepCounter(water)
+        store.stepCounter(water, delta: -1, note: "")
+        #expect(try only(water).value["note"] == "Hot day" && world.queued[0].record?["note"] == "Hot day")
+        store.stepCounter(water, note: "Hotter")
+        #expect(try only(water).value["note"] == "Hotter" && only(water).entry.value == 2)
     }
 
     /// §5.16 6.
@@ -149,6 +162,10 @@ import Testing
         store.tapToggle(stretch, entries: [])
         store.untapToggle(stretch, entries: entries(stretch))
         #expect(entries(stretch).isEmpty)
+        // A day answered no, with why: the tap makes it a yes and keeps the note.
+        store.logNumber(stretch, value: 0, note: "Sore")
+        store.tapToggle(stretch, entries: entries(stretch))
+        #expect(try only(stretch).entry.value == 1 && only(stretch).value["note"] == "Sore")
     }
 
     /// One asked for while the app was closed is logged as it happened (00
@@ -175,7 +192,9 @@ import Testing
         store.applyPreset(water, preset: Preset(raw: ["value": 2, "op": "add", "note": "Bottle"]), note: " Tea ")
         #expect(try only(water).entry.value == 6 && only(water).value["note"] == "Tea")
         store.applyPreset(water, preset: Preset(raw: ["value": 1, "op": "set"]), note: "  ")
-        #expect(try only(water).entry.value == 1 && only(water).value["note"] == nil)
+        #expect(try only(water).entry.value == 1 && only(water).value["note"] == "Tea")
+        store.applyPreset(water, preset: Preset(raw: ["value": 3, "note": "Bottle"]))
+        #expect(try only(water).entry.value == 3 && only(water).value["note"] == "Tea", "a preset's own is for a day with none")
     }
 
     /// An edited day keeps when it was made and who sees it, never writes
@@ -451,6 +470,25 @@ import Testing
         store.restoreEntry(garden, entry: V.row("entry", ""))
         store.restoreEntry(garden, entry: V.row("entry", "empty"))
         #expect(entries(garden).count == 2)
+    }
+
+    /// Logged out of order, then one deleted and put back: still by its day,
+    /// as a load orders them.
+    @Test(arguments: [Substrate.list, .dataset])
+    func restoredToItsDay(_ substrate: Substrate) async throws {
+        let t = await own(substrate, "garden", ["fields": [["key": "n", "label": "N", "type": "number"]]])
+        for date in ["2026-10-18", "2026-10-15", "2026-10-17"] {
+            if substrate == .list { store.addListEntry(t, text: date, date: date) } else {
+                store.addRow(t, fields: [FieldValue(raw: ["key": "n", "value": 1])], date: date)
+            }
+            world.clock.advance(seconds: 60)
+        }
+        let days: [JSONValue?] = ["2026-10-15", "2026-10-17", "2026-10-18"]
+        #expect(entries(t).map { $0.value["date"] } == days)
+        let gone = entries(t)[1]
+        if substrate == .list { store.deleteListEntry(t, entry: gone) } else { store.deleteRow(t, entry: gone) }
+        store.restoreEntry(t, entry: gone)
+        #expect(entries(t).map { $0.value["date"] } == days)
     }
 
     @Test func visibility() async throws {

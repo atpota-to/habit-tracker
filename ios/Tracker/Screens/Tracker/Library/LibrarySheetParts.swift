@@ -36,7 +36,7 @@ struct LibraryWait: View {
 
     var body: some View {
         let status = sheet.entry.status
-        SheetScaffold(title: sheet.info.words.add, escapeCloses: false, onClose: close) {
+        SheetScaffold(title: sheet.info.words.item, escapeCloses: false, onClose: close) {
             LibraryLine(LibrarySheetState.editWait(sheet.library, status: status)).accessibilityFocused($isAtLine)
         } footer: {
             if status == .error {

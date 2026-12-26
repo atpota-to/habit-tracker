@@ -56,6 +56,7 @@ struct PostServiceTests {
         _ = try await service().sendComposedPost(did: Self.me, post: ComposedPost(message: "Bonjour", embed: Self.card, langs: ["fr", "en"]))
         #expect(try sent()["langs"] == ["fr", "en"] && sent()["embed"] == .object(Self.card))
         _ = try await service().sendComposedPost(did: Self.me, post: ComposedPost(message: "Hi", langs: []))
+        #expect(try await service().sendComposedPost(did: Self.me, post: ComposedPost(message: "Hi", rkey: "3kkept")).rkey == "3kkept")
         #expect(try sent()["langs"] == ["en"])
         // Mentions alone are a post.
         _ = try await service().sendComposedPost(did: Self.me, post: ComposedPost(message: "", mentions: [Self.mira]))

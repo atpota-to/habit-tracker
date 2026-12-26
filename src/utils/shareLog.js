@@ -102,8 +102,8 @@ export function logShareFigure(tracker, entries = [], { valueScaled = null, now 
         }
         // A total counting from its start (D-30) says from when: "Books
         // since 1 Jan: 7 of 24 books"; only a total over all time is "so far".
-        const since = countFromDay(goal, 'sum', tracker)
-        out.period = goalPeriodWords(goal) || (since ? `since ${dayText(since, now)}` : '')
+        const since = dayText(countFromDay(goal, 'sum', tracker), now)
+        out.period = goalPeriodWords(goal) || (since ? `since ${since}` : '')
         out.total = !out.period
       } else if (agg === 'mean') {
         out.valueText = `${mf(s.current) ?? withUnit(s.current, u)} avg`

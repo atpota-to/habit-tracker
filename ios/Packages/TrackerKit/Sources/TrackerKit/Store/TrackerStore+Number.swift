@@ -16,13 +16,14 @@ public extension TrackerStore {
     ///
     /// - Parameters:
     ///   - date: nil: the day of `at`.
-    ///   - note: kept as given. A day logged again keeps only the note given
-    ///     with it.
+    ///   - note: kept as given, over the day's own. A day logged again with none
+    ///     keeps the one it has.
+    ///   - presetNote: a quick pick's own, for a day that has none.
     ///   - at: when it happened, for one logged while the app was closed; nil:
     ///     now.
     @discardableResult
     func logNumber(_ tracker: RepoRecord, value: Int, op: CounterOp = .set, date: String? = nil, note: String? = nil,
-                   at: Date? = nil) -> OkResult {
+                   presetNote: String? = nil, at: Date? = nil) -> OkResult {
         guard did != nil, tracker.substrate?.usesDayRkey == true else { return OkResult(ok: false) }
         if refuseArchived(tracker) { return OkResult(ok: false, refusal: .archived) }
         if refuseConnected(tracker) { return OkResult(ok: false, refusal: .connected) }
@@ -37,23 +38,23 @@ public extension TrackerStore {
         if let refusal = refuseOutOfBounds(tracker, next) { return OkResult(ok: false, refusal: refusal) }
         var entry = entryValue(tracker, .number, date: date, at: at)
         entry["value"] = .int(next)
-        if let note, !note.isEmpty { entry["note"] = .string(note) }
-        // A day logged again, or added to, is no new day to share.
-        let isNewDay = self.entry(on: date, of: tracker.uri) == nil
+        let held = self.entry(on: date, of: tracker.uri)
+        let words = note.flatMap { $0.isEmpty ? nil : $0 } ?? (Self.note(of: held) == nil ? presetNote : nil)
+        entry["note"] = words.flatMap { $0.isEmpty ? nil : .string($0) } ?? Self.note(of: held)
         putDay(tracker, date, entry)
-        if isNewDay { maybeAutoShare(tracker, note: note, number: (next, date)) }
+        // A day logged again, or added to, is no new day to share.
+        if held == nil { maybeAutoShare(tracker, entry: deterministicEntryRkey(trackerUri: tracker.uri, date: date)) }
         didLog?(tracker, next)
         return OkResult(ok: true)
     }
 
-    /// Logs one of the tracker's own one-tap values, with `note` over the
-    /// preset's. nil when the preset has no value.
+    /// Logs one of the tracker's own one-tap values. `note` replaces the day's;
+    /// the preset's own doesn't. nil when the preset has no value.
     @discardableResult
     func applyPreset(_ tracker: RepoRecord, preset: Preset?, note: String? = nil) -> OkResult? {
         guard let preset, let value = preset.value else { return nil }
-        let given = JSText.trim(note ?? "")
-        return logNumber(tracker, value: value, op: preset.op == .add ? .add : .set,
-                         note: given.isEmpty ? preset.note : given)
+        return logNumber(tracker, value: value, op: preset.op == .add ? .add : .set, note: JSText.trim(note ?? ""),
+                         presetNote: preset.note)
     }
 
     /// Takes a day's entry out. `date` nil: today.
@@ -130,7 +131,7 @@ public extension TrackerStore {
 
     /// A counter's − or +: `delta` on top of the day's stored value, never
     /// under 0. The day keeps when it was first logged, so a climbing count
-    /// never moves up a timeline.
+    /// never moves up a timeline, and its note when none is given.
     @discardableResult
     func stepCounter(_ tracker: RepoRecord, delta: Int = 1, date: String? = nil, note: String? = nil) -> CounterResult {
         guard did != nil, tracker.substrate?.usesDayRkey == true, !refuseArchived(tracker), !refuseConnected(tracker)
@@ -150,10 +151,10 @@ public extension TrackerStore {
         entry["value"] = .int(next)
         let held = self.entry(on: date, of: tracker.uri)
         if let made = held?.value["createdAt"], jsTruthy(made) { entry["createdAt"] = made }
-        if let note, !note.isEmpty { entry["note"] = .string(note) }
+        entry["note"] = note.flatMap { $0.isEmpty ? nil : .string($0) } ?? Self.note(of: held)
         putDay(tracker, date, entry)
         // Only the day's first tap: a climbing count shares once.
-        if held == nil { maybeAutoShare(tracker, note: note, number: (next, date)) }
+        if held == nil { maybeAutoShare(tracker, entry: deterministicEntryRkey(trackerUri: tracker.uri, date: date)) }
         didLog?(tracker, next)
         return CounterResult(ok: true, value: next)
     }
@@ -189,6 +190,11 @@ private extension TrackerStore {
 
     func entry(on date: String, of trackerUri: String) -> RepoRecord? {
         entriesByTracker[trackerUri]?.first { $0.value["date"]?.stringValue == date }
+    }
+
+    /// What an entry says beside its number, or nil.
+    static func note(of entry: RepoRecord?) -> JSONValue? {
+        entry?.value["note"].flatMap { jsTruthy($0) ? $0 : nil }
     }
 
     /// The day's stored number, 0 for a day not logged (C-52).

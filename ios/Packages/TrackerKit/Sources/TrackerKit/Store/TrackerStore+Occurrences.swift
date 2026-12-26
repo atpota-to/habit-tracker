@@ -203,22 +203,49 @@ extension TrackerStore {
         op.type == .put && op.space == nil && op.collection == TrackerCollection.checkin.nsid
     }
 
+    /// How many times one pass reads, merges and writes an occurrence that
+    /// keeps changing on the host between the read and the put.
+    private static let occurrenceTries = 5
+
+    /// Writes an occurrence over the version it was merged from, never over one
+    /// that landed since: then it is read and merged again.
+    ///
+    /// - Returns: the record written; nil when it wasn't, because another
+    ///   account is bound or it was still changing after the last try.
+    func putMergedOccurrence(_ op: OutboxOp, generation: Int) async throws -> JSONObject? {
+        for _ in 0 ..< Self.occurrenceTries {
+            let (record, swap) = try await mergedOccurrence(op)
+            guard generation == self.generation else { return nil }
+            do {
+                try await services.putRecord(did: op.did, collection: op.collection, rkey: op.rkey, record: record, swap: swap)
+                return record
+            } catch where generation == self.generation && isSwapRefused(error) {
+                continue
+            }
+        }
+        return nil
+    }
+
     /// The record an occurrence's put writes: this device's merged with the
-    /// host's, so another device's answers and its finish survive. A read that
-    /// fails for good writes this device's as it is; one worth trying again
-    /// throws, and leaves the op queued.
-    func mergedOccurrence(_ op: OutboxOp) async throws -> JSONObject? {
-        let server: JSONObject?
+    /// host's, so another device's answers and its finish survive. `swap` is
+    /// the version it was merged from, nil where the host gave no cid, and
+    /// `.absent` for no record, so one the read didn't show is never written
+    /// over. A read worth trying again throws, and leaves the op queued.
+    private func mergedOccurrence(_ op: OutboxOp) async throws -> (record: JSONObject, swap: SwapRecord?) {
+        let ours = op.record ?? [:]
+        let held: RepoRecord?
         do {
-            server = try await services.getRecord(did: op.did, collection: op.collection, rkey: op.rkey)
+            held = try await services.getRecord(did: op.did, collection: op.collection, rkey: op.rkey)
         } catch {
             if !isRecordNotFound(error), retryable(error, online: isOnline) { throw error }
-            return op.record
+            held = nil
         }
-        guard let server else { return op.record }
-        let merged = OccurrenceMerge.merge(local: op.record, server: server,
+        guard let held else { return (ours, .absent) }
+        let swap = held.cid.flatMap { $0.isEmpty ? nil : SwapRecord.version($0) }
+        let merged = OccurrenceMerge.merge(local: op.record, server: held.value,
                                            base: occurrencesSeen[op.rkey] ?? op.base, cal: clock.cal)
-        return merged.map(LeakRule.namesSpace) == true ? op.record : merged
+        guard let merged, !LeakRule.namesSpace(merged) else { return (ours, swap) }
+        return (merged, swap)
     }
 
     /// An occurrence's put landed: the host holds `written`. With a newer edit

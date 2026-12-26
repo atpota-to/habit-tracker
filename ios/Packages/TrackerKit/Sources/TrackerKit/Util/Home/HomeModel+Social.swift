@@ -52,7 +52,9 @@ public struct ChallengePick: Sendable, Hashable {
 public extension HomeModel {
     /// `friendsToday(items, now, myDid)`: the people who logged something
     /// today, the latest first. Each tracker is named once, in the order it
-    /// happened, with its figure for an amount or a time.
+    /// happened, with its figure for an amount or a time. `time` is the latest
+    /// with a time of its own ("" when none has: automatic figures are stamped
+    /// with their day alone, `Dates.isDayOnly`).
     static func friendsToday(_ items: [FeedItem], now: Date, myDid: String? = nil, cal: JSCalendar, locale: Locale,
                              viewer: UnitsViewer) -> [FriendToday] {
         let today = cal.dayKey(now)
@@ -81,14 +83,15 @@ public extension HomeModel {
                     logged.append([item])
                 }
             }
-            let at = JSDate.parseMs(sorted.last?.createdAt, cal: cal)
+            let latest = JSDate.parseMs(sorted.last?.createdAt, cal: cal)
+            let at = JSDate.parseMs(sorted.last { !Dates.isDayOnly($0, cal: cal) }?.createdAt, cal: cal)
             return FriendToday(
                 did: first.actorDid ?? "",
                 name: filled(first.actorName) ?? filled(first.actorHandle).map { "@\($0)" } ?? "Someone",
                 handle: first.actorHandle ?? "", avatar: first.actorAvatar,
                 what: logged.map { said($0, locale, viewer) }.joined(separator: ", "),
                 time: at.flatMap { CheckinModel(cal: cal).hhmm(Date(timeIntervalSince1970: $0 / 1000)) } ?? "", count: sorted.count,
-                latest: at ?? 0)
+                latest: latest ?? 0)
         }
         .stableSorted { $0.latest > $1.latest }
     }
@@ -164,6 +167,7 @@ private extension HomeModel {
 
     /// `itemDay(it)`: the local day it was written, else the day it is for.
     static func day(of item: FeedItem, _ cal: JSCalendar) -> String? {
+        if Dates.isDayOnly(item, cal: cal) { return item.date }
         if let ms = JSDate.parseMs(filled(item.createdAt) ?? filled(item.startedAt), cal: cal) {
             return cal.dayKey(Date(timeIntervalSince1970: ms / 1000))
         }

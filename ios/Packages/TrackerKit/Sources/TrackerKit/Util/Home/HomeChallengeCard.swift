@@ -12,16 +12,16 @@ public struct HomeChallengeCard: Sendable, Hashable, Identifiable {
         public var id: String
         public var rank: Int
         public var name: String
-        /// "47.6".
+        /// "47.6"; "" for a figure that couldn't be read.
         public var value: String
         /// Read after the value: the unit, or "day" and "days" on a board of
         /// days, which prints neither.
         public var unit: String?
-        /// How far along the leader's bar, 0 to 1.
-        public var fraction: Double
+        /// How far along the leader's bar, 0 to 1; nil for one with no figure.
+        public var fraction: Double?
         public var isYou: Bool
 
-        public init(id: String, rank: Int, name: String, value: String, unit: String? = nil, fraction: Double, isYou: Bool) {
+        public init(id: String, rank: Int, name: String, value: String, unit: String? = nil, fraction: Double?, isYou: Bool) {
             self.id = id
             self.rank = rank
             self.name = name
@@ -93,8 +93,8 @@ public extension HomeChallengeCard {
 
         let boardDays = board.measure == .days || streak
         let boardFmt = Groups.fmtFor(v, kind: boardDays ? "streak" : "reach", locale: locale, viewer: viewer)
-        let rows = Self.standings(board.ranked, lowest: Groups.rankOrder(v) == .asc) { current in
-            (boardFmt(current), boardDays ? jsRound(current) == 1 ? "day" : "days" : unit.isEmpty ? nil : unit)
+        let rows = Self.standings(board.ranked, Groups.boardRows(board.ranked, v, days: boardDays, locale: locale, viewer: viewer)) { current in
+            boardDays ? jsRound(current) == 1 ? "day" : "days" : unit.isEmpty ? nil : unit
         }
 
         // Nothing ranked yet on a board that is read.
@@ -105,8 +105,8 @@ public extension HomeChallengeCard {
             .standings(rows)
         } else if loading {
             .loading
-        } else if stopped.isEmpty, let status, !status.indeterminate {
-            .you(streak ? HomeModel.daysFmt(status.current) : [reading.fmt(status.current ?? 0), unit].filter { !$0.isEmpty }.joined(separator: " "))
+        } else if stopped.isEmpty, let status, !status.indeterminate, let current = status.current, current.isFinite {
+            .you(streak ? HomeModel.daysFmt(current) : [reading.fmt(current), unit].filter { !$0.isEmpty }.joined(separator: " "))
         } else {
             .nothing
         }
@@ -146,18 +146,12 @@ public extension HomeChallengeCard {
     }
 
     /// The top three, yours in place of the third when you're lower.
-    private static func standings(_ ranked: [RankedRow], lowest: Bool,
-                                  words: (Double) -> (value: String, unit: String?)) -> [Standing] {
-        var top = Array(ranked.prefix(3))
-        if let you = ranked.dropFirst(3).first(where: \.you) { top[2] = you }
-        let figures = ranked.compactMap(\.current).filter(\.isFinite)
-        let best = (lowest ? figures.min() : figures.max()) ?? 0
-        return top.map { row in
-            let current = row.current.flatMap { $0.isNaN ? nil : $0 } ?? 0, said = words(current)
-            let name = (row.name ?? "").isEmpty ? "A member" : row.name ?? ""
-            return Standing(id: row.id.isEmpty ? row.did ?? "" : row.id, rank: row.rank,
-                            name: row.you ? "You" : name, value: said.value, unit: said.unit,
-                            fraction: lowest ? current > 0 ? best / current : 1 : best > 0 ? current / best : 0, isYou: row.you)
+    private static func standings(_ ranked: [RankedRow], _ rows: [GroupBoardRow], unit: (Double) -> String?) -> [Standing] {
+        var top = Array(zip(ranked, rows).prefix(3))
+        if let you = zip(ranked, rows).dropFirst(3).first(where: { $0.0.you }) { top[2] = you }
+        return top.map { read, row in
+            Standing(id: row.id, rank: row.rank, name: row.name, value: row.value,
+                     unit: row.value.isEmpty ? nil : unit(read.current ?? 0), fraction: row.fraction, isYou: row.you)
         }
     }
 }

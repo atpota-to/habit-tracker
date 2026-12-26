@@ -255,12 +255,15 @@ export function signedOutName(name, path, { explicit = false } = {}) {
 /**
  * The screen key an address must land on signed out
  * (main[data-screen]): the landing, Create an account, the public page's own
- * (app/nav.js#publicPageOf: 'profile', 'tracker', 'challenge', 'activity'),
+ * (app/nav.js#publicPageOf: 'profile', 'tracker', 'challenge', 'activity';
+ * the three legal pages are screens of their own, named as their address),
  * or the sign-in.
  */
 export function signedOutScreen(path) {
   const view = signedOutView(path)
-  return view === 'public' ? publicPageOf(path) : view
+  if (view !== 'public') return view
+  const page = publicPageOf(path)
+  return page === 'legal' ? /[a-z]+/i.exec(path)[0].toLowerCase() : page
 }
 
 /** Is `path` a page a visitor reads signed out (not the landing, Create an account or the sign-in)? */
@@ -328,6 +331,19 @@ export function signedOutRefusal(route, { http = 'GET', xrpc = '' } = {}) {
   }
   if (route.startsWith('/api/stripe/')) return { response: unauthorized({ error: 'Missing session token' }), what: `${verb} ${route}` }
   return null
+}
+
+/**
+ * What your own PDS says of a repo it doesn't hold, asked through the BFF
+ * (com.atproto.repo.* with someone else's `repo`): `{ error, code }`, or null
+ * for yours, by DID or handle. Someone else's records come off their own PDS
+ * (utils/didResolver.js#getRecordFromPds), which socialNet.mjs answers.
+ */
+export function foreignRepo(method, params, me) {
+  const repo = params?.repo
+  if (!repo || !/^com\.atproto\.repo\.(getRecord|listRecords|describeRepo)$/.test(method)) return null
+  if (repo === me.did || repo.toLowerCase() === String(me.handle || '').toLowerCase()) return null
+  return { error: `Could not find repo: ${repo}`, code: 'InvalidRequest' }
 }
 
 // The params the OAuth trip itself puts on the way back

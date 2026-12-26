@@ -193,7 +193,7 @@ extension TrackerStore {
         value["choice"] = JSONValue.trimmed(category)
         value["note"] = JSONValue.trimmed(note)
         putEntry(tracker, rkey, value)
-        maybeAutoShare(tracker, note: value["note"]?.stringValue)
+        maybeAutoShare(tracker, entry: rkey)
         return OkResult(ok: true, rkey: rkey)
     }
 

@@ -165,6 +165,12 @@ import Observation
     @ObservationIgnored var folderPartsSwept: Set<String> = []
     /// Areas deleted this session: an Undo may still want their parts.
     @ObservationIgnored var areasDeletedHere: Set<String> = []
+    /// `_areaPartsTaken`: the parts this device deleted with an area's last
+    /// private member, by the area's rkey. One known to be gone needs no read
+    /// before it is written again, so an Undo before the parts are read isn't
+    /// refused. Forgotten once a load reads the parts, or a refused folder
+    /// write leaves the host's in doubt.
+    @ObservationIgnored var areaPartsTaken: [String: RepoRecord] = [:]
     /// Form rows deleted this session, as they were held, oldest first
     /// (`rememberDeletedRow`).
     @ObservationIgnored var deletedRows: [(key: String, row: RepoRecord)] = []
@@ -175,6 +181,10 @@ import Observation
     // Actions.
     /// Connected trackers with a sync under way.
     @ObservationIgnored var syncing: Set<String> = []
+    /// Trackers told to count another way, and not counted again yet.
+    @ObservationIgnored var recounts: Set<String> = []
+    /// The posts that are due are being sent.
+    @ObservationIgnored var isSharing = false
     /// A clock being stopped: `stopClock` must not start again inside itself.
     @ObservationIgnored var isStoppingClock = false
     /// Ticks with every assignment of `entriesByTracker`; what

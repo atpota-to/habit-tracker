@@ -64,10 +64,13 @@ import Testing
         #expect(when(B.value(#"{"startDate":"2026-10-25"}"#)) == "Starts in 7 days")
         #expect(when(B.value(#"{"endDate":"2026-10-18"}"#)) == "Ends today" && when(B.value("{}")) == "")
         #expect(when(B.value(#"{"endDate":"2026-10-19"}"#)) == "1 day left")
-        // A day nothing can read counts no days (C-237): the JS says NaN of them.
+        // A day that names no date counts no days (C-237) and is never said.
         let broken = B.value(#"{"startDate":"2026-10-01","endDate":"2026-13-45"}"#)
         #expect(G.windowDays(broken, now: B.NOW, cal: B.cal) == .init() && when(broken) == "")
-        #expect(rule(broken) == "Track together between 1 October and Invalid Date")
+        #expect(rule(broken) == "Track together from 1 October" && sentence(broken) == "Track together from 1 October.")
+        let late = B.value(#"{"startDate":"2026-13-45","endDate":"2026-10-31"}"#)
+        #expect(when(late) == "Starts soon" && rule(late) == "Track together until 31 October")
+        #expect(sentence(late) == "Track together. Ends Saturday 31 October.")
         #expect(ChallengeLifecycle(G.Phase.upcoming) == .upcoming && ChallengeLifecycle(G.Phase.active) == .active)
         #expect(ChallengeLifecycle(G.Phase.ended) == .ended)
     }
@@ -220,6 +223,9 @@ import Testing
         #expect(progress.map(\.id) == ["b", "a", "c"] && progress.map(\.rank) == [1, 2, 3])
         let shared = G.rankRows([Self.row("a", 3, you: true, progress: 0.9), Self.row("b", 5, progress: 0.9)], range)
         #expect(shared.map(\.rank) == [1, 1] && gap(shared, range) == "Level with 1st")
+        // The gap is to a figure that could be read.
+        #expect(words(Self.row("y", 5, you: true), Self.row("z", nil)) == "" && words(Self.row("a", nil, you: true), Self.row("b", 3)) == "")
+        #expect(words(Self.row("a", 9), Self.row("y", 5, you: true), Self.row("z", nil)) == "4.0 km to 1st")
         // Two with nothing to read each keep a rank of their own.
         #expect(G.rankRows([Self.row("a", nil), Self.row("b", .nan), Self.row("c", 1)], autumn).map(\.rank) == [1, 2, 3])
     }

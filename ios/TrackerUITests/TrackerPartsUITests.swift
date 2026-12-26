@@ -77,21 +77,31 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
     @MainActor func testAPhotoOpensAndAnEntryGoes() throws {
         let app = open("detail:Garden log", "journal")
         let photo = starting("Open photo", in: app)
-        XCTAssertTrue(photo.waitForExistence(timeout: 60) || app.buttons.count > 0)
+        XCTAssertTrue(app.buttons["Add a note"].waitForExistence(timeout: 60))
         reach(photo, in: app)
         try auditThemes(app, "a journal")
         photo.tap()
-        let next = app.buttons["Next"], close = app.buttons["Close"].firstMatch
-        XCTAssertTrue(next.waitForExistence(timeout: 10) || close.exists)
-        if next.exists {
-            next.tap()
-            XCTAssertTrue(starting("Photo 2 of ", in: app).waitForExistence(timeout: 5))
-            app.buttons["Previous"].tap()
-            XCTAssertTrue(starting("Photo 1 of ", in: app).waitForExistence(timeout: 5))
-        }
+        let next = app.buttons["Next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 10))
+        next.tap()
+        XCTAssertTrue(starting("Photo 2 of ", in: app).waitForExistence(timeout: 5))
+        app.buttons["Previous"].tap()
+        XCTAssertTrue(starting("Photo 1 of ", in: app).waitForExistence(timeout: 5))
         try auditThemes(app, "a photo", isSheet: true)
-        close.tap()
+        app.buttons["Close"].firstMatch.tap()
         XCTAssertTrue(next.waitForNonExistence(timeout: 10))
+
+        // Its photos go with it and there is no Undo, so it asks first: a no
+        // leaves the entry there to be asked about again.
+        let more = starting("Change “Bean rows”", in: app), question = app.staticTexts["Delete “Bean rows”?"]
+        for answer in ["Cancel", "Delete the entry"] {
+            more.tap()
+            app.buttons["Delete"].firstMatch.tap()
+            XCTAssertTrue(question.waitForExistence(timeout: 10), answer)
+            app.buttons[answer].firstMatch.tap()
+            XCTAssertTrue(question.waitForNonExistence(timeout: 10), answer)
+        }
+        XCTAssertTrue(more.waitForNonExistence(timeout: 10))
     }
 
     // MARK: - A project
@@ -207,6 +217,38 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
             drag(app, by: 130, from: 0.3)
         }
         XCTAssertTrue(starting("End ", in: app).waitForExistence(timeout: 5))
+    }
+
+    /// A match already played opens in a sheet of its own: a round put right
+    /// turns its result round, and another can be picked.
+    @MainActor func testAPastMatchIsCorrected() throws {
+        let app = open("detail:Game night", "depth")
+        /// The one a finger reaches: the match in play, under the sheets, has the same.
+        func front(_ all: XCUIElementQuery, _ name: String) throws -> XCUIElement {
+            try XCTUnwrap(all.matching(identifier: name).allElementsBoundByIndex.first { $0.isHittable }, name)
+        }
+        XCTAssertTrue(app.buttons["Discard this match"].waitForExistence(timeout: 60))
+        let more = starting("Change the entry from Fri 16", in: app)
+        reach(more, in: app)
+        more.tap()
+        app.buttons["Edit"].firstMatch.tap()
+        let save = app.buttons["Save changes"], keep = app.buttons["Save the round"]
+        XCTAssertTrue(save.waitForExistence(timeout: 10))
+        try front(app.buttons, "Change round 1").tap()
+        app.buttons["Edit"].firstMatch.tap()
+        XCTAssertTrue(keep.waitForExistence(timeout: 10))
+        let mine = try front(app.textFields, "You, Points")
+        mine.tap()
+        mine.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + "60")
+        keep.tap()
+        // On an iPad the number pad is a popover: the first press only closes it.
+        if !keep.waitForNonExistence(timeout: 3) { keep.tap() }
+        XCTAssertTrue(starting("Round 1. You 60", in: app).waitForExistence(timeout: 10))
+        let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Fri 16'"))
+        XCTAssertTrue(row.matching(NSPredicate(format: "label CONTAINS 'Won'")).firstMatch.waitForExistence(timeout: 10))
+        app.buttons["Drew"].tap()
+        save.tap()
+        XCTAssertTrue(row.matching(NSPredicate(format: "label CONTAINS 'Drew'")).firstMatch.waitForExistence(timeout: 10))
     }
 
     @MainActor func testATurnOnTheCricketBoard() throws {

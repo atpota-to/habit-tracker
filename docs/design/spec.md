@@ -463,7 +463,9 @@ artboard.
   close (to `<main>` when its opener has gone), Esc closes, the page behind
   is `inert`. D4b, D14.
 - `FeedCard`: neutral avatar, name (link to the profile), "Evening check-in ·
-  20:12", the logged items as chips on their tints (only what was logged, only
+  20:12" (a card of automatic figures alone says its day, "Songs · Today":
+  they are stamped with the day and no time, and nowhere else is one printed
+  for them), the logged items as chips on their tints (only what was logged, only
   what is public), each note attached to its tracker ("On Run · Canal loop"),
   like (`aria-pressed`) and reply counts. On desktop the reply thread opens
   inline with "Replies are public, like the check-in." D11, DD5.
@@ -594,8 +596,10 @@ Just you).
 - **Log sheet.** A form's repeat fills the last session's first row: "Same
   as Thursday" for a one-row session, "Same as Thursday's Squat" when it had
   several. An empty picker says why: every tracker is archived (See archived
-  trackers), the rest log themselves or are projects, or there are none (New
-  tracker for both), or the first load failed (Try again).
+  trackers), the rest log themselves, are projects or are Books and Films
+  ("Your books and films are added on their own pages, so there’s nothing to
+  log here."), or there are none (New tracker for both), or the first load
+  failed (Try again).
 - **Check-ins list.** On a phone, New check-in and Change the order stack
   full width in one column. Pause check-ins pauses them all until a date; a
   check-in's own page pauses or deletes that one.
@@ -815,9 +819,12 @@ Just you).
   - **Start something together.** An amount from scratch has the same
     Measures select and the same offer. A measured challenge has no Unit
     and no precision, its target is typed in your unit, and it carries a
-    dimension, never a unit of its own, so everyone reads it in theirs.
+    dimension, never a unit of its own, so everyone reads it in theirs. A
+    count's target, here and in a challenge's edit, is whole ("The target
+    is a whole number, 1 or more.").
   - **Exports.** A CSV is in your units, the unit named in each column
-    head; the JSON is the records as stored.
+    head, and a note a spreadsheet would run as a formula starts with an
+    apostrophe; the JSON is the records as stored.
 - **Metrics** (D-26, P8.2). A metric is a figure a tracker works out from
   its own entries over today, this week, this month, this year or all time
   ("This week’s distance", "Longest run", "Pace"), with an optional target
@@ -1505,7 +1512,8 @@ Just you).
     from Bookhive's record; a film draws its glyph on the tint: Wikidata has
     no posters) and opens its sheet. While it reads, skeleton rows; when it
     can't, "Your Bookhive shelf didn’t load" with Try again (rule 9), and
-    offline "Your shelf loads once you’re back online." Empty: "Nothing on
+    offline "You’re offline" over "Your shelf loads once you’re back
+    online.", which it does by itself. Empty: "Nothing on
     your shelf yet" ("Nothing in your diary yet"). On desktop the shelf
     takes the history's place in the rail, and About reads "Kept in ·
     Bookhive". Month and week sections, History and Last session are left
@@ -1575,7 +1583,9 @@ Just you).
   and Report on someone else's. On desktop its head is a rounded card and
   the board sits beside a rail card for the tracker you count it with.
   Start something together is three steps; New group is one page, and a
-  group left half made offers Finish it.
+  group left half made offers Finish it. A new group made from Start
+  something together says what is missing under its name, and Create goes on
+  with that group before it makes the challenge.
 - **You.** On desktop the head runs across the top, Settings fills the main
   column and the level and badges sit in a 340px rail; from 1000 to about
   1260px the level card and badges sit side by side above Settings. Its rows
@@ -1598,7 +1608,9 @@ Just you).
   included"); mentions are removable; then the link card, Copy link and
   Post. Posted, it toasts "Shared to Bluesky" with View. A tracker's first
   auto-share opens it as a preview, and only posting it is consent: Not now,
-  Esc, the scrim and the close button skip that one post. Every shared link
+  Esc, the scrim and the close button skip that one post. A later one that
+  finds no connection goes once there is one, the same day; one Bluesky
+  refuses toasts "Couldn’t share Run to Bluesky." Every shared link
   is public, a permalink or your profile, never the Board, and a post about a
   tracker off your profile says it is public on Bluesky anyway.
 - **Report and block.** The report sheet's privacy sentence sits in its
@@ -2029,9 +2041,10 @@ accessibility, product and privacy, a first-time user) led to:
      and the rail's card; Trackers its switch, count and rows with their
      buttons (the board its selects and tiles); Friends its switch, groups
      and feed cards; You its head, level card, badges and settings rows;
-     someone's profile its head, Follow, tabs and tiles; any other page its
-     back row, title and a panel of rows in the 680px column. A title that
-     needs no data is drawn as itself. The boot screen sits in the app's
+     someone's profile its head, Follow, tabs and tiles; an area its back
+     row, title, count and Trackers' rows; any other page its back row, title
+     and a panel of rows in the 680px column. A title that needs no data is
+     drawn as itself. The boot screen sits in the app's
      chrome once the account is known to be set up (its preferences say
      first run is done; they are read first), and bare before that, so no
      tabs show before first run. A tracker's or a challenge's page is its

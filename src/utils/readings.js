@@ -36,10 +36,10 @@ export function fmtReal(n, scale = 0) {
   return scale > 0 ? v.toFixed(Math.min(scale, 3)) : formatNum(v)
 }
 
-/** A target as short as it is true: "20", not "20.0". */
+/** A target as short as it is true: "20", not "20.0". Only `toFixed`'s "." is a decimal one: a grouped "1.000" keeps its zeros. */
 export function fmtShort(n, scale = 0) {
   const s = fmtReal(n, scale)
-  return s.includes('.') ? s.replace(/\.?0+$/, '') : s
+  return scale > 0 && s.includes('.') ? s.replace(/\.?0+$/, '') : s
 }
 
 function realOf(entry, scale) {
@@ -162,11 +162,11 @@ export function trackerReading(tracker, entries, now = new Date(), ctx = undefin
   if (g?.type === 'reach' && g.targetValue != null) {
     const status = deriveGoalStatus(tracker, entries || [], { now })
     const target = fromStored(Number(g.targetValue) || 0, scale)
-    return `${measuredOf(tracker, status?.current ?? 0, target) ?? withUnit(`${fmtReal(status?.current ?? 0, scale)} of ${fmtShort(target, scale)}`, unit)}${auto}`
+    return `${measuredOf(tracker, status?.current ?? 0, target) ?? withUnit(`${fmtReal(status?.current ?? 0, scale)} of ${fmtShort(target, scale)}`, unitFor(tracker, target))}${auto}`
   }
-  if (todayReal != null) return `${measuredFigure(tracker, todayReal) ?? withUnit(fmtReal(todayReal, scale), unit)} today${auto}`
+  if (todayReal != null) return `${measuredFigure(tracker, todayReal) ?? withUnit(fmtReal(todayReal, scale), unitFor(tracker, todayReal))} today${auto}`
   const sum = thisWeek.reduce((n, e) => n + (realOf(e, scale) || 0), 0)
-  return `${measuredFigure(tracker, sum) ?? withUnit(fmtReal(sum, scale), unit)} this week${auto}`
+  return `${measuredFigure(tracker, sum) ?? withUnit(fmtReal(sum, scale), unitFor(tracker, sum))} this week${auto}`
 }
 
 /**
@@ -219,7 +219,7 @@ export function runningTotal(tracker, entries, date, now = new Date(), ctx = und
     return { text: `${fmtReal(cur, scale)} of ${fmtShort(target, scale)} ${word}`, cadence }
   }
   if (measured != null) return { text: `${measuredFigure(tracker, cur)} ${word}`, cadence }
-  return { text: `${withUnit(fmtReal(cur, scale), unitOf(tracker))} ${word}`, cadence }
+  return { text: `${withUnit(fmtReal(cur, scale), unitFor(tracker, cur))} ${word}`, cadence }
 }
 
 /**
@@ -390,8 +390,8 @@ export function weekNumberFigures(tracker, entries, win, now = new Date()) {
     kept,
     short,
     days: days.length,
-    total: withUnit(fmtReal(total, scale), unit),
-    best: best == null ? null : withUnit(fmtReal(best, scale), unit),
+    total: withUnit(fmtReal(total, scale), unitFor(tracker, total)),
+    best: best == null ? null : withUnit(fmtReal(best, scale), unitFor(tracker, best)),
     mean: mean == null ? null : withUnit(fmtShort(Math.round(mean * 10) / 10, Math.max(scale, 1)), unit),
     unit,
   }

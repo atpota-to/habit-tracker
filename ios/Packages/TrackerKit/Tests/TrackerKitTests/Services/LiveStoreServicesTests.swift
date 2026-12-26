@@ -81,8 +81,9 @@ struct LiveStoreServicesTests {
     @Test func recordsAndNone() async throws {
         let rig = await BFFRig.signedIn(Self.me)
         let store = live(rig)
-        rig.net.enqueue(.json(["success": true, "data": ["uri": "at://1", "value": ["n": 1]]]))
-        #expect(try await store.getRecord(did: Self.me, collection: "a.b.c", rkey: "1") == ["n": 1])
+        rig.net.enqueue(.json(["success": true, "data": ["uri": "at://1", "cid": "c1", "value": ["n": 1]]]))
+        #expect(try await store.getRecord(did: Self.me, collection: "a.b.c", rkey: "1")
+            == RepoRecord(uri: "at://1", rkey: "1", cid: "c1", collection: "a.b.c", value: ["n": 1]))
         #expect(rig.net.requests.last?.bearer == "tok")
         let missing = MockTransport.Answer.json(["error": "Could not locate record: at://1", "code": "InvalidRequest"], status: 400)
         rig.net.enqueue(missing, missing)

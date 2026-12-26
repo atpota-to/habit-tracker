@@ -100,9 +100,14 @@ public struct TrackerSettingsDraft: Sendable, Hashable {
     /// The page's tracker, each time the store hands one over. Another tracker
     /// opens on its own; the same one is read again only while nothing is
     /// unsaved, its column rows keeping their ids. A resync's copy with the
-    /// same content only moves the baseline.
+    /// same content only moves the baseline. What an entry that arrived while
+    /// the form is open fixes goes back to the record's own first
+    /// (`TrackerForm.lockedDraft`).
     public mutating func follow(_ at: TrackerSettingsStanding, viewer: UnitsViewer, cal: JSCalendar) {
         guard at.tracker.uri == stored.uri else { return load(at.tracker, viewer: viewer, cal: cal) }
+        if !isSaving, let held = TrackerForm.lockedDraft(initial, draft, at.tracker, at.locks, goalBase: goalBase, system: viewer.system, cal: cal) {
+            draft = held
+        }
         guard at.tracker != stored, !isSaving, !changes(at, system: viewer.system, cal: cal).any else { return }
         if TrackerForm.sameValue(.object(stored.value), .object(at.tracker.value)), Drafts.nonBlank(stored.space) == Drafts.nonBlank(at.tracker.space) {
             stored = at.tracker
@@ -193,6 +198,9 @@ public struct TrackerSettingsDraft: Sendable, Hashable {
         /// `TrackerForm.settingsPatch`: only what differs, what is locked held.
         public var fields: RecordPatch
         public var goal: Bool
+        /// The goal the Save writes, at the precision the record is left with
+        /// (`TrackerForm.settingsGoal`); nil for none.
+        public var goalTo: Goal?
         public var visibility: Bool
         public var engagement: Bool
         public var share: Bool
@@ -209,9 +217,11 @@ public struct TrackerSettingsDraft: Sendable, Hashable {
     }
 
     public func changes(_ at: TrackerSettingsStanding, system: UnitSystem, cal: JSCalendar) -> Changes {
-        Changes(
+        let goal = TrackerForm.settingsGoal(initial, draft, at.tracker, at.locks, goalBase: goalBase, system: system, cal: cal)
+        return Changes(
             fields: TrackerForm.settingsPatch(initial, draft, at.tracker, at.locks, system: system, cal: cal),
-            goal: !TrackerSettings.goalEquals(goalBase, draft.goal),
+            goal: goal.changed,
+            goalTo: goal.goal,
             visibility: !at.isInSpace && (draft.visibility ?? .unlisted) != (initial.visibility ?? .unlisted),
             // As its viewers read it: no mode of its own is Everyone.
             engagement: Engagement.effective(raw: draft.engagement) != Engagement.effective(raw: initial.engagement),
@@ -270,7 +280,7 @@ public struct TrackerSettingsDraft: Sendable, Hashable {
 
         let v = at.tracker.value
         var patch = changes.fields
-        if changes.goal { patch.set("goal", draft.goal.flatMap { jsTruthy($0.raw["type"]) ? $0 : nil }) }
+        if changes.goal { patch.set("goal", changes.goalTo) }
         if changes.visibility { patch.set("visibility", draft.visibility == .public ? TrackerVisibility.public : .unlisted) }
         // Always a real mode: viewers can't read your account's default, so
         // "inherit" would leave the tracker open to everyone.
@@ -278,7 +288,7 @@ public struct TrackerSettingsDraft: Sendable, Hashable {
         if changes.share { patch.set("share", share) }
         if changes.steps {
             let steps = (v["milestones"]?.arrayValue ?? []).compactMap { $0.objectValue.map { Milestone(raw: $0) } }
-            patch.setJSON("milestones", .array(TrackerForm.mergeMilestones(stored: steps, rows: draft.config.milestones ?? []).map(\.json)))
+            patch.setJSON("milestones", .array(TrackerForm.mergeMilestones(stored: steps, rows: draft.config.milestones ?? [], opened: initial.config.milestones ?? []).map(\.json)))
         }
 
         var writes: [Write] = needsPrivateSpace(at, patch) ? [.readyPrivateSpace] : []
@@ -310,6 +320,11 @@ public struct TrackerSettingsDraft: Sendable, Hashable {
         }
         let routes = Units.isString(patch.values["routes"]?.objectValue?["visibility"], "private") && at.storedRoutes != .private
         return column || routes
+    }
+
+    /// The tracker as Save would leave it.
+    public func preview(_ at: TrackerSettingsStanding, _ changes: Changes) -> TrackerRef {
+        TrackerForm.previewTracker(at.tracker, draft, fields: changes.fields, goal: changes.goalTo, opened: initial.config.milestones ?? [])
     }
 
     // MARK: - Leaving

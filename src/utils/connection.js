@@ -19,8 +19,9 @@ export function hasConnection(tracker) {
  * The apps we can name (spec §2.6: plain words; an NSID only for an app we
  * don't know). `one`/`many` are the record in words; `about` is the picker's
  * line; `dateField` is the date each record carries (teal.fm plays are dated
- * by when they played, not when they were written). utils/connectionForm.js
- * re-exports it; the tracker page and check-in setup name a source from it.
+ * by when they played, not when they were written). `units` are other units
+ * the app writes on a tracker counting it, each with its singular (a Films
+ * tracker's). utils/connectionForm.js re-exports it; the tracker page and check-in setup name a source from it.
  */
 export const KNOWN_SOURCES = [
   { collection: 'app.bsky.feed.post', name: 'Bluesky posts', one: 'post', many: 'posts', about: 'Each post you write', dateField: 'createdAt' },
@@ -30,7 +31,7 @@ export const KNOWN_SOURCES = [
   { collection: 'app.bsky.graph.follow', name: 'Bluesky follows', one: 'follow', many: 'follows', about: 'Each account you follow', dateField: 'createdAt' },
   // The Books and Films trackers' apps (D-31, utils/library.js), by name here too.
   { collection: 'buzz.bookhive.book', name: 'Bookhive books', one: 'book', many: 'books', about: 'Each book on your Bookhive shelf', dateField: 'finishedAt' },
-  { collection: 'social.popfeed.feed.log', name: 'Popfeed diary', one: 'entry', many: 'entries', about: 'Each film, show or book in your Popfeed diary', dateField: 'experiencedOn' },
+  { collection: 'social.popfeed.feed.log', name: 'Popfeed diary', one: 'entry', many: 'entries', about: 'Each film, show or book in your Popfeed diary', dateField: 'experiencedOn', units: { films: 'film' } },
 ]
 
 const KNOWN_BY_ID = new Map(KNOWN_SOURCES.map((s) => [s.collection, s]))
@@ -62,6 +63,7 @@ export function unitFor(tracker, n) {
   if (Number(n) !== 1 || !unit || !hasConnection(tracker) || (tracker.value.connection.metric || 'count') !== 'count') return unit
   const k = knownSource(tracker.value.connection.collection)
   if (k && unit === k.many) return k.one
+  if (k?.units && Object.hasOwn(k.units, unit)) return k.units[unit]
   return unit === 'records' ? 'record' : unit
 }
 
@@ -270,6 +272,12 @@ export function cleanConnection(draft) {
   return out
 }
 
+/** What a connection counts, for telling two apart: not when it started, nor that its past was brought in. '' for none. */
+export function connectionDefinition(c) {
+  const clean = c?.collection ? cleanConnection(c) : null
+  return clean ? JSON.stringify(clean) : ''
+}
+
 // A short human summary of a derived series, for the connection editor preview.
 export function summarizeEntries(entries, metric = 'count') {
   const days = entries.length
@@ -308,4 +316,17 @@ export function summarizePreview(res, connection, scale = 0, now = new Date()) {
   const start = previewWindowStart(connection, now)
   const past = entries.filter((e) => (e.value?.date || '') < start).length
   return { ...res, days: sum.days, total: fromStored(sum.total, scale), past }
+}
+
+/**
+ * The local day a read that stopped at its cap got to: that day may be read
+ * in part, and the ones before it weren't read. `records` come the newest
+ * added first (as `listForeignRecords` returns them), but any one may be
+ * dated back, so it is the latest day among the last few. Null when none of
+ * those has a date.
+ */
+const LAST_FEW = 10
+export function reachedDay(records, connection) {
+  const days = (records || []).slice(-LAST_FEW).map((r) => recordLocalDate(r, connection?.dateField || 'createdAt'))
+  return days.filter(Boolean).sort().pop() || null
 }

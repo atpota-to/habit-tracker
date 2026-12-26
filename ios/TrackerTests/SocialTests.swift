@@ -92,6 +92,17 @@ import TrackerKit
         #expect(isNear(painted.colour(181, 59), LabelTokens.colors(.brick).tint[theme], within: 1))
     }
 
+    /// A figure that couldn't be read is a rank and a name, with no track.
+    @Test func noFigureNoBar() throws {
+        func track(_ fraction: Double?) throws -> Double {
+            let row = Standings.Row(id: "a", rank: 1, name: "Jonas", value: fraction == nil ? "" : "1", fraction: fraction)
+            let painted = try Painted(Standings(rows: [row], color: .brick).frame(width: 362).environment(\.colorScheme, .light), scale: 2)
+            return (0..<112).map { painted.colour(200, Double($0) / 2).a }.max() ?? 0
+        }
+        #expect(try track(0) > 0)
+        #expect(try track(nil) == 0)
+    }
+
     /// The bars stop where the fraction says, and never past the track.
     @Test func barsAreAFraction() throws {
         func painted(_ fraction: Double) throws -> Painted {

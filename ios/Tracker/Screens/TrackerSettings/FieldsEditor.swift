@@ -175,7 +175,7 @@ private struct ColumnFields: View {
                 isAtMeasures = true
             }
         }
-        ColumnAnswers(row: row, onChange: onChange)
+        ColumnAnswers(row: row, isLocked: isLocked, onChange: onChange)
         RequiredCheckbox(row: row, onChange: onChange)
         ColumnVisibility(form: form, row: row, isLocked: isLocked, onChange: onChange)
     }
@@ -198,6 +198,7 @@ struct ColumnType: View {
             let measures = measure.flatMap { MeasureDimension(rawValue: $0.dimension)?.label }
             FormTight {
                 ReadRow(title: "Type", value: ColumnEditor.typeWord(row))
+                if let range = ColumnEditor.rangeWords(row) { ReadRow(title: "From", value: range) }
                 if let measures { ReadRow(title: "Measures", value: measures) }
                 if !unit.isEmpty { ReadRow(title: "Unit", value: unit) }
                 LockLine(ColumnEditor.lockNote(row, noun: noun, system: store.unitsViewer.system))
@@ -224,13 +225,14 @@ struct ColumnPrecision: View {
     }
 }
 
-/// A rating column's ends, a choice column's words.
+/// A rating column's ends, until it holds data; a choice column's words.
 struct ColumnAnswers: View {
     let row: FieldDraftRow
+    let isLocked: Bool
     let onChange: (FieldDraftRow) -> Void
 
     var body: some View {
-        if row.type == "rating" {
+        if row.type == "rating", !isLocked {
             let rating = ColumnEditor.rating(row)
             StepperPair {
                 LabelledStepper(

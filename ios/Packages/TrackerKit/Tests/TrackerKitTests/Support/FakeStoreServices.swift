@@ -21,6 +21,8 @@ final class FakeStoreServices: StoreServices {
         var rkey: String?
         var space: String?
         var record: JSONObject?
+        /// The version a put says it replaces.
+        var swap: SwapRecord?
 
         func reads(_ c: TrackerCollection) -> Bool { kind == .read && collection == c.nsid }
         func puts(_ c: TrackerCollection) -> Bool { kind == .put && collection == c.nsid }
@@ -166,14 +168,14 @@ final class FakeStoreServices: StoreServices {
         return await host.loadBskyProfileRecord(did: did)
     }
 
-    func getRecord(did: String, collection: String, rkey: String) async throws -> JSONObject? {
+    func getRecord(did: String, collection: String, rkey: String) async throws -> RepoRecord? {
         try await read(did, collection, rkey)
         return try await host.getRecord(did: did, collection: collection, rkey: rkey)
     }
 
-    func putRecord(did: String, collection: String, rkey: String, record: JSONObject) async throws {
-        try await write(Call(kind: .put, did: did, collection: collection, rkey: rkey, record: record)) {
-            try await host.putRecord(did: did, collection: collection, rkey: rkey, record: record)
+    func putRecord(did: String, collection: String, rkey: String, record: JSONObject, swap: SwapRecord?) async throws {
+        try await write(Call(kind: .put, did: did, collection: collection, rkey: rkey, record: record, swap: swap)) {
+            try await host.putRecord(did: did, collection: collection, rkey: rkey, record: record, swap: swap)
         }
     }
 

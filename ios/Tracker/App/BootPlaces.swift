@@ -738,13 +738,14 @@ private struct BackShape: View {
 /// On iPad, a page in one column of its own width.
 private struct DeskColumn: ViewModifier {
     let width: CGFloat
+    var alignment = Alignment.center
     @Environment(\.layoutMode) private var layout
 
     func body(content: Content) -> some View {
         if layout == .phone {
             content
         } else {
-            PageBody { content.frame(maxWidth: width).frame(maxWidth: .infinity) }.padding(.top, Space.s10).padding(.bottom, Space.s12)
+            PageBody { content.frame(maxWidth: width).frame(maxWidth: .infinity, alignment: alignment) }.padding(.top, Space.s10).padding(.bottom, Space.s12)
         }
     }
 }
@@ -791,6 +792,34 @@ struct RecordBoot: View {
         }
         .loading()
         .modifier(DeskColumn(width: Space.contentMax))
+        .placePage("Loading")
+    }
+}
+
+/// An area's page: the back row, its name, the count and Trackers' rows, at the
+/// list's measure from the leading edge.
+struct AreaBoot: View {
+    @Environment(\.layoutMode) private var layout
+
+    var body: some View {
+        let isPhone = layout == .phone
+        VStack(alignment: .leading, spacing: 0) {
+            BackShape(width: 72)
+            BootBlock(width: 200, height: 26, radius: 10)
+                .padding(.top, 8)
+                .padding(.leading, isPhone ? Space.gutterTitle : 0)
+            VStack(alignment: .leading, spacing: 0) {
+                BootBlock(width: 70, height: 13)
+                    .frame(minHeight: 24)
+                    .padding(.leading, isPhone ? 6 : 0)
+                    .padding(.bottom, Space.s2)
+                RowsShape(count: 5) { TrackerRowShape(i: $0) }.listCard()
+            }
+            .padding(.horizontal, isPhone ? Space.gutter : 0)
+            .padding(.top, isPhone ? Space.s2 : Space.s4)
+        }
+        .loading()
+        .modifier(DeskColumn(width: TrackersListView.measure, alignment: .leading))
         .placePage("Loading")
     }
 }

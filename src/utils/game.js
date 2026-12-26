@@ -36,6 +36,9 @@ export function scoreScale(tracker) {
   return (v.roundFields || []).find((f) => f.key === scoring.key)?.scale || 0
 }
 
+// Has a match a score: a column to add up, or its rounds counted (which needs none)?
+const isScored = (scoring) => !!scoring?.key || scoring?.aggregation === 'count'
+
 /** How a match's result is decided: the tracker's own mode, else derived for a versus game, none for solo. */
 export function resultModeOf(tracker) {
   const v = tracker?.value || {}
@@ -67,7 +70,7 @@ export function matchRecord(tracker, entries = []) {
   const losses = finished.filter((e) => e.value?.result === 'loss').length
   const draws = finished.filter((e) => e.value?.result === 'draw').length
   const decisive = wins + losses
-  const totals = scoring?.key
+  const totals = isScored(scoring)
     ? finished.map((e) => gameSessionTotal(e, scoring, { side: 'mine', scale })).filter((n) => Number.isFinite(n))
     : []
   const best = totals.length ? (scoring?.direction === 'low' ? Math.min(...totals) : Math.max(...totals)) : null
@@ -107,8 +110,8 @@ export function matchReading(tracker, entry, { liveRkey = null } = {}) {
   const versus = v.format !== 'solo'
   const scale = scoreScale(tracker)
   const cs = v.entryMode === 'cricket' ? cricketState(entry) : null
-  const mine = cs ? cs.mine.points : scoring?.key ? gameSessionTotal(entry, scoring, { side: 'mine', scale }) : null
-  const opp = cs ? cs.opp.points : scoring?.key && versus ? gameSessionTotal(entry, scoring, { side: 'opp', scale }) : null
+  const mine = cs ? cs.mine.points : isScored(scoring) ? gameSessionTotal(entry, scoring, { side: 'mine', scale }) : null
+  const opp = cs ? cs.opp.points : isScored(scoring) && versus ? gameSessionTotal(entry, scoring, { side: 'opp', scale }) : null
   if (mine == null) return live ? 'In play' : 'Unfinished'
   const score = `${formatNum(mine)}${versus && opp != null ? `–${formatNum(opp)}` : ''}`
   return live ? `In play · ${score}` : score

@@ -206,6 +206,10 @@ public enum ExportData {
 
     // MARK: Cells
 
+    /// The signs a formula opens with, their wide forms, a tab and the line
+    /// breaks.
+    private static let formulaMarks: Set<Unicode.Scalar> = ["=", "+", "-", "@", "\t", "\r", "\n", "\u{FF1D}", "\u{FF0B}", "\u{FF0D}", "\u{FF20}"]
+
     private static func table(_ head: [String], _ entries: [EntryRef], _ row: (JSONObject) -> [String]) -> String {
         lines(head, entries.map { row($0.value) })
     }
@@ -214,10 +218,14 @@ public enum ExportData {
         ([head] + rows).map { $0.map(quoted).joined(separator: ",") }.joined(separator: "\n")
     }
 
-    /// `csvCell(v)`: quoted only where a comma, a quote or a line feed needs it.
+    /// `csvCell(v)`: quoted only where a comma, a quote or a line break needs
+    /// it. A spreadsheet runs a cell opening with one of `formulaMarks` as a
+    /// formula; an apostrophe before it makes it the text it is.
     static func quoted(_ s: String) -> String {
+        let runs = s.unicodeScalars.first.map(formulaMarks.contains) == true && s.wholeMatch(of: /[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?/) == nil
+        let s = runs ? "'" + s : s
         // Bytes, not characters: "\r\n" is one `Character`.
-        guard s.utf8.contains(where: { $0 == 0x22 || $0 == 0x2C || $0 == 0x0A }) else { return s }
+        guard s.utf8.contains(where: { $0 == 0x22 || $0 == 0x2C || $0 == 0x0A || $0 == 0x0D }) else { return s }
         var out = "\""
         for u in s.unicodeScalars {
             if u == "\"" { out.unicodeScalars.append(u) }

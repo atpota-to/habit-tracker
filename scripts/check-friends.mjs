@@ -288,6 +288,27 @@ check('a person within the hour is one card (D11 Mira, 20:12)', () => {
   eq(m.lead.uri, miraEvening[0].uri, 'the earliest entry')
 })
 
+// Written at their day's noon in UTC, with no time of their own.
+check('a card of automatic figures says its day, never a clock', () => {
+  const songs = (date, extra = {}) => ({ ...row(mira, { name: 'Songs', color: 'plum', inputMethod: 'counter', value: 3, at: `${date}T12:00:00.000Z` }), date, ...extra })
+  const meta = (...items) => F.cardWords(F.clusterItems(items)[0], NOW).meta
+  eq(meta(songs('2026-10-18')), 'Songs · Today')
+  eq(meta(songs('2026-10-17')), 'Songs · Yesterday')
+  eq(meta(songs('2026-10-15')), 'Songs · Thu')
+  eq(meta(songs('2026-10-02')), 'Songs · 2 Oct')
+  eq(meta(songs('2025-12-30')), 'Songs · 30 Dec 2025')
+  eq(meta(songs('2026-10-18', { createdAt: '2026-10-18T12:00:00+00:00' })), 'Songs · Today', 'as the AppView writes the stamp')
+  const noon = new Date('2026-10-18T12:00:00.000Z')
+  eq(meta(songs('2026-10-18', { startedAt: noon.toISOString() })), `Songs · ${F.whenWords(noon.getTime(), NOW)}`, 'what started then did')
+  // Beside something logged: the time that was, in the place it says.
+  const at = noon.getTime() - 20 * 60000
+  const water = row(mira, { name: 'Water', color: 'slate', inputMethod: 'counter', value: 8, at: new Date(at).toISOString() })
+  const both = F.clusterItems([songs('2026-10-18'), water])
+  eq(both.length, 1)
+  eq(F.cardWords(both[0], NOW).meta, F.whenWords(at, NOW))
+  eq(both[0].at, at)
+})
+
 check('Show older pulling an older entry into a card keeps its id and lead', () => {
   // Page 1 ends inside Mira's evening: only her last two entries are loaded.
   const page1 = F.clusterItems(miraEvening.slice(2))

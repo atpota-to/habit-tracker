@@ -7,8 +7,8 @@
 // THE CLOCK. `stepsModel` takes `now` for the linked goals where the JS falls
 // back to the real clock; `ctx.now`, when set, wins, as in the JS.
 //
-// THE PACE. A stored start or finish-by that doesn't parse gives no pace (04
-// §2.15), where the JS prints "Behind the pace for …" from a NaN share.
+// THE PACE. A stored start or finish-by that names no day gives no pace (04
+// §2.15).
 
 import Foundation
 

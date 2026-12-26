@@ -156,7 +156,7 @@ import Testing
             ("/profile/mira.test/people", .sub), ("/profile/mira.test/Following", .sub),
             (tracker, .record), ("\(tracker)/history", .sub), ("\(tracker)/", .record), ("/challenge/did:plc:a/r1", .record),
             ("/activity/did:plc:a/r1", .sub), ("/settings", .sub), ("/check-ins", .sub), ("/notifications", .sub),
-            ("/profile/did:plc:me/to.atpota.tracker.folder/f1", .sub), ("/privacy", .sub), ("/trackers?group=folder", .trackers),
+            ("/profile/did:plc:me/to.atpota.tracker.folder/f1", .area), ("/privacy", .sub), ("/trackers?group=folder", .trackers),
             ("\(tracker)/edit", .sub), ("/profile/edit", .sub), ("/nowhere", .sub),
         ]
         for (path, want) in rows { #expect(GatePhase.bootShape(path: path) == want, "\(path)") }

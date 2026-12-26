@@ -32,6 +32,11 @@ struct RepoAgentTests {
         let put = try await sent(.null) { try await $0.putRecord(repo: me, collection: entry, rkey: "1", record: ["n": 1]) }
         #expect(put.0 == #"POST com.atproto.repo.putRecord {"collection":"to.atpota.tracker.entry","record":{"n":1},"repo":"did:plc:x","rkey":"1"}"#)
         #expect(put.1 == WriteOutput())
+        // Over the version it names, or none yet.
+        for (swap, named) in [(SwapRecord.version("c1"), #""c1""#), (.absent, "null")] {
+            let over = try await sent { try await $0.putRecord(repo: me, collection: entry, rkey: "1", record: [:], swap: swap) }
+            #expect(over.0 == #"POST com.atproto.repo.putRecord {"collection":"to.atpota.tracker.entry","record":{},"repo":"did:plc:x","rkey":"1","swapRecord":\#(named)}"#)
+        }
         let deleted = try await sent { try await $0.deleteRecord(repo: me, collection: entry, rkey: "1") }
         #expect(deleted.0 == #"POST com.atproto.repo.deleteRecord {"collection":"to.atpota.tracker.entry","repo":"did:plc:x","rkey":"1"}"#)
     }

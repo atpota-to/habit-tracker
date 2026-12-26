@@ -124,12 +124,11 @@ import Testing
         #expect(Connections.unitFor(Self.tracker(["unit": "kg"]), 1) == "kg")
         let artists = Self.tracker(["unit": "artists", "connection": ["collection": "fm.teal.alpha.feed.play", "metric": "distinct"]])
         #expect(Connections.unitFor(artists, 1) == "artists")
-        // Popfeed's plural is "entries", so a Films tracker's own unit is never
-        // made singular (a web fault, reported in 05 §5.15).
+        // Popfeed's plural is "entries"; a Films tracker's own unit is "films".
         let books = Self.tracker(["unit": "books", "connection": Self.books.json])
         let films = Self.tracker(["unit": "films", "connection": Self.films.json])
         #expect(Connections.unitFor(books, 1) == "book" && Connections.unitFor(books, 2) == "books")
-        #expect(Connections.unitFor(films, 1) == "films" && Connections.unitFor(films, 2) == "films")
+        #expect(Connections.unitFor(films, 1) == "film" && Connections.unitFor(films, 2) == "films")
         // Node: an app we don't know counts records; no metric is a count.
         let records = Self.tracker(["unit": "records", "connection": ["collection": "xyz.statusphere.status"]])
         #expect(Connections.unitFor(records, 1) == "record" && Connections.unitFor(records, 1.5) == "records")
@@ -216,6 +215,18 @@ import Testing
         #expect(Connections.localDateOf("2026-10-18", cal: Self.losAngeles) == "2026-10-17")
         #expect(Connections.localDateOf(nil, cal: Self.london) == nil && Connections.localDateOf("", cal: Self.london) == nil)
         #expect(Connections.localDateOf("soon", cal: Self.london) == nil && Connections.localDateOf("2026-02-30", cal: Self.london) == nil)
+    }
+
+    /// The day a read that stopped at its limit stopped in, whatever the last
+    /// record it read is dated.
+    @Test func theDayACappedReadStoppedIn() {
+        let config = Self.config(["collection": "a.b.c", "dateField": "at"])
+        let record = { (day: String) in JSONValue.object(["at": .string("\(day)T10:00:00.000Z")]) }
+        let read = ["2026-10-18", "2026-10-17", "2026-10-15"].flatMap { Array(repeating: record($0), count: 10) }
+        #expect(Connections.reachedDay(read, connection: config, cal: Self.london) == "2026-10-15")
+        #expect(Connections.reachedDay(read + [record("2026-08-03"), [:]], connection: config, cal: Self.london) == "2026-10-15")
+        #expect(Connections.reachedDay([], connection: config, cal: Self.london) == nil)
+        #expect(Connections.reachedDay([["createdAt": "2026-10-18T10:00:00.000Z"]], connection: nil, cal: Self.london) == "2026-10-18")
     }
 
     /// Node: every operator over a text, a number, a list, null and nothing.

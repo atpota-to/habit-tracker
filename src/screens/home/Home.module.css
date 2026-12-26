@@ -127,9 +127,14 @@
   margin: 8px 6px 4px;
 }
 
-/* Desktop: today's trackers inside a card, rows to the foot. */
+/* Desktop: today's trackers inside a card, rows to the foot. Its first
+   section's head is 44px tall, so the card starts closer (over the pad
+   Card.module.css gives it) and the words line up with the rail's. */
 .todayCard {
   min-width: 0;
+}
+
+.todayCard.todayCard[data-pad='list'] {
   padding-top: 10px;
 }
 
@@ -176,6 +181,7 @@
 }
 
 .challengeName {
+  font-family: var(--font-text);
   font-size: var(--fs-row);
   line-height: var(--lh-row);
   font-weight: var(--fw-heavy);

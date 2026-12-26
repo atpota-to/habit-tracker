@@ -9,8 +9,8 @@
 // Pure: no store, no Date.now(). scripts/check-checkin-flow.mjs asserts it.
 
 const LISTS = ['answered', 'skipped', 'entries']
-// The lexicon caps each list at 64.
-const MAX_LIST = 64
+// The most the lexicon takes in each.
+const MAX_LIST = { answered: 64, skipped: 64, entries: 128 }
 
 const strings = (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 'string' && x))] : [])
 const time = (s) => {
@@ -27,13 +27,13 @@ const earliest = (a, b) => {
 
 // A three-way set merge: what this device has, plus what the other side added
 // since `base`, minus what the other side removed since `base`.
-function threeWay(local, server, base) {
+function threeWay(local, server, base, max) {
   const b = new Set(base)
   const s = new Set(server)
   const removed = new Set(base.filter((x) => !s.has(x)))
   const out = local.filter((x) => !removed.has(x))
   for (const x of server) if (!b.has(x) && !out.includes(x)) out.push(x)
-  return out.slice(0, MAX_LIST)
+  return out.slice(0, max)
 }
 
 /**
@@ -56,7 +56,7 @@ export function mergeOccurrenceValues(local, server, base) {
   const b = base && typeof base === 'object' ? base : {}
   const out = { ...local }
   const merged = {}
-  for (const k of LISTS) merged[k] = threeWay(strings(local[k]), strings(server[k]), strings(b[k]))
+  for (const k of LISTS) merged[k] = threeWay(strings(local[k]), strings(server[k]), strings(b[k]), MAX_LIST[k])
 
   const localAnswered = new Set(strings(local.answered))
   const localSkipped = new Set(strings(local.skipped))

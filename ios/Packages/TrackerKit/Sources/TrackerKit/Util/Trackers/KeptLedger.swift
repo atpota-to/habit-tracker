@@ -227,7 +227,7 @@ public extension Kept {
             if let measured = figures.measured(real) {
                 return (.figure, figures.measured(real, FigureOpts(bare: true)) ?? "", measured)
             }
-            return (.figure, figures.real(real), figures.withUnit(figures.real(real)))
+            return (.figure, figures.real(real), figures.withUnit(figures.real(real), of: real))
         }
     }
 
@@ -326,15 +326,14 @@ public extension Kept {
     /// today, or yesterday while today is still open.
     private static func dailyRun(_ byDay: [String: [EntryRef]], now: Date, cal: JSCalendar, kept: (String) -> Bool) -> Int {
         var day = now
-        if !kept(cal.dayKey(day)) { day = cal.addingDays(-1, to: day) }
+        if !kept(cal.dayKey(day)) { day = cal.dayBefore(day) }
         let first = byDay.keys.reduce(cal.dayKey(day)) { Analytics.precedes($1, $0) ? $1 : $0 }
         var run = 0
-        // As `habitStreak`: a day kept is one of `byDay`'s, so its count ends
-        // the walk where the day before is the same day again (31 December
-        // 2011 in Apia). The JS never returns there.
+        // As `habitStreak`: a day kept is one of `byDay`'s, so its count bounds
+        // the walk.
         while run < byDay.count, case let key = cal.dayKey(day), !Analytics.precedes(key, first), kept(key) {
             run += 1
-            day = cal.addingDays(-1, to: day)
+            day = cal.dayBefore(day)
         }
         return run
     }
@@ -381,17 +380,17 @@ public extension Kept {
     /// How a number tracker's figures print: in its reader's units when it
     /// measures, else at its own scale with its own unit.
     private struct Figure {
+        let tracker: TrackerRef
         let holder: FigureHolder
         let scale: Int
-        let unit: String
         let isMeasured: Bool
         let viewer: UnitsViewer
         let locale: Locale
 
         init(_ t: TrackerRef, viewer: UnitsViewer, locale: Locale) {
+            tracker = t
             holder = FigureHolder(t)
             scale = Scale.clamp(t.value["scale"])
-            unit = jsTruthy(t.value["unit"]) ? jsString(t.value["unit"]) : ""
             isMeasured = t.substrate == .number && Figures.isMeasured(holder)
             self.viewer = viewer
             self.locale = locale
@@ -403,18 +402,22 @@ public extension Kept {
         }
         /// `fmtFigure(n, scale)`: every decimal, no unit.
         func real(_ n: Double) -> String { Readings.fmtReal(n, scale: Double(scale), locale: locale) }
-        func withUnit(_ s: String) -> String { unit.isEmpty ? s : "\(s) \(unit)" }
+        /// `s`, which prints `n`, with its unit ("1 post").
+        func withUnit(_ s: String, of n: Double) -> String {
+            let unit = Connections.unitFor(tracker, n)
+            return unit.isEmpty ? s : "\(s) \(unit)"
+        }
 
         /// "14.1 km".
-        func full(_ n: Double) -> String { measured(n) ?? withUnit(real(n)) }
+        func full(_ n: Double) -> String { measured(n) ?? withUnit(real(n), of: n) }
         /// A target, as short as it is true: "20 km".
         func short(_ n: Double) -> String {
-            measured(n, FigureOpts(trim: true)) ?? withUnit(Readings.fmtShort(n, scale: Double(scale), locale: locale))
+            measured(n, FigureOpts(trim: true)) ?? withUnit(Readings.fmtShort(n, scale: Double(scale), locale: locale), of: n)
         }
         /// "14.1 of 20 km".
         func of(_ n: Double, _ target: Double) -> String {
             (isMeasured ? FigureHelpers.measuredOf(holder, n, target, viewer: viewer) : nil)
-                ?? withUnit("\(real(n)) of \(Readings.fmtShort(target, scale: Double(scale), locale: locale))")
+                ?? withUnit("\(real(n)) of \(Readings.fmtShort(target, scale: Double(scale), locale: locale))", of: target)
         }
         /// "−0.4 kg", or "No change" when it prints as none.
         func change(from first: Double, to last: Double) -> String {
@@ -423,7 +426,7 @@ public extension Kept {
             }
             let p = Scale.pow10[scale]
             let diff = jsRound((last - first) * p) / p
-            return diff == 0 ? "No change" : withUnit("\(diff > 0 ? "+" : "\u{2212}")\(real(abs(diff)))")
+            return diff == 0 ? "No change" : withUnit("\(diff > 0 ? "+" : "\u{2212}")\(real(abs(diff)))", of: abs(diff))
         }
     }
 }
