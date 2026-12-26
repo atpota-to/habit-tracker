@@ -290,6 +290,25 @@ import UIKit
         try await wait { stack(in: window.rootViewController).map { $0 !== before } ?? false }
     }
 
+    /// The page's end keeps clear of a toast that stays, for as long as it
+    /// does: one that goes by itself asks for nothing.
+    @Test func thePageKeepsRoomForAToastThatStays() async throws {
+        let container = try launch("-fixture default"), edges = PageEdges()
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: Color.clear.toastWindow(container, edges: edges))
+        window.isHidden = false
+        defer { window.isHidden = true }
+
+        container.toasts.push("Logged", .success, ttl: .seconds(30))
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(edges.room == 0)
+        let stays = container.toasts.push("Didn’t load", .error, ttl: nil, dismissible: false)
+        try await wait { edges.room > 0 }
+        container.toasts.dismiss(stays)
+        try await wait { edges.room == 0 }
+    }
+
     // MARK: The phone's region and zone
 
     /// The device's clock, which goes where the phone does.
