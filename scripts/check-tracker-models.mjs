@@ -1000,7 +1000,12 @@ group('dataset', () => {
   ok(same(dataset.draftToFields(loads, { load: '1e30' }, { tracker: load }), []), 'the same for a measured column')
   ok(same(dataset.missingRequired(loads, { load: '1e30' }, { tracker: load }), [{ key: 'load', label: 'Load' }]), '…named though it isn’t required: a typed figure is never dropped without a word')
   ok(same(dataset.unheldFigures(fields, { weight: '1e400' }), [{ key: 'weight', label: 'Weight' }]), 'a row holding only such a figure is not a blank one')
-  ok(same([dataset.unheldFigures(fields, drafts[0]), dataset.unheldFigures(fields, drafts[1]), dataset.unheldFigures(loads, { load: '' }, { tracker: load })], [[], [], []]), 'nothing else is')
+  // Words no figure is read from ("5 km", "1.234,5" to a reader in English) are typed too.
+  const unread = (reps, locale) => [dataset.draftToFields(fields, { ...drafts[0], reps }, { locale }).length, dataset.missingRequired(fields, { ...drafts[0], reps }, { locale }).map((m) => m.key)]
+  for (const typed of ['5 km', '1.234,5', '1 500', 'x', '-', '12,34,56']) ok(same(unread(typed, 'en-US'), [2, ['reps']]), `"${typed}" doesn’t read: the column is named, never left out without a word`)
+  ok(same([unread('1.234,5', 'de-DE'), unread('1 500', 'fr-FR')], [[3, []], [3, []]]), 'to a reader who writes it so, it is a figure')
+  ok(same(dataset.unheldFigures(loads, { load: '5 km' }, { tracker: load }), [{ key: 'load', label: 'Load' }]), 'a measured column’s the same')
+  ok(same([dataset.unheldFigures(fields, drafts[0]), dataset.unheldFigures(fields, drafts[1]), dataset.unheldFigures(fields, { lift: '1e400' }), dataset.unheldFigures(loads, { load: ' ' }, { tracker: load })], [[], [{ key: 'reps', label: 'Reps' }], [], []]), 'words in their own column and nothing typed aren’t')
   ok(same(dataset.draftToFields(fields, { weight: '900719925474099.1' }), [{ key: 'weight', value: 9007199254740991 }]), 'the largest one a record holds is kept')
 
   const keys = fields.map((f) => f.key)

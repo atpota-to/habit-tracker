@@ -768,8 +768,9 @@ with `draftToFields(fieldDefs, draft)`; prefill with `rowToDraft(fieldDefs,
 entry)` or `blankDraft(fieldDefs)` (`utils/dataset.js`). `required` columns
 are checked by `dataset.js#missingRequired(fieldDefs, draft)` in the log sheet
 and the check-in's workout form (`screens/checkin/WorkoutForm.jsx`), which
-also names a column whose typed figure is too large for a record to hold
-(`unheldFigures`; `draftToFields` never writes one). Rollups:
+also names a column typed with what no record can hold, words no figure is
+read from ("5 km") or one too large (`unheldFigures`; `draftToFields` never
+writes one). Rollups:
 `analytics.parseRollupExpr(expr, keys)` (throws on bad input),
 `evalRollup(ast, vars)`, and `dataset.js#rowRollup(entry, ast, fieldScales)`.
 `NUMERIC_FIELD_TYPES` (with `toggle`) is the one list; `MEASURE_FIELD_TYPES`
@@ -856,7 +857,7 @@ time, so it writes no `startedAt` or `endedAt`. Its moving time is typed and
 read as a clock only in `utils/dataset.js`, gated on
 `workout.js#isMovingField`: `rowToDraft` gives the clock text
 (`movingText`, "52:10"), `draftToFields` writes whole seconds
-(`parseMoving`), and `movingError(fields, draft, { tracker })` is the one
+(`parseMoving`), and `movingError(fields, draft, { tracker, locale })` is the one
 refusal ("Moving time needs h:mm:ss, mm:ss or minutes.", `MOVING_ERROR`),
 which the log sheet and the check-in's card check before anything is
 written. Its distance is typed in the reader's unit through the figures
@@ -895,7 +896,8 @@ stamps `endedAt`, may auto-share); `setGameResult(t, session, result)` (a
 correction: keeps `endedAt` and the day, never shares);
 `setGameOpponent(t, session, name)`;
 `deleteGameSession(t, session)`; `logGameSession(t, { rounds, opponent?,
-result?, date? })` (a past match, from the log sheet). The live match:
+result?, date? })` (a past match, from the log sheet, whose scores
+`gameScorecard.js#pastErrors` refuses where they aren't numbers). The live match:
 `utils/game.js#liveMatchRkey(entries)` (latest entry with no `endedAt` and no
 `result`); a match's state and writes: `hooks/useGameMatch.js` over
 `utils/gameScorecard.js`; the record and words: `utils/game.js`
