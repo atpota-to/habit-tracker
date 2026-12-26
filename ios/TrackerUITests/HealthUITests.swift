@@ -202,8 +202,12 @@ nonisolated final class HealthUITests: XCTestCase {
                                "-new-tracker", "health/water"] + Self.usual
         app.launch()
         waitFor(app.staticTexts["What it reads"].firstMatch, 60)
-        press(starting("Save what you log here", app.switches), in: app)
-        press(starting("Next", app.buttons), in: app)
+        // Behind the page's foot it says it can be hit, and a tap there is lost.
+        let save = starting("Save what you log here", app.switches), next = starting("Next", app.buttons)
+        for _ in 0..<8 where !(save.isHittable && save.frame.maxY < next.frame.minY) { app.swipeUp(velocity: .slow) }
+        press(save, in: app)
+        XCTAssertEqual(save.value as? String, "1")
+        press(next, in: app)
         waitFor(app.staticTexts["Want a goal?"].firstMatch)
         press(starting("Next", app.buttons), in: app)
         press(app.buttons["Create Water"].firstMatch, in: app)
