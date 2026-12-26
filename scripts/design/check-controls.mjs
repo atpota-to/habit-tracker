@@ -6,6 +6,7 @@
 // native radios and toggles; names and descriptions resolve; every target is
 // at least 44px (measured by hit-testing, so a pseudo-element that extends a
 // link's hit area counts); no focus ring is cut off by an overflow ancestor;
+// a data-final answer is not pressed by the double click that opened its sheet;
 // and the check-in inputs: a digit typed on the amount slider starts the
 // value, arrows on a rating never mark an answer that was not logged, and a
 // nudge that reaches its limit keeps focus.
@@ -369,6 +370,37 @@ async function overlays(phone) {
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'detached' })
 
+  // A data-final answer: the end of the double click that opened the sheet is
+  // not one. In the page, so a slow machine can't stretch the double click.
+  const said = page.locator('[data-testid="delete-said"]')
+  const pressed = (presses) =>
+    page.evaluate(async (presses) => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+      const button = (name) => [...document.querySelectorAll('[role="dialog"][aria-modal="true"] button')].find((b) => b.textContent.trim() === name)
+      document.querySelector('[data-testid="open-delete"]').click()
+      while (!button('Delete')) await wait(5)
+      for (const [name, after, detail] of presses) {
+        await wait(after)
+        button(name)?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }))
+      }
+      await wait(50)
+    }, presses)
+  await pressed([['Delete', 60, 2]])
+  check(`${tag} data-final: the second half of a double click doesn't answer`, (await said.textContent()) === 'Nothing deleted yet.' && (await dialog.count()) === 1, await said.textContent())
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached' })
+  await pressed([['Cancel', 60, 2]])
+  await dialog.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
+  check(`${tag} data-final: Cancel answers at once`, (await dialog.count()) === 0)
+  await pressed([['Delete', 700, 1]])
+  await dialog.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
+  check(`${tag} data-final: a press after 0.6 s answers`, (await said.textContent()) === 'Deleted.', await said.textContent())
+  await page.reload({ waitUntil: 'load' })
+  await page.waitForFunction(() => document.documentElement.dataset.galleryReady === '1', null, { timeout: 60000 })
+  await pressed([['Delete', 60, 0]])
+  await dialog.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
+  check(`${tag} data-final: a key's press answers at once`, (await said.textContent()) === 'Deleted.', await said.textContent())
+
   // Menu button.
   const trigger = page.getByRole('button', { name: 'More: block or report' })
   await trigger.focus()
@@ -394,9 +426,9 @@ async function overlays(phone) {
   await page.keyboard.press('ArrowUp')
   check(`${tag} menu: ArrowUp opens on the last item`, (await active(page)).name === 'Leave group')
   await page.keyboard.press('Enter')
-  const said = await page.locator('[data-testid="menu-said"]').textContent()
+  const chose = await page.locator('[data-testid="menu-said"]').textContent()
   a = await active(page)
-  check(`${tag} menu: choosing calls onSelect and returns focus`, said === 'Chose Leave group.' && a.name === 'More: block or report', `${said} ${JSON.stringify(a)}`)
+  check(`${tag} menu: choosing calls onSelect and returns focus`, chose === 'Chose Leave group.' && a.name === 'More: block or report', `${chose} ${JSON.stringify(a)}`)
   await trigger.click()
   await page.mouse.click(5, 5)
   check(`${tag} menu: a press outside closes it`, (await trigger.getAttribute('aria-expanded')) === 'false')

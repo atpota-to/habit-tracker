@@ -225,6 +225,46 @@ function LiveDialog() {
   )
 }
 
+// Delete is data-final: the double click that opened the sheet never answers it.
+function LiveDelete() {
+  const [open, setOpen] = useState(false)
+  const [said, setSaid] = useState('Nothing deleted yet.')
+  const close = () => setOpen(false)
+  return (
+    <Row>
+      <Button variant="secondary" onClick={() => setOpen(true)} data-testid="open-delete">
+        Delete Run
+      </Button>
+      <span className={s.said} role="status" data-testid="delete-said">
+        {said}
+      </span>
+      <ResponsiveSheet
+        open={open}
+        onClose={close}
+        title="Delete Run?"
+        description="Its 212 entries are deleted from your account too. This can't be undone."
+        footer={
+          <>
+            <Button variant="secondary" onClick={close}>
+              Cancel
+            </Button>
+            <Button
+              full
+              data-final=""
+              onClick={() => {
+                setSaid('Deleted.')
+                close()
+              }}
+            >
+              Delete
+            </Button>
+          </>
+        }
+      />
+    </Row>
+  )
+}
+
 function LiveJoin() {
   const [open, setOpen] = useState(false)
   const close = () => setOpen(false)
@@ -326,7 +366,8 @@ export function Section() {
             <LiveDialog />
             <LiveJoin />
           </Row>
-          <Note>Log a run is a Sheet, Leave is a Dialog, Join is a ResponsiveSheet (a dialog from 1000px).</Note>
+          <LiveDelete />
+          <Note>Log a run is a Sheet, Leave is a Dialog, Join is a ResponsiveSheet (a dialog from 1000px). Delete counts a press once the sheet has been up for a moment.</Note>
         </Stack>
       </Demo>
 

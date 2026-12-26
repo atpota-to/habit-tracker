@@ -34,7 +34,12 @@
 //   showClose              the round close button (default true); closeLabel;
 //                          closeDisabled keeps it in place but inert
 //                          (aria-disabled), e.g. while a post is on its way
-//   footer                 the actions row at the foot (Cancel + the primary)
+//   footer                 the actions row at the foot (Cancel + the primary);
+//                          a button in it whose press can't be undone (Delete,
+//                          Discard) is marked data-final: a press on it counts
+//                          once the sheet has been up for a moment, so the
+//                          second half of the double click that opened the
+//                          sheet never answers it unread
 //   initialFocus           a ref to focus on open
 //   labelledBy             label it by another element instead of the title
 //   inline                 render in place with no portal, no focus or inert
@@ -51,6 +56,7 @@ import { createPortal } from 'react-dom'
 import IconButton from './IconButton.jsx'
 import { Icons } from './icons.jsx'
 import { useScrollEdges } from './scrollEdges.js'
+import { wasRead } from '../utils/readFirst.js'
 import s from './Sheet.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
@@ -182,8 +188,10 @@ export function Modal({
   // focus is on the panel, or on <body> (the simulated unmount took the host,
   // and the focused panel with it, out of the page).
   const openerRef = useRef(null)
+  const cameUpRef = useRef(0)
   useLayoutEffect(() => {
     if (!active) return
+    cameUpRef.current = performance.now()
     const me = uid
     activeRef.current = true
     stack.push(me)
@@ -281,6 +289,16 @@ export function Modal({
     return () => clearTimeout(t)
   }, [closing])
 
+  // A press on a data-final button before its words could be read is dropped
+  // here, on its way down. When it was made counts, not when it is heard: a
+  // busy page hears it late. A key's press (detail 0) is let through: focus
+  // starts on the panel, so it was moved to the button on purpose.
+  function holdFinal(e) {
+    if (!e.detail || inline || !e.target.closest('[data-final]') || wasRead(e.timeStamp, cameUpRef.current)) return
+    e.preventDefault()
+    e.stopPropagation()
+  }
+
   if (!mounted) return null
 
   const hasHead = title || leading || showClose
@@ -295,6 +313,7 @@ export function Modal({
         aria-describedby={description ? descId : undefined}
         tabIndex={inline ? undefined : -1}
         className={cx(s.panel, className)}
+        onClickCapture={holdFinal}
         onAnimationEnd={(e) => {
           if (closing && e.target === e.currentTarget) {
             setMounted(false)

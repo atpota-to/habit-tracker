@@ -32,6 +32,7 @@ import { resetLibraries } from '../state/libraryStore.js'
 import { settleDeviceSignOut } from '../state/checkinDevice.js'
 import { countOps, countUnstored, isStored, store as storeQueue } from '../state/outbox.js'
 import { pushToast } from '../state/toastStore.js'
+import { pressOnNotice } from '../utils/readFirst.js'
 
 const useBackend = import.meta.env.VITE_USE_BACKEND_OAUTH !== 'false'
 
@@ -151,7 +152,8 @@ async function ensureInit() {
  * A clock running on a space tracker exists only in this device's store, so
  * its session is committed first. When it can't be (its tracker hasn't
  * loaded, or is archived), the first call refuses and says so, and a second
- * within a minute (or `{ discardClock: true }`) signs out and loses it.
+ * within a minute, once that was up long enough to read (utils/readFirst.js),
+ * signs out and loses it, as `{ discardClock: true }` does.
  * `{ reload: false }` skips the reload (tests; nothing in the app needs it).
  *
  * A change the browser wouldn't store goes with the page. It is sent first;
@@ -163,19 +165,19 @@ async function ensureInit() {
  * subscription stays, since it may be that account's reminders.
  * Resolves { ok, next }: the DID carried on as, or null.
  */
-const DISCARD_CLOCK_WINDOW_MS = 60 * 1000
-let _clockWarnedAt = 0
+let _clockWarnedAt = -Infinity
 async function signOutEverywhere(opts) {
   const reload = opts?.reload !== false
+  const pressed = performance.now()
   if (!(await settleLocalClock())) {
-    const confirmed = opts?.discardClock === true || Date.now() - _clockWarnedAt < DISCARD_CLOCK_WINDOW_MS
-    if (!confirmed) {
-      _clockWarnedAt = Date.now()
+    const press = opts?.discardClock === true ? 'answer' : pressOnNotice(pressed, _clockWarnedAt)
+    if (press === 'ask') {
+      _clockWarnedAt = performance.now()
       pushToast('The running clock is only on this device and can’t be saved yet. Sign out again to discard it.', 'info', 6000)
-      return { ok: false, reason: 'clock' }
     }
+    if (press !== 'answer') return { ok: false, reason: 'clock' }
   }
-  _clockWarnedAt = 0
+  _clockWarnedAt = -Infinity
   const unkept = await unkeptChanges()
   if (unkept > (Number(opts?.unkept) || 0)) return { ok: false, reason: 'unkept', unkept }
   const client = getClient()
