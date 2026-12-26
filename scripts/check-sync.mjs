@@ -1294,6 +1294,26 @@ check('a post due every log: each waits, with its words as they are now, and non
   f.d.close()
 })
 
+check('…nor lost to another tab, which hasn’t read what this one logged', async () => {
+  const { w, d, t } = await poster({ name: 'Read', inputMethod: 'note', visibility: 'public', share: share({ trigger: 'cadence' }) }, 'list')
+  const tab = w.device()
+  Object.assign(tab, { local: d.local, idb: d.idb })
+  await tab.open()
+  w.host.before = async () => {
+    throw xrpc(503, 'down')
+  }
+  await d.store.addListEntry(t(), { text: 'One' })
+  await d.settle()
+  w.host.before = null
+  await tab.store.addListEntry(tab.tracker(t().uri), { text: 'Two' })
+  await wait(50)
+  for (const x of [tab, d]) await x.refresh()
+  await wait(50)
+  eq(postsOf(w.host).sort(), ['New entry in Read: “One”', 'New entry in Read: “Two”'])
+  d.close()
+  tab.close()
+})
+
 check('a streak and a best wait the same way', async () => {
   const { w, d, t } = await poster(READ({ trigger: 'record' }, { goal: undefined }))
   await d.store.logNumber(t(), 5, { date: '2026-10-17' })
