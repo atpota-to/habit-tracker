@@ -2151,7 +2151,8 @@ accessibility, product and privacy, a first-time user) led to:
      account. Make it again.", New tracker), and the toasts that said it was
      made and reverted go.
    - **Toasts** sit above the tab bar on a phone (above a page's own foot or
-     a sticky Save, at the top while a sheet is open) and bottom right on
+     a sticky Save; at the top while a sheet is open, and on the landing,
+     whose legal links end the page right above its foot) and bottom right on
      desktop, in the band right of the page's main column where one is
      marked (at least 280px wide, so under about 1240px one can reach over
      the column's end: item 25), as beside a dialog. Their region is named
