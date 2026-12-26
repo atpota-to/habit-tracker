@@ -71,7 +71,11 @@ import TrackerKit
         session.disableDialogs = true
         session.clearTransactions()
         // In its own time: until then the last test's purchase is this one's.
-        for _ in 0 ..< Self.patience where await !Self.isCleared() { try await Task.sleep(for: .milliseconds(100)) }
+        // Asked again every five seconds: on a busy machine it can lose the first.
+        for tenth in 1 ... Self.patience where await !Self.isCleared() {
+            if tenth.isMultiple(of: 50) { session.clearTransactions() }
+            try await Task.sleep(for: .milliseconds(100))
+        }
         try #require(await Self.isCleared())
         let config = AppConfig(backendURL: URL(string: "https://backend.test"), supabaseURL: nil, supabaseAnonKey: nil, webAppURL: nil,
                                oauthCallbackURL: AppConfig.defaultOAuthCallback)
