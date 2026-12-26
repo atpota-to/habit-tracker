@@ -189,3 +189,13 @@ export function reportDraftKey(target) {
   if (!target?.type || !target?.did) return ''
   return `report-draft:${target.type}:${target.type === 'account' ? target.did : target.uri || target.did}`
 }
+
+/** The draft kept as `raw`, for the account that wrote it (`by`): null for any other one signed in here. */
+export function reportDraftOf(raw, did) {
+  try {
+    const d = JSON.parse(raw || 'null')
+    return d && typeof d === 'object' && !Array.isArray(d) && (!d.by || d.by === did) ? d : null
+  } catch {
+    return null
+  }
+}

@@ -749,6 +749,13 @@ export const emptiedWords = (waiting) =>
 export const UNFINISHED = 'Deleting isn’t finished'
 export const UNFINISHED_SIGNED_OUT = 'Deleting isn’t finished. Sign in to go on.'
 
+// How long words that ask for a press are up before one answers them: a
+// double press (half a second at the most) on whatever brought them up ends
+// on them, unread.
+export const READ_MS = 600
+/** Was the press at `pressed` made for words that came up at `cameUp`? */
+export const wasRead = (pressed, cameUp) => pressed - cameUp >= READ_MS
+
 /** Forget's first press in Accounts: what it would lose ('' when nothing). `who` as accountLabel names them. */
 export function forgetWarning(who, { unsent = 0, flagged = false } = {}) {
   if (flagged) return `Deleting ${who} isn’t finished. Forget it again to leave the rest in the account.`
