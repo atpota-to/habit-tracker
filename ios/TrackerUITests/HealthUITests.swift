@@ -31,6 +31,8 @@ nonisolated final class HealthUITests: XCTestCase {
     /// Scrolls it clear of what is over the page.
     @MainActor private func press(_ element: XCUIElement, in app: XCUIApplication, line: UInt = #line) {
         waitFor(element, line: line)
+        // On a page still sliding in it is there and can't be hit yet; a swipe then goes past it.
+        _ = element.wait(for: \.isHittable, toEqual: true, timeout: 2)
         for _ in 0..<8 where !element.isHittable { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(element.isHittable, "\(element)", line: line)
         element.tap()
