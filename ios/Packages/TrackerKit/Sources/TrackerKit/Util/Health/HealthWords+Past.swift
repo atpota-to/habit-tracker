@@ -48,6 +48,11 @@ extension HealthWords {
     /// The one line where nothing is shared from before the start (§1.4).
     public static func pastNothing(_ step: HealthPastStep, _ p: HealthPreset, _ c: Context) -> String { "" }
 
+    /// `HealthSectionAction.stopPast`'s toast.
+    public static func pastStopped(_ p: HealthPreset?) -> String {
+        "Earlier \(pastPlural(p)) are no longer copied in. Those already copied stay."
+    }
+
     /// The outcome's row (§1.5).
     /// - Parameter past: the step, when its box was ticked.
     public static func copyingRow(_ p: HealthPreset, past: HealthPastStep?, _ c: Context) -> HealthRowWords { copyingRow(p) }

@@ -188,7 +188,7 @@ public extension TrackerStore {
             offer: health.isAvailable ? HealthPresets.offer(for: tracker, readerName: reader) : .noOffer,
             hasFigures: linked?.reads == true && (copied > 0 || health.overlay.entriesByTracker[tracker.uri]?.isEmpty == false),
             otherCopies: Workout.isWorkout(tracker) ? stored.count { jsTruthy($0.value["auto"]) } - copied : 0,
-            earlier: linked.flatMap { earlier($0, stored: stored) }, flags: health.flags, device: health.word)
+            earlier: linked.flatMap { earlier($0, stored: stored) }, past: linked.flatMap(pastStanding), flags: health.flags, device: health.word)
     }
 
     /// What this device shows of it from before today that is no entry of the
@@ -196,14 +196,20 @@ public extension TrackerStore {
     private func earlier(_ linked: HealthLinked, stored: [RepoRecord]) -> HealthStanding.Earlier? {
         guard linked.reads, linked.entry?.syncHere == true else { return nil }
         let cal = clock.cal, today = cal.dayKey(clock.now()), limit = linked.entry?.limitedFrom ?? "", held = Set(stored.map(\.rkey))
-        let days = readEntries(for: linked.tracker.uri).compactMap { row -> String? in
+        // Workouts from before its window are here by their keys, and are agreed
+        // to by them.
+        let start = linked.isWorkout ? healthFirstDay(linked) : ""
+        var days: [String] = [], ofWindow: [String] = [], picked: Set<String> = []
+        for row in readEntries(for: linked.tracker.uri) {
             guard !held.contains(row.rkey), let day = row.value["date"]?.stringValue, Analytics.precedes(day, today),
-                  HealthGate.isOnOrAfter(day, limit) else { return nil }
-            return day
+                  HealthGate.isOnOrAfter(day, limit) else { continue }
+            days.append(day)
+            if Analytics.precedes(day, start) { picked.insert(row.rkey) } else { ofWindow.append(day) }
         }
         guard let first = days.min(by: Analytics.precedes) else { return nil }
         let far = CheckinModel(cal: cal).addDays(today, -30).map { Analytics.precedes(first, $0) } ?? false
-        return HealthStanding.Earlier(count: days.count, firstDay: first, isFar: linked.isWorkout && far)
+        return HealthStanding.Earlier(count: days.count, firstDay: first, isFar: linked.isWorkout && far,
+                                      agreesFrom: ofWindow.min(by: Analytics.precedes), picked: picked)
     }
 
     // MARK: What Apple Health says

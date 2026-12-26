@@ -1,0 +1,188 @@
+// The past workouts someone ticked, brought in and copied (docs/ios/port/
+// 26-health-history.md §3.6, §5.3): the steps of the job in
+// `TrackerStore+HealthPast` for a workout tracker. What its own window holds is
+// read by its passes (`TrackerStore+HealthWorkouts`).
+//
+// ONLY WHAT WAS TICKED COMES IN, BY ITS KEY. A pick that Apple Health doesn't
+// give is asked for once while the app runs. One whose workout is deleted there
+// is a pick no more.
+
+import Foundation
+
+/// The workouts of one sport from `since` to before `until`, as Apple Health
+/// gave them.
+struct HealthFoundWorkouts: Sendable {
+    var sport: SportID
+    /// Local days.
+    var since: String
+    var until: String
+    /// Newest first, each under its key; one without isn't here.
+    var workouts: [(rkey: String, workout: HealthWorkout)]
+}
+
+extension TrackerStore {
+    // MARK: Bringing in
+
+    /// Routes were saved for workouts of some days: the picked ones shown from
+    /// before the window are brought in again, with theirs.
+    func forgetEarlierRows(of linked: HealthLinked, _ days: Set<String>) {
+        let first = healthFirstDay(linked)
+        health.overlay.keepRows(of: linked.tracker.uri) { row in
+            let day = row.value["date"]?.stringValue ?? ""
+            return !days.contains(day) || !Analytics.precedes(day, first)
+        }
+    }
+
+    /// The picked workouts that are neither here yet nor known not to come.
+    func picksWanted(_ linked: HealthLinked) -> Set<String> {
+        guard var wanted = linked.entry?.picked, !wanted.isEmpty else { return [] }
+        let uri = linked.tracker.uri, ledger = health.ledger.entry(uri)
+        wanted.subtract((health.overlay.entriesByTracker[uri] ?? []).map(\.rkey))
+        wanted.subtract(entries(for: uri).map(\.rkey))
+        wanted.subtract(ledger.copied)
+        wanted.subtract(ledger.sameAs.keys)
+        wanted.subtract(healthSession.past.unanswered[uri] ?? [])
+        // One of its window is read with the rest of it.
+        guard !wanted.isEmpty, let start = midnight(healthFirstDay(linked)) else { return [] }
+        let end = JSEpoch.ms(start) * 1000
+        return wanted.filter { TID.micros(of: $0).map { $0 < end } ?? false }
+    }
+
+    private func midnight(_ day: String) -> Date? { JSDate.parse("\(day)T00:00:00", cal: clock.cal) }
+
+    /// Reads the workouts someone picked and shows them: all of them at once,
+    /// or the newest ones with their routes.
+    ///
+    /// - Returns: nil when there is none left to read.
+    func bringInPicked(_ linked: HealthLinked) async -> Bool? {
+        let uri = linked.tracker.uri, wanted = picksWanted(linked), generation = generation, cal = clock.cal
+        guard !wanted.isEmpty, let source = health.source, let sport = healthSport(linked.tracker),
+              let first = wanted.lazy.compactMap({ TID.micros(of: $0) }).min().map({ cal.dayKey(JSEpoch.date(ms: $0 / 1000)) }) else { return nil }
+        // What was copied before can't be read yet.
+        guard !health.ledger.isHeld else { return leavePast(uri) }
+        let start = healthFirstDay(linked), routes = healthRoutes(linked.tracker)
+        /// Is it as it was, so that what was read is for it?
+        func isStill() -> Bool {
+            healthLinked(uri).map { linked.isSame(as: $0) && readsHealth($0) && healthRoutes($0.tracker) == routes } ?? false
+        }
+        var some: [HealthWorkout], asked: Set<String>
+        do {
+            var found = healthSession.past.found[uri]
+            if found.map({ $0.sport != sport || Analytics.precedes(first, $0.since) || $0.until != start }) ?? true {
+                guard let since = midnight(first), let until = midnight(start) else { return nil }
+                let given = try await source.workouts(sport: sport, since: since, until: until, cal: cal)
+                guard generation == self.generation else { return false }
+                found = HealthFoundWorkouts(sport: sport, since: first, until: start, workouts: await Self.keyed(given, cal: cal))
+                guard generation == self.generation else { return false }
+                healthSession.past.found[uri] = found
+            }
+            let given = (found?.workouts ?? []).filter { wanted.contains($0.rkey) }
+            // A route is some 30 ms, so those come in a portion at a time.
+            let portion = routes == nil ? given : Array(given.prefix(Self.healthPastLot))
+            some = portion.map(\.workout)
+            asked = Set(portion.map(\.rkey)).union(wanted.subtracting(given.map(\.rkey)))
+            guard isStill() else { return true }
+            if let routes {
+                let missing = Set(HealthWorkouts.needsRoute(some, tracker: linked.tracker, routes: routes, rows: entries(for: uri), held: heldEntryRkeys,
+                                                            ledger: health.ledger.entry(uri), overlay: [], windowStart: start, picked: wanted, cal: cal))
+                for i in some.indices where missing.contains(some[i].uuid) {
+                    do {
+                        some[i].route = try await source.route(of: some[i].uuid, visibility: routes)
+                    } catch HealthSourceError.notAsked {
+                        break
+                    }
+                    guard generation == self.generation else { return false }
+                    guard isStill() else { return true }
+                }
+            }
+        } catch {
+            health.log(.info, "health: picked workouts not read, tried again later")
+            return generation == self.generation ? leavePast(uri) : false
+        }
+        let plan = await Self.plan(some, tracker: linked.tracker, routes: routes, rows: entries(for: uri), held: heldEntryRkeys,
+                                   ledger: health.ledger.entry(uri), windowStart: start, picked: wanted, now: clock.now(), cal: cal)
+        guard generation == self.generation else { return false }
+        guard isStill() else { return true }
+        health.ledger.pair(plan.sameAs, in: uri)
+        health.overlay.changeWorkouts(uri, adding: plan.overlay, heartRate: plan.heartRate)
+        if let linked = healthLinked(uri) { health.overlay.setReadFor(uri, HealthReadFor(linked, routes: routes)) }
+        asked.subtract(plan.overlay.map(\.rkey))
+        asked.subtract(plan.sameAs.keys)
+        healthSession.past.unanswered[uri, default: []].formUnion(asked)
+        healthPastRevision += 1
+        return true
+    }
+
+    /// A workout tracker's sport, where this build knows it.
+    func healthSport(_ tracker: TrackerRef) -> SportID? { Workout.storedSportOf(tracker).flatMap(SportID.init(rawValue:)) }
+
+    // Thousands of them take a moment, which nothing drawn should wait for.
+
+    @concurrent private static func keyed(_ workouts: [HealthWorkout], cal: JSCalendar) async -> [(rkey: String, workout: HealthWorkout)] {
+        // A key begins with when its workout started.
+        workouts.compactMap { w in HealthWorkouts.rkey(w, cal: cal).map { (rkey: $0, workout: w) } }.sorted { Analytics.precedes($1.rkey, $0.rkey) }
+    }
+
+    @concurrent private static func plan(_ some: [HealthWorkout], tracker: TrackerRef, routes: RouteVisibility?, rows: [EntryRef], held: [String: String],
+                                         ledger: HealthWorkoutLedger.Entry, windowStart: String, picked: Set<String>, now: Date,
+                                         cal: JSCalendar) async -> HealthWorkoutPlan {
+        HealthWorkouts.plan(some, tracker: tracker, routes: routes, rows: rows, held: held, ledger: ledger, windowStart: windowStart, picked: picked,
+                            now: now, cal: cal)
+    }
+
+    // MARK: Copying
+
+    /// The next lot of a workout tracker's earlier workouts, read again first.
+    func copyPastWorkouts(_ linked: HealthLinked, _ copy: CopyConsent) async -> Bool {
+        let uri = linked.tracker.uri, generation = generation, cal = clock.cal
+        guard copy.picked != nil || copy.copyPast && copy.pastCopiedAt == nil, !health.ledger.isHeld, let source = health.source,
+              let sport = healthSport(linked.tracker),
+              HealthGate.copyHold(link: linked.link, source: linked.source, entry: linked.entry, tracker: healthFacts(linked.tracker),
+                                  flags: health.flags) == nil else { return false }
+        pairHealthWorkouts(uri)
+        let lot = pastToCopy(linked, copy, limit: Self.healthPastLot), days = lot.compactMap { $0.value["date"]?.stringValue }
+        guard let newest = days.first, let oldest = days.last else {
+            // Of its window only a pass that found any workout says that all of
+            // it is here.
+            if copy.pastCopiedAt == nil, !copy.copyPast || healthSession.past.answered.contains(uri) { healthPastCopied(uri, copy) }
+            return false
+        }
+        guard let since = midnight(oldest), let until = CheckinModel(cal: cal).addDays(newest, 1).flatMap(midnight) else { return leavePast(uri) }
+        let given: [HealthWorkout]
+        do {
+            given = try await source.workouts(sport: sport, since: since, until: until, cal: cal)
+            // It gives none of them: deleted, or refused since.
+            if given.isEmpty, try await firstSharedDay(linked, again: true) == nil { return leavePast(uri) }
+        } catch {
+            health.log(.info, "health: workouts not read again, tried again later")
+            return generation == self.generation ? leavePast(uri) : false
+        }
+        guard generation == self.generation else { return false }
+        guard mayCopyPast(uri), let now = healthLinked(uri), linked.isSame(as: now), readsHealth(now), hasReadEntries(of: now.tracker) else {
+            return leavePast(uri)
+        }
+
+        let shown = Dictionary(lot.map { ($0.rkey, $0) }, uniquingKeysWith: { first, _ in first }), routes = healthRoutes(now.tracker)
+        let still = given.compactMap { workout -> (rkey: String, workout: HealthWorkout)? in
+            guard let rkey = HealthWorkouts.rkey(workout, cal: cal), let row = shown[rkey] else { return nil }
+            var workout = workout
+            workout.route = row.value["route"]?.objectValue
+            return (rkey, workout)
+        }
+        let gone = Set(shown.keys).subtracting(still.map(\.rkey))
+        dropPicks(gone, of: uri)
+        let plan = HealthWorkouts.plan(still.map(\.workout), tracker: now.tracker, routes: routes, rows: entries(for: uri), held: heldEntryRkeys,
+                                       ledger: health.ledger.entry(uri), windowStart: oldest, picked: Set(still.map(\.rkey)), now: clock.now(), cal: cal)
+        health.ledger.pair(plan.sameAs, in: uri)
+        // Asked again: without a pick, an agreement may cover less.
+        let written = healthLinked(uri).map { copyWorkouts(plan.copies, $0, .copyPast) } ?? []
+        // One just copied is a stored row now, with its heart rate beside it.
+        let left = plan.overlay.filter { !written.contains($0.rkey) }
+        health.overlay.changeWorkouts(uri, adding: left, removing: Set(shown.keys),
+                                      heartRate: plan.heartRate.merging(heartRateBeside(plan.overlay, written)) { _, own in own })
+        healthPastRevision += 1
+        // One that may not be written yet, as with a private column whose place
+        // isn't known: all of it waits.
+        return written.isEmpty && !left.isEmpty ? leavePast(uri) : true
+    }
+}
