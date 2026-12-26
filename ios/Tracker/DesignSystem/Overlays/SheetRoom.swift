@@ -56,18 +56,20 @@ private struct StandsStill: ViewModifier {
     /// Whether it had been pulled to its full height when it last stood still
     /// with no keyboard: it goes back to it.
     @State private var isPulled = false
+    @Environment(\.layoutMode) private var layout
     @Environment(\.sheetFillsScreen) private var fillsScreen
 
     func body(content: Content) -> some View {
         // By the device, which never changes: a view that moved from one branch
-        // to the other would lose what was typed in it. An iPad's dialog asks
-        // for its own height, which a geometry reader has none of.
+        // to the other would lose what was typed in it.
         if DeviceTraits.isPhone {
             GeometryReader { proxy in
                 content
                     .frame(height: height(proxy), alignment: .top)
                     .onChange(of: isTaller(proxy), initial: true) { if let isTaller = $1 { isPulled = isTaller } }
             }
+            // A wide window's dialog asks for its own, which a reader has not.
+            .frame(idealHeight: natural > 0 ? natural : nil)
         } else {
             content
         }
@@ -84,7 +86,7 @@ private struct StandsStill: ViewModifier {
         return SheetRoom(
             natural: natural, room: proxy.size.height, inset: proxy.safeAreaInsets.bottom,
             tallest: window.bounds.height - window.safeAreaInsets.top, spare: window.safeAreaInsets.bottom,
-            rested: rested, fills: fillsScreen || isPulled
+            rested: rested, fills: fillsScreen || isPulled || layout == .desktop
         ).height
     }
 }
