@@ -33,6 +33,7 @@ import { useOnline } from '../auth/useOnline.js'
 import { useRestored } from '../auth/useRestored.js'
 import { AccountFace, AccountRow } from './AccountFace.jsx'
 import { useForget } from './useForget.js'
+import { useSignOutOther } from './useSignOutOther.js'
 import { useIdentityLookup } from './useIdentityLookup.js'
 import { useFlaggedDids } from '../../state/deletionStore.js'
 import { DELETE_WORDS, UNFINISHED } from '../../utils/accountDeletion.js'
@@ -51,10 +52,9 @@ import {
 import s from './Accounts.module.css'
 
 const TITLES = { list: 'Accounts', add: 'Add an account', found: 'Is this you?' }
-const CLOCK_WINDOW_MS = 60 * 1000
 
 export default function AccountsSheet({ open, onClose, intent = null }) {
-  const { accounts, oauthClient, login, switchAccount, changesLeft, signOutAccount, checkAccounts } = useAuth()
+  const { accounts, oauthClient, login, switchAccount, changesLeft, checkAccounts } = useAuth()
   const unfinished = useFlaggedDids()
   const online = useOnline()
   const [step, setStep] = useState(intent === 'add' ? 'add' : 'list')
@@ -66,7 +66,6 @@ export default function AccountsSheet({ open, onClose, intent = null }) {
   const [problem, setProblem] = useState('')
   const [notice, setNotice] = useState(null) // { text, anyway? }
   const [asking, setAsking] = useState(null) // { pending, unkept, title, confirm, run }
-  const clockWarned = useRef({ did: null, at: 0 })
   const formId = useId()
   const signedOutId = useId()
   const field = useRef(null)
@@ -184,18 +183,7 @@ export default function AccountsSheet({ open, onClose, intent = null }) {
     })
   }
 
-  const signOutOther = async (account) => {
-    const now = Date.now()
-    const again = clockWarned.current.did === account.did && now - clockWarned.current.at < CLOCK_WINDOW_MS
-    const r = await signOutAccount(account.did, { discardClock: again })
-    if (!r.ok && r.reason === 'clock') {
-      clockWarned.current = { did: account.did, at: now }
-      setNotice({ text: `${accountLabel(account)} has a clock running only on this device. Sign out again to discard it.` })
-      return
-    }
-    clockWarned.current = { did: null, at: 0 }
-    setNotice(null)
-  }
+  const signOutOther = useSignOutOther((text) => setNotice(text ? { text } : null))
 
   const forgetOne = useForget((text) => setNotice(text ? { text } : null))
   const forget = async (account) => {
@@ -430,6 +418,7 @@ export default function AccountsSheet({ open, onClose, intent = null }) {
             </Button>
             <Button
               full
+              data-final={asking?.unkept ? '' : undefined}
               onClick={() => {
                 const run = asking?.run
                 setAsking(null)

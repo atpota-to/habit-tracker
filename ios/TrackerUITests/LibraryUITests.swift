@@ -8,7 +8,7 @@ import XCTest
 
 nonisolated final class LibraryUITests: XCTestCase {
     /// At a text size of its own: the simulator may have been left at another.
-    @MainActor private func open(_ route: String?, sheet: String? = nil, size: String = "L") -> XCUIApplication {
+    @MainActor private func open(_ route: String?, sheet: String? = nil, size: String = "L", region: String? = nil) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = [
@@ -16,6 +16,7 @@ nonisolated final class LibraryUITests: XCTestCase {
         ]
         if let route { app.launchArguments += ["-route", route] }
         if let sheet { app.launchArguments += ["-sheet", sheet] }
+        if let region { app.launchArguments += ["-region", region] }
         app.launch()
         return app
     }
@@ -145,6 +146,17 @@ nonisolated final class LibraryUITests: XCTestCase {
         XCTAssertTrue(said.waitForExistence(timeout: 10))
         XCTAssertTrue(said.isHittable)
         XCTAssertTrue(app.buttons["Save"].exists)
+    }
+
+    /// A number pad in Cairo has no digits but its own: each one typed is kept.
+    @MainActor func testAPageIsTypedInItsReadersDigits() {
+        let app = open("detail:Books", sheet: "library:Books/Piranesi", region: "ar_EG")
+        let page = app.textFields["On page, optional"]
+        XCTAssertTrue(page.waitForExistence(timeout: 60))
+        page.tap()
+        page.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + "١٣٠")
+        press(app.buttons["Save"])
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Page 130 of 272'")).firstMatch.waitForExistence(timeout: 10))
     }
 
     @MainActor func testTheSheetsPassTheSystemsAudit() throws {

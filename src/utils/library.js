@@ -25,6 +25,7 @@
 
 import { getByPath, recordLocalDate } from './connection.js'
 import { starWords } from './format.js'
+import { typedDigits } from './scale.js'
 
 export const BOOKHIVE_BOOK = 'buzz.bookhive.book'
 export const POPFEED = Object.freeze({
@@ -364,6 +365,9 @@ export function setBookStatus(form, status, today) {
   if (status === 'finished' && !next.finished) next.finished = today
   return next
 }
+
+/** What is typed in On page and Pages: its digits, the viewer's own read as 0 to 9. */
+export const pageTyped = (text, locale) => typedDigits(text, { locale })
 
 const wholeOrNull = (s) => {
   const t = String(s ?? '').trim()

@@ -924,7 +924,7 @@ function Page({ challenge }) {
                 <Button variant="secondary" onClick={() => setConfirm(null)}>
                   {confirm === 'delete' ? 'Keep it' : 'Stay in'}
                 </Button>
-                <Button full onClick={doConfirm} busy={busy} busyLabel={confirm === 'delete' ? 'Deleting' : 'Leaving'}>
+                <Button full data-final={confirm === 'delete' || (leaving.copy && dropCopy) ? '' : undefined} onClick={doConfirm} busy={busy} busyLabel={confirm === 'delete' ? 'Deleting' : 'Leaving'}>
                   {confirm === 'delete' ? 'Delete' : leaving.copy && dropCopy ? 'Leave and delete' : 'Leave'}
                 </Button>
               </>

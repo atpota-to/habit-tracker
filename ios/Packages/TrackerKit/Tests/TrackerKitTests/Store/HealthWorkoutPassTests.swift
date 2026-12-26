@@ -158,8 +158,14 @@ import Testing
         w.health.setWorkouts([run("old", "2026-08-31"), run("A", "2026-09-10"), run("B", "2026-10-16"), run("C", "2026-10-18")])
         _ = w.health.takeAsked()
         await pass()
-        #expect(w.health.takeAsked() == ["workouts run 2026-09-01"])
+        // Those to copy are read again first.
+        #expect(w.health.takeAsked() == ["workouts run 2026-09-01", "workouts run 2026-09-10"])
         #expect(stored(t) == ["10: distance 10200000, moving 3000 past", "16: distance 10200000, moving 3000 past", "18: distance 10200000, moving 3000"])
+        // It is done once the host has them.
+        #expect(w.device.entry(t.uri)?.receipt?.copy?.pastCopiedAt == nil)
+        await goOnline()
+        store.continueHealthPast()
+        await world.settle { store.healthSession.past.task == nil }
         #expect(w.device.entry(t.uri)?.receipt?.copy?.pastCopiedAt != nil)
         // One that comes in later of a day before is only shown.
         w.health.setWorkouts([run("A", "2026-09-10"), run("late", "2026-09-12")])
@@ -378,7 +384,7 @@ import Testing
         #expect(shown(t) == ["20: distance 10200000", "18: distance 10200000, moving 3000, hr 150"])
     }
 
-    /// The earlier days agreed to are copied all at once, with the app open.
+    /// The earlier days agreed to are copied with the app open.
     @Test func thePastWaitsForTheScreen() async {
         await world.signInThenOffline()
         let t = running(copiesFrom: "2026-10-17", pastFrom: "2026-08-01")
@@ -388,7 +394,11 @@ import Testing
         #expect(stored(t).count == 1 && shown(t).count == 2 && w.device.entry(t.uri)?.receipt?.copy?.pastCopiedAt == nil)
         w.isInFront = true
         await pass()
-        #expect(stored(t).map { $0.hasSuffix(" past") } == [true, true, false] && w.device.entry(t.uri)?.receipt?.copy?.pastCopiedAt != nil)
+        #expect(stored(t).map { $0.hasSuffix(" past") } == [true, true, false])
+        await goOnline()
+        store.continueHealthPast()
+        await world.settle { store.healthSession.past.task == nil }
+        #expect(w.device.entry(t.uri)?.receipt?.copy?.pastCopiedAt != nil)
     }
 
     /// The routes of what is older are drawn as they were, or not at all once

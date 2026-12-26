@@ -159,7 +159,7 @@ export default function MoreSection({ tracker, entries = [], onLeave, headingLev
             <Button variant="secondary" onClick={() => setConfirm(false)} disabled={busy}>
               Keep it
             </Button>
-            <Button full onClick={remove}>
+            <Button full data-final="" onClick={remove}>
               Delete
             </Button>
           </>

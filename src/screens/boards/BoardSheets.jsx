@@ -132,7 +132,7 @@ export function DeleteBoardSheet({ open, onClose, dashboard, count = 0, onDone }
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" full busy={busy} busyLabel="Deleting" onClick={go}>
+          <Button variant="primary" full data-final="" busy={busy} busyLabel="Deleting" onClick={go}>
             Delete the board
           </Button>
         </>

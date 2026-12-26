@@ -59,7 +59,7 @@
 // for every column that isn't a workout's moving time (a plain form's 's'
 // duration included), they read exactly as before.
 
-import { fromStored, toStored, typedNumber } from './scale.js'
+import { fromStored, latinDigits, toStored, typedNumber } from './scale.js'
 import { formatNum } from './format.js'
 import { parseRollupExpr, evalRollup } from './analytics.js'
 import { dayKey, shortDate } from './dates.js'
@@ -405,7 +405,8 @@ export function rowToDraft(fields = [], entry, { tracker = null } = {}) {
  * from, so a figure left as it read keeps its exact stored value. A
  * workout's moving time is read with workout.parseMoving ("52:10" → 3130
  * seconds) and left out when it doesn't read (movingError says so). A figure
- * too large for a record to hold is left out too (unheldFigures names it).
+ * that doesn't read, or is too large for a record to hold, is left out too
+ * (unheldFigures names it).
  * `locale` is the viewer's, which a typed figure is read by (typedNumber).
  */
 export function draftToFields(fields = [], draft = {}, { tracker = null, seed = null, locale } = {}) {
@@ -413,7 +414,7 @@ export function draftToFields(fields = [], draft = {}, { tracker = null, seed = 
   for (const f of fields) {
     const val = draft[f.key]
     if (isMovingField(tracker, f)) {
-      const secs = parseMoving(val)
+      const secs = parseMoving(latinDigits(val, locale))
       if (secs == null) continue
       const seedFv = (seed?.value?.fields || []).find((x) => x && x.key === f.key)
       // A time left as it read keeps its exact stored figure (another client's minutes).
@@ -472,21 +473,22 @@ export function draftInSystem(tracker, defs, draft, seed, { locale, ...from } = 
 }
 
 /**
- * The columns whose typed figure is too large for a record to hold ("1e400",
- * past 2^53 once stored), as `[{ key, label }]`. `opts` as `draftToFields`,
- * which leaves them out: a row holding only one isn't a blank row.
+ * The columns typed with what no record can hold, as `[{ key, label }]`: words
+ * no figure is read from ("5 km"), or one too large ("1e400", past 2^53 once
+ * stored). `opts` as `draftToFields`, which leaves them out: a row holding
+ * only one isn't a blank row.
  */
 export function unheldFigures(fields = [], draft = {}, opts = {}) {
   const written = new Set(draftToFields(fields, draft, opts).map((fv) => fv.key))
   return (fields || [])
-    .filter((f) => !['toggle', 'text', 'choice'].includes(f.type) && !isMovingField(opts.tracker, f) && typedFigure(opts.tracker, f, draft[f.key], opts) != null && !written.has(f.key))
+    .filter((f) => !['toggle', 'text', 'choice'].includes(f.type) && !isMovingField(opts.tracker, f) && String(draft[f.key] ?? '').trim() !== '' && !written.has(f.key))
     .map((f) => ({ key: f.key, label: f.label || f.key }))
 }
 
 /**
  * The columns to fill in before the row can be saved, as `[{ key, label }]`
  * (empty when it can): the required ones a draft leaves empty, and any
- * holding a figure too large to keep. A yes/no always has an answer. `opts`
+ * typed with what can't be kept (unheldFigures). A yes/no always has an answer. `opts`
  * as `draftToFields`.
  */
 export function missingRequired(fields = [], draft = {}, opts = {}) {
@@ -500,13 +502,13 @@ export function missingRequired(fields = [], draft = {}, opts = {}) {
 /**
  * A workout's moving time typed so it doesn't read ("5:75", "fast"):
  * MOVING_ERROR; '' when it reads, is blank, or the tracker isn't a workout
- * (`tracker` holds the column, as draftToFields).
+ * (`tracker` holds the column and `locale` is the viewer's, as draftToFields).
  */
-export function movingError(fields = [], draft = {}, { tracker = null } = {}) {
+export function movingError(fields = [], draft = {}, { tracker = null, locale } = {}) {
   for (const f of fields || []) {
     if (!isMovingField(tracker, f)) continue
     const text = String(draft?.[f.key] ?? '').trim()
-    if (text && parseMoving(text) == null) return MOVING_ERROR
+    if (text && parseMoving(latinDigits(text, locale)) == null) return MOVING_ERROR
   }
   return ''
 }

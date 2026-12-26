@@ -578,6 +578,7 @@ export default function FirstRun() {
             </Button>
             <Button
               full
+              data-final=""
               onClick={() => {
                 setConfirmSkip(false)
                 skip()

@@ -69,7 +69,7 @@ import { sportOf } from '../../utils/workout.js'
 import { heldDraft, lockedKeys, seedWith, unlockedDefs, withoutLocked } from '../../utils/rowLocks.js'
 import { seedFor, sessionTimes, spanMinutes, timeLocked } from '../../utils/timeEntry.js'
 import { rowReading } from '../../utils/boardTiles.js'
-import { pastRounds } from '../../utils/gameScorecard.js'
+import { pastErrors, pastRounds } from '../../utils/gameScorecard.js'
 import { weekdayName } from '../../utils/dates.js'
 import {
   amountPlan,
@@ -428,7 +428,9 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const rowOpts = { tracker, seed: draftSeed, locale: viewerLocale() }
   const missing = kind === 'form' ? missingRequired(openDefs, draft, rowOpts) : []
   // A workout's moving time that doesn't read refuses the save, with its reason.
-  const movingErr = sport ? movingError(openDefs, draft, { tracker }) : ''
+  const movingErr = sport ? movingError(openDefs, draft, rowOpts) : ''
+  // So does a past match's score.
+  const scoreErrs = kind === 'match' ? pastErrors(tracker.value, match, { locale: viewerLocale() }) : null
   const sessionSecs = spanMinutes(session.startMin, session.endMin) * 60
   let canSave = !!tracker && !refusal && !!date && !busy
   if (kind === 'rating') canSave = canSave && rating != null
@@ -438,8 +440,8 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   // (composerBlocker under the words); more than four photos can't save.
   const blocker = listKind ? composerBlocker(kind, { text, choice }) : ''
   if (listKind) canSave = canSave && photos.total <= JOURNAL_LIMITS.photos
-  // A moving time typed so it doesn't read, or a figure too large to keep, keeps
-  // the button live, so pressing it says why.
+  // A moving time or a figure that doesn't read, or one too large to keep,
+  // keeps the button live, so pressing it says why.
   if (kind === 'form') canSave = canSave && (draftToFields(openDefs, draft, rowOpts).length > 0 || !!movingErr || unheldFigures(openDefs, draft, rowOpts).length > 0)
   if (kind === 'match') canSave = canSave && (!!match.result || String(match.mine).trim() !== '')
   if (kind === 'session') canSave = canSave && (timeLocked(!!entry, session.touched) || sessionSecs > 0)
@@ -469,6 +471,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
       return
     }
     if (kind === 'form' && missing.length) return
+    if (scoreErrs?.mine || scoreErrs?.theirs) return
     if (blocker) {
       noteRef.current?.focus()
       return
@@ -718,7 +721,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
           )}
           {kind === 'form' && inSpace && !entry && <p className={s.line}>{SPACE_PHOTOS}</p>}
           {kind === 'session' && <SessionBody tracker={tracker} session={session} setSession={touch(setSession)} />}
-          {kind === 'match' && <MatchBody tracker={tracker} match={match} setMatch={touch(setMatch)} />}
+          {kind === 'match' && <MatchBody tracker={tracker} match={match} setMatch={touch(setMatch)} errors={tried ? scoreErrs : null} />}
           <div>
             {showNote && (
               <Field ref={noteRef} label="Note" placeholder={notePlace} value={note} onChange={(e) => touch(setNote)(e.target.value)} maxLength={3000} aria-describedby={privacyId} />

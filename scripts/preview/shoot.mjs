@@ -292,7 +292,9 @@ Flags
                        match; a choice card's hidden radio through its label, after 4s);
                        repeatable, in order. sel:<css> clicks a selector,
                        nth:<n>:<text> the n-th match (0-based), choose:<label>=<option>
-                       picks an option in the native <select> with that label
+                       picks an option in the native <select> with that label;
+                       twice:<text> double-clicks, the second half wherever the control was
+                       (--verbose says on what)
   --type <text>        type into the focused element
   --press <key>        press a key (Enter, Escape, Space, n, /)
   --absent <text>      a step: fail if a button/link/tab/text field/… named exactly <text> shows
@@ -2585,7 +2587,8 @@ function contractProblems(f, { phase, screen, theme, want, roundTrip = false, si
 // Scripted steps (--click / --type / --press / --goto / --absent / --upload),
 // applied to every target in order. A click finds a control by its accessible name first (exact, then
 // substring, across the roles a control can have), then any visible text;
-// `sel:` prefixes a CSS selector; `nth:<n>:<text>` picks the n-th match.
+// `sel:` prefixes a CSS selector; `nth:<n>:<text>` picks the n-th match;
+// `twice:` before either is a double click.
 async function runStep(page, step, log = null) {
   // --goto: the app moves on to another path, no reload (flags.mjs#gotoPath);
   // --verbose says how and where it landed.
@@ -2616,9 +2619,11 @@ async function runStep(page, step, log = null) {
   } else if (step.kind === 'press') await page.keyboard.press(step.arg)
   else if (step.kind === 'type') await page.keyboard.type(step.arg, { delay: 10 })
   else {
-    const m = /^nth:(\d+):(.*)$/.exec(step.arg)
+    const twice = step.arg.startsWith('twice:')
+    const arg = twice ? step.arg.slice('twice:'.length) : step.arg
+    const m = /^nth:(\d+):(.*)$/.exec(arg)
     const nth = m ? Number(m[1]) : 0
-    const text = m ? m[2] : step.arg
+    const text = m ? m[2] : arg
     if (text.startsWith('choose:')) {
       await chooseOption(page, text.slice('choose:'.length), nth)
       await page.waitForTimeout(350)
@@ -2645,6 +2650,20 @@ async function runStep(page, step, log = null) {
     // and says why it can't act, like the report sheet's Send offline), but
     // Playwright waits for it to be enabled: press it as a person would.
     const marked = await loc.evaluate((el) => !!el.closest('[aria-disabled="true"]'), null, { timeout: 4000 })
+    if (twice) {
+      await loc.scrollIntoViewIfNeeded({ timeout: 4000 })
+      const box = await loc.boundingBox()
+      const at = [box.x + box.width / 2, box.y + box.height / 2]
+      await page.mouse.click(...at)
+      await page.waitForTimeout(120)
+      const under = await page.evaluate(([x, y]) => (document.elementFromPoint(x, y)?.closest('button, a, [role="dialog"]') || document.elementFromPoint(x, y))?.outerHTML.slice(0, 120), at)
+      log?.(`--click ${step.arg}: the second half at ${at.map(Math.round)} fell on ${under}`)
+      await page.mouse.click(...at, { clickCount: 2 })
+      await page.waitForTimeout(350)
+      return
+    }
+    // An answer that can't be undone (ui/Sheet.jsx, data-final) is read first.
+    if (await loc.evaluate((el) => !!el.closest('[data-final]'))) await page.waitForTimeout(600)
     try {
       await loc.click({ timeout: 4000, force: marked })
     } catch (e) {

@@ -17,6 +17,10 @@ final class FakeHealth: HealthSource, HealthAccess {
         var workouts: [HealthWorkout] = []
         var routes: [String: JSONObject] = [:]
         var asked: [String] = []
+        /// Asked apart: `takeAsked` is of figures.
+        var askedFirst: [String] = []
+        /// Types it gives no first day of, as one that is refused.
+        var untold: Set<String> = []
         var isLocked = false
         var routesNotAsked = false
         var isAvailable = true
@@ -73,14 +77,23 @@ final class FakeHealth: HealthSource, HealthAccess {
             return $0.asked
         }
     }
+    /// Every question about the first day a type is shared from.
+    func takeAskedFirst() -> [String] {
+        state.withLock {
+            defer { $0.askedFirst = [] }
+            return $0.askedFirst
+        }
+    }
+    /// Apple Health gives none, whatever it has: it doesn't say it was refused.
+    func setUntold(_ metrics: Set<String>) { state.withLock { $0.untold = metrics } }
     /// What this app has saved for a tracker: "2026-10-18 = 250".
     func saved(for uri: String) -> [String] {
         state.withLock { ($0.saved[uri] ?? [:]).values.map { "\($0.date) = \(jsString(.double($0.value)))" }.sorted() }
     }
 
-    private func ask(_ question: String) async throws {
+    private func ask(_ question: String, first: Bool = false) async throws {
         let (gate, isLocked) = state.withLock { state -> (FakeStoreServices.Gate?, Bool) in
-            state.asked.append(question)
+            if first { state.askedFirst.append(question) } else { state.asked.append(question) }
             if let only = state.only, question.hasPrefix(only.question) { return (only.gate, state.isLocked) }
             return (state.gate, state.isLocked)
         }
@@ -105,9 +118,31 @@ final class FakeHealth: HealthSource, HealthAccess {
     }
 
     func events(_ link: HealthLink, of tracker: TrackerRef, since: Date, cal: JSCalendar) async throws -> [AutoEntryDiff.Derived] {
-        let first = cal.dayKey(since)
-        try await ask("events \(link.metric ?? "") \(first)")
-        return state.withLock { ($0.events[link.metric ?? ""] ?? []).filter { HealthGate.isOnOrAfter($0.date, first) } }
+        try await events(link, of: tracker, since: since, until: nil, cal: cal)
+    }
+
+    func events(_ link: HealthLink, of tracker: TrackerRef, since: Date, until: Date?, cal: JSCalendar) async throws -> [AutoEntryDiff.Derived] {
+        let first = cal.dayKey(since), end = until.map(cal.dayKey)
+        try await ask("events \(link.metric ?? "") \(first)\(end.map { " to \($0)" } ?? "")")
+        return state.withLock { state in
+            (state.events[link.metric ?? ""] ?? []).filter { event in
+                HealthGate.isOnOrAfter(event.date, first) && end.map { !HealthGate.isOnOrAfter(event.date, $0) } ?? true
+            }
+        }
+    }
+
+    /// The first day of what a test said other apps have.
+    func firstDay(metric: String, sport: SportID?, cal: JSCalendar) async throws -> String? {
+        try await ask("first \(metric)\(sport.map { " \($0.rawValue)" } ?? "")", first: true)
+        return state.withLock { state in
+            guard !state.untold.contains(metric) else { return nil }
+            let days: [String] = if let sport {
+                state.workouts.filter { $0.sport == sport }.compactMap { JSDate.parse($0.startedAt, cal: cal).map(cal.dayKey) }
+            } else {
+                Array((state.days[metric] ?? [:]).keys) + (state.events[metric] ?? []).map(\.date)
+            }
+            return days.min { Analytics.precedes($0, $1) }
+        }
     }
 
     func save(_ entry: EntryRef, of tracker: TrackerRef, link: HealthLink, editedAt: Date) async throws {

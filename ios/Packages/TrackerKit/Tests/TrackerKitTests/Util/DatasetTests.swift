@@ -396,6 +396,19 @@ import Testing
         #expect(Self.metric.unheldFigures(Self.strength, draft: Self.texts(["weight": big])).map(\.key) == ["weight"])
     }
 
+    /// Words no figure is read from are typed too: their column is named, so the
+    /// save is refused, never left out without a word.
+    @Test(arguments: ["5 km", "1.234,5", "1 500", "x", "-", "12,34,56"])
+    func wordsNoFigureIsReadFrom(_ typed: String) {
+        let draft = Self.texts(["lift": "Squat", "reps": typed, "weight": "82.5"])
+        #expect(Self.metric.draftToFields(Self.strength, draft: draft).count == 2)
+        #expect(Self.metric.missingRequired(Self.strength, draft: draft).map(\.key) == ["reps"])
+        #expect(Self.metric.unheldFigures(Self.strength, draft: Self.texts(["reps": typed])).map(\.key) == ["reps"], "no blank row")
+        let load = Self.defs([["key": "load", "label": "Load", "type": "number", "dimension": "mass", "unit": "g", "scale": 1]])
+        let tracker = Self.dataset(["fields": .array(load.map { .object($0.raw) })])
+        #expect(Self.metric.unheldFigures(load, draft: Self.texts(["load": typed]), tracker: tracker).map(\.key) == ["load"], "a measured column's too")
+    }
+
     @Test func theLargestFigureKept() {
         let draft = Self.texts(["weight": "900719925474099.1"])
         #expect(Self.metric.draftToFields(Self.strength, draft: draft) == Self.values([["key": "weight", "value": 9_007_199_254_740_991]]))
@@ -799,6 +812,15 @@ import Testing
             == (reads ? "" : "Moving time needs h:mm:ss, mm:ss or minutes."))
         // Without the tracker nothing is a workout.
         #expect(DatasetSchema.movingError(Self.cols, draft: draft, tracker: nil) == "")
+    }
+
+    /// A clock in the viewer's own digits reads.
+    @Test func movingInTheViewersDigits() {
+        let cairo = Locale(identifier: "ar_EG")
+        let s = DatasetSchema(cal: Self.london, locale: cairo, words: DateWords(locale: cairo, cal: Self.london), viewer: UnitsViewer(system: .metric, did: nil))
+        #expect(s.draftToFields(Self.cols, draft: ["moving": .text("٥٢:١٠")], tracker: Self.wRun).map(\.value) == [3130])
+        #expect(DatasetSchema.movingError(Self.cols, draft: ["moving": .text("٥٢:١٠")], tracker: Self.wRun, locale: cairo) == "")
+        #expect(DatasetSchema.movingError(Self.cols, draft: ["moving": .text("٥:٧٥")], tracker: Self.wRun, locale: cairo) != "")
     }
 
     @Test func movingErrorWithoutTheKey() {

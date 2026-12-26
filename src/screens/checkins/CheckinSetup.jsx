@@ -454,7 +454,7 @@ function DeleteCheckin({ st, name, allowLeave, reminder }) {
             <Button variant="secondary" onClick={() => setOpen(false)}>
               Keep it
             </Button>
-            <Button full onClick={remove}>
+            <Button full data-final="" onClick={remove}>
               Delete
             </Button>
           </>
@@ -618,6 +618,7 @@ function SetupForm({ st, titleId }) {
           <>
             <Button
               variant="secondary"
+              data-final=""
               disabled={st.saving}
               onClick={() => {
                 allowLeave()

@@ -81,6 +81,14 @@ struct HealthDue {
     /// Those of `days` a sample was seen to be added to or deleted from, so a
     /// day with no figure has none; otherwise it may only not be shared.
     var vouched: Set<String> = []
+    /// Days of the past, read only to be shown: nothing is copied or deleted
+    /// for one that isn't in `days` too (26 §3.5).
+    var past: Set<String> = []
+    /// Every day typed through Apple Health is read again as one of the past.
+    var typed = false
+    /// The samples seen to be deleted, by uuid: a workout's says which row may
+    /// have been its own (26 §3.6).
+    var deleted: Set<String> = []
     /// Today's copy goes now, however lately it last went.
     var force = false
     /// The days whose workouts' routes are asked for again, those known to
@@ -92,9 +100,20 @@ struct HealthDue {
     mutating func add(_ other: HealthDue) {
         days.formUnion(other.days)
         vouched.formUnion(other.vouched)
+        past.formUnion(other.past)
+        typed = typed || other.typed
+        deleted.formUnion(other.deleted)
         force = force || other.force
         routes.formUnion(other.routes)
         allRoutes = allRoutes || other.allRoutes
+    }
+
+    /// The same but for what the job asks for again by itself.
+    var withoutPast: HealthDue {
+        var out = self
+        out.past = []
+        out.typed = false
+        return out
     }
 }
 
@@ -145,6 +164,41 @@ struct HealthPastJob {
     var pause: (until: Date, ends: Duration, timer: StoreTimer)?
     /// 429s in a row.
     var limited = 0
+    /// The first day Apple Health shares of each tracker's type. One it gives
+    /// none for isn't here: that may be a refusal.
+    var firstDays: [String: HealthFirstDay] = [:]
+    /// The past days a tracker's passes have read and believed since this was
+    /// last emptied.
+    var read: [String: Set<String>] = [:]
+    /// The picked workouts of a tracker, as one question gave them, while the
+    /// job runs.
+    var found: [String: HealthFoundWorkouts] = [:]
+    /// Picks that don't come: Apple Health doesn't give them, or they are a
+    /// workout another row has.
+    var unanswered: [String: Set<String>] = [:]
+    /// The workout trackers whose whole window was read with a workout in it.
+    var answered: Set<String> = []
+
+    /// A tracker that is unlinked, or gone. Its holds are the sheets'.
+    mutating func forget(_ uri: String) {
+        firstDays[uri] = nil
+        read[uri] = nil
+        found[uri] = nil
+        unanswered[uri] = nil
+        answered.remove(uri)
+    }
+}
+
+/// `HealthSource.firstDay`, and what was asked.
+struct HealthFirstDay: Hashable {
+    struct Asked: Hashable {
+        var metric: String
+        var sport: String?
+        /// Another one may mean another first day.
+        var limitedFrom: String?
+    }
+    var asked: Asked
+    var day: String
 }
 
 /// `effectiveEntriesByTracker` and `glanceEntriesByTracker` as last worked out,
