@@ -1006,6 +1006,9 @@ group('dataset', () => {
   ok(same([unread('1.234,5', 'de-DE'), unread('1 500', 'fr-FR')], [[3, []], [3, []]]), 'to a reader who writes it so, it is a figure')
   ok(same(dataset.unheldFigures(loads, { load: '5 km' }, { tracker: load }), [{ key: 'load', label: 'Load' }]), 'a measured column’s the same')
   ok(same([dataset.unheldFigures(fields, drafts[0]), dataset.unheldFigures(fields, drafts[1]), dataset.unheldFigures(fields, { lift: '1e400' }), dataset.unheldFigures(loads, { load: ' ' }, { tracker: load })], [[], [{ key: 'reps', label: 'Reps' }], [], []]), 'words in their own column and nothing typed aren’t')
+  // What is there and can't be read was asked for as if it were empty.
+  const needs = (d, noun) => dataset.rowNeeds(dataset.missingRequired(fields, d), dataset.unheldFigures(fields, d), noun)
+  ok(same([needs({ ...drafts[0], weight: '' }), needs({ ...drafts[0], weight: 'lots' }), needs({ ...drafts[0], reps: 'x', weight: '1e400' }, 'run'), needs({ ...drafts[0], weight: ' ', reps: '5 kg' }, 'run'), needs(drafts[0])], ['Fill in Weight to log this row.', 'Weight needs a number, like 12 or 7.5.', 'Reps and Weight need a number, like 12 or 7.5.', 'Fill in Weight to log this run. Reps needs a number, like 12 or 7.5.', '']), 'an empty column is to fill in, a figure that is there and can’t be read has words of its own')
   ok(same(dataset.draftToFields(fields, { weight: '900719925474099.1' }), [{ key: 'weight', value: 9007199254740991 }]), 'the largest one a record holds is kept')
 
   const keys = fields.map((f) => f.key)

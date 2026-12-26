@@ -499,6 +499,23 @@ export function missingRequired(fields = [], draft = {}, opts = {}) {
     .map((f) => ({ key: f.key, label: f.label || f.key }))
 }
 
+/** "Weight and Load need a number, like 12 or 7.5.": what `unheldFigures`' columns, filled in already, are asked for; '' for none. */
+export function unheldWords(unheld = []) {
+  return unheld.length ? `${unheld.map((f) => f.label).join(' and ')} ${unheld.length === 1 ? 'needs' : 'need'} a number, like 12 or ${formatNum(7.5)}.` : ''
+}
+
+/**
+ * Why a row can't be logged yet, for the log sheet: "Fill in Reps to log this
+ * row." of what is empty, unheldWords of what is there and can't be read, or
+ * both; '' when it can. `missing` is missingRequired's list, `unheld`
+ * unheldFigures', `noun` what the row is called ("run").
+ */
+export function rowNeeds(missing = [], unheld = [], noun = 'row') {
+  const empty = missing.filter((f) => !unheld.some((u) => u.key === f.key))
+  const fill = empty.length ? `Fill in ${empty.map((f) => f.label).join(' and ')} to log this ${noun}.` : ''
+  return [fill, unheldWords(unheld)].filter(Boolean).join(' ')
+}
+
 /**
  * A workout's moving time typed so it doesn't read ("5:75", "fast"):
  * MOVING_ERROR; '' when it reads, is blank, or the tracker isn't a workout
