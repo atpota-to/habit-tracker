@@ -58,7 +58,7 @@ public struct IdentityService: Sendable {
         var identity: SignInIdentity?
         if let response = try await answer(hosts.xrpcURL("app.bsky.actor.getProfile", [("actor", .string(input))]),
                                            within: Self.profileTimeout), response.ok {
-            identity = SignInIdentity.identityFromProfile((try? response.json())?.foreign, input: input)
+            identity = SignInIdentity.identityFromProfile(try? response.json(), input: input)
         }
         if identity == nil {
             identity = SignInIdentity.isDid(input)
@@ -92,7 +92,7 @@ public struct IdentityService: Sendable {
         guard let response = try? await answer(hosts.xrpcURL("app.bsky.actor.getProfiles", rawQuery: query),
                                                within: Self.profileTimeout), response.ok else { return [:] }
         var out: [String: AccountProfile] = [:]
-        for profile in (try? response.json())?.foreign.objectValue?["profiles"]?.arrayValue ?? [] {
+        for profile in (try? response.json())?.objectValue?["profiles"]?.arrayValue ?? [] {
             guard let found = SignInIdentity.identityFromProfile(profile, input: nil) else { continue }
             out[found.did] = AccountProfile(handle: found.handle, displayName: found.displayName, avatar: found.avatar)
         }

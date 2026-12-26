@@ -91,9 +91,7 @@ import Observation
 
 /// Challenges read from outside the store (`useChallengeRecord.js`): one you
 /// joined in someone else's repo, or one opened from a link. Public ones are
-/// kept on this device for the account, so a joined one opens offline. One in a
-/// group is `GroupChallenges`' to hold: its page reads the group again, and
-/// what it finds is what every list shows (00 C-247).
+/// kept on this device for the account, so a joined one opens offline.
 @MainActor @Observable public final class RemoteChallenges {
     /// `STORE_PREFIX`, then the DID.
     public static let keyPrefix = "tracker-challenges-read-"
@@ -133,28 +131,18 @@ import Observation
     public func readState(_ uri: String, did: String?) -> State {
         let key = Key(did: did, uri: uri)
         if reading.contains(key) { return .loading }
-        if let space = SpaceURI.spaceOf(uri) { return Self.state(of: uri, in: groups.of(space, did: did)) }
         if let read = known[key] { return read == nil ? .gone : .ready }
         return unreachable.contains(key) ? .unreachable : .unread
     }
 
-    /// Only a whole read of the group may say one is gone.
-    private static func state(of uri: String, in group: GroupChallenges.Read?) -> State {
-        guard let group else { return .unread }
-        if group.challenges.contains(where: { $0.uri == uri }) { return .ready }
-        return group.status == .ready && !group.partial ? .gone : .unreachable
-    }
-
     /// One read this session, leaving out what this device kept from before.
-    func readThisSession(_ uri: String, did: String?) -> RepoRecord? {
-        SpaceURI.isSpace(uri) ? groups.byUri(uri, did: did) : known[Key(did: did, uri: uri)] ?? nil
-    }
+    func readThisSession(_ uri: String, did: String?) -> RepoRecord? { known[Key(did: did, uri: uri)] ?? nil }
 
     /// `cachedChallenge`: one read earlier, this session or, for a public one,
     /// kept on this device for `did`. nil when it is gone or was never read.
     public func cachedChallenge(_ uri: String, did: String?) -> RepoRecord? {
-        if SpaceURI.isSpace(uri) { return groups.byUri(uri, did: did) }
         if let read = known[Key(did: did, uri: uri)] { return read }
+        if SpaceURI.isSpace(uri) { return groups.byUri(uri, did: did) }
         guard let did, !did.isEmpty else { return nil }
         return (stored[did] ?? onDevice(did))[uri]?.objectValue.map { Self.record(uri, $0) }
     }
@@ -165,13 +153,19 @@ import Observation
     @discardableResult public func readChallenge(_ uri: String, did: String?, force: Bool = false) async -> RepoRecord? {
         guard !uri.isEmpty else { return nil }
         let key = Key(did: did, uri: uri)
+        if !force, let read = known[key] { return read }
         if let space = SpaceURI.spaceOf(uri) {
-            if !force, [.ready, .gone].contains(Self.state(of: uri, in: groups.of(space, did: did))) { return groups.byUri(uri, did: did) }
-            return await share(key) { [groups] in
-                await groups.load(space, did: did, force: force).challenges.first { $0.uri == uri }
+            return await share(key) { [self] in
+                let read = await groups.load(space, did: did, force: force)
+                if let found = read.challenges.first(where: { $0.uri == uri }) {
+                    keep(key, found)
+                    return found
+                }
+                // Only a whole read of the group may say it is gone.
+                if read.status == .ready, !read.partial { keep(key, nil) } else { unreachable.insert(key) }
+                return nil
             }
         }
-        if !force, let read = known[key] { return read }
         guard let at = Permalinks.splitAtUri(uri), at.space == nil else {
             keep(key, nil)
             return nil

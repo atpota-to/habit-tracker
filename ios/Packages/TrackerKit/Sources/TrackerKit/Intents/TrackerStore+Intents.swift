@@ -21,13 +21,12 @@ public extension TrackerStore {
 
     /// The trackers of the area a Focus shows on Home; nil shows every one: with
     /// no area, one that is gone or another account's, or one with nothing in
-    /// it to log, which is only projects and what fills itself in.
+    /// it to log.
     func trackers(inFocusArea uri: String?) -> Set<String>? {
         guard let uri, let folder = folders.first(where: { $0.uri == uri }), Areas.isAreaFolder(folder, did: did) else { return nil }
-        let members = Set(FolderSnapshot(folder, areaMembers(of: folder)).memberIDs)
-        let shown = trackers.filter { members.contains($0.uri) && !$0.tracker.isArchived }
-        guard shown.contains(where: { $0.substrate != .project && !Connections.logsItself($0, device: health.device.entry($0.uri)) }) else { return nil }
-        return Set(shown.map(\.uri))
+        let live = Set(trackers.lazy.filter { !$0.tracker.isArchived }.map(\.uri))
+        let shown = live.intersection(FolderSnapshot(folder, areaMembers(of: folder)).memberIDs)
+        return shown.isEmpty ? nil : shown
     }
 
     /// Another app fills it in, rather than Apple Health.

@@ -45,8 +45,7 @@ public struct TodayGlance: Sendable, Hashable {
         func members(_ folder: FolderSnapshot) -> [TrackerSnapshot] {
             folder.memberIDs.compactMap { known[$0] }.filter { $0.substrate != .project }
         }
-        area = areas.lazy.compactMap { id in id.flatMap { id in snapshot.folders.first { $0.id == id } } }
-            .first { members($0).contains { !$0.fillsIn } }
+        area = areas.lazy.compactMap { id in id.flatMap { id in snapshot.folders.first { $0.id == id } } }.first { !members($0).isEmpty }
         let progress = snapshot.progress(now: now, cal: cal), left = Set(progress.remaining.map(\.id))
         let held = area.map(members) ?? snapshot.trackers
         if area == nil {

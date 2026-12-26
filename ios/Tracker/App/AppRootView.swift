@@ -86,11 +86,10 @@ extension View {
             .environment(\.social, container.social)
             .environment(\.actorDirectory, container.actors)
             .environment(\.trackThisToo, container.trackThisToo)
+            .environment(\.storeClock, container.clock)
             .environment(\.shortcutCenter, container.shortcuts)
-            // Through the store, which says when the phone's region or zone changes.
-            .environment(\.storeClock, container.store.viewsClock)
-            .environment(\.locale, container.store.locale)
-            .environment(\.timeZone, container.store.timeZone)
+            .environment(\.locale, container.clock.locale)
+            .environment(\.timeZone, container.clock.cal.timeZone)
     }
 }
 
