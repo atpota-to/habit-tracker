@@ -2,17 +2,16 @@
 // page's Edit): everything it left here goes, its unsent changes too, so each
 // thing that would be lost is asked for by a second press within a minute
 // (utils/accountDeletion.js#forgetWarning; a clock only this device holds, as
-// Sign out asks), and one the words were up for: a double press loses
-// nothing. One still signed in is signed out first.
+// Sign out asks), and one the words were up for (utils/readFirst.js): a
+// double press loses nothing. One still signed in is signed out first.
 //
 //   const forget = useForget(say)     say(words | null) shows the page's notice
 //   await forget(account)             true once it is gone from the device
 import { useRef } from 'react'
 import { useAuth } from '../../hooks/useAuth.js'
 import { accountLabel } from '../../utils/accounts.js'
-import { DELETE_WORDS, forgetWarning, wasRead } from '../../utils/accountDeletion.js'
-
-const AGAIN_MS = 60 * 1000
+import { DELETE_WORDS, forgetWarning } from '../../utils/accountDeletion.js'
+import { pressOnNotice, wasRead } from '../../utils/readFirst.js'
 
 export function useForget(say) {
   const { signOutAccount, forgetAccount, forgetCosts } = useAuth()
@@ -22,13 +21,11 @@ export function useForget(say) {
   const once = async (account) => {
     const who = accountLabel(account)
     const pressed = performance.now()
-    const again = (what) => {
-      const cameUp = asked.current.get(what + account.did) ?? -Infinity
-      return pressed - cameUp < AGAIN_MS && wasRead(pressed, cameUp)
-    }
+    const press = (what) => pressOnNotice(pressed, asked.current.get(what + account.did) ?? -Infinity)
+    const again = (what) => press(what) === 'answer'
     // Words that are up already, and not a minute old, stay as they are.
     const ask = (what, words) => {
-      if (!(pressed - asked.current.get(what + account.did) < AGAIN_MS)) asked.current.set(what + account.did, performance.now())
+      if (press(what) === 'ask') asked.current.set(what + account.did, performance.now())
       say(words)
       return false
     }

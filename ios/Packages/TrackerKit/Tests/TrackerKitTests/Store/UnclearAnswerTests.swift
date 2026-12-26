@@ -24,6 +24,8 @@ import Testing
         StoreWorld.error(400, "no clear answer", code: "HOST_UNCLEAR"),
         StoreWorld.error(405, "Proxy call failed (405)"),
         StoreWorld.error(410, "Proxy call failed (410)"),
+        StoreWorld.error(401, "Proxy call failed (401)"),
+        StoreWorld.error(402, "Proxy call failed (402)"),
     ])
     func itWaits(_ away: XRPCError) async {
         let world = StoreWorld()
@@ -43,6 +45,8 @@ import Testing
         StoreWorld.error(404, "Could not find repo", code: "InvalidRequest"),
         StoreWorld.error(404, "Record not found", code: "NotFound"),
         StoreWorld.error(403, "This account may not write here", code: "Forbidden"),
+        StoreWorld.error(401, "Authentication Required", code: "AuthenticationRequired"),
+        StoreWorld.error(413, "Proxy call failed (413)"),
         StoreWorld.error(400, "Record was at bafy", code: "InvalidSwap"),
     ])
     func theHostsOwnWordIsFinal(_ no: XRPCError) async {
@@ -97,6 +101,20 @@ import Testing
         world.services.answer()
         await world.flush()
         #expect(world.queued.isEmpty && world.host.records(did: V.me, collection: TrackerCollection.number.nsid).count == 12)
+    }
+
+    /// However many never get through, each of the others is asked.
+    @Test func moreThanAFewThatNeverGoThrough() async {
+        let world = StoreWorld()
+        await world.signInThenOffline()
+        for rkey in ["a", "b", "c", "d", "e"] { world.create(.number, rkey) }
+        world.services.fail { $0.writes ? Self.bare : nil }
+        world.network.isOnline = true
+        for _ in 1 ... 2 { await world.flush() } // every one of them, once
+        world.services.fail { $0.writes && ["a", "b", "c"].contains($0.rkey) ? Self.bare : nil }
+        for _ in 1 ... 2 { await world.flush() }
+        #expect(onHost(world, "d") && onHost(world, "e"))
+        #expect(Set(world.queuedKeys) == ["put number/a", "put number/b", "put number/c"] && world.messages.isEmpty)
     }
 
     /// A space's host with no such method has said so, and one that is away hasn't.
