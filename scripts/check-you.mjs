@@ -784,6 +784,12 @@ check('agent access says what a measured tracker or column stores, from utils/un
   }
 })
 
+check('agent access: a day written again keeps its note, and a photo goes up without its place', () => {
+  const doc = AI.buildAgentInstructions({ did: 'did:plc:x', trackers: [] }).replace(/\s+/g, ' ')
+  ok(doc.includes('Writing a day again replaces its **whole record**: `getRecord` it first, and keep its `note` unless I give you a new one.'), 'the day’s note')
+  ok(doc.includes('Before you upload a picture, here or on a dataset row, take out of the file where it was taken (its EXIF location): anyone can download it.'), 'where a picture was taken')
+})
+
 // ---------------------------------------------------------------- private fields (D-26, P8.3)
 // Ride, a public form with a private Heart rate (its values in the personal
 // space's part) and an off-your-profile Calories (still in the public entry).
@@ -1228,6 +1234,63 @@ check('mcp/src/privacy.js: a private column is marked, and log_row refuses it wi
       const readme = readFileSync(new URL('../mcp/README.md', import.meta.url), 'utf8')
       ok(server.includes('A workout row with a public route carries it as route: Google’s encoded polyline (precision 5) with its first and last 500 m already cut off; a route kept in the user’s private space is never returned.'), 'get_entries’ description')
       ok(/\| `get_entries` \|[^\n]*public route carries it as `route`[^\n]*never returned\./.test(readme), 'the README’s get_entries row')
+    })
+    const cups = { uri: `at://${PDID}/to.atpota.tracker.number/cups`, value: { name: 'Cups', inputMethod: 'counter', visibility: 'public' } }
+    // The day log writes, held already (`held`) or read as `getRecord` answers.
+    const logging = (getRecord, entries = []) => {
+      const wrote = []
+      const own = { listRecords: async ({ collection }) => ({ data: { records: collection === 'to.atpota.tracker.number' ? [cups] : collection === 'to.atpota.tracker.entry' ? entries : [] } }), getRecord, putRecord: async (a) => (wrote.push(a), { data: { uri: `at://${PDID}/${a.collection}/${a.rkey}` } }) }
+      return { wrote, repo: new TrackerRepo({ com: { atproto: { repo: own } } }, PDID, { timezone: 'Europe/London' }) }
+    }
+    const says = (status, error, message) => async () => {
+      throw Object.assign(new Error(message), { status, error })
+    }
+    await run('log keeps the day’s note unless it is given one, as the app does', async () => {
+      const held = { tracker: cups.uri, value: 2, note: 'Two before the run', createdAt: '2026-10-18T07:00:00.000Z' }
+      const asked = []
+      const again = logging(async (a) => (asked.push(a), { data: { value: held } }))
+      const r = await again.repo.log({ tracker: 'Cups', value: 3, date: '2026-10-18' })
+      eq([again.wrote[0].record.value, again.wrote[0].record.note], [3, held.note], 'the value is new, the note is the day’s')
+      eq([asked.length, asked[0].rkey], [1, again.wrote[0].rkey], 'the record read is the one written')
+      eq(r.note, held.note, 'and the agent is told what the day says')
+      await again.repo.log({ tracker: 'Cups', value: 4, date: '2026-10-18', note: 'Four' })
+      eq([again.wrote[1].record.note, asked.length], ['Four', 1], 'one given replaces it, with nothing to read')
+      const fresh = logging(says(400, 'RecordNotFound', 'Could not locate record: at://x'))
+      await fresh.repo.log({ tracker: 'Cups', value: 1, date: '2026-10-18' })
+      ok(fresh.wrote.length === 1 && !('note' in fresh.wrote[0].record), 'a day with nothing on it is written without one')
+    })
+    await run('log writes nothing over a day it couldn’t read', async () => {
+      for (const [what, getRecord] of Object.entries({ 'an error': says(502, 'UpstreamFailure', 'Upstream Failure'), 'no answer': says(1, undefined, 'fetch failed'), 'an answer with no record': async () => ({ data: {} }) })) {
+        const { repo: away, wrote } = logging(getRecord)
+        let msg = ''
+        await away.log({ tracker: 'Cups', value: 3, date: '2026-10-18' }).catch((e) => (msg = e.message))
+        ok(msg.startsWith('Couldn\'t read what "Cups" has for 2026-10-18, so nothing was logged'), `${what}: ${msg}`)
+        eq(wrote.length, 0, what)
+      }
+    })
+    await run('log: a 404 that names no record is settled by the list', async () => {
+      const bare = says(404, undefined, 'Not Found')
+      const first = logging(bare)
+      await first.repo.log({ tracker: 'Cups', value: 3, date: '2026-10-18' })
+      ok(!('note' in first.wrote[0].record), 'not in the list: the day is new')
+      const uri = `at://${PDID}/to.atpota.tracker.entry/${first.wrote[0].rkey}`
+      const listed = logging(bare, [{ uri, value: { tracker: cups.uri, value: 2, note: 'Kept' } }])
+      await listed.repo.log({ tracker: 'Cups', value: 3, date: '2026-10-18' })
+      eq(listed.wrote[0].record.note, 'Kept', 'in the list: its note is kept')
+    })
+    await run('a list whose cursors go in a circle fails instead of going on for ever', async () => {
+      // An object is a new one in every answer: they are told apart by their words.
+      for (const cursors of [['a', 'b'], [{ at: 1 }, { at: 1 }]]) {
+        let n = 0
+        const round = new TrackerRepo({ com: { atproto: { repo: { listRecords: async ({ collection }) => {
+          if (collection !== 'to.atpota.tracker.entry') return { data: { records: collection === 'to.atpota.tracker.number' ? [cups] : [] } }
+          if (++n > 50) throw new Error('still asking')
+          return { data: { records: [], cursor: structuredClone(cursors[n % 2]) } }
+        } } } } }, PDID)
+        let msg = ''
+        await round.getEntries({ tracker: 'Cups' }).catch((e) => (msg = e.message))
+        ok(msg.endsWith('goes in a circle'), `it says so: ${msg}`)
+      }
     })
     for (const [name, err] of results)
       check(`mcp · ${name}`, () => {
