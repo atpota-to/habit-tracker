@@ -32,6 +32,8 @@ import Testing
             data = nil
         }
         func removeAside() throws { aside = nil }
+        func readAside() throws -> Data? { aside }
+        func writeAside(_ data: Data) throws { aside = data }
         var state: HealthDeviceState { .decode(data) }
     }
 
@@ -69,6 +71,38 @@ import Testing
         #expect(file.aside == nil && file.state == HealthDeviceState())
         #expect(!String(decoding: file.data ?? Data(), as: UTF8.self).contains("did:plc:abc"))
         #expect(HealthDeviceStore(file: file, log: .silent).state == HealthDeviceState())
+    }
+
+    /// An account's data was deleted (docs/design/account-deletion.md §8.2): a
+    /// copy set aside may be another account's only one, so with others here
+    /// it is read once more, and only this account's part goes.
+    @Test func erasingOneAccount() {
+        let mine = "at://did:plc:abc/to.atpota.tracker.number/a", theirs = "at://did:plc:other/to.atpota.tracker.number/b"
+        func text(_ uris: String...) -> String { "{\"version\":1,\"trackers\":{" + uris.map { "\"\($0)\":{\"syncHere\":true}" }.joined(separator: ",") + "}}" }
+        func names(_ data: Data?) -> [Bool] { [mine, theirs].map { String(decoding: data ?? Data(), as: UTF8.self).replacing("\\/", with: "/").contains($0) } }
+
+        let file = File(text(mine, theirs)), store = HealthDeviceStore(file: file, log: .silent)
+        file.aside = Data(text(mine, theirs).utf8)
+        #expect(store.eraseAll(did: "did:plc:abc", isAlone: false))
+        #expect(names(file.data) == [false, true] && names(file.aside) == [false, true])
+        // Its own alone: the copy goes whole.
+        file.aside = Data(text(mine).utf8)
+        #expect(store.eraseAll(did: "did:plc:abc", isAlone: false) && file.aside == nil)
+        // One that still can't be read stays for whoever it is of.
+        file.aside = Data("{".utf8)
+        #expect(store.eraseAll(did: "did:plc:abc", isAlone: false) && file.aside == Data("{".utf8))
+        // Nobody else is here: whatever it is, it goes.
+        #expect(store.eraseAll(did: "did:plc:abc", isAlone: true) && file.aside == nil)
+
+        // What couldn't be written or read isn't said to be gone.
+        store.update(mine) { $0.syncHere = true }
+        file.writeFails = true
+        #expect(!store.eraseAll(did: "did:plc:abc", isAlone: false) && names(file.data)[0])
+        file.writeFails = false
+        #expect(store.eraseAll(did: "did:plc:abc", isAlone: false) && names(file.data) == [false, true])
+        let held = File(text(mine))
+        held.readFails = true
+        #expect(!HealthDeviceStore(file: held, log: .silent).eraseAll(did: "did:plc:abc", isAlone: false))
     }
 
     /// D6: a file that can't be read yet.

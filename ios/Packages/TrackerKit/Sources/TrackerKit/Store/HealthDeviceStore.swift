@@ -62,6 +62,12 @@ extension HealthDeviceState: HealthFileState {
         held.forget { $0.removeAll(did: did) }
     }
 
+    /// The same for one whose data was deleted; whether it went. `isAlone`: no
+    /// other account is on this device (`HealthFile.erase`).
+    func eraseAll(did: String, isAlone: Bool) -> Bool {
+        held.erase(isAlone: isAlone) { $0.removeAll(did: did) }
+    }
+
     /// On foreground: reads a file that couldn't be read, with the changes
     /// made since on top, or writes what the last write failed to.
     public func reload() { held.reload() }

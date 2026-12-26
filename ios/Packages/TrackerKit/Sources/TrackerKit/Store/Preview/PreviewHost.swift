@@ -38,6 +38,7 @@ final class PreviewHost: Sendable {
         /// The one person `people` is, and the one read; nil for every one.
         var person: String?
         var method: String?
+        var deletion = PreviewDeletion()
     }
 
     private struct State {
@@ -49,15 +50,22 @@ final class PreviewHost: Sendable {
         var isOffline = false
         /// The collections whose first read has failed.
         var failed: Set<String> = []
+        /// How many records a deletion has taken, and those it won't let go of.
+        var gone = 0
+        var refused: Set<String> = []
+        /// The accounts whose data the backend was told to let go of.
+        var erased: Set<String> = []
     }
 
     private let state = Mutex(State())
     let faults: Faults
     let ids: any IDSource
+    private let kept: PreviewKept?
 
-    init(faults: Faults = Faults(), ids: any IDSource = SystemIDSource()) {
+    init(faults: Faults = Faults(), ids: any IDSource = SystemIDSource(), kept: PreviewKept? = nil) {
         self.faults = faults
         self.ids = ids
+        self.kept = kept
     }
 
     // MARK: Records
@@ -105,6 +113,61 @@ final class PreviewHost: Sendable {
     func remove(_ repo: Repo, _ collection: String, _ rkey: String) {
         state.withLock { $0.repos[repo]?[collection]?[rkey] = nil }
     }
+
+    // MARK: A deletion
+
+    /// `applyWrites`, all of it or none.
+    func removeAll(_ rows: [(collection: String, rkey: String)], of repo: Repo) -> PreviewDeletion.Answer {
+        let answer: PreviewDeletion.Answer = state.withLock { state in
+            let deletion = faults.deletion, answer = deletion.batch(gone: state.gone)
+            switch answer {
+            case .never, .fails: return answer
+            case .goes:
+                state.isOffline = true
+                return answer
+            case .works: break
+            }
+            if deletion.refuses {
+                for row in rows where state.refused.count < PreviewDeletion.refusals { state.refused.insert("\(row.collection)/\(row.rkey)") }
+                if rows.contains(where: { state.refused.contains("\($0.collection)/\($0.rkey)") }) { return .fails(status: 400, code: "InvalidRequest") }
+            }
+            for row in rows { state.repos[repo]?[row.collection]?[row.rkey] = nil }
+            state.gone += rows.count
+            if deletion.state == .busy {
+                // Something else saves as fast as they go.
+                let nsid = TrackerCollection.like.nsid
+                _ = Self.keep(["$type": .string(nsid)], in: repo, nsid, "saved\(state.written)", &state)
+            }
+            return answer
+        }
+        if case .works = answer { keepGone(rows, of: repo) }
+        return answer
+    }
+
+    /// `deleteRecord`, by the deletion or by the store. False: it won't.
+    func removeOne(_ repo: Repo, _ collection: String, _ rkey: String) -> Bool {
+        let isGone = state.withLock { state in
+            guard !state.refused.contains("\(collection)/\(rkey)") else { return false }
+            state.repos[repo]?[collection]?[rkey] = nil
+            return true
+        }
+        if isGone { keepGone([(collection, rkey)], of: repo) }
+        return isGone
+    }
+
+    private func keepGone(_ rows: [(collection: String, rkey: String)], of repo: Repo) {
+        guard let kept else { return }
+        kept.setGone(kept.gone.union(rows.map { buildAtUri(did: repo.did, collection: $0.collection, rkey: $0.rkey) }))
+    }
+
+    /// How many records a deletion has taken.
+    var gone: Int { state.withLock { $0.gone } }
+
+    /// `POST /account/delete` worked.
+    func erase(_ did: String) { state.withLock { _ = $0.erased.insert(did) } }
+    func isErased(_ did: String) -> Bool { state.withLock { $0.erased.contains(did) } }
+
+    // MARK: Reading
 
     /// One collection's records, the newest key first, as a host lists them.
     func records(_ repo: Repo, _ collection: String) -> [RepoRecord] {

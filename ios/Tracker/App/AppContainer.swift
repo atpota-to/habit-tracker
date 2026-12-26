@@ -51,6 +51,8 @@ import TrackerKit
     let loadErrors: LoadErrorCenter
     let signOut: StoreSignOut
     let hub: AccountChangeHub
+    /// The deletion of the account you're in, once it has begun.
+    let deletion: AccountDeletionModel
     let clocks: ClockActions
     /// A game's writes.
     let matches: MatchActions
@@ -122,6 +124,8 @@ import TrackerKit
         var glance = GlanceSystem()
         /// The widgets' file, where it isn't among `files`.
         var widgetSnapshot: URL?
+        /// A deletion's waits between its tries, where they aren't the real ones.
+        var deletionSleep: (@Sendable (Duration) async throws -> Void)?
     }
 
     init(_ parts: Parts) {
@@ -176,6 +180,9 @@ import TrackerKit
         signOut = StoreSignOut(store: store, spaces: spaces, device: device, notifications: notifications, toasts: toasts,
                                compose: compose, celebrations: celebrations, onboarding: onboarding, libraries: libraries)
         auth = AuthSession(client: services.client, web: parts.web, kv: parts.kv, coordinator: signOut, clock: parts.clock)
+        deletion = AccountDeletionModel(auth: auth) { [connectivity = parts.connectivity, sleep = parts.deletionSleep, spaces] did in
+            services.deletion(of: did, isOnline: { await connectivity.isOnline }, knownSpaces: { await store.spacesKnown(of: did, spaces) }, sleep: sleep)
+        }
 
         // Other people's things.
         let socialServices = SocialServices(services)
@@ -226,9 +233,11 @@ import TrackerKit
         hub = AccountChangeHub()
         if let inbox { hub[.intentInbox] = InboxAccountHandler(inbox, donations) }
         hub[.glance] = glance
-        hub[.shell] = ShellAccountHandler(router: router, watchers: watchers, images: imageSession)
+        hub[.shell] = ShellAccountHandler(router: router, watchers: watchers, images: imageSession) { [weak self] in self?.placesKept ?? parts.kv }
         hub[.reminders] = reminderSync
-        hub[.health] = HealthAccountHandler(store)
+        hub[.health] = HealthAccountHandler(store, parts.health?.sync) { [client = services.client] did in
+            await client.accounts().allSatisfy { $0.entry.did == did }
+        }
         hub[.intelligence] = IntelligenceAccountHandler(intelligence)
         hub[.support] = SupportAccountHandler(support, appStore)
         hub[.social] = SocialAccountHandler(social)
@@ -320,7 +329,7 @@ import TrackerKit
         if let starting { return await starting.value }
         // While the backend is asked about the session: whoever had one saved
         // is almost always who is bound.
-        if let did = savedDid() { Task { await store.readAhead(did: did) } }
+        if let did = savedDid(), store.mayWrite(did) { Task { await store.readAhead(did: did) } }
         let task = Task {
             follow()
             await auth.start()
@@ -382,7 +391,7 @@ import TrackerKit
     /// miss its goodbye.
     private func bind(_ account: Account) async {
         guard account.isReady, account != told else { return }
-        if store.did == nil, let did = account.did {
+        if store.did == nil, let did = account.did, store.mayWrite(did) {
             await store.readAhead(did: did)
             // Whose session it is may have changed while the file was read.
             let now = Account(auth)
@@ -405,14 +414,21 @@ import TrackerKit
             return
         }
         guard store.did == nil || store.did == did else { return }
+        support.accountChanged(to: did)
+        Task { await appStore.refresh() }
+        guard store.mayWrite(did) else {
+            // Its deletion has begun: nothing of it is read or written here but
+            // by the deletion itself, which asks before it goes on.
+            signOut.hold(did)
+            glance?.follow()
+            return
+        }
         store.initialize(did: did, handle: account.handle)
         glance?.bound()
         glance?.follow()
         reminderSync.bound(did)
         notifications.initialize(did: did)
         spaces.start(did: did)
-        support.accountChanged(to: did)
-        Task { await appStore.refresh() }
         notificationsReadAt = clock.now()
     }
 
@@ -457,6 +473,7 @@ import TrackerKit
         store.connectivityChanged(online: online)
         guard online else { return }
         auth.connectivityRestored()
+        deletion.wake()
         Task { await appStore.refresh() }
     }
 
@@ -467,6 +484,7 @@ import TrackerKit
         store.reloadHealth()
         health?.observers.resume()
         auth.didBecomeActive()
+        deletion.wake()
         focus.refresh()
         Task { await appStore.becameActive() }
         intelligence.refresh()

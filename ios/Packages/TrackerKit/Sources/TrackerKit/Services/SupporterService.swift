@@ -46,11 +46,15 @@ public struct SupportInfo: Sendable, Equatable {
     public var supporter: SupporterInfo?
     /// nil: the backend didn't say.
     public var stripeConfigured: Bool?
+    /// Every way this account's support is paid for that isn't over, badge or
+    /// not; nil when the backend didn't say.
+    public var billing: [SupportBill]?
 
-    public init(ok: Bool, supporter: SupporterInfo? = nil, stripeConfigured: Bool? = nil) {
+    public init(ok: Bool, supporter: SupporterInfo? = nil, stripeConfigured: Bool? = nil, billing: [SupportBill]? = nil) {
         self.ok = ok
         self.supporter = supporter
         self.stripeConfigured = stripeConfigured
+        self.billing = billing
     }
 
     static let unknown = SupportInfo(ok: false)
@@ -62,6 +66,9 @@ public enum SupportVerifyAnswer: Sendable, Equatable {
     case supporter(SupporterInfo?)
     /// The subscription belongs to another account.
     case otherAccount
+    /// It belongs to no account: the one it was bought for deleted its data.
+    /// Restore alone claims it (docs/design/account-deletion.md §9.6).
+    case unclaimed(SupporterInfo?)
     /// It never will be taken: `invalid`, `not_ours`, `family_shared`,
     /// `not_purchased` or `no_transaction`.
     case rejected(String)
@@ -91,7 +98,8 @@ public struct SupporterService: Sendable {
             guard let info = Self.info(sent) else { return .unknown }
             supporter = info
         }
-        return SupportInfo(ok: true, supporter: supporter, stripeConfigured: data["stripeConfigured"]?.boolValue)
+        return SupportInfo(ok: true, supporter: supporter, stripeConfigured: data["stripeConfigured"]?.boolValue,
+                           billing: SupportBill.list(json: data["billing"]))
     }
 
     /// Which of `dids` support the app now, from the public list; nil when it
@@ -137,10 +145,13 @@ public struct SupporterService: Sendable {
 
     /// Hands the backend a subscription the App Store sold or still holds, so
     /// the badge shows at once. Both are StoreKit's `jwsRepresentation`.
-    public func verifyAppStore(token: String?, signedTransaction: String,
-                               signedRenewalInfo: String?) async -> SupportVerifyAnswer {
+    /// `claim`: Restore was pressed, so one that belongs to no account becomes
+    /// this one's.
+    public func verifyAppStore(token: String?, signedTransaction: String, signedRenewalInfo: String?,
+                               claim: Bool = false) async -> SupportVerifyAnswer {
         var body = [OrderedJSON.Member("signedTransaction", .string(signedTransaction))]
         if let signedRenewalInfo { body.append(.init("signedRenewalInfo", .string(signedRenewalInfo))) }
+        if claim { body.append(.init("claim", .bool(true))) }
         guard let request = request("/api/appstore/verify", method: .POST, token: token, body: .object(body)),
               let response = try? await transport.send(request),
               let data = (try? response.json())?.objectValue else { return .unavailable }
@@ -149,7 +160,8 @@ public struct SupporterService: Sendable {
         // never saw is kept to hand over again.
         switch response.status {
         case 200 where data["success"] == .bool(true):
-            return .supporter(data["supporter"].flatMap(Self.info))
+            let supporter = data["supporter"].flatMap(Self.info)
+            return data["unclaimed"] == .bool(true) ? .unclaimed(supporter) : .supporter(supporter)
         case 409 where code == "other_account":
             return .otherAccount
         case 400, 422:

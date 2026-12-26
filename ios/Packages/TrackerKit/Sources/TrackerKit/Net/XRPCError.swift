@@ -23,8 +23,14 @@ public struct XRPCError: Error, Sendable, Hashable, CustomStringConvertible {
     public var actions: [String]
     /// `SCOPE_MISSING`: one of the app's own collections (signing in again grants it).
     public var base: Bool
-    /// `SCOPE_PENDING`'s seconds (step-up only).
+    /// Seconds: `SCOPE_PENDING`'s, and what a host that limits this account asks for with its 429.
     public var retryAfter: Int?
+    /// Where the account's limit at its host stands, on a refused write.
+    public var limit: RateLimit?
+    /// `RECORDS_LEFT`: the collections the host still lists.
+    public var collections: [String] = []
+    /// `HOST_REFUSES`: `deactivated` or `barred`.
+    public var reason: String?
 
     public init(status: Int?, code: String?, message: String,
                 collection: String? = nil, actions: [String] = [], base: Bool = false, retryAfter: Int? = nil) {

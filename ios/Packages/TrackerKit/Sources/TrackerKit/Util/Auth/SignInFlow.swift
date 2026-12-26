@@ -97,6 +97,9 @@ public struct SignInFlow: Sendable, Equatable {
     /// The last Forget refused for a clock.
     private var clockWarning: ClockWarning?
 
+    /// The last Forget held back for what it loses.
+    private var lossWarning: ClockWarning?
+
     private struct ClockWarning: Sendable, Equatable {
         var did: String
         var at: Date
@@ -276,9 +279,23 @@ public struct SignInFlow: Sendable, Equatable {
             + "Forget it again to discard the clock.")
     }
 
+    /// Whether this Forget is the second, after what it loses was said.
+    public func losesRest(of did: String, at now: Date) -> Bool {
+        guard let lossWarning, lossWarning.did == did else { return false }
+        return now.timeIntervalSince(lossWarning.at) < Self.clockWindow
+    }
+
+    /// Forgetting would lose changes that were never sent, or a deletion that
+    /// isn't finished (docs/design/account-deletion.md §8). `words` say which.
+    public mutating func refusedForLoss(_ account: AccountEntry, _ words: String, at now: Date) {
+        lossWarning = ClockWarning(did: account.did, at: now)
+        notice = Notice(text: words)
+    }
+
     /// The account is gone from this device; with none left, the handle is next.
     public mutating func forgot(hasAccounts: Bool) {
         clockWarning = nil
+        lossWarning = nil
         notice = nil
         guard !hasAccounts else { return }
         isEditing = false

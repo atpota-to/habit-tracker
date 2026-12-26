@@ -64,6 +64,7 @@ public enum Paths {
     public static let blockedPath = "/settings/blocked"
     public static let spacesPath = "/settings/spaces"
     public static let invitesPath = "/settings/invites"
+    public static let deleteAccountPath = "/settings/delete-account"
     public static let notificationsPath = "/notifications"
     public static let achievementsPath = "/achievements"
     public static let leaderboardPath = "/leaderboard"

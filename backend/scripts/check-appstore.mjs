@@ -5,8 +5,8 @@
  *
  * No network, no Supabase, no SQL run. Asserts the mapping from Apple's
  * signed data to an entitlement, the union rule and the merge on their JS
- * twins, sql/027's view, apply and claim read as whole statements against
- * those twins (the slack, the bounds, the ordering guard, which columns fill
+ * twins, sql/027's view and claim and sql/028's apply read as whole statements
+ * against those twins (the slack, the bounds, the ordering guard, which columns fill
  * in, every grant), the claim rules (a stale verify still claims, a claim
  * lost to another account is a conflict), the Production-then-Sandbox
  * verification order, the embedded Apple root, the live store's error codes
@@ -170,20 +170,29 @@ await group('mergeEntitlement is order-proof', () => {
   const live = { ...a, signed_at: new Date(NOW - DAY).toISOString() };
   const forged = S.mergeEntitlement(live, { ...a, state: 'inactive', signed_at: '2100-01-01T00:00:00Z' }, NOW);
   ok(forged.applied && forged.row.signed_at === new Date(NOW + S.SIGNED_AT_SLACK_MS).toISOString(), 'a future-dated event is stored as now + 5 minutes, never its own date');
+  // sql/028: a Stripe row whose account was deleted never gets one, nor a customer.
+  const late = { ...a, provider: 'stripe', did: ALICE, customer_ref: 'cus_1', signed_at: null };
+  const unowned = S.mergeEntitlement({ ...a, provider: 'stripe', did: null, customer_ref: null }, late, NOW);
+  ok(unowned.applied && unowned.row.did === null && unowned.row.customer_ref === null, 'a Stripe row with no account stays with nobody, whatever a late event says');
+  const owned = S.mergeEntitlement({ ...a, provider: 'stripe', did: ALICE, customer_ref: null }, late, NOW);
+  ok(owned.row.did === ALICE && owned.row.customer_ref === 'cus_1', 'one with an account goes on filling in');
+  const apple = S.mergeEntitlement({ ...a, did: null }, { ...a, did: BOB }, NOW);
+  ok(apple.row.did === BOB, "and an App Store one with none can still be given its owner's");
   const later = S.mergeEntitlement(forged.row, { ...a, state: 'active', signed_at: new Date(NOW + 6 * 60 * 1000).toISOString() }, NOW + 6 * 60 * 1000);
   ok(later.applied && later.row.state === 'active', 'so a real event after that bound applies again (the row is never frozen)');
   const fresh = S.mergeEntitlement(null, { ...a, signed_at: '2100-01-01T00:00:00Z' }, NOW);
   ok(fresh.row.signed_at === new Date(NOW + S.SIGNED_AT_SLACK_MS).toISOString(), 'a new row is bounded too');
 });
 
-await group("sql/027's rules read as their JS twins (the text, not a database)", () => {
+await group("sql/027's and 028's rules read as their JS twins (the text, not a database)", () => {
   // No SQL runs here: this reads the migration and compares whole statements
   // (comments dropped, whitespace folded) with the text the vectors above
   // stand for, so a clause added anywhere in a rule fails the bench, as does
   // editing a JS twin alone.
-  const sql = readFileSync(join(BACKEND, '..', 'sql', '027_supporters_apple.sql'), 'utf8')
-    .replace(/--.*$/gm, '').replace(/\s+/g, ' ');
-  const between = (from, to) => { const i = sql.indexOf(from); return i < 0 ? '' : sql.slice(i, sql.indexOf(to, i + from.length)); };
+  const read = (file) => readFileSync(join(BACKEND, '..', 'sql', file), 'utf8').replace(/--.*$/gm, '').replace(/\s+/g, ' ');
+  const sql = read('027_supporters_apple.sql');
+  const sql028 = read('028_account_deletion.sql');
+  const between = (from, to, text = sql) => { const i = text.indexOf(from); return i < 0 ? '' : text.slice(i, text.indexOf(to, i + from.length)); };
   const APPLY = 'trackerapp_apply_entitlement(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, BOOLEAN, TIMESTAMPTZ, TIMESTAMPTZ, BOOLEAN, TEXT, TIMESTAMPTZ)';
   const CLAIM = 'trackerapp_claim_entitlement(TEXT, TEXT, TEXT)';
   const view = between('CREATE OR REPLACE VIEW trackerapp.trackerapp_supporters AS', ';');
@@ -192,7 +201,14 @@ await group("sql/027's rules read as their JS twins (the text, not a database)",
   ok(view === `${viewHead}HAVING bool_or( e.counts AND ( (e.state = 'active' AND (e.expires_at IS NULL OR e.expires_at + INTERVAL '1 day' > NOW())) OR (e.state = 'grace' AND COALESCE(e.grace_expires_at, e.expires_at + INTERVAL '1 day') > NOW()) ) )`,
     "the view's HAVING is isActiveNow's rule and nothing else: counts, active within a day of expiry, grace until its date or expiry + a day");
   ok(S.EXPIRY_SLACK_MS === 864e5 && (view.match(/INTERVAL '1 day'/g) || []).length === 2, "EXPIRY_SLACK_MS is the view's INTERVAL '1 day'");
-  const apply = between('CREATE OR REPLACE FUNCTION trackerapp.trackerapp_apply_entitlement(', '$$;');
+  // 028 replaces 027's apply: the same but for the two columns that a Stripe
+  // row whose account was deleted never gets back.
+  const APPLY_HEAD = 'CREATE OR REPLACE FUNCTION trackerapp.trackerapp_apply_entitlement(';
+  const apply = between(APPLY_HEAD, '$$;', sql028);
+  const fills = (k) => `COALESCE(EXCLUDED.${k}, e.${k})`;
+  const fillsUnlessUnowned = (k) => `CASE WHEN e.provider = 'stripe' AND e.did IS NULL THEN NULL ELSE ${fills(k)} END`;
+  ok(apply.replace(fillsUnlessUnowned('did'), fills('did')).replace(fillsUnlessUnowned('customer_ref'), fills('customer_ref')) === between(APPLY_HEAD, '$$;') && apply.includes(fillsUnlessUnowned('did')) && apply.includes(fillsUnlessUnowned('customer_ref')),
+    "028's apply is 027's, but for did and customer_ref on a Stripe row with no account");
   ok(apply.includes(" AS $$ INSERT INTO trackerapp.trackerapp_supporter_entitlements AS e (provider, external_id, did, state, tier, product_id, environment, counts, expires_at, grace_expires_at, will_renew, customer_ref, signed_at) VALUES (p_provider, p_external_id, p_did, p_state, p_tier, p_product_id, p_environment, COALESCE(p_counts, TRUE), p_expires_at, p_grace_expires_at, p_will_renew, p_customer_ref, CASE WHEN p_signed_at IS NULL THEN NULL ELSE LEAST(p_signed_at, NOW() + INTERVAL '5 minutes') END) ON CONFLICT (provider, external_id) DO UPDATE SET "),
     "apply inserts the event as given and bounds signed_at at NOW() + 5 minutes, keeping a NULL (Postgres's LEAST skips NULLs)");
   ok(S.SIGNED_AT_SLACK_MS === 3e5, "SIGNED_AT_SLACK_MS is apply's INTERVAL '5 minutes'");
@@ -201,9 +217,9 @@ await group("sql/027's rules read as their JS twins (the text, not a database)",
     "apply's ordering guard is mergeEntitlement's and nothing else: an equal or unsigned event applies");
   // Which columns fill in (COALESCE) and which are replaced: read from the
   // SQL's SET list, and from mergeEntitlement given an event of all nulls.
-  const set = between('DO UPDATE SET', ' WHERE ');
-  const assigned = Object.fromEntries(set.replace('DO UPDATE SET', '').split(/,(?=\s*\w+\s*=)/).map((a) => a.trim().split(/\s*=\s*/)));
-  const sqlFill = Object.keys(assigned).filter((k) => assigned[k] === `COALESCE(EXCLUDED.${k}, e.${k})`).sort();
+  const set = between('DO UPDATE SET', ' WHERE ', apply);
+  const assigned = Object.fromEntries(set.replace('DO UPDATE SET', '').split(/,(?=\s*\w+\s*=)/).map((a) => a.trim().split(/\s*=\s*(.*)/)));
+  const sqlFill = Object.keys(assigned).filter((k) => assigned[k] === fills(k) || (['did', 'customer_ref'].includes(k) && assigned[k] === fillsUnlessUnowned(k))).sort();
   const sqlReplace = Object.keys(assigned).filter((k) => assigned[k] === `EXCLUDED.${k}`).sort();
   const columns = Object.keys(S.toRow({ provider: 'apple', externalId: '1', state: 'active' })).filter((k) => k !== 'provider' && k !== 'external_id');
   const stored = Object.fromEntries(columns.map((k) => [k, k === 'signed_at' ? '2026-01-01T00:00:00.000Z' : `stored-${k}`]));
@@ -217,9 +233,9 @@ await group("sql/027's rules read as their JS twins (the text, not a database)",
   const claim = between('CREATE OR REPLACE FUNCTION trackerapp.trackerapp_claim_entitlement(', '$$;');
   ok(claim.endsWith(' AS $$ UPDATE trackerapp.trackerapp_supporter_entitlements AS e SET did = p_did, updated_at = NOW() WHERE e.provider = p_provider AND e.external_id = p_external_id AND e.did IS NULL AND p_did IS NOT NULL RETURNING e.*; '),
     'the claim fills an empty did and nothing else, the whole body (claimEntitlement)');
-  for (const fn of [APPLY, CLAIM]) {
+  for (const [fn, text] of [[APPLY, sql], [APPLY, sql028], [CLAIM, sql]]) {
     const name = fn.split('(')[0];
-    ok(between(`CREATE OR REPLACE FUNCTION trackerapp.${name}(`, ' AS $$').endsWith(') RETURNS SETOF trackerapp.trackerapp_supporter_entitlements LANGUAGE sql SET search_path = trackerapp, pg_temp'),
+    ok(between(`CREATE OR REPLACE FUNCTION trackerapp.${name}(`, ' AS $$', text).endsWith(') RETURNS SETOF trackerapp.trackerapp_supporter_entitlements LANGUAGE sql SET search_path = trackerapp, pg_temp'),
       `${name}: SQL, run as its caller, a fixed search_path`);
     ok(sql.includes(`REVOKE ALL ON FUNCTION trackerapp.${fn} FROM PUBLIC, anon, authenticated;`), `${name}: revoked from PUBLIC and the client roles`);
   }
@@ -467,6 +483,39 @@ await group('verify: a JWS signed before the notification still claims an unclai
   ok(!S.claimEntitlement(null, BOB, NOW).applied && !S.claimEntitlement(base, null, NOW).applied, 'no row, or no DID: nothing');
 });
 
+await group('verify: a purchase left by a deleted account is only given to someone who asks (Restore)', async () => {
+  // Its token names nobody any more, and its row has no account (sql/028).
+  const LOST = '99999999-0000-4000-8000-000000000099';
+  const ID = 'apple:2000000123456789';
+  const send = (w, body, who = 'bob', t = {}) => call(handleVerify, post({ signedTransaction: w.sign('transaction', tx({ appAccountToken: LOST, signedDate: NOW, ...t })), ...body }, who), w.deps);
+  const w = world();
+  await call(handleNotification, notification(w, 'DID_RENEW', null, 1, tx({ appAccountToken: LOST }), NOW - DAY, 'l1'), w.deps);
+  ok(w.rows.get(ID).did === null, '(stored with nobody on it)');
+  const before = JSON.stringify([...w.rows]);
+  for (const claim of [undefined, false, 'true', 1]) {
+    const r = await send(w, claim === undefined ? {} : { claim });
+    ok(r.statusCode === 200 && r.body.success === true && r.body.unclaimed === true && r.body.supporter === null, `claim ${JSON.stringify(claim)}: 200, unclaimed, and their own supporter (${JSON.stringify(r.body)})`);
+  }
+  ok(JSON.stringify([...w.rows]) === before && w.stamped.length === 0, 'nothing written, nothing stamped');
+  const r = await send(w, { claim: true });
+  ok(r.statusCode === 200 && !('unclaimed' in r.body) && r.body.supporter.active === true && w.rows.get(ID).did === BOB, `claim: true: theirs (${JSON.stringify(r.body)})`);
+  ok(w.stamped.length === 1 && w.stamped[0].token === TOKEN_B, "and it carries Bob's own ID from now on (Set App Account Token)");
+  ok((await send(w, {})).body.unclaimed === undefined, 'then every renewal handed over is theirs, claim or not');
+  ok((await send(w, { claim: true }, 'alice')).statusCode === 409 && w.rows.get(ID).did === BOB, 'and nobody else\'s, claim or not');
+  // Someone else's purchase, with an ID we do know: claim changes nothing.
+  const w2 = world();
+  ok((await send(w2, { claim: true }, 'bob', { appAccountToken: TOKEN_A })).statusCode === 409 && w2.rows.size === 0, "Alice's own ID on it: Bob can't claim it");
+  // The caller's own support is what an unclaimed answer says.
+  const w3 = world();
+  w3.rows.set('stripe:sub_b', { provider: 'stripe', external_id: 'sub_b', did: BOB, state: 'active', tier: 'yearly', counts: true, expires_at: null, updated_at: '2026-01-01T00:00:00Z' });
+  const u = await send(w3, {});
+  ok(u.body.unclaimed === true && u.body.supporter.active && u.body.supporter.tier === 'yearly' && !w3.rows.has(ID), "never seen before: not written, and the answer is the caller's own support");
+  // No ID on it at all: as today.
+  const w4 = world();
+  const p = await send(w4, {}, 'bob', { appAccountToken: undefined });
+  ok(p.statusCode === 200 && !('unclaimed' in p.body) && w4.rows.get(ID).did === BOB, 'no ID on it at all: claimed by the first account, as today');
+});
+
 await group('verify: a claim another account wins between the read and the write is a conflict, never a move', async () => {
   // byExternalId, apply and claim are separate calls: another verify can
   // claim an unclaimed purchase after this one read it and before it writes.
@@ -587,9 +636,15 @@ async function withEnv(env, fn) {
     for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   }
 }
-// A Supabase client whose rpc records each call and answers `answer()`.
+// A Supabase client whose rpc records each call and answers `answer()`. Its
+// tables hold one thing: that this is an account we know (the webhook asks).
 function rpcClient(calls, answer = () => ({ data: [{ ok: true }], error: null })) {
-  return { rpc: async (name, args) => { calls.push({ name, args }); return answer(); } };
+  const query = (table) => {
+    const q = { then: (yes) => yes({ data: table === 'trackerapp_account_dids' ? [{ did: ALICE }] : null, error: null }) };
+    for (const step of ['select', 'eq', 'limit', 'maybeSingle']) q[step] = () => q;
+    return q;
+  };
+  return { from: query, rpc: async (name, args) => { calls.push({ name, args }); return answer(); } };
 }
 // A fake `stripe` package: Stripe(key) → the client the handlers use.
 function fakeStripe(created = []) {

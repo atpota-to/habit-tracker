@@ -9,6 +9,8 @@ public enum IntentFailure {
     public static let signedOut = AppIntentError(description: "Open the app and sign in first.")
     /// Every id asked for is a record of another account signed in here.
     public static let otherAccount = AppIntentError(description: "That’s in another account on this device. Switch to it in the app first.")
+    /// The account's data is being deleted: nothing here is read or logged.
+    public static let deleting = AppIntentError(description: "\(AccountDeletionWords.meanwhile)")
     public static let noMoodTracker = AppIntentError(description: "There’s no mood tracker yet.")
     public static let noClock = AppIntentError(description: "No timer is running.")
     public static let noInvite = AppIntentError(description: "There’s no link to share yet.")

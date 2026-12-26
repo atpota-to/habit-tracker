@@ -14,14 +14,21 @@ public struct PDSHost: Sendable, Hashable, Identifiable {
     /// Where its servers are, and so the account's data.
     public let region: String
     public let recommended: Bool
+    /// Its page to delete an account, `{did}` standing for the account's DID:
+    /// "/account/u/{did}/manage". nil opens `/account`, which shows whichever
+    /// account the browser is signed in to there.
+    public let accountPath: String?
 
-    public init(id: String, name: String, host: String, domain: String, region: String, recommended: Bool = false) {
+    public init(
+        id: String, name: String, host: String, domain: String, region: String, recommended: Bool = false, accountPath: String? = nil
+    ) {
         self.id = id
         self.name = name
         self.host = host
         self.domain = domain
         self.region = region
         self.recommended = recommended
+        self.accountPath = accountPath
     }
 
     /// The row's spoken name. `value` is what the row shows beside it:
@@ -43,4 +50,13 @@ public enum PDSHosts {
         PDSHost(id: "selfhosted", name: "self-hosted.social", host: "https://selfhosted.social", domain: "selfhosted.social",
                 region: "United States"),
     ]
+
+    /// The page on an account's own server where the account itself can be
+    /// deleted (docs/design/account-deletion.md §12), for Safari: the person
+    /// types their password there. nil for anything but a bare host name.
+    public static func accountPage(server: String, did: String, among hosts: [PDSHost] = all) -> URL? {
+        guard !server.isEmpty, WebAddress.hostname("https://\(server)") == server else { return nil }
+        let path = hosts.first { WebAddress.hostname($0.host) == server }?.accountPath ?? "/account"
+        return URL(string: "https://\(server)" + path.replacing("{did}", with: URIComponent.encode(did)))
+    }
 }

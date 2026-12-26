@@ -38,6 +38,8 @@ public actor BFFClient {
     public private(set) var signInReason: SignInReason?
     /// What the session may write; nil when the backend couldn't say.
     public private(set) var grants: BFFGrants?
+    /// Where this session's account signs in; nil until the backend says.
+    public private(set) var issuer: String?
 
     /// Offline, needs-sign-in and session changes after the first check, as
     /// they happen. One reader: `AuthSession`.
@@ -59,6 +61,11 @@ public actor BFFClient {
     /// The sign-out under way, and the token it ends: asked for twice at
     /// once, it leaves one account, not the next one too.
     private var signingOut: (token: String?, task: Task<String?, Never>)?
+    /// Accounts whose data was deleted, as the session check said, by the
+    /// token it said it of (docs/design/account-deletion.md §4.6).
+    private var emptied: [String: String] = [:]
+    /// Those of them this device couldn't let go of whole, until the next launch.
+    private var aside: Set<String> = []
     /// What `switchTo` just heard about the account it moved the pointer to.
     private var confirmed: (did: String, answer: SessionResponse)?
 
@@ -123,6 +130,10 @@ public actor BFFClient {
         }
         guard token == sessionToken else { return current }
         guard response.ok, answer.isSignedIn(as: did) else {
+            if hearsDeleted(answer, token: token, of: did) {
+                clearSession()
+                return InitializeResult(authenticated: false)
+            }
             // The session is over. Its queued writes stay in the outbox, keyed
             // by DID, and the account stays on the list, signed out.
             tokens.clearToken(for: did)
@@ -189,13 +200,105 @@ public actor BFFClient {
               let did = userDid else { return status() }
         if response.ok, answer.isSignedIn(as: did) {
             apply(answer, for: did)
-        } else {
+        } else if !hearsDeleted(answer, token: token, of: did) {
             offline = false
             needsSignIn = true
             signInReason = SignInReason.ofCode(answer.code) ?? .expired
         }
         statusOut.yield(status())
         return status()
+    }
+
+    // MARK: An account whose data was deleted (§4.6)
+
+    /// Reads a refusal of the session check, whichever account it was asked
+    /// about, before that account's token is dropped: whether the person
+    /// deleted what the app kept of it, from here or from another device. The
+    /// token is kept until this device has let go of everything
+    /// (`eraseAccount`), so one that can't is met again at the next launch.
+    ///
+    /// No other endpoint is believed: a host's own error comes through the
+    /// proxy, and could say anything.
+    private func hearsDeleted(_ answer: SessionResponse, token: String, of did: String) -> Bool {
+        // A sign-in since took the refused token's place: nothing was said of it.
+        guard answer.isDataDeleted, tokens.token(for: did) == token else { return false }
+        emptied[did] = token
+        return true
+    }
+
+    /// The accounts this device must let go of: said to be deleted, and with
+    /// no sign-in since.
+    func deletedAccounts() -> [String] {
+        emptied.filter { tokens.token(for: $0.key) == $0.value }.keys.sorted()
+    }
+
+    /// Nothing of the account is left on this device but its session: that
+    /// goes too, with its place on the list, and the next account's is next.
+    /// Nothing is sent: there is no session left to end, or the person's own
+    /// deletion ended it.
+    ///
+    /// - Returns: whether the session went, read back.
+    func eraseAccount(_ did: String) -> Bool {
+        guard !did.isEmpty else { return false }
+        emptied[did] = nil
+        clearProfile(did)
+        // The session last: with it still here the next launch hears of the
+        // account again, and a place on the list alone nothing would clear.
+        AccountList.writeAccounts(kv, AccountList.forgetAccountEntry(readAccounts(), did))
+        tokens.dropToken(for: did)
+        stepAside(from: did)
+        accountsOut.yield(accounts())
+        return tokens.token(for: did) == nil
+    }
+
+    /// This device couldn't let go of all of it. The token stays, so the next
+    /// launch tries again; meanwhile the app goes on as another account.
+    func setAside(_ did: String) {
+        emptied[did] = nil
+        aside.insert(did)
+        stepAside(from: did)
+    }
+
+    /// Whether the app is in that account, or would open in it.
+    func isActive(_ did: String) -> Bool { inSession(did) || tokens.activeDid() == did }
+
+    /// The name of the server this session's account signs in at; nil for
+    /// another account, or when the backend hasn't said.
+    func signInHost(of did: String) -> String? { inSession(did) ? SignInIdentity.hostnameOf(issuer) : nil }
+
+    private func stepAside(from did: String) {
+        if tokens.activeDid() == did {
+            let next = accounts().first { $0.signedIn && $0.entry.did != did && !aside.contains($0.entry.did) }
+            tokens.setActive(next?.entry.did)
+        }
+        guard userDid == did else { return }
+        clearSession()
+        userDid = nil
+        authError = nil
+    }
+
+    // MARK: Deleting an account
+
+    /// Whether our server can delete what it keeps of `did`, asked now and not
+    /// remembered: a deletion that couldn't be finished never begins.
+    func canDelete(_ did: String) async -> Bool {
+        guard inSession(did), let token = sessionToken, let (response, answer) = try? await checkSession(token),
+              token == sessionToken else { return false }
+        guard response.ok, answer.isSignedIn(as: did) else {
+            if hearsDeleted(answer, token: token, of: did) { statusOut.yield(status()) }
+            return false
+        }
+        apply(answer, for: did)
+        statusOut.yield(status())
+        return answer.capabilities.accountDeletion
+    }
+
+    /// What the session says of `did`, for its deletion; nil while the backend
+    /// hasn't confirmed it, which is asked for here.
+    func deletionSession(_ did: String) async -> DeletionSession? {
+        if inSession(did), offline { await revalidate() }
+        guard inSession(did), !offline, session != nil else { return nil }
+        return DeletionSession(spaces: capabilities.spaces, uncovered: grants?.missingAppCollections ?? [])
     }
 
     /// The signed-in state as an answer to a check that was overtaken.
@@ -218,6 +321,7 @@ public actor BFFClient {
         session = nil
         capabilities = BFFCapabilities()
         grants = nil
+        issuer = nil
         offline = false
         needsSignIn = false
         signInReason = nil
@@ -245,6 +349,7 @@ public actor BFFClient {
         self.session = session
         capabilities = answer.capabilities
         grants = answer.grants
+        issuer = answer.issuer
         offline = false
         // The token is good but the grant behind it is gone: every read and
         // write will be refused until someone signs in again, so say so now.
@@ -262,7 +367,9 @@ public actor BFFClient {
                                   timeout: Self.sessionCheckTimeout)
         let response = try await transport.send(request)
         let data = Self.object(response)
-        if data == nil, !isTransientStatus(response.status), ![400, 401].contains(response.status) {
+        // Our server always says `authenticated`, yes or no. Without it, whoever
+        // answered isn't our server, and nobody is signed out on their word.
+        if data?["authenticated"]?.boolValue == nil, !isTransientStatus(response.status) {
             throw Self.unreadable("The session check wasn't answered")
         }
         return (response, SessionResponse(json: .object(data ?? [:])))
@@ -383,6 +490,7 @@ public actor BFFClient {
             return AccountSwitch(ok: true, offline: true)
         }
         guard response.ok, answer.authenticated else {
+            if hearsDeleted(answer, token: token, of: did) { return AccountSwitch(ok: false, reason: .deleted) }
             forgetToken(token, of: did)
             return AccountSwitch(ok: false, reason: .signedOut)
         }
@@ -428,16 +536,14 @@ public actor BFFClient {
         let others = tokenDids().filter { $0 != userDid }.sorted().compactMap { did in
             tokens.token(for: did).map { (did: did, token: $0) }
         }
-        typealias Answer = (did: String, token: String, ok: Bool, session: BFFSessionInfo)
+        typealias Answer = (did: String, token: String, ok: Bool, answer: SessionResponse)
         let answers = await withTaskGroup(of: (Int, Answer?).self) { group in
             for (i, other) in others.enumerated() {
                 group.addTask {
                     guard let (response, answer) = try? await self.checkSession(other.token),
                           !isTransientStatus(response.status) else { return (i, nil) }
                     let named = answer.user?.did ?? other.did
-                    var session = answer.session(orDid: other.did)
-                    session.did = other.did
-                    return (i, (other.did, other.token, response.ok && answer.authenticated && named == other.did, session))
+                    return (i, (other.did, other.token, response.ok && answer.authenticated && named == other.did, answer))
                 }
             }
             var out = [Answer?](repeating: nil, count: others.count)
@@ -451,7 +557,11 @@ public actor BFFClient {
             let old = list.first { $0.did == a.did }
             if a.ok {
                 // Keeps when it was last used: a check is not a visit.
-                list = AccountList.rememberAccount(list, a.session, now: old?.lastUsed ?? 0)
+                var session = a.answer.session(orDid: a.did)
+                session.did = a.did
+                list = AccountList.rememberAccount(list, session, now: old?.lastUsed ?? 0)
+            } else if hearsDeleted(a.answer, token: a.token, of: a.did) {
+                continue
             } else {
                 tokens.dropToken(for: a.did)
                 clearProfile(a.did)
@@ -478,11 +588,14 @@ public actor BFFClient {
     /// Takes a signed-out account off this device's list. False for one still signed in.
     @discardableResult
     public func forgetAccount(_ did: String) -> Bool {
-        guard !did.isEmpty, !inSession(did), tokens.token(for: did) == nil else { return false }
+        guard mayForget(did) else { return false }
         clearProfile(did)
         writeAccounts(AccountList.forgetAccountEntry(readAccounts(), did))
         return true
     }
+
+    /// Whether an account may be taken off the list: nobody is signed in to it here.
+    func mayForget(_ did: String) -> Bool { !did.isEmpty && !inSession(did) && tokens.token(for: did) == nil }
 
     /// Who signing out of the account you're in carries on as.
     public func nextAccount() -> DeviceAccount? {
@@ -550,6 +663,12 @@ public actor BFFClient {
         try await proxy(method, nsid, params: params, body: body, atprotoProxy: atprotoProxy, as: did).data["data"] ?? .null
     }
 
+    /// A write, and where the account's limit at its host stands after it.
+    public func proxyWrite(_ nsid: String, body: JSONObject, as did: String? = nil) async throws -> (output: JSONValue, limit: RateLimit?) {
+        let data = try await proxy(.POST, nsid, params: [], body: body, atprotoProxy: nil, as: did).data
+        return (data["data"] ?? .null, RateLimit(json: data["limit"]))
+    }
+
     /// The same call's whole answer as it came, for a reader that needs the
     /// order of its keys: the output is its `data` member.
     public func proxyCallData(_ method: HTTPMethod, _ nsid: String, params: QueryItems = [], atprotoProxy: String? = nil,
@@ -584,6 +703,18 @@ public actor BFFClient {
         let answer = try await post("/spaces/read", body, token: try token(for: nil)) { "Space read failed (\($0))" }
         guard let read = SpaceReadResult(json: answer["data"]) else { throw Self.unreadable("The space wasn't read") }
         return read
+    }
+
+    /// `POST /account/delete` as `did` (docs/design/account-deletion.md §9.1):
+    /// everything the server keeps under that account, once its host lists
+    /// nothing of ours. `recordsKept`: the person chose to leave the rest.
+    /// Only the deletion's own runner calls it.
+    func deleteAccount(_ did: String, recordsKept: Bool) async throws -> DeletionAnswer {
+        var body: [OrderedJSON.Member] = [.init("did", .string(did))]
+        if recordsKept { body.append(.init("recordsKept", .bool(true))) }
+        return DeletionAnswer(json: try await post("/account/delete", body, token: try token(for: did), timeout: 120) {
+            "Delete failed (\($0))"
+        })
     }
 
     /// Uploads bytes to the account's host: `{ blob }`. Pass an image's own
@@ -662,10 +793,10 @@ public actor BFFClient {
     }
 
     private func post(_ path: String, _ body: [OrderedJSON.Member], token: String, stepUp: Bool = false,
-                      fallback: (Int) -> String) async throws -> JSONObject {
+                      timeout: TimeInterval? = nil, fallback: (Int) -> String) async throws -> JSONObject {
         try await ask(HTTPRequest(method: .POST, url: try endpoint(path),
                                   headers: ["Authorization": "Bearer \(token)", "Content-Type": "application/json"],
-                                  body: Data(OrderedJSON.object(body).stringify().utf8)),
+                                  body: Data(OrderedJSON.object(body).stringify().utf8), timeout: timeout),
                       token: token, stepUp: stepUp, fallback: fallback).data
     }
 
@@ -684,11 +815,16 @@ public actor BFFClient {
         let data = read ?? [:]
         guard response.ok, data["success"] != .bool(false) else {
             var error = failure(response.status, data, fallback: fallback(response.status), token: token)
+            if response.status == 401, let reason = SignInReason.ofCode(error.code) { await sessionEnded(reason, token: token) }
+            if stepUp || response.status == 429, let after = data["retryAfter"]?.doubleValue, after != 0, after.magnitude < 1e9 {
+                error.retryAfter = Int(after.rounded(.up))
+            }
             if stepUp {
-                if let after = data["retryAfter"]?.doubleValue, after != 0, after.magnitude < 1e9 {
-                    error.retryAfter = Int(after.rounded(.up))
-                }
                 if let collection = Self.collection(data) { error.collection = collection }
+            } else {
+                error.limit = RateLimit(json: data["limit"])
+                error.collections = data["collections"]?.arrayValue?.compactMap(\.stringValue) ?? []
+                error.reason = data["reason"]?.stringValue
             }
             throw error
         }
@@ -696,16 +832,13 @@ public actor BFFClient {
     }
 
     /// `_failure`: a refusal as an error with the backend's `code`. Only a 401
-    /// that is about the session ends it: one of the two session codes, or
-    /// the backend's own `authenticated: false`. Any other 401 is about that
-    /// one call.
+    /// that is about the session ends it (`sessionEnded`): one of the two
+    /// session codes, or the backend's own `authenticated: false`. Any other
+    /// 401 is about that one call.
     private func failure(_ status: Int, _ data: JSONObject, fallback: String, token: String) -> XRPCError {
         let mine = token == sessionToken
         var code = data["code"]?.stringValue
-        if status == 401 {
-            if SignInReason.ofCode(code) == nil, data["authenticated"] == .bool(false) { code = "FRONTEND_SESSION_INVALID" }
-            if let reason = SignInReason.ofCode(code), mine { setSignIn(reason) }
-        }
+        if status == 401, SignInReason.ofCode(code) == nil, data["authenticated"] == .bool(false) { code = "FRONTEND_SESSION_INVALID" }
         var error = XRPCError(status: status, code: code, message: Self.message(data) ?? fallback)
         guard code == "SCOPE_MISSING" else { return error }
         error.collection = Self.collection(data)
@@ -723,6 +856,18 @@ public actor BFFClient {
             grants?.collections.removeAll { $0 == collection }
         }
         return error
+    }
+
+    /// A call was told that the session is over. The session check is asked
+    /// once before anybody is asked to sign in: the account's data may have
+    /// been deleted from another device, and only that endpoint says so. Calls
+    /// at once share the question, and one already out. Otherwise the call's
+    /// own word stands.
+    private func sessionEnded(_ reason: SignInReason, token: String) async {
+        guard token == sessionToken, !(needsSignIn && signInReason == reason) else { return }
+        await revalidate()
+        guard token == sessionToken, let did = userDid, emptied[did] != token else { return }
+        setSignIn(reason)
     }
 
     /// `_noteSuccess`: the backend is reachable and the session works. An

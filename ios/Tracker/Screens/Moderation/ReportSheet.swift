@@ -123,9 +123,8 @@ private struct ReportForm: View {
         // What was chosen is kept for this report, should the app go away
         // while the sign-in is over it.
         form.keep()
-        let session = auth.session
-        let handle = session?.handle ?? ""
-        await auth.login(handle.isEmpty ? session?.did ?? "" : handle)
+        // The account itself, whatever its handle is by now.
+        await auth.login(auth.session?.did ?? "")
         let words = AuthWords.signInErrorWords(auth.authError)
         if words.isEmpty { form.signedInAgain() } else if words != AuthWords.cancelled { toasts.push(words, .error) }
     }

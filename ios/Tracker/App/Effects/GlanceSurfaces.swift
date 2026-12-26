@@ -206,13 +206,20 @@ import WidgetKit
     // MARK: The account changing
 
     func leaving(_ did: String, _ why: StoreSignOut.Leaving) async {
-        guard why != .forgotten else { return await system.endClock(did) }
-        left = did
-        standing.stop()
-        await forget(did, store.trackers.map(\.uri))
-        system.mirrorClock(nil)
+        // One that was being deleted has been bound to nothing for a while: the
+        // widgets' file still names what Spotlight has of it.
+        let shown = why.isErased ? writer?.shown(of: did) : nil
+        guard why.isInUse || shown != nil else { return await system.endClock(did) }
+        if why.isInUse {
+            left = did
+            standing.stop()
+        }
+        await forget(did, Array(Set(store.did == did ? store.trackers.map(\.uri) : []).union(shown ?? [])).sorted())
+        if why.isInUse { system.mirrorClock(nil) }
         writer?.clear(did)
     }
+
+    func stillHolds(_ did: String) async -> Bool { writer?.shown(of: did) != nil }
 
     func arrived(_ did: String) async {
         bound()

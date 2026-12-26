@@ -85,16 +85,26 @@ import Observation
             kv.setString(nil, forKey: key)
         }
         guard did == self.did else { return }
-        if let removeReminders {
-            let removal = Removal()
-            self.removal = removal
-            Task { [weak self] in
-                await removeReminders()
-                removal.finish()
-                if self?.removal === removal { self?.removal = nil }
-            }
-        }
+        startRemoval()
         readAll()
+    }
+
+    private func startRemoval() {
+        guard let removeReminders else { return }
+        let removal = Removal()
+        self.removal = removal
+        Task { [weak self] in
+            await removeReminders()
+            removal.finish()
+            if self?.removal === removal { self?.removal = nil }
+        }
+    }
+
+    /// The account the app was in is gone from this device, its settings with
+    /// it: its reminders go too, bound or not, and are waited for.
+    func clearReminders() async {
+        startRemoval()
+        await settleSignOut()
     }
 
     /// `settleDeviceSignOut(ms)`: waits, at most `timeout`, for a sign-out's

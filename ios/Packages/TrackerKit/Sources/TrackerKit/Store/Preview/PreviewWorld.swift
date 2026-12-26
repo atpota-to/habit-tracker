@@ -30,7 +30,7 @@ public struct PreviewWorld: Sendable {
     public let authenticator: PreviewAuthenticator
     /// What this device keeps: check-in times, Later, when the notifications
     /// were read.
-    public let kv: MemoryKeyValueStore
+    public let kv: any KeyValueStore
     /// The store's folder, a new one, with the saved snapshot in it.
     public let files: StoreFiles
     /// What the last launch saved; nil on a device that has saved nothing.
@@ -103,8 +103,11 @@ public struct PreviewWorld: Sendable {
                 return try Self.person(who, in: people, "-pds", others: ["alex"]).did
             }
         }
-        let host = PreviewHost(faults: faults, ids: ids)
-        host.seed(account.repos.filter { arguments.spaces == .on || $0.space == nil }.flatMap { $0.collections.flatMap(\.rows) })
+        faults.deletion = PreviewDeletion(state: arguments.deletes, billing: Self.billing(arguments.stripe))
+        let kept = arguments.keep.map(PreviewKept.init), gone = kept?.gone ?? []
+        let host = PreviewHost(faults: faults, ids: ids, kept: kept)
+        host.seed(account.repos.filter { arguments.spaces == .on || $0.space == nil }.flatMap { $0.collections.flatMap(\.rows) }
+            .filter { gone.isEmpty || !gone.contains($0.uri) })
         host.seed(records.people.rows)
         if arguments.bskyProfile {
             // No picture: a preview serves no image.
@@ -140,7 +143,9 @@ public struct PreviewWorld: Sendable {
         authenticator = PreviewAuthenticator()
 
         // The device.
-        let kv = MemoryKeyValueStore()
+        let shareKey = "tracker-share-\(owner.did)"
+        let fresh: any KeyValueStore = kept?.kv ?? (MemoryKeyValueStore() as any KeyValueStore)
+        let kv: any KeyValueStore = arguments.deletes == .device ? PreviewStubbornStore(kv: fresh, key: shareKey) : fresh
         self.kv = kv
         files = StoreFiles(root: FileManager.default.temporaryDirectory.appendingPathComponent("preview-\(UUID().uuidString)", isDirectory: true))
         let others = arguments.accounts ? try Self.accounts(owner, records.directory, now: now, signedIn: !arguments.signedOut) : (list: [], tokens: [:])
@@ -155,6 +160,15 @@ public struct PreviewWorld: Sendable {
         if let who = arguments.referral, let people = records.directory {
             let person = try Self.person(who, in: people, "-referral")
             kv.setString(who.hasPrefix("did:") ? person.did : person.handle, forKey: ReferralService.pendingRefKey)
+        }
+        if kept?.isOn == false { kept?.setGone([]) }
+        if arguments.deletes == .device { kv.setString("{}", forKey: shareKey) }
+        if arguments.deleting, !DeletionFlags(kv: kv).isFlagged(owner.did) {
+            // It had come some way when the app was closed.
+            _ = DeletionFlags(kv: kv).begin(owner.did, DeletionFlag(
+                handle: owner.handle, deleted: Self.goneBefore, total: Self.goneBefore + account.repos.filter { $0.did == owner.did && $0.space == nil }
+                    .flatMap(\.collections).filter { AccountDeletion.isOurs($0.nsid) }.reduce(0) { $0 + $1.rows.count },
+                spaces: arguments.spaces == .on ? records.spaces.map(\.uri) : [], billing: faults.deletion.billing))
         }
         for (part, key) in [("settings", CheckinDeviceStore.settingsKey(did: owner.did)), ("later", CheckinDeviceStore.laterKey(did: owner.did))] {
             guard let held = records.device[part], held.objectValue?.isEmpty == false else { continue }
@@ -175,6 +189,18 @@ public struct PreviewWorld: Sendable {
         let at = files.snapshot(did: owner.did)
         try FileManager.default.createDirectory(at: at.deletingLastPathComponent(), withIntermediateDirectories: true)
         try TrackerJSON.encoder.encode(saved).write(to: at, options: .atomic)
+    }
+
+    /// Records `-deleting`'s deletion had taken before the app was closed.
+    private static let goneBefore = 640
+
+    /// What `-stripe` has the backend say goes on being billed (§9.2).
+    private static func billing(_ stripe: PreviewArguments.Stripe?) -> [SupportBill] {
+        switch stripe {
+        case .supporter: [SupportBill(provider: "stripe", renews: true, until: "2026-12-01T00:00:00.000Z")]
+        case .appstore: [SupportBill(provider: "apple", renews: true, until: "2027-07-01T00:00:00.000Z")]
+        case .off, .configured, nil: []
+        }
     }
 
     /// `shoot.mjs#deviceAccounts`: the account itself, now; Mira yesterday,
@@ -252,11 +278,16 @@ public struct PreviewWorld: Sendable {
     /// `-offline`: the network goes once the account's first load is over: in, as
     /// a device's does, or failed (`-first-load fail`). Returns at once without it.
     @MainActor public func follow(_ store: TrackerStore) async {
-        guard arguments.offline else { return }
-        while did != nil, store.loadedAt == nil, store.status != .error {
-            guard (try? await Task.sleep(for: .milliseconds(20))) != nil else { return }
+        if arguments.deletes == .offline {
+            // It goes with one of the deletion's own requests.
+            while !host.isOffline { guard (try? await Task.sleep(for: .milliseconds(20))) != nil else { return } }
+        } else {
+            guard arguments.offline else { return }
+            while did != nil, store.loadedAt == nil, store.status != .error {
+                guard (try? await Task.sleep(for: .milliseconds(20))) != nil else { return }
+            }
+            host.goOffline()
         }
-        host.goOffline()
         connectivity.isOnline = false
         store.sync.set(online: false)
         store.connectivityChanged(online: false)

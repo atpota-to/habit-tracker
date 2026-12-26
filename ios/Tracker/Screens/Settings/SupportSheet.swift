@@ -39,6 +39,7 @@ struct SupportSheet: View {
             async let token: Void = support.loadToken()
             await appStore.refresh()
             await token
+            await support.askWhose()
         }
         .onChange(of: content) { say(what: $1, wasnt: $0) }
     }
@@ -63,6 +64,10 @@ struct SupportSheet: View {
                     Button(SupportWords.manage) { Task { await appStore.manage() } }
                         .buttonStyle(.concept(.secondary, size: .sm))
                         .disabled(content.actionsDisabled)
+                case .claim:
+                    Button(SupportWords.claim) { Task { await appStore.restore() } }
+                        .buttonStyle(.concept(.secondary, size: .sm, busy: content.restoring, busyLabel: SupportWords.restoring))
+                        .disabled(content.actionsDisabled && !content.restoring)
                 }
             }
         }

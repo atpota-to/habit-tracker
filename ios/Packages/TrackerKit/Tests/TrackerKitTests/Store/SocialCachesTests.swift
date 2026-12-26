@@ -272,6 +272,26 @@ private let blocks = "trackerapp_block_records", follows = "trackerapp_follow_re
         #expect(await cache.readChallenge(uri, did: me, force: true) == nil && cache.readState(uri, did: me) == .gone)
     }
 
+    /// A member's host that doesn't answer when the group is read again says
+    /// nothing of the challenge it had before.
+    @Test func aPartialReadAgainKeepsWhatItCouldNotRead() async throws {
+        let social = try await SocialWorld(), cache = social.cx.caches.remoteChallenges, groups = social.cx.caches.groupChallenges
+        let jonass = "\(Self.group)/\(jonas)/\(TrackerCollection.challenge.nsid)/3kc1", miras = "\(Self.group)/\(mira)/\(TrackerCollection.challenge.nsid)/3kc2"
+        func ofMira(_ name: String) -> JSONValue { SocialWorld.Net.row(Self.group, mira, .challenge, "3kc2", challenge(name)) }
+        social.net.space([october(), ofMira("Swim")])
+        await groups.load(Self.group, did: me)
+        social.net.space([ofMira("Long swim")], partial: true)
+        let read = await groups.load(Self.group, did: me, force: true)
+        #expect(read.status == .ready && read.partial && read.challenges.map(\.uri) == [miras, jonass])
+        #expect(cache.readState(jonass, did: me) == .ready && cache.cachedChallenge(jonass, did: me)?.value["name"] == "October")
+        #expect(cache.cachedChallenge(miras, did: me)?.value["name"] == "Long swim")
+        // One deleted here doesn't come back with it, and a whole read ends the other.
+        groups.forget(jonass)
+        #expect(await groups.load(Self.group, did: me, force: true).challenges.map(\.uri) == [miras])
+        social.net.space([])
+        #expect(await groups.load(Self.group, did: me, force: true).challenges.isEmpty && cache.readState(miras, did: me) == .gone)
+    }
+
     /// The group's page reads the group again, and the lists of challenges say
     /// what it found: a new name, or that one is gone.
     @Test func aGroupReadAgainIsWhatItsChallengesSay() async throws {

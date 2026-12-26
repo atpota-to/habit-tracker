@@ -40,7 +40,7 @@ public enum SettingsRows {
         case checkins, pause
         case visibility, engagement, streak, spaces, appleHealth, autoShare
         case theme, units, keys, haptics
-        case accounts, notifications, blocked, data, agent
+        case accounts, notifications, blocked, data, agent, deleteAccount
         case support, referral, invite
         case replay, privacy, terms, contact, acknowledgements
 
@@ -49,7 +49,7 @@ public enum SettingsRows {
             case .checkins, .pause: .checkins
             case .visibility, .engagement, .streak, .spaces, .appleHealth, .autoShare: .sharing
             case .theme, .units, .keys, .haptics: .device
-            case .accounts, .notifications, .blocked, .data, .agent: .account
+            case .accounts, .notifications, .blocked, .data, .agent, .deleteAccount: .account
             case .support, .referral, .invite: .support
             case .replay, .privacy, .terms, .contact, .acknowledgements: .about
             }
@@ -74,6 +74,7 @@ public enum SettingsRows {
             case .blocked: "Blocked accounts"
             case .data: "Your data"
             case .agent: "Agent access"
+            case .deleteAccount: AccountDeletionWords.title
             case .support: "Support the app"
             case .referral: "You were invited"
             case .invite: "Invite friends"
@@ -88,7 +89,7 @@ public enum SettingsRows {
         /// What a press does.
         public var opens: Opens {
             switch self {
-            case .checkins, .spaces, .appleHealth, .notifications, .blocked, .invite, .acknowledgements: .page
+            case .checkins, .spaces, .appleHealth, .notifications, .blocked, .deleteAccount, .invite, .acknowledgements: .page
             case .replay: .action
             case .privacy: .legal(.privacy)
             case .terms: .legal(.terms)
@@ -252,7 +253,8 @@ public enum SettingsRows {
         // "None" only once the blocks are known to be all of them.
         rows.append(Row(.blocked, i.ownRecords == .known || i.blocked > 0 ? YouSettings.blockedWord(i.blocked) : ""))
         rows.append(Row(.data, mine("Download")))
-        if i.full { rows.append(Row(.agent)) }
+        // Deleting is one press further from Settings than signing out is.
+        if i.full { rows += [Row(.agent), Row(.deleteAccount)] }
         if SupportSheetModel.rowShown(i.support) {
             rows.append(Row(.support, SupportSheetModel.rowValue(i.support, supporterInHead: i.supporterInHead)))
         }

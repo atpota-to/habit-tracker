@@ -161,7 +161,7 @@ at the end (2026-12-17: web 7ad3c23) lists what changed from `2ac5180`.
 | `sessionGen` | `0` | Bumped by `resetTrackers` (and by binding another account via reset); every async path captures it and drops its result if it changed |
 | `INITIAL_STATE` / `state` | see 1.2 | The observed state |
 | `known` | `new Set()` | Singleton slices whose value the PDS confirmed (record or absent) this session, or as of the snapshot |
-| `_occSeen` | `new Map()` | Check-in occurrence rkey → value as this device last saw it on the PDS (merge base) |
+| `_occSeen` | `new Map()` | Check-in occurrence rkey → value as this device last saw it on the PDS, or held it in the snapshot (merge base) |
 | `stopping` | `null` | Single-flight promise for `stopClock` |
 | `timerEpoch` | `0` | Bumped on every LOCAL running-clock change; `load()` compares |
 | `listeners` | `Set` | Subscribers (React `useSyncExternalStore`) |
@@ -414,8 +414,9 @@ or, for an area, `folderPartUri(space, folderUri)`.
 | `clockFrom(v)` | | `v?.tracker ? { trackerUri: v.tracker, startedAt: v.startedAt, category: v.category \|\| null, note: v.note \|\| null } : null` |
 | `sameClock(a, b)` | | same `trackerUri` and same `startedAt` |
 | `resolveClock(timerRec, timerLocal, epochAtStart)` | `→ { running, handoff?, dropSingleton? }` | §2.8 |
-| `settleClock({handoff, dropSingleton})` | | `dropSingleton` → `enqueueDelete(timer,'self')`; `handoff` → `commitClockAt(handoff.running, handoff.endedAt)` (both fire-and-forget) |
-| `commitClockAt(running, endedAt)` | async | tracker = current(running.trackerUri); none or archived → return; `Date.parse(endedAt) - Date.parse(startedAt) >= 1000` else return; `addTimeEntry(tracker, {startedAt, endedAt, category, note})` |
+| `settleClock({handoff, dropSingleton})` | async | `handoff` → tracker = `clockTracker(handoff.running)` (it throws → return, both clocks as they were; the session or `timerEpoch` changed since → return), then `endUnlessLogged(tracker, handoff.running, handoff.endedAt)`; `dropSingleton` → the timer's delete, knowing `handoff.running` (fire-and-forget) |
+| `clockTracker(running)` | async | the tracker held here; else, when the URI is this account's own public `…time`, its record off the host; `null` when it's gone or not one; throws when that can't be told yet |
+| `endUnlessLogged(tracker, running, endedAt)` | async | none or archived → return; a session with `running.startedAt` there already → return; `Date.parse(endedAt) - Date.parse(startedAt) >= 1000` else return; `addTimeEntry(tracker, {startedAt, endedAt, category, note})` |
 | `mergeSpaceData(base, read)` | async `→ {trackers, entriesByTracker, folders, challenges, participations, entryParts, folderParts, partial, partsRead?, folderPartsRead?}` | §2.10 |
 | `withHeldSpaceRecords(base)` | | base + every space record already in state (trackers re-sorted byNewest; entries for space-URI trackers copied over; `entryParts` and `folderParts` the held ones in a space) |
 | `heldInSpaces(list)` | | `list.filter(r => spaceOf(r))` |
@@ -1822,7 +1823,8 @@ same clock, or one started no later than the op. A flushed op loses only to a
 DIFFERENT clock started strictly after it (another device's newer start). Two
 clocks (a device-local space clock and a PDS clock): the later start runs, the
 earlier is committed as a session ending where the later began
-(`commitClockAt`, needs ≥ 1000 ms and a live, unarchived tracker). A PDS
+(`endUnlessLogged`, needs ≥ 1000 ms and a live, unarchived tracker; one not
+loaded here is read off the host first, `clockTracker`). A PDS
 singleton naming a space tracker (`leaked`) moves to this device and the public
 record is deleted.
 
@@ -1833,8 +1835,9 @@ clock’s tracker hasn’t loaded yet. Try again in a moment.` And each write of
 the timer carries the clocks this device knew of (iOS the op's `base`,
 `{"clocks": [startedAt…]}`; the web's `op.clocks`), reads the record before
 writing it, and settles a clock it never knew as a load does: the later start
-runs, the earlier ends where that began. One `getRecord` more a start or a
-stop (`TrackerStore+ClockWrites.swift`, `ClockTwoDevicesTests`;
+runs, the earlier ends where that began, on a tracker this device hasn't read
+too (while its record can't be read, the write waits). One `getRecord` more a
+start or a stop (`TrackerStore+ClockWrites.swift`, `ClockTwoDevicesTests`;
 `trackerStore.js#yieldsToAnotherClock`, `check-sync`).
 
 **Conflicts** (`timerConflicts`): `findSessionConflicts(entriesByTracker)`
@@ -2718,6 +2721,9 @@ entries?: [entryUri], startedAt, finishedAt?, createdAt, updatedAt }`.
 - `noteOccurrencesSeen(records, local)` (only when the occurrence read
   succeeded): for each loaded record whose key has no local write, `_occSeen[rkey]
   = value`; forget every `_occSeen` rkey not in the load and not pending.
+- `noteOccurrencesHeld(records)` (at init, with the snapshot's records): the
+  same for each with no op queued, so an edit made before the first load has
+  landed doesn't undo what another device changed since.
 - `mergedOccurrence(op)` (in the drain, before the put):
 
 ```
@@ -3375,8 +3381,9 @@ Units.systemFromPreference(preferences?.value["units"]?.stringValue, locale:
 clock.locale), did: did)`. A view that reads it re-renders when the Units
 setting or the account changes. A device-region change is picked up by
 `localeChanged()`, which the app calls on
-`NSLocale.currentLocaleDidChangeNotification` (§3.9): it bumps an observed
-counter that `unitsViewer` reads, so the views re-read. That re-read is a
+`NSLocale.currentLocaleDidChangeNotification` and `NSSystemTimeZoneDidChange`
+(§3.9): it bumps an observed counter that `unitsViewer` and `viewsClock`
+read, so the views re-read. That re-read is a
 difference from the JS (§2.25 quirk 36), which 07 accepts. `setUnits(_
 system: UnitSystem)` takes the enum, so the invalid case cannot be called;
 a raw string from an App Intent goes through `UnitSystem(rawValue:)` first
@@ -3838,7 +3845,7 @@ ios/Packages/TrackerKit/Sources/TrackerKit/Store/
                                   unsavedPrivateWords, unsavedPrivateKeys, joinNames
   TrackerStore.swift              the @Observable class: state, init, reset, set/persist helpers
   TrackerStore+Lifecycle.swift    initialize(...), reset(...), resync, refresh, foregroundResync, connectivityChanged
-  TrackerStore+Load.swift         load(), settleClock, commitClockAt, spaces observer
+  TrackerStore+Load.swift         load(), settleClock, commitClock, spaces observer
   TrackerStore+Drain.swift        flush(), scheduleFlush, drain, enqueue*, enqueueBatch, addStamped, decideRefused,
                                   bumpPending, sayDropped, the refused bookkeeping + wasRefused/claimRefused (§1.18)
   TrackerStore+Parts.swift        P8.3: privatePartSpace, partsUnreachable, partsState, goalHeld, the part rows
@@ -4375,7 +4382,10 @@ public final class TrackerStore {
   // ---- units (P8.1; §2.27) ----
   public var unitsViewer: UnitsViewer { get }                        // observed: preferences.units, did, the locale counter
   public func setUnits(_ system: UnitSystem) async                   // savePreferences(["units": .set(.string(system.rawValue))])
-  public func localeChanged()                                         // NSLocale.currentLocaleDidChangeNotification (§3.9)
+  public func localeChanged()                                         // the phone's locale or time zone changed (§3.9)
+  public var viewsClock: any StoreClock { get }                       // observed: `clock`, given again after localeChanged(); what the views read
+  public var locale: Locale { get }                                   // viewsClock's
+  public var timeZone: TimeZone { get }                               // viewsClock's
 
   // ---- challenges / social / dashboards ----
   @discardableResult public func createChallenge(_ fields: JSONObject = [:], space: String? = nil) -> RepoRecord?   // nil: no account
@@ -4846,8 +4856,9 @@ What a sign-out of another account removes and keeps: §2.30.
   which is synchronous in Swift: call them inline after the `set`.
 - P8.1, P8.4, P8.6: `unitsViewerSig` has no Swift counterpart
   (`unitsViewer` is computed, §2.27); a `localeRevision: Int` (observed)
-  is bumped by `localeChanged()` and read by `unitsViewer`, so the views
-  re-read on a region change. The cached `AreaPartsState` of the JS
+  is bumped by `localeChanged()` and read by `unitsViewer` and
+  `viewsClock`, so the views re-read when the region or the time zone
+  changes. The cached `AreaPartsState` of the JS
   (`_areaPartsState`) needs none (a value compared with `==`).
   `heldEntryRkeys` keeps its cache (`(revision: Int, map: [String:
   String])`, `@ObservationIgnored`) keyed on an `entriesRevision` counter
@@ -5133,12 +5144,14 @@ already running (`_syncing`) answers `{ ok: false }` at once.
   reader (§1.17). A toast with `leaving == true` is drawn fading out (10's
   `--dur-fade`, none under Reduce Motion), takes no focus or touches
   (`.allowsHitTesting(false)`, hidden from VoiceOver) and is never held.
-- **Locale** (P8.1): `AppContainer` observes
-  `NSLocale.currentLocaleDidChangeNotification` (and the scene becoming
-  active) and calls `store.localeChanged()` on the main actor, so
-  `unitsViewer` re-reads the device's region when Units follows it (07
-  C-156). `SystemStoreClock.locale` reads `Locale.current` on each
-  call.
+- **Locale and time zone** (P8.1): `AppContainer` observes
+  `NSLocale.currentLocaleDidChangeNotification` and
+  `NSSystemTimeZoneDidChange` (and the scene becoming active) and calls
+  `store.localeChanged()` on the main actor, so `unitsViewer` re-reads the
+  device's region when Units follows it (07 C-156), and `viewsClock`, which
+  `AppRootView` hands down as `\.storeClock`, `\.locale` and `\.timeZone`,
+  gives every view the new ones (00 C-122). `SystemStoreClock.locale`
+  reads `Locale.current` on each call.
 - **Router** (`router.js`): 13's `@Observable AppRouter` (00 §3.14,
   `App/AppRouter.swift`) owning the paths and the selected tab; non-view
   code (toasts' "See it" action, deep links) calls it. Not in TrackerKit.
@@ -7323,7 +7336,9 @@ Rulings:
   Units.systemFromPreference(preferences units, locale: clock.locale),
   did: did)`, reading an observed `localeRevision` that `localeChanged()`
   bumps; `AppContainer` (00 §3.15; was `StoreBootstrap`) calls `localeChanged()` on
-  `NSLocale.currentLocaleDidChangeNotification` (02 §2.27, §3.9).
+  `NSLocale.currentLocaleDidChangeNotification` and
+  `NSSystemTimeZoneDidChange` (02 §2.27, §3.9). `viewsClock`, `locale` and
+  `timeZone` read the same revision.
   `setUnits(_:)` takes `UnitSystem`. Why: 07's C-156 removes the JS
   registry; this is the store half of it, with no stored copy to go stale
   (the JS caches by `pref|did`, quirk 36, Q15).

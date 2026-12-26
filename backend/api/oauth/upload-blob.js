@@ -44,7 +44,7 @@ module.exports = async (req, res) => {
     const sessionToken = authHeader.substring(7);
 
     // Validate frontend session and get user DID
-    const userDid = await frontendSessionStore.validate(sessionToken);
+    const userDid = await frontendSessionStore.validate(sessionToken, { cached: true });
     if (!userDid) {
       return res.status(401).json({
         success: false,
