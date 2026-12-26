@@ -207,6 +207,12 @@ public extension TrackerStore {
     /// with no account.
     func unsyncedChanges(limit: Duration = .seconds(4)) async -> Int {
         guard let did else { return 0 }
+        await wait(atMost: limit) { await self.flush() }
+        return outbox.count(for: did)
+    }
+
+    /// Waits for `work`, `limit` at most: past that it goes on by itself.
+    internal func wait(atMost limit: Duration, for work: @escaping @MainActor () async -> Void) async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             // Whichever comes first, once.
             var waiting: CheckedContinuation<Void, Never>? = continuation
@@ -216,12 +222,11 @@ public extension TrackerStore {
             }
             let timer = timers.after(limit, goOn)
             Task {
-                await flush()
+                await work()
                 timer.cancel()
                 goOn()
             }
         }
-        return outbox.count(for: did)
     }
 
     /// `deviceClockOf(did)`: whether a clock of that account's runs on a

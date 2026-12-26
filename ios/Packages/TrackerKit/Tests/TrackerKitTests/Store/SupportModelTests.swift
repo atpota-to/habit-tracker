@@ -284,6 +284,10 @@ import Testing
         #expect(sent.headers["Authorization"] == "Bearer tok")
         #expect(sent.body.map { String(decoding: $0, as: UTF8.self) }
             == #"{"signedTransaction":"tx.2000000000000001.x","signedRenewalInfo":"rn.2000000000000001.x"}"#)
+        // Restore alone says that it may take one that is nobody's.
+        _ = await model.verify(Self.subscription(nil), claim: true)
+        #expect(transport.requests.last?.body.map { String(decoding: $0, as: UTF8.self) }
+            == #"{"signedTransaction":"tx.2000000000000001.x","signedRenewalInfo":"rn.2000000000000001.x","claim":true}"#)
         // An account whose session is gone from here sends nothing.
         model.accountChanged(to: Self.b)
         let before = transport.requests.count
@@ -570,6 +574,52 @@ import Testing
         #expect(model.linkedElsewhere)
         model.storeChanged(.subscription(before))
         #expect(!model.linkedElsewhere)
+    }
+
+    /// The account a subscription was bought for deleted its data
+    /// (docs/design/account-deletion.md §9.6): it is nobody's until a Restore
+    /// here, and looking never takes it.
+    @Test func nobodysUntilARestore() async {
+        let model = await signedIn(), theirs = Self.subscription(Self.tokenB)
+        await model.loadToken()
+        backend.verify[Self.a] = .json(["success": true, "supporter": .null, "unclaimed": true])
+        await model.askWhose()
+        model.storeChanged(.subscription(Self.subscription(Self.tokenA)))
+        await model.askWhose()
+        #expect(backend.count("verify \(Self.a)") == 0, "none, or this account's own, needs no asking")
+        model.storeChanged(.subscription(theirs))
+        await model.askWhose()
+        await model.askWhose()
+        #expect(backend.count("verify \(Self.a)") == 1)
+        #expect(model.unclaimed && !model.claimed && !model.linkedElsewhere && !model.isSupporter)
+        #expect(await model.verify(theirs) == .unclaimed, "a purchase the App Store tells of again")
+
+        backend.verify[Self.a] = Self.supports("appstore")
+        #expect(await model.verify(theirs, claim: true) == .verified)
+        #expect(model.claimed && !model.unclaimed && model.isSupporter)
+        // Another account's answer is its own.
+        backend.verify[Self.b] = Self.other
+        model.accountChanged(to: Self.b)
+        #expect(!model.claimed && !model.unclaimed && model.linkedElsewhere)
+    }
+
+    /// Every way the support is paid for, as the page that deletes the data
+    /// says it: nil until the backend has said.
+    @Test func whatIsBilled() async {
+        let model = make()
+        backend.status[Self.a] = .json(["success": true, "supporter": .null, "billing": [
+            ["provider": "stripe", "renews": true, "until": "2027-03-03T00:00:00Z"], ["provider": "patreon", "renews": .null, "until": .null], 7,
+        ]])
+        model.accountChanged(to: Self.a)
+        #expect(model.billing == nil)
+        await settle()
+        #expect(model.billing == [SupportBill(provider: "stripe", renews: true, until: "2027-03-03T00:00:00Z"), SupportBill(provider: "patreon")])
+        // One from before the backend said it.
+        backend.status[Self.a] = Self.notOne
+        await model.readStatus(force: true)
+        #expect(model.billing == nil)
+        model.signedOut()
+        #expect(model.billing == nil)
     }
 
     @Test func signedOutKeepsNoAccount() async {

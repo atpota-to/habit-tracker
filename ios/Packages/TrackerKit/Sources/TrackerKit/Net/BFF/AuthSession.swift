@@ -149,6 +149,8 @@ public final class AuthSession {
     /// Accounts deleted elsewhere and gone from here, until it is said.
     @ObservationIgnored private var heard: [(handle: String?, unsent: Int)] = []
     @ObservationIgnored private var hasCheckedOthers = false
+    /// The launch's look at the accounts that aren't in use; nil before it.
+    @ObservationIgnored private(set) var othersCheck: Task<Void, Never>?
 
     private static let sessionHint = "tracker-had-session"
     /// `DISCARD_CLOCK_WINDOW_MS`: how soon a second sign-out counts as meant.
@@ -204,7 +206,7 @@ public final class AuthSession {
     private func checkOthersOnce() {
         guard !hasCheckedOthers, isReady, !offline, accounts.contains(where: { $0.signedIn && !$0.active }) else { return }
         hasCheckedOthers = true
-        Task { await self.checkAccounts() }
+        othersCheck = Task { await self.checkAccounts() }
     }
 
     private func watch() {
@@ -382,23 +384,29 @@ public final class AuthSession {
         for one in heard { coordinator.sayErased(one.handle, unsent: one.unsent) }
     }
 
-    /// This device heard that an account's data was deleted. With a flag it was
-    /// deleted from here, and only the answer was lost: the Device state, and
-    /// then Done. With none it was deleted from another device.
+    /// This device heard that an account's data was deleted. When it had made
+    /// the call for it, only the answer was lost: the Device state, and then
+    /// Done. Otherwise another device did it, whatever had begun here, and what
+    /// is left at the account's host isn't known: this one is cleared, and says
+    /// so.
     ///
     /// - Returns: whether the app was in it.
     private func letGo(of did: String) async -> Bool {
         if marks.isFlagged(did) {
             // Its own request may still be out, and says more than this does.
             await beforeLeaving?()
-            let host = await client.signInHost(of: did) ?? ""
-            marks.flags.update(did) { if $0.device == nil { $0.device = DeletionNote($0, host: host, answer: nil) } }
-            return await clear(did).wasInUse
+            marks.flags.update(did) { flag in
+                if flag.device == nil, let plan = flag.plan { flag.device = DeletionNote(flag, plan: plan, answer: nil) }
+            }
+            if marks.flags.read(did).flag?.device != nil { return await clear(did).wasInUse }
         }
         let handle = await client.accounts().first { $0.entry.did == did }?.entry.handle
         let unsent = coordinator.unsent(of: did)
         let (isGone, wasInUse) = await erase(did)
-        if isGone { heard.append((handle, unsent)) }
+        if isGone {
+            marks.remove(did)
+            heard.append((handle, unsent))
+        }
         return wasInUse
     }
 

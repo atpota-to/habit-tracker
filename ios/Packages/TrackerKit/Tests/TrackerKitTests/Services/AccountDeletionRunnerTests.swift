@@ -289,13 +289,28 @@ struct AccountDeletionRunnerTests {
         isOthersWhole(host)
     }
 
-    /// A collection of the app's whose records all stay put doesn't stop the
-    /// ones after a full page of them.
-    @Test func aPageOfRefusedRecordsIsPassedOver() async {
+    /// Twenty in a row that the host won't let go of say enough of their
+    /// collection: the rest isn't asked for one by one, but it is counted, and
+    /// the other collections go.
+    @Test func aCollectionTheHostWontLetGoOf() async {
         let host = Self.host(entries: 350), rig = DeletionRig(host)
-        host.edit { state in state.stuck = Set((0 ..< 220).map { Self.ns + "entry/e\($0)" }) }
-        #expect(await rig.runner.run() == .halted(.refused(220)))
-        #expect(host.read { $0.repos[Self.alex]?[Self.ns + "entry"]?.count } == 220)
+        host.edit { state in state.stuck = Set((0 ..< 350).map { Self.ns + "entry/e\($0)" }) }
+        #expect(await rig.runner.run() == .halted(.refused(350)))
+        #expect(host.left() == [Self.ns + "entry"])
+        #expect(host.calls.count { $0.method.hasSuffix("deleteRecord") && $0.collection == Self.ns + "entry" } == 20)
+        // Tried again, it is asked again.
+        host.edit { $0.stuck = [] }
+        guard case .serverDone(let note) = await rig.runner.run() else { return #expect(Bool(false)) }
+        #expect(note.left.isNothing)
+        isAllGone(host)
+    }
+
+    /// One the host lets go of among the first keeps the rest being asked for.
+    @Test func aFewRefusedAmongMany() async {
+        let host = Self.host(entries: 150), rig = DeletionRig(host)
+        host.edit { state in state.stuck = Set((0 ..< 40).filter { $0 != 3 }.map { Self.ns + "entry/e\($0)" }) }
+        #expect(await rig.runner.run() == .halted(.refused(39)))
+        #expect(host.read { $0.repos[Self.alex]?[Self.ns + "entry"]?.count } == 39)
     }
 
     /// A name of ours that no sign-in covers is tried once, left and named.
@@ -335,6 +350,22 @@ struct AccountDeletionRunnerTests {
         #expect(await rig.runner.run() == .halted(.busy))
         #expect(saved.withLock { $0 } == 4)
         #expect(host.read(\.served).isEmpty)
+    }
+
+    /// A collection that is never empty when it is read again doesn't keep a
+    /// round from ending: the next ones count it.
+    @Test func aCollectionThatKeepsFilling() async {
+        let host = Self.host(entries: 100), rig = DeletionRig(host), saved = Mutex(0)
+        host.onCall { _, call in
+            if call.method.hasSuffix("applyWrites"), call.rows.contains(where: { $0.contains(".entry/") }) {
+                host.edit { state in
+                    state.repos[Self.alex]?[Self.ns + "entry", default: []] += (0 ..< 100).map { "new\(saved.withLock { $0 += 1; return $0 })-\($0)" }
+                }
+            }
+        }
+        #expect(await rig.runner.run() == .halted(.busy))
+        #expect(saved.withLock { $0 } < 2000 && host.read(\.served).isEmpty)
+        #expect(host.left() == [Self.ns + "entry"], "the others went in the first round")
     }
 
     /// The same when only the server sees it.
@@ -484,15 +515,35 @@ struct AccountDeletionRunnerTests {
         #expect(note.left == .init(spaces: .perhaps))
     }
 
-    /// A group they made that won't go is never called gone.
-    @Test func aSpaceThatWontGo() async {
+    /// A group they made that won't go is never called gone, and doesn't keep
+    /// what comes after it.
+    @Test(arguments: [400, 500])
+    func aSpaceThatWontGo(status: Int) async {
         let host = Self.host(entries: 0), rig = DeletionRig(host)
         host.onCall { _, call in
-            if call.method.hasSuffix("deleteSpace"), call.space == Self.ownGroup { throw XRPCError(status: 400, code: "Nope", message: "") }
+            if call.method.hasSuffix("deleteSpace"), call.space == Self.ownGroup { throw XRPCError(status: status, code: "Nope", message: "") }
         }
         #expect(await rig.runner.run() == .halted(.spaces))
+        #expect(host.read { $0.spaces.keys.sorted() } == [Self.otherApp, Self.ownGroup, Self.theirGroup].sorted())
         guard case .serverDone(let note) = await rig.runner.run(.leaving(.hostSilent)) else { return #expect(Bool(false)) }
         #expect(note.left == .init(records: .silent, spaces: .known))
+    }
+
+    /// Someone else's group that refuses keeps none of this account's own, and
+    /// one the host never listed isn't called gone by a refusal that is about
+    /// something else.
+    @Test(arguments: [(400, "SpaceNotFound", true), (429, "RateLimitExceeded", false), (403, "SCOPE_MISSING", false), (503, "", false)])
+    func aSpaceNobodyListed(status: Int, code: String, isGone: Bool) async {
+        let host = Self.host(entries: 0), rig = DeletionRig(host, known: [Self.theirGroup])
+        host.edit { $0.unlisted = [Self.theirGroup] }
+        host.onCall { _, call in
+            if call.space == Self.theirGroup { throw XRPCError(status: status, code: code, message: "") }
+        }
+        let outcome = await rig.runner.run(.leaving(.refused(1)))
+        guard case .serverDone(let note) = outcome else { return #expect(Bool(false), "\(outcome)") }
+        #expect(note.left.spaces == (isGone ? nil : .known))
+        #expect(host.read { $0.spaces[Self.personal] == nil && $0.spaces[Self.ownGroup] == nil })
+        isOthersWhole(host)
     }
 
     // MARK: Leave the rest
@@ -538,7 +589,42 @@ struct AccountDeletionRunnerTests {
             #expect(await rig.runner.run() == outcome, "\(error.code ?? "none")")
             #expect(rig.waits.seconds == waits, "\(error.code ?? "none")")
             #expect(rig.flags.read(Self.alex).flag?.device == nil)
+            // Kept only while the call may have worked with its answer lost.
+            let isPerhaps = error.status.map { $0 >= 500 } ?? true
+            #expect((rig.flags.read(Self.alex).flag?.plan != nil) == isPerhaps, "\(error.status ?? 0) \(error.code ?? "")")
         }
+    }
+
+    /// What the call is made with is kept before it goes out, never sooner,
+    /// and taken away by whatever shows that no call has worked (§4.1).
+    @Test func whatTheCallIsMadeWithIsKept() async {
+        let host = Self.host(entries: 1), rig = DeletionRig(host), plans = Mutex<[String: DeletionPlan?]>([:]), answers = Mutex(0)
+        host.edit { $0.repos[Self.alex]?[Self.ns + "habit"] = ["h1"] }
+        host.onCall { _, call in
+            plans.withLock { $0[call.method] = rig.flags.read(Self.alex).flag?.plan }
+            if call.rows.contains(where: { $0.contains("habit") }) {
+                throw XRPCError(status: 403, code: "SCOPE_MISSING", message: "", collection: Self.ns + "habit")
+            }
+            guard call.method == "account/delete" else { return }
+            switch answers.withLock({ $0 += 1; return $0 }) {
+            case 1 ... 4: throw XRPCError(status: nil, code: nil, message: "timed out")
+            // The answer that ended the session was one of those.
+            case 5: throw XRPCError(status: 401, code: "FRONTEND_SESSION_INVALID", message: "")
+            default: return
+            }
+        }
+        #expect(await rig.runner.run() == .halted(.server))
+        let plan = DeletionPlan(host: "bsky.social", left: .init(other: ["habit"]))
+        #expect(plans.withLock { $0["account/delete"] } == .some(plan) && plans.withLock { $0["com.atproto.space.listSpaces"] } == .some(nil))
+        #expect(await rig.runner.run(.serverAgain) == .halted(.signedOut(canLeave: false)))
+        #expect(rig.flags.read(Self.alex).flag?.plan == plan, "one before it may have worked")
+        // The host answers: the session stands, so none of them had.
+        host.onCall { _, call in
+            if call.method.hasSuffix("listRecords") { throw XRPCError(status: 401, code: "OAUTH_SESSION_MISSING", message: "") }
+        }
+        host.edit { $0.repos[Self.alex]?[Self.ns + "entry"] = ["late"] }
+        #expect(await rig.runner.run() == .halted(.signedOut(canLeave: true)))
+        #expect(rig.flags.read(Self.alex).flag?.plan == nil)
     }
 
     /// Our server may have ended our way to the host before it failed, so

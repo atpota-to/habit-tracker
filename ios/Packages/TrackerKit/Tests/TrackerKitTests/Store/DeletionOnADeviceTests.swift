@@ -5,17 +5,18 @@
 // elsewhere. Whatever happens to `a`, `b` keeps everything.
 
 import Foundation
+import Synchronization
 import Testing
 @testable import TrackerKit
 
 @MainActor @Suite struct DeletionOnADeviceTests {
-    private static let a = "did:plc:a", b = "did:plc:b"
+    private nonisolated static let a = "did:plc:a", b = "did:plc:b"
     private static let number = TrackerCollection.number.nsid, entry = TrackerCollection.entry.nsid
 
     /// Signed in as both, the app in `a`; each holds a tracker and three
     /// entries at its host, and values under its name here.
-    private func world(on device: AccountsWorld.Device? = nil) async -> AccountsWorld {
-        let world = AccountsWorld(on: device)
+    private func world(on device: AccountsWorld.Device? = nil, cut: CutStore.Cut? = nil) async -> AccountsWorld {
+        let world = AccountsWorld(on: device, cut: cut)
         for did in [Self.a, Self.b] {
             let host = world.backend.host(did)
             host.put(Self.number, "one", ["$type": .string(Self.number), "name": "One", "createdAt": "2026-10-01T10:00:00.000Z"])
@@ -202,19 +203,56 @@ import Testing
 
     // MARK: An answer that was lost (§4.6)
 
+    private static let plan = DeletionPlan(host: "pds.test", left: .init(records: .refused, count: 2))
+
     /// The server let go of the account and the app closed before it heard:
     /// the next launch hears it from the session check, clears the device and
-    /// says Done, with no press.
+    /// says Done, with no press, and what the call was made with is on it.
     @Test func theAnswerWasLost() async {
         let world = await world()
         #expect(world.auth.marks.begin(Self.a, Self.flag))
+        world.auth.marks.flags.update(Self.a) { $0.plan = Self.plan }
         world.backend.empty(Self.a)
         let next = AccountsWorld(on: world.device, world.backend, launch: 1)
         await next.start()
         await next.settle()
         #expect(next.auth.marks.note?.handle == "a.test" && next.auth.session?.did == Self.b && next.store.did == Self.b)
+        #expect(next.auth.marks.note?.host == "pds.test" && next.auth.marks.note?.left == Self.plan.left)
         await isAGone(next)
         await isBWhole(next)
+    }
+
+    /// Begun here and finished from another device, before this one had made
+    /// the call: cleared here too, and said as what another device did. There
+    /// is no done page, since what is left at the host isn't known.
+    @Test(arguments: [false, true])
+    func anotherDeviceFinishedFirst(_ isReadable: Bool) async {
+        let world = await world()
+        #expect(world.auth.marks.begin(Self.a, Self.flag))
+        if !isReadable { world.device.store.kv.setString("{", forKey: DeletionFlags.key(did: Self.a)) }
+        world.backend.empty(Self.a)
+        let next = AccountsWorld(on: world.device, world.backend, launch: 1)
+        await next.start()
+        await next.settle { !next.toasts.toasts.isEmpty }
+        #expect(next.auth.marks.note == nil && !next.auth.marks.isFlagged(Self.a) && next.auth.marks.stuck == nil)
+        #expect(next.toasts.toasts.contains { $0.message.contains("a.test") } && next.store.did == Self.b)
+        await isAGone(next)
+        await isBWhole(next)
+    }
+
+    /// The account's place on the list goes before its session: closed between
+    /// the two, the next launch asks about it again. A place alone nothing clears.
+    @Test func theSessionGoesLast() async {
+        let tokens = InMemorySessionTokenStore(), kept = MemoryKeyValueStore()
+        tokens.setToken("t", for: Self.a)
+        AccountList.writeAccounts(kept, [AccountEntry(did: Self.a, handle: "a.test")])
+        let held = Mutex<[Bool]>([])
+        let kv = WatchedStore(kv: kept) { key in
+            if key == AccountList.key { held.withLock { $0.append(tokens.token(for: Self.a) != nil) } }
+        }
+        let client = BFFClient(config: BFFRig.config(), transport: MockTransport(), tokens: tokens, kv: kv, isKnownOffline: { false })
+        #expect(await client.eraseAccount(Self.a))
+        #expect(held.withLock { $0 } == [true] && tokens.token(for: Self.a) == nil && AccountList.readAccounts(kept).isEmpty)
     }
 
     /// The app closed anywhere in the Device state: the launch finishes it
@@ -222,7 +260,7 @@ import Testing
     @Test func closedWhileItCleared() async {
         let world = await world(), flags = world.auth.marks.flags
         #expect(world.auth.marks.begin(Self.a, Self.flag))
-        flags.update(Self.a) { $0.device = DeletionNote($0, host: "pds.test", answer: nil) }
+        flags.update(Self.a) { $0.device = DeletionNote($0, plan: .init(host: "pds.test"), answer: nil) }
         world.device.reach.set(false)
         #expect(flags.note() == nil, "it isn't said before the device is clear")
         let next = AccountsWorld(on: world.device, world.backend, launch: 1)
@@ -231,6 +269,34 @@ import Testing
         #expect(next.auth.marks.note?.host == "pds.test" && !next.auth.marks.isFlagged(Self.a))
         await isAGone(next)
         #expect(keys(next, of: Self.b).contains("tracker-share-\(Self.b)") && next.device.tokens.token(for: Self.b) != nil)
+    }
+
+    /// The same after each value of the Device state that was written or
+    /// removed: Done is never there before all of it is gone, and the launch
+    /// after goes on from wherever it was.
+    @Test func closedAfterEachOfItsKeys() async {
+        var changes = 0, isWhole = false
+        while !isWhole, changes < 60 {
+            let cut = CutStore.Cut(), world = await world(cut: cut)
+            #expect(world.auth.marks.begin(Self.a, Self.flag))
+            world.auth.marks.flags.update(Self.a) { $0.device = DeletionNote($0, plan: .init(host: "pds.test"), answer: nil) }
+            world.device.reach.set(false)
+            cut.after(changes)
+            _ = await world.auth.clearDevice(of: Self.a)
+            isWhole = !cut.isClosed
+            let isSaid = DeletionFlags(kv: world.device.store.kv).note() != nil, left = keys(world, of: Self.a).filter { $0 != DeletionFlags.key(did: Self.a) }
+            #expect(!isSaid || left.isEmpty, "Done is there after \(changes) with \(left)")
+            #expect(isSaid || DeletionFlags(kv: world.device.store.kv).isFlagged(Self.a), "nobody would finish it after \(changes)")
+
+            let next = AccountsWorld(on: world.device, world.backend, launch: 1)
+            await next.start()
+            await next.settle()
+            #expect(next.auth.marks.note?.host == "pds.test" && !next.auth.marks.isFlagged(Self.a), "after \(changes)")
+            await isAGone(next)
+            #expect(keys(next, of: Self.b).contains("tracker-share-\(Self.b)") && next.device.tokens.token(for: Self.b) != nil)
+            changes += 1
+        }
+        #expect(isWhole && changes > 5)
     }
 
     // MARK: Deleted from another device (§4.6)
@@ -339,4 +405,23 @@ import Testing
         _ = world.backend.takeWrites()
         #expect(world.store.did == Self.b)
     }
+}
+
+/// Says which value is being written, before it is.
+private struct WatchedStore: KeyValueStore {
+    let kv: MemoryKeyValueStore
+    let writing: @Sendable (_ key: String) -> Void
+
+    func string(forKey key: String) -> String? { kv.string(forKey: key) }
+    func data(forKey key: String) -> Data? { kv.data(forKey: key) }
+    func setString(_ value: String?, forKey key: String) {
+        writing(key)
+        kv.setString(value, forKey: key)
+    }
+    func setData(_ value: Data?, forKey key: String) {
+        writing(key)
+        kv.setData(value, forKey: key)
+    }
+    func removeAll(withPrefix prefix: String) { for key in keys(withPrefix: prefix) { setString(nil, forKey: key) } }
+    func keys(withPrefix prefix: String) -> [String] { kv.keys(withPrefix: prefix) }
 }

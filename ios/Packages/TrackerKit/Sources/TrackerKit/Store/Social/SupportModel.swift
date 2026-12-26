@@ -220,7 +220,7 @@ public enum SupportVerifyOutcome: Sendable, Hashable {
         endRead()
         if info.ok {
             answered(info.supporter)
-            billing = info.billing ?? billing
+            billing = info.billing
         } else if case .answered = server {
             // A failed read changes nothing this account already knew: a
             // supporter is never offered a plan again on a flaky connection.

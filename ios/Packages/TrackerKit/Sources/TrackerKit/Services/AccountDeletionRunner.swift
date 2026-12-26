@@ -142,6 +142,9 @@ public actor AccountDeletionRunner {
     /// host won't let go of (`collection/rkey`).
     private var without: Set<String> = []
     private var refused: Set<String> = []
+    /// Collections the host let nothing go of, twenty asked for: the rest of
+    /// them isn't asked for one by one.
+    private var closed: Set<String> = []
     /// What the server was last asked with: everything before it was done.
     private var closing: Closing?
 
@@ -210,14 +213,16 @@ public actor AccountDeletionRunner {
             if case .refused(let count) = halt { next.left.count = count }
             (next.left.spaces, next.spacesOff) = try await spacesOnce()
         case .everything, .withoutSpaces, .serverAgain:
-            refused = []
+            (refused, closed) = ([], [])
             try await records()
             next = try await afterRecords(start)
         }
+        let host = await parts.host()
         while true {
             closing = next
-            switch try await server(recordsKept: next.recordsKept) {
-            case .done(let answer): return await done(answer, next)
+            let plan = plan(next, host: host)
+            switch try await server(plan, recordsKept: next.recordsKept) {
+            case .done(let answer): return done(answer, plan)
             case .recordsLeft(let collections):
                 closing = nil
                 named = AccountDeletion.ours(collections)
@@ -232,13 +237,16 @@ public actor AccountDeletionRunner {
         return Closing(left: .init(spaces: spacesLeft(await known())))
     }
 
-    /// The server has let go of everything, and nothing undoes that: what the
-    /// done page says is kept before anything on this device goes.
-    private func done(_ answer: DeletionAnswer, _ closing: Closing) async -> DeletionNote {
+    private func plan(_ closing: Closing, host: String) -> DeletionPlan {
         var left = closing.left
         left.other = without.map(AccountDeletion.shortName).sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }
-        let note = DeletionNote(parts.flags.read(parts.did).flag ?? DeletionFlag(), host: await parts.host(), answer: answer,
-                                spacesOff: closing.spacesOff, left: left)
+        return DeletionPlan(host: host, spacesOff: closing.spacesOff, left: left)
+    }
+
+    /// The server has let go of everything, and nothing undoes that: what the
+    /// done page says is kept before anything on this device goes.
+    private func done(_ answer: DeletionAnswer, _ plan: DeletionPlan) -> DeletionNote {
+        let note = DeletionNote(parts.flags.read(parts.did).flag ?? DeletionFlag(), plan: plan, answer: answer)
         parts.flags.update(parts.did) { $0.device = note }
         return note
     }
@@ -267,6 +275,8 @@ public actor AccountDeletionRunner {
             guard let all = try await agent.describeRepo(repo: did) else { throw JSONValue.unanswered("describeRepo") }
             return AccountDeletion.ours(all)
         }
+        // The session stood, so no call to our server had gone through.
+        keepPlan(nil)
         if !named.isEmpty {
             // The server's look found some at the host the account is at now.
             // The one we ask holds none of them: the account has moved since.
@@ -284,8 +294,9 @@ public actor AccountDeletionRunner {
                 var fresh = false, count = 0
                 for collection in present {
                     let rows = try await rows(of: collection, all: true)
-                    count += rows.count { refused.contains(Self.id($0)) }
-                    fresh = fresh || rows.contains { !refused.contains(Self.id($0)) }
+                    let kept = closed.contains(collection) ? rows.count : rows.count { refused.contains(Self.id($0)) }
+                    count += kept
+                    fresh = fresh || kept < rows.count
                 }
                 if !fresh, count > 0 { throw Exit.halt(.refused(count)) }
             }
@@ -300,13 +311,17 @@ public actor AccountDeletionRunner {
     }
 
     /// Deletes everything in these collections, in their order. Those that are
-    /// small share a batch.
+    /// small share a batch. One that keeps getting new records is left to the
+    /// next round, which counts it.
     private func empty(_ collections: [String]) async throws {
         var shared: [Row] = []
-        for collection in collections {
-            while true {
+        for collection in collections where !closed.contains(collection) {
+            var ends = 0
+            while ends < 3 {
                 let rows = try await rows(of: collection, all: false)
                 if rows.isEmpty { break }
+                // No more than a page of them: the list was read to its end.
+                if rows.count <= AccountDeletion.page { ends += 1 }
                 if AccountDeletion.isKnown(collection), rows.count < AccountDeletion.page {
                     // All of them, in one page: they go with the next ones.
                     if shared.count + rows.count > AccountDeletion.batch {
@@ -320,7 +335,7 @@ public actor AccountDeletionRunner {
                 try await delete(shared)
                 shared = []
                 try await delete(rows)
-                if without.contains(collection) { break }
+                if without.contains(collection) || closed.contains(collection) { break }
             }
         }
         try await delete(shared)
@@ -408,7 +423,9 @@ public actor AccountDeletionRunner {
         let agent = parts.agent, did = parts.did
         /// Records in a row the host said nothing of, with none let go of.
         var silent = 0, any = false
-        for row in rows where !without.contains(row.collection) {
+        /// How many of a collection it refused, before it let one go.
+        var inRow: [String: Int] = [:]
+        for row in rows where !without.contains(row.collection) && !closed.contains(row.collection) {
             var tries = 0
             record: while true {
                 do {
@@ -418,6 +435,7 @@ public actor AccountDeletionRunner {
                         ]).limit
                     }
                     (silent, any) = (0, true)
+                    inRow[row.collection] = .min
                     await count(1)
                     try await leaveRoom(limit)
                     break record
@@ -432,6 +450,8 @@ public actor AccountDeletionRunner {
                         break record
                     case .refused, .oneByOne:
                         refused.insert(Self.id(row))
+                        inRow[row.collection, default: 0] += 1
+                        if inRow[row.collection] == 20 { closed.insert(row.collection) }
                         break record
                     case .unanswered:
                         silent += 1
@@ -502,11 +522,10 @@ public actor AccountDeletionRunner {
             case .ask: throw Exit.halt(.spaces)
             case .delete(let plan) where plan.isEmpty: return false
             case .delete(let plan):
-                let gone = try await delete(plan)
+                guard try await delete(plan) else { throw Exit.halt(.spaces) }
                 let spaces = parts.spaces
                 let listed = try await spaceAsk { try await spaces.listSpaces() }
-                let left = AccountDeletion.SpacePlan(listed: listed, known: [], did: parts.did)
-                if left.own.isEmpty, gone { return false }
+                if AccountDeletion.SpacePlan(listed: listed, known: [], did: parts.did).own.isEmpty { return false }
             }
         }
         throw Exit.halt(.spaces)
@@ -536,14 +555,16 @@ public actor AccountDeletionRunner {
         }
     }
 
-    /// Whether all of it went. One the host never listed may be gone already:
-    /// a 4xx says so, and no answer is no word of it.
+    /// Whether all of it went. One that doesn't go keeps none of the others,
+    /// which are asked for once each from then on.
     private func delete(_ plan: AccountDeletion.SpacePlan) async throws -> Bool {
         let spaces = parts.spaces, did = parts.did
         hasListed = hasListed || !plan.unlisted.isSuperset(of: plan.joined + plan.own)
+        let before = once
+        defer { once = before }
         var gone = true
         for space in plan.joined {
-            let went = try await wentOrNeverListed(space, plan) {
+            let went = try await goes(space, plan) {
                 for collection in AccountDeletion.groupCollections {
                     var passes = 0
                     while true {
@@ -559,24 +580,27 @@ public actor AccountDeletionRunner {
                     }
                 }
             }
-            gone = gone && went
+            if !went { (gone, once) = (false, true) }
         }
         for space in plan.own {
             // The one call here that takes others' things with it.
             guard AccountDeletion.mayDelete(space: space, did: did) else { throw Exit.halt(.spaces) }
-            let went = try await wentOrNeverListed(space, plan) { try await self.spaceAsk { try await spaces.deleteSpace(space) } }
-            gone = gone && went
+            let went = try await goes(space, plan) { try await self.spaceAsk { try await spaces.deleteSpace(space) } }
+            if !went { (gone, once) = (false, true) }
         }
         return gone
     }
 
-    private func wentOrNeverListed(_ space: String, _ plan: AccountDeletion.SpacePlan, _ delete: () async throws -> Void) async throws -> Bool {
+    /// Whether what `delete` is about is gone. One the host never listed may
+    /// have been gone before.
+    private func goes(_ space: String, _ plan: AccountDeletion.SpacePlan, _ delete: () async throws -> Void) async throws -> Bool {
         do {
             try await delete()
             return true
-        } catch let error where !(error is Exit) && plan.unlisted.contains(space) {
-            let status = XRPCError(error).status ?? 0
-            return (400 ..< 500).contains(status) && !isTransientStatus(status) && status != 401 && status != 403
+        } catch Exit.halt(.spaces) {
+            return false
+        } catch let error where !(error is Exit) {
+            return plan.unlisted.contains(space) && AccountDeletion.saysGone(error)
         }
     }
 
@@ -613,15 +637,32 @@ public actor AccountDeletionRunner {
         case recordsLeft([String])
     }
 
-    private func server(recordsKept: Bool) async throws -> Served {
+    /// What the call is made with is kept before it goes out, since its answer
+    /// may never come; and taken away once it is known not to have worked.
+    private func keepPlan(_ plan: DeletionPlan?) {
+        guard parts.flags.read(parts.did).flag?.plan != plan else { return }
+        parts.flags.update(parts.did) { $0.plan = plan }
+    }
+
+    private func server(_ plan: DeletionPlan, recordsKept: Bool) async throws -> Served {
         await say(.server)
         var tries = 0
         let call = parts.server
+        /// An earlier one may have worked: it had no answer that says.
+        var mayBeDone = parts.flags.read(parts.did).flag?.plan != nil
         while true {
             do {
+                try check()
+                keepPlan(plan)
                 return .done(try await send { try await call(recordsKept) })
             } catch let error where !(error is Exit) {
                 let error = XRPCError(error), code = error.code ?? ""
+                switch AccountDeletion.serverSaid(error) {
+                case .no: mayBeDone = false
+                case .notThisTime: break
+                case .perhaps: mayBeDone = true
+                }
+                if !mayBeDone { keepPlan(nil) }
                 switch (error.status, code) {
                 case (409, "RECORDS_LEFT") where !error.collections.isEmpty && !recordsKept: return .recordsLeft(error.collections)
                 case (409, "WRONG_ACCOUNT"): throw Exit.wrongAccount

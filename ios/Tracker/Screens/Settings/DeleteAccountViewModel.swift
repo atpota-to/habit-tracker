@@ -96,6 +96,10 @@ import TrackerKit
     var confirmLines: [String] { AccountDeletionWords.confirmLines(facts(asked: false), locale: parts.clock.locale) }
     var accountLede: String { AccountDeletionWords.accountLede(host: hostPage.name, handle: parts.auth.session?.handle) }
     var hasStripe: Bool { AccountDeletionWords.hasStripe(parts.support.billing) }
+    /// The button that begins it: another try once our server didn't answer.
+    var confirmLabel: String {
+        problem == AccountDeletionWords.notYet ? AccountDeletionWords.button(.tryAgain, host: nil) : AccountDeletionWords.confirm
+    }
     var isOnline: Bool { parts.sync.online }
     var isChecking: Bool { parts.deletion.isChecking }
 

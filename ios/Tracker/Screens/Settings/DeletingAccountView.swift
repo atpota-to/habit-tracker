@@ -26,6 +26,8 @@ struct DeletingAccountView: View {
     @State private var presses = 0
     @State private var isSigningIn = false
     @State private var announcer = DeletionAnnouncer()
+    /// A steady clock's start, so no change of the time says a figure early.
+    @State private var opened = ContinuousClock.now
 
     var body: some View {
         let stage = model.stage, buttons = model.buttons
@@ -45,7 +47,7 @@ struct DeletingAccountView: View {
             guard case .halted = next else { return announce(Self.said(next, model, clock)) }
         }
         .onChange(of: model.deleted) { _, deleted in
-            let now = Duration.seconds(ProcessInfo.processInfo.systemUptime)
+            let now = opened.duration(to: .now)
             if stage == .records, announcer.isDue(deleted: deleted, total: model.total, now: now) { announce(figure) }
         }
         .sheet(isPresented: $asksToStop) {

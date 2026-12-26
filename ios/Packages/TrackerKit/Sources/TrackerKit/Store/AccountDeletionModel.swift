@@ -33,6 +33,10 @@ import Observation
     @ObservationIgnored private var runner: AccountDeletionRunner?
     @ObservationIgnored private var lastRow: String?
     @ObservationIgnored private var checks = 0
+    /// The account whose deletion is beginning: its flag may be there, and
+    /// this device isn't still yet.
+    @ObservationIgnored private var beginning: String?
+    @ObservationIgnored private var stops = 0
 
     /// - Parameter parts: what a runner made for that account works with.
     public init(auth: AuthSession, parts: @escaping @MainActor (_ did: String) -> AccountDeletionRunner.Parts) {
@@ -67,8 +71,13 @@ import Observation
         let check = checks
         defer { if check == checks { isChecking = false } }
         guard await auth.client.canDelete(did) else { return check == checks ? .noAnswer : .dropped }
+        let stops = stops
+        beginning = did
+        defer { beginning = nil }
         let refusal = await auth.beginDeletion(did) { check == self.checks ? flag : nil }
         guard refusal == nil else { return refusal }
+        // The screen for it is up from the moment the flag is there, and Stop with it.
+        guard stops == self.stops, auth.session?.did == did else { return nil }
         attend(did, asking: false)
         go(.everything)
         return nil
@@ -83,10 +92,10 @@ import Observation
     // MARK: The screen
 
     /// The screen is up for the account the app is in. One it wasn't up for
-    /// begins at the question.
+    /// begins at the question, unless it is being begun this moment.
     public func attend() {
         guard let now = auth.session?.did, auth.marks.isFlagged(now), now != did else { return }
-        attend(now, asking: true)
+        attend(now, asking: now != beginning)
     }
 
     private func attend(_ did: String, asking: Bool) {
@@ -195,6 +204,7 @@ import Observation
     public func stop() async -> DeletionStop? {
         guard let did, !isStopping else { return nil }
         isStopping = true
+        stops += 1
         await suspend()
         let answer = await auth.stopDeletion(did)
         isStopping = false

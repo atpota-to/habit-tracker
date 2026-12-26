@@ -365,7 +365,7 @@ import TrackerKit
     /// What was saved for an account whose data was deleted goes, and another's
     /// stays, in the file and in a copy of it that was set aside.
     @Test func rowsOfOneAccountErased() throws {
-        struct Row: Codable, Equatable, Sendable { var did: String }
+        nonisolated struct Row: Codable, Equatable, Sendable { var did: String }
         func encoded(_ rows: [String: Row]) throws -> Data { try PropertyListEncoder().encode(rows) }
         func held(_ data: Data?) throws -> [String] { try PropertyListDecoder().decode([String: Row].self, from: try #require(data)).keys.sorted() }
         let both = try encoded(["1": Row(did: "a"), "2": Row(did: "b")]), file = FakeHealthFile(both)
