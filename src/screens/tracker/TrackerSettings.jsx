@@ -118,7 +118,7 @@ function Settings({ tracker, entries, section }) {
   const st = useTrackerSettings(tracker, { entryCount: entries.length, checkins })
   // The rail's row and tile read the tracker's own entries, as Save would
   // leave it; the board's figures, never a stand-in.
-  const live = useTrackerSettingsPreview(tracker, st.draft, st.changes?.fields, entries)
+  const live = useTrackerSettingsPreview(tracker, st.draft, st.changes, entries)
   const reveal = useTrackerSettingsReveal()
   const previewId = useId()
   const names = useMemo(() => new Map(trackers.map((t) => [t.uri, t.value?.name || 'a tracker'])), [trackers])

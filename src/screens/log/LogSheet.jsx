@@ -73,11 +73,13 @@ import { weekdayName } from '../../utils/dates.js'
 import {
   amountPlan,
   dayChoiceFor,
+  keptDay,
   logDateFor,
   logKindOf,
   logLabel,
   longDay,
   loggableTrackers,
+  numberSavedWords,
   numberWrite,
   privacyFor,
   refusalFor,
@@ -275,7 +277,10 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const today = dayKey(now)
   const [day, setDay] = useState(() => dayChoiceFor(initialDate, now))
   const [picked, setPicked] = useState(() => (initialDate && dayChoiceFor(initialDate, now) === 'pick' ? initialDate : logDateFor('yesterday', null, now)))
-  const date = entry ? entry.value?.date : logDateFor(day, picked, now)
+  // The date the inputs are for: History's edit keeps its own, whatever the clock does.
+  const chosen = edit && initialDate ? initialDate : logDateFor(day, picked, now)
+  const [typedFor, setTypedFor] = useState(chosen)
+  const date = entry ? entry.value?.date : chosen
 
   // ---- the inputs (one set of state; each kind reads its own)
   // A measured amount's plan reads in the reader's system (the store keeps the
@@ -317,16 +322,38 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const inSpace = !!spaceOf(tracker)
   const images = useImageDrafts({ noun: kind === 'form' ? `a ${sport?.noun || 'row'}` : 'an entry', disabled: edit || listKind || inSpace })
   const photos = useJournalPhotos({ entry: listKind ? entry : null, disabled: !listKind || inSpace })
-  useLogSheetBusy({ trackerUri, date: initialDate, rkey, edit }, open && (touched || images.drafts.length > 0 || photos.changed))
+  const typed = touched || images.drafts.length > 0 || photos.changed
+  useLogSheetBusy({ trackerUri, date: initialDate, rkey, edit }, open && typed)
   const touch = (set) => (...args) => {
     setTouched(true)
     set(...args)
+  }
+
+  // Midnight passing under the sheet moves Today and Yesterday on: with
+  // something typed the sheet stays on its date, under the choice that names
+  // it now; with nothing typed it goes along.
+  const keepInputs = useRef('')
+  if (typedFor !== chosen) {
+    const kept = typed ? keptDay({ day, picked, date: typedFor }, now) : null
+    if (kept) {
+      setDay(kept.day)
+      setPicked(kept.picked)
+      if (kept.date !== typedFor) keepInputs.current = `${uri}|${kept.date}|${rkey}`
+    }
+    setTypedFor(kept ? kept.date : chosen)
+  }
+  const chooseDay = (set) => (v) => {
+    set(v)
+    setTypedFor(null)
   }
 
   // Seed the inputs when the tracker, the day or the entry changes.
   const seedKey = `${uri}|${date}|${rkey}`
   useEffect(() => {
     if (!tracker) return
+    const keep = keepInputs.current === seedKey
+    keepInputs.current = ''
+    if (keep) return
     held.current = { system, plan }
     setError('')
     setTried(false)
@@ -480,11 +507,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
         const w = numberWrite(tracker, p, date, real, note, { seededNote: edit })
         const res = w.call === 'editDay' ? await STORE.editDay(tracker, w.date, w.value, w.opts) : await STORE.logNumber(tracker, w.value, w.opts)
         const when = date !== today ? `, ${longDay(date)}` : ''
-        let words
-        if (kind === 'rating') words = `${edit ? 'Saved' : 'Logged'} ${label.replace(/^(Log|Save) /, '')} for ${name}`
-        else if (kind === 'yesno') words = yes ? `${name} done` : `${name} logged as not done`
-        else words = `${edit ? 'Saved' : 'Logged'} ${label.replace(/^(Log|Save|Set to) /, '')} of ${name}`
-        if (res?.ok) done(`${words}${when}`)
+        if (res?.ok) done(`${numberSavedWords(kind, label, name, { edit, yes })}${when}`)
       } else if (listKind) {
         // New photos go up first (they need a connection); the entry itself rides the outbox.
         const uploaded = await photos.upload()
@@ -644,7 +667,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
             // Editing one entry keeps its day: a different day would be a new entry, not this one.
             <p className={s.line}>{longDay(entry ? entry.value?.date : date)}</p>
           ) : (
-            <DayPicker day={day} onDay={setDay} date={picked} onDate={setPicked} max={today} dateHint={day === 'pick' && !date ? 'Pick a day up to today.' : undefined} />
+            <DayPicker day={day} onDay={chooseDay(setDay)} date={picked} onDate={chooseDay(setPicked)} max={today} dateHint={day === 'pick' && !date ? 'Pick a day up to today.' : undefined} />
           )}
           {kind === 'amount' && plan && <AmountBody tracker={tracker} plan={plan} value={amount} onChange={touch(setAmount)} color={color} inputRef={inputRef} />}
           {kind === 'count' && plan && <CountBody tracker={tracker} plan={plan} value={amount} onChange={touch(setAmount)} color={color} inputRef={inputRef} />}

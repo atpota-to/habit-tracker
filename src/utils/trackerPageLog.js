@@ -131,6 +131,20 @@ export function dayChoiceFor(date, now = new Date()) {
   return 'pick'
 }
 
+/**
+ * The day turned (or the clock went back) under a sheet with something typed
+ * for `date`: the choice that names that date now, `{ day, picked, date }`,
+ * null when it still does. No entry is for a day to come, so where the clock
+ * went back past it, it is today's.
+ */
+export function keptDay({ day, picked = null, date }, now = new Date()) {
+  if (!date || logDateFor(day, picked, now) === date) return null
+  const today = dayKey(now)
+  if (date > today) return { day: 'today', picked, date: today }
+  const next = dayChoiceFor(date, now)
+  return { day: next, picked: next === 'pick' ? date : picked, date }
+}
+
 function dayWord(date, now) {
   const choice = dayChoiceFor(date, now)
   return choice === 'today' ? 'Today' : choice === 'yesterday' ? 'Yesterday' : 'That day'
@@ -427,6 +441,19 @@ export function logLabel(kind, { value, unit = '', scale = 0, plan = null, word 
     return edit ? `Save the ${noun}` : `Log the ${noun}`
   }
   return edit ? 'Save' : 'Log it'
+}
+
+/**
+ * The toast once a number is saved, over the button's own words (`logLabel`):
+ * "Logged 5.9 km of Run", "Saved Good for Mood", "Meditate done". A rating
+ * kept from outside the tracker's range has no word: "Logged Mood".
+ */
+export function numberSavedWords(kind, label, name, { edit = false, yes = null } = {}) {
+  const verb = edit ? 'Saved' : 'Logged'
+  if (kind === 'yesno') return yes ? `${name} done` : `${name} logged as not done`
+  const figure = String(label).replace(/^(Log|Save|Set to)( |$)/, '')
+  if (!figure) return `${verb} ${name}`
+  return `${verb} ${figure} ${kind === 'rating' ? 'for' : 'of'} ${name}`
 }
 
 // The sheet's title, in the words of the control that opened it (the list's

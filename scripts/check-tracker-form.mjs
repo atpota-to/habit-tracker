@@ -2130,5 +2130,157 @@ group('Save’s blocker counts the marked checkpoints (checkpointBlocker)', () =
   ok(F.stepBlocker('goal', { goal: g([{ value: 30 }, { value: 40 }]) }) === 'Fix the 2 marked checkpoints to continue', 'the goal step says it')
 })
 
+// ---- a Save over a record that moved on meanwhile ------------------------------
+
+const numberOf = (value) => ({ uri: 'at://did:plc:me/to.atpota.tracker.number/n', rkey: 'n', substrate: 'number', value: { name: 'Distance', inputMethod: 'value', scale: 0, unit: 'km', visibility: 'public', ...value } })
+// The record a Save leaves, as useTrackerSettings writes it.
+function saved(initial, draft, tracker, count, goalBase = initial.goal) {
+  const locks = F.locksFor(tracker, count)
+  const value = { ...tracker.value, ...F.settingsPatch(initial, draft, tracker, locks) }
+  const g = F.settingsGoal(initial, draft, tracker, locks, { goalBase })
+  if (g.changed) value.goal = g.goal || undefined
+  return value
+}
+
+group('Save: picks, the goal, targets and bounds are written at the precision that is saved', () => {
+  const metric = { key: 'week', label: 'This week', basis: 'value', aggregation: 'sum', period: 'week', goal: { direction: 'increase', targetValue: 20 } }
+  const count = { key: 'days', label: 'Days', basis: 'count', aggregation: 'count', period: 'week', goal: { direction: 'increase', targetValue: 3 } }
+  const t = numberOf({ presets: [{ id: 'a', value: 5, op: 'add' }], entry: { method: 'manual', min: 1, max: 40, step: 2 }, goal: { type: 'reach', aggregation: 'sum', targetValue: 20, checkpoints: [{ value: 10 }] }, metrics: [metric, count] })
+  const opened = F.draftFromTracker(t)
+  const tenths = F.setPrecision(opened, 1)
+  ok(tenths.config.presets[0].value === '5' && tenths.goal.targetValue === 200, 'the draft at one decimal place')
+  const free = saved(opened, tenths, t, 0)
+  ok(free.scale === 1 && free.presets[0].value === 50 && free.goal.targetValue === 200 && free.goal.checkpoints[0].value === 100, 'nothing logged: all of it at one place')
+  ok(free.metrics[0].goal.targetValue === 200 && free.metrics[1].goal.targetValue === 3, 'a metric’s target too, a count’s left')
+  ok(same(free.entry, { method: 'manual', min: 10, max: 400, step: 20 }), `and the bounds stored beside them (${JSON.stringify(free.entry)})`)
+  const held = saved(opened, tenths, t, 1)
+  ok(same(held, t.value), `a first entry meanwhile holds the precision, so nothing moves (${JSON.stringify(held)})`)
+  // Figures typed at the unsaved precision are the figures they read.
+  const typed = { ...tenths, config: { ...tenths.config, presets: [{ ...tenths.config.presets[0], value: '7' }] }, goal: { ...tenths.goal, targetValue: 250 }, metrics: [{ ...metric, goal: { ...metric.goal, targetValue: 300 } }, count] }
+  const h2 = saved(opened, typed, t, 1)
+  ok(h2.scale === 0 && h2.presets[0].value === 7 && h2.goal.targetValue === 25 && h2.goal.checkpoints[0].value === 10 && h2.metrics[0].goal.targetValue === 30, 'edited ones are written at the stored precision')
+  // Another device changed the precision while this form was open.
+  const now = { ...t, value: { ...t.value, scale: 1, presets: [{ id: 'a', value: 50, op: 'add' }], goal: { ...t.value.goal, targetValue: 200, checkpoints: [{ value: 100 }] }, metrics: [{ ...metric, goal: { ...metric.goal, targetValue: 200 } }, count], entry: { method: 'manual', min: 10, max: 400, step: 20 } } }
+  ok(same(saved(opened, { ...opened, name: 'Miles' }, now, 0), { ...now.value, name: 'Miles' }), 'changed elsewhere: another edit leaves it')
+  const more = saved(opened, { ...opened, config: { ...opened.config, presets: [{ ...opened.config.presets[0], value: '8' }] }, goal: { ...opened.goal, targetValue: 30 } }, now, 0)
+  ok(more.scale === 1 && more.presets[0].value === 80 && more.goal.targetValue === 300 && more.goal.checkpoints[0].value === 100, 'and what is edited is written at it')
+})
+
+group('Save: what it measures arriving locked leaves the figures in the record’s unit', () => {
+  const t = numberOf({ presets: [{ id: 'a', value: 5, op: 'set' }], goal: { type: 'reach', aggregation: 'sum', targetValue: 20 } })
+  const opened = F.draftFromTracker(t)
+  const metres = F.setMeasure(opened, 'distance', 'km', { system: 'metric' })
+  ok(metres.goal.targetValue === 20000000, 'the draft in metres')
+  ok(same(saved(opened, metres, t, 1), t.value), 'locked as a plain amount: 5 km and 20 km stay 5 and 20')
+  const typed = { ...metres, goal: { ...metres.goal, targetValue: 25000000 } }
+  ok(saved(opened, typed, t, 1).goal.targetValue === 25, 'a target typed meanwhile reads the same')
+  const free = saved(opened, metres, t, 0)
+  ok(free.dimension === 'distance' && free.scale === 3 && free.presets[0].value === 5000000 && free.goal.targetValue === 20000000, 'nothing logged: all of it measured')
+  // And a record made to measure elsewhere.
+  const m = { ...t, value: free }
+  const back = saved(opened, { ...opened, goal: { ...opened.goal, targetValue: 30 } }, m, 3)
+  ok(back.scale === 3 && back.goal.targetValue === 30000000 && back.presets[0].value === 5000000, 'measured elsewhere: 30 km is written in metres')
+  const other = F.setMeasure(F.draftFromTracker(m), '', null, { system: 'metric' })
+  ok(same(saved(F.draftFromTracker(m), other, m, 2), m.value), 'and one that measures stays so once logged')
+})
+
+group('Save: a form’s column keeps its precision and what is set on it', () => {
+  const f = { uri: 'at://did:plc:me/to.atpota.tracker.dataset/d', rkey: 'd', substrate: 'dataset', value: { name: 'Lifts', inputMethod: 'form', visibility: 'public', fields: [{ key: 'weight', label: 'Weight', type: 'number', unit: 'kg', scale: 0 }, { key: 'feel', label: 'Feel', type: 'rating', min: 1, max: 5 }], goal: { type: 'reach', basis: 'field', key: 'weight', aggregation: 'latest', targetValue: 90 }, metrics: [{ key: 'best', label: 'Best', basis: 'field', field: 'weight', aggregation: 'max', period: 'all', goal: { direction: 'increase', targetValue: 100 } }] } }
+  const opened = F.draftFromTracker(f)
+  const col = (d, p) => F.setColumns(d, d.config.fields.map((r) => (r.key === 'weight' ? { ...r, ...p } : r)))
+  const tenths = col(opened, { scale: 1 })
+  ok(tenths.goal.targetValue === 900 && tenths.metrics[0].goal.targetValue === 1000, 'a column’s precision takes the goal and targets on it along')
+  const free = saved(opened, tenths, f, 0)
+  ok(free.fields[0].scale === 1 && free.goal.targetValue === 900 && free.metrics[0].goal.targetValue === 1000, 'nothing logged: saved so')
+  ok(same(saved(opened, tenths, f, 1), f.value), `logged: all of it stays (${JSON.stringify(saved(opened, tenths, f, 1))})`)
+  const lb = F.setColumnMeasure(opened, opened.config.fields[0].id, 'mass', 'kg', { system: 'metric' })
+  ok(lb.goal.targetValue === 900000 && same(saved(opened, lb, f, 1), f.value), 'and one made to measure')
+  // 3.22: a rating column's range is part of its answers.
+  const wide = F.setColumns(opened, opened.config.fields.map((r) => (r.key === 'feel' ? { ...r, rating: { ...r.rating, min: 0, max: 10 } } : r)))
+  const feel = (v) => v.fields.find((x) => x.key === 'feel')
+  ok(feel(saved(opened, wide, f, 0)).max === 10, 'a rating column’s range is open until something is logged')
+  ok(feel(saved(opened, wide, f, 1)).min === 1 && feel(saved(opened, wide, f, 1)).max === 5, 'then it is fixed with its type')
+})
+
+group('a lock that arrives while the form is open (heldDraft)', () => {
+  const t = numberOf({ presets: [{ id: 'a', value: 5, op: 'set' }], goal: { type: 'reach', aggregation: 'sum', targetValue: 20 } })
+  const opened = F.draftFromTracker(t)
+  const tenths = { ...F.setPrecision(opened, 1), name: 'Far' }
+  ok(F.heldDraft(opened, tenths, t, F.locksFor(t, 0)) === tenths, 'nothing logged: the same draft')
+  ok(F.heldDraft(opened, opened, t, F.locksFor(t, 1)) === opened, 'nothing astray: the same draft')
+  const h = F.heldDraft(opened, tenths, t, F.locksFor(t, 1))
+  ok(h.config.scale === 0 && h.config.presets[0].value === '5' && h.goal.targetValue === 20 && h.name === 'Far', 'the precision goes back, its figures with it, the name stays')
+  ok(F.heldDraft(opened, h, t, F.locksFor(t, 1)) === h, 'and it settles there')
+  const counter = { ...opened, inputMethod: 'counter' }
+  ok(F.heldDraft(opened, counter, t, F.locksFor(t, 1)).inputMethod === 'value', 'how you log it goes back too')
+  const g = { uri: 'at://x/to.atpota.tracker.game/g', rkey: 'g', substrate: 'game', value: { name: 'Darts', format: 'solo', roundFields: [{ key: 'feel', label: 'Feel', type: 'rating', min: 1, max: 5 }], scoring: { basis: 'rounds' }, visibility: 'public' } }
+  const gd = F.draftFromTracker(g)
+  const gw = { ...gd, config: { ...gd.config, roundFields: gd.config.roundFields.map((r) => ({ ...r, rating: { ...r.rating, max: 10 } })) } }
+  ok(F.heldDraft(gd, gw, g, F.locksFor(g, 1)).config.roundFields[0].rating.max === 5, 'and a scorecard’s rating column')
+})
+
+group('Save: a figure reads the same whatever the precision or measure it lands in', () => {
+  const read = (v, stored) => {
+    if (!U.isDimension(v.dimension)) return stored / 10 ** (v.scale || 0)
+    return U.toDisplay(U.fromStored ? U.fromStored(v.dimension, stored) : stored / 10 ** U.DIMENSIONS[v.dimension].scale, v.dimension, 'km')
+  }
+  let bad = 0
+  for (const from of [0, 1, 2]) for (const to of [0, 1, 2]) for (const other of [0, 1, 2]) for (const n of [0, 1]) {
+    const at = (x, p) => x * 10 ** p
+    const t0 = numberOf({ scale: from, presets: [{ id: 'a', value: at(5, from), op: 'add' }], goal: { type: 'limit', aggregation: 'sum', targetValue: at(20, from) } })
+    const opened = F.draftFromTracker(t0)
+    const mine = F.setPrecision(opened, to)
+    const now = numberOf({ ...t0.value, scale: other, presets: [{ id: 'a', value: at(5, other), op: 'add' }], goal: { type: 'limit', aggregation: 'sum', targetValue: at(20, other) } })
+    const v = saved(opened, { ...mine, goal: { ...mine.goal, targetValue: at(30, to) } }, now, n)
+    if (read(v, v.presets[0].value) !== 5 || read(v, v.goal.targetValue) !== 30) bad++
+    if (n && v.scale !== other) bad++
+  }
+  ok(bad === 0, `5 and 30 read 5 and 30 (${bad} wrong)`)
+})
+
+group('a free amount connected at another precision (rescaleAmount)', () => {
+  const v = { goal: { type: 'reach', targetValue: 20 }, presets: [{ id: 'a', value: 5, op: 'add' }], entry: { min: 1, max: 40 }, metrics: [{ key: 'm', basis: 'value', aggregation: 'sum', period: 'week', goal: { direction: 'increase', targetValue: 'soon' } }] }
+  const out = F.rescaleAmount(v, 0, 2)
+  ok(out.goal.targetValue === 2000 && out.presets[0].value === 500 && same(out.entry, { min: 100, max: 4000 }), 'the goal, the picks and the daily bounds move')
+  ok(!('metrics' in out), 'a target that isn’t a number is left, never written as 0')
+  ok(same(F.rescaleAmount(v, 1, 1), {}), 'the same precision: nothing')
+  ok(!('goal' in F.rescaleAmount({ goal: { type: 'reach', basis: 'count', targetValue: 12 } }, 0, 2)), 'a count is no amount')
+  const d = F.setPrecision({ ...F.draftFromTracker(numberOf({ goal: { type: 'reach', basis: 'count', targetValue: 12 } })) }, 1)
+  ok(d.goal.targetValue === 12, 'nor in the form (setPrecision)')
+})
+
+group('a pace target names its distance whole (paceLegend)', () => {
+  const pace = { key: 'pace', label: 'Pace', basis: 'ratio', field: 'moving', over: 'distance', aggregation: 'sum', period: 'month' }
+  const legend = (sport, system) => MF.paceLegend(TM.metricTargetSpec(madeWorkout(sport), pace, { system, owner: true }))
+  ok(legend('swim', 'metric') === 'Pace per 100 m' && legend('swim', 'imperial') === 'Pace per 100 yd', `a swim’s (${legend('swim', 'metric')})`)
+  ok(legend('row', 'metric') === 'Pace per 500 m', 'a row’s')
+  ok(legend('run', 'metric') === 'Pace per km' && legend('run', 'imperial') === 'Pace per mi', 'a run’s')
+})
+
+group('Save: a project’s steps, only what was changed of each (mergeMilestones)', () => {
+  const uri = 'at://did:plc:me/to.atpota.tracker.number/run'
+  const rows = [{ id: 'a', title: 'Plan' }, { id: 'b', title: 'Tiles' }, { id: 'c', title: 'Paint' }].map((r) => ({ ...r, trackerUri: undefined }))
+  const stored = [{ id: 'a', title: 'Plan', order: 0, trackerUri: uri }, { id: 'b', title: 'Tiles', done: true, doneAt: 'x', order: 1 }, { id: 'c', title: 'Paint', done: false, order: 2 }]
+  const rename = rows.map((r) => (r.id === 'b' ? { ...r, title: 'Lay tiles' } : r))
+  const out = F.mergeMilestones(stored, rename, rows)
+  ok(out[0].trackerUri === uri && !('done' in out[0]), 'a step linked meanwhile stays linked')
+  ok(out[1].title === 'Lay tiles' && out[1].done === true && out[1].doneAt === 'x', 'the one renamed is renamed, still done')
+  const elsewhere = [{ id: 'a', title: 'Plan it', order: 0, done: false }, { id: 'n', title: 'Grout', order: 1, done: false }, { id: 'c', title: 'Paint', order: 2, done: false }]
+  const m = F.mergeMilestones(elsewhere, [...rename, { id: 'z', title: 'Clean up' }], rows)
+  ok(same(m.map((x) => [x.id, x.title, x.order]), [['a', 'Plan it', 0], ['b', 'Lay tiles', 1], ['n', 'Grout', 2], ['c', 'Paint', 3], ['z', 'Clean up', 4]]), `renamed, added and removed elsewhere (${JSON.stringify(m.map((x) => x.id))})`)
+  ok(same(F.mergeMilestones(elsewhere, [...rows, { id: 'z', title: 'Z' }], rows).map((x) => x.id), ['a', 'n', 'c', 'z']), 'one removed elsewhere and untouched here stays gone')
+  ok(same(F.mergeMilestones(stored, rows.filter((r) => r.id !== 'b'), rows).map((x) => x.id), ['a', 'c']), 'one removed here goes')
+  ok(same(F.mergeMilestones(elsewhere, [rows[2], rows[0], rows[1]], rows).map((x) => x.id), ['c', 'a', 'n']), 'moved here: this order, one added elsewhere after the step it follows')
+  const swapped = [{ ...stored[2], order: 0 }, { ...stored[0], order: 1 }, { ...stored[1], order: 2 }]
+  ok(same(F.mergeMilestones(swapped, rename, rows).map((x) => [x.id, x.order]), [['c', 0], ['a', 1], ['b', 2]]), 'moved elsewhere: that order stays')
+  const un = F.mergeMilestones(stored, rows.map((r) => (r.id === 'a' ? { ...r, trackerUri: null } : r)), [{ ...rows[0], trackerUri: uri }, rows[1], rows[2]])
+  ok(!('trackerUri' in un[0]) && un[0].done === false, 'unlinked here: a step you tick')
+  const re = F.mergeMilestones(stored, rows.map((r) => (r.id === 'c' ? { ...r, trackerUri: uri } : r)), rows)
+  ok(re[2].trackerUri === uri && !('done' in re[2]), 'linked here')
+  // The rows open in the order they are drawn in.
+  const p = { uri: 'at://x/to.atpota.tracker.project/p', substrate: 'project', value: { name: 'Kitchen', milestones: [{ id: 'q', title: 'Second', order: 1 }, { id: 'p', title: 'First', order: 0 }] } }
+  ok(same(F.draftFromTracker(p).config.milestones.map((r) => r.id), ['p', 'q']), 'as drawn, not as stored')
+})
+
 console.log(`\n${checks - failures} of ${checks} checks passed`)
 if (failures) process.exit(1)
