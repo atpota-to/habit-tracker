@@ -88,6 +88,7 @@ export function deleteWrites(collection, rkeys) {
  */
 export const DEVICE_KEYS = [
   { key: 'tracker-cache-v2-', store: 'local', per: 'account' },
+  { key: 'tracker-only-here-', store: 'local', per: 'account' },
   { key: 'tracker-checkin-device-', store: 'local', per: 'account' },
   { key: 'tracker-checkin-later-', store: 'local', per: 'account' },
   { key: 'tracker-home-letgo-', store: 'local', per: 'account' },

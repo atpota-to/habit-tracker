@@ -35,8 +35,8 @@ src/
     RecordRoute.jsx     the record permalinks: a tracker, a challenge, an entry
                         or an area (a folder)
     OverlayHost.jsx     draws app/overlays.js: the composer, the log sheet,
-                        the report sheet, the import sheet and Accounts,
-                        each in an error boundary
+                        the report sheet, the import sheet, Accounts and
+                        Leave the app?, each in an error boundary
     Composer.jsx        the Bluesky composer, drawn by OverlayHost
     SyncStatus.jsx      the offline and syncing words; syncWords.js picks them, pure
     RunningClock.jsx    the strip for the one running clock
@@ -483,7 +483,10 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
   `state/router.js`, so a store callback or a toast's action can move.
   `goBack` and `useBack` are the way out of a sub-page: back in history when
   the app pushed the page, else replace it with the parent, so a page opened
-  cold from a shared link still leads into the app. The one legacy opener
+  cold from a shared link still leads into the app. A page that deletes its
+  own record leaves by `useLeaveRecord(uri, fallback)`: back past every page
+  of that record (`state/router.js#getTrail`), so Back never opens one that is
+  gone, and the delete runs once the page has gone. The one legacy opener
   the store still calls, `openBskyCompose`, stays in `state/uiStore.js`
   (rule 10). The other legacy names (`openDetail`, `openHistory`,
   `openChallengeDetail`, `openUserProfile`, `closeSheet`) are kept as aliases
@@ -569,7 +572,10 @@ by `app/OverlayHost.jsx`, which the root mounts above the gate: the log sheet
 (`openLogSheet`, `screens/log/LogSheet.jsx`), the report sheet (`openReport`,
 `screens/moderation/ReportSheet.jsx`), a workout's import sheet
 (`openImportSheet`, `screens/tracker/workout/ImportSheet.jsx`, P8.6), the
-Accounts sheet (`openAccounts`, `screens/accounts/AccountsSheet.jsx`, P9.1)
+Accounts sheet (`openAccounts`, `screens/accounts/AccountsSheet.jsx`, P9.1),
+the question before a trip to another site would lose a change (`leave`,
+`screens/accounts/LeaveSheet.jsx`, asked for through
+`state/uiStore.js#askToLeave`, since a hook never imports the app)
 and the Bluesky composer (`app/Composer.jsx`). The store asks for the composer through
 `state/uiStore.js#openBskyCompose` (rule 10); one that arrives during a
 check-in or over another overlay is held until nothing holds it

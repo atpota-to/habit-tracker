@@ -403,8 +403,8 @@ means it returns a Promise. Every write is OFF unless marked NET.
 
 | Call | Does | Mode |
 |---|---|---|
-| `initTrackers(agent, did, handle?)` | paints the snapshot `tracker-cache-v2-<did>`, binds `state/checkinDevice.js` to the DID, attaches the online listener, counts the outbox, then flush and load. Idempotent per DID; a different DID resets the store first | `app/effects/useBoot.js` calls it once signed in (§5.2) |
-| `resetTrackers({ forgetSnapshot })` | sign-out: memory back to empty and no agent; a load or drain still in flight drops its result. `forgetSnapshot` also deletes the snapshot and this device's check-in times and Later. The outbox is kept (its ops are keyed by DID and drain at the next sign-in) | `useAuth().logout` |
+| `initTrackers(agent, did, handle?)` | paints the snapshot `tracker-cache-v2-<did>` and what only this device knows (`tracker-only-here-<did>`: `recount`, §2.13, and a clock on a private tracker; apart, so that another tab's snapshot never takes it back), binds `state/checkinDevice.js` to the DID, attaches the online listener, counts the outbox, then flush and load. Idempotent per DID; a different DID resets the store first | `app/effects/useBoot.js` calls it once signed in (§5.2) |
+| `resetTrackers({ forgetSnapshot })` | sign-out: memory back to empty and no agent; a load or drain still in flight drops its result. `forgetSnapshot` also deletes the snapshot, `tracker-only-here-<did>` and this device's check-in times and Later. The outbox is kept (its ops are keyed by DID and drain at the next sign-in) | `useAuth().logout` |
 | `load()` async | reads every collection in parallel. A collection whose read fails keeps what the store holds and the load counts as partial (`loadedAt` stays, `settledAt` moves); a failed entries read fails the whole load and keeps everything. Every write still queued or in flight is laid back over the result (`overlayLocalWrites`), so a record written while the reads ran doesn't vanish. Then it merges the space bundles (a space's entries that didn't read are kept for every tracker of it still there, however many loads fail), resolves a pending referrer and forward-syncs connected trackers, archived ones aside. Started from `error`, it keeps `error` and sets `retrying` | NET (no-op offline) |
 | `refresh()` async | flush, then load, then the Bluesky posts that are due (§2.19) (pull to refresh) | NET |
 | `flush()` → Promise | drains the outbox oldest `ts` first, except that a private part (an `entryPart` or `folderPart` op) goes after every queued op on the public record it follows (its entry and its tracker, or its folder: `drainOrder`), and an entry or folder write refused for good decides that rkey's live part op before it is itself dropped (`partDecision`: the part op's versions riding with refused writes go, and it is put back as the newest left that is tagged 0 (the host's part, or one written alone) or rode with a write this tab saw land, with any later put whose write's answer never came merged over it, or deleted when that is the host's part already; while a newer write of the record is queued it waits for the next pass); a retried failure leaves that op taken (`_tried`: it may have landed), so an edit over it starts its own `since`; a concurrent caller gets the in-flight promise, so `await flush()` really waits. A public put whose record names a space URI anywhere is dropped before it is sent (the leak rule's backstop, toast "A change that would have made private space data public wasn't saved."). A retryable error (offline, no status, 5xx, 408, 429, or the codes `FRONTEND_SESSION_INVALID`, `OAUTH_SESSION_MISSING` and `VALIDATION_TRANSIENT_ERROR`) stops the drain and leaves the rest queued. An answer that isn't the host's word (`isUnclear`: a 404 without a name a host gives one, `XRPCNotSupported` included, since the backend's SDK calls a bare 404 that; any other 4xx with no error name, which the backend passes on as `HOST_UNCLEAR`, `backend/lib/unclear-answer.js`, but for the ones about the request itself: 400, 413, 414, 415, 422 and 431, `utils/unclearAnswer.js`) keeps that op and the parts that follow it, and the drain goes on: later passes send such ops last, the one asked longest ago first, and three such answers in a row end the pass. It is never dropped; the sync words count it as any change that waits. A space's own `MethodNotImplemented`, 501 or `XRPCNotSupported` is final. Any other error drops the op: dropped **puts** are said in one toast ("A change couldn't be saved and was reverted.", or "N changes couldn't be saved and were reverted.": a pass that drops more while it is up replaces it with the running count) and reload once the pass ends, a dropped **delete** goes silently. A dropped put of a tracker record is noted in `refused` (§1.2); a refusal a screen has claimed (`claimRefused`) is left out of the toast's count | NET |
@@ -424,7 +424,11 @@ key replaces the queued op. An op IndexedDB won't take (no room, no database)
 is held in this page's memory and sent all the same (`isStored()` false, an
 app update's reload waits: §5.5); it is stored as soon as it can be, and
 "Couldn’t queue an offline change." is said only when it can't be sent now
-either.
+either, and not beside a question that says it (`flush({ asks: true })`).
+While there is one, closing or reloading the tab gets the browser's own
+question, and a trip to another site (`useAuth().login`, `requestAccess`,
+Stripe) sends it first or asks (`hooks/useAuth.js#mayLeave`, the `leave`
+overlay); `outbox.letGo()` says the person knows, so nothing asks twice.
 
 ### 2.2 Logging, by input method
 
@@ -612,7 +616,7 @@ wasn't saved."); the drain drops either if one is ever queued.
 `hooks/useArea.js#useArea(uri, { now, did })` →
 `{ folder, part, gate, model, drawn, items, candidates(query), add(uris),
 remove(uri), move(uri, ±1), saveDetails({ name, description }),
-deleteArea({ leave }) }`: the folder (your area, or null), `folderPartOf`,
+deleteArea() }`: the folder (your area, or null), `folderPartOf`,
 `areaGateFor`, the join (`areas.js#areaMembers` over `useAreaPartsState()`'s
 `privateRead`), what it draws (every tracker and project, and each challenge
 `hooks/useChallengeList.js` holds), the challenge rows' items, and the edits,
@@ -954,7 +958,7 @@ date field is the source's usual one, `usualDateField`); filter ops
 `FILTER_OPS`; summaries with `summarizeEntries`. A count is told from the days
 held when it is queued, in one step, so a day logged or a tracker deleted
 while the source was read stands. A tracker told to count another way is in
-the snapshot (`recount`) until it has been counted again, so a reload before
+`tracker-only-here-<did>` (`recount`) until it has been counted again, so a reload before
 that still does it. `deriveEntries` works out a
 `distinct` value's first day over every record read and only then cuts to the
 window, so the preview, an import and the forward sync agree. A source is
@@ -1464,7 +1468,8 @@ queues, sends or reads anything of an account.
 out), `openBillingPortal(oauthClient)` (form POST of the session token),
 `fetchSupportInfo(oauthClient)` → `{ ok, supporter: { active, tier, source, sources } | null,
 stripeConfigured: bool | null }` (never throws; `ok: false` with both unknown
-when it couldn't ask; `hooks/useSupportInfo.js`). `supporter` is the union of
+when it couldn't ask; `hooks/useSupportInfo.js`, whose two trips to Stripe go
+on `useAuth().mayLeave()`: §2.1). `supporter` is the union of
 every provider (`sql/027`, `docs/SUPPORTERS.md`): `source` the newest that
 counts (`stripe`, `apple` or `patreon`), `sources` all that count now.
 Show Stripe when `stripeEnabled && stripeConfigured !== false`. What the
@@ -2118,7 +2123,7 @@ signed out and during first run included; homes follow `architecture.md`
 | `ScrollRestoration`, `app/useRouteFocus.js` | scroll: top on a push, restored on Back. Focus (`useRouteFocus`, in Shell, FocusLayout, PublicLayout, the sign-in frame and the landing): after a route change focus moves to the new screen's `<main id="main">` unless the screen put it inside itself; Back to a page puts it on the control that opened the page you are leaving, else on `<main>`; the first page of a visit is left alone (the skip link) |
 | `app/effects/PreferencesSync.jsx` | applies `preferences` to the page, skipping repeats: theme (`app/theme.js#setTheme`), haptics (`setHapticsEnabled`). Not units: the store sets the units viewer itself, before its listeners run (§2.16) |
 | `app/effects/Toaster.jsx` + `ui/Toast` | `role="status" aria-live="polite"` in a region named "Messages", a close button, one action button (it runs, then the toast goes), error tone with an icon and words; a toast that goes with focus in it puts focus on `<main>` (an open sheet keeps it). Its timer waits while focus or the pointer is in it (`toastStore.holdToast`); one with an action lives at least 8s (`ACTION_TTL`). Above the tab bar on a phone (above a page's own foot, `--tabbar-h`, and a sticky Save), bottom right on desktop, in the band right of a column marked `data-column="main"` (`--toast-band`, at least 280px); at the top while a sheet is open on a phone; on the check-in's page, under its bar on a phone and top right beside its column on desktop. A toast pushed with `{ dismissible: false }` (`effects/useStateToast.js`: `SignInPrompt`, `LoadErrorPrompt`) has no close button and stays; while one is up the Toaster publishes their height plus the region's gap on `<html>` as `--toast-hold`, which moves the check-in's page (its sync line, then the card) down on a phone, and elsewhere `--toast-room` (from the window's bottom edge to its top, and a 16px gap; on desktop only while it reaches over the main column), which the shell's and FocusLayout's end and scroll padding take and a phone foot grows by (`--toast-foot-room`); a control focused under it is scrolled clear (`app/useFocusClear.js`) (spec §10.5) |
-| `app/OverlayHost.jsx` | draws the app-wide overlays (`app/overlays.js` kinds `compose`, `log`, `report`, `import`, a workout's Import from a file, P8.6: `openImportSheet(trackerUri)`, `screens/tracker/workout/ImportSheet.jsx`, and `accounts`, P9.1: `openAccounts(intent?)`, `screens/accounts/AccountsSheet.jsx`) and registers the composer hand-off with `state/uiStore.js`; a held one (asked for during a check-in, or over another overlay) opens at the first moment nothing holds it. An error boundary (`OverlayBoundary`) closes a sheet that fails to load (its chunk not cached, offline) or throws while drawing, with a toast ("That needs a connection the first time. Try again when you're back online." offline, else "Couldn't open that. Try again."), rather than taking the screen under it to the route's error page. Signed out (`useSignedOut`) all five kinds need an account (`NEEDS_ACCOUNT`, from `overlays.js#OVERLAY_NEEDS_ACCOUNT`): one asked for is never drawn and is closed at once (held ones are released first, then closed), so it holds nothing else back |
+| `app/OverlayHost.jsx` | draws the app-wide overlays (`app/overlays.js` kinds `compose`, `log`, `report`, `import`, a workout's Import from a file, P8.6: `openImportSheet(trackerUri)`, `screens/tracker/workout/ImportSheet.jsx`, and `accounts`, P9.1: `openAccounts(intent?)`, `screens/accounts/AccountsSheet.jsx`, and `leave`, §2.1: `screens/accounts/LeaveSheet.jsx`) and registers the composer hand-off and `leave`'s question with `state/uiStore.js`; a held one (asked for during a check-in, or over another overlay) opens at the first moment nothing holds it. An error boundary (`OverlayBoundary`) closes a sheet that fails to load (its chunk not cached, offline) or throws while drawing, with a toast ("That needs a connection the first time. Try again when you're back online." offline, else "Couldn't open that. Try again."), rather than taking the screen under it to the route's error page. Signed out (`useSignedOut`) all five kinds need an account (`NEEDS_ACCOUNT`, from `overlays.js#OVERLAY_NEEDS_ACCOUNT`): one asked for is never drawn and is closed at once (held ones are released first, then closed), so it holds nothing else back |
 | `app/effects/LevelWatcher.jsx` | waits 1500 ms for the level to settle and adopts silently (`markLevelClaimed`) only after a complete load (`loadedAt`); a rise toasts `Level N · <title>` with "See it" → achievements, then `markLevelClaimed`; never lowers `claimedLevel` |
 | `app/effects/GoalWatcher.jsx` | celebrates goal met, project 100%, toggle streak milestones and a goal's checkpoint first reached (D-30 §11: "Halfway reached · Books"), only on a real false-to-true change (first observation is silent; a goal edited since the snapshot before, `goalSignature`, takes where it stands as its baseline, so a lower target or Start again's Undo celebrates nothing); the pure diff is `utils/completions.js` (`checkpointKey`, the `checkpoint` event); waits while celebrations are held |
 | `app/effects/ReconcileTimerWatcher.jsx` | one toast per conflict key `trackerUri::startedAt` ("A timer was stopped on two devices", 8 s), action Resolve opens the tracker's page with `state.focus = 'reconcile'` (the "Stopped on two devices" card); held back while that page is open, which shows the card itself |
@@ -2382,7 +2387,7 @@ viewer DID. What makes it work:
   it while `useSignedOut()`.
 - **`isPushed(location)` and `FIRST_OF_VISIT`** (`app/nav.js`). `isPushed` is
   true when the key isn't `'default'` and `state.firstOfVisit` isn't set;
-  `canGoBack`, `goBack`, `useGoBack`, `usePublicBack`,
+  `canGoBack`, `goBack`, `useGoBack`, `leaveRecord`, `usePublicBack`,
   `hooks/useYouBack.js#backParent`, `screens/tracker/Tracker.jsx`,
   `screens/challenge/Challenge.jsx`, `screens/profile/Profile.jsx#TabLink`
   and the three flows (`NewTracker`, `NewGroup`, `NewChallenge`) ask it.

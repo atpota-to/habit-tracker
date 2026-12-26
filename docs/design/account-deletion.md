@@ -512,6 +512,7 @@ again."
 | `tracker-backend-did` | which account is in | moves on | moves on, when it was this one |
 | `tracker-accounts` | the device's list | the entry stays, signed out | the entry goes |
 | `tracker-cache-v2-<did>` | the snapshot | removed | removed |
+| `tracker-only-here-<did>` | what only this device knows: a clock on a private tracker, what still has to be counted again | removed | removed |
 | `tracker-checkin-device-<did>`, `tracker-checkin-later-<did>`, `tracker-home-letgo-<did>` | check-in times, Later, Let go | removed | removed |
 | `tracker-spaces-<did>`, `tracker-spaces-support-<did>` | the spaces, and whether they work | removed | removed |
 | `tracker-push-sent-<did>` | what the server was told of reminders | removed | removed |

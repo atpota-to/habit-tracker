@@ -38,7 +38,9 @@
  *   oauth-client-backend.js   asking for access given elsewhere learns of it
  *   hooks/useAuth.js, screens/accounts/useSignOutOther.js   "Sign out again to
  *     discard it." is answered once it could be read (utils/readFirst.js), and
- *     the end of a double press signs nobody else out
+ *     the end of a double press signs nobody else out. A trip to another site,
+ *     or closing the tab, asks first while a change is kept nowhere else
+ *     (state/outbox.js#losesUntold)
  *   utils/images.js   no picked file goes up as it is: every one is drawn
  *     again, in the format that keeps it, under the cap
  *
@@ -1349,11 +1351,13 @@ export class BackendOAuthClient {
   async initialize() { return { authenticated: true, session: { did: this.userDid } } }
   async signOut() { this.left.push('signed out'); return { next: null } }
   async switchTo(did) { this.left.push(did); return { ok: true } }
+  signIn(handle) { this.left.push('to sign in as ' + handle) }
+  async requestAccess() { this.left.push('to give access'); return { redirecting: true } }
 }`
 /** The app signed in as ME in a browser with no database, one drink logged. */
 async function unstoredLog() {
   device()
-  const saw = { left: [], puts: 0, down: true }
+  const saw = { left: [], said: [], puts: 0, down: true }
   const gone = () => {
     throw Object.assign(new Error('down'), { status: 503 })
   }
@@ -1367,8 +1371,21 @@ async function unstoredLog() {
     putRecord: async () => (saw.down ? gone() : ((saw.puts += 1), { data: {} })),
     deleteRecord: async () => (saw.down ? gone() : { data: {} }),
   }
-  globalThis.__client = { userDid: ME, left: saw.left }
-  const app = await load({ Auth: 'src/hooks/useAuth.js', Store: 'src/state/trackerStore.js', Sync: 'src/state/syncStore.js' }, { 'oauth-client-backend.js': CLIENT })
+  globalThis.__client = { userDid: ME, left: saw.left, said: saw.said }
+  // The browser's own question, asked by whoever listens for the page closing.
+  const closing = new Set()
+  globalThis.window = { addEventListener: (type, fn) => type === 'beforeunload' && closing.add(fn), removeEventListener: () => {}, location: { search: '' } }
+  globalThis.document = { addEventListener: () => {}, removeEventListener: () => {}, visibilityState: 'visible' }
+  saw.asksToClose = () => {
+    const e = { preventDefault: () => (e.asked = true), asked: false }
+    closing.forEach((fn) => fn(e))
+    return e.asked
+  }
+  const app = await load({ Auth: 'src/hooks/useAuth.js', Store: 'src/state/trackerStore.js', Sync: 'src/state/syncStore.js', Overlays: 'src/app/overlays.js', Ui: 'src/state/uiStore.js' }, {
+    'oauth-client-backend.js': CLIENT,
+    'toastStore.js': 'export const pushToast = (message) => globalThis.__client.said.push(message); export const dismissToast = () => {}; export const toastShowing = () => false',
+  })
+  app.Ui.setLeaveHandler(app.Overlays.leaveHandler) // as the root does
   await app.Auth.startAuth()
   app.Store.initTrackers({ com: { atproto: { repo, space: {} } } }, ME, 'me.test')
   for (let i = 0; i < 200 && app.Store.getTrackerState().status !== 'ready'; i++) await tick()
@@ -1378,6 +1395,8 @@ async function unstoredLog() {
 const nothingLeft = () => {
   delete globalThis.localStorage
   delete globalThis.__client
+  delete globalThis.window
+  delete globalThis.document
 }
 
 await check('leaving an account: a change the browser wouldn’t store is sent first', async () => {
@@ -1392,6 +1411,22 @@ await check('leaving an account: a change the browser wouldn’t store is sent f
   }
 })
 
+await check('…and what the question says isn’t said beside it', async () => {
+  const { Auth, Store, saw } = await unstoredLog()
+  try {
+    eq(await Auth.unkeptChanges(), 1)
+    await Store.flush()
+    await tick(20)
+    eq(saw.said, [], 'nor by a later pass')
+    await Store.logNumber(Store.getTrackerState().trackers[0], 4)
+    await Store.flush()
+    await tick(20)
+    eq(saw.said, ['Couldn’t queue an offline change.'], 'another change is')
+  } finally {
+    nothingLeft()
+  }
+})
+
 await check('…and when it can’t be, nobody leaves before they were told it is lost', async () => {
   const { Auth, Store, saw } = await unstoredLog()
   try {
@@ -1401,6 +1436,73 @@ await check('…and when it can’t be, nobody leaves before they were told it i
     eq([saw.left, Object.values(Store.getTrackerState().entriesByTracker).flat().length], [[], 1], 'still here, the drink with it')
     eq((await Auth.signOutEverywhere({ reload: false, unkept: 1 })).ok, true, 'and told, they may')
     eq(saw.left, ['signed out'])
+  } finally {
+    nothingLeft()
+  }
+})
+
+// Off to another site and back: signing in again, write access, Stripe (whose
+// two forms go on mayLeave's word, hooks/useSupportInfo.js).
+const TRIPS = {
+  'signing in again': (a) => a.login('me.test'),
+  'write access': (a) => a.requestAccess(['fm.teal.alpha.feed.play']),
+  Stripe: async (a) => (await a.mayLeave()) && globalThis.__client.left.push('to Stripe'),
+}
+
+await check('a trip to another site: a change the browser wouldn’t store is sent first', async () => {
+  for (const [what, go] of Object.entries(TRIPS)) {
+    const { Auth, Overlays, saw } = await unstoredLog()
+    try {
+      saw.down = false
+      await go(Auth)
+      eq([saw.puts > 0, saw.left.length, Overlays.getOverlays().open.length, saw.asksToClose()], [true, 1, 0, false], what)
+    } finally {
+      nothingLeft()
+    }
+  }
+})
+
+await check('…and when it can’t be, the person is asked, and may stay', async () => {
+  for (const [what, go] of Object.entries(TRIPS)) {
+    const { Auth, Overlays, saw } = await unstoredLog()
+    const asked = async () => {
+      for (let i = 0; i < 200 && !Overlays.getOverlays().open.length; i++) await tick()
+      const [o] = Overlays.getOverlays().open
+      eq([o?.kind, o?.payload.unkept], ['leave', 1], `${what}: asked`)
+      Overlays.closeOverlay(o.id)
+      return o.payload.answer
+    }
+    try {
+      let trip = go(Auth)
+      const twice = go(Auth)
+      ;(await asked())(false)
+      await Promise.all([trip, twice])
+      eq([saw.left, Overlays.getOverlays().open.length, saw.asksToClose()], [[], 0, true], `${what}: stayed, asked once for a double press`)
+      trip = go(Auth)
+      ;(await asked())(true)
+      await trip
+      eq([saw.left.length, saw.asksToClose()], [1, false], `${what}: left, and the browser doesn’t ask again`)
+    } finally {
+      nothingLeft()
+    }
+  }
+})
+
+await check('closing the tab: the browser asks only while a change is kept nowhere else', async () => {
+  const { Auth, Store, saw } = await unstoredLog()
+  try {
+    eq(saw.asksToClose(), true, 'not stored, and not sent')
+    saw.down = false
+    await Store.flush()
+    eq([saw.puts > 0, saw.asksToClose()], [true, false], 'sent')
+    const at = saw.left.length
+    Auth.login('me.test')
+    eq(saw.left.length, at + 1, 'with nothing to lose a sign-in starts at once')
+    saw.down = true
+    await Store.logNumber(Store.getTrackerState().trackers[0], 4)
+    eq(saw.asksToClose(), true, 'another')
+    eq((await Auth.signOutEverywhere({ reload: false, unkept: 1 })).ok, true)
+    eq(saw.asksToClose(), false, 'a sign-out that said it is lost is not asked about again')
   } finally {
     nothingLeft()
   }

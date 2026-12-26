@@ -33,6 +33,10 @@ private struct HealthPastQuestion: View {
     let preset: HealthPreset
     /// The blocker's place.
     private static let blocker = "blocker"
+    /// Since when it has been up. Where Apple has nothing left to ask it comes
+    /// up under the press on Continue, and the end of a double one there
+    /// answers nothing (`AskedAgain.reading`).
+    @State private var cameUp: ContinuousClock.Instant?
 
     var body: some View {
         let words = model.tools.words
@@ -47,14 +51,17 @@ private struct HealthPastQuestion: View {
                     if at.hasList { HealthPastList(model: model, at: at, preset: preset) }
                 }
             } footer: {
-                Button(HealthWords.cancel) { model.send(.cancel) }.buttonStyle(.concept(.secondary))
-                Button(HealthWords.pastPrimary(at.step, box: at.boxCount, preset, words)) { model.choosePast() }
+                Button(HealthWords.cancel) { if wasRead { model.send(.cancel) } }.buttonStyle(.concept(.secondary))
+                Button(HealthWords.pastPrimary(at.step, box: at.boxCount, preset, words)) { if wasRead { model.choosePast() } }
                     .buttonStyle(.concept(.primary, full: true, busy: at.waitsForList))
                     .disabled(at.hasList && at.step.hasFailed)
             }
             .onChange(of: model.stopped) { withAnimation { page.scrollTo(Self.blocker) } }
+            .onAppear { cameUp = .now }
         }
     }
+
+    private var wasRead: Bool { cameUp.map { AskedAgain.wasRead(since: $0, at: .now) } ?? false }
 
     private func cards(_ words: HealthWords.Context) -> some View {
         ChoiceGroup(legend: HealthWords.pastLegend(preset), selection: Binding { at.step.range } set: { model.send(.setRange($0)) }) {

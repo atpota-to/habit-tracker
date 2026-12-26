@@ -109,9 +109,9 @@ private struct TrackerSettingsForm: View {
     @Environment(\.healthEngine) private var engine
 
     /// One this tracker has no part for shows them all.
-    private var section: TrackerSettingsSection? {
+    private func section(_ health: HealthStanding) -> TrackerSettingsSection? {
         guard asked == .health || asked == .connection else { return asked }
-        let tracker = model.tracker, health = store.healthStanding(tracker)
+        let tracker = model.tracker
         return asked == .health && !health.hasSection || asked == .connection && !offersConnection(tracker, health) ? nil : asked
     }
 
@@ -124,6 +124,8 @@ private struct TrackerSettingsForm: View {
     var body: some View {
         let at = model.standing, changes = model.changes(at), spec = model.spec(at, changes)
         let name = SettingsWords.name(at.tracker), project = model.draft.substrate == .project
+        // Once for the page: ten years of days are in it.
+        let health = store.healthStanding(at.tracker), section = section(health)
         let title = section.map { SettingsWords.title($0, project: project) } ?? "Settings"
         FormPage {
             ScreenScaffold(
@@ -134,7 +136,7 @@ private struct TrackerSettingsForm: View {
                         VStack(alignment: .leading, spacing: 0) {
                             LoadNoticeView(notice: stale)
                                 .padding(.leading, 6).padding(.bottom, stale == nil ? 0 : Space.s4)
-                            sections(at, changes, spec: spec, project: project)
+                            sections(at, changes, spec: spec, project: project, only: section, health: health)
                                 .accessibilityElement(children: .contain)
                                 .accessibilityLabel(Text(verbatim: SettingsWords.form(name)))
                         }
@@ -156,7 +158,7 @@ private struct TrackerSettingsForm: View {
         .onDisappear { leaving.settle(false) }
         .onAppear {
             model.follow()
-            if section == .goal, router.hints.addCheckpoint.remove(model.uri) != nil { addsCheckpoint = true }
+            if asked == .goal, router.hints.addCheckpoint.remove(model.uri) != nil { addsCheckpoint = true }
         }
         .onChange(of: at.tracker) { model.follow() }
         .sheet(isPresented: Binding { removing != nil } set: { if !$0 { removing = nil } }) {
@@ -185,12 +187,13 @@ private struct TrackerSettingsForm: View {
 
     // MARK: The sections
 
-    private func shows(_ id: TrackerSettingsSection) -> Bool { section == nil || section == id }
-
+    /// - Parameter section: the one this page is; nil for them all.
     @ViewBuilder private func sections(
-        _ at: TrackerSettingsStanding, _ changes: TrackerSettingsDraft.Changes, spec: TrackerRef, project: Bool
+        _ at: TrackerSettingsStanding, _ changes: TrackerSettingsDraft.Changes, spec: TrackerRef, project: Bool,
+        only section: TrackerSettingsSection?, health: HealthStanding
     ) -> some View {
         let bare = section != nil, tracker = at.tracker
+        let shows = { (id: TrackerSettingsSection) in section == nil || section == id }
         VStack(alignment: .leading, spacing: Space.s8) {
             if shows(.details) {
                 DetailsSection(form: form(at), bare: bare) {
@@ -214,7 +217,6 @@ private struct TrackerSettingsForm: View {
             // another app says so.
             if shows(.checkins), bare || !Connections.hasConnection(tracker) { CheckinsSection(model: model, standing: at, bare: bare) }
             if shows(.sharing) { SharingSection(model: model, standing: at, bare: bare) }
-            let health = store.healthStanding(tracker)
             if shows(.connection), tracker.substrate?.isConnectable == true {
                 // Books and Films keep the connection they were made with.
                 if Library.libraryOf(tracker) != nil {

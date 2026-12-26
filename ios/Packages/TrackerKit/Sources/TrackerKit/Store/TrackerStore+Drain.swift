@@ -113,6 +113,7 @@ extension TrackerStore {
     /// `enqueue(op)`: built ops, queued and journaled, and a flush on its way.
     func enqueue(_ ops: [OutboxOp], starts: [String: PartStart] = [:]) {
         guard !ops.isEmpty, let did, mayWrite(did) else { return }
+        unstoredAnswered = false
         do {
             let queued = try addStamped(ops, starts: starts)
             for op in queued { journal.write(op) }
@@ -129,6 +130,7 @@ extension TrackerStore {
 
     /// A change is on this phone's screen and nowhere else.
     private func sayUnstored() {
+        guard !unstoredAnswered else { return }
         toasts.push("Couldn’t queue an offline change.", .error)
     }
 
@@ -254,14 +256,15 @@ extension TrackerStore {
     /// and with a pass's own checks (26-health-history.md §5.4). It waits for a
     /// pass under way, and one asked for meanwhile waits for it.
     ///
-    /// - Returns: nil when it wasn't sent for, being taken out or edited since.
+    /// - Returns: nil when it wasn't sent for: taken out, edited or held since,
+    ///   as by a sheet that opened during the wait.
     func sendPastCopy(_ copy: OutboxOp, of trackerURI: String) async -> PassEnd? {
         guard let did, copy.did == did else { return nil }
         let generation = generation
         // A pass of an earlier session's that is still out is waited for there.
         if leftPasses[did] != nil { await flush() }
         while generation == self.generation, let drain { await drain.task.value }
-        guard generation == self.generation, mayWrite(did), outbox.op(forKey: copy.key)?.id == copy.id else { return nil }
+        guard generation == self.generation, mayWrite(did), mayCopyPast(trackerURI), outbox.op(forKey: copy.key)?.id == copy.id else { return nil }
         let pass = Task { await drainOutbox(did: did, generation: generation, only: copy) }
         healthSession.past.sending = (trackerURI, Task { _ = await pass.value })
         let end = await pass.value
