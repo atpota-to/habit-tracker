@@ -191,10 +191,10 @@ private struct HealthPastRow: View {
         let note = HealthWords.pastRow(workout.standing)
         CheckboxRow(
             workout.label, description: workout.figure.isEmpty ? nil : workout.figure, note: note,
-            isOn: Binding { isOn } set: { model.send(.tick(workout.rkey, $0)) }, air: Space.s2
+            isOn: Binding { isOn } set: { model.send(.tick(workout.rkey, $0)) }, air: Space.s2,
+            spoken: [workout.label, Self.spoken(workout.figure), note].compactMap { $0 }.joined(separator: ", ")
         ) {}
             .disabled(!workout.canTick)
-            .accessibilityLabel(Text(verbatim: [workout.label, Self.spoken(workout.figure), note].compactMap { $0 }.joined(separator: ", ")))
     }
 
     /// "9.9 km · 36:20 · 3:40 /km" as it is said: "9.9 km, 36:20, 3:40 per

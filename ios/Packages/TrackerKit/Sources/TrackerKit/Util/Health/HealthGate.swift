@@ -166,14 +166,17 @@ public struct HealthActiveLink: Sendable, Hashable {
     public var nothingYet: Bool
     /// How far back it goes here; nil when it reads nothing here.
     public var past: HealthPastStanding?
+    /// The copies from before `FiguresWhere.copied`'s day; nil when it has none.
+    public var pastCopies: HealthPastCopies?
 
     public init(summary: HealthLinkSummary, saving: SavingState, limitedFrom: String? = nil, nothingYet: Bool,
-                past: HealthPastStanding? = nil) {
+                past: HealthPastStanding? = nil, pastCopies: HealthPastCopies? = nil) {
         self.summary = summary
         self.saving = saving
         self.limitedFrom = limitedFrom
         self.nothingYet = nothingYet
         self.past = past
+        self.pastCopies = pastCopies
     }
 }
 
