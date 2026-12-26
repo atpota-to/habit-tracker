@@ -42,7 +42,7 @@ import { progressFor, queueFor, streak } from '../src/utils/checkin.js'
 import { mergeOccurrenceValues, sameOccurrence } from '../src/utils/checkinFlowMerge.js'
 import { heldDraft, lockedKeys, lockedOnce, seedWith, unlockedDefs, withoutLocked } from '../src/utils/rowLocks.js'
 import { PRIVATE_LOCK_WORDS, joinPart, privateInputLocks } from '../src/utils/fieldPrivacy.js'
-import { MOVING_ERROR, bestPerField, blankDraft, draftToFields, fieldDisplay, fieldFigure, fieldHead, fieldKeyLine, missingRequired, movingError, rowToDraft } from '../src/utils/dataset.js'
+import { MOVING_ERROR, bestPerField, blankDraft, draftInSystem, draftToFields, fieldDisplay, fieldFigure, fieldHead, fieldKeyLine, missingRequired, movingError, rowToDraft } from '../src/utils/dataset.js'
 import * as W from '../src/utils/workout.js'
 import { SPACE_COPY } from '../src/constants/spaces.js'
 import {
@@ -936,6 +936,15 @@ group('a workout: its card and its moving time (P8.5, D-28)', () => {
     eq(d, { distance: '10.2', moving: '52:10', elevation: '', hr: '' }, 'a row reads its moving time as a clock')
     eq(draftToFields(cols, d, { tracker: wRun, seed: tenK }), tenK.value.fields, 'and writes it back as it was')
     eq(draftToFields(cols, { ...blankDraft(cols), distance: '10.2', moving: '52:10' }, { tracker: wRun }), [{ key: 'distance', value: 10200000 }, { key: 'moving', value: 3130 }], 'typed: 10.2 km and 52:10 → 10,200,000 and 3130 seconds')
+    eq(draftToFields(cols, { ...blankDraft(cols), distance: '10,2' }, { tracker: wRun }), [{ key: 'distance', value: 10200000 }], 'a decimal comma: 10,2 km is 10.2')
+    const weight = [{ key: 'kg', label: 'Weight', type: 'number', scale: 1, required: true }]
+    eq([draftToFields(weight, { kg: '62,5' }), missingRequired(weight, { kg: '62,5' }), draftToFields(weight, { kg: 'lots' })], [[{ key: 'kg', value: 625 }], [], []], 'in a plain column too')
+    const [km, mi] = [{ system: 'metric' }, { system: 'imperial' }]
+    const inMiles = (distance, seed) => draftInSystem(wRun, cols, { ...blankDraft(cols), distance, moving: '52:10' }, seed, km, mi)
+    eq([inMiles('10.2'), inMiles('10,2')].map((x) => [x.distance, x.moving]), [['6.34', '52:10'], ['6.34', '52:10']], 'units changed over an open form: its distance is moved, a decimal comma too')
+    eq(draftInSystem(wRun, cols, inMiles('10.2', tenK), tenK, mi, km).distance, '10.2', 'and back to the figure it was filled from')
+    const blank = blankDraft(cols)
+    ok(draftInSystem(wRun, cols, blank, null, km, mi) === blank, 'nothing to move: the same draft')
     eq(rowToDraft(cols, rowE('x', TODAY, [{ key: 'moving', value: 3725 }]), { tracker: wRun }).moving, '1:02:05', 'over an hour: h:mm:ss')
     eq(draftToFields(cols, { moving: '1:02:05' }, { tracker: wRun }), [{ key: 'moving', value: 3725 }], 'and reads back')
     eq(draftToFields(cols, { moving: '52' }, { tracker: wRun }), [{ key: 'moving', value: 3120 }], 'a bare number is minutes')

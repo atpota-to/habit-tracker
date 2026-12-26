@@ -98,7 +98,14 @@ import Testing
             #expect(Self.save(Self.draft(target: part), runs).problem == EditProblem(field: .target, message: "The target is a whole number, 1 or more."))
         }
         #expect(Self.save(Self.draft(target: "12"), runs).fields?.goal?.raw["targetValue"] == 12)
+        let glasses = B.with(B.november, ["template": ["inputMethod": "counter", "unit": "glasses", "scale": 0]])
+        for part in ["0.4", "0.5", "12.5"] {
+            #expect(Self.save(Self.draft(target: part), glasses).problem == EditProblem(field: .target, message: "The target is a whole number, 1 or more."))
+        }
+        #expect(Self.save(Self.draft(target: "12"), glasses).fields?.goal?.raw["targetValue"] == 12)
         #expect(Self.save(Self.draft(target: " 12 ")).fields?.goal?.raw["targetValue"] == 120)
+        #expect(Self.save(Self.draft(target: "62,5")).fields?.goal?.raw["targetValue"] == 625, "a decimal comma")
+        #expect(Self.save(Self.draft(target: "12,5"), glasses).problem?.message == "The target is a whole number, 1 or more.")
         #expect(Self.save(Self.draft("2026-11-01", "2026-11-20"), others: 3).problem == EditProblem(field: .end, message: EditLock.laterOnly.rawValue))
         #expect(Self.save(Self.draft("2026-11-01", "2026-11-20"), others: nil).problem == EditProblem(field: .end, message: EditLock.laterUnknown.rawValue))
         let shorter = Self.save(Self.draft("2026-11-01", "2026-11-20"))

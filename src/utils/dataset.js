@@ -59,7 +59,7 @@
 // for every column that isn't a workout's moving time (a plain form's 's'
 // duration included), they read exactly as before.
 
-import { fromStored, toStored } from './scale.js'
+import { fromStored, toStored, typedNumber } from './scale.js'
 import { formatNum } from './format.js'
 import { parseRollupExpr, evalRollup } from './analytics.js'
 import { dayKey, shortDate } from './dates.js'
@@ -428,8 +428,8 @@ export function draftToFields(fields = [], draft = {}, { tracker = null, seed = 
       if (isMeasured(tracker, { field: f.key })) {
         const seedFv = (seed?.value?.fields || []).find((x) => x && x.key === f.key)
         const seeds = seedFv && seedFv.value != null ? [{ stored: Number(seedFv.value) }] : []
-        stored = typedToStored(tracker, Number(val), { field: f.key, seeds })
-      } else stored = toStored(Number(val), f.scale || 0)
+        stored = typedToStored(tracker, typedNumber(val), { field: f.key, seeds })
+      } else stored = toStored(typedNumber(val), f.scale || 0)
       if (Number.isSafeInteger(stored)) out.push({ key: f.key, value: stored })
     }
   }
@@ -437,7 +437,30 @@ export function draftToFields(fields = [], draft = {}, { tracker = null, seed = 
 }
 
 // Typed text that reads as a number, whatever its size.
-const typedFigure = (val) => String(val ?? '').trim() !== '' && !Number.isNaN(Number(val))
+const typedFigure = (val) => String(val ?? '').trim() !== '' && !Number.isNaN(typedNumber(val))
+
+/**
+ * A draft whose reader changed units while it was open: each measured cell
+ * `from` one system (`{ system }`) `to` the other, one left as it was filled
+ * going through the stored figure it came from (`seed`, as draftToFields).
+ * The same draft when nothing moves.
+ */
+export function draftInSystem(tracker, defs, draft, seed, from, to) {
+  let next = null
+  for (const f of defs || []) {
+    const field = { field: f.key }
+    if (!isMeasured(tracker, field)) continue
+    const val = draft?.[f.key]
+    if (!typedFigure(val)) continue
+    const seedFv = (seed?.value?.fields || []).find((x) => x && x.key === f.key)
+    const seeds = seedFv && seedFv.value != null ? [{ stored: Number(seedFv.value) }] : []
+    const stored = typedToStored(tracker, typedNumber(val), { ...field, ...from, seeds })
+    if (stored == null) continue
+    next = next || { ...draft }
+    next[f.key] = inputText(tracker, storedToDisplayNumber(tracker, stored, { ...field, ...to }), { ...field, ...to })
+  }
+  return next || draft
+}
 
 /**
  * The columns whose typed figure is too large for a record to hold ("1e400",

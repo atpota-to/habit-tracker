@@ -4456,13 +4456,17 @@ the key and name checks) reads and writes exactly what it did before:
   left as it read keeps its exact stored figure (another client's minutes);
   push `{ key, value: kept ?? movingStored(f, secs) }`. Then toggle → always `{ key, value: val ? 1 : 0 }`;
   text → `{ key, text: trimmed }` when non-blank; choice → `{ key, choice }`
-  when truthy; else `String(val ?? '').trim() !== '' && !isNaN(Number(val))` →
-  measured: `stored = typedToStored(tracker, Number(val), { field: key, seeds })`
+  when truthy; else a figure as typed, `typedNumber(val)` (`scale.js`: `Number`,
+  its first "," read as "."; Swift the same name, beside `jsNumber`), when not
+  blank and not NaN →
+  measured: `stored = typedToStored(tracker, n, { field: key, seeds })`
   with `seeds = [{ stored: seed's value }]` when the seed row has one (07: a
   figure left as it read keeps its stored value), pushed when non-null;
-  else `{ key, value: toStored(Number(val), f.scale || 0) }`. **Never a
+  else `{ key, value: toStored(n, f.scale || 0) }`. **Never a
   top-level `value`** (R15). ('52:10' → 3130, '1:02:05' → 3725, '52' → 3120,
   '5:75' and '0.004' → left out; 3.3 mi → 5310835 and 3.25 mi unseeded → 5230368, metres at scale 3.)
+- `draftInSystem(tracker, defs, draft, seed, from, to)`: an open form whose
+  reader changed units (11 §8.2); `LogSheetState.draftInSystem` in Swift.
 - `missingRequired(fields, draft, opts = {})`: `opts` as `draftToFields`;
   required, not toggle, key not written → `{ key, label: label || key }`.
 - `movingError(fields, draft, { tracker = null })` (P8.5): the first moving

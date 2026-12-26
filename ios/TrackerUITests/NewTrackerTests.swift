@@ -70,6 +70,22 @@ nonisolated final class NewTrackerTests: XCTestCase {
         XCTAssertEqual(name.value as? String, "Winter miles")
     }
 
+    /// A target still being typed is the one Create makes it with.
+    @MainActor func testAFigureBeingTypedIsMade() {
+        let app = open("/trackers/new/all", "-new-tracker", "count:Glasses")
+        let reach = choice("Reach an amount", in: app), figure = app.textFields["The amount to reach"]
+        XCTAssertTrue(app.textFields["Name"].waitForExistence(timeout: 60))
+        press(reach, in: app)
+        press(figure, in: app)
+        figure.typeText("7")
+        app.buttons["Create Glasses"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Glasses is ready."].waitForExistence(timeout: 10))
+        let goal = app.buttons["Goal"].firstMatch
+        press(goal, in: app)
+        XCTAssertTrue(figure.waitForExistence(timeout: 10))
+        XCTAssertEqual(figure.value as? String, "7")
+    }
+
     @MainActor func testNextSaysWhatIsMissing() {
         let app = open()
         let next = app.buttons["Next"].firstMatch

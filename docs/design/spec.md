@@ -820,8 +820,9 @@ Just you).
     Measures select and the same offer. A measured challenge has no Unit
     and no precision, its target is typed in your unit, and it carries a
     dimension, never a unit of its own, so everyone reads it in theirs. A
-    count's target, here and in a challenge's edit, is whole ("The target
-    is a whole number, 1 or more.").
+    target counted in entries, or in a number with no decimals, is whole,
+    here and in a challenge's edit ("The target is a whole number, 1 or
+    more.").
   - **Exports.** A CSV is in your units, the unit named in each column
     head, and a note a spreadsheet would run as a formula starts with an
     apostrophe; the JSON is the records as stored.

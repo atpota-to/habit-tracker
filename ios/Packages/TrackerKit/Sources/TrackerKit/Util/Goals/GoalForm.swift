@@ -1106,8 +1106,11 @@ public struct GoalFormModel: Sendable {
         let perDay = jsNumber(string: f.targetValue) / Self.or(Self.perDay[f.sumPeriod] ?? 0, 1)
         guard perDay.isFinite, perDay > 0 else { return "" }
         if ctx.measured { return "That is \(Units.formatNumberIn(perDay, ctx.unit)) \(ctx.unit) a day." }
-        let figure = JSFormat.formatNum(jsRound(perDay * 10) / 10, locale: locale)
-        return "That is \(figure)\(ctx.unit.isEmpty ? "" : " \(ctx.unit)") a day."
+        let n = jsRound(perDay * 10) / 10
+        // One of what a source counts reads singular ("1 post a day").
+        let counted = ctx.spec.map { TrackerRef(uri: "", rkey: "", collection: ctx.substrate.collection.nsid, value: $0.value) }
+        let unit = Connections.hasConnection(counted) ? Connections.unitFor(counted, n) : ctx.unit
+        return "That is \(JSFormat.formatNum(n, locale: locale))\(unit.isEmpty ? "" : " \(unit)") a day."
     }
 
     /// `goalFormDuration(form)`: "That is 2h 15m.", the duration a time

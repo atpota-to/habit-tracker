@@ -336,7 +336,7 @@ public extension Groups {
             if m.substrate != .time { goal["basis"] = "value" }
         }
         guard win == "reach" else { return goal }
-        let typed = target.map(jsNumber(string:)) ?? 0
+        let typed = target.map(typedNumber) ?? 0
         var stored: Int?
         if typed.isFinite, typed > 0 {
             if m.substrate == .time {
@@ -379,20 +379,21 @@ public extension Groups {
         return ChallengeDraft(start: dates.start, end: dates.end)
     }
 
-    /// What a target counted in entries, or typed with no decimals, has to be.
+    /// What a target counted in entries, or in a number with no decimals, has
+    /// to be.
     static let wholeTarget = "The target is a whole number, 1 or more."
 
-    /// What stops a target the goal can't hold, or "": a count is whole, and
-    /// nothing is stored as 0, a target of nothing (0.4 of what is counted in
-    /// ones).
+    /// What stops a target the goal can't hold, or "": one with no decimals is
+    /// whole, so 2.5 never becomes 3, and nothing is stored as 0, a target of
+    /// nothing.
     static func targetProblem(_ m: DraftMetric?, _ target: String, viewer: UnitsViewer) -> String {
-        let n = jsNumber(string: target)
+        let n = typedNumber(target)
         guard n > 0 else { return "Set a target above 0." }
         guard let m else { return "" }
-        let isWhole = !m.countsEntries || n == n.rounded(.towardZero)
-        if isWhole, (goalForWin("reach", m, target: target, viewer: viewer)?["targetValue"]).map(jsNumber) ?? 0 > 0 { return "" }
-        let takesDecimals = !m.countsEntries && (m.substrate != .number || m.dimension != nil || m.scale != 0)
-        return takesDecimals ? "Set a target above 0." : wholeTarget
+        if m.countsEntries || (m.substrate == .number && m.dimension == nil && m.scale == 0) {
+            return n.isFinite && n == n.rounded(.towardZero) ? "" : wholeTarget
+        }
+        return (goalForWin("reach", m, target: target, viewer: viewer)?["targetValue"]).map(jsNumber) ?? 0 > 0 ? "" : "Set a target above 0."
     }
 
     /// The first thing stopping the draft, with the control it belongs to, so

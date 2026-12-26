@@ -956,6 +956,9 @@ group('goal form', () => {
   ok(same(goalForm.goalTargetSpan({ targetValue: '20' }, ctxN), { min: 0, max: 400 }) && same(goalForm.goalTargetSpan({ targetValue: '' }, ctxC), { min: 0, max: 100 }), 'goalTargetSpan')
   ok(same(goalForm.goalTargetSpan({ targetValue: '3' }, ctxR), { min: 1, max: 5 }), 'a rating spans its bounds')
   ok(goalForm.goalFormPace({ targetValue: '20', aggregation: 'sum', sumPeriod: 'week' }, { ...ctxN, unit: 'km' }) === 'That is 2.9 km a day.', 'goalFormPace')
+  const posts = { ...ctxN, unit: 'posts', spec: { substrate: 'number', unit: 'posts', connection: { collection: 'app.bsky.feed.post', metric: 'count' } } }
+  const pace = (n, ctx) => goalForm.goalFormPace({ targetValue: n, aggregation: 'sum', sumPeriod: 'week' }, ctx)
+  ok(pace('7', posts) === 'That is 1 post a day.' && pace('14', posts) === 'That is 2 posts a day.' && pace('7', { ...posts, spec: null }) === 'That is 1 posts a day.', `one of what a source counts (${pace('7', posts)})`)
   ok(goalForm.goalFormPace({ targetValue: '20', aggregation: 'sum', sumPeriod: 'all' }, ctxN) === '', 'no pace for all time')
   // A record's own word is never read off the table's prototype.
   const odd = ['toString', 'constructor', '__proto__', 'hasOwnProperty']

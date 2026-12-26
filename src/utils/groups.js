@@ -27,7 +27,7 @@ import { LABEL_IDS, labelOf } from './labels.js'
 import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { dayKey, parseDayKey } from './dates.js'
-import { fromStored, toStored } from './scale.js'
+import { fromStored, toStored, typedNumber } from './scale.js'
 import { CHALLENGE_SUBSTRATES, compatibleTrackers, templateFromTracker } from './challenge.js'
 import { spaceOfUri } from './spaceUri.js'
 import { DIMENSIONS, isDimension, measureFields } from './units.js'
@@ -1015,7 +1015,7 @@ export function metricTarget(m) {
 
 /**
  * The challenge goal for a win (the shared #goal shape, scaled at the metric's
- * scale; time in seconds). `target` is a real number (hours for time).
+ * scale; time in seconds). `target` is a real number or as typed (hours for time).
  */
 export function goalForWin(win, m, target = null) {
   if (!m || !win) return null
@@ -1024,7 +1024,7 @@ export function goalForWin(win, m, target = null) {
   if (win === 'average') return { type: 'reach', basis: 'value', aggregation: 'mean', direction: 'increase' }
   const g = counts ? { type: 'reach', basis: 'count' } : m.substrate === 'time' ? { type: 'reach', aggregation: 'sum', direction: 'increase' } : { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase' }
   if (win === 'reach') {
-    const t = Number(target)
+    const t = typedNumber(target)
     if (!Number.isFinite(t) || t <= 0) return { ...g, targetValue: 0 }
     g.targetValue =
       m.substrate === 'time'
@@ -1071,16 +1071,17 @@ export function emptyDraft(now = new Date()) {
   return { source: null, trackerUri: null, kind: null, unit: '', scale: 0, dimension: null, win: null, target: '', name: '', start, end, where: 'public', group: null, groupName: '', invitees: [], takePart: true }
 }
 
-/** What a target counted in entries, or typed with no decimals, has to be. */
+/** What a target counted in entries, or in a number with no decimals, has to be. */
 export const WHOLE_TARGET = 'The target is a whole number, 1 or more.'
 
-// What stops a target the goal can't hold, or '': a count is whole, and
-// nothing is stored as 0, a target of nothing (0.4 of what is counted in ones).
+// What stops a target the goal can't hold, or '': one with no decimals is
+// whole, so 2.5 never becomes 3, and nothing is stored as 0, a target of nothing.
 function targetProblem(m, target) {
-  const n = Number(target)
+  const n = typedNumber(target)
   if (!(n > 0)) return 'Set a target above 0.'
-  if (!m || (!(countsMetric(m) && !Number.isInteger(n)) && goalForWin('reach', m, n).targetValue > 0)) return ''
-  return countsMetric(m) || (m.substrate === 'number' && !m.dimension && !m.scale) ? WHOLE_TARGET : 'Set a target above 0.'
+  if (!m) return ''
+  if (countsMetric(m) || (m.substrate === 'number' && !m.dimension && !m.scale)) return Number.isInteger(n) ? '' : WHOLE_TARGET
+  return goalForWin('reach', m, n).targetValue > 0 ? '' : 'Set a target above 0.'
 }
 
 /**

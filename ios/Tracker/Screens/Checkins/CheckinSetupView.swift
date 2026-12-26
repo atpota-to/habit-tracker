@@ -109,7 +109,7 @@ private struct CheckinSetupPage: View {
 
     private func save() {
         Task {
-            await Typing.end()
+            await FirstResponder.endTyping()
             if await model.save() { leave() }
         }
     }
@@ -278,14 +278,5 @@ struct CheckinErrorLine: View {
                 .accessibilityFocused(stoppedAt, equals: field)
                 .id(Self.id(field))
         }
-    }
-}
-
-@MainActor private enum Typing {
-    /// Ends it before a save reads the draft: a stepper keeps a typed number
-    /// only as its focus goes.
-    static func end() async {
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        try? await Task.sleep(for: .milliseconds(50))
     }
 }

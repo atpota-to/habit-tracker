@@ -125,9 +125,13 @@ import Testing
         }
         for target in ["0.5", "1.5"] { #expect(said("notes", target) == whole) }
         #expect(said("notes", "1") == "" && said("notes", "0") == above && said("notes", "") == above)
-        #expect(said("count", "0.4") == whole && said("amount", "0.04", scale: 1) == above && said("amount", "0.4", scale: 1) == "")
+        for target in ["0.4", "0.5", "2.5"] { #expect(said("count", target) == whole && said("amount", target) == whole) }
+        #expect(said("count", "1000") == "" && said("amount", "0.04", scale: 1) == above && said("amount", "0.4", scale: 1) == "")
         #expect(said("amount", "0.0000001", dimension: "distance") == above && said("amount", "0.5", dimension: "distance") == "")
         #expect(said("time", "0.5") == "" && said("time", "0.0001") == above)
+        // A pad set to a language that writes 2,5 has no point to type.
+        #expect(said("amount", "2,5", scale: 1) == "" && said("time", "1,5") == "" && said("count", "2,5") == whole)
+        #expect(Groups.goalForWin("reach", DraftMetric(substrate: .time), target: "1,5", viewer: B.metric)?["targetValue"] == 5400)
     }
 
     @Test func theFlow() throws {

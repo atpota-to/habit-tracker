@@ -325,16 +325,15 @@ public enum ChallengeEdit {
         }
 
         if let target = model.target, target.editable, let text = draft.target, !text.isEmpty {
-            let real = jsNumber(string: text)
+            let real = typedNumber(text)
             let isMeasured = measuredOpts(v, FigureHolder(jsObject: template(v))) != nil
             if !(isMeasured && real == target.value) {
                 let stored = targetToStored(v, real, viewer: viewer)
-                if target.kind == .count, stored != nil, real != real.rounded(.towardZero) { return fail(.target, Groups.wholeTarget) }
-                guard let stored, stored > 0 else {
-                    // Too small to be stored as anything but 0.
-                    let takesDecimals = stored == nil || target.kind == .hours || target.step < 1
-                    return fail(.target, takesDecimals ? "Give it a target above 0." : Groups.wholeTarget)
-                }
+                // A measured one's step is its unit's: its base unit holds the rest.
+                let isWhole = target.kind == .count || (target.kind == .amount && target.step == 1 && !isMeasured)
+                if isWhole, stored != nil, real != real.rounded(.towardZero) { return fail(.target, Groups.wholeTarget) }
+                // Too small to be stored as anything but 0.
+                guard let stored, stored > 0 else { return fail(.target, "Give it a target above 0.") }
                 var goal = v.raw["goal"]?.objectValue ?? [:]
                 if Double(stored) != jsNumber(goal["targetValue"]) {
                     goal["targetValue"] = .int(stored)
