@@ -1160,6 +1160,10 @@ await group('foreign · what someone else wrote is held to what a record can say
   ok(held('name', 'Mira \u202E') === 'Mira \u202E\u202C' && held('name', '\u2067a\u202Eb') === '\u2067a\u202Eb\u202C\u2069', 'a turned direction ends with its name')
   ok(held('name', '\u2067a\u202Eb\u2069c') === '\u2067a\u202Eb\u2069c', 'one already closed is left')
 
+  // The index keeps `unknown` for an account whose handle it can't confirm.
+  for (const key of ['handle', 'actor_handle', 'participant_handle']) ok(held(key, 'unknown') === '' && held(key, 'unknown.test') === 'unknown.test', `${key}: unknown is none`)
+  ok(held('name', 'unknown') === 'unknown', 'a name of it stays')
+
   // Every read of someone else's passes it; your own record comes whole.
   const name = 'W'.repeat(900000)
   const answers = (body) => async () => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json; charset=utf-8' } })
