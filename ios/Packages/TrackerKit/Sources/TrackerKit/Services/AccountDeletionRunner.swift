@@ -53,7 +53,7 @@ public enum DeletionStart: Sendable, Hashable {
 
 public actor AccountDeletionRunner {
     /// Everything it reaches outside itself.
-    public struct Parts: Sendable {
+    public struct Needs: Sendable {
         /// The one account it is for.
         public var did: String
         /// Its calls, as that account.
@@ -113,7 +113,7 @@ public actor AccountDeletionRunner {
         case newRound
     }
 
-    private let parts: Parts
+    private let parts: Needs
     private let report: Report
 
     private var running: Task<DeletionOutcome, Never>?
@@ -154,7 +154,7 @@ public actor AccountDeletionRunner {
         var recordsKept = false
     }
 
-    public init(_ parts: Parts, report: @escaping Report) {
+    public init(_ parts: Needs, report: @escaping Report) {
         self.parts = parts
         self.report = report
     }
@@ -766,7 +766,7 @@ public actor AccountDeletionRunner {
     }
 }
 
-/// Carries a request's answer out of `Parts.held`, which returns nothing.
+/// Carries a request's answer out of `Needs.held`, which returns nothing.
 private actor Answer<T: Sendable> {
     private var result: Result<T, any Error>?
 

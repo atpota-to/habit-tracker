@@ -81,7 +81,7 @@ struct AppServices {
     func deletion(
         of did: String, isOnline: @escaping @Sendable () async -> Bool, knownSpaces: @escaping @Sendable () async -> [String],
         sleep: (@Sendable (Duration) async throws -> Void)?
-    ) -> AccountDeletionRunner.Parts {
+    ) -> AccountDeletionRunner.Needs {
         .live(did: did, client: client, people: people, spaces: spaces(of: did), flags: DeletionFlags(kv: kv),
               isOnline: isOnline, knownSpaces: knownSpaces, held: { await BackgroundTasks.finishing($0) },
               now: { [clock] in clock.now() }, sleep: sleep)

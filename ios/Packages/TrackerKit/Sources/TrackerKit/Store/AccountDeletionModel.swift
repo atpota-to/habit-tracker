@@ -29,7 +29,7 @@ import Observation
     private var own: DeletionStage = .question
 
     @ObservationIgnored private let auth: AuthSession
-    @ObservationIgnored private let parts: @MainActor (_ did: String) -> AccountDeletionRunner.Parts
+    @ObservationIgnored private let parts: @MainActor (_ did: String) -> AccountDeletionRunner.Needs
     @ObservationIgnored private var runner: AccountDeletionRunner?
     @ObservationIgnored private var lastRow: String?
     @ObservationIgnored private var checks = 0
@@ -39,7 +39,7 @@ import Observation
     @ObservationIgnored private var stops = 0
 
     /// - Parameter parts: what a runner made for that account works with.
-    public init(auth: AuthSession, parts: @escaping @MainActor (_ did: String) -> AccountDeletionRunner.Parts) {
+    public init(auth: AuthSession, parts: @escaping @MainActor (_ did: String) -> AccountDeletionRunner.Needs) {
         self.auth = auth
         self.parts = parts
         auth.beforeLeaving = { [weak self] in await self?.suspend() }
@@ -243,7 +243,7 @@ import Observation
     public func finish() { auth.marks.removeNote() }
 }
 
-extension AccountDeletionRunner.Parts {
+extension AccountDeletionRunner.Needs {
     /// What a runner made for `did` works with in the app: every request goes
     /// as that account, whoever is signed in by the time it leaves.
     ///
@@ -258,8 +258,8 @@ extension AccountDeletionRunner.Parts {
         isOnline: @escaping @Sendable () async -> Bool, knownSpaces: @escaping @Sendable () async -> [String],
         held: @escaping @Sendable (_ request: @Sendable () async -> Void) async -> Void, now: @escaping @Sendable () -> Date,
         sleep: (@Sendable (Duration) async throws -> Void)? = nil
-    ) -> AccountDeletionRunner.Parts {
-        AccountDeletionRunner.Parts(
+    ) -> AccountDeletionRunner.Needs {
+        AccountDeletionRunner.Needs(
             did: did, agent: client.agent(as: did), spaces: spaces, session: { await client.deletionSession(did) },
             knownSpaces: {
                 if case .flag(let flag) = flags.read(did) { flag.spaces } else { await knownSpaces() }
