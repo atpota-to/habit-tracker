@@ -102,7 +102,7 @@ extension TrackerStore {
         }
         let isLocal = change.linkIn == .device, isSaveTaken = isSaveTaken(link), isWorkout = Workout.isWorkout(tracker)
         let reads = link.direction == .read || link.direction == .both, isFilledIn = before?.reads == true
-        let today = healthToday, cal = clock.cal
+        let today = healthToday, cal = clock.cal, kept = before.map(historyKept)
         let write: (inout HealthDeviceEntry) -> Void = { entry in
             let isSameType = entry.metric == link.metric
             // Before its receipt is replaced, which says when an entry of an
@@ -114,7 +114,7 @@ extension TrackerStore {
                 entry.history = isWorkout ? nil : .standard(today: today, cal: cal)
                 entry.picked = nil
             } else if !isWorkout {
-                entry.history = HealthPast.history(of: entry, linkedAt: before?.link.linkedAt, today: today, cal: cal)
+                entry.history = change.stopCopying ? kept : HealthPast.history(of: entry, linkedAt: before?.link.linkedAt, today: today, cal: cal)
             }
             entry.syncHere = true
             entry.metric = link.metric

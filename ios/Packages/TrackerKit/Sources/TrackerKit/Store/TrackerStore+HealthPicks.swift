@@ -85,15 +85,8 @@ extension TrackerStore {
             if let routes {
                 let missing = Set(HealthWorkouts.needsRoute(some, tracker: linked.tracker, routes: routes, rows: entries(for: uri), held: heldEntryRkeys,
                                                             ledger: health.ledger.entry(uri), overlay: [], windowStart: start, picked: wanted, cal: cal))
-                for i in some.indices where missing.contains(some[i].uuid) {
-                    do {
-                        some[i].route = try await source.route(of: some[i].uuid, visibility: routes)
-                    } catch HealthSourceError.notAsked {
-                        break
-                    }
-                    guard generation == self.generation else { return false }
-                    guard isStill() else { return true }
-                }
+                guard let read = try await withRoutes(some, missing, routes, source, while: isStill) else { return generation == self.generation }
+                some = read
             }
         } catch {
             health.log(.info, "health: picked workouts not read, tried again later")
@@ -102,15 +95,35 @@ extension TrackerStore {
         let plan = await Self.plan(some, tracker: linked.tracker, routes: routes, rows: entries(for: uri), held: heldEntryRkeys,
                                    ledger: health.ledger.entry(uri), windowStart: start, picked: wanted, now: clock.now(), cal: cal)
         guard generation == self.generation else { return false }
-        guard isStill() else { return true }
+        guard isStill(), let now = healthLinked(uri) else { return true }
+        // One may have been unticked meanwhile.
+        let picked = now.entry?.picked ?? []
         health.ledger.pair(plan.sameAs, in: uri)
-        health.overlay.changeWorkouts(uri, adding: plan.overlay, heartRate: plan.heartRate)
-        if let linked = healthLinked(uri) { health.overlay.setReadFor(uri, HealthReadFor(linked, routes: routes)) }
+        health.overlay.changeWorkouts(uri, adding: plan.overlay.filter { picked.contains($0.rkey) }, heartRate: plan.heartRate)
+        health.overlay.setReadFor(uri, HealthReadFor(now, routes: routes))
         asked.subtract(plan.overlay.map(\.rkey))
         asked.subtract(plan.sameAs.keys)
         healthSession.past.unanswered[uri, default: []].formUnion(asked)
         healthPastRevision += 1
         return true
+    }
+
+    /// Some workouts with the routes of those named, read one after another.
+    ///
+    /// - Returns: nil once `isStill` says they are for nothing any more.
+    private func withRoutes(_ workouts: [HealthWorkout], _ uuids: Set<String>, _ routes: RouteVisibility, _ source: any HealthSource,
+                            while isStill: () -> Bool) async throws -> [HealthWorkout]? {
+        let generation = generation
+        var out = workouts
+        for i in out.indices where uuids.contains(out[i].uuid) {
+            do {
+                out[i].route = try await source.route(of: out[i].uuid, visibility: routes)
+            } catch HealthSourceError.notAsked {
+                return out
+            }
+            guard generation == self.generation, isStill() else { return nil }
+        }
+        return out
     }
 
     /// A workout tracker's sport, where this build knows it.
@@ -148,31 +161,43 @@ extension TrackerStore {
             return false
         }
         guard let since = midnight(oldest), let until = CheckinModel(cal: cal).addDays(newest, 1).flatMap(midnight) else { return leavePast(uri) }
-        let given: [HealthWorkout]
+        let shown = Dictionary(lot.map { ($0.rkey, $0) }, uniquingKeysWith: { first, _ in first }), routes = healthRoutes(linked.tracker)
+        /// May they still be copied, as what they were read for?
+        func isStill() -> Bool {
+            guard mayCopyPast(uri), let now = healthLinked(uri) else { return false }
+            return linked.isSame(as: now) && readsHealth(now) && hasReadEntries(of: now.tracker) && healthRoutes(now.tracker) == routes
+        }
+        var still: [HealthWorkout]
         do {
-            given = try await source.workouts(sport: sport, since: since, until: until, cal: cal)
+            let given = try await source.workouts(sport: sport, since: since, until: until, cal: cal)
             // It gives none of them: deleted, or refused since.
-            if given.isEmpty, try await firstSharedDay(linked, again: true) == nil { return leavePast(uri) }
+            if given.isEmpty, try await firstSharedDay(linked, again: true) == nil { return generation == self.generation ? leavePast(uri) : false }
+            guard generation == self.generation else { return false }
+            guard isStill() else { return leavePast(uri) }
+            still = given.compactMap { workout in
+                guard let rkey = HealthWorkouts.rkey(workout, cal: cal), let row = shown[rkey] else { return nil }
+                var workout = workout
+                workout.route = row.value["route"]?.objectValue
+                return workout
+            }
+            // A route may be deleted without its workout.
+            if let routes {
+                let drawn = Set(still.lazy.filter { $0.route != nil }.map(\.uuid))
+                guard let read = try await withRoutes(still, drawn, routes, source, while: isStill) else {
+                    return generation == self.generation ? leavePast(uri) : false
+                }
+                still = read
+            }
         } catch {
             health.log(.info, "health: workouts not read again, tried again later")
             return generation == self.generation ? leavePast(uri) : false
         }
-        guard generation == self.generation else { return false }
-        guard mayCopyPast(uri), let now = healthLinked(uri), linked.isSame(as: now), readsHealth(now), hasReadEntries(of: now.tracker) else {
-            return leavePast(uri)
-        }
+        guard generation == self.generation, let now = healthLinked(uri) else { return false }
 
-        let shown = Dictionary(lot.map { ($0.rkey, $0) }, uniquingKeysWith: { first, _ in first }), routes = healthRoutes(now.tracker)
-        let still = given.compactMap { workout -> (rkey: String, workout: HealthWorkout)? in
-            guard let rkey = HealthWorkouts.rkey(workout, cal: cal), let row = shown[rkey] else { return nil }
-            var workout = workout
-            workout.route = row.value["route"]?.objectValue
-            return (rkey, workout)
-        }
-        let gone = Set(shown.keys).subtracting(still.map(\.rkey))
-        dropPicks(gone, of: uri)
-        let plan = HealthWorkouts.plan(still.map(\.workout), tracker: now.tracker, routes: routes, rows: entries(for: uri), held: heldEntryRkeys,
-                                       ledger: health.ledger.entry(uri), windowStart: oldest, picked: Set(still.map(\.rkey)), now: clock.now(), cal: cal)
+        let keys = Set(still.compactMap { HealthWorkouts.rkey($0, cal: cal) })
+        dropPicks(Set(shown.keys).subtracting(keys), of: uri)
+        let plan = HealthWorkouts.plan(still, tracker: now.tracker, routes: routes, rows: entries(for: uri), held: heldEntryRkeys,
+                                       ledger: health.ledger.entry(uri), windowStart: oldest, picked: keys, now: clock.now(), cal: cal)
         health.ledger.pair(plan.sameAs, in: uri)
         // Asked again: without a pick, an agreement may cover less.
         let written = healthLinked(uri).map { copyWorkouts(plan.copies, $0, .copyPast) } ?? []

@@ -37,7 +37,7 @@ extension TrackerStore {
         do {
             found = try await source.workouts(sport: sport, since: since, until: clock.now(), cal: cal)
             guard generation == self.generation else { return }
-            gone = try await goneWorkouts(uri, due.deleted, before: window.first, sport: sport, source)
+            gone = try await goneWorkouts(linked, due.deleted, before: window.first, sport: sport, source)
             guard generation == self.generation else { return }
             let new = routesToRead(&found, for: linked.tracker, routes, windowStart: window.first, due)
             if let routes {
@@ -106,11 +106,15 @@ extension TrackerStore {
     /// Of the rows from before `first`, those whose workout is among the ones
     /// deleted. A deleted uuid only suggests its row, so Apple Health is asked
     /// for the workouts of each one's day (26 §3.6).
-    private func goneWorkouts(_ uri: String, _ deleted: Set<String>, before first: String, sport: SportID,
+    private func goneWorkouts(_ linked: HealthLinked, _ deleted: Set<String>, before first: String, sport: SportID,
                               _ source: any HealthSource) async throws -> Set<String> {
         guard !deleted.isEmpty else { return [] }
-        let cal = clock.cal, model = CheckinModel(cal: cal)
-        let earlier = (health.overlay.entriesByTracker[uri] ?? []).filter { Analytics.precedes($0.value["date"]?.stringValue ?? "", first) }
+        // Of a day that isn't shared any more it can't be told.
+        let cal = clock.cal, model = CheckinModel(cal: cal), limit = linked.entry?.limitedFrom ?? ""
+        let earlier = (health.overlay.entriesByTracker[linked.tracker.uri] ?? []).filter { row in
+            let day = row.value["date"]?.stringValue ?? ""
+            return Analytics.precedes(day, first) && HealthGate.isOnOrAfter(day, limit)
+        }
         var gone = HealthPast.maybeGone(earlier, deleted: deleted, cal: cal)
         for day in Set(earlier.lazy.filter { gone.contains($0.rkey) }.compactMap { $0.value["date"]?.stringValue }) {
             guard let since = JSDate.parse("\(day)T00:00:00", cal: cal),

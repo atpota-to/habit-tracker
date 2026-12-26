@@ -39,10 +39,13 @@ public extension TrackerStore {
     func stopHealthPast(_ trackerURI: String) {
         guard let linked = healthLinked(trackerURI), let copy = linked.entry?.receipt?.copy else { return }
         let waiting = Set(queuedPast(of: trackerURI).map(\.rkey)), stored = Set(entries(for: trackerURI).map(\.rkey)).subtracting(waiting)
-        // Those of its window it was to copy from before the link are shown
-        // still, as picked ones.
-        let first = healthFirstDay(linked)
-        health.device.update(trackerURI) { $0.receipt?.copy = HealthPast.stopped(copy, stored: stored) }
+        // What it was to copy from before its range, or before its link, is
+        // shown still: of a workout tracker, as picked ones.
+        let first = healthFirstDay(linked), history = linked.isWorkout ? nil : historyKept(linked)
+        health.device.update(trackerURI) {
+            $0.history = history
+            $0.receipt?.copy = HealthPast.stopped(copy, stored: stored)
+        }
         if linked.isWorkout, let now = healthLinked(trackerURI) {
             let start = healthFirstDay(now)
             let here = readEntries(for: trackerURI).filter { row in
@@ -54,6 +57,8 @@ public extension TrackerStore {
         purgeHealthPast(of: trackerURI)
         healthPastRevision += 1
         toasts.push(HealthWords.pastStopped(HealthPresets.preset(of: linked.link, trackerURI: trackerURI, sport: Workout.storedSportOf(linked.tracker))))
+        // Workouts taken out of the queue are read again to be shown.
+        continueHealthPast()
     }
 }
 
@@ -193,7 +198,7 @@ extension TrackerStore {
         await syncHealth(uri, HealthDue(past: days))
         guard generation == self.generation else { return false }
         guard mayCopyPast(uri), healthSession.past.read[uri]?.isSuperset(of: days) == true, let now = healthLinked(uri), readsHealth(now),
-              !followHealth(now), hasReadEntries(of: now.tracker), now.entry?.receipt?.copy == copy else { return leavePast(uri) }
+              linked.isSame(as: now), hasReadEntries(of: now.tracker), now.entry?.receipt?.copy == copy else { return leavePast(uri) }
         let rows = pastToCopy(now, copy, limit: .max).filter { !Analytics.precedes($0.value["date"]?.stringValue ?? "", oldest) }
         // None of them is there now, or here either: the next lot.
         guard !rows.isEmpty else { return true }
@@ -212,12 +217,14 @@ extension TrackerStore {
     /// isn't yet, newest first: `limit` of them and the rest of the last one's
     /// day.
     func pastToCopy(_ linked: HealthLinked, _ copy: CopyConsent, limit: Int) -> [EntryRef] {
-        let uri = linked.tracker.uri, facts = healthFacts(linked.tracker), isWorkout = linked.isWorkout
+        let uri = linked.tracker.uri, facts = healthFacts(linked.tracker), isWorkout = linked.isWorkout, shared = linked.entry?.limitedFrom ?? ""
         return HealthPast.toCopy(readEntries(for: uri), held: Set(entries(for: uri).map(\.rkey)),
                                  before: isWorkout ? copy.from : copy.pastDone ?? copy.from, limit: limit) { day, rkey in
             // One that reached Apple Health once the rest was copied is only
             // shown, unless it was agreed to by its key.
             guard !isWorkout || copy.pastCopiedAt == nil || copy.picked?.contains(rkey) == true else { return false }
+            // One that isn't shared any more can't be read again first.
+            guard HealthGate.isOnOrAfter(day, shared) else { return false }
             return publishesHealth(linked, facts, day: day, rkey: rkey, .copyPast) != nil
         }
     }
@@ -229,6 +236,12 @@ extension TrackerStore {
         guard healthLinked(uri)?.entry?.receipt?.copy == copy else { return }
         health.device.update(uri) { if $0.receipt?.copy == copy { $0.receipt?.copy?.pastCopiedAt = now } }
         healthPastRevision += 1
+        // Its range may begin later than what was copied, which is the
+        // tracker's now: nothing would read those rows again.
+        if let linked = healthLinked(uri), !linked.isWorkout {
+            let first = healthFirstDay(linked), stored = Set(entries(for: uri).map(\.rkey))
+            health.overlay.keepRows(of: uri) { !stored.contains($0.rkey) || !Analytics.precedes($0.value["date"]?.stringValue ?? "", first) }
+        }
         guard let tracker = currentTracker(uri), var link = tracker.tracker.health else { return }
         link.backfilledAt = now
         updateTracker(tracker, ["health": .set(.object(link.raw))])

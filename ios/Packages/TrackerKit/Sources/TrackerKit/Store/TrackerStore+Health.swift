@@ -73,7 +73,7 @@ public extension TrackerStore {
     ///   says it again (it doesn't move its place in Apple Health's changes).
     @discardableResult
     func healthChanged(_ metrics: Set<String>, days: Set<String>?, deleted: Set<String> = []) async -> Bool {
-        let generation = generation
+        let generation = generation, isOlder = !(days ?? []).isSubset(of: healthDays(Self.healthWindow))
         let isDone = await readChanged({ metrics.contains($0.link.metric ?? "") }) { linked in
             guard !linked.isWorkout else {
                 healthSession.past.found[linked.tracker.uri] = nil
@@ -81,9 +81,13 @@ public extension TrackerStore {
             }
             return await changedDue(linked, days, deleted)
         }
-        // Where an older day is read from again is on disk before the change
-        // is done with, or a relaunch would never read it.
-        guard generation == self.generation, await health.overlay.persist(), generation == self.generation else { return false }
+        guard generation == self.generation else { return false }
+        // The last days are read again each time. What an older one is now, or
+        // from where the job is to read it again, is on disk before the change
+        // is done with, or a relaunch would never know.
+        if isOlder || !deleted.isEmpty {
+            guard await health.overlay.persist(), generation == self.generation else { return false }
+        }
         continueHealthPast()
         return isDone
     }
@@ -99,11 +103,13 @@ public extension TrackerStore {
     /// - Returns: as `healthChanged`.
     @discardableResult
     func healthRoutesChanged(days: Set<String>?, wereDeleted: Bool = false) async -> Bool {
-        let due = HealthDue(routes: days ?? healthDays(Self.healthWindow), allRoutes: wereDeleted)
-        return await readChanged({ $0.isWorkout && healthRoutes($0.tracker) != nil }) { linked in
+        let due = HealthDue(routes: days ?? healthDays(Self.healthWindow), allRoutes: wereDeleted), generation = generation
+        let isDone = await readChanged({ $0.isWorkout && healthRoutes($0.tracker) != nil }) { linked in
             forgetEarlierRows(of: linked, days ?? [])
             return due
         }
+        if generation == self.generation { continueHealthPast() }
+        return isDone
     }
 
     /// `HealthGate.save` for what is logged by hand on this tracker, asked at

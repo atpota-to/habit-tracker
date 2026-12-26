@@ -34,6 +34,13 @@ extension TrackerStore {
         return first
     }
 
+    /// How far back a tracker of days or sessions goes once nothing earlier is
+    /// copied: as far as it did for the copying (§1.4).
+    func historyKept(_ linked: HealthLinked) -> HealthHistory {
+        let history = healthHistory(linked), first = HealthPast.windowFirst(history, consent: linked.entry?.receipt?.copy, limitedFrom: nil)
+        return Analytics.precedes(first, history.firstDay) ? .from(first) : history
+    }
+
     /// Those of some days it shows: from its first day on, and any day typed
     /// through Apple Health, which is the person's own log.
     func inHealthRange(_ days: Set<String>, of linked: HealthLinked) -> Set<String> {
@@ -109,7 +116,9 @@ extension TrackerStore {
             overlay.forget(trackerURI: uri)
             healthSession.past.found[uri] = nil
             // Its runs aren't rides.
-            if was.raw["sport"] != now.raw["sport"] { dropPicks(health.device.entry(uri)?.picked ?? [], of: uri) }
+            if was.raw["sport"] != now.raw["sport"], let entry = health.device.entry(uri) {
+                dropPicks((entry.picked ?? []).union(entry.receipt?.copy?.picked ?? []), of: uri)
+            }
         }
         return true
     }
