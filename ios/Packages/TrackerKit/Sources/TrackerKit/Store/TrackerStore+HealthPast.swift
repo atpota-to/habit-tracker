@@ -97,7 +97,9 @@ extension TrackerStore {
             for uri in trackersWithPast {
                 guard generation == self.generation, mayGoOnWithPast else { return }
                 guard !healthSession.past.waiting.contains(uri) else { continue }
-                if await healthPastStep(uri) { hasStepped = true }
+                let did = await healthPastStep(uri)
+                print("DBGSTEP", uri.suffix(8), did, health.device.entry(uri)?.receipt?.copy?.pastDone ?? "-", health.device.entry(uri)?.receipt?.copy?.pastCopiedAt ?? "-", health.overlay.readFrom[uri] ?? "-", outbox.ops(for: self.did ?? "").map(\.key))
+                if did { hasStepped = true }
                 guard generation == self.generation else { return }
             }
         }

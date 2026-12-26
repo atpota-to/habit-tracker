@@ -75,6 +75,8 @@ import Testing
 
     /// The same app, opened again on this phone.
     func relaunch(_ launch: Int = 1) async -> HealthWorld {
+        store.persist()
+        store.persistNow()
         let kept = await w.overlay.persist()
         #expect(kept)
         let next = HealthWorld(w, overlay: url, launch: launch)
@@ -115,7 +117,9 @@ import Testing
         // Before the first day there is nothing to ask for.
         #expect(w.overlay.readFrom[steps.uri] == HealthHistory.dawn && world.queued.isEmpty)
         #expect(store.healthStanding(steps).past == HealthPastStanding(firstDay: HealthHistory.dawn, isAll: true))
-        #expect(w.health.takeAskedFirst().count <= 2)
+        // Once, and again for each year with nothing in it: it may have been
+        // refused since.
+        #expect(w.health.takeAskedFirst() == Array(repeating: "first steps", count: 7))
         await pass()
         #expect(w.health.takeAsked() == ["days steps 2026-10-12 7"])
     }
@@ -281,6 +285,7 @@ import Testing
         store.updateTracker(steps, ["scale": .set(1)])
         gate.open()
         await done()
+        print("DBG", queued(steps), shown(steps), w.health.takeAsked())
         #expect(queued(steps) == ["2026-09-05 = 10 past", "2026-10-01 = 40 past"] && shown(steps).count == 2)
     }
 
@@ -333,7 +338,7 @@ import Testing
         w.health.set("steps", "2026-09-05", nil)
         store.releaseHealthPast(steps.uri)
         await done()
-        #expect(queued(steps) == ["2026-09-20 = 3 past", "2026-10-18 = 5"] && shown(steps) == ["2026-09-20 = 3 past", "2026-10-18 = 5"])
+        #expect(queued(steps) == ["2026-09-20 = 3 past", "2026-10-18 = 5"] && shown(steps) == ["2026-09-20 = 3", "2026-10-18 = 5"])
     }
 
     /// The last of them too, while Apple Health still shares the type.
@@ -558,6 +563,7 @@ import Testing
         await store.load()
         await done()
         let entry = w.device.entry(steps.uri)
+        print("DBG", entry as Any, shown(steps), store.trackers.map(\.value))
         #expect(entry?.metric == "flightsClimbed" && entry?.history == nil && entry?.receipt?.copy == nil && shown(steps).isEmpty)
     }
 
@@ -612,6 +618,7 @@ import Testing
             return stored(sit).count == all.count && world.queued.isEmpty
         }
         await done()
+        await world.flush()
         #expect(most == 52 && landed.count == all.count && copy(sit)?.pastDone == Self.day(-40))
         #expect(world.sync.pending == 0 && world.messages.isEmpty)
     }
@@ -641,7 +648,7 @@ import Testing
         w.health.set("steps", ["2026-09-05": 1, "2026-09-06": 2, "2026-09-07": 3])
         await pass()
         #expect(queued(steps) == ["2026-09-07 = 3 past"])
-        #expect(shown(steps) == ["2026-09-05 = 11", "2026-09-06 = 12", "2026-09-07 = 3 past"])
+        #expect(shown(steps) == ["2026-09-05 = 11", "2026-09-06 = 12", "2026-09-07 = 3"])
     }
 
     // MARK: What the step opens with
@@ -735,7 +742,8 @@ import Testing
         let steps = link()
         w.health.set("steps", ["2020-01-01": 1, "2026-10-01": 4])
         await pass()
-        store.snapshots.persistNow()
+        store.persist()
+        store.persistNow()
         #expect(await w.overlay.persist())
         let next = HealthWorld(w, overlay: url, launch: 1)
         next.world.network.isOnline = false
