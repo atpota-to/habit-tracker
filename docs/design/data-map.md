@@ -694,7 +694,9 @@ Each write of the singleton names the clocks this device knew of
 (`op.clocks`), and the drain reads the host's before it sends one
 (`yieldsToAnotherClock`): a clock it finds that isn't among them was started
 on another device meanwhile. A stop leaves that one running; of two starts
-the later runs, and the earlier is logged up to it.
+the later runs, and the earlier is logged up to it, on a tracker this device
+hasn't read yet too (its record is read first; while it can't be, the write
+waits).
 
 | Call | Does |
 |---|---|
