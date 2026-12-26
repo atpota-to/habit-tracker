@@ -251,9 +251,13 @@ module.exports = async (req, res) => {
         try {
           return await executeXrpcCall(oauthSession, proxyHeader);
         } catch (xrpcError) {
+          // `invalid_token` is what a host calls every way a token can be
+          // wrong, "Invalid DPoP key binding" among them: a copy of this
+          // server that still holds the sign-in before the last one.
           const isInvalidToken = xrpcError.message === 'Invalid token' ||
             xrpcError.message?.includes('Invalid token') ||
-            xrpcError.error === 'InvalidToken';
+            xrpcError.error === 'InvalidToken' ||
+            xrpcError.error === 'invalid_token';
 
           if (isInvalidToken && xrpcAttempt < MAX_XRPC_ATTEMPTS - 1) {
             console.warn(`⚠️ [Proxy] "Invalid token" for ${xrpcMethod} — likely token rotation race, re-restoring session...`);
@@ -312,8 +316,10 @@ module.exports = async (req, res) => {
           code: 'OAUTH_SESSION_MISSING'
         });
       }
+      // The library's own statuses for a host that didn't answer, or not in
+      // the method's shape, are 1 and 2: no HTTP answer can carry those.
       const errorStatus = xrpcError.status || xrpcError.statusCode;
-      return res.status(errorStatus || 500).json({
+      return res.status(errorStatus >= 400 ? errorStatus : 500).json({
         success: false,
         error: xrpcError.message,
         code: hostErrorCode(xrpcError.error),
