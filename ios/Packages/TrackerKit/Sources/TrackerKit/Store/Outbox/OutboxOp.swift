@@ -99,6 +99,16 @@ public struct OutboxOp: Codable, Sendable, Hashable {
         type == .put && origin == Self.healthOrigin && collection == TrackerCollection.entry.nsid && record?["backfill"] == .bool(true)
     }
 
+    /// A copy that is always a new entry, never the next version of one: a past
+    /// one, and any of a workout, which is copied once.
+    var isNewCopy: Bool {
+        isPastCopy || type == .put && origin == Self.healthOrigin && collection == TrackerCollection.entry.nsid
+            && record?["trackerKind"]?.stringValue == Substrate.dataset.rawValue
+    }
+
+    /// An entry's local day.
+    var day: String? { record?["date"]?.stringValue }
+
     // MARK: JSON
 
     /// The op as the web stores it.

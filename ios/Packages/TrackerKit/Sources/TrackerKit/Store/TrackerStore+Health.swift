@@ -77,6 +77,7 @@ public extension TrackerStore {
         let isDone = await readChanged({ metrics.contains($0.link.metric ?? "") }) { linked in
             guard !linked.isWorkout else {
                 healthSession.past.found[linked.tracker.uri] = nil
+                healthSession.past.given[linked.tracker.uri] = nil
                 return HealthDue(days: days ?? healthDays(Self.healthWindow), deleted: deleted)
             }
             return await changedDue(linked, days, deleted)
@@ -159,6 +160,8 @@ extension TrackerStore {
         let shown = inHealthRange(changed, of: linked), first = healthFirstDay(linked)
         let named = HealthPast.named(shown, readFrom: overlay.readFrom[uri], today: healthToday, cal: clock.cal)
         if let from = named.readFrom { overlay.setReadFrom(uri, from) }
+        // A copy of one that waits doesn't go before it is read again.
+        healthSession.past.read[uri]?.subtract(shown)
         // The job never comes to one typed before the range.
         let typed = shown.subtracting(named.now).filter { Analytics.precedes($0, first) }
         return HealthDue(days: named.now, vouched: vouched, past: typed)
@@ -382,8 +385,10 @@ extension TrackerStore {
         // Not believed, the past only gains what did come back.
         let read = isBelieved ? past : past.intersection(due.vouched.union(derived.map(\.date)))
         showHealth(now, derived, on: days.union(read), limitedFrom: limit)
+        followWaiting(now, on: days.union(read))
         if isBelieved {
-            healthSession.past.read[uri, default: []].formUnion(past)
+            // Not one that changed since it was asked for.
+            healthSession.past.read[uri, default: []].formUnion(past.subtracting(healthSession.due[uri]?.days ?? []))
             let reached = HealthPast.reached(days.union(past), readFrom: health.overlay.readFrom[uri], today: today, cal: clock.cal)
             if let reached { health.overlay.setReadFrom(uri, reached) }
         }
