@@ -178,8 +178,9 @@ import UIKit
         for (size, shape) in [(narrow, Shape.narrow), (wide, .wide), (narrow, .narrow)] {
             stage.become(size, shape)
             try await Task.sleep(for: .milliseconds(700))
-            #expect(router.hasOwnFoot(router.selectedTab) == (shape == .narrow))
-            #expect(stage.places?.isTabBarHidden == true, "\(route), \(shape)")
+            try await stage.wait("no bar at \(route), \(shape)") {
+                router.hasOwnFoot(router.selectedTab) == (shape == .narrow) && stage.places?.isTabBarHidden == true
+            }
         }
         router.goBack()
         try await stage.wait("the bar after \(route)") { stage.places?.isTabBarHidden == false }
