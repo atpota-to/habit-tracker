@@ -869,7 +869,7 @@ export function joinModel(challenge, trackers, { spaceOf, checkins = [] } = {}) 
     const holding = list.find((c) => compatible.some((t) => (c.trackers || []).includes(t.uri)))
     const pick = holding || list[0] || null
     if (pick) {
-      checkin = { id: pick.id, name: pick.name || 'your' }
+      checkin = { id: pick.id, name: pick.name || '' }
       if (holding) alsoAsks = nameOf(compatible.find((t) => (holding.trackers || []).includes(t.uri)))
     }
   }

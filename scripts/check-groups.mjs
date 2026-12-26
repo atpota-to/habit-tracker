@@ -468,6 +468,13 @@ check('joining: no compatible tracker means a copy', () => {
   eq(m.checkin?.id, 'morning', 'the first check-in')
 })
 
+check('joining: a check-in with no name is a check-in', () => {
+  for (const name of [undefined, '', '  ']) {
+    const m = G.joinModel(november, st.trackers, { checkins: [{ id: 'x', ...(name === undefined ? {} : { name }), trackers: [] }] })
+    eq(G.checkinWords(m.checkin), 'Add it to a check-in')
+  }
+})
+
 check('joining a group: no check-in, the members see it', () => {
   const space = 'at://did:plc:preview7harness7fixturez/space/to.atpota.tracker.group/3grp'
   const c = { uri: `${space}/did:plc:preview7harness7fixturez/to.atpota.tracker.challenge/3c`, value: november.value }
