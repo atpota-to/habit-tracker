@@ -113,6 +113,7 @@ extension TrackerStore {
     /// `enqueue(op)`: built ops, queued and journaled, and a flush on its way.
     func enqueue(_ ops: [OutboxOp], starts: [String: PartStart] = [:]) {
         guard !ops.isEmpty, let did, mayWrite(did) else { return }
+        unstoredAnswered = false
         do {
             let queued = try addStamped(ops, starts: starts)
             for op in queued { journal.write(op) }
@@ -129,6 +130,7 @@ extension TrackerStore {
 
     /// A change is on this phone's screen and nowhere else.
     private func sayUnstored() {
+        guard !unstoredAnswered else { return }
         toasts.push("Couldn’t queue an offline change.", .error)
     }
 

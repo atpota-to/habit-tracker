@@ -166,6 +166,9 @@ import Observation
     /// Rows whose queued part a refusal dropped, none queued since: a load
     /// that couldn't read the parts leaves the one held out.
     @ObservationIgnored var partsDropped: Set<String> = []
+    /// `changesLeft` answers for what this phone couldn't keep: no pass says it
+    /// too, until another change is queued.
+    @ObservationIgnored var unstoredAnswered = false
     /// Parts of gone trackers and folders already deleted once this session.
     @ObservationIgnored var partsSwept: Set<String> = []
     @ObservationIgnored var folderPartsSwept: Set<String> = []

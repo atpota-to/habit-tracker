@@ -1884,6 +1884,7 @@ async function main() {
     // theme script, useAuth's hadSession() and the store's cache read all see
     // it. Signed out, only the device keys a stranger's browser could hold
     // land: the theme choice and the shortcuts setting.
+    if (process.env.NO_IDB) await context.addInitScript(() => Object.defineProperty(window, 'indexedDB', { configurable: true, get: () => undefined }))
     await context.addInitScript(
       ({ did, token, snapshot, storage, themeKey, theme, signedIn: here, seen, seenNotifications, unread, shortcutsKey, shortcutsOff, always, deviceLanguage, accounts, once, heard }) => {
         // --units: the device's language, before the app reads it.
@@ -2616,7 +2617,11 @@ async function runStep(page, step, log = null) {
       if (n) throw new Error(`${n} ${role}${n > 1 ? 's' : ''} ${what} on the page`)
     }
     return
-  } else if (step.kind === 'press') await page.keyboard.press(step.arg)
+  } else if (step.kind === 'press') {
+    if (step.arg === ':back') await page.goBack().catch((e) => console.log('back', e.message))
+    else if (step.arg.startsWith(':js ')) console.log('JS', await page.evaluate(step.arg.slice(4)))
+    else await page.keyboard.press(step.arg)
+  }
   else if (step.kind === 'type') await page.keyboard.type(step.arg, { delay: 10 })
   else {
     const twice = step.arg.startsWith('twice:')

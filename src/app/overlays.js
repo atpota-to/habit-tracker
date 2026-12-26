@@ -11,9 +11,11 @@
 // sheet), 'report' (openReport), 'import' (a workout's Import from a file,
 // openImportSheet, P8.6), 'accounts' (switching and adding accounts,
 // openAccounts, P9.1) and 'library' (a book or a film kept in Bookhive or
-// Popfeed, openLibrarySheet, D-31). All six act as the account
+// Popfeed, openLibrarySheet, D-31). These six act as the account
 // (OVERLAY_NEEDS_ACCOUNT), so signed out (a public page, D-22) OverlayHost
-// closes one at once: signed out, the sign-in page lists the accounts. A group's members
+// closes one at once: signed out, the sign-in page lists the accounts. And
+// 'leave' (a trip to another site would lose a change: leaveHandler, asked
+// for through state/uiStore.js#askToLeave). A group's members
 // are a block on the group page (screens/groups/GroupPage.jsx, whose sheets
 // for adding people and naming the group are its own), and the double-stop
 // resolver is a card on the tracker's page
@@ -191,3 +193,6 @@ export function releaseHeld() {
 export function composeHandler(payload) {
   holdOverlay('compose', payload || {})
 }
+
+/** The handler the root registers for state/uiStore.js#askToLeave: LeaveSheet asks, and its answer comes back. */
+export const leaveHandler = (unkept) => new Promise((answer) => openOverlay('leave', { unkept, answer }))

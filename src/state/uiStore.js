@@ -17,6 +17,10 @@
 // message, mentions?: [{ did, handle }], embed?, link?, ogImageUrl?,
 // trackerUri?, firstRun? }.
 //
+// The same way, hooks/useAuth.js#mayLeave asks whether the page may leave for
+// another site with a change only it has (`askToLeave`): no hook imports the
+// app either.
+//
 // Every other legacy opener (openDetail, openUserProfile, …) moved to
 // `app/nav.js` with the new routes; nothing here navigates.
 
@@ -47,4 +51,14 @@ export function setBskyComposeHandler(fn) {
 /** How many payloads are waiting for a handler (for checks). */
 export function pendingBskyCompose() {
   return queue.length
+}
+
+let leaveHandler = null
+/** Register (or with null, clear) what asks: (unkept) => Promise<boolean>. */
+export function setLeaveHandler(fn) {
+  leaveHandler = fn
+}
+/** May the page go, and lose `unkept` changes? No, while there is no root to ask. */
+export async function askToLeave(unkept) {
+  return leaveHandler ? leaveHandler(unkept) : false
 }

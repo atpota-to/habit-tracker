@@ -219,6 +219,22 @@ import Testing
         #expect(await world.store.unkeptChanges() == 0 && world.queued.isEmpty)
     }
 
+    /// The question about leaving says it in its own words, so no pass says it
+    /// beside the question. Another change is said again.
+    @Test func whatTheQuestionSaysIsntSaidBesideIt() async {
+        let world = StoreWorld()
+        await world.signIn()
+        world.services.fail { $0.writes ? StoreWorld.error(503) : nil }
+        world.device.log.failsWrites = true
+        world.create(.number, "a")
+        #expect(await world.store.unkeptChanges() == 1)
+        await world.flush()
+        #expect(world.messages.isEmpty)
+        world.create(.number, "b")
+        await world.flush()
+        #expect(world.messages == ["Couldn’t queue an offline change."])
+    }
+
     /// A host that doesn't answer is waited for so long, and the pass goes on
     /// behind it.
     @Test(arguments: [nil, 50] as [Int?])
