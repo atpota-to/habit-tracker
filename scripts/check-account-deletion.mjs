@@ -336,7 +336,10 @@ async function person(s, { patience = 5, pages = 40, onPage = null, choose = nul
         p.pressed += 1
         if (has('go')) r.start()
         else if (has('without')) r.withoutSpaces()
-        else if (has('leave') && tries >= patience) r.leaveRest()
+        else if (has('leave') && tries >= patience) {
+          if ((out.leaves = (out.leaves || 0) + 1) > 6) throw new Error(`they leave the rest and it is never done: ${out.problems.join(', ')}`)
+          r.leaveRest()
+        }
         else if (has('signin')) c.signIn(A, { redirectPath: '/' })
         else if (has('again')) {
           tries += 1
@@ -1498,6 +1501,21 @@ async function scenes(app) {
       same(new Set(out.problems), new Set(['spaces']), 'what it said')
       same(out.note.left.spaces, 'perhaps', 'what is left')
       same(s.a.spaces.size, 2, 'and they are still there')
+    },
+  )
+  await spaces(
+    'left behind, then reached on the way back from our server: not said to be left',
+    (s) => {
+      let down = true
+      s.w.fault = (i, call) => {
+        if (call.path === '/account/delete' && down) return (down = false), () => ({ status: 409, body: { success: false, code: 'RECORDS_LEFT', collections: [at('entry')] } })
+        return down && call.xrpc?.includes('space.') ? 500 : null
+      }
+    },
+    (s, out) => {
+      same(out.problems, ['spaces', 'spaces', 'spaces'], 'what it said')
+      same(s.a.spaces.size, 0, 'spaces still there')
+      ok(M.isAllGone(out.note), `it says something is left: ${show(out.note.left)}`)
     },
   )
   await spaces(

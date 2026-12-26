@@ -117,6 +117,7 @@ export class World {
     this.sessions = new Map() // token → { did, state: 'live' | 'ended' | 'deleted' | 'reauth' }
     this.accounts = new Map() // did → Account
     this.calls = []
+    this.mostCalls = 20000 // more than that is a run that never ends
     this.effects = 0
     this.fault = null
     this.killAt = 0
@@ -156,6 +157,7 @@ export class World {
     for (let i = 0; i < steps; i++) {
       await tick()
       if (done()) return true
+      if (this.calls.length > this.mostCalls) break
       let t
       do t = this.timers.shift()
       while (t && t.page?.dead)
@@ -163,7 +165,7 @@ export class World {
       this.now = Math.max(this.now, t.at)
       t.fn()
     }
-    throw new Error('It never ends')
+    throw new Error(`It never ends: ${this.calls.length} calls, the last ${this.calls.at(-1)?.xrpc || this.calls.at(-1)?.path}`)
   }
   /** Waits for a promise of `page`'s, or for the page to go. */
   async of(page, promise) {
