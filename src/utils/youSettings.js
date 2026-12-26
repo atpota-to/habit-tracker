@@ -361,6 +361,9 @@ export function badgeLook(id) {
   return { id, icon: 'star', color: 'grey', name: b?.name || 'A badge', how: b?.desc ? `${b.desc}.` : '' }
 }
 
+/** The badge someone else wears, as You and Achievements have it; null for none, or an id the app doesn't know. */
+export const wornBadge = (id) => (BADGES.some((b) => b.id === id) ? badgeLook(id) : null)
+
 /**
  * The gallery: `{ earned, locked, wearing, lost }`, each badge with its look,
  * in the catalog's order. `wearing` is the equipped badge's look when it is

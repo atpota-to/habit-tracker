@@ -361,9 +361,11 @@ public enum A11yText {
         return "\(DesignStrings.reply) to \(name)"
     }
 
-    /// A standing read in one run: "Rank 3, You, 47.6 km".
+    /// A standing read in one run: "Rank 3, You, 47.6 km"; one whose figure
+    /// couldn't be read is its rank and name.
     public static func standingText(rank: Int, name: String, value: String, unit: String? = nil) -> String {
-        "\(DesignStrings.rank) \(rank), \(name), \(amountText(value: value, unit: unit))"
+        let who = "\(DesignStrings.rank) \(rank), \(name)"
+        return value.isEmpty ? who : "\(who), \(amountText(value: value, unit: unit))"
     }
 
     /// The card's figure: "Level 9".

@@ -334,6 +334,8 @@ check('every badge has a look: an icon, a label colour, a name and how to earn i
     ok(l.name[0] === l.name[0].toUpperCase() && l.name.slice(1) === l.name.slice(1).toLowerCase(), `sentence case: ${l.name}`)
   }
   eq(Y.badgeLook('nope').color, 'grey')
+  eq(Y.wornBadge('firstSteps'), Y.badgeLook('firstSteps'), 'someone else’s reads as yours does')
+  eq([Y.wornBadge('nope'), Y.wornBadge('toString'), Y.wornBadge(''), Y.wornBadge(null)], [null, null, null, null], 'an id the app doesn’t know is no badge')
 })
 
 check('the gallery splits earned and locked, and wears only an earned badge', () => {

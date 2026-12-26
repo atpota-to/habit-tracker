@@ -164,6 +164,16 @@ export function plusDays(n, from = new Date()) {
   return dayKey(addDays(base, Number(n) || 0))
 }
 
+/**
+ * The day before a moment's, at the same clock time. Where the calendar
+ * skipped a day (Samoa had no 30 December 2011), a step back into it lands on
+ * the day it left, so a walk goes on to the one before that.
+ */
+export function dayBefore(d) {
+  const x = addDays(d, -1)
+  return dayKey(x) === dayKey(d) ? addDays(d, -2) : x
+}
+
 /** 'HH:MM' local wall clock of a Date or an ISO stamp; '' when there is none. */
 export function hhmm(x) {
   if (x == null || x === '') return ''

@@ -13,6 +13,7 @@
 import { SPACE_TYPES, PERSONAL_SKEY, POLICY, APP_ACCESS, spaceAcceptsCollection } from '../constants/spaces.js'
 import { buildSpaceUri, parseSpaceUri } from '../utils/spaceUri.js'
 import { generateTid } from '../utils/tid.js'
+import { foreign } from '../utils/foreign.js'
 import { TRACKER_COLLECTIONS, TRACKER_SUBSTRATES, byEntryTime } from './trackerService.js'
 
 const SUPPORT_KEY = 'tracker-spaces-support'
@@ -316,11 +317,15 @@ export async function listSpaceRecords(agent, space, did, collection) {
  * Runs in the backend, which holds the DPoP key the space credential is bound
  * to. Returns { records, members, partial, failures }; `partial` is true when a
  * member's host couldn't be read, and the caller must surface that rather than
- * present a short list as the whole group.
+ * present a short list as the whole group. The other members' are held to what
+ * a record can say (foreign.js); yours come whole.
  */
 export async function readAcrossMembers(oauthClient, space, collections, opts = {}) {
   if (!oauthClient?.readSpace) throw new Error('Space reads are not available')
-  return oauthClient.readSpace(space, collections, opts)
+  const out = await oauthClient.readSpace(space, collections, opts)
+  if (!Array.isArray(out?.records)) return out
+  const me = oauthClient.session?.did
+  return { ...out, records: out.records.map((r) => (!r || r.did === me ? r : { ...r, value: foreign(r.value) })) }
 }
 
 /** Convenience: is this URI a space this account is the authority for? */
