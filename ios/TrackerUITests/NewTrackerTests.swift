@@ -76,6 +76,8 @@ nonisolated final class NewTrackerTests: XCTestCase {
         let reach = choice("Reach an amount", in: app), figure = app.textFields["The amount to reach"]
         XCTAssertTrue(app.textFields["Name"].waitForExistence(timeout: 60))
         press(reach, in: app)
+        // The card opens on it; swiping before it has would go past it.
+        XCTAssertTrue(figure.waitForExistence(timeout: 10))
         press(figure, in: app)
         figure.typeText("7")
         app.buttons["Create Glasses"].firstMatch.tap()
