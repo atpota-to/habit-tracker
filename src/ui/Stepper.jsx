@@ -1,7 +1,7 @@
 import { forwardRef, useLayoutEffect, useState } from 'react'
 import { Icons } from './icons.jsx'
 import { plainFigure, typedDigits, typedNumber } from '../utils/scale.js'
-import { viewerLocale } from '../utils/format.js'
+import { formatFixed, viewerLocale } from '../utils/format.js'
 import s from './Stepper.module.css'
 
 const decimalsOf = (step) => {
@@ -47,9 +47,9 @@ const Stepper = forwardRef(function Stepper(
   const [focused, setFocused] = useState(null)
   const stepDecimals = decimalsOf(step)
   const decimals = decimalsProp ?? stepDecimals
-  const fmt = format || ((v) => Number(v ?? 0).toFixed(decimals))
+  const fmt = format || ((v) => formatFixed(v ?? 0, decimals))
   // The nudges name the step at its own places ("0.1 km less").
-  const stepText = decimals === stepDecimals ? fmt(step) : Number(step).toFixed(stepDecimals)
+  const stepText = decimals === stepDecimals ? fmt(step) : formatFixed(step, stepDecimals)
   const current = Number.isFinite(value) ? value : 0
   const unitText = unit ? ` ${unit}` : ''
   // Given `decimals` (a measured figure's places), a value is never snapped
@@ -69,7 +69,7 @@ const Stepper = forwardRef(function Stepper(
   }
   // What is typed over is a plain figure, at the places it reads at (a
   // `format` without `decimals` prints up to three), and read back at those.
-  const plain = format ? plainFigure(current, decimalsProp ?? 3) : fmt(current)
+  const plain = format ? plainFigure(current, decimalsProp ?? 3) : current.toFixed(decimals)
   const places = Math.max(decimals, decimalsOf(plain))
   const commit = () => {
     if (draft == null) return

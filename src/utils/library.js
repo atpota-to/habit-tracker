@@ -24,7 +24,7 @@
 // overwritten blind.
 
 import { getByPath, recordLocalDate } from './connection.js'
-import { starWords } from './format.js'
+import { formatNum, starWords } from './format.js'
 import { typedDigits } from './scale.js'
 
 export const BOOKHIVE_BOOK = 'buzz.bookhive.book'
@@ -388,7 +388,7 @@ export function bookProblem(form, { today } = {}) {
   if (today && form.started > today) return 'The day you started is still to come.'
   if (today && form.status === 'finished' && form.finished > today) return 'The day you finished is still to come.'
   if (form.status === 'finished' && form.started && form.finished && form.finished < form.started) return 'It finishes before it starts.'
-  if (graphemeCount(form.review) > BOOK_REVIEW_MAX) return `A review holds ${BOOK_REVIEW_MAX.toLocaleString('en')} characters at most.`
+  if (graphemeCount(form.review) > BOOK_REVIEW_MAX) return `A review holds ${formatNum(BOOK_REVIEW_MAX)} characters at most.`
   return ''
 }
 
@@ -714,7 +714,7 @@ export function filmProblem(form, { today } = {}) {
   if (!isDay(form.day)) return 'Choose the day you watched it.'
   if (today && form.day > today) return 'That day is still to come.'
   if (String(form.review || '').trim() && cleanStars(form.stars) == null) return 'Give it stars to keep a review: Popfeed keeps a review with its stars.'
-  if (graphemeCount(form.review) > FILM_REVIEW_MAX) return `A review holds ${FILM_REVIEW_MAX.toLocaleString('en')} characters at most.`
+  if (graphemeCount(form.review) > FILM_REVIEW_MAX) return `A review holds ${formatNum(FILM_REVIEW_MAX)} characters at most.`
   return ''
 }
 

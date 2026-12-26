@@ -60,7 +60,7 @@
 // duration included), they read exactly as before.
 
 import { fromStored, latinDigits, toStored, typedNumber } from './scale.js'
-import { formatNum } from './format.js'
+import { formatFixed, formatNum, readerDigits } from './format.js'
 import { parseRollupExpr, evalRollup } from './analytics.js'
 import { dayKey, shortDate } from './dates.js'
 import { generateRkey } from './tid.js'
@@ -131,7 +131,10 @@ export function newField(id = generateRkey()) {
   }
 }
 
-const stepWord = (scale) => String(1 / 10 ** Math.max(0, Math.min(6, Number(scale) || 0)))
+const stepWord = (scale) => {
+  const places = Math.max(0, Math.min(6, Number(scale) || 0))
+  return formatFixed(1 / 10 ** places, places)
+}
 
 /** What a draft field row holds, in words: "kg · step 0.5 · required", "3 choices · optional". */
 export function detailOf(f) {
@@ -548,7 +551,7 @@ export function fieldDisplay(field, fv, tracker = null) {
   if (field.type === 'text') return fv.text || ''
   if (field.type === 'choice') return fv.choice || ''
   if (fv.value == null) return ''
-  if (isMovingField(tracker, field)) return movingText(movingSeconds(field, fv.value))
+  if (isMovingField(tracker, field)) return readerDigits(movingText(movingSeconds(field, fv.value)))
   const m = measuredFigureStored(tracker, fv.value, { field: field.key })
   if (m != null) return m
   const real = fromStored(Number(fv.value) || 0, field.scale || 0)
@@ -562,7 +565,7 @@ export function fieldFigure(field, fv, tracker = null) {
   if (field.type === 'text') return fv.text || ''
   if (field.type === 'choice') return fv.choice || ''
   if (fv.value == null) return ''
-  if (isMovingField(tracker, field)) return movingText(movingSeconds(field, fv.value))
+  if (isMovingField(tracker, field)) return readerDigits(movingText(movingSeconds(field, fv.value)))
   const m = measuredFigureStored(tracker, fv.value, { field: field.key, bare: true })
   if (m != null) return m
   return formatNum(round2(fromStored(Number(fv.value) || 0, field.scale || 0)))
@@ -660,7 +663,7 @@ export function bestPerField(fields = [], entries = [], tracker = null) {
     if (best == null) continue
     // A workout's moving time: its longest, as a clock ("Moving time 1:02:05").
     if (isMovingField(tracker, f)) {
-      out.push(`${f.label || f.key} ${movingText(best * movingUnitSeconds(f))}`)
+      out.push(`${f.label || f.key} ${readerDigits(movingText(best * movingUnitSeconds(f)))}`)
       continue
     }
     const m = measuredFigure(tracker, best, { field: f.key })

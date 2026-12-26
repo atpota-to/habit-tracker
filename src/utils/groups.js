@@ -72,7 +72,7 @@ export function joinedCount(n) {
   const x = Math.max(0, Math.trunc(Number(n) || 0))
   if (x < 1000) return String(x)
   const k = x / 1000
-  return `${k >= 10 ? Math.round(k) : Math.round(k * 10) / 10}k`
+  return `${formatNum(k >= 10 ? Math.round(k) : Math.round(k * 10) / 10)}k`
 }
 
 /* ==========================================================================

@@ -20,7 +20,7 @@ import { fromStored } from './scale.js'
 import { habitTarget } from './metrics.js'
 import { substrateOf, inputMethodOf, goalOf, hasActiveGoal } from '../constants/kinds.js'
 import { dayBefore, dayKey, dayName, parseDayKey } from './dates.js'
-import { formatNum } from './format.js'
+import { formatFixed, formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { unitFor } from './connection.js'
 import { projectSteps } from './project.js'
@@ -140,15 +140,13 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
 function fmtFigure(n, scale = 0) {
   if (n == null || !Number.isFinite(n)) return ''
-  if (scale > 0) return n.toFixed(Math.min(scale, 3))
+  if (scale > 0) return formatFixed(n, Math.min(scale, 3))
   return formatNum(n)
 }
 
-// A target as short as it is true: "20", not "20.0". Only `toFixed`'s "." is
-// a decimal one: a grouped "1.000" keeps its zeros.
+// A target as short as it is true: "20", not "20.0".
 function fmtShort(n, scale = 0) {
-  const s = fmtFigure(n, scale)
-  return scale > 0 && s.includes('.') ? s.replace(/\.?0+$/, '') : s
+  return scale > 0 && Number.isFinite(n) ? formatFixed(n, Math.min(scale, 3), { trim: true }) : fmtFigure(n, scale)
 }
 
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`

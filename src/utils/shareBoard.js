@@ -26,6 +26,7 @@ import { APP_TAGLINE as TAGLINE } from '../constants/app.js'
 import { boardCharts, boardName, leadStat, widgetTile } from './dashboard.js'
 import { APP_NAME, fitPostLines, inSpace, profileSharePath, shareableTracker, widgetSharePayload } from './shareText.js'
 import { broadcastRows, fieldOnBroadcast, goalInputs, goalOnBroadcast, partKeysOf, rollupInputs, rollupVisibility } from './fieldPrivacy.js'
+import { forOthers } from './format.js'
 import { externalEmbed } from './richtext.js'
 import { ogImageUrl, shareUrl } from './og.js'
 
@@ -37,6 +38,9 @@ const clip = (s, n) => {
 // Chart types that draw the goal as a line when `showGoal` is set
 // (utils/charts.js#widgetModel: bars and the day lines).
 const NO_GOAL_LINE = new Set(['stat', 'distribution', 'heatmap'])
+
+// A chart's tile as a post shows it: from the rows' public values, its figures written once for others.
+const tileOf = (widget, tracker, entries, now) => forOthers(() => widgetTile(widget, tracker, broadcastRows(tracker, entries), now))
 
 /**
  * Is a chart of a PUBLIC tracker held back from a post because its figure
@@ -86,13 +90,13 @@ export function chartHeldBack(widget, tracker, entries = []) {
 export function chartShareable(widget, tracker, entries = [], now = new Date()) {
   if (!widget || !tracker || !shareableTracker(tracker)) return false
   if (chartHeldBack(widget, tracker, entries)) return false
-  const m = widgetTile(widget, tracker, broadcastRows(tracker, entries), now)
+  const m = tileOf(widget, tracker, entries, now)
   return !m.missing && !!String(m.value || '').trim()
 }
 
 /** A chart's figure as one post line: "Run: 14.1 km (total, this week)", from the rows' public values. */
 export function chartLine(widget, tracker, entries = [], now = new Date()) {
-  const m = widgetTile(widget, tracker, broadcastRows(tracker, entries), now)
+  const m = tileOf(widget, tracker, entries, now)
   const value = `${m.value}${m.unit ? ` ${m.unit}` : ''}`.trim()
   return `${clip(m.heading, 40)}: ${clip(value, 30)}${m.note ? ` (${clip(m.note, 40)})` : ''}`
 }
@@ -104,7 +108,7 @@ export function chartLine(widget, tracker, entries = [], now = new Date()) {
  */
 export function chartSharePayload({ widget, tracker, entries = [], session = null, now = new Date() } = {}) {
   if (!chartShareable(widget, tracker, entries, now)) return null
-  const m = widgetTile(widget, tracker, broadcastRows(tracker, entries), now)
+  const m = tileOf(widget, tracker, entries, now)
   return widgetSharePayload({
     heading: m.heading,
     headline: { value: m.value, unit: m.unit || undefined, sublabel: m.note || undefined },
@@ -142,7 +146,7 @@ export function boardSharePayload({ dashboard, widgets = [], trackers = [], entr
     ),
   ]
   const message = fitPostLines({ head: `${name}:`, lines: shown.map((c) => chartLine(c.w, c.tracker, c.entries, now)) })
-  const headings = [...new Set(shown.map((c) => widgetTile(c.w, c.tracker, broadcastRows(c.tracker, c.entries), now).heading))]
+  const headings = [...new Set(shown.map((c) => tileOf(c.w, c.tracker, c.entries, now).heading))]
   const og = { kind: 'log', title: name, subtitle: clip(headings.join(' · '), 120), handle: session?.handle }
   const link = shareUrl({ ...og, ref: session?.handle || session?.did, to: profileSharePath(session) })
   return {
