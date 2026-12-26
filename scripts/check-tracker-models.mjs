@@ -1569,6 +1569,16 @@ group('units: columns, rollups, drafts and presets', () => {
       const back = draftM.serializePresets(rows, 3, { measure: km, unit })
       ok(same(back.map((p) => p.value), [5000000, 1234567]) && back[0].label === 'Easy', `${unit}: picks read in the unit and come back to the same integer: ${JSON.stringify(rows.map((r) => r.value))}`)
     }
+    // A °F pick that adds is a difference, one that sets a temperature.
+    const heat = U.measureOfSpec({ dimension: 'temperature' })
+    const inF = { measure: heat, unit: '°F' }
+    const steps = draftM.serializePresets([{ id: 'a', value: '1', op: 'add' }, { id: 'b', value: '-1.8', op: 'add' }, { id: 'c', value: '68', op: 'set' }], 2, inF)
+    ok(same(steps.map((p) => p.value), [56, -100, 2000]), `+1 °F is 0.56 °C more, 68 °F is 20 °C: ${JSON.stringify(steps.map((p) => p.value))}`)
+    const kept = [...Array(601)].map((_, i) => ({ id: `p${i}`, value: i - 300, op: i % 2 ? 'add' : 'set' }))
+    ok(same(draftM.serializePresets(draftM.deserializePresets(kept, 2, inF), 2, inF).map((p) => p.value), kept.map((p) => p.value)), 'and every stored one comes back to the same integer')
+    ok(draftM.deserializePresets([{ value: 100, op: 'add' }], 2, inF).map((p) => Number(p.value).toFixed(1))[0] === '1.8', 'a stored degree more reads 1.8 °F, not 33.8')
+    const bath = { ...draftM.EMPTY_DRAFT, substrate: 'number', inputMethod: 'value', name: 'Bath', config: { dimension: 'temperature', unitPick: '°F', presets: [{ id: 'a', value: '1', op: 'add' }, { id: 'c', value: '68', op: 'set' }] } }
+    ok(draftM.specReadBack(bath).find(([k]) => k === 'quick picks')[1] === '1 · 68', 'read back as typed')
     ok(draftM.deserializePresets([{ value: 5000000 }], 3, { measure: km, unit: 'km' })[0].value === '5', 'a pick in km: "5"')
     ok(same(draftM.serializePresets([{ id: 'x', value: '30' }], 1), [{ id: 'x', value: 300, op: 'set' }]), 'without a measure, as before')
     const runDraft = (config, extra = {}) => ({ ...draftM.EMPTY_DRAFT, substrate: 'number', inputMethod: 'value', name: 'Run', config, ...extra })
