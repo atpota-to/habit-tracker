@@ -10,7 +10,14 @@
  *     have the next save rebuild a singleton from nothing
  *   backend/lib/spaces.js   a host's 200 that isn't an answer fails the read
  *     (your own records in a space, a member's in a group: `partial`) and the
- *     write; it never reads as an empty space
+ *     write; it never reads as an empty space. A member whose host is no
+ *     public https one (backend/lib/hosts.js) is never asked and couldn't be
+ *     read either, and a group's read ends in time whoever hangs
+ *   backend/lib/push.js   a reminder goes only when the host says its check-in
+ *     isn't there
+ *   api/oauth/proxy.js   an AppView of the account's own that doesn't answer
+ *     falls back to Bluesky's, and the app gets a status that is one, from
+ *     api/oauth/upload-blob.js too
  *   utils/eachCursor.js   a listing whose cursors go in a circle fails, in
  *     every reader of one; Bluesky follows stop with what came; a member's
  *     host that never finishes is a member who couldn't be read
@@ -36,6 +43,8 @@
  */
 import fs from 'node:fs'
 import Module, { createRequire } from 'node:module'
+import http from 'node:http'
+import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { MINI_REACT } from './mini-react.mjs'
@@ -152,27 +161,39 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 const page = (body, status = 200, type = 'text/html') => new Response(body, { status, headers: { 'content-type': type } })
 
 /**
- * An agent whose calls go through the real api/oauth/proxy.js to a stand-in
- * host: `host(url, init)` answers with a Response. A refusal is thrown as
- * oauth-client-backend.js#_failure words it.
+ * A call through the real api/oauth/proxy.js to a stand-in host, and the
+ * `{ status, body }` the app gets: `host(url, init)` answers with a Response.
  */
-function agentThrough(host) {
+function proxyTo(host) {
   const session = { did: ME, fetchHandler: async (p, init) => host(new URL(p, HOST), init) }
   const proxy = loadBackend('backend/api/oauth/proxy.js', {
     '../../lib/oauth-client': { restoreSession: async () => session, grantedScope: async () => null, forgetGrant() {}, evictSession() {} },
     '../../lib/oauth-storage': { frontendSessionStore: { validateWithDetails: async () => ({ userDid: ME }) } },
-    '@atproto/identity': { IdResolver: class {} },
   })
-  const call = (method, nsid) => async (params) => {
+  return async (method, nsid, params, headers = {}) => {
     const answer = { status: 200, body: null }
     const res = {
       setHeader() {},
       status: (c) => ((answer.status = c), res),
-      json: (b) => ((answer.body = JSON.parse(JSON.stringify(b))), res),
+      json: (b) => {
+        // As a server writes one.
+        if (answer.status < 100 || answer.status > 999) throw new RangeError(`Invalid status code: ${answer.status}`)
+        answer.body = JSON.parse(JSON.stringify(b))
+        return res
+      },
       end: () => res,
     }
     const query = method === 'GET' ? Object.fromEntries(Object.entries(params).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)])) : {}
-    await quietly(() => proxy({ method, headers: { authorization: 'Bearer t', 'x-xrpc-method': nsid }, query, body: method === 'POST' ? params : undefined }, res))
+    await quietly(() => proxy({ method, headers: { authorization: 'Bearer t', 'x-xrpc-method': nsid, ...headers }, query, body: method === 'POST' ? params : undefined }, res))
+    return answer
+  }
+}
+
+/** An agent whose calls go that way. A refusal is thrown as oauth-client-backend.js#_failure words it. */
+function agentThrough(host) {
+  const ask = proxyTo(host)
+  const call = (method, nsid) => async (params) => {
+    const answer = await ask(method, nsid, params)
     if (answer.status >= 400 || answer.body?.success === false) throw Object.assign(new Error(answer.body?.error || 'failed'), { status: answer.status, code: answer.body?.code })
     return { data: answer.body.data }
   }
@@ -333,24 +354,30 @@ await check('a write answered with a page was not saved: it waits in the queue',
 
 // The space's own host, and two members' hosts; `jose` signs nothing here.
 const JOSE = `data:text/javascript,${encodeURIComponent('export const generateKeyPair = async () => ({}); export const exportJWK = async () => ({}); export class SignJWT { setProtectedHeader() { return this } setIssuedAt() { return this } async sign() { return "proof" } }')}`
-async function readGroup({ repos = () => json({ repos: [{ did: ME }, { did: 'did:plc:mira' }] }), mine, mira }) {
-  const hooks = Module.registerHooks({ resolve: (name, ctx, next) => (name === 'jose' ? { url: JOSE, shortCircuit: true } : next(name, ctx)) })
-  const lib = loadBackend('backend/lib/spaces.js', {
-    '@atproto/identity': { IdResolver: class { did = { resolve: async (did) => ({ id: did, service: [{ id: '#atproto_pds', serviceEndpoint: did === ME ? HOST : 'https://mira.test' }] }) } } },
-  })
-  const session = { fetchHandler: async () => json({ token: 't' }) }
-  const saved = globalThis.fetch
-  globalThis.fetch = async (url, { signal } = {}) => {
+const signingNothing = () => Module.registerHooks({ resolve: (name, ctx, next) => (name === 'jose' ? { url: JOSE, shortCircuit: true } : next(name, ctx)) })
+const hosted = (did, serviceEndpoint) => ({ id: did, service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint }] })
+/** What `answer()` gives, unless `signal` ends it first. */
+async function until(signal, answer) {
+  signal?.throwIfAborted()
+  return Promise.race([answer(), new Promise((_, no) => signal?.addEventListener('abort', () => no(signal.reason)))])
+}
+/** The backend's hosts.js, its requests answered by `answers`, and the session that asks for a delegation. */
+function groupWorld({ repos = () => json({ repos: [{ did: ME }, { did: MIRA }] }), mine, mira, credential = () => json({ credential: 'c' }), delegation = () => json({ token: 't' }), document = (did) => hosted(did, did === ME ? HOST : 'https://mira.test') }) {
+  const asking = (url, { signal } = {}) => {
     const at = new URL(url)
-    if (at.pathname.endsWith('getSpaceCredential')) return json({ credential: 'c' })
-    signal?.throwIfAborted()
-    const given = new Promise((_, no) => signal?.addEventListener('abort', () => no(signal.reason)))
-    return Promise.race([at.pathname.endsWith('listRepos') ? repos(at) : at.origin === HOST ? mine(at) : mira(at), given])
+    return until(signal, () => (at.pathname.endsWith('getSpaceCredential') ? credential() : at.pathname.endsWith('listRepos') ? repos(at) : at.origin === HOST ? mine(at) : mira(at)))
   }
+  return {
+    hosts: { ...requireCjs(path.join(ROOT, 'backend/lib/hosts.js')), publicFetch: asking, ownHostFetch: asking, didDocument: (did, { signal } = {}) => until(signal, () => document(did)) },
+    session: { fetchHandler: (_, { signal } = {}) => until(signal, delegation) },
+  }
+}
+async function readGroup(answers) {
+  const hooks = signingNothing()
+  const { hosts, session } = groupWorld(answers)
   try {
-    return await lib.readSpaceCollection(session, ME, GROUP, 'to.atpota.tracker.entry')
+    return await loadBackend('backend/lib/spaces.js', { './hosts': hosts }).readSpaceCollection(session, ME, GROUP, 'to.atpota.tracker.entry')
   } finally {
-    globalThis.fetch = saved
     hooks.deregister()
   }
 }
@@ -429,10 +456,214 @@ await check('a group: a member whose host never finishes is one who couldn’t b
       eq([out.records.map((r) => r.rkey), out.partial, out.failures.map((f) => f.did)], [['a'], true, ['did:plc:mira']], who)
     }
     ok(allowed * 3 < 30_000, 'a challenge’s board reads three collections in the one request the server allows 30 s')
-    eq((await thrown(() => ends(readGroup({ repos: () => new Promise(() => {}), mine: entries('a'), mira: entries() }), 'the members')))?.status, 504, 'and a group whose members never come is not an empty one')
+    const never = () => new Promise(() => {})
+    for (const [who, hangs] of Object.entries({
+      'whose members never come': { repos: never },
+      'whose credential never comes': { credential: never },
+      'your own host never asks for': { delegation: never },
+      'whose host can’t be looked up': { document: never },
+    })) eq((await thrown(() => ends(readGroup({ mine: entries('a'), mira: entries(), ...hangs }), who)))?.status, 504, `and a group ${who} is not an empty one`)
+    const lost = await ends(readGroup({ mine: entries('a'), mira: entries('b'), document: (did) => (did === ME ? hosted(did, HOST) : never()) }), 'her document')
+    eq([lost.records.map((r) => r.rkey), lost.partial], [['a'], true], 'one whose document never comes couldn’t be read')
   } finally {
     AbortSignal.timeout = timeout
     clearInterval(alive)
+  }
+})
+
+/** The real api/spaces/read.js, answering `body` for ME. */
+async function readThrough(body, { hosts, session }) {
+  const read = loadBackend('backend/api/spaces/read.js', {
+    '../../lib/oauth-client': { restoreSession: async () => session },
+    '../../lib/oauth-storage': { frontendSessionStore: { validateWithDetails: async () => ({ userDid: ME }) } },
+    ...(hosts ? { './hosts': hosts } : {}),
+  })
+  const answer = { status: 200, body: null }
+  const res = { setHeader() {}, status: (c) => ((answer.status = c), res), json: (b) => ((answer.body = b), res), end: () => res }
+  const hooks = signingNothing()
+  try {
+    await quietly(() => read({ method: 'POST', headers: { authorization: 'Bearer t' }, body }, res))
+  } finally {
+    hooks.deregister()
+  }
+  return answer
+}
+
+await check('a group: however many hosts hang, its read ends in the time a function has, with what came', async () => {
+  const saved = { timeout: AbortSignal.timeout, now: Date.now }
+  const begun = saved.now()
+  let now = begun
+  let due = []
+  let lists = 0
+  Date.now = () => now
+  AbortSignal.timeout = (ms) => {
+    const c = new AbortController()
+    due.push({ at: now + ms, c })
+    return c.signal
+  }
+  // Time passes only while nothing else does.
+  const clock = setInterval(() => {
+    if (!due.length) return
+    now = Math.max(now, Math.min(...due.map((d) => d.at)))
+    for (const d of due.filter((x) => x.at <= now)) d.c.abort(new DOMException('late', 'TimeoutError'))
+    due = due.filter((d) => d.at > now)
+  }, 5)
+  try {
+    const dids = Array.from({ length: 20 }, (_, i) => ({ did: `did:plc:m${i}` }))
+    const world = groupWorld({ repos: () => (lists++, json({ repos: [{ did: ME }, ...dids] })), mine: entries('a'), mira: () => new Promise(() => {}) })
+    const collections = ['to.atpota.tracker.challenge', 'to.atpota.tracker.challengeParticipant', 'to.atpota.tracker.entry']
+    const out = await ends(readThrough({ space: GROUP, collections }, world), 'the read')
+    eq([out.status, out.body.data?.partial, out.body.data?.records[0]?.rkey, out.body.data?.members.length], [200, true, 'a', 21])
+    ok(now - begun < 28_000, `it took ${(now - begun) / 1000} s of the 30`)
+    eq(lists, 1, 'its members are listed once')
+  } finally {
+    clearInterval(clock)
+    AbortSignal.timeout = saved.timeout
+    Date.now = saved.now
+  }
+})
+
+await check('a group: a member whose host is no public https one is never asked, and couldn’t be read', async () => {
+  let met = 0
+  const inside = net.createServer((s) => (met++, s.destroy()))
+  const mine = http.createServer((req, res) => {
+    const { pathname } = new URL(req.url, 'http://x')
+    res.setHeader('content-type', 'application/json')
+    if (pathname === '/away') return res.writeHead(302, { location: `http://127.0.0.1:${inside.address().port}/` }).end()
+    res.end(JSON.stringify(pathname.endsWith('getSpaceCredential') ? { credential: 'c' } : pathname.endsWith('listRepos') ? { repos: [{ did: ME }, { did: MIRA }] } : { records: [{ rkey: 'a', value: {} }] }))
+  })
+  const listening = (s) => new Promise((done) => s.listen(0, '127.0.0.1', () => done(s.address().port)))
+  const [port, own] = [await listening(inside), await listening(mine)]
+  const here = `http://127.0.0.1:${own}`
+  const saved = { fetch: globalThis.fetch, env: process.env.PRIVATE_HOST_ORIGINS }
+  let theirs
+  globalThis.fetch = async (url, init) => {
+    if (!String(url).startsWith('https://plc.directory/')) return saved.fetch(url, init)
+    const did = decodeURIComponent(String(url).split('/').pop())
+    return json(hosted(did, did === ME ? here : theirs))
+  }
+  process.env.PRIVATE_HOST_ORIGINS = here
+  try {
+    for (theirs of [`http://127.0.0.1:${port}`, `https://127.0.0.1:${port}`, `https://localhost:${port}`, `http://localhost:${port}`, `https://a:b@127.0.0.1:${port}`, `http://[::1]:${port}`, `http://[::ffff:127.0.0.1]:${port}`, `http://2130706433:${port}`]) {
+      const out = await ends(readThrough({ space: GROUP, collections: ['to.atpota.tracker.entry'] }, { session: { fetchHandler: async () => json({ token: 't' }) } }), theirs)
+      eq([out.status, out.body.data?.records.map((r) => r.did), out.body.data?.partial, out.body.data?.failures.map((f) => f.did), met], [200, [ME], true, [MIRA], 0], theirs)
+    }
+  } finally {
+    globalThis.fetch = saved.fetch
+    if (saved.env === undefined) delete process.env.PRIVATE_HOST_ORIGINS
+    else process.env.PRIVATE_HOST_ORIGINS = saved.env
+    mine.closeAllConnections()
+    mine.close()
+    inside.close()
+  }
+})
+
+await check('a reminder is dropped when the host says its check-in is gone, never when it couldn’t be read', async () => {
+  const NOW = Date.parse('2026-12-26T08:01:00Z')
+  const ENV = { VAPID_PUBLIC_KEY: 'p', VAPID_PRIVATE_KEY: 'k', VAPID_SUBJECT: 'mailto:a@a.test', CRON_SECRET: 's' }
+  const saved = Object.fromEntries(Object.keys(ENV).map((k) => [k, process.env[k]]))
+  Object.assign(process.env, ENV)
+  const run = async (answer) => {
+    const done = []
+    const row = { id: 7, did: ME, checkin_id: 'morning', name: 'Morning', kind: 'times', count: 1, days: [], times: ['08:00'], timezone: 'UTC', created_at: '2026-12-01T00:00:00Z', next_due_at: '2026-12-26T08:00:00Z', next_due_date: '2026-12-26', next_due_n: 1, subscription: { id: 1, endpoint: 'https://push.test/x', p256dh: 'x', auth: 'x' } }
+    const push = loadBackend('backend/lib/push.js', {
+      './push-store': { dueSchedules: async () => [row], claimSchedule: async () => true, deleteScheduleById: async () => done.push('deleted'), markSent: async () => {}, deleteSubscriptionById: async () => {}, markFailure: async () => {} },
+      './supabase': { isSupabaseAvailable: () => true },
+      './hosts': { ...requireCjs(path.join(ROOT, 'backend/lib/hosts.js')), didDocument: async (did) => hosted(did, HOST), ownHostFetch: async () => answer() },
+    })
+    // It asks for the push library only as it runs.
+    const original = Module._load
+    Module._load = function (request, ...rest) {
+      return request === 'web-push' ? { sendNotification: async () => done.push('sent') } : original.call(this, request, ...rest)
+    }
+    try {
+      await quietly(() => push.runDue({ now: NOW }))
+    } finally {
+      Module._load = original
+    }
+    return done
+  }
+  try {
+    eq(await run(NO_RECORD['the reference PDS']), ['deleted'], 'no record of any')
+    eq(await run(() => json({ uri: 'at://x', value: { checkins: [] } })), ['deleted'], 'a record that doesn’t list it')
+    for (const [who, answer] of Object.entries({
+      ...NO_ANSWER,
+      'an account it doesn’t find': () => json({ error: 'RepoNotFound', message: 'Repo not found' }, 400),
+      'an answer with no record in it': () => json({}),
+      'a page in its place': () => page('<html>'),
+    })) eq(await run(answer), ['sent'], who)
+  } finally {
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v
+  }
+})
+
+/* ------------------------------------------------------ the chosen AppView */
+
+await check('an AppView that doesn’t answer falls back to Bluesky’s, and no answer is a status that is one', async () => {
+  const CHOSEN = 'did:web:appview.test#bsky_appview'
+  const BLUESKY = 'did:web:api.bsky.app#bsky_appview'
+  const profile = () => json({ did: MIRA, handle: 'mira.test' })
+  const down = () => { throw new TypeError('fetch failed') }
+  const DOWN = {
+    'no answer at all': down,
+    'an answer that can’t be read': () => json({ nobody: true }),
+    'its host’s 502': () => json({ error: 'UpstreamFailure', message: 'pipethrough network error' }, 502),
+    'a server error': () => json({ error: 'InternalServerError' }, 500),
+  }
+  let asked = []
+  const ask = (answers, method = 'GET', headers = { 'x-atproto-proxy': CHOSEN }, nsid = 'app.bsky.actor.getProfile') => {
+    asked = []
+    return proxyTo((url, init) => {
+      const to = new Headers(init.headers).get('atproto-proxy')
+      asked.push(to)
+      return (answers[to] || answers.host)()
+    })(method, nsid, method === 'GET' ? { actor: MIRA } : { repo: ME, collection: 'app.bsky.feed.post', rkey: 'x', record: { $type: 'app.bsky.feed.post', text: '', createdAt: '2026-01-01T00:00:00Z' } }, headers)
+  }
+  for (const [what, answer] of Object.entries(DOWN)) {
+    const out = await ask({ [CHOSEN]: answer, [BLUESKY]: profile })
+    eq([out.status, out.body?.data?.handle, asked], [200, 'mira.test', [CHOSEN, BLUESKY]], what)
+    const neither = await ask({ [CHOSEN]: answer, [BLUESKY]: down })
+    eq([neither.status, neither.body.success, asked.length], [502, false, 2], `${what}, and Bluesky’s down too`)
+    // Nobody chose one, or it is Bluesky's already: a failure the app tries again on.
+    for (const headers of [{}, { 'x-atproto-proxy': BLUESKY }]) {
+      const plain = await ask({ [BLUESKY]: answer, host: answer }, 'GET', headers)
+      ok(plain.status >= 500 && plain.status <= 599 && plain.body.success === false && asked.length === 1, `${what}, with none chosen: ${plain.status}`)
+    }
+    const write = await ask({ [CHOSEN]: answer }, 'POST', undefined, 'com.atproto.repo.putRecord')
+    ok(write.status >= 500 && write.status <= 599 && asked.length === 1, `${what}, to a write, which is not made twice: ${write.status}`)
+  }
+  for (const [status, error] of [[400, 'InvalidRequest'], [404, 'NotFound'], [429, 'RateLimitExceeded']]) {
+    const out = await ask({ [CHOSEN]: () => json({ error, message: 'no' }, status), [BLUESKY]: profile })
+    eq([out.status, asked.length], [status, 1], `its own ${status} is an answer`)
+  }
+})
+
+await check('a picture whose host doesn’t answer is sent again, and never signs anyone out', async () => {
+  let answers
+  const session = { did: ME, fetchHandler: async () => answers.shift()() }
+  const upload = loadBackend('backend/api/oauth/upload-blob.js', {
+    '../../lib/oauth-client': { restoreSession: async () => session, grantedScope: async () => null },
+    '../../lib/oauth-storage': { frontendSessionStore: { validate: async () => ME } },
+  })
+  const put = async (...given) => {
+    answers = given
+    const answer = { status: 200, body: null }
+    const res = { setHeader() {}, status: (c) => ((answer.status = c), res), json: (b) => ((answer.body = b), res), end: () => res }
+    await quietly(() => upload({ method: 'POST', headers: { authorization: 'Bearer t' }, body: { blob: 'aGk=', encoding: 'image/jpeg' } }, res))
+    return [answer.status, answer.body.success, answer.body.code, answers.length]
+  }
+  const down = () => { throw new TypeError('fetch failed') }
+  const unread = () => json({ nothing: true })
+  const stored = () => json({ blob: { $type: 'blob', ref: { $link: BLOCK }, mimeType: 'image/jpeg', size: 2 } })
+  const wait = globalThis.setTimeout
+  globalThis.setTimeout = (fn, _, ...rest) => wait(fn, 0, ...rest)
+  try {
+    eq(await put(down, unread, stored), [200, true, undefined, 0], 'the third time')
+    eq(await put(down, down, down, stored), [502, false, undefined, 1], 'no answer, three times')
+    eq(await put(unread, unread, unread, stored), [502, false, undefined, 1], 'nothing that can be read, three times')
+    eq(await put(() => json({ error: 'InvalidToken', message: 'Token has expired' }, 401), stored), [401, false, 'SESSION_EXPIRED', 1], 'a session that is over is')
+  } finally {
+    globalThis.setTimeout = wait
   }
 })
 
