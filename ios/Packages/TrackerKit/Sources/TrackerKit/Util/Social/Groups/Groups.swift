@@ -60,8 +60,8 @@ public struct RankedRow: Sendable, Hashable, Identifiable {
     }
 }
 
-/// A phase where a lifecycle is read (`ChallengeReadings.paceLine`,
-/// `whenText`): case for case, and it never fails.
+/// A phase where a lifecycle is read (`ChallengeReadings.paceLine`): case for
+/// case, and it never fails.
 public extension ChallengeLifecycle {
     init(_ phase: Groups.Phase) {
         switch phase {

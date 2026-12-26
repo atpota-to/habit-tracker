@@ -6,8 +6,8 @@
 // The sum-goal rule: for a tracker whose goal sums (20 km a week) the amount
 // is ADDED to the day ("Log 5.9 km" on a day with 3 km makes 8.9); every other
 // number SETS the day, and a day already logged says "Saving changes it". A
-// check-in's amount card writes the day's total instead (`Readings`' own
-// `NumberWrite`). Editing a past day from History always sets it.
+// check-in's amount card writes the day's total instead. Editing a past day
+// from History always sets it.
 //
 // Units: a measured amount plans in the person's DISPLAY numbers (km or
 // miles), and every figure the plan offers carries the stored integer it came

@@ -340,34 +340,6 @@ enum BenchFixtures {
         #expect(Readings.quickInputFor(B.reading) == nil)
     }
 
-    @Test func pickerSpans() throws {
-        func bounds(_ t: TrackerRef, _ ceiling: Double = 0) throws -> PickerBounds {
-            try #require(Self.r.pickerBounds(t, entries: B.of(t), ceiling: ceiling, now: Self.now))
-        }
-        let water = try bounds(B.water)
-        #expect(water.target == 8 && water.value == 3 && water.logged && water.step == 1)
-        let run = try bounds(B.run)
-        #expect(run.target == 29 && run.min == 0 && run.max == 150 && run.step == 2 && !run.logged)
-        #expect(try bounds(B.run, 500).max == 500)
-        #expect(try bounds(B.weight, 5000).max == 1200)
-        let weight = try bounds(B.weight)
-        #expect(weight.min == 400 && !weight.logged)
-        #expect(try bounds(B.mood)
-            == PickerBounds(input: .rating, value: 4, logged: true, min: 1, max: 5, step: 1, target: nil, scale: 0))
-        #expect(Self.r.pickerBounds(B.garden, entries: [], now: Self.now) == nil)
-    }
-
-    @Test func aCeilingAndWrites() {
-        #expect(Readings.nextCeiling(900, max: 600) == 1125)
-        #expect(Readings.nextCeiling(500, max: 600) == 0)
-        func write(_ t: TrackerRef, _ v: Double) -> NumberWrite {
-            Self.r.numberWrite(t, entries: B.of(t), value: v, now: Self.now)
-        }
-        #expect(write(B.run, 50) == NumberWrite(value: 50, op: .add))
-        #expect(write(B.water, 5) == NumberWrite(value: 2, op: .add))
-        #expect(write(B.weight, 700) == NumberWrite(value: 700, op: .set))
-    }
-
     // MARK: The number voices
 
     @Test func numberVoices() {
