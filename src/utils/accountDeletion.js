@@ -463,7 +463,7 @@ export function billingLines(billing, now = new Date()) {
 }
 
 /** "Crew km (4 people)"; `people` null when the members weren't read. */
-export const groupWords = (g) => `${str(g?.name) || 'A group with no name'} (${g?.people == null ? 'we couldn’t see who’s in it' : n(g.people, 'person', 'people')})`
+export const groupWords = (g) => `${str(g?.name) || 'A private group'} (${g?.people == null ? 'we couldn’t see who’s in it' : n(g.people, 'person', 'people')})`
 
 /** The groups they made that a deletion ends for someone else: all but one read to hold the owner alone. */
 export const groupsToName = (groups) => (groups || []).filter((g) => g.people == null || g.people > 1)
