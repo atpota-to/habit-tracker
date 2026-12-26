@@ -457,8 +457,8 @@ halves.
   `FILM_REVIEW_MAX = 15000` (Popfeed's `text` is 100000 bytes; this keeps
   it under). The sheets' text areas cap at the same number (`maxLength`,
   UTF-16 units on the web and here, §9.6). The problem says
-  `` `A review holds ${(15000).toLocaleString('en')} characters at most.` ``
-  = `A review holds 15,000 characters at most.` (always the comma).
+  `` `A review holds ${formatNum(15000)} characters at most.` `` = `A review
+  holds 15,000 characters at most.` (`15.000` in German; 00 C-274).
 - `authorsList(a)`: `String(a || '')` split on `\t`, each trimmed, empty
   ones dropped.
 - `namesText(list)`: falsy items dropped; none → `''`; one → it; else
@@ -868,8 +868,9 @@ the history's place in the page's desktop rail (`TrackerHistorySection`).
   joined `' · '`, then `catalogFilmLine` when not empty, its stars (read
   only) when it has some.
 - A long section shows its first 6 rows, then `` `Show all ${n}` ``.
-- `capped` → `` `Only your latest ${(40 * 100).toLocaleString('en')} show
-  here.` `` = `Only your latest 4,000 show here.`
+- `capped` → `` `Only your latest ${(40 * 100).toLocaleString()} show here.` ``
+  = `Only your latest 4,000 show here.` (the web prints it in the reader's
+  signs; iOS's `capped()` has the comma everywhere, `web-faults.md` §1, T).
 - A cover: the record's blob (`cover`, `poster`) on its owner's PDS (the
   DID from the row's at:// URI), else the catalogue's or the record's
   `https` address (`thumbnail || cover`, `posterUrl`), else the library's
@@ -1595,7 +1596,7 @@ public extension Library {
   static func findBook(_ records: [LibraryRecord], hiveId: String?) -> LibraryRecord?
   static func bookForm(_ value: JSONObject?, pages: Int? = nil, cal: JSCalendar) -> BookForm   // a record's value, or nil for a new book
   static func setBookStatus(_ form: BookForm, _ status: String, today: String) -> BookForm
-  static func bookProblem(_ form: BookForm?, today: String?) -> String
+  static func bookProblem(_ form: BookForm?, today: String?, locale: Locale) -> String
   static func bookRecord(prev: JSONObject?, form: BookForm, book: CatalogBook? = nil, cover: JSONValue? = nil,
                          now: Date, cal: JSCalendar) -> JSONObject
   static func readingLine(_ value: JSONObject?, now: Date, cal: JSCalendar) -> String
@@ -1709,7 +1710,7 @@ public extension Library {
   static func filmDiary(logs: [LibraryRecord], reviews: [LibraryRecord], now: Date, cal: JSCalendar) -> FilmDiary
   static func filmForm(log: LibraryRecord? = nil, review: LibraryRecord? = nil, onWatchlist: Bool = false,
                        today: String?) -> FilmForm
-  static func filmProblem(_ form: FilmForm?, today: String?) -> String
+  static func filmProblem(_ form: FilmForm?, today: String?, locale: Locale) -> String
   static func listRecord(_ kind: FilmListKind, now: Date) -> JSONObject
   static func planFilmSave(_ state: FilmState, form: FilmForm, film: FilmWork, log: LibraryRecord? = nil,
                            now: Date, tid: () -> String) -> [LibraryOp]
@@ -4200,3 +4201,9 @@ Built (README K2.4b, K3.5a, A5.10a, and P10's parts elsewhere). Corrected in pla
 lands late), §2.11 and §5.5 row 18 (`onShelfWords`), §2.11 and §8 (a film opened from Want to watch starts
 there; an edit with no record is titled `A film`), §9.5 (the foot is disabled
 offline), §11 items 2 and 3 (C-256). The log rows above keep the older words.
+
+## Update log (2026-12-26: the web's last round)
+
+00 C-274. Here: `A review holds 15,000 characters at most.` in the reader's
+signs (§2.4, §3: `bookProblem` and `filmProblem` take a locale). The log rows
+above keep the older sentence.

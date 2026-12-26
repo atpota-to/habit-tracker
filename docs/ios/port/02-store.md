@@ -399,7 +399,7 @@ or, for an area, `folderPartUri(space, folderUri)`.
 | `addStamped` | private `(list) → Promise` | No op in `list` is stamped (`isPartOp`, or an entry/folder op with no space) → plain `addOp`/`addOps`. Else under the outbox lock: read what is queued (one `getOp(key)` for a single op, else `getOps(did)` by key), `stampOps(list, queued)`, then `addOp`/`addOps`. A read that fails queues nothing |
 | `enqueueDelete` | `(collection, rkey, space = null)` | op `{ key: opKey(did, collection, rkey, space), did, type:'delete', collection, rkey, space, ts }` (no inference) |
 | `enqueueDeletes` | `async (collection, rkeys, space = null)` | Empty or no did → return. Builds all ops (ids now), journals all, ONE `addStamped(ops)` (one transaction); failure → forget all + same toast. Then `bumpPending`, `scheduleFlush` |
-| `persist` | private | No did → nothing. `localStorage[tracker-cache-v2-<did>] = JSON.stringify({trackers, entriesByTracker, entryParts, folderParts, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, runningTimer, checkins, checkinRecords, known: [...known], recount: [..._recount]})`; errors swallowed (a quota overflow keeps the LAST snapshot that fit: never strip parts or routes to make it fit, an edit from a cold paint re-puts the row it holds). `partsAt`/`folderPartsAt` are never written |
+| `persist` | private | No did → nothing. `localStorage[tracker-cache-v2-<did>] = JSON.stringify({trackers, entriesByTracker, entryParts, folderParts, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, runningTimer, checkins, checkinRecords, known: [...known]})`, then `persistHere()`: what only this device knows, `{ recount, clock }`, the trackers to count again and a clock on a space tracker, in `tracker-only-here-<did>`, writing only what this tab changed over what is there by then, since two tabs save the snapshot over each other (iOS has one page: `recount` and the clock stay in `StoreSnapshot`); errors swallowed (a quota overflow keeps the LAST snapshot that fit: never strip parts or routes to make it fit, an edit from a cold paint re-puts the row it holds). `partsAt`/`folderPartsAt` are never written |
 | `readCache` | private | parse or null |
 
 ### 1.4 Load internals
@@ -416,8 +416,8 @@ or, for an area, `folderPartUri(space, folderUri)`.
 | `byNewest(a, b)` | | `String(b.value?.updatedAt \|\| b.value?.createdAt \|\| '').localeCompare(String(a.value?.updatedAt \|\| a.value?.createdAt \|\| ''))` |
 | `clockFrom(v)` | | `v?.tracker ? { trackerUri: v.tracker, startedAt: v.startedAt, category: v.category \|\| null, note: v.note \|\| null } : null` |
 | `sameClock(a, b)` | | same `trackerUri` and same `startedAt` |
-| `resolveClock(timerRec, timerLocal, epochAtStart)` | `→ { running, handoff?, dropSingleton? }` | §2.8 |
-| `settleClock({handoff, dropSingleton})` | async | `handoff` → tracker = `clockTracker(handoff.running)` (it throws → return, both clocks as they were; the session or `timerEpoch` changed since → return), then `endUnlessLogged(tracker, handoff.running, handoff.endedAt)`; `dropSingleton` → the timer's delete, knowing `handoff.running` (fire-and-forget) |
+| `resolveClock(timerRec, timerLocal, epochAtStart, rows)` | `→ { running, handoff?, drop? }` | §2.8 |
+| `settleClock({handoff, drop})` | async | `handoff` → tracker = `clockTracker(handoff.running)` (it throws → return, both clocks as they were; the session or `timerEpoch` changed since → return), then `endUnlessLogged(tracker, handoff.running, handoff.endedAt)`; `drop` → the timer's delete, knowing `drop` (fire-and-forget) |
 | `clockTracker(running)` | async | the tracker held here; else, when the URI is this account's own public `…time`, its record off the host; `null` when it's gone or not one; throws when that can't be told yet |
 | `endUnlessLogged(tracker, running, endedAt)` | async | none or archived → return; a session with `running.startedAt` there already → return; `Date.parse(endedAt) - Date.parse(startedAt) >= 1000` else return; `addTimeEntry(tracker, {startedAt, endedAt, category, note})` |
 | `mergeSpaceData(base, read)` | async `→ {trackers, entriesByTracker, folders, challenges, participations, entryParts, folderParts, partial, partsRead?, folderPartsRead?}` | §2.10 |
@@ -1602,7 +1602,7 @@ try:
       ? partsOfGoneFolders(slices.folderParts, [...slices.folders, ...merged.folders], { did }).filter(p => !_areasDeletedHere.has(partRkey(p)))   // 08 areas
       : []
   if goneFolderParts.length: slices.folderParts = slices.folderParts without goneFolderParts
-  clock = resolveClock(timerRec, local.get(opKey(did, timer, 'self')), epoch0)
+  clock = resolveClock(timerRec, local.get(opKey(did, timer, 'self')), epoch0, slices.entriesByTracker)
   timerConflicts = findSessionConflicts(slices.entriesByTracker)
   known ∪= confirmed
   _spaceTrackerReads = spaceReads
@@ -1854,7 +1854,8 @@ still running after that (archived, not loaded) it returns the prior result
 without starting. Returns the prior stop result (or null), which the check-in
 Undo uses with `restoreClock`.
 
-**`resolveClock(timerRec, timerLocal, epochAtStart)`** (verbatim):
+**`resolveClock(timerRec, timerLocal, epochAtStart, rows)`** (verbatim; as
+mended on 26 December 2026, C-273; `rows` is the load's `entriesByTracker`):
 
 ```js
 if (timerEpoch !== epochAtStart || timerRec === undefined) return { running: state.runningTimer }
@@ -1863,15 +1864,17 @@ const op = timerLocal?.op || null
 const opClock = op?.type === 'put' ? clockFrom(op.record) : null
 const opAt = opClock ? Date.parse(opClock.startedAt) : op?.ts || 0
 const local = op && (timerLocal.queued || !read || sameClock(read, opClock) || !(Date.parse(read.startedAt) > opAt)) ? op : null
-const remote = local ? opClock : read
-const leaked = !local && isLocalClock(remote)
+const latest = local ? opClock : read
+const stopped = !!latest && isLogged(rows[latest.trackerUri], latest)   // an entry with its startedAt
+const remote = stopped ? null : latest
+const drop = stopped || (!local && isLocalClock(remote)) ? latest : null
 const mine = isLocalClock(state.runningTimer) ? state.runningTimer : null
-if (!mine) return { running: remote, dropSingleton: leaked }
-if (!remote || sameClock(remote, mine)) return { running: mine, dropSingleton: leaked }
+if (!mine) return { running: remote, drop }
+if (!remote || sameClock(remote, mine)) return { running: mine, drop }
 if (Date.parse(remote.startedAt) >= Date.parse(mine.startedAt)) {
-  return { running: remote, handoff: { running: mine, endedAt: remote.startedAt }, dropSingleton: leaked }
+  return { running: remote, handoff: { running: mine, endedAt: remote.startedAt }, drop }
 }
-return { running: mine, handoff: { running: remote, endedAt: mine.startedAt }, dropSingleton: true }
+return { running: mine, handoff: { running: remote, endedAt: mine.startedAt }, drop: remote }
 ```
 
 Meaning: the local op wins while queued, or when the read shows no clock, the
@@ -1880,9 +1883,12 @@ DIFFERENT clock started strictly after it (another device's newer start). Two
 clocks (a device-local space clock and a PDS clock): the later start runs, the
 earlier is committed as a session ending where the later began
 (`endUnlessLogged`, needs ≥ 1000 ms and a live, unarchived tracker; one not
-loaded here is read off the host first, `clockTracker`). A PDS
-singleton naming a space tracker (`leaked`) moves to this device and the public
-record is deleted.
+loaded here is read off the host first, `clockTracker`). `drop` is the clock
+whose public record goes: one naming a space tracker (it moves to this
+device), the earlier of the two, or one that has been stopped. A clock is
+known to have been stopped by its session being among the entries read: its
+start's answer was lost, another device stopped it, and sending the start
+again would run it again (C-273).
 
 **Two devices (C-242, the web too, 2026-12-25).** There is one `…timer/self`
 for every device. A clock is let go for want of a tracker only when the last
@@ -2201,7 +2207,7 @@ try:
   live = now.value.connection
   if live?.collection && its definition or connectedAt isn't conn's: changedMeanwhile = true; { ok: false }
   edge = capped ? reachedDay(records, conn) : null    // the day the read stopped in: read in part
-  recount = _recount.has(cur.uri)                     // the owner changed what is counted (connectTracker); in the snapshot until then
+  recount = _recount.has(cur.uri)                     // the owner changed what is counted (connectTracker); kept on the device until then
   derived = deriveEntries(records, conn, scale, { since })   // [{ value: { date, value } }]
   derivedByDate = Map(date → value)
   existing = state.entriesByTracker[cur.uri] || []
@@ -2241,7 +2247,8 @@ finally: _syncing.delete(cur.uri); if changedMeanwhile: syncConnectedTracker(cur
   except one read whole when the owner has just changed what is counted
   (settings say "Saving counts the days since … again, the new way.").
   Swift: `AutoEntryDiff.Cut` and `Mode.leaves`, `store.recounts`. What is to
-  be counted again is kept in the snapshot (`recount`, §3.6), so a launch after
+  be counted again is kept in the snapshot (`recount`, §3.6; the web's
+  `tracker-only-here-<did>`), so a launch after
   one that ended first, or that couldn't read the source, still does it; it
   goes with Disconnect, with the tracker, and with the snapshot at sign-out. A
   snapshot without it has nothing to count again.
@@ -2896,7 +2903,7 @@ set({ referral: { uri, cid: null, rkey: 'self', value: record } }); persist(); p
 | a private value that couldn't be saved (`addRow`, `editSplitRow`, `importWorkouts`; once while it shows) | `` `${names} wasn’t saved: it’s kept in your private space, which isn’t available here.` `` (one column) / `` `${names} weren’t saved: they’re kept in your private space, which isn’t available here.` `` (several, `a, b and c`); `which hasn’t loaded yet.` in place of `which isn’t available here.` for an edit before the parts are read (e.g. `Heart rate wasn’t saved: it’s kept in your private space, which hasn’t loaded yet.`) | error |
 | an area's private member that couldn't be saved (`sayAreaLeftOut`, `writeArea`'s stranded refusal; 08 `areas.privateUnsavedWords(names, reason)`, never deduplicated) | `` `${who} ${one ? 'wasn’t' : 'weren’t'} saved in the area: ${one ? 'it’s' : 'they’re'} kept in your private space, which ${reason === 'loading' ? 'hasn’t loaded yet' : 'isn’t available here'}.` ``; `who` the trimmed non-empty names joined `a`, `a and b`, `a, b and c`, else `A private tracker` (e.g. `Resting wasn’t saved in the area: it’s kept in your private space, which hasn’t loaded yet.`; `A private tracker wasn’t saved in the area: it’s kept in your private space, which isn’t available here.`) | error |
 | an import's private values with nowhere to go | the row words above, `which hasn’t loaded yet.` where a part can be written (a held row's part not read yet), else `which isn’t available here.` (e.g. `Average heart rate wasn’t saved: it’s kept in your private space, which isn’t available here.`) | error |
-| outbox write failed | `Couldn’t queue an offline change.` (C-241, the web too: only for a change neither stored nor on its way) | error |
+| outbox write failed | `Couldn’t queue an offline change.` (C-241, the web too: only for a change neither stored nor on its way, and not when a sign-out's or a switch's question has just said it: `unstoredAnswered`, set by `changesLeft`, cleared by `enqueue`) | error |
 | archived tracker | `This tracker is archived. Unarchive it to log.` | info |
 | auto-share posted (once a pass) | `Shared to Bluesky` | success, 2500 |
 | auto-share turned down by the host | `` `Couldn’t share ${name \|\| 'your log'} to Bluesky.` `` | error |
@@ -3454,7 +3461,8 @@ viewer. Not in the no-account list: `savePreferences` refuses for it
 Swift (07 C-156): no registry. `TrackerStore.unitsViewer` is a
 computed, observation-tracked property: `UnitsViewer(system:
 Units.systemFromPreference(preferences?.value["units"]?.stringValue, locale:
-clock.locale), did: did)`. A view that reads it re-renders when the Units
+clock.locale), did: did, locale: clock.locale)` (the locale is what a figure
+is printed in, 00 C-274). A view that reads it re-renders when the Units
 setting or the account changes. A device-region change is picked up by
 `localeChanged()`, which the app calls on
 `NSLocale.currentLocaleDidChangeNotification` and `NSSystemTimeZoneDidChange`
@@ -3849,7 +3857,7 @@ holds a clock on a space tracker, which lives only in that snapshot
    `keepDeviceSubscription`: signing out of the account you're in removes
    every `checkin.*` request (`settleSignOut`) and the account change plans
    the next account's; forgetting another account removes only its keys.
-3. **A write goes out as its own account** (C-128, §3.3): the 4 s
+3. **A write or a read goes out as its own account** (C-128, §3.3): the 4 s
    race leaves the drain running across the swap, which the web's reload
    never does.
 
@@ -4218,8 +4226,10 @@ This block was 02's first draft, with `collection: String`, no
 no result; it now follows 00 §3.7 (C-6), as the fold ruled. The one
 addition is `SpaceBundle`'s `parts` and `folderParts`, which 00 §3.7 lacks.
 
-**A write goes out as its own account** (P9.1, C-128). Every write
-the store hands the services (`putRecord`, `deleteRecord`,
+**A write or a read goes out as its own account** (P9.1, C-128; reads since
+26 December 2026: at a switch the client points at the next account before
+the store lets go of the last one, whose load may still be going). Every read,
+and every write the store hands the services (`putRecord`, `deleteRecord`,
 `spacePutRecord`, `spaceDeleteRecord`, `sendComposedPost`) is sent as the
 `did` it names, with that account's own token (03's `SessionTokenStore`,
 one per DID), never whichever account is active by then. With no token
@@ -5639,6 +5649,10 @@ ignored.
 
 ### 5.6 `resolveClock` (computed)
 
+`drop` is the clock whose public record goes, or null (Swift
+`ClockResolution.drop: RunningClock?`). No session is among the rows unless a
+case says so.
+
 `RUN = at://did:plc:me/to.atpota.tracker.time/t1`, `READ = …/time/t2`,
 `SP = at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.time/s1`,
 `T(hh:mm) = 2026-10-18Thh:mm:00.000Z`. `rec(t, s)` = a timer record value
@@ -5648,19 +5662,22 @@ ignored.
 |---|---|---|---|---|---|
 | A | RUN@10:00 | rec(READ, 09:00) | none | changed | `{ running: RUN@10:00 }` (no drop key) |
 | B | RUN@10:00 | `undefined` (read failed) | none | same | `{ running: RUN@10:00 }` |
-| C | nil | `null` | none | same | `{ running: null, dropSingleton: false }` |
-| D | nil | rec(READ, 09:00, category "Deep") | none | same | `{ running: READ@09:00 category "Deep" note null, dropSingleton: false }` |
+| C | nil | `null` | none | same | `{ running: null, drop: null }` |
+| D | nil | rec(READ, 09:00, category "Deep") | none | same | `{ running: READ@09:00 category "Deep" note null, drop: null }` |
 | E | nil | rec(READ, 11:00) | put(RUN, 10:00) queued | same | running RUN@10:00 |
 | F | nil | rec(READ, 11:00) | delete (ts 10:30) queued | same | running null |
 | G | nil | rec(READ, 11:00) | put(RUN, 10:00) flushed | same | running READ@11:00 (newer other clock) |
 | H | nil | rec(READ, 09:00) | put(RUN, 10:00) flushed | same | running RUN@10:00 |
 | I | nil | rec(READ, 11:00) | delete ts 10:30 flushed | same | running READ@11:00 |
 | J | nil | rec(READ, 10:00) | delete ts 10:30 flushed | same | running null |
-| K | nil | rec(SP, 09:00) | none | same | running SP@09:00, `dropSingleton: true` (leaked) |
-| L | SP@10:00 | `null` | none | same | running SP@10:00, `dropSingleton: false` |
-| M | SP@10:00 | rec(READ, 11:00) | none | same | running READ@11:00, `handoff { running: SP@10:00, endedAt: 11:00 }`, `dropSingleton: false` |
-| N | SP@10:00 | rec(READ, 09:00) | none | same | running SP@10:00, `handoff { running: READ@09:00, endedAt: 10:00 }`, `dropSingleton: true` |
-| O | SP@10:00 | rec(SP, 10:00) | none | same | running SP@10:00, `dropSingleton: true` |
+| K | nil | rec(SP, 09:00) | none | same | running SP@09:00, `drop: SP@09:00` (it publishes the space's URI) |
+| L | SP@10:00 | `null` | none | same | running SP@10:00, `drop: null` |
+| M | SP@10:00 | rec(READ, 11:00) | none | same | running READ@11:00, `handoff { running: SP@10:00, endedAt: 11:00 }`, `drop: null` |
+| N | SP@10:00 | rec(READ, 09:00) | none | same | running SP@10:00, `handoff { running: READ@09:00, endedAt: 10:00 }`, `drop: READ@09:00` |
+| O | SP@10:00 | rec(SP, 10:00) | none | same | running SP@10:00, `drop: SP@10:00` |
+| P | nil | rec(RUN, 10:00), its session among the rows | none | same | running null, `drop: RUN@10:00` (C-273) |
+| Q | RUN@10:00 | as P | put(RUN, 10:00) flushed | same | running null, `drop: RUN@10:00` |
+| R | SP@09:30 | as P | none | same | running SP@09:30, no handoff, `drop: RUN@10:00` |
 
 ### 5.7 Leak rule
 
@@ -6590,7 +6607,7 @@ check-you "store · setUnits writes preferences.units, and only a system
 it knows" asserts the same write. Swift: `setUnits` takes the enum, so the
 `"bogus"` column is `UnitSystem(rawValue: "bogus") == nil` at the caller.
 Add: `FixedStoreClock(locale: en_US)`, no preferences → `unitsViewer ==
-UnitsViewer(system: .imperial, did: ME)`; swap the clock's locale to
+UnitsViewer(system: .imperial, did: ME, locale: en_US)`; swap the clock's locale to
 `en_GB` and call `localeChanged()` → `.metric` (Swift only; quirk 36).
 
 ### 5.35 Areas in the store (`check-spaces.mjs` area groups; computed; `AreasStoreTests`)
@@ -7449,7 +7466,7 @@ Rulings:
 - **C-122** (part 2) The units viewer is a computed, observed
   property: `TrackerStore.unitsViewer = UnitsViewer(system:
   Units.systemFromPreference(preferences units, locale: clock.locale),
-  did: did)`, reading an observed `localeRevision` that `localeChanged()`
+  did: did, locale: clock.locale)`, reading an observed `localeRevision` that `localeChanged()`
   bumps; `AppContainer` (00 §3.15; was `StoreBootstrap`) calls `localeChanged()` on
   `NSLocale.currentLocaleDidChangeNotification` and
   `NSSystemTimeZoneDidChange` (02 §2.27, §3.9). `viewsClock`, `locale` and
@@ -7594,8 +7611,8 @@ Rulings:
   reaches what the web's reload reaches without rebuilding the view tree.
   Owners 02, 03 (`AuthSession`'s calls), 11 (the shell's start-over), 23
   (the App).
-- **C-128** A write goes out as its own account. `LiveStoreServices`
-  sends each write (`putRecord`, `deleteRecord`, `spacePutRecord`,
+- **C-128** A write or a read goes out as its own account.
+  `LiveStoreServices` sends every read and each write (`putRecord`, `deleteRecord`, `spacePutRecord`,
   `spaceDeleteRecord`, `sendComposedPost`) with the token of the `did` it
   is given, never the active one; with no token for that DID it throws
   `XRPCError(status: nil, code: "ACCOUNT_CHANGED")` without a request, so
@@ -7827,3 +7844,12 @@ Here: `Leaving.erased(inUse:)`, `eraseAccountOnDevice(_:inUse:)` and
 `ClockMemory.forget(did:)`. The first drain after a sign-in asks first whether
 the account was emptied since (`tracker-first-drain-<did>`, the contract's
 §4.6). Suite: `DeletionOnADeviceTests`.
+
+## Update log (2026-12-26: the web's last round)
+
+`../web-faults.md` §2. Here: §2.8 and §5.6 (a clock whose session is there has
+been stopped, 00 C-273; `ClockResolution.drop` in place of `dropSingleton`),
+§3.3 (a read goes out as its own account too, C-128), §2.27 (the viewer's
+locale, C-274), "Couldn’t queue an offline change." not said beside a question
+that has just said it (C-241), and the web's `tracker-only-here-<did>`. Suites:
+`ClockResolutionTests`, `ClockTwoDevicesTests`, `LiveStoreServicesTests`.

@@ -110,10 +110,11 @@ otherwise from 1 January 2027 (README S0.9).
 8. **Two different number voices.** `formatNum` is
    `Number#toLocaleString(locale, {maximumFractionDigits: 3})`: grouping,
    rounding half away from zero on the **shortest round-trip decimal**
-   (`1.0005` → `"1.001"`). `fmtReal(n, scale>0)` is `n.toFixed(min(scale,3))`:
-   no grouping, rounding on the **exact binary value** (`1.005.toFixed(2)` →
-   `"1.00"`, `2.345.toFixed(2)` → `"2.35"`). Use `jsToFixed` from 01-model for
-   the second and the algorithm of 2.0.2 for the first.
+   (`1.0005` → `"1.001"`). `fmtReal(n, scale>0)` has the digits of
+   `n.toFixed(min(scale,3))`: no grouping, rounding on the **exact binary
+   value** (`1.005.toFixed(2)` → `"1.00"`, `2.345.toFixed(2)` → `"2.35"`), and
+   since 26 December 2026 the reader's decimal sign (`formatFixed`, 2.0.2; 00
+   C-274). No screen prints what `toFixed` itself gives.
 9. **Durations have two voices.** `formatDuration` (`"1h 6m"`, used by goal
    labels and share text) and `formatDurationPadded` (`"1h 06m"`, every new
    screen). The goal engine's time labels use the unpadded one
@@ -543,7 +544,7 @@ P9.2: `dates.stampDay` and `goals.countFromDay` (in scope; `isoToDate` and
 
 | Export | Signature | Purpose |
 |---|---|---|
-| `fmtReal` | `(n, scale) → string` | toFixed(min(scale,3)) or formatNum |
+| `fmtReal` | `(n, scale) → string` | formatFixed(min(scale,3)) or formatNum |
 | `fmtShort` | `(n, scale) → string` | fmtReal minus trailing zeros |
 | `trackerReading` | `(tracker, entries, now, ctx) → string` | figure under a name |
 | `runningTotal` | `(tracker, entries, date, now, ctx) → {text, cadence}` | a period's running figure |
@@ -553,9 +554,6 @@ P9.2: `dates.stampDay` and `goals.countFromDay` (in scope; `isoToDate` and
 | `figureFor` | `(tracker, entry) → string` | one number entry |
 | `weekNumberFigures` | `(tracker, entries, win, now) → {...}` | week figures |
 | `quickInputFor` | `(tracker) → input \| null` | one-tap input method |
-| `pickerBounds` | `(tracker, entries, {ceiling, now}) → bounds \| null` | picker span |
-| `nextCeiling` | `(value, max) → int` | grow the picker |
-| `numberWrite` | `(tracker, entries, value, now) → {value, op}` | add vs set |
 | `itemReading` | `(item) → string` | an AppView feed item's reading |
 
 Out-of-scope deps: `kept.paceFor(tracker)`, `kept.keptOnDate(...)` (contract
@@ -585,7 +583,9 @@ or ''), `dayStamp(key)` (that day's noon UTC or undefined; P9.2),
 seconds; not `checkin.parseClock`, 2.12.2).
 
 `format.js`: `relativeTime(iso)` (real clock), `timeLabel(iso)`,
-`dayLabel(dateStr)` (real clock), `formatNum(n)`, `formatCompact(n)`,
+`dayLabel(dateStr)` (real clock), `viewerLocale()`, `formatNum(n)`,
+`formatPlaces(n, places, { trim })`, `formatFixed(n, places, { trim })`,
+`forOthers(write)`, `formatCompact(n)`,
 `formatReading(value, unit, dash='—')`, `pluralize(n, one, many)`,
 `namesWords(names)` ("A, B and C", "A, B, C and 2 more"; P8.4).
 
@@ -873,8 +873,8 @@ including their DST quirks):
 #### 2.0.2 Number to text
 
 - `String(n)` / template literal of a number: `jsNumberString` (01-model 4.11).
-  `goals.round(n)` = `Math.round(n * 100) / 100` printed this way: `14.1`,
-  `20`, `71.8`, `0.82` etc.
+  `goals.round(n)` was printed this way (`14.1`, `20`, `71.8`, `0.82`); it is
+  `formatFixed(n, 2, { trim: true })` now.
 - `n.toFixed(k)`: `jsToFixed` (exact binary value, ties away from zero on the
   exact expansion).
 - `formatNum(n)` = `n == null || Number.isNaN(n) ? '0' : Number(n).toLocaleString(undefined, { maximumFractionDigits: 3 })`.
@@ -901,12 +901,23 @@ including their DST quirks):
   Foundation, through the internal `NumberSymbols`, built from
   `Locale(identifier:)` alone (never a `Locale`'s user preferences, which JS
   never sees) and cached by identifier.
+- `formatPlaces(n, places, { trim })`: grouped, at exactly `places` decimals
+  (`trim`: at most), in the reader's signs: `1650.5` at 2 is "1,650.50",
+  "1.650,50" in de-DE, "1.650,5" trimmed. What rounds to nothing has no minus.
+  `formatFixed` is the same without grouping, over `toFixed`'s digits:
+  "1500.25", "1500,25". Swift: `JSFormat.formatPlaces(_:_:trim:locale:)` and
+  `formatFixed(_:_:trim:locale:)`.
+- `forOthers(write)`: what `write` prints is in en-US: a post's figures, for
+  readers nobody knows. Swift has no such mode: the caller passes
+  `viewer.forOthers` and its `locale` (07 §3.2, 00 C-274).
+- A clock's text ("1h 06m", "52:10", "5:07 /km", "07:12") is in 0 to 9 in every
+  language.
 - `toLocaleString()` with no options (levelText) is the same as `formatNum`
   for the integers it prints.
 - `formatCompact(n)`: `n == null || Number.isNaN(n)` → `'0'`; `|n| < 1000` → `formatNum(n)`; else the first of
   `1e9 'B'`, `1e6 'M'`, `1e3 'k'` with `|n| >= v`:
-  `(n / v).toFixed(1).replace(/\.0$/, '') + suffix` (`1250` → `"1.3k"`,
-  `12000` → `"12k"`, `1e21` → `"1000000000000B"`).
+  `formatFixed(n / v, 1, { trim: true }) + suffix` (`1250` → `"1.3k"`, "1,3k"
+  in de-DE, `12000` → `"12k"`, `1e21` → `"1000000000000B"`).
 
 #### 2.0.3 Dates to words (locale)
 
@@ -2529,8 +2540,8 @@ label = figure ? `${figure(currentReal, { bare: true })} / ${figure(targetReal, 
   A `decrease` with no start uses start 0, so the denominator is negative:
   71.8 against 70 gives `-71.8 / -70 = 1.0257` → progress 1 while `met` is
   false (fact 5).
-- `round(n)` = `n == null || !finite ? '' : Math.round(n * 100) / 100`
-  printed by `jsNumberString`.
+- `round(n)` = `n == null || !finite ? '' : formatFixed(n, 2, { trim: true })`
+  (the reader's signs, no grouping).
 - Any `direction` other than the exact string `'increase'` behaves as
   `decrease` (both in `met` and in `targetFraction`), but the shape echoes the
   raw string.
@@ -3528,18 +3539,18 @@ in 2026; 5.14).
 #### 2.11.1 Number voices
 
 ```js
-fmtReal(n, scale = 0) = n == null || !Number.isFinite(Number(n)) ? '' : scale > 0 ? Number(n).toFixed(Math.min(scale, 3)) : formatNum(Number(n))
-fmtShort(n, scale = 0) = (s = fmtReal(n, scale)).includes('.') ? s.replace(/\.?0+$/, '') : s
+fmtReal(n, scale = 0) = n == null || !Number.isFinite(Number(n)) ? '' : scale > 0 ? formatFixed(Number(n), Math.min(scale, 3)) : formatNum(Number(n))
+fmtShort(n, scale = 0) = scale > 0 && n != null && Number.isFinite(Number(n)) ? formatFixed(n, Math.min(scale, 3), { trim: true }) : fmtReal(n, scale)
 ```
 
 Gotchas: `fmtReal` with scale > 0 has **no** thousands separator
 (`1234.5` at scale 1 → `"1234.5"`); at scale 0 it groups (`"1,250"`). Scale
-above 3 prints 3 decimals. `fmtShort` strips trailing zeros only when the text
-contains a `.`; in a locale whose **grouping** separator is `.` (de-DE)
-`fmtShort(1000, 0)` gave `"1.000"` → `"1"`. Both apps strip only the text
-`toFixed` made (I-28), so a number grouped with a `.` keeps its grouping
-("1.000"); the same in `goalText.js`, `kept.js`, `homeModel.js` and
-`friendsProfile.js`.
+above 3 prints 3 decimals. The decimal sign is the reader's ("1234,5" in
+de-DE). `fmtShort` drops the zeros at the end of the decimals and nothing of a
+whole number: `fmtShort(1000, 0)` is "1.000" in de-DE (it once came out "1",
+I-28). In Swift the static `fmtReal(_:scale:trim:locale:viewer:)` and
+`fmtShort(_:scale:locale:viewer:)` print a figure at places in the viewer's
+locale and a whole one in `locale`; a post passes the same for both.
 
 #### 2.11.2 Helpers
 
@@ -3647,26 +3658,9 @@ tracker never measures (07 `measureRecord.cleanMeasure`).
   "6.10 km", "4.70 km", "km").
 - `quickInputFor(tracker)`: null for none, archived, non-number, connected;
   `inputMethod || 'value'`, with `timer` read as `value`.
-- `pickerBounds(tracker, entries, { ceiling = 0, now })`:
-  ```
-  input = quickInputFor; none → null
-  today = valuesByDate(entries)[dayKey(now)]; logged = today != null; value = today ?? 0
-  toggle → { input, value, logged, min: 0, max: 1, step: 1, target: null, scale }
-  rating → rmin = finite(Number(r.min)) ? Number : 1; rmax likewise 5
-           { min: toStored(rmin), max: toStored(max(rmax, rmin + 1)), step: toStored(1) || 1, target: null }
-  else   → cfg = v.entry || {}; one = toStored(1, scale) || 1; pace = paceFor(tracker)
-           target = pace != null ? toStored(pace, scale) : null
-           min = Number.isFinite(cfg.min) ? cfg.min : 0           // Number.isFinite: a string guardrail is ignored
-           max = Number.isFinite(cfg.max) ? cfg.max : max(ceil(max(target || 0, allTimeMaxScaled, value || 0, one * 10) * 1.5), Number(ceiling) || 0)
-           if max <= min → max = min + one
-           step = counter ? (toStored(Number(cfg.step) > 0 ? Number(cfg.step) : 1, scale) || 1)
-                : Number.isFinite(cfg.step) && cfg.step > 0 ? cfg.step : max(1, Math.round((max - min) / 100))
-  ```
-  A guardrail `max` is never grown by `ceiling` (Weight with `entry.max:
-  1200` stays 1200 for a ceiling of 5000).
-- `nextCeiling(value, max)`: `value > max ? Math.round(value * 1.25) : 0`.
-- `numberWrite(tracker, entries, value, now)`: reach + `sum` →
-  `{ value: value - (today || 0), op: 'add' }`; else `{ value, op: 'set' }`.
+- `pickerBounds`, `nextCeiling` and `numberWrite` had no caller but the checks
+  and are gone from both apps (2026-12-26). What a log writes is 05's
+  `trackerPageLog` (`amountPlan`, its own `numberWrite`).
 - `itemReading(item)`: list/dataset → `choice || title || note || 'A row'/'A note'`;
   time → duration (`· choice`); project → `title || 'A step'`; toggle → `value >= 1 ? 'Done' : 'Not done'`;
   measured → `measuredFigureStored(itemTracker(item), item.value)` (07
@@ -4504,6 +4498,12 @@ the key and name checks) reads and writes exactly what it did before:
   be 2^53 or more ("1e400"), are nothing a record can hold: `draftToFields`
   leaves them out, and `unheldFigures(fields, draft, opts)` names each column
   with something typed that isn't written, so no row drops one without a word.
+- `rowNeeds(missing, unheld, noun = 'row')`: why a row can't be logged yet:
+  `Fill in ${labels} to log this ${noun}.` of what is empty, then
+  `unheldWords(unheld)`: "Weight needs a number, like 12 or 7.5.", "Reps and
+  Weight need a number, like 12 or 7.5." (7.5 in the reader's signs); '' when
+  it can (00 C-271). Swift `DatasetSchema.rowNeeds(_:unheld:noun:)` and
+  `unheldWords(_:)`.
 - `missingRequired(fields, draft, opts = {})`: `opts` as `draftToFields`;
   required, not toggle, key not written → `{ key, label: label || key }`;
   then each of `unheldFigures`, required or not.
@@ -5527,7 +5527,7 @@ rateWords(remaining, daysLeft, fig, { reading = false } = {}):
             → Math.abs(amountOf(fig, per * len)) >= 0.05 ? `${fig(per * len, { places: 1 })} a ${word}` : lot
   first = the first of PERIODS with len <= daysLeft and amountOf(fig, per * len) >= 1
   → first ? `${fig(per * first[1], { places: 1 })} a ${first[0]}` : lot
-printsSomething(fig, x) = /[1-9]/.test(String(fig(x, { bare: true })))   // private
+printsSomething(fig, x) = fig(x, { bare: true }) !== fig(0, { bare: true })   // private; never by its digits, which may not be 1 to 9
 behindShows(plan, fig): p = plan?.pace                                 // private
   !p || p.state !== 'behind' → false; plan.whole → p.behindBy >= 1; → printsSomething(fig, p.behindBy)
 endText(plan, fig, now): e = plan?.end
@@ -5678,7 +5678,7 @@ swift-foundation on Linux).
 | Path | Ports | Main types |
 |---|---|---|
 | `Util/Core/JSCalendar.swift` | 2.0.1 | `JSCalendar`, `JSDateParts` |
-| `Util/Core/JSFormat.swift` | `format.js`, 2.0.2 | `JSFormat` (`formatNum`, `formatCompact`, `formatReading`, `pluralize`, `relativeTime`, `timeLabel`, `dayLabel`, `namesWords`) |
+| `Util/Core/JSFormat.swift` | `format.js`, 2.0.2 | `JSFormat` (`formatNum`, `formatPlaces`, `formatFixed`, `formatCompact`, `formatReading`, `pluralize`, `relativeTime`, `timeLabel`, `dayLabel`, `namesWords`) |
 | `Util/Core/DateWords.swift` | 2.0.3 | `DateTemplate` (14 cases), `DateWords` (template formatters, cached per (locale identifier, zone, template) behind a `Mutex`) |
 | `Util/Core/DayValue.swift` | metrics input | `DayValue`, `EntryRef.dayValue` |
 | `Util/Dates.swift` | `dates.js` (+ `routeDayWords`) | `Dates`, `WeekWindow`, `WeekColumn`, `DayBlock` |
@@ -5693,7 +5693,7 @@ swift-foundation on Linux).
 | `Util/Goals/GoalForm.swift` | `goalForm.js` | `GoalFormModel`, `GoalFormDraft`, `GoalContext`, `GoalBinding`, `GoalBindingOption`, `GoalKindWords` (measured and workout bindings, P8.1, P8.5), `CheckpointRow`, `ReachKept` (P9.2, P9.3) |
 | `Util/Goals/GoalText.swift` | `goalText.js` (+ `goalScaleOf`, `goalMeasure.unit`) | `GoalText` |
 | `Util/Goals/GoalPace.swift` | `goalPace.js` (P9.2, P9.3, 2.21) | `GoalPace` (with `Plan`, `PlanEnd`, `PlanPoint`, `PlanPace`, `PaceState`, `PaceAlong`, `PlanCheckpoint`, `CheckpointState`, `CheckpointProbe`, `CheckpointIssue`, `PaceRow`, `CheckpointWords`), `GoalFigureFormatter` |
-| `Util/Readings.swift` | `readings.js` | `Readings`, `SoloFigure`, `RunningTotal`, `WeekNumberFigures`, `PickerBounds`, `NumberWrite`, `QuickInput` |
+| `Util/Readings.swift` | `readings.js` | `Readings`, `SoloFigure`, `RunningTotal`, `WeekNumberFigures`, `QuickInput` |
 | `Util/Leveling/Leveling.swift` | `leveling.js` | `XPWeights`, `LevelCurve`, `LevelProgress`, `LevelTitle`, `Badge`, `LevelStat`, `LevelStats`, `XPSource`, `LevelingInput`, `Leveling`, `LevelingSummary` |
 | `Util/Leveling/LevelText.swift` | `levelText.js` | `LevelWords` |
 | `Model/Schemes.swift` | `constants/schemes.js` | `ColorSchemeDef`, `ColorSchemes` (ids = 01-model `PaletteScheme`) |
@@ -5867,6 +5867,8 @@ public struct JSCalendar: Sendable, Hashable {
 // Util/Core/JSFormat.swift
 public enum JSFormat {
     public static func formatNum(_ n: Double?, locale: Locale) -> String           // 2.0.2
+    public static func formatPlaces(_ n: Double, _ places: Int, trim: Bool = false, locale: Locale) -> String   // grouped
+    public static func formatFixed(_ n: Double, _ places: Int, trim: Bool = false, locale: Locale) -> String    // not grouped
     public static func formatCompact(_ n: Double?, locale: Locale) -> String
     public static func formatReading(_ value: Double?, unit: String, dash: String = "—", locale: Locale) -> String
     public static func pluralize(_ n: Int, _ one: String, _ many: String? = nil) -> String
@@ -6374,8 +6376,6 @@ public enum QuickInput: String, Sendable { case toggle, counter, value, rating }
 public struct SoloFigure: Sendable, Hashable { public var fig: String; public var sub: String }
 public struct RunningTotal: Sendable, Hashable { public var text: String; public var cadence: String }
 public struct WeekNumberFigures: Sendable, Hashable { public var kept: Int?; public var short: Int?; public var days: Int; public var total: String; public var best: String?; public var mean: String?; public var unit: String }
-public struct PickerBounds: Sendable, Hashable { public var input: QuickInput; public var value: Double; public var logged: Bool; public var min: Double; public var max: Double; public var step: Double; public var target: Double?; public var scale: Int }
-public struct NumberWrite: Sendable, Hashable { public var value: Double; public var op: CounterOp }   // 02-store CounterOp (set/add)
 public struct ProjectContext: Sendable { public var trackers: [TrackerRef]; public var entriesByTracker: [String: [EntryRef]]; public var now: Date?
     public var partsState: PartsState = PartsState() }   // P8.3: a linked form's private columns (2.18.1)
 // FeedItem is 06's (Util/Social/Feed/FeedItem.swift, 00 §5). Readings reads a buildFeed row's type, substrate, value,
@@ -6395,9 +6395,6 @@ public struct Readings: Sendable {
     public func figureFor(_ t: TrackerRef, entry: EntryRef?) -> String
     public func weekNumberFigures(_ t: TrackerRef, entries: [EntryRef], window: WeekWindow, now: Date) -> WeekNumberFigures
     public static func quickInputFor(_ t: TrackerRef?) -> QuickInput?
-    public func pickerBounds(_ t: TrackerRef, entries: [EntryRef], ceiling: Double = 0, now: Date) -> PickerBounds?
-    public static func nextCeiling(_ value: Double, max: Double) -> Double
-    public func numberWrite(_ t: TrackerRef, entries: [EntryRef], value: Double, now: Date) -> NumberWrite
     public func itemReading(_ item: FeedItem?) -> String
 }
 ```
@@ -8421,13 +8418,6 @@ meals Curry, Curry, Soup; strength five rows; darts win (301), loss, live1).
 | generated: run with `period: 'week', scope: 'current'` | `{ '14.1 of 20', 'km this week' }` (the week of `NOW`, which needs `now` passed to `deriveGoalStatus`) |
 | `figureFor(floss, 1)`, `(floss, 0)`, `(mood, 4)`, `(run, 80)` | `Done`, `Not done`, `good · 4`, `8.0 km` |
 | `quickInputFor(weight with timer)`, `(nil)` | `value`, nil |
-| `pickerBounds(water)` | target 8, value 3, logged, step 1 |
-| `pickerBounds(run)` | target 29, min 0, max 150, step 2, logged false |
-| `pickerBounds(run, ceiling 500)` | max 500 |
-| `pickerBounds(weight, ceiling 5000)` / no ceiling | max 1200 / min 400, logged false |
-| `pickerBounds(mood)` | `{rating, value 4, logged, 1, 5, step 1, target nil, scale 0}` |
-| `nextCeiling(900, 600)`, `(500, 600)` | 1125, 0 |
-| `numberWrite(run, 50)`, `(water, 5)`, `(weight, 700)` | `{50, add}`, `{2, add}`, `{700, set}` |
 | `fmtReal(nil)`, `('x')` | `''` |
 | `fmtReal`/`fmtShort`: (14.1, 1), (20, 1), (5.9, 1), (1250, 0), (0.1+0.2, 1), (71.4, 2), (2.345, 2), (1.005, 2), (19.999, 1), (1234.5, 1), (7, 3), (7, 4) | `14.1/14.1`, `20.0/20`, `5.9/5.9`, `1,250/1,250`, `0.3/0.3`, `71.40/71.4`, `2.35/2.35`, `1.00/1`, `20.0/20`, `1234.5/1234.5`, `7.000/7`, `7.000/7` |
 | `itemReading(nil)` | `''` |
@@ -10363,3 +10353,13 @@ a typed figure (§2.12.1), the unit beside a 1 in the goal's steppers (§3.4,
 called, are gone. The web's goal tables,
 its field scales and its choices are read by their own keys now, as here
 (C-179), and `goalSpan` takes its clock from the caller.
+
+## Update log (2026-12-26: the web's last round)
+
+`../web-faults.md` §2; 00 C-274 and C-271. Here: `formatPlaces`, `formatFixed`
+and `forOthers` (§2.0.2, §3.2), `goals.round`, `fmtReal` and `fmtShort` in the
+reader's signs, `printsSomething` compared with what 0 prints as (§2.21.9; a
+goal behind its pace read "on pace" where the digits aren't 0 to 9), `rowNeeds`
+and `unheldWords` (§2.9), and `pickerBounds`, `nextCeiling` and `numberWrite`
+gone (§1, §2.11.5, §3.6, §5). Suites: `ReaderSignsTests`, `GoalPaceTests`,
+`ReadingsTests`.

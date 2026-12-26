@@ -2790,7 +2790,9 @@ form that isn't a workout, which then draws exactly as before).
   or minutes.`, prefixed `{row name}: ` when there is more than one row
   (`Run 2: Moving time needs …`), focus to that field; then the first filled
   row missing a required field → `{Squat} needs {weight and reps}.` (alert,
-  focus to the field); then nothing filled → `Fill in at least one row.`
+  focus to the field), or, for a figure that is there and can't be read or is
+  too large to keep, `{Bench}: {Sets} needs a number, like 12 or 7.5.` (04's
+  `unheldWords`); then nothing filled → `Fill in at least one row.`
   Each row's fields are written through 04's `draftToFields(openDefs, draft,
   tracker:, seed:)`.
 - Foot: `Cancel` (back to the repeat view; only when there was one) and the
@@ -3205,7 +3207,8 @@ top padding, the foot at the column's bottom):
    in this check-in); then a
    secondary — `Carry on` while questions are still to ask (resume the flow),
    else `Share to Bluesky` when something was answered (composer with
-   `checkinSummaryPayload`: only public, non-space answers; the streak only
+   `checkinSummaryPayload`: only public, non-space answers, their figures in
+   American English whatever the reader's signs, 00 C-274; the streak only
    when `preferences.showStreak`) — and the primary `Done`. A dataset
    answer's line is 06's `shareText.js#datasetShareLine(tracker, rows)`
    (P8.3, P8.5): the rows' names, read from each row's public value of the
@@ -3650,7 +3653,9 @@ Body, top to bottom:
      segmented picks ≤6, else a menu with `Not set`; numbers → decimal field
      with unit, a measured column's the viewer's, 07's `figureUnit(tracker,
      field:)`), missing required → `Fill in {Reps and Weight} to log this
-     row.`, photos (new rows only; §8.3) or, in a space, `Photos can’t go in
+     row.`, one that can't be read → `{Weight} needs a number, like 12 or
+     7.5.` (two: `Reps and Weight need a number, …`), both → the two
+     sentences (04's `rowNeeds`), photos (new rows only; §8.3) or, in a space, `Photos can’t go in
      a private space yet.`
      **A locked column** (P8.3; 08's `usePrivateInputLocks(tracker, entry)`):
      a private column whose value can't be written here is a read-only
@@ -3676,7 +3681,8 @@ Body, top to bottom:
      being edited, else the last half hour.
    - match (game): `Result` picks `Won` / `Lost` / `Drew` (when the game has
      a result), `Against` (optional; versus), `Your score` / `Their score`. A
-     score that doesn't read holds the save, `A number, like 12 or 7.5` under it.
+     score that doesn't read holds the save, `A number, like 12 or 7.5` under it,
+     and so does theirs without yours, `Fill in your score too` under yours.
 3. `Note` field (not for journals or matches), placeholder by kind: session
    `What was it?`, amount/form (a workout's too) `How did it go?`, else
    `Anything to add?`, max 3000; described by the privacy line.
@@ -3804,9 +3810,10 @@ bottom, under the day (§8.2 item 1):
    focuses it. Locked: a read-only `Moving time` field showing the edited
    row's clock (empty for a new row), the reason as its hint.
 4. Missing required (alert): `Fill in {Label} to log this {noun}.`, the
-   labels as written joined with ` and ` (`… to log this run.`). No workout
-   column this app makes is required, so the line shows only for a required
-   column another client added.
+   labels as written joined with ` and ` (`… to log this run.`); a figure that
+   can't be read, `{Distance} needs a number, like 12 or 7.5.` (`rowNeeds`). No
+   workout column this app makes is required, so the first shows only for a
+   required column another client added.
 5. Photos (new rows only), the noun the sport's: `Photos need a connection.
    You can save this run without them.`; over-picking toasts `Up to 4 images
    a run.`
@@ -4044,7 +4051,8 @@ tiles, challenge }`:
 each way of keeping track), each model the board's own
 `boardTiles.tileModel(tracker, entries, now: moment, ctx:)` (12's tile
 model), with a trend's ` this month` meta shortened for the iPad tile
-(`metaShort`); `challenge` is `LANDING_CHALLENGE` (name `Autumn
+(`metaShort`); `challenge` is `LANDING_CHALLENGE` (Swift
+`LandingSample.challenge(locale)`: its figures are in the reader's signs; name `Autumn
 kilometres`, meta `Public challenge · 13 days left`, unit `km`, colour
 `brick`, rows Jonas Berg 58.3 (rank 1), Mira Okafor 52.0 (2), You 47.6 (3),
 fractions of the best, line `4.4 km to 2nd. Tonight’s run counts.`). The
@@ -4584,7 +4592,10 @@ load is cancelled with the sheet.
   the first press only says so (`AccountDeletionWords`) and a second one
   within 60 s goes on; a second press counts only once its words were up for
   0.6 s (`AskedAgain`; `CLOCK_WINDOW_MS` is its 60 s), so a double tap
-  answers nothing. An account whose deletion has begun here reads `Deleting
+  answers nothing. Nor does any press on Sign out or Forget in the 0.6 s after
+  either took a row away, since the next account's row comes up under the finger
+  (one instant for both, the web's `screens/accounts/rowMoved.js`). An account
+  whose deletion has begun here reads `Deleting
   isn’t finished` in its row. Editing ends once a Forget leaves nothing else to
   edit. The account you're in
   signs out from Settings' Sign out (13 §12.10), never here.
@@ -5546,3 +5557,11 @@ first load undoes nothing another device changed.
 phases of the gate (§2.1), Forget's second press and the row `Deleting isn’t
 finished` (§11.1, §11.3). Before the gate, `AuthSession.finishClearing` takes
 up a clearing of this device that was cut short.
+
+## Update log (2026-12-26: the web's last round)
+
+`../web-faults.md` §2. Here: the words for a figure that can't be read and for
+a match with their score alone (§4.5, §8.2, §8.4), a check-in's post composed
+for others (`viewer.forOthers`, American English: §5, 00 C-274), the landing's
+figures in the reader's signs (§10), and Edit in Accounts, where a press just
+after a row went answers nothing (§11.3, 00 C-275).

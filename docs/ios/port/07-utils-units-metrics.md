@@ -147,15 +147,13 @@ facts 13 to 25 cover metrics on a tracker.
    `jsRound`. Foundation's `Measurement` must not be used: its factors differ
    (a mile is 1609.34 m, a pound 453.592 g, 100 °C reads 211.99999999999454
    °F), so stored integers would drift from the web's (C-161).
-3. **Figures print in en-US, whatever the device locale.** Every number in
-   this scope goes through `toLocaleString('en-US', { minimumFractionDigits:
-   d, maximumFractionDigits: d })`: thousands grouped with `,`, the shortest
-   decimal rounded half away from zero (1005 m reads "1.01 km", although
-   `(1.005).toFixed(2)` is "1.00"). Use 06 `JSLocaleNumber.fixed` with a
-   fixed `Locale(identifier: "en_US")`, never `locale:` from the clock
-   (C-159). A negative that rounds to zero loses its sign in
-   `formatNumberIn` ("0.0 °C") but keeps it in `displayNumberText`'s
-   free-text path ("-0.0").
+3. **Figures print in the reader's signs (since 26 December 2026; they were
+   always en-US, 00 C-274).** Every number in this scope goes through
+   `format.js#formatPlaces` at the unit's places (04 §2.0.2): grouped, the
+   shortest decimal rounded half away from zero (1005 m reads "1.01 km",
+   "1,01 km" in German, although `(1.005).toFixed(2)` is "1.00"). Swift prints
+   in `viewer.locale` (C-159), never a `NumberFormatter`. What rounds to zero
+   has no minus ("0.0 °C"). A post's figures take `viewer.forOthers`.
 4. **Whose unit (D-25).** The owner reads and types in their pin
    (`unitOverride`); everyone else reads the pin itself when it is a unit of
    their own system, else its counterpart; with no pin, the system's unit. The
@@ -287,11 +285,12 @@ facts 13 to 25 cover metrics on a tracker.
     Total, a fresh metric on it starts as an Average, and a stored Total is
     broken (`{ code: 'aggregation', name: 'sum' }`, "A temperature doesn’t
     add up"). Its target may be below zero (`signed`; an elevation's too).
-21. **Two locales print a metric.** Measured figures, pace and speed go
-    through 07's en-US printers (fact 3). Counts, plain ratios and a form's
-    free-text columns go through 04 `JSFormat.formatNum` (the device locale,
-    at most 3 fraction digits); a number tracker's free-text amount through
-    04 `Readings.fmtReal` and `fmtShort` (`toFixed` above scale 0, so 1234.5
+21. **One locale prints a metric, the reader's.** Measured figures and speed
+    go through 07's printers (fact 3); a pace is a clock, in 0 to 9
+    everywhere. Counts, plain ratios and a form's
+    free-text columns go through 04 `JSFormat.formatNum` (at most 3 fraction
+    digits); a number tracker's free-text amount through
+    04 `Readings.fmtReal` and `fmtShort` (`formatFixed` above scale 0, so 1234.5
     km prints "1234.5 km", ungrouped); a duration through 04
     `DurationText.formatDurationPadded`; the series' labels through 04
     `Analytics.bucketLabel` and `DateWords` (device locale). So
@@ -406,10 +405,11 @@ section 3.
 | `pickedUnit` | `(spec, system = viewerSystem()) → unitId \| null` | the unit a draft is typed in |
 | `recogniseUnit` | `(text, hint = null) → { dimension, unit } \| null` | a typed unit the app can convert |
 
-Private but load-bearing: `lin(factor)`, the viewer object `{ system, did }`,
+Private but load-bearing: `lin(factor)`, the viewer object `{ system, did }`
+(the web's locale is `format.js#viewerLocale`),
 `deviceLocale()` (`navigator.language`, else `Intl.DateTimeFormat()`'s
 resolved locale, else `'en-GB'`), `IMPERIAL_REGIONS`, `didOfUri(uri)`,
-`groupNumber(n, decimals)`, `UNIT_WORDS`, `WORD_TO_UNIT`, `FAMILY_DIMENSION`.
+`UNIT_WORDS`, `WORD_TO_UNIT`, `FAMILY_DIMENSION`.
 
 Out-of-scope deps: `spaceUri.isSpaceUri`, `spaceUri.parseSpaceUri` (01
 `SpaceURI`), `duration.clockText` (04).
@@ -740,9 +740,9 @@ systemFromPreference(pref)  = resolveSystem(pref, deviceLocale())
   `pref|did` changed. Signed out (a public page) the DID is null and the
   system is the device's. `PreferencesSync.jsx` does not touch units.
 - **Swift (C-156).** No registry. `UnitsViewer { system: UnitSystem; did:
-  String? }` is a value; 02's `TrackerStore` exposes `var unitsViewer:
+  String?; locale: Locale }` is a value; 02's `TrackerStore` exposes `var unitsViewer:
   UnitsViewer { UnitsViewer(system: Units.systemFromPreference(preferences
-  units raw, locale: clock.locale), did: did) }`, an `@Observable`-tracked
+  units raw, locale: clock.locale), did: did, locale: clock.locale) }`, an `@Observable`-tracked
   computed property, so a view reading it re-renders when the Units setting
   or the account changes. The store also re-reads it when
   `NSLocale.currentLocaleDidChangeNotification` fires (the JS reads the
@@ -883,13 +883,9 @@ displayUnit(measure, opts = {}):
 #### 2.1.7 Printing
 
 ```
-groupNumber(n, d) = Number(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })
 formatNumberIn(realDisplay, unitId, { trim = false } = {}):
   n = Number(realDisplay); realDisplay == null || !isFinite(n) → ''
-  s = groupNumber(n, decimalsFor(unitId))
-  trim && s.includes('.') → s = s.replace(/\.?0+$/, '')
-  /^-0(\.0+)?$/.test(s) → s = s.slice(1)
-  s
+  formatPlaces(n, decimalsFor(unitId), { trim })                    // 04 §2.0.2: the reader's signs
 formatMeasure(realBase, measure, opts = {}):
   !measure || realBase == null || !isFinite(Number(realBase)) → ''
   unit = opts.unit || displayUnit(measure, opts)
@@ -900,16 +896,15 @@ formatStoredMeasure(stored, measure, opts) = formatMeasure(storedToBase(stored, 
 decimalsFor(u) = UNITS[u]?.decimals ?? 0;  stepFor(u) = UNITS[u]?.step ?? 1;  unitWords(u) = UNITS[u]?.words || u || ''
 ```
 
-- `groupNumber` is 06 `JSLocaleNumber.fixed(n, digits: d, locale: enUS)`
-  with `enUS = Locale(identifier: "en_US")` (C-159). It must expand
-  numbers at or past 1e21 as V8's ICU does: `formatNumberIn(1e21, 'm')` is
+- Swift: `JSFormat.formatPlaces(_:_:trim:locale:)` over 06's `JSLocaleNumber`
+  (C-159), in the viewer's locale. It must expand numbers at or past 1e21 as
+  V8's ICU does: `formatNumberIn(1e21, 'm')` is
   `"1,000,000,000,000,000,000,000"`, not an exponent.
 - An unknown unit (a free-text id such as `glasses`) prints at 0 places,
   rounding half away from zero: 5.5 → `"6"`.
-- The trim regex runs only when the text has a `.`: `"10.10"` → `"10.1"`,
-  `"100.00"` → `"100"`, `"1,000"` untouched. Then a lone `-0`, `-0.0` … loses
-  its minus (`-0.004 km` → `"0.00"`, trimmed `"0"`); `-1.5` keeps it
-  (`"-1.50"`).
+- `trim` drops the zeros at the end of the decimals: `"10.10"` → `"10.1"`,
+  `"100.00"` → `"100"`, `"1,000"` untouched. What rounds to zero has no minus
+  (`-0.004 km` → `"0.00"`, trimmed `"0"`); `-1.5` keeps it (`"-1.50"`).
 - `formatMeasure`'s trim: `opts.trim` wins when given (true or false), else
   the measure's own `trim` (a workout distance: `"10.2 km"`, `"10 km"`; with
   `trim: false` `"10.20 km"`).
@@ -1061,9 +1056,7 @@ pickName(t, pick, opts):
 displayNumberText(t, display, opts):
   n = Number(display); display == null || !isFinite(n) → ''
   m → U.formatNumberIn(n, U.displayUnit(m, opts), m.trim && opts.trim == null ? { ...opts, trim: true } : opts)
-  d = figureDecimals(t, opts); s = n.toLocaleString('en-US', { min/max d })
-  opts.trim && s.includes('.') → s = s.replace(/\.?0+$/, '')
-  s
+  formatPlaces(n, figureDecimals(t, opts), { trim: opts.trim })
 ```
 
 - **`recordScale` is not `Scale.clamp`.** It coerces with `Number`: a scale
@@ -1082,9 +1075,9 @@ displayNumberText(t, display, opts):
   `Number`: `null` prints `""`, `""` prints `"0.00 km"`.
 - **`displayNumberText`** never prints a unit. Measured: `formatNumberIn`
   with the measure's trim unless the caller said otherwise, so `-0.001 km`
-  prints `"0.00"`. Free text: `en-US` at `figureDecimals` places, trimmed
-  when `opts.trim` is true, and **no** minus fix (`-0.01` at one place prints
-  `"-0.0"`).
+  prints `"0.00"`. Free text: at `figureDecimals` places, trimmed when
+  `opts.trim` is true, with no minus on what rounds to zero either (`-0.01`
+  at one place prints `"0.0"`; it was `"-0.0"` until 26 December 2026).
 - **`FIGURE_TEXT`** (`u` flag): an optional sign (U+002B, U+002D or U+2212),
   JS whitespace, one ASCII digit, then `[0-9.,]*`, JS whitespace, then a tail
   holding neither JS whitespace nor an ASCII digit, to the end. In JS `\d` is
@@ -1108,7 +1101,7 @@ measuredChange(t, from, to, opts):
   !isMeasured(t, opts) → null
   display = (recordToDisplay(t, to ?? 0, opts) ?? 0) - (recordToDisplay(t, from ?? 0, opts) ?? 0)
   mag = displayNumberText(t, Math.abs(display), opts)
-  { zero: !/[1-9]/.test(mag), sign: display < 0 ? '−' : '+', text: `${mag} ${figureUnit(t, opts)}`, display }
+  { zero: mag === displayNumberText(t, 0, opts), sign: display < 0 ? '−' : '+', text: `${mag} ${figureUnit(t, opts)}`, display }
 itemTracker(item):
   item?.tracker?.value → item.tracker
   { uri: item?.trackerUri || item?.uri || null,
@@ -1482,11 +1475,10 @@ the status carries). `system` is `opts.system` when it is `metric` or
 - `withUnit(s, unit)` is `s` plus `" " + unit` when the unit is not empty.
 - A printer's `''` stays `''` (`text(value) || ''`).
 
-Two locales meet here (fact 21): `measuredFigure`, `formatPace` and
-`formatSpeed` print en-US whatever the device; `formatNum`, `fmtReal` and
-`formatDurationPadded`'s digits follow the device locale. A count of 3975
-prints `"3,975"` in en-US and `"3.975"` in de-DE; a measured 3975 kg prints
-`"3,975.0 kg"` in both.
+Everything here prints in the reader's locale (fact 21; until 26 December 2026
+a measured figure was en-US whatever the device), but a pace and a duration,
+which are in 0 to 9 everywhere. A count of 3975 prints `"3,975"` in en-US and
+`"3.975"` in de-DE; a measured 3975 kg `"3,975.0 kg"` and `"3.975,0 kg"`.
 
 #### 2.5.9 Targets
 
@@ -2124,7 +2116,9 @@ public struct RecognisedUnit: Sendable, Hashable {
 public struct UnitsViewer: Sendable, Hashable {
     public var system: UnitSystem      // resolved: preferences.units, else the device's region
     public var did: String?            // the signed-in DID; nil signed out ("" is stored as nil)
-    public init(system: UnitSystem, did: String?)
+    public var locale: Locale          // whose signs a figure is printed in (00 C-274)
+    public init(system: UnitSystem, did: String?, locale: Locale = Units.enUS)
+    public var forOthers: UnitsViewer { get }   // the same reader in enUS: what is written once for others
 }
 
 public enum Units {
@@ -2132,7 +2126,7 @@ public enum Units {
     /// SPORT_DISTANCE_UNITS, keyed by the raw sport ("swim", "row"); 09 workout.SPORTS must agree.
     public static let sportDistanceUnits: [String: SportUnits]
     public static let imperialRegions: Set<String>                 // US LR MM PR GU VI AS MP UM
-    public static let enUS: Locale                                 // Locale(identifier: "en_US"), the only print locale
+    public static let enUS: Locale                                 // Locale(identifier: "en_US"): what is written for others is printed in it
 
     public static func isDimension(_ id: String?) -> Bool
     public static func isUnitOf(_ unit: String?, _ dimension: String?) -> Bool
@@ -2153,14 +2147,14 @@ public enum Units {
     public static func unitWords(_ unit: String?) -> String
 
     // Printing (2.1.7)
-    public static func formatNumberIn(_ realDisplay: JSONValue?, _ unit: String?, trim: Bool = false) -> String
+    public static func formatNumberIn(_ realDisplay: JSONValue?, _ unit: String?, trim: Bool = false, locale: Locale) -> String
 
     // Pace and speed (2.1.8)
     public static func paceUnit(_ system: UnitSystem) -> MeasureUnit
     public static func formatPace(seconds: JSONValue?, metres: JSONValue?, per: MeasureUnit? = nil,
                                   count: Double? = nil, bare: Bool = false, system: UnitSystem) -> String
     public static func formatSpeed(seconds: JSONValue?, metres: JSONValue?, trim: Bool? = nil,
-                                   bare: Bool = false, system: UnitSystem) -> String
+                                   bare: Bool = false, system: UnitSystem, locale: Locale = enUS) -> String
 
     // Record fields (2.1.9). The dictionary is the record patch: dimension, unit, scale (.int), unitOverride?.
     public static func measureFields(_ dimension: String?, picked: String?, system: UnitSystem) -> JSONObject?
@@ -2175,7 +2169,6 @@ public enum Units {
     static func jsSame(_ a: JSONValue?, _ b: JSONValue?) -> Bool   // JS `a === b` on two JSON values
     static func isString(_ v: JSONValue?, _ text: String) -> Bool  // JS `v === 'text'`
     static func hasPrefix(_ s: String, _ prefix: String) -> Bool   // JS s.startsWith(prefix) on code units
-    static func trimZeros(_ s: String) -> String                   // s.includes('.') ? s.replace(/\.?0+$/, '') : s
 }
 ```
 
@@ -2184,11 +2177,11 @@ public enum Units {
 - `measureFields` and `pickedUnit` take a valid `UnitSystem`; the JS's
   invalid-system fallback to metric is the caller's `UnitSystem(rawValue:) ??
   .metric`.
-- `isNullish`, `jsSame`, `isString`, `hasPrefix` and `trimZeros` are
+- `isNullish`, `jsSame`, `isString` and `hasPrefix` are
   Swift `internal`, never `private`, because other files read them:
   this spec's `Measure` (3.3's `extension Units`, in `Measure.swift`)
-  reads `isNullish`, `isString` and `hasPrefix`; `Figures` `isNullish`
-  and `trimZeros`; `FigureHelpers` and `MeasureRecord` `isNullish`,
+  reads `isNullish`, `isString` and `hasPrefix`; `Figures`
+  `isNullish`; `FigureHelpers` and `MeasureRecord` `isNullish`,
   `jsSame` and `isString`; 04's `GameAnalytics` the same three and
   `Analytics` `isNullish` and `isString` (04 §4, step 7). `jsSame` is
   `===` on two JSON values: strings by their UTF-8 bytes, numbers by
@@ -2582,8 +2575,9 @@ public struct TrackerMetrics: Sendable {
 
 - `TrackerMetrics` holds the calendar, the locale and the date words as 04
   `Readings` does, and takes the units viewer per call (C-163): the
-  measured figures print en-US through 07's first half, everything else in
-  `locale`. Its printers build 04's helpers from those three
+  measured figures print in `viewer.locale` through 07's first half,
+  everything else in `locale`, the same one (a post passes en-US for both).
+  Its printers build 04's helpers from those three
   (`Analytics(cal:words:)`, `Dates(cal:words:)`, `JSFormat.formatNum(_:locale:)`,
   `Readings(cal:locale:words:viewer:)` for `fmtReal` and `fmtShort`).
 - The statics need no calendar or locale: they never print a count or read
@@ -4387,9 +4381,9 @@ viewer registry → `UnitsViewer`, the `opts` bag → `FigureOpts`, a figures
   `Locale.measurementSystem` (not one to one with the table: MM, PR, GU, VI,
   AS, MP and UM differ). Differs from the web only where a region extension
   (`rg`) is set: iOS follows the Region, the web the language tag.
-- **C-159 Figures print in en-US with JS rounding.** Every figure in 07
-  goes through 06 `JSLocaleNumber.fixed(_:digits:locale: Units.enUS)`, never
-  the device locale; 06's implementation must expand values at or past 1e21
+- **C-159 Figures print with JS rounding**, in the reader's signs since 26
+  December 2026 (00 C-274; en-US before). Every figure in 07
+  goes through 06 `JSLocaleNumber`, in `viewer.locale`; 06's implementation must expand values at or past 1e21
   (`"1,000,000,000,000,000,000,000"`), and 01's `jsToFixed` must return
   `jsNumberString(x)` for |x| ≥ 1e21 as JS `toFixed` does (`"1e+21"`).
 - **C-160 Feed items carry the figure fields.** 06's `FeedItem` gains
@@ -4675,3 +4669,12 @@ targets and a column's settings by their own keys now, as here (C-179). The
 second round: `storedZero` and `pickReading` (§2.3), for a quick pick that adds
 to a temperature, and a target's unit beside a 1 where a source is counted
 (`MetricRow`'s stepper: `1 post`).
+
+## Update log (2026-12-26: the web's last round)
+
+`../web-faults.md` §2; 00 C-274. Here: a figure prints in its reader's signs
+(facts 3 and 21, §2.1.7, §2.3, §2.5.8, §3.2: `UnitsViewer.locale` and
+`forOthers`; `groupNumber`, `trimZeros` and `dropNegativeZero` are gone), what
+rounds to zero never has a minus, `measuredChange`'s `zero` is compared with
+what 0 prints as, and a pace takes no locale (§2.1.8): it is a clock. The
+vectors stand: they are en-US, the default. Suite: `ReaderSignsTests`.

@@ -1543,7 +1543,7 @@ public struct HealthLinkFlow: Sendable, Hashable {
     public var original: HealthChoice?; public var choice: HealthChoice
     public var blocker: String?; public var outcome: HealthOutcome?
     public init(origin: Origin, original: HealthChoice?, choice: HealthChoice)
-    public mutating func send(_ event: HealthFlowEvent, now: Date, cal: JSCalendar,
+    public mutating func send(_ event: HealthFlowEvent, now: Date, cal: JSCalendar, locale: Locale,   // how a count is written
                               tracker: HealthTrackerFacts, flags: HealthFlags) -> [HealthFlowEffect]
     /// Origin .scope (§3.3, §4.1): starts at confirmCopy when this device copies and its receipt's scope
     /// doesn't cover tracker.scope, else at explain when `request` would ask; nil when neither applies.
@@ -3444,3 +3444,12 @@ deleted by the store's row actions, and has no Edit or Delete (`heldEntry`).
 `.erased(inUse:)` clears (§9.2). A pass and a save to Apple Health ask
 `mayWrite(did)` first and do nothing for an account that is being deleted.
 Forget goes by `.erased` too, where it went by `.forgotten`.
+
+## Update log (2026-12-26: the web's last round)
+
+`../web-faults.md` §2. Here: the copy confirmation (§4.4) is a `ConfirmSheet`,
+with the same words and places, so no press counts until it has been up for
+0.6 s (13 §1.4, 00 C-275): it opens where Next was, and the end of a double tap
+on Next agreed to copy. A count in this file's sentences is in the reader's
+signs ("1.214 runs" in German, 00 C-274): `HealthLinkFlow.send` and the
+`HealthWords` that hold one take the locale (§9.4).
