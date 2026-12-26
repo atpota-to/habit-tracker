@@ -18,6 +18,8 @@ import { measureOfColumn, measureOfTracker, pinOf, toStoredIn, unitIdFor } from 
 import { privateColumnKeys, refusePrivateColumn } from './privacy.js'
 
 const DEFAULT_SERVICE = 'https://bsky.social'
+// How many times log reads a day that changes before it is written.
+const LOG_TRIES = 3
 
 export class TrackerRepo {
   constructor(agent, did, { timezone = 'UTC' } = {}) {
@@ -70,30 +72,54 @@ export class TrackerRepo {
     return out
   }
 
-  // The entry a number tracker's day holds now, or null. A 404 that doesn't
-  // say the record isn't there may be a server in front of an absent host, so
-  // the whole list settles it. Throws when the day couldn't be read.
+  // The entry a number tracker's day holds now, `{ value, cid }`, or null. A
+  // 404 that doesn't say the record isn't there may be a server in front of an
+  // absent host, so the whole list settles it. Throws when the day couldn't be
+  // read.
   async #entryAt(rkey) {
     try {
       const res = await this.agent.com.atproto.repo.getRecord({ repo: this.did, collection: COLLECTIONS.entry, rkey })
       const value = res?.data?.value
       if (!value || typeof value !== 'object') throw new Error('the answer had no record in it')
-      return value
+      return { value, cid: res.data.cid }
     } catch (e) {
       if (e?.error === 'RecordNotFound' || /could not locate record|record not found/i.test(String(e?.message || ''))) return null
       if (e?.status !== 404) throw e
-      return (await this.#listAll(COLLECTIONS.entry)).find((r) => r.rkey === rkey)?.value || null
+      return (await this.#listAll(COLLECTIONS.entry)).find((r) => r.rkey === rkey) || null
+    }
+  }
+
+  // Writes a number tracker's day with the note it has: over the version that
+  // was read (null: over none), or not at all. One that changed in between is
+  // read again.
+  async #putKeepingNote(name, rkey, record) {
+    for (let tries = 1; ; tries++) {
+      const held = await this.#entryAt(rkey).catch((e) => {
+        throw new Error(`Couldn't read what "${name}" has for ${record.date}, so nothing was logged (its note would be lost): ${e?.message || e}`)
+      })
+      if (held?.value.note) record.note = held.value.note
+      else delete record.note
+      try {
+        return await this.agent.com.atproto.repo.putRecord({ repo: this.did, collection: COLLECTIONS.entry, rkey, record, swapRecord: held ? held.cid : null })
+      } catch (e) {
+        if (e?.error !== 'InvalidSwap' && !/record was at/i.test(String(e?.message || ''))) throw e
+        if (tries === LOG_TRIES) throw new Error(`What "${name}" has for ${record.date} kept changing, so nothing was logged. Try again.`)
+      }
     }
   }
 
   // All loggable trackers (number/time/list/dataset), normalized.
-  // `includeArchived` off by default.
+  // `includeArchived` off by default. Throws when one of the kinds couldn't be
+  // read: without it the list would say its trackers aren't there, and a name
+  // could stand for another tracker.
   async listTrackers({ includeArchived = false } = {}) {
     const lists = await Promise.all(
       LOGGABLE.map((substrate) =>
         this.#listAll(COLLECTIONS[substrate])
           .then((recs) => recs.map((r) => normalizeTracker(substrate, r)))
-          .catch(() => []),
+          .catch((e) => {
+            throw new Error(`Couldn't read your ${substrate} trackers. Try again: ${e?.message || e}`)
+          }),
       ),
     )
     let trackers = lists.flat()
@@ -182,21 +208,11 @@ export class TrackerRepo {
       visibility: t.visibility || 'unlisted',
       createdAt: new Date().toISOString(),
     }
+    let res
     if (note) {
       record.note = String(note).slice(0, 3000)
-    } else {
-      const held = await this.#entryAt(rkey).catch((e) => {
-        throw new Error(`Couldn't read what "${t.name}" has for ${day}, so nothing was logged (its note would be lost): ${e?.message || e}`)
-      })
-      if (held?.note) record.note = held.note
-    }
-
-    const res = await this.agent.com.atproto.repo.putRecord({
-      repo: this.did,
-      collection: COLLECTIONS.entry,
-      rkey,
-      record,
-    })
+      res = await this.agent.com.atproto.repo.putRecord({ repo: this.did, collection: COLLECTIONS.entry, rkey, record })
+    } else res = await this.#putKeepingNote(t.name, rkey, record)
     const uri = res?.data?.uri || `at://${this.did}/${COLLECTIONS.entry}/${rkey}`
     if (t.measure) {
       return {

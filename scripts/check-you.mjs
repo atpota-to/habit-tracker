@@ -758,7 +758,7 @@ check('agent access says what a measured tracker or column stores, from utils/un
 
 check('agent access: a day written again keeps its note, and a photo goes up without its place', () => {
   const doc = AI.buildAgentInstructions({ did: 'did:plc:x', trackers: [] }).replace(/\s+/g, ' ')
-  ok(doc.includes('Writing a day again replaces its **whole record**: `getRecord` it first, and keep its `note` unless I give you a new one.'), 'the day’s note')
+  ok(doc.includes('Writing a day again replaces its **whole record**: `getRecord` it first, and keep its `note` unless I give you a new one. Pass the `cid` you read as `swapRecord`: a write refused with `InvalidSwap` met a change made since, so read the day again.'), 'the day’s note')
   ok(doc.includes('Before you upload a picture, here or on a dataset row, take out of the file where it was taken (its EXIF location): anyone can download it.'), 'where a picture was taken')
 })
 
@@ -1239,6 +1239,60 @@ check('mcp/src/privacy.js: a private column is marked, and log_row refuses it wi
         ok(msg.startsWith('Couldn\'t read what "Cups" has for 2026-10-18, so nothing was logged'), `${what}: ${msg}`)
         eq(wrote.length, 0, what)
       }
+    })
+    // A host that holds the day and refuses a write over another version of it (`meanwhile` changes it between the read and the write).
+    const holding = (entry, meanwhile) => {
+      const host = { entry, version: 1, puts: 0 }
+      const repo = logging(async () => {
+        if (!host.entry) return says(400, 'RecordNotFound', 'Could not locate record: at://x')()
+        return { data: { value: host.entry, cid: `v${host.version}` } }
+      })
+      const own = repo.repo.agent.com.atproto.repo
+      own.putRecord = async (a) => {
+        host.puts++
+        meanwhile(host)
+        const held = host.entry ? `v${host.version}` : null
+        if ('swapRecord' in a && a.swapRecord !== held) await says(400, 'InvalidSwap', `Record was at ${held}`)()
+        host.entry = a.record
+        host.version++
+        return { data: { uri: `at://${PDID}/${a.collection}/${a.rkey}` } }
+      }
+      return { host, log: () => repo.repo.log({ tracker: 'Cups', value: 3, date: '2026-10-18' }) }
+    }
+    await run('log keeps a note written between its read and its write', async () => {
+      const noted = (note) => ({ tracker: cups.uri, value: 2, ...(note ? { note } : {}) })
+      const once = (change) => (host) => host.puts === 1 && change(host)
+      for (const [what, before, after] of [
+        ['a day that had none', null, 'Two before the run'],
+        ['a note changed', 'Two', 'Two before the run'],
+        ['a note taken off', 'Two', null],
+      ]) {
+        const { host, log } = holding(before && noted(before), once((h) => ((h.entry = noted(after)), h.version++)))
+        const r = await log()
+        eq([host.entry.value, host.entry.note ?? null, host.puts, r.note ?? null], [3, after, 2, after], what)
+      }
+      const cleared = holding(noted('Two'), once((h) => (h.entry = null)))
+      await cleared.log()
+      eq([cleared.host.entry.value, 'note' in cleared.host.entry], [3, false], 'a day cleared')
+      const busy = holding(noted('Two'), (h) => h.version++)
+      let msg = ''
+      await busy.log().catch((e) => (msg = e.message))
+      eq([msg, busy.host.puts, busy.host.entry.value], ['What "Cups" has for 2026-10-18 kept changing, so nothing was logged. Try again.', 3, 2], 'one that goes on changing')
+    })
+    await run('a kind of tracker that didn’t load is never one you have none of', async () => {
+      const times = { uri: `at://${PDID}/to.atpota.tracker.time/focus`, value: { name: 'Focus', inputMethod: 'clock' } }
+      const { repo: one, wrote } = logging(says(400, 'RecordNotFound', 'Could not locate record: at://x'))
+      const own = one.agent.com.atproto.repo
+      const list = own.listRecords
+      own.listRecords = async (a) => (a.collection === 'to.atpota.tracker.time' ? says(502, 'UpstreamFailure', 'Upstream Failure')() : list(a))
+      for (const ask of [() => one.listTrackers(), () => one.logSession({ tracker: 'Focus', minutes: 25 }), () => one.log({ tracker: 'Cups', value: 1 })]) {
+        let msg = ''
+        await ask().catch((e) => (msg = e.message))
+        eq(msg, 'Couldn\'t read your time trackers. Try again: Upstream Failure')
+      }
+      eq(wrote.length, 0, 'nothing written')
+      own.listRecords = async (a) => (a.collection === 'to.atpota.tracker.time' ? { data: { records: [times] } } : list(a))
+      eq((await one.listTrackers()).map((t) => t.name), ['Cups', 'Focus'])
     })
     await run('log: a 404 that names no record is settled by the list', async () => {
       const bare = says(404, undefined, 'Not Found')
