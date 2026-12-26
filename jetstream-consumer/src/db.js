@@ -5,7 +5,8 @@
 // buffer fills. Within a flush, entries are de-duplicated by their conflict key
 // (last write wins) — this both reduces writes and avoids Postgres's
 // "ON CONFLICT DO UPDATE cannot affect row a second time" error when the same
-// uri shows up twice in one batch (e.g. rapid like/unlike).
+// uri shows up twice in one batch (e.g. rapid like/unlike). Deletes go before
+// upserts, so a record deleted and made again in one batch is there after it.
 
 import { createClient } from '@supabase/supabase-js';
 import WebSocket from 'ws';
@@ -27,11 +28,25 @@ const supabase = createClient(config.supabaseUrl, config.supabaseKey, {
   db: { schema: 'trackerapp' },
 });
 
-// table -> Map(key -> entry). entry = { op:'upsert'|'delete', conflictKey, row, uri }
+// What is waiting to be written, by table: deletes (uri -> the column that holds
+// it) go first, then upserts (key -> { conflictKey, row, about }). `keys` finds a
+// record's upserts by its uri where they are kept under another key.
 const buffers = new Map();
-let buffered = 0;
-let flushing = false;
+let queued = 0; // everything ever queued, and how much of it is written
+let written = 0;
+let taken = 0;
+let writing = null;
 let timer = null;
+
+// Accounts whose commits are not to be written, and since when: the ones away
+// from their host, and the ones just deleted (accounts.js). Deletes still go.
+const dropped = new Map();
+export const drop = (did, at = Date.now()) => {
+  if (!dropped.has(did)) dropped.set(did, at);
+};
+export const undrop = (did) => dropped.delete(did);
+export const isDropped = (did) => dropped.has(did);
+export const droppedSince = () => [...dropped];
 
 // Tables that don't exist yet: warn once, then silently skip.
 const missingTables = new Set();
@@ -47,59 +62,78 @@ export function resetStats() {
 function bufferFor(table) {
   let b = buffers.get(table);
   if (!b) {
-    b = new Map();
+    b = { deletes: new Map(), upserts: new Map(), keys: new Map() };
     buffers.set(table, b);
   }
   return b;
 }
 
 export function enqueueUpsert({ table, conflictKey, key, row }) {
+  if (dropped.size && dropped.has(row.did ?? row.actor_did)) return;
   if (missingTables.has(table)) {
     stats.skipped++;
     return;
   }
-  bufferFor(table).set(key, { op: 'upsert', conflictKey, row, uri: row.uri });
-  buffered++;
+  const b = bufferFor(table);
+  const about = row.uri ?? row.reason_uri;
+  b.upserts.set(key, { conflictKey, row, about });
+  if (key !== about) b.keys.set(about, [...(b.keys.get(about) ?? []), key]);
+  queued++;
   maybeFlush();
 }
 
-export function enqueueDelete({ table, uri }) {
+/** `column` 'reason_uri' for the notifications a record caused. */
+export function enqueueDelete({ table, uri, column = 'uri' }) {
   if (missingTables.has(table)) {
     stats.skipped++;
     return;
   }
-  // Keyed by uri so a delete supersedes a buffered upsert of the same record.
-  bufferFor(table).set(uri, { op: 'delete', uri });
-  buffered++;
+  const b = bufferFor(table);
+  // A delete supersedes the upserts waiting for the same record.
+  for (const key of [uri, ...(b.keys.get(uri) ?? [])]) {
+    if (b.upserts.get(key)?.about === uri) b.upserts.delete(key);
+  }
+  b.keys.delete(uri);
+  b.deletes.set(uri, column);
+  queued++;
   maybeFlush();
 }
 
 function maybeFlush() {
-  if (buffered >= config.batchMaxRows) flush();
+  if (queued - taken >= config.batchMaxRows && !writing) flush();
 }
 
 function isMissingTable(error) {
   return error?.code === '42P01' || /Could not find the table|does not exist/i.test(error?.message || '');
 }
 
+/** Resolves once everything queued before the call has been sent, whoever sends it. */
 export async function flush() {
-  if (flushing || buffered === 0) return;
-  flushing = true;
+  const upTo = queued;
+  while (written < upTo) {
+    writing ??= writeAll().finally(() => {
+      writing = null;
+      maybeFlush(); // events piled up meanwhile
+    });
+    await writing;
+  }
+}
 
+async function writeAll() {
   // Snapshot and clear buffers up front so new events accumulate cleanly.
   const snapshot = [...buffers.entries()];
   buffers.clear();
-  buffered = 0;
-
-  try {
-    for (const [table, entries] of snapshot) {
-      await flushTable(table, [...entries.values()]);
+  taken = queued;
+  const upTo = queued;
+  for (const [table, waiting] of snapshot) {
+    try {
+      await flushTable(table, waiting);
+    } catch (err) {
+      stats.errors++;
+      logger.error('Write threw', { table, err });
     }
-  } finally {
-    flushing = false;
-    // If events piled up during the await, flush again.
-    if (buffered >= config.batchMaxRows) flush();
   }
+  written = upTo;
 }
 
 // PostgREST puts `in` filter values in the URL, so deletes must be chunked
@@ -114,59 +148,131 @@ function chunk(arr, n) {
   return out;
 }
 
-async function flushTable(table, entries) {
-  const deletes = entries.filter((e) => e.op === 'delete').map((e) => e.uri);
-  const upserts = entries.filter((e) => e.op === 'upsert');
-
-  // Group upserts by conflict key (normally just one group per table).
-  const groups = new Map();
-  for (const e of upserts) {
-    if (!groups.has(e.conflictKey)) groups.set(e.conflictKey, []);
-    groups.get(e.conflictKey).push(e.row);
+// A database that is away for a moment is asked again: the second host's copy of
+// an event no longer writes it a second time (order.js).
+async function patiently(send) {
+  for (const ms of config.writeRetryMs) {
+    const result = await send();
+    const passing = result.error && (!result.status || result.status === 429 || result.status >= 500);
+    if (!passing) return result;
+    logger.debug('Database away; trying again', { err: result.error.message, inMs: ms });
+    await new Promise((resolve) => setTimeout(resolve, ms));
   }
+  return send();
+}
 
+async function writeRows(table, conflictKey, rows) {
+  const { error } = await patiently(() => supabase.from(table).upsert(rows, { onConflict: conflictKey, ignoreDuplicates: false }));
+  if (!error) {
+    stats.upserts += rows.length;
+    logger.debug('Upserted', { table, count: rows.length });
+  } else if (isMissingTable(error)) {
+    if (!missingTables.has(table)) {
+      missingTables.add(table);
+      logger.warn('Table does not exist — skipping until it is created', { table });
+    }
+    stats.skipped += rows.length;
+  } else if (rows.length > 1 && /^2[23]/.test(error.code || '')) {
+    // A value one record holds is refused (a date that is none): the others,
+    // which may be other people's, are written without it.
+    const half = rows.length >> 1;
+    await writeRows(table, conflictKey, rows.slice(0, half));
+    await writeRows(table, conflictKey, rows.slice(half));
+  } else {
+    stats.errors++;
+    logger.error('Upsert failed', { table, count: rows.length, err: error.message, code: error.code });
+  }
+}
+
+async function flushTable(table, waiting) {
   if (config.dryRun) {
-    logger.info('[dry-run] would write', { table, upserts: upserts.length, deletes: deletes.length });
-    stats.upserts += upserts.length;
-    stats.deletes += deletes.length;
+    logger.info('[dry-run] would write', { table, upserts: waiting.upserts.size, deletes: waiting.deletes.size });
+    stats.upserts += waiting.upserts.size;
+    stats.deletes += waiting.deletes.size;
     return;
   }
 
-  for (const [conflictKey, rows] of groups) {
-    for (const part of chunk(rows, UPSERT_CHUNK)) {
-      const { error } = await supabase.from(table).upsert(part, { onConflict: conflictKey, ignoreDuplicates: false });
-      if (error) {
-        if (isMissingTable(error)) {
-          if (!missingTables.has(table)) {
-            missingTables.add(table);
-            logger.warn('Table does not exist — skipping until it is created', { table });
-          }
-          stats.skipped += part.length;
-        } else {
-          stats.errors++;
-          logger.error('Upsert failed', { table, count: part.length, err: error.message, code: error.code });
-        }
-      } else {
-        stats.upserts += part.length;
-        logger.debug('Upserted', { table, count: part.length });
-      }
-    }
-  }
-
-  for (const part of chunk(deletes, DELETE_CHUNK)) {
-    const { error } = await supabase.from(table).delete().in('uri', part);
-    if (error) {
-      if (isMissingTable(error)) {
+  const columns = new Map();
+  for (const [uri, column] of waiting.deletes) columns.set(column, [...(columns.get(column) ?? []), uri]);
+  for (const [column, uris] of columns) {
+    for (const part of chunk(uris, DELETE_CHUNK)) {
+      const { error } = await patiently(() => supabase.from(table).delete().in(column, part));
+      if (!error) {
+        stats.deletes += part.length;
+        logger.debug('Deleted', { table, count: part.length });
+      } else if (isMissingTable(error)) {
         missingTables.add(table);
       } else {
         stats.errors++;
         logger.error('Delete failed', { table, count: part.length, err: error.message, code: error.code });
       }
-    } else {
-      stats.deletes += part.length;
-      logger.debug('Deleted', { table, count: part.length });
     }
   }
+
+  // Group upserts by conflict key (normally just one group per table).
+  const groups = new Map();
+  for (const { conflictKey, row } of waiting.upserts.values()) {
+    if (!groups.has(conflictKey)) groups.set(conflictKey, []);
+    groups.get(conflictKey).push(row);
+  }
+  for (const [conflictKey, rows] of groups) {
+    for (const part of chunk(rows, UPSERT_CHUNK)) await writeRows(table, conflictKey, part);
+  }
+}
+
+// --- accounts (sql/028_account_deletion.sql) ---------------------------------
+const AWAY = 'trackerapp_away_accounts';
+const ANSWER_MS = 40_000; // the functions stop themselves at 25 s
+
+/** The answer, or a throw: a question the database didn't answer isn't a no. */
+async function asked(request) {
+  const { data, error } = await request.abortSignal(AbortSignal.timeout(ANSWER_MS));
+  if (error) throw Object.assign(new Error(error.message || error.code || 'the database did not answer'), { missing: isMissingTable(error) });
+  return data;
+}
+
+let told = false;
+/** Before sql/028 there is nothing to ask: said once, and nobody is away. */
+const orNone = (none) => (err) => {
+  if (!err.missing) throw err;
+  if (!told) logger.warn('sql/028_account_deletion.sql is not applied: accounts that leave their host go unheard');
+  told = true;
+  return none;
+};
+
+/** Which of these accounts we hold anything of. Nearly always none: one read. */
+export async function whichWeHold(dids) {
+  const rows = await asked(supabase.from('trackerapp_account_dids').select('did').in('did', dids).limit(1)).catch(orNone([]));
+  if (!rows.length || dids.length === 1) return rows.length ? dids : [];
+  const half = dids.length >> 1;
+  return [...(await whichWeHold(dids.slice(0, half))), ...(await whichWeHold(dids.slice(half)))];
+}
+
+/** The accounts away from their host, every one: `[{ did, said, since }]`. */
+export async function readAway() {
+  const all = [];
+  for (;;) {
+    const after = all.at(-1)?.did ?? '';
+    const page = await asked(supabase.from(AWAY).select('did, said, since').gt('did', after).order('did').limit(1000)).catch(orNone([]));
+    if (!page.length) return all;
+    all.push(...page);
+  }
+}
+
+/** The accounts we hold something of, after one, in order. */
+export const nextDids = (after) => asked(supabase.rpc('trackerapp_next_dids', { p_after: after, p_limit: 500 }));
+
+/** The account is back, and its records read. */
+export async function forgetAway(did) {
+  if (config.dryRun) logger.info('[dry-run] would forget that an account was away', { did });
+  else await asked(supabase.from(AWAY).delete().eq('did', did));
+}
+
+/** Runs one of 028's functions that write; null in a dry run. */
+export async function run(name, args = {}) {
+  if (!config.dryRun) return asked(supabase.rpc(name, args));
+  logger.info('[dry-run] would run', { name, ...args });
+  return null;
 }
 
 /** Update rows for a DID to a freshly-resolved handle (only where it differs). */

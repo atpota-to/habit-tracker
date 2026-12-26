@@ -65,9 +65,29 @@ export const config = {
   handleConcurrency: int('HANDLE_CONCURRENCY', 4),
   handleHttpTimeoutMs: int('HANDLE_HTTP_TIMEOUT_MS', 10000),
 
-  // Delete de-duplication window (the firehose can replay deletes on reconnect).
-  deleteDedupWindowMs: int('DELETE_DEDUP_WINDOW_MS', 60000),
-  deleteCacheMax: int('DELETE_CACHE_MAX', 5000),
+  // The newest revision of each record is remembered, so that a repeat or the
+  // slower host's older event is ignored: half as many records at least.
+  revCacheMax: int('REV_CACHE_MAX', 100000),
+
+  // How long to wait before each new try of a write the database didn't take.
+  writeRetryMs: [1000, 5000],
+
+  // Accounts that left their host or were deleted (accounts.js).
+  accounts: {
+    retryMs: [1, 5, 30, 120].map((minutes) => minutes * 60_000), // a host that doesn't answer
+    askTogether: 50, // "is it ours?", in one read
+    looksAtOnce: 4,
+    readsAtOnce: 2,
+    readAgainMs: 20 * 3_600_000, // once a day for one account; short of 24 h so the day's look isn't refused
+    readMaxRecords: 50_000,
+    readMaxMs: 600_000,
+    boardMs: 600_000, // the standings, at most this often
+    firstLookMs: 60_000, // after launch, then every dayMs
+    dayMs: 24 * 3_600_000,
+    walkMs: 1000, // the weekly look: one account a second
+  },
+  // Where the weekly look is, beside the cursor.
+  looksFile: process.env.LOOKS_FILE || 'tracker-looks.json',
 
   // Reconnect backoff for the websocket.
   reconnectBaseMs: int('RECONNECT_BASE_MS', 1000),
