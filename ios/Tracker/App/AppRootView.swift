@@ -35,7 +35,10 @@ struct AppRootView: View {
             .environment(\.mainColumnFrame, edges.pageColumn)
             .environment(\.pageEdges, edges)
             .environment(\.isSignedOut, isSignedOut)
-            .appEnvironment(container)
+            .appEnvironment(container).probed("9 all")
+            .onChange(of: phase, initial: true) { _, p in ScratchGauge.log("phase \(p)") }
+            .onChange(of: container.theme.colorScheme, initial: true) { _, p in ScratchGauge.log("scheme \(String(describing: p))") }
+            .onChange(of: container.store.did, initial: true) { _, p in ScratchGauge.log("did \(p ?? "-")") }
     }
 
     private var phase: GatePhase {

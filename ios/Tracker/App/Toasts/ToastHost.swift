@@ -13,48 +13,70 @@ import UIKit
 extension View {
     /// Puts the toasts over everything this window shows. The app's root, once.
     func toastWindow(_ container: AppContainer, edges: PageEdges) -> some View {
-        background {
-            ToastWindowAnchor(container: container, edges: edges, colorScheme: container.theme.colorScheme)
-                .frame(width: 0, height: 0).accessibilityHidden(true)
-        }
+        modifier(ToastWindowOver(container: container, edges: edges))
     }
 }
 
 // MARK: - The window
 
-/// Finds the scene the app is drawn in, and keeps the toasts' window over it.
-private struct ToastWindowAnchor: UIViewRepresentable {
+private struct ToastWindowOver: ViewModifier {
     let container: AppContainer
     let edges: PageEdges
-    let colorScheme: ColorScheme?
+    @State private var keeper = Keeper()
 
-    func makeUIView(context: Context) -> Anchor {
-        let anchor = Anchor()
-        anchor.isUserInteractionEnabled = false
-        anchor.make = { [container, edges] in ToastWindow(scene: $0, toasts: container.toasts, router: container.router, edges: edges) }
-        return anchor
+    func body(content: Content) -> some View {
+        content.background {
+            Anchor(container: container, edges: edges, keeper: keeper, colorScheme: container.theme.colorScheme)
+                .frame(width: 0, height: 0).accessibilityHidden(true)
+        }
     }
 
-    func updateUIView(_ anchor: Anchor, context: Context) { anchor.style = UIUserInterfaceStyle(colorScheme) }
-
-    static func dismantleUIView(_ anchor: Anchor, coordinator: ()) { anchor.toasts = nil }
-
-    final class Anchor: UIView {
-        var make: ((UIWindowScene) -> ToastWindow)?
-        var toasts: ToastWindow? {
-            didSet { if toasts !== oldValue { oldValue?.isHidden = true } }
+    /// Holds the window for as long as the app is drawn. The anchor can't:
+    /// SwiftUI makes it again as the app opens, and each would bring its own.
+    @MainActor final class Keeper {
+        var window: ToastWindow? {
+            didSet { if window !== oldValue { oldValue?.isHidden = true } }
         }
         /// The app's theme, which the window doesn't get from the views it is over.
         var style: UIUserInterfaceStyle = .unspecified {
-            didSet { toasts?.overrideUserInterfaceStyle = style }
+            didSet { window?.overrideUserInterfaceStyle = style }
         }
+
+        isolated deinit { window?.isHidden = true }
+    }
+
+    /// Finds the scene the app is drawn in, and has the toasts' window over it.
+    struct Anchor: UIViewRepresentable {
+        let container: AppContainer
+        let edges: PageEdges
+        let keeper: Keeper
+        let colorScheme: ColorScheme?
+
+        func makeUIView(context: Context) -> Finder {
+            let finder = Finder()
+            finder.isUserInteractionEnabled = false
+            finder.found = { [container, edges, keeper] scene in
+                guard keeper.window?.windowScene !== scene else { return }
+                let made = ToastWindow(scene: scene, toasts: container.toasts, router: container.router, edges: edges)
+                made.overrideUserInterfaceStyle = keeper.style
+                made.isHidden = false
+                keeper.window = made
+            }
+            finder.old = { [keeper] in keeper.window = nil }
+            return finder
+        }
+
+        func updateUIView(_ finder: Finder, context: Context) { keeper.style = UIUserInterfaceStyle(colorScheme) }
+        static func dismantleUIView(_ finder: Finder, coordinator: ()) { if ScratchGauge.mode == "ours-old" { finder.old?() } }
+    }
+
+    final class Finder: UIView {
+        var found: ((UIWindowScene) -> Void)?
+        var old: (() -> Void)?
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            guard let scene = window?.windowScene, toasts?.windowScene !== scene, let made = make?(scene) else { return }
-            made.overrideUserInterfaceStyle = style
-            made.isHidden = false
-            toasts = made
+            if let scene = window?.windowScene { found?(scene) }
         }
     }
 }
@@ -85,6 +107,7 @@ private final class ToastWindow: UIWindow {
 
     init(scene: UIWindowScene, toasts: ToastCenter, router: AppRouter, edges: PageEdges) {
         super.init(windowScene: scene)
+        ScratchGauge.log("a toasts' window made"); ScratchGauge.said(9)
         // Over the app and its sheets, under the system's alerts and keyboard.
         windowLevel = .normal + 1
         backgroundColor = .clear
