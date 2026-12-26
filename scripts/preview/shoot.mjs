@@ -129,7 +129,7 @@ import {
   writeRow,
 } from './flags.mjs'
 // --variant deleting:<state> and deleted:<left>: Delete account's pages.
-import { deletionAnswer, deletionName, deletionPage, deletionPhase, deletionSession, deletionStorage, parseDeletion, playDeletion } from './deletion.mjs'
+import { deletionAnswer, deletionName, deletionPage, deletionPhase, deletionSession, deletionStorage, parseDeletion, playDeletion, settleDeletion } from './deletion.mjs'
 // --axe, --aria, --focus-walk: accessibility checks of the screen as shot.
 import { ariaText, axeLines, axeReport, focusLines, focusWalk, loadAxe, parseA11yFlag, runAxe } from './a11y.mjs'
 
@@ -2066,7 +2066,7 @@ async function main() {
       const firstLoad = firstLoadAction(url.pathname.slice(BFF_PATH.length), { xrpc, params: url.searchParams, did: fixture.did, mode: opts.firstLoad, seen: firstLoadSeen })
       // Delete account's calls, and what a deletion:<state> answers (deletion.mjs).
       const own = bearerOf(req.headers()) === SESSION_TOKEN
-      const deleting = own ? deletionAnswer(scenario.deletion, { route: url.pathname.slice(BFF_PATH.length), http: req.method(), xrpc, postData: req.postData(), did: fixture.did, repo }) : null
+      const deleting = own ? deletionAnswer(scenario.deletion, { route: url.pathname.slice(BFF_PATH.length), http: req.method(), xrpc, postData: req.postData(), did: fixture.did, repo, stripe: opts.stripe }) : null
       const held =
         deleting === 'hold' ||
         (scenario.booting && url.pathname === `${BFF_PATH}/oauth/session`) || (opts.report === 'hold' && url.pathname === `${BFF_PATH}/moderation/report`) || firstLoad === 'hold' ? hold : null
@@ -2284,6 +2284,7 @@ async function main() {
                   : null
               await runStep(page, step, opts.verbose ? (m) => console.log(`    ${tag(m)}`) : null)
               for (const f of (await frames) || []) notes.push(tag(`--motion: ${f}`))
+              if (deletes(scenario, job) && step.kind !== 'absent' && step.kind !== 'type') await settleDeletion(page)
               // The step left the document: back from signing in, the gate
               // settles on the account's phase (ready); anything else on the
               // scenario's own. Either way it is a new page: wait for the app.
@@ -2545,7 +2546,9 @@ function contractProblems(f, { phase, screen, theme, want, roundTrip = false, si
   if (!PHASES.includes(f.app)) out.push(`html[data-app] "${f.app}" is not one of ${PHASES.join(', ')}`)
   const mayBeOut = phaseOk('signed-out', phase)
   if (!mayBeOut && f.signin) out.push('the sign-in page is showing while signed in')
-  if (!mayBeOut && f.publicShells) out.push('the public layout ([data-shell="public"]) is showing while signed in')
+  // The legal pages open while an account is being deleted, with no shell of its.
+  const legalMeanwhile = (f.app === 'deleting' || f.app === 'deleted') && isLegalPath(f.path)
+  if (!mayBeOut && !legalMeanwhile && f.publicShells) out.push('the public layout ([data-shell="public"]) is showing while signed in')
   // Signed out, a public page reads in the public layout with its bar; every
   // other address is the sign-in's (or the landing's) frame.
   if (signedOut && f.app === 'signed-out') {

@@ -585,6 +585,7 @@ export function makeDeletion({ did, client, deps = {} }) {
   // `once`: after Leave the rest it is tried once, going on whatever it hears.
   async function deleteSpaces(run, { once = false } = {}) {
     set({ step: 'spaces' })
+    left.spaces = null // an earlier round's word
     const known = knownSpaces()
     const giveUp = () => {
       left.spaces = known.length ? 'known' : 'perhaps'

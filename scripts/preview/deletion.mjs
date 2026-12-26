@@ -14,6 +14,7 @@
 // `/settings/delete-account --click "Delete my data" --click "Delete it all"`
 // runs the real thing to its end.
 import { NS } from './fixture.mjs'
+import { billingOf } from './flags.mjs'
 
 const HOST = 'bsky.social'
 const HOUR = 3600
@@ -125,7 +126,7 @@ export const deletionSession = (d) => ({ issuer: `https://${HOST}`, ...d?.sessio
  * The answer to a call to the fake backend: a response, 'hold', or null for
  * the fixture's own. Without a variant it deletes what it is asked to.
  */
-export function deletionAnswer(d, { route, http, xrpc, postData, did, repo }) {
+export function deletionAnswer(d, { route, http, xrpc, postData, did, repo, stripe = null }) {
   let body = {}
   try {
     body = JSON.parse(postData || '{}')
@@ -137,7 +138,7 @@ export function deletionAnswer(d, { route, http, xrpc, postData, did, repo }) {
   return answer && { status: answer.status, contentType: 'application/json', headers: { 'cache-control': 'no-store' }, body: JSON.stringify(answer.body) }
 
   function own() {
-    if (route === '/account/delete' && http === 'POST') return { status: 200, body: { success: true, again: false, support: { stripe: 'none', billing: [] }, recordsLeft: [] } }
+    if (route === '/account/delete' && http === 'POST') return { status: 200, body: { success: true, again: false, recordsLeft: [], support: { stripe: stripe === 'supporter' ? 'cancelled' : null, billing: billingOf(stripe) } } }
     if (method === 'repo.applyWrites') {
       for (const w of body.writes || []) if (w.$type?.endsWith('#delete')) repo.del(w.collection, w.rkey)
       return { status: 200, body: { success: true, data: { commit: { cid: 'bafyreipreviewdel', rev: '1' } } } }
@@ -181,6 +182,24 @@ export function deletionPage({ page, fast, did }) {
       if (!String(key).startsWith('tracker-share-')) remove.call(this, key)
     }
     localStorage.setItem(`tracker-share-${did}`, '{}')
+  }
+}
+
+/**
+ * After a step of a deletion's: it goes on by itself, and reloads the page as
+ * it ends, stops or lets go of a device. Waits until what is drawn has stood
+ * still for a second.
+ */
+export async function settleDeletion(page) {
+  const drawn = () => page.evaluate(() => `${document.documentElement.dataset.app} ${document.querySelector('main')?.innerText || ''}`).catch(() => null)
+  let last
+  let since = Date.now()
+  for (const end = Date.now() + 30_000; Date.now() < end; ) {
+    const now = await drawn()
+    if (now === null || now !== last || now.startsWith('booting')) since = Date.now()
+    else if (Date.now() - since > 1000) return
+    last = now
+    await new Promise((r) => setTimeout(r, 100))
   }
 }
 

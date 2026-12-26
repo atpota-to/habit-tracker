@@ -79,12 +79,13 @@ export function privateFieldsProblem({ variant, spaces, spacesOff, variantFlags 
 export const STRIPE_MODES = ['off', 'configured', 'supporter', 'appstore', 'appstore-ending', 'patreon']
 
 // What goes on billing them in each (docs/design/account-deletion.md §9.2).
-const BILLING = {
+const BILLING_OF = {
   supporter: [{ provider: 'stripe', renews: true, until: null }],
   appstore: [{ provider: 'apple', renews: true, until: '2027-03-03T12:00:00.000Z' }],
   'appstore-ending': [{ provider: 'apple', renews: false, until: '2027-03-03T12:00:00.000Z' }],
   patreon: [{ provider: 'patreon', renews: null, until: null }],
 }
+export const billingOf = (stripe) => BILLING_OF[stripe] || []
 
 /**
  * --report <mode>: what the fake BFF's /moderation/report answers, so every
@@ -595,7 +596,7 @@ export function bffExtra(route, { http, xrpc = '', postData, stripe, failWrites 
             : stripe === 'patreon'
               ? { active: true, tier: null, source: 'patreon', sources: ['patreon'] }
               : null,
-      billing: BILLING[stripe] || [],
+      billing: billingOf(stripe),
     })
   }
   if ((route === '/api/stripe/create-checkout-session' || route === '/api/stripe/create-portal-session') && http === 'POST') {

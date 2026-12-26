@@ -10,9 +10,10 @@
 import { Fragment, useId } from 'react'
 import { Link } from 'react-router-dom'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
-import { SETTINGS_PATH, useBack, usePublicBack } from '../../app/nav.js'
+import { HOME_PATH, SETTINGS_PATH, useBack, usePublicBack } from '../../app/nav.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js'
+import { useDeletedNote, useDeletionFlag } from '../../state/deletionStore.js'
 import { APP_NAME } from '../../constants/app.js'
 import { CONTACT, CONTACT_PATH, POLICY_DATE, PRIVACY, PRIVACY_PATH, TERMS, TERMS_PATH } from '../../constants/legal.js'
 import s from './LegalPage.module.css'
@@ -77,16 +78,20 @@ function Blocks({ blocks }) {
 export default function LegalPage({ page }) {
   const { name, title, blocks, dated } = LEGAL_PAGES[page]
   const titleId = useId()
-  const { isAuthenticated } = useAuth()
+  const { isAuthenticated, session } = useAuth()
+  // Opened from an account's deletion, or its done page: back is to that.
+  const flagged = useDeletionFlag(session?.did)
+  const deleting = !!useDeletedNote() || !!flagged
   // Signed in, a sub-page of Settings; signed out, a public page (a cold
   // visit on a phone leads to the landing).
   const inApp = useBack(SETTINGS_PATH, 'Settings')
+  const toDeleting = useBack(HOME_PATH, 'Back')
   const outside = usePublicBack(null)
   useDocumentTitle(`${title} · ${APP_NAME}`)
   return (
     <Screen name={name} labelledBy={titleId}>
       <div className={s.column}>
-        <ScreenHeader title={title} description={dated ? `Effective ${POLICY_DATE}` : undefined} back={isAuthenticated ? inApp : outside} titleId={titleId} />
+        <ScreenHeader title={title} description={dated ? `Effective ${POLICY_DATE}` : undefined} back={deleting ? { ...toDeleting, plain: true } : isAuthenticated ? inApp : outside} titleId={titleId} />
         <ScreenBody>
           <article className={s.prose}>
             <Blocks blocks={blocks} />
