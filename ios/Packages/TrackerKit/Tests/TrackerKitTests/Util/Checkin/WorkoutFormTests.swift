@@ -71,6 +71,20 @@ import Testing
         #expect(Self.rows(f.submit())?.count == 1)
     }
 
+    /// A row holding only a figure too large to keep is no blank one, to be
+    /// skipped without a word.
+    @Test func aFigureTooLargeToKeep() {
+        var f = form(Self.lifts(), [Self.squat])
+        let added = f.addRow(), row = f.rows[1].id
+        #expect(added != nil)
+        f.set("sets", in: row, to: .text("1e400"))
+        #expect(f.submit() == .fix(.cell(row: row, key: "exercise")) && f.error == "Row 2 needs exercise and sets.")
+        f.set("exercise", in: row, to: .text("Bench"))
+        #expect(f.submit() == .fix(.cell(row: row, key: "sets")) && f.error == "Bench needs sets.")
+        f.set("sets", in: row, to: .text("5"))
+        #expect(Self.rows(f.submit())?.count == 2)
+    }
+
     @Test func rowsComeAndGo() {
         var f = form(Self.lifts(), [Self.squat])
         let first = f.rows[0].id, focus = f.addRow(), second = f.rows[1].id

@@ -74,16 +74,32 @@ final class PreviewHost: Sendable {
 
     @discardableResult
     func put(_ value: JSONObject, in repo: Repo, _ collection: String, _ rkey: String) -> RepoRecord {
+        state.withLock { Self.keep(value, in: repo, collection, rkey, &$0) }
+    }
+
+    /// The same, refused where the host holds another version than `swap`
+    /// names.
+    @discardableResult
+    func put(_ value: JSONObject, in repo: Repo, _ collection: String, _ rkey: String, swap: SwapRecord?) throws -> RepoRecord {
+        try state.withLock { state in
+            let held = state.repos[repo]?[collection]?[rkey]?.cid
+            if let swap, swap != held.map(SwapRecord.version) ?? .absent {
+                throw XRPCError(status: 400, code: "InvalidSwap", message: "Record was at \(held ?? "null")")
+            }
+            return Self.keep(value, in: repo, collection, rkey, &state)
+        }
+    }
+
+    private static func keep(_ value: JSONObject, in repo: Repo, _ collection: String, _ rkey: String,
+                             _ state: inout State) -> RepoRecord {
         let uri = repo.space.flatMap {
             SpaceURI.buildRecord(spaceUri: $0, authorDid: repo.did, collection: collection, rkey: rkey)
         } ?? buildAtUri(did: repo.did, collection: collection, rkey: rkey)
-        return state.withLock { state in
-            state.written += 1
-            let record = RepoRecord(uri: uri, rkey: rkey, cid: Self.cid(uri, version: state.written), collection: collection,
-                                    space: repo.space, value: value)
-            state.repos[repo, default: [:]][collection, default: [:]][rkey] = record
-            return record
-        }
+        state.written += 1
+        let record = RepoRecord(uri: uri, rkey: rkey, cid: cid(uri, version: state.written), collection: collection,
+                                space: repo.space, value: value)
+        state.repos[repo, default: [:]][collection, default: [:]][rkey] = record
+        return record
     }
 
     func remove(_ repo: Repo, _ collection: String, _ rkey: String) {

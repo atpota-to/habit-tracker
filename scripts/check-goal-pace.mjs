@@ -17,7 +17,7 @@ process.env.TZ = 'Europe/London'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import * as P from '../src/utils/goalPace.js'
-import { figureSpec, goalFigureWords, goalPlanSections, goalRowWords, heroModel, metricTiles, paceClause, paceReading, planFigureSpec } from '../src/utils/trackerPage.js'
+import { figureSpec, goalFigureWords, goalPlanSections, goalRowWords, heroModel, metricTiles, paceClause, paceReading, planFigureSpec, startAgainWrite } from '../src/utils/trackerPage.js'
 import { countFromDay, deriveGoalStatus, goalSeriesDays } from '../src/utils/goals.js'
 import { buildPresetFields, getPreset, PRESETS } from '../src/constants/onboardingPresets.js'
 import { checkpointIssues, formBuilds, goalContext, goalFormFrom, goalFromForm, nextCheckpoint, CHECKPOINT_NAME_MAX } from '../src/utils/goalForm.js'
@@ -804,6 +804,13 @@ group('Start again: the goal it writes and the words beside it', () => {
   ok(!('countFrom' in w), 'a reading never counts from anything')
   eq([w.startDate, w.deadline], ['2026-12-08T12:00:00.000Z', '2027-02-13T12:00:00.000Z'], 'a reading’s plan moves the same way')
   eq(P.startAgainWords(numberTracker({ type: 'reach', aggregation: 'sum', targetValue: 24 }), NOW), '', 'no plan: no words')
+  // Pressed: from the page's clock, never this machine's, and so its toast.
+  const pressed = startAgainWrite(films, NOW)
+  eq(pressed.goal, next, 'the goal written is the one the words beside it named')
+  eq(pressed.said, `Started again: 12 films from ${P.dayText('2026-12-08', NOW)} to ${P.dayText('2027-03-07', NOW)}.`, 'its toast names both days, by the same clock')
+  const later = new Date('2027-05-01T10:00:00')
+  eq(startAgainWrite(films, later).said, `Started again: 12 films from ${P.dayText(P.startAgainGoal(films, later).startDate.slice(0, 10), later)} to ${P.dayText(P.startAgainGoal(films, later).deadline.slice(0, 10), later)}.`, 'read in another year')
+  eq(startAgainWrite(numberTracker({ type: 'reach', aggregation: 'sum', targetValue: 24 }), NOW), null, 'no plan: nothing is written')
   // Past its date with no checkpoints, the head carries the goal: Pace holds only Start again's words.
   const s = goalPlanSections(films, seen, { now: NOW })
   eq(s.pace, { meta: '', line: '', rows: [], again: P.startAgainWords(films, NOW) }, 'a Pace section just for Start again')

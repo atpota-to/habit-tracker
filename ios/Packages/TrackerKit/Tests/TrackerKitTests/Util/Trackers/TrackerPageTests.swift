@@ -106,7 +106,8 @@ import Testing
         let http = { (status: Int?) in HTTPStatusError(status: status, message: "getRecord") }
         for status in [400, 404, 410, 302] { #expect(TrackerPage.remoteReadFailure(http(status)) == .missing, "\(status)") }
         for status in [408, 429, 500, 502, 503] { #expect(TrackerPage.remoteReadFailure(http(status)) == .failed, "\(status)") }
-        #expect(TrackerPage.remoteReadFailure(XRPCError(status: 404, code: nil, message: "")) == .missing)
+        #expect(TrackerPage.remoteReadFailure(XRPCError(status: 404, code: "RecordNotFound", message: "")) == .missing)
+        #expect(TrackerPage.remoteReadFailure(XRPCError(status: 404, code: nil, message: "")) == .failed)
         #expect(TrackerPage.remoteReadFailure(XRPCError(status: 502, code: nil, message: "")) == .failed)
         #expect(TrackerPage.remoteReadFailure(XRPCError.notAuthenticated) == .missing)
 

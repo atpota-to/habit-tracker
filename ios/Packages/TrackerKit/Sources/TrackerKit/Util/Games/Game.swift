@@ -129,7 +129,7 @@ public struct GameModel: Sendable {
         }
         let wins = count(.win), losses = count(.loss), draws = count(.draw)
         let decisive = wins + losses
-        let totals = !Self.hasKey(scoring) ? [] : finished
+        let totals = !Self.isScored(scoring) ? [] : finished
             .compactMap { GameAnalytics.sessionTotal(EntryValue(raw: $0.value), scoring: scoring, scale: scale) }
             .filter(\.isFinite)
         let best = Units.isString(scoring?.raw["direction"], "low") ? totals.min() : totals.max()
@@ -170,8 +170,8 @@ public struct GameModel: Sendable {
             func total(_ side: MatchSide) -> Double? {
                 GameAnalytics.sessionTotal(match, scoring: scoring, side: side, scale: scale)
             }
-            mine = Self.hasKey(scoring) ? total(.mine) : nil
-            opp = Self.hasKey(scoring) && versus ? total(.opp) : nil
+            mine = Self.isScored(scoring) ? total(.mine) : nil
+            opp = Self.isScored(scoring) && versus ? total(.opp) : nil
         }
         guard let mine else { return live ? "In play" : "Unfinished" }
         let score = figure(mine) + (versus ? opp.map { "–\(figure($0))" } ?? "" : "")
@@ -224,6 +224,10 @@ public struct GameModel: Sendable {
     }
 
     static func hasKey(_ scoring: ScoringRule?) -> Bool { jsTruthy(scoring?.raw["key"]) }
+
+    /// Has a match a score: a column to add up, or its rounds counted (which
+    /// needs none)?
+    static func isScored(_ scoring: ScoringRule?) -> Bool { hasKey(scoring) || counts(scoring) }
 
     static func counts(_ scoring: ScoringRule?) -> Bool { Units.isString(scoring?.raw["aggregation"], "count") }
 

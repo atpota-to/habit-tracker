@@ -37,7 +37,7 @@ public extension TrackerStore {
         let cur = currentTracker(t.uri) ?? t
         let steps = steps(of: cur)
         return putProject(cur, steps + [.object([
-            "id": .string(ids.tid()), "title": .string(title), "done": false, "order": .int(steps.count),
+            "id": .string(ids.tid()), "title": .string(title), "done": false, "order": .int(MilestoneOps.nextOrder(steps)),
         ])])
     }
 
@@ -49,7 +49,7 @@ public extension TrackerStore {
         if refuseLink(cur, trackerUri) { return OkResult(ok: false, refusal: .leak(.milestone)) }
         let steps = steps(of: cur)
         return putProject(cur, steps + [.object([
-            "id": .string(ids.tid()), "title": .string(title), "trackerUri": .string(trackerUri), "order": .int(steps.count),
+            "id": .string(ids.tid()), "title": .string(title), "trackerUri": .string(trackerUri), "order": .int(MilestoneOps.nextOrder(steps)),
         ])])
     }
 

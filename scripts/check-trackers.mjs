@@ -553,7 +553,8 @@ await group('states and loose ends (P6.18)', async () => {
   const rf = tp.remoteReadFailure
   const httpErr = (status) => Object.assign(new Error(`getRecord ${status}`), { status })
   eq(rf(httpErr(400)), 'missing', 'the PDS has no such record (400)')
-  eq(rf(httpErr(404)), 'missing', 'or 404')
+  eq(rf(Object.assign(httpErr(404), { code: 'RecordNotFound' })), 'missing', 'or a 404 that says so')
+  eq(rf(httpErr(404)), 'failed', 'a 404 that doesn’t is a server in front of it: Try again')
   eq(rf(httpErr(502)), 'failed', 'its PDS erring: Try again')
   eq(rf(new Error('PLC directory lookup failed: HTTP 404')), 'missing', 'no such account in the PLC directory')
   eq(rf(new Error('PLC directory lookup failed: HTTP 410')), 'missing', 'a tombstoned account')

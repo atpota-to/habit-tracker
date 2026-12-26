@@ -4,8 +4,9 @@
 // reads of one record and one page straight from that PDS.
 //
 // What a throw says (C-107; 05 §2.5.8 reads it): `HTTPStatusError` with a
-// status, a host answered no, its message keeping the web's words;
-// `HTTPStatusError` without one, there is nobody to ask (an unsupported DID
+// status, a host answered no, its message keeping the web's words (an
+// `XRPCError` for one record, whose `isRecordNotFound` is the host's word that
+// it isn't there); `HTTPStatusError` without one, there is nobody to ask (an unsupported DID
 // method, a DID with no PDS); anything else (`URLError`,
 // `CancellationError`, `DecodingError` for an answer that isn't JSON or lacks
 // what it is for), nothing answered, so Try again can help.
@@ -143,7 +144,8 @@ public actor IdentityResolver {
         let query = "repo=\(URIComponent.encode(did))&collection=\(URIComponent.encode(collection))&rkey=\(URIComponent.encode(rkey))"
         let response = try await get(Self.url("\(owner.pdsEndpoint)/xrpc/com.atproto.repo.getRecord?\(query)"))
         guard response.ok else {
-            throw HTTPStatusError(status: response.status, message: "getRecord \(response.status) for \(did)/\(collection)/\(rkey)")
+            throw XRPCError(status: response.status, code: Self.saysNoRecord(response) ? "RecordNotFound" : nil,
+                            message: "getRecord \(response.status) for \(did)/\(collection)/\(rkey)")
         }
         let data = try response.json().objectValue
         func text(_ key: String) -> String? {
@@ -152,6 +154,16 @@ public actor IdentityResolver {
         }
         return PdsRecord(did: did, pdsEndpoint: owner.pdsEndpoint, uri: text("uri") ?? "at://\(did)/\(collection)/\(rkey)",
                          cid: text("cid"), value: data?["value"]?.foreign.objectValue ?? [:])
+    }
+
+    /// A refusal's body, an XRPC error or some hosts' plain text, saying there
+    /// is no such record. A web page is never the host's word.
+    private static func saysNoRecord(_ response: HTTPResponse) -> Bool {
+        if let said = (try? response.json())?.objectValue {
+            return XRPCError(status: nil, code: said["error"]?.stringValue, message: said["message"]?.stringValue ?? "").isRecordNotFound
+        }
+        let text = String(decoding: response.body, as: UTF8.self)
+        return JSText.trim(text).first != "<" && XRPCError.saysNoRecord(text)
     }
 
     /// One page of a collection, read signed out: the PDS's `{ records, cursor? }`

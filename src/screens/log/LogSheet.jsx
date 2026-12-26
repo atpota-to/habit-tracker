@@ -64,7 +64,7 @@ import { inputText, storedDelta, typedToStored } from '../../utils/figureHelpers
 import { viewerSystem } from '../../utils/units.js'
 import { dayKey } from '../../utils/dates.js'
 import { valuesByDate } from '../../utils/metrics.js'
-import { blankDraft, draftToFields, lastSession, missingRequired, movingError, namingField, rowToDraft } from '../../utils/dataset.js'
+import { blankDraft, draftToFields, lastSession, missingRequired, movingError, namingField, rowToDraft, unheldFigures } from '../../utils/dataset.js'
 import { sportOf } from '../../utils/workout.js'
 import { heldDraft, lockedKeys, seedWith, unlockedDefs, withoutLocked } from '../../utils/rowLocks.js'
 import { seedFor, sessionTimes, spanMinutes, timeLocked } from '../../utils/timeEntry.js'
@@ -429,8 +429,9 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   // (composerBlocker under the words); more than four photos can't save.
   const blocker = listKind ? composerBlocker(kind, { text, choice }) : ''
   if (listKind) canSave = canSave && photos.total <= JOURNAL_LIMITS.photos
-  // A moving time typed so it doesn't read keeps the button live, so pressing it says why.
-  if (kind === 'form') canSave = canSave && (draftToFields(openDefs, draft, { tracker, seed: draftSeed }).length > 0 || !!movingErr)
+  // A moving time typed so it doesn't read, or a figure too large to keep, keeps
+  // the button live, so pressing it says why.
+  if (kind === 'form') canSave = canSave && (draftToFields(openDefs, draft, { tracker, seed: draftSeed }).length > 0 || !!movingErr || unheldFigures(openDefs, draft, { tracker, seed: draftSeed }).length > 0)
   if (kind === 'match') canSave = canSave && (!!match.result || String(match.mine).trim() !== '')
   if (kind === 'session') canSave = canSave && (timeLocked(!!entry, session.touched) || sessionSecs > 0)
 

@@ -56,7 +56,7 @@ import { hasConnection } from './connection.js'
 import { fromStored } from './scale.js'
 import { formatDurationPadded } from './duration.js'
 import { formatReading } from './format.js'
-import { weekWindow, dayName } from './dates.js'
+import { weekWindow, dayName, isDayOnly, isDayStamp } from './dates.js'
 import { gapWords } from './groups.js'
 import { ledgerRows, weekSummary } from './kept.js'
 import { trackerReading } from './readings.js'
@@ -578,7 +578,12 @@ export function whenAsked(pendingAt, uri) {
    ========================================================================== */
 
 const onDay = (entries, key) => entries.filter((e) => e?.value?.date === key)
-const stampOf = (e) => e?.value?.updatedAt || e?.value?.createdAt || e?.value?.endedAt || null
+// When an entry was written, or null for a stamp that is only its day; what
+// started at a time has one, at noon too.
+const stampOf = (e) => {
+  const at = e?.value?.updatedAt || e?.value?.createdAt || e?.value?.endedAt || null
+  return !e?.value?.startedAt && isDayStamp(at, e?.value?.date) ? null : at
+}
 
 function ratingWord(tracker, real) {
   const r = tracker?.value?.rating || {}
@@ -1008,6 +1013,7 @@ export function weekLedger({ trackers = [], entriesByTracker = {}, config = null
    ========================================================================== */
 
 const itemDay = (it) => {
+  if (isDayOnly(it)) return it.date
   const t = Date.parse(it?.createdAt || it?.startedAt || '')
   return Number.isFinite(t) ? dayKey(new Date(t)) : it?.date || null
 }
@@ -1017,6 +1023,8 @@ const itemDay = (it) => {
  * [{ did, name, handle, avatar, what, time, count }]. `what` names what they
  * logged, each tracker once in the order it happened, with its figure for an
  * amount or a time ("Run 8.4 km, Water, Meditate"); never a score (spec 2.5).
+ * `time` is the latest with a time of its own ('' when none has: automatic
+ * figures are stamped with their day alone, dates.js#isDayOnly).
  * Your own items and backfilled ones are left out.
  */
 export function friendsToday(items, now, myDid = null) {
@@ -1067,7 +1075,8 @@ export function friendsToday(items, now, myDid = null) {
       .join(', ')
     const latest = sorted[sorted.length - 1]
     const t = Date.parse(latest?.createdAt || '')
-    out.push({ did: p.did, name: p.name, handle: p.handle, avatar: p.avatar, what, time: Number.isFinite(t) ? hhmm(new Date(t)) : '', count: sorted.length, latest: Number.isFinite(t) ? t : 0 })
+    const at = Date.parse(sorted.filter((x) => !isDayOnly(x)).pop()?.createdAt || '')
+    out.push({ did: p.did, name: p.name, handle: p.handle, avatar: p.avatar, what, time: Number.isFinite(at) ? hhmm(new Date(at)) : '', count: sorted.length, latest: Number.isFinite(t) ? t : 0 })
   }
   return out.sort((a, b) => b.latest - a.latest)
 }

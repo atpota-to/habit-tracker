@@ -463,7 +463,9 @@ artboard.
   close (to `<main>` when its opener has gone), Esc closes, the page behind
   is `inert`. D4b, D14.
 - `FeedCard`: neutral avatar, name (link to the profile), "Evening check-in ·
-  20:12", the logged items as chips on their tints (only what was logged, only
+  20:12" (a card of automatic figures alone says its day, "Songs · Today":
+  they are stamped with the day and no time, and nowhere else is one printed
+  for them), the logged items as chips on their tints (only what was logged, only
   what is public), each note attached to its tracker ("On Run · Canal loop"),
   like (`aria-pressed`) and reply counts. On desktop the reply thread opens
   inline with "Replies are public, like the check-in." D11, DD5.
@@ -1575,7 +1577,9 @@ Just you).
   and Report on someone else's. On desktop its head is a rounded card and
   the board sits beside a rail card for the tracker you count it with.
   Start something together is three steps; New group is one page, and a
-  group left half made offers Finish it.
+  group left half made offers Finish it. A new group made from Start
+  something together says what is missing under its name, and Create goes on
+  with that group before it makes the challenge.
 - **You.** On desktop the head runs across the top, Settings fills the main
   column and the level and badges sit in a 340px rail; from 1000 to about
   1260px the level card and badges sit side by side above Settings. Its rows

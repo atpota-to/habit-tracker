@@ -86,10 +86,14 @@ export default function handler(req) {
 
   // Where a human lands in the app (ref preserved for attribution capture).
   // Always a path on this origin: a `to` that resolves elsewhere ("/\\host")
-  // lands on Home, and leading slashes collapse to one, since a path that
-  // resolves to "//host/…" ("/x/..//host") is another site to a browser.
-  let dest = new URL(to.startsWith('/') ? to : '/', origin)
-  if (dest.origin !== origin) dest = new URL('/', origin)
+  // lands on Home, as does one that is no address at all ("//"), and leading
+  // slashes collapse to one, since a path that resolves to "//host/…"
+  // ("/x/..//host") is another site to a browser.
+  let dest = null
+  try {
+    dest = new URL(to.startsWith('/') ? to : '/', origin)
+  } catch {}
+  if (dest?.origin !== origin) dest = new URL('/', origin)
   // Never the OAuth trip's own params (oauth-client-backend.js
   // #CALLBACK_PARAMS): a share link must not carry a session into the app.
   for (const k of ['session', 'did', 'signin', 'error']) dest.searchParams.delete(k)

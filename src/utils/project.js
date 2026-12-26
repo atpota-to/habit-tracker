@@ -94,11 +94,21 @@ export function resolveMilestones(project, trackers = [], entriesByTracker = {},
  * @param {Array} milestones  the stored (or resolved) steps
  */
 export function stepsInOrder(milestones = []) {
-  const rank = (m, i) => (Number.isFinite(Number(m?.order)) && m?.order !== null && m?.order !== '' ? Number(m.order) : i)
   return (milestones || [])
-    .map((m, i) => ({ m, i, r: rank(m, i) }))
+    .map((m, i) => ({ m, i, r: stepRank(m, i) }))
     .sort((a, b) => a.r - b.r || a.i - b.i)
     .map((x) => x.m)
+}
+const stepRank = (m, i) => (Number.isFinite(Number(m?.order)) && m?.order !== null && m?.order !== '' ? Number(m.order) : i)
+
+/**
+ * The `order` of a step added after the last one drawn: one more than the
+ * highest there (how many there are, while they are numbered by their places).
+ *
+ * @param {Array} milestones  the stored steps
+ */
+export function nextStepOrder(milestones = []) {
+  return (milestones || []).reduce((n, m, i) => Math.max(n, Math.min(Math.floor(stepRank(m, i)) + 1, Number.MAX_SAFE_INTEGER)), 0)
 }
 
 // Callers that left out the trackers, warned once each (see projectSteps).

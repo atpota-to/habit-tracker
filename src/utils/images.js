@@ -1,37 +1,105 @@
-// Image handling for logbook entries: client-side downscale before upload (the
-// entry lexicon caps each blob at 1MB), blob upload through the OAuth agent,
-// and public getBlob URLs for display (blobs are world-readable on the owner's
-// PDS, like every other record).
+// Pictures for a record: each is drawn again before upload (the lexicons cap a
+// blob at 1MB), then sent through the OAuth agent; and public getBlob URLs for
+// display (blobs are world-readable on the owner's PDS, like every other
+// record).
 
 import { resolvePdsEndpoint } from './didResolver.js'
 
 export const MAX_ENTRY_IMAGES = 4
 const MAX_EDGE = 2048
+// A see-through picture stops shrinking here, and goes on white instead.
+const MIN_EDGE = 512
 const MAX_BYTES = 950_000 // headroom under the lexicon's 1MB cap
-const JPEG_QUALITIES = [0.85, 0.7, 0.55, 0.4]
+const QUALITIES = [0.85, 0.7, 0.55, 0.4]
+// Formats that hold drawings and screenshots exactly, which stay exact as a PNG.
+const EXACT = new Set(['image/png', 'image/gif'])
 
-// Downscale/re-encode a picked file so it fits the blob cap. Photos become
-// JPEG (long edge ≤2048px, quality stepped down until it fits); files already
-// small enough pass through untouched so GIFs/PNGs keep their format.
-export async function prepareImage(file) {
-  if (file.size <= MAX_BYTES && file.type !== 'image/heic' && file.type !== 'image/heif') {
-    return file
+/** The file as a picture, the right way up; `<img>` reads what createImageBitmap won't (SVG). */
+async function readPicture(file) {
+  try {
+    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+    return { source: bitmap, width: bitmap.width, height: bitmap.height, done: () => bitmap.close?.() }
+  } catch {}
+  const url = URL.createObjectURL(file)
+  const done = () => URL.revokeObjectURL(url)
+  try {
+    const img = new Image()
+    img.src = url
+    await img.decode()
+    return { source: img, width: img.naturalWidth || MIN_EDGE, height: img.naturalHeight || MIN_EDGE, done }
+  } catch {
+    done()
+    throw new Error('That image couldn’t be read. Try another.')
   }
-  // imageOrientation honors EXIF rotation so re-encoded photos don't flip.
-  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
-  const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height))
-  const w = Math.max(1, Math.round(bitmap.width * scale))
-  const h = Math.max(1, Math.round(bitmap.height * scale))
+}
+
+/** The picture on a canvas of its own, its long edge at most `edge`. */
+function draw({ source, width, height }, edge) {
+  const scale = Math.min(1, edge / Math.max(width, height))
   const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
-  canvas.getContext('2d').drawImage(bitmap, 0, 0, w, h)
-  bitmap.close?.()
-  for (const q of JPEG_QUALITIES) {
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', q))
-    if (blob && blob.size <= MAX_BYTES) return blob
+  canvas.width = Math.max(1, Math.round(width * scale))
+  canvas.height = Math.max(1, Math.round(height * scale))
+  canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height)
+  return canvas
+}
+
+/** Does anything show through it? */
+function isSeeThrough(canvas) {
+  const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
+  for (let i = 3; i < data.length; i += 4) if (data[i] < 255) return true
+  return false
+}
+
+/** The canvas as `type`, or null when it is too big or this browser can't write one (it answers with a PNG). */
+async function encode(canvas, type, quality) {
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, quality))
+  return blob && blob.type === type && blob.size <= MAX_BYTES ? blob : null
+}
+
+async function firstThatFits(canvas, type) {
+  for (const q of QUALITIES) {
+    const blob = await encode(canvas, type, q)
+    if (blob) return blob
   }
-  throw new Error('That image is too large even after resizing.')
+  return null
+}
+
+/**
+ * A picked file ready to upload. Every picture is drawn again, a small one
+ * too, so nothing the camera wrote goes up with it: a blob is public, and a
+ * photo's file says where it was taken. The long edge is at most 2048px and the
+ * size under the cap. A PNG or GIF stays exact while it fits, one you can see
+ * through stays see-through, and the rest are JPEGs, their quality stepped down
+ * until they fit. Of an animation, its first frame is kept.
+ */
+export async function prepareImage(file) {
+  const picture = await readPicture(file)
+  try {
+    const canvas = draw(picture, MAX_EDGE)
+    const seeThrough = file.type !== 'image/jpeg' && isSeeThrough(canvas)
+    if (seeThrough || EXACT.has(file.type)) {
+      const exact = await encode(canvas, 'image/png')
+      if (exact) return exact
+    }
+    if (seeThrough) {
+      const webp = await firstThatFits(canvas, 'image/webp')
+      if (webp) return webp
+      for (let edge = MAX_EDGE; edge > MIN_EDGE; ) {
+        edge = Math.round(edge / Math.SQRT2)
+        const smaller = await encode(draw(picture, edge), 'image/png')
+        if (smaller) return smaller
+      }
+      const ctx = canvas.getContext('2d')
+      ctx.globalCompositeOperation = 'destination-over'
+      ctx.fillStyle = 'white'
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+    }
+    const jpeg = await firstThatFits(canvas, 'image/jpeg')
+    if (jpeg) return jpeg
+    throw new Error('That image is too large even after resizing.')
+  } finally {
+    picture.done()
+  }
 }
 
 // Upload prepared images and return the lexicon-shaped array for the entry
@@ -44,7 +112,7 @@ export async function uploadEntryImages(oauthClient, drafts) {
   for (const d of drafts) {
     const prepared = await prepareImage(d.file)
     const bytes = new Uint8Array(await prepared.arrayBuffer())
-    const res = await agent.uploadBlob(bytes, { encoding: prepared.type || 'image/jpeg' })
+    const res = await agent.uploadBlob(bytes, { encoding: prepared.type })
     const blob = res?.data?.blob
     if (!blob) throw new Error('Upload failed.')
     const img = { image: blob }
@@ -64,7 +132,7 @@ export async function uploadBlobImage(oauthClient, file) {
   if (!agent?.uploadBlob) throw new Error('Not signed in.')
   const prepared = await prepareImage(file)
   const bytes = new Uint8Array(await prepared.arrayBuffer())
-  const res = await agent.uploadBlob(bytes, { encoding: prepared.type || 'image/jpeg' })
+  const res = await agent.uploadBlob(bytes, { encoding: prepared.type })
   const blob = res?.data?.blob
   if (!blob) throw new Error('Upload failed.')
   return blob

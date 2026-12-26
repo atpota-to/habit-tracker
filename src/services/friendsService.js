@@ -27,6 +27,8 @@ const IN_CHUNK = 50
 export async function loadBskyFollows(did, { max = 200 } = {}) {
   if (!did) return { follows: [], answered: false }
   const out = []
+  // A cursor seen before would ask for the same pages for ever.
+  const seen = new Set()
   let cursor
   let answered = false
   try {
@@ -39,7 +41,8 @@ export async function loadBskyFollows(did, { max = 200 } = {}) {
         if (p?.did) out.push({ did: p.did, handle: p.handle || '', displayName: p.displayName || '', avatar: p.avatar || '' })
       }
       cursor = data?.cursor
-      if (!cursor || !(data?.follows || []).length) break
+      if (!cursor || seen.has(cursor) || !(data?.follows || []).length) break
+      seen.add(cursor)
     }
   } catch {
     // What came back so far stands.

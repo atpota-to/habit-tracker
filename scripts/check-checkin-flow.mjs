@@ -33,6 +33,8 @@
 // A pinned zone, so every machine reads the same days (as check-checkin.mjs).
 process.env.TZ = 'Europe/London'
 
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { buildFixture } from './preview/fixture.mjs'
 import * as U from '../src/utils/units.js'
 import * as lg from '../src/utils/trackerPageLog.js'
@@ -425,8 +427,13 @@ group('two devices, one occurrence (D-2, the drain’s merge)', () => {
   delete reopened.finishedAt
   eq(mergeOccurrenceValues(reopened, desktop, desktop).finishedAt, undefined, 'a reopen here stands while the PDS kept the old finish')
   eq(mergeOccurrenceValues(desktop, null, null), desktop, 'no PDS copy: written as it is')
-  const many = Array.from({ length: 70 }, (_, i) => E(`e${i}`))
-  ok(mergeOccurrenceValues({ ...phone, entries: many.slice(0, 40) }, { ...desktop, entries: many.slice(30) }, null).entries.length === 64, 'capped at the lexicon’s 64')
+  // Each list at the most its lexicon takes: 128 entries, 64 trackers.
+  const many = (mk, n) => Array.from({ length: n }, (_, i) => mk(`e${i}`))
+  const both = (key, mk, n, mine) => mergeOccurrenceValues({ ...phone, [key]: many(mk, n).slice(0, mine) }, { ...desktop, answered: [], skipped: [], entries: [], [key]: many(mk, n).slice(mine) }, null)[key]
+  eq(both('entries', E, 80, 40), many(E, 80), '40 entries here and 40 there: all 80 kept')
+  eq(both('entries', E, 140, 70), many(E, 128), 'past 128 entries, the first 128')
+  eq(both('answered', T, 80, 40), many(T, 64), 'past 64 answered, the first 64')
+  eq(both('skipped', T, 80, 40), many(T, 64), 'past 64 skipped, the first 64')
 })
 
 group('the sequence: progress, queue, summary order', () => {
@@ -1119,6 +1126,191 @@ group('pace: a total in all, or over a month or a year, is no day’s target (da
   eq(dailyTarget(g({ type: 'reach', aggregation: 'mean', targetValue: 8 })), null, 'an average: none')
   eq(dailyTarget(g({ type: 'streak', cadence: { frequency: 'daily' } })), null, 'a streak: none')
 })
+
+// ---- the store's own put of an occurrence, against a host that keeps cids ----
+let esbuild = null
+try {
+  esbuild = await import('esbuild')
+} catch {
+  esbuild = null
+}
+if (esbuild) {
+  console.log('two devices at the same moment: the put names what it merged from')
+  const ROOT = fileURLToPath(new URL('..', import.meta.url))
+  const stubs = {
+    'src/state/outbox.js': `
+const ops = (globalThis.__occOps = new Map())
+export const opKey = (did, collection, rkey, space = null) => (space ? did + '::' + space + '::' + collection + '::' + rkey : did + '::' + collection + '::' + rkey)
+export async function addOp(op) { ops.set(op.key, op) }
+export async function addOps(list) { for (const op of list) ops.set(op.key, op) }
+export async function deleteOp(key) { ops.delete(key) }
+export async function deleteOpIf(key, op) { if (ops.get(key)?.id === op.id) ops.delete(key) }
+export async function getOps(did) { return [...ops.values()].filter((o) => o.did === did).sort((a, b) => a.ts - b.ts) }
+export async function getOp(key) { return ops.get(key) }
+export async function countOps(did) { return (await getOps(did)).length }
+`,
+    'src/state/toastStore.js': `
+const T = (globalThis.__occToasts = [])
+export function pushToast(message) { T.push(message); return T.length }
+export function dismissToast() {}
+export function toastShowing() { return false }
+export const useToasts = () => T
+`,
+    'src/state/spaceStore.js': `
+export function getSpaceState() { return { status: 'unsupported', supported: false, reason: 'pds', personal: null, groups: [] } }
+export function allSpaceUris() { return [] }
+export function subscribeSpaces() { return () => {} }
+`,
+  }
+  const custom = Object.fromEntries(Object.entries(stubs).map(([k, v]) => [path.join(ROOT, k), v]))
+  const out = await esbuild.build({
+    stdin: { contents: "export * from './trackerStore.js'", loader: 'js', resolveDir: path.join(ROOT, 'src/state'), sourcefile: 'check-occurrence-store.js' },
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+    logLevel: 'silent',
+    define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
+    plugins: [
+      {
+        name: 'store-stubs',
+        setup(build) {
+          build.onResolve({ filter: /^\./ }, async (args) => {
+            if (args.pluginData?.skip) return undefined
+            const r = await build.resolve(args.path, { resolveDir: args.resolveDir, kind: args.kind, importer: args.importer, pluginData: { skip: true } })
+            return custom[r.path] != null ? { path: r.path, namespace: 'custom' } : r
+          })
+          build.onLoad({ filter: /.*/, namespace: 'custom' }, (a) => ({ contents: custom[a.path], loader: 'js', resolveDir: path.dirname(a.path) }))
+        },
+      },
+    ],
+  })
+  const store = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
+  const ops = globalThis.__occOps
+  const ME = 'did:plc:occme'
+  const CHECKIN = 'to.atpota.tracker.checkin'
+  const T = (k) => `at://${ME}/to.atpota.tracker.number/${k}`
+  const refused = (code, message = code) => Object.assign(new Error(message), { status: 400, code })
+  // A host that keeps each record's cid and refuses a put whose `swapRecord`
+  // isn't it (null: there must be no record), as the reference PDS does.
+  const host = { rows: new Map(), puts: [], reads: 0, n: 0, onPut: null, blind: false, away: false }
+  const write = (collection, rkey, value) => host.rows.set(`${collection}/${rkey}`, { cid: `bafy${++host.n}`, value: structuredClone(value) })
+  const held = (rkey) => host.rows.get(`${CHECKIN}/${rkey}`)?.value
+  const repo = {
+    listRecords: async ({ collection }) => ({
+      data: { records: [...host.rows].filter(([k]) => k.startsWith(`${collection}/`)).map(([k, r]) => ({ uri: `at://${ME}/${k}`, cid: r.cid, value: structuredClone(r.value) })) },
+    }),
+    describeRepo: async () => ({ data: { collections: [] } }),
+    getRecord: async ({ collection, rkey }) => {
+      const r = host.rows.get(`${collection}/${rkey}`)
+      if (collection === CHECKIN) host.reads++
+      if (collection === CHECKIN && host.away) throw Object.assign(new Error('Not Found'), { status: 404 })
+      if (!r) throw refused('RecordNotFound')
+      return { data: { uri: `at://${ME}/${collection}/${rkey}`, value: structuredClone(r.value), ...(host.blind ? {} : { cid: r.cid }) } }
+    },
+    putRecord: async (a) => {
+      if (a.collection === CHECKIN) host.onPut?.(a)
+      const now = host.rows.get(`${a.collection}/${a.rkey}`)?.cid ?? null
+      if ('swapRecord' in a && a.swapRecord !== now) throw refused('InvalidSwap', `Record was at ${now}`)
+      host.puts.push(a)
+      write(a.collection, a.rkey, a.record)
+      return { data: {} }
+    },
+    deleteRecord: async () => ({ data: {} }),
+  }
+  const mem = new Map()
+  const put = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true })
+  const saved = ['navigator', 'localStorage'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)])
+  put('navigator', { onLine: true })
+  put('localStorage', { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) })
+  const until = async (fn, ms = 3000) => {
+    const t0 = Date.now()
+    while (!fn()) {
+      if (Date.now() - t0 > ms) return false
+      await new Promise((r) => setTimeout(r, 10))
+    }
+    return true
+  }
+  const drained = () => until(() => ![...ops.values()].length)
+  // The other device's answer, landing on the host behind this one's back.
+  const otherAnswers = (rkey, k) => {
+    const now = held(rkey) || { $type: CHECKIN, checkin: 'evening', date: TODAY, n: 1, answered: [], skipped: [], startedAt: '2026-10-18T19:30:00.000Z', createdAt: '2026-10-18T19:30:00.000Z' }
+    write(CHECKIN, rkey, { ...now, answered: [...now.answered, T(k)] })
+  }
+  const shown = (rkey) => store.getTrackerState().checkinRecords.find((r) => r.rkey === rkey)?.value.answered
+  try {
+    store.initTrackers({ com: { atproto: { repo } } }, ME, 'occ.test')
+    ok(await until(() => store.getTrackerState().settledAt), 'the store loads against the empty host')
+
+    // The first write of a check-in: the other device's lands between the read and the put.
+    host.onPut = () => {
+      host.onPut = null
+      otherAnswers(`evening-${TODAY}-1`, 'run')
+    }
+    const first = await store.startOccurrence('evening', TODAY, 1)
+    await store.answerOccurrence(first.rkey, T('water'))
+    await drained()
+    eq([...(held(first.rkey)?.answered || [])].sort(), [T('run'), T('water')], 'the first write, with one landing first: both answers')
+    eq([...(shown(first.rkey) || [])].sort(), [T('run'), T('water')], 'and both are shown here')
+
+    // A later one, the same.
+    host.onPut = () => {
+      host.onPut = null
+      otherAnswers(first.rkey, 'mood')
+    }
+    await store.answerOccurrence(first.rkey, T('garden'))
+    await drained()
+    eq([...held(first.rkey).answered].sort(), [T('garden'), T('mood'), T('run'), T('water')], 'an answer landing between the read and the put survives it')
+
+    // Nobody else: one read and one put, over the version read.
+    host.puts.length = host.reads = 0
+    const cid = host.rows.get(`${CHECKIN}/${first.rkey}`).cid
+    await store.skipOccurrence(first.rkey, T('strength'))
+    await drained()
+    eq([host.reads, host.puts.map((p) => p.swapRecord)], [1, [cid]], 'nobody else writing: read once, put once, over the copy it read')
+
+    // The other device writes every time: a few tries, then it waits, and what is queued behind it goes.
+    let n = 0
+    host.puts.length = host.reads = 0
+    host.onPut = () => otherAnswers(first.rkey, `busy${n++}`)
+    await store.answerOccurrence(first.rkey, T('stretch'))
+    await store.followUser('did:plc:friend')
+    await until(() => host.puts.some((p) => p.collection === 'to.atpota.tracker.follow'))
+    await new Promise((r) => setTimeout(r, 600))
+    ok(host.reads >= 3 && host.reads <= 10, `a few tries, not on and on (${host.reads})`)
+    eq([...ops.values()].map((o) => o.collection), [CHECKIN], 'then it stays queued, alone: the follow behind it went')
+    ok(!held(first.rkey).answered.includes(T('stretch')) && held(first.rkey).answered.length === 4 + n, 'and nothing of the other device’s was written over')
+    ok(shown(first.rkey).includes(T('stretch')), 'the answer is still shown here')
+    host.onPut = null
+    await store.flush()
+    ok(held(first.rkey).answered.includes(T('stretch')) && held(first.rkey).answered.length === 5 + n && !ops.size, 'the next pass sends it, merged with them all')
+
+    // A read that fails and says nothing of the record: none is written over, one that isn't there is.
+    host.away = true
+    const before = structuredClone(held(first.rkey))
+    await store.answerOccurrence(first.rkey, T('sleep'))
+    await store.flush()
+    ok(JSON.stringify(held(first.rkey)) === JSON.stringify(before) && ops.size === 1, 'a record that couldn’t be read is never written over: the answer waits')
+    const second = await store.startOccurrence('evening', TODAY, 2)
+    await until(() => held(second.rkey))
+    ok(!!held(second.rkey), 'one that isn’t there is written')
+    host.away = false
+    await store.flush()
+    ok(held(first.rkey).answered.includes(T('sleep')) && held(first.rkey).answered.length === 6 + n && !ops.size, '…and it goes, merged, once the host answers')
+
+    // A host that gives no cid takes the put as it always did.
+    host.blind = true
+    host.puts.length = 0
+    await store.finishOccurrence(first.rkey)
+    await drained()
+    ok(host.puts.length === 1 && !('swapRecord' in host.puts[0]) && !!held(first.rkey).finishedAt, 'a read with no cid: a put that names none')
+    eq(globalThis.__occToasts, [], 'nothing was said to be lost')
+  } finally {
+    store.resetTrackers()
+    for (const [k, d] of saved) if (d) Object.defineProperty(globalThis, k, d)
+    else delete globalThis[k]
+  }
+} else console.log('two devices at the same moment  (skipped: esbuild is not installed)')
 
 if (failures) {
   console.error(`\n${failures} of ${checks} checks failed`)

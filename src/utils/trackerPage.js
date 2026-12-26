@@ -50,11 +50,12 @@ import { bestByName, bestPerField, lastSession, namingField, fieldDisplay } from
 import { liveMatchRkey, matchReading, matchWho } from './game.js'
 import { figureUnit, isMeasured, measuredFigure, measuredFigureStored, pickName, recordScale, recordToDisplay } from './figures.js'
 import { goalFigureOpts, measuredChange } from './figureHelpers.js'
-import { MAX_CHECKPOINTS, canStartAgain, checkpointRow, checkpointsOf, countsWhole, dayText, goalPlan, hasPlan, paceLine, paceMark, paceNote, paceRows, paceShort, reachAggOf, startAgainWords } from './goalPace.js'
+import { MAX_CHECKPOINTS, canStartAgain, checkpointRow, checkpointsOf, countsWhole, dayText, goalPlan, hasPlan, paceLine, paceMark, paceNote, paceRows, paceShort, reachAggOf, startAgainGoal, startAgainWords } from './goalPace.js'
 import { PERIOD_WORDS, deriveMetric, deriveMetrics, metricsOf } from './trackerMetrics.js'
 import { PRIVATE_LOCK_WORDS, privateFieldKeys, privatePartsHold, routeIsPrivate, routeOf, stripForTemplate } from './fieldPrivacy.js'
 import { countWords, isWorkout, routeLabel, routesOf, rowFigure, rowReading as workoutRowReading, sportOf, workoutBests } from './workout.js'
 import { routeDayWords } from './dates.js'
+import { isRecordNotFound } from './recordNotFound.js'
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
@@ -97,14 +98,16 @@ export function missingState({ status, loadedAt = null, settledAt = null } = {},
 
 /**
  * Someone else's record whose public read threw: 'missing' when something
- * answered no (its PDS has no such record, 400 or 404; the PLC directory
- * has no such account or a tombstone, 404 or 410; a handle that no longer
- * resolves; a DID this app can't resolve or one with no PDS), 'failed' when
- * nothing answered (a network error, a server error, a timeout, a page that
- * isn't JSON), so Try again can help. The resolver's own errors carry the
- * HTTP status only in their message ("…: HTTP 404"), so it is read from there.
+ * answered no (its PDS has no such record; the PLC directory has no such
+ * account or a tombstone, 404 or 410; a handle that no longer resolves; a DID
+ * this app can't resolve or one with no PDS), 'failed' when nothing answered
+ * (a network error, a server error, a timeout, a page that isn't JSON, a
+ * PDS's 404 that doesn't say the record isn't there), so Try again can help.
+ * The resolver's own errors carry the HTTP status only in their message
+ * ("…: HTTP 404"), so it is read from there.
  */
 export function remoteReadFailure(e) {
+  if (e?.status === 404 && !isRecordNotFound(e)) return 'failed'
   const status = Number(e?.status) || Number(/HTTP (\d{3})\b/.exec(String(e?.message || ''))?.[1]) || 0
   if (status) return status >= 500 || status === 408 || status === 429 ? 'failed' : 'missing'
   const name = e?.name || ''
@@ -170,9 +173,9 @@ export function visibilityOf(tracker) {
  * The Goal row's value (D6 "20 km a week"): the goal in a few words, "No
  * goal" for an open tracker. A project has steps, not a goal: null.
  */
-export function goalRowWords(tracker) {
+export function goalRowWords(tracker, { now = new Date() } = {}) {
   if (substrateOf(tracker) === 'project') return null
-  const clause = goalClause(tracker)
+  const clause = goalClause(tracker, { now })
   if (!clause) return 'No goal'
   let words = clause.replace(/^goal /, '')
   const g = goalOf(tracker)
@@ -954,6 +957,17 @@ export function goalPlanSections(tracker, entries, { now = new Date() } = {}) {
   const addNext = !plan.met && !restart && !ahead && checkpointsOf(g).length < MAX_CHECKPOINTS
   if (!pace && !checkpoints && !restart && !addNext) return null
   return { pace, checkpoints, restart, addNext }
+}
+
+/**
+ * Start again pressed on Pace: `{ goal, said }`, the same plan from the
+ * page's `now`, the clock everything beside it was read by, and its toast.
+ * null when there is nothing to start again.
+ */
+export function startAgainWrite(tracker, now) {
+  const goal = startAgainGoal(tracker, now)
+  if (!goal || goal === tracker.value?.goal) return null
+  return { goal, said: `Started again: ${goalRowWords({ ...tracker, value: { ...tracker.value, goal } }, { now })}.` }
 }
 
 /* ==========================================================================

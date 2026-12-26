@@ -157,7 +157,7 @@ through `com.atproto.simplespace`. Existing sessions keep the scope they were
 granted, so flipping the flag requires signing out and back in.
 
 **2. The account's PDS must serve Spaces.** `spaceService.probeSupport` calls
-`listSpaces` once and caches the answer in `localStorage`. Today this means the
+`listSpaces` once and caches the answer in `localStorage` for that account. Today this means the
 alpha sandbox PDS; sign-up needs an invite code and the data is wiped after the
 alpha. Settings → Private spaces (`/settings/spaces`) says which gate failed and
 offers Check again, except for gate 1, where only signing out and back in once
@@ -649,8 +649,9 @@ the part is read, its own order wins.
 - **The part is deleted when no private member is left**, and only a part
   the store holds: an edit never deletes a part this session didn't read.
 - **The gate** (`areaGateFor`, `areas.js#areaPartGate`). A part may be
-  written once it is held or the personal space's parts were read whole
-  this session (`'ready'`). Before that, while the personal space exists
+  written once it is held, or this device deleted it this session with its
+  last private member (so an Undo then isn't refused), or the personal
+  space's parts were read whole this session (`'ready'`). Before that, while the personal space exists
   (`'loading'`: a part written from what this device knows could clobber
   another device's), and where there is no part space (`'unavailable'`), an
   edit writes only the folder and leaves the part as it is, and a private
