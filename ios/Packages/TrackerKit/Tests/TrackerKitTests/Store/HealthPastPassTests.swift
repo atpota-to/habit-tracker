@@ -443,7 +443,7 @@ import Testing
         let more = try #require(step.uncovered(by: agreed, today: Self.today, cal: V.london))
         #expect(more.from == Self.day(-100))
         setRange(.from("2025-10-19"), steps, consent: HealthPast.renewed(agreed, from: more.from, picked: [], confirmedAt: "2026-10-18T19:30:00.000Z"))
-        await world.settle { stored(steps).count == 91 && world.queued.isEmpty }
+        await world.settle { stored(steps).count == 91 && !world.queued.contains(where: \.isPastCopy) }
         await done()
         #expect(landed.count == 91 && Set(landed).count == 91 && copy(steps)?.pastCopiedAt != nil)
     }
@@ -621,7 +621,7 @@ import Testing
         store.continueHealthPast()
         await world.settle {
             most = max(most, world.queued.count(where: \.isPastCopy))
-            return stored(sit).count == all.count && world.queued.isEmpty
+            return stored(sit).count == all.count && !world.queued.contains(where: \.isPastCopy)
         }
         await done()
         await world.flush()

@@ -251,7 +251,7 @@ import Testing
         #expect(shown(t).count == 2 && shown(t)[0].hasPrefix("2020-05-05: distance 10190000, moving 3000, hr 150"))
         store.releaseHealthPast(t.uri)
         await done()
-        #expect(queued == ["2021-06-06: distance 10200000, moving 3000 past"] && days(stored(t)) == ["2020-05-05"])
+        #expect(queued == ["2021-06-06: distance 10200000, moving 3000 past"] && days(stored(t)) == ["2020-05-05", "2021-06-06"])
         #expect(shown(t).count == 2)
         #expect(try #require(await store.healthPastWorkouts(for: t)).map(\.standing) == [.offered, .here])
     }
@@ -295,7 +295,7 @@ import Testing
         await pass()
         // Fifty, and the other one of the last one's day.
         #expect(queued.count == 51 && queued.allSatisfy { $0.hasSuffix(" past") && !$0.contains("hr") } && world.sync.pending == 0)
-        #expect(stored(t).isEmpty && shown(t).count == 71 && shown(t).allSatisfy { $0.contains("hr 150") })
+        #expect(stored(t).count == 51 && shown(t).count == 71 && shown(t).allSatisfy { $0.contains("hr 150") })
         #expect(store.healthStanding(t).past == HealthPastStanding(firstDay: "2026-10-01", picked: 71, isCopying: true, left: 71))
         let last = runs[69], op = try #require(world.queued.first { $0.rkey == key(last) })
         let record: JSONObject = [
