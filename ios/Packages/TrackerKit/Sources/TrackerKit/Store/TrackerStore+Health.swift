@@ -338,10 +338,13 @@ extension TrackerStore {
         func shared(_ days: Set<String>) -> Set<String> {
             days.filter { !Analytics.precedes(today, $0) && HealthGate.isOnOrAfter($0, limit ?? "") }
         }
-        var days = shared(due.days), past = shared(due.past), derived: [AutoEntryDiff.Derived], isBelieved = false
+        // What was still to be read may be from before its range by now.
+        var days = shared(inHealthRange(due.days, of: linked)), past = shared(inHealthRange(due.past, of: linked)), typed: Set<String> = []
+        var derived: [AutoEntryDiff.Derived], isBelieved = false
         do {
             if due.typed, linked.isTypedThrough {
-                past.formUnion(shared(Set(try await source.saved(for: linked.tracker, link: linked.link).compactMap { $0.value["date"]?.stringValue })))
+                typed = shared(Set(try await source.saved(for: linked.tracker, link: linked.link).compactMap { $0.value["date"]?.stringValue }))
+                past.formUnion(typed)
             }
             past.subtract(days)
             guard !days.isEmpty || !past.isEmpty else { return }
@@ -371,6 +374,10 @@ extension TrackerStore {
             healthSession.due[uri, default: HealthDue()].add(due)
             return
         }
+        // Its range may have been narrowed meanwhile.
+        days = inHealthRange(days, of: now)
+        past = inHealthRange(past, of: now).union(past.intersection(typed))
+        derived = derived.filter { days.contains($0.date) || past.contains($0.date) }
         // Not believed, the past only gains what did come back.
         let read = isBelieved ? past : past.intersection(due.vouched.union(derived.map(\.date)))
         showHealth(now, derived, on: days.union(read), limitedFrom: limit)

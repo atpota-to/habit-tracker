@@ -111,11 +111,30 @@ extension TrackerStore {
     // MARK: What its rows were read for
 
     /// Holds what is shown of a tracker against the tracker as it is, and takes
-    /// out what was read for another unit, type, sport, column or route.
+    /// out what was read for another unit, type, sport, column or route, and
+    /// what was read from before its range.
     ///
-    /// - Returns: whether it was, so that all of it is to be read again.
+    /// - Returns: whether any went, so that what is missing is read again.
     @discardableResult
     func followHealth(_ linked: HealthLinked) -> Bool {
+        let isNarrower = followRange(linked)
+        return followTracker(linked) || isNarrower
+    }
+
+    /// Its range may begin later than what was read: it was copied from further
+    /// back and that is done, or the app was gone before the overlay was
+    /// written. A limit takes out nothing: what it no longer shares can't be
+    /// read again.
+    private func followRange(_ linked: HealthLinked) -> Bool {
+        let uri = linked.tracker.uri, overlay = health.overlay
+        guard !linked.isWorkout, let from = overlay.readFrom[uri] else { return false }
+        let first = HealthPast.windowFirst(healthHistory(linked), consent: linked.entry?.receipt?.copy, limitedFrom: nil)
+        guard Analytics.precedes(from, first) else { return false }
+        overlay.setReadFrom(uri, first)
+        return overlay.keepRows(of: uri) { !Analytics.precedes($0.value["date"]?.stringValue ?? "", first) }
+    }
+
+    private func followTracker(_ linked: HealthLinked) -> Bool {
         let uri = linked.tracker.uri, overlay = health.overlay
         var now = HealthReadFor(linked, routes: healthRoutes(linked.tracker))
         guard let was = overlay.readFor[uri] else {
@@ -151,7 +170,7 @@ extension TrackerStore {
     func healthFollows(_ before: RepoRecord) {
         let uri = before.uri, overlay = health.overlay
         guard health.device.entry(uri)?.syncHere == true else { return }
-        if overlay.readFor[uri] == nil, let was = healthLinked(before) { followHealth(was) }
+        if overlay.readFor[uri] == nil, let was = healthLinked(before) { _ = followTracker(was) }
         guard let now = healthLinked(uri), readsHealth(now) else { return }
         let wentRows = followHealth(now)
         let keys = now.isWorkout ? ["sport", "fields", "routes"] : ["unit", "scale", "dimension"]
