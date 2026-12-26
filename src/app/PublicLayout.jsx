@@ -14,7 +14,9 @@
 // before the page on desktop, the foot after it on a phone, CSS showing the
 // one for the width (the other is display:none, out of the accessibility
 // tree). The route's screen brings its own <main id="main">, and the bar
-// holds no h1 and no <main>. `data-shell="public"` marks it for the preview
+// holds no h1 and no <main>. `wayIn={false}` leaves the bar out: a legal page
+// opened while an account is being deleted (app/gate.js#phaseHolds), where
+// neither of its buttons would lead anywhere. `data-shell="public"` marks it for the preview
 // harness (never "signin", which is the sign-in page).
 import { Outlet } from 'react-router-dom'
 import SkipLink from './SkipLink.jsx'
@@ -23,15 +25,15 @@ import { useRouteFocus } from './useRouteFocus.js'
 import { useHeadingTitle } from '../hooks/useDocumentTitle.js'
 import s from './PublicLayout.module.css'
 
-export default function PublicLayout({ children }) {
+export default function PublicLayout({ children, wayIn = true }) {
   useRouteFocus()
   useHeadingTitle()
   return (
     <div className={s.layout} data-shell="public">
       <SkipLink />
-      <PublicBar place="top" />
+      {wayIn && <PublicBar place="top" />}
       <div className={s.content}>{children ?? <Outlet />}</div>
-      <PublicBar place="foot" />
+      {wayIn && <PublicBar place="foot" />}
     </div>
   )
 }

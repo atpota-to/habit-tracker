@@ -218,3 +218,32 @@ export async function getOp(key) {
 export async function countOps(did) {
   return (await getOps(did)).length
 }
+
+/**
+ * Every op of an account, gone for good (Delete account, and Forget in
+ * Accounts): the stored ones in one transaction, and what this page holds of
+ * them. Another account's stay. Rejects when the database won't have it:
+ * then they are all still there. A browser with no database at all has only
+ * what is held.
+ */
+export async function deleteAll(did) {
+  if (typeof indexedDB !== 'undefined') {
+    await withStore('readwrite', (s) => {
+      const req = s.getAll()
+      req.onsuccess = () => {
+        for (const op of req.result || []) if (op?.did === did) s.delete(op.key)
+      }
+    })
+  }
+  const its = (key, op) => op?.did === did || key.startsWith(`${did}::`)
+  for (const [key, h] of [...held]) if (its(key, h.op)) held.delete(key)
+  for (const [key, op] of [...lastRead]) if (its(key, op)) lastRead.delete(key)
+}
+
+/** How many ops of `did` there are, asked of the database itself: rejects when it can't be read. */
+export async function countStored(did) {
+  const stored = typeof indexedDB === 'undefined' ? [] : (await withStore('readonly', (s) => s.getAll())) || []
+  const keys = new Set(stored.filter((op) => op?.did === did).map((op) => op.key))
+  for (const [key, h] of held) if (h.op?.did === did) keys.add(key)
+  return keys.size
+}

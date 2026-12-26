@@ -4,6 +4,8 @@
 // loads), the notifications store and the background Spaces probe. Each is
 // idempotent per DID, so StrictMode's double effects and a re-render are
 // harmless. Sign-out (useAuth().logout) resets the stores and reloads.
+// `held` (an account being deleted, or its done page) starts nothing: the
+// account's data is on its way out (account-deletion.md §4.2).
 //
 // Notifications are read again when the app comes back to the foreground
 // (at most once a minute), so the badge on You isn't frozen at launch; the
@@ -16,20 +18,20 @@ import { initSpaces } from '../../state/spaceStore.js'
 
 const NOTIFICATIONS_MIN_MS = 60 * 1000
 
-export function useBoot() {
+export function useBoot({ held = false } = {}) {
   const { isAuthenticated, oauthClient, session } = useAuth()
   useEffect(() => {
-    if (isAuthenticated && oauthClient?.agent && session?.did) {
+    if (!held && isAuthenticated && oauthClient?.agent && session?.did) {
       initTrackers(oauthClient.agent, session.did, session.handle)
       initNotifications(session.did)
       // Nothing waits on the Spaces probe: the app is complete on the public
       // network, and the space surfaces appear only if it comes back supported.
       initSpaces(oauthClient, session.did)
     }
-  }, [isAuthenticated, oauthClient, session])
+  }, [held, isAuthenticated, oauthClient, session])
 
   useEffect(() => {
-    if (!isAuthenticated || typeof document === 'undefined') return undefined
+    if (held || !isAuthenticated || typeof document === 'undefined') return undefined
     let last = Date.now()
     const onVisible = () => {
       if (document.visibilityState !== 'visible' || Date.now() - last < NOTIFICATIONS_MIN_MS) return
@@ -38,7 +40,7 @@ export function useBoot() {
     }
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
-  }, [isAuthenticated])
+  }, [held, isAuthenticated])
 }
 
 export default useBoot

@@ -27,3 +27,7 @@ export const APP_SHORT_NAME = APP_NAME
 // default line wherever a share has no subtitle of its own.
 export const APP_TAGLINE = 'Check in once or twice a day. Track anything.'
 export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own account.`
+
+// Where to write to us: the legal pages (constants/legal.js re-exports it)
+// and what Delete account says when it can't go on.
+export const CONTACT_EMAIL = 'contact@atpota.to'
