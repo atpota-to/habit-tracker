@@ -453,7 +453,9 @@ The integer to store in \`value\` depends on the tracker's **inputMethod**:
 - **rating** → a plain integer within the tracker's \`rating.min\`..\`rating.max\`.
 
 Writing a day again replaces its **whole record**: \`getRecord\` it first, and
-keep its \`note\` unless I give you a new one.
+keep its \`note\` unless I give you a new one. Pass the \`cid\` you read as
+\`swapRecord\`: a write refused with \`InvalidSwap\` met a change made since, so
+read the day again.
 
 To **clear a day**, \`deleteRecord\` that same deterministic rkey.
 
