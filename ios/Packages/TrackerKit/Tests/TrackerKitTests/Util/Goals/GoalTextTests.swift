@@ -223,6 +223,22 @@ import Testing
             == "Down to 65 km · latest · by Oct 31")
     }
 
+    /// One of what a source counts reads singular, a unit typed by hand as typed.
+    @Test func goalWordsOfOne() {
+        let connected: JSONObject = ["name": "Posts", "inputMethod": "value", "unit": "posts", "scale": 0,
+                                     "connection": ["collection": "app.bsky.feed.post", "metric": "count"]]
+        func words(_ value: JSONObject, _ goal: JSONObject) -> String {
+            Self.gt.goalWords(TrackerRef(uri: "at://did:plc:me/to.atpota.tracker.number/p", rkey: "p",
+                                         collection: "to.atpota.tracker.number", value: value), goal: Self.goal(goal), now: Self.NOW2)
+        }
+        #expect(words(connected, ["type": "reach", "aggregation": "sum", "period": "week", "targetValue": 1])
+            == "Reach 1 post · in total · every week")
+        #expect(words(connected, ["type": "range", "min": 1, "max": 1000]) == "Between 1 post and 1,000 posts")
+        var typed = connected
+        typed["connection"] = nil
+        #expect(words(typed, ["type": "limit", "targetValue": 1]) == "Under 1 posts a day")
+    }
+
     @Test func goalWordsOfTheTrackersOwnGoal() {
         let gt = Self.gt
         #expect(gt.goalWords(Self.run, goal: nil, now: Self.NOW2) == "Reach 20 km · in total")

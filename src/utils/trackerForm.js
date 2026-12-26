@@ -78,6 +78,7 @@ import { formatNum } from './format.js'
 import { fromStored, toStored } from './scale.js'
 import { labelOf } from './labels.js'
 import { isoToDate } from './dates.js'
+import { unitFor } from './connection.js'
 import { connectionBlocker, recordsWords, sourceOf } from './connectionForm.js'
 import { NUMERIC_FIELD_TYPES, fieldsToRows, inferRollupDimension, isValidExpr, numericFieldKeys, rollupsToRows, serializeFields, serializeRollups, slug } from './dataset.js'
 import {
@@ -1539,7 +1540,9 @@ export function goalLineFor(goal, shape = {}, { now = new Date() } = {}) {
     if (time || moving) return formatDurationPadded(Math.max(0, Math.round(Number(raw) || 0)))
     return measured(raw, true) ?? formatNum(Math.round(fromStored(Number(raw) || 0, scale) * 1000) / 1000)
   }
-  const fig = (raw) => (moving ? bare(raw) : measured(raw, false) ?? (unit ? `${bare(raw)} ${unit}` : bare(raw)))
+  // One of what a source counts reads singular ("1 post a week").
+  const word = (raw) => (shape.connection ? unitFor({ value: shape }, fromStored(Number(raw) || 0, scale)) : unit)
+  const fig = (raw) => (moving ? bare(raw) : measured(raw, false) ?? (word(raw) ? `${bare(raw)} ${word(raw)}` : bare(raw)))
   if (goal.type === 'streak') {
     const freq = goal.cadence?.frequency || 'daily'
     const times = Number(goal.cadence?.timesPerPeriod) || 1
