@@ -950,7 +950,8 @@ const ops = (globalThis.__checkOps = new Map())
 export const opKey = (did, collection, rkey, space = null) => (space ? did + '::' + space + '::' + collection + '::' + rkey : did + '::' + collection + '::' + rkey)
 export async function addOp(op) { if (globalThis.__onAddOps) await globalThis.__onAddOps([op]); ops.set(op.key, op) }
 export async function addOps(list) { if (globalThis.__onAddOps) await globalThis.__onAddOps(list); for (const op of list) ops.set(op.key, op) }
-export async function deleteOp(key) { ops.delete(key) }
+export const isStored = () => true
+export const store = async () => true
 export async function deleteOpIf(key, op) { if (globalThis.__onDeleteOpIf) await globalThis.__onDeleteOpIf(key); if (ops.get(key)?.id === op.id) ops.delete(key) }
 export async function getOps(did) { if (globalThis.__onGetOps) await globalThis.__onGetOps(did); return [...ops.values()].filter((o) => o.did === did).sort((a, b) => a.ts - b.ts) }
 export async function getOp(key) { if (globalThis.__onGetOp) await globalThis.__onGetOp(key); return ops.get(key) }
