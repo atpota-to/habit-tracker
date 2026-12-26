@@ -86,6 +86,7 @@ private struct ImportFiles: View {
         .fileImporter(isPresented: $isChoosing, allowedContentTypes: WorkoutFileTypes.allowed, allowsMultipleSelection: true) {
             if case .success(let urls) = $0 { model.choose(urls) }
         }
+        .onChange(of: isChoosing) { if $1 { SaveLog.dropLater() } }
         .onChange(of: model.status(list)) {
             if !$1.isEmpty { AccessibilityNotification.Announcement($1).post() }
         }
@@ -93,12 +94,22 @@ private struct ImportFiles: View {
 
     private var chooser: some View {
         FlowLayout(spacing: Space.s3, lineSpacing: Space.s2) {
-            Button(WorkoutImport.chooseWords(model.state.hasFiles)) { isChoosing = true }
+            Button(WorkoutImport.chooseWords(model.state.hasFiles), action: choose)
                 .buttonStyle(.concept(.secondary, size: .sm, icon: .plus))
                 .disabled(model.state.importing)
                 .accessibilityHint(Text(verbatim: model.privacyLine))
             if model.state.reading { LogLine(model.status(list)) }
         }
+    }
+
+    /// Pressed while the system's picker is meant to be up, it isn't: gone
+    /// without saying so, it would keep any other from coming.
+    private func choose() {
+        SaveLog.say("choose, isChoosing=\(isChoosing)")
+        if UserDefaults.standard.bool(forKey: "noReask") { return isChoosing = true }
+        guard isChoosing else { return isChoosing = true }
+        isChoosing = false
+        Task { isChoosing = true }
     }
 
     // MARK: What was found

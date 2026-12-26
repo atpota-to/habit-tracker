@@ -20,12 +20,10 @@ struct SafariSheet: UIViewControllerRepresentable {
     static func open(_ page: LegalPage, _ config: AppConfig, openURL: OpenURLAction) {
         guard let url = page.url(config) else { return }
         guard page.webAddress(config) != nil else { return openURL(url) }
-        var front = UIWindow.inFront?.rootViewController
-        while let next = front?.presentedViewController, !next.isBeingDismissed { front = next }
         let safari = SFSafariViewController(url: url)
         // A card, as the pages the root shows are.
         safari.modalPresentationStyle = .pageSheet
-        front?.present(safari, animated: true)
+        UIWindow.inFront?.frontmost?.present(safari, animated: true)
     }
 }
 

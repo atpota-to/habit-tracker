@@ -35,4 +35,11 @@ extension UIWindow {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         return (scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.keyWindow
     }
+
+    /// What is over everything else in it, for what UIKit puts up.
+    var frontmost: UIViewController? {
+        var front = rootViewController
+        while let next = front?.presentedViewController, !next.isBeingDismissed { front = next }
+        return front
+    }
 }

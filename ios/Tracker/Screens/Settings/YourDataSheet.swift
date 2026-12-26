@@ -26,7 +26,7 @@ struct YourDataSheet: View {
             }
         } footer: {
             Button("Cancel") { dismiss() }.buttonStyle(.concept(.secondary))
-            Button("Download") { file = ExportData.exportAllFile(store.snapshot, now: clock.now()) }
+            Button("Download") { SaveLog.say("action data"); file = ExportData.exportAllFile(store.snapshot, now: clock.now()) }
                 .buttonStyle(.concept(.primary, full: true))
                 .disabled(!isReady || held?.hold == .loading)
                 .accessibilityFocused($isAtDownload)

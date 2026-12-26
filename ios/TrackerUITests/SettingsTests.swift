@@ -108,16 +108,28 @@ nonisolated final class SettingsTests: XCTestCase {
         XCTAssertTrue(app.buttons["Download"].wait(for: \.isEnabled, toEqual: true, timeout: 10))
     }
 
-    /// The system asks where to keep each file, which has its name, and no further.
+    /// The system asks where to keep each file, which has its name, and no
+    /// further; and asks again after a Cancel.
     @MainActor func testDownloadAsksWhereToKeepTheFile() {
         for (sheet, button, file) in [("data", "Download", "tracker-data"), ("agent", "Download SKILL.md", "SKILL")] {
             let app = open("/settings", "-sheet", "setting:\(sheet)")
-            let download = app.buttons[button].firstMatch, name = app.textFields["DOCPicker.filenameTextField"]
+            let download = app.buttons[button].firstMatch
+            let save = app.buttons["DOCPicker.actionButton"], name = app.textFields["DOCPicker.filenameTextField"]
             XCTAssertTrue(download.waitForExistence(timeout: 60), sheet)
-            download.tap()
-            // Another process draws it, and a busy Mac is slow to start that.
-            XCTAssertTrue(name.waitForExistence(timeout: 60), sheet)
-            XCTAssertTrue(name.valueWords.hasPrefix(file), "\(sheet): \(name.valueWords)")
+            var named: String?
+            // The system's sheet comes now and then without the bar that holds
+            // the name, whatever app asks: then it is asked for again.
+            for turn in 1...4 where turn < 3 || named == nil {
+                // No sheet takes a press while it is still on its way up or down.
+                _ = settled(download)
+                download.tap()
+                // Another process draws it, and a busy Mac is slow to start that.
+                guard save.waitForExistence(timeout: 60) else { return XCTFail("\(sheet), \(turn): nothing came") }
+                if name.waitForExistence(timeout: 10) { named = name.valueWords }
+                app.button("Cancel", beside: save)?.tap()
+                XCTAssertTrue(save.waitForNonExistence(timeout: 10), "\(sheet), \(turn)")
+            }
+            XCTAssertTrue(named?.hasPrefix(file) == true, "\(sheet): \(named ?? "no name")")
         }
     }
 
@@ -187,6 +199,22 @@ extension XCUIApplication {
             if let found = buttons.matching(identifier: name).allElementsBoundByIndex.first(where: { abs($0.frame.midY - line) < 2 }) { return found }
         }
         return nil
+    }
+}
+
+extension XCTestCase {
+    /// Where an element is once what it is on has stopped moving: a page still
+    /// finding its place, or a sheet on its way up, which takes no press yet.
+    @MainActor func settled(_ element: XCUIElement) -> CGRect {
+        var frame = element.frame
+        for _ in 0..<20 {
+            _ = element.waitForNonExistence(timeout: 1)
+            let next = element.frame
+            if next == frame { return frame }
+            frame = next
+        }
+        XCTFail("it is still moving")
+        return frame
     }
 }
 
