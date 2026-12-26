@@ -11,7 +11,7 @@ import Testing
 
     @Test func whatMeansThereIsNone() {
         #expect(FirstRunProfile.isRecordNotFound(XRPCError(status: 400, code: "RecordNotFound", message: "")))
-        #expect(FirstRunProfile.isRecordNotFound(XRPCError(status: 404, code: nil, message: "")))
+        #expect(!FirstRunProfile.isRecordNotFound(XRPCError(status: 404, code: nil, message: "")))
         #expect(FirstRunProfile.isRecordNotFound(XRPCError(status: 400, code: "InvalidRequest", message: "Could not locate record: at://x")))
         #expect(!FirstRunProfile.isRecordNotFound(XRPCError(status: 502, code: nil, message: "Bad gateway")))
         #expect(!FirstRunProfile.isRecordNotFound(Offline()))

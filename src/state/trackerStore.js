@@ -50,8 +50,10 @@ import { resolveHandleToDid } from '../utils/didResolver.js'
 import { setSync, getSync } from './syncStore.js'
 import { haptic } from '../utils/haptics.js'
 import { initCheckinDevice, forgetCheckinDevice, forgetCheckinDeviceAccount, setLater } from './checkinDevice.js'
+import { forgetChallengesOnDevice } from './challengeDevice.js'
 import { withoutDeviceFields } from '../utils/checkin.js'
 import { mergeOccurrenceValues, sameOccurrence } from '../utils/checkinFlowMerge.js'
+import { isRecordNotFound } from '../utils/recordNotFound.js'
 
 let agent = null
 let did = null
@@ -272,8 +274,11 @@ export function initTrackers(agentArg, didArg, handleArg) {
  * Forget the signed-in account: memory back to empty, no agent, and anything
  * still in flight for it (a load, a drain, a counter burst) drops its result
  * when it lands. `forgetSnapshot: true` also deletes this device's snapshot of
- * the account (sign-out: it can hold space records, which are not public) and
- * its check-in times and Later (state/checkinDevice.js; they show a routine).
+ * the account (sign-out: it can hold space records, which are not public),
+ * its check-in times and Later (state/checkinDevice.js; they show a routine)
+ * and its challenge notes and reads (state/challengeDevice.js). What
+ * state/shareStore.js counts stays: without it, signing in again would post
+ * milestones to Bluesky a second time.
  * The outbox is kept, space ops included: its ops are keyed by DID and are the
  * user's unsynced work, so they drain the next time this account signs in.
  */
@@ -283,6 +288,7 @@ export function resetTrackers({ forgetSnapshot = false, keepDeviceSubscription =
       localStorage.removeItem(cacheKey(did))
     } catch {}
     forgetCheckinDeviceAccount(did, { keepSubscription: keepDeviceSubscription })
+    forgetChallengesOnDevice(did)
   }
   sessionGen++
   agent = null
@@ -333,8 +339,8 @@ export function resetTrackers({ forgetSnapshot = false, keepDeviceSubscription =
 
 /**
  * Signing out of another account signed in on this device (not the one
- * loaded): forget its snapshot and its check-in times, as resetTrackers'
- * forgetSnapshot does for the account you're in. Its outbox stays, keyed by
+ * loaded): forget its snapshot, its check-in times and its challenge notes and
+ * reads, as resetTrackers' forgetSnapshot does for the account you're in. Its outbox stays, keyed by
  * DID, as it does there. `keepDeviceSubscription` as resetTrackers'.
  */
 export function forgetAccountOnDevice(didArg, { keepDeviceSubscription = true } = {}) {
@@ -343,6 +349,7 @@ export function forgetAccountOnDevice(didArg, { keepDeviceSubscription = true } 
     localStorage.removeItem(cacheKey(didArg))
   } catch {}
   forgetCheckinDeviceAccount(didArg, { keepSubscription: keepDeviceSubscription })
+  forgetChallengesOnDevice(didArg)
 }
 
 /**
@@ -5941,8 +5948,6 @@ function noteOccurrencesSeen(records, local) {
 }
 
 const isOccurrencePut = (op) => op.type === 'put' && !op.space && op.collection === svc.TRACKER_COLLECTIONS.checkin
-const isRecordNotFound = (e) =>
-  e?.code === 'RecordNotFound' || e?.status === 404 || /could not locate record/i.test(String(e?.message || ''))
 // The PDS refused a put because the record isn't the version it named.
 const isSwapRefused = (e) => e?.code === 'InvalidSwap' || (e?.status === 400 && /record was at/i.test(String(e?.message || '')))
 

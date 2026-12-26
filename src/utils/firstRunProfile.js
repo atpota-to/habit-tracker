@@ -2,7 +2,6 @@
 // data-map §6.13).
 //
 //   probeBskyProfile(agent, did)   { status: 'found' | 'absent' | 'failed', record }
-//   isRecordNotFound(err)          the PDS's "no such record" (a 400 RecordNotFound, or a 404)
 //   inviterName(ref, profile)      who a ?ref= invite is from, in words, or null
 //   profileWrite(mode, draft, typed)   what Finish hands commitOnboardingProfile
 //
@@ -11,10 +10,7 @@
 // getBskyProfileRecord folds together as null. Only the first may start the
 // profile fresh; the second is retried and said.
 
-/** The PDS's not-found: RecordNotFound (a 400 from the PDS, the code through the BFF), or a 404. */
-export function isRecordNotFound(e) {
-  return e?.code === 'RecordNotFound' || e?.error === 'RecordNotFound' || e?.status === 404 || /could not locate record/i.test(String(e?.message || ''))
-}
+import { isRecordNotFound } from './recordNotFound.js'
 
 /**
  * Read the account's `app.bsky.actor.profile/self` with the store's agent

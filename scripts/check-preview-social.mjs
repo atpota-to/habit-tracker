@@ -678,6 +678,7 @@ await check('signed out (P6.19): names, screens, the addresses a page stays at, 
     [`/profile/${MIRA}`, `/profile/miraokafor.bsky.social/check-ins?ref=x`, run, `${run}/history`, `${run}/log`, `${run}/edit`, lead, `/challenge/${PREVIEW_DID}/${autumn.rkey}`, `/profile/${PREVIEW_DID}/to.atpota.tracker.challenge/${autumn.rkey}`, '/', '/create-account', '/friends', '/profile/edit'].map(F.signedOutScreen),
     ['profile', 'profile', 'tracker', 'tracker', 'sign-in', 'sign-in', 'activity', 'challenge', 'challenge', 'landing', 'create-account', 'sign-in', 'sign-in'],
   )
+  eq(['/privacy', '/terms/', '/Contact?x=1'].map(F.signedOutScreen), ['privacy', 'terms', 'contact'], 'the legal pages are three screens')
   eq([F.landingAddress('/profile/x?ref=mira&tab=1'), F.landingAddress('/profile/x?ref=mira'), F.landingAddress('/profile/did%3Aplc%3Ax'), F.landingAddress('/?error=access_denied')], ['/profile/x?tab=1', '/profile/x', '/profile/did%3Aplc%3Ax', '/'], 'less what the app takes off at boot')
   // H2: a path that starts '//' is a path, not a host; the sign-in's nonce and a link's stray session come off too.
   eq([F.landingAddress(`//profile/${MIRA}`), F.landingAddress(`/profile//${MIRA}?ref=a`), F.landingAddress('/x?signin=n1&tab=2'), F.landingAddress('/x?session=t&did=d'), F.landingAddress('/x?ref='), F.landingAddress('/x?signin=n1?error=e')], [`//profile/${MIRA}`, `/profile//${MIRA}`, '/x?tab=2', '/x', '/x?ref=', '/x'], "'//', the nonce, a stray session, an empty ref (kept, as the app keeps it), the backend's second '?'")
@@ -865,6 +866,11 @@ await check('flags: file suffixes, the Stripe answers, unique blob refs, the wri
   ok(blob().ref.$link !== blob().ref.$link, 'two uploads, two CIDs')
   ok(/^com\.atproto\.repo\.putRecord to\.atpota\.tracker\.like\/abc /.test(F.describeWrite('/oauth/proxy', { http: 'POST', xrpc: 'com.atproto.repo.putRecord', postData: JSON.stringify({ collection: 'to.atpota.tracker.like', rkey: 'abc', record: {} }) })), 'write line')
   eq(F.describeWrite('/oauth/proxy', { http: 'GET', xrpc: 'com.atproto.repo.listRecords', postData: '' }), null, 'reads are not writes')
+  // Your own PDS holds your repo and no one else's.
+  const me = { did: PREVIEW_DID, handle: 'alexrivera.bsky.social' }
+  const asked = (repo, method = 'listRecords') => F.foreignRepo(`com.atproto.repo.${method}`, { repo, collection: 'to.atpota.tracker.number' }, me)
+  eq([asked(PREVIEW_DID), asked('AlexRivera.bsky.social'), asked(undefined), asked(MIRA, 'putRecord')], [null, null, null, null], 'yours, by DID or handle')
+  eq(['getRecord', 'listRecords', 'describeRepo'].map((m) => asked(MIRA, m)?.code), ['InvalidRequest', 'InvalidRequest', 'InvalidRequest'], 'someone else’s is not in it')
   // A long copy still shows who sees it and where it came from, whole.
   const copy = { $type: 'to.atpota.tracker.number', name: 'Run', notes: 'x'.repeat(2000), visibility: 'unlisted', source: { uri: 'at://did:plc:mira/to.atpota.tracker.number/3abc', did: 'did:plc:mira' } }
   const line = F.describeWrite('/oauth/proxy', { http: 'POST', xrpc: 'com.atproto.repo.putRecord', postData: JSON.stringify({ collection: 'to.atpota.tracker.number', rkey: 'r1', record: copy }) })

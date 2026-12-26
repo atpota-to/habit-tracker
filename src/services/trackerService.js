@@ -21,6 +21,8 @@
 
 import { generateTid, deterministicEntryRkey } from '../utils/tid.js'
 import { buildSpaceRecordUri } from '../utils/spaceUri.js'
+import { isRecordNotFound } from '../utils/recordNotFound.js'
+import { eachCursor, rowsOf } from '../utils/eachCursor.js'
 
 // Single source of truth for the namespace — the only place to touch on rename.
 export const NS = 'to.atpota.tracker'
@@ -96,20 +98,24 @@ export async function createTracker(agent, did, substrate, fields = {}) {
   return { substrate, rkey, uri: res?.data?.uri || buildAtUri(did, collection, rkey), cid: res?.data?.cid || null, value: record }
 }
 
+// Every record of one of the user's own collections, a page of rows at a time.
+async function eachPage(agent, did, collection, take) {
+  await eachCursor(async (cursor) => {
+    const res = await agent.com.atproto.repo.listRecords({ repo: did, collection, limit: 100, cursor })
+    take(rowsOf(res, 'records'))
+    return res.data.cursor
+  })
+}
+
 // Load all of one substrate from the user's repo.
 export async function loadTrackersOfKind(agent, did, substrate) {
-  const collection = TRACKER_COLLECTIONS[substrate]
   const out = []
-  let cursor
-  do {
-    const res = await agent.com.atproto.repo.listRecords({ repo: did, collection, limit: 100, cursor })
-    const page = res?.data?.records || []
+  await eachPage(agent, did, TRACKER_COLLECTIONS[substrate], (page) => {
     for (const r of page) {
       const rkey = r.uri.split('/').pop()
       out.push({ substrate, uri: r.uri, cid: r.cid, rkey, value: r.value })
     }
-    cursor = res?.data?.cursor
-  } while (cursor)
+  })
   return out
 }
 
@@ -128,17 +134,7 @@ export async function loadAllTrackers(agent, did, { onError } = {}) {
 
 // Load all folders (groups) from the user's repo, newest first.
 export async function loadFolders(agent, did) {
-  const collection = TRACKER_COLLECTIONS.folder
-  const out = []
-  let cursor
-  do {
-    const res = await agent.com.atproto.repo.listRecords({ repo: did, collection, limit: 100, cursor })
-    const page = res?.data?.records || []
-    for (const r of page) {
-      out.push({ uri: r.uri, cid: r.cid, rkey: r.uri.split('/').pop(), value: r.value })
-    }
-    cursor = res?.data?.cursor
-  } while (cursor)
+  const out = await loadOwnCollection(agent, did, TRACKER_COLLECTIONS.folder)
   return out.sort((a, b) =>
     String(b.value?.updatedAt || b.value?.createdAt || '').localeCompare(String(a.value?.updatedAt || a.value?.createdAt || '')),
   )
@@ -147,13 +143,9 @@ export async function loadFolders(agent, did) {
 // Load one collection from the user's own repo as generic { uri, cid, rkey, value }.
 async function loadOwnCollection(agent, did, collection) {
   const out = []
-  let cursor
-  do {
-    const res = await agent.com.atproto.repo.listRecords({ repo: did, collection, limit: 100, cursor })
-    const page = res?.data?.records || []
+  await eachPage(agent, did, collection, (page) => {
     for (const r of page) out.push({ uri: r.uri, cid: r.cid, rkey: r.uri.split('/').pop(), value: r.value })
-    cursor = res?.data?.cursor
-  } while (cursor)
+  })
   return out
 }
 
@@ -199,19 +191,18 @@ export async function loadDashboardWidgets(agent, did) {
 
 // ---------- singletons (rkey 'self') ----------
 
-// An absent record, as opposed to a failed read.
-const isRecordNotFound = (e) =>
-  e?.code === 'RecordNotFound' || e?.status === 404 || /could not locate record/i.test(String(e?.message || ''))
-
 // Read one of the user's 'self' singletons. Null when the record doesn't exist
-// (a first run: expected, not an error); any OTHER failure throws. The store
-// then keeps what it had, because every singleton is merge-written: a failed
-// read taken for "no record" would make the next save rebuild the record from
-// {} and wipe every field it didn't touch on the PDS.
+// (a first run: expected, not an error; utils/recordNotFound.js); any OTHER
+// failure throws, and so does an answer with no record in it. The store then
+// keeps what it had, because every singleton is merge-written: a failed read
+// taken for "no record" would make the next save rebuild the record from {}
+// and wipe every field it didn't touch on the PDS.
 async function loadSingleton(agent, did, collection) {
   try {
     const res = await agent.com.atproto.repo.getRecord({ repo: did, collection, rkey: 'self' })
-    return { uri: res?.data?.uri, cid: res?.data?.cid || null, rkey: 'self', value: res?.data?.value || {} }
+    const value = res?.data?.value
+    if (!value || typeof value !== 'object') throw new Error(`${collection} wasn't read`)
+    return { uri: res.data.uri, cid: res.data.cid || null, rkey: 'self', value }
   } catch (e) {
     if (isRecordNotFound(e)) return null
     throw e
@@ -384,19 +375,14 @@ export async function appendEntry(
 
 // All entries for one tracker (filtered client-side by the tracker URI).
 export async function loadEntries(agent, did, trackerUri) {
-  const collection = TRACKER_COLLECTIONS.entry
   const out = []
-  let cursor
-  do {
-    const res = await agent.com.atproto.repo.listRecords({ repo: did, collection, limit: 100, cursor })
-    const page = res?.data?.records || []
+  await eachPage(agent, did, TRACKER_COLLECTIONS.entry, (page) => {
     for (const r of page) {
       if (r.value?.tracker === trackerUri) {
         out.push({ uri: r.uri, cid: r.cid, rkey: r.uri.split('/').pop(), value: r.value })
       }
     }
-    cursor = res?.data?.cursor
-  } while (cursor)
+  })
   return out.sort(byEntryTime)
 }
 
@@ -413,19 +399,14 @@ export function byEntryTime(a, b) {
 // All entries in the repo, grouped by tracker URI → { [trackerUri]: entry[] }.
 // Used by the dashboard to show per-tracker state with a single read.
 export async function loadEntriesByTracker(agent, did) {
-  const collection = TRACKER_COLLECTIONS.entry
   const byTracker = {}
-  let cursor
-  do {
-    const res = await agent.com.atproto.repo.listRecords({ repo: did, collection, limit: 100, cursor })
-    const page = res?.data?.records || []
+  await eachPage(agent, did, TRACKER_COLLECTIONS.entry, (page) => {
     for (const r of page) {
       const t = r.value?.tracker
       if (!t) continue
       ;(byTracker[t] ||= []).push({ uri: r.uri, cid: r.cid, rkey: r.uri.split('/').pop(), value: r.value })
     }
-    cursor = res?.data?.cursor
-  } while (cursor)
+  })
   for (const t of Object.keys(byTracker)) {
     byTracker[t].sort(byEntryTime)
   }

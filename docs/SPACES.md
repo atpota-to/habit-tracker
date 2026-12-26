@@ -157,7 +157,7 @@ through `com.atproto.simplespace`. Existing sessions keep the scope they were
 granted, so flipping the flag requires signing out and back in.
 
 **2. The account's PDS must serve Spaces.** `spaceService.probeSupport` calls
-`listSpaces` once and caches the answer in `localStorage`. Today this means the
+`listSpaces` once and caches the answer in `localStorage` for that account. Today this means the
 alpha sandbox PDS; sign-up needs an invite code and the data is wiped after the
 alpha. Settings → Private spaces (`/settings/spaces`) says which gate failed and
 offers Check again, except for gate 1, where only signing out and back in once

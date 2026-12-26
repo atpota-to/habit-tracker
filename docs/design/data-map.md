@@ -735,10 +735,13 @@ check, so pass list trackers only; `images` is cut to 4),
 `[{ image, alt }]` (NET: refuse offline and say so; images cannot ride the
 outbox), then `addListEntry({ ..., images })`. Show them with
 `resolveImageUrl(did, img)` (async, NET). Max `MAX_ENTRY_IMAGES` (4);
-`prepareImage` passes a file of 950 KB or less through untouched (unless it is
-HEIC/HEIF) and re-encodes anything larger as JPEG, long edge at most 2048px,
-under 950 KB, throwing "That image is too large even after resizing." when no
-quality step fits. Both upload helpers call it, so a screen never does. The
+`prepareImage` draws every picture again, a small one too, so nothing the
+camera wrote (where a photo was taken) goes up with it: a PNG or GIF stays a
+PNG while it fits, one you can see through stays see-through, the rest are
+JPEGs, long edge at most 2048px, under 950 KB, an animation its first frame.
+It throws "That image couldn’t be read. Try another." or "That image is too
+large even after resizing." Both upload helpers call it, so a screen never
+does. The
 log sheet re-picks an entry's word, or None, through `editListEntry(…, {
 choice })` (`screens/log/JournalBody.jsx`); a journal's page, its photos and
 the composer's rules are `utils/journal.js` (photos through
@@ -1132,11 +1135,12 @@ where it opens over D3.
 
 `initSpaces(oauthClient, did)` (`app/effects/useBoot.js`),
 `refreshSpaces({ force })` → `{ answered, listed }`,
-`ensurePersonalSpace()` → uri \| null, `createGroup({ name, description,
-members })` → uri \| null, `createGroupSteps(draft, resume?)` → `{ uri, failed:
-null \| 'space' \| 'members' \| 'name', pending, named, error }` (New group:
-says where it stopped and carries on from there, never toasts;
-`utils/spacesCreate.js`), `nameGroup(space, { name, description? })` → bool
+`ensurePersonalSpace()` → uri \| null, `createGroupSteps(draft, resume?)` →
+`{ uri, failed: null \| 'space' \| 'members' \| 'name', pending, named, error
+}` (says where it stopped and carries on from there, never toasts;
+`utils/spacesCreate.js`; New group and Start something together call it
+through `utils/groupMaking.js`, which keeps what was made between presses),
+`nameGroup(space, { name, description? })` → bool
 (a group whose name was never written), `loadSpaceLabel(space)` → name \|
 null (cached in `labelsBySpace`), `loadMembers(space)` → `[{ did, read, write
 }]` (`[]` when refused), `addMember(space, did, access = { read: true, write:
@@ -1153,8 +1157,8 @@ The personal space also holds the private parts of public form rows
 names their destination (`privatePartSpace()`, §2.10), and nothing but
 `ensurePersonalSpace` (a tracker's settings' Save and New tracker, when a
 column first goes private; NET) ever makes the space for them.
-`createGroup` adds members one at a time, so a mid-way failure leaves a
-half-made group; `createGroupSteps` is the one that reports it. The settings
+Members are added one at a time, so a mid-way failure leaves a half-made
+group, which the next press goes on with. The settings
 page and a group's page read `utils/spacesView.js`.
 
 ### 2.21 Dashboards (D-4: extra boards on Trackers)
@@ -1462,7 +1466,7 @@ elsewhere), read as their own list, never through the entries' grouping.
 `loadSpaceChallengeField(oauthClient, space, substrate)` is the group
 standings source; `readAcrossMembers` (BFF `/spaces/read`) reads other
 members' repos; `probeSupport`/`resetSupportCache` own the cached capability
-probe (`tracker-spaces-support`, a "no" expires after 24 h). Pure and safe
+probe (`tracker-spaces-support-<did>`, one for each account; a "no" expires after 24 h). Pure and safe
 anywhere: `isOwnSpace(spaceUri, did)`.
 
 ### 3.14 Images (`utils/images.js`, NET)
@@ -2258,7 +2262,7 @@ sessionStorage when localStorage refuses, §5.7),
 `tracker-backend-profile-<did>` (the last confirmed profile and capabilities,
 for an offline launch), `tracker-pending-ref`, `ui-theme` (the theme cache),
 `tracker-cache-v2-<did>` (snapshot), `tracker-notif-seen-<did>`,
-`tracker-spaces-<did>`, `tracker-spaces-support`, `tracker-share-<did>`,
+`tracker-spaces-<did>`, `tracker-spaces-support-<did>`, `tracker-share-<did>`,
 `tracker-appview-url`, `tracker-plc-directory-url`, `tracker-last-clock`, the
 device check-in keys (`tracker-checkin-device-<did>`,
 `tracker-checkin-later-<did>`, `tracker-home-letgo-<did>`,
@@ -2266,7 +2270,8 @@ device check-in keys (`tracker-checkin-device-<did>`,
 `tracker-push-sent-<did>` (`services/pushService.js`), `tracker-friends-scope`
 (Friends' last scope), `tracker-challenges-read-<did>`
 (`hooks/useChallengeRecord.js`) and `tracker-challenge-notes-<did>`
-(`hooks/useChallengeNotes.js`); sessionStorage `screen-error-reload` (the
+(`hooks/useChallengeNotes.js`), both kept in `state/challengeDevice.js` and
+forgotten when the account signs out; sessionStorage `screen-error-reload` (the
 route error page's one reload per path for a stale chunk, `app/RouteError.jsx`)
 and `report-draft:<type>:<subject>` (an unsent report kept across a sign-in,
 `utils/moderation.js#reportDraftKey`); IndexedDB `tracker-outbox-v2`/`ops`. The legacy
@@ -2672,7 +2677,7 @@ before.
 
 | Capability | Calls | Mode |
 |---|---|---|
-| Resolve `:actor` | `hooks/usePeopleActor.js` (`resolveHandleToDid` for a handle) | PDS |
+| Resolve `:actor`; a lookup nothing answered is "This profile didn’t load" with Try again, never an account that is gone | `hooks/useResolvedDid.js#useResolvedActor` (`resolveHandleToDid` for a handle), `MissingRecord` | PDS |
 | Head: avatar, name, bio (custom profile wins field by field), level and flair, supporter badge | `getProfiles`, `getRecordFromPds(did, TRACKER_COLLECTIONS.profile, 'self')`, `effectiveProfile`, `useUserLevel`, `loadSupporterSet` | PDS, AV |
 | Follow, followers and following counts and lists | `followUser`; `loadFollowCounts`, `loadFollowerDids`, `loadFollowingDids`, `getProfiles` (count = max of the AppView count and the list length; your own following = `follows.length`) | AV |
 | Activity, paged; cards grouped by check-in | `loadUserFeed`; `useFriendsOccurrences` (§3.15) | AV, PDS |

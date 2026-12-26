@@ -106,7 +106,14 @@ async function rawXrpc(session, nsid, { method = 'GET', params = {}, body = null
   return { data: await readXrpcResponse(res, nsid) };
 }
 
-/** Parse an XRPC response, throwing a proxy-shaped error on failure. */
+/**
+ * Parse an XRPC response, throwing a proxy-shaped error on failure.
+ *
+ * A 200 that isn't an XRPC answer (a page from a server in front of the host)
+ * is a failure too, a 502: read as nothing, a space with records in it would
+ * look empty and a write that never landed would look saved. A write may
+ * answer with no body at all.
+ */
 async function readXrpcResponse(res, label) {
   const text = await res.text();
   let parsed = null;
@@ -115,7 +122,10 @@ async function readXrpcResponse(res, label) {
   } catch {
     parsed = null;
   }
-  if (res.ok) return parsed ?? {};
+  if (res.ok) {
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+    throw httpError(502, `${label}: the host's answer couldn't be read`);
+  }
 
   const err = new Error(parsed?.message || `${label} failed (HTTP ${res.status})`);
   err.status = res.status;
@@ -349,11 +359,30 @@ async function credentialedGet(entry, hostOrigin, nsid, params) {
   return readXrpcResponse(res, nsid);
 }
 
+/**
+ * A page's rows under `key`. `null` is some hosts' empty list; a page with no
+ * list at all was never answered, and isn't somebody with nothing.
+ */
+function rowsOf(page, key) {
+  if (Array.isArray(page?.[key])) return page[key];
+  if (page?.[key] === null) return [];
+  throw httpError(502, `The host's answer had no ${key} in it`);
+}
+
+/** The next cursor, none after the last page. One seen before would read the same pages for ever. */
+function nextCursor(seen, page) {
+  const cursor = page.cursor || undefined;
+  if (seen.has(cursor)) throw httpError(502, "The host's list goes in a circle");
+  if (cursor) seen.add(cursor);
+  return cursor;
+}
+
 /** The DIDs holding a repo in a space, as the authority knows them. */
 async function listSpaceRepos(entry, spaceUri) {
   const parsed = parseSpaceUri(spaceUri);
   const host = await resolveSpaceHost(parsed.authority);
   const dids = [];
+  const seen = new Set();
   let cursor;
   do {
     const page = await credentialedGet(entry, host, 'com.atproto.space.listRepos', {
@@ -361,8 +390,8 @@ async function listSpaceRepos(entry, spaceUri) {
       limit: 100,
       cursor,
     });
-    for (const r of page?.repos || []) if (r?.did) dids.push(r.did);
-    cursor = page?.cursor;
+    for (const r of rowsOf(page, 'repos')) if (r?.did) dids.push(r.did);
+    cursor = nextCursor(seen, page);
   } while (cursor && dids.length < 1000);
   return dids;
 }
@@ -371,6 +400,7 @@ async function listSpaceRepos(entry, spaceUri) {
 async function listMemberRecords(entry, spaceUri, did, collection) {
   const host = await resolveRepoHost(did);
   const out = [];
+  const seen = new Set();
   let cursor;
   do {
     const page = await credentialedGet(entry, host, 'com.atproto.space.listRecords', {
@@ -380,7 +410,7 @@ async function listMemberRecords(entry, spaceUri, did, collection) {
       limit: 100,
       cursor,
     });
-    for (const r of page?.records || []) {
+    for (const r of rowsOf(page, 'records')) {
       out.push({
         did,
         collection: r.collection || collection,
@@ -390,7 +420,7 @@ async function listMemberRecords(entry, spaceUri, did, collection) {
         value: r.value ?? null,
       });
     }
-    cursor = page?.cursor;
+    cursor = nextCursor(seen, page);
   } while (cursor && out.length < 5000);
   return out;
 }

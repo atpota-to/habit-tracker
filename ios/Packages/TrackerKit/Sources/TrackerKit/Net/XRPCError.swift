@@ -3,8 +3,9 @@
 // two readings every caller shares.
 //
 // `XRPCError` is the JS `Error` the BFF agent throws, with its `status`,
-// `code` and the #166 scope tags; `HTTPStatusError` the one `didResolver.js`
-// and the catalogue throw (`err.status`); `PostgRESTError` the AppView's
+// `code` and the #166 scope tags, and a public host's refusal of a record;
+// `HTTPStatusError` the one the rest of `didResolver.js` and the catalogue
+// throw (`err.status`); `PostgRESTError` the AppView's
 // `error` value. The words of a message are the web's, verbatim: some are
 // matched on (`isRecordNotFound`), none is shown to people as it is.
 
@@ -48,37 +49,39 @@ public struct XRPCError: Error, Sendable, Hashable, CustomStringConvertible {
 
     public static let notAuthenticated = XRPCError(status: nil, code: nil, message: "Not authenticated")
 
-    /// The PDS answered that the record isn't there: `RecordNotFound`, a 404,
-    /// or a message matching `/could not locate record/i` (older PDS builds
-    /// answer 400 `InvalidRequest` with it).
+    /// The host said the record isn't there: `RecordNotFound`, or a message
+    /// matching `/could not locate record|record not found/i` (older PDS
+    /// builds answer 400 `InvalidRequest` with the first, others a 404 with
+    /// the second). Never the status alone: a server in front of the host says
+    /// 404 too, while the host is away.
     public var isRecordNotFound: Bool {
-        code == "RecordNotFound" || status == 404 || says("could not locate record")
+        code == "RecordNotFound" || Self.saysNoRecord(message)
     }
 
     /// The PDS refused a write because the record isn't the version it named
     /// (`swapRecord`): `InvalidSwap`, or its 400 "Record was at …".
     public var isSwapRefused: Bool {
-        code == "InvalidSwap" || (status == 400 && says("record was at"))
+        code == "InvalidSwap" || (status == 400 && Self.says(["record was at"], message))
     }
 
     public var description: String { message }
 
-    /// `/words/i` over the message. Without the `u` flag JS folds no
-    /// non-ASCII letter onto these, so only A to Z are folded.
-    private func says(_ words: String) -> Bool {
+    /// `/could not locate record|record not found/i`.
+    static func saysNoRecord(_ message: String) -> Bool {
+        says(["could not locate record", "record not found"], message)
+    }
+
+    /// `/one|another/i`. Without the `u` flag JS folds no non-ASCII letter onto
+    /// these, so only A to Z are folded.
+    private static func says(_ any: [String], _ message: String) -> Bool {
         let folded = message.utf8.map { (0x41...0x5A).contains($0) ? $0 + 0x20 : $0 }
-        return folded.firstRange(of: Array(words.utf8)) != nil
+        return any.contains { folded.firstRange(of: Array($0.utf8)) != nil }
     }
 }
 
-/// `trackerStore.js` and `firstRunProfile.js#isRecordNotFound` over any error:
-/// an `XRPCError` that says so, an `HTTPStatusError` 404; false for anything else.
+/// `utils/recordNotFound.js` over any error: an `XRPCError` that says so.
 public func isRecordNotFound(_ error: any Error) -> Bool {
-    switch error {
-    case let e as XRPCError: e.isRecordNotFound
-    case let e as HTTPStatusError: e.status == 404
-    default: false
-    }
+    (error as? XRPCError)?.isRecordNotFound == true
 }
 
 /// `trackerStore.js#isSwapRefused` over any error.
