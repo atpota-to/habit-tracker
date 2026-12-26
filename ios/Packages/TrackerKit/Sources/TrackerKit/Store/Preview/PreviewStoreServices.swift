@@ -174,6 +174,11 @@ public final class PreviewStoreServices: StoreServices {
     }
 
     @discardableResult
+    public func spaceGetRecord(space: String, did: String, collection: String, rkey: String) async throws -> RepoRecord? {
+        try reach()
+        return record(did: did, collection: collection, rkey: rkey, space: space)
+    }
+
     public func spacePutRecord(space: String, did: String, collection: String, rkey: String, record: JSONObject) async throws -> RateLimit? {
         try reach()
         put(record, did: did, collection: collection, rkey: rkey, space: space)

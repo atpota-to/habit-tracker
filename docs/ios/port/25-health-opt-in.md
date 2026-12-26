@@ -1681,7 +1681,8 @@ In `Store/TrackerStore+Health.swift` (02 file, 20 engine, this gate):
 3. **The view.** `effectiveEntriesByTracker`: for a tracker this device
    reads, its stored entries with each stored `auto` entry of a day replaced by
    the overlay entry of the same rkey (a stored session stands: it may carry a
-   note or its owner's times), plus the overlay entries that match no
+   note or its owner's times; one that starts at the same moment under another
+   key is the same, and isn't added), plus the overlay entries that match no
    stored entry; an overlay entry whose rkey matches a stored **manual**
    entry is dropped (a hand-logged number day keeps its entry, as C-9's
    diff skips it). For every other tracker, stored entries only. This

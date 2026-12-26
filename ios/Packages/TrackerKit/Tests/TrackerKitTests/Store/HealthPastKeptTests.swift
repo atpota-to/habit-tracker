@@ -150,6 +150,36 @@ import Testing
         #expect(host(t) == theirs && shown() == ["1200 Evening calm"])
     }
 
+    /// An app saves its sessions in Apple Health anew, under ids of their own:
+    /// each is one session still, here and in the account.
+    @Test(arguments: [12, 16])
+    func savedInAppleHealthAgain(_ d: Int) async {
+        await world.signIn()
+        let t = w.link("sit", "mindfulSession", copiesFrom: Self.day(14), pastFrom: Self.day(11), value: ["inputMethod": "clock"], collection: "time")
+        let first = Self.session(t, d)
+        var again = first
+        again.rkey = HealthDerivation.eventRkey(trackerURI: t.uri, uuid: "another")
+        w.health.setEvents("mindfulSession", [first])
+        await store.load()
+        await done()
+        await world.flush()
+        #expect(host(t).count == 1)
+        w.health.setEvents("mindfulSession", [again])
+        await store.healthChanged(["mindfulSession"], days: [Self.day(d)], deleted: ["u\(d)"])
+        await done()
+        await world.flush()
+        #expect(host(t).count == 1 && w.shown(t).count == 1)
+        // Linked again, all of it is agreed to anew.
+        w.device.update(t.uri) {
+            $0.receipt?.copy?.pastDone = nil
+            $0.receipt?.copy?.pastCopiedAt = nil
+        }
+        store.continueHealthPast()
+        await done()
+        await world.flush()
+        #expect(host(t).count == 1 && w.shown(t).count == 1)
+    }
+
     /// Today's figure, typed on the web or its copy corrected there, while this
     /// phone sleeps: woken by Apple Health, it writes over neither.
     @Test(arguments: ["typed before it was copied", "its copy corrected", "its copy as it was"])
@@ -199,6 +229,37 @@ import Testing
         await done()
         #expect(host(t) == (isCorrected ? ["18 = 70"] : []) && w.stored(t) == (isCorrected ? ["18 = 70"] : []))
         #expect(waiting() == 0 && world.messages.isEmpty)
+    }
+
+    /// The same in the private space, whose host takes no swap: a day of the past
+    /// and today's, both logged there since this phone last looked.
+    @Test func inTheSpaceToo() async {
+        await world.signIn()
+        let today = HealthWorld.today, days = [Self.day(14), Self.day(15), today]
+        for (i, d) in days.enumerated() { w.health.set("steps", d, Double(100 + i)) }
+        let uri = w.linkInSpace("steps", "steps", copiesFrom: today, day: Self.day(1), 1).tracker
+        w.device.update(uri) {
+            $0.history = .from(Self.day(14))
+            $0.receipt?.copy?.copyPast = true
+            $0.receipt?.copy?.pastFrom = Self.day(14)
+        }
+        world.network.isOnline = false
+        await store.load()
+        world.network.isOnline = true
+        world.services.fail { $0.puts(.entry) ? XRPCError(status: 503, code: "Down", message: "Down") : nil }
+        await store.load()
+        await done()
+        for d in [Self.day(14), today] {
+            world.host.put(["$type": .string("\(V.ns).entry"), "tracker": .string(uri), "trackerKind": "number", "date": .string(d), "value": 5000,
+                            "note": "mine", "createdAt": "2026-10-18T19:21:00.000Z"],
+                           did: V.me, collection: "\(V.ns).entry", rkey: deterministicEntryRkey(trackerUri: uri, date: d), space: V.personal)
+        }
+        await hostHasRoom()
+        await world.flush()
+        await done()
+        let held = world.host.records(did: V.me, collection: "\(V.ns).entry", space: V.personal).filter { $0.value["tracker"] == .string(uri) }
+            .map { "\(jsString($0.value["date"]).suffix(2)) = \($0.entry.value ?? 0)" }.sorted()
+        #expect(held == ["01 = 1", "14 = 5000", "15 = 101", "18 = 5000"] && waiting() == 0)
     }
 
     /// Copying is stopped while the host is asked what a copy would go over.

@@ -546,16 +546,19 @@ private extension TrackerStore {
     func send(_ op: OutboxOp) async throws -> RateLimit? {
         switch (op.type, op.space) {
         case (.put, let space?):
+            // No swap there: what it would go over is looked at just before.
+            if op.isHealthCopy, let held = try await heldNow(op), op.isNewCopy || !jsTruthy(held.value["auto"]) { throw CopyTaken() }
             return try await services.spacePutRecord(space: space, did: op.did, collection: op.collection, rkey: op.rkey,
                                                      record: op.record ?? [:])
         case (.put, nil):
             return try await services.putRecord(did: op.did, collection: op.collection, rkey: op.rkey, record: op.record ?? [:],
                                                 swap: op.isHealthCopy ? try await replaced(by: op) : nil)
         case (.delete, let space?):
+            try await checkTakesACopy(op)
             try await services.spaceDeleteRecord(space: space, did: op.did, collection: op.collection, rkey: op.rkey)
             return nil
         case (.delete, nil):
-            if op.origin == Self.healthOrigin, op.base != nil, let held = try await heldNow(op), !Self.isOnlyACopy(held) { throw CopyTaken() }
+            try await checkTakesACopy(op)
             try await services.deleteRecord(did: op.did, collection: op.collection, rkey: op.rkey)
             return nil
         }
@@ -571,13 +574,23 @@ private extension TrackerStore {
         return held.cid.flatMap { $0.isEmpty ? nil : .version($0) }
     }
 
+    /// A pass's delete is of the copy, never of what someone made of it since.
+    private func checkTakesACopy(_ op: OutboxOp) async throws {
+        guard op.origin == Self.healthOrigin, op.base != nil, let held = try await heldNow(op) else { return }
+        if !Self.isOnlyACopy(held) { throw CopyTaken() }
+    }
+
     /// The entry the host has now where a copy goes or is taken out; nil for
     /// none, or where it won't say.
     private func heldNow(_ op: OutboxOp) async throws -> RepoRecord? {
         let generation = generation
         var held: RepoRecord?
         do {
-            held = try await services.getRecord(did: op.did, collection: op.collection, rkey: op.rkey)
+            held = if let space = op.space {
+                try await services.spaceGetRecord(space: space, did: op.did, collection: op.collection, rkey: op.rkey)
+            } else {
+                try await services.getRecord(did: op.did, collection: op.collection, rkey: op.rkey)
+            }
         } catch where isRecordNotFound(error) || !retryable(error, online: isOnline) {}
         // Copying may have been stopped, or the day logged here, meanwhile.
         guard generation == self.generation, outbox.op(forKey: op.key)?.id == op.id, healthHold(op) == nil else { throw CopyWithdrawn() }

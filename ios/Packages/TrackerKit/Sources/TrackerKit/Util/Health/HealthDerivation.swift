@@ -87,20 +87,28 @@ public enum HealthDerivation {
     /// A tracker's entries as this device shows them (25 §9.5 step 3): the
     /// stored ones, a day's copied figure as Apple Health has it now, and what
     /// was never copied. A copied session is shown as stored: its owner may
-    /// have written on it, or changed its times. In entry-time order.
+    /// have written on it, or changed its times. One that starts at the same
+    /// moment as a copy is that session, saved in Apple Health again. In
+    /// entry-time order.
     public static func view(stored: [EntryRef], overlay: [EntryRef], of tracker: TrackerRef) -> [EntryRef] {
         guard !overlay.isEmpty else { return stored }
         let read = Dictionary(overlay.map { ($0.rkey, $0) }, uniquingKeysWith: { _, last in last })
         let oneADay = tracker.substrate?.usesDayRkey == true
-        var held: Set<String> = [], days: Set<String> = []
+        var held: Set<String> = [], days: Set<String> = [], starts: Set<String> = []
         var rows = stored.map { entry in
             held.insert(entry.rkey)
-            if jsTruthy(entry.value["auto"]) { return oneADay ? read[entry.rkey] ?? entry : entry }
+            if jsTruthy(entry.value["auto"]) {
+                if oneADay { return read[entry.rkey] ?? entry }
+                if let start = entry.value["startedAt"]?.stringValue { starts.insert(start) }
+                return entry
+            }
             // Another client may have logged the day under a key of its own.
             if oneADay, let day = entry.value["date"]?.stringValue { days.insert(day) }
             return entry
         }
-        rows += read.values.filter { !held.contains($0.rkey) && !days.contains($0.value["date"]?.stringValue ?? "") }
+        rows += read.values.filter {
+            !held.contains($0.rkey) && !days.contains($0.value["date"]?.stringValue ?? "") && !starts.contains($0.value["startedAt"]?.stringValue ?? "")
+        }
         return rows.inEntryOrder()
     }
 

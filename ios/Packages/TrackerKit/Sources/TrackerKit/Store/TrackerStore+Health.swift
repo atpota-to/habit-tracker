@@ -468,7 +468,7 @@ extension TrackerStore {
             ops.removeAll { $0.date == today }
             copyTodayLater(uri, after: left)
         }
-        if tracker.substrate?.usesDayRkey != true { ops.removeAll { op in held.contains { $0.rkey == op.rkey && isLeft($0, by: op) } } }
+        if tracker.substrate?.usesDayRkey != true { ops = Self.sessionOps(ops, held: held) }
         guard !ops.isEmpty else { return }
         if ops.contains(where: { $0.date == today }) { healthSession.todayCopiedAt[uri] = timers.now }
         var gone: [String] = [], puts: [(rkey: String, value: JSONObject)] = []
@@ -481,12 +481,20 @@ extension TrackerStore {
         keepCopies(puts, deleting: gone, of: tracker)
     }
 
-    /// A session is copied once. Apple Health never changes one, so other times
-    /// or another category are its owner's; and one with a note stays when it
-    /// goes from there, as a workout does (I-85).
-    private func isLeft(_ held: RepoRecord, by op: AutoEntryDiff.Op) -> Bool {
-        if case .put = op { return true }
-        return !Self.isOnlyACopy(held)
+    /// What there is to do of a pass's changes to sessions. One is copied once:
+    /// Apple Health never changes it, so other times or another category are
+    /// its owner's, and one that starts at the same moment is the same, saved
+    /// there again. One with a note stays when it goes from there, as a workout
+    /// does (I-85).
+    private static func sessionOps(_ ops: [AutoEntryDiff.Op], held: [RepoRecord]) -> [AutoEntryDiff.Op] {
+        let byRkey = Dictionary(held.map { ($0.rkey, $0) }, uniquingKeysWith: { _, last in last })
+        var gone: Set<String> = []
+        for case .delete(let rkey, _) in ops where byRkey[rkey].map(isOnlyACopy) == true { gone.insert(rkey) }
+        let starts = Set(held.lazy.filter { jsTruthy($0.value["auto"]) && !gone.contains($0.rkey) }.compactMap { $0.value["startedAt"]?.stringValue })
+        return ops.filter { op in
+            guard case .put(let session) = op else { return gone.contains(op.rkey) }
+            return byRkey[op.rkey] == nil && !starts.contains(session.fields["startedAt"]?.stringValue ?? "")
+        }
     }
 
     /// Is an entry as the app copied it? A day corrected by hand is `auto` no
