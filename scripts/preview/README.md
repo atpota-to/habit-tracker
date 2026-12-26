@@ -710,6 +710,7 @@ node scripts/preview/shoot.mjs / --variant deleting:refused --size both --theme 
 node scripts/preview/shoot.mjs / --variant deleting:silent --click "Try again" --click "Try again" --tag thrice
 node scripts/preview/shoot.mjs / --variant deleting:records --accounts --click Accounts --tag accounts
 node scripts/preview/shoot.mjs /settings/delete-account --click "Delete my data" --click "Delete it all" --tag run
+node scripts/preview/shoot.mjs / --variant deleted:heard --size both --focus-walk   # its toast covers nothing on the landing
 ```
 
 `--all` shoots the page, the question (at `/trackers`), the privacy policy
