@@ -104,6 +104,9 @@ extension EnvironmentValues {
         // A new tracker is another page, and what is copied is asked of Apple
         // Health first (`scope`).
         case .newTracker, .reviewCopied: nil
+        // Its first day is asked of Apple Health first too, and nothing offers
+        // either until there is one to say.
+        case .history, .stopPast: nil
         }
         guard let flow else { return nil }
         self.init(flow, .tracker(tracker.uri), tools: tools)
@@ -295,6 +298,7 @@ extension HealthLinkModel {
         case .confirmStop: stop.title
         case .confirmCopy: copy.title
         case .explain, .waiting: HealthWords.explainerTitle
+        case .history: HealthWords.pastTitle
         case .outcome, .closed:
             HealthWords.outcomeTitle(flow.outcome ?? .failed, name: facts.name, takeOver: flow.origin == .takeOver, device)
         }

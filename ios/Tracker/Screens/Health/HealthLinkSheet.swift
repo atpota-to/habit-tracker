@@ -29,6 +29,8 @@ struct HealthLinkSheet: View {
         case .confirmStop: HealthStopStep(model: model)
         case .confirmCopy: HealthCopyStep(model: model)
         case .explain, .waiting: HealthExplainStep(model: model)
+        // No flow comes to it: `HealthLinkFlow.wantsPast` is false.
+        case .history: EmptyView()
         case .outcome, .closed: HealthOutcomeStep(model: model)
         }
     }

@@ -116,10 +116,15 @@ public struct CopyConsent: Sendable, Hashable, Codable {
     /// When this device finished copying those earlier days, which it does
     /// once; nil until then, and in the file only once it is said.
     public var pastCopiedAt: String?
+    /// The past workouts it is for, by rkey (26 §2.1); nil: none by name.
+    public var picked: Set<String>?
+    /// Days and sessions: down to which day their past has been copied, so
+    /// that none from it on is ever copied again; nil: none yet.
+    public var pastDone: String?
 
     public init(metric: String, sport: String? = nil, confirmedAt: String, wordsVersion: Int, from: String, copyPast: Bool,
                 pastFrom: String? = nil, repo: HealthRepo, origin: ConsentOrigin, scope: HealthCopyScope? = nil,
-                pastCopiedAt: String? = nil) {
+                pastCopiedAt: String? = nil, picked: Set<String>? = nil, pastDone: String? = nil) {
         self.metric = metric
         self.sport = sport
         self.confirmedAt = confirmedAt
@@ -131,6 +136,8 @@ public struct CopyConsent: Sendable, Hashable, Codable {
         self.origin = origin
         self.scope = scope
         self.pastCopiedAt = pastCopiedAt
+        self.picked = picked
+        self.pastDone = pastDone
     }
 }
 
@@ -174,15 +181,23 @@ public struct HealthDeviceEntry: Sendable, Hashable, Codable {
     /// asked. Only for what the screens offer: what is saved asks again.
     public var savesHere: Bool
     public var receipt: HealthReceipt?
+    /// How far back days and sessions fill in (26 §2.1); nil: as it was before
+    /// that was asked, the year up to the day it was linked.
+    public var history: HealthHistory?
+    /// The past workouts brought in here, by rkey; nil: none.
+    public var picked: Set<String>?
 
     public init(syncHere: Bool = false, metric: String? = nil, localLink: JSONObject? = nil,
-                limitedFrom: String? = nil, savesHere: Bool = false, receipt: HealthReceipt? = nil) {
+                limitedFrom: String? = nil, savesHere: Bool = false, receipt: HealthReceipt? = nil,
+                history: HealthHistory? = nil, picked: Set<String>? = nil) {
         self.syncHere = syncHere
         self.metric = metric
         self.localLink = localLink
         self.limitedFrom = limitedFrom
         self.savesHere = savesHere
         self.receipt = receipt
+        self.history = history
+        self.picked = picked
     }
 
     public var link: HealthLink? { localLink.map(HealthLink.init(raw:)) }
