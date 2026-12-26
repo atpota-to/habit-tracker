@@ -13,6 +13,9 @@
  *     write; it never reads as an empty space
  *   utils/eachCursor.js   a listing whose cursors go in a circle fails, in
  *     every reader of one; Bluesky follows stop with what came
+ *   state/challengeDevice.js   signing out, or taking an account off the
+ *     device, takes its challenge notes and the challenges it read along, and
+ *     nothing still on its way puts them back
  *   utils/images.js   no picked file goes up as it is: every one is drawn
  *     again, in the format that keeps it, under the cap
  *
@@ -58,13 +61,18 @@ async function thrown(fn) {
 const ends = (p, what, ms = 2000) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(`${what}: never ended`)), ms).unref())])
 
 /**
- * Bundle `rel` with esbuild and import it, a fresh copy each time. `stubs`
+ * Bundle `rel` with esbuild and import it, a fresh copy each time; `{ Name:
+ * rel }` for several that share their modules, each under its name. `stubs`
  * maps a path suffix ("services/feedService.js", "react") to a module's source.
  */
 async function load(rel, stubs = {}) {
   if (!esbuild) throw new Error('esbuild is not installed (npm install)')
+  const entry =
+    typeof rel === 'string'
+      ? { entryPoints: [path.join(ROOT, rel)] }
+      : { stdin: { contents: Object.entries(rel).map(([name, at]) => `export * as ${name} from ${JSON.stringify(`./${at}`)}`).join('\n'), resolveDir: ROOT } }
   const out = await esbuild.build({
-    entryPoints: [path.join(ROOT, rel)],
+    ...entry,
     bundle: true,
     write: false,
     format: 'esm',
@@ -421,6 +429,58 @@ await check('one you can see through stays see-through, and every one under the 
   await withCanvas({ pictures: {} }, async () => {
     eq((await thrown(() => I.prepareImage(picked('notes.jpg', 'image/jpeg'))))?.message, 'That image couldn’t be read. Try another.', 'never sent as it is')
   })
+})
+
+/* ------------------------------------------- what an account leaves behind */
+
+/** This device's storage, `kept` in it. */
+function device(kept = {}) {
+  const all = new Map(Object.entries(kept))
+  globalThis.localStorage = {
+    getItem: (k) => all.get(k) ?? null,
+    setItem: (k, v) => void all.set(k, String(v)),
+    removeItem: (k) => void all.delete(k),
+    key: (i) => [...all.keys()][i] ?? null,
+    get length() {
+      return all.size
+    },
+  }
+  return all
+}
+
+await check('signing out takes the challenge notes and the challenges read along; another account’s stay its own', async () => {
+  const MIRA = 'did:plc:mira'
+  const theirs = `at://${MIRA}/to.atpota.tracker.challenge/3kc1`
+  const keys = (did) => [`tracker-challenge-notes-${did}`, `tracker-challenges-read-${did}`]
+  const kept = {}
+  for (const did of [ME, MIRA, 'did:plc:sam']) {
+    for (const k of keys(did)) kept[k] = JSON.stringify({ [theirs]: k.includes('notes') ? [{ text: 'Rowan' }] : { name: 'October' } })
+    kept[`tracker-share-${did}`] = '{"counts":{},"posted":{},"milestones":{"x::goal":true}}'
+  }
+  const all = device(kept)
+  const saved = globalThis.fetch
+  let answer
+  const held = new Promise((r) => (answer = r))
+  globalThis.fetch = async (url) => (String(url).includes('getRecord') ? (await held, json({ uri: theirs, value: { name: 'November' } })) : json({ id: MIRA, service: [{ id: '#atproto_pds', serviceEndpoint: 'https://mira.test' }] }))
+  try {
+    const { Store, Read } = await load({ Store: 'src/state/trackerStore.js', Read: 'src/hooks/useChallengeRecord.js' })
+    const client = { agent: agentThrough(() => json({ records: [] })), addEventListener() {} }
+    Store.initTrackers(client.agent, ME, 'me.test')
+    eq(Read.cachedChallenge(theirs, ME)?.value.name, 'October', 'kept from an earlier visit')
+    const reading = Read.readChallenge(theirs, { did: ME, force: true })
+    await new Promise((r) => setTimeout(r, 5))
+    Store.resetTrackers({ forgetSnapshot: true })
+    answer()
+    await reading
+    const left = (did) => keys(did).filter((k) => all.has(k))
+    eq([left(ME), left(MIRA).length], [[], 2], 'the account you were in, a read of its landing after it')
+    Store.forgetAccountOnDevice(MIRA)
+    eq([left(MIRA), left('did:plc:sam').length], [[], 2], 'and another one taken off the device')
+    eq([...all.keys()].filter((k) => k.startsWith('tracker-share-')).length, 3, 'which milestones were posted stays, or the next sign-in would post them again')
+  } finally {
+    globalThis.fetch = saved
+    delete globalThis.localStorage
+  }
 })
 
 /* ---------------------------------------------------------------- result */
