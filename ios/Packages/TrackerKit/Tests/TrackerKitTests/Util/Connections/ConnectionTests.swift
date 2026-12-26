@@ -218,6 +218,18 @@ import Testing
         #expect(Connections.localDateOf("soon", cal: Self.london) == nil && Connections.localDateOf("2026-02-30", cal: Self.london) == nil)
     }
 
+    /// The day a read that stopped at its limit stopped in, whatever the last
+    /// record it read is dated.
+    @Test func theDayACappedReadStoppedIn() {
+        let config = Self.config(["collection": "a.b.c", "dateField": "at"])
+        let record = { (day: String) in JSONValue.object(["at": .string("\(day)T10:00:00.000Z")]) }
+        let read = ["2026-10-18", "2026-10-17", "2026-10-15"].flatMap { Array(repeating: record($0), count: 10) }
+        #expect(Connections.reachedDay(read, connection: config, cal: Self.london) == "2026-10-15")
+        #expect(Connections.reachedDay(read + [record("2026-08-03"), [:]], connection: config, cal: Self.london) == "2026-10-15")
+        #expect(Connections.reachedDay([], connection: config, cal: Self.london) == nil)
+        #expect(Connections.reachedDay([["createdAt": "2026-10-18T10:00:00.000Z"]], connection: nil, cal: Self.london) == "2026-10-18")
+    }
+
     /// Node: every operator over a text, a number, a list, null and nothing.
     @Test func conditions() {
         let rec: JSONValue = ["lang": "en", "n": 12, "langs": ["en", "pt-BR", .null], "none": .null, "blank": "", "list": [],

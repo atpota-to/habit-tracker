@@ -6,7 +6,9 @@
 // never touched (`AutoEntryDiff`).
 //
 // A sync reads its source over the network and never goes through the outbox:
-// what it couldn't read is counted by the next one, after the next load.
+// what it couldn't read is counted by the next one, after the next load. It
+// reads the newest records first, and at most so far: what a read that stopped
+// there may change is `AutoEntryDiff.Cut`'s to say.
 
 import Foundation
 
@@ -24,8 +26,10 @@ public extension TrackerStore {
                               capped givenCapped: Bool = false) async -> ConnectionSyncResult {
         guard let did else { return ConnectionSyncResult(ok: false) }
         let current = currentTracker(tracker.uri) ?? tracker
+        // An archived tracker waits: its days are counted once it is back.
         guard current.substrate?.isConnectable == true, let connection = current.tracker.connection,
-              jsTruthy(connection.raw["collection"]), syncing.insert(current.uri).inserted else {
+              jsTruthy(connection.raw["collection"]), !current.tracker.isArchived,
+              syncing.insert(current.uri).inserted else {
             return ConnectionSyncResult(ok: false)
         }
         let generation = generation
@@ -45,14 +49,37 @@ public extension TrackerStore {
         }
         // Deleted while its source was read, its entries' deletes are queued,
         // and a put under one of their rkeys would bring it back.
-        guard generation == self.generation, currentTracker(current.uri) != nil else {
+        guard generation == self.generation, let held = currentTracker(current.uri), !held.tracker.isArchived else {
             return ConnectionSyncResult(ok: false)
+        }
+        let live = held.tracker.connection.flatMap { jsTruthy($0.raw["collection"]) ? $0 : nil }
+        if let live, !Self.isSame(live, connection) {
+            // Told to count something else meanwhile: what was read is the old
+            // count. The sync that change asked for came while this one was
+            // reading.
+            Task {
+                guard generation == self.generation else { return }
+                await syncConnectedTracker(held)
+            }
+            return ConnectionSyncResult(ok: false)
+        }
+        var cut: AutoEntryDiff.Cut?
+        if read.capped {
+            let isRecount = recounts.contains(current.uri)
+            let firstTimes = Connections.metricText(connection.raw) == "distinct" && !isRecount
+            cut = AutoEntryDiff.Cut(reached: Connections.reachedDay(read.records, connection: connection, cal: clock.cal),
+                                    firstTimesFrom: !firstTimes ? nil : jsTruthy(connection.raw["backfilledAt"]) ? "" : connectedDay,
+                                    isRecount: isRecount)
         }
         let derived = Connections.deriveEntries(read.records, connection: connection, scale: current.tracker.scale ?? 0,
                                                 since: history ? nil : connectedDay, cal: clock.cal)
-        let ops = AutoEntryDiff.diff(derived: derived.map { AutoEntryDiff.Derived($0, of: current.uri) },
+        var ops = AutoEntryDiff.diff(derived: derived.map { AutoEntryDiff.Derived($0, of: current.uri) },
                                      existing: entries(for: current.uri),
-                                     mode: history ? .history(capped: read.capped) : .forward(connectedDay: connectedDay))
+                                     mode: history ? .history(cut: cut) : .forward(connectedDay: connectedDay, cut: cut))
+        // Disconnected meanwhile, what it counted is kept and none of it is
+        // taken away: the days are the owner's now.
+        if live == nil { ops.removeAll { if case .delete = $0 { true } else { false } } }
+        recounts.remove(current.uri)
         guard !ops.isEmpty else { return ConnectionSyncResult(ok: true, capped: read.capped, changed: 0) }
 
         let entry = TrackerCollection.entry
@@ -105,13 +132,16 @@ public extension TrackerStore {
     // MARK: Bringing in past history
 
     /// Counts the whole collection, days before it was connected too, and
-    /// notes when, so the days brought in are kept.
+    /// notes when, so the days brought in are kept. Only on the connection it
+    /// was for: disconnected meanwhile, that would connect it again.
     @discardableResult
     func backfillConnectedTracker(_ tracker: RepoRecord) async -> ConnectionSyncResult {
         let generation = generation
+        let asked = (currentTracker(tracker.uri) ?? tracker).tracker.connection
         let result = await syncConnectedTracker(tracker, history: true)
-        guard result.ok, generation == self.generation,
-              var connection = (currentTracker(tracker.uri)?.tracker.connection ?? tracker.tracker.connection)?.raw else { return result }
+        guard result.ok, generation == self.generation, let asked, let held = currentTracker(tracker.uri)?.tracker.connection,
+              Self.isSame(held, asked) else { return result }
+        var connection = held.raw
         connection["backfilledAt"] = .string(nowIso)
         updateTracker(tracker, ["connection": .set(.object(connection))])
         return result
@@ -122,7 +152,7 @@ public extension TrackerStore {
     /// happened.
     @discardableResult
     func backfillWithFeedback(_ tracker: RepoRecord) async -> ConnectionSyncResult {
-        guard !noAccount else { return ConnectionSyncResult(ok: false) }
+        guard !noAccount, !refuseArchived(tracker) else { return ConnectionSyncResult(ok: false) }
         let generation = generation
         let result = await backfillConnectedTracker(tracker)
         guard generation == self.generation else { return result }
@@ -153,6 +183,10 @@ public extension TrackerStore {
         if isSame {
             if let day = held?["connectedAt"], jsTruthy(day) { next["connectedAt"] = day }
             if let stamp = held?["backfilledAt"], jsTruthy(stamp), !jsTruthy(next["backfilledAt"]) { next["backfilledAt"] = stamp }
+        }
+        if let held, jsTruthy(held["collection"]),
+           ConnectionForm.definitionChanged(ConnectionConfig(raw: held), ConnectionConfig(raw: next)) {
+            recounts.insert(tracker.uri)
         }
         updateTracker(tracker, ["connection": .set(.object(next))])
         await refreshConnection(tracker)
@@ -200,11 +234,16 @@ extension TrackerStore {
         }
     }
 
+    /// Two connections that count the same from the same day on.
+    private static func isSame(_ a: ConnectionConfig, _ b: ConnectionConfig) -> Bool {
+        !ConnectionForm.definitionChanged(a, b) && a.raw["connectedAt"] == b.raw["connectedAt"]
+    }
+
     /// After every load: each connected tracker, from the day it was
-    /// connected.
+    /// connected. Not an archived one.
     func syncAllConnections(_ trackers: [RepoRecord]) async {
         let generation = generation
-        for tracker in trackers where Connections.hasConnection(tracker) {
+        for tracker in trackers where Connections.hasConnection(tracker) && !tracker.tracker.isArchived {
             await syncConnectedTracker(tracker)
             guard generation == self.generation else { return }
         }

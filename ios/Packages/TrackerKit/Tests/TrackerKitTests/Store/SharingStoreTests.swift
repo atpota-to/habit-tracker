@@ -94,6 +94,35 @@ import Testing
         }
     }
 
+    /// The posts that are due, as the web's ledger has them.
+    @Test func waiting() throws {
+        typealias Waiting = ShareLedger.Waiting
+        let ledger = ShareLedger(kv: kv)
+        #expect(ledger.waiting(did: Self.did).isEmpty)
+        let log = Waiting(uri: Self.run, event: "log:e2", entry: "e2", day: "2026-10-18", post: "3kb")
+        let goal = Waiting(uri: Self.run, event: "goal", entry: "e1", day: "2026-10-18", post: "3ka")
+        let step = Waiting(uri: Self.swim, event: "log:m1", step: "m1", day: "2026-10-18", post: "3kc")
+        for share in [log, goal, step] { ledger.hold(share, did: Self.did) }
+        #expect(ledger.waiting(did: Self.did) == [goal, log, step], "the first due first")
+        #expect(try stored().objectValue?["waiting"]?.objectValue?["\(Self.run)::goal"]
+            == ["uri": .string(Self.run), "event": "goal", "entry": "e1", "day": "2026-10-18", "post": "3ka"])
+        #expect(goal.isMilestone && !log.isMilestone && !step.isMilestone)
+
+        // Due again, it keeps the key it was tried with.
+        ledger.hold(Waiting(uri: Self.run, event: "goal", entry: "e9", day: "2026-10-20", post: "3kz"), did: Self.did)
+        #expect(ShareLedger(kv: kv).waiting(did: Self.did).first
+            == Waiting(uri: Self.run, event: "goal", entry: "e9", day: "2026-10-20", post: "3ka"))
+        for share in [goal, step] { ledger.drop(share, did: Self.did) }
+        #expect(ledger.waiting(did: Self.did) == [log])
+        ledger.hold(log, did: "")
+        #expect(ledger.waiting(did: "").isEmpty)
+
+        for junk in [#"{"waiting":7}"#, #"{"waiting":{"a":null,"b":{"uri":"x"},"c":[1]}}"#] {
+            kv.setString(junk, forKey: ShareLedger.key(did: Self.did))
+            #expect(ledger.waiting(did: Self.did).isEmpty, "\(junk)")
+        }
+    }
+
     // MARK: Posting as you log
 
     typealias V = StoreVectors
@@ -110,9 +139,9 @@ import Testing
 
     /// An account whose composer is open, with one tracker that shares.
     private func sharing(_ share: JSONObject, _ value: JSONObject = [:], as substrate: Substrate = .number, rkey: String = "run",
-                         in space: String? = nil, now: String = "2026-10-18T19:20:00.000Z")
+                         in space: String? = nil, now: String = "2026-10-18T19:20:00.000Z", on device: StoreWorld.Device? = nil)
         async -> (world: StoreWorld, composer: Composer, tracker: RepoRecord) {
-        let world = StoreWorld(now: now, locale: "en_US")
+        let world = StoreWorld(on: device, now: now, locale: "en_US")
         let composer = Composer(world)
         await world.signIn()
         var record: JSONObject = ["name": "Run", "inputMethod": "value", "scale": 0, "share": .object(share),
@@ -192,7 +221,7 @@ import Testing
             as [(String, JSONObject)] {
             let (world, composer, run) = await sharing(every, value)
             #expect(!world.store.logNumber(run, value: 5).ok, "\(name)")
-            world.store.maybeAutoShare(run, number: (5, "2026-10-18"))
+            world.store.maybeAutoShare(run, entry: deterministicEntryRkey(trackerUri: run.uri, date: "2026-10-18"))
             #expect(composer.asked.isEmpty && ledger(world).isEmpty, "\(name)")
         }
         // Paused for the account, then on again.
@@ -305,7 +334,7 @@ import Testing
         let row = V.row("entry", "r1", ["tracker": .string(ride.uri), "trackerKind": "dataset", "date": "2026-12-16",
                                         "fields": PartsWorld.json([("km", 10), ("hr", 190)]), "createdAt": "2026-12-16T08:00:00.000Z"])
         world.store.entriesByTracker = [ride.uri: [row]]
-        world.store.maybeAutoShare(ride)
+        world.store.maybeAutoShare(ride, entry: "r1")
         #expect(composer.asked.count == asked && latched(world, ride).count == asked, "\(composer.messages)")
     }
 
@@ -410,18 +439,200 @@ import Testing
 
     // MARK: Posting
 
-    /// The log is kept and nothing is said; nothing tries it again.
+    /// An account whose tracker has had its first post, so the rest go by
+    /// themselves, and is on its host too.
+    private func posting(_ share: JSONObject, _ value: JSONObject = [:], as substrate: Substrate = .number)
+        async -> (world: StoreWorld, composer: Composer, tracker: RepoRecord) {
+        let made = await sharing(share, value, as: substrate)
+        made.world.host.put(made.tracker.value, did: V.me, collection: made.tracker.collection, rkey: made.tracker.rkey)
+        made.world.store.markTrackerShared(made.tracker.uri)
+        return made
+    }
+
+    private func go(_ online: Bool, _ world: StoreWorld) async {
+        world.network.isOnline = online
+        world.sync.set(online: online)
+        world.store.connectivityChanged(online: online)
+        await world.settle()
+    }
+
+    /// What is on the host.
+    private func posted(_ world: StoreWorld) -> [String] {
+        world.host.records(did: V.me, collection: PostService.collection).compactMap { $0.value["text"]?.stringValue }.sorted()
+    }
+
+    private static let toThree: JSONObject = ["goal": ["type": "reach", "aggregation": "sum", "targetValue": 3]]
+
+    /// A post that fails for want of an answer says nothing, stays due, and
+    /// goes at the next chance under the same key, once.
     @Test func aPostThatFails() async {
-        let (world, composer, run) = await sharing(["enabled": true, "every": 1])
-        world.store.markTrackerShared(run.uri)
+        let (world, composer, run) = await posting(["enabled": true, "every": 1])
         world.services.fail { $0.collection == PostService.collection ? StoreWorld.error(502) : nil }
         #expect(world.store.logNumber(run, value: 5).ok)
         await world.settle()
-        #expect(world.services.posts.count == 1 && world.messages.isEmpty && composer.asked.isEmpty)
+        #expect(world.services.posts.count == 1 && world.messages.isEmpty && composer.asked.isEmpty && posted(world).isEmpty)
         #expect(!world.store.entries(for: run.uri).isEmpty && !world.queued.contains { $0.collection == PostService.collection })
         world.services.answer()
-        await world.flush()
+        await world.store.refresh()
+        await world.settle()
+        #expect(posted(world) == ["Logged Run: 5"] && world.messages == ["Shared to Bluesky"])
+        #expect(Set(world.services.posts.map(\.rkey)).count == 1 && world.services.posts[0].rkey != nil)
+        await world.store.refresh()
+        await world.settle()
+        #expect(world.services.posts.count == 2 && world.shares.waiting(did: V.me).isEmpty)
+    }
+
+    /// A milestone reached offline counts as shared only once its post is up.
+    @Test func aGoalMetOffline() async {
+        let (world, _, run) = await posting(Self.onGoal, Self.toThree)
+        await go(false, world)
+        world.store.logNumber(run, value: 3)
+        await world.settle()
+        #expect(world.services.posts.isEmpty && latched(world, run).isEmpty)
+        await go(true, world)
+        #expect(posted(world) == ["Hit my goal on Run: 3 of 3."] && latched(world, run) == ["goal"])
+        world.store.logNumber(run, value: 1, date: "2026-10-17")
+        await go(true, world)
         #expect(world.services.posts.count == 1)
+    }
+
+    /// The app closed before it could go: the next launch sends it. So does
+    /// the next log.
+    @Test func aLaunchOrALogLater() async {
+        let device = StoreWorld.Device()
+        let (first, _, run) = await sharing(Self.onGoal, Self.toThree, on: device)
+        first.host.put(run.value, did: V.me, collection: run.collection, rkey: run.rkey)
+        first.store.markTrackerShared(run.uri)
+        await go(false, first)
+        first.store.logNumber(run, value: 3)
+        await first.settle()
+        first.store.persist()
+        first.snapshots.persistNow()
+        let next = StoreWorld(on: device, services: first.services, locale: "en_US", launch: 1)
+        await next.signIn()
+        #expect(posted(next) == ["Hit my goal on Run: 3 of 3."] && latched(next, run) == ["goal"])
+
+        let (world, _, swim) = await posting(Self.onGoal, Self.toThree)
+        world.services.fail { $0.collection == PostService.collection ? StoreWorld.error(503) : nil }
+        world.store.logNumber(swim, value: 3)
+        await world.settle()
+        world.services.answer()
+        world.store.logNumber(swim, value: 1, date: "2026-10-17")
+        await world.settle()
+        #expect(posted(world) == ["Hit my goal on Run: 4 of 3."])
+    }
+
+    /// The host took it and the answer never came: asked again, it is the same
+    /// post.
+    @Test func anAnswerLost() async {
+        let (world, _, run) = await posting(Self.onGoal, Self.toThree)
+        // The next post waits, lands, and says it didn't.
+        let gate = world.services.hold { $0.collection == PostService.collection }
+        world.store.logNumber(run, value: 3)
+        await world.settle()
+        guard let post = world.services.posts.first else { return #expect(Bool(false), "nothing was sent") }
+        _ = try? await world.host.sendComposedPost(did: V.me, post: post)
+        gate.open(StoreWorld.error(nil))
+        await world.settle()
+        #expect(world.messages.isEmpty && latched(world, run).isEmpty)
+        await world.store.refresh()
+        await world.settle()
+        #expect(posted(world).count == 1 && world.services.posts.count == 2 && latched(world, run) == ["goal"])
+    }
+
+    /// Its words are about its own day: after it a log's post is let go, and a
+    /// milestone waits for the next log that finds it met.
+    @Test func theDayAfter() async {
+        let (world, _, run) = await posting(Self.onGoal, Self.toThree)
+        await go(false, world)
+        world.store.logNumber(run, value: 3)
+        world.clock.advance(seconds: 86400)
+        await go(true, world)
+        #expect(world.services.posts.isEmpty && latched(world, run).isEmpty)
+        world.store.logNumber(run, value: 1)
+        await world.settle()
+        #expect(posted(world) == ["Hit my goal on Run: 4 of 3."] && latched(world, run) == ["goal"])
+
+        let (other, _, swim) = await posting(["enabled": true, "every": 1])
+        await go(false, other)
+        other.store.logNumber(swim, value: 3)
+        other.clock.advance(seconds: 86400)
+        await go(true, other)
+        #expect(other.services.posts.isEmpty && other.shares.waiting(did: V.me).isEmpty)
+    }
+
+    /// What it says isn't so any more, or it may no longer be said.
+    @Test(arguments: ["cleared", "off", "all off", "archived", "deleted"])
+    func undoneBeforeItGoes(_ how: String) async {
+        let (world, _, run) = await posting(Self.onGoal, Self.toThree)
+        await go(false, world)
+        let store = world.store
+        store.logNumber(run, value: 3)
+        switch how {
+        case "cleared": store.clearDay(run)
+        case "off": store.saveShareConfig(run, ShareConfig(raw: ["enabled": false, "trigger": "goal"]))
+        case "all off": await store.setAutoShareEnabled(false)
+        case "archived": store.toggleArchive(run)
+        default: await store.deleteTracker(run)
+        }
+        await go(true, world)
+        #expect(world.services.posts.isEmpty && latched(world, run).isEmpty)
+    }
+
+    /// Each log's post waits, with its words as they are when it goes; the
+    /// same words aren't posted twice, and it is said once.
+    @Test func severalWaiting() async throws {
+        let (world, _, garden) = await posting(["enabled": true, "every": 1], ["name": "Garden", "inputMethod": "note"], as: .list)
+        await go(false, world)
+        for line in ["Garlic", "Leeks", "Kale"] { world.store.addListEntry(garden, text: line) }
+        let rows = world.store.entries(for: garden.uri)
+        world.store.editListEntry(garden, entry: try #require(rows.first { $0.value["note"] == "Leeks" }), text: "Onions")
+        world.store.deleteListEntry(garden, entry: try #require(rows.first { $0.value["note"] == "Kale" }))
+        await go(true, world)
+        #expect(posted(world) == ["New entry in Garden: “Garlic”", "New entry in Garden: “Onions”"])
+        #expect(world.messages == ["Shared to Bluesky"])
+
+        let (time, _, focus) = await posting(["enabled": true, "every": 1], ["name": "Focus"], as: .time)
+        await go(false, time)
+        for hour in ["08", "09"] {
+            time.store.addTimeEntry(focus, startedAt: "2026-10-18T\(hour):00:00.000Z", endedAt: "2026-10-18T\(hour):30:00.000Z")
+        }
+        await go(true, time)
+        #expect(posted(time) == ["1h of Focus today"] && time.shares.waiting(did: V.me).isEmpty)
+    }
+
+    /// A best and a step wait the same way, and go only while they still are.
+    @Test func aBestAndAStepWaiting() async {
+        let (world, _, run) = await posting(["enabled": true, "trigger": "record"])
+        world.store.logNumber(run, value: 5, date: "2026-10-16")
+        await go(false, world)
+        world.store.logNumber(run, value: 9)
+        world.store.logNumber(run, value: 7, date: "2026-10-17")
+        await go(true, world)
+        #expect(posted(world) == ["New best on Run: 9."])
+
+        let steps: JSONValue = .array((1 ... 2).map { .object(["id": .string("m\($0)"), "title": .string("Step \($0)"), "order": .int($0)]) })
+        let (shed, _, project) = await posting(["enabled": true, "every": 1], ["name": "Shed", "milestones": steps], as: .project)
+        await go(false, shed)
+        for id in ["m1", "m2", "m2"] { shed.store.toggleMilestone(project, id: id) }
+        await go(true, shed)
+        #expect(posted(shed) == ["Milestone done on Shed (50% complete)."] && shed.shares.waiting(did: V.me).isEmpty)
+    }
+
+    /// One the host turns down says so, once, and isn't tried again.
+    @Test func aPostRefused() async {
+        for (name, words) in [("Run", "Couldn’t share Run to Bluesky."), ("", "Couldn’t share your log to Bluesky.")] {
+            let (world, _, run) = await posting(Self.onGoal, Self.toThree.merging(["name": .string(name)]) { _, new in new })
+            world.services.fail { $0.collection == PostService.collection ? StoreWorld.error(400) : nil }
+            world.store.logNumber(run, value: 3)
+            await world.settle()
+            #expect(world.messages == [words] && world.toasts.toasts[0].kind == .error)
+            world.services.answer()
+            world.store.logNumber(run, value: 1, date: "2026-10-17")
+            await world.store.refresh()
+            await world.settle()
+            #expect(world.services.posts.count == 1 && latched(world, run) == ["goal"])
+        }
     }
 
     /// Another account isn't told about the last one's post.
@@ -436,6 +647,7 @@ import Testing
         gate.open()
         await world.settle()
         #expect(world.toasts.toasts.isEmpty && world.services.posts.count == 1)
+        #expect(world.shares.waiting(did: V.me).count == 1, "still its own to finish")
     }
 
     /// With no web address there is nowhere for a link to lead (C-35).
