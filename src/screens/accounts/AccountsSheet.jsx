@@ -29,6 +29,7 @@ import { NO_HANDLE, handleProblem, signInErrorWords } from '../auth/authWords.js
 import { useOnline } from '../auth/useOnline.js'
 import { useRestored } from '../auth/useRestored.js'
 import { AccountFace, AccountRow } from './AccountFace.jsx'
+import { useForget } from './useForget.js'
 import { useSignOutOther } from './useSignOutOther.js'
 import { useIdentityLookup } from './useIdentityLookup.js'
 import { letGo } from '../../state/outbox.js'
@@ -49,7 +50,7 @@ import s from './Accounts.module.css'
 const TITLES = { list: 'Accounts', add: 'Add an account', found: 'Is this you?' }
 
 export default function AccountsSheet({ open, onClose, intent = null }) {
-  const { accounts, oauthClient, login, switchAccount, changesLeft, forgetAccount, checkAccounts } = useAuth()
+  const { accounts, oauthClient, login, switchAccount, changesLeft, checkAccounts } = useAuth()
   const online = useOnline()
   const [step, setStep] = useState(intent === 'add' ? 'add' : 'list')
   const [editing, setEditing] = useState(false)
@@ -179,10 +180,9 @@ export default function AccountsSheet({ open, onClose, intent = null }) {
 
   const signOutOther = useSignOutOther((text) => setNotice(text ? { text } : null))
 
-  const forget = (account) => {
-    forgetAccount(account.did)
-    setNotice(null)
-    if (!others.length && signedOut.length <= 1) setEditing(false)
+  const forgetOne = useForget((text) => setNotice(text ? { text } : null))
+  const forget = async (account) => {
+    if ((await forgetOne(account)) && !others.length && signedOut.length <= 1) setEditing(false)
   }
 
   const say = (words) => {

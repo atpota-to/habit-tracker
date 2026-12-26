@@ -8,17 +8,17 @@
 import { useRef } from 'react'
 import { useAuth } from '../../hooks/useAuth.js'
 import { accountLabel } from '../../utils/accounts.js'
-import { pressOnNotice, wasRead } from '../../utils/readFirst.js'
+import { pressOnNotice } from '../../utils/readFirst.js'
+import { rowMoved, rowWasRead } from './rowMoved.js'
 
 export function useSignOutOther(say) {
   const { signOutAccount } = useAuth()
   const warned = useRef({ did: null, at: -Infinity })
-  const goneAt = useRef(-Infinity) // when one was signed out of last
   return async (account) => {
     const pressed = performance.now()
-    // The next row comes up under the finger: the end of a double press is
-    // no sign-out of that one.
-    if (!wasRead(pressed, goneAt.current)) return
+    // Another row came up under the finger: the end of a double press is no
+    // sign-out of that one.
+    if (!rowWasRead(pressed)) return
     const press = () => pressOnNotice(pressed, warned.current.did === account.did ? warned.current.at : -Infinity)
     const r = await signOutAccount(account.did, { discardClock: press() === 'answer' })
     if (!r.ok && r.reason === 'clock') {
@@ -27,7 +27,7 @@ export function useSignOutOther(say) {
       say(`${accountLabel(account)} has a clock running only on this device. Sign out again to discard it.`)
       return
     }
-    if (r.ok) goneAt.current = performance.now()
+    if (r.ok) rowMoved()
     warned.current = { did: null, at: -Infinity }
     say(null)
   }

@@ -12,8 +12,8 @@
 //     there are any. One still signed in here switches to it at once
 //     (useAuth().switchAccount); a signed-out one goes straight to its host,
 //     as anisota's saved accounts do. Edit forgets one on this device (one
-//     still signed in is signed out first). Use another account goes on to
-//     the handle.
+//     still signed in is signed out first; useForget). Use another account
+//     goes on to the handle.
 //   - handle, "Sign in": the handle field (HandleField, an accessible
 //     combobox over hooks/useActorSearch). An empty press, or a handle that
 //     can't be one, is caught before anything is asked and said under the
@@ -52,6 +52,7 @@ import { NO_HANDLE, handleProblem, returnPathFor, signInErrorWords } from './aut
 import { useRestored } from './useRestored.js'
 import { useOnline } from './useOnline.js'
 import { AccountFace, AccountRow } from '../accounts/AccountFace.jsx'
+import { useForget } from '../accounts/useForget.js'
 import { useIdentityLookup } from '../accounts/useIdentityLookup.js'
 import { resolveSignInHost } from '../../services/identityService.js'
 import { accountLabel } from '../../utils/accounts.js'
@@ -68,12 +69,9 @@ import {
 import s from './Auth.module.css'
 
 const TITLES = { accounts: 'Welcome back', handle: 'Sign in', found: 'Is this you?' }
-// Edit's second press on an account with a clock running only on this
-// device, within this long, forgets it anyway (useAuth().signOutAccount).
-const CLOCK_WINDOW_MS = 60 * 1000
 
 export default function SignIn() {
-  const { login, authError, accounts, oauthClient, switchAccount, signOutAccount, forgetAccount } = useAuth()
+  const { login, authError, accounts, oauthClient, switchAccount } = useAuth()
   const online = useOnline()
   const saved = useMemo(() => (accounts?.length ? accounts : oauthClient?.accounts?.() || []), [accounts, oauthClient])
   const [step, setStep] = useState(() => (saved.length ? 'accounts' : 'handle'))
@@ -90,7 +88,6 @@ export default function SignIn() {
   const [said, setSaid] = useState({ text: '', n: 0 })
   // Presses made offline: each one says so again (a fresh alert).
   const [offlineTries, setOfflineTries] = useState(0)
-  const clockWarned = useRef({ did: null, at: 0 })
   const field = useRef(null)
   const location = useLocation()
   const { pathname, search } = location
@@ -210,21 +207,9 @@ export default function SignIn() {
     go('handle', 'back')
   }
 
+  const forgetOne = useForget((text) => setNotice(text ? { text } : null))
   const forget = async (account) => {
-    if (account.signedIn) {
-      const now = Date.now()
-      const again = clockWarned.current.did === account.did && now - clockWarned.current.at < CLOCK_WINDOW_MS
-      const r = await signOutAccount(account.did, { discardClock: again })
-      if (!r.ok && r.reason === 'clock') {
-        clockWarned.current = { did: account.did, at: now }
-        setNotice({ text: `${accountLabel(account)} has a clock running only on this device. Forget it again to discard the clock.` })
-        return
-      }
-    }
-    clockWarned.current = { did: null, at: 0 }
-    forgetAccount(account.did)
-    setNotice(null)
-    if (saved.length <= 1) {
+    if ((await forgetOne(account)) && saved.length <= 1) {
       setEditing(false)
       go('handle')
     }
