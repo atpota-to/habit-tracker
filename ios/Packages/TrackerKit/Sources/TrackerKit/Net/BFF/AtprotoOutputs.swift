@@ -13,14 +13,18 @@ import Foundation
 public struct WriteOutput: Sendable, Hashable {
     public var uri: String?
     public var cid: String?
+    /// Where the account's limit at its host stands after it; nil when nobody
+    /// says.
+    public var limit: RateLimit?
 
-    public init(uri: String? = nil, cid: String? = nil) {
+    public init(uri: String? = nil, cid: String? = nil, limit: RateLimit? = nil) {
         self.uri = uri
         self.cid = cid
+        self.limit = limit
     }
 
-    init(json: JSONValue) {
-        self.init(uri: json.objectValue?["uri"]?.stringValue, cid: json.objectValue?["cid"]?.stringValue)
+    init(json: JSONValue, limit: RateLimit? = nil) {
+        self.init(uri: json.objectValue?["uri"]?.stringValue, cid: json.objectValue?["cid"]?.stringValue, limit: limit)
     }
 }
 

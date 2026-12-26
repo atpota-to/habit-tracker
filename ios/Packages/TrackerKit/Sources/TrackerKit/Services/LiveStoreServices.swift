@@ -106,9 +106,10 @@ public struct LiveStoreServices: StoreServices {
 
     // MARK: Writes, as the account they name
 
-    public func putRecord(did: String, collection: String, rkey: String, record: JSONObject, swap: SwapRecord?) async throws {
+    @discardableResult
+    public func putRecord(did: String, collection: String, rkey: String, record: JSONObject, swap: SwapRecord?) async throws -> RateLimit? {
         try await answered {
-            _ = try await client.agent(as: did).putRecord(repo: did, collection: collection, rkey: rkey, record: record, swap: swap)
+            try await client.agent(as: did).putRecord(repo: did, collection: collection, rkey: rkey, record: record, swap: swap).limit
         }
     }
 
@@ -116,9 +117,10 @@ public struct LiveStoreServices: StoreServices {
         try await answered { try await client.agent(as: did).deleteRecord(repo: did, collection: collection, rkey: rkey) }
     }
 
-    public func spacePutRecord(space: String, did: String, collection: String, rkey: String, record: JSONObject) async throws {
+    @discardableResult
+    public func spacePutRecord(space: String, did: String, collection: String, rkey: String, record: JSONObject) async throws -> RateLimit? {
         try await answered {
-            _ = try await client.agent(as: did).spacePutRecord(space: space, repo: did, collection: collection, rkey: rkey, record: record)
+            try await client.agent(as: did).limitedSpacePut(space: space, repo: did, collection: collection, rkey: rkey, record: record).limit
         }
     }
 

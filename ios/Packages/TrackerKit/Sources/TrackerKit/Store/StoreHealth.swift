@@ -122,11 +122,57 @@ struct HealthSession {
     /// The drain left ops queued until a load says whether their trackers are
     /// still there.
     var heldForLoad = false
+    var past = HealthPastJob()
+}
+
+/// The past being read and copied (26-health-history.md §5.3, §5.4). None of it
+/// is on disk: a relaunch finds what is left from the overlay, the receipt and
+/// the outbox.
+struct HealthPastJob {
+    /// It is running.
+    var task: Task<Void, Never>?
+    /// `continueHealthPast` was called since the round began.
+    var isCalled = false
+    /// How many sheets about a tracker are open, by its URI: none of its past
+    /// is queued or sent meanwhile.
+    var holds: [String: Int] = [:]
+    /// Trackers whose step failed or got nowhere, left until it is called
+    /// again.
+    var waiting: Set<String> = []
+    /// The past copy on its way to the host.
+    var sending: (uri: String, task: Task<Void, Never>)?
+    /// None goes until then: the host's limit is nearly used up.
+    var pause: (until: Date, ends: Duration, timer: StoreTimer)?
+    /// 429s in a row.
+    var limited = 0
 }
 
 /// `effectiveEntriesByTracker` and `glanceEntriesByTracker` as last worked out,
 /// and from what.
 struct HealthView {
+    /// What one tracker's rows are worked out from.
+    struct Source {
+        var linked: HealthLinked
+        var stored: [RepoRecord]
+        var overlay: [EntryRef]
+        var heartRate: [String: [JSONValue]]
+        var ledger: HealthWorkoutLedger.Entry
+
+        /// Two lists that are one array are told to be so at once, however long.
+        func isSame(as other: Source) -> Bool {
+            linked.tracker == other.linked.tracker && linked.link == other.linked.link && linked.source == other.linked.source
+                && linked.entry == other.linked.entry && ledger == other.ledger && stored == other.stored && overlay == other.overlay
+                && heartRate == other.heartRate
+        }
+    }
+
+    struct Rows {
+        var source: Source
+        var effective: [RepoRecord]
+        /// nil: the stored ones alone.
+        var glance: [RepoRecord]?
+    }
+
     var revision: Int
     var overlayRevision: Int
     var trackers: [RepoRecord]
@@ -134,4 +180,6 @@ struct HealthView {
     var ledger: HealthWorkoutLedger
     var effective: [String: [RepoRecord]]
     var glance: [String: [RepoRecord]]
+    /// Those Apple Health has a part in.
+    var rows: [String: Rows] = [:]
 }
