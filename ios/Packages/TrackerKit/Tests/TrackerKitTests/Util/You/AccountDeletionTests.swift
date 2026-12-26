@@ -78,10 +78,11 @@ struct AccountDeletionTests {
             #expect((1 ... 3).map { after(error(status, "HOST_UNCLEAR"), .batch, tries: $0) } == [.again(2), .again(8), .oneByOne])
             #expect((1 ... 3).map { after(error(status, "HOST_UNCLEAR"), .single, tries: $0) } == [.again(2), .again(8), .unanswered])
         }
-        #expect(after(error(400), .single) == .refused)
+        for status in [400, 413] { #expect(after(error(status), .single) == .refused, "\(status): about the request, whoever says it") }
         #expect((1 ... 3).map { after(error(503), .single, tries: $0) } == [.again(2), .again(8), .unanswered])
         // What a server in front of the host says while it is away refuses nothing.
-        for (status, code) in [(404, "HOST_UNCLEAR"), (403, "HOST_UNCLEAR"), (404, nil), (404, "XRPCNotSupported"), (403, nil), (405, nil), (410, ""), (410, "HOST_UNCLEAR")] as [(Int, String?)] {
+        for (status, code) in [(404, "HOST_UNCLEAR"), (403, "HOST_UNCLEAR"), (404, nil), (404, "XRPCNotSupported"), (403, nil), (405, nil), (410, ""),
+                               (410, "HOST_UNCLEAR"), (401, nil), (401, "HOST_UNCLEAR"), (402, nil)] as [(Int, String?)] {
             #expect((1 ... 3).map { after(error(status, code), .batch, tries: $0) } == [.again(2), .again(8), .oneByOne], "\(status)")
             #expect((1 ... 3).map { after(error(status, code), .single, tries: $0) } == [.again(2), .again(8), .unanswered], "\(status)")
         }

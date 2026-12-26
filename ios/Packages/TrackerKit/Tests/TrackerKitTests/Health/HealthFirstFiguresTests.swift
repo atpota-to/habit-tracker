@@ -47,6 +47,26 @@ struct HealthFirstFiguresTests {
         #expect(mood.figure == "light" && mood.week == nil)
     }
 
+    /// The days before its range have no bar and no word (26 §1.5).
+    @Test func fromItsFirstDay() {
+        func figures(since: String?) -> HealthFirstFigures {
+            let tracker = V.row("number", "t", ["name": "Steps", "inputMethod": "value"])
+            let rows = [("2026-10-20", 3), ("2026-10-15", 7)].enumerated().map { i, day in
+                V.row("entry", "e\(i)", ["date": .string(day.0), "auto": true, "value": .int(day.1)])
+            }
+            return HealthFirstFigures(tracker, entries: rows, now: Self.now, cal: Self.cal, locale: Locale(identifier: "en_US"),
+                                      viewer: UnitsViewer(system: .metric, did: V.me), since: since)
+        }
+        let today = figures(since: "2026-10-20")
+        #expect(today.figure == "3" && today.week?.values == [3] && today.week?.letters == ["T"])
+        #expect(today.week?.label == "Last 7 days: Tue 20: 3")
+        let three = figures(since: "2026-10-18")
+        #expect(three.week?.values == [nil, nil, 3] && three.week?.label == "Last 7 days: Sun 18: none, Mon 19: none, Tue 20: 3")
+        // One that goes back further has all seven.
+        #expect(figures(since: "2026-10-14") == figures(since: nil) && figures(since: "2019-02-03") == figures(since: nil))
+        #expect(figures(since: nil).week?.values.count == 7)
+    }
+
     @Test func nothingYet() {
         #expect(figures("number", ["inputMethod": "value"], []) == figures("number", ["inputMethod": "value"], [("2026-10-01", ["value": 1])]))
         let old = figures("number", ["inputMethod": "value"], [("2026-10-19", ["value": 3])])

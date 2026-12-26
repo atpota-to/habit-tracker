@@ -20,12 +20,12 @@ import path from 'path';
 import { config } from './config.js';
 import { saveFile } from './cursor.js';
 import { logger } from './logger.js';
-import { WANTED_COLLECTIONS } from './collections.js';
+import { BY_NSID } from './collections.js';
 import { inOrder, isBusy } from './order.js';
 import { drop, droppedSince, flush, forgetAway, isDropped, nextDids, readAway, run, sawActive, undrop, whichWeHold } from './db.js';
 import { askHost, listCollections } from './hosts.js';
-import { hasNone, readRepo } from './ingest.js';
-import { isTracked } from './resolver.js';
+import { hasNone, lacksOldest, readRepo } from './ingest.js';
+import { isTracked, renewHandle } from './resolver.js';
 
 const DAY = 86_400_000;
 const PURGE_GONE_MS = 7 * DAY;
@@ -170,7 +170,12 @@ export function createAccounts({ now = Date.now, after = later, looksPath = path
     // Its row stays until it is read whole, but the days that end in a deletion
     // are only ever days in a row. (Silent ones never end in one.)
     if (held && held.said !== 'silent') await sawActive(did, now());
-    if (now() - (readAt.get(did) ?? -Infinity) < cfg.readAgainMs) return;
+    readWhole(did, pds);
+  }
+
+  /** All their records are read, beside everything else and once a day at most. */
+  function readWhole(did, pds) {
+    if (reading.has(did) || now() - (readAt.get(did) ?? -Infinity) < cfg.readAgainMs) return;
     readAt.set(did, now());
     const read = { stopped: false, touched: new Set() };
     reading.set(did, read);
@@ -306,7 +311,7 @@ export function createAccounts({ now = Date.now, after = later, looksPath = path
     weekly().catch((err) => logger.warn("The week's look at accounts failed; it goes on tomorrow", { err }));
   }
 
-  // --- once a week: a notice missed while the consumer was down -------------------
+  // --- once a week: what was missed while the consumer was down -------------------
   function loadPlace() {
     try {
       const place = JSON.parse(fs.readFileSync(looksPath, 'utf8'));
@@ -330,7 +335,14 @@ export function createAccounts({ now = Date.now, after = later, looksPath = path
     if (!(await act(did, answer))) return leave(did, 'silent');
     if (answer.said !== 'active') return undefined;
     const has = await listCollections(answer.pds, did);
-    if (!has || WANTED_COLLECTIONS.some((nsid) => has.includes(nsid))) return undefined;
+    if (!has) return undefined;
+    const ours = [...new Set(has)].flatMap((nsid) => BY_NSID.get(nsid) ?? []);
+    if (ours.length) {
+      await flush();
+      if (await lacksOldest(answer.pds, did, ours)) readWhole(did, answer.pds);
+      await renewHandle(did, new Set(ours.map(({ table }) => table)));
+      return undefined;
+    }
     // Nothing of ours is there: the last guard for a delete that was missed. Asked
     // for each kind too, since what goes here isn't read again and a host may
     // list no collections of anyone's. What others sent them (an invitation,

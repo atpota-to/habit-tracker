@@ -325,11 +325,15 @@ export async function run(name, args = {}) {
   return null;
 }
 
+/** Whether the index has a record. */
+export const isIndexed = async (table, uri) => (await asked(supabase.from(table).select('uri').eq('uri', uri).limit(1))).length > 0;
+
 /** Update rows for a DID to a freshly-resolved handle (only where it differs). */
 export async function backfillHandle(table, did, handle) {
   if (config.dryRun || missingTables.has(table)) return;
+  const [who, name] = table === 'trackerapp_notifications' ? ['actor_did', 'actor_handle'] : ['did', 'handle'];
   try {
-    const { error } = await supabase.from(table).update({ handle }).eq('did', did).neq('handle', handle);
+    const { error } = await supabase.from(table).update({ [name]: handle }).eq(who, did).neq(name, handle);
     if (error && !isMissingTable(error)) {
       logger.debug('Handle backfill failed', { table, did, err: error.message });
     }

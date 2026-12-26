@@ -71,8 +71,9 @@ extension TrackerStore {
                 return .yielded
             }
             do {
-                try await services.putRecord(did: op.did, collection: op.collection, rkey: op.rkey, record: op.record ?? [:],
-                                             swap: held?.cid.flatMap { $0.isEmpty ? nil : .version($0) })
+                let limit = try await services.putRecord(did: op.did, collection: op.collection, rkey: op.rkey, record: op.record ?? [:],
+                                                         swap: held?.cid.flatMap { $0.isEmpty ? nil : .version($0) })
+                if generation == self.generation { noteHostLimit(limit) }
                 return .written
             } catch where generation == self.generation && isSwapRefused(error) {
                 continue

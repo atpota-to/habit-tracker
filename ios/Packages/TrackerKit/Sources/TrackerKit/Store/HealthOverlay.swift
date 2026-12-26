@@ -29,6 +29,12 @@ import Synchronization
     /// Where a workout tracker's routes went when those of its rows here were
     /// read; none for one whose routes are off.
     private(set) var routes: [String: RouteVisibility] = [:]
+    /// How far back a tracker of days or sessions has been read: every day from
+    /// it on (26-health-history.md §3.5). None before its past is.
+    private(set) var readFrom: [String: String] = [:]
+    /// What each tracker was when its rows here were read: they count only for
+    /// that. None from before this was kept, and those count as they are.
+    private(set) var readFor: [String: HealthReadFor] = [:]
 
     /// The workout trackers whose routes are read here, by URI: a route saved
     /// in Apple Health after its workout is news of them.
@@ -59,6 +65,8 @@ import Synchronization
             knownFrom = file.knownFrom
             heartRate = file.heartRate
             routes = file.routes
+            readFrom = file.readFrom
+            readFor = file.readFor
         }
     }
 
@@ -84,6 +92,26 @@ import Synchronization
         }
     }
 
+    /// Every day of a tracker's from `day` on has been read; nil: its past is
+    /// read again.
+    func setReadFrom(_ trackerURI: String, _ day: String?) {
+        guard readFrom[trackerURI] != day else { return }
+        change { readFrom[trackerURI] = day }
+    }
+
+    func setReadFor(_ trackerURI: String, _ now: HealthReadFor) {
+        guard readFor[trackerURI] != now else { return }
+        change { readFor[trackerURI] = now }
+    }
+
+    /// Takes a tracker's rows out, those `isKept` doesn't name.
+    func keepRows(of trackerURI: String, where isKept: (EntryRef) -> Bool) {
+        guard let rows = entriesByTracker[trackerURI] else { return }
+        let kept = rows.filter(isKept)
+        guard kept.count != rows.count else { return }
+        change { entriesByTracker[trackerURI] = kept.isEmpty ? nil : kept }
+    }
+
     /// A tracker no longer reads Apple Health here.
     public func forget(trackerURI: String) {
         forget { JSText.utf8Equal($0, trackerURI) }
@@ -106,7 +134,8 @@ import Synchronization
         removeAll(did: did)
         guard let url, let data = try? Data(contentsOf: url) else { return true }
         let file = HealthOverlayFile.read(data)
-        let kept = [Array(file.entries.keys), Array(file.knownFrom.keys), Array(file.heartRate.keys), Array(file.routes.keys)].joined()
+        let kept = [Array(file.entries.keys), Array(file.knownFrom.keys), Array(file.heartRate.keys), Array(file.routes.keys),
+                    Array(file.readFrom.keys), Array(file.readFor.keys)].joined()
         return !kept.contains { HealthDeviceState.isOwn($0, did) }
     }
 
@@ -116,15 +145,29 @@ import Synchronization
         write()
     }
 
+    /// The same, off the main actor.
+    ///
+    /// - Returns: whether all there is now is in the file.
+    func persist() async -> Bool {
+        guard url != nil, timer != nil || writer.written < version else { return true }
+        guard let write = nextWrite() else { return true }
+        let failed = await writer.write(write.contents, to: write.url, version: write.version)
+        report(failed)
+        return !failed
+    }
+
     /// Gone from the file before this returns: it says what the person tracks.
     private func forget(where isGone: (String) -> Bool) {
-        let gone = Set(entriesByTracker.keys).union(knownFrom.keys).union(heartRate.keys).union(routes.keys).filter(isGone)
+        let gone = Set(entriesByTracker.keys).union(knownFrom.keys).union(heartRate.keys).union(routes.keys)
+            .union(readFrom.keys).union(readFor.keys).filter(isGone)
         guard !gone.isEmpty else { return }
         for uri in gone {
             entriesByTracker[uri] = nil
             knownFrom[uri] = nil
             heartRate[uri] = nil
             routes[uri] = nil
+            readFrom[uri] = nil
+            readFor[uri] = nil
         }
         revision += 1
         write()
@@ -156,12 +199,41 @@ import Synchronization
         timer = nil
         guard let url else { return nil }
         version += 1
-        return (HealthOverlayFile(entries: entriesByTracker, knownFrom: knownFrom, heartRate: heartRate, routes: routes), url, version)
+        let file = HealthOverlayFile(entries: entriesByTracker, knownFrom: knownFrom, heartRate: heartRate, routes: routes,
+                                     readFrom: readFrom, readFor: readFor)
+        return (file, url, version)
     }
 
     private func report(_ failed: Bool) {
         if failed { log(.warning, "health overlay: not written") }
     }
+}
+
+/// What a tracker is as far as what Apple Health gives it goes: its type and
+/// measure, or a workout tracker's sport, columns and routes.
+struct HealthReadFor: Sendable, Hashable {
+    /// As the file has it: only what is set.
+    var raw: JSONObject
+
+    /// - Parameter routes: where a workout tracker's routes go now.
+    init(_ linked: HealthLinked, routes: RouteVisibility?) {
+        let tracker = linked.tracker
+        raw = [:]
+        raw["metric"] = linked.link.metric.map(JSONValue.string)
+        guard linked.isWorkout else {
+            for key in ["unit", "scale", "dimension"] where tracker.value[key] != .null { raw[key] = tracker.value[key] }
+            return
+        }
+        raw["sport"] = Workout.storedSportOf(tracker).map(JSONValue.string)
+        raw["columns"] = .array(Workout.orderedColumns(tracker).compactMap { $0["key"] })
+        raw["routes"] = routes.map { .string($0.rawValue) }
+    }
+
+    init(raw: JSONObject) { self.raw = raw }
+
+    /// The type and the sport: with another, a workout tracker's rows are
+    /// somebody else's.
+    func isSameKind(as other: HealthReadFor) -> Bool { raw["metric"] == other.raw["metric"] && raw["sport"] == other.raw["sport"] }
 }
 
 /// `health-overlay.json`.
@@ -172,8 +244,12 @@ private struct HealthOverlayFile: Sendable {
     var knownFrom: [String: String] = [:]
     var heartRate: [String: [String: [JSONValue]]] = [:]
     var routes: [String: RouteVisibility] = [:]
+    var readFrom: [String: String] = [:]
+    var readFor: [String: HealthReadFor] = [:]
 
-    var isEmpty: Bool { entries.isEmpty && knownFrom.isEmpty && heartRate.isEmpty && routes.isEmpty }
+    var isEmpty: Bool {
+        entries.isEmpty && knownFrom.isEmpty && heartRate.isEmpty && routes.isEmpty && readFrom.isEmpty && readFor.isEmpty
+    }
 
     /// Whatever isn't this file reads as nothing: the next pass fills it in.
     static func read(_ data: Data) -> HealthOverlayFile {
@@ -193,17 +269,22 @@ private struct HealthOverlayFile: Sendable {
             if !cells.isEmpty { file.heartRate[uri] = cells }
         }
         file.routes = (object["routes"]?.objectValue ?? [:]).compactMapValues { $0.stringValue.flatMap(RouteVisibility.init(rawValue:)) }
+        file.readFrom = (object["readFrom"]?.objectValue ?? [:]).compactMapValues { $0.stringValue.flatMap { LocalDay.isValid($0) ? $0 : nil } }
+        file.readFor = (object["readFor"]?.objectValue ?? [:]).compactMapValues { $0.objectValue.map(HealthReadFor.init(raw:)) }
         return file
     }
 
     func encoded() throws -> Data {
-        try TrackerJSON.encode([
+        var file: JSONObject = [
             "version": .int(Self.version),
             "entries": .object(entries.mapValues { .array($0.map(Self.json)) }),
             "knownFrom": .object(knownFrom.mapValues(JSONValue.string)),
             "heartRate": .object(heartRate.mapValues { .object($0.mapValues(JSONValue.array)) }),
             "routes": .object(routes.mapValues { .string($0.rawValue) }),
-        ])
+        ]
+        if !readFrom.isEmpty { file["readFrom"] = .object(readFrom.mapValues(JSONValue.string)) }
+        if !readFor.isEmpty { file["readFor"] = .object(readFor.mapValues { .object($0.raw) }) }
+        return try TrackerJSON.encode(.object(file))
     }
 
     private static func json(_ entry: EntryRef) -> JSONValue {
@@ -216,6 +297,9 @@ private struct HealthOverlayFile: Sendable {
 /// Writes the file, one write at a time and never an older one over a newer.
 private actor HealthOverlayWriter {
     private let last = Mutex(0)
+
+    /// The version the file has.
+    nonisolated var written: Int { last.withLock { $0 } }
 
     /// → whether it failed.
     func write(_ contents: HealthOverlayFile, to url: URL, version: Int) -> Bool {

@@ -146,9 +146,9 @@ import Observation
     @ObservationIgnored var drain: (id: Int, task: Task<Void, Never>)?
     @ObservationIgnored var lastDrainId = 0
     /// The ops a pass left because their answer said nothing (`isUnclear`), by
-    /// id. Later passes send them after the rest, so one that never gets
-    /// through holds up none.
-    @ObservationIgnored var unclearOps: Set<String> = []
+    /// id, the last asked last. Later passes send them after the rest, in that
+    /// order: however many never get through, they hold up none.
+    @ObservationIgnored var unclearOps: [String] = []
     /// When the clock this device last put on the host started.
     @ObservationIgnored var clockSent: String?
     /// The pass each account was left in the middle of (`reset`), by DID: the
@@ -203,6 +203,12 @@ import Observation
 
     // Apple Health.
     @ObservationIgnored var healthSession = HealthSession()
+    /// Trackers one of whose past copies the host turned down for good: it
+    /// would turn down the rest, so none goes until the app is next started.
+    @ObservationIgnored var healthPastRefused: Set<String> = []
+    /// Ticks when something of the past changed that nothing else tells: the
+    /// host's pause, what Apple Health was found to share.
+    var healthPastRevision = 0
     @ObservationIgnored var lastHealthView: HealthView?
     /// What the widgets' snapshot was last made from.
     @ObservationIgnored let glance = GlanceMemory()

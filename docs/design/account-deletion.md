@@ -383,7 +383,7 @@ record of §3.1 the store holds for the bar. While `deleted <= total`: "640 of
 | 403 `SCOPE_MISSING`, `base: true` | "Sign in again first": the same sign-in, which asks for every collection of ours |
 | 403 `SCOPE_MISSING`, `base: false` | goes on without that collection (§3.1) |
 | the host says the account is **deactivated, suspended, taken down or gone**: `RepoDeactivated`, `RepoSuspended`, `RepoTakendown`, `RepoNotFound`, `AccountDeactivated`, `AccountTakedown` | no app can delete its records now. Says so, with Open bsky.social and **Leave the rest**, at once |
-| 5xx, or an answer that can't be read, or a 403, 404, 405 or 410 that isn't the host's own word (`HOST_UNCLEAR`, §9.2, or no name: a server in front of it) | lists and tries again after 2, 8 and 30 s; then "bsky.social isn’t answering." with Try again and **Leave the rest** |
+| 5xx, or an answer that can't be read, or a 4xx that isn't the host's own word (`HOST_UNCLEAR`, §9.2, or no name on one that isn't about the request itself, `src/utils/unclearAnswer.js`: a server in front of it) | lists and tries again after 2, 8 and 30 s; then "bsky.social isn’t answering." with Try again and **Leave the rest** |
 | any other 4xx, or a batch that failed three times | that page one record at a time with `deleteRecord`, then a new round |
 | records that still can't be deleted | goes on with the others (once 20 of a collection are refused one by one and none let go, the rest of it is only counted); a record that gets no answer time after time, from a host that answers everything else, counts as refused; then "bsky.social refused to delete 3 records." with Try again and **Leave the rest** |
 | three more rounds, after the first, that still find records (its own, or the server's `RECORDS_LEFT`) | "Something else is still saving [App name] records in this account…" with Try again and **Leave the rest** |
@@ -660,7 +660,7 @@ token.
 | `/api/stripe/status` | `billing`: every row not over, **in any environment** (a reviewer's Sandbox purchase too), `[{ "provider": "stripe" \| "apple" \| "patreon", "renews": true \| false \| null, "until": "2027-03-03T…" \| null }]`. Not over: `active`, `grace` or `billing_retry`, and no more than 60 days past its date |
 | `/api/appstore/verify` | takes `claim: true`; answers `unclaimed: true` (§9.6) |
 | `/oauth/proxy`, `/spaces/read` | a host's own error name that is one of ours (`DATA_DELETED`, `FRONTEND_SESSION_INVALID`, `OAUTH_SESSION_MISSING`, `SCOPE_MISSING`) becomes `HOST_ERROR`: before, a host could sign someone out of the app with one |
-| `/oauth/proxy` | a write to the public repo answered 403, 404, 405 or 410 with no error name is `HOST_UNCLEAR`, its status kept: a server in front of the host said it, so nothing was refused (`backend/lib/unclear-answer.js`). A write into a space passes as the host answered it, and the apps read a nameless one the same way |
+| `/oauth/proxy` | a write to the public repo answered with a 4xx with no error name is `HOST_UNCLEAR`, its status kept, but for 429 and the ones about the request itself (400, 413, 414, 415, 422, 431): a server in front of the host said it, so nothing was refused (`backend/lib/unclear-answer.js`). A write into a space passes as the host answered it, and the apps read a nameless one the same way |
 
 On the web `proxyCall` puts `limit` and `retryAfter` on the error, and the
 agent's `applyWrites` returns `{ data, limit }`; the same on iOS.

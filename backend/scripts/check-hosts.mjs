@@ -14,7 +14,7 @@ import { createRequire } from 'node:module';
 import http from 'node:http';
 import net from 'node:net';
 import { createHash } from 'node:crypto';
-import { brotliCompressSync, gzipSync } from 'node:zlib';
+import { brotliCompressSync, Gunzip, gzipSync } from 'node:zlib';
 
 const require = createRequire(import.meta.url);
 const dns = require('dns');
@@ -224,6 +224,19 @@ await group('it answers as fetch() does', async () => {
     const e = await thrown(async () => (await H.publicFetch(at(p))).text());
     ok(e?.message === 'fetch failed' && e.status === 502, `${p}: ${e}`);
   }
+  // A few kilobytes can hold gigabytes: once refused, no more of them is unpacked.
+  let unpacked = 0;
+  const { push } = Gunzip.prototype;
+  Gunzip.prototype.push = function (part, ...rest) {
+    unpacked += part?.length || 0;
+    return push.call(this, part, ...rest);
+  };
+  await thrown(() => H.publicFetch(at('bomb')));
+  const untilRefused = unpacked;
+  await new Promise((r) => setTimeout(r, 300));
+  delete Gunzip.prototype.push;
+  ok(untilRefused > 0 && unpacked - untilRefused < 1_000_000, `unpacked after the refusal: ${unpacked - untilRefused} bytes`);
+
   for (const p of ['redirect']) ok(await thrown(() => H.publicFetch(at(p), { redirect: 'error' })), 'nor one it was told to refuse');
   for (const p of ['hang', 'stall']) {
     const e = await thrown(() => H.publicFetch(at(p), { signal: AbortSignal.timeout(60) }));

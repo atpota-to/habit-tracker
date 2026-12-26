@@ -71,7 +71,8 @@ public extension RepoAgent {
         case .absent?: input["swapRecord"] = .null
         case nil: break
         }
-        return WriteOutput(json: try await procedure("com.atproto.repo.putRecord", input: input))
+        let written = try await limited("com.atproto.repo.putRecord", input: input)
+        return WriteOutput(json: written.output, limit: written.limit)
     }
 
     func deleteRecord(repo: String, collection: String, rkey: String) async throws {
@@ -87,13 +88,13 @@ public extension RepoAgent {
         ], atprotoProxy: nil))
     }
 
-    /// One page.
     /// Whether `getRecord`, which threw `error`, asked for a record that isn't
     /// there: the host's word for it, or its own list's.
     func isRecordMissing(_ error: any Error, repo: String, collection: String, rkey: String) async -> Bool {
         await TrackerKit.isRecordMissing(error, rkey: rkey) { try await listRecords(repo: repo, collection: collection) }
     }
 
+    /// One page.
     func listRecords(repo: String, collection: String, limit: Int = 100, cursor: String? = nil) async throws -> ListRecordsOutput {
         try ListRecordsOutput(json: try await query("com.atproto.repo.listRecords", params: [
             ("repo", .string(repo)), ("collection", .string(collection)), ("limit", .int(limit)),
@@ -114,10 +115,17 @@ public extension RepoAgent {
     @discardableResult
     func spacePutRecord(space: String, repo: String, collection: String, rkey: String,
                         record: JSONObject) async throws -> JSONObject? {
-        try await procedure("com.atproto.space.putRecord", input: [
+        try await limitedSpacePut(space: space, repo: repo, collection: collection, rkey: rkey, record: record).output
+    }
+
+    /// The same, and where the account's limit at its host stands after it.
+    func limitedSpacePut(space: String, repo: String, collection: String, rkey: String,
+                         record: JSONObject) async throws -> (output: JSONObject?, limit: RateLimit?) {
+        let written = try await limited("com.atproto.space.putRecord", input: [
             "space": .string(space), "repo": .string(repo), "collection": .string(collection), "rkey": .string(rkey),
             "record": .object(record),
-        ]).objectValue
+        ])
+        return (written.output.objectValue, written.limit)
     }
 
     func spaceDeleteRecord(space: String, repo: String, collection: String, rkey: String) async throws {

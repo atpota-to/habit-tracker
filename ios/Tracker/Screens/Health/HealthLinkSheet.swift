@@ -313,7 +313,7 @@ private struct HealthOutcomeStep: View {
         if let week = figures.week, let tracker = model.standing?.tracker {
             VStack(alignment: .leading, spacing: Space.s1) {
                 Text(verbatim: HealthWords.lastDays).type(.caption, weight: .bold).foregroundStyle(Palette.dim).accessibilityHidden(true)
-                MiniBars(values: week.values, labels: week.letters, todayIndex: 6, height: 48, tone: .tint, label: week.label)
+                MiniBars(values: week.values, labels: week.letters, todayIndex: week.values.count - 1, height: 48, tone: .tint, label: week.label)
             }
             .sheetText()
             .trackerLabel(TrackerLabels.colorIdOf(tracker))

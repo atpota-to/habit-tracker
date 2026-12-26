@@ -110,9 +110,11 @@ Title `How far back?`. No description. The parts, top to bottom:
    - title: `Also copy the earlier days` · `Also copy the earlier sessions` ·
      `Also copy the {214 runs}`;
    - description: `From {3 Feb 2019}. Left off, they stay on {this iPhone}.
-     They’re copied while the app is open.`
+     They’re copied while the app is open.` (`{1 run}`: `…, it stays on {this
+     iPhone}. It’s copied while the app is open.`)
 
-   Choosing an earlier first day turns it off again: it was ticked for less.
+   Choosing an earlier first day turns it off again: it was ticked for less. So
+   does a choice with no box: it never comes back ticked.
    Under it one privacy note, the copy step's own. Public repo:
    `PrivacyNote(kind: .offProfile)` `Copied figures are public data, like an
    unlisted link.`, then `TrackerForm.routePublicWords(system:)` where the scope
@@ -149,7 +151,7 @@ box is above the list so that 4,000 rows don't hide it.
   |---|---|
   | new to the tracker, or brought in and shown only here | can be ticked |
   | copied, from a file, on another device, or logged by hand that day | `Already here.`, unticked, disabled |
-  | another tracker of yours holds it | `Already in {Cycling}.`, unticked, disabled |
+  | another tracker of yours holds it | `Already in {Cycling}.` (one with no name: `Already in another tracker.`), unticked, disabled |
   | copied from here and then deleted in the app | `You deleted it here.`, unticked, disabled |
   | this app saved it, another sport, no start, nothing the tracker has a column for, or a second record of a run listed above | not listed |
 
@@ -196,6 +198,8 @@ that applies:
 | ticked workouts not all shown yet | `{164 earlier runs} left to bring in. They’re read while the app is open.` |
 | copying, held back by the host | `{1,250 earlier days} left to copy in. Your host limits how much can be saved at a time. It goes on at about {15:40} if [App name] is still open.` (tomorrow, or another day: as `AccountDeletionWords.limit` puts it) |
 | copying | `{1,250 earlier days} left to copy in. They’re copied while the app is open.` |
+
+With one left, `It’s read` and `It’s copied`.
 
 While past copies are agreed and not all made, there is one more action, after
 `Change how far back`: `Stop copying earlier {days}`. It does so at once, toasts
@@ -297,7 +301,8 @@ of them are 80 KB, twice with the consent's.
   `copyPast`. It is neither asked again nor widened. Without `pastDone`: its
   `pastFrom` when it has `pastCopiedAt`, else none.
 - `currentVersion` stays 1 in both files. A `history` that is neither `all` nor a
-  local day reads as none. An older build that opens the newer file sets it aside
+  local day reads as none; a consent whose `pastDone` can't be read is no consent, as
+  with its other parts, or what was deleted since would be copied again. An older build that opens the newer file sets it aside
   (it doesn't know the keys) and the person links again there; only a downgrade
   meets that.
 
@@ -434,6 +439,8 @@ public enum HealthPast {
     public static func renewed(_ consent: CopyConsent, from: String, picked: Set<String>, confirmedAt: String) -> CopyConsent
     /// Its past stopped: what is copied stays agreed.
     public static func stopped(_ consent: CopyConsent, stored: Set<String>) -> CopyConsent
+    /// Queued copies of these days were taken out unsent: `pastDone` as they leave it (§4.5).
+    public static func unsent(_ consent: CopyConsent, _ days: some Sequence<String>, cal: JSCalendar) -> CopyConsent
     /// The newest rows still to copy: `limit` of them and what is left of the last one's day.
     public static func toCopy(_ shown: [EntryRef], held: Set<String>, before day: String, limit: Int,
                               agrees: (_ day: String, _ rkey: String) -> Bool) -> [EntryRef]
@@ -441,8 +448,9 @@ public enum HealthPast {
     public static func workouts(_ found: [HealthWorkout], tracker: TrackerRef, start: String, rows: [EntryRef], held: [String: String],
                                 ledger: HealthWorkoutLedger.Entry, picked: Set<String>, trackerNames: [String: String], now: Date,
                                 dates: Dates, viewer: UnitsViewer) -> [HealthPastWorkout]
-    /// Rows shown here that are a stored row's workout: rkey → that row's rkey.
-    public static func pairs(_ shown: [EntryRef], rows: [EntryRef], cal: JSCalendar) -> [String: String]
+    /// Rows shown here that are a stored row's workout: rkey → that row's rkey. `known`: `ledger.sameAs`, so a
+    /// row that is one workout already isn't another of the same length that day.
+    public static func pairs(_ shown: [EntryRef], rows: [EntryRef], known: [String: String], cal: JSCalendar) -> [String: String]
     /// Rows a deleted uuid may have made; only Apple Health can say which.
     public static func maybeGone(_ shown: [EntryRef], deleted uuids: Set<String>, cal: JSCalendar) -> Set<String>
 }
@@ -520,10 +528,10 @@ else the plan's choice.
 | `sorted` / `kept` says | Standing |
 |---|---|
 | new, with a column to fill | `offered` |
-| held by this tracker, `sameAs`, `matched` | `here` |
+| held by this tracker, `sameAs`, `matched` | `here`, once for each stored row |
 | `elsewhere` | `elsewhere(name)` |
-| `deletedHere` | `deletedHere` |
-| `ownWrite`, `otherSport`, `noStart`, `noKey`, `noFigures`, `duplicate` | left out |
+| `deletedHere`, or `sameAs` with its row gone | `deletedHere` |
+| `ownWrite`, `otherSport`, `noStart`, `noKey`, `noFigures`, `duplicate`, or another record of one said `here`, `elsewhere` or `deletedHere` | left out, so a second record never brings back what was deleted |
 
 `isTicked`: false when it can't be ticked; else `ticks[rkey]` when there is one;
 else, on a first link, true; else whether it is in `was.picked`.
@@ -675,7 +683,7 @@ measured (`meditated`, `workedOut`, `brushedTeeth`) read the same way.
    queued copies it no longer covers leave the outbox at once.
 7. **The copy step's own box** (`Also copy the {214 days} already here`) stays for
    someone who turns copying on later, now always ending `They’re copied while the
-   app is open.` A workout tracker's agrees to `pastFrom` = the first day shown in
+   app is open.` (one: `It’s copied`). A workout tracker's agrees to `pastFrom` = the first day shown in
    its window and `picked` = the ticked ones shown from before it, not to every run
    since the oldest of them. The flow is given both (`firstDayHere`, `pickedHere`).
 8. **Asked again** as today: another type, sport, repo, a wider scope, or a newer
@@ -945,6 +953,7 @@ static func pastRow(_ standing: HealthPastWorkout.Standing) -> String?
 static func pastUnread(_ p: HealthPreset) -> String                    // the list couldn't be read
 static func pastNothing(_ step: HealthPastStep, _ p: HealthPreset, _ c: Context) -> String   // §1.4's one line
 static let pastNoAnswer: String                                        // the error toast
+static func pastStopped(_ p: HealthPreset?) -> String                  // `stopHealthPast`'s toast
 static func copyingRow(_ p: HealthPreset, past: HealthPastStep?, _ c: Context) -> HealthRowWords       // §1.5
 
 // HealthSource
@@ -1015,7 +1024,7 @@ fixed 365 days; then `continueHealthPast()`.
 
 | File | What |
 |---|---|
-| `Util/Health/HealthPast.swift` (new) | §3 |
+| `Util/Health/HealthPast.swift`, `HealthPast+Workouts.swift` (new) | §3 |
 | `Util/TID.swift` | `TID.micros(of:) -> Int?`, a TID's time, for a pick's day |
 | `Util/Health/HealthConsent.swift`, `HealthGate.swift` | the keys, `rkey` |
 | `Util/Health/HealthLinkFlow.swift` | the step; `renewing` |
