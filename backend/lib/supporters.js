@@ -33,6 +33,9 @@ const EXPIRY_SLACK_MS = 24 * 60 * 60 * 1000;
 // Mirrors the write path's `NOW() + interval '5 minutes'`: the latest an
 // event's signed_at may count as, so a future-dated one can't hold a row.
 const SIGNED_AT_SLACK_MS = 5 * 60 * 1000;
+// Mirrors sql/028's `INTERVAL '60 days'`: a row this long past its date is over,
+// whatever its last event said (Apple retries a payment for 60 days).
+const OVERDUE_MS = 60 * 24 * 60 * 60 * 1000;
 const PROVIDERS = ['apple', 'patreon', 'stripe'];
 const STATES = ['active', 'grace', 'billing_retry', 'expired', 'refunded', 'revoked', 'inactive'];
 const SUPPORTER_READ_FAILED = 'SUPPORTER_READ_FAILED';
@@ -57,6 +60,22 @@ function isActiveNow(row, nowMs) {
     return until != null && until > nowMs;
   }
   return false;
+}
+
+// Not over: what 028 answers as `support` when an account is deleted.
+const LIVE_STATES = ['active', 'grace', 'billing_retry'];
+
+/**
+ * What still bills this DID, or may: every row not over, in any environment
+ * (a reviewer's Sandbox purchase too), whether or not it lights the badge.
+ *   [{ provider, renews: true | false | null, until: ISO | null }]
+ * The page that deletes an account says these before and after
+ * (docs/design/account-deletion.md §9.2). The same rule as sql/028's `support`.
+ */
+function billingOf(rows, nowMs) {
+  return (rows || [])
+    .filter((r) => r && r.did != null && LIVE_STATES.includes(r.state) && (r.expires_at == null || ms(r.expires_at) > nowMs - OVERDUE_MS))
+    .map((r) => ({ provider: r.provider, renews: r.will_renew ?? null, until: iso(r.expires_at) }));
 }
 
 const newestFirst = (a, b) => (ms(b.updated_at) || 0) - (ms(a.updated_at) || 0);
@@ -98,6 +117,8 @@ function stripeCustomerOf(rows, nowMs = Date.now()) {
  * row after `incoming` (or `existing` unchanged, `applied:false`, when the
  * incoming event is older than the stored one). `did`, `tier`, `product_id`,
  * `environment` and `customer_ref` only ever fill in or change, never clear.
+ * A Stripe row whose account is gone (deleted, sql/028) never gets one again,
+ * nor a customer: a webhook that read it a moment before can't undo that.
  * An incoming signed_at counts as at most `nowMs` + 5 minutes.
  */
 function mergeEntitlement(existing, incomingRaw, nowMs = Date.now()) {
@@ -107,16 +128,17 @@ function mergeEntitlement(existing, incomingRaw, nowMs = Date.now()) {
   if (!existing) return { row: { ...incoming, created_at: iso(nowMs), updated_at: iso(nowMs) }, applied: true };
   const older = existing.signed_at != null && incoming.signed_at != null && ms(incoming.signed_at) < ms(existing.signed_at);
   if (older) return { row: existing, applied: false };
+  const unowned = existing.provider === 'stripe' && existing.did == null;
   return {
     applied: true,
     row: {
       ...existing,
       ...incoming,
-      did: incoming.did ?? existing.did ?? null,
+      did: unowned ? null : incoming.did ?? existing.did ?? null,
       tier: incoming.tier ?? existing.tier ?? null,
       product_id: incoming.product_id ?? existing.product_id ?? null,
       environment: incoming.environment ?? existing.environment ?? null,
-      customer_ref: incoming.customer_ref ?? existing.customer_ref ?? null,
+      customer_ref: unowned ? null : incoming.customer_ref ?? existing.customer_ref ?? null,
       signed_at: incoming.signed_at ?? existing.signed_at ?? null,
       created_at: existing.created_at,
       updated_at: iso(nowMs),
@@ -207,6 +229,31 @@ function liveStore(getClient = null) {
       const data = await run(SUPPORTER_READ_FAILED, (supabase) => supabase.from(ENTITLEMENTS_TABLE).select('*').eq('did', did));
       return Array.isArray(data) ? data : [];
     },
+    /**
+     * The live Stripe rows with no account: subscriptions of deleted accounts
+     * still to cancel (lib/stripe.js#cancelUnowned), the longest waiting first.
+     * Never 016's 'legacy:<did>' rows, which name no subscription.
+     */
+    async unownedStripe({ ids = null, limit = 20 } = {}) {
+      const data = await run(SUPPORTER_READ_FAILED, (supabase) => {
+        let q = supabase.from(ENTITLEMENTS_TABLE).select('external_id, tier')
+          .eq('provider', 'stripe').is('did', null).in('state', LIVE_STATES).not('external_id', 'like', 'legacy:%');
+        if (ids) q = q.in('external_id', ids);
+        return q.order('updated_at', { ascending: true }).limit(limit);
+      });
+      return Array.isArray(data) ? data : [];
+    },
+    /** One of them is over (`done`), or goes to the end of the line. */
+    async settleUnowned(externalId, done) {
+      await run(SUPPORTER_WRITE_FAILED, (supabase) => supabase.from(ENTITLEMENTS_TABLE)
+        .update({ ...(done ? { state: 'inactive' } : {}), updated_at: new Date().toISOString() })
+        .eq('provider', 'stripe').eq('external_id', String(externalId)).is('did', null));
+    },
+    /** Is anything of this account ours still? (sql/028's trackerapp_account_dids) */
+    async knowsAccount(did) {
+      const data = await run(SUPPORTER_READ_FAILED, (supabase) => supabase.from('trackerapp_account_dids').select('did').eq('did', did).limit(1));
+      return Array.isArray(data) && data.length > 0;
+    },
   };
 }
 
@@ -220,12 +267,14 @@ async function readSupport(did, { store = liveStore(), nowMs = Date.now() } = {}
 module.exports = {
   ENTITLEMENTS_TABLE,
   EXPIRY_SLACK_MS,
+  OVERDUE_MS,
   SIGNED_AT_SLACK_MS,
   PROVIDERS,
   STATES,
   SUPPORTER_READ_FAILED,
   SUPPORTER_WRITE_FAILED,
   isActiveNow,
+  billingOf,
   supporterUnion,
   stripeCustomerOf,
   mergeEntitlement,
