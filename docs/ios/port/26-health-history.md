@@ -887,8 +887,11 @@ many are left, not how long: it depends on the host and on the app being open.
   past waits until the app is next started: the host would refuse the rest too.
 - **They aren't "unsaved changes".** `SyncStatus.pending`, `changesLeft` and the
   questions before a sign-out or a switch count and wait only for what isn't a past
-  copy. Those queued stay for their account at a switch and go with its outbox at a
-  sign-out.
+  copy. Those queued stay for their account at a switch. At a sign-out they go from
+  the outbox (`forgetHealth(did:)`), where the person's own changes stay: they are
+  figures of Apple Health's, and nobody is told that they wait. An account found
+  emptied at its next sign-in (`account-deletion.md` §4.6) takes them with the rest
+  of its queue, and the toast counts only the rest.
 - **Closed halfway:** about 50 are in the outbox and go next time; the rest are
   rows of the overlay, found again by `toCopy`.
 

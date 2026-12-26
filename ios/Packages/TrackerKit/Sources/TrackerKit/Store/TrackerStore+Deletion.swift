@@ -123,12 +123,14 @@ extension TrackerStore {
     }
 
     private func emptied(_ did: String, key: String) -> Bool {
+        // Past copies of Apple Health's go too, and are nobody's loss.
+        let lost = unsent(of: did)
         guard let gone = try? outbox.removeQueued(where: { $0.did == did }) else { return false }
         outbox.store()
         kv.setString(nil, forKey: key)
         for op in gone { journal.flushed(op, dropped: true) }
         sync.set(pending: outbox.count(for: did), syncing: false)
-        toasts.push(AccountDeletionWords.emptied(gone.count, locale: clock.locale))
+        if lost > 0 { toasts.push(AccountDeletionWords.emptied(lost, locale: clock.locale)) }
         // What the queue showed goes from the screen too.
         let generation = generation
         Task {

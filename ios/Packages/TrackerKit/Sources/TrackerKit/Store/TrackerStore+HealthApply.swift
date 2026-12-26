@@ -378,6 +378,10 @@ extension TrackerStore {
         health.device.removeAll(did: did)
         health.overlay.removeAll(did: did)
         health.ledger.removeAll(did: did)
+        // Figures of its past that wait to be copied are as much of it, and
+        // nobody was told that they wait.
+        let past = Set(DrainOrder.split(outbox.ops(for: did)).past.map(\.id))
+        _ = try? outbox.removeQueued { past.contains($0.id) }
     }
 
     /// The same for an account whose data was deleted
