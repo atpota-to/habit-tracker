@@ -66,6 +66,7 @@ public struct DraftShape: Sendable, Hashable {
         if !fields.isEmpty { o["fields"] = .array(fields.map(\.json)) }
         if !rollups.isEmpty { o["rollups"] = .array(rollups.map(\.json)) }
         if !vocabulary.isEmpty { o["vocabulary"] = .array(vocabulary.map(JSONValue.string)) }
+        if let connection { o["connection"] = connection.json }
         for (key, word) in [("dimension", dimension), ("unitOverride", unitOverride), ("entryMode", entryMode), ("sport", sport),
                             ("createdAt", createdAt)] {
             if let word { o[key] = .string(word) }
@@ -466,7 +467,10 @@ extension TrackerForm {
         }
         func figure(_ raw: JSONValue) -> String {
             if moving { return bare(raw) }
-            return measured(raw, bare: false) ?? (unit.isEmpty ? bare(raw) : "\(bare(raw)) \(unit)")
+            if let said = measured(raw, bare: false) { return said }
+            // One of what a source counts reads singular ("1 post a week").
+            let word = shape.connection == nil ? unit : Connections.unitFor(shape.tracker, fromStored(Analytics.numberOr0(raw), scale: scale))
+            return word.isEmpty ? bare(raw) : "\(bare(raw)) \(word)"
         }
         func end(_ key: String) -> JSONValue { g[key].flatMap { $0.isNull ? nil : $0 } ?? 0 }
 

@@ -300,6 +300,18 @@ import Testing
             == "That is 20,000 a day.")
     }
 
+    /// One of what a source counts reads singular, a unit typed by hand as typed.
+    @Test func thePaceOfOne() {
+        var shape = DraftShape(substrate: .number, inputMethod: .value, unit: "posts")
+        func pace(_ target: String) -> String {
+            let ctx = Self.gf.context(type: .reach, substrate: .number, inputMethod: .value, unit: "posts", spec: FigureHolder(uri: nil, value: shape.value))
+            return Self.gf.pace(GoalFormDraft(aggregation: "sum", targetValue: target, sumPeriod: "week"), ctx)
+        }
+        #expect(pace("7") == "That is 1 posts a day.")
+        shape.connection = ConnectionConfig(json: ["collection": "app.bsky.feed.post", "metric": "count"])
+        #expect(pace("7") == "That is 1 post a day." && pace("14") == "That is 2 posts a day.")
+    }
+
     // MARK: Measured goal forms (P8.1, §5.14's metric | imperial table)
 
     static let mSpec = FigureHolder(uri: nil, value: ["inputMethod": "value", "dimension": "distance", "unit": "m", "scale": 3])
