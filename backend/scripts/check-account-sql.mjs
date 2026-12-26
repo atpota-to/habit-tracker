@@ -147,6 +147,9 @@ async function seed(db, did, other, tag) {
   // Signing in: two devices, one of them run out.
   await insert(db, 'trackerapp_oauth_sessions', { sub: did, session_data: { tokenSet: { sub: did, access_token: `at-${tag}` } } });
   await insert(db, 'trackerapp_oauth_state', { key: `state-${tag}`, state_data: { appState: JSON.stringify({ handle: did }) } });
+  await insert(db, 'trackerapp_oauth_state', { key: `done:${tag}`, state_data: { did, token: `${tag}-phone` } });
+  // Someone else, signing in from their page.
+  await insert(db, 'trackerapp_oauth_state', { key: `visitor-${tag}`, state_data: { appState: JSON.stringify({ handle: 'zoe.example', redirect_uri: `https://app.example/profile/${did}` }) } });
   await insert(db, 'trackerapp_oauth_locks', { key: `@atproto-oauth-client-${did}`, holder: tag, expires_at: '2036-01-01T00:00:00Z' });
   await insert(db, 'trackerapp_frontend_sessions', { token: `${tag}-phone`, user_did: did, expires_at: '2036-01-01T00:00:00Z' });
   await insert(db, 'trackerapp_frontend_sessions', { token: `${tag}-laptop`, user_did: did, expires_at: '2036-01-01T00:00:00Z' });
@@ -188,7 +191,7 @@ function expected(before, did) {
     const theirs = (row) => [].concat(rule.column || []).some((c) => row[c] === did);
     if (rule.rule === 'keep') out[table] = rows;
     else if (rule.rule === 'delete') out[table] = rows.filter((r) => !theirs(r));
-    else if (rule.rule === 'contains') out[table] = rows.filter((r) => !JSON.stringify(r[rule.column]).includes(did));
+    else if (rule.rule === 'value') out[table] = rows.filter((r) => !JSON.stringify(r[rule.column]).replaceAll('\\"', '"').includes(`"${did}"`));
     else if (rule.rule === 'ends') out[table] = rows.filter((r) => !r[rule.column].endsWith(did));
     else if (rule.rule === 'rename') out[table] = rows.map((r) => (theirs(r) ? { ...r, [rule.column]: 'deleted' } : r));
     else if (rule.rule === 'mark') out[table] = rows.map((r) => (theirs(r) ? { ...r, user_did: '', data_deleted: true, expires_at: 'a year on' } : r));
@@ -250,11 +253,12 @@ await group('one account deleted: every row of every table as §3.2 says, the ot
     'apple apple_live_ann true 2036-03-03', `patreon legacy:${ANN} null null`, 'patreon pat_ann null null', 'stripe sub_live_ann null null',
   ]), `answers what was live: ${live.join(' | ')}`);
   const flat = JSON.stringify(await everything(db));
-  // What still names them is other people's: Ben's own records, his report and his invitation.
+  // What still names them is other people's: Ben's own records, his report and
+  // his invitation, and the address a visitor is signing in to come back to.
   for (const [table, rows] of Object.entries(await everything(db))) {
     for (const row of rows) {
       if (!JSON.stringify(row).includes(ANN)) continue;
-      ok(row.did === BEN || row.reporter_did === BEN, `${table}: a row that isn't Ben's still names the account: ${text(row)}`);
+      ok(row.did === BEN || row.reporter_did === BEN || row.key === 'visitor-ann', `${table}: a row that isn't Ben's still names the account: ${text(row)}`);
     }
   }
   ok(!flat.includes('cus_ann'), 'the Stripe customer is off its rows');
@@ -373,8 +377,8 @@ await group('an account whose DID begins another\'s', async () => {
   await call(db, 'trackerapp_delete_account', short, 'ann-phone');
   const got = await settle(db, await everything(db));
   const want = expected(before, short);
-  compare(want, got, 'the longer one is untouched, but for a sign-in under way');
-  ok(got.trackerapp_oauth_state.length === 0, 'a sign-in under way for the longer DID goes too (they press Sign in again)');
+  compare(want, got, 'the longer one is untouched');
+  ok(got.trackerapp_oauth_state.map((r) => r.key).sort().join() === 'done:ben,state-ben,visitor-ann,visitor-ben', 'a sign-in under way for the longer DID goes on, and one from the page of the shorter');
   await db.close();
 });
 
@@ -430,15 +434,21 @@ await group('an account that isn\'t at its host: every pair of words', async () 
   await call(db, 'trackerapp_set_away', ANN, 'silent');
   const month = await everything(db);
   const want = { ...before, trackerapp_away_accounts: month.trackerapp_away_accounts };
-  for (const t of ACCOUNT_TABLES) if (t.in === 'trackerapp_forget_index') want[t.table] = expected(before, ANN)[t.table];
+  // One that comes back finds what others sent it: nothing reads that again.
+  const hidden = (rows, did) => {
+    const left = expected(rows, did);
+    return { ...left, trackerapp_notifications: rows.trackerapp_notifications.filter((r) => r.actor_did !== did) };
+  };
+  for (const t of ACCOUNT_TABLES) if (t.in === 'trackerapp_forget_index') want[t.table] = hidden(before, ANN)[t.table];
   compare(want, month, 'silent for a month: the index\'s copy');
   await call(db, 'trackerapp_set_away', BEN, 'paused');
   const paused = await everything(db);
   const wantBen = { ...want, trackerapp_away_accounts: paused.trackerapp_away_accounts };
   for (const t of ACCOUNT_TABLES) {
-    if (t.in === 'trackerapp_forget_index' || t.table.startsWith('trackerapp_push_')) wantBen[t.table] = expected(want, BEN)[t.table];
+    if (t.in === 'trackerapp_forget_index' || t.table.startsWith('trackerapp_push_')) wantBen[t.table] = hidden(want, BEN)[t.table];
   }
   compare(wantBen, paused, 'paused: the index\'s copy and the reminders, and nothing only we hold');
+  ok(paused.trackerapp_notifications.filter((r) => r.recipient_did === BEN).length === 1, '(and there was one that others sent)');
   await db.close();
 });
 

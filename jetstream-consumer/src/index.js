@@ -5,8 +5,8 @@
 import { config, assertConfig } from './config.js';
 import { logger } from './logger.js';
 import { WANTED_COLLECTIONS, ALL_TABLES } from './collections.js';
-import { recordCursor, flushCursor } from './cursor.js';
-import { startWriter, stopWriter, getStats, resetStats } from './db.js';
+import { recordCursor, saveCursor } from './cursor.js';
+import { flush, startWriter, stopWriter, getStats, resetStats } from './db.js';
 import { connectJetstream } from './jetstream.js';
 import { createAccounts } from './accounts.js';
 import { createRouter } from './router.js';
@@ -22,8 +22,9 @@ const accounts = createAccounts();
 const route = createRouter({ accounts, counts });
 function onEvent(event) {
   received++;
-  if (event.time_us) recordCursor(event.time_us);
-  return route(event);
+  const work = route(event);
+  if (event.time_us) recordCursor(event.time_us, work);
+  return work;
 }
 
 // --- stats -------------------------------------------------------------------
@@ -66,6 +67,7 @@ const late = new Promise((resolve) => setTimeout(resolve, 5000));
 await Promise.race([late, accounts.load().catch((err) => logger.warn('Accounts that are away not read yet', { err }))]);
 accounts.start();
 const stream = connectJetstream({ onEvent });
+const cursorTimer = setInterval(() => saveCursor(flush), config.cursorSaveIntervalMs);
 
 if (config.statsIntervalMs > 0) {
   statsTimer = setInterval(logStats, config.statsIntervalMs);
@@ -79,12 +81,12 @@ async function shutdown(signal) {
   shuttingDown = true;
   logger.info('Shutting down', { signal });
   if (statsTimer) clearInterval(statsTimer);
+  clearInterval(cursorTimer);
   stream.close();
   accounts.close();
   const left = await settled(5000); // records waiting for a handle
   if (left) logger.warn('Left unfinished', { accounts: left });
-  await stopWriter(); // flushes remaining rows
-  flushCursor();
+  await saveCursor(stopWriter); // flushes remaining rows
   logger.info('Shutdown complete');
   process.exit(0);
 }
