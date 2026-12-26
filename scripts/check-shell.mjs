@@ -430,7 +430,7 @@ await group('pageTransition · which way a route change moves', async () => {
   ok(eq(NEW_TRACKER_STEPS, [...form.STEPS.map((s) => s.path), form.ONE_PAGE]), 'New tracker’s steps in order agree with utils/trackerForm.js')
 })
 
-await group('nav · isPushed, canGoBack and goBack (a cold Back, F1)', () => {
+await group('nav · isPushed, canGoBack and goBack (a cold Back, F1)', async () => {
   ok(!nav.isPushed(null) && !nav.isPushed(undefined), 'no location')
   ok(!nav.isPushed({ key: 'default', state: null }), 'the first entry of a visit')
   ok(nav.isPushed({ key: 'k1', state: null }), 'a page the app pushed')
@@ -462,6 +462,13 @@ await group('nav · isPushed, canGoBack and goBack (a cold Back, F1)', () => {
   } finally {
     routerBridge.setNavigator(null)
     routerBridge.setLocation(null)
+  }
+  // A deleted challenge's page and a deleted group's go back the same way: put
+  // in their place, Groups would be there twice.
+  const { readFileSync } = await import('node:fs')
+  for (const f of ['challenge/Challenge.jsx', 'groups/GroupPage.jsx']) {
+    const text = readFileSync(path.join(ROOT, 'src/screens', f), 'utf8')
+    ok(/useGoBack\(GROUPS_PATH\)/.test(text) && !/navigate\(GROUPS_PATH, \{ replace/.test(text), `${f}: gone, it goes back`)
   }
   // A page under You reads the same rule (hooks/useYouBack.js).
   ok(youBack.backParent({ key: 'k5', state: { from: 'you' } }, 'settings').pushed, 'opened from You: pushed')
