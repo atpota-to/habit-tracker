@@ -849,16 +849,17 @@ async function model() {
     same(f(err(403, 'SCOPE_MISSING', { base: false }), { batch: true }), { next: 'skip' }, 'an early one')
     for (const [codes, kind] of [[['RepoDeactivated', 'AccountDeactivated'], 'deactivated'], [['RepoSuspended', 'RepoTakendown', 'RepoNotFound', 'AccountTakedown'], 'barred']]) for (const c of codes) same(f(err(400, c)), { next: 'stop', kind, leave: true }, c)
     same([f(err(400, 'InvalidRequest'), { batch: true }).next, f(err(500, ''), { batch: true, tries: 3 }).next, f(err(500, ''), { batch: true, tries: 2 }).next], ['singles', 'singles', 'retry'], 'a batch')
+    for (const [status, name] of [[404, 'a page'], [400, 'a 410, as the SDK numbers it']]) same([1, 2, 3].map((tries) => f(err(status, 'HOST_UNCLEAR'), { batch: true, tries }).next), ['retry', 'retry', 'singles'], `${name} from in front of the host`)
   })
   await check('what a server in front of the host says while it is away refuses nothing (§5.4)', () => {
     const f = M.afterFailure
-    const away = [err(404, 'HOST_UNCLEAR'), err(403, 'HOST_UNCLEAR'), err(410, 'HOST_UNCLEAR'), err(403), err(404), err(405), err(410, '')]
+    const away = [err(404, 'HOST_UNCLEAR'), err(403, 'HOST_UNCLEAR'), err(410, 'HOST_UNCLEAR'), err(403), err(404), err(404, 'XRPCNotSupported'), err(405), err(410, '')]
     for (const e of away) {
       same([1, 2, 3].map((tries) => f(e, { batch: true, tries }).next), ['retry', 'retry', 'singles'], `a batch, ${show(e)}`)
-      same([M.isUnclear(e), M.saysNo(e)], [true, false], show(e))
+      same([M.isHostsNo(e), M.saysGone(e)], [false, false], show(e))
     }
-    for (const e of [err(400), err(404, 'SpaceNotFound'), err(403, 'NotAuthorized'), err(400, 'InvalidRequest')]) same([M.isUnclear(e), M.saysNo(e)], [false, true], show(e))
-    for (const e of [err(401), err(408), err(429), err(500), err(403, 'SCOPE_MISSING'), err(400, 'RepoDeactivated'), err(400, 'RepoTakendown'), {}]) same([M.isUnclear(e), M.saysNo(e)], [false, false], show(e))
+    for (const e of [err(404, 'SpaceNotFound'), err(403, 'NotAuthorized'), err(400, 'InvalidRequest')]) same([M.isHostsNo(e), M.saysGone(e)], [true, true], show(e))
+    for (const e of [err(401), err(408), err(429), err(500), err(403, 'SCOPE_MISSING'), err(400, 'RepoDeactivated'), err(400, 'RepoTakendown'), {}]) same(M.saysGone(e), false, show(e))
   })
   await check('what follows each answer of our server (§9.1)', () => {
     const f = M.afterServerFailure
@@ -1548,36 +1549,33 @@ async function scenes(app) {
     },
   )
 
-  // The host leaves the group off its list, and `answer` is what comes of asking for it by its own address.
-  const unlisted = (answer, isThere = true) =>
-    Object.assign((s) => {
-      if (!isThere) s.a.spaces.delete(s.S.made)
-      s.w.fault = (i, call) => {
-        if (call.xrpc?.endsWith('listSpaces')) {
-          const heard = s.w.serve(call)
-          heard.body.data.spaces = heard.body.data.spaces.filter((x) => x.uri !== s.S.made)
-          return () => heard
-        }
-        return call.xrpc?.endsWith('deleteSpace') && call.body.space === s.S.made ? () => ({ status: 404, body: { success: false, error: 'x', ...answer } }) : null
-      }
-    }, { known: { capable: true, personal: `at://${A}/space/${NS}personal/self`, groups: [{ uri: `at://${A}/space/${NS}group/3made`, skey: '3made', mine: true }] } })
-  await spaces('one it knows of that the host has not: gone', unlisted({ code: 'SpaceNotFound' }, false), (s, out) => {
-    same(out.problems, [], 'what it said')
-    ok(M.isAllGone(out.note), 'all gone')
-  })
-  await spaces('and one a server in front of the host answers for: not known to be', unlisted({}), (s, out) => {
-    same(new Set(out.problems), new Set(['spaces']), 'what it said')
-    same(out.note.left.spaces, 'known', 'what is left')
-    ok(s.a.spaces.has(s.S.made), 'it is still there')
-  })
-  await check('a server in front of the host answers for it for some seconds: nothing was refused', async () => {
+  // A host that no longer lists a space this device knew of is asked by its address.
+  for (const [says, body, gone] of [['there is no such space', { code: 'SpaceNotFound' }, true], ['nothing, a server in front of it does', {}, false], ['the account is deactivated', { code: 'RepoDeactivated' }, false]]) {
+    await spaces(
+      `one the host doesn’t list, of which it says ${says}: ${gone ? 'gone' : 'not gone'}`,
+      Object.assign(
+        (s) => {
+          if (gone) s.a.spaces.delete(s.S.personal)
+          s.w.fault = (i, call) => {
+            if (call.xrpc?.endsWith('deleteSpace') && call.body.space === s.S.personal) return () => ({ status: 404, body: { success: false, error: 'No', ...body } })
+            if (!call.xrpc?.endsWith('listSpaces')) return null
+            const answer = s.w.serve(call)
+            answer.body.data.spaces = answer.body.data.spaces.filter((x) => x.uri !== s.S.personal)
+            return () => answer
+          }
+        },
+        { known: cached },
+      ),
+      (s, out) => {
+        same(out.problems.length > 0, !gone, 'it said something')
+        same(out.note.left.spaces, gone ? null : 'known', 'what is left')
+      },
+    )
+  }
+  await check('a server in front of the host turns a few deletes back: tried again, and nothing was refused', async () => {
     const s = arm(setting(app))
-    let from = null
-    s.w.fault = (i, call) => {
-      if (!call.xrpc?.startsWith('com.atproto.repo.') || call.method !== 'POST') return null
-      from ??= s.w.now
-      return s.w.now - from < 9000 ? () => ({ status: 404, body: { success: false, error: 'No clear answer from the host (HTTP 404)', code: 'HOST_UNCLEAR' } }) : null
-    }
+    let turns = 4
+    s.w.fault = (i, call) => (/repo[.](applyWrites|deleteRecord)$/.test(call.xrpc || '') && turns-- > 0 ? () => ({ status: 403, body: { success: false, error: 'No clear answer', code: 'HOST_UNCLEAR' } }) : null)
     const out = await person(s)
     ended(s, out)
     same(out.problems, [], 'what it said')

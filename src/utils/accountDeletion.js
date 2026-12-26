@@ -323,16 +323,22 @@ const HOST_SAYS = {
   AccountTakedown: 'barred',
 }
 
+/** What a server in front says, with no name of its own: `XRPCNotSupported` is the backend's SDK's for a bare 404 (trackerStore.js#isUnclear). */
+const isNameless = (error) => [403, 404, 405, 410].includes(error?.status) && (!error.code || error.code === 'XRPCNotSupported')
+
 /**
- * An answer that isn't the host's word: a page, or nothing, from a server in
- * front of it while it is away. Our server names those to a write
- * (backend/lib/unclear-answer.js); one from in front of our server has no name.
- * As good as no answer: nothing was refused, and nothing is known to be gone.
+ * Whether the host itself said no: any 4xx but a lost one. A server in front of
+ * it said `HOST_UNCLEAR` (backend/lib/unclear-answer.js) or gave no name, which
+ * refuses nothing.
  */
-export const isUnclear = (e) => e?.code === 'HOST_UNCLEAR' || ([403, 404, 405, 410].includes(e?.status) && !e.code)
-/** The host's no to what was asked, and not to the sign-in or the account: a record it won't delete, or a space it has not. */
-export const saysNo = (e) =>
-  e?.status >= 400 && e.status < 500 && ![401, 408, 429].includes(e.status) && !isUnclear(e) && !HOST_SAYS[e.code] && e.code !== 'SCOPE_MISSING'
+export const isHostsNo = (error) => error?.status >= 400 && error.status < 500 && error.status !== 408 && error.code !== 'HOST_UNCLEAR' && !isNameless(error)
+
+/**
+ * Whether a refusal says there is no such space, of one the host never listed
+ * (§6): it names why, and not the sign-in, its limit or the account itself.
+ */
+export const saysGone = (error) =>
+  isHostsNo(error) && !!error.code && ![401, 429].includes(error.status) && error.code !== 'SCOPE_MISSING' && !HOST_SAYS[error.code]
 
 /**
  * Seconds to wait before the next batch, 0 for none: the app leaves a tenth
@@ -375,8 +381,7 @@ export function afterFailure(error, { tries = 1, limits = 1, online = true, batc
   if (code === 'OAUTH_SESSION_MISSING') return { next: 'stop', kind: 'signin', leave: true }
   if (code === 'SCOPE_MISSING') return error?.base ? { next: 'stop', kind: 'scope', leave: false } : { next: 'skip' }
   if (HOST_SAYS[code]) return { next: 'stop', kind: HOST_SAYS[code], leave: true }
-  const answered = status >= 400 && status < 500 && status !== 408 && !isUnclear(error)
-  if (batch && (answered || tries >= 3)) return { next: 'singles' }
+  if (batch && (isHostsNo(error) || tries >= 3)) return { next: 'singles' }
   if (tries <= RETRY_SECONDS.length) return { next: 'retry', seconds: RETRY_SECONDS[tries - 1] }
   return { next: 'stop', kind: 'silent', leave: true }
 }
