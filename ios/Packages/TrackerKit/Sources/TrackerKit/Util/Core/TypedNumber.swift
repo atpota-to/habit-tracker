@@ -49,6 +49,14 @@ public enum TypedNumber {
         string(latin(text, Signs(locale)).unicodeScalars.filter { isDigit($0) || (places > 0 && ($0 == "." || $0 == ",")) })
     }
 
+    /// What such a field changes its text to while it is typed in: nil where all
+    /// of it can stay. The viewer's own digits stay as typed, since `text`
+    /// reads them: others put in their place lose what a quick hand types next.
+    public static func cleaned(_ text: String, locale: Locale?, places: Int = 0) -> String? {
+        let kept = digits(text, locale: locale, places: places)
+        return kept == latinDigits(text, locale: locale) ? nil : kept
+    }
+
     /// `latinDigits`: the text with the viewer's own digits as 0 to 9 ("٥٢:١٠" →
     /// "52:10"), for what isn't a plain figure.
     public static func latinDigits(_ text: String, locale: Locale?) -> String { latin(text, Signs(locale)) }

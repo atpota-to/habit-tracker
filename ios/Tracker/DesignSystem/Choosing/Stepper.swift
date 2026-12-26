@@ -124,8 +124,7 @@ struct ConceptStepper: View {
             .onChange(of: typed) { _, new in
                 // The field shows what it was given until its text changes back.
                 guard let new else { return }
-                let clean = TypedNumber.digits(new, locale: locale, places: model.places(typingOver: value))
-                if clean != new { typed = clean }
+                if let clean = TypedNumber.cleaned(new, locale: locale, places: model.places(typingOver: value)) { typed = clean }
             }
             .onChange(of: isTyping) { _, isTyping in
                 if isTyping { selectAll() } else { commit() }
