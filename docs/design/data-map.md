@@ -404,10 +404,10 @@ means it returns a Promise. Every write is OFF unless marked NET.
 |---|---|---|
 | `initTrackers(agent, did, handle?)` | paints the snapshot `tracker-cache-v2-<did>`, binds `state/checkinDevice.js` to the DID, attaches the online listener, counts the outbox, then flush and load. Idempotent per DID; a different DID resets the store first | `app/effects/useBoot.js` calls it once signed in (§5.2) |
 | `resetTrackers({ forgetSnapshot })` | sign-out: memory back to empty and no agent; a load or drain still in flight drops its result. `forgetSnapshot` also deletes the snapshot and this device's check-in times and Later. The outbox is kept (its ops are keyed by DID and drain at the next sign-in) | `useAuth().logout` |
-| `load()` async | reads every collection in parallel. A collection whose read fails keeps what the store holds and the load counts as partial (`loadedAt` stays, `settledAt` moves); a failed entries read fails the whole load and keeps everything. Every write still queued or in flight is laid back over the result (`overlayLocalWrites`), so a record written while the reads ran doesn't vanish. Then it merges the space bundles, resolves a pending referrer and forward-syncs connected trackers. Started from `error`, it keeps `error` and sets `retrying` | NET (no-op offline) |
-| `refresh()` async | flush, then load (pull to refresh) | NET |
+| `load()` async | reads every collection in parallel. A collection whose read fails keeps what the store holds and the load counts as partial (`loadedAt` stays, `settledAt` moves); a failed entries read fails the whole load and keeps everything. Every write still queued or in flight is laid back over the result (`overlayLocalWrites`), so a record written while the reads ran doesn't vanish. Then it merges the space bundles (a space's entries that didn't read are kept for every tracker of it still there, however many loads fail), resolves a pending referrer and forward-syncs connected trackers, archived ones aside. Started from `error`, it keeps `error` and sets `retrying` | NET (no-op offline) |
+| `refresh()` async | flush, then load, then the Bluesky posts that are due (§2.19) (pull to refresh) | NET |
 | `flush()` → Promise | drains the outbox oldest `ts` first, except that a private part (an `entryPart` or `folderPart` op) goes after every queued op on the public record it follows (its entry and its tracker, or its folder: `drainOrder`), and an entry or folder write refused for good decides that rkey's live part op before it is itself dropped (`partDecision`: the part op's versions riding with refused writes go, and it is put back as the newest left that is tagged 0 (the host's part, or one written alone) or rode with a write this tab saw land, with any later put whose write's answer never came merged over it, or deleted when that is the host's part already; while a newer write of the record is queued it waits for the next pass); a retried failure leaves that op taken (`_tried`: it may have landed), so an edit over it starts its own `since`; a concurrent caller gets the in-flight promise, so `await flush()` really waits. A public put whose record names a space URI anywhere is dropped before it is sent (the leak rule's backstop, toast "A change that would have made private space data public wasn't saved."). A retryable error (offline, no status, 5xx, 408, 429, or the codes `FRONTEND_SESSION_INVALID`, `OAUTH_SESSION_MISSING` and `VALIDATION_TRANSIENT_ERROR`) stops the drain and leaves the rest queued; any other error drops the op: dropped **puts** are said in one toast ("A change couldn't be saved and was reverted.", or "N changes couldn't be saved and were reverted.": a pass that drops more while it is up replaces it with the running count) and reload once the pass ends, a dropped **delete** goes silently. A dropped put of a tracker record is noted in `refused` (§1.2); a refusal a screen has claimed (`claimRefused`) is left out of the toast's count | NET |
-| `syncConnectedTracker(t, { history = false })` async → `{ ok, capped?, changed? }` | the connection reconcile behind `refreshConnection` and `backfillConnectedTracker` (§2.13); `load()` runs it forward for every connected tracker | NET |
+| `syncConnectedTracker(t, { history = false })` async → `{ ok, capped?, changed? }` | the connection reconcile behind `refreshConnection` and `backfillConnectedTracker` (§2.13); `load()` runs it forward for every connected tracker that isn't archived | NET |
 | `startForegroundResync()`, `useForegroundResync()` | §1.3 | |
 
 Risks left: a failed entries read fails the whole load; the store keeps
@@ -419,7 +419,11 @@ reconnect and the foreground resync.
 
 Outbox ops are keyed `did::collection::rkey`, or `did::space::collection::rkey`
 for a write into a space (`state/outbox.js#opKey`); a later write to the same
-key replaces the queued op.
+key replaces the queued op. An op IndexedDB won't take (no room, no database)
+is held in this page's memory and sent all the same (`isStored()` false, an
+app update's reload waits: §5.5); it is stored as soon as it can be, and
+"Couldn’t queue an offline change." is said only when it can't be sent now
+either.
 
 ### 2.2 Logging, by input method
 
@@ -681,10 +685,16 @@ the account across devices. The one exception is a clock on a space tracker,
 which lives only on this device (the leak note below); don't build any other
 device-local clock.
 
+Each write of the singleton names the clocks this device knew of
+(`op.clocks`), and the drain reads the host's before it sends one
+(`yieldsToAnotherClock`): a clock it finds that isn't among them was started
+on another device meanwhile. A stop leaves that one running; of two starts
+the later runs, and the earlier is logged up to it.
+
 | Call | Does |
 |---|---|
 | `startClock(t, { category?, note? })` async | stops and commits any running clock first (returns that result, or `null`); if that one can't commit (archived), the new one doesn't start. It checks neither the substrate nor archive on the new tracker: a clock started on an archived tracker commits only after it is unarchived, and one started on a non-time tracker never commits (every stop returns `{ ok: false }` and the clock keeps running until `cancelClock()`). Pass a live time tracker |
-| `stopClock()` → `Promise<null \| { ok, rkey } \| { ok: false }>` | single-flight; under 1 s is discarded (`null`); tracker gone: a public clock is discarded once the store is `ready` and kept before (`null`); a space clock whose tracker hasn't loaded keeps running ("This clock's tracker hasn't loaded yet. Try again in a moment."), and one whose tracker is gone for good is discarded ("This clock's tracker is gone, so its session wasn't saved."); archived: toast, keeps running, `null`; else `addTimeEntry`, and the singleton is deleted only on `ok`. The store pushes no success toast: a Stop says what it logged through `hooks/useTrackerClock.js#stopClockWithToast` ("Logged 1h 06m of Reading"; Home's today row calls `stopClock()` and words the same toast itself, `screens/home/HomeToday.jsx`), and the check-in's clock card calls `stopClock()` with no toast, its card being the answer (`hooks/useCheckinFlow.js`) |
+| `stopClock()` → `Promise<null \| { ok, rkey } \| { ok: false }>` | single-flight; under 1 s is discarded (`null`); tracker not in the store: the clock keeps running while the tracker may only not have loaded ("This clock's tracker hasn't loaded yet. Try again in a moment."), and is discarded once it is gone for good, which for a public one is once the last load read its collection without it (a space one says "This clock's tracker is gone, so its session wasn't saved."); archived: toast, keeps running, `null`; else `addTimeEntry`, and the singleton is deleted only on `ok`. The store pushes no success toast: a Stop says what it logged through `hooks/useTrackerClock.js#stopClockWithToast` ("Logged 1h 06m of Reading"; Home's today row calls `stopClock()` and words the same toast itself, `screens/home/HomeToday.jsx`), and the check-in's clock card calls `stopClock()` with no toast, its card being the answer (`hooks/useCheckinFlow.js`) |
 | `cancelClock()` async | discard with no entry |
 | `restoreClock(running)` async → `{ ok }` | puts back a clock `startClock` stopped (the check-in's Undo), as it was; only while no clock runs |
 | `isLocalClock(running?)` | the clock is on a space tracker: kept on this device only |
@@ -908,9 +918,9 @@ refused with a toast (§2.23).
 | Call | Mode |
 |---|---|
 | `connectTracker(t, connection)` async: writes the config (keeps `connectedAt` and `backfilledAt` when the collection is unchanged), then syncs | OFF write, then NET |
-| `disconnectTracker(t)` async: keeps the logged entries | OFF |
-| `refreshConnection(t)` → `{ ok, capped?, changed? }`: forward sync (`syncConnectedTracker(t, { history: false })`) | NET |
-| `backfillConnectedTracker(t)` → same: history import (`history: true`; tags pre-`connectedAt` days `backfill`; additive when the read was capped, and a whole read recounts the past, removing auto days that no longer count) and stamps `connection.backfilledAt` on success; no toast | NET |
+| `disconnectTracker(t)` async: keeps the logged entries, and those an import still reading brings in | OFF |
+| `refreshConnection(t)` → `{ ok, capped?, changed? }`: forward sync (`syncConnectedTracker(t, { history: false })`). `{ ok: false }` for an archived tracker (counted once it is back), and when what it counts was changed while the source was read | NET |
+| `backfillConnectedTracker(t)` → same: history import (`history: true`; tags pre-`connectedAt` days `backfill`; additive when the read was capped, and a whole read recounts the past, removing auto days that no longer count) and stamps `connection.backfilledAt` on success if the tracker is still connected; no toast | NET |
 | `backfillWithFeedback(t)`: `backfillConnectedTracker` plus the toasts (§2.23) | NET |
 | `previewConnection(connection, scale)` → `{ records /* a count */, entries, capped } \| null` (null only with no agent or no collection); **throws** when the source read fails, so catch it | NET |
 | `fetchRepoCollections()` → NSID[] (`describeRepo`; `null` when the read failed, never throws) | NET |
@@ -920,7 +930,12 @@ Build the config with `utils/connection.js#cleanConnection(draft)` (a blank
 date field is the source's usual one, `usualDateField`); filter ops
 `FILTER_OPS`; summaries with `summarizeEntries`. `deriveEntries` works out a
 `distinct` value's first day over every record read and only then cuts to the
-window, so the preview, an import and the forward sync agree. Order on save with import:
+window, so the preview, an import and the forward sync agree. A source is
+read newest first, at most 4,000 records; a read that stopped there leaves
+the day it reached (`reachedDay`) and the counted days before it as they are
+and takes no day away, except one it read whole when the owner has just
+changed what is counted; a `distinct` count then only grows from its last
+counted day on, since a value first seen before the read looks new. Order on save with import:
 `connectTracker` first, then `backfillWithFeedback`, so the import uses the new
 config. A connected tracker refuses hand logging: hide its log actions and say
 why. `distinct` and `sum` need a field: `utils/connectionForm.js#connectionBlocker` says so (and a half-made condition, and this app's own records), and `trackerForm.createBlocker` asks it, before the name. A tracker's settings connect only one with nothing logged (writing its unit and precision with it) and fix the source once it has counted days; a connected count reads as a count (today and the week, `countsRecords`), never as a measurement. The UI (P6.9) is `screens/tracker/settings/ConnectionFields.jsx` over `hooks/useConnectionForm.js`, in New tracker's details step and one page and in the settings' `ConnectionSection`.
@@ -1078,7 +1093,7 @@ in `main.jsx` before the router. Ladder: §3.6.
 | `setAutoShareEnabled(bool)`, `isAutoShareEnabled()` | account-wide switch |
 | `previewTrackerShare(t, { share?, visibility? })` | builds a post and calls `openBskyCompose(payload)` (`state/uiStore.js`: queued until `app/OverlayHost.jsx` registers `app/overlays.js#composeHandler`, then drawn by `app/Composer.jsx` over `hooks/useBskyCompose.js`); `share` is the settings' draft (Message, Include the figure), so the preview is what those settings would post; the payload names the tracker in `subject` and carries the draft's `visibility`, so the composer's privacy sentence reads the choice on screen, saved or not |
 | `markTrackerShared(trackerUri)` | the composer's hook calls it only after a first-run preview **posts**. Not now, Esc, the scrim and the close button skip that one post and record nothing, so the next one previews again (P6.14) |
-| auto-share (private) | fires after a new number day, every time session, list entry, row, finished match and completed milestone. Stops when: share is off, the account switch is off, connected, archived, **in a space**. Until a tracker's first preview is posted on this device, each post opens the composer; after that they post silently (NET, not the outbox; offline fails silently) and toast "Shared to Bluesky" |
+| auto-share (private) | fires after a new number day, every time session, list entry, row, finished match and completed milestone. Stops when: share is off, the account switch is off, connected, archived, **in a space**. Until a tracker's first preview is posted on this device, each post opens the composer; after that they post silently (NET, not the outbox) and toast "Shared to Bluesky". One that fails for want of a connection waits (`sendWaitingShares`) for the next new log, the connection's return or the app's, on the day it was logged only, and goes with the words of that moment if it is still so; a milestone past its day stays due for the next log that finds it met. One the host refuses says so (§2.23) and isn't tried again. A goal reading a column that isn't public is never posted |
 
 `openBskyCompose` payload: `{ kind: 'log' | 'challenge' | 'invite', message,
 mentions?: [{ did, handle, displayName? }], embed?: { $type, external: { uri,
@@ -1100,7 +1115,8 @@ a challenge's or a tracker's permalink, else your profile, never the Board.
 Triggers per tracker: `utils/shareTriggers.js#triggersFor(tracker)` (the
 settings' `SharingSection`), which must match the store's trigger evaluation. Pacing is device-local in
 `state/shareStore.js` (`tracker-share-<did>`: the every-N counter, the
-"shared before" flag, the once-per-milestone latches); none of it syncs, so a
+"shared before" flag, the once-per-milestone latches, the posts still due by
+their entry, never their words); none of it syncs, so a
 second device previews its first post again and restarts the count. The
 first-run preview opens from inside the store mid-flow; during a check-in
 `app/overlays.js#holdsCompose` holds it until the summary (decided in P6.14),
@@ -1171,6 +1187,7 @@ spec §7 voice when you touch them; "lexicon" is jargon):
 | This milestone completes automatically from its linked tracker. | info |
 | Unarchive this tracker to save the running session | info, 4 s |
 | Shared to Bluesky | success, 2.5 s |
+| Couldn’t share {name} to Bluesky. (an automatic post the host refused) | error |
 | Brought in N days (, from your latest records only). / Nothing new to bring in. | success |
 | Couldn't bring in past history. Try again. / Bringing in past history needs a connection. Try again when you're back online. | error |
 | A change couldn't be saved and was reverted. / N changes couldn't be saved and were reverted. (one toast, the count running on while it is up) | error |
@@ -1581,7 +1598,7 @@ hooks call them.
 | `utils/emojiSearch.js` | `searchEmojis`, `suggestEmojis` | |
 | `utils/feed.js` | `buildFeed(trackers, entriesByTracker)` → `[{ date, items }]` | excludes backfill but not unlisted |
 | `utils/haptics.js` (`haptic(kind)`, `setHapticsEnabled`, `isHapticsSupported`), `utils/geom.js` (`prefersReducedMotion`; `haptics.js` imports it), `utils/device.js` (`isTouchDevice`, `isWakeLockSupported`), `utils/mobileAutofocus.js` (`initMobileAutofocusGuard`, `autoFocusedField(node, active)`, `opensKeyboard(el)`) | | haptics exist only where the Vibration API does (not iOS). The guard (`main.jsx`, touch devices only) blurs a field that arrives on the page already focused and would open the on-screen keyboard (a text input, a textarea, a contenteditable), so the keyboard opens only on a tap. It leaves alone a field a tap brought into being, which carries `data-tap-focus` or sits in a wrapper that does (AmountInput's typing field, the check-in's note sheet, the log sheet's journal field, New board and Rename, Find people's search, a condition Add a condition just made), and an input that opens no keyboard (radio, checkbox, button-like, range, colour, file, hidden) or a picker (time, date, datetime-local, month, week). The decision is pure over fake elements, asserted by check-shell |
-| `utils/versionService.js` | `init`, `onUpdate`, `getVersionInfo`, `checkForUpdates`, `setBusy`, `hasPendingReload`, `reloadForUpdate`, `applyPendingReload`, `deferNextUpdate` | busy flag: §5.5 |
+| `utils/versionService.js` | `init`, `onUpdate`, `getVersionInfo`, `checkForUpdates`, `setBusy`, `hasPendingReload`, `reloadForUpdate`, `applyPendingReload`, `reloadOnlyWhen`, `deferNextUpdate` | busy flag: §5.5 |
 | `utils/updateGate.js` | `startUpdateGate`, `isUpdateHeld`, `isUpdateAnnounced`, `wantsUpdateReveal`, `updateGateState`, `subscribeUpdateGate`, `sealUpdateGate`, `UPDATE_GATE_TIMINGS` | the launch update gate and its hand-off to the app: §5.5 |
 | `utils/agentInstructions.js` | `loggableTrackers`, `spaceTrackersLeftOut`, `buildAgentInstructions`, `buildSkillFile` | excludes game, archived and connected trackers, and any in a space (the leak rule: an agent writes public entries) |
 | `utils/didResolver.js`, `plcDirectoryService.js` (`getPlcDirectoryUrl`, `setPlcDirectoryUrl`, `buildPlcDirectoryUrl`, `fetchFromPlcDirectory`), `appViewService.js` (`getAppViewUrl`, `setAppViewUrl`, `buildXrpcUrl`, `getAppViewProxyHeader`) | §3.8 | `getAppViewProxyHeader()` is hardcoded to Bluesky; the two setters write `tracker-appview-url` / `tracker-plc-directory-url` and no screen calls them (no settings row exists) |
@@ -2151,6 +2168,7 @@ with the legacy CSS.
   (`utils/permalinks.js#isFlowPath`: New tracker, a check-in and its summary,
   check-in setup, `/profile/edit`, New challenge, New group, a record's
   `/edit`), first run, or an overlay holding a draft (`app/overlays.js#overlaysBusy`).
+  It waits too while a change is only in memory (`state/outbox.js#isStored`).
   A deferred reload goes on a path change, when the app is put away or
   reopened (`visibilitychange`, `focus`), or once busy clears.- `define` constants `__APP_VERSION__`, `__COMMIT_SHORT__`,
   `__BUILD_TIMESTAMP__` feed `getVersionInfo()` (Settings → About).
@@ -3491,7 +3509,8 @@ The check scripts now: `scripts/check-checkin.mjs`, `check-checkin-flow.mjs`,
 `check-checkin-setup.mjs`, `check-home.mjs`, `check-trackers.mjs`,
 `check-tracker-form.mjs`, `check-tracker-models.mjs`, `check-timeprojgame.mjs`,
 `check-journalboard.mjs`, `check-connection.mjs`, `check-friends.mjs`,
-`check-groups.mjs`, `check-spaces.mjs`, `check-moderation.mjs`,
+`check-groups.mjs`, `check-spaces.mjs`, `check-sync.mjs` (the store and its
+outbox against a fake host, IndexedDB and clock), `check-moderation.mjs`,
 `check-sharing.mjs`, `check-referrals.mjs`, `check-reminders.mjs`,
 `check-welcome.mjs`, `check-you.mjs`, `check-glyphs.mjs`,
 `check-social-models.mjs`, `check-preview-social.mjs`, `check-shell.mjs`,
