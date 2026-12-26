@@ -206,7 +206,14 @@ function segDist2(px, py, ax, ay, bx, by) {
   return ex * ex + ey * ey
 }
 
-function douglasPeucker(pts, tolerance) {
+// The most points, counted once for each segment they are measured against,
+// one simplifying goes over. A day of a watch's points takes a few million; a
+// line made to split at its last point every time would take the square of its
+// length, hours for one file.
+const MAX_MEASURES = 100_000_000
+
+// null once `budget.left` has run out.
+function douglasPeucker(pts, tolerance, budget) {
   const n = pts.length
   if (n <= 2) return pts.slice()
   const { xs, ys } = localXY(pts)
@@ -218,6 +225,8 @@ function douglasPeucker(pts, tolerance) {
   while (stack.length) {
     const b = stack.pop()
     const a = stack.pop()
+    budget.left -= b - a
+    if (budget.left <= 0) return null
     let max = -1
     let at = -1
     for (let i = a + 1; i < b; i++) {
@@ -237,20 +246,31 @@ function douglasPeucker(pts, tolerance) {
   return out
 }
 
+// `count` of a longer list, both ends and those evenly between them.
+function evenly(pts, count) {
+  if (pts.length <= count) return pts
+  return Array.from({ length: count }, (_, i) => pts[Math.floor((i * (pts.length - 1)) / (count - 1))])
+}
+
 /**
  * A path simplified (Douglas-Peucker on local metres) to at most
  * `maxPoints` (at least 2), its tolerance (metres, from `tolerance`) raised
  * until it fits. Both ends are always kept, and every point kept is one of
- * the path's own. The points with a position only.
+ * the path's own. The points with a position only. A line that would take too
+ * long (MAX_MEASURES) keeps evenly spaced points instead.
  */
 export function simplify(points, { maxPoints = ROUTE_MAX_POINTS, tolerance = 1 } = {}) {
   const pts = positions(points)
   const max = Math.max(2, Math.floor(Number(maxPoints) || ROUTE_MAX_POINTS))
   let tol = tolerance > 0 ? tolerance : 1
-  let out = douglasPeucker(pts, tol)
+  const budget = { left: MAX_MEASURES }
+  let out = douglasPeucker(pts, tol, budget)
+  if (!out) return evenly(pts, max)
   while (out.length > max) {
     tol *= 1.5
-    out = douglasPeucker(out, tol)
+    const next = douglasPeucker(out, tol, budget)
+    if (!next) return evenly(out, max)
+    out = next
   }
   return out
 }
@@ -455,16 +475,27 @@ function endMarks(full, core) {
   return [...marks]
 }
 
+// The most distances clearOfEnds measures.
+const MAX_CROSSINGS = 50_000_000
+
 /**
  * A path's points with more cut from each end until its first and last are
  * at least `metres` (as the crow flies) from every point of `ends` (the
  * original start and end): the path's own points, contiguous; [] when fewer
- * than two are left. A pass near an end mid-way is kept.
+ * than two are left. A pass near an end mid-way is kept. A path that isn't
+ * clear within MAX_CROSSINGS distances is cut whole: a file whose points all
+ * say one time is nothing but ends, each to be measured against every other.
  */
 export function clearOfEnds(points, ends, metres = ROUTE_TRIM_METRES) {
   const pts = positions(points)
   const marks = positions(ends)
-  const near = (p) => marks.some((e) => haversine(p, e) < metres)
+  let left = MAX_CROSSINGS
+  const near = (p) => {
+    if (left <= 0) return true
+    const at = marks.findIndex((e) => haversine(p, e) < metres)
+    left -= at < 0 ? marks.length : at
+    return at >= 0
+  }
   let i = 0
   let j = pts.length - 1
   while (i <= j && near(pts[i])) i++
