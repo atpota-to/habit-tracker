@@ -37,7 +37,7 @@ import { resetTrackers, settleLocalClock, flush, forgetAccountOnDevice, deviceCl
 import { resetSpaces, refreshSpaces, forgetSpacesCacheOf } from '../state/spaceStore.js'
 import { resetLibraries } from '../state/libraryStore.js'
 import { settleDeviceSignOut } from '../state/checkinDevice.js'
-import { countOps } from '../state/outbox.js'
+import { countOps, countUnstored, isStored, store as storeQueue } from '../state/outbox.js'
 import { pushToast } from '../state/toastStore.js'
 import { pageLeaves, pageSignedIn, pageStartsWith, readFlag, removeFlag, sayAfterReload, watchDeletion } from '../state/deletionStore.js'
 import { eraseAccountOnDevice, heardDeleted, pauseDeletion } from '../services/accountDeletionService.js'
@@ -202,6 +202,10 @@ async function ensureInit() {
  * within a minute (or `{ discardClock: true }`) signs out and loses it.
  * `{ reload: false }` skips the reload (tests; nothing in the app needs it).
  *
+ * A change the browser wouldn't store goes with the page. It is sent first;
+ * when it can't be, the call refuses with `reason: 'unkept'` and how many
+ * (`unkept`), unless as many were accepted: `{ unkept }`.
+ *
  * When another account is signed in on this device the reload carries on as
  * it (the client moved the active pointer), and the browser's push
  * subscription stays, since it may be that account's reminders.
@@ -220,6 +224,8 @@ async function signOutEverywhere(opts) {
     }
   }
   _clockWarnedAt = 0
+  const unkept = await unkeptChanges()
+  if (unkept > (Number(opts?.unkept) || 0)) return { ok: false, reason: 'unkept', unkept }
   const client = getClient()
   const carryOn = !!client.nextAccount()
   pageLeaves()
@@ -241,24 +247,29 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const SWITCH_FLUSH_MS = 4000
 
 /**
- * How many changes the account you're in still has queued, after trying to
- * send them (at most SWITCH_FLUSH_MS): what leaving it for another account
- * would hold back until it is back. 0 signed out.
+ * What the account you're in still has queued, after trying to send it (at
+ * most SWITCH_FLUSH_MS): `pending`, how many changes leaving it for another
+ * account would hold back until it is back, and `unkept`, how many of them
+ * only this page has, which leaving it loses (state/outbox.js#countUnstored).
+ * None signed out.
  */
-async function unsyncedChanges() {
+async function changesLeft() {
   const from = getClient().userDid
-  if (!from) return 0
-  if (readFlag(from)) return 0 // being deleted: nothing of it will sync
+  if (!from || readFlag(from)) return { pending: 0, unkept: 0 } // being deleted: nothing of it will sync
   await Promise.race([flush().catch(() => {}), wait(SWITCH_FLUSH_MS)])
-  return countOps(from).catch(() => 0)
+  await storeQueue()
+  return { pending: await countOps(from).catch(() => 0), unkept: countUnstored(from) }
 }
+
+/** The `unkept` of changesLeft, at once when everything is stored. */
+const unkeptChanges = async () => (isStored() ? 0 : (await changesLeft()).unkept)
 
 /**
  * Move to another account signed in on this device: the page reloads as it
  * (every per-account cache is keyed by DID, the snapshot and a clock running
  * only here included, so nothing needs settling). What the account you're in
  * still has queued is sent first; when some of it can't be, it resolves
- * `{ ok: false, reason: 'pending', pending }` and `{ leavePending: true }`
+ * `{ ok: false, reason: 'pending', pending, unkept }` and `{ leavePending: true }`
  * switches anyway (the ops stay in the outbox, keyed by DID, and drain when
  * that account is back). Otherwise the client's answer (switchTo):
  * `reason` 'signed-out' or 'reauth' when it didn't move. `{ to }` is where
@@ -269,8 +280,8 @@ async function switchAccount(toDid, opts = {}) {
   const from = client.userDid
   if (!toDid || toDid === from) return { ok: true, same: true }
   if (from && !opts.leavePending) {
-    const pending = await unsyncedChanges()
-    if (pending) return { ok: false, reason: 'pending', pending }
+    const { pending, unkept } = await changesLeft()
+    if (pending) return { ok: false, reason: 'pending', pending, unkept }
   }
   const r = await client.switchTo(toDid)
   setState({ accounts: client.accounts() })
@@ -324,7 +335,7 @@ async function forgetAccount(otherDid) {
 }
 
 // For scripts/check-account-deletion.mjs, which has pages and no React.
-export { ensureInit as startAuth, forgetAccount, forgetCosts, signOutAccount, switchAccount, unsyncedChanges }
+export { changesLeft, ensureInit as startAuth, forgetAccount, forgetCosts, signOutAccount, signOutEverywhere, switchAccount }
 
 // Stable across renders, so an effect can depend on it.
 const checkAccounts = () => getClient().checkAccounts()
@@ -361,7 +372,8 @@ export function useAuth() {
     hasWriteAccess,
     requestAccess,
     switchAccount,
-    unsyncedChanges,
+    changesLeft,
+    unkeptChanges,
     signOutAccount,
     forgetAccount,
     forgetCosts,

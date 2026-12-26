@@ -191,15 +191,30 @@ export function accountsRowValue(signedInCount) {
 }
 
 /**
- * Switching away with changes still queued: they stay keyed to this account
- * in the device's outbox and sync when it is back. '' with none.
+ * Leaving with `pending` changes still queued. They stay in the device's
+ * outbox and sync `when`, but for the `unkept` of them the browser wouldn't
+ * store (state/outbox.js#countUnstored): those go with the page, and `back`
+ * is what won't bring them back. '' with none.
  */
-export function switchPendingWords(pending, from) {
+export function pendingWords(pending, unkept, { when = '', back }) {
   const n = Math.max(0, Number(pending) || 0)
-  if (!n) return ''
-  const what = n === 1 ? 'One change hasn’t' : `${n} changes haven’t`
+  const lost = Math.min(n, Math.max(0, Number(unkept) || 0))
+  const kept = n - lost
+  const what = (x) => (x === 1 ? 'One change hasn’t synced yet.' : `${x} changes haven’t synced yet.`)
+  const out = []
+  if (kept) out.push(what(kept), `${kept === 1 ? 'It stays' : 'They stay'} on this device and ${kept === 1 ? 'syncs' : 'sync'} ${when}.`)
+  else if (lost) out.push(what(lost))
+  if (lost) {
+    const it = lost === 1 ? 'it' : 'them'
+    out.push(`This device can’t keep ${kept ? `${lost === 1 ? 'one' : lost} more` : it}, and ${back} won’t bring ${it} back.`)
+  }
+  return out.join(' ')
+}
+
+/** Switching away with changes still queued: they are kept for this account. '' with none. */
+export function switchPendingWords(pending, from, unkept = 0) {
   const who = from ? accountLabel(from) : 'this account'
-  return `${what} synced yet. ${n === 1 ? 'It stays' : 'They stay'} on this device and ${n === 1 ? 'syncs' : 'sync'} when you’re back as ${who}.`
+  return pendingWords(pending, unkept, { when: `when you’re back as ${who}`, back: `coming back as ${who}` })
 }
 
 /** Signing out of the account you're in while another is signed in here. */
