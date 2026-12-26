@@ -245,7 +245,7 @@ it. It needs no network.
 | State | On screen (§13) | What it does | Next |
 |---|---|---|---|
 | **Page** | both ways | nothing | Confirm |
-| **Confirm** | the sheet | "Delete it all" first asks `/oauth/session` afresh, not a cache: `authenticated` and `capabilities.accountDeletion: true`. Anything else and nothing has begun: "Our server isn’t answering, so nothing is deleted yet." Then the flag, then this device is held still (§7). A page that was left before the answer begins nothing; nor does a press in the sheet’s first 0.6 s, the end of a double press on what opened it | Records |
+| **Confirm** | the sheet | "Delete it all" first asks `/oauth/session` afresh, not a cache: `authenticated` and `capabilities.accountDeletion: true`. Anything else and nothing has begun: "Our server isn’t answering, so nothing is deleted yet." Then the flag, then this device is held still (§7). A press answers for the account the sheet asked about: once the app has gone on as another one, nothing begins. A page that was left before the answer begins nothing; nor does a press in the sheet’s first 0.6 s, the end of a double press on what opened it | Records |
 | **Question** | "Go on deleting?" | where every launch, reload and sign-in with a flag begins | Go on: Records. Stop |
 | **Records** | the bar, "640 of 1,316 deleted" | §5: rounds, until the host lists nothing of ours | Spaces |
 | **Spaces** | "Deleting your private spaces." | §6 | Server |
