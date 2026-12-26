@@ -628,6 +628,7 @@ export default function GroupPage({ uri }) {
             </Button>
             <Button
               full
+              data-final={confirm?.kind === 'delete' ? '' : undefined}
               onClick={doConfirm}
               busy={busy}
               busyLabel={confirm?.kind === 'delete' ? 'Deleting' : 'Removing'}

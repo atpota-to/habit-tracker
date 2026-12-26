@@ -278,6 +278,7 @@ export default function NewTracker() {
             </Button>
             <Button
               full
+              data-final=""
               onClick={() => {
                 done.current = true
                 if (leaveGuard.state === 'blocked') leaveGuard.proceed()

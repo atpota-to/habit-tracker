@@ -266,7 +266,11 @@ accessibility tree).
                      (the report sheet's Send offline) is pressed anyway, as a person can.
                      A choice card's radio (New tracker's kinds and sports, New area's
                      templates) is hidden under its label, so a press by the card's own name
-                     ("A workout", "Run") waits out the 4 seconds and then presses the label
+                     ("A workout", "Run") waits out the 4 seconds and then presses the label.
+                     twice:<text> is a double click, 120 ms apart: its second half falls
+                     where the control was, on a sheet that came up over it (--verbose
+                     says on what). A sheet's data-final button (ui/Sheet.jsx) is read
+                     for 600 ms before it is pressed, as the app asks
 --type <text>        type into the focused element
 --press <key>        press a key (Enter, Escape, Space, n, /)
 --absent <text>      a step: fail if a control (a button, link, tab, … as --click finds them,

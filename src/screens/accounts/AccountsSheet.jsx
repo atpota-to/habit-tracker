@@ -430,6 +430,7 @@ export default function AccountsSheet({ open, onClose, intent = null }) {
             </Button>
             <Button
               full
+              data-final={asking?.unkept ? '' : undefined}
               onClick={() => {
                 const run = asking?.run
                 setAsking(null)
