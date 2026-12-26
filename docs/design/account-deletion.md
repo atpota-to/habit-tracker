@@ -851,8 +851,10 @@ $$;
 -- ── 5. The index's copy of one account ──────────────────────────────────────
 -- What the account wrote, and the notifications to it and from it. What other
 -- people wrote (their follows, replies, invitations naming it) is theirs.
+-- p_received FALSE: the notifications to it stay, for an account that may come
+-- back: they are of other people's records, and nothing reads them again.
 -- Returns { rows, board }: board when it was on a challenge's standings.
-CREATE OR REPLACE FUNCTION trackerapp.trackerapp_forget_index(p_did TEXT)
+CREATE OR REPLACE FUNCTION trackerapp.trackerapp_forget_index(p_did TEXT, p_received BOOLEAN DEFAULT TRUE)
 RETURNS JSONB
 LANGUAGE plpgsql
 SET search_path = ''
@@ -894,7 +896,7 @@ BEGIN
   END LOOP;
 
   DELETE FROM trackerapp.trackerapp_notifications
-   WHERE recipient_did = p_did OR actor_did = p_did;
+   WHERE actor_did = p_did OR (p_received AND recipient_did = p_did);
 
   RETURN jsonb_build_object('rows', v_total, 'board', v_board);
 END;
@@ -1018,7 +1020,7 @@ $$;
 
 -- ── 9. An account that isn't at its host ────────────────────────────────────
 -- 'silent' never takes the place of another word. For the other two the
--- index's copy goes and reminders stop, at once.
+-- index's copy goes, but for the notifications to it, and reminders stop, at once.
 CREATE OR REPLACE FUNCTION trackerapp.trackerapp_set_away(p_did TEXT, p_said TEXT)
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -1039,7 +1041,7 @@ BEGIN
   RETURNING a.said, a.since INTO v_said, v_since;
 
   IF v_said <> 'silent' OR v_since < NOW() - INTERVAL '30 days' THEN
-    v_index := trackerapp.trackerapp_forget_index(p_did);
+    v_index := trackerapp.trackerapp_forget_index(p_did, FALSE);
   END IF;
   IF v_said <> 'silent' THEN
     DELETE FROM trackerapp.trackerapp_push_schedules WHERE did = p_did;
@@ -1104,14 +1106,14 @@ $$;
 -- The server's key only. Never a signed-in or signed-out browser. (11 keeps
 -- the grants 027 gave it.)
 REVOKE ALL ON FUNCTION trackerapp.trackerapp_next_dids(TEXT, INTEGER) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION trackerapp.trackerapp_forget_index(TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION trackerapp.trackerapp_forget_index(TEXT, BOOLEAN) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION trackerapp.trackerapp_refresh_leaderboard() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION trackerapp.trackerapp_forget_private(TEXT, BOOLEAN) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION trackerapp.trackerapp_delete_account(TEXT, TEXT) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION trackerapp.trackerapp_set_away(TEXT, TEXT) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION trackerapp.trackerapp_sweep_sessions() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_next_dids(TEXT, INTEGER) TO service_role;
-GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_forget_index(TEXT) TO service_role;
+GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_forget_index(TEXT, BOOLEAN) TO service_role;
 GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_refresh_leaderboard() TO service_role;
 GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_forget_private(TEXT, BOOLEAN) TO service_role;
 GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_delete_account(TEXT, TEXT) TO service_role;

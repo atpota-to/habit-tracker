@@ -430,15 +430,21 @@ await group('an account that isn\'t at its host: every pair of words', async () 
   await call(db, 'trackerapp_set_away', ANN, 'silent');
   const month = await everything(db);
   const want = { ...before, trackerapp_away_accounts: month.trackerapp_away_accounts };
-  for (const t of ACCOUNT_TABLES) if (t.in === 'trackerapp_forget_index') want[t.table] = expected(before, ANN)[t.table];
+  // One that comes back finds what others sent it: nothing reads that again.
+  const hidden = (rows, did) => {
+    const left = expected(rows, did);
+    return { ...left, trackerapp_notifications: rows.trackerapp_notifications.filter((r) => r.actor_did !== did) };
+  };
+  for (const t of ACCOUNT_TABLES) if (t.in === 'trackerapp_forget_index') want[t.table] = hidden(before, ANN)[t.table];
   compare(want, month, 'silent for a month: the index\'s copy');
   await call(db, 'trackerapp_set_away', BEN, 'paused');
   const paused = await everything(db);
   const wantBen = { ...want, trackerapp_away_accounts: paused.trackerapp_away_accounts };
   for (const t of ACCOUNT_TABLES) {
-    if (t.in === 'trackerapp_forget_index' || t.table.startsWith('trackerapp_push_')) wantBen[t.table] = expected(want, BEN)[t.table];
+    if (t.in === 'trackerapp_forget_index' || t.table.startsWith('trackerapp_push_')) wantBen[t.table] = hidden(want, BEN)[t.table];
   }
   compare(wantBen, paused, 'paused: the index\'s copy and the reminders, and nothing only we hold');
+  ok(paused.trackerapp_notifications.filter((r) => r.recipient_did === BEN).length === 1, '(and there was one that others sent)');
   await db.close();
 });
 

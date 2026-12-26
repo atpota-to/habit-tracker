@@ -27,10 +27,10 @@ function database() {
     uris: (name) => db.rows(`trackerapp_${name}_records`).map((r) => r.uri),
     away: (did) => db.rows('trackerapp_away_accounts').find((r) => r.did === did),
   };
-  const forget = (did) => {
+  const forget = (did, received = true) => {
     for (const [name, rows] of db.tables) {
       if (name.endsWith('_records')) db.tables.set(name, rows.filter((r) => r.did !== did));
-      if (name === 'trackerapp_notifications') db.tables.set(name, rows.filter((r) => r.recipient_did !== did && r.actor_did !== did));
+      if (name === 'trackerapp_notifications') db.tables.set(name, rows.filter((r) => !(received && r.recipient_did === did) && r.actor_did !== did));
     }
     return { rows: 0, board: db.board };
   };
@@ -46,7 +46,7 @@ function database() {
         if (p_said !== 'silent') row.said = p_said;
       }
       const hides = row.said !== 'silent' || db.clock() - Date.parse(row.since) > 30 * DAY;
-      return { ...(hides ? forget(p_did) : {}), said: row.said, since: row.since };
+      return { ...(hides ? forget(p_did, false) : {}), said: row.said, since: row.since };
     },
     trackerapp_delete_account({ p_did }) {
       const out = forget(p_did);
@@ -55,7 +55,7 @@ function database() {
       db.tables.set('trackerapp_away_accounts', db.rows('trackerapp_away_accounts').filter((r) => r.did !== p_did));
       return out;
     },
-    trackerapp_forget_index: ({ p_did }) => forget(p_did),
+    trackerapp_forget_index: ({ p_did, p_received }) => forget(p_did, p_received),
     trackerapp_next_dids: ({ p_after }) => [...new Set([...db.held, ...[...db.tables].filter(([n]) => n.endsWith('_records')).flatMap(([, rows]) => rows.map((r) => r.did))])].sort().filter((d) => d > p_after).slice(0, 2),
     trackerapp_sweep_sessions: () => { db.sweeps += 1; return null; },
     trackerapp_refresh_leaderboard: () => { db.boards += 1; return null; },
@@ -68,7 +68,7 @@ function database() {
     try {
       if (db.slow) await new Promise((r) => setTimeout(r, db.slow));
       else await null;
-      const refused = db.fail?.({ name, method, body: init.body });
+      const refused = db.fail?.({ name, method, body: init.body, url: String(url) });
       if (refused === 'dead') throw new TypeError('fetch failed');
       if (refused) return json(refused.error, refused.status);
       if (url.pathname.includes('/rpc/')) {
@@ -169,6 +169,7 @@ async function main() {
   const { createAccounts, limiter } = await import(`${src}/accounts.js`);
   const { createRouter } = await import(`${src}/router.js`);
   const { ingest, readRepo } = await import(`${src}/ingest.js`);
+  const { resolveHandle } = await import(`${src}/resolver.js`);
   const { ALL_TABLES, WANTED_COLLECTIONS } = await import(`${src}/collections.js`);
   config.writeRetryMs = [1, 1];
   const scratch = mkdtempSync(join(tmpdir(), 'tracker-check-'));
@@ -236,7 +237,7 @@ async function main() {
           return typeof answer === 'function' ? answer() : answer && { ...answer, json: answer.json?.active === undefined ? answer.json : { did, ...answer.json } };
         }
         const repo = net.repos.get(did) ?? {};
-        if (kind === 'describeRepo') return repo.describe ?? { status: 200, json: { did, collections: Object.keys(repo) } };
+        if (kind === 'describeRepo') return repo.describe ?? (net.says.get(did) === hostOf.active ? { status: 200, json: { did, collections: Object.keys(repo) } } : { status: 400, json: { error: 'RepoDeactivated' } });
         net.pages += 1;
         if (net.gate) await net.gate;
         const records = repo[url.searchParams.get('collection')] ?? [];
@@ -272,8 +273,8 @@ async function main() {
       w.now = until;
       await quiet();
     };
-    w.commit = (did, operation, kind, rkey, rev, record = {}) => w.route({ did, time_us: 1, kind: 'commit', commit: { rev, operation, collection: C + kind, rkey, ...(operation === 'delete' ? {} : { cid: `c-${rev}`, record: { createdAt: '2026-12-26T00:00:00Z', ...record } }) } });
-    w.notice = (did, active, status, time = `t${(w.events += 1)}`) => w.route({ did, time_us: 1, kind: 'account', account: { did, active, ...(status ? { status } : {}), seq: 1, time } });
+    w.commit = (did, operation, kind, rkey, rev, record = {}, at = 0) => w.route({ did, time_us: at * 1000 + 1, kind: 'commit', commit: { rev, operation, collection: C + kind, rkey, ...(operation === 'delete' ? {} : { cid: `c-${rev}`, record: { createdAt: '2026-12-26T00:00:00Z', ...record } }) } });
+    w.notice = (did, active, status, time = `t${(w.events += 1)}`, at = 0) => w.route({ did, time_us: at * 1000 + 1, kind: 'account', account: { did, active, ...(status ? { status } : {}), seq: 1, time } });
     w.write = async () => { await quiet(); await writer.flush(); await quiet(); };
     /** An account with one entry in the index and a purchase on our server. */
     w.has = async (did) => {
@@ -456,6 +457,32 @@ async function main() {
     for (let i = 0; i < 9; i++) w.commit(i === 4 ? w.ben : w.ann, 'create', 'entry', `n${i}`, `r2${i}`, i === 4 ? { createdAt: 'soon' } : {});
     await w.write();
     same([db.uris('entry').filter((u) => u.includes('/n')).length, writer.getStats().errors], [8, 1], 'one bad record does not cost the others of its batch');
+    db.fail = ({ method, body }) => {
+      const bad = method === 'POST' && JSON.parse(body).find((r) => r.created_at === 'does not exist');
+      return bad ? { status: 400, error: { code: '22007', message: `invalid input syntax for type timestamp with time zone: "${bad.created_at}"` } } : null;
+    };
+    for (let i = 0; i < 4; i++) w.commit(i === 1 ? w.ben : w.ann, 'create', 'entry', `gone${i}`, `r2a${i}`, i === 1 ? { createdAt: 'does not exist' } : {});
+    await w.write();
+    w.commit(w.ann, 'create', 'entry', 'gone9', 'r2a9');
+    await w.write();
+    same(db.uris('entry').filter((u) => u.includes('/gone')).length, 4, 'and one that says so is not a table that doesn’t exist');
+    // Postgres' index takes 2,700 bytes of an address; PostgREST may call that 413 or 500.
+    times = 0;
+    db.fail = ({ method, body }) => (method === 'POST' && (times += 1) && JSON.parse(body).some((r) => r.tracker_uri?.length > 2700) ? { status: 500, error: { code: '54000', message: 'index row size 8016 exceeds btree version 4 maximum 2704' } } : null);
+    writer.resetStats();
+    for (let i = 0; i < 8; i++) w.commit(i === 4 ? w.ben : w.ann, 'create', 'entry', `long${i}`, `r2b${i}`, i === 4 ? { tracker: 'x'.repeat(8000) } : {});
+    await w.write();
+    same([db.uris('entry').filter((u) => u.includes('/long')).length, writer.getStats().errors, times], [7, 1, 7], 'nor one with an address no index takes, and nothing is waited for');
+    db.fail = null;
+    writer.resetStats();
+    for (let i = 0; i < 4; i++) w.commit(i === 2 ? w.ben : w.ann, 'create', 'entry', `deep${i}`, `r2c${i}`, i === 2 ? { more: JSON.parse('['.repeat(20_000) + ']'.repeat(20_000)) } : {});
+    await w.write();
+    same([db.uris('entry').filter((u) => u.includes('/deep')).length, writer.getStats().errors], [3, 1], 'nor one nested too deep to be sent');
+    db.fail = ({ method, url }) => (method === 'DELETE' && url.length > 4000 ? { status: 414, error: { message: 'URI Too Long' } } : null);
+    for (let i = 0; i < 9; i++) w.commit(w.ben, 'delete', 'entry', `${'x'.repeat(500)}${i}`, `r2d${i}`);
+    w.commit(w.ann, 'delete', 'entry', 'n1', 'r2e');
+    await w.write();
+    ok(!db.uris('entry').some((u) => u.endsWith('/n1')), 'long names of someone else’s do not cost a delete');
     times = 0;
     db.fail = ({ method }) => (method === 'POST' && (times += 1) ? { status: 400, error: { code: 'PGRST204', message: 'Could not find the column' } } : null);
     for (let i = 0; i < 9; i++) w.commit(w.ann, 'create', 'entry', `m${i}`, `r3${i}`);
@@ -570,6 +597,14 @@ async function main() {
       same(t.w.timers.filter((x) => x.at - t.w.now !== 10 * MIN && x.at !== t.w.now).length, 0, 'and no more');
     }
 
+    for (const answer of [{ status: 501, json: { error: 'MethodNotImplemented' } }, { status: 404, json: undefined }]) {
+      t = await table(`a host that doesn’t know the question: ${answer.status}`, null);
+      net.says.set(t.did, answer);
+      net.repos.set(t.did, { describe: { status: 200, json: { did: t.did, collections: [] } } });
+      await t.w.pass(MIN);
+      ok(t.there() && !db.away(t.did) && !t.w.timers.length, 'but shows the repo: it is there');
+    }
+
     t = await table('nothing, then an answer', null);
     net.says.set(t.did, hostOf.active);
     await t.w.pass(MIN);
@@ -666,6 +701,56 @@ async function main() {
     await t.w.accounts.daily();
     await quiet();
     ok(t.there() && t.kept() && !db.away(t.did), 'costs a copy that is read again');
+  });
+
+  await group('the network still brings them', async () => {
+    // Our server can't reach their host, and they are there every week.
+    let t = await table('paused once, then no answer to us', 'paused');
+    db.rows('trackerapp_notifications').push({ key: 'k', recipient_did: t.did, actor_did: t.w.stranger });
+    net.says.set(t.did, null);
+    for (let week = 1; week <= 30; week++) {
+      await t.w.pass(7 * DAY);
+      if (week % 2) t.w.commit(t.did, 'create', 'entry', `w${week}`, `w${100 + week}`, {}, t.w.now);
+      else t.w.notice(t.did, true, undefined, `a${week}`, t.w.now);
+      await t.w.pass(200 * MIN);
+      await t.w.accounts.daily();
+      await quiet();
+    }
+    ok(t.kept() && db.away(t.did)?.said === 'paused', '210 days on, what only we hold is there');
+    ok(db.rows('trackerapp_notifications').some((r) => r.key === 'k'), 'and what others sent them');
+    for (let i = 0; i < 91; i++) { await t.w.pass(DAY); await t.w.accounts.daily(); }
+    same(db.deleted, [t.did], 'until 90 days have brought nothing');
+
+    t = await table('old events, sent again', 'paused');
+    net.says.set(t.did, null);
+    for (let day = 0; day < 91; day++) {
+      t.w.commit(t.did, 'create', 'entry', `o${day}`, `o${100 + day}`, {}, Date.parse(db.away(t.did)?.since) + 9 * MIN);
+      t.w.notice(t.did, true, undefined, `o${day}`, Date.parse(db.away(t.did)?.since) - DAY);
+      await t.w.pass(DAY);
+      await t.w.accounts.daily();
+    }
+    same(db.deleted, [t.did], 'are no sign of them');
+
+    const w = world();
+    const did = `did:plc:w${worlds}`;
+    await w.has(did);
+    net.says.set(did, null);
+    const walk = w.accounts.weekly();
+    await w.pass(20_000);
+    await walk;
+    same(db.away(did)?.said, 'silent', 'a host that never answers us');
+    for (let week = 1; week <= 30; week++) {
+      await w.pass(7 * DAY);
+      w.commit(did, 'create', 'entry', `w${week}`, `w${100 + week}`, {}, w.now);
+      await w.accounts.daily();
+      await w.write();
+    }
+    same(db.uris('entry').length, 31, 'costs nothing while records still come');
+    w.start(); // a restart
+    await w.accounts.load();
+    w.commit(did, 'create', 'entry', 'x', 'x1', {}, w.now);
+    await w.write();
+    same(db.uris('entry').length, 32, 'nor after a restart');
   });
 
   await group('a row under way when the account goes', async () => {
@@ -856,6 +941,9 @@ async function main() {
     net.repos.set(did, { [`${C}entry`]: (cursor) => (net.pages > 500 ? null : { ...many(), json: { ...many().json, cursor: 'same' } }) });
     net.pages = 0;
     same(await readRepo(did, 'https://pds.example', { max: 1e6 }), 200, 'a cursor seen before ends it');
+    const big = (cursor) => ({ ...many(), size: 4_000_000 });
+    net.repos.set(did, { [`${C}entry`]: big, [`${C}like`]: big });
+    same(await readRepo(did, 'https://pds.example', {}), 2400, '100 MB of one account are enough');
     net.repos.set(did, { [`${C}number`]: async () => { await new Promise((r) => setTimeout(r, 2)); return { status: 200, json: { cursor: `c${(page += 1)}`, records: [] } }; }, [`${C}entry`]: [['1', {}]] });
     const at = Date.now();
     same(await readRepo(did, 'https://pds.example', { ms: 80 }), 0, 'empty pages for ever');
@@ -961,6 +1049,7 @@ async function main() {
     const w = world();
     const [quietOne, emptied, there, left] = ['a', 'b', 'c', 'd'].map((x) => `did:plc:w${worlds}${x}`);
     for (const did of [quietOne, emptied, there, left]) await w.has(did);
+    db.rows('trackerapp_notifications').push({ key: 'invited', recipient_did: emptied, actor_did: there }, { key: 'theirs', recipient_did: there, actor_did: emptied });
     db.held.add('nonsense');
     net.says.set(quietOne, null);
     net.says.set(left, hostOf.gone);
@@ -977,6 +1066,7 @@ async function main() {
     const place = JSON.parse(readFileSync(w.place, 'utf8'));
     same(place.at, emptied, 'where it is, is kept');
     ok(!has(emptied) && db.held.has(emptied) && !db.away(emptied), 'an active account with nothing of ours: the copy goes, and only that');
+    same(db.rows('trackerapp_notifications').map((r) => r.key), ['invited'], 'an invitation to someone with no record yet stays');
     w.start(); // a restart
     await w.accounts.load();
     net.asked.length = 0;
@@ -1035,6 +1125,23 @@ async function main() {
     ok(has(quietOne) && !db.away(quietOne), 'and it is read again when it answers');
   });
 
+  await group('a look that ends this process', async () => {
+    const w = world();
+    const [first, second] = ['a', 'b'].map((x) => `did:plc:x${worlds}${x}`);
+    for (const did of [first, second]) await w.has(did);
+    let met = 0;
+    net.says.set(first, () => { met += 1; return new Promise(() => {}); }); // as good as gone
+    w.accounts.weekly();
+    await w.pass(1500);
+    w.start(); // systemd starts it again
+    const rest = w.accounts.weekly();
+    await w.pass(5000);
+    net.says.set(first, null);
+    ok(met === 1 && net.asked.includes(`doc ${second}`), 'isn’t the first one again');
+    w.accounts.close();
+    await Promise.race([rest, tick()]);
+  });
+
   await group('a dry run', async () => {
     const w = world();
     await w.has(w.ann);
@@ -1077,15 +1184,29 @@ async function main() {
       return req;
     };
     let last;
-    same(await publicGet('https://a.example/', { request: answer(200, ['{"a":', '1}']) }), { status: 200, json: { a: 1 } }, 'JSON in parts');
-    same(await publicGet('https://a.example/', { request: answer(400, ['<html>RepoNotFound']) }), { status: 400 }, 'a page is no JSON');
+    same(await publicGet('https://a.example/', { request: answer(200, ['{"a":', '1}']) }), { status: 200, json: { a: 1 }, size: 7 }, 'JSON in parts');
+    same(await publicGet('https://a.example/', { request: answer(400, ['<html>RepoNotFound']) }), { status: 400, size: 18 }, 'a page is no JSON');
     same(await publicGet('https://a.example/', { request: answer(200, ['12345', '67890', '1']), bytes: 10 }), null, 'an answer too long is cut');
     ok(last.destroyed, 'and hung up on');
+    const list = (n) => [`[${'{},'.repeat(n)}0]`];
+    same(await publicGet('https://a.example/', { request: answer(200, [' '.repeat(300_000)]) }), null, 'with no word on how long it may be, 256 KB');
+    same((await publicGet('https://a.example/', { request: answer(200, list(200_000)), bytes: 5e6 })).json, undefined, 'little text that is a great many values is not read');
+    same((await publicGet('https://a.example/', { request: answer(200, list(100_000)), bytes: 5e6 })).json?.length, 100_001, 'as many as a page of records may have are');
     same(await publicGet('https://a.example/', { request: answer(200, ['{'], false), ms: 20 }), null, 'one that never ends too');
     same(await publicGet('https://a.example/', { request: () => { const r = Object.assign(new EventEmitter(), { destroy() {} }); setImmediate(() => r.emit('error', new Error('x'))); return r; } }), null, 'nor one that fails');
 
     const seen = [];
-    network.get = async (url) => { seen.push(url); return null; };
+    let limits = [];
+    network.get = async (url, opts) => { seen.push(url); limits.push(opts?.bytes); return null; };
+    await readRepo('did:plc:x', 'https://pds.example').catch(() => {});
+    same([limits.length, limits[0]], [1, 5_000_000], 'a page of records may be longer');
+    const plain = globalThis.fetch;
+    globalThis.fetch = async (url) => { seen.push(`fetch ${new URL(url).host}`); return new Response('{}', { status: 404 }); };
+    seen.length = 0;
+    await resolveHandle(`did:web:b${worlds}.example`, 'x');
+    globalThis.fetch = plain;
+    same(seen, [`https://b${worlds}.example/.well-known/did.json`, 'fetch public.api.bsky.app'], 'the server of a did:web is a stranger’s too');
+    seen.length = 0;
     await resolvePds('did:web:a.example');
     await resolvePds('did:web:a.example:u:ann');
     await resolvePds('did:web:a.example%3A8443');
