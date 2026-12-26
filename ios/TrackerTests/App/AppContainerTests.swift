@@ -290,6 +290,28 @@ import UIKit
         try await wait { stack(in: window.rootViewController).map { $0 !== before } ?? false }
     }
 
+    /// SwiftUI makes the root's views again as the first screens change. The
+    /// toasts' window is one all the while: one put away for the next left
+    /// UI tests waiting on an iPad.
+    @Test func theToastsKeepOneWindowAsTheAppOpens() async throws {
+        let container = try launch("-fixture default")
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let others = Set(scene.windows.map(ObjectIdentifier.init))
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: AppRootView(container: container))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        func over() -> [UIWindow] {
+            scene.windows.filter { $0 !== window && !others.contains(ObjectIdentifier($0)) && $0.windowLevel == .normal + 1 }
+        }
+        try await wait { over().count == 1 }
+        let first = try #require(over().first)
+        await container.start()
+        try await wait { container.router.phase == .ready }
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(over().count == 1 && over().first === first && !first.isHidden)
+    }
+
     /// The page's end keeps clear of a toast that stays, for as long as it
     /// does: one that goes by itself asks for nothing.
     @Test func thePageKeepsRoomForAToastThatStays() async throws {

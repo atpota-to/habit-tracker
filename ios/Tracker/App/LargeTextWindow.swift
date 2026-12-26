@@ -54,9 +54,12 @@ struct LargeTextWindow: UIViewRepresentable {
             if isNarrow {
                 before = window.traitOverrides.contains(UITraitHorizontalSizeClass.self) ? window.traitOverrides.horizontalSizeClass : nil
                 window.traitOverrides.horizontalSizeClass = .compact
+                ScratchGauge.log("\(ObjectIdentifier(self).hashValue % 10007) narrows \(ObjectIdentifier(window).hashValue % 10007), before: \(before.map { "\($0.rawValue)" } ?? "none")")
             } else if let before {
+                ScratchGauge.log("\(ObjectIdentifier(self).hashValue % 10007) puts back \(before.rawValue)")
                 window.traitOverrides.horizontalSizeClass = before
             } else {
+                ScratchGauge.log("\(ObjectIdentifier(self).hashValue % 10007) lets go")
                 window.traitOverrides.remove(UITraitHorizontalSizeClass.self)
             }
         }

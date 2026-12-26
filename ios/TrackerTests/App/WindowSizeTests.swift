@@ -31,7 +31,8 @@ import UIKit
         /// - Parameters:
         ///   - words: The app's launch arguments, a space in one as "%20".
         ///   - starts: Whether the app is ready before its window, as when Health woke it.
-        init(_ words: String = "-fixture default", size: CGSize, shape: Shape, starts: Bool = true) async throws {
+        ///   - text: The text's size, when it isn't the simulator's.
+        init(_ words: String = "-fixture default", size: CGSize, shape: Shape, starts: Bool = true, text: UIContentSizeCategory? = nil) async throws {
             let launch = words.split(separator: " ").map { String($0).replacingOccurrences(of: "%20", with: " ") }
             let arguments = try #require(try PreviewArguments(launch: ["Tracker"] + launch))
             container = AppContainer.preview(try PreviewFixture.world(arguments, timeZone: try #require(TimeZone(identifier: "Europe/London"))))
@@ -39,6 +40,7 @@ import UIKit
             let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
             window = UIWindow(windowScene: scene)
             window.traitOverrides.userInterfaceIdiom = shape == .wideButLow ? .phone : .pad
+            if let text { window.traitOverrides.preferredContentSizeCategory = text }
             become(size, shape)
             window.rootViewController = UIHostingController(rootView: AppRootView(container: container))
             window.isHidden = false
@@ -204,6 +206,15 @@ import UIKit
         try await stage.wait("the bar of tabs again") { stage.pageX == 0 }
         stage.window.traitOverrides.preferredContentSizeCategory = .large
         try await stage.wait("the sidebar again") { stage.pageX == 232 }
+    }
+
+    /// Opened at that size, it is as wide as the window is made later.
+    @Test func openedAtTheLargestTextItTakesTheSidebarWhenWider() async throws {
+        let stage = try await Stage(size: CGSize(width: 600, height: 1000), shape: .wide, starts: false, text: .accessibilityExtraExtraExtraLarge)
+        await stage.container.start()
+        try await stage.wait("the bar of tabs") { stage.container.router.phase == .ready && stage.pageX == 0 }
+        stage.window.frame.size.width = 1000
+        try await stage.wait("the wider sidebar") { stage.pageX == 332 }
     }
 
     // MARK: Crossing

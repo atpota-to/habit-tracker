@@ -19,7 +19,7 @@ extension View {
     /// On each place's stack: a press on the tab bar asks the page showing
     /// first, and a bar that is away is so from the start.
     func guardsTabBar(_ bar: PlacesBar, isAway: Bool) -> some View {
-        background { TabPressGuard(bar: bar, isBarAway: isAway).frame(width: 0, height: 0).accessibilityHidden(true) }
+        background { TabPressGuard(bar: bar, isBarAway: isAway).frame(width: 0, height: 0).accessibilityHidden(true) }.probed("a place's stack")
     }
 }
 
