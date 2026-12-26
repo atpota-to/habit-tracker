@@ -275,6 +275,6 @@ import TrackerKit
 
     /// The tracker as Save would leave it.
     func spec(_ at: TrackerSettingsStanding, _ changes: TrackerSettingsDraft.Changes) -> TrackerRef {
-        TrackerForm.previewTracker(at.tracker, state.draft, fields: changes.fields)
+        state.preview(at, changes)
     }
 }
