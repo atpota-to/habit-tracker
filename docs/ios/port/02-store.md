@@ -7793,3 +7793,15 @@ pass on a full disk may send an older version again.
 `areaPartsTaken`, and no `createGroup` in either app. Suites:
 `ConnectedSyncTests`, `SharingStoreTests`, `ClockTwoDevicesTests`,
 `OccurrenceStoreTests`, over the vectors of the web's `check-sync.mjs`.
+
+## Update log (2026-12-26: Delete account)
+
+00 I-110 settled, C-258; the contract is `docs/design/account-deletion.md`.
+Here: `Leaving.erased(inUse:)`, `eraseAccountOnDevice(_:inUse:)` and
+`stillHolds` (§3.10), Forget taking the queued ops too (§5's quirk 37),
+`mayWrite(_:)` before anything is written, queued, sent or read,
+`closeForDeletion()` (10 s at most for the write that is out), `erase(_:)`,
+`Outbox.removeQueued(where:)`, `OutboxLog.forgetSent(of:)` and
+`ClockMemory.forget(did:)`. The first drain after a sign-in asks first whether
+the account was emptied since (`tracker-first-drain-<did>`, the contract's
+§4.6). Suite: `DeletionOnADeviceTests`.
