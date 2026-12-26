@@ -12,10 +12,30 @@ public extension TrackerStore {
     /// What the step opens with; nil when Apple Health couldn't be asked, or
     /// didn't answer in three seconds. `first` is nil when it shares nothing
     /// before the start.
-    func healthPast(_ choice: HealthChoice, for tracker: TrackerRef) async -> HealthPastStep? { nil }
+    func healthPast(_ choice: HealthChoice, for tracker: TrackerRef) async -> HealthPastStep? {
+        guard let preset = HealthPresets.preset(choice.preset), let source = health.source else { return nil }
+        let cal = clock.cal, today = cal.dayKey(clock.now()), at = healthStanding(tracker)
+        let sport = preset.sport.flatMap(SportID.init(rawValue:))
+        do {
+            let first = try await source.firstDay(metric: preset.metric, sport: sport, cal: cal)
+            let limit = await askHealth(read: [preset.metric], save: []).limitedFrom
+            let was: HealthPastStep.Was? = at.isUsedHere ? .init(
+                firstDay: at.entry?.history?.firstDay ?? today, picked: at.entry?.picked ?? [], stored: [],
+                copiedDays: entries(for: tracker.uri).filter { jsTruthy($0.value["auto"]) }.compactMap(\.entry.date),
+                shownDays: readEntries(for: tracker.uri).filter { jsTruthy($0.value["auto"]) }.compactMap(\.entry.date).filter { $0 < today }) : nil
+            return HealthPastStep(start: today, first: first.flatMap { $0 < today ? $0 : nil }, limitedFrom: limit, sport: preset.sport, was: was, today: today, cal: cal)
+        } catch { return nil }
+    }
 
     /// The workouts from before the start; nil when they couldn't be read.
-    func healthPastWorkouts(for tracker: TrackerRef) async -> [HealthPastWorkout]? { nil }
+    func healthPastWorkouts(for tracker: TrackerRef) async -> [HealthPastWorkout]? {
+        guard let source = health.source, let sport = tracker.tracker.sport else { return nil }
+        let cal = clock.cal, now = clock.now(), today = cal.dayKey(now)
+        guard let found = try? await source.workouts(sport: sport, since: .distantPast, until: cal.startOfDay(now), cal: cal) else { return nil }
+        let words = DateWords(locale: clock.locale, cal: cal)
+        return HealthPast.workouts(found, tracker: tracker, start: today, rows: entries(for: tracker.uri), held: heldEntryRkeys, ledger: .init(),
+                                   picked: [], trackerNames: [:], now: now, dates: Dates(cal: cal, words: words), viewer: unitsViewer)
+    }
 
     /// Copies none of a tracker's past while a sheet about it is open: called
     /// before `healthPast`, and let go once the sheet has closed. Holds are
