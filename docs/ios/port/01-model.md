@@ -247,11 +247,12 @@ One superset `FieldDef` / `RollupDef` reads them all.
 | `byNewest` (private) | comparator | `updatedAt \|\| createdAt` descending (`localeCompare`). |
 | `loadChallenges` / `loadParticipations` / `loadFollows` / `loadLikes` / `loadBlocks` / `loadDashboards` / `loadDashboardWidgets` | `async (agent, did) => rec[]` | Own collection, newest first. |
 | `isRecordNotFound` (private) | `(e) => bool` | `code==='RecordNotFound'`, or `/could not locate record\|record not found/i` in the message; never the status alone (`utils/recordNotFound.js`, 00 C-250). |
-| `loadSingleton` (private) | `async (agent, did, collection) => { uri, cid, rkey:'self', value } \| null` | `getRecord(rkey 'self')`; null only when not found; other errors throw. |
+| `isRecordMissing` | `async (e, rkey, list) => bool` | `isRecordNotFound(e)`; else, of a 404 only, asks one page of the collection: true for a whole list without the record (`utils/recordNotFound.js`, 00 C-263). |
+| `loadSingleton` (private) | `async (agent, did, collection) => { uri, cid, rkey:'self', value } \| null` | `getRecord(rkey 'self')`; null only when missing (`isRecordMissing`); other errors throw. |
 | `loadPreferences` / `loadCheckins` / `loadRunningTimer` / `loadProgress` / `loadReferral` / `loadProfile` | `(agent, did) => Promise<singleton\|null>` | The six singletons (all via `loadSingleton`). |
 | `byOccurrence` | comparator | `date`, then `startedAt`, then `rkey`, ascending. |
 | `loadCheckinRecords` | `async (agent, did) => rec[]` | All occurrences, sorted `byOccurrence`. |
-| `loadBskyProfileRecord` | `async (agent, did) => value \| null` | `app.bsky.actor.profile/self`; any error → null. |
+| `loadBskyProfileRecord` | `async (agent, did) => value \| null` | `app.bsky.actor.profile/self` through `loadSingleton`: null only when there is none; a failed read throws. |
 | `updateTracker` | `async (agent, did, substrate, rkey, fields) => { substrate, rkey, uri, cid, value }` | getRecord, shallow merge, `$type`, `updatedAt`, putRecord. |
 | `deleteTracker` | `async (agent, did, substrate, rkey)` | deleteRecord (entry cascade is the store's job). |
 | `logNumber` | `async (agent, did, { trackerUri, date, value, note, visibility='unlisted' }) => { rkey, uri, cid, value }` | Number entry upsert at the day rkey. |
@@ -1429,11 +1430,13 @@ the entry's.
   `loadEntriesByTracker` skips entries with a falsy `tracker`.
 - Singleton reads: `getRecord(repo, collection, rkey: 'self')`. Not found
   (`code === 'RecordNotFound'` or a message matching `/could not locate
-  record|record not found/i`; a bare 404 isn't one, 00 C-250) → `null`;
+  record|record not found/i`; a bare 404 is settled by one page of the
+  collection's list, 00 C-250, C-263) → `null`;
   **every other error throws** (a
   failed read must never look like an absent record, or the next merge-write
   rebuilds the record from `{}`). A found record with no value reads as `{}`.
-- `loadBskyProfileRecord` swallows every error (null).
+- `loadBskyProfileRecord` reads as a singleton does: `null` is a host that has
+  none, and a failed read throws (the import says it couldn't, 13 §15.3).
 - Comparators (all ascending unless noted; JS `localeCompare` on strings;
   `Array#sort` is stable):
   - `byEntryTime`: `String(a.value?.date || '')` vs b, then `String(a.value?.createdAt || '')`.
@@ -4064,7 +4067,8 @@ behaviour the service must keep. K1.2 built none of them.
   `oauth-client-backend.js#_failure` sets `err.code = data.code`,
   `err.status = res.status`, `err.message = data.error`. JS never looks at a
   field called `error` on the thrown object.)
-- `loadBskyProfileRecord`: any error → nil.
+- `loadBskyProfileRecord`: `RecordNotFound` → nil; `{status: 503}` → throws; no
+  request without a DID.
 - `loadTrackers` follows `cursor` across 3 pages of 100/100/7 records → 207,
   `rkey` = last URI segment, `substrate` set.
 - `loadAllTrackers` with `number` failing and `onError` returning one held
@@ -4878,3 +4882,10 @@ Built (README K1.2) and unchanged by the rest of the build but for these:
 | §4.2 | `JSONValue.foreign` (`Model/JSON/JSONValue+Foreign.swift`): what is read from someone else's repo, the AppView or a catalogue is held to a lexicon's most before anything keeps or draws it (C-240): 200 characters on one line, 3,000 for a note, a description or a reply, 500 in a list, 32 levels deep, 8 marks on a letter |
 | §4.2 | the reader takes 512 levels of nesting, and 576 in the app's own kept files, so a record near the limit doesn't lose the file it is in; files are written by `TrackerJSON.encode`, which doesn't recurse (`JSONEncoder` overflowed a background thread's stack on a record some 300 deep) |
 | §3.11 | `copyTracker` and a challenge's clone leave out members nested past 32 levels |
+
+## Update log (2026-12-26: the web's second round)
+
+`isRecordMissing` (00 C-263), and `loadBskyProfileRecord` throws for a read
+that failed (§1's rows, §2's singleton reads, §5's vector). Both apps had read
+a host's 502 as "no Bluesky profile"; `../web-faults.md` §2, the second round,
+entry 14.

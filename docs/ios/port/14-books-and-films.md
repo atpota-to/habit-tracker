@@ -3806,7 +3806,7 @@ side; items 5 to 10 are spec §10.34's.
    date field don't matter (§5.1.1 rows 7 and 22). Its count still reads its
    own connection, so it counts on its own date field (`createdAt` when
    it names none), not the library's. Its settings stay as they are until
-   the record can say how it was made (web-faults.md §1). Default: the web's.
+   the record can say how it was made (web-faults.md §1, A). Default: the web's.
 4. **What Siri says.** 21 leaves Books and Films out of its logging
    queries, so `IntentFailure.connected` is reached only by a stale
    entity id: `{name} fills itself from another app, so it can’t be

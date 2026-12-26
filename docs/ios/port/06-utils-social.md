@@ -3839,7 +3839,6 @@ public extension FeedItem {
 }
 
 public enum FeedWords {
-    public static let dayShort = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
     public static func words(_ s: String?, max: Int = 22) -> String
     public static func isTextPayload(_ item: FeedItem?) -> Bool
     public static func isNotes(_ item: FeedItem?) -> Bool
