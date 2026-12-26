@@ -2349,7 +2349,9 @@ scrolls sideways` on the scroller when it overflows).
 - Caption (accessibility only): `{Every tracker | Your trackers outside
   spaces}, Monday to Sunday` + `, grouped by check-in` only when there is
   more than one group or any check-in exists (the second form when a live,
-  non-project tracker in a space was left out).
+  non-project tracker in a space was left out). While a Focus shows one area
+  (21 §12) it begins `This area’s trackers` or `This area’s trackers outside
+  spaces`.
 - Columns: `Mon 12` … `Sat 17`, `Today` (`aria-current=date` → `.isSelected`
   on the today header), then `This week`.
 - Groups: one per check-in in the order they come up (`Evening check-in`,

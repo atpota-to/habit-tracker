@@ -76,7 +76,8 @@ import Observation
     public internal(set) var known: Set<SingletonSlice> = []
     /// The account bound; nil signed out.
     public internal(set) var did: String?
-    /// Bumped when the device's region changes, for `unitsViewer`.
+    /// Bumped when the device's region or time zone changes, for `unitsViewer`
+    /// and `viewsClock`.
     var localeRevision = 0
 
     // MARK: What it is built from

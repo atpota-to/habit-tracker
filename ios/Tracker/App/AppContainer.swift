@@ -366,11 +366,15 @@ import TrackerKit
                 waiting = did
             }
         })
-        watches.append(Task { [weak self] in
-            for await _ in NotificationCenter.default.notifications(named: NSLocale.currentLocaleDidChangeNotification).map({ _ in () }) {
-                self?.store.localeChanged()
-            }
-        })
+        for name in [NSLocale.currentLocaleDidChangeNotification, .NSSystemTimeZoneDidChange] {
+            watches.append(Task { [weak self] in
+                for await _ in NotificationCenter.default.notifications(named: name).map({ _ in () }) {
+                    // The zone is read once and kept until it is told to forget it.
+                    if name == .NSSystemTimeZoneDidChange { NSTimeZone.resetSystemTimeZone() }
+                    self?.store.localeChanged()
+                }
+            })
+        }
     }
 
     /// Binds the stores while nothing is bound. From one account to another

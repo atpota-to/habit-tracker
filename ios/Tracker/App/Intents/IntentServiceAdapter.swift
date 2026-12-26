@@ -260,8 +260,8 @@ import TrackerKit
         }
         let stopped = store.startClock(tracker, category: category)
         guard let did = store.did, let started = store.clockSnapshot, started.trackerID == tracker.uri else {
-            // The one running is on an archived tracker, and goes on.
-            throw Self.failure(stopped?.refusal ?? .clockArchived)
+            // The one running goes on: its tracker is archived, or isn't here yet.
+            throw Self.failure(stopped?.refusal ?? (before == nil ? .clockNotLoaded : .clockArchived))
         }
         parts.memory.writeLastClock(did: did, uri: tracker.uri)
         parts.logged()

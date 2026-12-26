@@ -16,22 +16,23 @@ import Testing
     /// The device's clock, zone and region.
     final class Clock: StoreClock {
         /// In whole milliseconds, so that it never drifts.
-        private struct State { var ms: Int; var locale: Locale }
+        private struct State { var ms: Int; var cal: JSCalendar; var locale: Locale }
 
         private let state: Mutex<State>
-        let cal: JSCalendar
 
         init(_ now: String, timeZone: String, locale: String) {
             let london = JSCalendar(timeZone: TimeZone(identifier: "Europe/London")!)
-            state = Mutex(State(ms: Int(JSEpoch.ms(JSDate.parse(now, cal: london)!)), locale: Locale(identifier: locale)))
-            cal = JSCalendar(timeZone: TimeZone(identifier: timeZone)!)
+            state = Mutex(State(ms: Int(JSEpoch.ms(JSDate.parse(now, cal: london)!)), cal: JSCalendar(timeZone: TimeZone(identifier: timeZone)!),
+                                locale: Locale(identifier: locale)))
         }
 
+        var cal: JSCalendar { state.withLock { $0.cal } }
         var locale: Locale { state.withLock { $0.locale } }
         func now() -> Date { JSEpoch.date(ms: state.withLock { $0.ms }) }
         func advance(ms: Int) { state.withLock { $0.ms += ms } }
         func advance(seconds: Int) { advance(ms: seconds * 1000) }
         func setLocale(_ id: String) { state.withLock { $0.locale = Locale(identifier: id) } }
+        func setTimeZone(_ id: String) { state.withLock { $0.cal = JSCalendar(timeZone: TimeZone(identifier: id)!) } }
     }
 
     final class Network: ConnectivityProvider {

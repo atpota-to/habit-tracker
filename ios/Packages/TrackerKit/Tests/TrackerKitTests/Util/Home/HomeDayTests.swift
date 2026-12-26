@@ -10,10 +10,10 @@ struct HomeDayTests {
     typealias B = HomeBench
 
     private func day(_ b: HomeBench, _ layout: HomeDay.Layout = .phone, reminding: Set<String> = [],
-                     health: [String: HealthDeviceEntry] = [:], running: RunningClock? = nil) -> HomeDay {
+                     health: [String: HealthDeviceEntry] = [:], running: RunningClock? = nil, shown: Set<String>? = nil) -> HomeDay {
         HomeDay(HomeFacts(config: b.config, records: b.records, trackers: b.trackers, entriesByTracker: b.entriesByTracker,
                           devices: b.devices, later: b.later, letGo: b.letGo, reminding: reminding, health: health, running: running,
-                          partsState: PartsState(read: true), now: b.now, cal: B.cal, locale: B.en, viewer: b.viewer), layout: layout)
+                          partsState: PartsState(read: true), now: b.now, cal: B.cal, locale: B.en, viewer: b.viewer, shown: shown), layout: layout)
     }
 
     // MARK: Which state
@@ -73,6 +73,20 @@ struct HomeDayTests {
         let b = try HomeBench(), home = day(b, .wide)
         #expect(home.ledger == b.ledger(home.checkins))
         #expect(home.soFar.isEmpty && home.newWeek.isEmpty && home.today.all.isEmpty)
+    }
+
+    /// Under a Focus the week's table is the area's, and says so.
+    @Test func aFocusesWeek() throws {
+        let b = try HomeBench("no-checkins"), run = try b.t("Run").uri, weight = try b.t("Weight")
+        let area = try #require(day(b, .wide, shown: [run, weight.uri]).ledger)
+        #expect(area.groups.flatMap(\.rows).map(\.id).sorted() == [run, weight.uri].sorted())
+        #expect(area.caption == "This area’s trackers, Monday to Sunday")
+        #expect(day(b, .wide).ledger?.caption == "Every tracker, Monday to Sunday")
+        #expect(day(try HomeBench(), .wide, shown: [run]).ledger?.caption == "This area’s trackers, Monday to Sunday, grouped by check-in")
+        // One kept in a space isn't in the table.
+        let space = "at://did:plc:x/space/to.atpota.tracker.personal/self", kept = "\(space)/did:plc:x/to.atpota.tracker.number/w"
+        let spaced = b.change { $0.trackers.append(TrackerRef(uri: kept, rkey: "w", collection: weight.collection, space: space, value: weight.value)) }
+        #expect(day(spaced, .wide, shown: [run, kept]).ledger?.caption == "This area’s trackers outside spaces, Monday to Sunday")
     }
 
     @Test func aMondayReadsTheWeekOnThePhoneAlone() throws {
