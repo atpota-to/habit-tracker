@@ -1,6 +1,6 @@
 // The walks a day at a time over a day that never was: Samoa had no 30 December
-// 2011 and Kwajalein no 21 August 1993, so the day before the one after it is
-// that same day again (`setDate`, 00 §7). Each walk is run from every day
+// 2011 and Kwajalein no 21 August 1993, so a step back from the one after it
+// lands on that same day again (`setDate`, 00 §7). Each walk is run from every day
 // around it, and has to end. What each of them says of such a week is its own
 // suite's. Tokelau and Kiritimati skipped one too. Going the other way,
 // Kwajalein had 30 September 1969 twice, and Samoa 4 July 1892.
@@ -54,6 +54,20 @@ import Testing
         #expect(Set(days).count == 11 && !days.contains(at.skipped) && days.first == at.from)
         let after = try #require(zip(days, at.nows).first { $0.0 > at.skipped })
         #expect(cal.dayKey(cal.addingDays(-1, to: after.1)) == after.0)
+        #expect(at.nows.dropFirst().map { cal.dayKey(cal.dayBefore($0)) } == Array(days.dropLast()))
+    }
+
+    /// A run that starts after a day missed is its own days, never that many
+    /// again of the day after the one skipped (`scripts/check-home.mjs`).
+    @Test(.timeLimit(.minutes(1)), arguments: places) func aRunSinceADayMissed(_ at: Place) {
+        let m = Metrics(cal: at.cal), missed = 2
+        for (i, now) in at.nows.enumerated().dropFirst(missed + 1) {
+            let kept = Array(at.days[..<missed]) + at.days[(missed + 1)...i], n = i - missed
+            #expect(m.habitStreak(Self.values(kept), now: now) == n && m.forgivingStreak(Self.values(kept), now: now).streak == n)
+            let window = at.dates.weekWindow(anchor: now, now: now)
+            #expect(Kept.weekSummary(Self.stretch, entries: Self.entries(kept), window: window, now: now, cal: at.cal, locale: B.en,
+                                     viewer: B.metric, ctx: nil, log: .silent) == "\(n)-day streak")
+        }
     }
 
     /// The ledger's week: the days kept in a row ending today, or yesterday

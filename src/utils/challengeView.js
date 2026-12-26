@@ -91,7 +91,7 @@ export function challengeWindow(v, now = new Date()) {
  */
 export function heroReading(status, fmt = formatNum, { target = fmt, unit } = {}) {
   if (status?.stopped) return { big: null, unit: '', paired: false }
-  const cur = Number(status?.current)
+  const cur = status?.current == null ? NaN : Number(status.current)
   const tgt = Number(status?.target)
   const u = unit ?? (status?.unit || '')
   if (Number.isFinite(cur) && Number.isFinite(tgt) && tgt > 0) return { big: `${fmt(cur)} of ${target(tgt)}`, unit: u, paired: true }

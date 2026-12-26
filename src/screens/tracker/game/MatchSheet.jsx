@@ -14,7 +14,7 @@ import { useGameMatch } from '../../../hooks/useGameMatch.js'
 import { SPACE_COPY } from '../../../constants/spaces.js'
 import { resultModeOf } from '../../../utils/game.js'
 import { longDay, privacyFor } from '../../../utils/trackerPageLog.js'
-import { RESULTS, isVersus, matchHead } from '../../../utils/gameScorecard.js'
+import { RESULTS, followStored, isVersus, matchHead } from '../../../utils/gameScorecard.js'
 import { colorIdOf } from '../../../utils/trackerGlyph.js'
 import Scorecard from './Scorecard.jsx'
 import g from './Game.module.css'
@@ -41,14 +41,18 @@ export default function MatchSheet({ tracker, rkey, onClose }) {
   const whoChanged = versus && who.trim() !== storedWho
   const pv = privacyFor(tracker, 'match')
 
-  // Re-read the stored result and name whenever the sheet opens on a match.
+  // Read the stored result and name when the sheet opens on a match, and
+  // follow them after that until you change yours.
+  const storedName = String(session?.value?.opponent || '')
+  const seen = useRef({ rkey: null, result: '', who: '' })
   useEffect(() => {
-    if (rkey) {
-      setResult(session?.value?.result || '')
-      setWho(String(session?.value?.opponent || ''))
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rkey])
+    const was = seen.current
+    seen.current = { rkey, result: stored, who: storedName }
+    if (!rkey) return
+    const opened = was.rkey !== rkey
+    setResult((shown) => (opened ? stored : followStored(shown, was.result, stored)))
+    setWho((shown) => (opened ? storedName : followStored(shown, was.who, storedName)))
+  }, [rkey, stored, storedName])
 
   const save = async () => {
     if (!session || (!resultChanged && !whoChanged)) return

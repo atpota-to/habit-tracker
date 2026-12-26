@@ -16,7 +16,8 @@
 // create/detail sheet open with possibly-unsaved input) and applied the moment it
 // settles — or silently while the app is backgrounded, so the user comes back to
 // the new version with no interruption. Pending offline writes survive the reload:
-// they live in the durable IndexedDB outbox.
+// they live in the durable IndexedDB outbox. While one is only in memory, because
+// the browser wouldn't store it, the reload waits for that too (reloadOnlyWhen).
 //
 // At launch utils/updateGate.js gets in first: it asks for a new build while
 // the boot screen is up and, when one is installing, keeps the boot screen up
@@ -36,6 +37,7 @@ let _pendingReload = false
 let _reloading = false
 let _busy = false
 let _deferNext = false
+let _mayReload = () => true
 const _subs = new Set()
 
 function emit(event) {
@@ -87,7 +89,13 @@ export function reloadForUpdate() {
 // Apply a queued reload once we're no longer busy. Called when the busy state
 // clears, when the app is re-opened / navigated, and when it's backgrounded.
 export function applyPendingReload() {
-  if (_pendingReload && !_busy) reloadNow()
+  if (_pendingReload && !_busy && _mayReload()) reloadNow()
+}
+
+// `fn` says whether anything would be lost by a reload now: asked each time
+// one is about to be made.
+export function reloadOnlyWhen(fn) {
+  _mayReload = fn
 }
 
 // The app flags when a reload would interrupt the user (mid-login, or a sheet is
@@ -109,7 +117,7 @@ export function deferNextUpdate() {
 function onNewWorkerActive() {
   // A newly-deployed service worker took control → apply it.
   emit('update-available')
-  const defer = _busy || _deferNext
+  const defer = _busy || _deferNext || !_mayReload()
   _deferNext = false
   if (defer) {
     _pendingReload = true

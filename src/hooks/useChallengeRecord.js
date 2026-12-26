@@ -107,7 +107,7 @@ export function readChallenge(uri, { oauthClient = null, did = null, force = fal
       notify()
       return Promise.resolve(null)
     }
-    p = getRecordFromPds(m[1], m[2], m[3])
+    p = getRecordFromPds(m[1], m[2], m[3], { own: m[1] === did })
       .then((r) => {
         const rec = r?.value ? { uri: r.uri || uri, value: r.value } : null
         session.set(uri, rec)

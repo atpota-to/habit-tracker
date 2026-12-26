@@ -121,7 +121,7 @@ public extension Groups {
     /// person reads ("It's public and measures distance"), so no viewer.
     static func qualifyWords(_ c: ChallengeRef?, tracker: TrackerRef?, words: DateWords, cal: JSCalendar) -> String {
         let v = c?.challenge
-        let start = startDay(v)
+        let start = saidDay(startDay(v), cal: cal)
         let subject = Subject(v)
         let how: String
         if let dimension = subject.measure.flatMap({ Figures.measureFor(subject.holder, $0) })?.dimension {

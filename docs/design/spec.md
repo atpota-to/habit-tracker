@@ -1600,7 +1600,9 @@ Just you).
   included"); mentions are removable; then the link card, Copy link and
   Post. Posted, it toasts "Shared to Bluesky" with View. A tracker's first
   auto-share opens it as a preview, and only posting it is consent: Not now,
-  Esc, the scrim and the close button skip that one post. Every shared link
+  Esc, the scrim and the close button skip that one post. A later one that
+  finds no connection goes once there is one, the same day; one Bluesky
+  refuses toasts "Couldn’t share Run to Bluesky." Every shared link
   is public, a permalink or your profile, never the Board, and a post about a
   tracker off your profile says it is public on Bluesky anyway.
 - **Report and block.** The report sheet's privacy sentence sits in its
