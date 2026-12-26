@@ -150,6 +150,29 @@ struct HealthPastJob {
 /// `effectiveEntriesByTracker` and `glanceEntriesByTracker` as last worked out,
 /// and from what.
 struct HealthView {
+    /// What one tracker's rows are worked out from.
+    struct Source {
+        var linked: HealthLinked
+        var stored: [RepoRecord]
+        var overlay: [EntryRef]
+        var heartRate: [String: [JSONValue]]
+        var ledger: HealthWorkoutLedger.Entry
+
+        /// Two lists that are one array are told to be so at once, however long.
+        func isSame(as other: Source) -> Bool {
+            linked.tracker == other.linked.tracker && linked.link == other.linked.link && linked.source == other.linked.source
+                && linked.entry == other.linked.entry && ledger == other.ledger && stored == other.stored && overlay == other.overlay
+                && heartRate == other.heartRate
+        }
+    }
+
+    struct Rows {
+        var source: Source
+        var effective: [RepoRecord]
+        /// nil: the stored ones alone.
+        var glance: [RepoRecord]?
+    }
+
     var revision: Int
     var overlayRevision: Int
     var trackers: [RepoRecord]
@@ -157,4 +180,6 @@ struct HealthView {
     var ledger: HealthWorkoutLedger
     var effective: [String: [RepoRecord]]
     var glance: [String: [RepoRecord]]
+    /// Those Apple Health has a part in.
+    var rows: [String: Rows] = [:]
 }
