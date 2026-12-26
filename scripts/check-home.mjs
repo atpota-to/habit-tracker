@@ -1190,13 +1190,14 @@ check('kept.js#paceFor: a total in all sets no day’s benchmark (D-30)', () => 
 })
 
 check('the challenge card: its last day runs all day, and its pace names the target', () => {
-  // Stored as noon UTC (groups.js#dayIso), its last evening is still running
-  // by its days (phaseOf, the card's), though that instant has gone by.
+  // Stored as noon UTC (groups.js#dayIso): it runs all of its last day by its
+  // days (phaseOf, the card's), after that instant has gone by too.
   const runs = { name: 'December runs', substrate: 'dataset', goal: { type: 'reach', basis: 'count', targetValue: 20 }, template: { name: 'Running', inputMethod: 'form', entryMode: 'workout', sport: 'run', fields: W.workoutColumns('run') } }
   const last = { ...runs, startDate: dayIso('2026-12-01'), endDate: dayIso('2026-12-17') }
   const whole = { ...runs, startDate: dayIso('2026-12-01'), endDate: dayIso('2026-12-31') }
   const eve = new Date(2026, 11, 17, 20, 30)
-  eq([phaseOf(last, eve), eve > new Date(last.endDate)], ['active', true], 'by its days, still active on its last evening')
+  for (let h = 0; h < 24; h++) eq(phaseOf(last, new Date(2026, 11, 17, h, 30)), 'active', `its last day, at ${h}:30`)
+  eq(phaseOf(last, new Date(2026, 11, 18, 0, 30)), 'ended', 'the day after')
   const byUri = { a: { uri: 'a', value: last }, b: { uri: 'b', value: whole } }
   const p = (uri, createdAt) => ({ rkey: uri, value: { challenge: uri, createdAt } })
   eq(H.pickChallenge([p('a', '1'), p('b', '2')], (u) => byUri[u], (v) => phaseOf(v, eve))?.challenge.uri, 'a', 'the rail shows the one ending today, the soonest')
