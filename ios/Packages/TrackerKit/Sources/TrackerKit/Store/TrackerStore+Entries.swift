@@ -129,7 +129,7 @@ extension TrackerStore {
 
     /// Back in its day's place, as a load orders them.
     private func putBack(_ row: RepoRecord, in trackerUri: String) {
-        entriesByTracker[trackerUri] = (entries(for: trackerUri) + [row]).inEntryOrder()
+        entriesByTracker[trackerUri] = (entries(for: trackerUri) + [row]).stableSorted { jsLocaleCompare($0.value["createdAt"]?.stringValue ?? $0.rkey, $1.value["createdAt"]?.stringValue ?? $1.rkey) < 0 }
     }
 }
 

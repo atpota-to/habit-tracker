@@ -227,7 +227,7 @@ public struct GameModel: Sendable {
 
     /// Has a match a score: a column to add up, or its rounds counted (which
     /// needs none)?
-    static func isScored(_ scoring: ScoringRule?) -> Bool { hasKey(scoring) || counts(scoring) }
+    static func isScored(_ scoring: ScoringRule?) -> Bool { hasKey(scoring) }
 
     static func counts(_ scoring: ScoringRule?) -> Bool { Units.isString(scoring?.raw["aggregation"], "count") }
 

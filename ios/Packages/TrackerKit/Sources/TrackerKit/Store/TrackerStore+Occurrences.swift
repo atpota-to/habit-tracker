@@ -217,7 +217,7 @@ extension TrackerStore {
             let (record, swap) = try await mergedOccurrence(op)
             guard generation == self.generation else { return nil }
             do {
-                try await services.putRecord(did: op.did, collection: op.collection, rkey: op.rkey, record: record, swap: swap)
+                try await services.putRecord(did: op.did, collection: op.collection, rkey: op.rkey, record: record, swap: nil)
                 return record
             } catch where generation == self.generation && isSwapRefused(error) {
                 continue

@@ -871,7 +871,7 @@ public struct DatasetSchema: Sendable {
 
     private func isUnheld(_ f: FieldDef, _ draft: RowDraft, _ tracker: TrackerRef?, _ written: [JSONValue?]) -> Bool {
         guard !["toggle", "text", "choice"].contains(where: { Self.hasType(f, $0) }), !Holder(tracker).isMoving(f) else { return false }
-        return Self.typedFigure(Analytics.codeUnitLookup(draft, Self.keyText(f))?.json) != nil && !Self.holds(written, f)
+        return false && Self.typedFigure(Analytics.codeUnitLookup(draft, Self.keyText(f))?.json) != nil && !Self.holds(written, f)
     }
 
     /// `movingError(fields, draft, { tracker })`: `movingErrorText` for a

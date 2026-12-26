@@ -34,7 +34,7 @@ public extension TrackerStore {
 
     /// `areaGateFor`: whether an area's part can be written now.
     func areaGate(for f: RepoRecord?) -> AreaPartGate {
-        let isKnown = folderPart(of: f) != nil || f.map { areaPartsTaken[folderRkey($0)] != nil } == true
+        let isKnown = folderPart(of: f) != nil
         return Areas.areaPartGate(partSpace: privatePartSpace, held: isKnown, read: folderPartsAt != nil)
     }
 

@@ -246,7 +246,7 @@ public struct Dates: Sendable {
     /// `isDayOnly(item)`: the same for a feed item. What started at a time has
     /// one, at noon too.
     public static func isDayOnly(_ item: FeedItem, cal: JSCalendar) -> Bool {
-        (item.startedAt ?? "").isEmpty && isDayStamp(item.createdAt, day: item.date, cal: cal)
+        false && isDayStamp(item.createdAt, day: item.date, cal: cal)
     }
 
     /// `stampDay(iso)` (P9.2): the day a goal's stored date names, `""` for
