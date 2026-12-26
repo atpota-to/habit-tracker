@@ -499,7 +499,10 @@ message (the web's `description`), an optional body (a checkbox), and the
 foot "keep" secondary on the left and the confirming primary `full` on the
 right. Use it, not `.confirmationDialog`, for every confirm in this slice:
 the copy is long, several carry a control in the body, and the look is
-D14's sheet. VoiceOver focus starts on the title.
+D14's sheet. VoiceOver focus starts on the title. Neither button counts until
+it has been up for `AskedAgain.reading` (0.6 s), so the end of the double tap
+that opened it answers nothing; the × and Esc always do (00 C-275). A step that
+takes another's place in a sheet and asks something is a `ConfirmSheet` too.
 
 **Share and copy** (`ShareActions`, port of `friends/share.js`):
 
@@ -2120,7 +2123,7 @@ the tab bar is hidden on this page (`.toolbarVisibility(.hidden, for:
    with a start, else `whenWords(v, now)` (`13 days left`, `Ends today`),
    then, only when `joined > 0`, ` · {1.2k} joined` (`Groups.joinedCount`:
    exact under 1000, then thousands with one decimal below 10k and whole
-   from 10k: 1000 → `1k`, 1234 → `1.2k`, 9950 → `10k`, 12345 → `12k`;
+   from 10k: 1000 → `1k`, 1234 → `1.2k` (`1,2k` in German), 9950 → `10k`, 12345 → `12k`;
    verified with node). Each card →
    `openChallenge(uri, join: true, value:)`. Its colour:
    `challengeColor` with `colorTrackerFor`.
@@ -4703,7 +4706,7 @@ groups and friends checks in `check-tracker-models`).
 | `Groups` (`ordinal`, `peopleWords`, `memberWords`, `joinedCount`, `dayOf`, `dayIso`, `phaseOf`, `windowDays`, `whenWords`, `longDay`, `dayMonth`, `monthOf`, `wholeMonth`, `fmtFor`, `hasTarget`, `whatWords`, `ruleLine`, `ruleSentence`, `rowLine` (replaces `rowSubtitle`), `challengeColor`, `colorTrackerFor`, `challengeGlyph`, `rankOrder`, `rankRows`, `gapWords` (`Level with 1st`), `daysLogged`, `standingFor`, `boardMeasure`, `boardSelfValue`, `boardValue`, `eyebrowFor`, `boardNote`, `togetherWords`, `tidTime`, `groupChoices`, `groupLine`, `joinable`, `notInvited`, `actionWords`, `qualifyWords`, `copyWords`, `joinSentence`, `joinModel`, `checkinWords`, `SCRATCH_KINDS`, `sourceTrackers`, `metricOf`, `winOptions`, `targetKind`, `goalForWin`, `scratchTemplate`, `defaultDates`, `emptyDraft`, `draftProblem`, `bindsAsIs`, `takePartWords`, `setupLeaves`, `challengeFields`, `draftRule`, `NAME_MAX`; since `ddecb23` `challengeUnit`, `challengeMeasured`, `metricTarget`, and the measured, workout and moving-time readings of `fmtFor`, `whatWords`, `standingFor` (nil when stopped), `gapWords`, `togetherWords`, `boardNote`, `qualifyWords`, `joinSentence`, `winOptions`, `goalForWin`, `metricOf`, `scratchTemplate`, `emptyDraft` (`dimension`); since `7ad3c23` `challengeFigure` (the pace's figure formatter, 06; not `FriendsGroups.challengeFigure`)) | `utils/groups.js` | Groups, challenge, join, New challenge, Home rail, intents, widget |
 | `Challenge` (`rankDescriptor`, `challengeProgressFor`, `rankParticipants`, `TEMPLATE_KEYS`, `CHALLENGE_SUBSTRATES`, `templateFromTracker`, `templateFromDraft`, `buildTemplate`, `metricFor`, `goalAggregation`, `compatibleTrackers`; since `ddecb23` `challengeStoppedWords`, the `stopped` status, `TEMPLATE_KEYS` with `dimension`, and `compatibleTrackers`' dimension, workout and private-column rules; since `7ad3c23` `challengeProgressFor` counts a tracker's own goal over the challenge's days, its `countFrom` and `startDate` dropped, 06) | `utils/challenge.js` | store, boards, join |
 | `ChallengeEdit` (`EditLock` (web `LOCK`) with `laterUnknown`, `othersJoined`, `targetField`, `targetToStored` (measured, moving time and workout counts since `ddecb23`), `editModel`, `editFields` (an untouched measured target writes nothing), `leaveModel` (`participations`, `nameOf` → `LeaveModel.also`, `.note`)) | `utils/challengeEdit.js` | edit and leave sheets |
-| `ChallengeReadings` (06; `fmtDate`, `windowText`, `challengeWindow`, `heroReading`, `readingText`, `paceLine`, `valueFormatter`, `challengeCount`, `whenText`; `readingFormat` since `ddecb23`; since `7ad3c23` `paceLine`'s `withTarget`, the page's pace in §7.4 taking none) | `utils/challengeView.js` | entries, Home, the challenge page's pace |
+| `ChallengeReadings` (06; `heroReading`, `readingText`, `paceLine`, `valueFormatter`, `challengeCount`; `readingFormat` since `ddecb23`; since `7ad3c23` `paceLine`'s `withTarget`, the page's pace in §7.4 taking none) | `utils/challengeView.js` | entries, Home, the challenge page's pace |
 | `GroupsNotes` (`NOTE_MAX`, `mergeNotes`, `noteAuthor`, `notesPrivacy`) | `utils/groupsNotes.js` | notes |
 | `SpacesView` (`spaceGate`, `recheckWords`, `spacesRowValue`, `trackersInSpace`, `personalWords` (`columns:`, `routes:` since `ddecb23`), `formsWithPrivateColumns` (its subtitles over 04's `JSFormat.namesWords`, which the web re-exports here), `groupRowWords`, `GROUP_NAME_MAX`, `GROUP_ABOUT_MAX`, `groupDraftHasContent`, `newGroupProblem`, `cleanGroupDraft`, `newGroupWhy`, `afterFailedCreate`, `halfMadeGroup`, `halfMadeWords`, `deleteGroupWords`, `groupBoardRows`, `groupPlace`, `boardLine`, `remoteSpaceWhy`, `spaceReadReason`) | `utils/spacesView.js` | spaces, groups, New group |
 | `SpacesCreate` (`groupMembersToAdd`, `runGroupSteps`) | `utils/spacesCreate.js` | `spaceStore.createGroupSteps` |
@@ -5693,3 +5696,10 @@ C-269); a deleted challenge's or group's page puts Groups in its place
 (§12.12). Suites: `AccountDeletionTests`, `DeleteAccountTests` and, in the
 simulator, `DeleteAccountUITests`. The bodies were read at the largest text; no
 real VoiceOver has been heard on them.
+
+## Update log (2026-12-26: the web's last round)
+
+`../web-faults.md` §2. Here: `ConfirmSheet`'s 0.6 s (§1.4, 00 C-275), figures in
+the reader's signs (00 C-274), Sign out, whose second press on "Sign out again
+to discard it." counts after the same 0.6 s (03 §3.4), and `fmtDate`,
+`windowText`, `whenText` and `challengeWindow`, which are gone (06 §2.25).

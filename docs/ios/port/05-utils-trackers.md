@@ -152,8 +152,8 @@ This spec builds on:
   (`TrackerRef`, `RecordRef<V>`, `EntryRef`, `FolderRef`, ...), `RecordPatch`,
   the enums (`Substrate`, `InputMethod`, `GoalType`, ...), `Kinds`
   (`SUBSTRATE_META`, `INPUT_METHODS`, `INPUT_METHOD_META`, `PRESET_CATALOG`,
-  `substrateOf`, `isConnectable`, ...), `Scale` (`toStored`, `fromStored`,
-  `formatStored`), `jsRound`, `jsNumberString`, `jsToFixed`,
+  `substrateOf`, `isConnectable`, ...), `Scale` (`toStored`, `fromStored`),
+  `jsRound`, `jsNumberString`, `jsToFixed`,
   `jsLocaleCompare`, `stableSorted(by:)`, `SpaceURI` (`isSpaceUri`,
   `sameRepo`, `parseSpaceUri`, `shortSpaceLabel`), `TID`/`generateRkey`,
   `TRACKER_COLLECTIONS`, `NS`.
@@ -585,7 +585,7 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `setNoteStyle` | `(draft, method) → draft` | switch a list's input |
 | `NUMBER_INPUTS` | const | the four number inputs in words |
 | `inputWords` | `(draft) → string` | "How it's logged" for a read-only row (Books and Films: `Kept in Bookhive`, `Kept in Popfeed`) |
-| `precisionOptions` | `(current = 0) → [{ value, label }]` | `5`, `5.2`, `5.25` (+ the stored one past 2) |
+| `precisionOptions` | `(current = 0) → [{ value, label }]` | `5`, `5.2`, `5.25` (+ the stored one past 2), in the reader's signs |
 | `setPrecision` | `(draft, scale) → draft` | change the scale, rescaling the goal and value metric targets (a measured amount: only the hidden `config.scale`) |
 | `draftMeasure` | `(d, { system }) → { dimension, unit, scale, measure } \| null` | what an amount measures, in the unit typed (new) |
 | `columnMeasure` | `(row, { system }) → { dimension, unit, scale, measure } \| null` | the same for a form's number column row (new) |
@@ -1218,7 +1218,8 @@ See section 2.31 for the full list (58 exports in `youSettings.js` since
 
 `String(n)` for a number in JS prints the shortest round-trip form
 (`71.4`, `8`, `1e21`); always `jsNumberString` (01). `n.toFixed(k)` →
-`jsToFixed` (01). `formatNum` → `Format.formatNum` (04: `toLocaleString(undefined,
+`jsToFixed` (01), for a number's sake only: what a reader sees at set places is
+`formatFixed` or `formatPlaces` (04 §2.0.2, 00 C-274), in the web too. `formatNum` → `Format.formatNum` (04: `toLocaleString(undefined,
 { maximumFractionDigits: 3 })`, grouping on, half away from zero on the
 shortest decimal). `Number(x).toLocaleString()` with no options (youSettings
 `xpRows`, `levelCardProps`, `levelNote`) is `formatNum` with the default 3
@@ -2082,9 +2083,9 @@ plays.
 
 #### 2.3.2 Precision
 
-- `precisionOptions(current = 0)`: `[{0,'5'},{1,'5.2'},{2,'5.25'}]`, plus
-  `{ value: s, label: (5.25).toFixed(s) }` when `clamp6(current) > 2`
-  (`'5.250'`, ...). `toFixed` here is exact (5.25 is representable).
+- `precisionOptions(current = 0)`: `[{0,'5'},{1,'5.2'},{2,'5.25'}]` (`5,2` in
+  German: `formatNum`), plus `{ value: s, label: formatFixed(5.25, s) }` when
+  `clamp6(current) > 2` (`'5.250'`, ...).
 - `setPrecision(draft, scale)`: `from = clamp6(draft?.config?.scale)`,
   `to = clamp6(scale)`; equal → identity; a measured amount
   (`draftMeasure(draft)` non-null) → only `config.scale = to` (the hidden
@@ -2390,7 +2391,7 @@ unit = figures.figureUnit(s, { owner: true })                                 //
 pickWords = s.presets.slice(0, 2).map(p => figures.pickName(s, p, { owner: true })
              || (figures.measuredFigure(s, fromStored(p.value, s.scale), { owner: true, trim: true })
                  ?? `${formatNum(fromStored(p.value, s.scale))}${unit ? ` ${unit}` : ''}`))
-open = figures.isMeasured(s) ? (0).toFixed(figures.figureDecimals(s, { owner: true })) : (0).toFixed(clamp6(s.scale))
+open = figures.isMeasured(s) ? zero(figures.figureDecimals(s, { owner: true })) : zero(s.scale)      // zero(k) = formatFixed(0, clamp6(k))
 defaults: card = { kind: 'yesno' }, action = 'Log', tile = { value: '0', unit: 'this week', chart: 'bars' }
 k = kindOf(d)
 yesno  → card { kind: 'yesno' }; action 'Done'; tile { value: '0', unit: 'days in a row', chart: 'boxes' }
@@ -3184,7 +3185,7 @@ reads it inside), C-142.
   missing: `{ points: [], scale: 0, unit: '', fmt: num }`; rollup → found:
   `{ points: rollupSeries(entries, r, scales), ... unit: '' }` with
   `scales = { [f.key]: f.scale || 0 }`; else (dataset count) `{ points: dailyItemCounts(entries), unit: 'rows' }`;
-  number → `{ points: entries, scale: v.scale || 0, unit: v.unit || '', fmt: n => formatStored(Math.round(n * 10 ** s), s) }`.
+  number → `{ points: entries, scale: v.scale || 0, unit: v.unit || '', fmt: n => formatFixed(Math.round(n * 10 ** s) / 10 ** s, s) }`.
   **Since ddecb23** every branch passes through
   `read(base, figure)` and the result gains `figure` and `measured`
   (key order `points, scale, unit, fmt, figure, measured`):
@@ -5365,7 +5366,7 @@ number: real = fromStored(Number(LAST entry's value) || 0, scale)
   toggle → { text: real > 0 ? 'Done' : 'Not done', clock: true }
   rating → { text: ratingWord(tracker, real) || figure(real, scale), clock: true }
   else   → { text: measuredFigure(tracker, real) ?? `${figure(real, scale)}${unit ? ` ${unit}` : ''}`, clock: true }   // 07
-figure(n, scale) = !finite → '' : scale > 0 ? n.toFixed(min(scale, 3)) : formatReading(n, '', '')    // formatReading = formatNum when a number
+figure(n, scale) = !finite → '' : scale > 0 ? formatFixed(n, min(scale, 3)) : formatReading(n, '', '')    // formatReading = formatNum when a number
 ratingWord(t, real) = labels[Math.round(real) - min] || ''   (min = finite Number(rating.min) else 1)
 workoutDayText(tracker, list, entries, partsState):
   no column keyed 'distance' → 'Done'
@@ -5417,7 +5418,7 @@ number && (input || 'value') === 'value' && !today.length && !(g reach with targ
      when = last.date === addDays(key, -1) ? 'yesterday' : `on ${dayName(new Date(`${last.date}T12:00:00`))}`
      → `Last ${w.text} ${when}`
 → zeroOf(trackerReading(tracker, list, now, ctx))        // 04 readings
-zeroOf(text) = String(text ?? '').replace(/^0\.0+ of /, '0 of ')
+zeroOf(text) = "0.0 of " at its start → "0 of ", in the reader's digits and decimal sign (zero = formatNum(0))
 trackerSubtitle(tracker, entries, now, ctx, { offProfile = true }):
   connected = hasConnection; auto = connected && !library.libraryOf(tracker)   // Books and Films: never "automatic"
   reading = rowReading(...); connected → reading = String(reading || '').replace(/ · auto$/, '')
@@ -5567,7 +5568,7 @@ per person: sorted = items sorted by String(createdAt).localeCompare (ascending)
            last = items.at(-1)
            m = measuredFigureStored(itemTracker(last), last.value); m → `${name} ${m}`          // 07: the reader's units
            real = fromStored(Number(last.value) || 0, last.scale || 0)
-           `${name} ${(last.scale || 0) > 0 ? real.toFixed(min(scale, 3)) : formatReading(real, '', '')}${last.unit ? ` ${last.unit}` : ''}`
+           `${name} ${figure(real, last.scale || 0)}${last.unit ? ` ${last.unit}` : ''}`
        else → name).join(', ')
    latest = sorted.at(-1); t = Date.parse(latest.createdAt)
    at = Date.parse(the last of sorted that isn't isDayOnly .createdAt)      // C-246: a connected or Apple Health day is no time
@@ -6490,10 +6491,9 @@ this contract.
 
 Ledger words (verbatim): `STILL_TO_COME = 'Still to come tonight'`,
 `NOTHING = 'Nothing'`, `NOT_YET = 'Not yet'`. `fmtFigure(n, scale)`: null or
-not finite → `''`; `scale > 0` → `n.toFixed(min(scale, 3))`; else
-`formatNum(n)`. `fmtShort(n, scale)` = `fmtFigure` with trailing zeros after
-a `.` stripped (`/\.?0+$/`; locale gotcha: a `.` group separator would be
-stripped too, open question 6).
+not finite → `''`; `scale > 0` → `formatFixed(n, min(scale, 3))`; else
+`formatNum(n)`. `fmtShort(n, scale)` = the same with the zeros at the end of
+the decimals dropped (`trim`), a whole number as it is.
 
 - `cellFor(tracker, list)` (private): empty → null; time →
   `{ mark: 'figure', figure: d, text: d }` with `d = fmtDur(Σ)`; list →
@@ -6612,7 +6612,7 @@ oneTapFor(tracker, entries = [], running = null):
     toggle → done = (today || 0) >= 1 → { action: 'toggle', label: 'Done', ariaLabel: `${name} done today`, done, pressed: done, step: null }
              // one name whatever the state; `pressed` says whether it is done ("Stretch done today, toggle button, pressed")
     counter → stepReal = Number(entry?.step) > 0 ? Number(step) : 1; step = toStored(stepReal, scale) || 1
-              { action: 'step', label: `+${stepReal}`, ariaLabel: `Add ${stepReal} to ${name}`, done: (today || 0) > 0, pressed: null, step }
+              { action: 'step', label: `+${formatNum(stepReal)}`, ariaLabel: `Add ${formatNum(stepReal)} to ${name}`, done: (today || 0) > 0, pressed: null, step }
     else → { action: 'sheet', label: 'Log', ariaLabel: `Log ${name}`, done: today != null, pressed: null, step: null }
   time → mine → { action: 'stop', label: 'Stop', ariaLabel: `Stop the clock on ${name}`, done: false, pressed: null, step: null }
          else { action: 'start', label: 'Start', ariaLabel: `Start the clock on ${name}`, ... }
@@ -6620,10 +6620,10 @@ oneTapFor(tracker, entries = [], running = null):
   else (game, project) → { action: 'open', label: 'Open', ariaLabel: `Open ${name}`, done: false, pressed: null, step: null }
 ```
 
-`+${stepReal}` prints the raw number (`+2.5`, not `formatNum`), unlike
-`mainAction`'s `+${formatNum(stepReal)}`. Swift:
-`OneTap.action(for:entries:running:now:cal:)` (00's name table), with
-`now: Date` and `cal: JSCalendar` for today's day key (no default, C-31).
+`+${formatNum(stepReal)}`, as `mainAction`'s ("+2,5" in German; it was the
+raw number until 26 December 2026). Swift:
+`OneTap.action(for:entries:running:device:now:cal:locale:)` (00's name table),
+with `now: Date` and `cal: JSCalendar` for today's day key (no default, C-31).
 The toggle's name no longer changes with its state (since 80b1978): the
 row's button is a toggle button whose state is its pressed trait, so
 SwiftUI gives it `.accessibilityLabel("\(name) done today")` and
@@ -7578,11 +7578,11 @@ Workouts (`idea:workouts`) is still a plain form, not a workout (its
 - `isRecordNotFound(e)` and `isRecordMissing(e, rkey, list)` are `utils/recordNotFound.js`'s, the ones the services and the store use: the first is `e.code === 'RecordNotFound' || e.error === 'RecordNotFound' || /could not locate record|record not found/i.test(e.message)`; never the status alone (00 C-250); the second asks one page of the collection's list about a 404 that doesn't say (00 C-263).
 - `probeBskyProfile(agent, did)` (Net; never throws): no `getRecord` or no
   did → `{ status: 'failed', record: null }`; `getRecord({ repo: did, collection: 'app.bsky.actor.profile', rkey: 'self' })`;
-  `record = res?.data?.value || null` → `found` or `absent`; error →
+  `record = res?.data?.value || null` → `found` or `failed`; error →
   `isRecordMissing ? 'absent' : 'failed'` (the list: 100 of
   `app.bsky.actor.profile`). Swift: over 03's repo client, by its
-  `isRecordMissing`; an answer with no record in it → `failed`
-  (`../web-faults.md` §1, L).
+  `isRecordMissing`. An answer with no record in it → `failed` in both
+  apps (the web's said `absent` until 26 December 2026).
 - `inviterName(ref, profile)`: `profile.displayName` → it; `profile.handle` →
   `@${handle without a leading @}`; `r = String(ref?.ref || '').trim()`; `r`
   not starting `did:` → `@${r without @}`; else null.
@@ -7941,7 +7941,7 @@ LANDING_CHALLENGE = { name: 'Autumn kilometres', meta: 'Public challenge · 13 d
   rows: [{ id: 'jb', rank: 1, name: 'Jonas Berg', initials: 'JB', value: '58.3', fraction: 1 },
          { id: 'mo', rank: 2, name: 'Mira Okafor', initials: 'MO', value: '52.0', fraction: 52 / 58.3 },
          { id: 'you', rank: 3, name: 'You', value: '47.6', fraction: 47.6 / 58.3, you: true }],
-  line: '4.4 km to 2nd. Tonight’s run counts.' }
+  line: '4.4 km to 2nd. Tonight’s run counts.' }     // its four figures through formatFixed(n, 1); Swift LandingSample.challenge(_ locale)
 at = landingMoment(now); sample = buildLandingWeek(at)
 ctx = { trackers: sample.trackers, entriesByTracker: sample.entriesByTracker }
 tiles = LANDING_TILES.map(name => the first sample tracker with that name).filter(Boolean)
@@ -8415,10 +8415,11 @@ sheet (`AgentInstructions.build(...)`).
   ``The full record schemas live in the app's source under `lexicons/${NS}.*.json`.`` and a final `\n`.
 - An account with no measured tracker or column, no private column and no
   workout gets the document it had at `71efad6` plus the measured section
-  and, since 26 December 2026, two sentences every document has: a day
-  written again is read first and keeps its `note`, and a picture's place is
-  taken out of the file before it is uploaded (section 5.16's hashes moved
-  for these alone). A measured tracker's or column's example is in the owner's
+  and, since 26 December 2026, three sentences every document has: a day
+  written again is read first and keeps its `note`; the `cid` read goes with
+  the write as `swapRecord`, and an `InvalidSwap` means to read again; and a
+  picture's place is taken out of the file before it is uploaded (section
+  5.16's hashes moved for these alone). A measured tracker's or column's example is in the owner's
   reading unit, so with one the document depends on the viewer's system:
   Swift passes the system explicitly (C-142).
 - `buildSkillFile(ctx = {})` = front matter + body:
@@ -8909,7 +8910,7 @@ public enum TrackerForm {
         // .books/.films → the private pickLibrary(_:_:viewer:) (2.3.1), over 14 Library.libraryById and libraryConnection
     public static func setNoteStyle(_ d: TrackerDraft, _ m: InputMethod) -> TrackerDraft
     public static func inputWords(_ d: TrackerDraft) -> String
-    public static func precisionOptions(current: Int = 0) -> [PrecisionOption]
+    public static func precisionOptions(current: Int = 0, locale: Locale) -> [PrecisionOption]
     public static func setPrecision(_ d: TrackerDraft, _ scale: Int, viewer: UnitsViewer) -> TrackerDraft
     public static func rescaleGoal(_ g: Goal?, from: Int, to: Int) -> Goal?           // every figure through 04 GoalPace.mapGoalFigures (2.3.2)
     // 7ad3c23 (2.3.3): a marked checkpoint blocks last. 04's stampDay reads a stored day that is not noon UTC as a local day, so cal:.
@@ -8946,8 +8947,8 @@ public enum TrackerForm {
     public static let routeChoices: [(id: String, title: String)]                    // ROUTE_CHOICES: off, public, private
     public static let routePrivateWords: String, routesUnavailableNote: String
     public static let routesMovedNotes: [RouteVisibility: String]
-    public static func routeTrimWords(system: UnitSystem) -> String
-    public static func routePublicWords(system: UnitSystem) -> String
+    public static func routeTrimWords(system: UnitSystem, locale: Locale) -> String
+    public static func routePublicWords(system: UnitSystem, locale: Locale) -> String
     public static func routeChoice(_ d: TrackerDraft, inSpace: Bool = false, privateOffered: Bool = false, stored: RouteVisibility? = nil, viewer: UnitsViewer) -> RouteChoice?
     public static func setRoutes(_ d: TrackerDraft, _ v: String) -> TrackerDraft    // "off" | "public" | "private"; anything else unchanged
     public static func routesMovedNote(from: String, to: String, routed: Int = 0) -> String
@@ -13284,7 +13285,7 @@ dataset d1 { name Lifts, form }  project p1 { name Book }
 fixture has no space tracker, no measured tracker or column, no private
 column and no workout, so the table rows below are unchanged at `ddecb23`
 and the three documents changed only by the measured section every
-document carries and by the two sentences of 26 December 2026 (2.34; re-run with `vec/agent.mjs`, Node 22, `TZ=Europe/London`,
+document carries and by the three sentences of 26 December 2026 (2.34; re-run with `vec/agent.mjs`, Node 22, `TZ=Europe/London`,
 the viewer unpinned and pinned to each system: the same three hashes every
 time; adding a space number tracker to the list leaves the `alice.test`
 document byte-identical).
@@ -13322,15 +13323,15 @@ Whole documents (`length` is JS UTF-16 units; SHA-256 of the UTF-8 bytes):
 
 | Call | Length | Lines | SHA-256 |
 |---|---|---|---|
-| `buildAgentInstructions({ handle: 'alice.test', did: 'did:plc:abc', trackers })` | 16957 | 339 | `892b5d3876404bb8febcdd80b5369555f6bf19417190c90b6c8f851bc21d81f2` |
-| `buildAgentInstructions({})` | 14996 | 327 | `a2edef7d4328b5493c18a6bc2d5b2edb41fc0e7e8de9c449c522cd81a5dbe476` |
-| `buildSkillFile({ handle: 'alice.test' })` | 15323 | 331 | `123be53b6bbeef291625dded35ff22dc2b211f6dc78708951eb72032fc0b9b81` |
-| measured fixture below, viewer `metric` | 17822 | 342 | `378a2031bac6235b91adf7fd1a7aad8a6617c04410f8c61f9e3b4d75e31b255d` |
-| measured fixture below, viewer `imperial` | 17824 | 342 | `6c74d14e03a8ae3d4fad3048dd0676cdef6858281c54aca46dfefdb998a9e4e2` |
+| `buildAgentInstructions({ handle: 'alice.test', did: 'did:plc:abc', trackers })` | 17081 | 341 | `b0d04fb1621f5401df2a0c201c13850376574b0c7968ad8d84a047320caea234` |
+| `buildAgentInstructions({})` | 15120 | 329 | `f65efb22643905e771fe7ac44bfc6fe58643d2ffb144bf2c426892ea302622c5` |
+| `buildSkillFile({ handle: 'alice.test' })` | 15447 | 333 | `3bdbf4f41a567674832e6ee997205d0f2a8516cb16023518922ad645aefa0a38` |
+| measured fixture below, viewer `metric` | 17946 | 344 | `48527c00d07037f40a55716e20ce8f93e55b37a22f4dc9c6f7fdce669c3a4a02` |
+| measured fixture below, viewer `imperial` | 17948 | 344 | `60d32ca067629e9342fa7b4b0bd09f19073dc096e7239f417046a991d0170f62` |
 
 At `71efad6` the first three were 15723 / 323 / `389a41c0…`, 13762 /
 `9930caa0…` and 14089 / `9caa163e…`; each grew by 970 UTF-16 units and 10
-lines, the measured section and its blank line, then by 264 and 6, the two
+lines, the measured section and its blank line, then by 388 and 8, the three
 sentences of 26 December 2026.
 
 The measured fixture (`vec/agent3.mjs`; `buildAgentInstructions({ handle:
@@ -13666,10 +13667,9 @@ what this spec recommends; none blocks starting the port.
    affects tests).
 6. **`fmtShort` strips trailing zeros with `/\.?0+$/` after `toFixed`**: in
    a locale whose decimal or group separator is not `.` the regex either
-   misses or eats a group separator. The JS uses `toFixed` (always `.`),
-   so it is safe today; keep Swift on `jsToFixed` (POSIX) and never
-   localize these figures, or decide to localize figures app-wide (a
-   bigger product question for 10-design-system).
+   misses or eats a group separator. **Settled (2026-12-26, 00 C-274):**
+   both apps print these figures in the reader's signs, and drop the zeros
+   by the places asked for, never in the text.
 7. **`connection.getByPath` reads inherited JS properties**, so a path
    ending `.length` gives a string's or array's length. Swift supports
    object keys, integer array indices and `length` (UTF-16 for strings)
@@ -14654,3 +14654,13 @@ quick pick that adds to a temperature is a difference (§2.2.2, §2.6; 00
 C-268), every figure typed here is read by 04 §2.12.1 (C-266), Agent access
 says to read a day before writing it again (§2.34, §5.16), and first run's
 look for a Bluesky profile settles a bare 404 by the list (§2.29, C-263).
+
+## Update log (2026-12-26: the web's last round)
+
+`../web-faults.md` §2. Here: every figure at set places in the reader's signs
+(00 C-274: §2.3.2, §2.3.12, §2.10, §2.17, §3.3; `precisionOptions`,
+`routeTrimWords`, `routePublicWords`, `OneTap.action`, `Library.bookProblem`
+and `filmProblem`, `RoundFormState.notANumber` and `LandingSample.challenge`
+take a locale; open question 6 settled), first run's look for a Bluesky profile
+(§2.29), Agent access's third sentence and the five pins (§2.34, §5.16), and
+their score without yours, `LogSheetState.yourScoreToo` (00 C-271).
