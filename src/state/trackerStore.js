@@ -52,6 +52,7 @@ import { haptic } from '../utils/haptics.js'
 import { initCheckinDevice, forgetCheckinDevice, forgetCheckinDeviceAccount, setLater } from './checkinDevice.js'
 import { withoutDeviceFields } from '../utils/checkin.js'
 import { mergeOccurrenceValues, sameOccurrence } from '../utils/checkinFlowMerge.js'
+import { isRecordNotFound } from '../utils/recordNotFound.js'
 
 let agent = null
 let did = null
@@ -5724,8 +5725,6 @@ function noteOccurrencesSeen(records, local) {
 }
 
 const isOccurrencePut = (op) => op.type === 'put' && !op.space && op.collection === svc.TRACKER_COLLECTIONS.checkin
-const isRecordNotFound = (e) =>
-  e?.code === 'RecordNotFound' || e?.status === 404 || /could not locate record/i.test(String(e?.message || ''))
 
 // The record an occurrence put writes: this device's copy merged with the
 // PDS's (utils/checkinFlowMerge.js), so another device's answers, entries

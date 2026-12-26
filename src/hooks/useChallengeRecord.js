@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useTrackers } from '../state/trackerStore.js'
 import { getRecordFromPds } from '../utils/didResolver.js'
 import { isSpaceUri, spaceOfUri } from '../utils/spaceUri.js'
+import { isRecordNotFound } from '../utils/recordNotFound.js'
 import { useAuth } from './useAuth.js'
 import { useSignedOut } from './useSignedOut.js'
 import { groupChallengeByUri, loadGroupChallenges } from './useGroupsChallenges.js'
@@ -11,10 +12,10 @@ import { groupChallengeByUri, loadGroupChallenges } from './useGroupsChallenges.
  * else's repo, or one opened from a link. Shared by useChallengeRecord (a
  * challenge's page) and useChallengeList (Groups and challenges).
  *
- *   - A public challenge is read off its owner's PDS (getRecordFromPds). A
- *     not-found answer (400 or 404) means it is gone; anything else (offline,
- *     the PLC directory or the host not answering) means it is unreachable
- *     for now and is tried again next time.
+ *   - A public challenge is read off its owner's PDS (getRecordFromPds). An
+ *     answer of no (a 400, or a 404 that says there is no such record) means
+ *     it is gone; anything else (offline, the PLC directory or the host not
+ *     answering) means it is unreachable for now and is tried again next time.
  *   - A challenge in a group space is read across the group's members
  *     (useGroups#loadGroupChallenges, the BFF's /spaces/read): a member who
  *     isn't its owner holds nothing of it in their own repo.
@@ -118,8 +119,8 @@ export function readChallenge(uri, { oauthClient = null, did = null, force = fal
         return rec
       })
       .catch((err) => {
-        // The PDS's not-found (RecordNotFound is a 400; some hosts say 404): it is gone.
-        if (err?.status === 400 || err?.status === 404) {
+        // An answer of no: it is gone.
+        if (err?.status === 400 || isRecordNotFound(err)) {
           session.set(uri, null)
           unreachable.delete(uri)
           delete stored[uri]

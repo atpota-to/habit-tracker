@@ -21,6 +21,7 @@
 
 import { generateTid, deterministicEntryRkey } from '../utils/tid.js'
 import { buildSpaceRecordUri } from '../utils/spaceUri.js'
+import { isRecordNotFound } from '../utils/recordNotFound.js'
 
 // Single source of truth for the namespace — the only place to touch on rename.
 export const NS = 'to.atpota.tracker'
@@ -199,19 +200,18 @@ export async function loadDashboardWidgets(agent, did) {
 
 // ---------- singletons (rkey 'self') ----------
 
-// An absent record, as opposed to a failed read.
-const isRecordNotFound = (e) =>
-  e?.code === 'RecordNotFound' || e?.status === 404 || /could not locate record/i.test(String(e?.message || ''))
-
 // Read one of the user's 'self' singletons. Null when the record doesn't exist
-// (a first run: expected, not an error); any OTHER failure throws. The store
-// then keeps what it had, because every singleton is merge-written: a failed
-// read taken for "no record" would make the next save rebuild the record from
-// {} and wipe every field it didn't touch on the PDS.
+// (a first run: expected, not an error; utils/recordNotFound.js); any OTHER
+// failure throws, and so does an answer with no record in it. The store then
+// keeps what it had, because every singleton is merge-written: a failed read
+// taken for "no record" would make the next save rebuild the record from {}
+// and wipe every field it didn't touch on the PDS.
 async function loadSingleton(agent, did, collection) {
   try {
     const res = await agent.com.atproto.repo.getRecord({ repo: did, collection, rkey: 'self' })
-    return { uri: res?.data?.uri, cid: res?.data?.cid || null, rkey: 'self', value: res?.data?.value || {} }
+    const value = res?.data?.value
+    if (!value || typeof value !== 'object') throw new Error(`${collection} wasn't read`)
+    return { uri: res.data.uri, cid: res.data.cid || null, rkey: 'self', value }
   } catch (e) {
     if (isRecordNotFound(e)) return null
     throw e
