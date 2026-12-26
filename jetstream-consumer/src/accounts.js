@@ -10,6 +10,9 @@
 //            so 7 days on
 //   nothing  asked again after 1, 5, 30 and 120 minutes, then `paused`
 //
+// While the network still brings what an account does, a host that doesn't
+// answer us says nothing of it: its days begin again.
+//
 // One wrong word costs a copy that is read again, never what only we hold.
 // docs/design/account-deletion.md §11.2 to §11.4; the SQL is sql/028.
 
@@ -91,6 +94,7 @@ export function createAccounts({ now = Date.now, after = later, looksPath = path
   const retries = new Map(); // did -> { step, cancel }
   const reading = new Map(); // did -> { stopped, touched }
   const readAt = new Map(); // did -> when its records were last read again
+  const alive = new Set(); // accounts away that the network has brought something of since
   const isOurs = together(whichWeHold, cfg.askTogether);
   const looks = limiter(cfg.looksAtOnce);
   const reads = limiter(cfg.readsAtOnce);
@@ -117,6 +121,12 @@ export function createAccounts({ now = Date.now, after = later, looksPath = path
     boardDue ??= after(Math.max(boardAt + cfg.boardMs - now(), 0), refreshBoard);
   }
 
+  /** The network carries them: a record made, or word that they are back, well after they were called away. */
+  function sign(did, timeUs) {
+    const held = away.get(did);
+    if (held && timeUs / 1000 > held.since + cfg.signMs) alive.add(did);
+  }
+
   // --- what follows from an answer --------------------------------------------
   /** Not at their host. `atOnce`: gone for good, and there is no need to wait. */
   async function leave(did, said, atOnce = false) {
@@ -125,6 +135,11 @@ export function createAccounts({ now = Date.now, after = later, looksPath = path
     // From here no commit of theirs is queued, and none is left in the writer:
     // a row it held would come back.
     const held = away.get(did);
+    // Only we can't reach their host. (A copy that went is still to be read.)
+    if (alive.delete(did) && said === 'silent' && held && (held.said !== 'silent' || !isDropped(did))) {
+      await sawActive(did, now());
+      held.since = now();
+    }
     if (said !== 'silent' || (held && isHidden(held))) drop(did, now());
     await flush();
     const out = (await run('trackerapp_set_away', { p_did: did, p_said: said })) ?? { said, since: held?.since ?? now() };
@@ -167,7 +182,9 @@ export function createAccounts({ now = Date.now, after = later, looksPath = path
   async function readAgain(did, pds, read) {
     if (read.stopped || closed) return;
     // Before the first page: what the network says of them from now on counts,
-    // and is newer than what is read (`touched`).
+    // and is newer than what is read (`touched`). What it said while this waited
+    // its turn was dropped, and is still to be read.
+    read.touched.clear();
     undrop(did);
     const live = () => !read.stopped && !closed;
     const records = await readRepo(did, pds, { live, skip: (uri) => read.touched.has(uri), max: cfg.readMaxRecords, ms: cfg.readMaxMs });
@@ -216,8 +233,9 @@ export function createAccounts({ now = Date.now, after = later, looksPath = path
   }
 
   /** The network's notice about an account. Nearly every one ends in the first two lines. */
-  function onAccount({ did, account }) {
+  function onAccount({ did, time_us: timeUs, account }) {
     if (typeof account?.active !== 'boolean' || !did) return undefined;
+    if (account.active && away.size) sign(did, timeUs);
     const matters = () => away.has(did) || isDropped(did) || retries.has(did);
     if (account.active && !isBusy(did) && !matters()) return undefined;
     const same = `${account.time} ${account.active} ${account.status}`;
@@ -252,6 +270,7 @@ export function createAccounts({ now = Date.now, after = later, looksPath = path
       away.delete(did); // its owner came back and deleted it
       undrop(did);
     }
+    for (const did of alive) if (!away.has(did)) alive.delete(did);
     for (const [did, since] of droppedSince()) if (!away.has(did) && now() - since > DAY) undrop(did);
     for (const [did, at] of readAt) if (now() - at > cfg.readAgainMs) readAt.delete(did);
   }
@@ -312,9 +331,10 @@ export function createAccounts({ now = Date.now, after = later, looksPath = path
     if (answer.said !== 'active') return undefined;
     const has = await listCollections(answer.pds, did);
     if (!has || WANTED_COLLECTIONS.some((nsid) => has.includes(nsid))) return undefined;
-    // Nothing of ours is there: the last guard for a delete that was missed.
+    // Nothing of ours is there: the last guard for a delete that was missed. What
+    // others sent them (an invitation, before their first record) stays.
     await flush();
-    const out = await run('trackerapp_forget_index', { p_did: did });
+    const out = await run('trackerapp_forget_index', { p_did: did, p_received: false });
     if (out?.board) boardSoon();
     return undefined;
   }
@@ -335,12 +355,12 @@ export function createAccounts({ now = Date.now, after = later, looksPath = path
         for (const did of page) {
           await new Promise((resolve) => after(cfg.walkMs, resolve));
           if (closed) return;
+          at = did;
+          savePlace({ began, at }); // before the look: one that ends this process isn't met again
           // The day's look has the ones that are away already.
           if (!away.has(did) && /^did:[a-z0-9]+:.+$/.test(did)) {
             await inOrder(did, () => looks(() => lookOnce(did))).catch((err) => logger.warn('A look at an account failed', { err }));
           }
-          at = did;
-          savePlace({ began, at });
         }
       }
       savePlace({ began, at: null });
@@ -352,8 +372,9 @@ export function createAccounts({ now = Date.now, after = later, looksPath = path
   return {
     onAccount,
     /** The network said something of a record: newer than what is being read. */
-    touch(did, uri) {
+    touch(did, uri, timeUs) {
       if (reading.size) reading.get(did)?.touched.add(uri);
+      if (away.size) sign(did, timeUs);
     },
     load: loadAway,
     daily,
