@@ -146,11 +146,29 @@ public extension TrackerStore {
         await savePreferences(["units": .set(.string(system.rawValue))])
     }
 
-    /// The device's region changed: figures by its units are drawn again. For
-    /// `NSLocale.currentLocaleDidChangeNotification`.
+    /// The clock, its locale and its zone, for the views to be given: one that
+    /// reads any of them is drawn again when the locale or the zone changes.
+    var viewsClock: any StoreClock { ViewsClock(clock: clock, revision: localeRevision) }
+    var locale: Locale { viewsClock.locale }
+    var timeZone: TimeZone { viewsClock.cal.timeZone }
+
+    /// The device's region or time zone changed: what is drawn by either is
+    /// drawn again. For `NSLocale.currentLocaleDidChangeNotification` and
+    /// `NSSystemTimeZoneDidChange`.
     func localeChanged() {
         localeRevision &+= 1
     }
+}
+
+/// The device's own clock never differs from itself: with the revision a view
+/// is given another one, which is what has it drawn again.
+private struct ViewsClock: StoreClock {
+    let clock: any StoreClock
+    let revision: Int
+
+    func now() -> Date { clock.now() }
+    var cal: JSCalendar { clock.cal }
+    var locale: Locale { clock.locale }
 }
 
 // MARK: - The quick log

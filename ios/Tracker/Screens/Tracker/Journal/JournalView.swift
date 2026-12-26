@@ -125,7 +125,7 @@ private struct JournalDayView: View {
         // Its heading leads it; a container named for each day would crowd the
         // rotor.
         VStack(alignment: .leading, spacing: 0) {
-            Text(verbatim: day.heading).type(.caption, weight: .heavy)
+            Text(verbatim: day.heading).type(.caption, weight: .heavy, face: .display)
                 .foregroundStyle(Palette.dim)
                 .heading(headingLevel)
                 .padding(.horizontal, 6)
@@ -161,7 +161,7 @@ private struct JournalEntryView: View {
         VStack(alignment: .leading, spacing: Space.s1) {
             head
             if !item.title.isEmpty {
-                Text(verbatim: item.title).type(.row, weight: .heavy).foregroundStyle(Palette.ink).heading(headingLevel)
+                Text(verbatim: item.title).type(.row, weight: .heavy, face: .display).foregroundStyle(Palette.ink).heading(headingLevel)
             }
             if !item.text.isEmpty { Text(verbatim: item.text).type(.body).foregroundStyle(Palette.ink2).textSelection(.enabled) }
             if !item.photos.isEmpty {

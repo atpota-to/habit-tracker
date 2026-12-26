@@ -48,11 +48,11 @@ import Testing
     /// Its members in its own order, counted alone.
     @Test func anArea() {
         let held = snapshot(Self.sample, done: ["Teeth", "Posts"], areas: [("Body", ["Stretch", "Posts", "Run", "gone", "Teeth", "House"]), ("Empty", ["gone"]),
-                                                                          ("Plans", ["House"])])
+                                                                          ("Plans", ["House"]), ("Feeds", ["Posts", "House"])])
         let body = TodayGlance(held, areas: ["Body"], now: now, cal: Self.cal)
         #expect(body.area?.name == "Body" && body.rows.map(\.id) == ["Stretch", "Teeth", "Run"])
         #expect(body.done == 2 && body.total == 4, "one that fills itself in counts once it has")
-        for unknown in ["at://someone/else", "Empty", "Plans", nil] as [String?] {
+        for unknown in ["at://someone/else", "Empty", "Plans", "Feeds", nil] as [String?] {
             let every = TodayGlance(held, areas: [unknown], now: now, cal: Self.cal)
             #expect(every.area == nil && every.rows == TodayGlance(held, now: now, cal: Self.cal).rows)
             #expect(TodayGlance(held, areas: [unknown, "Body"], now: now, cal: Self.cal) == body, "then the Focus's")

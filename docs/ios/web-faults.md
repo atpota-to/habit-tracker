@@ -350,6 +350,13 @@ over each other, or because the spec says so. Fix those in both.
 27. **An edit whose record is gone, or not read yet,** is titled "Add a book"
     or "Log a film". `src/screens/library/BookSheet.jsx` L143 and
     `FilmSheet.jsx` L143. Read. iOS: the same.
+28. **A group's challenge stays as its page first read it.**
+    `src/hooks/useChallengeRecord.js` L66 answers from `session`, a copy of
+    the challenge that nothing tells when `useGroupsChallenges.js`'s
+    `groupCache` is read again. Input: open a member's challenge in a group,
+    its owner renames or deletes it, open Groups again (or the group's page)
+    and then the challenge: the list has the new name and the page the old
+    one, until a reload. Read. iOS: one copy (00 C-247).
 
 Layout, each small:
 

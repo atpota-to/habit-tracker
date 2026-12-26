@@ -34,7 +34,7 @@ import TrackerKit
         let result = store.stopClock()
         if store.runningTimer != running { didStop?() }
         if result?.ok == true {
-            toasts.push("Logged \(DurationText.formatDurationPadded(Double(seconds))) of \(name(of: running))", .success, ttl: .milliseconds(2500))
+            toasts.push(ClockWords.stopped(seconds: seconds, of: name(of: running)), .success, ttl: .milliseconds(2500))
         }
         return result
     }
@@ -53,20 +53,14 @@ import TrackerKit
         let prior = store.startClock(tracker, category: category)
         if store.runningTimer?.trackerUri == tracker.uri { didStart?(tracker, category) }
         if let other, prior?.ok == true {
-            let name = tracker.tracker.name.isEmpty ? "This tracker" : tracker.tracker.name
-            toasts.push("Logged \(DurationText.formatDurationPadded(Double(seconds))) of \(self.name(of: other)). \(name) is running now.",
-                        .success, ttl: .milliseconds(3500))
+            toasts.push(ClockWords.startedOver(seconds: seconds, of: name(of: other), now: tracker.tracker.name), .success, ttl: .milliseconds(3500))
         }
         return prior
     }
 
-    /// `lastCategoryFor`: the tracker's last session's category, if it still
-    /// has it.
+    /// The tracker's last session's category, if it still has it.
     func lastCategory(of tracker: RepoRecord) -> String? {
-        let categories = tracker.tracker.categories ?? []
-        guard !categories.isEmpty else { return nil }
-        return store.entries(for: tracker.uri).lazy.reversed()
-            .compactMap { $0.value["choice"]?.stringValue }.first { !$0.isEmpty && categories.contains($0) }
+        ClockWords.lastCategory(of: tracker, entries: store.entries(for: tracker.uri))
     }
 
     /// Remembers `tracker` as the timer started last on this device, as Start on
@@ -77,8 +71,5 @@ import TrackerKit
         Clocks.elapsedSeconds(running.startedAt, now: clock.now(), cal: clock.cal)
     }
 
-    private func name(of running: RunningClock) -> String {
-        let name = store.tracker(byUri: running.trackerUri)?.tracker.name ?? ""
-        return name.isEmpty ? "the other tracker" : name
-    }
+    private func name(of running: RunningClock) -> String? { store.tracker(byUri: running.trackerUri)?.tracker.name }
 }

@@ -42,6 +42,10 @@ import Testing
         #expect(ClockWords.lastCategory(of: t, entries: [Self.session("Poetry")]) == nil)
         #expect(ClockWords.lastCategory(of: t, entries: []) == nil)
         #expect(ClockWords.lastCategory(of: Self.tracker([:]), entries: [Self.session("Work")]) == nil)
+        // Two spellings of one word are two categories, as they are in a record.
+        let cafe = Self.tracker(["categories": ["Caf\u{E9}"]])
+        #expect(ClockWords.lastCategory(of: cafe, entries: [Self.session("Cafe\u{301}")]) == nil)
+        #expect(ClockWords.lastCategory(of: cafe, entries: [Self.session("Caf\u{E9}"), Self.session("Cafe\u{301}")])?.utf8.count == 5)
     }
 
     // MARK: Its page (§8.1)
