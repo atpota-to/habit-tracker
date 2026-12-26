@@ -32,7 +32,12 @@ nonisolated final class HealthUITests: XCTestCase {
     @MainActor private func press(_ element: XCUIElement, in app: XCUIApplication, line: UInt = #line) {
         waitFor(element, line: line)
         // On a page still sliding in it is there and can't be hit yet; a swipe then goes past it.
-        _ = element.wait(for: \.isHittable, toEqual: true, timeout: 2)
+        // Its place is asked, not whether it can be hit: that fails the test while a sheet closes over it.
+        var place = CGRect.null
+        for _ in 0..<10 where place != element.frame || place.midX > app.frame.maxX {
+            place = element.frame
+            Thread.sleep(forTimeInterval: 0.3)
+        }
         for _ in 0..<8 where !element.isHittable { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(element.isHittable, "\(element)", line: line)
         element.tap()
