@@ -1555,6 +1555,7 @@ check('…and one chosen for a clock whose start hasn’t gone yet goes with it'
   p.phone.store.setClockCategory('Reading')
   await p.phone.settle()
   eq(p.w.host.get(TIMER, 'self').category, 'Reading')
+  pass(10 * MIN) // under half a second is no session
   await p.phone.store.stopClock()
   await p.phone.settle()
   eq([p.running(), p.sessions().length], [[null, null, null], 1])
