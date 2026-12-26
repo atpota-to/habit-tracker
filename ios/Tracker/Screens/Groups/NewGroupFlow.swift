@@ -30,7 +30,7 @@ private struct NewGroupPage: View {
         let page = model.page
         FocusScreen(NewGroupState.title, exit: exit(page), title: NewGroupState.title) {
             switch page {
-            case .form: NewGroupForm(model: model, go: go)
+            case .form: NewGroupForm(model: model, make: make)
             case .checking:
                 NewGroupColumns {
                     VStack(alignment: .leading, spacing: 14) {
@@ -39,7 +39,7 @@ private struct NewGroupPage: View {
                     }
                 }
             case .half(let words):
-                NewGroupStatePage(words: words, isBusy: model.state.busy, isOnline: sync.online) { go(await model.finish()) } beside: {
+                NewGroupStatePage(words: words, isBusy: model.state.busy, isOnline: sync.online) { await make(model.finish) } beside: {
                     Button(NewGroupState.asIsLabel) { go(model.openAsIs()) }
                         .buttonStyle(.concept(.secondary))
                         .disabled(model.state.busy)
@@ -71,6 +71,16 @@ private struct NewGroupPage: View {
 
     private func leave() { router.goBack() }
 
+    /// One left while it was being made isn't opened over where you went: it
+    /// only says it is ready.
+    @discardableResult
+    private func make(_ press: () async -> NewGroupModel.Next) async -> NewGroupModel.Next {
+        let here = router.pageHere()
+        let next = await press()
+        if here() { go(next) }
+        return next
+    }
+
     private func go(_ next: NewGroupModel.Next) {
         guard case .open(let uri, let waiting, let name) = next else { return }
         router.openGroup(uri, handoff: waiting.isEmpty && name == nil ? nil : GroupHandoff(people: waiting, name: name), replace: true)
@@ -81,7 +91,7 @@ private struct NewGroupPage: View {
 
 private struct NewGroupForm: View {
     @Bindable var model: NewGroupModel
-    let go: (NewGroupModel.Next) -> Void
+    let make: (() async -> NewGroupModel.Next) async -> NewGroupModel.Next
     @FocusState private var isNaming: Bool
     @Environment(\.layoutMode) private var layout
     @Environment(SyncStatus.self) private var sync
@@ -115,9 +125,7 @@ private struct NewGroupForm: View {
 
     private func create() {
         Task {
-            let next = await model.create()
-            if next == .name { isNaming = true }
-            go(next)
+            if await make(model.create) == .name { isNaming = true }
         }
     }
 }
