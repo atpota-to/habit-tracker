@@ -4454,10 +4454,11 @@ export async function copyTracker(substrate, record, source, opts = {}) {
   // original's entries, so the same plan runs from today, its date and
   // checkpoints moved with it (goalPace#restartedGoal: "24 books from 1 Jan
   // to 31 Dec" copied on 17 Dec runs to 16 Dec next year). A start with no
-  // plan is today's.
+  // plan is today's. `opts.now`: the clock of the page that asked, else this one.
+  const now = opts.now || new Date()
   if (fields.goal && hasPlan({ substrate, value: fields }, fields.goal)) {
-    fields.goal = restartedGoal({ substrate, value: { ...fields, createdAt } }, { now: new Date() })
-  } else if (fields.goal?.startDate) fields.goal = { ...fields.goal, startDate: dayStamp(svc.todayLocalDate(new Date())) }
+    fields.goal = restartedGoal({ substrate, value: { ...fields, createdAt } }, { now })
+  } else if (fields.goal?.startDate) fields.goal = { ...fields.goal, startDate: dayStamp(svc.todayLocalDate(now)) }
   if (source?.uri) {
     fields.source = { uri: source.uri }
     if (source.did) fields.source.did = source.did

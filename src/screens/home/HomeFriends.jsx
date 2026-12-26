@@ -104,7 +104,7 @@ export function FriendsCard(friends) {
               key={p.did}
               title={p.name}
               subtitle={p.what ? <span className={s.oneLine}>{p.what}</span> : undefined}
-              value={p.time}
+              value={p.time || undefined}
               leading={<Avatar name={p.name} src={p.avatar || undefined} size={36} />}
               href={profilePath(p.did)}
               linkAs={Link}
