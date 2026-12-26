@@ -56,7 +56,7 @@
 
 /* The note sheet's privacy line, under its button. */
 .notePrivacy {
-  margin-top: var(--s-3);
+  margin-top: var(--s-4);
 }
 
 @media (min-width: 1000px) {
