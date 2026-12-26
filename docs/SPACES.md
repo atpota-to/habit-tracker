@@ -110,7 +110,8 @@ getDelegationToken (your PDS, OAuth)
 
 `backend/lib/spaces.js` implements it; `backend/api/spaces/read.js` exposes it at
 `POST /spaces/read` and returns `{ records, members, partial, failures }`.
-`partial` is true when a member's host didn't answer, and callers must surface
+`partial` is true when a member's host didn't answer (each has 8 seconds for a
+collection, so one that hangs holds nobody else up), and callers must surface
 that rather than present a short list as the whole group.
 
 Both reads need a session, so nothing in a space is read signed out. The
