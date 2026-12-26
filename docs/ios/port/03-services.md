@@ -2871,7 +2871,7 @@ public actor BFFClient {
   /// with the status and error handling shared.
   public func proxyCallData(_ method: HTTPMethod, _ nsid: String, params: QueryItems = [],
                             atprotoProxy: String? = nil) async throws -> Data
-  public func readSpace(space: String, collections: [String], dids: [String]? = nil) async throws -> SpaceReadResult
+  public func readSpace(space: String, collections: [String], dids: [String]? = nil, as did: String? = nil) async throws -> SpaceReadResult
   public func uploadBlob(_ bytes: Data, encoding: String?,
                          as did: String? = nil) async throws -> JSONValue   // returns data (`{ blob }`)
 
@@ -2944,7 +2944,9 @@ Implementation notes (all §2.2/§2.3 rules hold verbatim):
   failure; else `noteSuccess()` (clears `.reauth`; when offline, starts a
   detached `revalidate()`), return `data["data"] ?? .null`.
 - `as did` (P9.1, 02 C-128; no JS counterpart, since the web's
-  reload aborts the page's requests): the request carries
+  reload aborts the page's requests): as the account in use, the request goes
+  by the session in hand, not the Keychain, so a device that couldn't keep the
+  token still reads and writes; as another it carries
   `tokens.token(for: did)`, never `sessionToken`; no token held for `did`
   → throw `XRPCError(status: nil, code: "ACCOUNT_CHANGED", message:
   "Signed out of that account.")` with no request (02's `retryable` keeps
@@ -2952,9 +2954,11 @@ Implementation notes (all §2.2/§2.3 rules hold verbatim):
   is not `userDid` by then it never touches the sign-in state (no
   `setSignIn`, no `noteSuccess`, `grants` untouched): that state is the
   active account's. `agent(as:)` is an `XRPCAgent` whose every call passes
-  it; `LiveStoreServices` sends each write (`putRecord`, `deleteRecord`,
-  `spacePutRecord`, `spaceDeleteRecord`, `sendComposedPost` and its card's
-  thumb upload) through `client.agent(as: did)` for the `did` it is given.
+  it; `LiveStoreServices` sends each read and each write (`sendComposedPost` and
+  its card's thumb upload too) through `client.agent(as: did)` for the `did` it
+  is given (reads since 26 December 2026: at a switch the client points at the
+  next account before the store lets go of the last one, whose pages and
+  private spaces were then asked for as the next).
 - `uploadBlob`: `{ blob: bytes.base64EncodedString(), encoding: encoding ?? "application/octet-stream" }`.
   The base grant covers `image/*` uploads only (§2.4.6): every caller passes
   the image's MIME, never nil (`image/jpeg` when the picker re-encoded it,
@@ -3124,7 +3128,9 @@ false`; `deviceClock(of:)` and not `discardClock` → `{ ok: false, reason:
 "clock" }`; else `client.signOutAccount(did)`,
 `coordinator.forgetAccountOnDevice(did)`, `accounts` re-read, `ok`.
 `forgetAccount(did, losing:)`: `coordinator.eraseAccountOnDevice(did, inUse:)`,
-then `client.forgetAccount(did)`, then a deletion's flag. `logout` (signOutEverywhere): the clock settled,
+then `client.forgetAccount(did)`, then a deletion's flag. `logout` (signOutEverywhere): a second call less than
+0.6 s (`AskedAgain.reading`) after one that answered `"clock"` does nothing (`ok` false, no reason: a double
+tap can't have read the words, 00 C-275); else the clock settled,
 `unkeptChanges()` more than `losing` → `{ ok: false, reason: "unkept",
 unkept }`, nothing touched; `carryOn =
 client.nextAccount() != nil` read first; `next = client.signOut()`;
@@ -3465,6 +3471,7 @@ public actor SpaceSupportCache {      // memory + kv "tracker-spaces-support" {v
 }
 public struct SpaceService: Sendable {
   public init(agent: any RepoAgent, client: BFFClient, cache: SpaceSupportCache, ids: any IDSource, clock: any StoreClock)
+  public func of(_ did: String?) -> SpaceService   // the same service as one account, whichever the app is in; nil: nobody is signed in
   public func probeSupport(capabilities: BFFCapabilities, hasAgent: Bool, force: Bool = false) async -> SpaceProbe
   public func listSpaces(type: String? = nil) async throws -> [String]
   public func getSpace(_ space: String) async throws -> JSONObject?
@@ -3694,8 +3701,8 @@ public struct SupporterService: Sendable {
 
 // LiveStoreServices.swift — the 02-store `StoreServices` protocol over the services above
 public struct LiveStoreServices: StoreServices { /* TrackerService, ConnectionService, SpaceService, PostService, IdentityResolver */ }
-// Its writes (putRecord, deleteRecord, spacePutRecord, spaceDeleteRecord, sendComposedPost) go through
-// client.agent(as: did) for the `did` they are given, never the active account's token; no token for it →
+// Its reads and its writes go through client.agent(as: did) (a space's through `spaces.of(did)`) for the `did`
+// they are given, never as whoever the app is in; another account with no token held →
 // XRPCError(status: nil, code: "ACCOUNT_CHANGED", message: "Signed out of that account."), no request
 // (02 §3.3, C-128; §3.4).
 ```
@@ -3891,7 +3898,7 @@ in as `did:plc:a` (`tok-a`) with `tok-b` stored for `did:plc:b`, listed
 33. `checkAccounts()` with `tok-c` stored for an unlisted `did:plc:c`: before it, `accounts()` lists c (`handle` nil, `signedIn` true, `lastUsed` 0). b answering 200 → b refreshed, `lastUsed` still 10; c answering 401 → `tok-c` dropped and c gone from `accounts()` (an unlisted account is never marked signed out). The active account is not asked.
 34. `forgetAccount("did:plc:b")` while `tok-b` is held → false; `forgetAccount("did:plc:a")` (active) → false; `signOutAccount("did:plc:a")` (active) → nothing sent; `signOutAccount("did:plc:b")` → one `POST <backend>/oauth/logout` with `Bearer tok-b`, `tok-b` gone, pointer still a, b listed `signedOut`; then `forgetAccount("did:plc:b")` → true, `accounts()` is a alone.
 35. `AuthSession` over a fake coordinator (design rows, C-136): `logout()` with `unkeptChanges()` 2 → `{ ok: false, reason: "unkept", unkept: 2 }`, no request, and so with `losing: 1`; `losing: 2` signs out. `switchAccount(b)` with `flushPending()` answering 2, 1 of them unkept → `{ ok: false, reason: .pending, pending: 2, unkept: 1 }`, no session request, no swap; with `leavePending: true` → `switchTo` as row 32, then `switchStores(to: "did:plc:b")` once; `.signedOut` or `.reauth` → no swap. `signOutAccount(b)` with `deviceClock(of: b) == true` → `{ ok: false, reason: "clock" }`, nothing sent; `discardClock: true` → row 34's request, then `forgetAccountOnDevice(b)`. `logout()` with b signed in → `{ ok: true, next: "did:plc:b" }`, `resetAfterSignOut(carryOn: true)`, then `switchStores(to: "did:plc:b")` once, `hadSession` true; alone → `next` nil, `carryOn: false`, no `switchStores`, `hadSession` false.
-36. Writes as their own account (design rows, 02 C-128; no JS counterpart): signed in as a with `tok-b` held, `client.agent(as: "did:plc:b").putRecord(repo: "did:plc:b", …)` sends ONE proxy POST with `Bearer tok-b`, the pointer still a. After `signOutAccount("did:plc:b")` (row 34), the same call throws `XRPCError(status: nil, code: "ACCOUNT_CHANGED", message: "Signed out of that account.")` and sends nothing. A 401 `{ code: "FRONTEND_SESSION_INVALID" }` answered to a call `as` b → thrown as row 11's, but `needsSignIn` stays false and nothing is yielded; a 200 to it while `.reauth` → still `.reauth`.
+36. Writes, and reads, as their own account (design rows, 02 C-128; no JS counterpart): signed in as a with `tok-b` held, `client.agent(as: "did:plc:b").putRecord(repo: "did:plc:b", …)` sends ONE proxy POST with `Bearer tok-b`, the pointer still a. After `signOutAccount("did:plc:b")` (row 34), the same call throws `XRPCError(status: nil, code: "ACCOUNT_CHANGED", message: "Signed out of that account.")` and sends nothing. A 401 `{ code: "FRONTEND_SESSION_INVALID" }` answered to a call `as` b → thrown as row 11's, but `needsSignIn` stays false and nothing is yielded; a 200 to it while `.reauth` → still `.reauth`.
 
 ### 5.2a The accounts list (`AccountListTests`; check-shell's "auth · the accounts on this device, pure" group)
 
@@ -5425,3 +5432,12 @@ is missing asks the list (§2.3, §5.5, C-263), the Bluesky profile's read throw
 group's read may ask (§2.4.7). `lib/spaces.js` no longer needs
 `@atproto/identity` stubbed when it is bundled for a test: its DID documents
 come through `hosts.js`.
+
+## Update log (2026-12-26: the web's last round)
+
+`../web-faults.md` §2. Here: a read goes as the account it names, as a write
+does (§3.4, §3.8 with `SpaceService.of(_:)`, §5.2a row 36; 00 C-128); outside
+the store, `SpaceFieldShare.load(space:substrate:did:)` and
+`AppServices.posts(of:)`, whose `posts` and `connections` are gone. `logout`'s
+second press counts after 0.6 s (§3.4, 00 C-275). `@atproto/identity`, named
+above as a thing a test stood in for, has left `backend/package.json`.

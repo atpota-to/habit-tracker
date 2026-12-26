@@ -2306,8 +2306,8 @@ public enum Workout {
     public static func paceUnitText(_ sport: Sport, system: UnitSystem) -> String
     public static func paceOf(seconds: Double?, metres: Double?, sport: Sport = fallback,
                               system: UnitSystem, bare: Bool = false) -> String
-    public static func speedOf(seconds: Double?, metres: Double?, system: UnitSystem,
-                               bare: Bool = false, trim: Bool = false) -> String
+    public static func speedOf(seconds: Double?, metres: Double?, system: UnitSystem, bare: Bool = false,
+                               trim: Bool = false, locale: Locale = Units.enUS) -> String
 
     // Reading a row (2.5.5)
     public struct ReadingOther: Sendable, Hashable { public let key: WorkoutKey; public let label: String; public let text: String }
@@ -2328,9 +2328,9 @@ public enum Workout {
     public static func rowReading(_ t: WorkoutSubject?, _ row: EntryRef, system: UnitSystem? = nil,
                                   owner: Bool? = nil, viewer: UnitsViewer) -> RowReading?
     public static func rowFigure(_ t: WorkoutSubject?, fields: [JSONValue], system: UnitSystem? = nil,
-                                 owner: Bool? = nil, viewer: UnitsViewer) -> String?
+                                 owner: Bool? = nil, locale: Locale, viewer: UnitsViewer) -> String?
     public static func rowFigure(_ t: WorkoutSubject?, _ row: EntryRef, system: UnitSystem? = nil,
-                                 owner: Bool? = nil, viewer: UnitsViewer) -> String?
+                                 owner: Bool? = nil, locale: Locale, viewer: UnitsViewer) -> String?
     /// rowReading's `distance` alone (metres; no viewer): what rowShape reads.
     public static func rowDistance(fields: [JSONValue]) -> Double?
     public static func workoutBests(_ t: WorkoutSubject?, _ entries: [EntryRef], system: UnitSystem? = nil,
@@ -2378,7 +2378,7 @@ Porting notes:
   results are the JS's: `paceDistanceFor`'s "no sport → `paceUnit(sys)`"
   equals the fallback's km and mi.
 - **`countWords`** takes `Double?` (`nil`, NaN → 0, then `jsRound`, then
-  `max(0, …)`), printed with 04 `JSFormat.formatNum(_, locale: Units.enUS)`.
+  `max(0, …)`), printed with 04 `JSFormat.formatNum(_, locale:)`, the reader's.
   A string count is the caller's `jsNumber`.
 - **`workoutField`** and `workoutColumns` return record-shape
   `JSONObject`s (`key`, `label`, `type`, `dimension` when set, `unit`,
@@ -2474,8 +2474,8 @@ public enum WorkoutImport {
     public static func importedWords(_ k: Int, _ t: TrackerRef?) -> String
     public static func chooseWords(_ hasFiles: Bool) -> String
     public static func workoutProblemLine(name: String?, problem: ImportProblem?, count: Int = 1) -> String
-    public static func importPrivacyNote(_ writeState: RouteWriteState?, system: UnitSystem) -> ImportPrivacyNote?
-    public static func importPrivacyLine(_ writeState: RouteWriteState?, system: UnitSystem) -> String?
+    public static func importPrivacyNote(_ writeState: RouteWriteState?, viewer: UnitsViewer) -> ImportPrivacyNote?
+    public static func importPrivacyLine(_ writeState: RouteWriteState?, viewer: UnitsViewer) -> String?
 
     /// The hook's `routes`: what the reader is asked to put in each preview.
     public static func readerRoutes(_ t: TrackerRef?, writeState: RouteWriteState?) -> RouteVisibility?
@@ -2520,8 +2520,8 @@ Porting notes:
   `WorkoutPreview.problem` (2.6.5), so its caller gates on
   `WorkoutFile.importProblem` first. 20 may call it with a preview it
   builds, or make its three calls itself (2.6.6, step 7).
-- **`importPrivacyNote`** takes the viewer's system for 05's
-  `routePublicWords(system:)` (the JS reads the units viewer). Its
+- **`importPrivacyNote`** takes the viewer, whose system and locale 05's
+  `routePublicWords(system:locale:)` prints in (the JS reads the units viewer). Its
   `.space` note always carries `notEncrypted`, and 12 always draws it.
 - **`rowShape`** takes only the row: its `distance` is
   `Workout.rowDistance(fields:)`, which needs no tracker (the JS passes
@@ -4781,3 +4781,11 @@ Built (README K2.1b, K2.1c, K2.6, K3.3a, A5.8, N6.3c). Corrected in place: §3's
 | §3 | `Workout.rowFigure` takes `locale:` too: its plain figures are grouped as the reader's are ("Calories 1.234 kcal") |
 | §3.8 | the import's view model takes a `StoreClock`; the picked file is read with `NSFileCoordinator`, off the main actor, and one over 100 MB reads as damaged (C-177) |
 | §2.4 to §2.6 | `simplify` and the trim are quadratic on a track that turns back on itself, or whose points share one time (a 2 MB file took 43 to 50 s). Both stop after a set number of measures (100 million, and 50 million for the ends): past it `simplify` keeps evenly spaced points, and a public line whose ends can't be cleared is cut whole, so no route is saved. The web does the same since 26 December 2026 |
+
+## Update log (2026-12-26: the web's last round)
+
+`../web-faults.md` §2; 00 C-274. Here: a row's distance, elevation and speed,
+a count of workouts and the import's "0.3 mi" print in the reader's signs
+("10,2 km" in German); a moving time and a pace are clocks and stay in 0 to 9.
+`speedOf` takes a locale, `paceOf` none, and `importPrivacyNote` and
+`importPrivacyLine` take the viewer (§3).

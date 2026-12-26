@@ -57,8 +57,8 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   deployed, and has met no real host, payment or device; putting it live is
   the first eight steps of the owner's list.
 - The web's own faults found on the way were mended in both apps on 25 and 26
-  December, in two rounds; [web-faults.md](web-faults.md) says what is still
-  open, why, and where each fix is. What App Review needs is in
+  December, in three rounds; [web-faults.md](web-faults.md) says what is still
+  open, and why, and what was mended. What App Review needs is in
   [app-review.md](app-review.md).
 
 ## Next session: start here
@@ -77,7 +77,7 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 272 rulings (§7, C-1 to C-272). §4 says where
+   concurrency rules (§6) and 275 rulings (§7, C-1 to C-275). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
    free number, 259, and a new question 130.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
@@ -1994,8 +1994,9 @@ Everything else stands on its default until you answer. These matter most:
     than the default changes both apps together.
   - Settled by the fixes of 25 and 26 December 2026, in both apps: I-38 (a
     challenge's days, in Groups' words everywhere), I-51 (one tagline), I-122
-    (two devices answering one check-in, `swapRecord`) and I-41's first point
-    (a check-in's record holds 128 entries).
+    (two devices answering one check-in, `swapRecord`), I-41's first point
+    (a check-in's record holds 128 entries) and the signs in I-28 (a figure is
+    written as its reader writes it, C-274); its digits are still yours.
   - I-79 is settled: an account change over a tracker's settings with
     unsaved changes asks first. I-60 is settled by P10: the book and film
     sheets ask for write access to Bookhive's and Popfeed's records
@@ -2031,16 +2032,18 @@ Everything else stands on its default until you answer. These matter most:
 ## Web faults for the owner
 
 The list of 25 December, and what was met while mending it, were mended in the
-web app and here on 25 and 26 December 2026, in two rounds.
-[web-faults.md](web-faults.md) has what is still a fault first, each with its
-file: A to E are left on purpose, with why, and F to R were met on the way and
-nobody has decided on them. Then what was mended, web and iOS.
+web app and here on 25 and 26 December 2026, in three rounds.
+[web-faults.md](web-faults.md) has what is still a fault first, each with why it
+is left. Three wait for you: A (a field in the lexicon), D (a host at another
+port) and P (which digits a region with its own should see, I-28). Then what
+was mended, web and iOS.
 
-**The web's half isn't deployed.** It is 57 commits by themselves on the local
+**The web's half isn't deployed.** It is 79 commits by themselves on the local
 branch `claude/web-faults`, over `main` at `a39f2b7d`, with the check scripts,
 the lexicon lint, the build and the backend's checks passing there. Pushing
-it, and deploying the web app and the backend, are yours; so is starting the
-MCP server again where you run it. The iOS app doesn't wait for any of it. A
+it, and deploying the web app and the backend, are yours (`npm ci` in `backend/`
+first: a package has gone); so is starting the MCP server again where you run
+it. The iOS app doesn't wait for any of it. A
 group with a member whose host answers on another port than 443 will read as
 partly unread once the backend is deployed (web-faults.md §1, D).
 
@@ -2486,3 +2489,25 @@ What the research could not confirm without Xcode, and what the build found:
     gallery's `check-controls` and the backend's `npm run check` pass, with
     `check-native-auth` over the real OAuth client this time.
   - The next free numbers are 273 and 130.
+- 2026-12-26: **the web's faults, the last round**: F to R, which nobody had
+  decided on, and the small faults of the day. Built in five parts, web, iOS
+  and the index apart, and read again by two others. Nothing pushed, no server
+  written to, no real account.
+  - All but K, and rare halves of F, H, L, O, Q and R, are mended; S to U are
+    new and small. Rulings C-273 (a stopped clock stays stopped), C-274 (a
+    figure in its reader's signs, a post in American English, a clock in 0 to 9)
+    and C-275 (a press answers only words that could be read); the first half
+    of I-28 settled; twelve rulings amended, and 01 to 07, 09 to 14 and 25
+    corrected where the web or a signature changed.
+  - New words, in both apps: "Fill in your score too"; "Weight needs a number,
+    like 12 or 7.5.", for two "Reps and Weight need a number, like 12 or 7.5.",
+    and in a check-in "Bench: Sets needs a number, like 12 or 7.5.". On the web,
+    the question before a trip to another site is the sign-out's, titled "Leave
+    the app?". Agent access has a sentence on `swapRecord`.
+  - `claude/web-faults`: 22 commits on the 57, without the account deletion's or
+    the index's. Four were put together by hand (`d600aeb0`, `5b05e2e4`,
+    `efd9ff92` and `a1c17818` here), and of `70c51c85` only the part in
+    `scripts/design/check-controls.mjs` went over. On it every check script, the
+    lexicon lint, the build, `check-controls` and the backend's `npm run check`
+    pass, and the harness's `--all` shoots every route in both sizes and themes.
+  - The next free numbers are 276 and 130.

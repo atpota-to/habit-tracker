@@ -292,7 +292,7 @@ One superset `FieldDef` / `RollupDef` reads them all.
 values only.
 
 **`src/utils/scale.js`**: `clampScale` (private), `toStored(value, scale=0)`,
-`fromStored(stored, scale=0)`, `formatStored(stored, scale=0)`.
+`fromStored(stored, scale=0)`.
 
 **`src/utils/tid.js`**: `tidFrom(micros, clockId = 0)` (pure, new at
 `ddecb23`: the TID of a given time and clock id, or null; its one caller is 09
@@ -1199,7 +1199,6 @@ function clampScale(scale) {
 }
 export function toStored(value, scale = 0)   { const s = clampScale(scale); return Math.round(Number(value) * 10 ** s) }
 export function fromStored(stored, scale = 0) { const s = clampScale(scale); return Number(stored) / 10 ** s }
-export function formatStored(stored, scale = 0) { const s = clampScale(scale); return fromStored(stored, s).toFixed(s) }
 ```
 
 - `Number.isFinite` does **not** coerce: a string scale `"2"`, `null`,
@@ -1216,17 +1215,10 @@ export function formatStored(stored, scale = 0) { const s = clampScale(scale); r
   `Number.isFinite` first. Swift: `toStored(_ value: Double, scale:) -> Int?`
   returns nil when the product is not finite or outside `Int` range; string
   coercion is the caller's job via `jsNumber` (section 4.11).
-- `formatStored` is `fromStored(stored, s).toFixed(s)`. Its only call site
-  passes an integer (`formatStored(Math.round(n * 10 ** s), s)`), and the JS
-  still divides it as a double first, so the result is the integer's own
-  digits (sign, integer part, `.`, the fraction zero-padded to `s` digits:
-  `5,2 → "0.05"`, `-5,1 → "-0.5"`, `0,2 → "0.00"`) only while the quotient
-  holds them: exact for every `|stored|` below 2^52 (about 4.5e15) at every
-  scale, and up to 2^53 at `s = 0`; past 2^52 the last digit can differ
-  (`formatStored(8215986821699064, 5)` is
-  `"82159868216.99065"` in Node and in Swift, not `…99064`). The Swift
-  `formatStored(_: Int, scale:)` goes through the double as the JS does. For a non-integer
-  input `toFixed` rounds the exact binary value with ties to the larger
+- `formatStored` (`fromStored(stored, s).toFixed(s)`) had no caller left and is
+  gone from both apps (2026-12-26): a figure is printed by `formatPlaces` or
+  `formatFixed` (04 §2.0.2), in its reader's signs. For what still goes
+  through `jsToFixed`: `toFixed` rounds the exact binary value with ties to the larger
   magnitude (`1.25.toFixed(1) = "1.3"`, `(-1.25).toFixed(1) = "-1.3"`,
   `1.005.toFixed(2) = "1.00"`), and `|x| >= 1e21` returns `String(x)`. Never use
   `String(format: "%.*f")`: glibc/Darwin printf rounds exact ties to even.
@@ -1768,7 +1760,7 @@ export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own accou
 | `Model/AppInfo.swift` | `AppInfo` (`app.js`, section 4.17): `name`, `shortName`, `tagline`, `description`. |
 | `Model/RecordOrder.swift` | `byEntryTime`, `byOccurrence`, `byNewest`, `stableSorted(by:)`. |
 | `Model/RecordBuilders.swift` | Pure halves of `trackerService.js` (record shapes, `stripLinkedDone`, `toggledMilestones`, `projectPercent`, tracker create/update merges). |
-| `Util/Scale.swift` | `Scale.clamp` (three overloads), free `toStored`, `fromStored`, `formatStored`. |
+| `Util/Scale.swift` | `Scale.clamp` (three overloads), free `toStored`, `fromStored`. |
 | `Util/Core/JSCoercion.swift` | `jsTruthy`, `jsNumber` (and `jsNumber(string:)`, the whole `StringToNumber` grammar), `jsString` (JS coercions for util ports; K1.2). |
 | `Util/Core/JSNumber.swift` | `jsRound`, `jsNumberString`, `jsToFixed` (K1.1). |
 | `Util/Core/JSText.swift` | 06's `JSText` (was `JSString.swift`): `clampCodePoints`, UTF-16 slicing, `utf8Equal`, `trim`, grapheme and byte clamps (K1.1). |
@@ -2817,10 +2809,6 @@ public enum Scale {
 public func toStored(_ value: Double, scale: Int? = 0) -> Int?
 public func fromStored(_ stored: Double, scale: Int? = 0) -> Double        // stored / 10^s
 public func fromStored(_ stored: Int, scale: Int? = 0) -> Double
-/// fromStored(stored, s).toFixed(s), through the double as the JS does: the integer's own digits
-/// for every |stored| below 2^52 at every scale (2^53 at s = 0); past 2^52 the last digit can differ (3.5).
-public func formatStored(_ stored: Int, scale: Int? = 0) -> String
-public func formatStored(_ stored: Double, scale: Int? = 0) -> String       // via jsToFixed
 
 /// JS Math.round: nearest, ties toward +infinity. NaN/inf pass through.
 public func jsRound(_ x: Double) -> Double   // let f = x.rounded(.down); return x - f >= 0.5 ? f + 1 : f
@@ -3512,16 +3500,11 @@ clock 959, 865 and 135 it gives the three rkeys above.
 
 The `scale:` parameter of the Swift `toStored` is `Int?`, so the rows whose
 JS scale is not an integer (`NaN`, `2.9`, `-1`, `"2"`) are written as
-`toStored(3.7, scale: Scale.clamp(<that value as JSONValue/Double>))`; the
-same goes for `formatStored(15, scale 0.5)` below.
+`toStored(3.7, scale: Scale.clamp(<that value as JSONValue/Double>))`.
 
 `fromStored(stored, scale)`: (15,1) → 1.5; (2675,2) → 26.75; (-25,1) → -2.5;
 (5,0) → 5; (1234567,6) → 1.234567; (7,9) → 0.000007 (scale clamps to 6);
 (`jsNumber("42")`,1) → 4.2.
-
-`formatStored(stored, scale)`: (15,1) `1.5`; (2675,2) `26.75`; (-25,1) `-2.5`;
-(5,0) `5`; (1,3) `0.001`; (5,2) `0.05`; (125,2) `1.25`; (-5,1) `-0.5`; (0,2)
-`0.00`; (1234567,6) `1.234567`; (7,9) `0.000007`; (15, scale 0.5 → 0) `15`.
 
 `Scale.clamp`: `.int(2)` → 2; `.double(2.9)` → 2; `.string("2")` → **0**;
 `.null` → 0; nil → 0; `.int(-3)` → 0; `.int(9)` → 6; `.bool(true)` → 0.
@@ -4889,3 +4872,10 @@ Built (README K1.2) and unchanged by the rest of the build but for these:
 that failed (§1's rows, §2's singleton reads, §5's vector). Both apps had read
 a host's 502 as "no Bluesky profile"; `../web-faults.md` §2, the second round,
 entry 14.
+
+## Update log (2026-12-26: the web's last round)
+
+`formatStored` is gone from both apps, with its rows and vectors here (§1,
+§3.5, §4.11, §5; the dated notes above still name it): nothing but its own
+checks called it. A handle of "unknown", the index's placeholder, is read as
+none (`JSONValue.noHandle`; 00 C-240).
