@@ -359,6 +359,37 @@ import Testing
         #expect(copy(steps)?.pastCopiedAt != nil, "there is nothing left")
     }
 
+    /// A screen asks how many are left each time it is drawn: they are counted
+    /// once, and again for all that they are counted from.
+    @Test func whatIsLeftIsCountedOnce() async throws {
+        await world.signInThenOffline()
+        let steps = link("steps", "steps", .read, .from("2025-10-19"), copiesFrom: Self.today, pastFrom: "2026-09-01")
+        w.health.set("steps", ["2026-08-31": 1, "2026-09-05": 2, "2026-09-20": 3, "2026-09-21": 4, Self.today: 5])
+        store.holdHealthPast(steps.uri)
+        await pass()
+        func left() throws -> Int {
+            let linked = try #require(store.healthLinked(steps)), agreed = try #require(copy(steps))
+            let count = store.countPastToCopy(linked, agreed)
+            #expect(count == store.pastToCopy(linked, agreed, limit: .max).count && store.lastHealthView?.toCopy[steps.uri] == count)
+            #expect(store.healthStanding(steps).past?.left == count)
+            return count
+        }
+        #expect(try left() == 3)
+        store.lastHealthView?.toCopy[steps.uri] = 40
+        #expect(store.healthStanding(steps).past?.left == 40, "it is kept")
+        // Read again, one of them is gone.
+        w.health.set("steps", "2026-09-05", nil)
+        await store.healthChanged(["steps"], days: ["2026-09-05"])
+        #expect(try left() == 2)
+        // The person's own, on one of the days.
+        w.entry(steps, "2026-09-20", 9)
+        #expect(try left() == 1)
+        w.device.update(steps.uri) { $0.receipt?.copy?.pastFrom = "2026-08-01" }
+        #expect(try left() == 2)
+        w.device.update(steps.uri) { $0.limitedFrom = "2026-09-21" }
+        #expect(try left() == 1)
+    }
+
     /// An empty answer may be a refusal.
     @Test func anEmptyAnswerWithoutAFirstDay() async {
         await world.signInThenOffline()
