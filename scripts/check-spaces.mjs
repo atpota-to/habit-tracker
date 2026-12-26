@@ -1120,17 +1120,24 @@ async function runSweepCases(store) {
   // `failSpace` fails every space write the same way (a 502: retried), and
   // `onPut` runs while a public put is in flight (before its answer),
   // `afterPut` once the host has applied it (it may throw: an answer lost),
-  // `onSpacePut` while a space put is in flight.
+  // `onSpacePut` while a space put is in flight. A failure the store retries
+  // takes the connection with it: an edit's own flush comes 200 ms after it,
+  // and on a slow machine it would send the op again before the case looks.
+  const failRetried = (status = 502) => {
+    net.onLine = false
+    throw xrpcError(status, 'Bad gateway')
+  }
   const refuse = (kind, a) => {
     const status = pds.fail[a.collection]
     if (!status) return
     pds.tried.push([kind, a.collection, a.rkey, status])
-    throw xrpcError(status, status >= 500 ? 'Bad gateway' : 'InvalidRecord')
+    if (status >= 500) failRetried(status)
+    throw xrpcError(status, 'InvalidRecord')
   }
   const refuseSpace = (kind, a) => {
     if (!pds.failSpace) return
     pds.tried.push([`space.${kind}`, a.collection, a.rkey, pds.failSpace])
-    throw xrpcError(pds.failSpace, 'Bad gateway')
+    failRetried(pds.failSpace)
   }
   const agent = {
     com: {
@@ -1909,7 +1916,7 @@ async function runSweepCases(store) {
     pds.afterPut = async (a) => {
       if (!lost9 || a.collection !== TC.entry || a.rkey !== rk) return
       lost9 = false
-      throw xrpcError(502, 'Bad gateway')
+      failRetried()
     }
     await drain()
     net.onLine = false
@@ -1943,7 +1950,7 @@ async function runSweepCases(store) {
       pds.afterPut = async (a) => {
         if (!once || a.collection !== collection || a.rkey !== rkey) return
         once = false
-        throw xrpcError(502, 'Bad gateway')
+        failRetried()
       }
     }
     // A new row (Heart rate 150, private) whose entry put lands with its answer lost; left offline.
@@ -2116,7 +2123,7 @@ async function runSweepCases(store) {
       if (!holding || a.collection !== TC.entry || a.rkey !== rk) return
       holding = false
       await answer
-      throw xrpcError(502, 'Bad gateway')
+      failRetried()
     }
     net.onLine = true
     const outPass = store.flush()
@@ -2629,11 +2636,14 @@ async function runPartCases(store) {
     Q.sweepUnread = partOps()
     pds.failParts = false
     ops.clear()
+    pds.writes.length = 0
     await signIn()
-    // g1's delete is queued with the load; r9 (its entry gone) is kept.
-    await until(() => partOps().length >= 1, 1000)
+    // g1's delete is queued with the load, and may be sent already (its flush
+    // comes 200 ms later); r9 (its entry gone) is kept.
+    const partDeletes = () => [...partOps(), ...pds.writes.filter((w) => w.collection === TC.entryPart).map((w) => [w.kind, w.rkey, w.space])]
+    await until(() => partDeletes().length >= 1, 1000)
     await tick()
-    Q.sweepWhole = partOps()
+    Q.sweepWhole = partDeletes()
     Q.sweepHeld = S().entryParts.map((p) => p.rkey).sort()
     net.onLine = true
     await store.flush()

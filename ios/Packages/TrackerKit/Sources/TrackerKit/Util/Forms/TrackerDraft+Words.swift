@@ -28,8 +28,9 @@ extension Drafts {
         if let picks = serializePresets(config.presets, scale: scale, measured: measured) {
             let figures = picks.map { pick -> String in
                 let value = pick.objectValue?["value"]
-                if let m {
-                    return Units.formatStoredMeasure(value, m.measure, FigureOpts(unit: m.pick, trim: true, bare: true), viewer: viewer)
+                if let measured {
+                    let adds = Units.isString(pick.objectValue?["op"], "add")
+                    return Units.formatNumberIn(shownPick(jsNumber(value), adds: adds, measured), measured.unit.rawValue, trim: true)
                 }
                 return JSFormat.formatNum(fromStored(jsNumber(value), scale: scale), locale: locale)
             }

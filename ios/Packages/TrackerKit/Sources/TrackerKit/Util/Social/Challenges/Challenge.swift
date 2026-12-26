@@ -18,11 +18,6 @@
 // template never carries a column's `visibility`, an owner's pin
 // (`unitOverride`) or a tracker's metrics.
 //
-// TWO LIFECYCLES (fact 5). `lifecycle` here compares instants: a stored day
-// with no time ends at UTC midnight. `Groups.phaseOf` compares local days, so
-// a challenge runs all of its last day. Both are used, each where the web uses
-// it; don't unify them.
-//
 // RAW READS. Template keys copy as they are stored, a `null` included, and an
 // unknown sport, input method or aggregation compares as the string it is.
 
@@ -150,16 +145,6 @@ public enum Challenge {
         case "limit"?: return words("Least", "usage")
         default: return "Ranked by goal"
         }
-    }
-
-    /// `challengeLifecycle(value, now)`: by instants, as the web reads a
-    /// stored datetime (a bare day is UTC midnight; one with no zone is local,
-    /// so `cal` says where). A date that can't be read bounds nothing.
-    public static func lifecycle(_ v: ChallengeValue?, now: Date, cal: JSCalendar) -> ChallengeLifecycle {
-        let at = Double(JSEpoch.ms(now))
-        if let start = JSDate.parseMs(v?.startDate, cal: cal), at < start { return .upcoming }
-        if let end = JSDate.parseMs(v?.endDate, cal: cal), at > end { return .ended }
-        return .active
     }
 
     // MARK: One person's standing

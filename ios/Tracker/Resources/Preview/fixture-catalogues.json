@@ -32,6 +32,7 @@
       "signed_at",
       "subtype"
     ],
+    "trackerapp_away_accounts": ["checked_at","did","said","since"],
     "trackerapp_block_records": [
       "cid",
       "collection",
@@ -169,7 +170,7 @@
       "type",
       "uri"
     ],
-    "trackerapp_frontend_sessions": ["created_at","expires_at","token","user_did"],
+    "trackerapp_frontend_sessions": ["created_at","data_deleted","expires_at","token","user_did"],
     "trackerapp_levels": [
       "active_days",
       "auto_entries",

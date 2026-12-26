@@ -4,6 +4,8 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  /* The words give way to the actions beside them. */
+  min-width: 0;
   min-height: var(--target);
   padding: 0 var(--s-2);
   border-radius: var(--r-segment);
@@ -16,7 +18,13 @@
   white-space: nowrap;
 }
 
+.back > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .back svg {
+  flex: none;
   display: block;
   margin-left: -2px;
 }

@@ -139,8 +139,7 @@ public extension HomeChallengeCard {
         id = challenge.uri
         name = v.name.isEmpty ? "Challenge" : v.name
         let kind = space ? "Group challenge" : Units.isString(v.raw["visibility"], "public") ? "Public challenge" : "Challenge"
-        meta = [kind, ChallengeReadings.whenText(lifecycle, ChallengeReadings.challengeWindow(v, now: now, cal: cal))]
-            .compactMap { $0 }.joined(separator: " · ")
+        meta = [kind, Groups.whenWords(v, now: now, cal: cal)].filter { !$0.isEmpty }.joined(separator: " · ")
         color = TrackerLabel(rawValue: Groups.challengeColor(challenge, tracker: tracker)) ?? .grey
         isInSpace = space
     }

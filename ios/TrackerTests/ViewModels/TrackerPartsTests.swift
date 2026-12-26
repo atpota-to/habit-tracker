@@ -190,7 +190,7 @@ import TrackerKit
             let field = Scorecard.roundFields(t).first, key = try #require(field?.key)
             form.set(.init(side: .mine, key: key), .text(mine))
             form.set(.init(side: .opp, key: key), .text(opp))
-            let round = form.submit(t)
+            let round = form.submit(t, locale: Locale(identifier: "en_US"))
             return try #require(round)
         }
         #expect(matches.addRound(t, live, try round("5", "6")).ok)

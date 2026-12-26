@@ -465,7 +465,6 @@ Out-of-scope deps: `kinds.REACH_AGG_FOR_INPUT`, `kinds.goalsForInput` (01-model
 | `goalClause` | `(tracker) → string \| null` | "goal 20 km a week" |
 | `specLine` | `(tracker, {goal, now}) → string` | "Time · a timer · goal 30m a day" |
 | `goalWords` | `(tracker, goal?) → string` | settings row phrase |
-| `paceWords` | `(tracker, goal) → string` | "2.9 km a day" |
 | `readTarget` | `(fmt, unit, value) → string` | value with unit |
 | `countNouns`, `countText` | `(t) → {one, many}`, `(n, t) → string` | P9.2: a count in the tracker's nouns ("24 notes", "1 match"; 2.10.4) |
 | `goalSpan` | `(tracker, g, agg, now?) → string` | P9.2: "by Dec 31", "from Jan 1 to Dec 31", "since Jan 1" (en-US, through `goalPace.dayText`) or `''` (2.10.4) |
@@ -555,7 +554,6 @@ P9.2: `dates.stampDay` and `goals.countFromDay` (in scope; `isoToDate` and
 | `weekNumberFigures` | `(tracker, entries, win, now) → {...}` | week figures |
 | `quickInputFor` | `(tracker) → input \| null` | one-tap input method |
 | `pickerBounds` | `(tracker, entries, {ceiling, now}) → bounds \| null` | picker span |
-| `typedStored` | `(text, scale) → int \| null` | exact typed figure |
 | `nextCeiling` | `(value, max) → int` | grow the picker |
 | `numberWrite` | `(tracker, entries, value, now) → {value, op}` | add vs set |
 | `itemReading` | `(item) → string` | an AppView feed item's reading |
@@ -3342,7 +3340,7 @@ trim: true })`; null when `ctx.measured` is false). The file's own
 steppers (the amount, the range, `planLook`'s checkpoint) and the
 Metrics editor (`MetricsEditor.jsx`) call them; no util does. By 00
 §4.1 they are 12's: TrackerKit `Util/Goals/GoalFormState.swift` (owner
-12, 12 §13), beside `planLook`, `countUnit` and `currentFigure`, as
+12, 12 §13), beside `planLook` and `currentFigure`, as
 C-204 keeps a screen file's helpers in TrackerKit under 12.
 `GoalFormModel` (3.5) holds none of them; they read its `GoalContext`
 and `JSFormat.formatNum`. The file's other helpers (`startGoal`,
@@ -3470,7 +3468,7 @@ JS's `{ day: 'numeric', month: 'short' }`, which prints as
 `.monthDayShort` does in en-US: "due Oct 18"), read through `new
 Date(targetDate)` with GoalText's `cal` (2.10.3).
 
-#### 2.10.5 `goalWords`, `paceWords`, `readTarget`
+#### 2.10.5 `goalWords`, `readTarget`
 
 Out-of-scope helpers used here (port them in the same pass, they are tiny):
 
@@ -3523,12 +3521,6 @@ deadline `stampDay` can't read prints nothing. "Reach 24 books · in total
 · from Jan 1 · by Dec 31" (a total counting from its start; en-US, `now`
 in 2026; 5.14).
 
-`paceWords(tracker, goal)`: reach + `sum` + a period in PER_DAY that is not
-`day`, not time; `per = target / PER_DAY[period]`; positive finite →
-measured (`o = goalFigureOpts(tracker, goal)` non-null) →
-`` `${measuredFigure(tracker, per, o)} a day` `` ("2.86 km a day", "1.78 mi
-a day": the unit's places, not trimmed); else
-`` `${formatNum(Math.round(per * 10) / 10)}${unit ? ` ${unit}` : ''} a day` ``.
 `readTarget(fmt, unit, value)`: null value → `''`; `unit ? `${fmt(v)} ${unit}` : fmt(v)`.
 
 ### 2.11 `readings.js`
@@ -3672,10 +3664,6 @@ tracker never measures (07 `measureRecord.cleanMeasure`).
   ```
   A guardrail `max` is never grown by `ceiling` (Weight with `entry.max:
   1200` stays 1200 for a ceiling of 5000).
-- `typedStored(text, scale)`: `parseFloat(String(text ?? '').replace(/[^0-9.eE+-]/g, ''))`
-  finite → `toStored(n, scale)` else null (`'5.25 km'` at 2 → 525). Swift:
-  strip the same characters, then a `parseFloat`-like prefix parse (longest
-  valid prefix: `'1.2.3'` → 1.2, `'12e'` → 12, `'1e3'` → 1000, `'-'` → NaN; so `typedStored('1.2.3', 0)` = 1).
 - `nextCeiling(value, max)`: `value > max ? Math.round(value * 1.25) : 0`.
 - `numberWrite(tracker, entries, value, now)`: reach + `sum` →
   `{ value: value - (today || 0), op: 'add' }`; else `{ value, op: 'set' }`.
@@ -3969,6 +3957,48 @@ too (`JSText.utf16Prefix`), dropping a surrogate a cut leaves alone (06
 `initials('a \u0301b')` is `'A\u0301'`. The leading `@` is dropped by its
 first code unit. `toUpperCase` is `uppercased()` (identical over every code
 point, Node 22's ICU 78.3 against Swift 6.4.1; K2.1's sweep).
+
+#### 2.12.1 Typed figures (`scale.js`: `typedText`, `typedNumber`, `typedDigits`, `plainFigure`)
+
+Every number field reads what is typed in one place: `scale.js`, and
+`Util/Core/TypedNumber.swift` (`typedNumber(_:locale:places:)`,
+`TypedNumber.text`, `.digits`, `.plain`).
+
+The app fills a field with the plain figure in every language
+(`plainFigure(n, places)`: a point for the decimals, at most `places`, no
+grouping: `1500`, `71.4`), which always reads back as it was. Anything else was
+typed, by someone who reads figures as the app writes them for their locale:
+
+1. grouped all through as the locale groups, a text is that number: `1,500`,
+   `12,000` and `1,234.5` in English, `12,34,567` in Hindi, `1 500,5` in French
+   (any space), `1.234,5` in German, `1’500` or `1'500` in Swiss German. Groups
+   of three do in every locale (a measured figure prints them);
+2. any other single comma is a decimal comma: `7,5`, `10,25`, `0,500` in every
+   locale, `1,500` where the comma is the decimal sign (a German phone has no
+   point on its number pad);
+3. the locale's own digits and decimal sign read as 0 to 9 and a point;
+4. any other text is what `Number()` makes of it.
+
+Only `1.500` where the point groups could be two numbers: 1500 as people there
+write it, or the app's own 1.5 in a field of three places. It is 1.5 where the
+field keeps three places or more, or doesn't say (`places` absent), and 1500
+where it keeps fewer, since the app never fills one of those with it. With no
+locale nothing is grouped. The locale is the viewer's, passed in (C-31):
+`format.js#viewerLocale()` on the web, `StoreClock.locale` here.
+
+`typedDigits(text, { locale, places })` is what a stepper lets into its field:
+digits, with a point or a comma where the value has `places`.
+
+| Text | en-US, en-GB | de-DE | fr-FR | hi-IN |
+|---|---|---|---|---|
+| `1,500` | 1500 | 1.5 | 1.5 | 1500 |
+| `1.500`, places 2 / 3 | 1.5 / 1.5 | 1500 / 1.5 | 1.5 / 1.5 | 1.5 / 1.5 |
+| `7,5` | 7.5 | 7.5 | 7.5 | 7.5 |
+| `1,234.5` / `1.234,5` | 1234.5 / NaN | NaN / 1234.5 | NaN / NaN | 1234.5 / NaN |
+| `12,34,567` | NaN | NaN | NaN | 1234567 |
+
+(`TypedNumberTests`, check-units; 40,000 random texts in ten locales read the
+same in both on 26 December 2026.)
 
 ### 2.13 `labels.js`
 
@@ -4456,9 +4486,8 @@ the key and name checks) reads and writes exactly what it did before:
   left as it read keeps its exact stored figure (another client's minutes);
   push `{ key, value: kept ?? movingStored(f, secs) }`. Then toggle → always `{ key, value: val ? 1 : 0 }`;
   text → `{ key, text: trimmed }` when non-blank; choice → `{ key, choice }`
-  when truthy; else a figure as typed, `typedNumber(val)` (`scale.js`: `Number`,
-  its first "," read as "."; Swift the same name, beside `jsNumber`), when not
-  blank and not NaN →
+  when truthy; else a figure as typed, `typedNumber(val, { locale, places })`
+  (2.12.1; `places` the column's own), when not blank and not NaN →
   measured: `stored = typedToStored(tracker, n, { field: key, seeds })`
   with `seeds = [{ stored: seed's value }]` when the seed row has one (07: a
   figure left as it read keeps its stored value), pushed when non-null;
@@ -4818,8 +4847,9 @@ before that round's opponent marks.
 - `isVersus(t)` = `format !== 'solo'`; `isCricket(t)` = `entryMode === 'cricket'`;
   `roundFieldsOf(t)` = round fields that are objects with a key.
 - `blankRound(fields)` → `{ mine: { key: toggle ? false : '' }, opp: same }`.
-- `parseNumber(raw)`: a number → itself if finite else null; else
-  `String(raw ?? '').trim().replace(',', '.')` (the **first** comma only);
+- `parseNumber(raw, { locale, places })`: a number → itself if finite else null;
+  else `typedText(raw, { locale, places })` (2.12.1; `places` the column's
+  scale);
   must match `/^-?\d*\.?\d+$/` (no exponent, no `+`); `Number(s)`.
 - `sideValues(fields, values)`: toggle → `{ key, value: 1 }` only when `raw ===
   true`; blank → skip; text → `{ key, text: trimmed.slice(0, 300) }`; choice →
@@ -6297,7 +6327,6 @@ public struct GoalText: Sendable {
     public func goalClause(_ t: TrackerRef, now: Date) -> String?
     public func specLine(_ t: TrackerRef?, goal: Bool = true, now: Date) -> String
     public func goalWords(_ t: TrackerRef, goal: Goal??, now: Date) -> String           // .none: the tracker's own; .some(nil): "no goal"
-    public func paceWords(_ t: TrackerRef, goal: Goal?) -> String
     public static func readTarget(_ fmt: (Double) -> String, unit: String, value: Double?) -> String
     public static func goalScaleOf(_ v: TrackerValue, _ g: Goal?) -> Int      // trackerSettings.goalScaleOf, clamped as fromStored reads it
                                                                                // (07's FigureHelpers.goalStoredScale; JS: the raw "1", 9)
@@ -6361,7 +6390,6 @@ public struct Readings: Sendable {
     public func weekNumberFigures(_ t: TrackerRef, entries: [EntryRef], window: WeekWindow, now: Date) -> WeekNumberFigures
     public static func quickInputFor(_ t: TrackerRef?) -> QuickInput?
     public func pickerBounds(_ t: TrackerRef, entries: [EntryRef], ceiling: Double = 0, now: Date) -> PickerBounds?
-    public static func typedStored(_ text: String?, scale: Int) -> Int?
     public static func nextCeiling(_ value: Double, max: Double) -> Double
     public func numberWrite(_ t: TrackerRef, entries: [EntryRef], value: Double, now: Date) -> NumberWrite
     public func itemReading(_ item: FeedItem?) -> String
@@ -8392,7 +8420,6 @@ meals Curry, Curry, Soup; strength five rows; darts win (301), loss, live1).
 | `pickerBounds(run, ceiling 500)` | max 500 |
 | `pickerBounds(weight, ceiling 5000)` / no ceiling | max 1200 / min 400, logged false |
 | `pickerBounds(mood)` | `{rating, value 4, logged, 1, 5, step 1, target nil, scale 0}` |
-| `typedStored('5.25 km', 2)`, `('', 1)`, `('abc', 0)` | 525, nil, nil |
 | `nextCeiling(900, 600)`, `(500, 600)` | 1125, 0 |
 | `numberWrite(run, 50)`, `(water, 5)`, `(weight, 700)` | `{50, add}`, `{2, add}`, `{700, set}` |
 | `fmtReal(nil)`, `('x')` | `''` |
@@ -8587,7 +8614,6 @@ note, 0}`; `ctxD = {reach, dataset, form, scale 1, basis field, bindKey weight}`
 | `goalWords(floss, {streak weekly ×3 rate 80})` | `Streak · 3 times a week · 80% forgiving` |
 | `goalWords(reading, {limit 7200 daily})` | `Under 2h a day` |
 | `goalWords(run, {reach latest 650 decrease deadline})` | `Down to 65 km · latest · by Oct 31` (en-US; P9.2: `goalPace.dayText` at the real clock, which the bench compares with `dates.shortDate`: the same only while it is 2026, so `check-tracker-models.mjs` line 866 fails from 1 January 2027, as `check-goal-pace.mjs` lines 383, 385 and 386 do, `md(2026, 12, 31)` with no year; a web fault for the owner, README S0.9. Pin the test's `now` in 2026) |
-| `paceWords(run, {reach sum week 200})` | `2.9 km a day` |
 
 Measured goal forms and words (P8.1; scratch `vec2.mjs` and `vec3.mjs` at
 ddecb23). `ctxM` = `goalContext({reach, number, value, scale 3, unit 'm',
@@ -8609,9 +8635,8 @@ current; the viewer is the owner's.
 | free text (no `spec`), km, scale 1, target 200 | measured false, unit `km`, form `'20'`, signature `reach\|\|\|1`, pace `That is 2.9 km a day.` | |
 | `goalClause(mRun)` (5.8's) | `goal 20 km a week` | `goal 12.43 mi a week` |
 | `goalWords(mRun)` | `Reach 20 km · in total · every week` | `Reach 12.43 mi · in total · every week` |
-| `paceWords(mRun, its goal)` | `2.86 km a day` | `1.78 mi a day` |
 | `specLine(mRun, goal: false)` | `Number · an amount · km` | `Number · an amount · mi` |
-| free-text Run on imperial: `goalClause`, `paceWords`, `specLine(goal: false)` | | `goal 20 km a week`, `2.9 km a day`, `Number · an amount · km` (untouched) |
+| free-text Run on imperial: `goalClause`, `specLine(goal: false)` | | `goal 20 km a week`, `Number · an amount · km` (untouched) |
 
 Lifts (`vec3.mjs`): fields `sets`, `reps` (scale 0), `weight` (mass, g,
 scale 1), `note` (text); rollups `volume` = `sets * reps * weight` (mass, g)
@@ -9633,7 +9658,7 @@ cited to 07, 08 and 09 by spec and JS name only.
 | 2.6 | The bag's `figure`. A measured goal's label is in the viewer's units while its numbers stay the record's. A range with no reading reads `'(5–7)'` | `goals.js` |
 | 2.8.1 | `findSessionConflicts` skips rows that are not time sessions (`trackerKind` other than `'time'`, or a `fields` array) | `analytics.js` |
 | 2.9 | `measuredBinding`; a workout's count noun and no totals; `goalContext`'s `spec`, `figure`, `measured`, `step` and `decimals`; `figureText` and `storedFigure`; `goalFromForm`'s `prev`; the signature's `\|unit`; the measured pace | `goalForm.js` |
-| 2.10 | `goalClause`, `specLine`, `goalWords`, `paceWords` measured | `goalText.js` |
+| 2.10 | `goalClause`, `specLine`, `goalWords` measured | `goalText.js` |
 | 2.11 | `trackerReading`, `runningTotal`, `entryText`, `soloFigure`, `figureFor`, `weekNumberFigures`, `itemReading` measured | `readings.js` |
 | 2.12.1 to 2.12.3 | `routeDayWords`; `clockText` and `parseClock`, with gotchas; `namesWords` | `dates.js`, `duration.js`, `format.js` |
 | 2.14.4, 2.14.5 | `groupNames`; the folder split; workouts and imports | `leveling.js` |
@@ -10326,6 +10351,9 @@ Built (README K2.1 to K2.4, K2.9). Corrected in place: §2.3, §2.11.1, §3.2,
 `../web-faults.md` §2 has each. Here: §2.3 (128 entries), §2.11.1 (`fmtShort`),
 §2.15 and §2.18.2 (a project's day that names no date), §2.17's figure a record
 can't hold, a match scored by its rounds, the streak over a skipped day, and a
-connected count's singular in a goal's words and pace. The web's goal tables,
+connected count's singular in a goal's words and pace. The second round:
+a typed figure (§2.12.1), the unit beside a 1 in the goal's steppers (§3.4,
+`GoalFormModel.goalUnit`), and `paceWords` and `typedStored`, which nothing
+called, are gone. The web's goal tables,
 its field scales and its choices are read by their own keys now, as here
 (C-179), and `goalSpan` takes its clock from the caller.

@@ -471,6 +471,30 @@ import Testing
             == [["id": "p", "value": 4_988_966, "op": "set"], ["id": "q", "value": 1_609_344, "op": "add", "label": "Mile"]])
     }
 
+    /// A °F pick that adds is a difference, one that sets a temperature.
+    @Test func aDegreeMoreIsADifference() {
+        let heat = (measure: Measure(dimension: .temperature), unit: MeasureUnit.fahrenheit)
+        func stored(_ rows: [PresetRow]) -> [Double?] {
+            (Drafts.serializePresets(rows, scale: 2, measured: heat) ?? []).map { $0.objectValue?["value"]?.doubleValue }
+        }
+        #expect(stored([PresetRow(id: "a", value: "1", op: .add), PresetRow(id: "b", value: "-1.8", op: .add), PresetRow(id: "c", value: "68")])
+            == [56, -100, 2000])
+        let kept = (0 ... 600).map { i in
+            Preset(raw: ["id": .string("p\(i)"), "value": .int(i - 300), "op": .string(i % 2 == 1 ? "add" : "set")])
+        }
+        #expect(stored(Drafts.deserializePresets(kept, scale: 2, measured: heat)) == (0 ... 600).map { Double($0 - 300) },
+                "every stored one comes back to the same integer")
+        let more = Drafts.deserializePresets(Self.presets(#"[{"value":100,"op":"add"}]"#), scale: 2, measured: heat)
+        #expect(Double(more[0].value).map { abs($0 - 1.8) < 1e-9 } == true, "a stored degree more reads 1.8 °F, not 33.8")
+
+        var bath = TrackerDraft.empty
+        (bath.substrate, bath.inputMethod, bath.name) = (.number, .value, "Bath")
+        (bath.config.dimension, bath.config.unitPick) = ("temperature", "°F")
+        bath.config.presets = [PresetRow(id: "a", value: "1", op: .add), PresetRow(id: "c", value: "68")]
+        #expect(Self.readBack(bath)["quick picks"] == "1 · 68", "read back as typed")
+        #expect(TrackerForm.previewModel(bath, viewer: Self.metric, locale: Self.locale).card.picks == ["1 °F", "68 °F"])
+    }
+
     @Test func whatAnAmountMeasures() {
         func run(_ config: String, _ extra: String = "{}") -> TrackerDraft {
             TrackerDraft(js: ["substrate": "number", "inputMethod": "value", "name": "Run", "config": .object(Self.object(config))]

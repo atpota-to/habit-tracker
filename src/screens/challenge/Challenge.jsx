@@ -98,7 +98,7 @@ import {
 } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
-import { GROUPS_PATH, HOME_PATH, isPushed, profilePath, trackerPath, useBack, usePublicBack } from '../../app/nav.js'
+import { GROUPS_PATH, HOME_PATH, isPushed, profilePath, trackerPath, useBack, useGoBack, usePublicBack } from '../../app/nav.js'
 import { openLibrarySheet, openLogSheet } from '../../app/overlays.js'
 import {
   deleteChallenge,
@@ -143,6 +143,7 @@ import { challengeInvitePayload } from '../../utils/shareText.js'
 import { levelingFromXp } from '../../utils/leveling.js'
 import { daysFmt } from '../../utils/homeModel.js'
 import { isTouchDevice } from '../../utils/device.js'
+import { viewerLocale } from '../../utils/format.js'
 import { remoteSpaceWhy } from '../../utils/spacesView.js'
 import { editFields, editModel, leaveModel, othersJoined } from '../../utils/challengeEdit.js'
 import {
@@ -452,7 +453,7 @@ function EditSheet({ open, onClose, challenge, others, copy }) {
 
   const save = async () => {
     if (busy) return
-    const res = editFields(challenge, draft, model)
+    const res = editFields(challenge, draft, model, { locale: viewerLocale() })
     if (res.problem) {
       setProblem(res.problem)
       refs[res.problem.field]?.current?.focus()
@@ -546,6 +547,7 @@ function Page({ challenge }) {
   const { running } = useTrackerClock()
   const signedOut = useSignedOut()
   const appBack = useBack(GROUPS_PATH, 'Groups and challenges')
+  const leavePage = useGoBack(GROUPS_PATH)
   const publicBack = usePublicBack(null)
   const v = challenge.value || {}
   const space = spaceOf(challenge)
@@ -796,7 +798,7 @@ function Page({ challenge }) {
         forgetGroupChallenge(challenge.uri)
         pushToast(`${v.name || 'The challenge'} is deleted.`)
         setConfirm(null)
-        navigate(GROUPS_PATH, { replace: true })
+        leavePage()
       }
     } finally {
       setBusy(false)
@@ -974,7 +976,7 @@ function Unavailable({ uri, back, missing, members = false, retry, home = null }
   const { online } = useSync()
   const signedOut = useSignedOut()
   const { participations } = useTrackers()
-  const navigate = useNavigate()
+  const leavePage = useGoBack(GROUPS_PATH)
   const [busy, setBusy] = useState(false)
   const place = signedOut ? null : (participations || []).find((p) => p.value?.challenge === uri) || null
   const joined = !!place
@@ -998,7 +1000,7 @@ function Unavailable({ uri, back, missing, members = false, retry, home = null }
                 joinChallenge({ challengeUri: uri, trackerUri: p.tracker, substrate: p.trackerKind, joinedVia: p.joinedVia, displayName: p.displayName }),
             },
       )
-      navigate(GROUPS_PATH, { replace: true })
+      leavePage()
     } finally {
       setBusy(false)
     }

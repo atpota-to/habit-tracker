@@ -65,7 +65,7 @@ import { parseRollupExpr, evalRollup } from './analytics.js'
 import { dayKey, shortDate } from './dates.js'
 import { generateRkey } from './tid.js'
 import { DIMENSIONS, decimalsFor, isDimension, isUnitOf, measureFields, pickedUnit, viewerSystem } from './units.js'
-import { figureUnit, isMeasured, measuredFigure, measuredFigureStored, storedToDisplayNumber } from './figures.js'
+import { figureDecimals, figureUnit, isMeasured, measuredFigure, measuredFigureStored, storedToDisplayNumber } from './figures.js'
 import { inputText, typedToStored } from './figureHelpers.js'
 import { isMovingField, movingText, movingUnitSeconds, parseMoving } from './workout.js'
 
@@ -406,8 +406,9 @@ export function rowToDraft(fields = [], entry, { tracker = null } = {}) {
  * workout's moving time is read with workout.parseMoving ("52:10" → 3130
  * seconds) and left out when it doesn't read (movingError says so). A figure
  * too large for a record to hold is left out too (unheldFigures names it).
+ * `locale` is the viewer's, which a typed figure is read by (typedNumber).
  */
-export function draftToFields(fields = [], draft = {}, { tracker = null, seed = null } = {}) {
+export function draftToFields(fields = [], draft = {}, { tracker = null, seed = null, locale } = {}) {
   const out = []
   for (const f of fields) {
     const val = draft[f.key]
@@ -423,38 +424,46 @@ export function draftToFields(fields = [], draft = {}, { tracker = null, seed = 
       if (String(val ?? '').trim()) out.push({ key: f.key, text: String(val).trim() })
     } else if (f.type === 'choice') {
       if (val) out.push({ key: f.key, choice: val })
-    } else if (typedFigure(val)) {
+    } else {
+      const n = typedFigure(tracker, f, val, { locale })
+      if (n == null) continue
       let stored = null
       if (isMeasured(tracker, { field: f.key })) {
         const seedFv = (seed?.value?.fields || []).find((x) => x && x.key === f.key)
         const seeds = seedFv && seedFv.value != null ? [{ stored: Number(seedFv.value) }] : []
-        stored = typedToStored(tracker, typedNumber(val), { field: f.key, seeds })
-      } else stored = toStored(typedNumber(val), f.scale || 0)
+        stored = typedToStored(tracker, n, { field: f.key, seeds })
+      } else stored = toStored(n, f.scale || 0)
       if (Number.isSafeInteger(stored)) out.push({ key: f.key, value: stored })
     }
   }
   return out
 }
 
-// Typed text that reads as a number, whatever its size.
-const typedFigure = (val) => String(val ?? '').trim() !== '' && !Number.isNaN(typedNumber(val))
+// What is typed in a column, as a number of any size; null where it is none.
+function typedFigure(tracker, f, val, { locale, system } = {}) {
+  if (String(val ?? '').trim() === '') return null
+  const field = { field: f.key }
+  const places = isMeasured(tracker, field) ? figureDecimals(tracker, system === undefined ? field : { ...field, system }) : f.scale || 0
+  const n = typedNumber(val, { locale, places })
+  return Number.isNaN(n) ? null : n
+}
 
 /**
  * A draft whose reader changed units while it was open: each measured cell
  * `from` one system (`{ system }`) `to` the other, one left as it was filled
  * going through the stored figure it came from (`seed`, as draftToFields).
- * The same draft when nothing moves.
+ * `from` carries the viewer's `locale` too. The same draft when nothing moves.
  */
-export function draftInSystem(tracker, defs, draft, seed, from, to) {
+export function draftInSystem(tracker, defs, draft, seed, { locale, ...from } = {}, to) {
   let next = null
   for (const f of defs || []) {
     const field = { field: f.key }
     if (!isMeasured(tracker, field)) continue
-    const val = draft?.[f.key]
-    if (!typedFigure(val)) continue
+    const n = typedFigure(tracker, f, draft?.[f.key], { locale, ...from })
+    if (n == null) continue
     const seedFv = (seed?.value?.fields || []).find((x) => x && x.key === f.key)
     const seeds = seedFv && seedFv.value != null ? [{ stored: Number(seedFv.value) }] : []
-    const stored = typedToStored(tracker, typedNumber(val), { ...field, ...from, seeds })
+    const stored = typedToStored(tracker, n, { ...field, ...from, seeds })
     if (stored == null) continue
     next = next || { ...draft }
     next[f.key] = inputText(tracker, storedToDisplayNumber(tracker, stored, { ...field, ...to }), { ...field, ...to })
@@ -470,7 +479,7 @@ export function draftInSystem(tracker, defs, draft, seed, from, to) {
 export function unheldFigures(fields = [], draft = {}, opts = {}) {
   const written = new Set(draftToFields(fields, draft, opts).map((fv) => fv.key))
   return (fields || [])
-    .filter((f) => !['toggle', 'text', 'choice'].includes(f.type) && !isMovingField(opts.tracker, f) && typedFigure(draft[f.key]) && !written.has(f.key))
+    .filter((f) => !['toggle', 'text', 'choice'].includes(f.type) && !isMovingField(opts.tracker, f) && typedFigure(opts.tracker, f, draft[f.key], opts) != null && !written.has(f.key))
     .map((f) => ({ key: f.key, label: f.label || f.key }))
 }
 

@@ -400,6 +400,24 @@ import UIKit
         #expect(router.flow == nil && router.trackersPath.count == 1)
     }
 
+    /// What a press waited for moves on only from the page it was made on.
+    @Test func aPageLeftWhileItWaited() {
+        let router = router()
+        router.openGroups()
+        router.openNewGroup()
+        let here = router.pageHere()
+        #expect(here())
+        router.endFlow()
+        #expect(!here())
+        // The flow started again is another.
+        router.openNewGroup()
+        #expect(!here() && router.pageHere()())
+        router.openGroup(Self.group, replace: true)
+        let onGroup = router.pageHere()
+        router.openTrackers()
+        #expect(!onGroup())
+    }
+
     /// A page opened from a card has the check-in behind it: Back is back in it,
     /// however far on the page went.
     @Test func backFromACardsPageIsTheCheckin() {

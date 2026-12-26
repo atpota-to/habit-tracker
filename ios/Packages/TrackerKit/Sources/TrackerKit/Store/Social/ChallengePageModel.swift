@@ -338,7 +338,7 @@ import Observation
     /// The field in the way, for focus; nil once it is saved.
     public func saveEdit(_ facts: ChallengePage.Facts, now: Date) -> EditField? {
         guard var state = editing else { return nil }
-        let press = state.save(facts.challenge, model: editModel(facts, now: now), viewer: viewer)
+        let press = state.save(facts.challenge, model: editModel(facts, now: now), viewer: viewer, locale: cx.clock.locale)
         editing = state
         switch press {
         case .ignored: return nil

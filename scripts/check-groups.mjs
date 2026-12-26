@@ -468,6 +468,13 @@ check('joining: no compatible tracker means a copy', () => {
   eq(m.checkin?.id, 'morning', 'the first check-in')
 })
 
+check('joining: a check-in with no name is a check-in', () => {
+  for (const name of [undefined, '', '  ']) {
+    const m = G.joinModel(november, st.trackers, { checkins: [{ id: 'x', ...(name === undefined ? {} : { name }), trackers: [] }] })
+    eq(G.checkinWords(m.checkin), 'Add it to a check-in')
+  }
+})
+
 check('joining a group: no check-in, the members see it', () => {
   const space = 'at://did:plc:preview7harness7fixturez/space/to.atpota.tracker.group/3grp'
   const c = { uri: `${space}/did:plc:preview7harness7fixturez/to.atpota.tracker.challenge/3c`, value: november.value }
@@ -560,6 +567,15 @@ check('the first problem names its control', () => {
   eq([rules({ kind: 'amount', unit: 'km', scale: 1, target: '2,5' }), rules({ kind: 'time', target: '1,5' })], [null, null], 'a decimal comma')
   eq(rules({ kind: 'count', unit: 'glasses', target: '2,5' }), whole, 'and two and a half still isn’t whole')
   eq([G.goalForWin('reach', { substrate: 'number', scale: 1 }, '2,5').targetValue, G.goalForWin('reach', { substrate: 'time' }, '1,5').targetValue], [25, 5400], 'stored as 2.5 and 1.5 hours')
+  // Grouped as the viewer's language groups, it is that number (utils/scale.js#typedNumber).
+  const EN = { locale: 'en-US' }
+  const DE = { locale: 'de-DE' }
+  eq(['1,500', '12,000', '2,5'].map((t) => G.goalForWin('reach', { substrate: 'number', scale: 1 }, t, EN).targetValue), [15000, 120000, 25], '1,500 km typed in English is 1,500 km')
+  eq(['1,500', '1.500', '2,5'].map((t) => G.goalForWin('reach', { substrate: 'number', scale: 1 }, t, DE).targetValue), [15, 15000, 25], 'and 1.5 in German, whose 1.500 it is')
+  eq(G.goalForWin('reach', { substrate: 'list' }, '1,500', EN).targetValue, 1500, 'a count of entries')
+  const thousand = { ...G.emptyDraft(now), source: 'scratch', kind: 'count', unit: 'steps', win: 'reach', target: '1,500', name: 'Steps' }
+  eq([G.draftProblem(thousand, { now, step: 'rules' }), G.draftProblem(thousand, { now, step: 'rules', ...EN })], [whole, null], '1,500 steps is a whole target')
+  eq([G.challengeFields(thousand, EN).goal.targetValue, G.draftRule(thousand, EN)], [1500, 'Reach 1,500 steps between 18 October and 16 November'], 'written, and said, as 1,500')
   eq(rules({ kind: 'amount', unit: 'km', scale: 1, target: '0.04' }).message, 'Set a target above 0.', 'less than its first place')
   eq(G.draftProblem({ ...d, win: 'most', name: 'x', end: '2026-01-01' }, { trackers: st.trackers, now, step: 'rules' })?.field, 'end')
   eq(G.draftProblem({ ...d, win: 'most', name: 'x' }, { trackers: st.trackers, now, step: 'rules' }), null)
@@ -696,6 +712,9 @@ check('a count’s target is edited in whole numbers', () => {
   eq(E.editFields(glasses, { ...base, target: '12,5' }, g).problem, whole, 'a decimal comma')
   const m5 = E.editModel(november, { now, others: 0 })
   eq(E.editFields(november, { ...base, target: '62,5' }, m5).fields?.goal, E.editFields(november, { ...base, target: '62.5' }, m5).fields.goal, '62,5 is 62.5')
+  const edit = (c, target, locale) => E.editFields(c, { ...base, target }, E.editModel(c, { now, others: 0 }), { locale }).fields?.goal?.targetValue
+  eq([edit(november, '1,500', 'en-US'), edit(november, '1,500', 'de-DE'), edit(november, '1.500', 'de-DE')], [15000, 15, 15000], 'edited: 1,500 km in English, 1.5 in German')
+  eq([edit(glasses, '1,500', 'en-US'), edit(notes, '1,500', 'en-GB')], [1500, 1500], 'a whole target too')
   const small = E.editFields(november, { ...base, target: '0.04' }, E.editModel(november, { now, others: 0 }))
   eq(small.problem, { field: 'target', message: 'Give it a target above 0.' }, '0.04 km at one place')
 })

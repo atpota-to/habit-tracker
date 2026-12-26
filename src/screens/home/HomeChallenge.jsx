@@ -29,9 +29,9 @@ import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
 import { challengeSelfProgress, spaceOf, trackerByUri } from '../../state/trackerStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { challengeStoppedWords } from '../../utils/challenge.js'
-import { challengeWindow, paceLine, readingFormat, whenText } from '../../utils/challengeView.js'
+import { paceLine, readingFormat } from '../../utils/challengeView.js'
 import { boardRows, challengeColor, challengeMeasured, challengeUnit, fmtFor, phaseOf } from '../../utils/groups.js'
-import { daysFmt, ownFigure, rankLine, whenAsked } from '../../utils/homeModel.js'
+import { challengeMeta, daysFmt, ownFigure, rankLine, whenAsked } from '../../utils/homeModel.js'
 import ChallengeIcon from '../groups/ChallengeIcon.jsx'
 import { challengePath } from '../../app/nav.js'
 import s from './Home.module.css'
@@ -87,8 +87,7 @@ function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true
   const { session } = useAuth()
   const appView = useFriendsAppView()
   const board = useChallengeBoard(challenge, { myDid: session?.did || null, joined: true, tracker, now })
-  const when = whenText(phaseOf(v, now), challengeWindow(v, now))
-  const meta = [space ? 'Group challenge' : v.visibility === 'public' ? 'Public challenge' : 'Challenge', when].filter(Boolean).join(' · ')
+  const meta = challengeMeta(v, { space: !!space, now })
   // Stopped (its column went private): no figure, and the note says why.
   const stopped = challengeStoppedWords(status, tracker?.value?.name)
   const mine = stopped ? '' : ownFigure(status, { streak, fmt, unit })

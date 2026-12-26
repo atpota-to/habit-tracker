@@ -182,5 +182,18 @@ export function typedToStored(t, display, { seeds = [], ...opts } = {}) {
  */
 export function storedDelta(t, display, opts = {}) {
   if (!finite(display)) return null
-  return displayToStoredNumber(t, display, opts) - displayToStoredNumber(t, 0, opts)
+  return displayToStoredNumber(t, display, opts) - storedZero(t, opts)
+}
+
+/** The stored integer a reader's 0 is: 0, but for a unit that starts elsewhere (0 °F is -17.78 °C). */
+export const storedZero = (t, opts = {}) => displayToStoredNumber(t, 0, opts)
+
+/**
+ * A quick pick's stored figure as the reading its figure prints from. An add
+ * pick stores a difference, so it is counted from the reader's own 0: "+1 °F"
+ * reads 1 °F, never the 33 °F its half a degree Celsius would be.
+ */
+export function pickReading(t, pick, opts = {}) {
+  const stored = Number(pick?.value) || 0
+  return pick?.op === 'add' ? stored + storedZero(t, opts) : stored
 }

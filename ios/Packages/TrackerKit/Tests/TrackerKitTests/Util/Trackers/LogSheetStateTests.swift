@@ -21,6 +21,7 @@ import Testing
         var online = true
         var writable = true
         var system = UnitSystem.metric
+        var locale = Locale(identifier: "en_GB")
         var now = B.utc.make(2026, 9, 18, 20, 20)
 
         init(_ trackers: TrackerRef..., entries: [EntryRef] = []) {
@@ -31,7 +32,7 @@ import Testing
         var reading: Sheet.Reading {
             Sheet.Reading(context: ProjectContext(trackers: trackers, entriesByTracker: entries, partsState: parts),
                           load: LoadFacts(status: status, loadedAt: nil, settledAt: now), checkinsKnown: true, online: online,
-                          writable: writable, now: now, cal: B.utc, locale: Locale(identifier: "en_GB"),
+                          writable: writable, now: now, cal: B.utc, locale: locale,
                           viewer: UnitsViewer(system: system, did: B.me))
         }
 
@@ -454,6 +455,17 @@ import Testing
             return
         }
         #expect(commas.first?.fields?.map(\.raw) == [["key": "pts", "value": 75]] && commas.first?.oppFields?.map(\.raw) == [["key": "pts", "value": 62]], "7,5 is 7.5, never 0")
+        for (id, mine, theirs) in [("en_GB", 15000, 15), ("de_DE", 15, 15000)] {
+            var world = World(game([:]))
+            world.locale = Locale(identifier: id)
+            var s = world.open()
+            (s.match.mine, s.match.theirs) = ("1,500", "1.500")
+            guard case .write(.addMatch(let rounds, _, _, _)) = s.save() else {
+                Issue.record("no match")
+                continue
+            }
+            #expect(rounds.first?.fields?.first?.value == mine && rounds.first?.oppFields?.first?.value == theirs, "\(id): thousands are its own")
+        }
         #expect(s.saved(true) == "Logged a match of Chess")
         #expect(World(game(["resultMode": "none"])).open().matchAsks == (false, true, true))
         #expect(World(game(["resultMode": "none", "scoring": .null, "format": "solo"])).open().matchAsks == (true, false, false))
@@ -535,10 +547,15 @@ import Testing
         }
         #expect(fields.last?.raw == ["key": "weight", "value": 801_237])
 
-        // One typed with a decimal comma moves as its number does.
+        // One typed with a decimal comma moves as its number does, and so do
+        // thousands.
         s.draft["weight"] = .text("176,5")
         world.system = .metric
         s.update(world.reading)
         #expect(s.draft["weight"] == .text("80.1"))
+        s.draft["weight"] = .text("1,500")
+        world.system = .imperial
+        s.update(world.reading)
+        #expect(s.draft["weight"] == .text("3306.9"))
     }
 }

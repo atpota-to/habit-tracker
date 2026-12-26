@@ -101,8 +101,8 @@ export function dayIso(key) {
 
 /**
  * 'upcoming' | 'active' | 'ended', by local days: a challenge runs all of its
- * first and last day (utils/challenge.js#challengeLifecycle compares instants,
- * and a challenge stores local noon, so it would end at noon on its last day).
+ * first and last day (what it stores is noon UTC on each: compared as an
+ * instant, it would end at noon on its last day).
  */
 export function phaseOf(v, now = new Date()) {
   const today = dayKey(now)
@@ -869,7 +869,7 @@ export function joinModel(challenge, trackers, { spaceOf, checkins = [] } = {}) 
     const holding = list.find((c) => compatible.some((t) => (c.trackers || []).includes(t.uri)))
     const pick = holding || list[0] || null
     if (pick) {
-      checkin = { id: pick.id, name: pick.name || 'your' }
+      checkin = { id: pick.id, name: pick.name || '' }
       if (holding) alsoAsks = nameOf(compatible.find((t) => (holding.trackers || []).includes(t.uri)))
     }
   }
@@ -1013,18 +1013,26 @@ export function metricTarget(m) {
   return { unit: m?.unit || '', step: scale ? 1 / 10 ** Math.min(scale, 2) : 1, decimals: null }
 }
 
+// The places a target is kept to, which typedNumber reads by.
+function targetPlaces(m) {
+  if (m?.substrate === 'time') return 2
+  if (!m || countsMetric(m)) return 0
+  return m.dimension ? figureDecimals(metricSpec(m)) : m.scale || 0
+}
+
 /**
  * The challenge goal for a win (the shared #goal shape, scaled at the metric's
- * scale; time in seconds). `target` is a real number or as typed (hours for time).
+ * scale; time in seconds). `target` is a real number or as typed (hours for time),
+ * read by the viewer's `locale`.
  */
-export function goalForWin(win, m, target = null) {
+export function goalForWin(win, m, target = null, { locale } = {}) {
   if (!m || !win) return null
   if (win === 'daily') return { type: 'streak', cadence: { frequency: 'daily' } }
   const counts = countsMetric(m)
   if (win === 'average') return { type: 'reach', basis: 'value', aggregation: 'mean', direction: 'increase' }
   const g = counts ? { type: 'reach', basis: 'count' } : m.substrate === 'time' ? { type: 'reach', aggregation: 'sum', direction: 'increase' } : { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase' }
   if (win === 'reach') {
-    const t = typedNumber(target)
+    const t = typedNumber(target, { locale, places: targetPlaces(m) })
     if (!Number.isFinite(t) || t <= 0) return { ...g, targetValue: 0 }
     g.targetValue =
       m.substrate === 'time'
@@ -1076,8 +1084,8 @@ export const WHOLE_TARGET = 'The target is a whole number, 1 or more.'
 
 // What stops a target the goal can't hold, or '': one with no decimals is
 // whole, so 2.5 never becomes 3, and nothing is stored as 0, a target of nothing.
-function targetProblem(m, target) {
-  const n = typedNumber(target)
+function targetProblem(m, target, { locale } = {}) {
+  const n = typedNumber(target, { locale, places: targetPlaces(m) })
   if (!(n > 0)) return 'Set a target above 0.'
   if (!m) return ''
   if (countsMetric(m) || (m.substrate === 'number' && !m.dimension && !m.scale)) return Number.isInteger(n) ? '' : WHOLE_TARGET
@@ -1088,9 +1096,10 @@ function targetProblem(m, target) {
  * The first thing stopping the draft, with the control it belongs to, so the
  * screen can mark and focus that control and say the same words in the foot:
  * `{ step, field, message }` (field: 'source' | 'tracker' | 'kind' | 'win' |
- * 'target' | 'name' | 'start' | 'end' | 'group'), or null.
+ * 'target' | 'name' | 'start' | 'end' | 'group'), or null. `locale` is the
+ * viewer's, which the target is read by.
  */
-export function draftProblem(draft, { trackers = [], now = new Date(), step = 'all' } = {}) {
+export function draftProblem(draft, { trackers = [], now = new Date(), step = 'all', locale } = {}) {
   const d = draft || {}
   const m = metricOf(d, trackers)
   const steps = step === 'all' ? ['what', 'rules', 'who'] : [step]
@@ -1103,7 +1112,7 @@ export function draftProblem(draft, { trackers = [], now = new Date(), step = 'a
   if (steps.includes('rules')) {
     const wins = winOptions(m)
     if (wins.length && !wins.some((w) => w.id === d.win)) return at('rules', 'win', 'Pick how it’s won.')
-    const short = d.win === 'reach' ? targetProblem(m, d.target) : ''
+    const short = d.win === 'reach' ? targetProblem(m, d.target, { locale }) : ''
     if (short) return at('rules', 'target', short)
     if (!String(d.name || '').trim()) return at('rules', 'name', 'Give it a name.')
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d.start || '')) return at('rules', 'start', 'Pick a start and an end.')
@@ -1166,9 +1175,10 @@ export function setupLeaves(tracker, draft, spaceOf) {
  * The `createChallenge` fields for a draft: name, substrate, goal, template,
  * the window (local noon on each day), the invitees as the allowlist (a
  * public challenge only, with you on it; a group is its members), and the
- * icon of the tracker it was built from.
+ * icon of the tracker it was built from. `locale` is the viewer's, which the
+ * target is read by.
  */
-export function challengeFields(draft, { trackers = [], myDid = null } = {}) {
+export function challengeFields(draft, { trackers = [], myDid = null, locale } = {}) {
   const d = draft || {}
   const m = metricOf(d, trackers)
   if (!m) return null
@@ -1178,7 +1188,7 @@ export function challengeFields(draft, { trackers = [], myDid = null } = {}) {
     startDate: dayIso(d.start),
     endDate: dayIso(d.end),
   }
-  const goal = m.substrate === 'project' ? null : goalForWin(d.win, m, d.target)
+  const goal = m.substrate === 'project' ? null : goalForWin(d.win, m, d.target, { locale })
   if (goal) fields.goal = goal
   if (d.source === 'tracker') {
     const t = (trackers || []).find((x) => x.uri === d.trackerUri)
@@ -1193,8 +1203,8 @@ export function challengeFields(draft, { trackers = [], myDid = null } = {}) {
 }
 
 /** The rule a draft would print ("Most km in October"), for the summary as you set it up. */
-export function draftRule(draft, { trackers = [] } = {}) {
-  const f = challengeFields(draft, { trackers })
+export function draftRule(draft, { trackers = [], locale } = {}) {
+  const f = challengeFields(draft, { trackers, locale })
   if (!f) return ''
   return ruleLine(f)
 }

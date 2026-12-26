@@ -2,8 +2,7 @@
 // vectors §5.14; `src/utils/goalText.js`): the spec-grammar line a pasted
 // spec reads back (`goalLine`), the clause a tracker's spec line carries
 // (`goalClause`, `specLine`), the plain phrase a settings row prints
-// (`goalWords`), the per-day pace a summing goal works out to
-// (`paceWords`), a count in the tracker's own nouns (`countNouns`,
+// (`goalWords`), a count in the tracker's own nouns (`countNouns`,
 // `countText`) and the span a goal that builds over time runs
 // (`goalSpan`, P9.2, D-30). Copy is spec §7's: durations as "1h 06m",
 // "3 times a week", plain words for input methods.
@@ -80,7 +79,6 @@ public struct GoalText: Sendable {
     private static let periodEvery = ["day": "every day", "week": "every week", "month": "every month",
                                       "rolling": "over a rolling window"]
     private static let aggWord = ["latest": "latest", "sum": "in total", "mean": "on average"]
-    private static let perDay: [String: Double] = ["day": 1, "week": 7, "month": 30.4, "year": 365]
 
     /// `TABLE[key]`: the key's `String()` (`undefined` names nothing), own
     /// keys only (C-179: `'toString'` is no key here).
@@ -423,30 +421,6 @@ public struct GoalText: Sendable {
         let by = dayText(dates.stampDay(raw: goal["deadline"]), now)
         if !by.isEmpty { bits.append("by \(by)") }
         return bits.joined(separator: " · ")
-    }
-
-    /// `paceWords(tracker, goal)`: "2.9 km a day", what a summing goal over
-    /// a week, a month or a year works out to per day; `""` for anything
-    /// else (a streak, a latest or mean target, a duration, an all-time
-    /// total, a daily period, nothing above 0). A measured goal reads in
-    /// the reader's unit at its places ("2.86 km a day", "1.78 mi a day").
-    public func paceWords(_ t: TrackerRef, goal: Goal?) -> String {
-        guard let g = goal, Units.isString(g.raw["type"], "reach"),
-              Units.isString(g.raw["aggregation"], "sum") else { return "" }
-        let period = g.raw["period"]
-        guard jsTruthy(period), let days = Self.lookup(Self.perDay, period), !Units.isString(period, "day") else {
-            return ""
-        }
-        if t.substrate == .time { return "" }
-        let target = fromStored(Self.numberOr0(g.raw["targetValue"]), scale: Self.goalScaleOf(t.tracker, g))
-        let per = target / days
-        guard per.isFinite, per > 0 else { return "" }
-        let holder = FigureHolder(t)
-        if let o = FigureHelpers.goalFigureOpts(holder, goal: g.raw) {
-            return "\(Figures.measuredFigure(holder, per, o, viewer: viewer) ?? "") a day"
-        }
-        let unit = Self.goalUnit(t, g, viewer: viewer)
-        return "\(JSFormat.formatNum(jsRound(per * 10) / 10, locale: locale))\(unit.isEmpty ? "" : " \(unit)") a day"
     }
 
     /// `readTarget(fmt, unit, value)`: "8.0 km", a target with its unit in

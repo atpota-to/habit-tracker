@@ -2400,13 +2400,12 @@ Shown, once the account has loaded (§3.2), when you joined an active
 challenge: `useJoinedChallenge(now)` (`pickChallenge` over every
 participation: active ones you're in, ending soonest). Active is by the
 challenge's days (#177): the hook passes 06's `Groups.phaseOf(v, now:,
-cal:)` as `lifecycleOf` (05 §2.10.9), never `challengeLifecycle`. A
+cal:)` as `lifecycleOf` (05 §2.10.9). A
 challenge's days are stored as local noon (`groups.dayIso`), so its last
-day runs all day, where an instant compare ends it at noon. Vectors
+day runs all day, where comparing instants would end it at noon. Vectors
 (check-home group `the challenge card: its last day runs all day, and its
 pace names the target`, L1159; `TZ=Europe/London`): a challenge from 1 to
-17 Dec at 20:30 on 17 Dec is `active` by `phaseOf` and `ended` by
-`challengeLifecycle`; of that one and one running to 31 Dec, the rail
+17 Dec at 20:30 on 17 Dec is `active` by `phaseOf`; of that one and one running to 31 Dec, the rail
 picks the one ending today, the soonest. Yours come from the
 store; the rest are read as a challenge's page reads them (13's
 `SocialCaches.remoteChallenges.readChallenge`): a public one off its owner's
@@ -2418,12 +2417,8 @@ group's scored from its members' repos, a public one from the AppView.
 - Head (a button to the challenge): `RowIcon` in the challenge's colour with
   its glyph; `h2` name (`Challenge` fallback); meta `{Group challenge |
   Public challenge | Challenge} · {13 days left}` (06's
-  `ChallengeReadings.whenText(ChallengeLifecycle(Groups.phaseOf(v, now:,
-  cal:)), ChallengeReadings.challengeWindow(v, now:, cal:))`, the phase
-  passed as a lifecycle through 06 §3.7's `ChallengeLifecycle(_:)`; the
-  web's `whenText(phaseOf(v, now), challengeWindow(v, now))`,
-  `HomeChallenge.jsx` line 90, so the last day reads as running, not
-  ended).
+  `Groups.whenWords(v, now:, cal:)`, as Groups' row and Friends' strip say
+  it; the web's `homeModel.js#challengeMeta`).
 - Standings (`Standings compact`, label `Standings`): the board's ranked
   rows (ties share a rank), the top three, your row swapped in as third
   when you're lower; names `You` / the member's name / `A member`; values by
@@ -5526,7 +5521,7 @@ in say "What is [App name]?" where the web says Back.
 
 ## Update log (2026-12-26: the web's faults, mended in both)
 
-`../web-faults.md` §2 has each. Here: §2.1's `.area` shape, §8's midnight, §8.1's words
+`../web-faults.md` §2 has each. Here: §3.8 (the days left, counted as Groups counts them), §2.1's `.area` shape, §8's midnight, §8.1's words
 for Books and Films, and the refusal's (05 §2.6). In the check-in: a day's
 note stays when a card logs the day again (C-257), a check-in answered twice
 is merged on the host's copy (I-122, 02 §2.19), and one answered before the
