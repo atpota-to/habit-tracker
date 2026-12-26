@@ -579,7 +579,10 @@ wake in the background loses nothing.
 **Rows are for the tracker they were read for.** After every load and every edit
 of a tracker, and before a copy, `readFor` is compared with the tracker as it is. Where they differ, a tracker of days or sessions loses its rows
 here and its `readFrom`, and all of the range is read again; a workout tracker:
-§3.6. This is `healthFollows`, called for a load as for an edit.
+§3.6. This is `healthFollows`, called for a load as for an edit. And where
+`readFrom` is before the range, whatever the limit, the rows from before it go: it
+was copied from further back and that is done, or the app was gone before the overlay
+was written.
 
 | # | first | readFrom | slice |
 |---|---|---|---|
@@ -676,8 +679,10 @@ measured (`meditated`, `workedOut`, `brushedTeeth`) read the same way.
    and only days before it are ever queued again. It outlives a cut, a stop and a
    wider agreement; the first of them writes it for a receipt of today's (§2.2).
    When queued copies are taken out unsent, by a change here or by the drain's gate,
-   it moves up to the day after the newest of them. A workout's `ledger.copied`
-   says the same by key.
+   it moves up to the day after the newest of them, so a figure deleted while it
+   waited with them may be copied under a new agreement. One the host may have, its
+   answer lost, counts as done once a load finds it there (`countCopied`). A
+   workout's `ledger.copied` says the same by key.
 6. **Narrowing cuts it** (`cut`): `pastFrom` moves up to the new first day, and
    `copyPast` goes once that is on or after `from`; `picked` keeps only what is
    still chosen. Copies stay. **`Stop copying earlier {days}`** (`stopped`):
@@ -833,8 +838,9 @@ the first that applies:
 
 A tracker's past is copied (`healthPastCopied`, as today) when there is no slice
 left before `pastFrom`, or no agreed pick that Apple Health gives is missing, and
-`toCopy` is empty: so once the host has the last lot. Rows shown from before the
-range, which were there to be copied, then go from the overlay: the tracker has them.
+`toCopy` is empty: so once the host has the last lot. A workout window with nothing
+in it is believed while `firstDay` gives a day. Rows shown from before the
+range, which were there to be copied, then go from the overlay (§3.5).
 
 This takes the place of `copyHealthPast` and of the past half of `copyWorkouts`: a
 pass itself copies only what is on or after `from`.
