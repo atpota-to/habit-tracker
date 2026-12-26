@@ -54,6 +54,7 @@ import Testing
             var copy = K.consent(other ?? metric ?? "", from: from, copyPast: true, pastFrom: "2026-10-01", version: version,
                                  repo: repo, scope: scope)
             copy.sport = sport
+            copy.picked = ["a"]
             return copy
         }
         var otherSport = consent(scope: scope)
@@ -123,10 +124,13 @@ import Testing
     @Test func nothingIsCopiedUnlessEveryLineHolds() {
         var wrong: [String] = []
         var published = 0
-        let days: [(String, PublishMode, PublishDecision)] = [
-            ("2026-10-12", .forward, .publish(backfill: false)), ("2026-10-20", .copyPast, .publish(backfill: false)),
-            ("2026-10-11", .forward, .hold(.beforeFrom)), ("2026-10-11", .copyPast, .publish(backfill: true)),
-            ("2026-10-01", .copyPast, .publish(backfill: true)), ("2026-09-30", .copyPast, .hold(.beforeFrom)),
+        let days: [(String, PublishMode, String?, PublishDecision)] = [
+            ("2026-10-12", .forward, nil, .publish(backfill: false)), ("2026-10-20", .copyPast, "x", .publish(backfill: false)),
+            ("2026-10-11", .forward, nil, .hold(.beforeFrom)), ("2026-10-11", .copyPast, nil, .publish(backfill: true)),
+            ("2026-10-01", .copyPast, nil, .publish(backfill: true)), ("2026-09-30", .copyPast, nil, .hold(.beforeFrom)),
+            // A picked workout's entry (26 §4), however old, and only as a past copy.
+            ("2019-02-03", .copyPast, "a", .publish(backfill: true)), ("2019-02-03", .copyPast, "x", .hold(.beforeFrom)),
+            ("2019-02-03", .forward, "a", .hold(.beforeFrom)),
         ]
         for l in Self.links {
             let link = l.link
@@ -141,9 +145,9 @@ import Testing
                             let flags = HealthFlags(copying: copying, minimumWordsVersion: 1)
                             let hold = Self.hold(l, source, c, t, exists: exists, archived: archived, copying: copying)
                             // A day only matters once nothing else holds.
-                            for (day, mode, open) in hold == nil ? days : [days[bits % days.count]] {
+                            for (day, mode, rkey, open) in hold == nil ? days : [days[bits % days.count], days[6]] {
                                 let got = HealthGate.publish(link: link, source: source, entry: c.entry, tracker: facts,
-                                                             day: day, mode: mode, flags: flags)
+                                                             day: day, mode: mode, rkey: rkey, flags: flags)
                                 let want = hold.map(PublishDecision.hold) ?? open
                                 if case .publish = got { published += 1 }
                                 if got != want {
@@ -156,8 +160,8 @@ import Testing
             }
         }
         #expect(wrong.isEmpty, "\(wrong.count): \(wrong.prefix(6))")
-        // Four everyday metrics, read or both, on three trackers whose scope is covered, on four of the days.
-        #expect(published == 4 * 2 * 3 * 4)
+        // Four everyday metrics, read or both, on three trackers whose scope is covered, on five of the days.
+        #expect(published == 4 * 2 * 3 * 5)
     }
 
     @Test func nothingIsSavedUnlessEveryLineHolds() {

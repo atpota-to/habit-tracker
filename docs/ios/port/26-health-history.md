@@ -297,7 +297,8 @@ of them are 80 KB, twice with the consent's.
   `copyPast`. It is neither asked again nor widened. Without `pastDone`: its
   `pastFrom` when it has `pastCopiedAt`, else none.
 - `currentVersion` stays 1 in both files. A `history` that is neither `all` nor a
-  local day reads as none. An older build that opens the newer file sets it aside
+  local day reads as none; a consent whose `pastDone` can't be read is no consent, as
+  with its other parts, or what was deleted since would be copied again. An older build that opens the newer file sets it aside
   (it doesn't know the keys) and the person links again there; only a downgrade
   meets that.
 
