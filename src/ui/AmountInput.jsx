@@ -152,7 +152,8 @@ const AmountInput = forwardRef(function AmountInput({
 
   const finishEdit = (keep, refocus) => {
     if (keep) {
-      const n = typedNumber(draft, { locale: viewerLocale(), places: decimals })
+      // At the places the field was filled with, where they are more.
+      const n = typedNumber(draft, { locale: viewerLocale(), places: Math.max(decimals, decimalsOf(fmt(current))) })
       if (draft.trim() !== '' && Number.isFinite(n)) set(n)
     }
     setEditing(false)
