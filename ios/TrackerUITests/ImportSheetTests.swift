@@ -31,7 +31,8 @@ nonisolated final class ImportSheetTests: XCTestCase {
         button.tap()
         XCTAssertTrue(app.staticTexts["Import runs"].waitForExistence(timeout: 10))
         app.buttons["Choose files"].tap()
-        XCTAssertTrue(app.buttons["Choose files"].waitForNonExistence(timeout: 20) || app.navigationBars.firstMatch.exists)
+        // The system's own name for it, which nothing of the app's has.
+        XCTAssertTrue(app.otherElements["Browse View (Picker)"].waitForExistence(timeout: 20))
     }
 
     /// Read, one unticked, the rest written: the sheet closes and a toast says

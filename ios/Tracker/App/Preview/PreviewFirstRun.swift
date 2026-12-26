@@ -68,7 +68,7 @@ import TrackerKit
             _ = model.state.next()
             _ = model.state.next()
             if asked == "mornings" { model.state.setTime(.morning, .init(on: true, time: model.state.times.morning.time)) }
-        default: fatalError("-first-run \(asked): not one of its steps")
+        default: PreviewFixture.refuse("-first-run \(asked): not one of its steps")
         }
     }
 }

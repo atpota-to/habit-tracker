@@ -79,6 +79,23 @@ nonisolated final class GroupsUITests: XCTestCase {
         XCTAssertTrue(remove.waitForNonExistence(timeout: 20))
     }
 
+    /// Its owner deletes it, once asked, with what they kept in it.
+    @MainActor func testAGroupIsDeleted() {
+        let app = open(Self.crew)
+        let delete = app.buttons["Delete the group"].firstMatch, question = app.staticTexts["Delete Morning run crew?"].firstMatch
+        XCTAssertTrue(says(app, "103 km together").waitForExistence(timeout: 60))
+        for answer in ["Keep it", "Delete it and 1 tracker"] {
+            scroll(app, to: delete)
+            delete.tap()
+            XCTAssertTrue(question.waitForExistence(timeout: 10), answer)
+            app.buttons[answer].tap()
+            XCTAssertTrue(question.waitForNonExistence(timeout: 20), answer)
+        }
+        XCTAssertTrue(says(app, "Morning run crew is deleted.").waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Autumn kilometres"].firstMatch.waitForExistence(timeout: 20), "the list of groups")
+        XCTAssertFalse(app.buttons["Morning run crew"].exists)
+    }
+
     /// Someone is found, a name is asked for, then the group is made and its
     /// page opens.
     @MainActor func testANewGroup() {

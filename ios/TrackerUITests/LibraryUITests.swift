@@ -110,6 +110,25 @@ nonisolated final class LibraryUITests: XCTestCase {
         XCTAssertTrue(log.waitForNonExistence(timeout: 10))
     }
 
+    /// A film in the diary opens as it was logged; deleting it asks first.
+    @MainActor func testAFilmInTheDiaryIsDeleted() {
+        let app = open("detail:Films")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Perfect Days'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 60))
+        row.tap()
+        let delete = app.buttons["Delete"].firstMatch, keep = app.buttons["Keep it"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 15))
+        delete.tap()
+        XCTAssertTrue(app.staticTexts["Delete Perfect Days from your diary?"].waitForExistence(timeout: 10))
+        keep.tap()
+        XCTAssertTrue(keep.waitForNonExistence(timeout: 10))
+        delete.tap()
+        XCTAssertTrue(keep.waitForExistence(timeout: 10))
+        app.button("Delete", beside: keep)?.tap()
+        XCTAssertTrue(app.staticTexts["Deleted from your diary."].waitForExistence(timeout: 15))
+        XCTAssertTrue(row.waitForNonExistence(timeout: 10))
+    }
+
     /// A page past the last one is said under the form, in view, and the sheet
     /// stays.
     @MainActor func testAWrongPageIsSaid() {

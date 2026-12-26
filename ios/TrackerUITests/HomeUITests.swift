@@ -16,15 +16,20 @@ nonisolated final class HomeUITests: XCTestCase {
         return app
     }
 
+    @MainActor private func starting(_ words: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
+    }
+
     /// Water's plus logs one and the row stays; Undo is not needed to keep on.
     @MainActor func testARowIsLoggedWhereItStands() {
         let app = open("no-checkins")
         XCTAssertTrue(app.staticTexts["Still to log today"].waitForExistence(timeout: 60))
         let plus = app.buttons["Add 1 to Water"].firstMatch
-        XCTAssertTrue(plus.exists)
+        XCTAssertTrue(starting("Water, 5 of 8 today", in: app).exists)
         let before = plus.frame.minY
         plus.tap()
         plus.tap()
+        XCTAssertTrue(starting("Water, 7 of 8 today", in: app).waitForExistence(timeout: 10))
         XCTAssertEqual(plus.frame.minY, before, accuracy: 1, "a log never moves a row from under the finger")
     }
 
@@ -77,19 +82,22 @@ nonisolated final class HomeUITests: XCTestCase {
         XCTAssertTrue(places["You"].firstMatch.isSelected)
     }
 
-    /// Every card and row that leads somewhere does.
+    /// Every card and row that leads somewhere leads there: each has a word
+    /// that only the place it opens has.
     @MainActor func testEachWayOut() {
         let morning = ["evening:2", "-clock", "2026-10-19T07:30"]
         let phone = [
-            (["default"], "23-day streak"), (["default"], "Friends’ check-ins are coming online."), (["no-checkins"], "Stretch"),
-            (["no-checkins"], "Set up a check-in"), (["all-archived"], "See archived trackers"), (["no-trackers"], "New tracker"),
-            (morning, "Answer it now"),
+            (["default"], "23-day streak", "Your answers"), (["default"], "Friends’ check-ins are coming online.", "Find people"),
+            (["no-checkins"], "Stretch", "Edit Stretch"), (["no-checkins"], "Set up a check-in", "Create check-in"),
+            (["all-archived"], "See archived trackers", "Unarchive one to log it again"), (["no-trackers"], "New tracker", "Cancel the new tracker"),
+            (morning, "Answer it now", leave),
         ]
         let pad = [
-            (["default"], "All trackers"), (["default"], "Water"), (["default"], "Autumn kilometres"), (["default", "-social"], "Mira Okafor"),
-            (["default", "-social"], "See all"),
+            (["default"], "All trackers", "Search trackers"), (["default"], "Water", "Edit Water"),
+            (["default"], "Autumn kilometres", "More: "), (["default", "-social"], "Mira Okafor", "More for Mira Okafor"),
+            (["default", "-social"], "See all", "Find people"),
         ]
-        for (state, name) in isPad ? pad : phone {
+        for (state, name, opens) in isPad ? pad : phone {
             let app = XCUIApplication()
             app.launchArguments = ["-fixture"] + state
             app.launch()
@@ -99,9 +107,10 @@ nonisolated final class HomeUITests: XCTestCase {
             XCTAssertTrue(way.waitForExistence(timeout: 10), name)
             // Clear of the tab bar, and of the window's foot.
             for _ in 0..<5 where way.frame.maxY > app.frame.height - 120 { app.swipeUp(velocity: .slow) }
+            let there = starting(opens, in: app)
+            XCTAssertFalse(there.exists, opens)
             way.tap()
-            let gone = expectation(for: NSPredicate(format: "exists == false OR isHittable == false"), evaluatedWith: greeting)
-            XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 10), .completed, name)
+            XCTAssertTrue(there.waitForExistence(timeout: 10), "\(name): \(opens)")
         }
     }
 

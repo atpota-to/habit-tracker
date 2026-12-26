@@ -55,6 +55,29 @@ nonisolated final class TrackerPageTests: XCTestCase {
         XCTAssertTrue(more.waitForNonExistence(timeout: 10))
     }
 
+    /// Edit opens the sheet on that day's entry, filled in, and Save changes the
+    /// one there is.
+    @MainActor func testARowsEditChangesItsEntry() {
+        let app = open("detail:Run")
+        let rows = app.buttons.matching(NSPredicate(format: "label == 'Change the entry from Yesterday'"))
+        XCTAssertTrue(figure("Yesterday, 6.1 km", in: app).waitForExistence(timeout: 60))
+        reach(rows.firstMatch, in: app)
+        rows.firstMatch.tap()
+        app.buttons["Edit"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Edit Run"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Saturday 17 October"].exists)
+        XCTAssertTrue(app.buttons["Save 6.1 km"].exists)
+        app.descendants(matching: .any)["Run in km"].firstMatch.tap()
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("7.4")
+        let save = app.buttons["Save 7.4 km"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        save.tap()
+        XCTAssertTrue(figure("Yesterday, 7.4 km", in: app).waitForExistence(timeout: 10))
+        XCTAssertEqual(rows.count, 1)
+    }
+
     @MainActor func testTheMonthGoesBackAndForth() {
         let app = open("detail:Run")
         let back = app.buttons["Previous month"], on = app.buttons["Next month"]

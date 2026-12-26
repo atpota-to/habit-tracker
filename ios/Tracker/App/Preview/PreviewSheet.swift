@@ -67,7 +67,7 @@ import TrackerKit
         case "accounts": overlays.openAccounts(intent: detail == "add" ? .add : nil)
         case "library": if let tracker { Task { await library(tracker, named.count > 1 ? named[1] : nil, container) } }
         case "setting": break
-        default: fatalError("-sheet \(kind): not one of the app's")
+        default: PreviewFixture.refuse("-sheet \(kind): not one of the app's")
         }
     }
 
