@@ -60,9 +60,9 @@ at the end (2026-12-17: web 7ad3c23) lists what changed from `2ac5180`.
    stops the drain with that op and the rest
    still queued, except a space write answered 501 (`MethodNotImplemented`),
    which is dropped like a 4xx. An *unclear* answer (`isUnclear`, §2.4: a bare
-   404, or a 403, 405 or 410 with no name) isn't the host's: that op and the
-   parts that follow it wait, and the rest goes on, until three such answers in
-   a row end the pass. Any other error is *permanent*: the op is
+   404, or any other 4xx with no name that isn't about the request itself) isn't
+   the host's: that op and the parts that follow it wait, and the rest goes on,
+   until three such answers in a row end the pass. Any other error is *permanent*: the op is
    dropped. The puts a
    pass drops are said in ONE toast ("A change couldn’t be saved and was
    reverted." or "{n} changes couldn’t be saved and were reverted.", its count
@@ -1349,7 +1349,7 @@ for i in 0..<ops.length:
     never = op.space && (notImplemented(e) || code == 'XRPCNotSupported')   // no SDK reads a space's answer: the name is the host's
     if !never && isOnline() && isUnclear(e):     // nobody refused it: it waits, with the parts that follow it
       if op.collection in {entry, folder}: _ambiguous.add(op.id)
-      _unclear.add(op.id)                        // later passes send it after the rest
+      _unclear.delete(op.id); _unclear.add(op.id)   // later passes send it after the rest, the last asked last
       skip every later op whose partFollows includes op.key
       if ++unclear < UNCLEAR_LIMIT (3): continue
       stop(i + 1); return                        // the host is away
@@ -1458,7 +1458,9 @@ session changed (`gen`) still returns without settling. `sayDropped` folds a
 second pass's drops into the toast still up from the first (§1.18).
 
 A pass starts with the ops no earlier one left for want of a clear answer
-(`_unclear`, by op id; Swift `unclearOps`), then takes those; a landing or a
+(`_unclear`, by op id; Swift `unclearOps`, an array), then takes those, the one
+asked longest ago first, so that however many never get through, they hold up
+none; a landing or a
 refusal sets the count of such answers back and forgets the op. One that waits
 alone schedules no pass: the next one goes with the next enqueue, `online`,
 resync or pull. Nothing is said of it beyond the count of changes to sync, and
@@ -1483,8 +1485,11 @@ const HOST_SAYS_404 = new Set(['RepoNotFound', 'SpaceNotFound', 'AccountNotFound
 function isUnclear(e) {
   if (e?.code === 'HOST_UNCLEAR') return true
   if (e?.status === 404) return !HOST_SAYS_404.has(errorName(e)) && !isRecordNotFound(e)
-  return [403, 405, 410].includes(e?.status) && !errorName(e)
+  return isNameless(e)
 }
+// utils/unclearAnswer.js
+const TAKEN_AT_THEIR_WORD = new Set([400, 408, 413, 414, 415, 422, 429, 431])
+export const isNameless = (e) => e?.status >= 400 && e.status < 500 && !TAKEN_AT_THEIR_WORD.has(e.status) && !(e.code || e.error)
 function retryable(e) {
   if (!isOnline()) return true
   if (!e) return true
@@ -1501,12 +1506,15 @@ const worthReading = (e) => retryable(e) && !isUnclear(e)
 ```
 
 **An answer that isn't the host's (the web's entry 4, 2026-12-26).** A server
-in front of a host, or of the backend, says 404 (or 403, 405, 410) while what
-is behind it is away. A 404 is the host's word only by a name a host gives one
+in front of a host, or of the backend, says 404 (or 401 for a sign-in of its
+own, 402 for a deployment switched off, 403, 405, 410) while what is behind it
+is away. A 404 is the host's word only by a name a host gives one
 (above) or in words (`isRecordNotFound`); `XRPCNotSupported` isn't one, since
-the backend's SDK calls a bare 404 that. A 403, 405 or 410 is its word by any
+the backend's SDK calls a bare 404 that. Any other refusal is its word by any
 name: `backend/lib/unclear-answer.js` gives those that came without one the
-name `HOST_UNCLEAR`, whatever the SDK numbered them. `mergedOccurrence`'s read
+name `HOST_UNCLEAR`, whatever the SDK numbered them. One about the request
+itself (400, 413, 414, 415, 422, 431) is taken at its word whoever answers, and
+408 and 429 stop the pass as a 5xx does. `mergedOccurrence`'s read
 before its write waits only on an error `worthReading` keeps: on an unclear one
 the write, which never goes over what the read didn't show, goes and waits on
 its own answer. A clock's read waits on that one too (§2.8). Swift: `isUnclear`, `worthReading` in `Retryable.swift`,
@@ -1518,8 +1526,8 @@ write into a drop. A
 public write answered 501 is retried. A `SCOPE_MISSING` without `base` (a
 collection that isn't the app's) and `SCOPE_PENDING` are permanent.
 
-So every other 4xx than 408/429 (400, 401 without a session code, 409, 413, a
-403, 404, 405 or 410 the host itself gave) is permanent and dropped. A dropped
+So every other 4xx than 408/429 (400, 413 and the like by any name or none, and
+any other the host itself gave) is permanent and dropped. A dropped
 DELETE is silent and does not
 reload, unless its refusal decided a live part op (then it reloads, still with
 no toast). There is no retry timer or backoff: a stopped drain resumes on the next
@@ -5530,9 +5538,9 @@ Values marked "computed" were produced by running the JS functions in Node.
 | status nil (transport) | true |
 | 500, 503 | true |
 | 429, 408 | true |
-| 400, 401, 409, 413 | false |
-| 403, 404, 405, 410 with no name; 404 + `XRPCNotSupported`, or any name a host doesn't give one; any status + `HOST_UNCLEAR` | true: unclear (§2.4) |
-| 404 + `RepoNotFound`, `RecordNotFound`, `InvalidRequest`, `InvalidSwap`, …; 403, 405, 410 + any other name | false |
+| 400, 413, 414, 415, 422, 431 | false |
+| 401, 402, 403, 404, 405, 409, 410, 421 (any other 4xx) with no name; 404 + `XRPCNotSupported`, or any name a host doesn't give one; any status + `HOST_UNCLEAR` | true: unclear (§2.4) |
+| 404 + `RepoNotFound`, `RecordNotFound`, `InvalidRequest`, `InvalidSwap`, …; 401, 403, 405, 409, 410 + any other name | false |
 | 401 + code `FRONTEND_SESSION_INVALID` | true |
 | 401 + code `OAUTH_SESSION_MISSING` | true |
 | 400 + code `VALIDATION_TRANSIENT_ERROR` | true |
