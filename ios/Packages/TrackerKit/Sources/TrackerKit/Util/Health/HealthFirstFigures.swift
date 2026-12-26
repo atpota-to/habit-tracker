@@ -22,7 +22,10 @@ public struct HealthFirstFigures: Sendable, Hashable {
 
     /// - Parameter entries: with Apple Health's among them
     ///   (`TrackerStore.readEntries`).
-    public init(_ t: TrackerRef, entries: [EntryRef], now: Date, cal: JSCalendar, locale: Locale, viewer: UnitsViewer) {
+    /// - Parameter since: the first day it fills in from (26 §1.5); nil: it
+    ///   isn't said.
+    public init(_ t: TrackerRef, entries: [EntryRef], now: Date, cal: JSCalendar, locale: Locale, viewer: UnitsViewer,
+                since: String? = nil) {
         func newest(_ rows: [EntryRef]) -> String? {
             let line = TrackerPage.historyItems(t, rows, now: now, limit: 1, cal: cal, locale: locale, viewer: viewer).first
             return line.flatMap { $0.reading.isEmpty ? nil : $0.reading }

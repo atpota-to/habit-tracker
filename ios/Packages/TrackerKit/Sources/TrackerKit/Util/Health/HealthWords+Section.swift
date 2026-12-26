@@ -25,6 +25,10 @@ public enum HealthSectionAction: String, Sendable, Hashable, CaseIterable {
     case askAgain
     /// The link sheet, taking over from another device.
     case useHere
+    /// The link sheet, on how far back (26 §1.4).
+    case history
+    /// Copies no more of the earlier days, at once.
+    case stopPast
 }
 
 public struct HealthSectionNote: Sendable, Hashable {
@@ -200,7 +204,8 @@ extension HealthWords {
         return notes
     }
 
-    public static func actionLabel(_ action: HealthSectionAction, _ device: DeviceWord) -> String {
+    /// - Parameter preset: what it reads, which the last two say.
+    public static func actionLabel(_ action: HealthSectionAction, _ device: DeviceWord, _ preset: HealthPreset? = nil) -> String {
         switch action {
         case .use: "Use Apple Health"
         case .newTracker: "New tracker from Apple Health"
@@ -210,6 +215,8 @@ extension HealthWords {
         case .reviewCopied: "Review what’s copied"
         case .askAgain: "Use Apple Health again"
         case .useHere: "Use Apple Health on \(self.device(device))"
+        case .history: preset?.sport == nil ? "Change how far back" : "Choose earlier \(pastPlural(preset))"
+        case .stopPast: "Stop copying earlier \(pastPlural(preset))"
         }
     }
 

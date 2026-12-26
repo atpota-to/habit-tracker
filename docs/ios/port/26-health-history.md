@@ -929,7 +929,9 @@ public var picked: Set<String>                                // the picked work
 
 // HealthSectionAction.history, .stopPast
 
-// HealthWords+Past.swift; the section's words stay behind HealthWords.section and actionLabel
+// HealthWords+Past.swift; the section's words stay behind HealthWords.section and actionLabel, which gains
+// the preset, since both new labels name its days, sessions or runs: S gives the linked one
+static func actionLabel(_ action: HealthSectionAction, _ device: DeviceWord, _ preset: HealthPreset? = nil) -> String
 static let pastTitle: String, pastFirstDay: String                     // "How far back?", "First day"
 static func pastLegend(_ p: HealthPreset) -> String
 static func pastCard(_ card: HealthPastCard, _ p: HealthPreset, _ c: Context) -> HealthCardWords     // description "" for none

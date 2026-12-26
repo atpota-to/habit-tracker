@@ -164,12 +164,16 @@ public struct HealthActiveLink: Sendable, Hashable {
     /// It reads and shows nothing: refused, or nothing there. Never said with
     /// a limited history, which means reading was allowed.
     public var nothingYet: Bool
+    /// How far back it goes here; nil when it reads nothing here.
+    public var past: HealthPastStanding?
 
-    public init(summary: HealthLinkSummary, saving: SavingState, limitedFrom: String? = nil, nothingYet: Bool) {
+    public init(summary: HealthLinkSummary, saving: SavingState, limitedFrom: String? = nil, nothingYet: Bool,
+                past: HealthPastStanding? = nil) {
         self.summary = summary
         self.saving = saving
         self.limitedFrom = limitedFrom
         self.nothingYet = nothingYet
+        self.past = past
     }
 }
 

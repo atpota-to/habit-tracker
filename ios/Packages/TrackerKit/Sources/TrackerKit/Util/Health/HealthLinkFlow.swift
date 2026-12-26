@@ -20,7 +20,8 @@ import Foundation
 
 /// What Apple's sheet came to. It never says what was refused to a read.
 public enum HealthSystemResult: Sendable, Hashable {
-    case completed(save: HealthSaveStatus, limitedFrom: String?), restricted, unavailable, failed
+    /// `past`: what `TrackerStore.healthPast` gave, while the flow wanted it.
+    case completed(save: HealthSaveStatus, limitedFrom: String?, past: HealthPastStep? = nil), restricted, unavailable, failed
 }
 
 /// What the last step says (§4.7).
@@ -39,12 +40,22 @@ public enum HealthFlowEvent: Sendable, Hashable {
     case setPreset(String), setRead(Bool), setSave(Bool), setDestination(HealthWhere), setCopyPast(Bool)
     /// Next. The sheet asks Apple Health first: whether it would show its own
     /// sheet for what this choice adds, and, for when it wouldn't, what it
-    /// already allows.
-    case next(request: HealthRequestStatus, save: HealthSaveStatus = .notApplicable, limitedFrom: String? = nil)
+    /// already allows. `past` as in `HealthSystemResult.completed`, when
+    /// Apple Health would ask nothing.
+    case next(request: HealthRequestStatus, save: HealthSaveStatus = .notApplicable, limitedFrom: String? = nil,
+              past: HealthPastStep? = nil)
     case confirmStop(keepCopied: Bool, removeSaved: Bool), cancelStop
     /// `notNow` is origin `.scope`'s way out of the copy step.
     case confirmCopy, keepOnDevice, notNow
     case continueToSystem, systemFinished(HealthSystemResult), retry, done, cancel
+    /// How far back (26 §1.2): a card, and the date row's day.
+    case setRange(HealthPastRange), setDay(String)
+    /// The list's: one workout by its rkey, or all that are listed.
+    case tick(String, Bool), tickAll(Bool)
+    /// The list `HealthPastStep.isReading` asked for; nil when it couldn't be read.
+    case pastRead([HealthPastWorkout]?)
+    /// Next or Save, on that step.
+    case choosePast
 }
 
 /// One change to write (§9.5): the receipt first, then the record, then the
@@ -73,10 +84,12 @@ public struct HealthApply: Sendable, Hashable {
     /// the device keeps only with a `receiptRequest`; without one Apple Health
     /// wasn't asked, and nil says nothing.
     public var limitedFrom: String?
+    /// How far back, or which past workouts (26 §3.1); nil says nothing.
+    public var past: HealthPastChoice?
 
     public init(choice: HealthChoice?, linkIn: HealthLinkSource, keepsRecord: Bool = false, consent: CopyConsent? = nil,
                 stopCopying: Bool = false, deleteCopied: Bool = false, removeSaved: Bool = false,
-                receiptRequest: HealthReceipt? = nil, limitedFrom: String? = nil) {
+                receiptRequest: HealthReceipt? = nil, limitedFrom: String? = nil, past: HealthPastChoice? = nil) {
         self.choice = choice
         self.linkIn = linkIn
         self.keepsRecord = keepsRecord
@@ -86,6 +99,7 @@ public struct HealthApply: Sendable, Hashable {
         self.removeSaved = removeSaved
         self.receiptRequest = receiptRequest
         self.limitedFrom = limitedFrom
+        self.past = past
     }
 }
 
@@ -104,7 +118,7 @@ public struct HealthLinkFlow: Sendable, Hashable {
     /// `scope`: a workout tracker whose settings now copy, or read, more.
     public enum Origin: String, Sendable, Hashable { case newTracker, settings, takeOver, firstRun, scope }
     public enum Step: String, Sendable, Hashable {
-        case choose, confirmStop, confirmCopy, explain, waiting, outcome, closed
+        case choose, confirmStop, confirmCopy, explain, waiting, history, outcome, closed
     }
 
     public var origin: Origin
@@ -120,6 +134,12 @@ public struct HealthLinkFlow: Sendable, Hashable {
     /// step offers those days, and a consent to copy them starts there. nil
     /// where there are none, and then `copyPast` agrees to nothing.
     public var firstDayHere: String?
+    /// The past workouts shown here, by rkey, which the copy step's own box
+    /// agrees to beside the days from `firstDayHere`.
+    public var pickedHere: Set<String> = []
+    /// How far back: while `step` is `.history`, and on the outcome after it;
+    /// else nil.
+    public var past: HealthPastStep?
 
     /// First run's other presets, after `choice`.
     private var others: [HealthChoice] = []
@@ -192,6 +212,15 @@ public struct HealthLinkFlow: Sendable, Hashable {
         return flow
     }
 
+    /// "Change how far back" or "Choose earlier runs" (26 §1.4): opens on that
+    /// step, for what is linked already. `held` is this device's consent.
+    public static func history(_ choice: HealthChoice, past: HealthPastStep, held: CopyConsent?, device: DeviceWord) -> HealthLinkFlow {
+        var flow = HealthLinkFlow(origin: .settings, original: choice, choice: choice, device: device)
+        flow.past = past
+        flow.open(on: .history)
+        return flow
+    }
+
     /// Origin `.scope`, after a workout tracker's settings are saved (§3.3) or
     /// from "Review what’s copied": the copy step when this device copies and
     /// its receipt no longer covers what the tracker would, else the explainer
@@ -259,6 +288,14 @@ public struct HealthLinkFlow: Sendable, Hashable {
         return (read, save)
     }
 
+    /// Does this link have the step How far back (26 §1.1's first two
+    /// conditions)? `TrackerStore.healthPast` is asked only when it does.
+    public var wantsPast: Bool { false }
+
+    /// The step's copy box: from which day, and how many workouts (0 for days
+    /// and sessions). nil: no box.
+    public var pastBox: (from: String, count: Int)? { nil }
+
     /// Does the change copy where it didn't, so it has to be agreed?
     private var addsCopying: Bool {
         let now = choice.settled
@@ -290,7 +327,7 @@ public struct HealthLinkFlow: Sendable, Hashable {
         case (.choose, .setCopyPast(let on)), (.confirmCopy, .setCopyPast(let on)):
             choice.copyPast = on
 
-        case (.choose, .next(let request, let save, let limitedFrom)):
+        case (.choose, .next(let request, let save, let limitedFrom, _)):
             self.request = request
             known = .linked(save: choice.save ? save : .notApplicable, limitedFrom: choice.read ? limitedFrom : nil)
             // A take-over starts from the record, which may copy what this build can't.
@@ -313,7 +350,7 @@ public struct HealthLinkFlow: Sendable, Hashable {
             // Already so on this device, and nothing else asked for: nothing to write.
             if stops.isEmpty, !adds, original?.settled == choice.settled { return close() }
             return afterCopy(now: now, cal: cal, tracker: tracker)
-        case (.confirmCopy, .notNow) where origin == .scope, (.confirmCopy, .cancel), (.choose, .cancel):
+        case (.confirmCopy, .notNow) where origin == .scope, (.confirmCopy, .cancel), (.choose, .cancel), (.history, .cancel):
             return close()
 
         case (.explain, .continueToSystem):
@@ -443,7 +480,7 @@ public struct HealthLinkFlow: Sendable, Hashable {
 
     private mutating func finished(_ result: HealthSystemResult, now: Date, tracker: HealthTrackerFacts) -> [HealthFlowEffect] {
         switch result {
-        case .completed(let save, let limitedFrom):
+        case .completed(let save, let limitedFrom, _):
             let (read, saved) = asks
             known = .linked(save: choice.save || others.contains(where: \.save) ? save : .notApplicable,
                             limitedFrom: limitedFrom)
