@@ -111,11 +111,30 @@ extension TrackerStore {
     // MARK: What its rows were read for
 
     /// Holds what is shown of a tracker against the tracker as it is, and takes
-    /// out what was read for another unit, type, sport, column or route.
+    /// out what was read for another unit, type, sport, column or route, and
+    /// what was read from before its range.
     ///
-    /// - Returns: whether it was, so that all of it is to be read again.
+    /// - Returns: whether any went, so that what is missing is read again.
     @discardableResult
     func followHealth(_ linked: HealthLinked) -> Bool {
+        let isNarrower = followRange(linked)
+        return followTracker(linked) || isNarrower
+    }
+
+    /// Its range may begin later than what was read: it was copied from further
+    /// back and that is done, or the app was gone before the overlay was
+    /// written. A limit takes out nothing: what it no longer shares can't be
+    /// read again.
+    private func followRange(_ linked: HealthLinked) -> Bool {
+        let uri = linked.tracker.uri, overlay = health.overlay
+        guard !linked.isWorkout, let from = overlay.readFrom[uri] else { return false }
+        let first = HealthPast.windowFirst(healthHistory(linked), consent: linked.entry?.receipt?.copy, limitedFrom: nil)
+        guard Analytics.precedes(from, first) else { return false }
+        overlay.setReadFrom(uri, first)
+        return overlay.keepRows(of: uri) { !Analytics.precedes($0.value["date"]?.stringValue ?? "", first) }
+    }
+
+    private func followTracker(_ linked: HealthLinked) -> Bool {
         let uri = linked.tracker.uri, overlay = health.overlay
         var now = HealthReadFor(linked, routes: healthRoutes(linked.tracker))
         guard let was = overlay.readFor[uri] else {
@@ -151,7 +170,7 @@ extension TrackerStore {
     func healthFollows(_ before: RepoRecord) {
         let uri = before.uri, overlay = health.overlay
         guard health.device.entry(uri)?.syncHere == true else { return }
-        if overlay.readFor[uri] == nil, let was = healthLinked(before) { followHealth(was) }
+        if overlay.readFor[uri] == nil, let was = healthLinked(before) { _ = followTracker(was) }
         guard let now = healthLinked(uri), readsHealth(now) else { return }
         let wentRows = followHealth(now)
         let keys = now.isWorkout ? ["sport", "fields", "routes"] : ["unit", "scale", "dimension"]
@@ -166,6 +185,23 @@ extension TrackerStore {
             guard generation == self.generation else { return }
             continueHealthPast()
         }
+    }
+
+    // MARK: What is done with (§4.5)
+
+    /// A copy taken out of the queue may have reached the host all the same, its
+    /// answer lost. Where the tracker has the newest days that count as still to
+    /// copy, they are done with, or one deleted since would be copied again.
+    func countCopied(_ linked: HealthLinked) {
+        let uri = linked.tracker.uri
+        guard !linked.isWorkout, let copy = linked.entry?.receipt?.copy, copy.pastDone != nil || copy.copyPast, hasReadEntries(of: linked.tracker)
+        else { return }
+        func day(_ row: EntryRef) -> String { row.value["date"]?.stringValue ?? "" }
+        let before = copy.pastDone ?? copy.from, stored = Set(entries(for: uri).filter { jsTruthy($0.value["auto"]) }.map(\.rkey))
+        let shown = (health.overlay.entriesByTracker[uri] ?? []).filter { Analytics.precedes(day($0), before) }
+        let left = shown.lazy.filter { !stored.contains($0.rkey) }.map(day).max(by: Analytics.precedes) ?? ""
+        guard let done = shown.lazy.map(day).filter({ Analytics.precedes(left, $0) }).min(by: Analytics.precedes) else { return }
+        health.device.update(uri) { if $0.receipt?.copy == copy { $0.receipt?.copy?.pastDone = done } }
     }
 
     // MARK: Picked workouts (§3.6)

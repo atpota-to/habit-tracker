@@ -173,6 +173,24 @@ import Testing
         #expect(stored(t).count == 3 && shown(t).contains { $0.hasPrefix("12:") })
     }
 
+    /// One that reached this phone more than two days late is imported history
+    /// as well, and goes the way the past does, held or stopped with it.
+    @Test func oneThatCameLate() async {
+        await world.signInThenOffline()
+        let t = running(copiesFrom: "2026-10-10")
+        w.health.setWorkouts([run("late", "2026-10-12"), run("A", "2026-10-18")])
+        await pass()
+        #expect(stored(t) == ["12: distance 10200000, moving 3000 past", "18: distance 10200000, moving 3000"])
+        #expect(entryOps.map(\.isPastCopy) == [true, false] && world.sync.pending == 1)
+        store.stopHealthPast(t.uri)
+        #expect(entryOps.count == 2, "what is copied from its day on was agreed to by itself")
+        await goOnline()
+        store.continueHealthPast()
+        await world.settle { store.healthSession.past.task == nil }
+        #expect(world.host.records(did: V.me, collection: "\(V.ns).entry").count == 2 && entryOps.isEmpty)
+        #expect(w.device.entry(t.uri)?.receipt?.copy?.from == "2026-10-10")
+    }
+
     @Test func waitsForTheLoad() async {
         let t = running(copiesFrom: "2026-10-17")
         w.health.setWorkouts([run("A", "2026-10-17"), run("B", "2026-10-18")])

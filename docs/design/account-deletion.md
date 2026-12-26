@@ -1248,8 +1248,8 @@ account is enough, so a host that has gone quiet doesn't keep a row for ever.
 A notice still being asked about when the consumer stops is lost, and the
 weekly look has it.
 
-**Once a week**, one account a second over `trackerapp_next_dids`, for a
-notice missed while the consumer was down (the place is kept in
+**Once a week**, one account a second over `trackerapp_next_dids`, for what
+was missed while the consumer was down (the place is kept in
 `tracker-looks.json` beside the cursor, so a restart goes on from there): the
 table above, except that
 
@@ -1260,7 +1260,12 @@ table above, except that
   `trackerapp_forget_index`, without what others sent it (someone invited who
   hasn't made a record yet): the last guard for a delete that was missed. Both
   are asked because what goes here isn't read again: a host that lists no
-  collections for anyone would cost everyone on it their copy.
+  collections for anyone would cost everyone on it their copy;
+- an **active** account whose host has records of ours has its handle looked up
+  again, in every row and notification (`resolver.js#renewHandle`); and where
+  the index lacks its oldest record of some kind (`listRecords` with
+  `reverse`, one each) all of them are read (§11.4): it was new, or was
+  deleted and came back, while the consumer was down.
 
 The place is saved before each look, so a look that ends the process isn't the
 first one after it.
@@ -1277,7 +1282,9 @@ name, without redirects; 256 KB an answer, 5 MB and 300,000 values a page of
 records (10 MB of `{},` take 225 MB once read, and the process has 256); a queue
 of its own, two at a time, apart from the looks; once a day (20 hours) for one
 account, so one that switches itself on and off stays away until the next look.
-A `did:web`'s document is asked for the same way for its handle.
+Every account's DID document is asked for the same way for its handle, and the
+handle is stored only when it leads back to that account (`hosts.js#askHandle`):
+anyone can write any handle in their own document.
 
 Its events go on being written from its first page on, and win over what is
 read; those that came while it waited its turn are read with the rest. A
@@ -1719,8 +1726,8 @@ on the new column, and reads a marked session as signed out.
   signed out and has no public record at all, all before Stripe's event
   reached us.
 - **An account back after more than 90 days away**, or after a week as
-  "gone", is new to us: its old records come back to the index only when
-  `backfill.js` is run.
+  "gone", is new to us: its old records come back to the index with the first
+  weekly look after it makes a new one, or when `backfill.js` is run.
 - **If they can't sign in at their host any more and our own session has run
   out**, the app can prove nothing about who they are. The network's notice
   or the weekly look does the server's part for a host that is gone; for one

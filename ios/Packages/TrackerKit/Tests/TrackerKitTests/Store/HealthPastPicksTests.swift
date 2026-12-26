@@ -345,6 +345,18 @@ import Testing
         #expect(queued.isEmpty && days(shown(t)) == ["2026-10-17"] && picked(t) == nil)
     }
 
+    /// Those of its window were deleted in Apple Health, which gives earlier
+    /// ones: there is nothing left to copy, and it says so no more.
+    @Test func anEmptyWindow() async {
+        await world.signInThenOffline()
+        let t = running(copying: true, pastFrom: "2026-10-01")
+        await pass()
+        #expect(copy(t)?.pastCopiedAt == nil && store.healthStanding(t).past?.isCopying == true, "it may have been refused")
+        w.health.setWorkouts([run("A", "2020-05-05")])
+        await pass()
+        #expect(copy(t)?.pastCopiedAt != nil && store.healthStanding(t).past?.isCopying == false && shown(t).isEmpty)
+    }
+
     /// A route goes only where the tracker's go now, and one deleted in the Health
     /// app since it was shown doesn't go at all.
     @Test func itsRoute() async throws {

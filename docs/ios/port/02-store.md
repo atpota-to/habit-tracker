@@ -626,8 +626,8 @@ columns below list what follows it.
 | `singletonReady(slice)` | private `→ Promise<bool>` | `confirmSingleton`; false → toast `NOT_LOADED[slice]` (`'info'`, 4000) when defined |
 | `savePreferences` | `async (fields = {})` | no did → return; not known and not ready → return; `record = { ...cur, ...fields, $type, createdAt: cur.createdAt \|\| now, updatedAt: now }`; `set({ preferences: { uri, cid: state.preferences?.cid \|\| null, rkey:'self', value } })`; persist; put `preferences/self` |
 | `saveProfile` | `async (fields = {}) → {ok}` | no did → `{ok:false}`; not known/ready → `{ok:false}`; `record = { ...cur, ...fields }`; every key of `fields` whose value `== null` is DELETED; `$type`, `createdAt = cur.createdAt \|\| now`, `updatedAt`; set; persist; put; `{ok:true}` |
-| `getBskyProfileRecord` | `async () → value \| null` | `svc.loadBskyProfileRecord(agent, did)` (`app.bsky.actor.profile/self`), errors → null |
-| `importBskyProfile` | `async () → { ok, empty?, refused? }` | none → `{ ok:false, empty:true }`; copy truthy `displayName`, `description`, `avatar`, `banner` (blob refs as is); `saveProfile`; `{ ok: res?.ok !== false, refused: res?.ok === false }` |
+| `getBskyProfileRecord` | `async () → value \| null` | `svc.loadBskyProfileRecord(agent, did)` (`app.bsky.actor.profile/self`); null: there is none; a failed read throws |
+| `importBskyProfile` | `async () → { ok, empty?, refused? }` | a failed read throws, nothing written; none → `{ ok:false, empty:true }`; copy truthy `displayName`, `description`, `avatar`, `banner` (blob refs as is); `saveProfile`; `{ ok: res?.ok !== false, refused: res?.ok === false }` |
 | `saveProgress` | `async (fields = {})` | no did → return; not known and `confirmSingleton` false → return QUIETLY (no toast); merge like preferences |
 | `equipBadge` | `(badgeId)` | `saveProgress({ equippedBadge: badgeId \|\| '' })` |
 | `markLevelClaimed` | `(level)` | `saveProgress({ claimedLevel: Math.max(0, Math.floor(level) \|\| 0) })` |
@@ -683,7 +683,7 @@ columns below list what follows it.
 | `enqueueOccurrence(rkey, record)` | private async | §2.19 |
 | `noteOccurrencesSeen(records, local)` | private | §2.19 |
 | `isOccurrencePut(op)` | private | `op.type === 'put' && !op.space && op.collection === checkin` |
-| `isRecordNotFound(e)` | `utils/recordNotFound.js` | `code` or `error` is `'RecordNotFound'`, or the message matches `/could not locate record\|record not found/i`; never the status alone (00 C-250) |
+| `isRecordNotFound(e)` | `utils/recordNotFound.js` | `code` or `error` is `'RecordNotFound'`, or the message matches `/could not locate record\|record not found/i`; never the status alone (00 C-250); `isRecordMissing(e, rkey, list)` asks the collection's list about a 404 that doesn't say (00 C-263) |
 | `mergedOccurrence(op)` | private async | §2.19 |
 | `occurrenceFlushed(op, written)` | private | §2.19 |
 | `entriesWithout(entries, trackerUri, also = [])` | private | remove every URI that belongs to `trackerUri` (each current entry's `uri`, and `at://did/entry/<rkey>` for each rkey) or is in `also` |
@@ -1505,7 +1505,7 @@ function retryable(e) {
 const worthReading = (e) => retryable(e) && !isUnclear(e)
 ```
 
-**An answer that isn't the host's (the web's entry 4, 2026-12-26).** A server
+**An answer that isn't the host's (the web's entry 4, 2026-12-26; 00 C-259).** A server
 in front of a host, or of the backend, says 404 (or 401 for a sign-in of its
 own, 402 for a deployment switched off, 403, 405, 410) while what is behind it
 is away. A 404 is the host's word only by a name a host gives one
@@ -1896,7 +1896,7 @@ too (while its record can't be read, the write waits). One `getRecord` more a
 start or a stop (`TrackerStore+ClockWrites.swift`, `ClockTwoDevicesTests`;
 `trackerStore.js#yieldsToAnotherClock`, `check-sync`).
 
-**A category or a note (the web's entry 6, 2026-12-26).** It is a put of the
+**A category or a note (the web's entry 6, 2026-12-26; 00 C-260).** It is a put of the
 whole clock, for the clock it was chosen for only. The op says so (iOS
 `base["change"]`; the web's `op.over`), unless that clock's start is still
 queued: then it goes as that start. One chosen while the start is on its way is
@@ -4185,8 +4185,8 @@ public protocol StoreServices: Sendable {
   func loadEntriesByTracker(did: String) async throws -> [String: [RepoRecord]]               // byEntryTime per tracker
   func loadOwnCollection(did: String, collection: TrackerCollection) async throws -> [RepoRecord]
       // sorted exactly as the JS loader of THAT collection sorts (byNewest; `checkin` byOccurrence)
-  func loadSingleton(did: String, collection: TrackerCollection) async throws -> RepoRecord?   // nil = absent (isRecordNotFound)
-  func loadBskyProfileRecord(did: String) async -> JSONObject?
+  func loadSingleton(did: String, collection: TrackerCollection) async throws -> RepoRecord?   // nil = absent (isRecordMissing, C-263)
+  func loadBskyProfileRecord(did: String) async throws -> JSONObject?   // nil = there is none; a failed read throws
   // raw repo I/O for the drain and confirmSingleton (oauth-client-backend.js → /oauth/proxy)
   func getRecord(did: String, collection: String, rkey: String) async throws -> RepoRecord?    // nil = not found; its cid is the version a put names
   func putRecord(did: String, collection: String, rkey: String, record: JSONObject, swap: SwapRecord?) async throws   // swap: §2.19's occurrence put alone; a default without it for the rest
@@ -4510,8 +4510,8 @@ public final class TrackerStore {
   // ---- singletons ----
   public func savePreferences(_ patch: RecordPatch) async
   @discardableResult public func saveProfile(_ patch: RecordPatch) async -> OkResult      // .remove (or .set(.null)) deletes the key
-  public func getBskyProfileRecord() async -> JSONObject?
-  @discardableResult public func importBskyProfile() async -> ProfileImportResult
+  public func getBskyProfileRecord() async throws -> JSONObject?                          // nil = there is none
+  @discardableResult public func importBskyProfile() async throws -> ProfileImportResult
   public func saveProgress(_ patch: RecordPatch) async
   public func equipBadge(_ id: String?) async
   public func markLevelClaimed(_ level: Double) async
