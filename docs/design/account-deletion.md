@@ -1130,9 +1130,12 @@ one's create puts the row back and its delete is dropped as a repeat
   accounts, from both hosts: a chain of promises per DID, dropped when it is
   empty;
 - the 60-second filter goes. The newest `commit.rev` of each record is kept in
-  memory (100,000 records, the oldest let go), and an event that isn't newer
-  is ignored. `rev` is the repo's own, the same from both hosts, and a delete
-  carries it;
+  memory (the last 50,000 records at least, 100,000 at most), and an event that
+  isn't newer is ignored. `rev` is the repo's own, the same from both hosts,
+  and a delete carries it;
+- in one batch the deletes go before the upserts. The second host's copy no
+  longer writes a row twice, so a write the database didn't answer is tried
+  twice more, and a value it refuses costs that record, not its batch;
 - a delete in a collection that notifies also deletes the notification it
   caused (`reason_uri`), which holds a copy of the record and is left behind
   today.
@@ -1141,9 +1144,11 @@ one's create puts the row back and its delete is dropped as a repeat
 
 `src/accounts.js#onAccount(event)`:
 
-1. **Is it ours?** One look at `trackerapp_account_dids`; with `active: true`
-   only an account in `trackerapp_away_accounts` matters (kept in memory).
-   Almost every event ends here.
+1. **Is it ours?** One look at `trackerapp_account_dids`, shared by the notices
+   that come together (a wave of takedowns), and none for the other host's copy
+   of a notice; with `active: true` only an account in
+   `trackerapp_away_accounts` matters (kept in memory). Almost every event ends
+   here.
 2. **Is it true?** The event is what one server said, and after a move that
    may be the *old* host. Ask the present one: `com.atproto.sync.getRepoStatus`
    at the host in a fresh DID document.
@@ -1165,9 +1170,12 @@ at the host either. A filter in every view and query instead was turned down:
 one forgotten read shows someone who hid themselves.
 
 Before `set_away` or `delete_account` is called, the DID goes in an in-memory
-set whose commits are dropped, and `db.js`'s writer is drained to the end
-(`flush()` must return a promise of that): a row it held would come back.
-The DID leaves the set when the account is active again.
+set whose creates and updates are dropped (deletes still go), and `db.js`'s
+writer is drained to the end (`flush()` returns a promise of that): a row it
+held would come back. The set is read from the table at launch, before the
+first event. The DID leaves it when its records are about to be read again, a
+day after it was deleted, or when its row is gone from the table because its
+owner came back and deleted it.
 
 ### 11.3 Once a day, and once a week
 
@@ -1176,9 +1184,13 @@ each away account is asked about again and the table above followed (10 s
 each); then `trackerapp_refresh_leaderboard()`, which nothing calls today.
 The 7 days need that day's own answer; after 90, anything but an active
 account is enough, so a host that has gone quiet doesn't keep a row for ever.
+A notice still being asked about when the consumer stops is lost, and the
+weekly look has it.
 
 **Once a week**, one account a second over `trackerapp_next_dids`, for a
-notice missed while the consumer was down: the table above, except that
+notice missed while the consumer was down (the place is kept in
+`tracker-looks.json` beside the cursor, so a restart goes on from there): the
+table above, except that
 
 - **no answer** is `silent`: after 30 days the index's copy goes, and what our
   server keeps never does;
@@ -1190,14 +1202,19 @@ The leaderboard is worked out again when a call said `board`, at most once in
 
 ### 11.4 Reading an account again
 
-`backfill.js`'s `ingest`, `resolvePds` and `listRecords` move to
-`src/ingest.js`, used by both. A host is a stranger's, so: at most 50,000
-records and 10 minutes for one account; a cursor seen before ends it; only
-`https` to a public address; a queue of its own, two at a time, apart from the
-looks; once a day for one account, so one that switches itself on and off
-stays away until the next look. It writes no notifications: they would light
-everyone's bell again for old likes. `backfill.js` skips accounts that are
-away. `DRY_RUN` logs all of this and writes none.
+`backfill.js`'s `ingest` and `listRecords` move to `src/ingest.js`, and
+`resolvePds` to `src/hosts.js` with the questions to a host, used by both. A
+host is a stranger's, so: at most 50,000 records and 10 minutes for one
+account; a cursor seen before ends it; only `https` to a public address, by
+name, without redirects, 10 MB an answer; a queue of its own, two at a time,
+apart from the looks; once a day (20 hours) for one account, so one that
+switches itself on and off stays away until the next look.
+
+Its events go on being written while it is read, and win over what is read. A
+host that stops half way leaves the row, and the next day's look reads it
+again; one that never ends counts as read. It writes no notifications: they
+would light everyone's bell again for old likes. `backfill.js` skips accounts
+that are away. `DRY_RUN` logs all of this and writes none.
 
 ## 12. The host's page
 
@@ -1576,8 +1593,8 @@ For whoever coordinates, once the three parts are in; no builder edits these.
 | backend | `scripts/check-account-delete.mjs`, new, in `npm run check` | every row of §9.1 with fake dependencies; **a table** in any `CREATE TABLE` of `sql/*.sql` that §3.2's list (kept in the script) hasn't, or that 028 doesn't name where the list says it goes; a second call that isn't 200; a token in a query, a form, a body or a cookie; `limit` from the host's headers; one of our codes from a host; `set` outside a callback making a row; each endpoint of §9.3 on the cache it may use |
 | | the same, Stripe | each row of §9.5's table; a cancel that fails is tried again by `/push/send`, with reminders not set up; a `legacy:` row never sent to Stripe |
 | | `check-appstore` | reads `apply` from 028, with its `did` line; `claim` and `unclaimed` |
-| SQL | PGlite over 001 to 028 | two accounts' rows in every table, one deleted, the other's untouched; NULL and nothing changed for a session that ended; run twice; anon and authenticated can call nothing; `set_away` through every pair of words; §10's list |
-| consumer | `scripts/check-accounts.mjs`, new, `npm run check` | each row of §11.2 with a fake host; `RepoNotFound` in HTML, or with no notice, deletes nothing that day; an event for a stranger costs one read; a create still waiting when its delete comes; the second host's late create; a row in the writer when the account goes; `active` reads again with no notification; a repo that never ends |
+| SQL | `backend/scripts/check-account-sql.mjs`, new, in `npm run check`: PGlite over 001 to 028 | two accounts' rows in every table, one deleted, the other's untouched; NULL and nothing changed for a session that ended; run twice; anon and authenticated can call nothing; `set_away` through every pair of words; §10's list |
+| consumer | `jetstream-consumer/scripts/check-accounts.mjs`, new, `npm run check`; `npm run measure`, events a second | each row of §11.2 with a fake host; `RepoNotFound` in HTML, or with no notice, deletes nothing that day; an event for a stranger costs one read; a create still waiting when its delete comes; the second host's late create; a row in the writer when the account goes; `active` reads again with no notification; a repo that never ends |
 | iOS | `AccountDeletionTests`, `AccountDeletionRunnerTests` (TrackerKitTests) | the model and the words beside the web's; the rounds over the fake host; **a switch while it waits: nothing of the other account's is deleted**; `TrackerCollection.allCases` in the order |
 | | `BFFClientTests`, `OutboxTests`, `StoreSignOutTests` | the client's and the store's rows above |
 | | `DeleteAccountTests` (TrackerTests) | each handler's `.erased`; every App Group key and file of §8.2 gone, the other account's there (its unreadable copies too); an intent while it goes on; the views' states, dark, large text and VoiceOver labels |
