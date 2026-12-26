@@ -115,9 +115,10 @@ export async function initSpaces(client, didArg) {
       groups: cached.groups || [],
       labelsBySpace: namesIn(cached.labelsBySpace),
       status: cached.supported ? 'ready' : 'unsupported',
+      reason: null,
     })
   } else {
-    set({ status: 'checking' })
+    set({ status: 'checking', reason: null })
   }
   await refreshSpaces()
 }
