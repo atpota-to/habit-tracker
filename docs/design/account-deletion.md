@@ -1,9 +1,11 @@
 # Deleting an account
 
 The binding contract for Delete account: the web app, the iOS app, the
-backend, the SQL and the Jetstream consumer. Written 25 December 2026, and
-rewritten the same day after three reviews, against the tree at `6de3275d`.
-Nothing in it is built yet.
+backend, the SQL and the Jetstream consumer. Designed on 25 December 2026,
+built and checked by 26 December, and read that day against the code (commit
+`f7ea540e`), a sentence at a time. None of it is deployed, and nothing of it
+has met a real host, Stripe, Apple, Supabase or a phone: §21 names what is
+unproven. Whoever changes the code changes this file with it.
 
 Where this file and another disagree about deleting an account, this one
 wins. Words in quotes are the exact words on screen; `[App name]` is
@@ -49,70 +51,44 @@ The rules everything below follows:
   Accounts, and what a host won't let go never keeps the server's part from
   being deleted.
 
-## 2. Three parts, built at the same time
+## 2. Where it is
 
-Each part owns whole folders, so they never meet in a file. Where they meet
-is the shapes in §9.1 and §9.2: each side builds against them with its own
-fake server, and none waits for another. The words are §13's, on both
-platforms.
+Three parts, which meet only in the shapes of §9.1 and §9.2. The words are
+§13's, on both platforms.
 
-| Part | Owns | Read |
-|---|---|---|
-| **Server and consumer** | `sql/028_account_deletion.sql`; all of `backend/` and `jetstream-consumer/` | §3.2, §9, §10, §11, §16, §17 |
-| **Web** | `src/`, `oauth-client-backend.js`, `scripts/`, the policy's lines | §3 to §9.2, §12, §13, §15.1, §16 |
-| **iOS** | `ios/` | §3 to §9.2, §12, §13, §14, §16 |
+**Server** (`backend/`, `sql/`):
 
-**Server.** New: `backend/api/account/delete.js`,
-`backend/lib/account-delete.js`, `backend/scripts/check-account-delete.mjs`,
-`jetstream-consumer/src/accounts.js` and `src/ingest.js`,
-`jetstream-consumer/scripts/check-accounts.mjs`. Changed: in `backend/lib/`
-`oauth-storage.js`, `oauth-client.js`, `stripe.js`, `supporters.js`, `push.js`
-(`pdsFor`), `spaces.js` (`rawXrpc`); in `backend/api/` `oauth/session.js`,
-`oauth/proxy.js`, `oauth/logout.js`, `oauth/upload-blob.js`, `spaces/read.js`,
-`stripe/webhooks.js`, `stripe/status.js`, `stripe/create-checkout-session.js`,
-`appstore/verify.js`, `push/send.js`; `backend/vercel.json`,
-`backend/package.json`, `backend/scripts/check-appstore.mjs`; the consumer's
-`index.js`, `db.js`, `backfill.js`, `package.json`.
+| File | What |
+|---|---|
+| `sql/028_account_deletion.sql` | §10 |
+| `api/account/delete.js`, `lib/account-delete.js` | the endpoint, and its rules (§9.1) |
+| `lib/host-answer.js`, `lib/unclear-answer.js` | what the proxy says of a host's limit and of its errors (§9.2) |
+| `scripts/account-tables.mjs` | §3.2 as data |
+| `scripts/check-account-delete.mjs`, `scripts/check-account-sql.mjs` | §16 |
 
-**Web.** New: `src/utils/accountDeletion.js` (pure: the orders, the tables,
-the flag, what follows a failure, every word), `src/state/deletionStore.js`
-(the flag, `mayWrite`, the done note; it imports no other store),
-`src/services/accountDeletionService.js` (the runner, `eraseAccountOnDevice`),
-`src/screens/settings/DeleteAccount.jsx` and `DeletingAccount.jsx`,
-`src/hooks/useSignInHost.js` (the sign-in's host, for a page),
-`src/screens/accounts/useForget.js` (Forget's two presses),
-`scripts/check-account-deletion.mjs` over `scripts/deletion-world.mjs` (a fake
-host, server and device), `scripts/preview/deletion.mjs` (every state of §13
-for the harness). Changed: `oauth-client-backend.js`;
-`src/main.jsx`; in `src/app/` `gate.js`, `AppRoot.jsx`, `routes.jsx`,
-`screens.jsx`, `nav.js`, `Shell.jsx`, `PublicLayout.jsx`,
-`effects/useBoot.js`, `effects/SignInPrompt.jsx`; in `src/hooks/`
-`useAuth.js`, `useReminders.js`, `useSupportInfo.js`; in `src/state/` `trackerStore.js`, `outbox.js`,
-`spaceStore.js`; `src/services/supporterService.js`; `src/utils/clock.js`;
-`src/config/pdsHosts.js`; `src/constants/legal.js`, `app.js`;
-`src/screens/settings/SettingsRows.jsx`,
-`src/screens/accounts/AccountsSheet.jsx`, `src/screens/auth/SignIn.jsx`;
-`scripts/check-shell.mjs`, `check-you.mjs`, `check-spaces.mjs`;
-`scripts/preview/`.
+**Consumer** (`jetstream-consumer/`, §11): `src/order.js` (one account's
+events after another, the newest change of each record), `router.js` (from an
+event to a row), `accounts.js` (who has left), `hosts.js` (the questions to a
+host), `ingest.js` (reading an account again), `pressure.js` (how much waits
+in memory); `scripts/check-accounts.mjs`, `scripts/measure.mjs`.
+
+**Web:**
+
+| File | What |
+|---|---|
+| `src/utils/accountDeletion.js` | pure: the orders, the tables, the flag, what follows a failure, every word |
+| `src/state/deletionStore.js` | the flag, `mayWrite`, the done note; it imports no other store |
+| `src/services/accountDeletionService.js` | the runner, `eraseAccountOnDevice` |
+| `src/screens/settings/DeleteAccount.jsx`, `DeletingAccount.jsx` | the page; what is drawn meanwhile, and Done |
+| `src/hooks/useBeginDeletion.js`, `useSignInHost.js` | the confirmation's presses; the host the account signs in at |
+| `src/screens/accounts/useForget.js` | Forget's two presses |
+| `scripts/check-account-deletion.mjs` over `scripts/deletion-world.mjs`; `scripts/preview/deletion.mjs` | the checks over a fake host, server and device; every state of §13 for the harness |
 
 **iOS.** §14 has its files.
 
-Commits begin "Server (delete account): ", "Web (delete account): " and "iOS
-(delete account): ". Any part may land before the others: without the
-server's part the button says "Our server isn’t answering, so nothing is
-deleted yet." (§4.3).
-
-**Look at these again on the day.** Fixes from `docs/ios/web-faults.md` were
-landing while this was written:
-
-| Where | What |
-|---|---|
-| `src/state/trackerStore.js` | `enqueue`, `enqueueBatch`, `flush`, `load`, `persist`, `resetTrackers`, `forgetAccountOnDevice`, the drain and its refusals |
-| `src/state/outbox.js` | it now holds ops in memory when the database won't take them (`held`, `lastRead`, `store()`): `deleteAll` must clear those too |
-| `src/state/spaceStore.js`, `src/services/spaceService.js` | what is known of spaces is kept per account now (`tracker-spaces-support-<did>`), and a page without its list throws |
-| `backend/api/oauth/`, `backend/lib/spaces.js` | §9 changes five of them |
-| the space methods' names | upstream has renamed some. Call the app's own functions, never an NSID of your own |
-| `backend/package.json` | `stripe` `^18.4.0`: the calls named in §9.5 were not run |
+What else each part touched: `git log --grep='(delete account)'`. The web and
+iOS are harmless without the server's part: the button says "Our server isn’t
+answering, so nothing is deleted yet." (§4.3).
 
 ## 3. What is deleted, what stays
 
@@ -135,7 +111,9 @@ they name, so a stop never leaves entries whose tracker is gone.
 A collection outside those 23 (`habit`, `target`, `average` and `logbook`
 from before launch, or something an agent wrote) may be one our sign-in can't
 delete. It is tried once, and if the answer is `SCOPE_MISSING` with
-`base: false` the runner goes on without it and the done page names it.
+`base: false` the runner goes on without it and the done page names it. (A
+collection added to the app needs its place in this order:
+`check-account-deletion` fails until it has one.)
 
 ### 3.2 The server's tables (`trackerapp`)
 
@@ -159,7 +137,7 @@ kept as data in `backend/scripts/account-tables.mjs`.
 | `…_supporters` (view) | | the badge goes with the above |
 | `…_supporters_016` (016's old table) | `did` | deleted |
 | `…_appstore_notifications` | none | kept: Apple's log names a purchase, never an account |
-| `…_away_accounts` (new, §11) | `did` | deleted |
+| `…_away_accounts` (§11) | `did` | deleted |
 
 A table added later and not listed here fails `check-account-delete` (§16).
 
@@ -223,17 +201,17 @@ booting → deleted → signed-out → deleting → (booting) → onboarding →
 ```
 
 - `deleted`: there is a `tracker-deleted` note, whoever is signed in.
-- `deleting`: signed in as a DID with a flag; or a flag's `device` part
-  couldn't be finished at this launch. Before the store loads, before first
-  run, on every other address.
+- `deleting`: signed in as a DID with a flag; or, whoever is signed in, a
+  flag's `device` part couldn't be finished at this launch. Before the store
+  loads, before first run, on every other address.
 
 Both draw in `FocusLayout`, with no tabs and no sidebar; the legal pages open
-in either, in `PublicLayout`. While the phase is `deleting`, `useBoot` doesn't
-start the tracker store, and `AppRoot`'s effects that read or write the
-account do nothing (the foreground resync, reminders, the level, goal and
-double-stop watchers, preferences sync, the failed-load prompt, the keyboard
-layer). `AppRoot` hands `useAppUpdater` `busy`, so an app update never reloads
-the page under it.
+in either, in `PublicLayout`, with a way back that says Back. While either
+holds, `useBoot` doesn't start the tracker store, and what `AppRoot` runs for
+the account isn't there (the foreground resync, reminders, the level, goal and
+double-stop watchers, preferences sync, the sign-in and failed-load prompts,
+the keyboard layer). `AppRoot` hands `useAppUpdater` `busy`, so an app update
+never reloads the page under it.
 
 **Before the gate is asked anything**, at every launch, each flag with a
 `device` part is finished (`finishClearing()`, awaited in `main.jsx` and by
@@ -261,14 +239,16 @@ What each does when it can't go on is §5.4, §6 and §9.1; what it says is
 - **The same open page or app goes on by itself** after a wait (offline, the
   host's limit). A new launch or a reload asks: "Go on deleting?" (R6). So
   does coming back from a sign-in: whoever signs in is asked.
-- **Stop** is offered in every state but Device, and in Server only once the
-  call has answered or failed. It asks once, then tells the runner to stop,
-  waits for the request that is out, removes the flag, and reloads (iOS:
-  starts the stores). What was waiting to be sent is still there and is sent.
-  If the call had worked and only its answer was lost, that launch hears it
-  from the server (§4.6).
-- **Accounts** opens the app's own sheet, in every state but Device.
-  Switching stops the runner, on both platforms: deleting goes on only while
+- **Stop** is offered in every state but Device, and in Server only while it
+  waits for a connection or once it has given up. It asks once, then tells the
+  runner to stop, waits for the request that is out, removes the flag, and
+  reloads (iOS: starts the stores). What was waiting to be sent is still there
+  and is sent. If the call had worked and only its answer was lost, that launch
+  hears it from the server (§4.6). On iOS a Stop that comes just after the
+  server's yes ends in Done.
+- **Accounts** opens the app's own sheet, wherever there is a Stop, and in the
+  tab of §4.5. Switching stops the runner, on both platforms: deleting goes on
+  only while
   the person is in that account, and the words say so. A sign-in that is given
   up (the host's page never opens, the browser's Back) leaves the page at the
   question. In Accounts and in
@@ -278,8 +258,8 @@ What each does when it can't go on is §5.4, §6 and §9.1; what it says is
   "Sign in again to go on.", through
   `oauthClient.signIn(did, { redirectPath: '/' })`. **The DID, never the
   handle**: a handle can have changed hands while a deletion waited. The
-  Welcome back rows and `SignInPrompt.jsx` have the same fault today and pass
-  the DID too (`/oauth/login` already takes one).
+  sign-ins from Accounts, from the Welcome back rows and from the sign-in
+  prompt go by the DID too.
 
 ### 4.5 Tabs
 
@@ -332,7 +312,8 @@ a queue (a sign-out keeps it on purpose). So the first drain after a sign-in
 asks `describeRepo` first. When it lists nothing of ours, and the queue holds
 no `preferences` put (a first run that never synced has one waiting), the
 account was emptied since: the queue is dropped, with a toast that counts it.
-No answer waits, as offline does.
+No answer waits, as offline does. (On iOS the question outlives the app, as
+`tracker-first-drain-<did>`: it may close before the host answers.)
 
 ## 5. Deleting the records
 
@@ -351,9 +332,9 @@ and reaches nothing that belongs to whichever account is in use (§6, §14).
 3. For each collection: list up to 200 records (`listRecords`, two pages of
    100, always **from the start**: a cursor over a list being deleted from
    skips), delete them in one `applyWrites`, list again, until the list is
-   empty. Small collections may share a batch. One that has come to its end
-   three times and still gets new records is left to the next round, which
-   counts it (§5.4).
+   empty. On iOS collections of under 100 records share a batch. One that goes
+   on getting new records after it was read to its end is left, after three or
+   four times, to the next round, which counts it (§5.4).
 
    ```js
    applyWrites({ repo: did, writes: [{ $type: 'com.atproto.repo.applyWrites#delete', collection, rkey }] })
@@ -362,9 +343,10 @@ and reaches nothing that belongs to whichever account is in use (§6, §14).
 4. When the last is empty, 1 again. Done when `describeRepo` names nothing of
    ours but what §3.1 lets the runner leave.
 
-`applyWrites` is not in the app's agent yet: add it to
-`oauth-client-backend.js#_buildAgent` and `RepoAgent.swift`. The proxy passes
-it already, and `scopes.js#repoWritesOf` reads its writes.
+The call is the agent's `applyWrites` (`oauth-client-backend.js#_buildAgent`;
+`applyDeletes` in `RepoAgent.swift`), which also hands back the host's limit
+(§9.2). A round that deletes nothing while the host still names a collection
+waits 2 s: the host is catching up with itself.
 
 ### 5.2 The host's limits
 
@@ -382,14 +364,14 @@ print "about 15:40".
 
 ### 5.3 What `total` is
 
-`accountCounts(state)` (new, in `accountDeletion.js`) at Confirm, over the
-store as a whole load left it: trackers and entries for the sheet, every
+`accountCounts(state)` (`accountDeletion.js`; `DeletionCounts` on iOS) at
+Confirm, over the store as a whole load left it: trackers and entries for the sheet, every
 record of §3.1 the store holds for the bar. While `deleted <= total`: "640 of
 1,316 deleted". Past it, or with no total: "1,340 deleted".
 
 ### 5.4 When it can't go on
 
-`afterFailure(error, tries)`:
+`afterFailure` (`accountDeletion.js`, `AccountDeletion.swift`):
 
 | The answer | What it does |
 |---|---|
@@ -403,9 +385,9 @@ record of §3.1 the store holds for the bar. While `deleted <= total`: "640 of
 | the host says the account is **deactivated, suspended, taken down or gone**: `RepoDeactivated`, `RepoSuspended`, `RepoTakendown`, `RepoNotFound`, `AccountDeactivated`, `AccountTakedown` | no app can delete its records now. Says so, with Open bsky.social and **Leave the rest**, at once |
 | 5xx, or an answer that can't be read, or a 403, 404, 405 or 410 that isn't the host's own word (`HOST_UNCLEAR`, §9.2, or no name: a server in front of it) | lists and tries again after 2, 8 and 30 s; then "bsky.social isn’t answering." with Try again and **Leave the rest** |
 | any other 4xx, or a batch that failed three times | that page one record at a time with `deleteRecord`, then a new round |
-| records that still can't be deleted | goes on with the others (a page whose first 20 are all refused one by one closes its collection); then "bsky.social refused to delete 3 records." with Try again and **Leave the rest** |
-| three rounds in a row that end with new records (its own, or the server's `RECORDS_LEFT`) | "Something else is still saving [App name] records in this account…" with Try again and **Leave the rest** |
-| `RECORDS_LEFT` names collections that the next `describeRepo` doesn't | the account has moved to another host since this sign-in: §4.4's Sign in |
+| records that still can't be deleted | goes on with the others (once 20 of a collection are refused one by one and none let go, the rest of it is only counted); a record that gets no answer time after time, from a host that answers everything else, counts as refused; then "bsky.social refused to delete 3 records." with Try again and **Leave the rest** |
+| three more rounds, after the first, that still find records (its own, or the server's `RECORDS_LEFT`) | "Something else is still saving [App name] records in this account…" with Try again and **Leave the rest** |
+| `RECORDS_LEFT` names collections that the next `describeRepo` doesn't | the account has moved to another host since this sign-in: §4.4's Sign in. The web asks our server once more first, in case a record came and went between the two |
 
 A batch naming a record that is already gone fails **whole** on the reference
 host (a 500), which is why every batch comes from a list just read, and why
@@ -445,8 +427,12 @@ flag's `spaces`, the spaces cache or the snapshot names.
    for a known space it never listed, a 4xx that names why (but 401, 408,
    429, `SCOPE_MISSING` and §5.4's words about the account) says it is gone,
    and anything else that it couldn't be reached. A space that refuses
-   doesn't keep the others: the rest are done
-   first, then it is said.
+   doesn't keep the others: the rest are done first, then it is said.
+
+After **Go on without them** the web still asks once, and goes on if they don't
+load; iOS goes on without asking. If something else stops it later, Try again
+on iOS asks for them from the start; the web keeps to what was chosen for as
+long as the page is open.
 
 **Never another account's.** Before `deleteSpace` the URI is parsed
 (`spaceUri.js`) and its authority must be the flag's DID; before
@@ -459,20 +445,23 @@ it and can't be handed over. Left standing, it would keep the person's name,
 challenges and entries. The page and the confirmation name **every** group of
 theirs: "Crew km (4 people)", or "Crew km (we couldn’t see who’s in it)" when
 the members weren't read. Only one whose members were read this session, and
-are the owner alone, isn't named. For that `spaceStore.loadMembers` must tell
-a failed read from an empty one: today it stores `[]` for both.
+are the owner alone, isn't named. So `spaceStore.loadMembers` tells a failed
+read from an empty one (`membersRead[space]`). While a group is still being
+read the page leaves it out for a moment; the confirmation names it all the
+same.
 
 ## 7. Holding this device still
 
 One question, asked everywhere: `mayWrite(did)` (`src/state/deletionStore.js`;
-`DeletionFlag.mayWrite(did)` in TrackerKit, over the App Group, so the widget
+`DeletionFlags.mayWrite(_:)` in TrackerKit, over the App Group, so the widget
 and the intents can ask it). It is false when
 
-- the DID has a flag; or
+- the DID has a flag;
+- (web) this page is erasing the account; or
 - (web) `localStorage` held a session token for the DID when this page
   started with it, and doesn't now: this tab missed something. Storage that
   can't be read answers true. (A session that ran out keeps its token until
-  the next launch, so logging offline goes on as it does today.)
+  the next launch, so logging offline goes on as before.)
 
 | Asked by | When false |
 |---|---|
@@ -486,7 +475,8 @@ that is running, for 10 seconds at most: a request that never comes back
 can't keep the deletion from beginning, and what it still saves is found by
 the listing. The queue is **kept, closed**, until the Device state: a Stop
 gives it back. An open composer closes with the overlays. A clock only this
-device holds is dropped, not logged.
+device holds is never logged: on the web it goes with the device's copies, on
+iOS already here, so a Stop doesn't bring it back.
 
 ## 8. The device's copies
 
@@ -494,15 +484,16 @@ device holds is dropped, not logged.
 
 1. The Device state.
 2. `DATA_DELETED` (§4.6).
-3. **Forget** in Accounts, which leaves the queue and more behind today. When
+3. **Forget** in Accounts, which used to leave the queue and more behind. When
    changes were never sent it asks by a second press, as Sign out does for a
    clock (one made after the words had been up for 0.6 s: a double press loses
    nothing): "@b has 3 changes that were never sent. Forget it again to lose
    them." With a flag: "Deleting @b isn’t finished. Forget it again to leave
-   the rest in the account."
+   the rest in the account." With a clock only this device holds: "@b has a
+   clock running only on this device. Forget it again to discard the clock."
 
-**Then it reads back.** `outbox.getOps(did)` must answer an empty list and
-every key of the table must be absent. A failure in one doesn't stop the
+**Then it reads back.** `outbox.countStored(did)` must answer 0 and every key
+of the table must be absent. A failure in one doesn't stop the
 others. **The session token goes after all of them, the account's entry in the
 list just before it** (a page closed between the two would otherwise leave an
 account listed that nothing clears again); with a flag, the flag after that. So whatever stops it, the
@@ -516,7 +507,7 @@ again."
 
 `accountDeletion.js#DEVICE_KEYS` is this table.
 
-| Key | What it is | At sign-out today | Here |
+| Key | What it is | At a sign-out | Here |
 |---|---|---|---|
 | `tracker-backend-session-<did>`, `tracker-backend-profile-<did>` | the session token, the public profile | removed | removed |
 | `tracker-backend-did` | which account is in | moves on | moves on, when it was this one |
@@ -528,7 +519,7 @@ again."
 | `tracker-challenge-notes-<did>`, `tracker-challenges-read-<did>` | challenges' notes and what was read | removed | removed |
 | `tracker-notif-seen-<did>`, `tracker-share-<did>` | when notifications were last read; what was shared | **stay** | removed |
 | `tracker-last-clock` | one map for all accounts | **stays** | the account's entry goes |
-| IndexedDB `tracker-outbox-v2` | unsent changes | **stay** (on purpose) | `outbox.deleteAll(did)`, new: every op of the DID in one transaction, and what `held` and `lastRead` keep in memory |
+| IndexedDB `tracker-outbox-v2` | unsent changes | **stay** (on purpose) | `outbox.deleteAll(did)`: every op of the DID in one transaction, and what `held` and `lastRead` keep in memory |
 | report drafts (`reportDraftKey`, session storage; `by` names who wrote it) | an unsent report | the tab's life | removed, theirs only |
 | the push subscription | reminders | dropped when nobody else here uses it | the same (`forgetPushAccount(did)`) |
 | `tracker-deleting-<did>` | the flag | | removed **last** |
@@ -540,20 +531,20 @@ stores reset, the next account if one is signed in here, and
 
 ### 8.2 iOS
 
-| Where | What | At sign-out today | Here |
+| Where | What | At a sign-out | Here |
 |---|---|---|---|
 | Keychain `to.atpota.tracker.bff-session`, account = DID | the token | removed | removed; `active` moves on |
 | `snapshots/<did>.json` | the snapshot | removed | removed |
 | `outbox/outbox.jsonl` | unsent changes | **stay** | `removeQueued(where: { $0.did == did })`, then `forgetSent(of: did)`, which says whether the log was written anew: one that wasn't still names the account, and nothing is said to be gone |
 | `inbox/intents.jsonl` | what Siri and the widgets asked | drained (sent) | this account's lines dropped, never drained |
 | `widgets/widget-snapshot.json` | the widgets' copy | `writer.clear(did)` | the same, then every kind reloaded |
-| App Group defaults with the web's names | as 8.1 | as 8.1 | as 8.1; the clock's entry by a new `ClockMemory.forget(did)` |
+| App Group defaults with the web's names | as 8.1 | as 8.1 | as 8.1; the clock's entry by `ClockMemory.forget(did:)` |
 | `tracker-accounts` | the list | the entry stays | the entry goes (`BFFClient.forgetAccount`) |
 | `tracker-places` (`KeptPlaces`) | where each tab was | stays | removed when they are this account's |
 | `runningClock` mirror, Live Activity | the clock | removed | the same |
-| `tracker-first-drain-<did>`, new | that a queue was here when it signed in (§4.6) | | removed, as every value named for the account is |
+| `tracker-first-drain-<did>` | that a queue was here when it signed in (§4.6) | | removed, as every value named for the account is |
 | `health-device.json`, `health-overlay.json`, `health-workouts.json` | links, figures, what was agreed | removed (`forgetHealth(did:)`) | the same |
-| `health-hashes.plist` | what was saved to Apple Health | only when nobody links anything | the rows whose tracker's URI is this DID's: `HealthSync.forgetSaved(ofAccount:isAlone:)`, new |
+| `health-hashes.plist` | what was saved to Apple Health | only when nobody links anything | the rows whose tracker's URI is this DID's: `HealthSync.forgetSaved(ofAccount:isAlone:)` |
 | `*.unreadable.json`, `*.unreadable.plist` beside them | the only copy of a file that couldn't be read, perhaps another account's | stays | removed only when no other account is signed in or listed here. Otherwise read once more: if it reads, this DID's rows go; if not, it stays |
 | `exports/` in the temporary folder | shared exports | `ExportFile.clearSent()` | the same |
 | Notifications `checkin.<id>.<date>.<n>`, the Spotlight index, donations | | removed | the same |
@@ -576,8 +567,7 @@ Content-Type: application/json
 ```
 
 `recordsKept` is sent only after Leave the rest (§5.4). The answer comes after
-about 35 seconds, 80 at most: the client waits 120 (`HTTPRequest.timeout` on
-iOS; the web sets none).
+about 35 seconds, 80 at most: both clients wait 120.
 
 ```json
 { "success": true, "again": false,
@@ -597,7 +587,7 @@ iOS; the web sets none).
 | Status, code | When | The app |
 |---|---|---|
 | 200 | the server holds nothing under this account | Device |
-| 400 `BAD_REQUEST`, 405, 415 | no `did`, not a POST, not JSON | "Our server isn’t answering." Try again |
+| 400 `BAD_REQUEST`, 405 `METHOD_NOT_ALLOWED`, 415 `UNSUPPORTED_MEDIA_TYPE` | no `did`, not a POST, not JSON | §13.4's line for our server, and Try again |
 | 401 `FRONTEND_SESSION_INVALID` | no session, or one that ran out | §4.4 |
 | 409 `WRONG_ACCOUNT` | the session is another account's | reloads: the flow is for the account in its flag |
 | 409 `RECORDS_LEFT` `{ collections }` | the host still lists some | back to Records, with these names added to the list |
@@ -613,8 +603,9 @@ drive it with no Supabase; its rules are in `lib/account-delete.js`:
    `data_deleted` means this call worked before: go to 5.
 2. Unless `recordsKept`: **what the host still lists**. `describeRepo`, no
    sign-in, at the host in a **fresh** DID document (`pdsFor(did, { fresh: true })`;
-   its cache is 10 minutes, and an account may have just moved), over https,
-   without redirects, 1 MB, 8 s with the document. Only a JSON object with an array `collections`, and
+   its cache is 10 minutes, and an account may have just moved), through
+   `lib/hosts.js#ownHostFetch`: https to a public address, no redirects, 1 MB,
+   8 s with the document. Only a JSON object with an array `collections`, and
    no other account's `did`, is an answer. Any of `APP_COLLECTIONS` in it is
    `RECORDS_LEFT`. `RepoDeactivated` or `AccountDeactivated` in a JSON error
    that isn't a 5xx is `"deactivated"`; `RepoSuspended`, `RepoTakendown`,
@@ -626,8 +617,8 @@ drive it with no Supabase; its rules are in `lib/account-delete.js`:
    transaction, or nothing. `NULL` means the session had ended meanwhile:
    back to 1, once. Its `support` rows, less their `id`, are the answer's
    `billing`; the Stripe ids are what 5 cancels.
-5. At the same time: cancel Stripe (§9.5); `trackerapp_refresh_leaderboard()`
-   when 4 said `board` (a failure of either is logged and changes no answer);
+5. At the same time: cancel Stripe (§9.5, 8 s); `trackerapp_refresh_leaderboard()`
+   when 4 said `board` (26 s; a failure of either is logged and changes no answer);
    and **wait until 32 s after 4**. With the OAuth row gone nobody can write to
    the account through us, whatever a copy of this server still has cached: the
    library reads that row for every request. Only a request already under way
@@ -645,10 +636,11 @@ does, every day, and a marked session is good for a year of asking). A marked
 session no longer says whose it
 was, so nothing of the `did` in the body is touched.
 
-`backend/vercel.json` gets the rewrite, a headers block for `/account/(.*)` as
+`backend/vercel.json` has the rewrite, a headers block for `/account/(.*)` as
 `/push/(.*)` has it, and `"api/account/delete.js": { "maxDuration": 120 }`
-before the glob (check on a preview deployment that it wins). `/account/delete`
-logs the code and the counts, never the token.
+before the glob of 30 (which of the two Vercel takes is to be seen on a preview
+deployment: §21). `/account/delete` logs the code and the counts, never the
+token.
 
 **Who may.** Only the holder of a live session, for that session's account:
 
@@ -668,8 +660,8 @@ logs the code and the counts, never the token.
 | `/oauth/proxy` | on every repo or space write, beside `data` or `error`: `"limit": { "limit": 5000, "remaining": 612, "resetIn": 1840 }`, from the host's `RateLimit-*` headers. `resetIn` is seconds, `RateLimit-Reset` less the same answer's `Date`, so no clock is trusted. A 429 also has `retryAfter` (seconds, from `Retry-After`, else `resetIn`, else 60) |
 | `/api/stripe/status` | `billing`: every row not over, **in any environment** (a reviewer's Sandbox purchase too), `[{ "provider": "stripe" \| "apple" \| "patreon", "renews": true \| false \| null, "until": "2027-03-03T…" \| null }]`. Not over: `active`, `grace` or `billing_retry`, and no more than 60 days past its date |
 | `/api/appstore/verify` | takes `claim: true`; answers `unclaimed: true` (§9.6) |
-| `/oauth/proxy`, `/spaces/read` | a host's own error name that is one of ours (`DATA_DELETED`, `FRONTEND_SESSION_INVALID`, `OAUTH_SESSION_MISSING`, `SCOPE_MISSING`) becomes `HOST_ERROR`. Today a host can sign someone out of the app with one |
-| `/oauth/proxy` | a write answered 403, 404, 405 or 410 with no error name is `HOST_UNCLEAR`, its status kept: a server in front of the host said it, so nothing was refused (`backend/lib/unclear-answer.js`) |
+| `/oauth/proxy`, `/spaces/read` | a host's own error name that is one of ours (`DATA_DELETED`, `FRONTEND_SESSION_INVALID`, `OAUTH_SESSION_MISSING`, `SCOPE_MISSING`) becomes `HOST_ERROR`: before, a host could sign someone out of the app with one |
+| `/oauth/proxy` | a write to the public repo answered 403, 404, 405 or 410 with no error name is `HOST_UNCLEAR`, its status kept: a server in front of the host said it, so nothing was refused (`backend/lib/unclear-answer.js`). A write into a space passes as the host answered it, and the apps read a nameless one the same way |
 
 On the web `proxyCall` puts `limit` and `retryAfter` on the error, and the
 agent's `applyWrites` returns `{ data, limit }`; the same on iOS.
@@ -698,6 +690,11 @@ create a row: it runs inside an `AsyncLocalStorage` mark. Anywhere else `set`
 is an `UPDATE … WHERE sub`, and throws when it finds none; the library then
 revokes the tokens it couldn't store.
 
+Nor may an old sign-in's copy outlive a new one: a finished sign-in lets go of
+the session this server kept from the one before, and when a host answers a
+call with `invalid_token` the proxy reads the row again and tries once more
+with the new tokens. With no row left, that is `OAUTH_SESSION_MISSING`.
+
 ### 9.5 Stripe
 
 **Stripe never holds up a deletion.** 028 takes the account off its Stripe
@@ -708,13 +705,14 @@ account is the list of what is still to cancel**; nothing else makes one.
 refund and no last invoice (`subscriptions.cancel(id, { invoice_now: false,
 prorate: false })`), and sets it `inactive`; already cancelled or missing is
 done, but not "exists in live mode, but a test mode key was used": that one goes
-on being charged. It is called
+on being charged. Five go at a time, 6 s each, and never one of 016's
+`legacy:` rows, which names no subscription. It is called
 
 - in the endpoint, for this account's (8 s; what isn't done is `"pending"`);
 - by `/push/send`, every five minutes, after the secret is checked and
-  **before** it asks whether reminders are set up, for the 20 longest waiting,
-  beside the reminders so that a slow Stripe holds up nobody's. With Stripe
-  not set up it logs the ids, for the owner.
+  **before** it asks whether reminders are set up, for the 20 longest waiting
+  and 20 s, beside the reminders so that a slow Stripe holds up nobody's. With
+  Stripe not set up it logs the ids, for the owner.
 
 A row that never said its plan (one of 016's) is looked up first: on no
 supporter price it is another product's, so it is set `inactive` here and left
@@ -725,8 +723,8 @@ alone at Stripe.
 | The subscription | |
 |---|---|
 | has a row with no account | theirs has ended: 200, the account never looked up (`resolveUserDid` isn't called), and cancelled if it is live |
-| has no row, and its DID isn't in `trackerapp_account_dids` (we hold nothing of that account) | on a supporter price: the row is written with no account, and cancelled. It is a Checkout page paid, or an event delivered, after the deletion. On any other price: nothing is written or cancelled, since the Stripe account may sell something else to people this app has never met |
-| anything else | as today |
+| has no row, and its DID isn't in `trackerapp_account_dids` (we hold nothing of that account) | on a supporter price: the row is written with no account, and cancelled. It is a Checkout page paid, or an event delivered, after the deletion. On any other price: nothing is written or cancelled, since the Stripe account may sell something else to people this app has never met. Nor for a subscription that is over already |
+| anything else | as it always was |
 
 And in the database, so that a webhook that read the row a moment before the
 deletion can't undo it: `trackerapp_apply_entitlement` never gives an existing
@@ -742,18 +740,18 @@ We can't cancel it, and Apple goes on billing. Both apps say so before and
 after, with the way to stop it. The random ID is deleted and the purchase's
 row is left with no account, to be claimed by Restore.
 
-**Only by Restore.** Today `verify` gives a purchase nobody holds to whoever
+**Only by Restore.** `verify` used to give a purchase nobody holds to whoever
 is signed in, and the iOS app hands every renewal over by itself: the next
-account on the phone would get a public badge nobody asked for. So:
+account on the phone would have got a public badge nobody asked for. So:
 
 - a purchase that carries a random ID we don't know, held by nobody, with no
   `claim`: 200 with the caller's own `supporter`, and `unclaimed: true`. It is
   not claimed;
 - the same with `claim: true` (sent by Restore alone): claimed, and Set App
-  Account Token gives it the caller's own random ID, as `verify.js` does today
-  for a purchase with none. Then the app's own comparison of the two IDs is
-  right again;
-- a purchase with no random ID at all: as today.
+  Account Token gives it the caller's own random ID, as `verify.js` does for a
+  purchase with none. Then the app's own comparison of the two IDs is right
+  again;
+- a purchase with no random ID at all: claimed, as it always was.
 
 ## 10. The SQL
 
@@ -1150,7 +1148,8 @@ A sign-in under way for a longer DID that begins with this one goes too
 ## 11. The consumer
 
 Jetstream sends every account's `account` events whatever collections are
-asked for; `index.js#onEvent` drops them today.
+asked for. `src/router.js` hands them to `accounts.js`; before, they were
+dropped.
 
 ```json
 { "did": "did:plc:…", "time_us": 0, "kind": "account",
@@ -1159,23 +1158,24 @@ asked for; `index.js#onEvent` drops them today.
 
 ### 11.1 Events in order
 
-Today a record deleted at its host can stay in the index for ever: a create
-waits for the handle while its delete doesn't, and with two hosts the slower
-one's create puts the row back and its delete is dropped as a repeat
-(`isDuplicateDelete`). So:
+Before, a record deleted at its host could stay in the index for ever: a create
+waited for the handle while its delete didn't, and with two hosts the slower
+one's create put the row back and its delete was dropped as a repeat. (The live
+index holds some of these: §18.) So:
 
 - **every event of one DID goes one after another**, commits, identities and
   accounts, from both hosts: a chain of promises per DID, dropped when it is
   empty. Of the changes of handle that wait in it only the newest is made;
-- the 60-second filter goes. The newest `commit.rev` of each record is kept in
+- the newest `commit.rev` of each record is kept in
   memory (the last 50,000 records at least, 100,000 at most), and an event that
   isn't newer is ignored. `rev` is the repo's own, the same from both hosts,
   and a delete carries it;
 - in one batch the deletes go before the upserts. The second host's copy no
   longer writes a row twice, so a write the database didn't answer is tried
-  twice more, and while it answers nothing at all (or doesn't take our key) the
-  writer waits for it: a delete that came in those minutes would never be heard
-  again. What one record does (a date that is none, an address too long for its
+  again after 1 s and after 5 s, and while it answers nothing at all, is
+  overrun (429, or a 5xx past 500) or doesn't take our key (401) the writer
+  waits for it, asking every 15 s: a delete that came in those minutes would
+  never be heard again. What one record does (a date that is none, an address too long for its
   index, a value nested too deep to be sent) costs that record, not its batch,
   which holds other people's;
 - over 16 MB, as they weigh in memory, of records that aren't written yet, both
@@ -1187,8 +1187,8 @@ one's create puts the row back and its delete is dropped as a repeat
   account, would be lost at a restart. The file is replaced whole: one cut off
   half way reads as none, and everything while the consumer was down is lost;
 - a delete in a collection that notifies also deletes the notification it
-  caused (`reason_uri`), which holds a copy of the record and is left behind
-  today.
+  caused (`reason_uri`), which holds a copy of the record and used to be left
+  behind.
 
 ### 11.2 An account's notice
 
@@ -1243,7 +1243,7 @@ owner came back and deleted it.
 
 **Once a day**, and a minute after launch: `trackerapp_sweep_sessions()`; then
 each away account is asked about again and the table above followed (10 s
-each); then `trackerapp_refresh_leaderboard()`, which nothing calls today.
+each); then `trackerapp_refresh_leaderboard()`, which nothing called before.
 The 7 days need that day's own answer; after 90, anything but an active
 account is enough, so a host that has gone quiet doesn't keep a row for ever.
 A notice still being asked about when the consumer stops is lost, and the
@@ -1271,9 +1271,8 @@ The leaderboard is worked out again when a call said `board`, at most once in
 
 ### 11.4 Reading an account again
 
-`backfill.js`'s `ingest` and `listRecords` move to `src/ingest.js`, and
-`resolvePds` to `src/hosts.js` with the questions to a host, used by both. A
-host is a stranger's, so: at most 50,000 records, 100 MB and 10 minutes for one
+`src/ingest.js` does it, and `src/hosts.js` asks a host its questions;
+`backfill.js` uses both. A host is a stranger's, so: at most 50,000 records, 100 MB and 10 minutes for one
 account; a cursor seen before ends it; only `https` to a public address, by
 name, without redirects; 256 KB an answer, 5 MB and 300,000 values a page of
 records (10 MB of `{},` take 225 MB once read, and the process has 256); a queue
@@ -1298,14 +1297,15 @@ there.
 - **Which server**: `issuer` from `/oauth/session` (§9.2), else
   `identityService.js#resolveSignInHost(did)` (the same on iOS). For
   `*.host.bsky.network` that is `bsky.social`. With neither, the button is off
-  with "Your host didn’t answer. Try again."
+  with "Your host didn’t answer. Try again.", its last two words a button (on
+  iOS a button beside it).
 - **Which path**: `config/pdsHosts.js` (and `PDSHosts.swift`) may give a host
   an `accountPath`, `/account/u/<did>/manage` with the DID filled in: the page
   with Delete account on it, for **this** account. For the rest `/account`.
   The deeper one matters: `/account` opens whichever account the browser is
   signed in to there, and that can be another of theirs. It is in the
   reference host's source since August 2026; §19.4 is to see it work before a
-  host is given one.
+  host is given one. None has one yet.
 - **The words name the account**, whichever path: "Make sure it says @b
   there."
 - When the host deletes the account the network tells our index, and the
@@ -1334,11 +1334,12 @@ Store, `SupportModel.store`, in any environment):
 | Line | When |
 |---|---|
 | "Apple goes on billing your support until you cancel it." with **Manage subscription** | the App Store's is live and `renews` is true or null |
-| "Your App Store support ends on 3 March. Apple won’t bill it again." | live, `renews: false` |
+| "Your App Store support ends on 3 March. Apple won’t bill it again." (no date known: "is ending") | live, `renews: false` |
 | "Patreon goes on billing until you cancel there." | Patreon's is live |
-| "If you pay for support through the App Store or Patreon, it goes on billing until you cancel it there." with Manage subscription on iOS | the status couldn't be read |
+| "If you pay for support through the App Store or Patreon, it goes on billing until you cancel it there." with Manage subscription on iOS | the status couldn't be read; on iOS also beside a line of StoreKit's, since Patreon may still be theirs |
 
-Manage subscription is `AppStoreSupport.manage()` on iOS and
+No line before the status has been asked for. Manage subscription is
+`AppStoreSupport.manage()` on iOS and
 `https://apps.apple.com/account/subscriptions` on the web.
 
 **Delete my [App name] data** (Section)
@@ -1353,7 +1354,7 @@ Manage subscription is `AppStoreSupport.manage()` on iOS and
 | "Your private space, and what you added to groups" | they have either |
 | "What our server keeps under your account: sign-ins, reminders, reports you sent and supporter status" | always |
 | "What’s on this device" | always |
-| "2 groups you made, for everyone in them: Crew km (4 people), Sunday swims (we couldn’t see who’s in it)." | §6 |
+| "2 groups you made, for everyone in them: Crew km (4 people), Sunday swims (we couldn’t see who’s in it)." (one: "1 group you made, for everyone in it: …"; without a name: "A private group") | §6 |
 | "Challenges you made end for everyone. The trackers people joined with stay theirs." | they made one |
 | "You stay on the member list of groups you’re in until their owners remove you." | they are in someone else's |
 | "Your support through Stripe ends. The days left aren’t refunded." | Stripe's is live |
@@ -1420,6 +1421,10 @@ page.
 
 **Keep it** (`secondary`) · **Delete it all** (`primary`; busy: "Checking")
 
+After "Our server isn’t answering, so nothing is deleted yet." the button reads
+**Try again**. Offline the sheet says "You’re offline." While it checks, nothing
+closes it; Back leaves the page all the same, and then nothing begins.
+
 ### 13.3 While it goes on
 
 `DeletingAccount.jsx`, `data-screen="deleting"`. h1 **Deleting your data**,
@@ -1457,10 +1462,10 @@ Accounts are on every row after them but the last. "Leave the rest" is
 
 | When | Line | Also |
 |---|---|---|
-| nowhere to keep the flag | "This browser won’t let [App name] save anything, so it couldn’t go on after a stop. Try another browser." | |
+| nowhere to keep the flag | "This browser won’t let [App name] save anything, so it couldn’t go on after a stop. Try another browser." (iOS: "This device won’t let [App name] save anything, so it couldn’t go on after a stop.") | |
 | our server, before it begins | "Our server isn’t answering, so nothing is deleted yet." | Try again |
 | offline | "You’re offline. It goes on when you’re back." | |
-| the host's limit | "bsky.social limits how much can be deleted at a time. It goes on at about 15:40 if this page is still open." (another day: "tomorrow at about 09:10"; iOS: "if [App name] is still open") | |
+| the host's limit | "bsky.social limits how much can be deleted at a time. It goes on at about 15:40 if this page is still open." (another day: "tomorrow at about 09:10", "on Sunday at about 09:10"; iOS: "if [App name] is still open") | |
 | the host doesn't answer | "bsky.social isn’t answering." | Try again · Leave the rest |
 | the host refused some | "bsky.social refused to delete 3 records." | Try again · Leave the rest |
 | deactivated | "Your account is deactivated at bsky.social, so its records can’t be deleted now. Reactivate it and come back, or delete the whole account there." | Open bsky.social · Try again · Leave the rest |
@@ -1470,7 +1475,7 @@ Accounts are on every row after them but the last. "Leave the rest" is
 | something writes meanwhile | "Something else is still saving [App name] records in this account, such as another device or an agent. Close it there, then try again." | Try again · Leave the rest |
 | spaces | "Your private spaces didn’t load, so they aren’t deleted yet." | Try again · Go on without them (after three) |
 | our server, at the end | "Our server isn’t answering, so what it keeps isn’t deleted yet." | Try again |
-| this device | "This device wouldn’t let go of everything. Close other tabs and try again." (iOS: "Try again.") | Try again · Not now (it is tried at the next launch) |
+| this device | "This device wouldn’t let go of everything. Close other tabs and try again." (iOS: "Try again.") | Try again · Not now (it is tried at the next launch; on the web Accounts instead, for someone who has signed in as that account again) |
 
 After three tries the host's, the spaces' and the server's rows also say "If
 it keeps failing, write to contact@atpota.to." (`CONTACT_EMAIL`): something to
@@ -1494,7 +1499,7 @@ With anything in the note's `left` (§4.1):
 
 | `left` | Line |
 |---|---|
-| `records: 'refused'`, a count | "3 records bsky.social refused to delete. They’re still in your account." |
+| `records: 'refused'`, a count | "3 records bsky.social refused to delete. They’re still in your account." (no count: "Some records …") |
 | `records: 'deactivated'` | "Your records, because your account is deactivated at bsky.social. Reactivate it, sign in here and choose Delete account again, or delete the whole account there." |
 | `records: 'barred'` | "Your records, because bsky.social doesn’t let any app change this account now. Only bsky.social can delete them." |
 | `records: 'silent'` | "Perhaps your records: bsky.social didn’t answer. When it does, sign in here and choose Delete account again." |
@@ -1528,45 +1533,48 @@ Then, in either case, each only when it is so:
 | Accounts, a flagged account | "Deleting isn’t finished" |
 | Welcome back, the same | "Deleting isn’t finished. Sign in to go on." |
 | Forget, first press | §8 |
+| Forget, a clock only on this device | §8 |
 | iOS, an intent or a control meanwhile | "You’re deleting this account’s data." |
 | iOS, Support the app, `unclaimed` | "This Apple Account pays for support that isn’t linked to an account. Restore it to this one?" with **Restore** |
+
+### 13.7 Small words
+
+Said here once, since they come up wherever they are needed:
+
+- **One of a thing:** "1 record is gone", "1 record was deleted", "It’s still in
+  your account", "1 change that was never sent is gone", "1 change waiting here
+  wasn’t sent", "Forget it again to lose it".
+- **Nothing deleted yet when it is stopped:** "Stopped. No records were deleted."
+- **What isn't known:** "Your host" and "your host" for the host, "your handle"
+  and "This account’s" for the account.
+- **While a button works:** "Stopping"; on iOS "Looking for your host".
+- **For a screen reader:** "Deleting your records." as Records begins; on iOS
+  the page's first list is named "What goes".
 
 ## 14. iOS
 
 The same contract. What is the platform's own:
 
-- **New files.** In TrackerKit `Util/You/AccountDeletion.swift` (the model and
+- **Its files.** In TrackerKit `Util/You/AccountDeletion.swift` (the model and
   the shapes) and `AccountDeletionWords.swift` (§13's words),
   `Services/AccountDeletionRunner.swift` (an actor made for one DID),
   `Store/DeletionFlag.swift`, `Store/AccountDeletionModel.swift` (what the
-  screens press) and `Store/TrackerStore+Deletion.swift` (the store held still,
-  and emptied); in the app
-  `Screens/Settings/DeleteAccountView.swift` and `DeletingAccountView.swift`.
-- **Changed.** In TrackerKit `Net/BFF/BFFClient.swift`, `Net/BFF/RepoAgent.swift`,
-  `Store/StoreSignOut.swift`, `Store/TrackerStore.swift` and its drain,
-  `Store/IntentInbox.swift`, `Store/ShareLedger.swift`,
-  `Store/Social/SupportModel.swift`, `Services/SupporterService.swift`,
-  `Util/Shell/GatePhase.swift`, `Util/You/SettingsRows.swift` (`deleteAccount`
-  last in `.account`), `Util/Auth/AccountList.swift`, `Util/Auth/PDSHosts.swift`,
-  `Util/Time/ClockMemory.swift`, `Util/Social/SupportSheetModel.swift` and
-  `SupportWords.swift`; in the app `App/AppRootView.swift`,
-  `App/AppContainer.swift`, `App/AccountChangeHub.swift`, `App/KeptPlaces.swift`,
-  `App/Effects/SignInPrompt.swift`, `App/Intents/`, `Platform/Health/`,
-  `Platform/Background/BackgroundTasks.swift` (`withBackgroundTime` is private
-  there today), the widgets' inbox writer,
-  `Platform/Notifications/ReminderSync.swift`, `Platform/Store/AppStoreSupport.swift`,
-  `Screens/Accounts/`, `Screens/Auth/SignInView.swift`, `Screens/Settings/`.
+  screens press), `Store/TrackerStore+Deletion.swift` (the store held still,
+  and emptied) and `Util/Auth/AskedAgain.swift` (a press answers only words
+  that were up for 0.6 s); in the app `Screens/Settings/DeleteAccountView.swift`,
+  `DeleteAccountViewModel.swift` and `DeletingAccountView.swift`.
 - **The runner belongs to a DID, not to whoever is in.** It sends through
-  `BFFClient.agent(as: did)` and its own `SpaceService(did)`, and never touches
-  `SpaceStore` or `TrackerStore`: those are bound again to the next account in
-  the same process, and a runner that woke then would delete **that** account's
-  groups. Switching, signing out and `sessionEnded` cancel it and wait for the
-  request that is out.
-- **Leaving.** `StoreSignOut.Leaving` gains `.erased(inUse:)`, sent by the Device
-  state, by `DATA_DELETED` and by Forget (`.forgotten` stays for signing out of
-  another account). `eraseAccountOnDevice(did)` is `leaving(did, .erased)`,
-  then §8.2's rows, then the read back; for the account in use it then goes on
-  as `resetAfterSignOut`.
+  `BFFClient.agent(as: did)` and a `SpaceService` of its own over it, and never
+  touches `SpaceStore` or `TrackerStore`: those are bound again to the next
+  account in the same process, and a runner that woke then would delete
+  **that** account's groups. Before the app leaves an account
+  (`AuthSession.beforeLeaving`) it is told to stop, and the request that is out
+  is waited for, never cancelled.
+- **Leaving.** `StoreSignOut.Leaving.erased(inUse:)` is sent by the Device
+  state, by `DATA_DELETED` and by Forget (`.forgotten` is for signing out of
+  another account). `StoreSignOut.eraseAccountOnDevice(_:inUse:)` sends it,
+  then does §8.2's rows, then reads back, each handler's own part too
+  (`stillHolds`); the app then goes on as after a sign-out.
 
   | Handler | `.erased` |
   |---|---|
@@ -1580,124 +1588,97 @@ The same contract. What is the platform's own:
   and the health refresh task. An intent or a control for this account answers
   "You’re deleting this account’s data." and writes nothing. Reminders already
   planned stay until the Device state, as they do on the web.
-- **In the background.** The batch in flight, or the server's call, is
-  finished under `withBackgroundTime`, and the rest waits for the app. A
+- **In the background.** Each request that is out is finished in time of its
+  own (`BackgroundTasks.finishing`), and the rest waits for the app. A
   background task never deletes.
+- **Try again after our server** (§13.4) asks our server alone, which looks at
+  the host itself; the web starts again from the records.
 - **Subscriptions.** The App Store's line comes from `SupportModel.store`
   (StoreKit): subscribed, in grace or in billing retry, whatever account it is
   linked to, in any environment. Restore sends `claim: true`; an `unclaimed`
   answer is a state of `SupportSheetModel` of its own, drawn before
   `isLinkedElsewhere` (§9.6, §13.6).
+- **An App Store subscription that has run out** has no line: Apple bills
+  nothing any more.
 - **A sample account** (`-fixture`) has the page, and deletes against the
-  fixtures' fake server.
+  fixtures' fake server (`Store/Preview/PreviewDeletion.swift`; the launch
+  arguments `-deleting`, `-deletes` and `-keep`, `docs/ios/README.md` A4.3).
 
-## 15. Other documents that change
+## 15. What else says it
 
-### 15.1 `src/constants/legal.js` (the web part)
+### 15.1 The policy (`src/constants/legal.js`)
 
-The builder writes the lines; `POLICY_DATE` is moved at the release, to its
-day, and never before §17's step 4: a policy mustn't promise what isn't there.
-The longest each can take: a silent host is found within 8 days (the weekly
-look starts on a day's), then 30 days and a day; an account that is gone with
-no notice heard within 8, then 7 and one; a sign-in step an hour, then the
-day's sweep.
+The privacy policy and the terms say all of this in their own words, and
+`check-you` holds their periods to these. **`POLICY_DATE` hasn't moved: it goes
+to the day of the release, never before §17's step 4.** A policy mustn't promise
+what isn't there. What each promise rests on, at the longest:
 
-```js
-// PRIVACY, 'What you save in your account': the Deleting item becomes
-'**Deleting:** you can delete a tracker, an entry, or your {app} data as a whole (Settings, under [[Delete account|/settings/delete-account]]). Copies other services already made may remain.',
+| It says | What keeps it |
+|---|---|
+| a record or an account deleted: "once the network tells us, or within about six weeks if your account host stops answering us and the network has nothing new from your account" | a silent host is found within 8 days (the weekly look starts on a day's), then 30 days and a day |
+| "if your account host deletes your account, we delete what our server keeps under it, within about two weeks" | with no notice heard, found within 8 days, then 7 and one |
+| deactivated, suspended or taken down: "check with your host once a day, and delete the rest after 90 days" | §11.2, §11.3 |
+| "Sign-in steps in progress are deleted within about a day" | a step's hour, then the day's sweep |
+| "keep a mark that they ended for a year" | §9.3 |
+| "The App Store random ID: until you delete your [App name] data" | §3.2 |
+| the reports you sent go; those others sent about you stay | §3.2 |
 
-// PRIVACY, 'What our server keeps': in the Sign-in item, the sentence on steps becomes
-'… Sign-in steps in progress are deleted within about a day. …',
+### 15.2 App Review
 
-// PRIVACY, 'What our server keeps': the end of the Reports item becomes
-'… We keep a report as long as we need it to review and act on it. Deleting your {app} data deletes the reports you sent, but not those others sent about you.',
-
-// PRIVACY, 'What our server keeps': the end of the Index item becomes
-'… When a record is deleted from an account, or the account itself is deleted, deactivated, suspended or taken down, we remove our copy once the network tells us, or within about six weeks if your account host stops answering us and the network has nothing new from your account.',
-
-// PRIVACY, 'On your device': the end of the first paragraph becomes
-'Signing out removes the session token. Deleting your {app} data clears that account from the device you do it on, and from your other devices the next time they connect while signed in. On a device you’ve signed out of, forget the account in Accounts. Clearing your browser’s data for {app} removes the rest.',
-
-// PRIVACY, 'Your choices': the first item becomes two
-'Delete any tracker or entry in the app, or delete records with your account host.',
-'Delete your {app} data in Settings, under [[Delete account|/settings/delete-account]]: your records, what our server keeps under your account, and the copy on your device. The same page opens your account host’s own, where you can delete the whole account.',
-
-// PRIVACY, 'Your choices': the last item becomes
-'Ask us what we hold about you, or to delete any one thing we keep, through the [[Contact page|/contact]].',
-
-// PRIVACY, 'How long we keep data': these four replace theirs, and one is new
-'**Our index of public records:** we keep a copy only while the original exists. When you delete a record or your account, we remove our copy once the network tells us.',
-'**Sign-in sessions:** until you sign out, or 30 days for a session token. When you delete your {app} data we take your account ID off them, and keep a mark that they ended for a year, so your other devices can clear themselves.',
-'**Supporter records:** we keep them after your support ends, marked as ended, along with the log of updates for App Store support. When you delete your {app} data we take your account ID off them. Stripe, Apple and Patreon keep their own billing records.',
-'**The App Store random ID:** until you delete your {app} data, whether or not you went on to support {app}, because a purchase made with it later must still find your account.',
-'**Reports:** as long as we need them to review and act on them. Those you sent go when you delete your {app} data.',
-'**Accounts that are gone:** if your account host deletes your account, we delete what our server keeps under it, within about two weeks. If the account is deactivated, suspended or taken down, we remove our copy of its public records and its reminders, keep your account ID and check with your host once a day, and delete the rest after 90 days.',
-
-// TERMS, 'Ending': the first sentence becomes
-'You can stop using {app} at any time: sign out, or delete your data in Settings under Delete account. Support bought through the App Store or Patreon goes on until you cancel it there.',
-```
-
-### 15.2 `docs/ios/app-review.md`
-
-- **Yours to do**, item 1: answered; point to this file. The demo account
-  (item 6) needs a second one, to delete.
-- **What review may object to**, Account deletion: the options (a), (b) and
-  (c) go; what is left is the risk in §19.4.
-- **Lines the privacy policy needs**: "how an account is deleted" is written.
-- **Notes for App Review**, in the second part (both parts fit 4,000
-  characters together, so count):
-
-```text
-DELETING AN ACCOUNT (5.1.1(v)): You, then All settings, then Delete account. "Delete my [App name] data" deletes what this app keeps in the account, on our server and on the device, in the app, and says when it is done. A subscriber is told that Apple goes on billing, with a button to manage the subscription. The account itself belongs to the person's account host (for example Bluesky) and works in other apps, so "Delete my whole account" opens that host's own account page in Safari: no app can delete it for them. To try it, use the second account in the sign-in notes.
-```
+`docs/ios/app-review.md`: the paragraph DELETING AN ACCOUNT in the notes, a
+second demo account to delete, and what is left of the risk (§19.4).
 
 ### 15.3 The rest
 
-For whoever coordinates, once the three parts are in; no builder edits these.
-
-| File | Change |
+| File | What it has |
 |---|---|
 | `docs/design/decisions.md` | D-32 · Deleting an account |
-| `docs/design/spec.md` | §6 Settings: the row and the page; §10.36, not drawn |
-| `docs/design/data-map.md` | the page, the two phases, the endpoint |
-| `docs/design/plan.md` | a phase for this, with §17 as its steps |
-| `docs/SETUP.md` | §1: 028, and its place in the order; the consumer's daily and weekly looks |
-| `docs/MODERATION.md` | §1: a report goes with whoever sent it |
-| `docs/SUPPORTERS.md` | §9.5 and §9.6: a row with no account; `claim` |
-| `docs/SPACES.md` | §6, what a deletion does to a space; once spaces were on, keep them on |
-| `docs/ios/port/00`, `03`, `11`, `13`, `24`, `25` | the ruling (C-248 or the next free); the endpoint and the shapes; the gate's phases; the row and the page; Restore's `claim`; what is forgotten of Apple Health |
-| `docs/ios/README.md`, `CLAUDE.md` | owner decisions; the SQL's range, the endpoint, the check scripts, a Status paragraph |
+| `docs/design/spec.md` | §6 "Delete account", §10.36 |
+| `docs/design/data-map.md`, `architecture.md` | the page, the two phases, the endpoint; the rules for whoever adds a store, a key, a collection or a table |
+| `docs/design/plan.md` | Phase 11, with §17 as its steps |
+| `docs/SETUP.md` | 028 and its place in the order; the consumer's daily and weekly looks |
+| `docs/MODERATION.md`, `docs/SUPPORTERS.md`, `docs/SPACES.md` | a report goes with whoever sent it; a payment's row with no account; what a deletion does to a space |
+| `docs/ios/port/00`, `03`, `11`, `13`, `24`, `25` | the ruling and the paths; the endpoint; the gate; the row and the page; Restore's `claim`; Apple Health |
+| `docs/ios/README.md` | the owner's steps, with the commands |
 
-## 16. Checks to write
+## 16. The checks
 
 | Where | Name | What must fail it |
 |---|---|---|
-| web | `scripts/check-account-deletion.mjs`, new | **a collection** in `lexicons/`, `TRACKER_COLLECTIONS`, `SPACE_ONLY_COLLECTIONS` or `SPACE_COLLECTIONS` that §3's order hasn't, or the other way; **a storage key** (what `src/` and `oauth-client-backend.js` hand to `localStorage`, `sessionStorage` and `indexedDB`) that §8.1's table hasn't; a space type in `lexicons/` with no rule |
-| | the same, the model | every row of §4.3, §5.4, §6 and §9.1; "Your data is deleted" with anything in `left`; a flag written once it is gone (Stop during a batch); an unreadable flag begun without a question; 0, 1, 200, 201 and 30,000 records over a fake host that drops the connection, answers 429 or 500, or refuses a record at any call; a collection the sign-in doesn't cover, once and not for ever; anything outside `to.atpota.tracker.` sent; a clock a day out changing a wait; every word of §13, singular and plural |
-| | the same, the store bundled | with a flag, or with no token: an op queued, a drain, a load; a Stop that loses the queue; a launch between any two keys of Device that shows Done before the rest is cleared; `deleteAll` that fails while Done says gone; another account's ops or keys touched |
-| | the same, the client | `DATA_DELETED` at each of the four places, with and without a flag, and from a proxy (nothing happens); a sign-in between the question and its answer; the first drain after a sign-in with the account emptied, with a first run waiting, and with no answer |
-| | `check-shell`, `check-you`, `check-spaces` | the two phases; the row last in Your account, on Settings only; the policy's lines; groups of theirs, others' and none, members unread, `listed: false` |
+| web | `scripts/check-account-deletion.mjs`, part `lists` | **a collection** in `lexicons/`, `TRACKER_COLLECTIONS`, `SPACE_ONLY_COLLECTIONS` or `SPACE_COLLECTIONS` that §3's order hasn't, or the other way; **a storage key** (what `src/` and `oauth-client-backend.js` hand to `localStorage`, `sessionStorage` and `indexedDB`) that §8.1's table hasn't; a space type in `lexicons/` with no rule |
+| | part `model` | every row of §4.3, §5.4, §6 and §9.1; "Your data is deleted" with anything in `left`; a flag written once it is gone; every word of §13, singular and plural |
+| | part `runs`: the app's own client, stores, runner and gate over a fake host and server (`scripts/deletion-world.mjs`) | at EVERY call in turn: the connection dropped before and after the host did it, a 429, a 500, a page of HTML, each refusal, a Stop, a switch of account; the page closed between any two effects; 0, 1, 200, 201 and 30,000 records; an unreadable flag begun without a question; a collection the sign-in doesn't cover, once and not for ever; anything outside `to.atpota.tracker.` sent; a clock a day out changing a wait; Done shown before the rest is cleared; another account's records, ops or keys touched |
+| | part `device` | with a flag, or with no token: an op queued, a drain, a load; `DATA_DELETED` at each of the four places, with and without a flag, and from a proxy (nothing happens); a sign-in between the question and its answer; the first drain after a sign-in with the account emptied, with a first run waiting, and with no answer |
+| | part `presses` | a double press that answers words nobody has read; Back while it asks our server; a question that comes back by itself; an account that changed under an open sheet |
+| | `check-shell`, `check-you`, `check-spaces` | the two phases; the row last in Your account, on Settings only; the policy's lines and periods; groups of theirs, others' and none, members unread, `listed: false` |
 | | `scripts/preview/shoot.mjs` | `/settings/delete-account` in `--all`; `--variant deleting:<state>` for each line of §13.3 and §13.4, and `deleted:<left>`; both themes and sizes, `--axe`, `--focus-walk` |
-| backend | `scripts/check-account-delete.mjs`, new, in `npm run check` | every row of §9.1 with fake dependencies; **a table** in any `CREATE TABLE` of `sql/*.sql` that §3.2's list (kept in the script) hasn't, or that 028 doesn't name where the list says it goes; a second call that isn't 200; a token in a query, a form, a body or a cookie; `limit` from the host's headers; one of our codes from a host; `set` outside a callback making a row; each endpoint of §9.3 on the cache it may use; `accountDeletion` said before 028 is applied |
+| backend | `scripts/check-account-delete.mjs`, in `npm run check` | every row of §9.1 with fake dependencies; **a table** in any `CREATE TABLE` of `sql/*.sql` that §3.2's list (`scripts/account-tables.mjs`) hasn't, or that 028 doesn't name where the list says it goes; a second call that isn't 200; a token in a query, a form, a body or a cookie; `limit` from the host's headers; one of our codes from a host; `set` outside a callback making a row; each endpoint of §9.3 on the cache it may use; `accountDeletion` said before 028 is applied |
 | | the same, Stripe | each row of §9.5's table; a cancel that fails is tried again by `/push/send`, with reminders not set up; a `legacy:` row never sent to Stripe; a wrong or a test key taken for "already over" |
 | | `check-appstore` | reads `apply` from 028, with its `did` line; `claim` and `unclaimed` |
-| SQL | `backend/scripts/check-account-sql.mjs`, new, in `npm run check`: PGlite over 001 to 028 | two accounts' rows in every table, one deleted, the other's untouched; NULL and nothing changed for a session that ended; run twice; anon and authenticated can call nothing; `set_away` through every pair of words; §10's list; someone else's sign-in under way from a page that names the account |
-| consumer | `jetstream-consumer/scripts/check-accounts.mjs`, new, `npm run check`; `npm run measure`, events a second | each row of §11.2 with a fake host; `RepoNotFound` in HTML, or with no notice, deletes nothing that day; an event for a stranger costs one read; a create still waiting when its delete comes; the second host's late create; a row in the writer when the account goes; `active` reads again with no notification; a repo that never ends; a restart that loses an event which waited, or a row in the writer; a cursor cut off half way; a record nobody can write that costs the others of its batch; a database away for minutes; more held than the process can; a host silent to us alone; a host that lists no collections for anyone |
-| iOS | `AccountDeletionTests`, `AccountDeletionRunnerTests` (TrackerKitTests) | the model and the words beside the web's; the rounds over the fake host; **a switch while it waits: nothing of the other account's is deleted**; `TrackerCollection.allCases` in the order |
-| | `BFFClientTests`, `OutboxTests`, `StoreSignOutTests` | the client's and the store's rows above |
-| | `DeleteAccountTests` (TrackerTests) | each handler's `.erased`; every App Group key and file of §8.2 gone, the other account's there (its unreadable copies too); an intent while it goes on; the views' states, dark, large text and VoiceOver labels |
+| SQL | `backend/scripts/check-account-sql.mjs`, in `npm run check`: PGlite over 001 to 028 (without PGlite it says so and passes) | two accounts' rows in every table, one deleted, the other's untouched; NULL and nothing changed for a session that ended; run twice; anon and authenticated can call nothing; `set_away` through every pair of words; §10's list; someone else's sign-in under way from a page that names the account |
+| consumer | `jetstream-consumer/scripts/check-accounts.mjs`, `npm run check`; `npm run measure`, events a second | each row of §11.2 with a fake host; `RepoNotFound` in HTML, or with no notice, deletes nothing that day; an event for a stranger costs one read; a create still waiting when its delete comes; the second host's late create; a row in the writer when the account goes; `active` reads again with no notification; a repo that never ends; a restart that loses an event which waited, or a row in the writer; a cursor cut off half way; a record nobody can write that costs the others of its batch; a database away for minutes; more held than the process can; a host silent to us alone; a host that lists no collections for anyone |
+| iOS | `AccountDeletionTests`, `AccountDeletionRunnerTests` (TrackerKitTests) | the model and the words beside the web's; the rounds over a fake host (`DeletionHost`); **a switch while it waits: nothing of the other account's is deleted**; `TrackerCollection.allCases` in the order |
+| | `DeletionOnADeviceTests`, `AuthSessionTests`, `BFFClientTests`, `StoreSignOutTests`, `AskedAgainTests` | the web's `device` and `presses` rows: the store held still, a switch at every request, a device that won't let go of a value, `DATA_DELETED` at the four places |
+| | `DeleteAccountTests` (TrackerTests), `DeleteAccountUITests` | each handler's `.erased`; every App Group key and file of §8.2 gone, the other account's there (its unreadable copies too); an intent while it goes on; Settings to Done, closed halfway and asked, at the largest text |
 
 ## 17. Order of deployment
 
-1. **`sql/028`**, proven first. Nothing calls it yet, and what runs today
-   doesn't mind its column.
+Nothing here has been done yet. The commands are in `docs/ios/README.md`,
+"Yours to do, in order".
+
+1. **`sql/028`**, after §10's questions to the live database. Nothing calls it
+   yet, and what runs now doesn't mind its column.
 2. **The backend.** Before 028 it signs people in as ever (it reads the whole
    session row) and tells no app that it can delete (§9.2), so none begins; a
    call all the same answers `SERVER_DELETE_FAILED`, and Stripe's webhook a 500
-   for a payment it hasn't seen before. Try `/account/delete` with a throwaway
-   account.
-3. **The consumer.** Watch one deletion and one deactivation of a throwaway
-   account come through.
+   for a payment it hasn't seen before. Look at its 120 s on a preview (§21),
+   and try `/account/delete` with a throwaway account. `CRON_SECRET` and the
+   five-minute call of `/push/send`, which reminders use already, must go on:
+   they cancel what Stripe refused the first time.
+3. **The consumer**, all of `src/`: it has new files. In its first days it looks
+   at every account, one a second. Watch one deletion and one deactivation of a
+   throwaway account come through. After a new Supabase key it must be started
+   again; until then it waits, and nothing is lost.
 4. **The web app**, with the policy's lines and `POLICY_DATE` in the same
    release. Three of those lines are the consumer's work alone: the six weeks
    for a host that is silent, the accounts that are gone, and the day for
@@ -1730,6 +1711,10 @@ on the new column, and reads a marked session as signed out.
   writes is a new record in the person's own account.
 - **The index may be behind** while the consumer catches up, and can show
   what it is about to delete.
+- **Records deleted at their host before this** may still be in the live
+  index (§11.1). The weekly look takes them for an account with nothing of ours
+  left; for one that still has some, only a comparison with its host's list
+  would find them, and nothing makes one.
 - **Someone who pays on a Stripe page left open** after deleting is charged
   once, then cancelled, by a rule that can't tell them from someone who paid,
   signed out and has no public record at all, all before Stripe's event
@@ -1764,7 +1749,9 @@ Each with what the build does until told otherwise.
 5. **028, the backend and the consumer** are yours to deploy, with the three
    questions to the live database (§10) first.
 6. **Stripe in test mode**: a plan cancelled by a deletion, a Checkout page
-   paid after one, and a renewal of someone the network says is gone.
+   paid after one, and a renewal of someone the network says is gone. Rows from
+   016 named `legacy:…` hold no subscription, so a deletion can't cancel one
+   that is still live: it goes at its next event, after one charge at most.
 7. **`ENABLE_SPACES`**: once it has been on, leave it on. Off, nobody's
    private spaces can be found to be deleted, and the page can only say it
    didn't look.
@@ -1778,6 +1765,8 @@ Each with what the build does until told otherwise.
 11. **A second demo account** for App Review, made to be deleted.
 12. **Very large accounts**: the app must be open, or come back. A server
     that goes on alone is a later piece of work.
+13. **The company that hosts the consumer** isn't named under "Services we rely
+    on" in the policy. It sees everything the index does.
 
 ## 20. Turned down
 
@@ -1800,3 +1789,40 @@ So that nobody adds them back:
   that make it harder.
 - **`BGContinuedProcessingTask`** on iOS: the limit is the host's, not the
   phone's.
+
+## 21. What is not proven
+
+As of 26 December 2026. All of it ran only against fakes, and against its own
+other half: the real backend handlers over one PGlite with `001` to `028`, with
+the web's runner and the iOS one driven through them, two accounts side by side,
+and a made-up host.
+
+- **A real host.** `applyWrites` of 200 deletes, its `RateLimit-*` headers, the
+  names it gives an account that is away, spaces' `deleteSpace`: all read in
+  the reference server's source, never seen.
+- **Stripe, Apple, PostgREST, Supabase, Vercel.** No call of §9.5 and §9.6 was
+  made. `SET statement_timeout` needs PostgREST 12 or later. The SQL ran on
+  PostgreSQL 18; the live version, its privileges and what was made there by
+  hand aren't known here. Which `maxDuration` Vercel takes for
+  `api/account/delete.js`, 120 or the glob's 30, is to be looked at on a preview
+  (with 30 the second half of §9.1's step 5 would never run).
+- **The network's notices.** Jetstream's documentation says `account` events
+  reach a subscription that asks for some collections only. The consumer hasn't
+  run on the server since: its memory was tried with a heap of 256 MB on a Mac,
+  not under systemd's limit.
+- **Browsers.** Chromium only. Safari's and Firefox's Web Lock, back/forward
+  cache and refused storage were driven in fakes.
+- **Phones.** The simulator only: time in the background, the Keychain, the
+  search index, the Live Activity, the widgets and Apple Health on a device were
+  not seen, and VoiceOver's words were read, not heard.
+
+Small things known and left:
+
+- The web can stay blank for up to 40 seconds at a launch that has a device's
+  part to finish, if the browser's own database is stuck.
+- Another tab shows "Go on deleting?" for a moment before "It’s going on in
+  another tab."
+- Two readings of a returning account at a time, 10 minutes each at most: a
+  thousand that come back at once delay each other by days. Nothing is lost.
+- A pause at the host removes that account's reminders. They are set again only
+  by the person.

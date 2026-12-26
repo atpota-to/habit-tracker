@@ -510,6 +510,7 @@ the comment at the head of its file names any artboard it borrows from.
 | You | D16 | `/profile` (keep) | Level, badges, followers and following, settings rows (§10.15), All settings |
 | Edit profile | not drawn | `/profile/edit` | |
 | Settings | not drawn (D16's rows) | `/settings` (keep: Stripe's checkout returns here) | You's rows under headings, plus the few that live only here |
+| Delete account | not drawn (§10.36) | `/settings/delete-account` | From Settings' last row in Your account |
 | Blocked accounts | not drawn | `/settings/blocked` | |
 | Private spaces | not drawn | `/settings/spaces` | |
 | Invite friends | not drawn | `/settings/invites` | |
@@ -1691,6 +1692,21 @@ Just you).
   connection." The list (`tracker-accounts`) keeps only public fields: the
   DID, handle, name and avatar, and when the account was last used here.
 
+- **Delete account** (D-32; the binding contract, with every word, is
+  `docs/design/account-deletion.md`). The last row of Your account in
+  Settings, never on You. The page has two parts: *Delete my [App name] data*
+  (what goes, with counts; what stays; Download your data; Delete my data) and
+  *Delete my whole account* (what that is, and Open bsky.social, the host's own
+  page in a new tab). One confirmation says the count and names the groups that
+  go for everyone in them. Then the app is held: no places, no other screen,
+  `FocusLayout` with a bar that fills, a line for what it is doing or what
+  stopped it, Stop and Accounts. It ends on "Your data is deleted", or "Most of
+  your data is deleted" with each thing that is left. Closed half way, it asks
+  "Go on deleting?" at the next launch. In Accounts such an account reads
+  "Deleting isn’t finished", and forgetting an account now says what would be
+  lost and takes a second press. No colour marks any of it as a danger: the
+  words do.
+
 - **Signed-out public pages** (D-22, P6.19). A shared link to a profile, a
   tracker, a challenge or a check-in opens read only for someone who isn't
   signed in: what the owner's PDS and the public AppView hold, all of it
@@ -2591,7 +2607,8 @@ accessibility, product and privacy, a first-time user) led to:
     - **Signing out of another account keeps its queued writes.** Its
       snapshot, check-in times and spaces cache go, but a change it couldn't
       send stays in this device's outbox, keyed to it, and drains when it
-      signs in here again. Forgetting it doesn't drop them either.
+      signs in here again. Forgetting it does drop them, after saying how
+      many there are (D-32).
     - **A switch reloads.** Every per-account cache is keyed by DID, so the
       page reloads into the other account rather than swapping stores in
       place; a switch lands on Home (the sign-in page's Welcome back lands
@@ -2665,4 +2682,9 @@ accessibility, product and privacy, a first-time user) led to:
     and the popups that drop over the page (a search's results, the
     handle's accounts) don't fade: a mask would cut the shadow or the
     rule they draw outside themselves.
+36. **Delete account** (§6 "Delete account"; D-32). No artboard draws the
+    row, the page, its confirmation, what is drawn while it goes on, or Done:
+    they are made of the Settings pages', a sheet's and a flow's own parts.
+    What is left open is in `docs/design/account-deletion.md`: §18 (what it
+    can't do), §19 (the owner's) and §21 (what nobody has seen).
 

@@ -40,6 +40,10 @@ deferred to the social phase) — plus **Supabase**.
   tracker (§10).
 - ✅ **Every AppView migration through `sql/026_routes.sql` is applied** (§1),
   so the consumer can deploy on them (§6).
+- ▢ **Delete account** (`docs/design/account-deletion.md`): run
+  `sql/028_account_deletion.sql`, then deploy the backend, the consumer and
+  the web, in that order (§1). The commands: `docs/ios/README.md`, "Yours to
+  do, in order".
 
 The consumer / AppView (§6) stays deferred until the social phase.
 
@@ -74,6 +78,7 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/025_units.sql` | adds `dimension`/`unit_override` to `…_tracker_records` and `dimension` to `…_challenge_records`; rebuilds `…_challenge_leaderboard` so a participant whose tracker measures something else, or free text against a measured challenge, isn't scored (units, D-24 and D-25) | (alters existing) |
 | `sql/026_routes.sql` | adds `route` to `…_entry_records`: a workout entry's public route, its encoded polyline only, the ends already cut off (routes, D-28). A private route is never in an entry, so never here; also re-creates `trackerapp_feed_entries` so it carries `route` | (alters existing) |
 | `sql/027_supporters_apple.sql` | `trackerapp_supporter_entitlements` (one row per subscription: Stripe, the App Store, Patreon; 016's rows copied in), `trackerapp_appstore_accounts` (each DID's app account token), `trackerapp_appstore_notifications` (Apple's notification log), the `trackerapp_apply_entitlement` function (the ordered write path) and `trackerapp_claim_entitlement` (the only other write: fills an unclaimed purchase's DID, nothing else); 016's table becomes the private `trackerapp_supporters_016` and `trackerapp_supporters` a **view** of `did` and `status` of current supporters only (the badge; nobody who stopped, was refunded or only bought in Sandbox) | the three tables on, **no policies**, revoked from anon/authenticated → service-role only; the view SELECT for anon/authenticated; both functions EXECUTE for service_role only |
+| `sql/028_account_deletion.sql` (▢ not applied yet) | Delete account: `trackerapp_away_accounts` (who is paused, gone or silent at their host), the view `trackerapp_account_dids` (every DID we hold something of), `data_deleted` on `…_frontend_sessions` (a session that ended because its data was deleted); the functions `trackerapp_delete_account`, `…_forget_index`, `…_forget_private`, `…_set_away`, `…_next_dids`, `…_sweep_sessions`, `…_refresh_leaderboard`; `trackerapp_apply_entitlement` again, which no longer gives a deleted account's payment its DID back | the table on, **no policies**; the table, the view and every function for service_role only |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so
 > safe to re-run; run in order if applying to a fresh project — `010` first). `014`
@@ -138,7 +143,19 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 > `select 1 from information_schema.columns where table_schema = 'trackerapp' and table_name = 'trackerapp_levels' and column_name = 'referrals';`
 > Likewise `016_supporters.sql` once `027` is in: it stops at its index on
 > what is now a view (skip it when `trackerapp_supporters_016` exists).
-> `027` itself can be run again.
+> `027` itself can be run again, and then **`028` must be run after it, always**:
+> `027`'s `trackerapp_apply_entitlement` would give a deleted account's payments
+> back to it. `028` can be run again at any time.
+>
+> **`028_account_deletion.sql` is ▢ not applied.** First ask the live database
+> the three questions in `docs/design/account-deletion.md` §10 (one of them is
+> about `trackerapp_inactive_accounts` and the purge function above). Then, in
+> this order: `028`; the backend; the consumer (`jetstream-consumer/`, all of
+> `src/`); the web with the policy's lines. Until `028` is there the backend
+> doesn't offer to delete (`capabilities.accountDeletion`), and the consumer
+> says so once in its log and does the rest of its work. A backend from before
+> it takes a session that was ended by a deletion as signed out, so rolling
+> back is safe.
 > `019` truncates the tracker and entry tables, so run it before the
 > consumer has indexed anything. `025` and `026` must be in place before
 > the consumer that promotes their columns.
@@ -279,7 +296,7 @@ The `jetstream-consumer/` is authored (registry points at the `trackerapp_` tabl
 but not deployed. When social lands:
 
 1. Apply the SQL first: every AppView migration through `sql/026_routes.sql`,
-   in filename order (§1). The consumer writes the columns they add, and
+   and `028` for accounts that leave, in filename order (§1). The consumer writes the columns they add, and
    `db.js` treats a missing column as a real upsert error: deployed before
    `025`, every number tracker and challenge it indexes fails (the columns
    `dimension` and `unit_override`). Deployed before `026`, every entry it
@@ -294,6 +311,17 @@ but not deployed. When social lands:
    bare name (not a quoted string).
 4. Backfill pre-existing public records by replaying `listRecords` through the same
    row mapper (one-shot), then leave the consumer running on the firehose.
+
+**Accounts that leave.** With `sql/028` the consumer acts on the network's
+`account` notices: an account whose host says it was deleted goes from the
+index and from the server's tables; a paused, suspended or taken-down one goes
+from the index now and from the rest after 90 days; one that comes back is read
+again from its host. What it missed it finds by looking: **a day's look** (a
+minute after it starts, then every 24 hours) at the accounts that are away and
+at old sign-ins, and **a week's look** at every account, one a second. It keeps
+when it last looked in `tracker-looks.json` beside its cursor. After a new
+Supabase key it must be restarted; until then it waits and loses nothing.
+`docs/design/account-deletion.md` §11.
 
 See `jetstream-consumer/README.md` for the systemd unit and details.
 
@@ -401,7 +429,10 @@ switch says so. Nothing goes to the user's PDS.
    ```
    Each run sends the reminders that are due (a reminder more than 30 minutes
    late is skipped, not sent) and answers counts only:
-   `{ success, due, sent, gone, failed, skipped }`. Until a scheduler calls it,
+   `{ success, due, sent, gone, failed, skipped }`. The same call cancels, at
+   Stripe, what a deleted account left behind and couldn't be cancelled at once
+   (`docs/SUPPORTERS.md`), so it must go on being made even with no reminders
+   set up. Until a scheduler calls it,
    nothing is sent, though the switch can already be turned on.
 5. **Redeploy the backend** (it installs `web-push`), then check:
    `https://<backend-domain>/push/config` → `{"configured": true, "publicKey": "B…"}`.
@@ -415,7 +446,8 @@ switch says so. Nothing goes to the user's PDS.
 
 **Rows go away** when the device turns the reminder off (also when its
 notifications are blocked, or when this server says reminders are off: turning
-one off needs only Supabase), when the account signs out (`/oauth/logout`
+one off needs only Supabase), when the account's data is deleted or its host
+says it is gone or paused (`sql/028`), when the account signs out (`/oauth/logout`
 deletes every subscription of the account, as it ends every session), when a
 push service says the subscription is gone (404/410), and when the public
 check-ins record stops listing the check-in (it is never reminded about from
@@ -457,7 +489,9 @@ Optional backend env:
 atproto Spaces are alpha and off by default; `docs/SPACES.md` has the whole
 story. Set `ENABLE_SPACES=true` on the backend to request the `space:` grants
 (an authorization server that doesn't know the scope can reject the sign-in,
-so leave it off unless the account's host serves Spaces). Existing sessions
+so leave it off unless the account's host serves Spaces). Once it has been on,
+leave it on: with it off nobody's private spaces can be found any more, so
+Delete account can't delete them and says it didn't look. Existing sessions
 keep the scope they were granted: sign out and back in after turning it on.
 
 **Private fields** (P8.3, D-26) keep a form column's values in a

@@ -86,7 +86,7 @@ one.
 | `changesLeft()` → `{ pending, unkept }` | async | the active account's queued ops after a flush, and how many of them only this page holds (`outbox.countUnstored`): a reload loses those |
 | `unkeptChanges()` → number | async | the `unkept` of `changesLeft`, at once 0 when everything is stored |
 | `signOutAccount(did, { discardClock? })` → `{ ok, reason? }` | async | another account signed in here (never the active one): its backend session, token, snapshot, check-in device keys and spaces cache (`forgetAccountOnDevice`, `forgetSpacesCacheOf`); `reason: 'clock'` the first time its snapshot holds a clock only this device has. Its queued writes stay |
-| `forgetAccount(did)` → bool | | a signed-out account off the list, with what it left here |
+| `forgetAccount(did)` → bool | async | a signed-out account off this device whole (D-32, `accountDeletionService.eraseAccountOnDevice`): its list entry, its keys and its queued writes, read back; false when something wouldn't go. What it would lose is asked first: `forgetCosts(did)`, `screens/accounts/useForget.js` (two presses) |
 | `checkAccounts()` | Promise | asks the backend about every other saved token (`oauthClient.checkAccounts`); a refused one is listed signed out |
 
 Also exported: `hadSession()` → bool (`localStorage['tracker-had-session'] === '1'`),
@@ -1159,7 +1159,9 @@ through `utils/groupMaking.js`, which keeps what was made between presses),
 `nameGroup(space, { name, description? })` → bool
 (a group whose name was never written), `loadSpaceLabel(space)` → name \|
 null (cached in `labelsBySpace`), `loadMembers(space)` → `[{ did, read, write
-}]` (`[]` when refused), `addMember(space, did, access = { read: true, write:
+}]` (`[]` when refused; `membersRead[space]` is true once they were read and
+false when the read failed, for whoever must not take one for the other),
+`addMember(space, did, access = { read: true, write:
 true })` → bool, `removeMember(space, did)` → bool, `deleteGroup(space)` →
 bool, `resetSpaces({ forgetCache })` (sign-out calls it). The writers and
 loaders are NET and toast their own failures (§2.23); `allSpaceUris()`,
@@ -1430,6 +1432,29 @@ lapsed session; `utils/moderation.js#reportFailure` turns that into the sheet's
 words). The reporter is the session's DID alone (the body names none); the same
 open report again within a day answers with it. A private table, deliberately
 not a PDS record; the reported person is never told.
+
+### 3.10a `services/accountDeletionService.js` (Delete account, D-32)
+
+The contract is `docs/design/account-deletion.md`; its §9.1 has the endpoint
+and every answer. `beginDeletion({ did, client, billing, spaces, still })`
+asks the server afresh, writes the flag, holds the store still and starts the
+run; `deletionOf(did, client)` is the run of an account on this page
+(`subscribe`, `open`, `start`, `again`, `leaveRest`, `withoutSpaces`, `stop`),
+one tab at a time through a Web Lock; `pauseDeletion()` stops it for a switch
+of account. The run: the records
+(`agent.com.atproto.repo.applyWrites`, 200 deletes at a time, in
+`utils/accountDeletion.js#DELETION_STEPS`' order), the spaces,
+`oauthClient.deleteAccount(did)` (`POST /account/delete`), then
+`eraseAccountOnDevice(did, { client })`, which Forget uses too.
+`finishClearing(client)` finishes a device's part before a launch draws
+anything; `heardDeleted(did, client)` does it for an account that was deleted
+elsewhere (`oauthClient.onDataDeleted`, on the server's `DATA_DELETED`).
+
+`utils/accountDeletion.js` is pure and has the lists, what follows a failure
+and every word. `state/deletionStore.js` has the flag
+(`tracker-deleting-<did>`), the done note (`tracker-deleted`) and
+**`mayWrite(did)`**, which the store asks (`mayWriteHere`) before it writes,
+queues, sends or reads anything of an account.
 
 ### 3.11 `services/supporterService.js` (BFF)
 
@@ -2004,8 +2029,9 @@ itself, signed in or out (§5.7).
 
 ### 5.2 The gate
 
-`app/gate.js#gatePhase({ auth, store, sync, onboardingOpen })`, written on
-`<html data-app>` by `app/AppRoot.jsx` (the preview harness waits on it):
+`app/gate.js#gatePhase({ auth, store, sync, onboardingOpen, deletion })`
+(`deletion`: `{ note, clearing, flag }` from `state/deletionStore.js`), written
+on `<html data-app>` by `app/AppRoot.jsx` (the preview harness waits on it):
 
 - **booting**: the session is resolving; or signed in with the first load
   still in flight (no snapshot); or signed in, online, with a snapshot that
@@ -2026,6 +2052,14 @@ itself, signed in or out (§5.7).
   gives way to the app (`app/useBootReveal.js` over `gate.js#drawnPhase`,
   §5.5): the phase drawn, and on `<html data-app>`, stays booting until the
   app is.
+- **deleted**: this device has the done note of a deletion
+  (`tracker-deleted`): Done, whoever is signed in, until it is pressed away
+  (D-32).
+- **deleting**: the account in use has a deletion begun, or any account's
+  copies on this device couldn't be cleared at launch:
+  `screens/settings/DeletingAccount.jsx`, in FocusLayout, on every address but
+  the legal pages. In both, `useBoot` starts no store and the account's
+  effects aren't mounted.
 - **signed-out**: nobody is signed in; `gate.js#signedOutView(pathname)` says
   what the address draws: `'landing'` at `/`, `'create-account'` at
   `/create-account`, `'public'` for a public page (`nav.js#publicPageOf`,
@@ -2033,7 +2067,7 @@ itself, signed in or out (§5.7).
   (its params, `RecordRoute` and the screen's error boundary as signed in)
   and `Shell` frames it in `PublicLayout` (§5.7), and `'sign-in'` at
   `/sign-in` and every other address (it returns to the address). The phase
-  stays `signed-out` for all four, so `GATE_PHASES` is unchanged.
+  stays `signed-out` for all four.
 - **onboarding**: first run in FocusLayout, while
   `utils/onboarding.js#needsOnboarding(store, sync)` holds (an empty account a
   complete online load just confirmed) or a replay is open
@@ -2229,7 +2263,7 @@ Routes (`app/routes.jsx`, every screen lazy through `app/screens.jsx`; spec §6)
 | `/profile/edit` | Edit profile | Shell |
 | `/profile/:actor`, `/profile/:actor/:tab` | someone's profile (`:actor` is a DID or a handle; tabs in `utils/friendsProfile.js#PROFILE_TABS`, with `followers` and `following`) | Shell |
 | `/profile/:actor/:nsid/:rkey/*` and `/space/:authority/:type/:skey/:did/:nsid/:rkey/*` | `app/RecordRoute.jsx` by `app/nav.js#recordTarget`: a tracker's page (`/history` its history, `/log` the page with the log sheet open, `/edit[/:section]` its settings), a challenge, an entry (the activity page), a folder (its area's page, `screens/area/Area.jsx`, D-27; someone else's opens their profile, and a folder with a suffix or in the `/space/…` form is not found), else not found; someone else's tracker read-only through `getRecordFromPds` | Shell |
-| `/settings`, `/settings/blocked`, `/settings/spaces`, `/settings/invites` | Settings and its pages | Shell |
+| `/settings`, `/settings/blocked`, `/settings/spaces`, `/settings/invites`, `/settings/delete-account` | Settings and its pages | Shell |
 | `/notifications`, `/achievements`, `/leaderboard` | the pages under You | Shell |
 | `/sign-in`, `/create-account` | signed in, redirect to `/` (OAuth lands on the address sign-in started from) | |
 | anything else | NotFound | Shell |
@@ -2289,11 +2323,14 @@ for an offline launch), `tracker-pending-ref`, `ui-theme` (the theme cache),
 device check-in keys (`tracker-checkin-device-<did>`,
 `tracker-checkin-later-<did>`, `tracker-home-letgo-<did>`,
 `tracker-keyboard-shortcuts`, §2.7), `tracker-push-config` and
-`tracker-push-sent-<did>` (`services/pushService.js`), `tracker-friends-scope`
+`tracker-push-sent-<did>` (`services/pushService.js`),
+`tracker-deleting-<did>` and `tracker-deleted` (`state/deletionStore.js`, a
+deletion begun and one done), `tracker-friends-scope`
 (Friends' last scope), `tracker-challenges-read-<did>`
 (`hooks/useChallengeRecord.js`) and `tracker-challenge-notes-<did>`
 (`hooks/useChallengeNotes.js`), both kept in `state/challengeDevice.js` and
-forgotten when the account signs out; sessionStorage `screen-error-reload` (the
+forgotten when the account signs out; sessionStorage `tracker-erased` (what
+the page before a reload wants said), `screen-error-reload` (the
 route error page's one reload per path for a stale chunk, `app/RouteError.jsx`)
 and `report-draft:<type>:<subject>` (an unsent report kept across a sign-in,
 `utils/moderation.js#reportDraftKey`); IndexedDB `tracker-outbox-v2`/`ops`. The legacy
