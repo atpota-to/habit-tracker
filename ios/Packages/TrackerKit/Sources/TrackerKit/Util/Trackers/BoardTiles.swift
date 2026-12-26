@@ -457,12 +457,12 @@ private extension TileReader {
             ? TileActionModel(step: step, label: "Add \(JSFormat.formatNum(step, locale: page.locale)) to \(name)") : nil
         if thisWeek, let target = Kept.paceFor(t), target != 0, !target.isNaN {
             let n = today ?? 0
-            let said = "\(amount.full(n)) of \(amount.withUnit(amount.short(target))) today"
+            let said = "\(amount.full(n)) of \(amount.withUnit(amount.short(target), of: target)) today"
             return TileModel(kind: .ring, summary: "\(name), \(said)", chart: .ring(value: n, max: target, label: said), action: action)
         }
         let values = zip(cols, days).map { $0.future ? nil : $1 }
         let total = values.reduce(0) { $0 + ($1 ?? 0) }
-        let said = amount.withUnit(amount.full(total)), summary = "\(name), \(said) \(scope)"
+        let said = amount.withUnit(amount.full(total), of: total), summary = "\(name), \(said) \(scope)"
         return TileModel(kind: .bars, value: amount.full(thisWeek ? today ?? 0 : total), unit: amount.unit,
                          note: thisWeek ? "Today. \(said) this week" : "", summary: summary, chart: bars(values, label: summary),
                          action: action)
@@ -515,7 +515,7 @@ private extension TileReader {
     }
 
     /// "14.1 km".
-    private func figure(_ amount: PageAmount, _ n: Double) -> String { amount.measured(n) ?? amount.withUnit(amount.full(n)) }
+    private func figure(_ amount: PageAmount, _ n: Double) -> String { amount.measured(n) ?? amount.withUnit(amount.full(n), of: n) }
 
     /// "Monday 8.0 km, Saturday 6.1 km".
     private func dayWords(_ amount: PageAmount, _ values: [Double?]) -> String {
@@ -531,26 +531,26 @@ private extension TileReader {
         // Last week of a goal that isn't weekly: the week's own total, no
         // target.
         if !thisWeek, period != .week {
-            return TileModel(kind: .bars, value: amount.bare(weekTotal), unit: amount.readerUnit,
+            return TileModel(kind: .bars, value: amount.bare(weekTotal), unit: amount.readerUnit(weekTotal),
                              summary: "\(name), \(figure(amount, weekTotal)) \(scope)",
                              chart: bars(values, format: format(amount), label: "\(name) \(scope): \(dayWords(amount, values))"))
         }
         let current = period == .week ? weekTotal : goalCurrent
         let left = max(0, jsRound((target - current) * 1000) / 1000)
-        let since = period == nil ? page.goals.countFromDay(g, agg: "sum", tracker: t) : ""
+        let since = period != nil ? "" : GoalPace.dayText(page.goals.countFromDay(g, agg: "sum", tracker: t), now: page.now, cal: page.cal,
+                                                          locale: page.locale)
         let when = switch period {
         case .week?: scope
         case let period?: TrackerPage.scopeWords(period)
-        case nil:
-            since.isEmpty ? "so far" : "since \(GoalPace.dayText(since, now: page.now, cal: page.cal, locale: page.locale))"
+        case nil: since.isEmpty ? "so far" : "since \(since)"
         }
         let togo = period == nil || period == .week ? "" : " \(TrackerPage.scopeWords(period))"
         // What is left as its reader reads the difference.
-        let leftText = amount.change(from: current, to: target)?.text ?? amount.withUnit(amount.full(left))
+        let leftText = amount.change(from: current, to: target)?.text ?? amount.withUnit(amount.full(left), of: left)
         // A dashed bar for it only while the gap fits in a day's.
         let fits = thisWeek && today == nil && left > 0 && (period == .week || period == .day)
         let said = FigureHelpers.measuredOf(amount.holder, current, target, viewer: page.viewer)
-            ?? "\(amount.full(current)) of \(amount.withUnit(amount.short(target)))"
+            ?? "\(amount.full(current)) of \(amount.withUnit(amount.short(target), of: target))"
         return TileModel(
             kind: .bars, value: amount.bare(current), unit: "of \(amount.target(target))",
             note: left > 0 ? "\(leftText) to go\(togo)" : "Goal reached\(togo)", deskNote: period == .week ? "" : nil,
@@ -574,9 +574,9 @@ private extension TileReader {
         let note = !thisWeek ? "" : mean ? (words.isEmpty ? "average" : "average \(words)") : words
         let said = against.map { target in
             FigureHelpers.measuredOf(amount.holder, current, target, viewer: page.viewer)
-                ?? amount.withUnit("\(amount.full(current)) of \(amount.short(target))")
+                ?? amount.withUnit("\(amount.full(current)) of \(amount.short(target))", of: target)
         } ?? figure(amount, current)
-        return TileModel(kind: .bars, value: amount.bare(current), unit: against.map { "of \(amount.target($0))" } ?? amount.readerUnit,
+        return TileModel(kind: .bars, value: amount.bare(current), unit: against.map { "of \(amount.target($0))" } ?? amount.readerUnit(current),
                          note: note, summary: "\(name), \(said) \(note.isEmpty ? scope : note)",
                          chart: bars(values, format: format(amount), label: "\(name) \(scope): \(dayWords(amount, values))"))
     }
@@ -596,7 +596,7 @@ private extension TileReader {
     /// a counter draws them.
     func records(_ amount: PageAmount, _ values: [Double?], _ today: Double?) -> TileModel {
         let total = values.reduce(0) { $0 + ($1 ?? 0) }, shown = thisWeek ? today ?? 0 : total
-        let said = amount.withUnit(amount.full(total), Connections.unitFor(t, total)), summary = "\(name), \(said) \(scope)"
+        let said = amount.withUnit(amount.full(total), of: total), summary = "\(name), \(said) \(scope)"
         return TileModel(kind: .bars, value: amount.full(shown), unit: Connections.unitFor(t, shown),
                          note: thisWeek ? "Today. \(said) this week" : "", summary: summary, chart: bars(values, label: summary))
     }
@@ -611,7 +611,7 @@ private extension TileReader {
             if !Analytics.precedes(day, from) { month.append(real) }
         }
         guard let latest else { return TileModel(note: "Nothing logged yet", summary: "\(name), nothing logged yet") }
-        var out = TileModel(value: amount.bare(latest), unit: amount.readerUnit)
+        var out = TileModel(value: amount.bare(latest), unit: amount.readerUnit(latest))
         if month.count >= 2, let first = month.first, let last = month.last {
             out.kind = .trend
             out.meta = changeWords(amount, first, last)
@@ -627,6 +627,6 @@ private extension TileReader {
     private func changeWords(_ amount: PageAmount, _ from: Double, _ to: Double) -> String {
         if let ch = amount.change(from: from, to: to) { return ch.zero ? "No change this month" : "\(ch.sign)\(ch.text) this month" }
         let d = jsRound((to - from) * 1000) / 1000
-        return d == 0 ? "No change this month" : "\(d > 0 ? "+" : "−")\(amount.withUnit(amount.full(abs(d)))) this month"
+        return d == 0 ? "No change this month" : "\(d > 0 ? "+" : "−")\(amount.withUnit(amount.full(abs(d)), of: abs(d))) this month"
     }
 }

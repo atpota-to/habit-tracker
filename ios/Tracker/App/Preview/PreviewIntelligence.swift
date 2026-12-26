@@ -36,7 +36,7 @@ import TrackerKit
         if name == "hold" { return PreviewIntelligence(reads: .ready, holds: true) }
         if let state = IntelligenceState(rawValue: name) { return PreviewIntelligence(reads: state) }
         let failures: [String: IntelligenceFailure] = ["busy": .busy, "tooLong": .tooLong, "cantRead": .cantRead, "other": .other]
-        guard let failure = failures[name] else { fatalError("-intelligence \(name): not one of its states") }
+        guard let failure = failures[name] else { PreviewFixture.refuse("-intelligence \(name): not one of its states") }
         return PreviewIntelligence(reads: .ready, failure: failure)
     }
 

@@ -102,12 +102,34 @@ nonisolated final class LibraryUITests: XCTestCase {
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tokyo Story'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 60))
         row.tap()
-        let log = app.buttons["Log it"]
-        XCTAssertTrue(log.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Take it off your watchlist"].waitForExistence(timeout: 15))
         XCTAssertFalse(app.buttons["Back"].exists)
+        app.buttons["Watched"].tap()
+        let log = app.buttons["Log it"]
+        XCTAssertTrue(log.waitForExistence(timeout: 10))
         log.tap()
         XCTAssertTrue(app.staticTexts["Tokyo Story is in your diary."].waitForExistence(timeout: 15))
         XCTAssertTrue(log.waitForNonExistence(timeout: 10))
+    }
+
+    /// A film in the diary opens as it was logged; deleting it asks first.
+    @MainActor func testAFilmInTheDiaryIsDeleted() {
+        let app = open("detail:Films")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Perfect Days'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 60))
+        row.tap()
+        let delete = app.buttons["Delete"].firstMatch, keep = app.buttons["Keep it"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 15))
+        delete.tap()
+        XCTAssertTrue(app.staticTexts["Delete Perfect Days from your diary?"].waitForExistence(timeout: 10))
+        keep.tap()
+        XCTAssertTrue(keep.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(row.exists)
+        delete.tap()
+        XCTAssertTrue(keep.waitForExistence(timeout: 10))
+        app.button("Delete", beside: keep)?.tap()
+        XCTAssertTrue(app.staticTexts["Deleted from your diary."].waitForExistence(timeout: 15))
+        XCTAssertTrue(row.waitForNonExistence(timeout: 10))
     }
 
     /// A page past the last one is said under the form, in view, and the sheet
@@ -133,6 +155,7 @@ nonisolated final class LibraryUITests: XCTestCase {
         ] {
             let app = open(nil, sheet: sheet)
             XCTAssertTrue(app.buttons["Close"].firstMatch.waitForExistence(timeout: 60))
+            if sheet.hasPrefix("library:Films/") { app.buttons["Watched"].tap() }
             try assertReads(app, names, sheet)
             try auditThemes(app, sheet, isSheet: true)
         }
@@ -164,6 +187,10 @@ nonisolated final class LibraryUITests: XCTestCase {
     @MainActor private func audit(for kinds: XCUIAccessibilityAuditType, size: String) throws {
         for (sheet, button) in [("library:Books", "Cancel"), ("library:Books/Piranesi", "Save"), ("library:Films/Tokyo Story", "Log it")] {
             let app = open(nil, sheet: sheet, size: size)
+            if sheet.hasPrefix("library:Films/") {
+                XCTAssertTrue(app.buttons["Watched"].waitForExistence(timeout: 60))
+                app.buttons["Watched"].tap()
+            }
             XCTAssertTrue(app.buttons[button].waitForExistence(timeout: 60))
             try app.performAccessibilityAudit(for: kinds) { issue in
                 XCTContext.runActivity(named: "\(sheet): \(issue.compactDescription) \(issue.element?.debugDescription ?? "")") { _ in }

@@ -26,9 +26,17 @@ enum PreviewFixture {
         } catch {
             // Said at once, in the words of the flag that was wrong, rather
             // than a picture of something else.
-            fatalError("\(error)")
+            refuse("\(error)")
         }
     }()
+
+    /// Ends a launch that asks for what isn't there: words on stderr, not a
+    /// crash. XCTest takes a crash of any app of this name for its own app's,
+    /// so one here fails a test on another simulator.
+    static func refuse(_ words: String) -> Never {
+        FileHandle.standardError.write(Data("\(words)\n".utf8))
+        exit(1)
+    }
 
     private static let folder: URL? = {
         let arguments = ProcessInfo.processInfo.arguments

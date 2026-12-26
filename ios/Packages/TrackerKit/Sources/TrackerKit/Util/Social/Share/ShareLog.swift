@@ -101,8 +101,8 @@ public enum ShareLog {
             }
             out.period = goalPeriodWords(goal)
             if out.period.isEmpty {
-                let since = engine.countFromDay(goal, agg: "sum", tracker: t)
-                if !since.isEmpty { out.period = "since \(GoalPace.dayText(since, now: now, cal: cal, locale: locale))" }
+                let since = GoalPace.dayText(engine.countFromDay(goal, agg: "sum", tracker: t), now: now, cal: cal, locale: locale)
+                if !since.isEmpty { out.period = "since \(since)" }
             }
             out.total = out.period.isEmpty
             return out

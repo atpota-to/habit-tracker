@@ -144,6 +144,23 @@ private let blocks = "trackerapp_block_records", record = "com.atproto.repo.getR
         hidden.stop()
     }
 
+    /// Your own records didn't load, so only the AppView knows whom you blocked.
+    @Test func aBlockOfYoursBeforeTheStoreHasThem() async throws {
+        let social = try await world()
+        social.world.services.fail { $0.reads(.block) ? StoreWorld.error(502) : nil }
+        await social.world.signIn()
+        #expect(social.store.ownRecords == .failed)
+        social.net.rows(blocks, [["did": .string(me), "subject_did": .string(mira)]])
+        let page = RemoteTrackerModel(social.cx, uri: run)
+        page.start()
+        await social.until { page.state != .loading && page.person.name != nil }
+        #expect(page.state == .blockedByYou(who: "Mira Okafor"))
+        #expect(social.net.asked(list).allSatisfy { !$0.contains(mira) })
+        page.unblock()
+        await social.until { shown(page) != nil }
+        page.stop()
+    }
+
     @Test func aBlockThatCantBeReadHoldsThePage() async throws {
         let social = try await signedIn(), page = RemoteTrackerModel(social.cx, uri: run), out = social.net.hold(blocks)
         page.start()

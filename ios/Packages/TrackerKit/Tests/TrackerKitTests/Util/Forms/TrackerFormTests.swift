@@ -140,7 +140,12 @@ import Testing
         // Another client's Popfeed count: films only when it counts films.
         let shows = X.pick(.auto).with(#"{"connection":\#(Self.popfeed.replacingOccurrences(of: "movie", with: "tv_show"))}"#)
         #expect(F.kindOf(shows) == .auto)
-        #expect(F.kindOf(X.pick(.auto).with(#"{"connection":\#(Self.popfeed)}"#)) == .films)
+        // One set up by hand stays in From another app's form; stored, it is Films.
+        var hand = X.pick(.auto, from: books)
+        hand.connection = films.connection
+        #expect(F.kindOf(hand) == .auto && hand.connectionByHand && F.kindOf(X.pick(.films, from: hand)) == .films)
+        #expect(F.kindOf(X.draft(X.tracker(.number, "hand", X.built(hand, now: Self.now)))) == .films)
+        #expect(create(hand.with(#"{"space":"\#(Self.personal)"}"#)) == "Books and films can’t go in a private space")
     }
 
     @Test func pickingBooksOverAnotherKind() {
@@ -151,12 +156,12 @@ import Testing
         let kept = X.pick(.books, from: pages)
         #expect(kept.name == "Pages" && kept.color == "moss" && kept.prompt == "How many pages?")
         #expect(kept.goal == nil && kept.presetId == "measurement")
-        #expect(kept.config == TrackerDraft(#"{"config":{"scale":0,"unit":"books","presets":[{"id":"a","value":"5","op":"add"},{"id":"b","value":"10","op":"add"}]}}"#).config)
+        // Nothing logs one by hand, so the quick picks don't come along.
+        #expect(kept.config == TrackerDraft(#"{"config":{"scale":0,"unit":"books"}}"#).config)
         #expect(X.built(kept, now: Self.now) == X.object("""
             {"name":"Pages","prompt":"How many pages?","color":"moss","inputMethod":"value","unit":"books","scale":0,
              "connection":{"collection":"buzz.bookhive.book","metric":"count","dateField":"finishedAt",
-              "filters":[{"path":"status","op":"eq","equals":"buzz.bookhive.defs#finished"}],"connectedAt":"2026-12-17T12:00:00.000Z"},
-             "presets":[{"id":"a","value":5,"op":"add"},{"id":"b","value":10,"op":"add"}]}
+              "filters":[{"path":"status","op":"eq","equals":"buzz.bookhive.defs#finished"}],"connectedAt":"2026-12-17T12:00:00.000Z"}}
             """))
 
         let plain = TrackerDraft(#"{"config":{"scale":0,"unit":"books"}}"#).config

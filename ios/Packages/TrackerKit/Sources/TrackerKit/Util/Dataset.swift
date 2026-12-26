@@ -784,7 +784,8 @@ public struct DatasetSchema: Sendable {
     /// figure that doesn't read are left out; a yes or no is always 0 or 1.
     /// A measured column is typed in the reader's unit and stored in the
     /// base unit. `seed` is the entry the draft came from: a figure or a
-    /// moving time left as it read keeps its exact stored value.
+    /// moving time left as it read keeps its exact stored value. A figure too
+    /// large for a record to hold is left out too (`unheldFigures` names it).
     public func draftToFields(_ fields: [FieldDef], draft: RowDraft, tracker: TrackerRef? = nil,
                               seed: EntryRef? = nil) -> [FieldValue] {
         let holder = Holder(tracker)
@@ -814,33 +815,63 @@ public struct DatasetSchema: Sendable {
                 if !typed.isEmpty { push("text", .string(typed)) }
             } else if Self.hasType(f, "choice") {
                 if let val, jsTruthy(val) { push("choice", val) }
-            } else if !typed.isEmpty, case let n = jsNumber(val), !n.isNaN {
+            } else if let n = Self.typedFigure(val) {
+                var stored: Int?
                 if holder.isMeasured(f) {
                     let seeds = Self.seedValue(seed, f).map { [FigureSeed(stored: .double(jsNumber($0)))] } ?? []
-                    if let stored = FigureHelpers.typedToStored(holder.figures, n, seeds: seeds, holder.opts(f),
-                                                                viewer: viewer) {
-                        push("value", .int(stored))
-                    }
+                    stored = FigureHelpers.typedToStored(holder.figures, n, seeds: seeds, holder.opts(f), viewer: viewer)
                 } else {
-                    push("value", Self.storedNumber(n, scale: Self.scale(f)))
+                    stored = toStored(n, scale: Self.scale(f))
                 }
+                if let stored, stored.magnitude < 1 << 53 { push("value", .int(stored)) }
             }
         }
         return out
     }
 
-    /// `missingRequired(fields, draft, opts)`: the required columns the draft
-    /// leaves empty; none when the row can be saved. A yes or no always has
-    /// an answer.
+    /// Typed text that reads as a number, whatever its size.
+    private static func typedFigure(_ val: JSONValue?) -> Double? {
+        guard let val, !JSText.trim(jsString(val)).isEmpty, case let n = jsNumber(val), !n.isNaN else { return nil }
+        return n
+    }
+
+    /// `unheldFigures(fields, draft, opts)`: the columns whose typed figure is
+    /// too large for a record to hold ("1e400", past 2^53 once stored). A row
+    /// holding only one isn't a blank row.
+    public func unheldFigures(_ fields: [FieldDef], draft: RowDraft, tracker: TrackerRef? = nil,
+                              seed: EntryRef? = nil) -> [MissingField] {
+        let written = writtenKeys(fields, draft, tracker, seed)
+        return fields.filter { isUnheld($0, draft, tracker, written) }.map(Self.missing)
+    }
+
+    /// `missingRequired(fields, draft, opts)`: the columns to fill in before
+    /// the row can be saved, none when it can: the required ones the draft
+    /// leaves empty, and any holding a figure too large to keep. A yes or no
+    /// always has an answer.
     public func missingRequired(_ fields: [FieldDef], draft: RowDraft, tracker: TrackerRef? = nil,
                                 seed: EntryRef? = nil) -> [MissingField] {
-        let written = draftToFields(fields, draft: draft, tracker: tracker, seed: seed).map { $0.raw["key"] }
+        let written = writtenKeys(fields, draft, tracker, seed)
         return fields
             .filter { f in
-                jsTruthy(f.raw["required"]) && !Self.hasType(f, "toggle")
-                    && !written.contains { Units.jsSame($0, f.raw["key"]) }
+                jsTruthy(f.raw["required"]) && !Self.hasType(f, "toggle") && !Self.holds(written, f)
+                    || isUnheld(f, draft, tracker, written)
             }
-            .map { MissingField(key: Self.keyText($0), label: Self.nameText($0)) }
+            .map(Self.missing)
+    }
+
+    private func writtenKeys(_ fields: [FieldDef], _ draft: RowDraft, _ tracker: TrackerRef?, _ seed: EntryRef?) -> [JSONValue?] {
+        draftToFields(fields, draft: draft, tracker: tracker, seed: seed).map { $0.raw["key"] }
+    }
+
+    private static func holds(_ written: [JSONValue?], _ f: FieldDef) -> Bool {
+        written.contains { Units.jsSame($0, f.raw["key"]) }
+    }
+
+    private static func missing(_ f: FieldDef) -> MissingField { MissingField(key: keyText(f), label: nameText(f)) }
+
+    private func isUnheld(_ f: FieldDef, _ draft: RowDraft, _ tracker: TrackerRef?, _ written: [JSONValue?]) -> Bool {
+        guard !["toggle", "text", "choice"].contains(where: { Self.hasType(f, $0) }), !Holder(tracker).isMoving(f) else { return false }
+        return Self.typedFigure(Analytics.codeUnitLookup(draft, Self.keyText(f))?.json) != nil && !Self.holds(written, f)
     }
 
     /// `movingError(fields, draft, { tracker })`: `movingErrorText` for a

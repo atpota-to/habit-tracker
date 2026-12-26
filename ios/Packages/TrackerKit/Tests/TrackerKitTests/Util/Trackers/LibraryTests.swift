@@ -642,7 +642,7 @@ import Testing
             line: "", stars: nil, revisit: true, reviewed: false)])
         #expect(diary.months[2].rows.map { "\($0.rkey) \($0.dayWords)" } == ["l4 31 Dec 2025"])
         #expect(Library.filmDiary(logs: [], reviews: [], now: Self.now, cal: Self.cal) == FilmDiary())
-        // The first review that names the log, or that the log names (computed).
+        // The review the log names, else the first that names the log.
         let log = Self.rec(Self.log, "z", ["creativeWorkType": "movie", "identifiers": ["tmdbId": "1"], "experiencedOn": "2026-12-01",
                                            "reviewUri": "at://d/r/2"])
         let two = [LibraryRecord(uri: "at://d/r/1", value: ["logUri": .string(log.uri), "rating": 4, "text": " "]),
@@ -650,8 +650,8 @@ import Testing
         func row(_ reviews: [LibraryRecord]) -> FilmDiaryRow? {
             Library.filmDiary(logs: [log], reviews: reviews, now: Self.now, cal: Self.cal).months.first?.rows.first
         }
-        #expect(row(two)?.stars == 4 && row(two)?.reviewed == false)
-        #expect(row(two.reversed())?.stars == 9 && row(two.reversed())?.reviewed == true)
+        #expect(row(two)?.stars == 9 && row(two)?.reviewed == true && row(two) == row(two.reversed()))
+        #expect(row([two[0]])?.stars == 4 && row([two[0]])?.reviewed == false)
     }
 
     @Test func theWatchlist() {
@@ -703,7 +703,9 @@ import Testing
         let rlog = LibraryRecord(uri: "at://d/social.popfeed.feed.log/lg", value: ["reviewUri": "at://d/social.popfeed.feed.review/9"])
         let r8 = LibraryRecord(uri: "at://d/social.popfeed.feed.review/8", value: ["logUri": "at://d/social.popfeed.feed.log/lg"])
         let r9 = LibraryRecord(uri: "at://d/social.popfeed.feed.review/9", value: [:])
-        #expect(Library.reviewFor(rlog, reviews: [r8, r9]) == r8)                                              // 11
+        // The one the log names, whatever order they came in.
+        #expect(Library.reviewFor(rlog, reviews: [r8, r9]) == r9)                                              // 11
+        #expect(Library.reviewFor(rlog, reviews: [r8]) == r8, "that one gone")
         #expect(Library.reviewFor(LibraryRecord(uri: rlog.uri, value: [:]), reviews: [r8]) == r8)              // 12
         #expect(Library.reviewFor(rlog, reviews: [r9, r8]) == r9)
         #expect(Library.reviewFor(nil, reviews: [r8]) == nil)                                                  // 13
@@ -943,13 +945,13 @@ import Testing
             "books", "Bookhive", "https://bookhive.buzz", "Books", "book", "books", "book", "buzz.bookhive.book",
             "Count the books you’ve already finished", "From your Bookhive shelf, each on the day you finished it.",
             "Books you add are saved to your Bookhive shelf, where anyone can see them.", "Add a book", "Find a book",
-            "Title, author or ISBN", "Nothing on your shelf yet.", "No books match.", "Saving to Bookhive needs your account’s say-so once.",
+            "Title, author or ISBN", "Nothing on your shelf yet", "No books match.", "Saving to Bookhive needs your account’s say-so once.",
         ])
         #expect(info(Library.films) == [
             "films", "Popfeed", "https://popfeed.social", "Films", "film", "films", "film", "social.popfeed.feed.log",
             "Count the films already in your diary", "From your Popfeed diary, each on the day you watched it.",
             "Films you log are saved to your Popfeed diary, where anyone can see them.", "Log a film", "Find a film",
-            "A film’s title", "Nothing in your diary yet.", "No films match.", "Saving to Popfeed needs your account’s say-so once.",
+            "A film’s title", "Nothing in your diary yet", "No films match.", "Saving to Popfeed needs your account’s say-so once.",
         ])
     }
 }

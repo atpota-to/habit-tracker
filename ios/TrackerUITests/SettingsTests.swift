@@ -108,6 +108,33 @@ nonisolated final class SettingsTests: XCTestCase {
         XCTAssertTrue(app.buttons["Download"].wait(for: \.isEnabled, toEqual: true, timeout: 10))
     }
 
+    /// The system asks where to keep each file, which has its name, and no further.
+    @MainActor func testDownloadAsksWhereToKeepTheFile() {
+        for (sheet, button, file) in [("data", "Download", "tracker-data"), ("agent", "Download SKILL.md", "SKILL")] {
+            let app = open("/settings", "-sheet", "setting:\(sheet)")
+            let download = app.buttons[button].firstMatch, name = app.textFields["DOCPicker.filenameTextField"]
+            XCTAssertTrue(download.waitForExistence(timeout: 60), sheet)
+            download.tap()
+            // Another process draws it, and a busy Mac is slow to start that.
+            XCTAssertTrue(name.waitForExistence(timeout: 60), sheet)
+            XCTAssertTrue(name.valueWords.hasPrefix(file), "\(sheet): \(name.valueWords)")
+        }
+    }
+
+    /// The licences, from the last of the rows: no address opens them.
+    @MainActor func testTheAcknowledgements() throws {
+        for size in ["L", "AccessibilityXXXL"] {
+            let app = open("/settings", Self.size, "UICTContentSizeCategory\(size)")
+            let row = app.buttons["Acknowledgements"].firstMatch
+            XCTAssertTrue(app.buttons["Pause check-ins"].waitForExistence(timeout: 60))
+            for _ in 0..<12 where !(row.exists && row.isHittable) { app.swipeUp() }
+            row.tap()
+            XCTAssertTrue(app.staticTexts["Rethink Sans"].firstMatch.waitForExistence(timeout: 10), size)
+            try assertFits(app, "Acknowledgements, \(size)")
+            try auditThemes(app, "Acknowledgements, \(size)")
+        }
+    }
+
     @MainActor func testUnblockOffersUndo() {
         let app = open("/settings/blocked", "-social")
         let unblock = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Unblock '"))
@@ -133,9 +160,9 @@ nonisolated final class SettingsTests: XCTestCase {
     }
 
     @MainActor func testTheSheetsPassTheSystemsAudit() throws {
-        for (sheet, out) in [("pause", "Pause check-ins"), ("engagement", "Done"), ("data", "Download"), ("agent", "Copy")] {
+        for (sheet, out) in [("pause", "A day you pick"), ("engagement", "Done"), ("data", "Download"), ("agent", "Copy")] {
             let app = open("/settings", "-sheet", "setting:\(sheet)")
-            XCTAssertTrue(app.buttons[out].firstMatch.waitForExistence(timeout: 60), sheet)
+            XCTAssertTrue(app.descendants(matching: .any)[out].firstMatch.waitForExistence(timeout: 60), sheet)
             try auditThemes(app, sheet, isSheet: true)
         }
     }

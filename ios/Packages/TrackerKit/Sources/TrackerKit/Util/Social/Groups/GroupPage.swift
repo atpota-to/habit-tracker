@@ -75,7 +75,7 @@ public enum GroupPage {
         if ranked.count == 1 {
             return .few(first.you ? "Only you so far. The standings show once someone else joins." : "One member has joined so far.", partial: partial)
         }
-        let rows = SpacesView.groupBoardRows(ranked, v, hrefFor: hrefFor, locale: locale, viewer: viewer)
+        let rows = Groups.boardRows(ranked, v, hrefFor: hrefFor, locale: locale, viewer: viewer)
         guard rows.contains(where: { !$0.value.isEmpty }) else { return .few("Nobody has logged anything for it yet.", partial: partial) }
         let unit = Units.isString(v.raw["substrate"], "time") ? "" : Groups.challengeUnit(v, viewer: viewer)
         return .board(rows, unit: unit, line: SpacesView.boardLine(ranked, v, locale: locale, viewer: viewer), partial: partial)
@@ -168,7 +168,7 @@ public enum GroupPage {
 
     /// A public challenge under Starting soon: "Starts Sunday, 1 November · 12 joined".
     public static func soonMeta(_ v: ChallengeValue, joined: Int, now: Date, words: DateWords) -> String {
-        let start = Groups.startDay(v)
+        let start = Groups.saidDay(Groups.startDay(v), cal: words.cal)
         let when = Groups.phaseOf(v, now: now, cal: words.cal) == .upcoming && !start.isEmpty
             ? "Starts \(Groups.longDay(start, words: words, cal: words.cal))" : Groups.whenWords(v, now: now, cal: words.cal)
         return [when, joined > 0 ? "\(Groups.joinedCount(Double(joined))) joined" : ""].filter { !$0.isEmpty }.joined(separator: " · ")

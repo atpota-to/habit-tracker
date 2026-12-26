@@ -101,7 +101,8 @@ struct GoalSection: View {
         MinuteClock { now in
             SettingsSection(.goal, bare: bare) {
                 GoalFields(
-                    draft: model.draft, goal: model.draft.goal, onNormalize: model.normalizeGoal, entries: entries, addCheckpoint: addCheckpoint
+                    draft: model.draft, goal: model.draft.goal, onNormalize: model.normalizeGoal, entries: entries,
+                    createdAt: standing.tracker.value["createdAt"]?.stringValue, addCheckpoint: addCheckpoint
                 ) { goal in model.draft.goal = goal }
                     // The goal form keeps its own figures: another goal starts it over.
                     .id(model.state.goalKey)

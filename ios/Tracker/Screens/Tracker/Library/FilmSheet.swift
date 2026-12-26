@@ -132,7 +132,7 @@ struct FilmSheet: View {
         if model.isEditing {
             Button("Delete") { model.isConfirming = true }
                 .buttonStyle(.concept(.secondary))
-                .disabled(isSaving || sheet.needsAccess)
+                .disabled(isSaving || !sheet.online || sheet.needsAccess)
         } else if model.canGoBack {
             Button("Back") {
                 model.back()
@@ -163,6 +163,7 @@ struct FilmSheet: View {
                 }
             }
             .buttonStyle(.concept(.primary, full: true, busy: isSaving, busyLabel: "Saving"))
+            .disabled(!sheet.online)
             .accessibilityHint(Text(verbatim: said))
             .accessibilityFocused($isAtSave)
         }

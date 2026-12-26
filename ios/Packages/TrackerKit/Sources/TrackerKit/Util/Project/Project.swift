@@ -117,13 +117,15 @@ public struct ProjectModel: Sendable {
     /// `stepsInOrder(milestones)`: the order steps are drawn and moved in: by
     /// `order`, a step without one at its place in the list, ties by the list.
     public static func stepsInOrder<M>(_ ms: [M], order: (M) -> JSONValue?) -> [M] {
-        ms.enumerated().map { i, m in
-            let own = order(m)
-            let n = Units.isNullish(own) || Units.isString(own, "") ? .nan : jsNumber(own)
-            return (m: m, rank: n.isFinite ? n : Double(i))
-        }
-        .stableSorted { $0.rank < $1.rank }
-        .map(\.m)
+        ms.enumerated().map { i, m in (m: m, rank: stepRank(order(m), at: i)) }
+            .stableSorted { $0.rank < $1.rank }
+            .map(\.m)
+    }
+
+    /// `stepRank(m, i)`: a step's `order`, or its place where that is no number.
+    static func stepRank(_ order: JSONValue?, at place: Int) -> Double {
+        let n = Units.isNullish(order) || Units.isString(order, "") ? .nan : jsNumber(order)
+        return n.isFinite ? n : Double(place)
     }
 
     /// `missingLinkCtx(project, ctx, where)`: does reading the project need

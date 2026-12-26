@@ -115,7 +115,9 @@ nonisolated final class TrackersTests: XCTestCase {
         let app = open("/trackers?group=folder", "-fixture", "areas", "-spaces")
         let body = starting(app, "Body")
         wait(body)
-        XCTAssertTrue(app.staticTexts["Home"].exists || app.buttons["Home"].exists || app.links["Home"].exists)
+        // Home the area, as a heading; Home the place is a button.
+        XCTAssertTrue(app.links["Home"].exists)
+        XCTAssertTrue(app.staticTexts["3 trackers"].exists)
         body.tap()
         XCTAssertTrue(starting(app, "Garden log, ").waitForNonExistence(timeout: 10))
     }
@@ -136,7 +138,8 @@ nonisolated final class TrackersTests: XCTestCase {
         name.typeText("Winter")
         app.buttons["Make the area"].tap()
         // Its page is the confirmation.
-        XCTAssertTrue(name.waitForNonExistence(timeout: 10))
+        wait(app.staticTexts["Add trackers to this area"], 10)
+        XCTAssertTrue(starting(app, "Winter").exists)
     }
 
     // MARK: The board

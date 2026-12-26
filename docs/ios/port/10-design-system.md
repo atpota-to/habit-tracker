@@ -3141,10 +3141,24 @@ The phone bottom sheet (D4b, D14), and the iPad centred dialog (spec §10.4).
   iPad), fading 24pt at its top or foot while more is hidden there
   (`.scrollEdges()` on the body's `ScrollView`, §6.5; web `7ad3c23`, which
   retired the report sheet's own fade and hairline, 13). The web's
-  `scroll-padding-block: var(--s-2)` on the body is not ported: the system
-  scrolls a focused field into view. The foot (16 above, `HStack(spacing: 8)`): secondary on the left at
+  `scroll-padding-block: var(--s-2)` on the body is not ported:
+  `.keepsTypingInView()` keeps the field typed in in view (the keyboard,
+  below). The foot (16 above, `HStack(spacing: 8)`): secondary on the left at
   natural width, the primary `full` ("Cancel" + "Log 5.9 km"). Bottom padding
   max(28, safe area + 12).
+- The keyboard, on an iPhone: the title stands still, the foot rides on the
+  keyboard, and the field typed in is drawn in every frame. The system lays a
+  sheet out twice for one keyboard, first at its old height inside the
+  keyboard's animation, then at its new one, and what the first pass
+  misplaces is seen travelling. So `SheetRoom` gives the first pass the
+  height the second reaches; `.keepsTypingInView()` has the middle's clip,
+  fade and scroll offset go with the keyboard, scrolling no further than
+  shows the field (its caret, where it is taller than the room); and an edge
+  fade that is new waits until the keyboard has stopped
+  (`.scrollEdges(after:)`). A sheet at the screen's full height says so with
+  `.sheetFillsScreen()`. An iPad's dialog keeps the system's own motion. An
+  iPhone window wide enough for the dialog asks for its content's height, as
+  an iPad's does. `SheetRoomTests` holds it, with real keyboards.
 - A foot `Close` beside the ×: a sheet's foot words are the web's, sheet
   by sheet. Where the web puts a secondary `Close` in the foot (at `7ad3c23`
   the log sheet's refusals, 11 §8.2; a library sheet's wait and gone

@@ -71,7 +71,7 @@ nonisolated final class FirstRunTests: XCTestCase {
         let first = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'First check-in'")).firstMatch
         XCTAssertTrue(first.waitForExistence(timeout: 10))
         first.tap()
-        XCTAssertTrue(first.waitForNonExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Leave the check-in. Answers so far are saved"].waitForExistence(timeout: 20))
         XCTAssertFalse(home(app).isHittable, "the check-in covers the places")
     }
 

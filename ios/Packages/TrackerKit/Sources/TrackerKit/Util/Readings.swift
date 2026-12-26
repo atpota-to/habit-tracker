@@ -174,9 +174,8 @@ public struct Readings: Sendable {
     }
 
     /// `fmtShort` on the raw stored scale: `/\.?0+$/` dropped from a text with
-    /// a `.` in it. Only `toFixed`'s text has a decimal `.` to drop from: the
-    /// web strips a locale's grouping too ("1.000" to "1" in German), which
-    /// I-28 has fixed here.
+    /// a `.` in it. Only `toFixed`'s text, which a scale gives, has a decimal
+    /// `.` to drop from: a locale's grouping keeps its zeros ("1.000", I-28).
     static func fmtShort(_ n: Double?, scale: Double, locale: Locale) -> String {
         let text = fmtReal(n, scale: scale, locale: locale)
         guard scale > 0, text.utf8.contains(UInt8(ascii: ".")) else { return text }
@@ -373,11 +372,11 @@ public struct Readings: Sendable {
             let status = GoalEngine(cal: cal, viewer: viewer).deriveGoalStatus(t, entries: entries, now: now)
             let current = status.current ?? 0
             let text = FigureHelpers.measuredOf(holder, current, target, viewer: viewer)
-                ?? Self.withUnit("\(real(current, p)) of \(short(target, p))", Self.unit(t))
+                ?? Self.withUnit("\(real(current, p)) of \(short(target, p))", Connections.unitFor(t, target))
             return "\(text)\(auto)"
         }
         func figure(_ n: Double) -> String {
-            Figures.measuredFigure(holder, n, viewer: viewer) ?? Self.withUnit(real(n, p), Self.unit(t))
+            Figures.measuredFigure(holder, n, viewer: viewer) ?? Self.withUnit(real(n, p), Connections.unitFor(t, n))
         }
         if let today { return "\(figure(today)) today\(auto)" }
         let sum = thisWeek().reduce(0) { $0 + (Self.realOf($1, p) ?? 0) }
@@ -430,7 +429,7 @@ public struct Readings: Sendable {
             return said("\(measured) of \(of)")
         }
         return said(Figures.measuredFigure(holder, current, viewer: viewer)
-            ?? Self.withUnit(real(current, p), Self.unit(t)))
+            ?? Self.withUnit(real(current, p), Connections.unitFor(t, current)))
     }
 
     // MARK: Entries in words (2.11.5)
@@ -586,8 +585,8 @@ public struct Readings: Sendable {
         let unit = Self.unit(t)
         let places = WorkoutRoute.jsMax(p.raw, 1)
         return WeekNumberFigures(
-            kept: kept, short: short, days: days.count, total: Self.withUnit(real(total, p), unit),
-            best: best.map { Self.withUnit(real($0, p), unit) },
+            kept: kept, short: short, days: days.count, total: Self.withUnit(real(total, p), Connections.unitFor(t, total)),
+            best: best.map { Self.withUnit(real($0, p), Connections.unitFor(t, $0)) },
             mean: mean.map { Self.withUnit(Self.fmtShort(jsRound($0 * 10) / 10, scale: places, locale: locale), unit) },
             unit: unit)
     }

@@ -235,6 +235,20 @@ public struct Dates: Sendable {
         dayStamp(jsTruthy(raw) ? jsString(raw) : "")
     }
 
+    /// `isDayStamp(iso, key)`: is `iso` only the day `key` (its noon in UTC,
+    /// in any form of ISO), and no time anything happened? What an automatic
+    /// figure carries, and keeps when it is changed by hand since.
+    public static func isDayStamp(_ iso: String?, day key: String?, cal: JSCalendar) -> Bool {
+        guard let noon = dayStamp(key), let at = JSDate.parseMs(iso, cal: cal) else { return false }
+        return at == JSDate.parseMs(noon, cal: cal)
+    }
+
+    /// `isDayOnly(item)`: the same for a feed item. What started at a time has
+    /// one, at noon too.
+    public static func isDayOnly(_ item: FeedItem, cal: JSCalendar) -> Bool {
+        (item.startedAt ?? "").isEmpty && isDayStamp(item.createdAt, day: item.date, cal: cal)
+    }
+
     /// `stampDay(iso)` (P9.2): the day a goal's stored date names, `""` for
     /// none. A day stamp, `YYYY-MM-DDT12:00:00Z` or `…T12:00:00.000Z` in
     /// ASCII digits exactly, gives its first ten characters unvalidated

@@ -58,7 +58,7 @@ public extension TrackerStore {
         entriesByTracker[tracker.uri] = (entries(for: tracker.uri) + [row]).inEntryOrder()
         persist()
         enqueueBatch(items)
-        maybeAutoShare(tracker, note: value["note"]?.stringValue)
+        maybeAutoShare(tracker, entry: rkey)
         didLog?(tracker, nil)
         return OkResult(ok: true, rkey: rkey)
     }

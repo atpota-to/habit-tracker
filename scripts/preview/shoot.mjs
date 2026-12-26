@@ -99,6 +99,7 @@ import {
   firstLoadAction,
   firstLoadFailure,
   flagSuffix,
+  foreignRepo,
   gotoPath,
   isPublicPath,
   isWriteMethod,
@@ -931,6 +932,8 @@ function handleXrpc(repo, fixture, method, params, body, spaces) {
         return ok({})
     }
   }
+  const foreign = foreignRepo(method, params, fixture)
+  if (foreign) return fail(foreign.error, foreign.code)
   switch (method) {
     case 'com.atproto.repo.listRecords': {
       const rows = repo.list(params.collection)
@@ -1030,6 +1033,13 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
       try {
         body = JSON.parse(postData)
       } catch {}
+    }
+    // --accounts: the account switched to has its own repo, the people's
+    // when --social gives it one.
+    const other = ACCOUNT_TOKENS[method.bearer]
+    if (other) {
+      const own = (extra.state.repos[other.did] ??= makeRepo({ did: other.did, records: extra.repos?.[other.did] || {} }))
+      return handleXrpc(own, other, xrpc, params, body, spaces)
     }
     return handleXrpc(repo, fixture, xrpc, params, body, spaces)
   }
@@ -1800,7 +1810,7 @@ async function main() {
     // What holds a read on purpose until the shot (--appview hold, --pds
     // hold): a region still busy then is the state being shot.
     const holding = opts.appview === 'hold' || pds?.mode === 'hold'
-    const bffState = { blobs: 0 }
+    const bffState = { blobs: 0, repos: {} }
     // The sign-in round trip of the target under way: what the fake
     // /oauth/login was asked (null until a step signs in), and the problems
     // already said for it (once each).
@@ -2030,7 +2040,7 @@ async function main() {
             ? refused.response
             : firstLoad === 'fail'
               ? firstLoadFailure()
-              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, failWrites: opts.failWrites, report: opts.report, state: bffState })
+              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, failWrites: opts.failWrites, report: opts.report, state: bffState, repos: social?.repos })
         // Every write the app makes lands in the fake PDS (and is echoed with
         // --verbose, and kept whole with --writes).
         const wrote = opts.verbose && describeWrite(url.pathname.slice(BFF_PATH.length), { http: req.method(), xrpc, postData: req.postData() })

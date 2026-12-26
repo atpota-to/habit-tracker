@@ -71,23 +71,35 @@ extension TrackerForm {
     /// its metrics follow a new column's name. A column that stops measuring
     /// (its type changed) gives the goal on it the figure Something else
     /// would, and its typed unit and precision back where the row has none (a
-    /// `.null` scale, a blank unit).
+    /// `.null` scale, a blank unit). A free-text one at another precision
+    /// keeps what a goal or a target on it reads, stored at the new one.
     public static func setColumns(_ d: TrackerDraft, _ rows: [FieldDraftRow], system: UnitSystem) -> TrackerDraft {
         let prev = d.config.fields ?? [], goal = d.goal
         let renames = Renames(from: prev.map { ($0.id, rowKey($0)) }, to: rows.map { ($0.id, rowKey($0)) })
         // Columns by id: the last one with an id wins, as in a JS Map.
         var prevById: [CodeUnits: FieldDraftRow] = [:]
         for row in prev where !row.id.isEmpty { prevById[CodeUnits(row.id)] = row }
-        // The moves of the columns that stopped measuring, by their old keys.
+        // The moves of the columns that stopped measuring, or changed their
+        // precision, by their old keys.
         var columnMoves: [(key: String, move: FigureMove)] = []
         let next = rows.map { row -> FieldDraftRow in
-            guard let old = prevById[CodeUnits(row.id)], columnMeasure(old, system: system) != nil,
-                  columnMeasure(row, system: system) == nil,
-                  let back = remeasure(MeasureSpec(old), "", nil, system) else { return row }
-            let key = rowKey(old)
-            if let move = back.move, !key.isEmpty { columnMoves.append((key, move)) }
+            guard let old = prevById[CodeUnits(row.id)], columnMeasure(row, system: system) == nil else { return row }
+            func moves(_ move: @escaping FigureMove) {
+                let key = rowKey(old)
+                if !key.isEmpty { columnMoves.append((key, move)) }
+            }
+            guard columnMeasure(old, system: system) != nil else {
+                let from = columnPlaces(old), to = columnPlaces(row)
+                if from != to, storesFigures(old), storesFigures(row) { moves(rescale(from, to)) }
+                return row
+            }
+            guard let back = remeasure(MeasureSpec(old), "", nil, system) else { return row }
             var out = row
             if row.scale.isNull { out.scale = back.spec.scale ?? 0 }
+            if let move = back.move, let from = back.places {
+                let to = columnPlaces(out)
+                moves(from == to ? move : { move($0).flatMap(rescale(from, to)) })
+            }
             // A duration has a unit of its own.
             if row.type != "duration", JSText.trim(row.unit).isEmpty { out.unit = back.spec.unit ?? "" }
             return out

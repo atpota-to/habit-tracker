@@ -176,6 +176,20 @@ nonisolated final class ShellTests: XCTestCase {
         XCTAssertTrue(words.waitForNonExistence(timeout: 20))
     }
 
+    /// An address with no page says so, and leads to Home.
+    @MainActor func testAnAddressNothingLivesAt() throws {
+        for size in ["AccessibilityXXXL", "L"] {
+            let app = open("default", "-route", "/nowhere", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)")
+            XCTAssertTrue(app.staticTexts["Nothing lives at this address"].waitForExistence(timeout: 60), size)
+            try assertFits(app, "/nowhere, \(size)")
+            try auditThemes(app, "/nowhere, \(size)")
+            let home = app.buttons["Go to Home"].firstMatch
+            scroll(app, to: home)
+            home.tap()
+            XCTAssertTrue(app.staticTexts["Good evening"].waitForExistence(timeout: 10), size)
+        }
+    }
+
     /// Turned, an iPad keeps the page, its way back and the sidebar.
     @MainActor func testAnIPadTurnedKeepsItsPage() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)

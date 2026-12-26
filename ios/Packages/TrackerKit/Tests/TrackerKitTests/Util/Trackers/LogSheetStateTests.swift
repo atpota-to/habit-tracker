@@ -201,6 +201,11 @@ import Testing
         #expect(s.label == "Log Good" && s.canSave)
         #expect(Self.number(s.save())?.value == 4)
         #expect(s.saved(true) == "Logged Good for Mood")
+        // One kept from outside its range has no word.
+        s = World(Self.mood, entries: [B.day("2026-10-18", 9)]).open()
+        #expect(s.label == "Log")
+        _ = s.save()
+        #expect(s.saved(true) == "Logged Mood")
         s = World(Self.mood, entries: [B.day("2026-10-18", 2)]).open()
         #expect(s.rating == 2 && s.hint == "Today is rated already. Saving changes it.")
         s = World(Self.mood, entries: [B.day("2026-10-17", 2)]).open(date: "2026-10-17")
@@ -273,6 +278,16 @@ import Testing
                                       ["key": "hr", "value": 120]])
         #expect(date == "2026-10-18" && note == "")
         #expect(s.saved(true) == "Logged Strength")
+    }
+
+    /// A figure too large to keep keeps the button live, so pressing it says
+    /// which: it is never dropped without a word.
+    @Test func aFigureTooLargeToKeep() {
+        var s = World(Self.lifts).open()
+        s.draft["hr"] = .text("1e400")
+        #expect(s.canSave && s.save() == .refused && s.missingWords == "Fill in Reps and Weight and Heart rate to log this row.")
+        s.draft = ["exercise": .text("Squat"), "reps": .text("5"), "weight": .text("80"), "hr": .text("1e400")]
+        #expect(s.save() == .refused && s.missingWords == "Fill in Heart rate to log this row.")
     }
 
     /// 11 §8.2's `repeatWords` vectors, last session on Thursday.

@@ -204,8 +204,8 @@ import Testing
     @Test("a start no valid write makes") func oddStarts() {
         // No such month: a stamp that reads as no day, and rows before it.
         let nowhere = Self.figure(Self.since(Self.noon("2026-13-45")), Self.runs)
-        #expect(nowhere == Self.F("0 of 20 km", "since "))
-        #expect(Self.post("Run", "number", nowhere).message == "Run since : 0 of 20 km")
+        #expect(nowhere == Self.F("0 of 20 km", total: true))
+        #expect(Self.post("Run", "number", nowhere).message == "Run so far: 0 of 20 km")
         #expect(Self.figure(Self.since(Self.noon("2026-02-30")), Self.runs) == Self.F("163.4 of 20 km", "since 2 Mar"))
         #expect(Self.figure(Self.since(Self.noon("2026-02-30")), Self.runs, locale: B.us).period == "since Mar 2")
         // Forms this app's date reader refuses count from when the tracker was

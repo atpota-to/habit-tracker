@@ -74,7 +74,7 @@ import TrackerKit
         get {
             if let draft { return draft }
             let review = log.flatMap { Library.reviewFor($0, reviews: records(Library.Popfeed.review)) }
-            return Library.filmForm(log: log, review: review, today: Library.dayOf(sheet.clock.now(), cal: cal))
+            return Library.filmForm(log: log, review: review, onWatchlist: !isEditing && sheet.film != nil, today: Library.dayOf(sheet.clock.now(), cal: cal))
         }
         set { draft = newValue }
     }

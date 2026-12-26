@@ -84,7 +84,7 @@ struct GameFields: View {
                         ColumnPrecision(row: row, isLocked: isLocked, onChange: change).formShare(least: 200, weight: 2)
                     }
                 }
-                ColumnAnswers(row: row, onChange: change)
+                ColumnAnswers(row: row, isLocked: isLocked, onChange: change)
                 RequiredCheckbox(row: row, onChange: change)
             }
         }

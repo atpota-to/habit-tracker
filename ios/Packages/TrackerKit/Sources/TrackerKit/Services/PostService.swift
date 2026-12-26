@@ -26,14 +26,18 @@ public struct ComposedPost: Sendable, Hashable {
     /// Fetched and uploaded as the card's thumb (best effort).
     public var ogImageUrl: URL?
     public var langs: [String]?
+    /// The post's key, for one that may be tried again: at the same key it can
+    /// never be there twice. nil makes one.
+    public var rkey: String?
 
     public init(message: String, mentions: [Mention] = [], embed: JSONObject? = nil, ogImageUrl: URL? = nil,
-                langs: [String]? = nil) {
+                langs: [String]? = nil, rkey: String? = nil) {
         self.message = message
         self.mentions = mentions
         self.embed = embed
         self.ogImageUrl = ogImageUrl
         self.langs = langs
+        self.rkey = rkey
     }
 }
 
@@ -54,7 +58,8 @@ public struct PostResult: Sendable, Hashable {
 ///
 /// A post never goes through the outbox, which keeps one write per record and
 /// tries it again by itself: every post is a record of its own, and trying
-/// one again could post it twice. The key is made here and the post put at
+/// one again could post it twice. The key is made here, unless the caller
+/// keeps one to try again with (`ShareLedger.Waiting`), and the post put at
 /// it, so the caller waits for the answer and says how it went.
 public struct PostService: Sendable {
     public static let collection = "app.bsky.feed.post"
@@ -82,13 +87,14 @@ public struct PostService: Sendable {
         wait = thumbWait
     }
 
-    /// One post. `embed` is as the record stores it.
+    /// One post, at `rkey` when one is given. `embed` is as the record stores
+    /// it.
     public func createBskyPost(did: String, text: String, facets: [Facet]? = nil, embed: JSONObject? = nil,
-                               langs: [String]? = nil) async throws -> PostResult {
+                               langs: [String]? = nil, rkey: String? = nil) async throws -> PostResult {
         guard !did.isEmpty else { throw Self.refused("not signed in") }
         let body = JSText.trim(text)
         guard !body.isEmpty else { throw Self.refused("empty post") }
-        let rkey = ids.tid()
+        let rkey = rkey ?? ids.tid()
         let langs = langs.flatMap { $0.isEmpty ? nil : $0 } ?? ["en"]
         var record: JSONObject = [
             "$type": .string(Self.collection), "text": .string(body), "createdAt": .string(ISOTime.string(clock.now())),
@@ -117,7 +123,8 @@ public struct PostService: Sendable {
         }
         let rich = RichText.buildRichText(segments)
         return try await createBskyPost(did: did, text: rich.text, facets: rich.facets,
-                                        embed: await withThumb(post.embed, from: post.ogImageUrl), langs: post.langs)
+                                        embed: await withThumb(post.embed, from: post.ogImageUrl), langs: post.langs,
+                                        rkey: post.rkey)
     }
 
     // MARK: The card's picture

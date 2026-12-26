@@ -144,6 +144,54 @@ nonisolated final class TrackerSettingsTests: XCTestCase {
         }
     }
 
+    /// A column that has been logged in is taken out by the page's Save, which
+    /// asks: a no leaves it unsaved.
+    @MainActor func testAColumnIsTakenOutOnceItIsAsked() {
+        let app = open("settings:Strength/input")
+        let remove = app.buttons["Remove Exercise"], save = app.buttons["Save changes"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 60))
+        reach(remove, in: app)
+        remove.tap()
+        XCTAssertTrue(save.waitForExistence(timeout: 10))
+        let question = app.staticTexts["Remove Exercise?"]
+        for answer in ["Keep them", "Remove and save"] {
+            save.tap()
+            XCTAssertTrue(question.waitForExistence(timeout: 10), answer)
+            app.buttons[answer].tap()
+            XCTAssertTrue(question.waitForNonExistence(timeout: 10), answer)
+        }
+        XCTAssertTrue(app.staticTexts["Saved"].waitForExistence(timeout: 10))
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10))
+        XCTAssertFalse(remove.exists)
+        XCTAssertTrue(app.buttons["Remove Sets"].exists)
+    }
+
+    @MainActor func testDisconnectAsksThenStopsCounting() {
+        let app = open("settings:Posts/connection", "-fixture", "connected")
+        let disconnect = app.buttons["Disconnect"].firstMatch, keep = app.buttons["Keep it connected"]
+        XCTAssertTrue(disconnect.waitForExistence(timeout: 60))
+        disconnect.tap()
+        XCTAssertTrue(app.staticTexts["Disconnect Posts?"].waitForExistence(timeout: 10))
+        keep.tap()
+        XCTAssertTrue(keep.waitForNonExistence(timeout: 10))
+        disconnect.tap()
+        XCTAssertTrue(keep.waitForExistence(timeout: 10))
+        app.button("Disconnect", beside: keep)?.tap()
+        XCTAssertTrue(app.staticTexts["Disconnected. What it counted stays."].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Connect it again"].waitForExistence(timeout: 10))
+        XCTAssertFalse(disconnect.exists)
+    }
+
+    /// The system's share sheet comes up with the file, and no further.
+    @MainActor func testExportOpensTheShareSheet() {
+        let app = open("settings:Run/more")
+        let export = app.buttons["Export CSV"]
+        XCTAssertTrue(export.waitForExistence(timeout: 60))
+        export.tap()
+        XCTAssertTrue(app.cells["Save to Files"].waitForExistence(timeout: 60))
+        XCTAssertTrue(app.navigationBars["Run, CSV"].exists)
+    }
+
     @MainActor func testDeleteAsksThenLeavesForTrackers() {
         let app = open("settings:Water/more")
         let delete = app.buttons["Delete Water"]

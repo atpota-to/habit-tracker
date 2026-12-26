@@ -48,7 +48,7 @@ import Testing
             + "Reading time: 28h 28m (total, all time)\nStrength volume: 47,287.5 kg (total, the last 90 days)")
         #expect(b.message.unicodeScalars.count <= RichText.postMaxGraphemes)
         #expect(b.embed?.title == "Weekly review · [App name]")
-        #expect(b.embed?.description == "Run, Water, Reading time, Strength volume. Track your habits and goals in the Atmosphere.")
+        #expect(b.embed?.description == "Run, Water, Reading time, Strength volume. Check in once or twice a day. Track anything.")
         #expect(!B.words(b).contains("Mood"))
         #expect(b.omitted == ["Mood"] && b.subject == weekly.uri && b.kind == .log)
         #expect(ShareCompose.composerPrivacy(payload: b) == "Bluesky posts are public, so Mood is left out.")

@@ -111,9 +111,8 @@ public enum ChallengeReadings {
     public static func heroReading(_ s: GoalStatus?, fmt: (Double) -> String, target: ((Double) -> String)? = nil,
                                    unit: String? = nil) -> HeroReading {
         guard let s, s.stopped == nil else { return HeroReading(big: nil) }
-        // The JS reads a status's null figure as 0.
-        let current = s.current ?? 0, aim = s.target ?? 0
-        guard current.isFinite else { return HeroReading(big: nil) }
+        guard let current = s.current, current.isFinite else { return HeroReading(big: nil) }
+        let aim = s.target ?? 0
         let unit = unit ?? s.unit
         guard aim.isFinite, aim > 0 else { return HeroReading(big: fmt(current), unit: unit) }
         let aimed = target.map { $0(aim) } ?? fmt(aim)

@@ -88,7 +88,7 @@ public extension HomeModel {
             let word = ratingWord(t, real)
             return DayWords(text: word.isEmpty ? figure(real, t, locale) : word, clock: true)
         default:
-            let unit = Connections.text(t.value["unit"])
+            let unit = Connections.unitFor(t, real)
             let text = Figures.measuredFigure(FigureHolder(t), real, viewer: viewer)
                 ?? "\(figure(real, t, locale))\(unit.isEmpty ? "" : " \(unit)")"
             return DayWords(text: text, clock: true)
@@ -107,7 +107,7 @@ public extension HomeModel {
             let entries = entriesByTracker[t.uri] ?? []
             guard let words = dayWords(t, entries, key, partsState: partsState, locale: locale, viewer: viewer) else { return nil }
             guard words.clock else { return row(t, words.text) }
-            let last = onDay(entries, key).compactMap(stamp).filter { JSDate.parseMs($0, cal: cal) != nil }.max(by: Analytics.precedes)
+            let last = onDay(entries, key).compactMap { stamp($0, cal) }.filter { JSDate.parseMs($0, cal: cal) != nil }.max(by: Analytics.precedes)
             guard let at = last.flatMap({ JSDate.parse($0, cal: cal) }) else { return row(t, words.text) }
             return row(t, "\(words.text) · \(CheckinModel(cal: cal).hhmm(at) ?? "")")
         }
@@ -118,10 +118,10 @@ public extension HomeModel {
     /// records or Apple Health filled it in, and it keeps it when it is changed
     /// by hand since: no time anything was logged. What came by itself with a
     /// time of its own (a workout, a night, a reading) is stamped with that.
-    private static func stamp(_ e: EntryRef) -> String? {
+    private static func stamp(_ e: EntryRef, _ cal: JSCalendar) -> String? {
         let stamp = ["updatedAt", "createdAt", "endedAt"].lazy.compactMap { Analytics.truthyString(e.value[$0]) }.first
-        guard let stamp, Analytics.truthyString(e.value["startedAt"]) == nil, let day = e.value["date"]?.stringValue else { return stamp }
-        return Dates.noonStampDay(stamp) == day ? nil : stamp
+        guard Analytics.truthyString(e.value["startedAt"]) == nil else { return stamp }
+        return Dates.isDayStamp(stamp, day: e.value["date"]?.stringValue, cal: cal) ? nil : stamp
     }
 
     /// `todayTrackers(input)`: today's trackers for Home without a check-in
@@ -293,7 +293,7 @@ public extension HomeModel {
         }
         // This week's figure as its row reads it ("5.0"), the target as short
         // as it is true ("20").
-        let unit = Connections.text(t.value["unit"]), said = figure(target, t, locale)
+        let unit = Connections.unitFor(t, target), said = figure(target, t, locale)
         // Only `toFixed`'s text, which a scale gives, has a decimal "." to
         // trim to: a locale's grouping keeps its zeros ("1.000", I-28).
         let short = jsNumber(t.value["scale"]) > 0 ? trimmed(said) : said

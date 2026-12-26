@@ -45,7 +45,7 @@ struct HomeChallengeCardTests {
                                  cal: HomeBench.cal, locale: HomeBench.en, viewer: g.viewer)
     }
 
-    private static func row(_ id: String, _ name: String, _ current: Double, _ rank: Int, you: Bool = false) -> RankedRow {
+    private static func row(_ id: String, _ name: String, _ current: Double?, _ rank: Int, you: Bool = false) -> RankedRow {
         RankedRow(id: id, did: id, name: name, current: current, you: you, rank: rank)
     }
 
@@ -67,7 +67,17 @@ struct HomeChallengeCardTests {
         #expect(lines(card) == ["1 Mira 58.3 km", "2 Alex 52.0 km", "4 You 47.6 km *"])
         #expect(card.note == "2.4 km to 3rd. \(Self.pace) Tonight’s check-in asks for Run, and it counts.")
         guard case .standings(let rows) = card.figures else { return }
-        #expect(rows.map { jsRound($0.fraction * 1000) } == [1000, 892, 816])
+        #expect(rows.map { jsRound(($0.fraction ?? -1) * 1000) } == [1000, 892, 816])
+    }
+
+    /// A figure that couldn't be read is left blank, with no word after it.
+    @Test func aFigureThatCouldNotBeRead() {
+        let read = card { $0.ranked = [Self.row("me", "x", 5, 1, you: true), Self.row("p", "Mira", nil, 2)] }
+        #expect(lines(read) == ["1 You 5.0 km *", "2 Mira  -"] && !read.note.contains("ahead"))
+        guard case .standings(let rows) = read.figures else { return }
+        #expect(rows.map(\.fraction) == [1, nil])
+        let days = card { ($0.measure, $0.ranked) = (.days, [Self.row("me", "x", 5, 1, you: true), Self.row("p", "Mira", nil, 2)]) }
+        #expect(lines(days) == ["1 You 5 days *", "2 Mira  -"])
     }
 
     @Test func aNamelessMember() {
@@ -119,7 +129,7 @@ struct HomeChallengeCardTests {
             $0.status?.direction = "decrease"
         }
         guard case .standings(let rows) = card.figures else { return #expect(Bool(false)) }
-        #expect(rows.map { jsRound($0.fraction * 1000) } == [1000, 667] && card.note == "15.0 km to 1st.")
+        #expect(rows.map { jsRound(($0.fraction ?? -1) * 1000) } == [1000, 667] && card.note == "15.0 km to 1st.")
     }
 
     // MARK: Nothing ranked yet
@@ -170,8 +180,9 @@ struct HomeChallengeCardTests {
 
     @Test func noFigureWithNothingToRead() {
         #expect(card { $0.status = nil }.figures == .nothing)
-        // A range with no reading yet has none; the web prints a 0.
+        // A range with no reading yet has none, nor a goal on a column that is gone.
         #expect(card { $0.status = GoalStatus(type: "range", unit: "km", indeterminate: true) }.figures == .nothing)
+        #expect(card { $0.status = GoalStatus(type: "reach", target: 100, unit: "km") }.figures == .nothing)
     }
 
     @Test func theMorningsCheckinAsksForIt() {

@@ -36,11 +36,11 @@ import { Button, Loading, Skeleton, SkeletonRow } from '../ui'
 import { useSync } from '../state/syncStore.js'
 import { isPeopleTab, profileTab } from '../utils/friendsProfile.js'
 import { isUpdateAnnounced, subscribeUpdateGate } from '../utils/updateGate.js'
-import { BOARD_PATH, FRIENDS_PATH, GROUPS_PATH, HOME_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, YOU_PATH, flowOf, publicPageOf, useGoBack } from './nav.js'
+import { BOARD_PATH, FRIENDS_PATH, GROUPS_PATH, HOME_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, YOU_PATH, flowOf, publicPageOf, recordKind, useGoBack } from './nav.js'
 import { FocusScreen } from './FocusLayout.jsx'
 import { useShortcuts } from './keyboard.js'
 import { Screen, ScreenHeader } from './Screen.jsx'
-import { BoardBoot, FriendsBoot, HomeBoot, ProfileBoot, RecordBoot, SubBoot, TrackersBoot, YouBoot } from './BootPlaces.jsx'
+import { AreaBoot, BoardBoot, FriendsBoot, HomeBoot, ProfileBoot, RecordBoot, SubBoot, TrackersBoot, YouBoot } from './BootPlaces.jsx'
 import SyncStatus from './SyncStatus.jsx'
 import { UPDATING_WORDS } from './syncWords.js'
 import s from './BootScreen.module.css'
@@ -57,7 +57,8 @@ const PLACES = { [HOME_PATH]: HomeBoot, [TRACKERS_PATH]: TrackersBoot, [BOARD_PA
  * The address's shape: a flow's ('checkin', 'summary', 'form'), or the page
  * that draws there. Someone's profile and its views are 'profile' (its people
  * lists are rows: 'sub'); a tracker's permalink and a challenge are
- * 'record' (a tracker's /history is rows); anything else is 'sub'.
+ * 'record' (a tracker's /history is rows); an area is 'area'; anything else
+ * is 'sub'.
  */
 function shapeOf(pathname) {
   const p = `/${String(pathname || '').replace(/^\/+|\/+$/g, '')}`
@@ -70,10 +71,10 @@ function shapeOf(pathname) {
     return tab && isPeopleTab(profileTab(decodeURIComponent(tab))) ? 'sub' : 'profile'
   }
   if (page === 'challenge' || (page === 'tracker' && !/\/history$/.test(p))) return 'record'
-  return 'sub'
+  return recordKind(p.split('/')[3]) === 'folder' ? 'area' : 'sub'
 }
 
-const SHAPES = { ...PLACES, profile: ProfileBoot, record: RecordBoot, sub: SubBoot }
+const SHAPES = { ...PLACES, profile: ProfileBoot, record: RecordBoot, area: AreaBoot, sub: SubBoot }
 
 // First run's first step: its suggestions, as chips.
 const CHIP_WIDTHS = [82, 68, 62, 80, 62, 106, 92, 64, 74, 74, 92]

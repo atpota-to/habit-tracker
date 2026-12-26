@@ -148,6 +148,7 @@ struct A11yTextTests {
         #expect(A11yText.replyLabel(to: nil) == "Reply")
         #expect(A11yText.standingText(rank: 3, name: DesignStrings.you, value: "47.6", unit: "km") == "Rank 3, You, 47.6 km")
         #expect(A11yText.standingText(rank: 1, name: "Mira", value: "52 km") == "Rank 1, Mira, 52 km")
+        #expect(A11yText.standingText(rank: 4, name: "Mira", value: "", unit: "km") == "Rank 4, Mira")
     }
 
     @Test(arguments: [

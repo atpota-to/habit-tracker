@@ -192,10 +192,14 @@ struct TrackerServiceTests {
             return try await service.loadSingleton(did: Self.me, collection: collection)
         }
         #expect(try await answer(XRPCError(status: 400, code: "RecordNotFound", message: "no")) == nil)
-        #expect(try await answer(XRPCError(status: 404, code: nil, message: "x")) == nil)
+        #expect(try await answer(XRPCError(status: 404, code: "RecordNotFound", message: "no")) == nil)
         #expect(try await answer(XRPCError(status: 500, code: nil, message: "Could not locate record: at://x")) == nil)
         let offline = XRPCError(status: nil, code: nil, message: "offline")
         await #expect(throws: offline) { try await answer(offline) }
+        // A 404 from in front of the host: read as none, the next save would
+        // write a record of nothing over the one there.
+        let front = XRPCError(status: 404, code: "XRPCNotSupported", message: "XRPCNotSupported")
+        await #expect(throws: front) { try await answer(front) }
         await #expect(throws: URLError.self) {
             repo.fail("com.atproto.repo.getRecord", with: URLError(.timedOut))
             _ = try await service.loadSingleton(did: Self.me, collection: collection)

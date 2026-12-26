@@ -33,6 +33,7 @@ struct BootView: View {
             case .you: BootScroll { YouBoot() }
             case .profile: BootScroll { ProfileBoot() }
             case .record: BootScroll { RecordBoot() }
+            case .area: BootScroll { AreaBoot() }
             case .sub: BootScroll { SubBoot() }
             case .checkin: CheckinBoot()
             case .form: FormBoot()
