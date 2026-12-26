@@ -25,7 +25,7 @@
 //     the connected summary.
 
 import { NS } from '../services/trackerService.js'
-import { FILTER_OPS, KNOWN_SOURCES, cleanConnection, knownSource, localDateOf, looksLikeNsid, summarizePreview, usualDateField } from './connection.js'
+import { FILTER_OPS, KNOWN_SOURCES, cleanConnection, connectionDefinition, knownSource, localDateOf, looksLikeNsid, summarizePreview, usualDateField } from './connection.js'
 import { fromStored } from './scale.js'
 import { dayKey, plusDays, shortDate } from './dates.js'
 import { formatNum } from './format.js'
@@ -502,15 +502,9 @@ export function shapeScale(metric, chosen, { storedScale = 0, kept = 0 } = {}) {
  */
 export const sourceLocked = (entryCount = 0) => (Number(entryCount) || 0) > 0
 
-// A connection compared on what it counts, not when it started or was imported.
-const definition = (c) => {
-  const clean = c?.collection ? cleanConnection(c) : null
-  return clean ? JSON.stringify(clean) : ''
-}
-
 /** Does the edited draft count differently from the stored connection (source, metric, field, conditions, date)? */
 export function definitionChanged(stored, draft) {
-  return definition(stored) !== definition(draft)
+  return connectionDefinition(stored) !== connectionDefinition(draft)
 }
 
 /** Is the edited draft a different source from the stored one (so it starts again from today)? */
