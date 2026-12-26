@@ -278,7 +278,7 @@ function Settings({ tracker, entries, section }) {
             <Button variant="secondary" onClick={() => setConfirmRemove(false)} disabled={st.saving}>
               Keep them
             </Button>
-            <Button full onClick={save} busy={st.saving} busyLabel="Saving">
+            <Button full data-final="" onClick={save} busy={st.saving} busyLabel="Saving">
               Remove and save
             </Button>
           </>
@@ -296,6 +296,7 @@ function Settings({ tracker, entries, section }) {
             </Button>
             <Button
               full
+              data-final=""
               onClick={() => {
                 bypass.current = true
                 if (blocker.state === 'blocked') blocker.proceed()
@@ -322,6 +323,7 @@ function Settings({ tracker, entries, section }) {
           <>
             <Button
               variant="secondary"
+              data-final=""
               disabled={st.saving}
               onClick={() => {
                 bypass.current = true
@@ -332,6 +334,7 @@ function Settings({ tracker, entries, section }) {
             </Button>
             <Button
               full
+              data-final={removal ? '' : undefined}
               busy={st.saving}
               busyLabel="Saving"
               disabled={!!st.blocker}

@@ -903,8 +903,8 @@ OAUTH_SESSION_MISSING, VALIDATION_TRANSIENT_ERROR}`, when `code ==
 'SCOPE_MISSING' && base` (#166: the drain stops with every op kept, and
 signing in again drains them), when `status == null`, when
 `status >= 500 || 408 || 429`, or when the answer isn't the host's word
-(02 §2.4's `isUnclear`: a 404 without a name a host gives one, a 403, 405 or
-410 without any, `HOST_UNCLEAR`); any other error drops the op, so a
+(02 §2.4's `isUnclear`: a 404 without a name a host gives one, any other
+4xx without any that isn't about the request itself, `HOST_UNCLEAR`); any other error drops the op, so a
 `SCOPE_MISSING` with `base: false` (an outside collection) is dropped like
 any 403 with a name. So the Swift error MUST carry the backend `code` verbatim, the HTTP
 status and `base`, and transport failures MUST have `status == nil`.
@@ -3893,7 +3893,7 @@ now `2026-10-18T19:20:00Z`; scratch `words.mjs`):
 `XRPCError` cases the store must classify (online): `(nil, nil, "x")` → retry;
 `(401, "FRONTEND_SESSION_INVALID")`, `(401, "OAUTH_SESSION_MISSING")`,
 `(503, "VALIDATION_TRANSIENT_ERROR")`, `(500, nil)`, `(429, nil)`, `(408, nil)` → retry;
-`(403, nil)`, `(404, nil)`, `(404, "XRPCNotSupported")`, `(400, "HOST_UNCLEAR")` → retry, the rest of the queue going on (02 §2.4);
+`(401, nil)`, `(402, nil)`, `(403, nil)`, `(404, nil)`, `(404, "XRPCNotSupported")`, `(400, "HOST_UNCLEAR")` → retry, the rest of the queue going on (02 §2.4);
 `(400, "InvalidRequest")`, `(401, "SESSION_EXPIRED")`, `(403, "Forbidden")`, `(404, "RepoNotFound")` → drop.
 #166 (web `trackerStore.js#retryable` at HEAD): `(403, "SCOPE_MISSING", base: true)` → retry (the
 drain stops, every op kept; signing in again drains them); `(403, "SCOPE_MISSING", base: false)` →

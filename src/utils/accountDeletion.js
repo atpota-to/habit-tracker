@@ -14,6 +14,7 @@
 
 import { APP_NAME, CONTACT_EMAIL } from '../constants/app.js'
 import { formatNum } from './format.js'
+import { isNameless } from './unclearAnswer.js'
 
 /* ==========================================================================
    What is deleted, and in which order (§3.1)
@@ -324,14 +325,14 @@ const HOST_SAYS = {
 }
 
 /** What a server in front says, with no name of its own: `XRPCNotSupported` is the backend's SDK's for a bare 404 (trackerStore.js#isUnclear). */
-const isNameless = (error) => [403, 404, 405, 410].includes(error?.status) && (!error.code || error.code === 'XRPCNotSupported')
+const isBare = (error) => isNameless(error) || (error?.status === 404 && error.code === 'XRPCNotSupported')
 
 /**
  * Whether the host itself said no: any 4xx but a lost one. A server in front of
  * it said `HOST_UNCLEAR` (backend/lib/unclear-answer.js) or gave no name, which
  * refuses nothing.
  */
-export const isHostsNo = (error) => error?.status >= 400 && error.status < 500 && error.status !== 408 && error.code !== 'HOST_UNCLEAR' && !isNameless(error)
+export const isHostsNo = (error) => error?.status >= 400 && error.status < 500 && error.status !== 408 && error.code !== 'HOST_UNCLEAR' && !isBare(error)
 
 /**
  * Whether a refusal says there is no such space, of one the host never listed
@@ -768,13 +769,6 @@ export const emptiedWords = (waiting) =>
 
 export const UNFINISHED = 'Deleting isn’t finished'
 export const UNFINISHED_SIGNED_OUT = 'Deleting isn’t finished. Sign in to go on.'
-
-// How long words that ask for a press are up before one answers them: a
-// double press (half a second at the most) on whatever brought them up ends
-// on them, unread.
-export const READ_MS = 600
-/** Was the press at `pressed` made for words that came up at `cameUp`? */
-export const wasRead = (pressed, cameUp) => pressed - cameUp >= READ_MS
 
 /** Forget's first press in Accounts: what it would lose ('' when nothing). `who` as accountLabel names them. */
 export function forgetWarning(who, { unsent = 0, flagged = false } = {}) {
