@@ -88,8 +88,8 @@ Title `How far back?`. No description. The parts, top to bottom:
    day to the day before the start. It opens on the year card's day, or the
    first shared day when that is later.
 3. **What stays** (`FormNote`), when the choice narrows what was chosen and
-   copies exist from before it: `The {120 days} already copied into {Steps}
-   stay there.` (`{12 runs}`, `{8 sessions}`; one: `The {1 day} already copied
+   copies exist from before it, with the tracker's name: `The {120 days} already
+   copied into {Steps} stay there.` (`{12 runs}`, `{8 sessions}`; one: `The {1 day} already copied
    into {Steps} stays there.`)
 4. **The copy box**, off, only while this device copies this tracker and the
    choice holds something earlier that no consent covers (§4). `Toggle`,
@@ -729,14 +729,15 @@ events an hour and 21,000 a day, so that is under it too.) `hours(n)` =
   thousands of copies on *Delete them* goes the same way.
 - **The pause.** `putRecord` and `spacePutRecord` of `StoreServices` give back the
   `RateLimit?` the backend's proxy already sends (`limit`, `remaining`, `resetIn`;
-  `docs/design/account-deletion.md` §9.2). After any write with under a tenth left (`AccountDeletion.roomWait`) no
-  past copy goes until `resetIn` has passed. A 429 to a past copy pauses them for
+  `docs/design/account-deletion.md` §9.2). After any write with under a tenth left
+  (`AccountDeletion.roomWait`) no past copy goes until `resetIn` has passed. A 429 to a past copy pauses them for
   `AccountDeletion.limitWait` (what it asks, doubling to 15 minutes) and doesn't
   delay other ops. It is kept in memory: after a relaunch the first answer says it
   again. A host or a space that says nothing leaves the 429.
 - **They aren't "unsaved changes".** `SyncStatus.pending`, `flushPending` and the
   questions before a sign-out or a switch count and wait only for what isn't a past
-  put. Those queued stay for their account.
+  put. Those queued stay for their account at a switch and go with its outbox at a
+  sign-out.
 - **Closed halfway:** at most 50 are in the outbox and go out next time; the rest
   are rows of the overlay, found again by `toCopy`.
 
@@ -744,7 +745,8 @@ What thousands of copies cost afterwards, whoever reads them: a load lists entri
 100 at a time, so 3,650 more are 37 more requests one after another, on the web
 too; the web's saved copy of the account has about 5 MB and stops being renewed
 past it (its first paint is then an older one, and the load that follows is
-right); a visitor's page reads a tracker's newest 10,000 entries. None of it is
+right); a visitor's page reads 10,000 of a tracker's entries, and says so when
+there are more. None of it is
 new, and today's one year for eight trackers is most of the way there. §8.
 
 ## 6. Building it
@@ -752,7 +754,9 @@ new, and today's one year for eight trackers is most of the way there. §8.
 ### 6.1 The contract
 
 K lands first the types of §3.1 with their inits, and these signatures with bodies
-that answer nothing (`nil`, `[]`), in one small commit; S builds on it.
+that answer nothing (`nil`, `[]`), in one small commit; S builds on it. What
+`HealthSource` gains has a default there (no first day; `events` without an end), so
+the app and its fakes build before S has made theirs.
 
 ```swift
 // HealthLinkFlow
@@ -797,9 +801,10 @@ The flow, exactly:
 
 - S asks `healthPast` before `.next` only when Apple Health would ask nothing, and
   before `.completed` always, reading being chosen. `.next` and `.completed` keep
-  `past`. Where the flow would call `finish(asked:)`
-  from the answer or from `afterCopy`, it opens `.history` instead when §1.1 holds
-  and `past.first` isn't nil, and keeps `asked` for later.
+  `past`. Where the flow would call `finish(asked:)` from the answer or from
+  `afterCopy`, it opens `.history` instead when §1.1 holds and `past.first` isn't
+  nil, and keeps `asked` for later. With `past` nil it goes as today, so 25 §9.6's
+  vectors stand.
 - `.setRange` to anything but `start` on a workout's step with `found` nil and
   nothing being read: `isReading`, `[.readPast]`. `.pastRead(nil)`: `hasFailed`;
   `.retry` asks again. `.pastRead(rows)`: `found`, `[.announce("{214 runs} found")]`.
