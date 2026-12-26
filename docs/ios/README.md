@@ -52,6 +52,10 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   size. Apple Health was tried with samples put in there. **Never on a
   device**: see [what a device must show](#what-a-device-must-show). Nobody
   has signed in to a real account with it, and nothing has been bought.
+- **Delete account** was built on 25 and 26 December in both apps and on the
+  server ([account-deletion.md](../design/account-deletion.md)). It isn't
+  deployed, and has met no real host, payment or device; putting it live is
+  the first eight steps of the owner's list.
 - The web's own faults found on the way were mended in both apps on 25 and 26
   December; [web-faults.md](web-faults.md) says what is still open and where
   each fix is. What App Review needs is in
@@ -73,9 +77,9 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 257 rulings (§7, C-1 to C-257). §4 says where
+   concurrency rules (§6) and 258 rulings (§7, C-1 to C-258). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, 258, and a new question 130.
+   free number, 259, and a new question 130.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -107,51 +111,144 @@ Everything only the owner can do. The build takes no key, address, team or
 name from the repository, so none of it needs a change to the code but where
 it says so.
 
-1. **Decide how an account is deleted** (I-110, App Review 5.1.1(v)). The
-   one thing likely to be a rejection; the three choices are in
-   [app-review.md](app-review.md#what-review-may-object-to). Two of them
-   need code.
-2. **Name the app** (D-14, I-2): `AppInfo.name` and
+**Delete account goes live: 1 to 8.** It is built in both apps and on the server
+([account-deletion.md](../design/account-deletion.md)), and none of it is
+deployed. It comes first because App Review looks for it (5.1.1(v)). Both
+Vercel projects deploy from `main`, so the merge that brings this branch there
+releases the backend (3) and the web (5) together: do 1 and 2 before it, and 4
+right after. Until 4 is done, three of the policy's lines aren't true yet.
+
+1. **Ask the live database five things.** Supabase → the project → SQL Editor →
+   New query. Run each by itself; each only reads.
+
+   ```sql
+   -- 1. a table an unmerged branch left there, which nothing in this repository uses
+   select table_name, column_name, data_type from information_schema.columns
+    where table_schema = 'trackerapp' and table_name = 'trackerapp_inactive_accounts';
+   -- 2. every function there: look for one that names that table
+   select p.proname, pg_get_functiondef(p.oid) from pg_proc p
+     join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'trackerapp';
+   -- 3. what runs on a schedule: does a job call that function?
+   select jobname, schedule, command from cron.job;
+   -- 4. tables the server may not clear: should list nothing
+   select tablename, missing from pg_tables, unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) as missing
+    where schemaname = 'trackerapp'
+      and not has_table_privilege('service_role', format('%I.%I', schemaname, tablename), missing);
+   -- 5. supporters from before 027 whose subscription isn't known (step 8, Stripe)
+   select count(*) from trackerapp.trackerapp_supporter_entitlements
+    where provider = 'stripe' and external_id like 'legacy:%';
+   ```
+
+   If the first lists the table: once you have read its purge function and
+   nothing calls it, drop both. To keep them, the table has to go into
+   `trackerapp_delete_account` first (the contract's §10). If the fourth lists
+   a table, stop and say so in the next session.
+2. **Run `sql/028_account_deletion.sql`**, the whole file, in the same editor.
+   Nothing calls it yet. If `sql/027` is ever run again, run `028` again after
+   it, always.
+3. **The backend** (the Vercel project whose Root Directory is `backend/`).
+   Before the merge, open this branch's preview deployment there and look at
+   how long `api/account/delete` may run: it must be 120 seconds, not 30. At
+   30, don't release it: the last part of the server's work, which begins
+   after 32 seconds, would never run. No new settings; `CRON_SECRET` and the call of `/push/send` every five minutes must
+   go on, since they cancel what Stripe refused the first time.
+4. **The consumer**, all of `src/`, from the repo root (`HOST` is the server's
+   address):
+
+   ```sh
+   rsync -av --exclude node_modules --exclude .env jetstream-consumer/ root@HOST:/root/tracker-jetstream-consumer/
+   ssh root@HOST 'cd /root/tracker-jetstream-consumer && npm install --omit=dev'
+   ssh root@HOST 'systemctl restart tracker-jetstream && journalctl -u tracker-jetstream -n 25 --no-pager'
+   ```
+
+   In its first days it looks at every account, one a second. After any new
+   Supabase key, restart it: until then it waits, and loses nothing.
+5. **The web app, with the privacy policy.** The policy's lines about deleting
+   are in `src/constants/legal.js`. Move `POLICY_DATE` there to the day it goes
+   out. The iOS app's own lines (I-48, I-74: what it keeps and where, and what
+   Apple Health's figures do) can go in with them; they are in
+   [app-review.md](app-review.md#lines-the-privacy-policy-needs) and must be
+   live before a build goes in, since the app opens the live page.
+6. **Try it whole, with accounts made for it.** None of this has met a real
+   host, Stripe or Apple.
+   - A throwaway account with some records, a photo, a private space, a group
+     with a second account in it, a reminder, and signed in on a second
+     device: Settings → Delete account → Delete my data. The page must end at
+     "Your data is deleted", the second device must be cleared, and the group
+     must be gone from the second account.
+   - Another one deactivated at its host, then a third deleted there: follow
+     each with `ssh root@HOST 'journalctl -u tracker-jetstream -f'`.
+   - Stripe, in its test mode: a plan cancelled by a deletion; a Checkout page
+     opened before a deletion and paid after it; a renewal of an account the
+     network says is gone.
+7. **Look at Bluesky's own page.** Open `https://bsky.social/account` and
+   `https://bsky.social/account/u/<your DID>/manage` three times: signed out,
+   signed in as that account, and signed in as another. If the second leads to
+   Delete account all three times, give bsky.social
+   `accountPath: '/account/u/<did>/manage'` in `src/config/pdsHosts.js`, and
+   the same in `PDSHosts.swift`; `<did>` stays as it is written here. Until
+   then both apps open the first, two presses away. Apple asks for a link
+   directly to the page.
+8. **Answer Delete account's defaults** (the contract's §19). Each is what the
+   build does until you say otherwise:
+   - a deletion that cancels Stripe support gives no refund, and says so first;
+   - reports the person sent are deleted, open ones too;
+   - the periods: a year (the mark that tells other devices), 90 days (an
+     account paused at its host), 7 (gone without a notice), 30 (a silent
+     host);
+   - `ENABLE_SPACES`, once on, stays on: off, nobody's private spaces can be
+     found to be deleted;
+   - records from before launch in your own accounts (`habit`, `target`,
+     `average`, `logbook`) can't be deleted by the app; its done page names
+     them;
+   - the supporters the fifth question counted have no subscription we know, so
+     a deletion can't cancel theirs: it goes at its next event, after one
+     charge at most;
+   - `trackerapp_supporters_016`, 016's old table, can be dropped when you no
+     longer want it;
+   - the company that hosts the consumer isn't named under "Services we rely
+     on" in the policy;
+   - a very large account needs the app open, or opened again, until it is
+     done.
+
+**The app itself: 9 to 17.**
+
+9. **Name the app** (D-14, I-2): `AppInfo.name` and
    `TRACKER_DISPLAY_NAME`. Several screens say "[App name]" until then.
-3. **Keys and addresses.** Copy `ios/Config/Local.xcconfig.example` to
-   `Local.xcconfig` (git ignores it) and set the backend, Supabase and its
-   anon key, the web app's address and host, and
-   `TRACKER_PRIVACY_POLICY_URL` ([Mac setup](#mac-setup)). A Release build
-   stops without the web address or the policy's. `TRACKER_TERMS_URL` is
-   Apple's standard licence until you set another (I-48, I-74).
-4. **On the deployed backend**, for sign-in: `NATIVE_REDIRECT_URIS` with the
-   app's own scheme (`backend/env.example`). Until it is set, nobody can sign
-   in from the app; step 7 takes its place later.
-5. **The team.** `DEVELOPMENT_TEAM` in `Local.xcconfig`. The project signs
-   automatically; the bundle ids `to.atpota.tracker` and
-   `to.atpota.tracker.widgets`, the App Group and HealthKit with background
-   delivery then have to be your team's.
-6. **App Store Connect** (F7.4, 24 §9.1): the record, the Paid Apps
-   agreement, the `Supporter` group and both products, Billing Grace Period,
-   the server notification addresses (Version 2), the In-App Purchase key,
-   then the backend's `APPSTORE_*` settings (24 §5.2), sandbox testers and 24
-   §10.4's run-through. The privacy answers, the age rating (I-113) and the
-   review notes are written out in [app-review.md](app-review.md).
-7. **The callback host** (I-61, I-100): the https address the sign-in comes
-   back to, its `apple-app-site-association` file with the team id, the
-   backend's `NATIVE_HTTPS_REDIRECTS`, `TRACKER_OAUTH_CALLBACK_URL`, and
-   then `webcredentials:<host>` in `ios/project.yml`'s entitlements. S0.6's
-   check that it reaches the app is still to be made. Until then every
-   sign-in goes through the app's own scheme and shows the host's consent
-   page each time. The same file can carry universal links (I-7), which
-   nothing opens today.
-8. **The privacy policy's words** (I-48, I-74): what the iOS app keeps and
-   where, and what Apple Health's figures do. The lines are in
-   [app-review.md](app-review.md#lines-the-privacy-policy-needs); they go in
-   `src/constants/legal.js` with `POLICY_DATE` moved on, deployed before a
-   build goes in, since the app opens the live page.
-9. **TestFlight**: a Release archive read by `ios/Tools/check-release.mjs`
-   ([app-review.md](app-review.md#the-release-build)), made again from the
-   commit that ships; then [what a device must show](#what-a-device-must-show).
-   App Review also needs a demo account.
-10. **Words to read.** The app needed a few the web has none for. They are
+10. **Keys and addresses.** Copy `ios/Config/Local.xcconfig.example` to
+    `Local.xcconfig` (git ignores it) and set the backend, Supabase and its
+    anon key, the web app's address and host, and
+    `TRACKER_PRIVACY_POLICY_URL` ([Mac setup](#mac-setup)). A Release build
+    stops without the web address or the policy's. `TRACKER_TERMS_URL` is
+    Apple's standard licence until you set another (I-48, I-74).
+11. **On the deployed backend**, for sign-in: `NATIVE_REDIRECT_URIS` with the
+    app's own scheme (`backend/env.example`). Until it is set, nobody can sign
+    in from the app; step 14 takes its place later.
+12. **The team.** `DEVELOPMENT_TEAM` in `Local.xcconfig`. The project signs
+    automatically; the bundle ids `to.atpota.tracker` and
+    `to.atpota.tracker.widgets`, the App Group and HealthKit with background
+    delivery then have to be your team's.
+13. **App Store Connect** (F7.4, 24 §9.1): the record, the Paid Apps
+    agreement, the `Supporter` group and both products, Billing Grace Period,
+    the server notification addresses (Version 2), the In-App Purchase key,
+    then the backend's `APPSTORE_*` settings (24 §5.2), sandbox testers and 24
+    §10.4's run-through. The privacy answers, the age rating (I-113) and the
+    review notes are written out in [app-review.md](app-review.md).
+14. **The callback host** (I-61, I-100): the https address the sign-in comes
+    back to, its `apple-app-site-association` file with the team id, the
+    backend's `NATIVE_HTTPS_REDIRECTS`, `TRACKER_OAUTH_CALLBACK_URL`, and
+    then `webcredentials:<host>` in `ios/project.yml`'s entitlements. S0.6's
+    check that it reaches the app is still to be made. Until then every
+    sign-in goes through the app's own scheme and shows the host's consent
+    page each time. The same file can carry universal links (I-7), which
+    nothing opens today.
+15. **TestFlight**: a Release archive read by `ios/Tools/check-release.mjs`
+    ([app-review.md](app-review.md#the-release-build)), made again from the
+    commit that ships; then [what a device must show](#what-a-device-must-show).
+    App Review needs two demo accounts: one to use, and one to delete.
+16. **Words to read.** The app needed a few the web has none for. They are
     listed [below](#words-to-read).
-11. **`CLAUDE.md`** still says `docs/ios/` holds specs only. Nobody but you
+17. **`CLAUDE.md`** still says `docs/ios/` holds specs only. Nobody but you
     should change that file; the words to put there are
     [below](#words-for-claudemd).
 
@@ -165,6 +262,13 @@ Apple Intelligence on a phone's own model and its "turned off" and "still
 downloading" states (22); Apple's own purchase, Restore and Manage sheets
 (24); how long anything takes; and the web's Privacy and Contact pages opened
 from the app with a real address.
+
+And Delete account, with throwaway accounts: one deletion from Settings to the
+done page, then the widgets, the Live Activity, Spotlight and the Lock Screen
+looked at for anything left; one with a private group; one with the app closed
+half-way, which must ask "Go on deleting?" when it is opened; one left in the
+background; Restore on another account after a sandbox supporter was deleted;
+and what is in Apple Health, which must still be there.
 
 ### Words to read
 
@@ -192,6 +296,11 @@ from the app with a real address.
   there’s nothing to log here." and "Your trackers log themselves, or are kept
   on their own pages, so there’s nothing to log here." On the web alone: "This
   profile didn’t load" and "That image couldn’t be read. Try another."
+- Delete account: every word of both apps is in
+  [account-deletion.md](../design/account-deletion.md) §13; none has been read
+  by you. The first to read are the page and its confirmation (§13.1, §13.2),
+  "Your data is deleted" and "Most of your data is deleted" (§13.5), and
+  "Deleting isn’t finished" in Accounts.
 
 ### Words for CLAUDE.md
 
@@ -215,6 +324,101 @@ In "Repository layout", in place of the `docs/ios/` bullet:
   behaviour or copy a spec quotes should be carried into that spec and the
   Swift, and the exporters run again.
 ```
+
+For Delete account (web D-32), where each goes in bold:
+
+**1. "The UI: Concept D", `decisions.md`.** `D-1 to D-31` becomes `D-1 to D-32`.
+
+**2. "Repository layout", `backend/`.** After "(supporters through Stripe and the App Store)":
+```md
+, `api/account/delete.js` (Delete account: `lib/account-delete.js`,
+  `lib/host-answer.js`)
+```
+and `check-account-delete.mjs`, `check-account-sql.mjs` and `check-hosts.mjs` in the list of its scripts.
+
+**3. "Repository layout", `jetstream-consumer/`.**
+Now: `(registry-driven,
+  `src/collections.js`). Not Vercel: a long-running host, deployed in the social phase.`
+In its place:
+```md
+(registry-driven,
+  `src/collections.js`; each account's events in order, `order.js` and
+  `router.js`; accounts that leave their host, `accounts.js`, `hosts.js`,
+  `ingest.js`; its memory, `pressure.js`). `npm run check` in it. Not Vercel: a
+  long-running host; deploy all of `src/`, never one file.
+```
+
+**4. "Repository layout", `sql/`.** `001` to `027` becomes `001` to `028`, and after "`trackerapp_supporters` becomes a view":
+```md
+, `028` account deletion: run it again after any rerun of `027`
+```
+
+**5. "Repository layout", `docs/design/`.** After `companion-app.md`:
+```md
+`account-deletion.md` (Delete account on the web, the server and iOS,
+  binding: D-32),
+```
+
+**6. "Commands", check scripts.** After `check-moderation`:
+```md
+`check-account-deletion` (Delete account: `lists`, `model`, `runs`, `device`,
+  `presses`; every step failed and the page closed after every effect),
+```
+and "(the reminder schedule, …)" of `cd backend && npm run check` gains "deleting an account, `check-account-delete`; `sql/028` over all the SQL in PGlite, `check-account-sql`, which runs nothing and says so without `npm i --no-save --no-package-lock @electric-sql/pglite` in `backend/`".
+
+**7. "Commands", the harness's `--variant`.** After `library`:
+```md
+`deleting:<state>` and `deleted:<left>` (Delete account's own pages, at any
+  address: `deleting:refused`, `deleted:nothing`; `scripts/preview/README.md`
+  has the states),
+```
+
+**8. "Conventions", a new item.**
+```md
+- **Whatever keeps something of an account must be able to lose it** (D-32,
+  architecture rule 17): a new collection gets its place in
+  `utils/accountDeletion.js#DELETION_STEPS`, a storage key one in
+  `DEVICE_KEYS`, a space type a rule in `SPACE_RULES`, a table one in
+  `backend/scripts/account-tables.mjs` and in 028's functions; the checks fail
+  until it has. Whatever writes, queues or sends asks
+  `state/deletionStore.js#mayWrite(did)` first, and again after an `await`.
+```
+
+**9. "Status", first paragraph.** After Phase 10's sentence: `Phase 11 is Delete account (P11.1 to P11.3, D-32), built and not deployed (P11.4).`
+
+**10. "Status", Settings and preferences.** "Agent access, Replay first run and the version" becomes "Agent access, Delete account, Replay first run and the version".
+
+**11. "Status", First run and signing in.** "forget a signed-out one (`forgetAccount`)" becomes:
+```md
+forget a signed-out
+one (`forgetAccount`: everything it left on this device goes, its unsent
+changes too, after a second press that says how many)
+```
+
+**12. "Status", a paragraph after it.**
+```md
+**Delete account** (D-32; `docs/design/account-deletion.md`, binding).
+`/settings/delete-account` (`screens/settings/DeleteAccount.jsx`) deletes
+everything this app keeps of the account in use: every `to.atpota.tracker.*`
+record in the repo, the spaces it made, what it added to others' groups, what
+our server and index hold, its Stripe support, and this device's copies. The
+account itself is the host's: Delete my whole account only opens the host's
+page. Confirm writes the flag `tracker-deleting-<did>`; from then
+the account is the run's alone (`services/accountDeletionService.js`, resumed
+after a close only when the person says Go on deleting), and the gate draws
+`DeletingAccount.jsx` (`deleting`, then `deleted`) at any address but the legal
+pages'. The order is records, spaces, server (`POST /account/delete`), device.
+Every other device hears of it as `DATA_DELETED` from `/oauth/session`, for a
+year. It begins only once the session says `capabilities.accountDeletion`
+(`sql/028` applied). The consumer drops the index's copy of an account its host
+says is gone or paused at once, of one whose host is silent after 30 days, and
+the rest after 7 days for a gone one (at once when the network's notice says
+deleted) and 90 for a paused one.
+```
+
+**13. "Status", Supporters.** `{ active, tier, source, sources }` becomes `{ active, tier, source, sources, billing }`, and after it: "a purchase whose account deleted its data is claimed only by Restore (`claim: true`)."
+
+**14. "Status", Deferred.** After "`sql/027` is applied": "; `028` is not: `docs/ios/README.md`, "Yours to do, in order", steps 1 to 8".
 
 ## How to build, test and shoot it
 
@@ -273,6 +477,7 @@ They exist only in Debug:
 | `-now <iso>` | the moment, local; left out, the artboards' |
 | `-social [hold\|error\|empty]`, `-spaces [off]`, `-pds …`, `-offline`, `-first-load hold\|fail`, `-cold`, `-booting`, `-accounts` | everyone else, private spaces, and what can go wrong |
 | `-health …`, `-stripe …`, `-support-state …`, `-intelligence …` | Apple Health, supporters and Apple Intelligence, each in a state |
+| `-deletes <state>`, `-deleting [<state>]`, `-keep <new\|on>` | Delete account: one begun by hand that comes to a state (`records`, `spaces`, `server`, `offline`, `limit`, `silent`, `refused`, `deactivated`, `barred`, `scope`, `signed-out`, `busy`, `no-spaces`, `no-server`, `device`, `done`, `left`); one that had begun when the app last closed; and this device's values kept from one launch to the next |
 | `-gallery <page>` | every primitive: `tokens`, `lists`, `checkin`, … |
 | `-glance` | the sample account on the simulator's own widgets, controls and Live Activity |
 
@@ -1722,8 +1927,9 @@ were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79.
 Everything else stands on its default until you answer. These matter most:
 
-- **I-110 Deleting an account** stops a submission until it is answered
-  ([Yours to do](#yours-to-do-in-order), step 1).
+- **I-110 (decided 2026-12-25) Deleting an account**: one Delete account page
+  in both apps ([account-deletion.md](../design/account-deletion.md)). Built;
+  what is yours is [steps 1 to 8](#yours-to-do-in-order).
 - **I-12 (decided 2026-10-20) Apple Health: a clear opt-in flow (25).**
   Figures from Apple Health stay on the device unless you copy a tracker's
   figures into your account, confirmed for that tracker on that device;
@@ -2241,3 +2447,10 @@ What the research could not confirm without Xcode, and what the build found:
     OAuth client isn't installed. With the account deletion's web commits on
     top, its tree is the app branch's.
   - The next free numbers are 258 and 130.
+- 2026-12-25 and 26: **Delete account** (I-110, web D-32), on the server, the
+  web and iOS: designed, built in three parts, then checked by others as one
+  whole, for what guards it, and as a person meets it. The contract is
+  [account-deletion.md](../design/account-deletion.md); §21 there says what
+  has only met fakes, which is every server. Nothing is deployed. Ruling C-258;
+  I-110 settled; the logs of 02, 03, 11, 13, 24 and 25. The next free numbers
+  are 259 and 130.

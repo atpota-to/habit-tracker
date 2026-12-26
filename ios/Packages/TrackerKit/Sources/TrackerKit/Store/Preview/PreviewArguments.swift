@@ -93,8 +93,12 @@ public struct PreviewArguments: Sendable, Hashable {
     /// or one kept in memory with a few weeks of samples. `linked` has some of
     /// the account's trackers using it already; `empty` holds nothing,
     /// `limited` shares ten days, `refused` lets nothing be saved, and
-    /// `restricted` can't be asked.
-    public enum Health: String, Sendable, CaseIterable { case system, samples, linked, empty, limited, refused, restricted }
+    /// `restricted` can't be asked. `history` has years of them, and
+    /// `history-limited` shares those from 21 September.
+    public enum Health: String, Sendable, CaseIterable {
+        case system, samples, linked, empty, limited, refused, restricted, history
+        case historyLimited = "history-limited"
+    }
 
     /// `--stripe`: nothing sold here, sold on the web, or already given, on
     /// the web or in the app.

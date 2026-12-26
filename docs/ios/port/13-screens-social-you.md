@@ -3668,6 +3668,7 @@ first load (`store.status != .ready`), account rows print **no value**
 | `blocked` | Your account | `Blocked accounts` | | the count; `None` only once `ownRecordsState == .known` (else nothing while there are none) | `.blockedAccounts` | always |
 | `data` | Your account | `Your data` | | `Download` (nothing before the first load) | data sheet | always |
 | `agent` | Your account | `Agent access` | | | agent sheet (§12.11) | Settings only |
+| `deleteAccount` | Your account, last | `Delete account` | | | `.deleteAccount`, a page (§12.12) | Settings only, for a sample account too |
 | `support` | Support | `Support the app` | | `Supporter` (not on You, whose head wears the badge) | support sheet | web: Stripe on, a Patreon URL, or you are a supporter; iOS: 24 §8.1's `SupportSheetModel.rowShown` (§12.7) |
 | `referral` | Support | `You were invited` | | the inviter's name | referral sheet (§14.4) | while a `?ref=` invite is unanswered |
 | `invite` | Support | `Invite friends` | | | `.invites` | always |
@@ -4047,6 +4048,18 @@ repo, with this app not in between (the `mcp/` server is the other route).
     close; a throw toasts `Couldn’t make the file. Try again.` (error). The
     file is made on this device; nothing is sent.
 - Once a Try again lands, focus goes to `Download SKILL.md`.
+
+### 12.12 Delete account (Settings only; web D-32, 00 C-258)
+
+`docs/design/account-deletion.md` is the spec, on the web and here: §3 the page,
+its two switches and the confirmation, §4 the run, §13 every word, §14 what is
+iOS's own. The files: `Tracker/Screens/Settings/DeleteAccountView.swift` and
+`DeleteAccountViewModel.swift` (the page, pushed), `DeletingAccountView.swift`
+(the whole window while it runs, `DeletingAccountView`, and once it is done,
+`AccountDeletedView`: 11 §2.1's two phases), over TrackerKit's
+`AccountDeletionModel` and `AccountDeletionRunner`. No artboard draws them: they
+are made of the existing primitives. The page reads the host afresh for what it
+counts, so it says so offline and offers nothing.
 
 ---
 
@@ -5667,3 +5680,10 @@ was read then: `useResolvedActor` and `groups.js#boardRows` took their place. Th
 second round: §2.4 (the strip's days are Groups' days), §19.1 items 22 and 23,
 the leaderboard's row without the emoji nothing drew, and a private group made
 after its flow was left, which opens nothing (`AppRouter.pageHere()`).
+
+## Update log (2026-12-26: Delete account)
+
+00 I-110 settled, C-258. Here: the row `Delete account` (§11.2) and its page
+(§12.12). Suites: `AccountDeletionTests`, `DeleteAccountTests` and, in the
+simulator, `DeleteAccountUITests`. The bodies were read at the largest text; no
+real VoiceOver has been heard on them.

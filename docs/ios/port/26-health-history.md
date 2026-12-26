@@ -1110,9 +1110,9 @@ the section with each note and `Stop copying earlier days`.
 ### 6.4 Sample data
 
 - **Preview**: `-health history`: what `samples` has, and one steps, water and sleep
-  sample a day back to 3 February 2019, 214 runs over those years (two in the last
-  month are the sample account's own rows, so `Already here.` is drawn; one is a
-  ride). `-health-sheet history` opens the step on a first link, `past` with `all`
+  sample a day, and a weight and ten mindful minutes a week, back to 3 February 2019;
+  214 runs over those years before today (two in the last month are the sample
+  account's own rows, so `Already here.` is drawn) and one ride. `-health-sheet history` opens the step on a first link, `past` with `all`
   chosen, `history-change` the later one; `-health history-limited` shares from 21
   September.
 - **Simulator, real HealthKit**: copy `tmp/n63b-optin/seed` (`Seed.swift`,

@@ -4,6 +4,7 @@
 //     -social [hold|error|empty]  -spaces [off]  -pds <mode>  -offline  -booting
 //     -first-load <hold|fail>  -cold  -units <system>  -unread
 //     -health <system|samples|linked|empty|limited|refused|restricted>  -glance
+//     -health <history|history-limited>
 //     -fixtures <folder>
 //
 // each but the last three what the flag of its name is to the web's harness
