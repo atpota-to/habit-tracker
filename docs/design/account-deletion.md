@@ -1602,7 +1602,7 @@ The same contract. What is the platform's own:
   nothing any more.
 - **A sample account** (`-fixture`) has the page, and deletes against the
   fixtures' fake server (`Store/Preview/PreviewDeletion.swift`; the launch
-  arguments `-deleting`, `-deletes` and `-keep`, `docs/ios/README.md` A4.3).
+  arguments `-deleting`, `-deletes` and `-keep`, `docs/ios/README.md`, "How to build, test and shoot it").
 
 ## 15. What else says it
 
@@ -1638,7 +1638,7 @@ second demo account to delete, and what is left of the risk (§19.4).
 | `docs/design/plan.md` | Phase 11, with §17 as its steps |
 | `docs/SETUP.md` | 028 and its place in the order; the consumer's daily and weekly looks |
 | `docs/MODERATION.md`, `docs/SUPPORTERS.md`, `docs/SPACES.md` | a report goes with whoever sent it; a payment's row with no account; what a deletion does to a space |
-| `docs/ios/port/00`, `03`, `11`, `13`, `24`, `25` | the ruling and the paths; the endpoint; the gate; the row and the page; Restore's `claim`; Apple Health |
+| `docs/ios/port/00`, `02`, `03`, `11`, `13`, `24`, `25` | the ruling and the paths; the store held still and emptied; the endpoint; the gate; the row and the page; Restore's `claim`; Apple Health |
 | `docs/ios/README.md` | the owner's steps, with the commands |
 
 ## 16. The checks

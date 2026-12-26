@@ -11,7 +11,7 @@ rulings (§7) while they port, and treat every spec-local name listed in §5 as
 an alias for the canonical one.
 
 Owner questions are in §8 (I-1 … I-129; none was added by the update of
-26 December 2026, which settled I-51 and I-122 and part of I-41). I-6 and I-12 were decided by the
+26 December 2026, which settled I-51, I-110 and I-122 and part of I-41). I-6 and I-12 were decided by the
 owner on 2026-10-20 (24 and 25 specify them); I-42 to I-49 are the questions
 those two specs raised, I-54 to I-108 the 2026-12-16 and 2026-12-17
 updates' (web `ddecb23` and `2ac5180`), I-109 that of the update to
@@ -1996,7 +1996,10 @@ among them.
 ### 4.7 Outside `ios/`: backend, SQL, web and docs (paths from the repo root)
 
 The port changes the server in two places only: the native redirect (S0.5)
-and App Store supporters (S0.7). The lexicons, the AppView tables other than
+and App Store supporters (S0.7). A third change since is the web's and iOS's
+alike: Delete account (C-258), `sql/028_account_deletion.sql`,
+`backend/api/account/delete.js` with its libraries, and the consumer's
+accounts that leave (`docs/design/account-deletion.md`). The lexicons, the AppView tables other than
 the supporters', the consumer and every other endpoint are reused unchanged.
 Health needs no server change (25 has no SQL: copied figures are ordinary
 `auto` entries). Books and Films (P10, 14) need none from the port either:
@@ -4213,3 +4216,12 @@ Here:
   amended, most of them because the web now does the same; C-248 to C-257 new.
 - §8: I-51, I-122 and I-41 (a) settled.
 - The next free numbers are 258 for a ruling and 130 for an owner question.
+
+**Delete account (2026-12-26).** Built on 25 and 26 December to
+`docs/design/account-deletion.md`, which is its spec here too. Here:
+
+- §3.16 and §4.1: `StoreSignOut.Leaving.erased(inUse:)`, `stillHolds` and
+  `eraseAccountOnDevice(_:inUse:)`; the rows of its files. §4.7: the server's
+  third change.
+- §7: C-258 new. §8: I-110 settled.
+- The next free numbers are 259 for a ruling and 130 for an owner question.
