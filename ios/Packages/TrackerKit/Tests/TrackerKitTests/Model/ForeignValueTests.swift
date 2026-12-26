@@ -65,6 +65,14 @@ import Testing
         #expect(JSONValue.object(["name": .string(later)]).foreign.objectValue?["name"] == "")
     }
 
+    /// The index keeps `unknown` for an account whose handle it can't confirm.
+    @Test(arguments: ["handle", "actor_handle", "participant_handle"])
+    func anUnknownHandleIsNone(_ key: String) {
+        let row = JSONValue.array([[key: "unknown", "name": "unknown"]]).foreign
+        #expect(row == .array([[key: "", "name": "unknown"]]))
+        #expect(JSONValue.object([key: "unknown.test"]).foreign == .object([key: "unknown.test"]))
+    }
+
     /// `U+202E` turns round what it stands in front of, to the end of the paragraph.
     @Test func aNameTurnsOnlyItself() {
         func held(_ text: String) -> String? { JSONValue.object(["displayName": .string(text)]).foreign.objectValue?["displayName"]?.stringValue }
