@@ -45,14 +45,14 @@ export function viewerLocale() {
 
 export function formatNum(n) {
   if (n == null || Number.isNaN(n)) return '0'
-  return Number(n).toLocaleString(undefined, { maximumFractionDigits: 3 })
+  return Number(n).toLocaleString(once ? 'en-US' : undefined, { maximumFractionDigits: 3 })
 }
 
 let once = false
 /**
  * Runs `write`, whose text is written once for other people (a post, a card):
- * the figures at a set number of places are printed as American English does,
- * since nobody knows where it is read. `write` must finish before it returns.
+ * its figures are printed as American English does, since nobody knows where
+ * it is read. `write` must finish before it returns.
  */
 export function forOthers(write) {
   const was = once
@@ -73,9 +73,6 @@ export function formatPlaces(n, places, { trim = false, grouped = true } = {}) {
 
 /** `toFixed` for a reader: the same digits, no thousands sign, the reader's decimal sign. */
 export const formatFixed = (n, places, { trim = false } = {}) => formatPlaces(Number(n).toFixed(places), places, { trim, grouped: false })
-
-/** A clock's text ("52:10") in the reader's own digits, so it reads as the figures beside it do. */
-export const readerDigits = (text) => (formatPlaces(9, 0) === '9' ? text : text.replace(/\d/g, (d) => formatPlaces(d, 0)))
 
 // Compact number for tight spots (chart axes, chips) where a full grouped number
 // overflows: 12,000 → "12k", 1,500 → "1.5k", 2,300,000 → "2.3M". Values under

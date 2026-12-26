@@ -155,6 +155,8 @@ extension TrackerStore {
         } else {
             overlay.forget(trackerURI: uri)
             healthSession.past.found[uri] = nil
+            // What waits to be sent is of what it was, too.
+            healthSession.past.read[uri] = nil
             // Its runs aren't rides.
             if was.raw["sport"] != now.raw["sport"], let entry = health.device.entry(uri) {
                 dropPicks((entry.picked ?? []).union(entry.receipt?.copy?.picked ?? []), of: uri)

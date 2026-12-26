@@ -731,8 +731,7 @@ public struct TrackerMetrics: Sendable {
             let per = Workout.paceDistance(sport, system: system)
             let words = Workout.paceUnitText(sport, system: system)
             func pace(_ n: Double, bare: Bool) -> String {
-                Units.formatPace(seconds: n, metres: 1, per: per.unit, count: Double(per.count), bare: bare, system: system,
-                                 locale: viewer.locale)
+                Units.formatPace(seconds: n, metres: 1, per: per.unit, count: Double(per.count), bare: bare, system: system)
             }
             return Printer(text: { pace($0, bare: false) }, bare: { pace($0, bare: true) },
                            trim: { pace($0, bare: false) }, unit: { _ in words }, base: "s/m")

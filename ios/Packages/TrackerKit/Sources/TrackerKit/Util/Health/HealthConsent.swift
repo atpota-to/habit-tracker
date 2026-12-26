@@ -121,10 +121,14 @@ public struct CopyConsent: Sendable, Hashable, Codable {
     /// Days and sessions: down to which day their past has been copied, so
     /// that none from it on is ever copied again; nil: none yet.
     public var pastDone: String?
+    /// Those of them whose copy was deleted by hand while others were still to
+    /// be made, by rkey: none is made again, whatever `pastDone` says.
+    public var pastDeleted: Set<String>?
 
     public init(metric: String, sport: String? = nil, confirmedAt: String, wordsVersion: Int, from: String, copyPast: Bool,
                 pastFrom: String? = nil, repo: HealthRepo, origin: ConsentOrigin, scope: HealthCopyScope? = nil,
-                pastCopiedAt: String? = nil, picked: Set<String>? = nil, pastDone: String? = nil) {
+                pastCopiedAt: String? = nil, picked: Set<String>? = nil, pastDone: String? = nil,
+                pastDeleted: Set<String>? = nil) {
         self.metric = metric
         self.sport = sport
         self.confirmedAt = confirmedAt
@@ -138,6 +142,7 @@ public struct CopyConsent: Sendable, Hashable, Codable {
         self.pastCopiedAt = pastCopiedAt
         self.picked = picked
         self.pastDone = pastDone
+        self.pastDeleted = pastDeleted
     }
 }
 
@@ -360,6 +365,7 @@ extension CopyConsent {
         if let pastCopiedAt { out["pastCopiedAt"] = .string(pastCopiedAt) }
         if let picked = JSONValue(keys: picked) { out["picked"] = picked }
         if let pastDone { out["pastDone"] = .string(pastDone) }
+        if let pastDeleted = JSONValue(keys: pastDeleted) { out["pastDeleted"] = pastDeleted }
         return .object(out)
     }
 
@@ -375,7 +381,7 @@ extension CopyConsent {
         self.init(metric: metric, sport: o["sport"]?.stringValue, confirmedAt: confirmedAt, wordsVersion: version, from: from,
                   copyPast: o["copyPast"] == .bool(true), pastFrom: o.localDay("pastFrom"), repo: repo, origin: origin,
                   scope: o["scope"].flatMap(HealthCopyScope.init(json:)), pastCopiedAt: o["pastCopiedAt"]?.stringValue,
-                  picked: o.keys("picked"), pastDone: o.localDay("pastDone"))
+                  picked: o.keys("picked"), pastDone: o.localDay("pastDone"), pastDeleted: o.keys("pastDeleted"))
     }
 
     public init(from decoder: any Decoder) throws {

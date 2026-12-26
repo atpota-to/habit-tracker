@@ -592,6 +592,7 @@ public struct HealthLinkFlow: Sendable, Hashable {
             c.pastCopiedAt = renewing.pastCopiedAt
             c.picked = renewing.picked
             c.pastDone = renewing.pastDone
+            c.pastDeleted = renewing.pastDeleted
         } else if choice.copyPast {
             if let first = firstDayHere, !HealthGate.isOnOrAfter(first, today) {
                 c.copyPast = true
