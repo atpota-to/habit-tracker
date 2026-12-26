@@ -18,6 +18,7 @@ struct TrackerApp: App {
     init() {
         #if DEBUG
         FontCheck.run()
+        IdleProbe.launch()
         #endif
         // An intent may be what is launching the app, and runs once this has.
         let backend = TrackerBackend(service: container.intentService)
@@ -30,7 +31,7 @@ struct TrackerApp: App {
     var body: some Scene {
         WindowGroup {
             #if DEBUG
-            if let place = GalleryPlace.launch { DesignGallery(place) } else { root }
+            if BarePage.asked == "over" { OverOurs(page: root) } else if let kind = BarePage.asked { BareHost(kind: kind) } else if let place = GalleryPlace.launch { DesignGallery(place) } else { root }
             #else
             root
             #endif
