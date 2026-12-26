@@ -27,4 +27,7 @@ function sayingNoRecord(session) {
   };
 }
 
-module.exports = { sayingNoRecord };
+/** Whether an XRPC error says there is no such record. */
+const saysNoRecord = (body) => body?.error === 'RecordNotFound' || WORDS.test(String(body?.message || ''));
+
+module.exports = { sayingNoRecord, saysNoRecord };

@@ -22,21 +22,15 @@ import { TRACKER_COLLECTIONS, TRACKER_SUBSTRATES, byEntryTime } from './trackerS
 const SUPPORT_KEY = 'tracker-spaces-support'
 const supportKey = (did) => `${SUPPORT_KEY}-${did}`
 
-// Error codes a PDS returns when it simply doesn't implement Spaces, as opposed
-// to implementing them and refusing this particular request.
-const UNSUPPORTED_CODES = new Set([
-  'MethodNotImplemented',
-  'InvalidRequest',
-  'XRPCNotSupported',
-  'NotImplemented',
-])
+// How a host says it doesn't know the method, as opposed to refusing this
+// request, or to a server in front of it answering while it is away: by an XRPC
+// name (a 501 MethodNotImplemented; the reference PDS passes on what it doesn't
+// serve to its AppView, which says that or a 404 XRPCNotSupported), or in
+// words (it has nobody to pass it on to). Never by a status alone.
+const UNKNOWN_METHOD_CODES = new Set(['MethodNotImplemented', 'XRPCNotSupported', 'NotImplemented'])
+const UNKNOWN_METHOD_WORDS = /(unknown|unsupported) (xrpc )?method|not implemented|no service configured for/i
 
-function looksUnsupported(err) {
-  if (!err) return false
-  if (err.status === 404 || err.status === 501) return true
-  if (UNSUPPORTED_CODES.has(err.code)) return true
-  return /unknown (xrpc )?method|not implemented|unsupported/i.test(err.message || '')
-}
+const doesntKnowSpaces = (err) => UNKNOWN_METHOD_CODES.has(err?.code) || UNKNOWN_METHOD_WORDS.test(err?.message || '')
 
 // ---- capability detection ----
 
@@ -104,12 +98,12 @@ export async function probeSupport(oauthClient, did, { force = false } = {}) {
     if (g === _supportGen) cacheSupport(did, true)
     return { supported: true, reason: null }
   } catch (err) {
-    if (looksUnsupported(err)) {
+    if (doesntKnowSpaces(err)) {
       if (g === _supportGen) cacheSupport(did, false)
       return { supported: false, reason: 'pds' }
     }
-    // Anything else (offline, a 5xx, an expired session) is not evidence either
-    // way — don't poison the cache with it.
+    // Anything else (offline, a 5xx, a bare 404, an expired session) is not
+    // evidence either way — don't poison the cache with it.
     return { supported: false, reason: null, error: err }
   }
 }

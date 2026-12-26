@@ -341,8 +341,8 @@ import Testing
 
     private func noSingletons() async {
         #expect(await store.saveProfile(["displayName": .set("Al")]) == OkResult(ok: false))
-        #expect(await store.getBskyProfileRecord() == nil)
-        #expect(await store.importBskyProfile() == ProfileImportResult(ok: false, empty: true))
+        #expect((try? await store.getBskyProfileRecord()) == .some(nil))
+        #expect((try? await store.importBskyProfile()) == ProfileImportResult(ok: false, empty: true))
         await store.saveProgress(["claimedLevel": .set(3)])
         await store.equipBadge("first-week")
         await store.markLevelClaimed(3)
