@@ -199,9 +199,11 @@ export function editFields(challenge, draft = {}, model = editModel(challenge)) 
   if (model.target?.editable && !untouched && draft.target !== undefined && draft.target !== null && draft.target !== '') {
     const stored = targetToStored(v, draft.target)
     const { kind, step } = model.target
-    if (kind === 'count' && stored != null && !Number.isInteger(Number(draft.target))) return fail('target', WHOLE_TARGET)
+    // A measured one's step is its unit's: its base unit holds the rest.
+    const whole = kind === 'count' || (kind === 'amount' && step === 1 && !measuredOpts(v))
+    if (whole && stored != null && !Number.isInteger(Number(draft.target))) return fail('target', WHOLE_TARGET)
     // Too small to be stored as anything but 0.
-    if (!(stored > 0)) return fail('target', stored == null || kind === 'hours' || step < 1 ? 'Give it a target above 0.' : WHOLE_TARGET)
+    if (!(stored > 0)) return fail('target', 'Give it a target above 0.')
     if (stored !== Number(v.goal?.targetValue)) fields.goal = { ...v.goal, targetValue: stored }
   }
   return { fields, problem: null }

@@ -1071,16 +1071,17 @@ export function emptyDraft(now = new Date()) {
   return { source: null, trackerUri: null, kind: null, unit: '', scale: 0, dimension: null, win: null, target: '', name: '', start, end, where: 'public', group: null, groupName: '', invitees: [], takePart: true }
 }
 
-/** What a target counted in entries, or typed with no decimals, has to be. */
+/** What a target counted in entries, or in a number with no decimals, has to be. */
 export const WHOLE_TARGET = 'The target is a whole number, 1 or more.'
 
-// What stops a target the goal can't hold, or '': a count is whole, and
-// nothing is stored as 0, a target of nothing (0.4 of what is counted in ones).
+// What stops a target the goal can't hold, or '': one with no decimals is
+// whole, so 2.5 never becomes 3, and nothing is stored as 0, a target of nothing.
 function targetProblem(m, target) {
   const n = Number(target)
   if (!(n > 0)) return 'Set a target above 0.'
-  if (!m || (!(countsMetric(m) && !Number.isInteger(n)) && goalForWin('reach', m, n).targetValue > 0)) return ''
-  return countsMetric(m) || (m.substrate === 'number' && !m.dimension && !m.scale) ? WHOLE_TARGET : 'Set a target above 0.'
+  if (!m) return ''
+  if (countsMetric(m) || (m.substrate === 'number' && !m.dimension && !m.scale)) return Number.isInteger(n) ? '' : WHOLE_TARGET
+  return goalForWin('reach', m, n).targetValue > 0 ? '' : 'Set a target above 0.'
 }
 
 /**

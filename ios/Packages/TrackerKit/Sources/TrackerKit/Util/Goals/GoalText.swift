@@ -395,7 +395,8 @@ public struct GoalText: Sendable {
             let r = fromStored(Self.numberOr0(raw), scale: scale)
             if time { return DurationText.formatDurationPadded(jsRound(r)) }
             let n = JSFormat.formatNum(jsRound(r * 100) / 100, locale: locale)
-            return unit.isEmpty ? n : "\(n) \(unit)"
+            let word = Connections.hasConnection(t) ? Connections.unitFor(t, r) : unit
+            return word.isEmpty ? n : "\(n) \(word)"
         }
         let cadence = goal["cadence"]?.objectValue
         let freq: JSONValue = jsTruthy(cadence?["frequency"]) ? cadence!["frequency"]! : .string("daily")
