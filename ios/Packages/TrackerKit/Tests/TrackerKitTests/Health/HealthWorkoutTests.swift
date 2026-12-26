@@ -293,6 +293,21 @@ private enum W {
         store.remove("t")
         #expect(HealthWorkoutLedgerStore(file: file, log: .silent).state.trackers.isEmpty)
     }
+
+    /// An account whose data was deleted: its rows go, from a copy that was set
+    /// aside too, and another's stay (docs/design/account-deletion.md §8.2).
+    @MainActor @Test func whatAnErasedAccountCopied() {
+        let mine = "at://did:plc:me/to.atpota.tracker.dataset/a", theirs = "at://did:plc:you/to.atpota.tracker.dataset/b"
+        let file = HealthDeviceStoreTests.File(), store = HealthWorkoutLedgerStore(file: file, log: .silent)
+        for uri in [mine, theirs] { store.copied(["a"], into: uri) }
+        file.aside = file.data
+        #expect(store.eraseAll(did: "did:plc:me", isAlone: false))
+        for data in [file.data, file.aside] { #expect(Array(HealthWorkoutLedger.decode(data).trackers.keys) == [theirs]) }
+        #expect(store.eraseAll(did: "did:plc:you", isAlone: true) && file.aside == nil && HealthWorkoutLedger.decode(file.data).trackers.isEmpty)
+        store.copied(["a"], into: mine)
+        file.writeFails = true
+        #expect(!store.eraseAll(did: "did:plc:me", isAlone: true))
+    }
 }
 
 @Suite struct HealthWorkoutViewTests {

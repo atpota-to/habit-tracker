@@ -198,6 +198,21 @@ import Testing
         #expect(!flow.isEditing && flow.step == .handle && !flow.wentBack)
     }
 
+    /// The same for what was never sent, and a deletion that isn't finished
+    /// (docs/design/account-deletion.md §8).
+    @Test func forgettingLosesTheRestOnTheSecondPress() {
+        var flow = SignInFlow(hasAccounts: true)
+        flow.toggleEditing()
+        let mira = AccountEntry(did: "did:plc:mira", handle: "mira.test")
+        #expect(!flow.losesRest(of: mira.did, at: Self.start))
+        flow.refusedForLoss(mira, "said", at: Self.start)
+        #expect(flow.notice?.text == "said" && flow.notice?.anyway == nil)
+        #expect(flow.losesRest(of: mira.did, at: Self.start + 59.9) && !flow.losesRest(of: mira.did, at: Self.start + 60))
+        #expect(!flow.losesRest(of: "did:plc:jonas", at: Self.start + 1))
+        flow.forgot(hasAccounts: true)
+        #expect(!flow.losesRest(of: mira.did, at: Self.start + 1))
+    }
+
     // MARK: Create an account
 
     @Test func creatingAnAccount() throws {

@@ -224,4 +224,22 @@ import Testing
         flow.edited(AccountsFlow.Listing([Self.accounts[0]]))
         #expect(!flow.isEditing)
     }
+
+    /// What was never sent, and a deletion that isn't finished, go with the
+    /// account only on the second press (docs/design/account-deletion.md §8).
+    @Test func theRestIsLostOnTheSecondPress() {
+        var flow = AccountsFlow()
+        flow.toggleEditing()
+        #expect(!flow.losesRest(of: Self.mira.did, at: Self.start))
+        // The clock's warning is another question.
+        flow.refusedForClock(Self.mira, at: Self.start)
+        #expect(!flow.losesRest(of: Self.mira.did, at: Self.start))
+        flow.refusedForLoss(Self.mira, "said", at: Self.start)
+        #expect(flow.notice?.text == "said")
+        #expect(flow.losesRest(of: Self.mira.did, at: Self.start.addingTimeInterval(59)))
+        #expect(!flow.losesRest(of: Self.mira.did, at: Self.start.addingTimeInterval(60)))
+        #expect(!flow.losesRest(of: Self.jonas.did, at: Self.start))
+        flow.edited(AccountsFlow.Listing([Self.accounts[0], Self.accounts[2]]))
+        #expect(flow.isEditing && flow.notice == nil && !flow.losesRest(of: Self.mira.did, at: Self.start))
+    }
 }

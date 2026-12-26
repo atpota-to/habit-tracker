@@ -131,8 +131,7 @@ import UIKit
     /// (`removeReminders`), and an account that isn't the one you're in has no
     /// reminders.
     func leaving(_ did: String, _ why: StoreSignOut.Leaving) async {
-        // One erased while its deletion kept the stores closed was bound to nothing.
-        guard why == .switched || why == .erased(inUse: true) else { return }
+        guard why == .switched else { return }
         left = did
         await center.removeAll()
     }
