@@ -969,6 +969,19 @@ await check('postService: a message the composer’s budget accepts is posted wh
   ok(points(agent2.calls.put[0].record.text) <= POST_MAX_GRAPHEMES, 'an over-long message is still clamped by the service')
 })
 
+/* --------------------------------------------------------- where /s lands */
+
+await check('/s lands on a path of this site, whatever `to` says', async () => {
+  const { default: share } = await import('../api/share.js')
+  const lands = async (to) => {
+    const res = share(new Request(`https://app.test/s?${new URLSearchParams({ title: 'Run', ref: 'mira.test', to })}`))
+    return [res.status, /<a href="([^"]*)">/.exec(await res.text())?.[1]]
+  }
+  for (const to of ['//', '///', '//a b/x', '/\\', '//evil.test/x', '/\\evil.test', 'https://evil.test', '']) eq(await lands(to), [200, '/?ref=mira.test'], `to=${to}`)
+  eq(await lands('/profile/mira.test'), [200, '/profile/mira.test?ref=mira.test'])
+  eq(await lands('/x/..//evil.test'), [200, '/evil.test?ref=mira.test'], 'never another site')
+})
+
 /* ----------------------------------------------------------------- copy */
 
 await check('copy: no em dashes, no "league", in anything a builder writes', () => {
