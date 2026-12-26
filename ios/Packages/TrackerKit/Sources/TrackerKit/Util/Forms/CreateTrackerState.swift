@@ -174,7 +174,7 @@ public struct CreateTrackerState: Sendable, Hashable {
     /// The spaces offered; nil where spaces don't work, and for Books and
     /// Films, whose records are their app's, public (D-31).
     public func spaces(_ at: CreateTrackerStanding) -> [SelectOption]? {
-        guard at.spacesSupported, TrackerForm.kindOf(draft).map({ [.books, .films].contains($0) }) != true else { return nil }
+        guard at.spacesSupported, !TrackerForm.isLibrary(draft) else { return nil }
         return [SelectOption("", "Just you")] + at.groups.map { $0.label.isEmpty ? SelectOption($0.value, "A group") : $0 }
     }
 
@@ -295,10 +295,14 @@ public struct CreateTrackerState: Sendable, Hashable {
             return made
         }
 
-        /// The toast, over the page it opens.
+        /// The toast, over the page it opens (`madeWords`). A past that waits
+        /// is brought in from the settings, by the name of the control there.
         public func made(_ name: String?) -> String {
             let name = name.flatMap { $0.isEmpty ? nil : $0 } ?? "Your tracker"
-            return deferredImport ? "\(name) is ready. Bring in the past from its settings once you're back online." : "\(name) is ready."
+            guard deferredImport else { return "\(name) is ready." }
+            let library = Library.libraryOf(substrate: draft.substrate?.rawValue, connection: draft.connection?.json)
+            let control = library.map { Library.info($0).words.importLabel } ?? ConnectionWords.bringIn
+            return "\(name) is ready. \(control) from its settings once you’re back online."
         }
 
         /// The same for one From Apple Health: `settled` is what was agreed,

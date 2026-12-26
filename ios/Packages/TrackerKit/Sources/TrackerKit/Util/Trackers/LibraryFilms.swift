@@ -337,12 +337,12 @@ public extension Library {
 
     // MARK: The diary
 
-    /// A log's review: the first the log names (`reviewUri`) or that names the
-    /// log (`logUri`).
+    /// A log's review: the one the log names (`reviewUri`), else the first
+    /// that names the log (`logUri`).
     static func reviewFor(_ log: LibraryRecord?, reviews: [LibraryRecord]) -> LibraryRecord? {
         guard let log else { return nil }
         let named = truthy(log.value["reviewUri"])
-        return reviews.first { same(named, $0.uri) || same($0.value["logUri"], log.uri) }
+        return reviews.first { same(named, $0.uri) } ?? reviews.first { same($0.value["logUri"], log.uri) }
     }
 
     /// The diary: the films watched, newest first, by month. A log of anything
@@ -587,6 +587,6 @@ private struct ReviewIndex {
 
     func review(of log: LibraryRecord) -> LibraryRecord? {
         let named = Library.truthy(log.value["reviewUri"])?.stringValue.flatMap { byURI[CodeUnits($0)] }
-        return [named, byLog[CodeUnits(log.uri)]].compactMap(\.self).min().map { reviews[$0] }
+        return (named ?? byLog[CodeUnits(log.uri)]).map { reviews[$0] }
     }
 }

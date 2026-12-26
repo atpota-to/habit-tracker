@@ -30,6 +30,9 @@ public struct DraftShape: Sendable, Hashable {
     /// `workout` for a workout, nil for everything else, with its sport.
     public var entryMode: String?
     public var sport: String?
+    /// The tracker's own, which a goal counting from its start with no start
+    /// of its own counts from (`GoalEngine.countFromDay`).
+    public var createdAt: String?
 
     public init(substrate: Substrate? = nil, inputMethod: InputMethod? = nil, name: String = "", unit: String = "",
                 scale: Int = 0, rating: RatingDef? = nil, fields: [FieldDef] = [], rollups: [RollupDef] = [],
@@ -63,7 +66,8 @@ public struct DraftShape: Sendable, Hashable {
         if !fields.isEmpty { o["fields"] = .array(fields.map(\.json)) }
         if !rollups.isEmpty { o["rollups"] = .array(rollups.map(\.json)) }
         if !vocabulary.isEmpty { o["vocabulary"] = .array(vocabulary.map(JSONValue.string)) }
-        for (key, word) in [("dimension", dimension), ("unitOverride", unitOverride), ("entryMode", entryMode), ("sport", sport)] {
+        for (key, word) in [("dimension", dimension), ("unitOverride", unitOverride), ("entryMode", entryMode), ("sport", sport),
+                            ("createdAt", createdAt)] {
             if let word { o[key] = .string(word) }
         }
         return o
@@ -484,7 +488,8 @@ extension TrackerForm {
         let words = GoalText(cal: cal, locale: locale, words: DateWords(locale: locale, cal: cal), viewer: viewer)
         let span = words.goalSpan(shape.tracker, goal, agg: counts ? "sum" : adds ?? "latest", now: now)
         // Counting from its start, "in all" goes: "24 books from Jan 1 to Dec 31".
-        let counted = !span.isEmpty && !GoalEngine(cal: cal, viewer: viewer).countFromDay(goal, agg: counts ? "sum" : adds).isEmpty
+        let from = GoalEngine(cal: cal, viewer: viewer).countFromDay(goal, agg: counts ? "sum" : adds, tracker: shape.tracker)
+        let counted = !span.isEmpty && !GoalPace.dayText(from, now: now, cal: cal, locale: locale).isEmpty
         let all = counted ? "" : " in all"
 
         /// `reachLine`: its words before the date.

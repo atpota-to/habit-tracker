@@ -326,7 +326,8 @@ extension TrackerPage {
         guard Figures.isMeasured(amount.holder) else {
             let own = Connections.text(pick["label"])
             if !own.isEmpty { return own }
-            return (adds ? "+" : "") + amount.withUnit(amount.short(fromStored(jsNumber(pick["value"]), scale: amount.scale)))
+            let n = fromStored(jsNumber(pick["value"]), scale: amount.scale)
+            return (adds ? "+" : "") + amount.withUnit(amount.short(n), of: n)
         }
         if let own = Figures.pickName(amount.holder, label: pick["label"]) { return own }
         let trim = FigureOpts(trim: true), viewer = amount.reader.viewer

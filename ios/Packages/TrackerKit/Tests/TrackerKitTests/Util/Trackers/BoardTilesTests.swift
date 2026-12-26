@@ -358,17 +358,17 @@ import Testing
         #expect(first.summary == "Books, 1 of 52 books so far, 51 books to go")
     }
 
-    /// "films" is never made singular, as on the web.
-    @Test func filmsUnitStaysPlural() throws {
+    /// One is "1 film" wherever the unit the app wrote follows the figure.
+    @Test func oneFilm() throws {
         let page = Self.board(at: Self.london.make(2026, 11, 17, 18, 30)), today = [B.day("2026-12-17", 1)]
         func films(_ goal: JSONValue) throws -> TrackerRef {
             try B.library("films", "Films", ["unit": "films", "scale": 0, "visibility": "public", "goal": goal])
         }
         let streak = try films(["type": "streak", "cadence": ["frequency": "weekly", "timesPerPeriod": 2]])
-        #expect(page.row(streak, today) == "1 films today" && page.hero(streak, today).note == "1 films today.")
-        #expect(page.tile(streak, today).unit == "films" && page.tile(streak, today).note == "Today. 1 films this week")
+        #expect(page.row(streak, today) == "1 film today" && page.hero(streak, today).note == "1 film today.")
+        #expect(page.tile(streak, today).unit == "film" && page.tile(streak, today).note == "Today. 1 film this week")
         let limit = try films(["type": "limit", "targetValue": 3, "cadence": ["frequency": "weekly"]])
-        #expect(page.row(limit, today) == "1 films today")
+        #expect(page.row(limit, today) == "1 film today")
         #expect(page.head(limit, today) == "This week|1|of 3 films|2 films left this week.")
         #expect(page.tile(limit, today).unit == "of 3 films" && page.tile(limit, today).note == "this week")
     }

@@ -40,9 +40,22 @@ public struct KnownSource: Sendable, Hashable {
     /// played, not by when they were written.
     public var dateField: String
     public var known: Bool
+    /// Other units the app writes on a tracker counting it, each with its
+    /// singular (a Films tracker's).
+    public var units: [UnitWords]
+
+    public struct UnitWords: Sendable, Hashable {
+        public var one: String
+        public var many: String
+
+        public init(one: String, many: String) {
+            self.one = one
+            self.many = many
+        }
+    }
 
     public init(collection: String, name: String, one: String, many: String, about: String, dateField: String,
-                known: Bool = true) {
+                known: Bool = true, units: [UnitWords] = []) {
         self.collection = collection
         self.name = name
         self.one = one
@@ -50,6 +63,7 @@ public struct KnownSource: Sendable, Hashable {
         self.about = about
         self.dateField = dateField
         self.known = known
+        self.units = units
     }
 }
 
@@ -172,7 +186,8 @@ public enum Connections {
         KnownSource(collection: "buzz.bookhive.book", name: "Bookhive books", one: "book", many: "books",
                     about: "Each book on your Bookhive shelf", dateField: "finishedAt"),
         KnownSource(collection: "social.popfeed.feed.log", name: "Popfeed diary", one: "entry", many: "entries",
-                    about: "Each film, show or book in your Popfeed diary", dateField: "experiencedOn"),
+                    about: "Each film, show or book in your Popfeed diary", dateField: "experiencedOn",
+                    units: [.init(one: "film", many: "films")]),
     ]
 
     /// `knownSource(collection)`: a known app's entry, the NSID trimmed; nil
@@ -236,7 +251,10 @@ public enum Connections {
     public static func unitFor(_ t: TrackerRef?, _ n: Double?) -> String {
         let unit = text(t?.value["unit"])
         guard n == 1, !unit.isEmpty, let c = connection(in: t?.value), metricText(c) == "count" else { return unit }
-        if let k = knownSource(text(c["collection"])), JSText.utf8Equal(unit, k.many) { return k.one }
+        if let k = knownSource(text(c["collection"])) {
+            if JSText.utf8Equal(unit, k.many) { return k.one }
+            if let one = k.units.first(where: { JSText.utf8Equal(unit, $0.many) })?.one { return one }
+        }
         return unit == "records" ? "record" : unit
     }
 

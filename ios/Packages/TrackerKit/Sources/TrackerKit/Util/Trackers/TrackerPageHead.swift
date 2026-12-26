@@ -394,7 +394,7 @@ extension TrackerPage {
             let sum = page.inWeek(entries).reduce(0) { $0 + (amount.real(of: $1) ?? 0) }
             let day = today ?? 0
             return HeroModel(label: "Today", value: amount.full(day), unit: Connections.unitFor(t, day), progress: nil,
-                             note: "\(amount.withUnit(amount.full(sum), Connections.unitFor(t, sum))) this week.")
+                             note: "\(amount.withUnit(amount.full(sum), of: sum)) this week.")
         }
         return readingHero(entries, amount)
     }
@@ -422,20 +422,20 @@ extension TrackerPage {
             current = page.goals.deriveGoalStatus(t, entries: entries, now: page.now).current ?? 0
         }
         // A total counting from its start says from when: "Since Jan 1".
-        let from = latest ? "" : page.goals.countFromDay(g, agg: how, tracker: t)
+        let from = latest ? "" : GoalPace.dayText(page.goals.countFromDay(g, agg: how, tracker: t), now: page.now, cal: page.cal, locale: page.locale)
         let label = if let scope { scope.label }
             else if latest { "Latest" }
             else if how == "mean" { "Average" }
             else if from.isEmpty { "So far" }
-            else { "Since \(GoalPace.dayText(from, now: page.now, cal: page.cal, locale: page.locale))" }
+            else { "Since \(from)" }
         let down = Units.isString(g?.raw["direction"], "decrease")
         let left = max(0, jsRound((target - current) * 1000) / 1000)
         let when = scope == nil ? "" : " \(scopeWords(scope))"
         // Whether it is met, and how far to go, is decided on the record's
         // numbers; only the figures read in the person's units.
         let note = if down, current <= target { "At or under \(amount.target(target))." }
-            else if down { "\(amount.change(from: target, to: current)?.text ?? amount.withUnit(amount.full(current - target))) to lose." }
-            else if left > 0 { "\(amount.change(from: current, to: target)?.text ?? amount.withUnit(amount.full(left))) to go\(when)." }
+            else if down { "\(amount.change(from: target, to: current)?.text ?? amount.withUnit(amount.full(current - target), of: current - target)) to lose." }
+            else if left > 0 { "\(amount.change(from: current, to: target)?.text ?? amount.withUnit(amount.full(left), of: left)) to go\(when)." }
             else { "Goal reached\(when)." }
         // A goal with a date: the note says the pace, and the bar marks where
         // the line stands today.
@@ -454,7 +454,7 @@ extension TrackerPage {
         let cadence = t.goal?.raw["cadence"]?.objectValue?["frequency"]
         let word = Analytics.truthyString(cadence).flatMap { Metrics.periodLabel[$0] } ?? "day"
         let note = if input == "toggle" { (today ?? 0) >= 1 ? "Done today." : "Not done yet today." }
-            else if let today { "\(amount.measured(today) ?? amount.withUnit(amount.full(today))) today." }
+            else if let today { "\(amount.measured(today) ?? amount.withUnit(amount.full(today), of: today)) today." }
             else { "Nothing yet today." }
         return HeroModel(label: "Streak", value: jsNumberString(n), unit: n == 1 ? word : "\(word)s", progress: nil, note: note)
     }
@@ -477,7 +477,7 @@ extension TrackerPage {
         let page = amount.reader
         let status = page.goals.deriveGoalStatus(amount.tracker, entries: entries, now: page.now)
         guard let current = status.current else { return emptyHero("Latest", "Nothing logged yet.") }
-        return HeroModel(label: "Latest", value: amount.bare(current), unit: amount.readerUnit, progress: nil,
+        return HeroModel(label: "Latest", value: amount.bare(current), unit: amount.readerUnit(current), progress: nil,
                          note: status.met == true ? "In your range." : "Outside your range.")
     }
 
@@ -537,10 +537,10 @@ extension TrackerPage {
             } else {
                 let delta = jsRound((last.value - first) * 1000) / 1000
                 note = delta == 0 ? "No change this month."
-                    : "\(delta > 0 ? "+" : FigureHelpers.minusSign)\(amount.withUnit(amount.full(abs(delta)))) this month."
+                    : "\(delta > 0 ? "+" : FigureHelpers.minusSign)\(amount.withUnit(amount.full(abs(delta)), of: abs(delta))) this month."
             }
         }
-        return HeroModel(label: "Latest", value: amount.bare(last.value), unit: amount.readerUnit, progress: nil, note: note)
+        return HeroModel(label: "Latest", value: amount.bare(last.value), unit: amount.readerUnit(last.value), progress: nil, note: note)
     }
 }
 

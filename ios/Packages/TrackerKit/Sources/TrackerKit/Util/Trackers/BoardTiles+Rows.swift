@@ -136,8 +136,8 @@ private struct RowReader {
         switch t.inputWord() {
         case "counter":
             let n = amount.full(today ?? 0)
-            guard let target = Kept.paceFor(t), target != 0, !target.isNaN else { return "\(amount.withUnit(n)) today" }
-            return "\(n) of \(amount.withUnit(amount.short(target)))"
+            guard let target = Kept.paceFor(t), target != 0, !target.isNaN else { return "\(amount.withUnit(n, of: today ?? 0)) today" }
+            return "\(n) of \(amount.withUnit(amount.short(target), of: target))"
         case "toggle": return toggle(today)
         case "rating":
             guard let today else { return "Not rated yet" }
@@ -148,13 +148,13 @@ private struct RowReader {
         if t.hasTarget("reach") { return reach(amount, today) }
         // Counting records from another app reads as a count: today's.
         if Connections.countsRecords(t) {
-            return "\(amount.withUnit(amount.full(today ?? 0), Connections.unitFor(t, today ?? 0))) today"
+            return "\(amount.withUnit(amount.full(today ?? 0), of: today ?? 0)) today"
         }
         guard let last = entries.last(where: { $0.pageDay != nil && amount.real(of: $0) != nil }), let real = amount.real(of: last) else {
             return "Nothing logged yet"
         }
         let day = page.lastDayWord(last.pageDay)
-        let said = amount.measured(real) ?? amount.withUnit(amount.full(real))
+        let said = amount.measured(real) ?? amount.withUnit(amount.full(real), of: real)
         return day == "today" || day == "yesterday" ? "\(said) \(day)" : "\(said) on \(day)"
     }
 
@@ -184,7 +184,7 @@ private struct RowReader {
         let g = t.goal, target = amount.real(g?.raw["targetValue"]), period = TrackerPage.goalScopeOf(g)
         func against(_ n: Double) -> String {
             FigureHelpers.measuredOf(amount.holder, n, target, viewer: page.viewer)
-                ?? "\(amount.full(n)) of \(amount.withUnit(amount.short(target)))"
+                ?? "\(amount.full(n)) of \(amount.withUnit(amount.short(target), of: target))"
         }
         let aggregation = Analytics.truthyString(g?.raw["aggregation"]) ?? "latest"
         if aggregation == "latest" {

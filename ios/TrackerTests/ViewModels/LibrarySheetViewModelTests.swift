@@ -301,8 +301,10 @@ import TrackerKit
     func aFilmFromTheWatchlistIsLogged(comesOff: Bool) async throws {
         let desk = try await Desk(), film = try await desk.queued("Tokyo Story")
         let model = try await desk.films(from: film)
-        #expect(model.face == .form && !model.canGoBack && model.isOnWatchlist && model.saveLabel == "Log it")
-        #expect(model.form.status == .watched && model.form.day == Self.now && model.takesRow)
+        // It opens where it is: on your watchlist, to log or to take off.
+        #expect(model.face == .form && !model.canGoBack && model.isOnWatchlist && model.isQueuedOnly && !model.takesRow)
+        model.form.status = .watched
+        #expect(model.saveLabel == "Log it" && !model.isQueuedOnly && model.form.day == Self.now && model.takesRow)
         let now = desk.container.clock.now()
         model.pick(.yesterday, now: now)
         #expect(model.form.day == "2026-10-17" && model.day(now: now) == .yesterday)
@@ -336,6 +338,14 @@ import TrackerKit
         #expect(model.form.day == Self.now && model.day(now: now) == .today)
     }
 
+    /// One searched for is being logged, on your watchlist or not.
+    @Test func aFilmFoundIsLogged() async throws {
+        let desk = try await Desk(), model = try await desk.films()
+        model.query = "tokyo"
+        model.choose(try await film("tokyo", "Tokyo Story", year: "1953", in: model))
+        #expect(model.isOnWatchlist && model.form.status == .watched && model.saveLabel == "Log it" && !model.takesRow)
+    }
+
     /// Kept for later: one already there has nothing to add, and can come off.
     @Test func aFilmIsKeptForLaterAndTakenOff() async throws {
         let desk = try await Desk(), model = try await desk.films()
@@ -351,7 +361,6 @@ import TrackerKit
         #expect(!model.isOnWatchlist)
 
         let queued = try await desk.films(from: try await desk.queued("Stalker"))
-        queued.form.status = .watchlist
         #expect(queued.isQueuedOnly)
         #expect(!(await queued.save()))
         #expect(await queued.takeOffWatchlist())
@@ -405,6 +414,7 @@ import TrackerKit
     /// A film half saved leaves nothing behind.
     @Test func aFilmHalfSavedIsTakenBack() async throws {
         let desk = try await Desk(), model = try await desk.films(from: try await desk.queued("Close-Up"))
+        model.form.status = .watched
         let before = desk.records(.films, Library.Popfeed.log).count
         desk.host.state.withLock { $0.refusals = [("putRecord", "UpstreamFailure")] }
         #expect(!(await model.save()))
