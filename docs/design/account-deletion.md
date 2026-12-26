@@ -1265,6 +1265,7 @@ your account, and you can start again from Settings." **Go on deleting** ·
 | something writes meanwhile | "Something else is still saving [App name] records in this account, such as an agent. Stop it, then try again." | Try again · Stop |
 | spaces | "Your private spaces didn’t load, so they aren’t deleted yet." | Try again · Go on without them (after three) · Stop |
 | our server, at the start | "Our server isn’t answering, so nothing is deleted yet." | Try again · Stop |
+| the same, going on after a stop | "Our server isn’t answering." (some of it is gone by then) | Try again · Stop |
 | our server, at the end | "Your records are gone. What our server keeps isn’t deleted yet." | Try again |
 | Stripe | "Your support through Stripe couldn’t be cancelled, so what our server keeps isn’t deleted yet." | Try again |
 | no storage | "This browser won’t let [App name] save anything, so it couldn’t go on after a stop. Try another browser." | |
