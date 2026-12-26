@@ -120,8 +120,13 @@ Jetstream ws ──▶ router (index.js) ──▶ batch writer (db.js) ──�
   in-flight-deduped, and refreshed on firehose identity (rename) events.
 - **Batched, de-duplicated writes** (`src/db.js`) — buffered per table, de-duped
   by conflict key (fixes "ON CONFLICT cannot affect row twice"), deletes before
-  upserts. A database that doesn't answer is asked twice more; a value it refuses
-  costs that record, not the batch (whoever else's are in it).
+  upserts. A database that doesn't answer is asked twice more, then waited for
+  (or for a key it takes: that needs a restart); a value it refuses costs that
+  record, not the batch (whoever else's are in it).
+- **No more than it can hold** (`src/pressure.js`) — over about 16 MB
+  (`HOLD_MAX_BYTES`) of records that aren't written yet, both sockets wait until
+  they are. A flood of long records, or a database that is away, costs time, not
+  the process.
 - **Accounts that leave** (`src/accounts.js`, `sql/028_account_deletion.sql`) — see
   below.
 - **Cursor persistence** (`src/cursor.js`) — resumes from `tracker-cursor.txt`
