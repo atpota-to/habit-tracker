@@ -210,7 +210,7 @@ export async function heardDeleted(did, client) {
  */
 export async function beginDeletion({ did, client, billing = null, spaces = [] }) {
   const answer = await client.askSession()
-  if (client.userDid !== did || answer?.capabilities?.accountDeletion !== true || answer.oauthSessionMissing) return 'server'
+  if (client.userDid !== did || answer?.capabilities?.accountDeletion !== true) return 'server'
   const state = getTrackerState()
   const known = [...spacesKnownOf(did).map((s) => s.uri), ...spacesNamedBy(state), ...spaces]
   pageDeletes(did)
@@ -231,6 +231,9 @@ export async function beginDeletion({ did, client, billing = null, spaces = [] }
 const CALL_MS = 40 * 1000
 // A page this far into being refused, whole, isn't gone through one by one.
 const ENOUGH_REFUSED = 20
+// A collection that has been seen to its end and still gets new records this
+// often is left to the next round, which counts them (§5.4).
+const LATE_WRITES = 3
 
 class Halt extends Error {
   constructor(problem) {
@@ -396,8 +399,8 @@ export function makeDeletion({ did, client, deps = {} }) {
           all.add(rkey)
         }
         cursor = res.data.cursor || undefined
-        if (cursor && seen.has(cursor)) throw new Error('The list goes in a circle')
-        seen.add(cursor)
+        if (cursor && seen.has(String(cursor))) throw new Error('The list goes in a circle')
+        seen.add(String(cursor))
       } while (cursor && next.length < BATCH)
       return { all, next, whole: !cursor }
     })
@@ -475,13 +478,16 @@ export function makeDeletion({ did, client, deps = {} }) {
     }
 
     // Lists and deletes until the host lists no more of a collection but what
-    // it refused. Resolves how many records it found there.
+    // it refused, or something goes on writing to it. Resolves how many
+    // records it found there.
     async function empty(collection) {
       const refused = setOf(refusedBy, collection)
       let n = fresh()
       let found = 0
       let unsure = []
       let stuck = 0
+      let ended = null // every record there was, once a list came to its end
+      let late = 0
       for (;;) {
         if (closed.has(collection)) {
           const all = await everyRecord(collection)
@@ -494,6 +500,8 @@ export function makeDeletion({ did, client, deps = {} }) {
         if (page.whole) {
           counted(collection, unsure.filter((k) => !page.all.has(k)))
           unsure = []
+          if (ended && page.next.some((k) => !ended.has(k)) && (late += 1) > LATE_WRITES) return found
+          ended = new Set([...(ended || []), ...page.all])
         }
         if (!page.next.length) return found
         // It said it deleted these, and lists them still.
@@ -629,6 +637,7 @@ export function makeDeletion({ did, client, deps = {} }) {
     const order = [...spaces.filter((s) => s.rule === 'records'), ...spaces.filter((s) => s.rule === 'space' && !personal(s)), ...spaces.filter((s) => s.rule === 'space' && personal(s))]
     // A known space the host never listed: refused by its own address, it is gone.
     const goneIf = (s, e) => !listed.has(s.uri) && e?.status >= 400 && e.status < 500 && ![401, 408, 429].includes(e.status) && e.code !== 'SCOPE_MISSING'
+    let refused = null // one that won't go doesn't keep the others
     for (const s of order) {
       try {
         if (s.rule === 'records') await emptyGroup(s)
@@ -637,9 +646,12 @@ export function makeDeletion({ did, client, deps = {} }) {
           await within(spaceSvc.deleteSpace(client.agent, s.uri), callMs)
         }
       } catch (e) {
-        if (!goneIf(s, e)) throw e
+        if (goneIf(s, e)) continue
+        if (!(e?.status >= 400) || [401, 408, 429].includes(e.status)) throw e
+        refused ||= e
       }
     }
+    if (refused) throw refused
   }
   async function emptyGroup(s) {
     for (const collection of inDeletionOrder(SPACE_COLLECTIONS[s.p.type])) {
