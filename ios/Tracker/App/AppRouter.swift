@@ -29,6 +29,8 @@ import TrackerKit
 
     /// The flow over the places.
     private(set) var flow: FlowRoute?
+    /// Counts the flows put up: the same one started again is another.
+    @ObservationIgnored private var flowsRaised = 0
     /// Edit profile, a sheet over You.
     var isEditingProfile = false
     /// A legal page, in a sheet over whatever is showing.
@@ -158,6 +160,15 @@ import TrackerKit
             return visitorPage?.path ?? Paths.homePath
         }
         return flow?.path ?? path(showing: selectedTab)
+    }
+
+    /// Whether the page a press was made on is still the one up, for a write
+    /// that goes over the network before it moves on: `let here = pageHere()` at
+    /// the press, `if here()` once it has answered. Whoever has left stays where
+    /// they went.
+    func pageHere() -> () -> Bool {
+        let path = currentPath, raised = flowsRaised
+        return { [weak self] in self?.currentPath == path && self?.flowsRaised == raised }
     }
 
     /// The address the gate draws for: the one the app was opened at while it
@@ -548,6 +559,7 @@ import TrackerKit
         // New tracker's steps are one screen, which goes on asking.
         if !isStep(next) { guards[.flow] = nil }
         if next != nil { cameFrom = nil }
+        if flow == nil { flowsRaised += 1 }
         flow = next
         if next == nil { isRaisingFlow = false }
         overlays.settle()

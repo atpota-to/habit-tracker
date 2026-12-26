@@ -476,7 +476,8 @@ private struct GroupConfirm: View {
         ConfirmSheet(
             title: ask.title, message: ask.message, keep: ConfirmAnswer(ask.keep) { model.sheet = nil },
             confirm: ConfirmAnswer(ask.go, waits: model.confirmWaits) {
-                if await model.carryOut(confirm) { router.openGroups(replace: true) }
+                let here = router.pageHere()
+                if await model.carryOut(confirm), here() { router.openGroups(replace: true) }
             }, busyLabel: ask.busy,
             body: { if model.confirmWaits { SheetLine(confirm.offline) } })
     }
