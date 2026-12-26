@@ -71,12 +71,13 @@ enum PreviewHealth {
         model.send(.continueToSystem)
         await wait { model.page == .history || model.page == .outcome }
         if step != "history-default" { model.send(.setRange(step == "history-day" ? .day : .all)) }
+        // The box counts what the list has.
+        if copies { await wait { model.history?.waitsForList != true } }
         guard isLater else {
             if copies { model.send(.setCopyPast(true)) }
             return model
         }
 
-        await wait { model.history?.waitsForList != true }
         // Of runs, only the last five that can be.
         if let runs = model.history?.listed.filter(\.canTick), !runs.isEmpty {
             model.send(.tickAll(false))

@@ -61,7 +61,7 @@ private struct HealthPastQuestion: View {
             ForEach(at.cards, id: \.range) { card in
                 let said = HealthWords.pastCard(card, preset, words)
                 ChoiceCard(value: card.range, title: said.title, description: said.description.isEmpty ? nil : said.description,
-                           badge: card.isDefault ? HealthWords.defaultBadge : nil) {
+                           badge: card.isDefault ? HealthWords.defaultBadge : nil, align: said.description.isEmpty ? .center : .start) {
                     if card.range == .day, let first = at.step.first {
                         HealthPastDay(first: first, start: at.step.start, day: Binding { at.step.day } set: { model.send(.setDay($0)) })
                     }
