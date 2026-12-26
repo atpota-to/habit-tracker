@@ -3118,7 +3118,8 @@ The phone bottom sheet (D4b, D14), and the iPad centred dialog (spec §10.4).
   showClose: true, closeLabel: "Close", closeDisabled: false) { body } footer: {
   actions }`. `DesignSystem/Overlays/SheetScaffold.swift`.
 - Presentation modifiers (phone): `.presentationDetents` sized to content
-  (`.height(measured)` via `onGeometryChange`, plus `.large` when it scrolls),
+  (`.height(measured)` via `onGeometryChange`, plus `.large` when it still
+  scrolls once it stands still),
   `.presentationDragIndicator(.visible)` (replaces the 40×5 grabber and adds
   drag-to-dismiss, which the web lacked), `.presentationCornerRadius(32)`,
   `.presentationBackground(Palette.surface)`, `.interactiveDismissDisabled(

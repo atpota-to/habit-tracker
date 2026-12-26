@@ -22,9 +22,17 @@ import TrackerKit
         func day(of tracker: RepoRecord) -> RepoRecord? { store.readEntries(for: tracker.uri).last { $0.value["date"]?.stringValue == today } }
     }
 
-    private func app(_ words: String = "-fixture default") throws -> App {
+    /// - Parameter change: what the last launch saved, made to differ.
+    private func app(_ words: String = "-fixture default", saved change: ((inout [String: JSONValue]) throws -> Void)? = nil) throws -> App {
         let arguments = try #require(try PreviewArguments(launch: ["Tracker"] + words.split(separator: " ").map(String.init)))
-        return App(container: .preview(try PreviewFixture.world(arguments, timeZone: try #require(TimeZone(identifier: "Europe/London")))))
+        let world = try PreviewFixture.world(arguments, timeZone: try #require(TimeZone(identifier: "Europe/London")))
+        if let change {
+            let file = world.files.snapshot(did: try #require(world.did))
+            var saved = try #require(try TrackerJSON.decode(Data(contentsOf: file)).objectValue)
+            try change(&saved)
+            try JSONEncoder().encode(JSONValue.object(saved)).write(to: file)
+        }
+        return App(container: .preview(world))
     }
 
     /// What is said when it is refused.
@@ -79,16 +87,13 @@ import TrackerKit
     /// Made on another device since the last launch: what was saved here then
     /// doesn't have it, which isn't to say it is gone.
     @Test func oneMadeSinceTheLastLaunch() async throws {
-        let arguments = try #require(try PreviewArguments(launch: ["Tracker", "-fixture", "default"])), world = try PreviewFixture.world(arguments)
-        let file = world.files.snapshot(did: try #require(world.did))
-        var saved = try #require(try TrackerJSON.decode(Data(contentsOf: file)).objectValue)
-        let held = try #require(saved["trackers"]?.arrayValue)
-        let isStretch: (JSONValue) -> Bool = { $0.objectValue?["value"]?.objectValue?["name"] == "Stretch" }
-        let stretch = try #require(held.first(where: isStretch)?.objectValue?["uri"]?.stringValue)
-        saved["trackers"] = .array(held.filter { !isStretch($0) })
-        try JSONEncoder().encode(JSONValue.object(saved)).write(to: file)
-
-        let app = App(container: .preview(world))
+        var stretch = ""
+        let app = try app { saved in
+            let held = try #require(saved["trackers"]?.arrayValue)
+            let isStretch: (JSONValue) -> Bool = { $0.objectValue?["value"]?.objectValue?["name"] == "Stretch" }
+            stretch = try #require(held.first(where: isStretch)?.objectValue?["uri"]?.stringValue)
+            saved["trackers"] = .array(held.filter { !isStretch($0) })
+        }
         #expect(await said { try await app.service.setDone(trackerID: stretch, done: true, day: app.now) } == nil)
         #expect(app.day(of: try app.tracker("Stretch"))?.dayValue.value == 1)
     }
@@ -277,6 +282,22 @@ import TrackerKit
         #expect(try await service.runningClock() == change.started)
         _ = try await service.stopClock()
         #expect(try await service.runningClock() == nil)
+    }
+
+    /// One that runs on a tracker this device hasn't read yet goes on, and what
+    /// is said is about that, not about the archive.
+    @Test func aStartOverAClockThatHasntLoaded() async throws {
+        let app = try app("-fixture default -offline -now 2026-10-18T14:00") { saved in
+            let did = try #require(saved["trackers"]?.arrayValue?.first?.objectValue?["uri"]?.stringValue).split(separator: "/")[1]
+            saved["runningTimer"] = ["trackerUri": .string("at://\(did)/to.atpota.tracker.time/elsewhere"), "startedAt": "2026-10-18T12:50:00.000Z"]
+        }
+        let service = app.service
+        _ = try await service.trackers()
+        let reading = try app.tracker("Reading"), words = "This clock’s tracker hasn’t loaded yet. Try again in a moment."
+        let away = try #require(app.store.runningTimer)
+        #expect(await said { _ = try await service.startClock(trackerID: reading.uri, category: nil) } == words)
+        #expect(await said { _ = try await service.stopClock() } == words)
+        #expect(app.store.runningTimer == away)
     }
 
     /// A Live Activity can be drawn from a clock that was stopped since, with

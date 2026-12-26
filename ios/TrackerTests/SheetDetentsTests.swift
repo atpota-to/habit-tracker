@@ -1,0 +1,55 @@
+// How tall the system is told a phone's sheet may be (docs/ios/port/
+// 10-design-system.md §9.7): as tall as what is in it, and the full height
+// only for one with more in it than it shows.
+
+import SwiftUI
+import Testing
+import UIKit
+@testable import Tracker
+
+@MainActor @Suite(.serialized) struct SheetDetentsTests {
+    /// The heights offered while a sheet of so many rows comes up and stands
+    /// still, each once as it changes, until `isDone` with the last.
+    private func offered(rows: Int, until isDone: ([UISheetPresentationController.Detent.Identifier]) -> Bool) async throws
+        -> [[UISheetPresentationController.Detent.Identifier]] {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let was = scene.keyWindow, window = UIWindow(windowScene: scene)
+        let page = UIHostingController(rootView: Color.clear.sheet(isPresented: .constant(true)) {
+            SheetScaffold(title: "Pause check-ins") {
+                ForEach(0..<rows, id: \.self) { Text(verbatim: "Row \($0)").frame(height: 60) }
+            } footer: {
+                Button("Cancel") {}.buttonStyle(.concept(.secondary))
+            }
+        })
+        window.rootViewController = page
+        window.makeKeyAndVisible()
+        defer {
+            page.dismiss(animated: false)
+            window.isHidden = true
+            was?.makeKey()
+        }
+        var seen: [[UISheetPresentationController.Detent.Identifier]] = [], ticks = 0
+        // A second and a half standing still, or five for `isDone`.
+        while ticks < 150 || (ticks < 500 && !isDone(seen.last ?? [])) {
+            try await Task.sleep(for: .milliseconds(10))
+            guard let up = page.presentedViewController, let sheet = up.sheetPresentationController else { continue }
+            let now = sheet.detents.map(\.identifier)
+            if now != seen.last { seen.append(now) }
+            if !up.isBeingPresented { ticks += 1 }
+        }
+        return seen
+    }
+
+    /// It comes up at half the screen, where more of it scrolls, before it has
+    /// its own height: that isn't more than it shows.
+    @Test(.enabled(if: UIDevice.current.userInterfaceIdiom == .phone), arguments: [3, 6])
+    func oneThatFitsHasOneHeight(rows: Int) async throws {
+        let seen = try await offered(rows: rows) { _ in true }
+        #expect(!seen.isEmpty && seen.allSatisfy { !$0.contains(.large) }, "\(seen)")
+    }
+
+    @Test(.enabled(if: UIDevice.current.userInterfaceIdiom == .phone)) func oneWithMoreCanBePulledUp() async throws {
+        let seen = try await offered(rows: 20) { $0.contains(.large) }
+        #expect(seen.last?.contains(.large) == true, "\(seen)")
+    }
+}

@@ -4346,7 +4346,9 @@ has no port beyond not pinning a foot over the form.
   `dirty` = name or bio differs from saved, or an image draft is not
   unchanged. Success toast `Profile saved` (success, 2 s) and close; a
   failed upload or a throwing write toasts its message or `Couldn’t save
-  your profile. Try again.` (error) and keeps the form; a write the store
+  your profile. Try again.` (error) and keeps the form (an upload refused
+  with the session's code while the session stands has no message: 00 C-77);
+  a write the store
   refuses (`ok: false`, the profile not loaded yet) keeps the form with no
   toast here (`saveProfile` says why itself).
 - `importFromBluesky()`: `importBskyProfile()` (NET read, OFF write;

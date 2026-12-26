@@ -14,6 +14,7 @@ struct PlaceTabs: View {
     @Environment(NotificationStore.self) private var notifications
     @Environment(TrackerStore.self) private var store
     @State private var isUp = false
+    @State private var bar = PlacesBar()
 
     var body: some View {
         // A page with a bar of its own has the clock at its top. The system hides
@@ -23,7 +24,7 @@ struct PlaceTabs: View {
         TabView(selection: Binding(get: { router.selectedTab }, set: { router.select($0) })) {
             ForEach(Place.allCases, id: \.self) { place in
                 Tab(value: place) {
-                    PlaceStack(place: place).guardsTabBar(isAway: !hasBar).tabBarAway(!hasBar)
+                    PlaceStack(place: place).guardsTabBar(bar, isAway: !hasBar).tabBarAway(!hasBar)
                 } label: {
                     PlaceLabel(place: place, isCurrent: isUp && place == router.selectedTab)
                 }
@@ -32,6 +33,7 @@ struct PlaceTabs: View {
         }
         .tabViewStyle(.tabBarOnly)
         .tint(Palette.ink)
+        .environment(\.placesBar, bar)
         .task { isUp = true }
         .tabViewBottomAccessory(isEnabled: hasBar && running != nil) {
             // The system fixes the accessory's height, as it does the bar's.
@@ -170,6 +172,8 @@ private struct PlaceRoot: View {
 extension EnvironmentValues {
     /// The place whose stack a page is on; nil in a flow and signed out.
     @Entry var place: Place?
+    /// The bar under the places, once it is up.
+    @Entry var placesBar: PlacesBar?
     /// The running clock is at the top of this page: what is behind its bar is
     /// the clock's tint, not the page's own colour.
     @Entry var isUnderClock = false
@@ -184,6 +188,9 @@ extension View {
 
 private struct HidesTabBar: ViewModifier {
     let hides: Bool
+    /// The page lets the bar be, for a frame.
+    @State private var letsGo = false
+    @Environment(\.placesBar) private var bar
     @Environment(\.layoutMode) private var layout
     @Environment(\.place) private var place
     @Environment(\.appRoute) private var route
@@ -196,13 +203,30 @@ private struct HidesTabBar: ViewModifier {
             ? place.flatMap { RunningClockStrip.shown(store.runningTimer, at: router.path(showing: $0)) } : nil
         content
             .environment(\.isUnderClock, running != nil)
-            .toolbarVisibility(visibility, for: .tabBar)
+            .toolbarVisibility(letsGo ? .automatic : visibility, for: .tabBar)
+            .onChange(of: bar?.isUp) { hideAgain() }
+            .onChange(of: layout) { hideAgain() }
             .safeAreaInset(edge: .top, spacing: 0) {
                 if let running { RunningClockBand(running: running) }
             }
             .onChange(of: hides && layout == .phone, initial: true) { _, hasFoot in
                 if let place { router.setOwnFoot(hasFoot, at: route, in: place) }
             }
+    }
+
+    /// A page that was open before the bar was up, or as a window made narrower
+    /// got one, isn't heard: the bar stays, under the page's own. What it says
+    /// is heard when it changes, and a frame has gone by between.
+    private func hideAgain() {
+        Task {
+            for _ in 0..<3 {
+                try? await Task.sleep(for: .milliseconds(20))
+                guard visibility == .hidden, layout == .phone, bar?.isShown == true else { continue }
+                letsGo = true
+                try? await Task.sleep(for: .milliseconds(20))
+                letsGo = false
+            }
+        }
     }
 
     private var visibility: Visibility {

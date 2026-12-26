@@ -18,7 +18,7 @@ extension AppContainer {
     ///     but for the widgets and the clock with `-glance`.
     static func preview(
         _ world: PreviewWorld, notifications: PreviewNotifications? = nil, health: HealthEngine? = nil, intelligence: (any IntelligenceModel)? = nil,
-        glance: GlanceSystem? = nil
+        glance: GlanceSystem? = nil, clock: (any StoreClock)? = nil
     ) -> AppContainer {
         guard let outbox = try? Outbox(log: OutboxLog(url: world.files.outboxLog)) else {
             preconditionFailure("The preview's folder can't be written")
@@ -26,7 +26,7 @@ extension AppContainer {
         let connectivity = world.connectivity, showsWidgets = glance == nil && world.arguments.glance
         let container = AppContainer(Parts(
             config: world.config, transport: world.transport, tokens: world.tokens, web: world.authenticator, kv: world.kv,
-            clock: world.clock, ids: world.ids, connectivity: connectivity, isKnownOffline: { false }, outbox: outbox,
+            clock: clock ?? world.clock, ids: world.ids, connectivity: connectivity, isKnownOffline: { false }, outbox: outbox,
             snapshots: SnapshotCache(files: world.files), storeServices: world.services,
             images: PreviewImages.session(world.transport), health: health ?? PreviewHealth.engine(world),
             intelligence: intelligence ?? PreviewIntelligence.launch,

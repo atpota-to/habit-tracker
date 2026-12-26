@@ -4499,7 +4499,9 @@ with `/usr/local/bin/swiftc` 6.4.1 (`-swift-version 6 -strict-concurrency=comple
 - upload-blob maps any upload error whose message contains `invalid`
   (e.g. a PDS "Invalid …" validation error) to `401 SESSION_EXPIRED`. The
   rules here (that code never raises needsSignIn and is dropped, not retried)
-  are right, but the user-facing copy should not say "signed out" for it.
+  are right, but the user-facing copy should not say "signed out" for it:
+  `uploadBlob` reads the session again and drops the words when it stands
+  (00 C-77).
 - The localeCompare ≈ ordinal rule for the app's own timestamps holds only
   while every record uses `toISOString()`; a foreign record with an offset
   timestamp can sort differently by a hair (tolerated, noted in §2.1.9).

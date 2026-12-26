@@ -2791,9 +2791,12 @@ public struct TrackerFocusFilter: SetFocusFilterIntent {
 - Call `TrackerFocusFilter.invalidateFocusFilterAppContext()` when area names
   change.
 - The app applies the mirror's `folderURI` through 08 `areas.areaMembers`
-  (the joined order, personal-space members included), so Home under the
-  Focus shows the same trackers the area's page lists. An area deleted
-  since the Focus was set reads as no area (every tracker), never as an
+  (personal-space members included), so Home under the Focus shows the same
+  trackers the area's page lists, in the order Home always has: the
+  check-ins', then the account's (C-221). An area deleted
+  since the Focus was set, or one with nothing in it to log (empty, or only
+  projects and trackers that fill themselves in), reads as no area (every
+  tracker), never as an
   empty Home; a group's descriptor folder is never offered (§3.6). So does
   an area of another account on this device (P9.1, §3.5): the filter is a
   device setting, and the app applies it to the active account's areas

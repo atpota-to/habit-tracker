@@ -13,11 +13,18 @@ extension View {
     /// It is a mask, so not for a view that draws outside its frame. Both fades
     /// lift while a hardware keyboard is connected: they would dim the focus
     /// effect of a control near the edge.
-    func scrollEdges(_ axis: Axis = .vertical) -> some View { modifier(ScrollEdges(axis: axis)) }
+    ///
+    /// - Parameter delay: For how long none comes, where the box is still
+    ///   closing on the screen: SwiftUI clips it at once to the height a new
+    ///   fade has.
+    func scrollEdges(_ axis: Axis = .vertical, after delay: TimeInterval = 0) -> some View {
+        modifier(ScrollEdges(axis: axis, delay: delay))
+    }
 }
 
 private struct ScrollEdges: ViewModifier {
     let axis: Axis
+    let delay: TimeInterval
     @State private var edges = ScrollEdgeState.none
     @Environment(\.hardwareKeyboard) private var keyboard
 
@@ -34,7 +41,9 @@ private struct ScrollEdges: ViewModifier {
                     end: edges.moreEnd && !keyboard ? Size.fadeEdge : 0
                 )
                 // Kept under Reduce Motion: nothing slides.
-                .animation(Motion.easeOut(DesignMetrics.Duration.fade), value: [edges.moreStart, edges.moreEnd, keyboard])
+                .animation(
+                    Motion.easeOut(DesignMetrics.Duration.fade).delay(edges.moreStart || edges.moreEnd ? delay : 0),
+                    value: [edges.moreStart, edges.moreEnd, keyboard])
                 // What a scroll view draws past its safe area stays drawn.
                 .ignoresSafeArea()
             }

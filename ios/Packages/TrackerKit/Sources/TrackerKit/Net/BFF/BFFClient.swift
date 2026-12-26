@@ -588,12 +588,24 @@ public actor BFFClient {
 
     /// Uploads bytes to the account's host: `{ blob }`. Pass an image's own
     /// type: the grant covers `image/*` only.
+    ///
+    /// The backend words most refusals of the bytes themselves as a session
+    /// that ran out. The session is asked before that is believed: one that is
+    /// over raises the sign-in and keeps those words, and otherwise the error
+    /// has none (`message` is ""), so the screen says its own (00 C-77).
     public func uploadBlob(_ bytes: Data, encoding: String?, as did: String? = nil) async throws -> JSONValue {
-        let type = encoding.flatMap { $0.isEmpty ? nil : $0 } ?? "application/octet-stream"
-        let answer = try await post("/oauth/upload-blob", [
-            .init("blob", .string(bytes.base64EncodedString())), .init("encoding", .string(type)),
-        ], token: try token(for: did)) { _ in "uploadBlob failed" }
-        return answer["data"] ?? .null
+        let type = encoding.flatMap { $0.isEmpty ? nil : $0 } ?? "application/octet-stream", token = try token(for: did)
+        do {
+            let answer = try await post("/oauth/upload-blob", [
+                .init("blob", .string(bytes.base64EncodedString())), .init("encoding", .string(type)),
+            ], token: token) { _ in "uploadBlob failed" }
+            return answer["data"] ?? .null
+        } catch var error as XRPCError where error.status == 401 && SignInReason.ofCode(error.code) == nil {
+            if token == sessionToken { await revalidate() }
+            let isOver = token == sessionToken && (signInReason == .expired || signInReason == .reauth)
+            if !isOver { error.message = "" }
+            throw error
+        }
     }
 
     /// Whether this session may write records of `collection`; nil when it

@@ -5694,7 +5694,8 @@ Closed since this file was written:
 
 - The iPad List | Board switch (header or toolbar) and a phone tile's
   long-press: 00 C-64 (keep `Segmented` in the header; a tile tap opens the
-  page and the context menu offers the preview).
+  page, where the panel's content is, and a held tile's context menu has Open,
+  Log and Edit over the tile itself; only a list row's has a preview).
 - Health-backed trackers (§12.2): specified by 25 (00 C-95); §12.2's Health
   bullets are 25's to word.
 

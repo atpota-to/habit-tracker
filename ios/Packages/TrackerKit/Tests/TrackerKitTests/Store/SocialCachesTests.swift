@@ -112,8 +112,27 @@ private let blocks = "trackerapp_block_records", follows = "trackerapp_follow_re
         #expect(await cache.read(jonas))
         #expect(await cache.read(mira))
         #expect(social.net.asked(levels).count == asked)
-        cache.prime([jonas: UserLevel(did: jonas, xp: 5)])
-        #expect(cache.level(of: jonas) == .some(UserLevel(did: jonas, xp: 5)))
+    }
+
+    /// The feed reads its people's levels with every page.
+    @Test func aLevelIsAsNewAsTheLastPageThatHadIt() async throws {
+        let social = try await SocialWorld(), levels = "trackerapp_levels"
+        func page(_ xp: Int) async -> FeedItem? {
+            social.net.rows(levels, [["did": .string(mira), "xp": .int(xp)]])
+            let entry: JSONObject = ["uri": .string("at://\(mira)/\(TrackerCollection.entry.nsid)/3kc1"), "did": .string(mira)]
+            return await social.services.feed.enrichEntries([entry], viewerDid: me, exclude: []).first
+        }
+        var cache = social.cx.caches.userLevels
+        social.net.rows(levels, [["did": .string(mira), "xp": 340]])
+        #expect(await cache.read(mira) && cache.level(of: mira) == .some(UserLevel(did: mira, xp: 340)))
+        #expect(await page(980) != nil)
+        #expect(cache.level(of: mira) == .some(UserLevel(did: mira, xp: 980)), "a chip beside the card says what the card does")
+        // The next account's copy is told in its place.
+        social.cx.accountLeft()
+        cache = social.cx.caches.userLevels
+        #expect(cache.level(of: mira) == nil)
+        #expect(await page(1200) != nil)
+        #expect(cache.level(of: mira) == .some(UserLevel(did: mira, xp: 1200)))
     }
 
     // MARK: Handles and streaks
@@ -251,6 +270,24 @@ private let blocks = "trackerapp_block_records", follows = "trackerapp_follow_re
         #expect(await cache.readChallenge(uri, did: me) == nil && cache.readState(uri, did: me) == .unreachable)
         social.net.space([])
         #expect(await cache.readChallenge(uri, did: me, force: true) == nil && cache.readState(uri, did: me) == .gone)
+    }
+
+    /// The group's page reads the group again, and the lists of challenges say
+    /// what it found: a new name, or that one is gone.
+    @Test func aGroupReadAgainIsWhatItsChallengesSay() async throws {
+        let social = try await SocialWorld(), cache = social.cx.caches.remoteChallenges, groups = social.cx.caches.groupChallenges
+        let uri = "\(Self.group)/\(jonas)/\(TrackerCollection.challenge.nsid)/3kc1"
+        social.net.space([october()])
+        #expect(cache.readState(uri, did: me) == .unread)
+        #expect(await cache.readChallenge(uri, did: me)?.value["name"] == "October")
+        social.net.space([SocialWorld.Net.row(Self.group, jonas, .challenge, "3kc1", challenge("Autumn"))])
+        await groups.load(Self.group, did: me, force: true)
+        #expect(cache.cachedChallenge(uri, did: me)?.value["name"] == "Autumn")
+        #expect(await cache.readChallenge(uri, did: me)?.value["name"] == "Autumn" && cache.readState(uri, did: me) == .ready)
+        social.net.space([])
+        await groups.load(Self.group, did: me, force: true)
+        #expect(cache.cachedChallenge(uri, did: me) == nil && cache.readState(uri, did: me) == .gone)
+        #expect(social.net.asked("read").count == 3)
     }
 
     /// Two boards opening together share a read of the field; one opened later

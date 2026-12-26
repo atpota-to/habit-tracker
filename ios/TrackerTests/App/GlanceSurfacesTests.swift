@@ -282,5 +282,15 @@ import TrackerKit
             return Set(HomeDay(facts, layout: .phone).today.all.map(\.uri))
         }
         #expect(names(shown).isSubset(of: shown) && !names(shown).isEmpty && names(nil).count > names(shown).count)
+
+        // One with nothing in it to log, a project or what another app fills in, shows every one too.
+        let house = try #require(app.store.createTracker(.project, fields: ["name": "Paint the shed"]))
+        let posts = try #require(app.store.createTracker(.number, fields: [
+            "name": "Posts", "inputMethod": "value", "connection": ["collection": "app.bsky.feed.post", "metric": "count"],
+        ]))
+        let area = try #require(app.store.createFolder(["name": "Plans", "members": .array([house, posts].map { .string($0.uri) })]))
+        #expect(app.store.areaMembers(of: area).order == [house.uri, posts.uri] && app.store.trackers(inFocusArea: area.uri) == nil)
+        app.store.setAreaMembers(area, [house.uri, run.uri])
+        #expect(app.store.trackers(inFocusArea: area.uri) == [house.uri, run.uri])
     }
 }

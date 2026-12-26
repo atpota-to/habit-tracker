@@ -11825,7 +11825,7 @@ Other states (same file; the variant and moments are in the script):
 | `trackerSubtitle(Mood, { offProfile: false })` | `Not rated yet` |
 | Weight in a space | `71.4 kg today · private space` |
 | auto-tracked | never in todo or done; `steadySplit(base, new Map())` = base; a pressed row keeps its place while pinned |
-| ledger caption | `Every tracker, Monday to Sunday`; with a space tracker `Your trackers outside spaces, Monday to Sunday` |
+| ledger caption | `Every tracker, Monday to Sunday`; with a space tracker `Your trackers outside spaces, Monday to Sunday`. The app's own, while a Focus shows one area (21 §12): `This area’s trackers, Monday to Sunday`, and `This area’s trackers outside spaces, Monday to Sunday` |
 | empty input | `hasCheckins false`; `soFarToday({ now })` `[]`; `newWeekReadings` `[]`; `todayTrackers` `{ todo: [], done: [], all: [] }`; `steadySplit(null, null)` `{ todo: [], done: [] }`; `weekLedger({ now }).empty` true; `friendsToday(null, now)` `[]`; `homeCheckins({ config: null, now: Invalid })` `hasCheckins false` |
 | Monday morning Run | `trackerSubtitle` `0 of 20 km`; new week `0 of 20 km · last week 20.0`; Sunday `14.1 of 20 km` |
 | let go (route) | before: `['resume', '2026-10-18']`; after: `['start', '2026-10-19']`; Home has no evening catch-up, hero `Morning check-in` |

@@ -7,12 +7,11 @@ import TrackerKit
 
 struct InvitesView: View {
     @Environment(\.social) private var social
-    @Environment(\.locale) private var locale
     @Environment(SyncStatus.self) private var sync
 
     var body: some View {
         ScreenScaffold("Invite friends", isRoot: false) {
-            if let social { Invites(model: InvitesViewModel(social, sync: sync, locale: locale)) }
+            if let social { Invites(model: InvitesViewModel(social, sync: sync)) }
         }
         .environment(\.pageColumn, SettingsMeasure.column)
     }

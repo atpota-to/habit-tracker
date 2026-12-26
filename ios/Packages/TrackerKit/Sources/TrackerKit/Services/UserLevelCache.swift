@@ -3,17 +3,27 @@
 // so one person's chip on ten cards is one read.
 
 import Foundation
+import Synchronization
 
 public actor UserLevelCache {
     /// A nil value: they are known to have none.
     private var levels: [String: UserLevel?] = [:]
+    /// The copy the screens read, on the main actor.
+    private nonisolated let shown = Mutex<(@MainActor @Sendable ([String: UserLevel]) -> Void)?>(nil)
 
     public init() {}
 
-    /// `primeUserLevels`: keeps a page's levels. Someone the page didn't find
-    /// stays unknown.
-    public func prime(_ levels: [String: UserLevel]) {
+    /// `primeUserLevels`: keeps a page's levels, and what the screens read has
+    /// them once this returns. Someone the page didn't find stays unknown.
+    public func prime(_ levels: [String: UserLevel]) async {
         for (did, level) in levels { self.levels.updateValue(level, forKey: did) }
+        guard let shown = shown.withLock({ $0 }) else { return }
+        await shown(levels)
+    }
+
+    /// Whom to tell of a page's levels, in the place of who was told before.
+    nonisolated func tell(_ shown: @escaping @MainActor @Sendable ([String: UserLevel]) -> Void) {
+        self.shown.withLock { $0 = shown }
     }
 
     /// nil: not known. `.some(nil)`: known to have none.
