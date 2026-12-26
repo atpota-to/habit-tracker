@@ -324,6 +324,17 @@ import Testing
         for (goal, shape, words) in rows { #expect(line(goal, shape) == words) }
     }
 
+    /// One of what a source counts reads singular, a unit typed by hand as typed.
+    @Test func goalLinesOfOne() {
+        var posts = DraftShape(substrate: .number, inputMethod: .value, unit: "posts")
+        let cap = #"{"type":"limit","targetValue":1,"cadence":{"frequency":"daily"}}"#
+        #expect(line(cap, posts) == "Under 1 posts a day")
+        posts.connection = ConnectionConfig(json: ["collection": "app.bsky.feed.post", "metric": "count"])
+        #expect(line(cap, posts) == "Under 1 post a day")
+        #expect(line(#"{"type":"reach","aggregation":"sum","period":"week","targetValue":1}"#, posts) == "1 post a week, in total")
+        #expect(line(#"{"type":"limit","targetValue":2}"#, posts) == "Under 2 posts a day")
+    }
+
     /// A goal's date ends the line; from the start, it names both days.
     @Test func goalLinesWithADate() {
         let books = DraftShape(substrate: .number, inputMethod: .value, unit: "books")

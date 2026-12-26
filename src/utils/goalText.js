@@ -20,7 +20,7 @@ import { figureUnit, isMeasured, measuredFigure } from './figures.js'
 import { goalFigure, goalFigureOpts } from './figureHelpers.js'
 import { buildsOverTime, dayText } from './goalPace.js'
 import { countFromDay } from './goals.js'
-import { unitFor } from './connection.js'
+import { hasConnection, unitFor } from './connection.js'
 import { sportOf } from './workout.js'
 
 /**
@@ -266,7 +266,8 @@ export function goalWords(tracker, goal, { now = new Date() } = {}) {
     const r = fromStored(Number(raw) || 0, scale)
     if (time) return formatDurationPadded(Math.round(r))
     const n = formatNum(Math.round(r * 100) / 100)
-    return unit ? `${n} ${unit}` : n
+    const word = hasConnection(tracker) ? unitFor(tracker, r) : unit
+    return word ? `${n} ${word}` : n
   }
   const freq = g.cadence?.frequency || 'daily'
 

@@ -455,6 +455,10 @@ extension TrackerForm {
         // A goal on a total reads the totals alone, never a sport's units.
         let holder = FigureHolder(uri: nil, value: onTotal && dataset ? ["rollups": .array(shape.rollups.map(\.json))] : value)
 
+        let filled = shape.connection.map { c in
+            DraftShape.tracker(shape.substrate, value.merging(["connection": c.json]) { $1 })
+        }
+
         func measured(_ raw: JSONValue, bare: Bool) -> String? {
             guard measures else { return nil }
             return FigureHelpers.goalFigure(holder, goal: g, raw: raw, FigureOpts(owner: true, trim: true, bare: bare), viewer: viewer)
@@ -466,7 +470,10 @@ extension TrackerForm {
         }
         func figure(_ raw: JSONValue) -> String {
             if moving { return bare(raw) }
-            return measured(raw, bare: false) ?? (unit.isEmpty ? bare(raw) : "\(bare(raw)) \(unit)")
+            if let said = measured(raw, bare: false) { return said }
+            // One of what a source counts reads singular ("1 post a week").
+            let word = filled.map { Connections.unitFor($0, fromStored(Analytics.numberOr0(raw), scale: scale)) } ?? unit
+            return word.isEmpty ? bare(raw) : "\(bare(raw)) \(word)"
         }
         func end(_ key: String) -> JSONValue { g[key].flatMap { $0.isNull ? nil : $0 } ?? 0 }
 
