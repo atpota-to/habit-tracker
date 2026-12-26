@@ -41,14 +41,16 @@ public struct DeletionPageFacts: Sendable, Hashable {
     public var hasChallenges: Bool
     public var hasLibraryTracker: Bool
     public var savedToHealth: Bool
-    /// The backend's `billing`; nil when it couldn't be read.
+    /// The backend's `billing`; nil when it couldn't be read, or isn't yet.
     public var billing: [SupportBill]?
+    /// It was asked for and couldn't be read: what may be theirs is said.
+    public var isBillingUnread: Bool
     /// Support is theirs or was.
     public var everSupported: Bool
 
     public init(counts: DeletionCounts? = nil, ownGroups: [DeletionGroup] = [], hasSpaces: Bool = false, isInOthersGroup: Bool = false,
                 hasChallenges: Bool = false, hasLibraryTracker: Bool = false, savedToHealth: Bool = false, billing: [SupportBill]? = nil,
-                everSupported: Bool = false) {
+                isBillingUnread: Bool = false, everSupported: Bool = false) {
         self.counts = counts
         self.ownGroups = ownGroups
         self.hasSpaces = hasSpaces
@@ -57,6 +59,7 @@ public struct DeletionPageFacts: Sendable, Hashable {
         self.hasLibraryTracker = hasLibraryTracker
         self.savedToHealth = savedToHealth
         self.billing = billing
+        self.isBillingUnread = isBillingUnread
         self.everSupported = everSupported
     }
 }
@@ -105,6 +108,7 @@ public enum AccountDeletionWords {
         if f.hasChallenges { lines.append("Challenges you made end for everyone. The trackers people joined with stay theirs.") }
         if f.isInOthersGroup { lines.append("You stay on the member list of groups you’re in until their owners remove you.") }
         if hasStripe(f.billing) { lines.append("Your support through Stripe ends. The days left aren’t refunded.") }
+        if f.isBillingUnread { lines.append("Support through Stripe, if you pay that way, ends. The days left aren’t refunded.") }
         return lines
     }
 
@@ -135,7 +139,7 @@ public enum AccountDeletionWords {
         if f.savedToHealth { lines.append("What \(app) saved to Apple Health") }
         lines.append("Copies others already made")
         lines.append("What others wrote to you, and reports others sent about you, so they can be looked into")
-        if f.everSupported || f.billing?.isEmpty == false {
+        if f.everSupported || f.isBillingUnread || f.billing?.isEmpty == false {
             lines.append("A record of past payments, without your account, so a late notice from Stripe or Apple can’t bring your support back")
         }
         lines.append("Server logs and backups, until they run out")
@@ -143,11 +147,11 @@ public enum AccountDeletionWords {
     }
 
     /// How long it takes when the host's limit stretches it; nil when it doesn't.
-    public static func howLong(_ total: Int?) -> String? {
+    public static func howLong(_ total: Int?, host: String?) -> String? {
         guard let total, total > AccountDeletion.anHour else { return nil }
         func parts(_ size: Int) -> Int { (total + size - 1) / size }
         let time = total > AccountDeletion.aDay ? "\(parts(AccountDeletion.aDay)) days" : "\(parts(AccountDeletion.anHour)) hours"
-        return "Your host may only let an app delete about 5,000 records an hour, so this can take about \(time). "
+        return "\(start(host)) may only let an app delete about 5,000 records an hour, so this can take about \(time). "
             + "It isn’t finished until this page says so: keep \(app) on this device until then."
     }
 
@@ -159,8 +163,10 @@ public enum AccountDeletionWords {
     }
 
     public static let accountStripe = "Your support through Stripe goes on billing unless you delete your \(app) data first."
+    /// Their support couldn't be read.
+    public static let accountStripePerhaps = "If you pay for support through Stripe, it goes on billing unless you delete your \(app) data first."
     public static func open(_ host: String?) -> String { "Open \(host ?? "your host")" }
-    public static let noPage = "No such page? Ask your host."
+    public static func noPage(_ host: String?) -> String { "No such page? Ask \(middle(host))." }
     /// The button is off: neither our server nor the network names the host.
     public static let noHost = "Your host didn’t answer. Try again."
 
@@ -272,19 +278,19 @@ public enum AccountDeletionWords {
         case .server: "Deleting what our server keeps. This takes about half a minute."
         case .device: "Clearing this device."
         case .offline: "You’re offline. It goes on when you’re back."
-        case .limit(let until): limit(until, now: now, locale: locale, cal: cal)
+        case .limit(let until): limit(until, host: host, now: now, locale: locale, cal: cal)
         case .halted(let halt): self.halt(halt, host: host, tries: tries, locale: locale)
         }
     }
 
-    static func limit(_ until: Date, now: Date, locale: Locale, cal: JSCalendar) -> String {
+    static func limit(_ until: Date, host: String?, now: Date, locale: Locale, cal: JSCalendar) -> String {
         let words = DateWords(locale: locale, cal: cal)
         let clock = words.string(until, .hourMinute)
         let day = cal.dayKey(until)
         let at = until <= now || day == cal.dayKey(now) ? "at about \(clock)"
             : day == cal.dayKey(cal.addingDays(1, to: now)) ? "tomorrow at about \(clock)"
             : "on \(words.string(until, .weekdayLong)) at about \(clock)"
-        return "Your host limits how much can be deleted at a time. It goes on \(at) if \(app) is still open."
+        return "\(start(host)) limits how much can be deleted at a time. It goes on \(at) if \(app) is still open."
     }
 
     // MARK: When it can't go on (§13.4)

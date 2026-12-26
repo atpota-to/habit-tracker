@@ -123,10 +123,10 @@ private struct WholeAccount: View {
         SectionBlock(title: AccountDeletionWords.accountTitle) {
             VStack(alignment: .leading, spacing: 0) {
                 SectionLine(model.accountLede)
-                if model.hasStripe { SectionLine(AccountDeletionWords.accountStripe) }
+                if let stripe = model.accountStripe { SectionLine(stripe) }
                 SectionActions { OpenHostButton(page: model.hostPage) { Task { await model.findHost() } } }
                 if model.hostPage != .asking {
-                    SectionLine(model.hostPage == .unknown ? AccountDeletionWords.noHost : AccountDeletionWords.noPage)
+                    SectionLine(model.hostPage == .unknown ? AccountDeletionWords.noHost : AccountDeletionWords.noPage(model.hostPage.name))
                 }
             }
         }
