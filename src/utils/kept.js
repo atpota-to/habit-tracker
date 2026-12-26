@@ -22,6 +22,7 @@ import { substrateOf, inputMethodOf, goalOf, hasActiveGoal } from '../constants/
 import { dayKey, dayName, parseDayKey } from './dates.js'
 import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
+import { unitFor } from './connection.js'
 import { projectSteps } from './project.js'
 import { isMeasured, measuredFigure } from './figures.js'
 import { measuredChange, measuredOf } from './figureHelpers.js'
@@ -180,7 +181,6 @@ function cellFor(tracker, list) {
   }
   if (substrate !== 'number') return { mark: 'figure', figure: `${n}`, text: `${n} played` }
   const scale = scaleOf(tracker)
-  const unit = tracker.value?.unit || ''
   const real = fromStored(Number(list[list.length - 1].value?.value) || 0, scale)
   const input = inputMethodOf(tracker) || 'value'
   if (input === 'toggle') return real > 0 ? { mark: 'done', figure: '', text: 'Done' } : { mark: 'not-done', figure: '', text: 'Not done' }
@@ -192,7 +192,7 @@ function cellFor(tracker, list) {
   // A measured amount: the figure on the tint in its reader's units ("8.76"), its words with the unit.
   const m = measuredFigure(tracker, real)
   if (m != null) return { mark: 'figure', figure: measuredFigure(tracker, real, { bare: true }), text: m }
-  return { mark: 'figure', figure, text: withUnit(figure, unit) }
+  return { mark: 'figure', figure, text: withUnit(figure, unitFor(tracker, real)) }
 }
 
 // The day keys of a `{ start, end }` window, oldest first.
@@ -275,12 +275,11 @@ export function weekSummary(tracker, entries, { window, now = new Date(), ctx } 
 
   const isTime = substrate === 'time'
   const scale = isTime ? 0 : scaleOf(tracker)
-  const unit = isTime ? '' : tracker.value?.unit || ''
   const input = isTime ? 'clock' : inputMethodOf(tracker) || 'value'
   const values = within.map((e) => realOf(e, scale)).filter((v) => v != null)
   // A measured amount reads in its reader's units; the sums stay record numbers.
   const measured = !isTime && isMeasured(tracker)
-  const fmt = (n) => (isTime ? formatDurationPadded(n) : measured ? measuredFigure(tracker, n, { trim: true }) : withUnit(fmtShort(n, scale), unit))
+  const fmt = (n) => (isTime ? formatDurationPadded(n) : measured ? measuredFigure(tracker, n, { trim: true }) : withUnit(fmtShort(n, scale), unitFor(tracker, n)))
   const sum = values.reduce((a, b) => a + b, 0)
 
   if (input === 'rating') {
@@ -291,7 +290,7 @@ export function weekSummary(tracker, entries, { window, now = new Date(), ctx } 
     const target = fromStored(Number(g.targetValue) || 0, scale)
     if (freq === 'weekly' && g.aggregation === 'sum') {
       if (measured) return measuredOf(tracker, sum, target)
-      return isTime ? `${formatDurationPadded(sum)} of ${formatDurationPadded(target)}` : withUnit(`${fmtFigure(sum, scale)} of ${fmtShort(target, scale)}`, unit)
+      return isTime ? `${formatDurationPadded(sum)} of ${formatDurationPadded(target)}` : withUnit(`${fmtFigure(sum, scale)} of ${fmtShort(target, scale)}`, unitFor(tracker, target))
     }
     if (freq === 'daily') {
       const n = keptDays()
@@ -311,13 +310,13 @@ export function weekSummary(tracker, entries, { window, now = new Date(), ctx } 
       const ch = measuredChange(tracker, values[0], values[values.length - 1])
       return ch.zero ? 'No change' : `${ch.sign}${ch.text}`
     }
-    if (values.length === 1) return withUnit(fmtFigure(values[0], scale), unit)
+    if (values.length === 1) return withUnit(fmtFigure(values[0], scale), unitFor(tracker, values[0]))
     const diff = Math.round((values[values.length - 1] - values[0]) * 10 ** scale) / 10 ** scale
     if (diff === 0) return 'No change'
-    return withUnit(`${diff > 0 ? '+' : '−'}${fmtFigure(Math.abs(diff), scale)}`, unit)
+    return withUnit(`${diff > 0 ? '+' : '−'}${fmtFigure(Math.abs(diff), scale)}`, unitFor(tracker, Math.abs(diff)))
   }
   if (measured) return measuredFigure(tracker, sum)
-  return isTime ? formatDurationPadded(sum) : withUnit(fmtFigure(sum, scale), unit)
+  return isTime ? formatDurationPadded(sum) : withUnit(fmtFigure(sum, scale), unitFor(tracker, sum))
 }
 
 /**

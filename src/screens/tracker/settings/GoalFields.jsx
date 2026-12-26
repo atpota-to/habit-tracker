@@ -386,14 +386,15 @@ function GoalParams({ type, goal, onChange, onNormalize, shape, entries, addChec
 /**
  * @param {{ draft: object, goal: object|null, onChange: (goal: object|null) => void,
  *   onNormalize?: (goal: object) => void, legend?: string, hideLegend?: boolean,
- *   entries?: Array, addCheckpoint?: (() => void)|null }} props
+ *   entries?: Array, createdAt?: string, addCheckpoint?: (() => void)|null }} props
  *   onNormalize gets the goal the form first reads back (not an edit);
  *   without it that goes to onChange. `entries` the tracker's own (a new
- *   checkpoint starts from where the goal stands); `addCheckpoint`, when
+ *   checkpoint starts from where the goal stands), `createdAt` its own;
+ *   `addCheckpoint`, when
  *   given, adds one as it opens (the tracker page's Add a checkpoint) and
  *   is called once it has, so the request is used once.
  */
-export default function GoalFields({ draft, goal, onChange, onNormalize, legend = 'Goal', hideLegend = true, entries = null, addCheckpoint = null }) {
+export default function GoalFields({ draft, goal, onChange, onNormalize, legend = 'Goal', hideLegend = true, entries = null, createdAt, addCheckpoint = null }) {
   const shape = useMemo(() => shapeOf(draft), [draft])
   const kinds = goalKindsFor(shape.substrate, shape.inputMethod)
   if (!kinds.length) return <p className={s.note}>A project's goal is to finish its steps, so it needs no other.</p>
@@ -418,7 +419,7 @@ export default function GoalFields({ draft, goal, onChange, onNormalize, legend 
             key={k}
             value={k}
             title={words.long}
-            description={chosen && k !== 'none' ? goalLineFor(goal, shape) || words.blurb : disabled ? 'Add a number column to measure' : words.blurb}
+            description={chosen && k !== 'none' ? goalLineFor(goal, { ...shape, createdAt }) || words.blurb : disabled ? 'Add a number column to measure' : words.blurb}
             disabled={disabled}
           >
             {chosen && k !== 'none' ? <GoalParams key={k} type={k} goal={goal} onChange={onChange} onNormalize={onNormalize} shape={shape} entries={entries} addCheckpoint={k === 'reach' ? addCheckpoint : null} /> : null}

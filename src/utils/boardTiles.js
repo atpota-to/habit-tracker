@@ -348,11 +348,11 @@ function baseTile(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx
   const values = win.cols.map((c) => (c.future ? null : dayReal(c.key)))
   const weekTotal = values.reduce((n, x) => n + (x || 0), 0)
   // A record number with its unit ("14.1 km"); a measured one in its reader's units ("8.76 mi").
-  const fig = (x) => measuredFigure(tracker, x) ?? withUnit(fmtReal(x, scale), unit)
+  const fig = (x) => measuredFigure(tracker, x) ?? withUnit(fmtReal(x, scale), unitFor(tracker, x))
   // The figure alone, for a tile's value ("14.1"; "8.76").
   const bare = (x) => measuredFigure(tracker, x, { bare: true }) ?? fmtReal(x, scale)
   // The unit beside a tile's value.
-  const unitWord = isMeasured(tracker) ? figureUnit(tracker) : unit
+  const unitWord = (x) => (isMeasured(tracker) ? figureUnit(tracker) : unitFor(tracker, x))
   const dayLabel = (vals) =>
     win.cols
       .map((c, i) => (vals[i] != null ? `${LONG[c.short]} ${fig(vals[i])}` : null))
@@ -367,25 +367,25 @@ function baseTile(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx
         ...base,
         kind: 'bars',
         value: bare(weekTotal),
-        unit: unitWord,
+        unit: unitWord(weekTotal),
         chart: { values, ...ax, pending: false, format: fig, label: `${name} ${scope}: ${dayLabel(values)}` },
         summary: `${name}, ${fig(weekTotal)} ${scope}`,
       }
     }
     const current = period === 'week' ? weekTotal : Number(deriveGoalStatus(tracker, entries || [], { now })?.current) || 0
     const left = Math.max(0, round(target - current))
-    const since = period ? '' : countFromDay(g, 'sum', tracker)
-    const when = period === 'week' ? scope : period ? scopeWords(period) : since ? `since ${dayText(since, now)}` : 'so far'
+    const since = period ? '' : dayText(countFromDay(g, 'sum', tracker), now)
+    const when = period === 'week' ? scope : period ? scopeWords(period) : since ? `since ${since}` : 'so far'
     const togo = period === 'week' ? '' : period ? ` ${scopeWords(period)}` : ''
     // What is left, in words: a measured one is the difference its reader reads.
-    const leftText = measuredChange(tracker, current, target)?.text ?? withUnit(fmtReal(left, scale), unit)
+    const leftText = measuredChange(tracker, current, target)?.text ?? withUnit(fmtReal(left, scale), unitFor(tracker, left))
     // The dashed bar for what is left today makes sense only while the gap fits in a day's bar.
     const pendingBar = thisWeek && todayReal == null && left > 0 && (period === 'week' || period === 'day') ? left : false
     return {
       ...base,
       kind: 'bars',
       value: bare(current),
-      unit: `of ${measuredFigure(tracker, target, { trim: true }) ?? withUnit(fmtShort(target, scale), unit)}`,
+      unit: `of ${measuredFigure(tracker, target, { trim: true }) ?? withUnit(fmtShort(target, scale), unitFor(tracker, target))}`,
       note: left > 0 ? `${leftText} to go${togo}` : `Goal reached${togo}`,
       // DD3's desktop tile is the figure and the bars: a week's sum needs no line (the board says the week).
       deskNote: period === 'week' ? '' : undefined,
@@ -396,7 +396,7 @@ function baseTile(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx
         format: fig,
         label: `${name} ${scope}: ${dayLabel(values)}${left > 0 ? `. ${leftText} to go${togo}` : ''}`,
       },
-      summary: `${name}, ${measuredOf(tracker, current, target) ?? `${fmtReal(current, scale)} of ${withUnit(fmtShort(target, scale), unit)}`} ${when}${left > 0 ? `, ${leftText} to go` : ''}`,
+      summary: `${name}, ${measuredOf(tracker, current, target) ?? `${fmtReal(current, scale)} of ${withUnit(fmtShort(target, scale), unitFor(tracker, target))}`} ${when}${left > 0 ? `, ${leftText} to go` : ''}`,
     }
   }
   const agg = g?.aggregation || 'latest'
@@ -407,7 +407,7 @@ function baseTile(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx
     // Today's figure for a per-day goal; otherwise the engine's (an average, a weekly limit).
     const current = !thisWeek ? weekTotal : perDay && !mean ? todayReal ?? 0 : Number(deriveGoalStatus(tracker, entries || [], { now })?.current) || 0
     const against = thisWeek && target != null
-    const of = against ? `of ${measuredFigure(tracker, target, { trim: true }) ?? withUnit(fmtShort(target, scale), unit)}` : unitWord
+    const of = against ? `of ${measuredFigure(tracker, target, { trim: true }) ?? withUnit(fmtShort(target, scale), unitFor(tracker, target))}` : unitWord(current)
     const period = g.type === 'limit' ? { daily: 'day', weekly: 'week', monthly: 'month' }[g.cadence?.frequency || 'daily'] : goalScopeOf(g)
     const note = !thisWeek ? '' : mean ? (period ? `average ${scopeWords(period)}` : 'average') : perDay ? 'today' : scopeWords(period)
     // "14.1 of 20 km", "71.5 kg"; a measured one in its reader's units.
@@ -415,7 +415,9 @@ function baseTile(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx
       ? against
         ? measuredOf(tracker, current, target)
         : fig(current)
-      : `${fmtReal(current, scale)}${against ? ` of ${fmtShort(target, scale)}` : ''}${unit ? ` ${unit}` : ''}`
+      : against
+        ? withUnit(`${fmtReal(current, scale)} of ${fmtShort(target, scale)}`, unitFor(tracker, target))
+        : fig(current)
     return {
       ...base,
       kind: 'bars',
@@ -462,7 +464,7 @@ function baseTile(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx
     ...base,
     kind: readings.length >= 2 ? 'trend' : 'text',
     value: bare(latest),
-    unit: unitWord,
+    unit: unitWord(latest),
     meta,
     chart: readings.length >= 2 ? { values: readings, format: fig, label: `${name} this month, from ${fig(readings[0])} to ${fig(readings[readings.length - 1])}` } : null,
     summary: `${name}, ${fig(latest)}${meta ? `, ${meta}` : ''}`,
@@ -670,7 +672,7 @@ function rowFigure(tracker, entries, { now, ctx, running, liveSeconds }) {
     const target = fromStored(Number(g.targetValue) || 0, scale)
     const period = goalScopeOf(g)
     const agg = g.aggregation || 'latest'
-    const of = `of ${withUnit(fmtShort(target, scale), unit)}`
+    const of = `of ${withUnit(fmtShort(target, scale), unitFor(tracker, target))}`
     // "14.1 of 20 km"; a measured one in its reader's units ("8.76 of 12.43 mi").
     const against = (cur) => measuredOf(tracker, cur, target) ?? `${fmtReal(cur, scale)} ${of}`
     // A per-day benchmark reads today; any other target reads what the goal
@@ -687,6 +689,6 @@ function rowFigure(tracker, entries, { now, ctx, running, liveSeconds }) {
   const last = dated[dated.length - 1]
   if (!last) return 'Nothing logged yet'
   const when = dayWord(last.value.date, now)
-  const fig = measuredFigure(tracker, realOf(last, scale)) ?? withUnit(fmtReal(realOf(last, scale), scale), unit)
+  const fig = measuredFigure(tracker, realOf(last, scale)) ?? withUnit(fmtReal(realOf(last, scale), scale), unitFor(tracker, realOf(last, scale)))
   return when === 'today' || when === 'yesterday' ? `${fig} ${when}` : `${fig} on ${when}`
 }

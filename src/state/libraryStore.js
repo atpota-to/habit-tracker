@@ -13,11 +13,12 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { LIBRARIES, libraryOf } from '../utils/library.js'
 import { listCollections, runOps } from '../services/libraryService.js'
+import { useSync } from './syncStore.js'
 import { getTrackerState, networkAccount, syncLibraryCount } from './trackerStore.js'
 
 const listeners = new Set()
 let state = {}
-const inflight = new Map()
+const inflight = new Map() // key → { run }, the newest read for it
 
 function emit() {
   listeners.forEach((l) => l())
@@ -57,7 +58,10 @@ function countAll(id, records, capped) {
 
 /**
  * Read a library's records (every collection it uses). Shared while one is
- * running; `force` reads again even when it has been read this session.
+ * running; `force` reads again even when it has been read this session, and
+ * never joins one already running (a save's own read must start after its
+ * writes). Only the newest read for the account signed in keeps what it
+ * read: one overtaken, or begun before a reset, answers with what is held.
  */
 export function loadLibrary(id, { force = false } = {}) {
   const lib = LIBRARIES[id]
@@ -66,14 +70,21 @@ export function loadLibrary(id, { force = false } = {}) {
   const key = keyFor(acct.did, id)
   const cur = state[key]
   if (!force && cur?.status === 'ready') return Promise.resolve(cur)
-  if (inflight.has(key)) return inflight.get(key)
+  if (!force && inflight.has(key)) return inflight.get(key).run
   if (!isOnline()) {
     setEntry(key, { status: cur?.records ? 'ready' : 'offline' })
     return Promise.resolve(state[key])
   }
   setEntry(key, { status: cur?.records ? 'ready' : 'loading', refreshing: true, error: null })
-  const run = listCollections(acct.agent, acct.did, lib.collections)
+  const read = {}
+  const current = () => inflight.get(key) === read && networkAccount()?.did === acct.did
+  const overtaken = () => {
+    const newest = inflight.get(key)
+    return (newest !== read && newest?.run) || state[key] || null
+  }
+  read.run = listCollections(acct.agent, acct.did, lib.collections)
     .then((byCollection) => {
+      if (!current()) return overtaken()
       const records = {}
       let capped = false
       for (const c of lib.collections) {
@@ -85,13 +96,16 @@ export function loadLibrary(id, { force = false } = {}) {
       return state[key]
     })
     .catch((error) => {
+      if (!current()) return overtaken()
       // What was read before stays (a refresh that failed); none read is an error, never none.
       setEntry(key, { status: cur?.records ? 'ready' : isOnline() ? 'error' : 'offline', error, refreshing: false })
       return state[key]
     })
-    .finally(() => inflight.delete(key))
-  inflight.set(key, run)
-  return run
+    .finally(() => {
+      if (inflight.get(key) === read) inflight.delete(key)
+    })
+  inflight.set(key, read)
+  return read.run
 }
 
 /**
@@ -108,12 +122,13 @@ export async function saveLibrary(id, ops) {
   return res
 }
 
-/** A library's records, read when first asked for. */
+/** A library's records, read when first asked for, and again on reconnect while they haven't been. */
 export function useLibrary(id, { load = true } = {}) {
   const entry = useSyncExternalStore(subscribe, () => entryFor(id), () => EMPTY)
+  const { online } = useSync()
   useEffect(() => {
     if (load && id) loadLibrary(id)
-  }, [id, load])
+  }, [id, load, online])
   return entry
 }
 

@@ -1029,6 +1029,18 @@ export function emptyDraft(now = new Date()) {
   return { source: null, trackerUri: null, kind: null, unit: '', scale: 0, dimension: null, win: null, target: '', name: '', start, end, where: 'public', group: null, groupName: '', invitees: [], takePart: true }
 }
 
+/** What a target counted in entries, or typed with no decimals, has to be. */
+export const WHOLE_TARGET = 'The target is a whole number, 1 or more.'
+
+// What stops a target the goal can't hold, or '': a count is whole, and
+// nothing is stored as 0, a target of nothing (0.4 of what is counted in ones).
+function targetProblem(m, target) {
+  const n = Number(target)
+  if (!(n > 0)) return 'Set a target above 0.'
+  if (!m || (!(countsMetric(m) && !Number.isInteger(n)) && goalForWin('reach', m, n).targetValue > 0)) return ''
+  return countsMetric(m) || (m.substrate === 'number' && !m.dimension && !m.scale) ? WHOLE_TARGET : 'Set a target above 0.'
+}
+
 /**
  * The first thing stopping the draft, with the control it belongs to, so the
  * screen can mark and focus that control and say the same words in the foot:
@@ -1048,7 +1060,8 @@ export function draftProblem(draft, { trackers = [], now = new Date(), step = 'a
   if (steps.includes('rules')) {
     const wins = winOptions(m)
     if (wins.length && !wins.some((w) => w.id === d.win)) return at('rules', 'win', 'Pick how it’s won.')
-    if (d.win === 'reach' && !(Number(d.target) > 0)) return at('rules', 'target', 'Set a target above 0.')
+    const short = d.win === 'reach' ? targetProblem(m, d.target) : ''
+    if (short) return at('rules', 'target', short)
     if (!String(d.name || '').trim()) return at('rules', 'name', 'Give it a name.')
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d.start || '')) return at('rules', 'start', 'Pick a start and an end.')
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d.end || '')) return at('rules', 'end', 'Pick a start and an end.')

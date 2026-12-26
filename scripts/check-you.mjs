@@ -651,6 +651,13 @@ check('a measured tracker’s CSV is in the exporter’s units, the unit in each
     eq(lines[1], '2026-10-15,5719.59755031,yd,"easy, 5k",,')
     // Free text: as stored, the head as it was.
     eq(trackerCsv({ substrate: 'number', uri: `${NUM}/w`, value: { name: 'Run', scale: 1, unit: 'km' } }, [{ value: { date: '2026-10-15', value: 80 } }]), 'date,value,unit,note,auto,backfill\n2026-10-15,8,km,,,')
+    // A note stays text: nothing a spreadsheet would run, no row cut short.
+    const cell = (note, value = 1) => trackerCsv({ substrate: 'number', uri: `${NUM}/w`, value: { name: 'Mood', scale: 0 } }, [{ value: { date: '2026-10-15', value, note } }]).slice('date,value,unit,note,auto,backfill\n2026-10-15,'.length)
+    eq(cell('=1+1'), "1,,'=1+1,,", 'a formula is made text')
+    eq(['+1 to that', '-ish', '@home', '\ttab', '＝1'].map((s) => cell(s)), ["1,,'+1 to that,,", "1,,'-ish,,", "1,,'@home,,", "1,,'\ttab,,", "1,,'＝1,,"], 'whatever would open one')
+    eq(cell('=HYPERLINK("http://x","y")'), `1,,"'=HYPERLINK(""http://x"",""y"")",,`, 'and quoted as any cell is')
+    eq([cell('-5'), cell('+4.5'), cell('fine', -3)], ['1,,-5,,', '1,,+4.5,,', '-3,,fine,,'], 'a number is left alone')
+    eq(cell('one\rtwo'), '1,,"one\rtwo",,', 'a lone carriage return is quoted')
 
     const lift = {
       substrate: 'dataset',

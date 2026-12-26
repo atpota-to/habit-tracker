@@ -594,8 +594,10 @@ Just you).
 - **Log sheet.** A form's repeat fills the last session's first row: "Same
   as Thursday" for a one-row session, "Same as Thursday's Squat" when it had
   several. An empty picker says why: every tracker is archived (See archived
-  trackers), the rest log themselves or are projects, or there are none (New
-  tracker for both), or the first load failed (Try again).
+  trackers), the rest log themselves, are projects or are Books and Films
+  ("Your books and films are added on their own pages, so there’s nothing to
+  log here."), or there are none (New tracker for both), or the first load
+  failed (Try again).
 - **Check-ins list.** On a phone, New check-in and Change the order stack
   full width in one column. Pause check-ins pauses them all until a date; a
   check-in's own page pauses or deletes that one.
@@ -815,9 +817,12 @@ Just you).
   - **Start something together.** An amount from scratch has the same
     Measures select and the same offer. A measured challenge has no Unit
     and no precision, its target is typed in your unit, and it carries a
-    dimension, never a unit of its own, so everyone reads it in theirs.
+    dimension, never a unit of its own, so everyone reads it in theirs. A
+    count's target, here and in a challenge's edit, is whole ("The target
+    is a whole number, 1 or more.").
   - **Exports.** A CSV is in your units, the unit named in each column
-    head; the JSON is the records as stored.
+    head, and a note a spreadsheet would run as a formula starts with an
+    apostrophe; the JSON is the records as stored.
 - **Metrics** (D-26, P8.2). A metric is a figure a tracker works out from
   its own entries over today, this week, this month, this year or all time
   ("This week’s distance", "Longest run", "Pace"), with an optional target
@@ -1505,7 +1510,8 @@ Just you).
     from Bookhive's record; a film draws its glyph on the tint: Wikidata has
     no posters) and opens its sheet. While it reads, skeleton rows; when it
     can't, "Your Bookhive shelf didn’t load" with Try again (rule 9), and
-    offline "Your shelf loads once you’re back online." Empty: "Nothing on
+    offline "You’re offline" over "Your shelf loads once you’re back
+    online.", which it does by itself. Empty: "Nothing on
     your shelf yet" ("Nothing in your diary yet"). On desktop the shelf
     takes the history's place in the rail, and About reads "Kept in ·
     Bookhive". Month and week sections, History and Last session are left
