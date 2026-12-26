@@ -236,15 +236,19 @@ final class FakeHealth: HealthSource, HealthAccess {
     private let screen = Screen()
     var store: TrackerStore { world.store }
 
-    /// - Parameter earlier: the same phone, launched again.
-    init(_ earlier: HealthWorld? = nil, overlay url: URL? = nil, now: String = "2026-10-18T19:20:00.000Z", launch: Int = 0) {
-        health = earlier?.health ?? FakeHealth()
+    /// - Parameters:
+    ///   - earlier: the same phone, launched again.
+    ///   - other: another phone of the same person's, on the same host, with the
+    ///     same Apple Health.
+    init(_ earlier: HealthWorld? = nil, beside other: HealthWorld? = nil, overlay url: URL? = nil, now: String = "2026-10-18T19:20:00.000Z",
+         launch: Int = 0) {
+        health = earlier?.health ?? other?.health ?? FakeHealth()
         file = earlier?.file ?? .init()
         ledgerFile = earlier?.ledgerFile ?? .init()
         device = HealthDeviceStore(file: file, log: .silent)
         ledger = HealthWorkoutLedgerStore(file: ledgerFile, log: .silent)
         var made: HealthOverlay?
-        world = StoreWorld(on: earlier?.world.device, services: earlier?.world.services, now: now, launch: launch, health: { [health, device, ledger, screen] timers in
+        world = StoreWorld(on: earlier?.world.device, services: earlier?.world.services ?? other?.world.services, now: now, launch: launch, health: { [health, device, ledger, screen] timers in
             let overlay = HealthOverlay(cacheURL: url, timers: timers)
             made = overlay
             var parts = StoreHealth(source: health, access: health, device: device, overlay: overlay, ledger: ledger, flags: HealthCase.flags)

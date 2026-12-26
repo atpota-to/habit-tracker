@@ -34,6 +34,7 @@ extension TrackerStore {
         let window = healthWindow(linked), routes = healthRoutes(linked.tracker), generation = generation, cal = clock.cal
         guard let since = JSDate.parse("\(window.first)T00:00:00", cal: cal) else { return }
         var found: [HealthWorkout], gone: Set<String>, routesAsked = true, isAnswered: Bool
+        beginGiven(uri)
         do {
             found = try await source.workouts(sport: sport, since: since, until: clock.now(), cal: cal)
             guard generation == self.generation else { return }
@@ -237,6 +238,7 @@ extension TrackerStore {
         let written = importWorkouts(tracker, agreed, now: clock.now(), visibility: TrackerVisibility.unlisted.rawValue,
                                      origin: Self.healthOrigin).written
         health.ledger.copied(written, into: uri)
+        healthSession.past.given[uri]?.formUnion(written)
         return Set(written)
     }
 }

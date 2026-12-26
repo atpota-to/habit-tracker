@@ -704,12 +704,13 @@ private extension CopyConsent {
         let wider = HealthCase.workout.with {
             $0.copy?.picked = ["a"]
             $0.copy?.pastDone = "2026-09-01"
+            $0.copy?.pastDeleted = ["b"]
             $0.copy?.pastCopiedAt = "2026-10-01T00:00:00.000Z"
             $0.tracker.scope = HealthCase.b
         }
         var f = try #require(wider.scopeStart(.unnecessary))
         let more = Flow.applied(Self.send(&f, .confirmCopy, tracker: wider.tracker))?.consent
-        #expect(more?.picked == ["a"] && more?.pastDone == "2026-09-01" && more?.pastCopiedAt == "2026-10-01T00:00:00.000Z")
+        #expect(more?.picked == ["a"] && more?.pastDone == "2026-09-01" && more?.pastDeleted == ["b"] && more?.pastCopiedAt == "2026-10-01T00:00:00.000Z")
         #expect(more?.scope == HealthCase.b && more?.origin == .scope)
 
         func here(_ first: String?, _ picked: Set<String>, _ tracker: HealthTrackerFacts = Self.run, box: Bool = true) -> CopyConsent? {
