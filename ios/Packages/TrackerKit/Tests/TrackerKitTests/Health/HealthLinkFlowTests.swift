@@ -1,5 +1,6 @@
 // The link sheet's steps (docs/ios/port/25-health-opt-in.md §4, §9.6's Flow
-// table F1 to F18), with `HealthCase`'s bases.
+// table F1 to F18), with `HealthCase`'s bases; then How far back
+// (26-health-history.md §6.1's table, F1 to F17), with `HealthPastCase`'s.
 
 import Foundation
 import Testing
@@ -433,5 +434,337 @@ private extension CopyConsent {
         var c = self
         c.confirmedAt = "2026-10-20T09:12:04.000Z"
         return c
+    }
+}
+
+// MARK: - How far back
+
+@Suite struct HealthPastFlowTests {
+    typealias K = HealthPastCase
+    typealias Flow = HealthLinkFlowTests
+
+    static let now = JSDate.parse("2026-12-26T09:12:04.000Z", cal: K.cal)!
+    static let stamp = "2026-12-26T09:12:04.000Z"
+    static let run = HealthCase.workout.tracker
+    static let three = [K.workout("c", "2026-11-20"), K.workout("b", "2024-05-01"), K.workout("a", "2019-02-03")]
+
+    @discardableResult
+    static func send(_ flow: inout HealthLinkFlow, _ events: HealthFlowEvent..., tracker: HealthTrackerFacts = HealthCase.facts(),
+                     flags: HealthFlags = HealthCase.flags) -> [HealthFlowEffect] {
+        var effects: [HealthFlowEffect] = []
+        for event in events { effects = flow.send(event, now: now, cal: K.cal, tracker: tracker, flags: flags) }
+        return effects
+    }
+
+    static func answer(_ past: HealthPastStep?) -> HealthFlowEvent {
+        .systemFinished(.completed(save: .notApplicable, limitedFrom: nil, past: past))
+    }
+
+    /// A new link, asked through Apple's sheet; `copies`: agreed to first.
+    static func linked(_ preset: String = "steps", copies: Bool = false, origin: HealthLinkFlow.Origin = .settings, past: HealthPastStep?,
+                       tracker: HealthTrackerFacts = HealthCase.facts()) -> (flow: HealthLinkFlow, effects: [HealthFlowEffect]) {
+        var f = Flow.flow(nil, Flow.choice(preset, copies ? .tracker : .device), origin)
+        send(&f, .next(request: .shouldRequest), tracker: tracker)
+        if copies { send(&f, .confirmCopy, tracker: tracker) }
+        send(&f, .continueToSystem, tracker: tracker)
+        let effects = send(&f, answer(past), tracker: tracker)
+        return (f, effects)
+    }
+
+    /// The same for runs, on `all` with the three found.
+    static func runs(copies: Bool = false) -> HealthLinkFlow {
+        var f = linked("workout-run", copies: copies, past: K.step(start: "2026-12-05", sport: "run"), tracker: run).flow
+        send(&f, .setRange(.all), .pastRead(three), tracker: run)
+        return f
+    }
+
+    /// Opened from the section, on a tracker that copies when it holds a consent.
+    static func later(_ past: HealthPastStep, preset: String = "steps", held: CopyConsent? = nil) -> HealthLinkFlow {
+        .history(Flow.choice(preset, held == nil ? .device : .tracker), past: past, held: held, device: .iPhone)
+    }
+
+    @Test func aFirstLinkF1toF4() {
+        // F1
+        let (f1, effects) = Self.linked(past: K.step())
+        #expect(f1.step == .history && effects.isEmpty)
+        #expect(f1.past?.range == .year && f1.pastBox == nil)
+        // F2
+        var f = f1
+        let settled = Self.send(&f, .choosePast)
+        #expect(f.step == .outcome && f.past != nil)
+        #expect(settled == [
+            .apply(HealthApply(choice: Flow.choice("steps"), linkIn: .record, receiptRequest: HealthReceipt(
+                explainedAt: Self.stamp, wordsVersion: 1, requestedRead: ["steps"], requestedAt: Self.stamp),
+                past: .days(.from("2025-12-27")))),
+            .haptic(.success), .announce("Steps uses Apple Health")])
+        #expect(Self.send(&f, .done) == [.close])
+        #expect(f.past == nil)
+        // F3: nothing to choose from, so the defaults, which aren't said.
+        for none in [nil, K.step(first: nil)] {
+            let (g, effects) = Self.linked(past: none)
+            #expect(g.step == .outcome && g.past == nil)
+            #expect(Flow.applied(effects) != nil && Flow.applied(effects)?.past == nil)
+        }
+        // F4
+        var h = f1
+        let all = Flow.applied(Self.send(&h, .setRange(.all), .choosePast))
+        #expect(all?.past == .days(.all) && all?.consent == nil)
+        // From today, and a day.
+        var today = f1, day = f1
+        #expect(Flow.applied(Self.send(&today, .setRange(.start), .choosePast))?.past == .days(.from(K.today)))
+        #expect(Flow.applied(Self.send(&day, .setRange(.day), .setDay("2024-05-01"), .choosePast))?.past == .days(.from("2024-05-01")))
+    }
+
+    @Test func theBoxF5F6() {
+        let agreed = Self.linked(copies: true, past: K.step()).flow
+        #expect(agreed.pastBox?.from == "2025-12-27" && agreed.pastBox?.count == 0)
+        // F5
+        var f = agreed
+        let copied = Flow.applied(Self.send(&f, .setRange(.all), .setCopyPast(true), .choosePast))
+        #expect(copied?.past == .days(.all))
+        #expect(copied?.consent == CopyConsent(metric: "steps", confirmedAt: Self.stamp, wordsVersion: 1, from: K.today, copyPast: true,
+                                               pastFrom: "2019-02-03", repo: .publicRepo, origin: .settings))
+        // F6: it was ticked for less.
+        var g = agreed
+        let less = Flow.applied(Self.send(&g, .setCopyPast(true), .setRange(.all), .choosePast))
+        #expect(less?.past == .days(.all) && less?.consent?.copyPast == false && less?.consent?.pastFrom == nil)
+        // An earlier day the same; a later one keeps it.
+        var h = agreed
+        Self.send(&h, .setRange(.all), .setCopyPast(true), .setDay("2024-05-01"), .setRange(.day))
+        #expect(h.past?.copyPast == true && h.pastBox?.from == "2024-05-01")
+        Self.send(&h, .setDay("2024-04-30"))
+        #expect(h.past?.copyPast == false)
+        // From today there is no box, and it doesn't come back ticked.
+        Self.send(&h, .setCopyPast(true), .setRange(.start))
+        #expect(h.pastBox == nil && h.past?.copyPast == false)
+        Self.send(&h, .setCopyPast(true))
+        #expect(h.past?.copyPast == false)
+    }
+
+    @Test func puttingItAwayF7() {
+        var f = Self.linked(copies: true, past: K.step()).flow
+        #expect(Self.send(&f, .setRange(.all), .cancel) == [.close])
+        #expect(f.step == .closed && f.past == nil)
+    }
+
+    @Test func theListF8toF10() {
+        // F8: nothing goes on until it is in.
+        var f = Self.linked("workout-run", past: K.step(start: "2026-12-05", sport: "run"), tracker: Self.run).flow
+        #expect(f.past?.range == .start && f.past?.isReading == false)
+        #expect(Self.send(&f, .setRange(.all), tracker: Self.run).isEmpty)
+        #expect(f.past?.isReading == true)
+        #expect(Self.send(&f, .choosePast, tracker: Self.run).isEmpty)
+        #expect(f.step == .history)
+        // Failed, and read again.
+        #expect(Self.send(&f, .pastRead(nil), tracker: Self.run).isEmpty)
+        #expect(f.past?.hasFailed == true && f.past?.isReading == false)
+        #expect(Self.send(&f, .choosePast, tracker: Self.run).isEmpty)
+        #expect(Self.send(&f, .retry, tracker: Self.run).isEmpty)
+        #expect(f.past?.hasFailed == false && f.past?.isReading == true)
+        // The first card needs none, and an answer that comes then is kept.
+        var early = f
+        Self.send(&early, .setRange(.start), tracker: Self.run)
+        #expect(early.past?.isReading == false)
+        #expect(Self.send(&early, .pastRead(nil), tracker: Self.run).isEmpty)
+        #expect(early.past?.hasFailed == false)
+        #expect(Self.send(&early, .pastRead(Self.three), tracker: Self.run).isEmpty)
+        #expect(Self.send(&early, .setRange(.year), tracker: Self.run) == [.announce("1 run found")])
+        #expect(early.past?.isReading == false)
+        #expect(Self.send(&f, .pastRead(Self.three), tracker: Self.run) == [.announce("3 runs found")])
+        #expect(f.past?.isReading == false)
+        // F9
+        #expect(Self.send(&f, .tick("b", false), tracker: Self.run).isEmpty)
+        #expect(Flow.applied(Self.send(&f, .choosePast, tracker: Self.run))?.past == .workouts(["a", "c"]))
+        // F10
+        var g = Self.runs(copies: true)
+        Self.send(&g, .tick("b", false), .setCopyPast(true), tracker: Self.run)
+        #expect(g.pastBox?.from == "2019-02-03" && g.pastBox?.count == 2)
+        let copied = Flow.applied(Self.send(&g, .choosePast, tracker: Self.run))
+        #expect(copied?.past == .workouts(["a", "c"]))
+        #expect(copied?.consent?.picked == ["a", "c"] && copied?.consent?.copyPast == false && copied?.consent?.from == K.today)
+        // The box left off agrees to none of them.
+        var h = Self.runs(copies: true)
+        let shown = Flow.applied(Self.send(&h, .choosePast, tracker: Self.run))
+        #expect(shown?.past == .workouts(["a", "b", "c"]) && shown?.consent?.picked == nil)
+        // From the start: none come in.
+        var none = Self.runs()
+        #expect(Flow.applied(Self.send(&none, .setRange(.start), .choosePast, tracker: Self.run))?.past == .workouts([]))
+    }
+
+    @Test func tickingAll() {
+        var f = Self.runs()
+        let listed = Self.three + [K.workout("d", "2020-01-01", .here)]
+        Self.send(&f, .pastRead(listed), tracker: Self.run)
+        #expect(Self.send(&f, .tickAll(false), tracker: Self.run) == [.announce("None ticked")])
+        #expect(Self.send(&f, .setRange(.year), tracker: Self.run) == [.announce("1 run found")])
+        #expect(Self.send(&f, .tickAll(true), tracker: Self.run) == [.announce("1 run ticked")])
+        Self.send(&f, .setRange(.all), tracker: Self.run)
+        // Only those listed, and never one that can't be.
+        #expect(f.past?.ticks == ["a": false, "b": false, "c": true])
+        Self.send(&f, .tick("d", true), .tick("nobody", true), tracker: Self.run)
+        #expect(f.past?.ticks == ["a": false, "b": false, "c": true])
+        #expect(Self.send(&f, .tickAll(true), tracker: Self.run) == [.announce("3 runs ticked")])
+        // No box without a consent, whatever is ticked.
+        #expect(f.pastBox == nil)
+    }
+
+    @Test func aLaterChangeF11toF13() {
+        // F11
+        var f = Self.later(K.step(was: K.days("2025-12-27")))
+        #expect(f.step == .history && !f.wantsPast)
+        #expect(Self.send(&f, .choosePast) == [.announce("Nothing has changed")])
+        #expect(f.blocker == "Nothing has changed" && f.step == .history)
+        // Any answer clears it, and only a change is saved.
+        Self.send(&f, .setRange(.all))
+        #expect(f.blocker == nil)
+        let wider = Self.send(&f, .choosePast)
+        #expect(wider == [.apply(HealthApply(choice: Flow.choice("steps"), linkIn: .record, keepsRecord: true, past: .days(.all))),
+                          .toast("Saved."), .close])
+        #expect(f.step == .closed)
+        // F12: the same days, copied now. What is copied from today on stays as it was agreed.
+        let held = K.consent(from: "2026-10-02")
+        var g = Self.later(K.step(was: K.days("2025-12-27")), held: held)
+        let copied = Self.send(&g, .setCopyPast(true), .choosePast)
+        var want = held
+        want.confirmedAt = Self.stamp
+        want.copyPast = true
+        want.pastFrom = "2025-12-27"
+        #expect(Flow.applied(copied) == HealthApply(choice: Flow.choice("steps", .tracker), linkIn: .record, keepsRecord: true, consent: want))
+        #expect(copied.dropFirst() == [.toast("Saved."), .close])
+        // F13: the store cuts the one held.
+        var h = Self.later(K.step(was: K.days("1970-01-01")), held: K.consent(past: "2019-02-03"))
+        #expect(h.pastBox == nil)
+        let less = Flow.applied(Self.send(&h, .setRange(.year), .choosePast))
+        #expect(less?.past == .days(.from("2025-12-27")) && less?.consent == nil)
+        // Nothing earlier is shared: Done alone.
+        var none = Self.later(K.step(first: nil, was: K.days(K.today)))
+        #expect(Self.send(&none, .choosePast).isEmpty && Self.send(&none, .setRange(.all)).isEmpty)
+        #expect(Self.send(&none, .done) == [.close])
+        var some = Self.later(K.step(was: K.days(K.today)))
+        #expect(Self.send(&some, .done).isEmpty && some.step == .history)
+    }
+
+    /// F14: the ways in that never ask, whatever Apple Health gives.
+    @Test func whoIsNotAskedF14() throws {
+        let past = K.step(), choice = Flow.choice("steps", .tracker)
+        func settle(_ start: HealthLinkFlow, _ tracker: HealthTrackerFacts = HealthCase.facts()) -> [HealthLinkFlow.Step] {
+            var f = start, steps = [f.step]
+            for event in [HealthFlowEvent.next(request: .shouldRequest, past: past), .confirmCopy, .continueToSystem, Self.answer(past)] {
+                Self.send(&f, event, tracker: tracker)
+                steps.append(f.step)
+            }
+            #expect(!start.wantsPast && !f.wantsPast && f.past == nil)
+            return steps
+        }
+        let first = try #require(HealthLinkFlow.firstRun([HealthCase.preset("steps")], device: .iPhone))
+        #expect(settle(first).last == .closed)
+        #expect(settle(.askingAgain(choice, device: .iPhone)).last == .outcome)
+        #expect(settle(.copyingHere(choice, device: .iPhone)).last == .closed)
+        let wider = HealthCase.workout.with { $0.tracker.scope = HealthCase.b }
+        #expect(try !settle(#require(wider.scopeStart(.shouldRequest)), wider.tracker).contains(.history))
+        // Nor a change that reads what it read before, or only saves.
+        let water = HealthLinkFlowTests.choice("water")
+        #expect(!Flow.flow(water, Flow.choice("water", save: true, .tracker)).wantsPast)
+        #expect(!Flow.flow(water, Flow.choice("water", read: false, save: true)).wantsPast)
+        // One that reads again, or another type, is.
+        #expect(Flow.flow(Flow.choice("water", read: false, save: true), water).wantsPast)
+        #expect(Flow.flow(water, Flow.choice("steps")).wantsPast)
+        for origin in [HealthLinkFlow.Origin.newTracker, .settings, .takeOver] { #expect(Flow.flow(nil, choice, origin).wantsPast) }
+    }
+
+    @Test func aNewTrackerF15() {
+        var f = Self.linked(origin: .newTracker, past: K.step()).flow
+        #expect(f.step == .history)
+        let made = Self.send(&f, .choosePast)
+        #expect(made.count == 2 && made.last == .close)
+        #expect(Flow.applied(made)?.past == .days(.from("2025-12-27")))
+        // With nothing to ask, the answer comes with Next.
+        var g = Flow.flow(nil, Flow.choice("steps"), .newTracker)
+        #expect(Self.send(&g, .next(request: .unnecessary, past: K.step())).isEmpty)
+        #expect(g.step == .history)
+    }
+
+    @Test func runsAlreadyHereF16() {
+        let was = HealthPastStep.Was(firstDay: "2019-02-03", picked: ["a", "b", "c"], stored: ["c"])
+        var f = Self.later(K.step(start: "2026-12-05", sport: "run", was: was), preset: "workout-run", held: K.consent(picked: ["c"], sport: "run"))
+        #expect(f.past?.range == .all && f.past?.isReading == true)
+        #expect(f.pastBox == nil)
+        var found = Self.three
+        found[0].standing = .here
+        #expect(Self.send(&f, .pastRead(found), tracker: Self.run) == [.announce("3 runs found")])
+        // The two that show only here could be copied.
+        #expect(f.pastBox?.count == 2 && f.pastBox?.from == "2019-02-03")
+        Self.send(&f, .tick("a", false), .setCopyPast(true), tracker: Self.run)
+        let changed = Flow.applied(Self.send(&f, .choosePast, tracker: Self.run))
+        #expect(changed?.past == .workouts(["b", "c"]) && changed?.consent?.picked == ["b", "c"])
+    }
+
+    /// F17, and the copy step's own box for workouts (26 §4).
+    @Test func whatAConsentKeepsF17() throws {
+        let wider = HealthCase.workout.with {
+            $0.copy?.picked = ["a"]
+            $0.copy?.pastDone = "2026-09-01"
+            $0.copy?.pastCopiedAt = "2026-10-01T00:00:00.000Z"
+            $0.tracker.scope = HealthCase.b
+        }
+        var f = try #require(wider.scopeStart(.unnecessary))
+        let more = Flow.applied(Self.send(&f, .confirmCopy, tracker: wider.tracker))?.consent
+        #expect(more?.picked == ["a"] && more?.pastDone == "2026-09-01" && more?.pastCopiedAt == "2026-10-01T00:00:00.000Z")
+        #expect(more?.scope == HealthCase.b && more?.origin == .scope)
+
+        func here(_ first: String?, _ picked: Set<String>, _ tracker: HealthTrackerFacts = Self.run, box: Bool = true) -> CopyConsent? {
+            let isRun = tracker.sport != nil
+            var f = Flow.flow(Flow.choice(isRun ? "workout-run" : "steps"), Flow.choice(isRun ? "workout-run" : "steps", .tracker))
+            f.firstDayHere = first
+            f.pickedHere = picked
+            return Flow.applied(Self.send(&f, .next(request: .unnecessary), .setCopyPast(box), .confirmCopy, tracker: tracker))?.consent
+        }
+        let both = here("2026-12-05", ["a", "b"])
+        #expect(both?.pastFrom == "2026-12-05" && both?.copyPast == true && both?.picked == ["a", "b"])
+        let byName = here(nil, ["a"])
+        #expect(byName?.copyPast == false && byName?.picked == ["a"])
+        #expect(here("2026-12-05", ["a"], box: false)?.picked == nil)
+        // Days have no names.
+        #expect(here("2026-12-05", ["a"], HealthCase.facts())?.picked == nil)
+    }
+
+    /// What is chosen to be shown is never more than was agreed to be copied.
+    @Test func theBoxIsForThisDevicesCopies() {
+        // Kept on the device: its figures go nowhere.
+        var f = Flow.flow(nil, Flow.choice("steps", .tracker))
+        Self.send(&f, .next(request: .unnecessary, past: K.step()), .keepOnDevice)
+        #expect(f.step == .history && f.pastBox == nil)
+        Self.send(&f, .setRange(.all), .setCopyPast(true))
+        let kept = Flow.applied(Self.send(&f, .choosePast))
+        #expect(kept?.consent == nil && kept?.choice == Flow.choice("steps") && kept?.past == .days(.all))
+        // A type that never leaves, though a consent were handed in.
+        var g = Self.later(K.step(was: K.days(K.today)), preset: "restingHeartRate", held: K.consent())
+        g.choice.destination = .tracker
+        Self.send(&g, .setRange(.all), .setCopyPast(true))
+        #expect(g.pastBox == nil)
+        #expect(Flow.applied(Self.send(&g, .choosePast))?.consent == nil)
+        // Copying off in this build.
+        var h = Self.later(K.step(was: K.days("2025-12-27")), held: K.consent())
+        Self.send(&h, .setRange(.all), .setCopyPast(true))
+        #expect(Flow.applied(Self.send(&h, .choosePast, flags: HealthFlags(copying: false, minimumWordsVersion: 1)))?.consent == nil)
+    }
+
+    /// Another tracker took the sport while the list was read.
+    @Test func aSportTakenMeanwhile() {
+        var f = Self.runs()
+        let taken = HealthCase.workout.with { $0.tracker.reader = HealthCase.otherReader; $0.tracker.readerName = "Long runs" }.tracker
+        let effects = Self.send(&f, .choosePast, tracker: taken)
+        #expect(f.step == .history && f.blocker?.hasPrefix("Long runs already fills in") == true && Flow.applied(effects) == nil)
+        #expect(Flow.applied(Self.send(&f, .choosePast, tracker: Self.run)) != nil)
+    }
+
+    /// Open past midnight, it saves what it says.
+    @Test func pastMidnight() {
+        var f = Self.later(K.step(was: K.days("2025-12-26")))
+        let later = JSDate.parse("2026-12-27T00:03:00.000Z", cal: K.cal)!
+        let effects = [HealthFlowEvent.setRange(.year), .choosePast].map {
+            f.send($0, now: later, cal: K.cal, tracker: HealthCase.facts(), flags: HealthCase.flags)
+        }
+        #expect(Flow.applied(effects[1])?.past == .days(.from("2025-12-27")))
     }
 }

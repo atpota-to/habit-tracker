@@ -272,6 +272,8 @@ import Testing
     struct Place: Hashable {
         var flow: HealthLinkFlow
         var agreed = false, stopped = false, asked = false, applied = false
+        /// How far back was answered, and with its box on.
+        var answered = false, boxed = false
     }
 
     struct Start {
@@ -279,6 +281,24 @@ import Testing
         var flow: HealthLinkFlow
         var tracker: HealthTrackerFacts
         var flags = K.flags
+        /// What Apple Health says of the past, when the flow wants it.
+        var past: HealthPastStep?
+    }
+
+    static func past(_ sport: String?, was: HealthPastStep.Was? = nil) -> HealthPastStep {
+        HealthPastStep(start: K.today, first: "2025-01-01", limitedFrom: nil, sport: sport, was: was, today: K.today, cal: K.cal)
+    }
+
+    /// The event, with that where the sheet would ask for it (26 §6.1).
+    static func given(_ event: HealthFlowEvent, _ flow: HealthLinkFlow, _ s: Start) -> HealthFlowEvent {
+        guard let past = s.past, flow.wantsPast else { return event }
+        return switch event {
+        case .next(let request, let save, let limited, _) where request == .unnecessary:
+            .next(request: request, save: save, limitedFrom: limited, past: past)
+        case .systemFinished(.completed(let save, let limited, _)):
+            .systemFinished(.completed(save: save, limitedFrom: limited, past: past))
+        default: event
+        }
     }
 
     static let off = HealthFlags(copying: false, minimumWordsVersion: 1)
@@ -289,6 +309,8 @@ import Testing
         out += [.setDestination(.device), .setDestination(.tracker)]
         out += ["water", "steps", "stateOfMind", "workout-run"].map(HealthFlowEvent.setPreset)
         out += [HealthRequestStatus.shouldRequest, .unnecessary].map { .next(request: $0, save: .allowed) }
+        out += [.setRange(.start), .setRange(.all), .tick("a", false), .tickAll(true), .choosePast]
+        out += [.pastRead(nil), .pastRead([HealthPastCase.workout("a", "2026-05-01"), HealthPastCase.workout("b", "2025-01-01")])]
         out += [.confirmStop(keepCopied: true, removeSaved: true), .confirmStop(keepCopied: false, removeSaved: false)]
         out += [HealthSystemResult.completed(save: .allowed, limitedFrom: nil), .restricted, .failed].map(HealthFlowEvent.systemFinished)
         return out
@@ -320,6 +342,10 @@ import Testing
                         let c = choice(preset, true, false, to)
                         out.append(Start(name: "\(origin) \(preset) \(to)", flow: HealthLinkFlow(
                             origin: origin, original: nil, choice: c, device: .iPhone), tracker: tracker, flags: flags))
+                        // Again with a past to choose from, and nothing else to choose.
+                        guard flags.copying, to == .tracker, preset != "water" else { continue }
+                        out.append(Start(name: "\(origin) \(preset) with a past", flow: HealthLinkFlow(
+                            origin: origin, original: nil, choice: c, device: .iPhone), tracker: tracker, past: past(tracker.sport)))
                     }
                 }
                 for direction in HealthLinkDirection.allCases {
@@ -338,6 +364,14 @@ import Testing
                                          flags: flags))
                         out.append(Start(name: "here too \(name)", flow: .copyingHere(stored, device: .iPhone), tracker: tracker,
                                          flags: flags))
+                        // Change how far back: with this device's consent, where it copies.
+                        let copies = publish && stored.copies && flags.copying
+                        let held = copies ? K.consent(metric, sport: tracker.sport, scope: tracker.scope) : nil
+                        let was = HealthPastStep.Was(firstDay: "2026-01-01", picked: ["a"])
+                        if direction == .read {
+                            out.append(Start(name: "history \(name)", flow: .history(
+                                stored, past: past(tracker.sport, was: was), held: held, device: .iPhone), tracker: tracker, flags: flags))
+                        }
                         guard preset == "workout-run" else { continue }
                         let more = K.workout.with { $0.link = link; $0.tracker.scope = K.b; $0.flags = flags }
                         if let flow = more.scopeStart(.shouldRequest) {
@@ -360,7 +394,9 @@ import Testing
         if p.applied { out.append("written twice") }
         if copies, !["steps", "water", "workout"].contains(metric) { out.append("copies a sensitive type") }
         if a.consent != nil {
-            if !p.agreed { out.append("a consent nobody gave") }
+            // The copy step, or the box of How far back.
+            if !p.agreed, !p.boxed { out.append("a consent nobody gave") }
+            if a.consent?.copyPast == true || a.consent?.picked != nil, !p.boxed { out.append("a past nobody agreed to") }
             if !copies { out.append("a consent to nothing") }
             if !s.flags.copying { out.append("a consent with copying off") }
             if a.consent?.repo != s.tracker.repo || a.consent?.scope != s.tracker.scope || a.consent?.metric != metric {
@@ -369,6 +405,7 @@ import Testing
         } else if copies, was?.copies != true || was?.preset != preset {
             out.append("copying with no consent")
         }
+        if a.past != nil, !p.answered { out.append("a past nobody chose") }
         if a.choice?.read == true, s.tracker.hasOtherReader { out.append("reads a sport another tracker reads") }
         if a.choice?.save == true, !["water"].contains(preset) { out.append("saves what is only read") }
         if (a.linkIn == .record) != ["steps", "water", "workout"].contains(metric) { out.append("the link in the wrong place") }
@@ -380,24 +417,36 @@ import Testing
 
     @Test func everyWayThroughTheSheet() {
         var wrong: Set<String> = []
-        var writes = 0, places = 0
+        var writes = 0, places = 0, pasts = 0, boxes = 0
         for start in Self.starts {
             var seen: Set<Place> = [Place(flow: start.flow)]
             var queue = Array(seen)
             while let place = queue.popLast() {
                 places += 1
                 for event in Self.events {
+                    switch event {
+                    // One kind and one way, or there are too many of them to walk.
+                    case .setPreset, .setSave, .setRead: if start.past != nil { continue }
+                    default: break
+                    }
                     var next = place
-                    let effects = next.flow.send(event, now: K.now, cal: K.cal, tracker: start.tracker, flags: start.flags)
+                    let effects = next.flow.send(Self.given(event, place.flow, start), now: K.now, cal: K.cal, tracker: start.tracker,
+                                                 flags: start.flags)
                     let from = place.flow.step
                     if from == .closed, !effects.isEmpty || next != place { wrong.insert("\(start.name): alive after it closed") }
                     if from == .confirmCopy, event == .confirmCopy { next.agreed = true }
                     if from == .confirmStop, case .confirmStop = event { next.stopped = true }
+                    if from == .history, event == .choosePast {
+                        next.answered = true
+                        next.boxed = place.flow.past?.copyPast == true
+                    }
                     if from == .choose { (next.agreed, next.stopped) = (false, false) }
                     for effect in effects {
                         switch effect {
                         case .apply(let a):
                             writes += 1
+                            if a.past != nil { pasts += 1 }
+                            if a.consent?.copyPast == true || a.consent?.picked != nil { boxes += 1 }
                             for problem in Self.problems(a, next, start) { wrong.insert("\(start.name), \(from) \(event): \(problem)") }
                             next.applied = true
                         case .requestAccess(let read, let save, _):
@@ -409,6 +458,14 @@ import Testing
                         default: break
                         }
                     }
+                    if next.flow.step == .history {
+                        let isKept = !start.flags.copying || !next.flow.choice.copies || K.preset(next.flow.choice.preset).isSensitive
+                        if isKept, next.flow.pastBox != nil { wrong.insert("\(start.name): a box for what isn’t copied") }
+                        if next.flow.pastBox == nil, next.flow.past?.copyPast == true { wrong.insert("\(start.name): a box ticked unseen") }
+                        if next.flow.past?.first == nil { wrong.insert("\(start.name): asks with nothing to choose") }
+                    } else if next.flow.past != nil, next.flow.step != .outcome {
+                        wrong.insert("\(start.name): How far back at \(next.flow.step)")
+                    }
                     // "Copy from this iPhone too" opens on it, and the section offers that only where it can be.
                     if next.flow.step == .confirmCopy, from != .confirmCopy,
                        !start.flags.copying || K.preset(next.flow.choice.preset).isSensitive {
@@ -419,6 +476,6 @@ import Testing
             }
         }
         #expect(wrong.isEmpty, "\(wrong.count): \(wrong.sorted().prefix(12))")
-        #expect(writes > 1000 && places > 1000)
+        #expect(writes > 1000 && places > 1000 && pasts > 100 && boxes > 100)
     }
 }
