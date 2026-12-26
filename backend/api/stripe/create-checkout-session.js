@@ -66,6 +66,9 @@ module.exports = async (req, res) => {
       source: 'tracker-app',
     };
 
+    // Stripe's least is 30 minutes: an open payment page doesn't outlive an
+    // account's deletion by a day (docs/design/account-deletion.md §9.5).
+    const expiresAt = Math.floor(Date.now() / 1000) + 31 * 60;
     const domain = config.frontendUrl;
     const session = await stripe.checkout.sessions.create({
       mode: 'subscription',
@@ -74,6 +77,7 @@ module.exports = async (req, res) => {
       allow_promotion_codes: true,
       success_url: `${domain}/settings?support=success&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${domain}/settings?support=cancelled`,
+      expires_at: expiresAt,
       metadata,
       subscription_data: { metadata },
     });

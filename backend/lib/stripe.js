@@ -25,6 +25,7 @@
 const Stripe = require('stripe');
 const { getSupabaseClient } = require('./supabase');
 const {
+  billingOf,
   liveStore,
   readSupport,
   stripeCustomerOf,
@@ -109,7 +110,7 @@ async function syncStripeEntitlement({ did, subscription, active, tier, eventCre
 
 /**
  * A DID's support across every provider: null when it has no entitlement row,
- * else `{ active, tier, source, sources, status, stripe_customer }` (the union
+ * else `{ active, tier, source, sources, status, billing, stripe_customer }` (the union
  * rule, lib/supporters.js#supporterUnion; `stripe_customer` the customer of
  * the newest Stripe row that counts now, else of the newest Stripe row, kept
  * after the plan ends so the portal still opens). Throws
@@ -134,6 +135,7 @@ async function getSupporter(did) {
   return {
     ...read.supporter,
     status: read.supporter.active ? 'active' : 'inactive',
+    billing: billingOf(read.rows, Date.now()),
     stripe_customer: stripeCustomerOf(read.rows, Date.now()),
   };
 }
@@ -168,11 +170,75 @@ async function resolveUserDid(stripe, subscription) {
   return { did: null, handle: null };
 }
 
+/** The plan a subscription is on, or null: one of ours, or something else this Stripe account sells. */
+const tierOf = (subscription) => planForPriceId(subscription?.items?.data?.[0]?.price?.id);
+
+const CANCEL_CALL = { timeout: 6000, maxNetworkRetries: 0 };
+const CANCEL_AT_ONCE = 5;
+
+/** True when Stripe has no such live subscription: cancelled before, or never there. */
+async function isOver(stripe, id, error) {
+  if (error && (error.code === 'resource_missing' || error.statusCode === 404)) return true;
+  if (!error || error.type !== 'StripeInvalidRequestError') return false;
+  try {
+    const sub = await stripe.subscriptions.retrieve(id, {}, CANCEL_CALL);
+    return ['canceled', 'incomplete_expired'].includes(sub.status);
+  } catch (e) {
+    return !!e && (e.code === 'resource_missing' || e.statusCode === 404);
+  }
+}
+
+/**
+ * Cancel the subscriptions of deleted accounts: every live Stripe row with no
+ * account (sql/028 leaves them so, and nothing else makes one), or those of
+ * `ids` that are one. At once, no refund, no last invoice. Each is then
+ * `inactive`; one already over at Stripe is done; one that couldn't be
+ * cancelled stays live, at the end of the line, for the next call
+ * (api/push/send.js, every five minutes). Answers `{ cancelled, failed }`, ids.
+ * Throws only when the rows couldn't be read.
+ */
+async function cancelUnowned({ ids = null, limit = 20 } = {}, { stripe = getStripe(), rows = store() } = {}) {
+  const out = { cancelled: [], failed: [] };
+  if (ids && !ids.length) return out;
+  const waiting = await rows.unownedStripe({ ids, limit });
+  if (!waiting.length) return out;
+  if (!stripe) {
+    out.failed = waiting.map((r) => r.external_id);
+    console.error(`❌ [Stripe] not set up, so these subscriptions of deleted accounts can't be cancelled here: ${out.failed.join(', ')}`);
+    return out;
+  }
+  let i = 0;
+  async function worker() {
+    while (i < waiting.length) {
+      const { external_id: id, tier } = waiting[i++];
+      let done = false;
+      try {
+        // A row that never said its plan (016's) may be another product's.
+        const ours = tier || tierOf(await stripe.subscriptions.retrieve(id, {}, CANCEL_CALL));
+        if (ours) await stripe.subscriptions.cancel(id, { invoice_now: false, prorate: false }, CANCEL_CALL);
+        else console.warn(`⚠️ [Stripe] ${id} is on no supporter price: left as it is at Stripe`);
+        done = true;
+      } catch (error) {
+        done = await isOver(stripe, id, error);
+        if (!done) console.error(`❌ [Stripe] couldn't cancel ${id} (${(error && (error.code || error.type || error.message)) || 'error'}): tried again in five minutes`);
+      }
+      (done ? out.cancelled : out.failed).push(id);
+      await rows.settleUnowned(id, done).catch((e) => console.error(`❌ [Stripe] ${id}: ${e && e.message}`));
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(CANCEL_AT_ONCE, waiting.length) }, worker));
+  return out;
+}
+
 module.exports = {
   getStripe,
   isStripeConfigured,
   priceIdForPlan,
   planForPriceId,
+  tierOf,
+  cancelUnowned,
+  stripeRow: (id) => store().byExternalId('stripe', id),
+  knowsAccount: (did) => store().knowsAccount(did),
   syncStripeEntitlement,
   stripeSignedAt,
   getSupporter,
