@@ -72,8 +72,8 @@ enum HealthCase {
             return copy
         }
 
-        func publish(_ day: String = today, _ mode: PublishMode = .forward) -> PublishDecision {
-            HealthGate.publish(link: link, source: source, entry: entry, tracker: tracker, day: day, mode: mode,
+        func publish(_ day: String = today, _ mode: PublishMode = .forward, rkey: String? = nil) -> PublishDecision {
+            HealthGate.publish(link: link, source: source, entry: entry, tracker: tracker, day: day, mode: mode, rkey: rkey,
                                flags: flags)
         }
 
@@ -319,6 +319,50 @@ enum HealthScopeTrackers {
             ("widened, an earlier day", wb.with { $0.tracker.scope = K.b }.publish("2026-10-01"), .hold(.widened)),
         ]
         for (name, got, want) in rows { #expect(got == want, "\(name)") }
+    }
+
+    /// 26 §4's table: `from` 2026-12-26, asked on 2020-05-01 unless said.
+    @Test func thePastG1toG10() {
+        let day = "2020-05-01", from = "2026-12-26"
+        func steps(_ pastFrom: String?, cut: String? = nil) -> HealthCase.Case {
+            HealthCase.base.with {
+                $0.link?.publishFrom = from
+                let agreed = HealthCase.consent(from: from, copyPast: pastFrom != nil, pastFrom: pastFrom)
+                $0.copy = cut.map { HealthPast.cut(agreed, to: .days(.from($0))) } ?? agreed
+            }
+        }
+        let picked = HealthCase.workout.with {
+            $0.link?.publishFrom = from
+            $0.copy?.from = from
+            $0.copy?.picked = ["a"]
+        }
+        let g1 = steps("2019-02-03")
+        #expect(g1.publish(day, .copyPast) == .publish(backfill: true)) // G1
+        #expect(g1.publish(day) == .hold(.beforeFrom))
+        #expect(picked.publish(day, .copyPast, rkey: "a") == .publish(backfill: true)) // G2
+        #expect(picked.publish(day, .copyPast, rkey: "b") == .hold(.beforeFrom)) // G3
+        #expect(picked.publish(day, rkey: "a") == .hold(.beforeFrom)) // G4
+        #expect(picked.publish(day, .copyPast) == .hold(.beforeFrom)) // G5
+        // A new one never needs naming, and is never backfill.
+        #expect(picked.publish(from, .copyPast, rkey: "b") == .publish(backfill: false))
+        let g6 = steps("2019-02-03", cut: "2024-01-01")
+        #expect(g6.publish("2023-12-31", .copyPast) == .hold(.beforeFrom)) // G6
+        #expect(g6.publish("2024-01-01", .copyPast) == .publish(backfill: true))
+        let g7 = steps("2019-02-03", cut: from)
+        #expect(g7.publish("2026-12-25", .copyPast) == .hold(.beforeFrom)) // G7
+        #expect(g7.copy?.copyPast == false && g7.copy?.pastFrom == nil)
+        #expect(steps("2025-12-27").with { $0.entry?.history = .all }.publish(day, .copyPast) == .hold(.beforeFrom)) // G8
+        let heart = HealthCase.base.with {
+            $0.link = HealthCase.link("restingHeartRate", .read, publish: true, from: from)
+            $0.copy = HealthCase.consent("restingHeartRate", from: from)
+            $0.copy?.picked = ["a"]
+        }
+        #expect(heart.publish(day, .copyPast, rkey: "a") == .hold(.sensitive)) // G9
+        #expect(heart.with { $0.source = .device }.publish(day, .copyPast, rkey: "a") == .hold(.sensitive))
+        #expect(picked.with { $0.tracker.scope = HealthCase.b }.publish(day, .copyPast, rkey: "a") == .hold(.widened)) // G10
+        // What is chosen to be shown agrees to nothing.
+        #expect(steps(nil).with { $0.entry?.history = .all; $0.entry?.picked = ["a"] }.publish(day, .copyPast, rkey: "a")
+            == .hold(.beforeFrom))
     }
 
     @Test func saveS1toS8() {
@@ -631,6 +675,48 @@ enum HealthScopeTrackers {
         // A file from before `scope` was kept is whole.
         let before = Self.example.replacingOccurrences(of: #","scope":null"#, with: "")
         #expect(before != Self.example && HealthDeviceState.read(Data(before.utf8)).whole)
+    }
+
+    /// How far back, and what of it is copied (26 §2.1).
+    @Test func thePastsKeys() throws {
+        // Nothing new is said of a tracker that has none.
+        let before = Self.d1
+        #expect(before.trackers.values.allSatisfy { $0.history == nil && $0.picked == nil && $0.receipt?.copy?.picked == nil })
+        #expect(try before.encoded() == TrackerJSON.encode(TrackerJSON.decode(Data(Self.example.utf8))))
+        var none = before
+        none.trackers[Self.run]?.picked = []
+        none.trackers[Self.run]?.receipt?.copy?.picked = []
+        #expect(none.encoded() == before.encoded())
+
+        var state = before
+        state.trackers[Self.steps]?.history = .all
+        state.trackers[Self.steps]?.receipt?.copy?.pastDone = "2024-03-01"
+        state.trackers[Self.cycle]?.history = .from("2025-12-27")
+        state.trackers[Self.run]?.picked = ["3kc", "3ka", "3kb"]
+        state.trackers[Self.run]?.receipt?.copy?.picked = ["3kc", "3ka"]
+        let bytes = state.encoded(), text = String(decoding: bytes, as: UTF8.self)
+        for part in [#""history":"all""#, #""history":"2025-12-27""#, #""picked":["3ka","3kb","3kc"]"#, #""picked":["3ka","3kc"]"#,
+                     #""pastDone":"2024-03-01""#] {
+            #expect(text.contains(part), "\(part)")
+        }
+        let read = HealthDeviceState.read(bytes)
+        #expect(read.state == state && read.whole)
+        #expect(read.state.encoded() == bytes)
+        #expect(try JSONDecoder().decode(HealthDeviceState.self, from: JSONEncoder().encode(state)) == state)
+
+        // A range that is neither reads as none, a tick that is no key as not
+        // ticked, and the file is kept.
+        for (good, bad) in [(#""history":"all""#, #""history":"2025-13-01""#), (#""history":"all""#, #""history":"year""#),
+                            (#""history":"all""#, #""history":365"#), (#"["3ka","3kb","3kc"]"#, #"["3ka",7,"3kc"]"#)] {
+            let damaged = HealthDeviceState.read(Data(text.replacingOccurrences(of: good, with: bad).utf8))
+            #expect(!damaged.whole, "\(bad)")
+            #expect(damaged.state.trackers[Self.steps]?.history == (bad.contains("history") ? nil : .all))
+            #expect(damaged.state.trackers[Self.run]?.picked == (bad.contains("7") ? ["3ka", "3kc"] : ["3ka", "3kb", "3kc"]))
+            #expect(damaged.state.trackers[Self.steps]?.receipt?.copy != nil)
+        }
+        // Without the day it had come to, what was deleted since would be copied again.
+        let lost = HealthDeviceState.read(Data(text.replacingOccurrences(of: #""pastDone":"2024-03-01""#, with: #""pastDone":"soon""#).utf8))
+        #expect(lost.state.trackers[Self.steps]?.receipt?.copy == nil && lost.state.trackers[Self.steps]?.history == .all)
     }
 
     @Test func linkedMetricsD3() {
