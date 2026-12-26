@@ -463,7 +463,9 @@ artboard.
   close (to `<main>` when its opener has gone), Esc closes, the page behind
   is `inert`. D4b, D14.
 - `FeedCard`: neutral avatar, name (link to the profile), "Evening check-in ·
-  20:12", the logged items as chips on their tints (only what was logged, only
+  20:12" (a card of automatic figures alone says its day, "Songs · Today":
+  they are stamped with the day and no time, and nowhere else is one printed
+  for them), the logged items as chips on their tints (only what was logged, only
   what is public), each note attached to its tracker ("On Run · Canal loop"),
   like (`aria-pressed`) and reply counts. On desktop the reply thread opens
   inline with "Replies are public, like the check-in." D11, DD5.

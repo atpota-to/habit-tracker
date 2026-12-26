@@ -143,6 +143,21 @@ export function dayStamp(key) {
 }
 
 /**
+ * Is `iso` only the day `key` (its noon in UTC, in any form of ISO), and no
+ * time anything happened? What an automatic figure carries (trackerStore.js),
+ * and keeps when it is changed by hand since.
+ */
+export function isDayStamp(iso, key) {
+  const noon = dayStamp(key)
+  return !!noon && !!iso && Date.parse(iso) === Date.parse(noon)
+}
+
+/** The same for a feed item. What started at a time has one, at noon too. */
+export function isDayOnly(item) {
+  return !!item && !item.startedAt && isDayStamp(item.createdAt, item.date)
+}
+
+/**
  * The day a goal's stored date names ('' when none): the date part of a
  * day stamp (noon UTC, `dayStamp`'s), else the reader's local day of an
  * older full instant (local midnight, as goals were written before; a

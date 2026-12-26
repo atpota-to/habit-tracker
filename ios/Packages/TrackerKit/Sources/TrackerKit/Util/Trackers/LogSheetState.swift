@@ -497,7 +497,7 @@ public struct LogSheetState: Sendable {
         case .yesno: return yes != nil
         case .amount, .count: return amount.isFinite && (plan?.mode == .add ? amount > 0 : amount >= 0)
         case .note, .composer, .choice: return photos.total <= Journal.limits.photos
-        case .form: return !movingProblem.isEmpty || !rowFields(openFields).isEmpty
+        case .form: return !movingProblem.isEmpty || !rowFields(openFields).isEmpty || !unheld.isEmpty
         case .match: return match.result != nil || !JSText.trim(match.mine).isEmpty
         case .session: return TimeEntryForm.timeLocked(editing: entry != nil, touched: session.touched) || sessionSeconds > 0
         case .steps: return true
@@ -803,6 +803,11 @@ public struct LogSheetState: Sendable {
 
     private var missing: [MissingField] {
         kind == .form ? schema.missingRequired(openFields, draft: draft, tracker: tracker, seed: draftSeed) : []
+    }
+
+    /// Figures too large to keep: pressing the primary names them.
+    private var unheld: [MissingField] {
+        kind == .form ? schema.unheldFigures(openFields, draft: draft, tracker: tracker, seed: draftSeed) : []
     }
 
     private var movingProblem: String {

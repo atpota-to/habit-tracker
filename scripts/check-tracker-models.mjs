@@ -40,6 +40,7 @@ import * as draftM from '../src/utils/trackerDraft.js'
 import * as entryActions from '../src/utils/entryActions.js'
 import * as timeEntry from '../src/utils/timeEntry.js'
 import * as game from '../src/utils/game.js'
+import * as gameScorecard from '../src/utils/gameScorecard.js'
 import * as charts from '../src/utils/charts.js'
 import * as completions from '../src/utils/completions.js'
 
@@ -51,7 +52,10 @@ import * as U from '../src/utils/units.js'
 import { defaultMetrics, workoutColumns } from '../src/utils/workout.js'
 import { deriveLeveling } from '../src/utils/leveling.js'
 import { buildTemplate, templateFromTracker } from '../src/utils/challenge.js'
-import { isBrokenMetric } from '../src/utils/trackerMetrics.js'
+import { deriveMetric, isBrokenMetric } from '../src/utils/trackerMetrics.js'
+import * as analytics from '../src/utils/analytics.js'
+import { rollupInputs } from '../src/utils/fieldPrivacy.js'
+import { presetWrite } from '../src/utils/trackerPageLog.js'
 import { TRACKER_COLLECTIONS as C } from '../src/services/trackerService.js'
 import { MINI_REACT } from './mini-react.mjs'
 
@@ -984,6 +988,19 @@ group('dataset', () => {
   ok(same(dataset.missingRequired(fields, { lift: 'Chin-up', reps: '8', weight: '' }), [{ key: 'weight', label: 'Weight' }]), 'a required field left empty is named')
   ok(same(dataset.missingRequired(fields, drafts[0]), []), 'a complete row is fine')
   ok(same(dataset.missingRequired([{ key: 't', label: 'T', type: 'toggle', required: true }], {}), []), 'a yes or no always has an answer')
+  // A figure no record can hold (atproto has only whole numbers, safe ones).
+  for (const big of ['1e400', '-1e400', 'Infinity', '1e30', '9007199254740992']) {
+    const d = { ...drafts[0], weight: big }
+    ok(same(dataset.draftToFields(fields, d), [{ key: 'lift', text: 'Squat' }, { key: 'reps', value: 5 }]), `${big} is never written, as null or as a figure the host refuses`)
+    ok(same(dataset.missingRequired(fields, d), [{ key: 'weight', label: 'Weight' }]), `…and the column is named, so the save is refused (${big})`)
+  }
+  const load = { uri: 'at://me/d/load', value: { fields: [{ key: 'load', label: 'Load', type: 'number', dimension: 'mass', unit: 'g', scale: 1 }] } }
+  const loads = load.value.fields
+  ok(same(dataset.draftToFields(loads, { load: '1e30' }, { tracker: load }), []), 'the same for a measured column')
+  ok(same(dataset.missingRequired(loads, { load: '1e30' }, { tracker: load }), [{ key: 'load', label: 'Load' }]), '…named though it isn’t required: a typed figure is never dropped without a word')
+  ok(same(dataset.unheldFigures(fields, { weight: '1e400' }), [{ key: 'weight', label: 'Weight' }]), 'a row holding only such a figure is not a blank one')
+  ok(same([dataset.unheldFigures(fields, drafts[0]), dataset.unheldFigures(fields, drafts[1]), dataset.unheldFigures(loads, { load: '' }, { tracker: load })], [[], [], []]), 'nothing else is')
+  ok(same(dataset.draftToFields(fields, { weight: '900719925474099.1' }), [{ key: 'weight', value: 9007199254740991 }]), 'the largest one a record holds is kept')
 
   const keys = fields.map((f) => f.key)
   const exprs = [{ key: 'v', expr: 'reps * weight' }, { key: 'bad', expr: 'reps *' }, { key: 'x', expr: 'nope + 1' }, { key: 'n', expr: '-(reps + 2) / 2' }]
@@ -1093,6 +1110,26 @@ group('dataset', () => {
 /* ==========================================================================
    11. spec.js ⇐ mt/spec.js
    ========================================================================== */
+
+// Entries and columns another app wrote, or a hand.
+group('records in a shape of their own', () => {
+  const odd = [{ value: { date: '2026-01-02', value: 60 } }, { value: { date: 20260101, value: 30 } }, { value: { date: '2026-01-01', value: 5 } }, { value: { date: '2026-01-02', value: 1 } }]
+  ok(same(analytics.dailyItemCounts(odd).map((e) => e.value), [{ date: '2026-01-01', value: 1 }, { date: '2026-01-02', value: 2 }]), 'an entry whose date isn’t text is on no day')
+  ok(same(analytics.dailyDurationTotals(odd).map((e) => e.value), [{ date: '2026-01-01', value: 5 }, { date: '2026-01-02', value: 61 }]), '…nor are its seconds')
+  const at = new Date('2026-01-02T12:00:00')
+  const streak = { type: 'streak', cadence: { frequency: 'daily', timesPerPeriod: 1 } }
+  const as = (substrate, inputMethod) => ({ uri: `at://me/${C[substrate]}/x`, substrate, value: { name: 'X', inputMethod, goal: streak, createdAt: '2026-01-01T00:00:00Z' } })
+  const kinds = [as('list', 'note'), as('dataset', 'form'), as('game', 'scorecard'), as('time', 'clock')]
+  ok(same(kinds.map((t) => deriveGoalStatus(t, odd, { now: at }).met), [true, true, true, true]), 'a goal is read over the rest')
+  const level = deriveLeveling({ trackers: [kinds[3]], entriesByTracker: { [kinds[3].uri]: odd }, folders: [], challenges: [], participations: [], follows: [], likes: [], now: at })
+  ok(level.xp > 0, 'and so is the level')
+
+  const holed = { uri: 'at://me/d/holed', substrate: 'dataset', value: { inputMethod: 'form', fields: [null, { key: 'a', label: 'A', type: 'number', scale: 1 }], rollups: [{ key: 'r', label: 'R', expr: 'a * 2' }] } }
+  ok(same(dataset.fieldScalesOf(holed.value.fields), { a: 1 }), 'a column that is null is no column')
+  const total = { key: 'm', label: 'M', basis: 'rollup', field: 'r', aggregation: 'sum', period: 'all' }
+  const rows = [{ value: { date: '2026-01-02', fields: [{ key: 'a', value: 25 }] } }]
+  ok(deriveMetric(holed, rows, total, { now: at }).value === 5 && same(rollupInputs(holed, 'r').map((f) => f.key), ['a']), 'the form’s metrics and its totals’ privacy are read all the same')
+})
 
 group('spec', () => {
   for (const t of trackers) {
@@ -1643,6 +1680,15 @@ group('games', () => {
   ok(game.matchReading(darts, { ...eOf(darts)[2], rkey: 'live1' }, { liveRkey: 'live1' }) === 'In play · 121–98', 'the match in play says so, never like a finished one')
   ok(game.matchReading({ value: { format: 'versus' } }, { rkey: 'x', value: {} }, { liveRkey: 'x' }) === 'In play' && game.matchReading({ value: {} }, { rkey: 'y', value: {} }) === 'Unfinished', 'no score yet')
   ok(game.readingOf === game.matchReading, 'readingOf is matchReading')
+  // Its rounds counted, which needs no column: read as the scorecard totals it.
+  const counted = (scoring, format = 'solo') => ({ value: { format, scoring, roundFields: [] } })
+  const three = { rkey: 'c', value: { date: '2026-10-18', rounds: [{ index: 0 }, { index: 1 }, { index: 2 }] } }
+  const byCount = { aggregation: 'count' }
+  ok(game.matchReading(counted(byCount), three) === '3' && gameScorecard.matchTotals(counted(byCount), three).mineText === '3', 'a match scored by its rounds reads them')
+  ok(game.matchReading(counted(byCount, 'versus'), three) === '3–3' && game.matchReading(counted(byCount), three, { liveRkey: 'c' }) === 'In play · 3', '…against someone, and in play')
+  ok(game.matchRecord(counted(byCount), [{ rkey: 'd', value: { ...three.value, endedAt: '2026-10-18T10:00:00Z' } }]).bestText === '3 rounds', '…and has a best')
+  ok(game.matchReading(counted({ aggregation: 'sum' }), three) === 'Unfinished' && game.matchRecord(counted({}), [three]).best === null, 'with no column to add up it has no score')
+  ok(game.derivedResult({ value: { ...counted(byCount, 'versus').value, resultMode: 'derived' } }, three) === null, 'and it still ends with no result of its own')
   ok(game.matchWho(darts, eOf(darts)[0]) === 'vs Sam · 2 rounds' && game.matchWho({ value: { format: 'solo' } }, { value: {} }) === 'Solo', 'matchWho')
   const derivedT = { ...darts, value: { ...darts.value, resultMode: 'derived' } }
   ok(game.derivedResult(derivedT, eOf(darts)[2]) === 'win' && game.derivedResult(derivedT, null) === null && game.derivedResult({ value: { format: 'solo' } }, eOf(darts)[2]) === null, 'derivedResult')
@@ -1801,9 +1847,16 @@ export const stopClock = async (...a) => call('stopClock', ...a)
 export const connectTracker = async (...a) => call('connectTracker', ...a)
 export const disconnectTracker = async (...a) => call('disconnectTracker', ...a)
 export const updateTracker = async (...a) => call('updateTracker', ...a)
+export const addLinkedMilestone = async (...a) => call('addLinkedMilestone', ...a)
+export const addMilestone = async (...a) => call('addMilestone', ...a)
+export const moveMilestone = async (...a) => call('moveMilestone', ...a)
+export const relinkMilestone = async (...a) => call('relinkMilestone', ...a)
+export const removeMilestone = async (...a) => call('removeMilestone', ...a)
+export const renameMilestone = async (...a) => call('renameMilestone', ...a)
+export const toggleMilestone = async (...a) => call('toggleMilestone', ...a)
 export const trackerByUri = (uri) => (G().state.trackers || []).find((t) => t.uri === uri) || null
 `
-const HOOK_TOAST = 'export const pushToast = (...a) => globalThis.__hooks.toasts.push(a[0])'
+const HOOK_TOAST = 'export const pushToast = (...a) => ((globalThis.__hooks.action = a[3] || null), globalThis.__hooks.toasts.push(a[0]))'
 const HOOK_AUTH = 'export const useAuth = () => globalThis.__hooks.auth'
 const HOOK_IMAGES = `
 export const MAX_ENTRY_IMAGES = 4
@@ -1823,7 +1876,7 @@ if (esbuild) {
       'src/utils/images.js': HOOK_IMAGES,
     }
     const customAbs = Object.fromEntries(Object.entries(custom).map(([k, v]) => [path.join(ROOT, k), v]))
-    const entry = `${['useTrackerDraft', 'useGoalForm', 'useNumberEntry', 'useArmedClock', 'useConnectionEditor', 'useCricketTurn', 'useStableRowIds', 'useImageDrafts'].map((h) => `export * from './${h}.js'`).join('\n')}\nexport { renderHook } from 'react'\n`
+    const entry = `${['useTrackerDraft', 'useGoalForm', 'useNumberEntry', 'useArmedClock', 'useConnectionEditor', 'useCricketTurn', 'useStableRowIds', 'useImageDrafts', 'useProjectSteps'].map((h) => `export * from './${h}.js'`).join('\n')}\nexport { renderHook } from 'react'\n`
     const out = await esbuild.build({
       stdin: { contents: entry, loader: 'js', resolveDir: path.join(ROOT, 'src/hooks'), sourcefile: 'check-entry.js' },
       bundle: true,
@@ -1886,6 +1939,29 @@ if (esbuild) {
       list = ['x']
       h.render()
       ok(h.result.ids.length === 1 && h.result.ids[0] === three[2], 'a shorter list keeps the keys that still line up')
+    })
+
+    await groupAsync('hooks · useProjectSteps: a removed step’s Undo', async () => {
+      const step = (id, order) => ({ id, title: id, done: false, order })
+      // Drawn a, b, c, d; the record holds them in another order.
+      const shed = { uri: 'at://did:plc:test/to.atpota.tracker.project/shed', rkey: 'shed', substrate: 'project', value: { name: 'Shed', milestones: [step('d', 3), step('b', 1), step('a', 0), step('c', 2)] } }
+      const was = G.state.trackers
+      const back = async (id, between) => {
+        reset()
+        G.state.trackers = [shed]
+        const h = H.renderHook(() => H.useProjectSteps(shed))
+        h.render()
+        await h.result.remove(id)
+        const left = { ...shed, value: { ...shed.value, milestones: shed.value.milestones.filter((m) => m.id !== id) } }
+        G.state.trackers = [between ? between(left) : left]
+        await G.action.onAction()
+        const put = callsOf('updateTracker')[0]?.[2]?.milestones
+        return put && [project.stepsInOrder(put).map((m) => m.id).join(''), put.map((m) => m.order).join('')]
+      }
+      for (const id of ['a', 'b', 'c', 'd']) ok(same(await back(id), ['abcd', '0123']), `${id} goes back where it was drawn, the steps numbered as drawn: ${JSON.stringify(await back(id))}`)
+      const only = (left) => ({ ...left, value: { ...left.value, milestones: [step('a', 0)] } })
+      ok(same(await back('d', only), ['ad', '01']), 'a shorter list since: at its end')
+      G.state.trackers = was
     })
 
     await groupAsync('hooks · useCricketTurn', async () => {
@@ -2553,6 +2629,125 @@ export function subscribeSpaces() { return () => {} }
         const beforeOff = JSON.stringify({ ...valueOf(plainWk), updatedAt: null })
         await store.updateTracker(plainWk, { name: plainWk.value.name })
         ok(JSON.stringify({ ...valueOf(plainWk), updatedAt: null }) === beforeOff, 'an update of a workout without routes writes the record as before')
+      } finally {
+        store.resetTrackers()
+        for (const [k, d] of Object.entries(saved)) {
+          if (d) Object.defineProperty(globalThis, k, d)
+          else delete globalThis[k]
+        }
+      }
+    })
+
+    await groupAsync('a day logged again, a step added, an entry put back: the store’s record writers', async () => {
+      const ME = 'did:plc:rwme'
+      const notFound = async () => {
+        throw Object.assign(new Error('RecordNotFound'), { status: 400, code: 'RecordNotFound' })
+      }
+      const agent = { com: { atproto: { repo: { listRecords: async () => ({ data: { records: [] } }), getRecord: notFound, describeRepo: async () => ({ data: { collections: [] } }), putRecord: async () => ({ data: {} }), createRecord: async () => ({ data: {} }), deleteRecord: async () => ({ data: {} }) } } } }
+      const saved = {}
+      for (const k of ['navigator', 'localStorage']) saved[k] = Object.getOwnPropertyDescriptor(globalThis, k)
+      const put = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true })
+      const net = { onLine: true }
+      put('navigator', net)
+      const mem = new Map()
+      put('localStorage', { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) })
+      const ops = globalThis.__wkOps
+      const S = () => store.getTrackerState()
+      const rowsOf = (t) => S().entriesByTracker[t.uri] || []
+      const sentEntry = (rkey) => ops.get(`${ME}::${C.entry}::${rkey}`)?.record || null
+      try {
+        store.resetTrackers()
+        store.initTrackers(agent, ME, 'rw.test')
+        const t0 = Date.now()
+        while (!S().settledAt && Date.now() - t0 < 3000) await new Promise((res) => setTimeout(res, 20))
+        ok(!!S().settledAt, 'the store loads against the empty PDS')
+        net.onLine = false
+
+        // ---- a number logged again keeps the day's note
+        const make = (over = {}) => store.createTracker('number', { name: 'Coffee', inputMethod: 'counter', visibility: 'unlisted', ...over })
+        const day0 = (t, date) => rowsOf(t).find((e) => !date || e.value.date === date)
+        const keeps = async (what, write, want = 'Legs sore', over = {}) => {
+          const t = await make(over)
+          await store.logNumber(t, 3, { note: 'Legs sore' })
+          await write(t)
+          const e = day0(t)
+          ok(e?.value?.note === want && sentEntry(e?.rkey)?.note === want, `${what}: the day’s note stays, here and in what is sent: ${JSON.stringify(sentEntry(e?.rkey)?.note)}`)
+          return e
+        }
+        const again = await keeps('logged again', (t) => store.logNumber(t, 5))
+        ok(again.value.value === 5, 'with the new figure')
+        await keeps('added to', (t) => store.logNumber(t, 1, { op: 'add' }))
+        const tapped = await keeps('a counter’s +1 and −1', async (t) => {
+          await Promise.all([store.stepCounter(t, 1), store.stepCounter(t, 1)])
+          await store.stepCounter(t, -1)
+        })
+        ok(tapped.value.value === 4, `the count is the taps’ (${tapped.value.value})`)
+        await keeps('a quick pick', (t) => store.applyPreset(t, { value: 2, op: 'set' }))
+        await keeps('a quick pick with a note of its own', (t) => store.applyPreset(t, { value: 2, op: 'add', note: 'Espresso' }))
+        await keeps('that pick from the page’s foot', (t) => { const w = presetWrite(t, { value: 2, op: 'add', note: 'Espresso' }); return store.logNumber(t, w.value, w.opts) })
+        await keeps('a yes after a recorded miss', async (t) => {
+          await store.logNumber(t, 0)
+          await store.tapToggle(t, rowsOf(t))
+        }, 'Legs sore', { inputMethod: 'toggle' })
+        await keeps('a note given with it', (t) => store.logNumber(t, 5, { note: 'Fine now' }), 'Fine now')
+        await keeps('a note given with a tap', (t) => store.stepCounter(t, 1, { note: 'Fine now' }), 'Fine now')
+        const pick = await make()
+        await store.applyPreset(pick, { value: 2, op: 'set', note: 'Espresso' })
+        ok(day0(pick).value.note === 'Espresso', 'a quick pick’s own note on a day with none')
+        await store.clearDay(pick)
+        await store.logNumber(pick, 1)
+        ok(!('note' in day0(pick).value), 'a day cleared starts with no note')
+        await store.logNumber(pick, 2, { date: day(-1) })
+        ok(!('note' in day0(pick, day(-1)).value), 'nor does another day take one')
+
+        // ---- a step added goes after the last one drawn
+        const drawn = (t) => project.stepsInOrder(S().trackers.find((x) => x.uri === t.uri).value.milestones).map((m) => m.title)
+        const steps = (...list) => list.map(([title, order]) => ({ id: title, title, done: false, ...(order === undefined ? {} : { order }) }))
+        const makeProject = (milestones) => store.createTracker('project', { name: 'Shed', visibility: 'unlisted', milestones })
+        const shed = await makeProject(steps(['a', 0], ['b', 1], ['c', 2], ['d', 3]))
+        await store.removeMilestone(shed, 'a')
+        await store.removeMilestone(shed, 'b')
+        await store.addMilestone(shed, 'e')
+        ok(same(drawn(shed), ['c', 'd', 'e']), `two steps removed, one added: it is drawn last: ${JSON.stringify(drawn(shed))}`)
+        await store.addLinkedMilestone(shed, { trackerUri: pick.uri, title: 'f' })
+        ok(same(drawn(shed), ['c', 'd', 'e', 'f']), `and so is a linked one: ${JSON.stringify(drawn(shed))}`)
+        const plainSteps = await makeProject(steps(['a', 0], ['b', 1]))
+        await store.addMilestone(plainSteps, 'c')
+        ok(S().trackers.find((x) => x.uri === plainSteps.uri).value.milestones[2].order === 2, 'steps in their places: the next number, as before')
+        const bare = await makeProject(steps(['a'], ['b']))
+        await store.addMilestone(bare, 'c')
+        ok(same(drawn(bare), ['a', 'b', 'c']), 'steps with no number at all: last')
+        const first = await makeProject([])
+        await store.addMilestone(first, 'a')
+        ok(S().trackers.find((x) => x.uri === first.uri).value.milestones[0].order === 0, 'the first step is 0')
+
+        // ---- a copy's plan starts by the clock of the page that asked
+        const plan = { type: 'reach', aggregation: 'sum', targetValue: 24, startDate: '2026-01-01T12:00:00.000Z', deadline: '2026-12-31T12:00:00.000Z', countFrom: 'start' }
+        const copied = await store.copyTracker('number', { name: 'Books', inputMethod: 'counter', goal: plan, createdAt: '2026-01-01T08:00:00Z' }, undefined, { now: new Date('2031-03-05T10:00:00') })
+        ok(copied.value.goal.startDate === '2031-03-05T12:00:00.000Z' && copied.value.goal.deadline > '2032-02', `a copy's plan runs from the page's day: ${JSON.stringify(copied.value.goal)}`)
+        const since = await store.copyTracker('number', { name: 'Books', inputMethod: 'counter', goal: { type: 'reach', aggregation: 'sum', targetValue: 24, startDate: plan.startDate } }, undefined, { now: new Date('2031-03-05T10:00:00') })
+        ok(since.value.goal.startDate === '2031-03-05T12:00:00.000Z', `…and one with a start alone: ${since.value.goal.startDate}`)
+        const before = dates.dayKey(new Date())
+        const undated = await store.copyTracker('number', { ...since.value }, undefined)
+        ok([before, dates.dayKey(new Date())].includes(undated.value.goal.startDate.slice(0, 10)), `with no clock given, today: ${undated.value.goal.startDate}`)
+
+        // ---- an Undo puts an entry back in its day's place
+        const list = async (substrate, over) => {
+          const t = await store.createTracker(substrate, { name: 'Garden', visibility: 'unlisted', ...over })
+          const add = (date, text) => (substrate === 'list' ? store.addListEntry(t, { text, date }) : store.addRow(t, { date, fields: [{ key: 'n', value: 1 }], note: text }))
+          for (const [date, text] of [[day(0), 'today'], [day(-3), 'three days ago'], [day(-1), 'yesterday']]) {
+            await add(date, text)
+            await new Promise((res) => setTimeout(res, 3))
+          }
+          const inOrder = rowsOf(t).map((e) => e.value.date)
+          ok(same(inOrder, [day(-3), day(-1), day(0)]), `${substrate}: logged out of order, kept by day: ${JSON.stringify(inOrder)}`)
+          const gone = rowsOf(t)[1]
+          await store.deleteListEntry(t, gone)
+          await store.restoreEntry(t, gone)
+          ok(same(rowsOf(t).map((e) => e.value.date), inOrder), `${substrate}: deleted and put back, still by day: ${JSON.stringify(rowsOf(t).map((e) => e.value.date))}`)
+        }
+        await list('list', { inputMethod: 'note' })
+        await list('dataset', { inputMethod: 'form', fields: [{ key: 'n', label: 'N', type: 'number' }] })
       } finally {
         store.resetTrackers()
         for (const [k, d] of Object.entries(saved)) {

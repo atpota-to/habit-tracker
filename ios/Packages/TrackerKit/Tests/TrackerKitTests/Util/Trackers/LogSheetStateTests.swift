@@ -280,6 +280,16 @@ import Testing
         #expect(s.saved(true) == "Logged Strength")
     }
 
+    /// A figure too large to keep keeps the button live, so pressing it says
+    /// which: it is never dropped without a word.
+    @Test func aFigureTooLargeToKeep() {
+        var s = World(Self.lifts).open()
+        s.draft["hr"] = .text("1e400")
+        #expect(s.canSave && s.save() == .refused && s.missingWords == "Fill in Reps and Weight and Heart rate to log this row.")
+        s.draft = ["exercise": .text("Squat"), "reps": .text("5"), "weight": .text("80"), "hr": .text("1e400")]
+        #expect(s.save() == .refused && s.missingWords == "Fill in Heart rate to log this row.")
+    }
+
     /// 11 §8.2's `repeatWords` vectors, last session on Thursday.
     @Test func sameAgain() {
         let squat = Self.lift("a", "Squat", 5, ["key": "weight", "value": 801_237]), bench = Self.lift("bb", "Bench", 8)

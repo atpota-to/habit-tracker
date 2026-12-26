@@ -621,8 +621,8 @@ extension TrackerPageLog {
 
     /// `presetWrite(tracker, preset)`: a quick pick's write (the foot's "5 km",
     /// the inspector's): added to the day under a summing goal, as the sheet
-    /// does, else by the pick's own op. `note` nil keeps the day's.
-    public static func presetWrite(_ t: TrackerRef, _ p: Preset) -> (value: Int, op: AmountMode, note: String?) {
+    /// does, else by the pick's own op. `presetNote` is for a day with none.
+    public static func presetWrite(_ t: TrackerRef, _ p: Preset) -> (value: Int, op: AmountMode, presetNote: String?) {
         let g = t.goal?.raw
         let sums = Units.isString(g?["type"], "reach") && Units.isString(g?["aggregation"], "sum")
         return (toStored(Analytics.numberOr0(p.raw["value"])) ?? 0, sums || Units.isString(p.raw["op"], "add") ? .add : .set,

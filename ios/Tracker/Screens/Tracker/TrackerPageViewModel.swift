@@ -432,7 +432,7 @@ struct TrackerHistory: Hashable {
             // Under a weekly total "5 km" adds to the day, as the sheet does.
             let write = TrackerPageLog.presetWrite(t, preset)
             let adds = write.op == .add
-            guard store.logNumber(t, value: write.value, op: adds ? .add : .set, note: write.note).ok else { return false }
+            guard store.logNumber(t, value: write.value, op: adds ? .add : .set, presetNote: write.presetNote).ok else { return false }
             say(adds ? "Added \(quick.label) to \(name)" : "Logged \(quick.label) for \(name)")
             return true
         case .step:

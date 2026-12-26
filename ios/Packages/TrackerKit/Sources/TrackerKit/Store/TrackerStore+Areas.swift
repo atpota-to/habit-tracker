@@ -34,7 +34,8 @@ public extension TrackerStore {
 
     /// `areaGateFor`: whether an area's part can be written now.
     func areaGate(for f: RepoRecord?) -> AreaPartGate {
-        Areas.areaPartGate(partSpace: privatePartSpace, held: folderPart(of: f) != nil, read: folderPartsAt != nil)
+        let isKnown = folderPart(of: f) != nil || f.map { areaPartsTaken[folderRkey($0)] != nil } == true
+        return Areas.areaPartGate(partSpace: privatePartSpace, held: isKnown, read: folderPartsAt != nil)
     }
 
     /// `areaMembersOf`: an area's members, its folder's and its part's joined.
@@ -217,8 +218,9 @@ public extension TrackerStore {
 
     /// `deleteFolder`: the folder, never what is in it, and an area's private
     /// part where one may be written: the one held, else blind, for one made
-    /// since on another device. Elsewhere the part stays on the host: before
-    /// the parts are read an Undo couldn't put it back. A later load that reads
+    /// since on another device. Elsewhere, and where this device deleted it
+    /// already (`areaPartsTaken`), none is deleted: before the parts are read
+    /// an Undo couldn't put back one it hasn't seen. A later load that reads
     /// them deletes it, its folder gone.
     ///
     /// - Returns: what an area's Undo puts back; nil for a folder that isn't
@@ -235,7 +237,8 @@ public extension TrackerStore {
             return nil
         }
         let held = folderPart(of: cur)
-        let space = areaGate(for: cur) == .ready ? held?.spaceURI ?? privatePartSpace : nil
+        let isWritten = areaGate(for: cur) == .ready && (held != nil || folderPartsAt != nil)
+        let space = isWritten ? held?.spaceURI ?? privatePartSpace : nil
         if space == nil { areasDeletedHere.insert(rkey) }
         folders.removeAll { $0.uri == cur.uri }
         if let held { folderParts = folderParts.without(held) }
@@ -397,7 +400,8 @@ private extension TrackerStore {
             // it again whether or not it changed.
             let decidedAway = partsDecidedAway.remove("\(TrackerCollection.folderPart.nsid)::\(rkey)") != nil
             if decidedAway || held == nil || !Self.same(heldOrder, split.partMembers ?? []) {
-                put = Areas.folderPartFor(folderURI: cur.uri, members: split.partMembers, now: clock.now(), prior: held?.value)
+                put = Areas.folderPartFor(folderURI: cur.uri, members: split.partMembers, now: clock.now(),
+                                           prior: (held ?? areaPartsTaken[rkey])?.value)
                     .map { record(.folderPart, rkey, $0, space: space, cid: held?.cid) }
             }
         case .delete:
@@ -413,6 +417,7 @@ private extension TrackerStore {
         }
         if let folder { replaceFolder(cur.uri, folder) }
         if let part = put ?? copy { folderParts = folderParts.with(part) } else if let dropped { folderParts = folderParts.without(dropped) }
+        if put != nil { areaPartsTaken[rkey] = nil } else if let dropped { areaPartsTaken[rkey] = dropped }
         if folder != nil || put != nil || copy != nil || dropped != nil { persist() }
         sayAreaLeftOut(split.dropped.filter { !isPrivate($0) })
         if !refused.isEmpty { sayUnsaved(refused, gate.hold ?? .unavailable) }

@@ -20,7 +20,7 @@
 // reason. Lifts and plain forms are drawn as they were.
 import { useEffect, useId, useRef, useState } from 'react'
 import { AlertIcon, Button, IconButton, Icons } from '../../ui'
-import { blankDraft, draftToFields, missingRequired, movingError, namingField, ratingOptions, rowToDraft } from '../../utils/dataset.js'
+import { blankDraft, draftToFields, missingRequired, movingError, namingField, ratingOptions, rowToDraft, unheldFigures } from '../../utils/dataset.js'
 import { countWords, isMovingField, orderedColumns, sportOf } from '../../utils/workout.js'
 import { figureUnit, isMeasured, storedToDisplayNumber } from '../../utils/figures.js'
 import { inputText, typedToStored } from '../../utils/figureHelpers.js'
@@ -193,8 +193,9 @@ export default function WorkoutForm({
     }
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i]
-      if (!fieldsOf(r).length) continue
-      const missing = missingRequired(openDefs, r.draft, { tracker, seed: r.seed })
+      const opts = { tracker, seed: r.seed }
+      if (!fieldsOf(r).length && !unheldFigures(openDefs, r.draft, opts).length) continue
+      const missing = missingRequired(openDefs, r.draft, opts)
       if (missing.length) {
         setError(`${rowName(r, i)} needs ${missing.map((m) => m.label.toLowerCase()).join(' and ')}.`)
         formRef.current?.querySelector(`[data-row="${r.id}"] [name="${missing[0].key}"]`)?.focus()

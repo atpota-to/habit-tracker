@@ -282,7 +282,7 @@ export default function RemoteTracker({ uri }) {
     }
     setBusy(true)
     try {
-      const made = await copyTracker(substrate, foreignCopy(v), { uri, did: p.did }, space ? { space } : { visibility: getDefaultVisibility() })
+      const made = await copyTracker(substrate, foreignCopy(v), { uri, did: p.did }, { ...(space ? { space } : { visibility: getDefaultVisibility() }), now })
       if (made?.uri) {
         const toast = pushToast(`${name} is in your trackers now.`, 'success', 3000)
         // If the server refuses it, its page says it wasn't saved, and this toast goes (madeState).
