@@ -69,8 +69,15 @@ export const config = {
   // slower host's older event is ignored: half as many records at least.
   revCacheMax: int('REV_CACHE_MAX', 100000),
 
-  // How long to wait before each new try of a write the database didn't take.
+  // How long to wait before each new try of a write the database didn't take,
+  // and, when it answers nothing at all, before it is asked again whether it does.
   writeRetryMs: [1000, 5000],
+  writeAwayMs: 15_000,
+
+  // How much of what came may be in memory at once, in bytes as pressure.js
+  // weighs them, and how long the sockets wait for handles and hosts then.
+  holdMax: int('HOLD_MAX_BYTES', 16_000_000),
+  holdMs: 30_000,
 
   // Accounts that left their host or were deleted (accounts.js).
   accounts: {

@@ -3,7 +3,7 @@
 // this machine. `npm run check`.
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import fs, { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -119,6 +119,7 @@ async function asIndex() {
   db.rows('trackerapp_away_accounts').push({ did: BEN, said: 'paused', since: new Date().toISOString() });
   db.slow = 20;
   const urls = [];
+  const stops = [];
   let early = null;
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(String(input?.url ?? input));
@@ -140,12 +141,14 @@ async function asIndex() {
       }, 5);
     }
     ping() {} close() {}
+    pause() { stops.push('pause'); }
+    resume() { stops.push('resume'); }
   }
   globalThis.__Socket = Socket;
   registerHooks({ resolve: (s, c, next) => (s === 'ws' ? { url: 'data:text/javascript,export default globalThis.__Socket', shortCircuit: true } : next(s, c)) });
   const exit = process.exit;
   process.exit = (code) => {
-    process.stdout.write(`${JSON.stringify({ code, early, urls, uris: db.uris('entry'), told: db.rows('trackerapp_notifications').length })}\n`, () => exit(code));
+    process.stdout.write(`${JSON.stringify({ code, early, urls, stops, uris: db.uris('entry'), told: db.rows('trackerapp_notifications').length })}\n`, () => exit(code));
   };
   const { network } = await import(process.env.CHECK_INDEX);
   network.get = async (address) => { // for the backfill
@@ -173,8 +176,9 @@ async function main() {
   const { ingest, readRepo } = await import(`${src}/ingest.js`);
   const { resolveHandle } = await import(`${src}/resolver.js`);
   const { recordCursor, saveCursor } = await import(`${src}/cursor.js`);
+  const { createPressure } = await import(`${src}/pressure.js`);
   const { ALL_TABLES, WANTED_COLLECTIONS } = await import(`${src}/collections.js`);
-  config.writeRetryMs = [1, 1];
+  Object.assign(config, { writeRetryMs: [1, 1], writeAwayMs: 3 });
   const said = [];
   for (const level of ['warn', 'error', 'info']) logger[level] = (msg) => said.push(`${level}: ${msg}`);
 
@@ -447,6 +451,26 @@ async function main() {
     w.commit(w.ann, 'delete', 'entry', '3', 'r4');
     await writer.flush();
     same([db.uris('entry').length, times], [2, 2], 'a delete too, and when nothing answers');
+    for (const [k, what, answer] of [[1, 'nothing answers', 'dead'], [2, 'only what stands before it does', { status: 503, error: { code: 'PGRST001', message: 'no connection' } }], [3, 'it doesn’t take the key', { status: 401, error: { message: 'Invalid API key' } }]]) {
+      w.commit(w.ann, 'create', 'entry', 'late', `r4${k}`);
+      await writer.flush();
+      db.fail = () => answer;
+      const n = db.uris('entry').length;
+      w.commit(w.ann, 'delete', 'entry', 'late', `r4${k}x`);
+      let done = false;
+      const waiting = writer.flush().then(() => { done = true; });
+      await new Promise((r) => setTimeout(r, 60));
+      const before = done;
+      db.fail = null;
+      await waiting;
+      same([before, db.uris('entry').length], [false, n - 1], `while ${what}, a delete waits, however long, and is done then`);
+    }
+    db.fail = ({ name, method }) => (method === 'POST' && name.includes('entry') ? { status: 503, error: { message: 'too much' } } : null);
+    writer.resetStats();
+    w.commit(w.ann, 'create', 'entry', 'much', 'r44');
+    w.commit(w.ann, 'create', 'number', '1', 'r45');
+    await writer.flush();
+    same([writer.getStats().errors, db.uris('tracker').length], [1, 1], 'a write that alone gets no answer does not hold up the rest');
     times = 0;
     db.fail = ({ method }) => (method === 'DELETE' ? { status: 400, error: { message: 'no', code: 'PGRST100', n: (times += 1) } } : null);
     writer.resetStats();
@@ -506,6 +530,35 @@ async function main() {
     await writer.flush();
     same(db.calls, [], 'a dry run writes nothing');
     config.dryRun = false;
+  });
+
+  await group('more than it can hold', async () => {
+    const did = [];
+    let written;
+    const stream = { pause: () => did.push('pause'), resume: () => did.push('resume') };
+    const hold = createPressure({ stream, flush: () => new Promise((r) => (did.push('write'), written = r)) });
+    const of = (n, text = 'x') => Buffer.from(text.repeat(n));
+    config.holdMax = 1000;
+    hold(of(490));
+    same(did, [], 'a little is nothing');
+    let handle;
+    order.inOrder(STRANGER, () => new Promise((r) => (handle = r)));
+    const emptied = hold(of(20));
+    await tick();
+    same(did, ['pause'], 'then the sockets wait, first for what waits for a handle');
+    handle();
+    await quiet();
+    hold(of(20)); // was on its way
+    same(did, ['pause', 'write'], 'then for the database');
+    written();
+    await emptied;
+    same(did, ['pause', 'write', 'resume'], 'and go on once it has it all');
+    hold(of(400));
+    same(did.length, 3, 'from nothing again');
+    did.length = 0;
+    createPressure({ stream, flush: async () => {} })(of(10, '{},'));
+    same(did, ['pause'], 'many values in little text weigh as much as they take');
+    config.holdMax = 16_000_000;
   });
 
   await group('a stranger’s notice', async () => {
@@ -1260,6 +1313,22 @@ async function main() {
     for (const table of ALL_TABLES) ok(forgets.includes(`'${table}'`) && knows.includes(`trackerapp.${table}\n`), `${table} is one it knows and forgets`);
   });
 
+  await group('a host that lists no collections of anyone’s', async () => {
+    for (const [what, repo, stays] of [
+      ['but shows the records', { [`${C}entry`]: [['1', {}]] }, true],
+      ['and fails when asked for each', { [`${C}progress`]: () => ({ status: 500 }) }, true],
+      ['and has none', {}, false],
+    ]) {
+      const w = world();
+      await w.has(w.ann);
+      net.repos.set(w.ann, { ...repo, describe: { status: 200, json: { did: w.ann, collections: [] } } });
+      const all = w.accounts.weekly();
+      await w.pass(3000);
+      await all;
+      ok(net.asked.includes(`describeRepo ${w.ann}`) && db.uris('entry').length > 0 === stays, `${what}: the copy ${stays ? 'stays' : 'goes'}`);
+    }
+  });
+
   await group('where a restart begins', async () => {
     const kept = () => readFileSync(process.env.CURSOR_FILE, 'utf8');
     let open;
@@ -1280,13 +1349,24 @@ async function main() {
     written();
     await saving;
     same(kept(), '12', 'then after what was done with by then');
+    const real = fs.writeFileSync;
+    try {
+      fs.writeFileSync = (file) => {
+        real(file, ''); // stopped, or no room left, half way through
+        throw new Error('stopped');
+      };
+      await saveCursor(async () => {});
+    } finally {
+      fs.writeFileSync = real;
+    }
+    same(kept(), '12', 'and a stop while it is saved leaves the one before');
   });
 
   await group('the whole of it, started and stopped', async () => {
     world();
     const cwd = scratch;
     const start = async (file, ...args) => {
-      const child = spawn(process.execPath, ['--import', pathToFileURL(here).href, fileURLToPath(`${src}/${file}`), ...args], { cwd, env: { PATH: process.env.PATH, CHECK_INDEX: `${src}/hosts.js`, SUPABASE_URL: 'http://db.invalid', SUPABASE_KEY: 'k', LOG_LEVEL: 'error', JETSTREAM_HOSTS: 'a.invalid,b.invalid', CURSOR_SAVE_INTERVAL_MS: '20' } });
+      const child = spawn(process.execPath, ['--import', pathToFileURL(here).href, fileURLToPath(`${src}/${file}`), ...args], { cwd, env: { PATH: process.env.PATH, CHECK_INDEX: `${src}/hosts.js`, SUPABASE_URL: 'http://db.invalid', SUPABASE_KEY: 'k', LOG_LEVEL: 'error', JETSTREAM_HOSTS: 'a.invalid,b.invalid', CURSOR_SAVE_INTERVAL_MS: '20', HOLD_MAX_BYTES: '3000' } });
       let out = '';
       child.stdout.on('data', (d) => (out += d));
       child.stderr.on('data', (d) => (out += d));
@@ -1297,6 +1377,7 @@ async function main() {
     same([filled.code, filled.uris, filled.told], [0, [uri(ANN, 'entry', '9')], 1], 'the backfill reads an account, notifications and all, and leaves one that is away');
     same([got.code, got.uris], [0, [uri(ANN, 'entry', '1'), uri(ANN, 'entry', '3')]], 'records waiting for a handle when it is stopped are written, those of an account away are not');
     ok(got.urls?.length === 2 && got.urls.every(([url, reads]) => url.includes('/subscribe?wantedCollections=') && !url.includes('cursor=') && reads > 0), 'both hosts, once it knows who is away');
+    same(got.stops, ['pause', 'pause', 'pause', 'resume', 'resume'], 'more than it may hold: both hosts wait, one that connects meanwhile too, and go on');
     same(readFileSync(join(cwd, 'tracker-cursor.txt'), 'utf8'), '1003', 'and the cursor is kept');
     same(got.early, '1001', 'at the oldest event that isn’t done with, until it is');
   });

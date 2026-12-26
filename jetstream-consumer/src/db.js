@@ -48,6 +48,9 @@ export const undrop = (did) => dropped.delete(did);
 export const isDropped = (did) => dropped.has(did);
 export const droppedSince = () => [...dropped];
 
+const AWAY = 'trackerapp_away_accounts';
+const ANSWER_MS = 40_000; // the functions stop themselves at 25 s
+
 // Tables that don't exist yet: warn once, then silently skip.
 const missingTables = new Set();
 
@@ -153,24 +156,47 @@ function chunk(arr, n) {
 // for the request's, a value nested too deep to be sent.
 const isOnesFault = ({ error, status }) => Boolean(error) && (/^(2[23]|54)/.test(error.code || '') || /^RangeError/.test(error.message || '') || status === 413 || status === 414);
 
-// A database that is away for a moment is asked again: the second host's copy of
-// an event no longer writes it a second time (order.js).
-async function patiently(ask) {
-  const send = async () => {
-    try {
-      return await ask();
-    } catch (err) {
-      return { error: { message: String(err) } }; // an older client throws it
-    }
-  };
-  for (const ms of config.writeRetryMs) {
-    const result = await send();
-    const passing = result.error && !isOnesFault(result) && (!result.status || result.status === 429 || result.status >= 500);
-    if (!passing) return result;
-    logger.debug('Database away; trying again', { err: result.error.message, inMs: ms });
-    await new Promise((resolve) => setTimeout(resolve, ms));
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// No answer, one of what stands before the database, or a key it doesn't take (any more).
+const isAway = (status) => !status || status === 401 || status === 429 || status > 500;
+const isPassing = (result) => Boolean(result.error) && !isOnesFault(result) && (result.status === 500 || isAway(result.status));
+
+async function send(ask) {
+  try {
+    return await ask();
+  } catch (err) {
+    return { error: { message: String(err) } }; // an older client throws it
   }
-  return send();
+}
+
+/** Whether the database answers at all: one small read, whatever it says. */
+async function isThere() {
+  const { status } = await send(() => supabase.from(AWAY).select('did').limit(1).abortSignal(AbortSignal.timeout(ANSWER_MS)));
+  return !isAway(status);
+}
+
+// A write the database didn't take is sent again: the second host's copy of an
+// event no longer writes it a second time (order.js). While it answers nothing
+// else either, this waits, and the cursor and the sockets with it (cursor.js,
+// pressure.js): nothing that came meanwhile is lost, a delete above all. What
+// it goes on refusing while it answers other things is this write's own matter.
+async function patiently(ask) {
+  for (let answers = false; ; ) {
+    let result = await send(ask);
+    for (const ms of config.writeRetryMs) {
+      if (!isPassing(result)) return result;
+      logger.debug('Database away; trying again', { err: result.error.message, inMs: ms });
+      await wait(ms);
+      result = await send(ask);
+    }
+    if (answers || !isPassing(result) || !isAway(result.status)) return result;
+    answers = await isThere();
+    if (answers) continue; // it may have come back just now
+    logger.warn('The database is away; writing waits for it', { err: result.error.message });
+    do await wait(config.writeAwayMs);
+    while (!(await isThere()));
+    logger.info('The database is back');
+  }
 }
 
 async function writeRows(table, conflictKey, rows) {
@@ -241,8 +267,6 @@ async function flushTable(table, waiting) {
 }
 
 // --- accounts (sql/028_account_deletion.sql) ---------------------------------
-const AWAY = 'trackerapp_away_accounts';
-const ANSWER_MS = 40_000; // the functions stop themselves at 25 s
 
 /** The answer, or a throw: a question the database didn't answer isn't a no. */
 async function asked(request) {

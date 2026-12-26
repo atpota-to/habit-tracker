@@ -11,6 +11,7 @@ import { connectJetstream } from './jetstream.js';
 import { createAccounts } from './accounts.js';
 import { createRouter } from './router.js';
 import { settled } from './order.js';
+import { createPressure } from './pressure.js';
 
 assertConfig();
 
@@ -20,9 +21,10 @@ const counts = { matched: 0 };
 
 const accounts = createAccounts();
 const route = createRouter({ accounts, counts });
-function onEvent(event) {
+function onEvent(event, data) {
   received++;
   const work = route(event);
+  if (event.kind === 'commit') hold(data);
   if (event.time_us) recordCursor(event.time_us, work);
   return work;
 }
@@ -67,6 +69,7 @@ const late = new Promise((resolve) => setTimeout(resolve, 5000));
 await Promise.race([late, accounts.load().catch((err) => logger.warn('Accounts that are away not read yet', { err }))]);
 accounts.start();
 const stream = connectJetstream({ onEvent });
+const hold = createPressure({ stream, flush });
 const cursorTimer = setInterval(() => saveCursor(flush), config.cursorSaveIntervalMs);
 
 if (config.statsIntervalMs > 0) {
@@ -86,8 +89,9 @@ async function shutdown(signal) {
   accounts.close();
   const left = await settled(5000); // records waiting for a handle
   if (left) logger.warn('Left unfinished', { accounts: left });
-  await saveCursor(stopWriter); // flushes remaining rows
-  logger.info('Shutdown complete');
+  // The rows that are left. A database that is away keeps the cursor where it is.
+  const saved = await Promise.race([saveCursor(stopWriter).then(() => true), new Promise((r) => setTimeout(r, 20_000))]);
+  logger.info('Shutdown complete', { saved: Boolean(saved) });
   process.exit(0);
 }
 process.on('SIGINT', () => shutdown('SIGINT'));
