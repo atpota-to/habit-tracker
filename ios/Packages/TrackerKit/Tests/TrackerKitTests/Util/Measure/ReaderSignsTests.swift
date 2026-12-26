@@ -81,6 +81,20 @@ struct ReaderSignsTests {
         #expect([Self.en, Self.de, Self.ar].map(label) == ["14.1 / 20.5 km", "14,1 / 20,5 km", "١٤٫١ / ٢٠٫٥ km"])
     }
 
+    /// Behind by a figure that prints, whichever digits it prints in; by less, on pace.
+    @Test func behindThePace() {
+        let t = CheckinBench.tracker("number", "run", ["name": "Run", "inputMethod": "value", "unit": "km", "scale": 1])
+        func line(_ behindBy: Double, _ locale: Locale) -> String {
+            GoalPace.paceShort(
+                .init(whole: false, direction: "increase", end: .init(day: "2026-12-31", value: 20.5),
+                      pace: .along(.init(state: .behind, expected: 0, shown: 0, behindBy: behindBy, remaining: 0, daysLeft: 1, elapsed: 1, span: 1)), t: 5),
+                fig: TrackerPage.goalFigureWords(t, goal: nil, locale: locale, viewer: Self.viewer(locale)),
+                now: CheckinBench.MON_AM, cal: B.cal, locale: locale)
+        }
+        #expect([Self.en, Self.de, Self.ar].map { line(3.5, $0) } == ["3.5 km behind the pace", "3,5 km behind the pace", "٣٫٥ km behind the pace"])
+        #expect([Self.en, Self.de, Self.ar].map { line(0.01, $0) } == ["on pace", "on pace", "on pace"])
+    }
+
     /// The nudges and their figure; the field they fill stays plain (C-266).
     @Test func theStepper() {
         #expect(StepValue.text(5.9, step: 0.1, decimals: 2, locale: Self.de) == "5,90")
