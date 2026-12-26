@@ -15,6 +15,7 @@ struct RoundForm: View {
     @State private var state: RoundFormState
     @FocusState private var focus: RoundFormState.Input?
     @Environment(MatchActions.self) private var matches
+    @Environment(\.storeClock) private var clock
 
     init(tracker: TrackerRef, session: EntryRef, label: String, onAdd: @escaping (GameRound) -> Bool) {
         self.tracker = tracker
@@ -44,7 +45,7 @@ struct RoundForm: View {
     }
 
     private func add() {
-        guard let round = state.submit(tracker), onAdd(round) else { return }
+        guard let round = state.submit(tracker, locale: clock.locale), onAdd(round) else { return }
         state = RoundFormState(tracker)
         focus = RoundInputs.first(of: tracker)
     }
@@ -59,6 +60,7 @@ struct RoundSheet: View {
     let onSave: (GameRound) -> Void
     @State private var state: RoundFormState
     @FocusState private var focus: RoundFormState.Input?
+    @Environment(\.storeClock) private var clock
 
     init(tracker: TrackerRef, session: EntryRef, row: RoundRow, onClose: @escaping () -> Void, onSave: @escaping (GameRound) -> Void) {
         self.tracker = tracker
@@ -80,7 +82,7 @@ struct RoundSheet: View {
     }
 
     private func save() {
-        if let round = state.submit(tracker) { onSave(round) }
+        if let round = state.submit(tracker, locale: clock.locale) { onSave(round) }
     }
 }
 
@@ -93,6 +95,7 @@ private struct RoundInputs: View {
     let focus: FocusState<RoundFormState.Input?>.Binding
     let onSubmit: () -> Void
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.storeClock) private var clock
     @ScaledMetric(relativeTo: .callout) private var least: CGFloat = 120
 
     /// Where typing starts: the first column that is typed.
@@ -160,7 +163,7 @@ private struct RoundInputs: View {
             ConceptField(label: label, name: name, hideLabel: isAlone, text: text(input), maxLength: 300)
                 .focused(focus, equals: input)
         case .number, .rating, .duration:
-            ConceptField(label: label, name: name, hideLabel: isAlone, text: text(input), error: state.error(input, of: tracker),
+            ConceptField(label: label, name: name, hideLabel: isAlone, text: text(input), error: state.error(input, of: tracker, locale: clock.locale),
                          unit: field.unit.flatMap { $0.isEmpty ? nil : $0 }, kind: .number, maxLength: 16)
                 .focused(focus, equals: input)
         }

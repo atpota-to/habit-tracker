@@ -134,13 +134,13 @@ public struct NewChallengeState: Sendable, Hashable {
     }
 
     /// The first problem on this step; on the last one, on any step.
-    public func problem(trackers: [TrackerRef], now: Date, cal: JSCalendar, viewer: UnitsViewer) -> DraftProblem? {
-        Groups.draftProblem(draft, trackers: trackers, now: now, step: step == .who ? nil : step, cal: cal, viewer: viewer)
+    public func problem(trackers: [TrackerRef], now: Date, cal: JSCalendar, viewer: UnitsViewer, locale: Locale) -> DraftProblem? {
+        Groups.draftProblem(draft, trackers: trackers, now: now, step: step == .who ? nil : step, cal: cal, viewer: viewer, locale: locale)
     }
 
-    public mutating func submit(trackers: [TrackerRef], now: Date, cal: JSCalendar, viewer: UnitsViewer) -> Press {
+    public mutating func submit(trackers: [TrackerRef], now: Date, cal: JSCalendar, viewer: UnitsViewer, locale: Locale) -> Press {
         guard !busy, made == nil else { return .ignored }
-        if let problem = problem(trackers: trackers, now: now, cal: cal, viewer: viewer) {
+        if let problem = problem(trackers: trackers, now: now, cal: cal, viewer: viewer, locale: locale) {
             tried = true
             guard problem.step != step else { return .fix(problem.field) }
             step = problem.step
@@ -462,7 +462,8 @@ public struct NewChallengeState: Sendable, Hashable {
     public static let previewEmpty = "Pick what it counts and give it a name to see it here."
 
     public func preview(trackers: [TrackerRef], words: DateWords, cal: JSCalendar, viewer: UnitsViewer) -> Preview? {
-        guard !trimmedName.isEmpty, let fields = Groups.challengeFields(draft, trackers: trackers, viewer: viewer) else { return nil }
+        guard !trimmedName.isEmpty,
+              let fields = Groups.challengeFields(draft, trackers: trackers, viewer: viewer, locale: words.locale) else { return nil }
         let t = tracker(in: trackers)
         let shown = ChallengeRef(uri: "draft", rkey: "", collection: TrackerCollection.challenge.nsid, value: fields.json)
         return Preview(title: trimmedName, rule: Groups.draftRule(draft, trackers: trackers, words: words, cal: cal, viewer: viewer),

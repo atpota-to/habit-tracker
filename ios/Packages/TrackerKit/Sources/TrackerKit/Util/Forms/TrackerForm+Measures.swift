@@ -271,11 +271,12 @@ extension TrackerForm {
         return setMeasure(d, now.dimension, unit: unit, system: system)
     }
 
-    /// A quick pick's typed figure ("62,5" is 62.5); nil for none.
-    private static func typed(_ p: PresetRow) -> Double? {
+    /// A quick pick's figure, as the picks' editor wrote it (`QuickPicksState`
+    /// read what was typed); nil for none.
+    private static func figure(_ p: PresetRow) -> Double? {
         let text = JSText.trim(p.value)
         guard !text.isEmpty else { return nil }
-        let n = typedNumber(text)
+        let n = jsNumber(string: text)
         return n.isFinite ? n : nil
     }
 
@@ -283,7 +284,7 @@ extension TrackerForm {
     /// that adds is a step, so it moves as a difference (a °F step is right).
     private static func repick(_ rows: [PresetRow], from: MeasureUnit, to: MeasureUnit) -> [PresetRow] {
         rows.map { p in
-            guard let n = typed(p) else { return p }
+            guard let n = figure(p) else { return p }
             var v = to.fromBase(from.toBase(n))
             if p.op == .add { v -= to.fromBase(from.toBase(0)) }
             var out = p
@@ -295,7 +296,7 @@ extension TrackerForm {
     /// `roundPresets`: a measured amount's come back at a precision.
     private static func round(_ rows: [PresetRow], places: Int) -> [PresetRow] {
         rows.map { p in
-            guard let n = typed(p) else { return p }
+            guard let n = figure(p) else { return p }
             var out = p
             out.value = jsNumberString(jsRound(n * Scale.pow10[places]) / Scale.pow10[places])
             return out

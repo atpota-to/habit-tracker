@@ -47,19 +47,11 @@ public enum StepValue {
         return (decimals ?? own) == own ? format(step) : jsToFixed(step, own)
     }
 
-    /// What `CountInput` and `Stepper` let into their field: digits, and "."
-    /// or "," when the value has decimals.
-    public static func filterTyped(_ text: String, decimals: Int) -> String {
-        String(String.UnicodeScalarView(text.unicodeScalars.filter { s in
-            ("0" ... "9").contains(s) || (decimals > 0 && (s == "." || s == ","))
-        }))
-    }
-
-    /// A typed figure: trimmed, its first "," read as ".", then a JS number.
-    /// nil for nothing typed or anything that isn't a finite number, when the
-    /// field goes back to its value.
-    public static func parseDecimal(_ text: String) -> Double? {
-        let n = typedNumber(text)
+    /// A typed figure, read as the viewer's `locale` writes it at the field's
+    /// `places` (`typedNumber`). nil for nothing typed or anything that isn't a
+    /// finite number, when the field goes back to its value.
+    public static func typed(_ text: String, locale: Locale?, places: Int?) -> Double? {
+        let n = typedNumber(text, locale: locale, places: places)
         return n.isFinite && !JSText.trim(text).isEmpty ? n : nil
     }
 }

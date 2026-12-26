@@ -74,7 +74,8 @@ import Observation
     private var viewer: UnitsViewer { cx.store.unitsViewer }
     private var trackers: [TrackerRef] { cx.store.trackers }
     private var cal: JSCalendar { cx.clock.cal }
-    private var words: DateWords { DateWords(locale: cx.clock.locale, cal: cal) }
+    private var locale: Locale { cx.clock.locale }
+    private var words: DateWords { DateWords(locale: locale, cal: cal) }
 
     public var draft: ChallengeDraft { state.draft }
     /// Your trackers it can be built from.
@@ -100,7 +101,7 @@ import Observation
 
     /// The words under a field once the button was pressed with it wrong.
     public func error(_ field: DraftField, now: Date) -> String? {
-        guard state.tried, let problem = state.problem(trackers: trackers, now: now, cal: cal, viewer: viewer), problem.field == field else { return nil }
+        guard state.tried, let problem = state.problem(trackers: trackers, now: now, cal: cal, viewer: viewer, locale: locale), problem.field == field else { return nil }
         return problem.message
     }
 
@@ -144,7 +145,7 @@ import Observation
 
     /// Whether the foot's button leads back, to an earlier step it stops at.
     public func goesBack(now: Date) -> Bool {
-        guard let problem = state.problem(trackers: trackers, now: now, cal: cal, viewer: viewer) else { return false }
+        guard let problem = state.problem(trackers: trackers, now: now, cal: cal, viewer: viewer, locale: locale) else { return false }
         return DraftStep.allCases.firstIndex(of: problem.step).map { $0 + 1 < state.position } ?? false
     }
 
@@ -152,7 +153,7 @@ import Observation
     /// `create()` then does.
     public func submit(now: Date) -> NewChallengeState.Press {
         takePeople()
-        return state.submit(trackers: trackers, now: now, cal: cal, viewer: viewer)
+        return state.submit(trackers: trackers, now: now, cal: cal, viewer: viewer, locale: locale)
     }
 
     // MARK: Making it
@@ -186,7 +187,7 @@ import Observation
             guard await addPeople(&asked, to: space, inside: newGroup.state.inside) else { return }
         }
         // Another account may have come in while the group was made.
-        guard store.did == did, let fields = Groups.challengeFields(asked.draft, trackers: store.trackers, myDid: did, viewer: viewer),
+        guard store.did == did, let fields = Groups.challengeFields(asked.draft, trackers: store.trackers, myDid: did, viewer: viewer, locale: locale),
               let challenge = store.createChallenge(fields.json, space: space) else { return }
         let name = cx.me()?.displayName
         switch asked.part(in: challenge, trackers: store.trackers) {
