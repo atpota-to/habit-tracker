@@ -170,6 +170,9 @@ struct HealthPastJob {
     /// The past days a tracker's passes have read and believed since this was
     /// last emptied.
     var read: [String: Set<String>] = [:]
+    /// The workouts that Apple Health still gave when they were last asked for,
+    /// by rkey, of those copied: none of them once something changed there.
+    var given: [String: Set<String>] = [:]
     /// The picked workouts of a tracker, as one question gave them, while the
     /// job runs.
     var found: [String: HealthFoundWorkouts] = [:]
@@ -184,6 +187,7 @@ struct HealthPastJob {
     mutating func forget(_ uri: String) {
         firstDays[uri] = nil
         read[uri] = nil
+        given[uri] = nil
         found[uri] = nil
         unanswered[uri] = nil
         answered.remove(uri)

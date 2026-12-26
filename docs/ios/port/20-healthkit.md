@@ -2243,7 +2243,7 @@ row adds `health-workouts.json`. `HealthLogicTests` gains §11's unit conversion
 - **C-210 Health ops are marked.** The ops the Health pass queues carry `origin: "health"`, a
   new optional op field (02). 25 §9.5's drain re-check (step 4) and purge on stop (step 5) apply
   only to ops with it, never to a row edit or a file import, which are both `auto` on a workout
-  tracker. Dropping or purging an entry put also removes the part op queued with it (same rkey,
+  tracker, nor to a copied session someone wrote a note on or a copy put back with Undo. Dropping or purging an entry put also removes the part op queued with it (same rkey,
   personal space), so no private part lands for an entry that didn't. Owners 02, 25.
 - **C-211 `importWorkouts` for Health.** 02's Swift `importWorkouts` takes, besides the web's
   arguments, a per-workout `backfill: Bool?` (true forces it, nil keeps the 48 h rule, and a held

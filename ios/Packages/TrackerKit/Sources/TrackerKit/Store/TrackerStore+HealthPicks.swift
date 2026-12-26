@@ -169,6 +169,7 @@ extension TrackerStore {
             return linked.isSame(as: now) && readsHealth(now) && hasReadEntries(of: now.tracker) && healthRoutes(now.tracker) == routes
         }
         var still: [HealthWorkout]
+        beginGiven(uri)
         do {
             let given = try await source.workouts(sport: sport, since: since, until: until, cal: cal)
             // It gives none of them: deleted, or refused since.
@@ -210,5 +211,36 @@ extension TrackerStore {
         // One that may not be written yet, as with a private column whose place
         // isn't known: all of it waits.
         return written.isEmpty && !left.isEmpty ? leavePast(uri) : true
+    }
+
+    /// Before Apple Health is asked for workouts to copy. What changes there
+    /// before the answer is dealt with empties `given`, and it stays empty.
+    func beginGiven(_ uri: String) {
+        if healthSession.past.given[uri] == nil { healthSession.past.given[uri] = [] }
+    }
+
+    /// Asks for the workouts whose copies wait to be sent, and takes out those
+    /// that aren't there any more.
+    ///
+    /// - Returns: false when Apple Health couldn't say.
+    func readWaitingWorkouts(_ waiting: [OutboxOp], _ linked: HealthLinked) async -> Bool {
+        let uri = linked.tracker.uri, days = waiting.compactMap(\.day), generation = generation, cal = clock.cal
+        guard let source = health.source, let sport = healthSport(linked.tracker), let since = days.min(by: Analytics.precedes).flatMap(midnight),
+              let until = days.max(by: Analytics.precedes).flatMap({ CheckinModel(cal: cal).addDays($0, 1) }).flatMap(midnight) else { return false }
+        beginGiven(uri)
+        do {
+            let there = try await source.workouts(sport: sport, since: since, until: until, cal: cal)
+            if there.isEmpty, try await firstSharedDay(linked, again: true) == nil { return false }
+            guard generation == self.generation else { return false }
+            let keys = Set(there.compactMap { HealthWorkouts.rkey($0, cal: cal) }), gone = Set(waiting.map(\.rkey)).subtracting(keys)
+            healthSession.past.given[uri]?.formUnion(keys)
+            guard !gone.isEmpty else { return true }
+            purgeHealthPuts(of: uri) { $0.isPastCopy && gone.contains($0.rkey) }
+            dropPicks(gone, of: uri)
+            return true
+        } catch {
+            health.log(.info, "health: waiting workouts not read again, tried again later")
+            return false
+        }
     }
 }
