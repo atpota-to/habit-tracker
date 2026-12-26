@@ -149,7 +149,7 @@ kept as data in `backend/scripts/account-tables.mjs`.
 | `…_notifications` | `recipient_did`, `actor_did` | deleted, both ways (for an account that is only away, §11.2, those it caused) |
 | `…_challenge_leaderboard` (materialized view) | | worked out again when they were on it |
 | `…_oauth_sessions` | `sub` | deleted, after the tokens are revoked at the host |
-| `…_oauth_state` | the DID anywhere in `state_data` | deleted |
+| `…_oauth_state` | the DID as a value in `state_data` (not inside an address: someone else may be signing in from their page) | deleted |
 | `…_oauth_locks` | `key` ends with the DID | deleted |
 | `…_frontend_sessions` | `user_did` | the DID is taken out and the row marked `data_deleted` for a year: it is how the person's other devices learn it (§9.3) |
 | `…_push_subscriptions`, `…_push_schedules`, `…_oauth_wanted`, `…_appstore_accounts` | `did` | deleted |
@@ -613,7 +613,7 @@ drive it with no Supabase; its rules are in `lib/account-delete.js`:
 2. Unless `recordsKept`: **what the host still lists**. `describeRepo`, no
    sign-in, at the host in a **fresh** DID document (`pdsFor(did, { fresh: true })`;
    its cache is 10 minutes, and an account may have just moved), over https,
-   8 s with the document. Only a JSON object with an array `collections`, and
+   without redirects, 1 MB, 8 s with the document. Only a JSON object with an array `collections`, and
    no other account's `did`, is an answer. Any of `APP_COLLECTIONS` in it is
    `RECORDS_LEFT`. `RepoDeactivated` or `AccountDeactivated` in a JSON error
    that isn't a 5xx is `"deactivated"`; `RepoSuspended`, `RepoTakendown`,
@@ -638,8 +638,10 @@ drive it with no Supabase; its rules are in `lib/account-delete.js`:
 
 A second call takes the same path from 5: the row's `expires_at` less 365 days
 is when 4 ran, so its wait is only what is left of the 32 s. It cancels
-nothing (`/push/send` does), and works the standings out again, since the
-first call may not have got that far. A marked session no longer says whose it
+nothing (`/push/send` does), and in the first hour works the standings out
+again, since the first call may not have got that far (after that the consumer
+does, every day, and a marked session is good for a year of asking). A marked
+session no longer says whose it
 was, so nothing of the `did` in the body is touched.
 
 `backend/vercel.json` gets the rewrite, a headers block for `/account/(.*)` as
@@ -661,7 +663,7 @@ logs the code and the counts, never the token.
 
 | Endpoint | Gains |
 |---|---|
-| `/oauth/session` | `capabilities.accountDeletion: true`; `issuer` (the token's `iss`; §12); 401 `DATA_DELETED` with `authenticated: false` for a marked session (an older app reads it as one that ran out) |
+| `/oauth/session` | `capabilities.accountDeletion`: `true` once 028 has been run (the session's row has its column), `false` before: an app would delete every record, and then our part would fail for good; `issuer` (the token's `iss`; §12); 401 `DATA_DELETED` with `authenticated: false` for a marked session (an older app reads it as one that ran out) |
 | `/oauth/proxy` | on every repo or space write, beside `data` or `error`: `"limit": { "limit": 5000, "remaining": 612, "resetIn": 1840 }`, from the host's `RateLimit-*` headers. `resetIn` is seconds, `RateLimit-Reset` less the same answer's `Date`, so no clock is trusted. A 429 also has `retryAfter` (seconds, from `Retry-After`, else `resetIn`, else 60) |
 | `/api/stripe/status` | `billing`: every row not over, **in any environment** (a reviewer's Sandbox purchase too), `[{ "provider": "stripe" \| "apple" \| "patreon", "renews": true \| false \| null, "until": "2027-03-03T…" \| null }]`. Not over: `active`, `grace` or `billing_retry`, and no more than 60 days past its date |
 | `/api/appstore/verify` | takes `claim: true`; answers `unclaimed: true` (§9.6) |
@@ -703,7 +705,8 @@ account is the list of what is still to cancel**; nothing else makes one.
 `lib/stripe.js#cancelUnowned({ ids, limit })` cancels each, at once, with no
 refund and no last invoice (`subscriptions.cancel(id, { invoice_now: false,
 prorate: false })`), and sets it `inactive`; already cancelled or missing is
-done. It is called
+done, but not "exists in live mode, but a test mode key was used": that one goes
+on being charged. It is called
 
 - in the endpoint, for this account's (8 s; what isn't done is `"pending"`);
 - by `/push/send`, every five minutes, after the secret is checked and
@@ -1010,8 +1013,10 @@ BEGIN
      WHERE user_did = p_did;
   END IF;
   DELETE FROM trackerapp.trackerapp_oauth_sessions WHERE sub = p_did;
+  -- A sign-in under way: the DID as a value of its own, not inside an address
+  -- (someone else signing in from this account's page).
   DELETE FROM trackerapp.trackerapp_oauth_state
-   WHERE position(p_did IN state_data::TEXT) > 0;
+   WHERE position('"' || p_did || '"' IN replace(state_data::TEXT, '\"', '"')) > 0;
   DELETE FROM trackerapp.trackerapp_oauth_locks
    WHERE key = '@atproto-oauth-client-' || p_did;
   v_support := trackerapp.trackerapp_forget_private(p_did);
@@ -1663,9 +1668,10 @@ For whoever coordinates, once the three parts are in; no builder edits these.
 1. **`sql/028`**, proven first. Nothing calls it yet, and what runs today
    doesn't mind its column.
 2. **The backend.** Before 028 it signs people in as ever (it reads the whole
-   session row), but a deletion answers `SERVER_DELETE_FAILED` and Stripe's
-   webhook a 500 for a payment it hasn't seen before. Try `/account/delete`
-   with a throwaway account.
+   session row) and tells no app that it can delete (§9.2), so none begins; a
+   call all the same answers `SERVER_DELETE_FAILED`, and Stripe's webhook a 500
+   for a payment it hasn't seen before. Try `/account/delete` with a throwaway
+   account.
 3. **The consumer.** Watch one deletion and one deactivation of a throwaway
    account come through.
 4. **The web app**, with the policy's lines and `POLICY_DATE` in the same
