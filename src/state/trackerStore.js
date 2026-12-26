@@ -5954,27 +5954,21 @@ const isSwapRefused = (e) => e?.code === 'InvalidSwap' || (e?.status === 400 && 
 // The record an occurrence put writes: this device's copy merged with the
 // PDS's (utils/checkinFlowMerge.js), so another device's answers, entries
 // and finishedAt survive. `swap` is the version it was merged from, as
-// putRecord's `swapRecord` takes it: a cid, null where there is no record
-// yet, undefined where the read couldn't say. A read that fails for good
-// writes this device's copy; a retryable failure leaves the op queued.
+// putRecord's `swapRecord` takes it: a cid (undefined where the host gave
+// none), or null for no record, so one the read didn't show is never written
+// over. A retryable failure leaves the op queued.
 async function mergedOccurrence(op) {
-  let server = null
-  let swap = undefined
+  let held = null
   try {
-    const res = await agent.com.atproto.repo.getRecord({ repo: did, collection: op.collection, rkey: op.rkey })
-    server = res?.data?.value || null
-    swap = res?.data?.cid || undefined
+    held = (await agent.com.atproto.repo.getRecord({ repo: did, collection: op.collection, rkey: op.rkey }))?.data
   } catch (e) {
-    if (!isRecordNotFound(e)) {
-      if (retryable(e)) throw e
-      return { record: op.record, swap }
-    }
-    swap = null
+    if (!isRecordNotFound(e) && retryable(e)) throw e
   }
-  if (!server) return { record: op.record, swap }
+  const server = held?.value || null
+  if (!server) return { record: op.record, swap: null }
   const base = _occSeen.has(op.rkey) ? _occSeen.get(op.rkey) : op.base ?? null
   const merged = mergeOccurrenceValues(op.record, server, base)
-  return { record: namesSpace(merged) ? op.record : merged, swap }
+  return { record: namesSpace(merged) ? op.record : merged, swap: held.cid || undefined }
 }
 
 // How many times one pass reads, merges and writes an occurrence that keeps
