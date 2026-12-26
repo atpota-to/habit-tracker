@@ -5,7 +5,7 @@
 // on every device without a word. So each write goes with the clocks this
 // device knew of, and one it finds on the host that it never knew is dealt
 // with as when a load finds two: the later start runs, and the earlier one
-// ends where that began. (The web sends the write as it is.)
+// ends where that began.
 
 import Foundation
 
@@ -43,11 +43,11 @@ extension TrackerStore {
         guard let ours else { return true }
         guard let from = JSDate.parseMs(theirs.startedAt, cal: clock.cal),
               let to = JSDate.parseMs(ours.startedAt, cal: clock.cal) else { return false }
-        if from < to {
-            endUnlessLogged(theirs, at: ours.startedAt)
-            return false
-        }
-        endUnlessLogged(ours, at: theirs.startedAt)
+        let ended = from < to ? theirs : ours
+        let tracker = try await clockTracker(ended)
+        guard generation == self.generation else { return false }
+        endUnlessLogged(ended, on: tracker, at: from < to ? ours.startedAt : theirs.startedAt)
+        if from < to { return false }
         if ClockResolution.same(runningTimer, ours) {
             timerEpoch += 1
             runningTimer = theirs
@@ -56,11 +56,28 @@ extension TrackerStore {
         return true
     }
 
-    /// Its session is there already when it was stopped since the write was
-    /// queued, or when the write is sent again.
-    private func endUnlessLogged(_ running: RunningClock, at end: String) {
-        let isLogged = entries(for: running.trackerUri).contains { $0.value["startedAt"]?.stringValue == running.startedAt }
-        if !isLogged { commitClock(running, endedAt: end) }
+    /// The tracker a clock runs on. One this device hasn't read (made on
+    /// another since its last load) is read off the host, so that the clock's
+    /// time isn't lost with it. nil when it's gone, or not a public one of
+    /// this account's. Throws when that can't be told yet.
+    func clockTracker(_ running: RunningClock) async throws -> RepoRecord? {
+        if let held = currentTracker(running.trackerUri) { return held }
+        guard let did, let rkey = running.trackerUri.split(separator: "/").last.map(String.init),
+              running.trackerUri == buildAtUri(did: did, collection: TrackerCollection.time.nsid, rkey: rkey) else { return nil }
+        do {
+            return try await services.getRecord(did: did, collection: TrackerCollection.time.nsid, rkey: rkey)
+        } catch {
+            if !isRecordNotFound(error), retryable(error, online: isOnline) { throw error }
+            return nil
+        }
+    }
+
+    /// Its session is there already when it was stopped since, or when this
+    /// comes round again.
+    func endUnlessLogged(_ running: RunningClock, on tracker: RepoRecord?, at end: String) {
+        guard let tracker else { return }
+        let isLogged = entries(for: tracker.uri).contains { $0.value["startedAt"]?.stringValue == running.startedAt }
+        if !isLogged { commitClock(running, on: tracker, endedAt: end) }
     }
 }
 

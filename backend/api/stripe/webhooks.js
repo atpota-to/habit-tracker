@@ -20,6 +20,12 @@
  * event can't undo a newer one. A failed write throws: the handler answers
  * 500 and Stripe retries.
  *
+ * A deleted account's subscription (docs/design/account-deletion.md §9.5): one
+ * whose row has no account on it, or that has no row and names a DID we hold
+ * nothing of (a Checkout page paid, or an event delivered, after the
+ * deletion). Its account is never looked up again or written; it is cancelled,
+ * and until that works its row is what /push/send tries again.
+ *
  * The DID is carried through Stripe metadata from checkout (see
  * create-checkout-session.js) and recovered via resolveUserDid() fallbacks.
  * The handle is no longer stored (nothing read it).
@@ -27,7 +33,10 @@
 
 const {
   getStripe,
-  planForPriceId,
+  tierOf,
+  stripeRow,
+  knowsAccount,
+  cancelUnowned,
   syncStripeEntitlement,
   resolveUserDid,
 } = require('../../lib/stripe');
@@ -97,15 +106,39 @@ module.exports = async (req, res) => {
   }
 };
 
+/**
+ * A deleted account's: kept with nobody on it, and cancelled when it is live.
+ * One whose row has our plan on it stays ours when the prices here change.
+ */
+async function endUnowned(subscription, { stored, deleted = false, tier, eventCreated }) {
+  const ours = tier !== null || !!(stored && stored.tier);
+  const active = !deleted && ours && ACTIVE_STATUSES.has(subscription.status);
+  await syncStripeEntitlement({ did: null, subscription: { id: subscription.id }, active, tier, eventCreated });
+  if (active) {
+    // Whatever Stripe says now, the row stays live until it is cancelled.
+    await cancelUnowned({ ids: [subscription.id] }).catch((e) => console.error('❌ [Stripe] cancel after a deletion:', e && e.message));
+  }
+  console.log(`ℹ️ Stripe event for the subscription of a deleted account (${active ? 'live: cancelling it' : 'over'})`);
+}
+
 async function syncSubscription(stripe, subscription, eventCreated) {
+  const tier = tierOf(subscription);
+  const stored = await stripeRow(subscription.id);
+  if (stored && !stored.did) return endUnowned(subscription, { stored, tier, eventCreated });
+
   const { did } = await resolveUserDid(stripe, subscription);
   if (!did) {
     console.warn('⚠️ No user_did for subscription', subscription.id, '- skipping.');
     return;
   }
 
-  const priceId = subscription.items?.data?.[0]?.price?.id;
-  const tier = planForPriceId(priceId);
+  if (!stored && !(await knowsAccount(did))) {
+    // Never one on another price: that is something else this Stripe account
+    // sells, to someone this app has never met.
+    if (tier === null) return console.log('ℹ️ Stripe event for another product, of an account that isn\'t here: skipped');
+    return endUnowned(subscription, { tier, eventCreated });
+  }
+
   // Only a supporter plan counts: a subscription to any other price the
   // Stripe account sells is written, but never lights the badge.
   const active = ACTIVE_STATUSES.has(subscription.status) && tier !== null;
@@ -119,11 +152,16 @@ async function syncSubscription(stripe, subscription, eventCreated) {
 }
 
 async function deactivateSubscription(stripe, subscription, eventCreated) {
+  const stored = await stripeRow(subscription.id);
+  if (stored && !stored.did) return endUnowned(subscription, { stored, deleted: true, tier: null, eventCreated });
+
   const { did } = await resolveUserDid(stripe, subscription);
   if (!did) {
     console.warn('⚠️ No user_did for deleted subscription', subscription.id, '- skipping.');
     return;
   }
+  // Over, of an account we hold nothing of: there is nothing to keep of it.
+  if (!stored && !(await knowsAccount(did))) return;
   const row = await syncStripeEntitlement({ did, subscription, active: false, tier: null, eventCreated });
   console.log(row
     ? `✅ Supporter ${did} → Stripe inactive (subscription deleted)`

@@ -40,7 +40,7 @@ export async function loadBskyFollows(did, { max = 200 } = {}) {
       for (const p of data?.follows || []) {
         if (p?.did) out.push({ did: p.did, handle: p.handle || '', displayName: p.displayName || '', avatar: p.avatar || '' })
       }
-      cursor = data?.cursor
+      cursor = data?.cursor && String(data.cursor)
       if (!cursor || seen.has(cursor) || !(data?.follows || []).length) break
       seen.add(cursor)
     }

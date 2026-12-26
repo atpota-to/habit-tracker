@@ -6,15 +6,22 @@
 
 const { getSupabaseClient, isSupabaseAvailable } = require('./supabase');
 const crypto = require('crypto');
+const { AsyncLocalStorage } = require('node:async_hooks');
 const { TtlCache } = require('./ttl-cache');
 
 // Per-instance cache of frontend session token -> { userDid, expiresAt }.
 // Tokens are opaque 30-day randoms, so the mapping is stable for the token's life.
-// Removes the frontend_sessions read on warm instances for EVERY authed endpoint
-// (proxy, session, …). Per-instance + short TTL, so a logout on another instance
-// is honored within FRONTEND_SESSION_CACHE_TTL_MS.
+// Removes the frontend_sessions read on warm instances for the calls that go to
+// the account's host (proxy, upload-blob, spaces/read), which ask for it with
+// { cached: true }: they can do nothing without the OAuth row, which the library
+// reads for every request. Everything else reads the table, so a session that
+// ended a moment ago on another instance can't write a row of ours again
+// (docs/design/account-deletion.md §9.3).
 const FRONTEND_SESSION_CACHE_TTL_MS = parseInt(process.env.FRONTEND_SESSION_CACHE_TTL_MS, 10) || 60000;
 const tokenDidCache = new TtlCache({ ttlMs: FRONTEND_SESSION_CACHE_TTL_MS, max: 10000 });
+
+// True inside a sign-in's callback, the only place that may make an OAuth row.
+const signingIn = new AsyncLocalStorage();
 
 /**
  * Supabase-based session store for OAuth
@@ -23,6 +30,17 @@ const tokenDidCache = new TtlCache({ ttlMs: FRONTEND_SESSION_CACHE_TTL_MS, max: 
 class SupabaseSessionStore {
   constructor() {
     console.log('🔄 [SessionStore] Initializing Supabase session store');
+  }
+
+  /**
+   * Run a sign-in's callback: inside it `set` may make the account's row.
+   * Anywhere else `set` only updates one that is there. A token refresh that
+   * was under way when the row was deleted (a sign-out, an account's deletion)
+   * would otherwise put the tokens back; it throws instead, and the library
+   * then revokes what it couldn't store.
+   */
+  whileSigningIn(fn) {
+    return signingIn.run(true, fn);
   }
 
   async set(sub, session) {
@@ -34,19 +52,20 @@ class SupabaseSessionStore {
         throw new Error('Supabase client not available');
       }
 
-      const { error } = await supabase
-        .from('trackerapp_oauth_sessions')
-        .upsert({
-          sub,
-          session_data: session,
-          updated_at: new Date().toISOString()
-        }, {
-          onConflict: 'sub'
-        });
+      const updated_at = new Date().toISOString();
+      const { data, error } = signingIn.getStore()
+        ? await supabase
+          .from('trackerapp_oauth_sessions')
+          .upsert({ sub, session_data: session, updated_at }, { onConflict: 'sub' })
+        : await supabase
+          .from('trackerapp_oauth_sessions')
+          .update({ session_data: session, updated_at })
+          .eq('sub', sub)
+          .select('sub');
 
-      if (error) {
-        console.error('❌ [SessionStore] Error setting session:', error);
-        throw error;
+      if (error) throw error;
+      if (!signingIn.getStore() && !(Array.isArray(data) && data.length)) {
+        throw new Error('This account has signed out: the refreshed tokens are not kept');
       }
 
       console.log(`✅ [SessionStore] Session saved for: ${sub}`);
@@ -450,15 +469,19 @@ class FrontendSessionStore {
    * between "token genuinely not found" and "transient Supabase error."
    *
    * @param {string} token - The session token
-   * @returns {Promise<{ userDid: string|null, error: string|null }>}
+   * @param {{ cached?: boolean }} [options] - `cached: true` accepts an answer
+   *   up to a minute old: only for the calls that go to the account's host.
+   * @returns {Promise<{ userDid: string|null, error: string|null, expiresAt?: number, dataDeleted?: true }>}
    *   - userDid set  → token is valid
    *   - userDid null + error null → token not found / expired (definitive)
+   *   - userDid null + dataDeleted → the person deleted this account's data
+   *     (sql/028); only /oauth/session and /account/delete look at it
    *   - userDid null + error set  → transient failure, caller should retry
    */
-  async validateWithDetails(token) {
+  async validateWithDetails(token, { cached: fromCache = false } = {}) {
     // Serve token -> DID from the per-instance cache when fresh, skipping the
     // frontend_sessions read on warm instances.
-    const cached = tokenDidCache.get(token);
+    const cached = fromCache ? tokenDidCache.get(token) : null;
     if (cached) {
       if (cached.expiresAt > Date.now()) return { userDid: cached.userDid, error: null };
       tokenDidCache.delete(token); // expired — fall through to a definitive DB check
@@ -483,13 +506,14 @@ class FrontendSessionStore {
 
         const { data, error } = await supabase
           .from('trackerapp_frontend_sessions')
-          .select('user_did, expires_at')
+          .select('*') // data_deleted is sql/028's: named, a server without it would answer nobody
           .eq('token', token)
           .single();
 
         if (error) {
           if (error.code === 'PGRST116') {
             console.log(`ℹ️ [FrontendSessionStore] Token not found (definitive)`);
+            tokenDidCache.delete(token);
             return { userDid: null, error: null };
           }
           console.error(`❌ [FrontendSessionStore] Query error (attempt ${attempt}):`, error.message || error.code);
@@ -503,9 +527,16 @@ class FrontendSessionStore {
           return { userDid: null, error: null };
         }
 
+        const expiresAt = new Date(data.expires_at).getTime();
+        if (data.data_deleted || !data.user_did) {
+          console.log(`ℹ️ [FrontendSessionStore] Token of an account whose data was deleted`);
+          tokenDidCache.delete(token);
+          return { userDid: null, error: null, dataDeleted: true, expiresAt };
+        }
+
         console.log(`✅ [FrontendSessionStore] Token valid for: ${data.user_did}`);
-        tokenDidCache.set(token, { userDid: data.user_did, expiresAt: new Date(data.expires_at).getTime() });
-        return { userDid: data.user_did, error: null };
+        tokenDidCache.set(token, { userDid: data.user_did, expiresAt });
+        return { userDid: data.user_did, error: null, expiresAt };
 
       } catch (error) {
         console.error(`❌ [FrontendSessionStore] Exception (attempt ${attempt}):`, error.message);
@@ -521,10 +552,11 @@ class FrontendSessionStore {
    * Validate a frontend session token and get the user DID.
    * Legacy wrapper — returns just the userDid string (or null).
    * @param {string} token
+   * @param {{ cached?: boolean }} [options]
    * @returns {Promise<string|null>}
    */
-  async validate(token) {
-    const result = await this.validateWithDetails(token);
+  async validate(token, options) {
+    const result = await this.validateWithDetails(token, options);
     return result.userDid;
   }
 

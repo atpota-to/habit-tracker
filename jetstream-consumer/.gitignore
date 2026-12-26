@@ -4,3 +4,4 @@ node_modules/
 # cursor state (runtime)
 tracker-cursor.txt
 *.cursor.txt
+tracker-looks.json

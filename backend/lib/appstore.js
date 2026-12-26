@@ -122,11 +122,14 @@ function entitlementFromApple({ type = null, subtype = null, status = null, tx, 
 /**
  * Who a verify call may attach the transaction to. The session's DID only:
  * a token the backend issued to another DID, or a row another DID already
- * holds, is a conflict (409 other_account), never a move.
+ * holds, is a conflict (409 other_account), never a move. A purchase that
+ * carries a `token` we don't know and that nobody holds was a deleted
+ * account's: unclaimed, unless the person asked for it (`claim`, Restore).
  */
-function claimFor({ sessionDid, tokenDid, existingDid }) {
+function claimFor({ sessionDid, tokenDid, existingDid, token = null, claim = false }) {
   if (tokenDid) return tokenDid === sessionDid ? { did: sessionDid, claimed: false } : { conflict: 'other_account' };
   if (existingDid && existingDid !== sessionDid) return { conflict: 'other_account' };
+  if (token && !existingDid && claim !== true) return { unclaimed: true };
   return { did: sessionDid, claimed: !existingDid };
 }
 

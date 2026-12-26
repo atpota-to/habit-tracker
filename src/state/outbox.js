@@ -45,26 +45,24 @@ function db() {
   return p
 }
 
-function withStore(mode, fn) {
-  return db().then(
-    (d) =>
-      new Promise((resolve, reject) => {
-        let tx
-        try {
-          tx = d.transaction(STORE, mode)
-        } catch (e) {
-          // The browser closed the connection (Safari does, in the
-          // background): the next call opens another.
-          _dbp = null
-          throw e
-        }
-        const store = tx.objectStore(STORE)
-        const out = fn(store)
-        tx.oncomplete = () => resolve(out && out.result !== undefined ? out.result : undefined)
-        tx.onerror = () => reject(tx.error)
-        tx.onabort = () => reject(tx.error)
-      }),
-  )
+async function withStore(mode, fn) {
+  const opened = db()
+  const d = await opened
+  let tx
+  try {
+    tx = d.transaction(STORE, mode)
+  } catch {
+    // The browser closed the connection (Safari does, in the background):
+    // over another, once.
+    if (_dbp === opened) _dbp = null
+    tx = (await db()).transaction(STORE, mode)
+  }
+  return new Promise((resolve, reject) => {
+    const out = fn(tx.objectStore(STORE))
+    tx.oncomplete = () => resolve(out && out.result !== undefined ? out.result : undefined)
+    tx.onerror = () => reject(tx.error)
+    tx.onabort = () => reject(tx.error)
+  })
 }
 
 // What this page holds that the database wouldn't take: key -> { op, over }.

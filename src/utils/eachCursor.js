@@ -10,8 +10,9 @@ export async function eachCursor(page) {
   let cursor
   do {
     cursor = (await page(cursor)) || undefined
-    if (seen.has(cursor)) throw new Error('The list goes in a circle')
-    if (cursor) seen.add(cursor)
+    // By its words: JSON makes an object cursor a new one in every answer.
+    if (cursor && seen.has(String(cursor))) throw new Error('The list goes in a circle')
+    if (cursor) seen.add(String(cursor))
   } while (cursor)
 }
 
