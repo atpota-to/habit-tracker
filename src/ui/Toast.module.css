@@ -52,8 +52,11 @@
    bar was: a toast there would cover the sheet's last lines (often its one
    privacy sentence) and the controls just above its foot. While a sheet is
    open (not one on its way out, ui/Sheet.jsx), toasts sit at the top, over
-   the scrim. */
+   the scrim. So they do on the landing, over its name: its foot is the way
+   in, and the page ends right above that with its legal links, which nothing
+   could scroll clear of a toast. */
 @media (max-width: 999.98px) {
+  :global(html):has(main[data-screen='landing']) .region,
   :global(body):has(> [data-overlay]:not([data-overlay='closing'])) .region {
     top: calc(var(--safe-top) + var(--s-2));
     bottom: auto;

@@ -367,6 +367,7 @@ export default function NewGroup() {
             </Button>
             <Button
               full
+              data-final=""
               onClick={() => {
                 done.current = true
                 if (guard.state === 'blocked') guard.proceed()

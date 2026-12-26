@@ -300,7 +300,7 @@ export default function FilmSheet({ open, onClose, trackerUri, uri = null, film:
             <Button variant="secondary" onClick={() => setConfirm(false)}>
               Keep it
             </Button>
-            <Button full onClick={remove}>
+            <Button full data-final="" onClick={remove}>
               Delete
             </Button>
           </>

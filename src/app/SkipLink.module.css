@@ -2,7 +2,8 @@
   position: fixed;
   top: calc(var(--safe-top) + var(--s-2));
   left: var(--s-2);
-  z-index: var(--z-toast);
+  /* Over a toast at the top (the landing's): it shows only while it has focus. */
+  z-index: calc(var(--z-toast) + 1);
   display: inline-flex;
   align-items: center;
   min-height: var(--target);

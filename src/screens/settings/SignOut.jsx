@@ -71,7 +71,7 @@ export default function SignOut({ handleInHead = false }) {
             <Button variant="secondary" onClick={() => setAsking(false)} disabled={leaving}>
               Stay signed in
             </Button>
-            <Button full onClick={signOut} busy={leaving} busyLabel="Signing out">
+            <Button full data-final="" onClick={signOut} busy={leaving} busyLabel="Signing out">
               Sign out
             </Button>
           </>

@@ -36,6 +36,9 @@
  *   hooks/useResolvedDid.js, services/identityService.js   a handle whose
  *     lookup got no answer is not an account that is gone
  *   oauth-client-backend.js   asking for access given elsewhere learns of it
+ *   hooks/useAuth.js, screens/accounts/useSignOutOther.js   "Sign out again to
+ *     discard it." is answered once it could be read (utils/readFirst.js), and
+ *     the end of a double press signs nobody else out
  *   utils/images.js   no picked file goes up as it is: every one is drawn
  *     again, in the format that keeps it, under the cap
  *
@@ -1191,6 +1194,78 @@ await check('signing in: only an answer that says no account has the handle read
     for (const [who, a] of Object.entries(UNASKED)) eq(await asked(a), 'IdentityLookupError', who)
   } finally {
     globalThis.fetch = saved
+  }
+})
+
+/* ------------------------- "Sign out again to discard it.", a double press */
+
+/** The page's clock, in the check's hands: `at(ms)` moves it on. */
+function pressClock() {
+  let t = 5000
+  performance.now = () => t
+  return { at: (ms) => void (t += ms), done: () => void delete performance.now }
+}
+
+await check('a clock only this device has is discarded by a second press that was read, not by a double one', async () => {
+  // Running on a tracker in a space that hasn't loaded, so its session can't be saved.
+  device({ [`tracker-cache-v2-${ME}`]: JSON.stringify({ trackers: [], runningTimer: { trackerUri: `at://${ME}/space/to.atpota.tracker.personal/self/${ME}/to.atpota.tracker.time/reading`, startedAt: '2026-10-05T10:00:00.000Z' } }) })
+  const client = `
+    export class BackendOAuthClient {
+      userDid = '${ME}'
+      onAccountsChange() {} onDataDeleted() {} onChange() {} refreshAgents() {}
+      accounts() { return [] }
+      nextAccount() { return null }
+      async signOut() { return { next: null } }
+    }`
+  const down = async () => {
+    throw Object.assign(new Error('down'), { status: 503 })
+  }
+  const clock = pressClock()
+  try {
+    const { Auth, Store, Toasts } = await load({ Auth: 'src/hooks/useAuth.js', Store: 'src/state/trackerStore.js', Toasts: 'src/state/toastStore.js' }, { 'oauth-client-backend.js': client })
+    Store.initTrackers({ com: { atproto: { repo: { listRecords: down, getRecord: down, describeRepo: down }, space: {} } } }, ME, 'me.test')
+    const press = async (after) => {
+      clock.at(after)
+      return (await Auth.signOutEverywhere({ reload: false })).ok
+    }
+    eq(Store.isLocalClock(), true)
+    eq([await press(0), await press(120), await press(400)], [false, false, false], 'a double press, and a hasty third')
+    eq([await press(61000), await press(300)], [false, false], 'a minute on it is asked again')
+    eq([await press(300), Store.isLocalClock()], [true, false], 'the words were up 0.6 s: out, the clock with it')
+  } finally {
+    clock.done()
+    delete globalThis.localStorage
+  }
+})
+
+await check('signing out of another account: its clock is asked for the same way, and a double press takes one account', async () => {
+  const world = (globalThis.__world = { clocks: [MIRA], out: [] })
+  const useAuth = `
+    const w = globalThis.__world
+    export const useAuth = () => ({ signOutAccount: async (did, o) => {
+      if (!o.discardClock && w.clocks.includes(did)) return { ok: false, reason: 'clock' }
+      w.out.push(did)
+      return { ok: true }
+    } })`
+  const clock = pressClock()
+  try {
+    const M = await load({ Out: 'src/screens/accounts/useSignOutOther.js', React: 'react' }, { react: MINI_REACT, 'useAuth.js': useAuth })
+    const said = []
+    const h = M.React.renderHook(() => M.Out.useSignOutOther((words) => said.push(words)))
+    h.render()
+    const signOut = h.result
+    const [mira, sam] = [MIRA, SAM].map((did) => ({ did, handle: `${did.slice(8)}.test` }))
+    const press = async (after, account) => {
+      clock.at(after)
+      await signOut(account)
+      return world.out.length
+    }
+    eq([await press(0, mira), await press(120, mira), said.length], [0, 0, 1], 'asked once, a double press or not')
+    eq([await press(600, mira), said.at(-1)], [1, null], 'read, and pressed again')
+    eq([await press(120, sam), await press(600, sam)], [1, 2], 'the row that came up under the finger')
+    eq(world.out, [MIRA, SAM])
+  } finally {
+    clock.done()
   }
 })
 
