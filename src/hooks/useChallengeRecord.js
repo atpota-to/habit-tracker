@@ -6,7 +6,7 @@ import { isSpaceUri, spaceOfUri } from '../utils/spaceUri.js'
 import { isRecordNotFound } from '../utils/recordNotFound.js'
 import { useAuth } from './useAuth.js'
 import { useSignedOut } from './useSignedOut.js'
-import { groupChallengeByUri, loadGroupChallenges } from './useGroupsChallenges.js'
+import { groupChallengeByUri, groupChallengesOf, loadGroupChallenges, useGroupCacheVersion } from './useGroupsChallenges.js'
 
 /*
  * Reading a challenge you don't hold in the store: one you joined in someone
@@ -19,7 +19,9 @@ import { groupChallengeByUri, loadGroupChallenges } from './useGroupsChallenges.
  *     answering) means it is unreachable for now and is tried again next time.
  *   - A challenge in a group space is read across the group's members
  *     (useGroups#loadGroupChallenges, the BFF's /spaces/read): a member who
- *     isn't its owner holds nothing of it in their own repo.
+ *     isn't its owner holds nothing of it in their own repo. That read keeps
+ *     the only copy, so when a group is read again its challenge's page says
+ *     what its lists say.
  *   - Public challenges read are kept on this device per account, so a
  *     joined one still opens offline (it is a public record already).
  *   - Signed out (a visitor, P6.19) a public challenge reads as above; one
@@ -28,7 +30,7 @@ import { groupChallengeByUri, loadGroupChallenges } from './useGroupsChallenges.
  */
 
 const PUBLIC_URI = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/
-const session = new Map() // uri → { uri, value } | null (gone), read this session
+const session = new Map() // uri → { uri, value } | null (gone), a public one read this session
 const unreachable = new Set() // uris whose last read failed without saying it was gone
 const inflight = new Map()
 const listeners = new Set()
@@ -52,8 +54,8 @@ const writeStored = () => keepChallenges('reads', storedFor, stored)
  * read yet). `did` (the signed-in account) also looks in this device's copy.
  */
 export function cachedChallenge(uri, did = storedFor) {
-  if (session.has(uri)) return session.get(uri)
   if (isSpaceUri(uri)) return groupChallengeByUri(uri) || undefined
+  if (session.has(uri)) return session.get(uri)
   loadStored(did)
   return stored[uri] ? { uri, value: stored[uri] } : undefined
 }
@@ -61,6 +63,12 @@ export function cachedChallenge(uri, did = storedFor) {
 /** 'ready' | 'gone' | 'unreachable' | 'loading' | 'unread' for a uri not in the store. */
 export function readState(uri) {
   if (inflight.has(uri)) return 'loading'
+  const group = isSpaceUri(uri) && groupChallengesOf(spaceOfUri(uri))
+  if (group) {
+    if (group.challenges.some((c) => c.uri === uri)) return 'ready'
+    // Only a whole, successful read of the group says it is gone.
+    return group.status === 'ready' && !group.partial ? 'gone' : 'unreachable'
+  }
   if (session.has(uri)) return session.get(uri) ? 'ready' : 'gone'
   if (unreachable.has(uri)) return 'unreachable'
   return 'unread'
@@ -72,22 +80,17 @@ export function readState(uri) {
  */
 export function readChallenge(uri, { oauthClient = null, did = null, force = false } = {}) {
   if (!uri) return Promise.resolve(null)
+  const inSpace = isSpaceUri(uri)
+  if (!force && inSpace && ['ready', 'gone'].includes(readState(uri))) return Promise.resolve(groupChallengeByUri(uri))
   if (!force && session.has(uri)) return Promise.resolve(session.get(uri))
   if (inflight.has(uri)) return inflight.get(uri)
   loadStored(did)
   let p
-  if (isSpaceUri(uri)) {
+  if (inSpace) {
     p = loadGroupChallenges(oauthClient, spaceOfUri(uri), { force }).then((out) => {
-      const found = out?.challenges?.find((c) => c.uri === uri) || null
-      if (found) {
-        session.set(uri, { uri, value: found.value })
-        unreachable.delete(uri)
-        return session.get(uri)
-      }
-      // Only a whole, successful read of the group says it is gone.
-      if (out?.status === 'ready' && !out.partial) session.set(uri, null)
-      else unreachable.add(uri)
-      return null
+      // No answer to look at: nobody here can read a space.
+      if (!out) unreachable.add(uri)
+      return groupChallengeByUri(uri)
     })
   } else {
     const m = PUBLIC_URI.exec(uri)
@@ -128,6 +131,7 @@ export function readChallenge(uri, { oauthClient = null, did = null, force = fal
 
 /** Re-render when any read lands. */
 export function useChallengeReads() {
+  useGroupCacheVersion()
   return useSyncExternalStore(
     (l) => {
       listeners.add(l)
