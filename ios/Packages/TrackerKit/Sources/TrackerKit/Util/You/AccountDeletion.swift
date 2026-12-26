@@ -140,7 +140,7 @@ public enum AccountDeletion {
         if code == "SCOPE_MISSING" { return error.base ? .halt(.scope) : .without }
         if deactivated.contains(code) { return .halt(.deactivated) }
         if barred.contains(code) { return .halt(.barred) }
-        let isAnswer = error.status.map { !isTransientStatus($0) } ?? false
+        let isAnswer = !isUnclear(error) && error.status.map { !isTransientStatus($0) } ?? false
         switch ask {
         case .read:
             return tries <= pauses.count ? .again(pauses[tries - 1]) : .halt(.hostSilent)
@@ -150,6 +150,16 @@ public enum AccountDeletion {
             if isAnswer { return .refused }
             return tries < 3 ? .again(pauses[tries - 1]) : .unanswered
         }
+    }
+
+    /// An answer that isn't the host's word: a page, or nothing, from a server
+    /// in front of it while it is away. Our server names those to a write
+    /// (backend/lib/unclear-answer.js); one from in front of our server has no
+    /// name. As good as no answer: nothing was refused, and nothing is known to
+    /// be gone.
+    static func isUnclear(_ error: XRPCError) -> Bool {
+        guard let code = error.code, !code.isEmpty else { return [403, 404, 405, 410].contains(error.status) }
+        return code == "HOST_UNCLEAR"
     }
 
     /// What a failed call to our server says of whether it did its part.
@@ -195,7 +205,7 @@ public enum AccountDeletion {
     /// the sign-in, the host's limit or the account itself.
     static func saysGone(_ error: any Error) -> Bool {
         let error = XRPCError(error), code = error.code ?? ""
-        guard let status = error.status, (400 ..< 500).contains(status), !isTransientStatus(status), status != 401 else { return false }
+        guard let status = error.status, (400 ..< 500).contains(status), !isTransientStatus(status), status != 401, !isUnclear(error) else { return false }
         return code != "SCOPE_MISSING" && !deactivated.contains(code) && !barred.contains(code)
     }
 
