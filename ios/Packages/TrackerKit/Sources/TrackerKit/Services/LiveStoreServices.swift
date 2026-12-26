@@ -66,10 +66,14 @@ public struct LiveStoreServices: StoreServices {
         await trackers.loadBskyProfileRecord(did: did)
     }
 
-    public func getRecord(did: String, collection: String, rkey: String) async throws -> JSONObject? {
+    public func getRecord(did: String, collection: String, rkey: String) async throws -> RepoRecord? {
         try await answered {
             do {
-                return try await client.agent.getRecord(repo: did, collection: collection, rkey: rkey).value
+                let held = try await client.agent.getRecord(repo: did, collection: collection, rkey: rkey)
+                return held.value.map {
+                    RepoRecord(uri: held.uri ?? buildAtUri(did: did, collection: collection, rkey: rkey), rkey: rkey,
+                               cid: held.cid, collection: collection, value: $0)
+                }
             } catch where isRecordNotFound(error) {
                 return nil
             }
@@ -102,8 +106,10 @@ public struct LiveStoreServices: StoreServices {
 
     // MARK: Writes, as the account they name
 
-    public func putRecord(did: String, collection: String, rkey: String, record: JSONObject) async throws {
-        try await answered { _ = try await client.agent(as: did).putRecord(repo: did, collection: collection, rkey: rkey, record: record) }
+    public func putRecord(did: String, collection: String, rkey: String, record: JSONObject, swap: SwapRecord?) async throws {
+        try await answered {
+            _ = try await client.agent(as: did).putRecord(repo: did, collection: collection, rkey: rkey, record: record, swap: swap)
+        }
     }
 
     public func deleteRecord(did: String, collection: String, rkey: String) async throws {

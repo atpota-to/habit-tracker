@@ -31,7 +31,7 @@ extension TrackerStore {
         let generation = generation
         let host: JSONObject?
         do {
-            host = try await services.getRecord(did: op.did, collection: op.collection, rkey: op.rkey)
+            host = try await services.getRecord(did: op.did, collection: op.collection, rkey: op.rkey)?.value
         } catch {
             if !isRecordNotFound(error), retryable(error, online: isOnline) { throw error }
             return false

@@ -143,6 +143,7 @@ public extension TrackerStore {
         partsSwept = []
         folderPartsSwept = []
         areasDeletedHere = []
+        areaPartsTaken = [:]
         deletedRows = []
         syncing = []
         isStoppingClock = false

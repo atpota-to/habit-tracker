@@ -1109,7 +1109,8 @@ export function suggestedLabel(tracker, metric) {
   const sup = (most ? SUP_MAX : SUP_MIN)[dim]
   let words
   if (substrate === 'number') words = !sup ? (most ? 'Best day' : 'Lowest day') : ALONE.has(dim) ? sup : `${sup} day`
-  else if (substrate === 'time') words = `${sup} ${choice ? `${noun} session` : 'session'}`
+  // A session has no columns, so a metric naming one has no word for its most.
+  else if (substrate === 'time') words = [sup, choice ? noun : '', 'session'].filter(Boolean).join(' ')
   else if (!sup) words = `${most ? 'Most' : 'Least'} ${noun}`
   else if (ALONE.has(dim)) words = sup
   else {

@@ -115,7 +115,7 @@ enum GameFixtures {
     }
 
     /// Node: a drawn match decides nothing; the column's scale and unit; a
-    /// count with no column has no best; an unnamed opponent isn't head to
+    /// count needs no column; an unnamed opponent isn't head to
     /// head.
     @Test func otherRecords() {
         let mean = F.tracker(["scoring": ["key": "s", "aggregation": "mean"],
@@ -125,10 +125,27 @@ enum GameFixtures {
         #expect(r.best == 1.85 && r.bestText == "1.85 pts" && r.winPct == nil && r.draws == 1 && r.headToHead == [])
         let count = Self.g.matchRecord(F.tracker(["scoring": ["aggregation": "count"]]),
                                        [F.entry("a", ["result": "win", "rounds": [[:], [:]]])])
-        #expect(count.best == nil && count.bestText == "" && count.winPct == 100)
+        #expect(count.best == 2 && count.bestText == "2 rounds" && count.winPct == 100)
         // 2 of 3 is 67%.
         let three = ["win", "win", "loss"].map { F.entry("a", ["result": .string($0)]) }
         #expect(Self.g.matchRecord(F.darts, three).winPct == 67)
+    }
+
+    /// Its rounds counted, which needs no column: read as the scorecard
+    /// totals it. With no column to add up it has no score.
+    @Test func aMatchScoredByItsRounds() {
+        let scored = { (scoring: JSONValue, format: JSONValue) in F.tracker(["scoring": scoring, "format": format, "roundFields": []]) }
+        let solo = scored(["aggregation": "count"], "solo"), versus = scored(["aggregation": "count"], "versus")
+        let three: JSONObject = ["rounds": [["index": 0], ["index": 1], ["index": 2]]]
+        let match = F.entry("c", three)
+        #expect(Self.g.matchReading(solo, match) == "3" && Self.g.matchReading(versus, match) == "3–3")
+        #expect(Self.g.matchReading(solo, match, liveRkey: "c") == "In play · 3")
+        let record = Self.g.matchRecord(solo, [F.entry("d", three.merging(["endedAt": "2026-10-18T10:00:00Z"]) { $1 })])
+        #expect(record.best == 3 && record.bestText == "3 rounds")
+        #expect(Self.g.matchReading(scored(["aggregation": "sum"], "solo"), match) == "Unfinished")
+        #expect(Self.g.matchRecord(scored([:], "solo"), [match]).best == nil)
+        // It still ends with no result of its own.
+        #expect(GameModel.derivedResult(versus, EntryValue(raw: three)) == nil)
     }
 
     // MARK: One match

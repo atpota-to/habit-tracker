@@ -150,9 +150,10 @@ export function runOut(targetDate, now = new Date()) {
 /**
  * The goal clause of a tracker's spec line: "goal 30m a day",
  * "goal 20 km a week", "goal every day", "goal 3 times a week",
- * "goal under 2 a day". null for an open tracker.
+ * "goal under 2 a day". null for an open tracker. `now`: a date in another
+ * year than its says which.
  */
-export function goalClause(tracker) {
+export function goalClause(tracker, { now = new Date() } = {}) {
   const g = goalOf(tracker)
   if (!g || g.type == null) return null
   const substrate = substrateOf(tracker)
@@ -187,7 +188,7 @@ export function goalClause(tracker) {
   // A goal that builds over time may name a date to reach it by, and count
   // from its start (D-30): "goal 24 books in all by 31 Dec", "goal 24
   // books from 1 Jan to 31 Dec".
-  const span = goalSpan(tracker, g, agg)
+  const span = goalSpan(tracker, g, agg, now)
   const dated = (words) => (span ? `${words} ${span}` : words)
   if (agg === 'latest') return dated(head)
   const scoped = g.scope === 'current' ? SCOPE_WORD[g.period] : ''

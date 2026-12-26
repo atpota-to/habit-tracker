@@ -127,13 +127,9 @@ extension TrackerStore {
         timerConflicts = Analytics.findSessionConflicts(entriesByTracker)
     }
 
-    /// The order an Undo leaves a tracker's rows in: by when each was made.
+    /// Back in its day's place, as a load orders them.
     private func putBack(_ row: RepoRecord, in trackerUri: String) {
-        let keyed = (entries(for: trackerUri) + [row]).map { held in
-            let made = held.value["createdAt"]
-            return (key: jsTruthy(made) ? jsString(made) : held.rkey, row: held)
-        }
-        entriesByTracker[trackerUri] = keyed.stableSorted { jsLocaleCompare($0.key, $1.key) < 0 }.map(\.row)
+        entriesByTracker[trackerUri] = (entries(for: trackerUri) + [row]).inEntryOrder()
     }
 }
 

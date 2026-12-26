@@ -17,7 +17,7 @@ import { substrateOf, usesDayRkey, usesTidRkey, isConnectable, goalOf } from '..
 import { deriveGoalStatus } from '../utils/goals.js'
 import { hasPlan, restartedGoal } from '../utils/goalPace.js'
 import { dayStamp, stampDay } from '../utils/dates.js'
-import { goalPartsHold, stepsInOrder } from '../utils/project.js'
+import { goalPartsHold, nextStepOrder, stepsInOrder } from '../utils/project.js'
 import { dailyDurationTotals, dailyItemCounts, findSessionConflicts, gameSessionTotal, deriveGameResult } from '../utils/analytics.js'
 import { cricketState, deriveCricketResult } from '../utils/cricket.js'
 import { formatDuration } from '../utils/duration.js'
@@ -321,6 +321,7 @@ export function resetTrackers({ forgetSnapshot = false, keepDeviceSubscription =
   _partsSwept.clear()
   _folderPartsSwept.clear()
   _areasDeletedHere.clear()
+  _areaPartsTaken.clear()
   _partsDecidedAway.clear()
   _partsDropped.clear()
   _sent.clear()
@@ -726,6 +727,7 @@ export async function load() {
     if (partsRead) for (const k of [..._partsDecidedAway]) if (k.startsWith(C_.entryPart + '::')) _partsDecidedAway.delete(k)
     if (partsRead) _partsDropped.clear()
     if (folderPartsRead) for (const k of [..._partsDecidedAway]) if (k.startsWith(C_.folderPart + '::')) _partsDecidedAway.delete(k)
+    if (folderPartsRead) _areaPartsTaken.clear()
     set({ status: 'ready', ...slices, runningTimer: clock.running, timerConflicts, partsAt: partsRead ? Date.now() : state.partsAt, folderPartsAt: folderPartsRead ? Date.now() : state.folderPartsAt, loadedAt: partial ? state.loadedAt : Date.now(), settledAt: Date.now(), error: null })
     persist()
     if (goneParts.length) deleteParts(goneParts).catch(() => {})
@@ -1027,6 +1029,12 @@ async function deleteParts(parts) {
 // deleteParts, partRowFor or partRecordUri: those are a row's part's.
 const _folderPartsSwept = new Set()
 const _areasDeletedHere = new Set() // rkeys of areas deleted in this session (their Undo may still come)
+// The parts this device deleted with an area's last private member, by the
+// area's rkey (writeArea). One known to be gone needs no read before it is
+// written again (areaGateFor), so an Undo before the parts are read isn't
+// refused. Forgotten once a load reads the parts, or a refused folder write
+// leaves the host's in doubt.
+const _areaPartsTaken = new Map()
 async function deleteFolderParts(parts) {
   for (const p of parts) {
     const sp = spaceOf(p)
@@ -1715,6 +1723,8 @@ async function _drainOutbox() {
   // write's decision, or held for a later pass behind a newer write of
   // their entry or folder.
   const skip = new Set()
+  // The ids of ops this pass leaves queued for a later one, going on with the rest.
+  const held = new Set()
   for (let i = 0; i < ops.length; i++) {
     const op = ops[i]
     if (gen !== sessionGen) return
@@ -1761,11 +1771,19 @@ async function _drainOutbox() {
         continue
       }
       if (gen !== sessionGen) return
-      // A check-in occurrence is merged with the PDS copy first (_occSeen).
       const occurrence = isOccurrencePut(op)
-      const record = occurrence ? await mergedOccurrence(op) : op.record
-      if (gen !== sessionGen) return
-      if (op.type === 'put') {
+      let record = op.record
+      if (occurrence) {
+        // A check-in occurrence is merged with the PDS copy first (_occSeen).
+        record = await putMergedOccurrence(op, gen)
+        if (!record) {
+          if (gen !== sessionGen) return
+          // Another device kept writing it. Nothing queued needs this one
+          // first, so the rest goes on and this waits for the next flush.
+          held.add(op.id)
+          continue
+        }
+      } else if (op.type === 'put') {
         if (op.space) {
           await agent.com.atproto.space.putRecord({ space: op.space, repo: did, collection: op.collection, rkey: op.rkey, record: op.record })
         } else {
@@ -1833,6 +1851,7 @@ async function _drainOutbox() {
       // store's part (holdSentPart), and one that drops a row's lets go of
       // the part held for it (unholdDroppedPart).
       if (partCollectionOf(op) && !mayHaveLanded(op)) _refusedSince.add(tagKey(op.key, sinceOf(op)))
+      if (op.collection === C_.folder) _areaPartsTaken.clear()
       if (partCollectionOf(op)) set(op.collection === C_.folder ? { folderPartsAt: null } : { partsAt: null })
       let decided = null
       try {
@@ -1873,8 +1892,9 @@ async function _drainOutbox() {
   // Every op this pass read was written or dropped, so what's left was queued
   // (or replaced, deleteOpIf) while it ran. The flush its enqueue scheduled may
   // have fired mid-drain and only joined this one (flush() hands back the
-  // in-flight promise), so nothing else would pick it up: drain again.
-  if (left > 0) scheduleFlush()
+  // in-flight promise), so nothing else would pick it up: drain again. Not
+  // for an op this pass left on purpose: at once is what didn't work.
+  if (left > 0 && (!held.size || (await outbox.getOps(did)).some((o) => !held.has(o.id)))) scheduleFlush()
 }
 
 async function bumpPending() {
@@ -2319,7 +2339,8 @@ export function folderPartOf(folder) {
 }
 /** Whether an area's part may be written now: utils/areas.js#areaPartGate ('ready' | 'loading' | 'unavailable'). */
 export function areaGateFor(folder) {
-  return areaPartGate({ partSpace: privatePartSpace(), held: !!folderPartOf(folder), read: state.folderPartsAt != null })
+  const known = !!folderPartOf(folder) || _areaPartsTaken.has(folderRkeyOf(folder))
+  return areaPartGate({ partSpace: privatePartSpace(), held: known, read: state.folderPartsAt != null })
 }
 /**
  * An area's members by the join rule (utils/areas.js#areaMembers): its
@@ -2722,6 +2743,8 @@ export function previewTrackerShare(tracker, { share, visibility } = {}) {
 // increment-style presets like "+1 coffee"); the default overwrites it. All
 // Number writers stamp trackerKind:'number' and are gated on usesDayRkey — List
 // and Dataset entries are TID pages (append), never per-day upserts.
+// `opts.note` is the note given with it; with none a day logged again keeps its
+// own, and `opts.presetNote` (a quick pick's) is only for a day that has none.
 export async function logNumber(tracker, value, opts = {}) {
   if (noAccount()) return { ok: false }
   if (!usesDayRkey(tracker)) return { ok: false } // list/dataset append via addListEntry/addRow
@@ -2735,11 +2758,9 @@ export async function logNumber(tracker, value, opts = {}) {
   const date = opts.date || svc.todayLocalDate()
   const collection = svc.TRACKER_COLLECTIONS.entry
   const rkey = await deterministicEntryRkey(tracker.uri, date)
+  const existing = (state.entriesByTracker[tracker.uri] || []).find((x) => x.value?.date === date)
   let next = value
-  if (opts.op === 'add') {
-    const existing = (state.entriesByTracker[tracker.uri] || []).find((x) => x.value?.date === date)
-    next = (Number(existing?.value?.value) || 0) + value
-  }
+  if (opts.op === 'add') next = (Number(existing?.value?.value) || 0) + value
   // Guardrails: block a day's datapoint that falls outside the tracker's bounds
   // (a hard cap / daily limit) before it ever hits local state or the outbox.
   const guard = checkGuardrail(tracker.value?.entry, next, tracker.value?.scale || 0, tracker.value?.unit, tracker)
@@ -2756,7 +2777,8 @@ export async function logNumber(tracker, value, opts = {}) {
     visibility: tracker.value?.visibility || 'unlisted',
     createdAt: nowIso(),
   }
-  if (opts.note) record.note = opts.note
+  const note = opts.note || existing?.value?.note || opts.presetNote
+  if (note) record.note = note
   // A brand-new day entry (not a re-log / +add on an existing day) is what
   // counts toward the auto-share cadence, so a day's increments don't spam. The
   // prior all-time max (before this entry) drives personal-record detection.
@@ -2771,11 +2793,10 @@ export async function logNumber(tracker, value, opts = {}) {
 }
 
 // Log a tracker's user-defined quick-log preset (value is a scaled integer). An
-// optional caller-supplied `note` overrides any note baked into the preset.
+// optional caller-supplied `note` replaces the day's; the preset's own doesn't.
 export function applyPreset(tracker, preset, note) {
   if (!preset || preset.value == null) return Promise.resolve()
-  const n = note != null && String(note).trim() ? String(note).trim() : preset.note
-  return logNumber(tracker, preset.value, { op: preset.op === 'add' ? 'add' : 'set', note: n })
+  return logNumber(tracker, preset.value, { op: preset.op === 'add' ? 'add' : 'set', note: String(note ?? '').trim(), presetNote: preset.note })
 }
 
 export async function clearDay(tracker, date) {
@@ -2886,7 +2907,9 @@ async function _writeCounter(tracker, date, value, opts) {
     // count climbs; only the first write of the day stamps a fresh timestamp.
     createdAt: existing?.value?.createdAt || nowIso(),
   }
-  if (opts.note) record.note = opts.note
+  // The day's note stays under a tap, as its createdAt does.
+  const note = opts.note || existing?.value?.note
+  if (note) record.note = note
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: upsertEntryByDate(state.entriesByTracker[tracker.uri], { rkey, value: record }, date) } })
   persist()
   await enqueuePut(collection, rkey, record)
@@ -4036,9 +4059,7 @@ export async function restoreEntry(tracker, entry) {
   // went private or off. Asked before anything changes.
   const priorRoute = storedPublicRoute(remembered, entry)
   if (entry.value.route !== undefined && refusesPublicRow(entry.value, undefined, priorRoute)) return
-  const next = [...list, entry].sort((a, b) =>
-    String(a.value?.createdAt || a.rkey).localeCompare(String(b.value?.createdAt || b.rkey)),
-  )
+  const next = [...list, entry].sort(byEntryTime)
   const entriesByTracker = { ...state.entriesByTracker, [tracker.uri]: next }
   // A restored time session may bring a double stop back (its card, not its toast).
   const timed = entry.value?.trackerKind === 'time'
@@ -4070,7 +4091,7 @@ async function restoreSplitRow(tracker, entry, remembered, list) {
   const { entry: publicRecord, part } = unjoinRow(row)
   const partSpace = part ? spaceOf(row.part) : null
   const partRow = part && isPersonalSpaceUri(partSpace, did) ? partRowFor(partSpace, entry.rkey, part, row.part.cid ?? null) : null
-  const next = [...list, row].sort((a, b) => String(a.value?.createdAt || a.rkey).localeCompare(String(b.value?.createdAt || b.rkey)))
+  const next = [...list, row].sort(byEntryTime)
   set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: next }, ...(partRow ? { entryParts: withPartRow(state.entryParts, partRow) } : {}) })
   persist()
   // Back where it was stored, in one outbox transaction (the backstop refuses
@@ -4191,7 +4212,7 @@ export function toggleMilestone(tracker, milestoneId) {
 }
 export function addMilestone(tracker, title) {
   const cur = currentTracker(tracker.uri) || tracker
-  const ms = [...(cur.value.milestones || []), { id: generateRkey(), title, done: false, order: (cur.value.milestones || []).length }]
+  const ms = [...(cur.value.milestones || []), { id: generateRkey(), title, done: false, order: nextStepOrder(cur.value.milestones) }]
   return putProject(cur, ms)
 }
 // Add a LINKED milestone: completion tracks another tracker's goal, so NO `done`
@@ -4200,7 +4221,7 @@ export function addLinkedMilestone(tracker, { trackerUri, title }) {
   if (!trackerUri) return Promise.resolve({ ok: false })
   const cur = currentTracker(tracker.uri) || tracker
   if (refuseLink(cur, trackerUri)) return Promise.resolve({ ok: false })
-  const ms = [...(cur.value.milestones || []), { id: generateRkey(), title, trackerUri, order: (cur.value.milestones || []).length }]
+  const ms = [...(cur.value.milestones || []), { id: generateRkey(), title, trackerUri, order: nextStepOrder(cur.value.milestones) }]
   return putProject(cur, ms)
 }
 // Change or clear a milestone's linked target. A non-empty trackerUri (re)links
@@ -4433,10 +4454,11 @@ export async function copyTracker(substrate, record, source, opts = {}) {
   // original's entries, so the same plan runs from today, its date and
   // checkpoints moved with it (goalPace#restartedGoal: "24 books from 1 Jan
   // to 31 Dec" copied on 17 Dec runs to 16 Dec next year). A start with no
-  // plan is today's.
+  // plan is today's. `opts.now`: the clock of the page that asked, else this one.
+  const now = opts.now || new Date()
   if (fields.goal && hasPlan({ substrate, value: fields }, fields.goal)) {
-    fields.goal = restartedGoal({ substrate, value: { ...fields, createdAt } }, { now: new Date() })
-  } else if (fields.goal?.startDate) fields.goal = { ...fields.goal, startDate: dayStamp(svc.todayLocalDate(new Date())) }
+    fields.goal = restartedGoal({ substrate, value: { ...fields, createdAt } }, { now })
+  } else if (fields.goal?.startDate) fields.goal = { ...fields.goal, startDate: dayStamp(svc.todayLocalDate(now)) }
   if (source?.uri) {
     fields.source = { uri: source.uri }
     if (source.did) fields.source.did = source.did
@@ -4827,7 +4849,7 @@ async function writeArea(cur, order, extra = {}) {
   let heldCopy = null
   if (split.part === 'put' && gate === 'ready') {
     if (_partsDecidedAway.delete(`${C_.folderPart}::${rkey}`) || !held || !sameList(uriList(held.value?.members), split.partMembers)) {
-      const value = folderPartFor(cur, split.partMembers, { prior: held?.value })
+      const value = folderPartFor(cur, split.partMembers, { prior: (held || _areaPartsTaken.get(rkey))?.value })
       if (value) partRow = { uri: folderPartUri(partSpace, cur), cid: held?.cid ?? null, rkey, space: partSpace, value }
     }
   } else if (split.part === 'delete' && held) dropPart = held
@@ -4847,6 +4869,8 @@ async function writeArea(cur, order, extra = {}) {
   if (partRow) patch.folderParts = withPartRow(state.folderParts, partRow)
   else if (dropPart) patch.folderParts = withoutPartRow(state.folderParts, partRkey(dropPart), spaceOf(dropPart))
   else if (heldCopy) patch.folderParts = withPartRow(state.folderParts, heldCopy)
+  if (partRow) _areaPartsTaken.delete(rkey)
+  else if (dropPart) _areaPartsTaken.set(rkey, dropPart)
   if (Object.keys(patch).length) {
     set(patch)
     persist()
@@ -4927,7 +4951,8 @@ export function toggleFolderMember(folder, memberUri) {
 // Deleting an area deletes its private part too, where a part may be written
 // (areaGateFor 'ready'): the one held, else (the parts read whole this
 // session, none held for it) one made since on another device, blindly (a
-// part that isn't there is no failure). Elsewhere no part is deleted: before
+// part that isn't there is no failure). Elsewhere no part is deleted (nor
+// where this device deleted it already, _areaPartsTaken): before
 // the parts are read ('loading') Undo couldn't put back one this device
 // hasn't seen, and where spaces don't work ('unavailable') the part is never
 // written; the copy held here is dropped (Undo puts it back), and the sweep
@@ -4946,7 +4971,7 @@ export async function deleteFolder(folder) {
   }
   const rkey = folderRkeyOf(cur)
   const held = folderPartOf(cur)
-  const partSpace = areaGateFor(cur) === 'ready' ? held?.space || privatePartSpace() : null
+  const partSpace = areaGateFor(cur) === 'ready' && (held || state.folderPartsAt != null) ? held?.space || privatePartSpace() : null
   if (!partSpace) _areasDeletedHere.add(rkey)
   set({ folders: state.folders.filter((f) => f.uri !== cur.uri), ...(held ? { folderParts: withoutPartRow(state.folderParts, partRkey(held), spaceOf(held)) } : {}) })
   persist()
@@ -5923,26 +5948,49 @@ function noteOccurrencesSeen(records, local) {
 }
 
 const isOccurrencePut = (op) => op.type === 'put' && !op.space && op.collection === svc.TRACKER_COLLECTIONS.checkin
+// The PDS refused a put because the record isn't the version it named.
+const isSwapRefused = (e) => e?.code === 'InvalidSwap' || (e?.status === 400 && /record was at/i.test(String(e?.message || '')))
 
 // The record an occurrence put writes: this device's copy merged with the
 // PDS's (utils/checkinFlowMerge.js), so another device's answers, entries
-// and finishedAt survive. A read that fails for good writes this device's
-// copy as before; a retryable failure leaves the op queued.
+// and finishedAt survive. `swap` is the version it was merged from, as
+// putRecord's `swapRecord` takes it: a cid (undefined where the host gave
+// none), or null for no record, so one the read didn't show is never written
+// over. A retryable failure leaves the op queued.
 async function mergedOccurrence(op) {
-  let server = null
+  let held = null
   try {
-    const res = await agent.com.atproto.repo.getRecord({ repo: did, collection: op.collection, rkey: op.rkey })
-    server = res?.data?.value || null
+    held = (await agent.com.atproto.repo.getRecord({ repo: did, collection: op.collection, rkey: op.rkey }))?.data
   } catch (e) {
-    if (!isRecordNotFound(e)) {
-      if (retryable(e)) throw e
-      return op.record
-    }
+    if (!isRecordNotFound(e) && retryable(e)) throw e
   }
-  if (!server) return op.record
+  const server = held?.value || null
+  if (!server) return { record: op.record, swap: null }
   const base = _occSeen.has(op.rkey) ? _occSeen.get(op.rkey) : op.base ?? null
   const merged = mergeOccurrenceValues(op.record, server, base)
-  return namesSpace(merged) ? op.record : merged
+  return { record: namesSpace(merged) ? op.record : merged, swap: held.cid || undefined }
+}
+
+// How many times one pass reads, merges and writes an occurrence that keeps
+// changing on the PDS between the read and the put.
+const OCCURRENCE_TRIES = 5
+
+// Writes an occurrence over the version it was merged from, never over one
+// that landed since: then it is read and merged again. Resolves to the record
+// written, or null when it wasn't: the session changed, or it was still
+// changing after the last try.
+async function putMergedOccurrence(op, gen) {
+  for (let i = 0; i < OCCURRENCE_TRIES; i++) {
+    const { record, swap } = await mergedOccurrence(op)
+    if (gen !== sessionGen) return null
+    try {
+      await agent.com.atproto.repo.putRecord({ repo: did, collection: op.collection, rkey: op.rkey, record, ...(swap === undefined ? {} : { swapRecord: swap }) })
+      return record
+    } catch (e) {
+      if (gen !== sessionGen || !isSwapRefused(e)) throw e
+    }
+  }
+  return null
 }
 
 // After an occurrence put: what the PDS holds now is what this device saw.

@@ -649,8 +649,9 @@ the part is read, its own order wins.
 - **The part is deleted when no private member is left**, and only a part
   the store holds: an edit never deletes a part this session didn't read.
 - **The gate** (`areaGateFor`, `areas.js#areaPartGate`). A part may be
-  written once it is held or the personal space's parts were read whole
-  this session (`'ready'`). Before that, while the personal space exists
+  written once it is held, or this device deleted it this session with its
+  last private member (so an Undo then isn't refused), or the personal
+  space's parts were read whole this session (`'ready'`). Before that, while the personal space exists
   (`'loading'`: a part written from what this device knows could clobber
   another device's), and where there is no part space (`'unavailable'`), an
   edit writes only the folder and leaves the part as it is, and a private
