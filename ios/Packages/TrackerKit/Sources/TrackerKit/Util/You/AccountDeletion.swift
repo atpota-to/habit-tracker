@@ -152,10 +152,10 @@ public enum AccountDeletion {
         }
     }
 
-    /// Whether the host itself said no. A server in front of it said
-    /// `HOST_UNCLEAR` (backend/lib/unclear-answer.js), which refuses nothing.
+    /// Whether the host itself said no. A server in front of it (`isUnclear`:
+    /// `HOST_UNCLEAR`, or no name) refuses nothing.
     private static func isHostsNo(_ error: XRPCError) -> Bool {
-        error.status.map { !isTransientStatus($0) } ?? false && error.code != "HOST_UNCLEAR"
+        error.status.map { !isTransientStatus($0) } ?? false && !isUnclear(error)
     }
 
     /// What a failed call to our server says of whether it did its part.

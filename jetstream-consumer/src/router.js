@@ -11,6 +11,8 @@ import { inOrder, isNewer } from './order.js';
 
 /** `accounts` is accounts.js's; `counts` gets `matched`. Returns the handler: a promise, or nothing when the event is done with. */
 export function createRouter({ accounts, counts = { matched: 0 } }) {
+  const renames = new Map(); // did -> the handle it is to have, while a change waits its turn
+
   function onCommit(def, event) {
     const { did, commit } = event;
     const uri = makeUri(did, def.nsid, commit.rkey);
@@ -51,7 +53,15 @@ export function createRouter({ accounts, counts = { matched: 0 } }) {
     }
     if (event.kind === 'identity') {
       const handle = event.identity?.handle;
-      return handle && isTracked(did) ? inOrder(did, () => onIdentity(did, handle)) : undefined;
+      if (!handle || !isTracked(did)) return undefined;
+      const waits = renames.has(did);
+      renames.set(did, handle);
+      if (waits) return undefined; // the change that is due takes the newest
+      return inOrder(did, () => {
+        const newest = renames.get(did);
+        renames.delete(did);
+        return onIdentity(did, newest);
+      });
     }
     return event.kind === 'account' ? accounts.onAccount(event) : undefined;
   };

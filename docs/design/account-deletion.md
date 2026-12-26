@@ -245,7 +245,7 @@ it. It needs no network.
 | State | On screen (§13) | What it does | Next |
 |---|---|---|---|
 | **Page** | both ways | nothing | Confirm |
-| **Confirm** | the sheet | "Delete it all" first asks `/oauth/session` afresh, not a cache: `authenticated` and `capabilities.accountDeletion: true`. Anything else and nothing has begun: "Our server isn’t answering, so nothing is deleted yet." Then the flag, then this device is held still (§7). A page that was left before the answer begins nothing; nor does a press in the sheet’s first 0.6 s, the end of a double press on what opened it | Records |
+| **Confirm** | the sheet | "Delete it all" first asks `/oauth/session` afresh, not a cache: `authenticated` and `capabilities.accountDeletion: true`. Anything else and nothing has begun: "Our server isn’t answering, so nothing is deleted yet." Then the flag, then this device is held still (§7). A press answers for the account the sheet asked about: once the app has gone on as another one, nothing begins. A page that was left before the answer begins nothing; nor does a press in the sheet’s first 0.6 s, the end of a double press on what opened it | Records |
 | **Question** | "Go on deleting?" | where every launch, reload and sign-in with a flag begins | Go on: Records. Stop |
 | **Records** | the bar, "640 of 1,316 deleted" | §5: rounds, until the host lists nothing of ours | Spaces |
 | **Spaces** | "Deleting your private spaces." | §6 | Server |
@@ -401,8 +401,8 @@ record of §3.1 the store holds for the bar. While `deleted <= total`: "640 of
 | 403 `SCOPE_MISSING`, `base: true` | "Sign in again first": the same sign-in, which asks for every collection of ours |
 | 403 `SCOPE_MISSING`, `base: false` | goes on without that collection (§3.1) |
 | the host says the account is **deactivated, suspended, taken down or gone**: `RepoDeactivated`, `RepoSuspended`, `RepoTakendown`, `RepoNotFound`, `AccountDeactivated`, `AccountTakedown` | no app can delete its records now. Says so, with Open bsky.social and **Leave the rest**, at once |
-| 5xx, or an answer that can't be read | lists and tries again after 2, 8 and 30 s; then "bsky.social isn’t answering." with Try again and **Leave the rest** |
-| any other 4xx the host itself gave (`HOST_UNCLEAR`, §9.2, is a server in front of it: as a 5xx), or a batch that failed three times | that page one record at a time with `deleteRecord`, then a new round |
+| 5xx, or an answer that can't be read, or a 403, 404, 405 or 410 that isn't the host's own word (`HOST_UNCLEAR`, §9.2, or no name: a server in front of it) | lists and tries again after 2, 8 and 30 s; then "bsky.social isn’t answering." with Try again and **Leave the rest** |
+| any other 4xx, or a batch that failed three times | that page one record at a time with `deleteRecord`, then a new round |
 | records that still can't be deleted | goes on with the others (a page whose first 20 are all refused one by one closes its collection); then "bsky.social refused to delete 3 records." with Try again and **Leave the rest** |
 | three rounds in a row that end with new records (its own, or the server's `RECORDS_LEFT`) | "Something else is still saving [App name] records in this account…" with Try again and **Leave the rest** |
 | `RECORDS_LEFT` names collections that the next `describeRepo` doesn't | the account has moved to another host since this sign-in: §4.4's Sign in |
@@ -1166,7 +1166,7 @@ one's create puts the row back and its delete is dropped as a repeat
 
 - **every event of one DID goes one after another**, commits, identities and
   accounts, from both hosts: a chain of promises per DID, dropped when it is
-  empty;
+  empty. Of the changes of handle that wait in it only the newest is made;
 - the 60-second filter goes. The newest `commit.rev` of each record is kept in
   memory (the last 50,000 records at least, 100,000 at most), and an event that
   isn't newer is ignored. `rev` is the repo's own, the same from both hosts,
@@ -1678,11 +1678,11 @@ For whoever coordinates, once the three parts are in; no builder edits these.
 | | the same, the client | `DATA_DELETED` at each of the four places, with and without a flag, and from a proxy (nothing happens); a sign-in between the question and its answer; the first drain after a sign-in with the account emptied, with a first run waiting, and with no answer |
 | | `check-shell`, `check-you`, `check-spaces` | the two phases; the row last in Your account, on Settings only; the policy's lines; groups of theirs, others' and none, members unread, `listed: false` |
 | | `scripts/preview/shoot.mjs` | `/settings/delete-account` in `--all`; `--variant deleting:<state>` for each line of §13.3 and §13.4, and `deleted:<left>`; both themes and sizes, `--axe`, `--focus-walk` |
-| backend | `scripts/check-account-delete.mjs`, new, in `npm run check` | every row of §9.1 with fake dependencies; **a table** in any `CREATE TABLE` of `sql/*.sql` that §3.2's list (kept in the script) hasn't, or that 028 doesn't name where the list says it goes; a second call that isn't 200; a token in a query, a form, a body or a cookie; `limit` from the host's headers; one of our codes from a host; `set` outside a callback making a row; each endpoint of §9.3 on the cache it may use |
-| | the same, Stripe | each row of §9.5's table; a cancel that fails is tried again by `/push/send`, with reminders not set up; a `legacy:` row never sent to Stripe |
+| backend | `scripts/check-account-delete.mjs`, new, in `npm run check` | every row of §9.1 with fake dependencies; **a table** in any `CREATE TABLE` of `sql/*.sql` that §3.2's list (kept in the script) hasn't, or that 028 doesn't name where the list says it goes; a second call that isn't 200; a token in a query, a form, a body or a cookie; `limit` from the host's headers; one of our codes from a host; `set` outside a callback making a row; each endpoint of §9.3 on the cache it may use; `accountDeletion` said before 028 is applied |
+| | the same, Stripe | each row of §9.5's table; a cancel that fails is tried again by `/push/send`, with reminders not set up; a `legacy:` row never sent to Stripe; a wrong or a test key taken for "already over" |
 | | `check-appstore` | reads `apply` from 028, with its `did` line; `claim` and `unclaimed` |
-| SQL | `backend/scripts/check-account-sql.mjs`, new, in `npm run check`: PGlite over 001 to 028 | two accounts' rows in every table, one deleted, the other's untouched; NULL and nothing changed for a session that ended; run twice; anon and authenticated can call nothing; `set_away` through every pair of words; §10's list |
-| consumer | `jetstream-consumer/scripts/check-accounts.mjs`, new, `npm run check`; `npm run measure`, events a second | each row of §11.2 with a fake host; `RepoNotFound` in HTML, or with no notice, deletes nothing that day; an event for a stranger costs one read; a create still waiting when its delete comes; the second host's late create; a row in the writer when the account goes; `active` reads again with no notification; a repo that never ends |
+| SQL | `backend/scripts/check-account-sql.mjs`, new, in `npm run check`: PGlite over 001 to 028 | two accounts' rows in every table, one deleted, the other's untouched; NULL and nothing changed for a session that ended; run twice; anon and authenticated can call nothing; `set_away` through every pair of words; §10's list; someone else's sign-in under way from a page that names the account |
+| consumer | `jetstream-consumer/scripts/check-accounts.mjs`, new, `npm run check`; `npm run measure`, events a second | each row of §11.2 with a fake host; `RepoNotFound` in HTML, or with no notice, deletes nothing that day; an event for a stranger costs one read; a create still waiting when its delete comes; the second host's late create; a row in the writer when the account goes; `active` reads again with no notification; a repo that never ends; a restart that loses an event which waited, or a row in the writer; a cursor cut off half way; a record nobody can write that costs the others of its batch; a database away for minutes; more held than the process can; a host silent to us alone; a host that lists no collections for anyone |
 | iOS | `AccountDeletionTests`, `AccountDeletionRunnerTests` (TrackerKitTests) | the model and the words beside the web's; the rounds over the fake host; **a switch while it waits: nothing of the other account's is deleted**; `TrackerCollection.allCases` in the order |
 | | `BFFClientTests`, `OutboxTests`, `StoreSignOutTests` | the client's and the store's rows above |
 | | `DeleteAccountTests` (TrackerTests) | each handler's `.erased`; every App Group key and file of §8.2 gone, the other account's there (its unreadable copies too); an intent while it goes on; the views' states, dark, large text and VoiceOver labels |

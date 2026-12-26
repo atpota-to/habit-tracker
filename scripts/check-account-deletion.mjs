@@ -851,6 +851,16 @@ async function model() {
     same([f(err(400, 'InvalidRequest'), { batch: true }).next, f(err(500, ''), { batch: true, tries: 3 }).next, f(err(500, ''), { batch: true, tries: 2 }).next], ['singles', 'singles', 'retry'], 'a batch')
     for (const [status, name] of [[404, 'a page'], [400, 'a 410, as the SDK numbers it']]) same([1, 2, 3].map((tries) => f(err(status, 'HOST_UNCLEAR'), { batch: true, tries }).next), ['retry', 'retry', 'singles'], `${name} from in front of the host`)
   })
+  await check('what a server in front of the host says while it is away refuses nothing (§5.4)', () => {
+    const f = M.afterFailure
+    const away = [err(404, 'HOST_UNCLEAR'), err(403, 'HOST_UNCLEAR'), err(410, 'HOST_UNCLEAR'), err(403), err(404), err(404, 'XRPCNotSupported'), err(405), err(410, '')]
+    for (const e of away) {
+      same([1, 2, 3].map((tries) => f(e, { batch: true, tries }).next), ['retry', 'retry', 'singles'], `a batch, ${show(e)}`)
+      same([M.isHostsNo(e), M.saysGone(e)], [false, false], show(e))
+    }
+    for (const e of [err(404, 'SpaceNotFound'), err(403, 'NotAuthorized'), err(400, 'InvalidRequest')]) same([M.isHostsNo(e), M.saysGone(e)], [true, true], show(e))
+    for (const e of [err(401), err(408), err(429), err(500), err(403, 'SCOPE_MISSING'), err(400, 'RepoDeactivated'), err(400, 'RepoTakendown'), {}]) same(M.saysGone(e), false, show(e))
+  })
   await check('what follows each answer of our server (§9.1)', () => {
     const f = M.afterServerFailure
     same(f({}, { online: false }), { next: 'offline' }, 'offline')

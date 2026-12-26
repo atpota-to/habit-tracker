@@ -71,7 +71,7 @@ struct AccountDeletionTests {
             #expect((1 ... 4).map { after(error(status), .read, tries: $0) } == [.again(2), .again(8), .again(30), .halt(.hostSilent)])
         }
         // A batch that is refused goes one by one, and one that isn't answered is tried again first.
-        #expect(after(error(400), .batch) == .oneByOne && after(error(404), .batch) == .oneByOne)
+        #expect(after(error(400), .batch) == .oneByOne && after(error(404, "RecordNotFound"), .batch) == .oneByOne)
         #expect((1 ... 3).map { after(error(500), .batch, tries: $0) } == [.again(2), .again(8), .oneByOne])
         // A server in front of the host refuses nothing.
         for status in [400, 403, 404] {
@@ -80,6 +80,11 @@ struct AccountDeletionTests {
         }
         #expect(after(error(400), .single) == .refused)
         #expect((1 ... 3).map { after(error(503), .single, tries: $0) } == [.again(2), .again(8), .unanswered])
+        // What a server in front of the host says while it is away refuses nothing.
+        for (status, code) in [(404, "HOST_UNCLEAR"), (403, "HOST_UNCLEAR"), (404, nil), (404, "XRPCNotSupported"), (403, nil), (405, nil), (410, ""), (410, "HOST_UNCLEAR")] as [(Int, String?)] {
+            #expect((1 ... 3).map { after(error(status, code), .batch, tries: $0) } == [.again(2), .again(8), .oneByOne], "\(status)")
+            #expect((1 ... 3).map { after(error(status, code), .single, tries: $0) } == [.again(2), .again(8), .unanswered], "\(status)")
+        }
     }
 
     @Test func theHostsLimit() {
@@ -107,6 +112,7 @@ struct AccountDeletionTests {
         for status in [nil, 401, 408, 429, 500, 503] { #expect(!AccountDeletion.saysGone(error(status, "SpaceNotFound")), "\(status ?? 0)") }
         // With no name it is a server in front of the host, not its word.
         for status in [400, 403, 404, 410] { #expect(!AccountDeletion.saysGone(error(status)), "\(status)") }
+        #expect(!AccountDeletion.saysGone(error(404, "XRPCNotSupported")), "the SDK's name for a bare 404")
         for code in ["HOST_UNCLEAR", "SCOPE_MISSING", "RepoDeactivated", "RepoTakendown"] { #expect(!AccountDeletion.saysGone(error(403, code)), "\(code)") }
     }
 

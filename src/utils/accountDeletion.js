@@ -323,11 +323,15 @@ const HOST_SAYS = {
   AccountTakedown: 'barred',
 }
 
+/** What a server in front says, with no name of its own: `XRPCNotSupported` is the backend's SDK's for a bare 404 (trackerStore.js#isUnclear). */
+const isNameless = (error) => [403, 404, 405, 410].includes(error?.status) && (!error.code || error.code === 'XRPCNotSupported')
+
 /**
  * Whether the host itself said no: any 4xx but a lost one. A server in front of
- * it said `HOST_UNCLEAR` (backend/lib/unclear-answer.js), which refuses nothing.
+ * it said `HOST_UNCLEAR` (backend/lib/unclear-answer.js) or gave no name, which
+ * refuses nothing.
  */
-export const isHostsNo = (error) => error?.status >= 400 && error.status < 500 && error.status !== 408 && error.code !== 'HOST_UNCLEAR'
+export const isHostsNo = (error) => error?.status >= 400 && error.status < 500 && error.status !== 408 && error.code !== 'HOST_UNCLEAR' && !isNameless(error)
 
 /**
  * Whether a refusal says there is no such space, of one the host never listed
@@ -464,7 +468,7 @@ export function billingLines(billing, now = new Date()) {
 }
 
 /** "Crew km (4 people)"; `people` null when the members weren't read. */
-export const groupWords = (g) => `${str(g?.name) || 'A group with no name'} (${g?.people == null ? 'we couldn’t see who’s in it' : n(g.people, 'person', 'people')})`
+export const groupWords = (g) => `${str(g?.name) || 'A private group'} (${g?.people == null ? 'we couldn’t see who’s in it' : n(g.people, 'person', 'people')})`
 
 /** The groups they made that a deletion ends for someone else: all but one read to hold the owner alone. */
 export const groupsToName = (groups) => (groups || []).filter((g) => g.people == null || g.people > 1)
