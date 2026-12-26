@@ -532,8 +532,9 @@ and precision once it holds data, and the column the score adds up
 destination (public repo or a space). Never locked: everything else,
 `unitOverride` included (a pin changes only what its owner reads). Gaps to
 know: `polarity` (build or break a habit) is never stored, it only seeds the
-default goal; changing `scale` with zero entries re-reads the quick picks
-and the goal at the new precision (`trackerForm.js#setPrecision`); renaming a category or choice word does not rewrite past
+default goal; changing `scale` with zero entries keeps the quick picks,
+the goal and the metrics' targets reading as they did, at the new precision
+(`trackerForm.js#setPrecision`); renaming a category or choice word does not rewrite past
 entries; guardrails (`entry.min/max`) have no editor.
 
 ### 2.5 Goals
@@ -1238,8 +1239,8 @@ here over the network, never the outbox or the snapshot (rule 16).
 
 | Call | Mode |
 |---|---|
-| `useLibrary(id, { load })` → `{ status: 'idle'\|'loading'\|'ready'\|'error'\|'offline', records: { [collection]: [{ uri, cid, value }] }, capped, error, loadedAt }`, `id` `'books'` or `'films'`; `load` reads them when the page or sheet opens | NET |
-| `loadLibrary(id, { force })`: every collection the library names, read whole (`libraryService.listAll`, at most `MAX_PAGES` pages each), one read in flight per account and library; then the count of every Books (or Films) tracker that isn't archived or in a space, from those records (`trackerStore#syncLibraryCount`) | NET |
+| `useLibrary(id, { load })` → `{ status: 'idle'\|'loading'\|'ready'\|'error'\|'offline', records: { [collection]: [{ uri, cid, value }] }, capped, error, loadedAt }`, `id` `'books'` or `'films'`; `load` reads them when the page or sheet opens, and again when the connection comes back | NET |
+| `loadLibrary(id, { force })`: every collection the library names, read whole (`libraryService.listAll`, at most `MAX_PAGES` pages each), one read in flight per account and library, shared but by `force`, whose read always starts its own, and only the newest read for the account signed in keeps what it read; then the count of every Books (or Films) tracker that isn't archived or in a space, from those records (`trackerStore#syncLibraryCount`) | NET |
 | `saveLibrary(id, ops)` → `{ ok, error }`: `libraryService.runOps` (creates, puts and deletes in order, each with `swapRecord`; a failed write takes back the creates before it), then `loadLibrary` force | NET |
 | `trackerStore#syncLibraryCount(tracker, records, { capped })`: the connected sync (`syncConnectedTracker`) over the records' values (never the rows), history when the tracker has `backfilledAt` | OFF write |
 | `trackerStore#networkAccount()` → `{ agent, did }` or null | — |
@@ -1952,16 +1953,18 @@ the sheets' drafts and what stops a save (`bookForm`, `setBookStatus`,
 `bookProblem`, `filmForm`, `filmProblem`), the records written
 (`bookRecord`; `planFilmSave`, `planFilmDelete`, `planUnwatchlist`,
 `listRecord`), finding before creating (`findBook`, `sameWork`,
-`watchlistItemFor`, `watchedItemFor`, `reviewFor`, `systemList`), and the
+`watchlistItemFor`, `watchedItemFor`, `reviewFor`, `systemList`), what
+a search hit already kept says (`onShelfWords`), and the
 page's and rows' words (`libraryHero`, `libraryRowWords`, `libraryTile`,
-`libraryApp`, `LIBRARY_WORDS`). `connection.js#recordLocalDate` reads a bare
+`libraryApp`, `libraryOfflineWords`, `LIBRARY_WORDS`). `connection.js#recordLocalDate` reads a bare
 `YYYY-MM-DD` (Popfeed's `experiencedOn`) as that local day.
 
 | Area | Through |
 |---|---|
-| New tracker | `trackerForm.js#KINDS` (Books, Films after A game), `pickLibrary`, `logsItself`, `createBlocker` (never a space); `screens/create/Steps.jsx`, `library/LibraryDraftFields.jsx`; `useCreateTracker.js` (no spaces, no check-ins) |
+| New tracker | `trackerForm.js#KINDS` (Books, Films after A game), `pickLibrary`, `logsItself`, `createBlocker` (never a space), `kindOf` (a connection set up by hand under From another app stays that kind while it is a draft: `connection.byHand`, never saved), `madeWords` (the toast); `screens/create/Steps.jsx`, `library/LibraryDraftFields.jsx`; `useCreateTracker.js` (no spaces, no check-ins) |
 | The page | `trackerPage.js#heroModel` (`libraryHero` with no goal), `mainAction` (`library`); `TrackerBody.jsx` (`LibraryParts`, About's Kept in), `TrackerFoot.jsx` |
 | Trackers, Home, the board | `boardTiles.js#rowReading`, `tileModel` (`libraryRowWords`, `libraryTile`), `homeModel.js#rowReading`, `trackerSubtitle` (never "automatic"), `oneTap.js` (`library`), `useOneTap.js`, `TrackerListRow.jsx`; settings' preview through the same (`trackerForm.js#previewModel` for a draft) |
+| The log sheet, a challenge | `trackerPageLog.js#refusalFor` and `pickerItselfWords` (added on its page); `Challenge.jsx`’s foot opens the library’s sheet |
 | Settings | `TrackerSettings.jsx` (`LibrarySection` for From another app; no Check-ins), `settings/InputFields.jsx` (no lock note), `DetailsFields.jsx` (no prompt) |
 
 ---
@@ -2486,7 +2489,7 @@ viewer makes too, with no viewer DID.
 |---|---|---|
 | Log today, yesterday or a picked day, by substrate | §2.2 "Past day" column; `app/overlays.js#openLogSheet(trackerUri?, { date? })` opens `screens/log/LogSheet.jsx`, whose body is picked by substrate (`LogBodies.jsx`, `JournalBody.jsx`; `trackerPageLog.js#logKindOf`): number a day editor, time a session, list the composer, dataset the form, game a finished match | OFF |
 | Day already logged: "saving rewrites it" | `editDay` vs `logNumber({ date })`; date ≤ today | OFF |
-| Pick a tracker first (the sheet's picker, with its own "didn't load" card) | `trackerPageLog.js#loggableTrackers`: not archived, not connected, not projects (`refusalFor` says why for the rest) | |
+| Pick a tracker first (the sheet's picker, with its own "didn't load" card) | `trackerPageLog.js#loggableTrackers`: not archived, not connected, not projects (`refusalFor` says why for the rest, `pickerItselfWords` when they are all there is) | |
 | Time session entry: day, start, end (past midnight = start day), category, note | `addTimeEntry`, `editTimeEntry`; `utils/timeEntry.js` (`parseMin` accepts `7:30`, `730`, `7h30`; `sessionTimes`, `canSaveSession`); edit with untouched times saves category and note only | OFF |
 | List composer: title, body, a word or None, up to 4 photos with alt text | `hooks/useImageDrafts.js`, `uploadEntryImages` (NET) then `addListEntry` or `editListEntry`; `utils/journal.js#composerBlocker` says why it can't save | NET for photos |
 | Dataset form: one control per field type, note, photos, repeat from a row | `addRow`, `editRow`; `dataset.js#draftToFields`, `ratingOptions`, `missingRequired`; native select past 12 choices (`SELECT_AT`) | OFF |
@@ -2608,7 +2611,7 @@ before.
 | Amount: unit (max 16), how precise (fixed once you log), quick picks | `updateTracker({ unit, scale, presets })` through `hooks/useTrackerSettings.js` (`trackerForm.js#settingsPatch`; `trackerDraft.js#serializePresets`, `deserializePresets`, `emptyPreset`) | OFF |
 | Amount: Measures (Something else or a dimension) and its Unit select, in place of the free-text unit and how precise; "Measure as …" for a typed unit the app knows; what it measures fixed once you log, its unit open (spec §6 "Units") | `screens/tracker/settings/InputFields.jsx` (`FieldsEditor.jsx#MeasuresSelect`, `MeasuredUnit`, `MeasureOffer`): `trackerForm.js#draftMeasure`, `setMeasure`, `setMeasureUnit`, `locksFor` (`dimension`); `units.recogniseUnit`, `unitsForDimension`, `pickedUnit`, `DIMENSION_ORDER`; saved as `units.measureFields` (dimension, base unit and scale, a `unitOverride` only when the pick isn't the owner's system's) through `buildFields` and `settingsPatch`, the goal and picks moved with it; going back to Something else removes those keys | OFF |
 | Count: unit, each tap, quick picks | `updateTracker({ entry: { ...entry, step } })` | OFF |
-| Rating: range (fixed once you log), step names | `updateTracker({ rating })`; `trackerDraft.js#cleanRating` (at most 16 named steps) | OFF |
+| Rating: range (fixed once you log, read as "1 to 5"), step names | `updateTracker({ rating })`; `trackerDraft.js#cleanRating` (at most 16 named steps) | OFF |
 | Timer categories: add, rename, remove, reorder, this week's split | `updateTracker({ categories })`; the category rules in `utils/timeTracking.js` (`categoryIssues`, `renameCategory`, `moveCategory`) and `trackerDraft.js#cleanCategories`; `trackerSettings.js#categoryRows` | OFF |
 | Choice words | `updateTracker({ vocabulary })` | OFF |
 | Dataset fields and rollups (type and precision fixed once you log; at least one field; a number column's Measures and Unit, type and what it measures fixed once you log; a total's dimension inferred) | `updateTracker({ fields, rollups })`; `utils/dataset.js` (`serializeFields(rows, { system })`, `serializeRollups(rows, fieldKeys, fields)`, `inferRollupDimension(expr, fields)`, `FIELD_TYPES`); `trackerForm.js#columnMeasure`, `setColumnMeasure`. Reading the stored tracker again keeps the column rows' ids (`utils/trackerForm.js#keepRowIds`), so a stored change doesn't remount the rows or move focus (games' columns too) | OFF |
@@ -2857,7 +2860,7 @@ check scripts (`check-tracker-models.mjs`, `check-social-models.mjs`).
 | `useGoalForm(ctx)` | re-init on `type`, `basis`, `key`, `scale`; every edit emits a whole goal | `GoalParamsForm.jsx` |
 | `useNumberEntry(tracker, entries)` (unreferenced, §7.4) | the amount picker state and the sum-goal write | `NumberEntryBar.jsx` |
 | `useArmedClock()` (unreferenced, §7.4) | running, else last used, else the only time tracker | `TracksTransport.jsx`, `ClockBar.jsx`, `ChooserPage.jsx` |
-| `useConnectionEditor(tracker, { onSaved, entryCount })` | connecting a measured amount patches `dimension`/`unitOverride` away and converts its goal, quick picks and `entry` min/max out of the base unit (the goal also rides `onSaved`'s `fields.goal`, which `useTrackerSettings.adoptConnection` follows); `editableConnection` on begin, `connectOffer`/`sourceLocked`, `connectionBlocker` (`blocker`), `cleanConnection`, `updateTracker` (a first connection's input method, unit and precision), `connectTracker`, then `backfillWithFeedback`; `useConnectionForm({ connection, scale, connectedAt })` is the form's reads (repo collections, sample fields, the debounced preview) | `TrackerSettings.jsx` |
+| `useConnectionEditor(tracker, { onSaved, entryCount })` | connecting a measured amount patches `dimension`/`unitOverride` away and converts its goal, quick picks and `entry` min/max out of the base unit, and one at another precision moves the same to it (`trackerForm.js#rescaleAmount`) (the goal also rides `onSaved`'s `fields.goal`, which `useTrackerSettings.adoptConnection` follows); `editableConnection` on begin, `connectOffer`/`sourceLocked`, `connectionBlocker` (`blocker`), `cleanConnection`, `updateTracker` (a first connection's input method, unit and precision), `connectTracker`, then `backfillWithFeedback`; `useConnectionForm({ connection, scale, connectedAt })` is the form's reads (repo collections, sample fields, the debounced preview) | `TrackerSettings.jsx` |
 | `useCricketTurn(session)` | pending marks to field values, thrower swap | `CricketGrid.jsx` |
 | `useStableRowIds(list)` | stable row ids for string arrays | `VocabularyEditor.jsx`, `CategoryEditor` |
 | `useElementWidth(ref)` | ResizeObserver width | `charts/useChartWidth.js` |

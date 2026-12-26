@@ -12,7 +12,8 @@ public struct LogPicker: Sendable, Hashable {
         case failed
         /// Offline, and this device has never read the account.
         case unloaded
-        /// The live ones log themselves, or are projects.
+        /// The live ones log themselves, are projects or are added on their
+        /// pages.
         case itself
         /// Every tracker is put away.
         case archived
@@ -73,10 +74,12 @@ public struct LogPicker: Sendable, Hashable {
             return "\(trackers.count == 1 ? "Your tracker is" : "Every tracker is") archived. Unarchive one to log it here again."
         case .itself:
             let live = trackers.filter { !jsTruthy($0.value["archivedAt"]) }
-            let projects = live.count { $0.substrate == .project }
-            if projects == 0 { return "Your trackers log themselves, so there’s nothing to log by hand." }
+            let projects = live.count { $0.substrate == .project }, libraries = live.count { Library.libraryOf($0) != nil }
             if projects == live.count { return "Your projects are ticked step by step on their pages, so there’s nothing to log here." }
-            return "Your trackers log themselves, or are projects ticked on their pages, so there’s nothing to log by hand."
+            if libraries == live.count { return "Your books and films are added on their own pages, so there’s nothing to log here." }
+            if libraries > 0 { return "Your trackers log themselves, or are kept on their own pages, so there’s nothing to log here." }
+            if projects > 0 { return "Your trackers log themselves, or are projects ticked on their pages, so there’s nothing to log by hand." }
+            return "Your trackers log themselves, so there’s nothing to log by hand."
         case .noTrackers: return "No tracker takes an entry by hand yet. Make one, then log it here."
         }
     }

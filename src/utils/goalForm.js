@@ -55,7 +55,7 @@ import { MAX_CHECKPOINTS, buildsOverTime, checkpointIssuesFor, orderCheckpoints 
 import { clampText } from './trackerDraft.js'
 
 /** Days in each period, for the per-day pace a sum goal implies. */
-export const PER_DAY = { day: 1, week: 7, month: 30.4, year: 365 }
+export const PER_DAY = { __proto__: null, day: 1, week: 7, month: 30.4, year: 365 }
 
 /** The goal kinds in words: `short` for a compact picker, `long` + `blurb` for option rows. */
 export const GOAL_KIND_WORDS = {

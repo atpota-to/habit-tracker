@@ -1,6 +1,7 @@
 // A film in your Popfeed diary (D-31, P10.3): Log a film finds one (Wikidata,
 // by title: the ids Popfeed matches a film by), then the form; a diary entry
-// opens the form on its log, and a film on your watchlist opens it to log.
+// opens the form on its log, and a film on your watchlist opens it on Want to
+// watch.
 // The form: watched or want to watch (a new one only); the day you watched
 // it, your stars in halves, a review and its spoilers, whether you'd seen it
 // before, and for a film on your watchlist whether logging it takes it off.
@@ -75,18 +76,21 @@ export default function FilmSheet({ open, onClose, trackerUri, uri = null, film:
   const review = useMemo(() => (log ? reviewFor(log, r[POPFEED.review] || []) : null), [log, r])
   const onWatchlist = film && entry.status === 'ready' ? !!watchlistItemFor(r[POPFEED.listItem], r[POPFEED.list], film) : false
 
-  // The form starts from the log once it is read (an edit), or for the film chosen.
+  // The form starts from the log once it is read (an edit), or for the film
+  // chosen: one opened from Want to watch starts there, one searched for is
+  // being logged.
+  const fresh = filmForm({ onWatchlist: !!given, today })
   useEffect(() => {
     if (form) return
     if (uri && log) setForm(filmForm({ log, review, today }))
-    else if (!uri && film) setForm({ ...filmForm({ today }), status: 'watched' })
-  }, [form, uri, log, review, film, today])
+    else if (!uri && film) setForm(filmForm({ onWatchlist: !!given, today }))
+  }, [form, uri, log, review, film, given, today])
 
   // catalogService answers with catalogue films already (utils/library.js#catalogFilm).
   const hits = search.results || []
   const choose = (f) => {
     setFilm(f)
-    setForm({ ...filmForm({ today }), status: 'watched' })
+    setForm(filmForm({ today }))
     setTried(false)
   }
   const back = () => {
@@ -140,7 +144,7 @@ export default function FilmSheet({ open, onClose, trackerUri, uri = null, film:
       <ResponsiveSheet
         open={open}
         onClose={onClose}
-        title={W.add}
+        title={W.item}
         footer={
           <>
             {entry.status === 'error' && (
@@ -155,7 +159,7 @@ export default function FilmSheet({ open, onClose, trackerUri, uri = null, film:
         }
       >
         <p className={c.status} role="status">
-          {gone ? 'This entry isn’t in your diary any more.' : entry.status === 'offline' ? 'Your diary loads once you’re back online.' : entry.status === 'error' ? 'Your diary didn’t load.' : 'Loading your diary…'}
+          {gone ? 'This entry isn’t in your diary any more.' : entry.status === 'offline' ? libraryOfflineWords('films') : entry.status === 'error' ? 'Your diary didn’t load.' : 'Loading your diary…'}
         </p>
       </ResponsiveSheet>
     )
@@ -163,7 +167,7 @@ export default function FilmSheet({ open, onClose, trackerUri, uri = null, film:
 
   // ---- the form ----
   const work = editing ? filmFromRecord(log.value) : film
-  const f = form || { ...filmForm({ today }), status: 'watched' }
+  const f = form || fresh
   const set = (patch) => setForm((x) => ({ ...(x || f), ...patch }))
   const problem = filmProblem(f, { today })
   const watched = f.status === 'watched'
@@ -209,7 +213,7 @@ export default function FilmSheet({ open, onClose, trackerUri, uri = null, film:
         </Button>
       )}
       {editing && (
-        <Button variant="secondary" onClick={() => setConfirm(true)} disabled={saving || needsAccess}>
+        <Button variant="secondary" onClick={() => setConfirm(true)} disabled={saving || needsAccess || !online}>
           Delete
         </Button>
       )}
@@ -220,7 +224,7 @@ export default function FilmSheet({ open, onClose, trackerUri, uri = null, film:
           Take it off your watchlist
         </Button>
       ) : (
-        <Button full busy={saving} busyLabel="Saving" aria-describedby={said ? problemId : undefined} onClick={save}>
+        <Button full busy={saving} busyLabel="Saving" disabled={!online} aria-describedby={said ? problemId : undefined} onClick={save}>
           {editing ? 'Save' : watched ? 'Log it' : 'Add to your watchlist'}
         </Button>
       )}

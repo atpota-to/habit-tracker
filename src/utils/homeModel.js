@@ -52,7 +52,7 @@ import {
 import { substrateOf, inputMethodOf, goalOf, hasActiveGoal } from '../constants/kinds.js'
 import { isSpaceUri } from './spaceUri.js'
 import { laterWithLetGo, letGoKey, withLetGo } from './homeLetGo.js'
-import { hasConnection } from './connection.js'
+import { hasConnection, unitFor } from './connection.js'
 import { fromStored } from './scale.js'
 import { formatDurationPadded } from './duration.js'
 import { formatReading } from './format.js'
@@ -642,7 +642,7 @@ export function dayWords(tracker, entries, key, { partsState } = {}) {
   const input = inputMethodOf(tracker) || 'value'
   if (input === 'toggle') return { text: real > 0 ? 'Done' : 'Not done', clock: true }
   if (input === 'rating') return { text: ratingWord(tracker, real) || figure(real, scale), clock: true }
-  const unit = tracker.value?.unit || ''
+  const unit = unitFor(tracker, real)
   return { text: measuredFigure(tracker, real) ?? `${figure(real, scale)}${unit ? ` ${unit}` : ''}`, clock: true }
 }
 
@@ -845,13 +845,13 @@ export function newWeekReadings({ trackers = [], entriesByTracker = {}, config =
         value = `${formatDurationPadded(sum(thisWeek))} of ${formatDurationPadded(Number(g.targetValue) || 0)} · last week ${formatDurationPadded(sum(lastWeek))}`
       } else if (sub === 'number') {
         const scale = t.value?.scale || 0
-        const unit = t.value?.unit || ''
         const sum = (set) => inSet(set).reduce((n, e) => n + fromStored(Number(e.value?.value) || 0, scale), 0)
         const short = (n) => {
           const s = figure(n, scale)
           return scale > 0 && s.includes('.') ? s.replace(/\.?0+$/, '') : s
         }
         const target = fromStored(Number(g.targetValue) || 0, scale)
+        const unit = unitFor(t, target)
         // This week's figure as the tracker's row reads it ("0", "5.0"); the
         // target as short as it is true ("20"). A measured one in its reader's units.
         const bare = (n) => measuredFigure(t, n, { bare: true })

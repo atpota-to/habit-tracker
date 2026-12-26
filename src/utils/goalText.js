@@ -20,6 +20,7 @@ import { figureUnit, isMeasured, measuredFigure } from './figures.js'
 import { goalFigure, goalFigureOpts } from './figureHelpers.js'
 import { buildsOverTime, dayText } from './goalPace.js'
 import { countFromDay } from './goals.js'
+import { unitFor } from './connection.js'
 import { sportOf } from './workout.js'
 
 /**
@@ -53,11 +54,12 @@ export function countText(n, t) {
  */
 export function goalSpan(tracker, g, agg, now = new Date()) {
   if (!g || !buildsOverTime(tracker, g)) return ''
-  const by = stampDay(g.deadline)
-  const from = countFromDay(g, agg, tracker)
-  if (from && by) return `from ${dayText(from, now)} to ${dayText(by, now)}`
-  if (from) return `since ${dayText(from, now)}`
-  return by ? `by ${dayText(by, now)}` : ''
+  // A stored day that is none ('2026-13-45') has no words, and is left out.
+  const by = dayText(stampDay(g.deadline), now)
+  const from = dayText(countFromDay(g, agg, tracker), now)
+  if (from && by) return `from ${from} to ${by}`
+  if (from) return `since ${from}`
+  return by ? `by ${by}` : ''
 }
 
 const num6 = (n) => {
@@ -128,9 +130,10 @@ export const INPUT_WORDS = {
   scorecard: 'a game or match',
 }
 
-const CADENCE_WORD = { daily: 'a day', weekly: 'a week', monthly: 'a month', yearly: 'a year' }
-const SCOPE_WORD = { day: 'a day', week: 'a week', month: 'a month', year: 'a year' }
-const PERIOD_WORD = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }
+// Tables read with a record's own word: no prototype, so "constructor" is a word like any other it doesn't know.
+const CADENCE_WORD = { __proto__: null, daily: 'a day', weekly: 'a week', monthly: 'a month', yearly: 'a year' }
+const SCOPE_WORD = { __proto__: null, day: 'a day', week: 'a week', month: 'a month', year: 'a year' }
+const PERIOD_WORD = { __proto__: null, daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }
 
 /**
  * "6 weeks left", "3 days left", "due today", "4 days over": the run-out to a
@@ -159,7 +162,6 @@ export function goalClause(tracker, { now = new Date() } = {}) {
   const substrate = substrateOf(tracker)
   const time = substrate === 'time'
   const scale = substrate === 'number' ? tracker?.value?.scale || 0 : 0
-  const unit = time ? '' : tracker?.value?.unit || ''
   const freq = g.cadence?.frequency || 'daily'
   // A measured goal reads in the reader's units ("goal 20 km a week",
   // "goal 12.43 mi a week").
@@ -167,7 +169,8 @@ export function goalClause(tracker, { now = new Date() } = {}) {
   const amount = (raw) => {
     if (measured) return goalFigure(tracker, g, raw, { trim: true })
     const r = fromStored(Number(raw) || 0, scale)
-    return time ? formatDurationPadded(r) : `${fmtShort(r, scale)}${unit ? ` ${unit}` : ''}`
+    const word = time ? '' : unitFor(tracker, r)
+    return time ? formatDurationPadded(r) : `${fmtShort(r, scale)}${word ? ` ${word}` : ''}`
   }
   if (g.type === 'streak') {
     const times = Number(g.cadence?.timesPerPeriod) || 1
@@ -237,20 +240,20 @@ export function specLine(tracker, { goal = true, now = new Date() } = {}) {
     }
   }
 
-  const clause = goal ? goalClause(tracker) : null
+  const clause = goal ? goalClause(tracker, { now }) : null
   if (clause) out.push(clause)
   return out.join(' · ')
 }
 
-const PERIOD_EVERY = { day: 'every day', week: 'every week', month: 'every month', rolling: 'over a rolling window' }
-const AGG_WORD = { latest: 'latest', sum: 'in total', mean: 'on average' }
+const PERIOD_EVERY = { __proto__: null, day: 'every day', week: 'every week', month: 'every month', rolling: 'over a rolling window' }
+const AGG_WORD = { __proto__: null, latest: 'latest', sum: 'in total', mean: 'on average' }
 
 /**
  * A goal as a plain phrase with its unit, for a settings row:
  * "Reach 20 km · in total · every week", "Streak · 3 times a week",
  * "Under 2 a day", "Between 7h and 9h". `goal` defaults to the tracker's own.
  */
-export function goalWords(tracker, goal) {
+export function goalWords(tracker, goal, { now = new Date() } = {}) {
   const g = goal === undefined ? tracker?.value?.goal : goal
   if (!g || !g.type) return 'No goal, just a record'
   const v = tracker?.value || {}
@@ -279,8 +282,8 @@ export function goalWords(tracker, goal) {
   if (g.aggregation && AGG_WORD[g.aggregation]) bits.push(AGG_WORD[g.aggregation])
   if (g.period && PERIOD_EVERY[g.period]) bits.push(PERIOD_EVERY[g.period])
   const from = countFromDay(g, g.basis === 'count' || ['list', 'game'].includes(substrateOf(tracker)) ? 'sum' : g.aggregation || 'latest', tracker)
-  if (from) bits.push(`from ${dayText(from)}`)
-  if (stampDay(g.deadline)) bits.push(`by ${dayText(stampDay(g.deadline))}`)
+  if (dayText(from, now)) bits.push(`from ${dayText(from, now)}`)
+  if (dayText(stampDay(g.deadline), now)) bits.push(`by ${dayText(stampDay(g.deadline), now)}`)
   return bits.join(' · ')
 }
 

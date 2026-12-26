@@ -86,6 +86,7 @@ export const LIBRARY_WORDS = Object.freeze({
     importNote: 'From your Bookhive shelf, each on the day you finished it.',
     kept: 'Books you add are saved to your Bookhive shelf, where anyone can see them.',
     add: 'Add a book',
+    item: 'A book',
     find: 'Find a book',
     findHint: 'Title, author or ISBN',
     empty: 'Nothing on your shelf yet.',
@@ -97,6 +98,7 @@ export const LIBRARY_WORDS = Object.freeze({
     importNote: 'From your Popfeed diary, each on the day you watched it.',
     kept: 'Films you log are saved to your Popfeed diary, where anyone can see them.',
     add: 'Log a film',
+    item: 'A film',
     find: 'Find a film',
     findHint: 'A film’s title',
     empty: 'Nothing in your diary yet.',
@@ -143,6 +145,11 @@ export function libraryOf(trackerOrDraft) {
   const substrate = t.substrate ?? t.value?.substrate
   if (substrate && substrate !== 'number') return null
   return libraryOfConnection(t.value?.connection ?? t.connection)
+}
+
+/** What the page and its sheets say while the records can't be read offline. */
+export function libraryOfflineWords(id) {
+  return `Your ${id === 'films' ? 'diary' : 'shelf'} loads once you’re back online.`
 }
 
 /* ==========================================================================
@@ -280,6 +287,12 @@ export function bookStatusOf(value) {
   const raw = String(value?.status || '')
   const id = raw.includes('#') ? raw.slice(raw.lastIndexOf('#') + 1) : raw
   return BOOK_STATUS_IDS.includes(id) ? id : null
+}
+
+/** What the shelf says about a catalogue hit already on it: "On your shelf · Reading". */
+export function onShelfWords(record) {
+  const st = BOOK_STATUSES.find((x) => x.id === bookStatusOf(record?.value))
+  return st ? `On your shelf · ${st.label}` : 'On your shelf'
 }
 
 /** A shelf's token, as Bookhive writes it. */
@@ -634,7 +647,8 @@ export function watchedItemFor(items, lists, film) {
 export function reviewFor(log, reviews) {
   if (!log) return null
   const uri = log.value?.reviewUri
-  return (reviews || []).find((r) => (uri && r.uri === uri) || r.value?.logUri === log.uri) || null
+  const list = reviews || []
+  return (uri && list.find((r) => r.uri === uri)) || list.find((r) => r.value?.logUri === log.uri) || null
 }
 
 /**

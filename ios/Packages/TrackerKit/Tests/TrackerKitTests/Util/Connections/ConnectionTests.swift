@@ -124,12 +124,11 @@ import Testing
         #expect(Connections.unitFor(Self.tracker(["unit": "kg"]), 1) == "kg")
         let artists = Self.tracker(["unit": "artists", "connection": ["collection": "fm.teal.alpha.feed.play", "metric": "distinct"]])
         #expect(Connections.unitFor(artists, 1) == "artists")
-        // Popfeed's plural is "entries", so a Films tracker's own unit is never
-        // made singular (a web fault, reported in 05 §5.15).
+        // Popfeed's plural is "entries"; a Films tracker's own unit is "films".
         let books = Self.tracker(["unit": "books", "connection": Self.books.json])
         let films = Self.tracker(["unit": "films", "connection": Self.films.json])
         #expect(Connections.unitFor(books, 1) == "book" && Connections.unitFor(books, 2) == "books")
-        #expect(Connections.unitFor(films, 1) == "films" && Connections.unitFor(films, 2) == "films")
+        #expect(Connections.unitFor(films, 1) == "film" && Connections.unitFor(films, 2) == "films")
         // Node: an app we don't know counts records; no metric is a count.
         let records = Self.tracker(["unit": "records", "connection": ["collection": "xyz.statusphere.status"]])
         #expect(Connections.unitFor(records, 1) == "record" && Connections.unitFor(records, 1.5) == "records")

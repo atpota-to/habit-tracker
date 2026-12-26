@@ -642,7 +642,7 @@ import Testing
             line: "", stars: nil, revisit: true, reviewed: false)])
         #expect(diary.months[2].rows.map { "\($0.rkey) \($0.dayWords)" } == ["l4 31 Dec 2025"])
         #expect(Library.filmDiary(logs: [], reviews: [], now: Self.now, cal: Self.cal) == FilmDiary())
-        // The first review that names the log, or that the log names (computed).
+        // The review the log names, else the first that names the log.
         let log = Self.rec(Self.log, "z", ["creativeWorkType": "movie", "identifiers": ["tmdbId": "1"], "experiencedOn": "2026-12-01",
                                            "reviewUri": "at://d/r/2"])
         let two = [LibraryRecord(uri: "at://d/r/1", value: ["logUri": .string(log.uri), "rating": 4, "text": " "]),
@@ -650,8 +650,8 @@ import Testing
         func row(_ reviews: [LibraryRecord]) -> FilmDiaryRow? {
             Library.filmDiary(logs: [log], reviews: reviews, now: Self.now, cal: Self.cal).months.first?.rows.first
         }
-        #expect(row(two)?.stars == 4 && row(two)?.reviewed == false)
-        #expect(row(two.reversed())?.stars == 9 && row(two.reversed())?.reviewed == true)
+        #expect(row(two)?.stars == 9 && row(two)?.reviewed == true && row(two) == row(two.reversed()))
+        #expect(row([two[0]])?.stars == 4 && row([two[0]])?.reviewed == false)
     }
 
     @Test func theWatchlist() {
@@ -703,7 +703,9 @@ import Testing
         let rlog = LibraryRecord(uri: "at://d/social.popfeed.feed.log/lg", value: ["reviewUri": "at://d/social.popfeed.feed.review/9"])
         let r8 = LibraryRecord(uri: "at://d/social.popfeed.feed.review/8", value: ["logUri": "at://d/social.popfeed.feed.log/lg"])
         let r9 = LibraryRecord(uri: "at://d/social.popfeed.feed.review/9", value: [:])
-        #expect(Library.reviewFor(rlog, reviews: [r8, r9]) == r8)                                              // 11
+        // The one the log names, whatever order they came in.
+        #expect(Library.reviewFor(rlog, reviews: [r8, r9]) == r9)                                              // 11
+        #expect(Library.reviewFor(rlog, reviews: [r8]) == r8, "that one gone")
         #expect(Library.reviewFor(LibraryRecord(uri: rlog.uri, value: [:]), reviews: [r8]) == r8)              // 12
         #expect(Library.reviewFor(rlog, reviews: [r9, r8]) == r9)
         #expect(Library.reviewFor(nil, reviews: [r8]) == nil)                                                  // 13

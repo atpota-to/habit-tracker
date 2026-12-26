@@ -212,6 +212,9 @@ public enum TrackerPageLog {
         guard let t else { return "This tracker is gone." }
         let name = t.nameWord(or: "This tracker")
         if jsTruthy(t.value["archivedAt"]) { return "\(name) is archived. Unarchive it to log again." }
+        if let library = Library.libraryOf(t).map(Library.info) {
+            return "\(name) is kept in \(library.app). \(library.words.add) on its page."
+        }
         switch TrackerPage.filledBy(t, device: device) {
         case .records?:
             let source = TrackerPage.sourceName(Connections.text(t.value["connection"]?.objectValue?["collection"]))
@@ -476,11 +479,11 @@ extension TrackerPageLog {
 
         var picks = day.presets.map { p in
             let label = Connections.text(p.raw["label"])
-            return AmountPick(value: real(p.stored), label: label.isEmpty ? amount.withUnit(amount.short(real(p.stored))) : label)
+            return AmountPick(value: real(p.stored), label: label.isEmpty ? amount.withUnit(amount.short(real(p.stored)), of: real(p.stored)) : label)
         }
         let reaching = day.mode == .add ? left.flatMap { $0 > 0 ? $0 : nil } : nil
         if let reaching, let target, !picks.contains(where: { abs($0.value - reaching) < step / 2 }) {
-            picks.append(AmountPick(value: reaching, label: amount.withUnit(amount.full(reaching)),
+            picks.append(AmountPick(value: reaching, label: amount.withUnit(amount.full(reaching), of: reaching),
                                     sub: "reaches \(amount.short(target))"))
         }
         picks = picks.stableSorted { $0.value < $1.value }
@@ -496,7 +499,7 @@ extension TrackerPageLog {
         return AmountPlan(
             mode: day.mode, existing: existing, existingNote: day.note, initial: rounded(initial, places: places(of: step)),
             step: step, min: least, max: most, unit: amount.unit, scale: Int(exactly: amount.places) ?? amount.scale, picks: picks,
-            hint: existing.map { day.hint(amount.withUnit(amount.full($0))) } ?? "", target: target, left: left)
+            hint: existing.map { day.hint(amount.withUnit(amount.full($0), of: $0)) } ?? "", target: target, left: left)
     }
 
     /// `round(n, d)`.

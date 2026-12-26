@@ -135,9 +135,7 @@ public struct LibrarySheetState: Sendable, Hashable {
 
     /// What a search hit already on the shelf says: "On your shelf · Reading".
     public static func onShelfWords(_ record: LibraryRecord) -> String {
-        let status = record.value["status"]?.stringValue ?? ""
-        let shelf = BookStatus.allCases.first { status.utf8.reversed().starts(with: "#\($0.rawValue)".utf8.reversed()) }
-        return Library.line("On your shelf", shelf?.label ?? "")
+        Library.line("On your shelf", Library.bookStatusOf(record.value)?.label ?? "")
     }
 
     /// The one line of an edit whose record isn't there: gone, or not read yet.
@@ -148,7 +146,7 @@ public struct LibrarySheetState: Sendable, Hashable {
         }
         return switch status {
         case .ready: gone
-        case .offline: "Your \(place) loads once you’re back online."
+        case .offline: LibraryPartsWords.offlineLine(id)
         case .error: "Your \(place) didn’t load."
         case .idle, .loading: "Loading your \(place)…"
         }
@@ -259,9 +257,15 @@ public enum LibraryPartsWords {
         "Your \(Library.info(id).app) \(place(id)) didn’t load"
     }
 
-    public static func notLoadedLine(_ id: LibraryID, offline: Bool) -> String {
-        offline ? "It loads once you’re back online."
-            : "\(Library.info(id).app) keeps it in your account, and it didn’t answer."
+    /// Offline, with nothing of it on this device: "Your shelf loads once
+    /// you’re back online.".
+    public static let offline = "You’re offline"
+    public static func offlineLine(_ id: LibraryID) -> String {
+        "Your \(place(id)) loads once you’re back online."
+    }
+
+    public static func notLoadedLine(_ id: LibraryID) -> String {
+        "\(Library.info(id).app) keeps it in your account, and it didn’t answer."
     }
 
     /// "Loading your shelf".

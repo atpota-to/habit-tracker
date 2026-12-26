@@ -62,6 +62,8 @@ import Testing
         #expect(note(#"{"type":"text"}"#) == "Fixed once you log")
         #expect(note(#"{"type":"number"}"#, .score) == "Type and precision are fixed once you play")
         #expect(note(#"{"type":"toggle"}"#, .score) == "Fixed once you play")
+        #expect(ColumnEditor.rangeWords(Self.row(#"{"type":"rating","rating":{"min":0,"max":10}}"#)) == "0 to 10")
+        #expect(ColumnEditor.rangeWords(Self.row(#"{"type":"rating"}"#)) == "1 to 5" && ColumnEditor.rangeWords(Self.row(#"{"type":"number"}"#)) == nil)
     }
 
     @Test func theExamples() {
