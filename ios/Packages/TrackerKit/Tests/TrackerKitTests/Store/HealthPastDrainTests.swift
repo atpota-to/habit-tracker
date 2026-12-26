@@ -308,6 +308,41 @@ import Testing
         #expect(landed() == ["17 past"] && world.queued.count == 6)
     }
 
+    // MARK: The account leaves
+
+    /// They are figures of Apple Health's, and nobody hears of them at a
+    /// sign-out: they go with what the phone keeps of it, not a log that waits.
+    /// A switch keeps them, and so does the other account's leaving.
+    @Test func signedOutWhileTheyWait() async {
+        await world.signInThenOffline()
+        let tracker = steps()
+        queue(tracker, 11 ... 17)
+        world.log(tracker, 5)
+        store.forgetHealth(did: "did:plc:other")
+        #expect(world.queued.count == 8)
+        store.forgetHealth(did: V.me)
+        store.reset(forgetSnapshot: true)
+        #expect(world.outbox.ops(for: V.me).map { $0.record?["date"] } == ["2026-10-18"])
+    }
+
+    /// Its data was deleted on another device meanwhile: they aren't sent to
+    /// it, and only what somebody wrote is said to be lost.
+    @Test(arguments: [false, true])
+    func anAccountEmptiedWhileTheyWait(hasLog: Bool) async {
+        await world.signInThenOffline()
+        let tracker = steps()
+        queue(tracker, 11 ... 17)
+        if hasLog { world.log(tracker, 5) }
+        store.reset()
+        world.host.remove(did: V.me, collection: tracker.collection, rkey: tracker.rkey)
+        store.signedIn(V.me)
+        goOnline()
+        store.initialize(did: V.me, handle: "me.test")
+        await world.settle { world.queued.isEmpty }
+        #expect(landed().isEmpty && world.queued.isEmpty && world.sync.pending == 0)
+        #expect(world.messages == (hasLog ? [AccountDeletionWords.emptied(1, locale: world.clock.locale)] : []))
+    }
+
     // MARK: Which ones
 
     @Test func split() {
