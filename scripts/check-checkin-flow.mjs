@@ -1144,6 +1144,8 @@ export const opKey = (did, collection, rkey, space = null) => (space ? did + '::
 export async function addOp(op) { ops.set(op.key, op) }
 export async function addOps(list) { for (const op of list) ops.set(op.key, op) }
 export async function deleteOp(key) { ops.delete(key) }
+export const isStored = () => true
+export const store = async () => true
 export async function deleteOpIf(key, op) { if (ops.get(key)?.id === op.id) ops.delete(key) }
 export async function getOps(did) { return [...ops.values()].filter((o) => o.did === did).sort((a, b) => a.ts - b.ts) }
 export async function getOp(key) { return ops.get(key) }

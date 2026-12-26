@@ -220,6 +220,56 @@ import Testing
         #expect(onHost()?["skipped"] == ["mood", "garden"].map(Self.T).json && onHost()?["entries"] == [Self.E("s1")].json)
     }
 
+    /// Picked up from what an earlier launch saved, before this one has read
+    /// the host: what that shows was read there, not answered here, so what
+    /// another device changed since stands.
+    @Test func pickedUpFromTheSnapshot() async {
+        put(Self.desktop)
+        await world.signIn()
+        store.persistNow()
+        var remote = Self.desktop
+        remote["answered"] = ["water", "mood"].map(Self.T).json
+        remote["skipped"] = []
+        remote["entries"] = [Self.E("s1")].json
+        put(remote)
+
+        let next = StoreWorld(on: world.device, services: world.services, launch: 1)
+        next.network.isOnline = false
+        next.store.initialize(did: V.me, handle: nil)
+        await next.settle()
+        next.store.answerOccurrence(Self.evening, trackerUri: Self.T("garden"))
+        #expect(next.queued.count == 1 && next.queued[0].base == Self.desktop)
+        next.network.isOnline = true
+        await next.flush()
+        #expect(onHost()?["answered"] == ["water", "mood", "garden"].map(Self.T).json)
+        #expect(onHost()?["skipped"] == [] && onHost()?["entries"] == [Self.E("s1")].json)
+    }
+
+    /// Answered here offline, and the app closed twice before it was sent: it
+    /// is this device's own, whatever the host says.
+    @Test func answeredBeforeTheRelaunch() async {
+        await world.signIn()
+        world.network.isOnline = false
+        store.startOccurrence("evening")
+        store.answerOccurrence(Self.evening, trackerUri: Self.T("water"))
+        store.persistNow()
+        var remote = Self.desktop
+        remote["answered"] = ["run"].map(Self.T).json
+        remote["skipped"] = []
+        remote["entries"] = nil
+        put(remote)
+
+        let next = StoreWorld(on: world.device, services: world.services, launch: 1)
+        next.network.isOnline = false
+        next.store.initialize(did: V.me, handle: nil)
+        await next.settle()
+        next.store.answerOccurrence(Self.evening, trackerUri: Self.T("garden"))
+        #expect(next.queued.count == 1 && next.queued[0].base == nil)
+        next.network.isOnline = true
+        await next.flush()
+        #expect(onHost()?["answered"] == ["water", "garden", "run"].map(Self.T).json)
+    }
+
     /// Answered again while the write is on its way: the next goes from what
     /// this one said, and neither is lost.
     @Test func answeredMeanwhile() async {
