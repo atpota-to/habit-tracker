@@ -64,7 +64,7 @@ public struct ProfileTyped: Sendable, Hashable {
 
 public enum FirstRunProfile {
     /// `isRecordNotFound(e)`: the host said there is no such record
-    /// (`RecordNotFound`, a 404, or "could not locate record").
+    /// (`RecordNotFound`, or "could not locate record"), never a bare 404.
     public static func isRecordNotFound(_ error: any Error) -> Bool {
         TrackerKit.isRecordNotFound(error)
     }
