@@ -884,6 +884,29 @@ group('units: the goal form types in the owner\'s unit and never rewrites a targ
   })
 })
 
+group('a goal\'s unit goes in one beside a 1', () => {
+  const at = (shape, extra = {}) => G.goalContext({ type: 'reach', substrate: shape.substrate, inputMethod: shape.inputMethod, scale: shape.scale || 0, unit: shape.unit || '', spec: shape, ...extra })
+  const said = (ctx, isCount = false) => [0, 1, 2].map((n) => G.goalUnit(ctx, n, { isCount })).join(' ')
+  const from = (collection, unit, metric = 'count') => at({ substrate: 'number', inputMethod: 'value', unit, connection: { collection, metric } })
+  ok(said(from('app.bsky.feed.post', 'posts')) === 'posts post posts', 'what a source counts')
+  ok(said(from('social.popfeed.feed.log', 'films')) === 'films film films', 'a unit the app writes on it')
+  ok(said(from('app.bsky.feed.post', 'posts', 'sum')) === 'posts posts posts', 'one it adds up stays as it is')
+  ok(said(at({ substrate: 'number', inputMethod: 'counter', unit: 'glasses' })) === 'glasses glasses glasses', 'a unit someone typed stays as they typed it')
+  ok(said(at({ substrate: 'number', inputMethod: 'value' })).trim() === '', 'none stays none')
+  const counts = [
+    [{ substrate: 'list', inputMethod: 'note' }, 'notes note notes'],
+    [{ substrate: 'list', inputMethod: 'choice' }, 'picks pick picks'],
+    [{ substrate: 'game', inputMethod: 'scorecard' }, 'matches match matches'],
+    [{ substrate: 'dataset', inputMethod: 'form', fields: [] }, 'rows row rows'],
+    [{ substrate: 'dataset', inputMethod: 'form', entryMode: 'workout', sport: 'run', fields: [] }, 'runs run runs'],
+  ]
+  for (const [shape, words] of counts) ok(said(at(shape), true) === words, `a count: ${words} (${said(at(shape), true)})`)
+  // A metric's target, which looks the same.
+  const posts = { substrate: 'number', value: { inputMethod: 'value', unit: 'posts', scale: 0, connection: { collection: 'app.bsky.feed.post', metric: 'count' } } }
+  const most = (n) => MF.targetOf(posts, { key: 'm', basis: 'value', aggregation: 'max', period: 'week', goal: { type: 'reach', direction: 'decrease', targetValue: n } })
+  ok(most(1).unit === 'post' && most(2).unit === 'posts', `a metric\'s target too (${most(1).unit}, ${most(2).unit})`)
+})
+
 group('units: the settings readers say the reader\'s unit', () => {
   asViewer('imperial', () => {
     const t = measuredRun()
@@ -1341,7 +1364,7 @@ group('metrics: the editor model (metricForm)', () => {
     const src = readFileSync(new URL('../src/utils/metricForm.js', import.meta.url), 'utf8')
     const imports = [...src.matchAll(/from '([^']+)'/g)].map((x) => x[1])
     ok(imports.every((i) => /^\.\/[A-Za-z]+\.js$/.test(i)) && !imports.some((i) => /state|hooks|ui|app/.test(i)), `metricForm imports only pure utils (${imports.join(', ')})`)
-    ok(same(imports.sort(), ['./fieldPrivacy.js', './scale.js', './trackerDraft.js', './trackerMetrics.js', './trackerPage.js']), 'the core, clampText, scale, the figures a page prints and what a column shows (P8.3)')
+    ok(same(imports.sort(), ['./connection.js', './fieldPrivacy.js', './scale.js', './trackerDraft.js', './trackerMetrics.js', './trackerPage.js']), 'the core, clampText, scale, a source’s unit, the figures a page prints and what a column shows (P8.3)')
   })
 })
 

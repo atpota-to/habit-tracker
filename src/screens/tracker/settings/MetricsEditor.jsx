@@ -141,7 +141,7 @@ function TargetAmount({ target, period, onAmount }) {
         decimals={decimals}
         // A temperature or an elevation goes below zero ("Coldest night at least -5 °C"): no floor.
         min={ts.signed ? null : step}
-        unit={unit}
+        unit={target.unit || undefined}
         format={m ? m.format : fmt}
         {...nudges(step, unit)}
         onChange={onAmount}
