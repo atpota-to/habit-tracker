@@ -46,10 +46,10 @@ nonisolated final class LogSheetTests: XCTestCase {
     }
 
     /// A figure is typed as its region writes one: a German "1.500" is fifteen
-    /// hundred, never one and a half.
+    /// hundred, never one and a half, and is written back as it writes one.
     @MainActor func testAFigureIsTypedAsTheRegionWritesIt() {
-        for (region, typed, value) in [("de_DE", "1.500", 1500.0), ("fr_FR", "1 500,5", 1500.5), ("en_IN", "1,50,000", 150_000), ("de_CH", "1'500.5", 1500.5),
-                                       ("ar_EG", "١٬٥٠٠٫٥", 1500.5)] {
+        for (region, typed, value) in [("de_DE", "1.500", "1500,0"), ("fr_FR", "1 500,5", "1500,5"), ("en_IN", "1,50,000", "150000.0"), ("de_CH", "1'500.5", "1500.5"),
+                                       ("ar_EG", "١٬٥٠٠٫٥", "١٥٠٠٫٥")] {
             let app = open("log:Run", "-region", region)
             let figure = app.descendants(matching: .any)["Run in km"].firstMatch
             XCTAssertTrue(figure.waitForExistence(timeout: 60), region)
