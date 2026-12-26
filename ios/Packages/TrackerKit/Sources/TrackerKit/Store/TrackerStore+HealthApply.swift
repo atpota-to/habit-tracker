@@ -194,7 +194,7 @@ extension TrackerStore {
         guard let did else { return }
         let queued = outbox.ops(for: did)
         let puts = queued.filter { op in
-            guard op.isHealthCopy, op.record?["tracker"]?.stringValue == uri else { return false }
+            guard isHealthPut(op), op.record?["tracker"]?.stringValue == uri else { return false }
             return isMeant?(op) ?? true
         }
         guard !puts.isEmpty else { return }
@@ -281,10 +281,17 @@ extension TrackerStore {
         case wait
     }
 
+    /// Is this a figure copied from Apple Health? Only what a pass or the job
+    /// queued is: a copied session someone wrote a note on, a copy put back with
+    /// Undo and a file's rows are `auto` too, and the person's own.
+    private func isHealthPut(_ op: OutboxOp) -> Bool {
+        op.type == .put && op.origin == Self.healthOrigin && op.collection == TrackerCollection.entry.nsid && jsTruthy(op.record?["auto"])
+    }
+
     /// The gate's answer for a queued write as things are now; nil when it may
     /// go. Deletes always may.
     func healthHold(_ op: OutboxOp) -> HealthHold? {
-        guard op.isHealthCopy, let record = op.record, let uri = record["tracker"]?.stringValue else { return nil }
+        guard isHealthPut(op), let record = op.record, let uri = record["tracker"]?.stringValue else { return nil }
         guard let tracker = currentTracker(uri) else { return trackersReady ? .drop(.notLinked) : .wait }
         guard let linked = healthLinked(tracker) else { return .drop(.notLinked) }
         let decision = HealthGate.publish(link: linked.link, source: linked.source, entry: linked.entry, tracker: healthFacts(tracker),

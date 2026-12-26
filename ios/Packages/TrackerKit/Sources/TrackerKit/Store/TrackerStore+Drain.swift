@@ -31,8 +31,6 @@ struct BatchItem: Sendable {
     var start: PartStart? = nil
     /// `OutboxOp.origin`.
     var origin: String? = nil
-    /// `OutboxOp.base`.
-    var base: JSONObject? = nil
 }
 
 // MARK: - Queueing
@@ -104,7 +102,7 @@ extension TrackerStore {
                 record = value
             }
             let op = OutboxOp(id: ids.opId(), did: did, type: item.type, collection: item.collection, rkey: item.rkey,
-                              record: record, space: space, ts: now + (item.after ? 1 : 0), base: item.base, origin: item.origin)
+                              record: record, space: space, ts: now + (item.after ? 1 : 0), origin: item.origin)
             if parent != nil, let start = item.start { starts[op.id] = start }
             ops.append(op)
         }
@@ -232,13 +230,6 @@ private struct Losses {
     /// The state shows something the host doesn't have.
     var reload = false
 }
-
-/// A copy of Apple Health's that was stopped, or replaced by hand, while the
-/// drain looked at what it would be written over.
-private struct CopyWithdrawn: Error {}
-
-/// The entry a copy was to be taken out of the account for is the person's now.
-private struct CopyTaken: Error {}
 
 /// How a pass ended, for the job that sends past copies.
 struct PassEnd: Sendable {
@@ -407,12 +398,8 @@ private extension TrackerStore {
                 }
                 if isOccurrence, let record { occurrenceFlushed(op, written: record) }
                 sync.set(pending: outbox.pending(for: did))
-            } catch where generation == self.generation && error is CopyWithdrawn {
-                // The next pass sees what became of it.
-                unclear = 0
-            } catch where generation == self.generation && (error is CopyTaken || op.isHealthCopy && isSwapRefused(error)) {
-                // There is an entry under its key that isn't its to replace or
-                // to take out, and that one stays.
+            } catch where generation == self.generation && op.isNewCopy && isSwapRefused(error) {
+                // There is an entry under its key already, and that one stays.
                 unclear = 0
                 unclearOps.removeAll { $0 == op.id }
                 skipped.formUnion(dropWritten(op, parts: ops[(i + 1)...].filter { $0.isPart(of: op) }))
@@ -549,39 +536,17 @@ private extension TrackerStore {
             return try await services.spacePutRecord(space: space, did: op.did, collection: op.collection, rkey: op.rkey,
                                                      record: op.record ?? [:])
         case (.put, nil):
+            // One of these never goes over an entry: a day may have been logged
+            // by hand since this device last looked.
             return try await services.putRecord(did: op.did, collection: op.collection, rkey: op.rkey, record: op.record ?? [:],
-                                                swap: op.isHealthCopy ? try await replaced(by: op) : nil)
+                                                swap: op.isNewCopy ? .absent : nil)
         case (.delete, let space?):
             try await services.spaceDeleteRecord(space: space, did: op.did, collection: op.collection, rkey: op.rkey)
             return nil
         case (.delete, nil):
-            if op.origin == Self.healthOrigin, op.base != nil, let held = try await heldNow(op), !Self.isOnlyACopy(held) { throw CopyTaken() }
             try await services.deleteRecord(did: op.did, collection: op.collection, rkey: op.rkey)
             return nil
         }
-    }
-
-    /// What a copy of Apple Health's may be written over, for a day may have
-    /// been logged by hand, or its copy corrected, since this device last
-    /// looked: nothing, or for a day's figure the copy the host has now. nil
-    /// where the host gave that no cid.
-    func replaced(by op: OutboxOp) async throws -> SwapRecord? {
-        guard !op.isNewCopy else { return .absent }
-        guard let held = try await heldNow(op), jsTruthy(held.value["auto"]) else { return .absent }
-        return held.cid.flatMap { $0.isEmpty ? nil : .version($0) }
-    }
-
-    /// The entry the host has now where a copy goes or is taken out; nil for
-    /// none, or where it won't say.
-    private func heldNow(_ op: OutboxOp) async throws -> RepoRecord? {
-        let generation = generation
-        var held: RepoRecord?
-        do {
-            held = try await services.getRecord(did: op.did, collection: op.collection, rkey: op.rkey)
-        } catch where isRecordNotFound(error) || !retryable(error, online: isOnline) {}
-        // Copying may have been stopped, or the day logged here, meanwhile.
-        guard generation == self.generation, outbox.op(forKey: op.key)?.id == op.id, healthHold(op) == nil else { throw CopyWithdrawn() }
-        return held
     }
 
     /// `decideRefused`: what the host turning `op` down for good leaves of the

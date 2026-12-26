@@ -150,6 +150,36 @@ import Testing
         #expect(host(t) == theirs && shown() == ["1200 Evening calm"])
     }
 
+    /// An app saves its sessions in Apple Health anew, under ids of their own:
+    /// each is one session still, here and in the account.
+    @Test(arguments: [12, 16])
+    func savedInAppleHealthAgain(_ d: Int) async {
+        await world.signIn()
+        let t = w.link("sit", "mindfulSession", copiesFrom: Self.day(14), pastFrom: Self.day(11), value: ["inputMethod": "clock"], collection: "time")
+        let first = Self.session(t, d)
+        var again = first
+        again.rkey = HealthDerivation.eventRkey(trackerURI: t.uri, uuid: "another")
+        w.health.setEvents("mindfulSession", [first])
+        await store.load()
+        await done()
+        await world.flush()
+        #expect(host(t).count == 1)
+        w.health.setEvents("mindfulSession", [again])
+        await store.healthChanged(["mindfulSession"], days: [Self.day(d)], deleted: ["u\(d)"])
+        await done()
+        await world.flush()
+        #expect(host(t).count == 1 && w.shown(t).count == 1)
+        // Linked again, all of it is agreed to anew.
+        w.device.update(t.uri) {
+            $0.receipt?.copy?.pastDone = nil
+            $0.receipt?.copy?.pastCopiedAt = nil
+        }
+        store.continueHealthPast()
+        await done()
+        await world.flush()
+        #expect(host(t).count == 1 && w.shown(t).count == 1)
+    }
+
     /// Today's figure, typed on the web or its copy corrected there, while this
     /// phone sleeps: woken by Apple Health, it writes over neither.
     @Test(arguments: ["typed before it was copied", "its copy corrected", "its copy as it was"])
