@@ -24,7 +24,7 @@
 // with it, "Also delete my copy (12 entries)", off by default; your own
 // tracker that you bound to it is never offered.
 
-import { fromStored, toStored } from './scale.js'
+import { fromStored, toStored, typedNumber } from './scale.js'
 import { dayKey } from './dates.js'
 import { WHOLE_TARGET, dayIso, dayOf, hasTarget, phaseOf } from './groups.js'
 import { displayToStoredNumber, figureDecimals, figureStep, figureUnit, isMeasured, recordToDisplay, storedToDisplayNumber } from './figures.js'
@@ -102,11 +102,11 @@ export function targetField(v) {
 }
 
 /**
- * A real target as the record stores it (seconds, a whole count, or scaled;
+ * A real target, or one as typed, as the record stores it (seconds, a whole count, or scaled;
  * a measured one typed in the viewer's unit, stored in the base unit).
  */
 export function targetToStored(v, real) {
-  const t = Number(real)
+  const t = typedNumber(real)
   if (!Number.isFinite(t) || t <= 0) return null
   if (v?.substrate === 'time' || movingTarget(v)) return Math.round(t * 3600)
   const o = measuredOpts(v)
@@ -195,13 +195,13 @@ export function editFields(challenge, draft = {}, model = editModel(challenge)) 
   // A measured target left as it was shown writes nothing: read back from
   // the viewer's unit it would not be the stored figure (62.14 mi is not
   // 100 km to the metre).
-  const untouched = !!measuredOpts(v) && model.target && Number(draft.target) === Number(model.target.value)
+  const untouched = !!measuredOpts(v) && model.target && typedNumber(draft.target) === Number(model.target.value)
   if (model.target?.editable && !untouched && draft.target !== undefined && draft.target !== null && draft.target !== '') {
     const stored = targetToStored(v, draft.target)
     const { kind, step } = model.target
     // A measured one's step is its unit's: its base unit holds the rest.
     const whole = kind === 'count' || (kind === 'amount' && step === 1 && !measuredOpts(v))
-    if (whole && stored != null && !Number.isInteger(Number(draft.target))) return fail('target', WHOLE_TARGET)
+    if (whole && stored != null && !Number.isInteger(typedNumber(draft.target))) return fail('target', WHOLE_TARGET)
     // Too small to be stored as anything but 0.
     if (!(stored > 0)) return fail('target', 'Give it a target above 0.')
     if (stored !== Number(v.goal?.targetValue)) fields.goal = { ...v.goal, targetValue: stored }

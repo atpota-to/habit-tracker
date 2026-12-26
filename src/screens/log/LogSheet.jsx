@@ -57,17 +57,18 @@ import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { usePrivateInputLocks } from '../../hooks/usePrivateInputLocks.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
-import { fromStored, toStored } from '../../utils/scale.js'
+import { fromStored } from '../../utils/scale.js'
 import { isMeasured, storedToDisplayNumber } from '../../utils/figures.js'
 import { inputText, storedDelta, typedToStored } from '../../utils/figureHelpers.js'
 import { viewerSystem } from '../../utils/units.js'
 import { dayKey } from '../../utils/dates.js'
 import { valuesByDate } from '../../utils/metrics.js'
-import { blankDraft, draftToFields, lastSession, missingRequired, movingError, namingField, rowToDraft, unheldFigures } from '../../utils/dataset.js'
+import { blankDraft, draftInSystem, draftToFields, lastSession, missingRequired, movingError, namingField, rowToDraft, unheldFigures } from '../../utils/dataset.js'
 import { sportOf } from '../../utils/workout.js'
 import { heldDraft, lockedKeys, seedWith, unlockedDefs, withoutLocked } from '../../utils/rowLocks.js'
 import { seedFor, sessionTimes, spanMinutes, timeLocked } from '../../utils/timeEntry.js'
 import { rowReading } from '../../utils/boardTiles.js'
+import { pastRounds } from '../../utils/gameScorecard.js'
 import { weekdayName } from '../../utils/dates.js'
 import {
   amountPlan,
@@ -224,23 +225,6 @@ function amountInSystem(tracker, amount, oldPlan, from, to) {
   const stored = typedToStored(tracker, n, { ...from, seeds })
   if (stored == null) return amount
   return Number(inputText(tracker, storedToDisplayNumber(tracker, stored, to), to))
-}
-
-function draftInSystem(tracker, defs, draft, seed, from, to) {
-  let next = null
-  for (const f of defs || []) {
-    const field = { field: f.key }
-    if (!isMeasured(tracker, field)) continue
-    const val = draft?.[f.key]
-    if (String(val ?? '').trim() === '' || Number.isNaN(Number(val))) continue
-    const seedFv = (seed?.value?.fields || []).find((x) => x && x.key === f.key)
-    const seeds = seedFv && seedFv.value != null ? [{ stored: Number(seedFv.value) }] : []
-    const stored = typedToStored(tracker, Number(val), { ...field, ...from, seeds })
-    if (stored == null) continue
-    next = next || { ...draft }
-    next[f.key] = inputText(tracker, storedToDisplayNumber(tracker, stored, { ...field, ...to }), { ...field, ...to })
-  }
-  return next || draft
 }
 
 export default function LogSheet({ open, onClose, trackerUri = null, date: initialDate = null, rkey = null, edit = false }) {
@@ -543,16 +527,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
           if (res?.ok) done(`Logged ${label.replace(/^Log /, '')} of ${name}`)
         }
       } else if (kind === 'match') {
-        const v = tracker.value || {}
-        const key = v.scoring?.key
-        const scale = (v.roundFields || []).find((f) => f.key === key)?.scale || 0
-        const rounds = []
-        if (key && String(match.mine).trim() !== '') {
-          const round = { fields: [{ key, value: toStored(Number(match.mine) || 0, scale) }] }
-          if (String(match.theirs).trim() !== '') round.oppFields = [{ key, value: toStored(Number(match.theirs) || 0, scale) }]
-          rounds.push(round)
-        }
-        const res = await logGameSession(tracker, { rounds, opponent: match.opponent, result: match.result || undefined, date })
+        const res = await logGameSession(tracker, { rounds: pastRounds(tracker.value, match), opponent: match.opponent, result: match.result || undefined, date })
         if (res?.ok) done(`Logged a match of ${name}`)
       }
     } catch (e) {

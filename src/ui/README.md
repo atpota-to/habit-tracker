@@ -397,7 +397,7 @@ Five stars in halves, as Bookhive and Popfeed keep a rating (1 to 10). Not drawn
 #### Field, FieldLabel, FieldMessages, AlertIcon, useFieldIds (`Field.jsx`)
 A label above a 52px input. Artboards: D4b, D8, DD4 (outline per spec 10.1).
 - Props: `Field: forwardRef({ label, note, hideLabel = false, hint, error, unit, type = 'text', leading, trailing, active = false, id, className, disabled, readOnly, 'aria-describedby', ...input })`; `FieldLabel({ id, htmlFor, note, as, className, children })` (the same label for a non-text control: give the control `labelledBy={id}`); `FieldMessages({ hint, hintId, error, errorId })`; `AlertIcon({ size = 16 })`; `useFieldIds({ id, hint, error, unit })`
-  - `type = 'number'` renders a text input with `inputMode="decimal"`; the caller parses the string.
+  - `type = 'number'` renders a text input with `inputMode="decimal"`; the caller reads the string with `utils/scale.js#typedNumber`, which takes a decimal comma too.
 - States: rest (1px `--line-field`, 3:1), focused or `active` (2px ink inset ring), error, read-only (sunken, quiet outline), disabled.
 - Accessibility: `aria-describedby` joins the unit, error and hint; an error sets `aria-invalid` and is ink text with an icon, never red. A press on the unit or padding focuses the input. The ref is the input.
 
