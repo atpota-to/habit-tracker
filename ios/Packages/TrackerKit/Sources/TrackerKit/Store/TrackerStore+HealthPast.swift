@@ -70,7 +70,6 @@ extension TrackerStore {
     /// and when the host's limit has room again. A tracker that got nowhere has
     /// another try.
     func continueHealthPast() {
-        healthSession.past.waiting = []
         healthSession.past.isCalled = true
         guard healthSession.past.task == nil, mayGoOnWithPast else { return }
         let generation = generation
@@ -93,6 +92,8 @@ extension TrackerStore {
         var hasStepped = true
         while hasStepped || healthSession.past.isCalled {
             hasStepped = false
+            // Called while one was getting nowhere, that one has its try too.
+            if healthSession.past.isCalled { healthSession.past.waiting = [] }
             healthSession.past.isCalled = false
             for uri in trackersWithPast {
                 guard generation == self.generation, mayGoOnWithPast else { return }
