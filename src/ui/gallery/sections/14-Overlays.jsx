@@ -12,7 +12,7 @@ import DayPicker from '../../DayPicker.jsx'
 import PrivacyNote from '../../PrivacyNote.jsx'
 import Field from '../../Field.jsx'
 import ChoiceCard, { ChoiceGroup } from '../../ChoiceCard.jsx'
-import { RowIcon } from '../../ListRow.jsx'
+import ListRow, { RowIcon } from '../../ListRow.jsx'
 import { SkeletonRow } from '../../Skeleton.jsx'
 import PageHeader from '../../PageHeader.jsx'
 import { Demo, Demos, Note, Row, Stack } from '../controls-demo.jsx'
@@ -142,6 +142,19 @@ function JoinSheetPicture() {
         }
       >
         <JoinBody />
+      </Sheet>
+    </div>
+  )
+}
+
+// A list that ends the sheet: its last row keeps its whole focus ring.
+function ListSheetPicture() {
+  return (
+    <div className={s.phone}>
+      <Behind />
+      <Sheet inline open title="Which tracker?">
+        <ListRow title="Run" subtitle="14.1 of 20 km" leading={<RowIcon color="brick" icon={<I.run size={22} />} />} onClick={() => {}} />
+        <ListRow title="Kitchen reno" subtitle="3 of 8 steps" leading={<RowIcon color="kraft" icon={<I.project size={22} />} />} onClick={() => {}} />
       </Sheet>
     </div>
   )
@@ -296,6 +309,10 @@ export function Section() {
 
       <Demo title="Join sheet" flush note="D14: no close button; Cancel is in the foot.">
         <JoinSheetPicture />
+      </Demo>
+
+      <Demo title="List sheet" flush note="No foot: the last row ends the sheet, and its focus ring is whole.">
+        <ListSheetPicture />
       </Demo>
 
       <Demo title="Desktop dialog" flush note="Not drawn (spec 10.4): centred, max 520px, the same anatomy.">
