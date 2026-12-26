@@ -572,16 +572,10 @@ public extension YouSettings {
 
 public extension YouSettings {
     /// What signing out does to the changes still queued on this device (they
-    /// stay in its outbox and sync the next time you sign in here); "" with
-    /// none.
-    static func signOutWarning(_ pending: Int) -> String {
-        switch pending {
-        case ...0: ""
-        case 1: "One change hasn’t synced yet. "
-            + "It stays on this device and syncs the next time you sign in here."
-        default: "\(pending) changes haven’t synced yet. "
-            + "They stay on this device and sync the next time you sign in here."
-        }
+    /// stay in its outbox and sync the next time you sign in here; the
+    /// `unkept` of them it couldn't store are lost); "" with none.
+    static func signOutWarning(_ pending: Int, unkept: Int = 0) -> String {
+        AccountList.pendingWords(pending, unkept: unkept, when: "the next time you sign in here", back: "signing back in")
     }
 
     /// Does this device keep check-in settings for the account that signing
@@ -604,9 +598,9 @@ public extension YouSettings {
     /// the Health line, and who you carry on as when another account is signed
     /// in here, each when it applies. "" when signing out loses nothing and
     /// leaves no one: it then happens at once.
-    static func signOutMessage(_ pending: Int, _ hasDevice: Bool, hasHealth: Bool = false, next: AccountEntry? = nil)
-        -> String {
-        [signOutWarning(pending), hasDevice ? signOutDeviceLine : "", hasHealth ? signOutHealthLine : "",
+    static func signOutMessage(_ pending: Int, _ hasDevice: Bool, hasHealth: Bool = false, next: AccountEntry? = nil,
+                               unkept: Int = 0) -> String {
+        [signOutWarning(pending, unkept: unkept), hasDevice ? signOutDeviceLine : "", hasHealth ? signOutHealthLine : "",
          AccountList.carryOnWords(next)].filter { !$0.isEmpty }.joined(separator: " ")
     }
 

@@ -35,9 +35,12 @@ public struct StoreSnapshot: Codable, Sendable, Equatable {
     /// The singletons read at least once (`SingletonSlice` raw values): one
     /// that is `null` and known is known to be absent.
     public var known: [String]?
+    /// The connected trackers told to count another way, by URI, and not
+    /// counted again yet.
+    public var recount: [String]?
 
     /// The state as it is.
-    public init(_ slices: RecordSlices, runningTimer: RunningClock?, known: Set<SingletonSlice>) {
+    public init(_ slices: RecordSlices, runningTimer: RunningClock?, known: Set<SingletonSlice>, recounts: Set<String> = []) {
         trackers = slices.trackers
         entriesByTracker = slices.entriesByTracker
         entryParts = slices.entryParts
@@ -58,6 +61,7 @@ public struct StoreSnapshot: Codable, Sendable, Equatable {
         checkins = slices.checkins
         checkinRecords = slices.checkinRecords
         self.known = SingletonSlice.allCases.filter(known.contains).map(\.rawValue)
+        recount = recounts.sorted()
     }
 
     // MARK: Painting
@@ -100,7 +104,7 @@ public struct StoreSnapshot: Codable, Sendable, Equatable {
     private enum Key: String, CaseIterable {
         case trackers, entriesByTracker, entryParts, folderParts, folders, challenges, participations, follows, likes
         case blocks, dashboards, widgets, preferences, progress, referral, profile, runningTimer, checkins
-        case checkinRecords, known
+        case checkinRecords, known, recount
     }
 
     /// Reads a snapshot's JSON. A slice of another shape reads as missing, and
@@ -144,6 +148,7 @@ public struct StoreSnapshot: Codable, Sendable, Equatable {
         checkins = single(.checkins, .checkins)
         checkinRecords = list(.checkinRecords, .checkinRecords)
         known = json[Key.known.rawValue]?.arrayValue?.compactMap(\.stringValue)
+        recount = json[Key.recount.rawValue]?.arrayValue?.compactMap(\.stringValue)
         runningTimer = json[Key.runningTimer.rawValue]?.objectValue.flatMap { clock in
             guard let tracker = clock["trackerUri"]?.stringValue, !tracker.isEmpty else { return nil }
             return RunningClock(trackerUri: tracker, startedAt: clock["startedAt"]?.stringValue ?? "",
@@ -187,6 +192,7 @@ public struct StoreSnapshot: Codable, Sendable, Equatable {
             case .checkins: record(checkins)
             case .checkinRecords: list(checkinRecords)
             case .known: known.map { .array($0.map(JSONValue.string)) } ?? .null
+            case .recount: recount.map { .array($0.map(JSONValue.string)) } ?? .null
             }
         }
         return out

@@ -14,7 +14,7 @@ import Testing
     static let keys: Set = [
         "trackers", "entriesByTracker", "entryParts", "folderParts", "folders", "challenges", "participations", "follows",
         "likes", "blocks", "dashboards", "widgets", "preferences", "progress", "referral", "profile", "runningTimer",
-        "checkins", "checkinRecords", "known",
+        "checkins", "checkinRecords", "known", "recount",
     ]
 
     private func variants(_ file: String) throws -> [(name: String, did: String, snapshot: JSONObject)] {
@@ -92,6 +92,18 @@ import Testing
         let snapshot = StoreSnapshot(json: ["trackers": [], "known": ["preferences", "bogus", 5]], did: V.me)
         #expect(snapshot.knownSlices == [.preferences])
         #expect(StoreSnapshot(RecordSlices(), runningTimer: nil, known: [.profile, .preferences]).known == ["preferences", "profile"])
+    }
+
+    /// What is still to be counted again; a snapshot from before it was kept
+    /// says nothing of it.
+    @Test func recounts() {
+        let posts = V.uri("number", "posts")
+        #expect(StoreSnapshot(json: ["trackers": [], "recount": [.string(posts)]], did: V.me).recount == [posts])
+        for json in [[:], ["recount": .null], ["recount": 7], ["recount": [3, .null]]] as [JSONObject] {
+            let snapshot = StoreSnapshot(json: json.merging(["trackers": []]) { _, new in new }, did: V.me)
+            #expect(snapshot.paints && (snapshot.recount ?? []).isEmpty)
+        }
+        #expect(StoreSnapshot(RecordSlices(), runningTimer: nil, known: [], recounts: ["b", "a"]).recount == ["a", "b"])
     }
 
     /// One bad row costs that row.

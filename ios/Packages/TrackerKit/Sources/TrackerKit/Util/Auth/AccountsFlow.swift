@@ -73,6 +73,8 @@ public struct AccountsFlow: Sendable, Equatable {
     public struct Question: Sendable, Hashable {
         /// How many couldn't be sent.
         public var pending: Int
+        /// How many of those this device can't keep.
+        public var unkept = 0
         public var departure: Departure
     }
 
@@ -264,12 +266,12 @@ public struct AccountsFlow: Sendable, Equatable {
         return true
     }
 
-    /// `pending` changes couldn't be sent: whether it goes on. With some, the
-    /// question comes up first.
-    public mutating func sent(leaving pending: Int, by departure: Departure) -> Bool {
-        guard pending > 0 else { return true }
+    /// The changes in `left` couldn't be sent: whether it goes on. With some,
+    /// the question comes up first.
+    public mutating func sent(leaving left: ChangesLeft, by departure: Departure) -> Bool {
+        guard left.pending > 0 else { return true }
         leaving = nil
-        asking = Question(pending: pending, departure: departure)
+        asking = Question(pending: left.pending, unkept: left.unkept, departure: departure)
         return false
     }
 

@@ -6,19 +6,92 @@
 // device knew of, and one it finds on the host that it never knew is dealt
 // with as when a load finds two: the later start runs, and the earlier one
 // ends where that began.
+//
+// A new category or note is a put of the whole clock, for the clock it was
+// chosen for only: sent once another device has stopped that one, it would
+// bring it back, and over the next one it would take its place.
 
 import Foundation
 
+/// What a pass has done about a clock's write before sending it.
+enum ClockWrite {
+    case toSend
+    /// Over the version of that clock it was read as.
+    case written
+    /// The host's clock stands, or its lack of one: this isn't to be sent.
+    case yielded
+    /// It can't be told in this pass.
+    case waits
+}
+
 extension TrackerStore {
     /// Queues `…timer/self`: `record`, or its delete for nil. `known` is the
-    /// clock that was here until now.
-    func enqueueTimer(_ record: JSONObject?, knowing known: RunningClock?) {
+    /// clock that was here until now; `isChange`, `record` is that one with
+    /// another category or note.
+    func enqueueTimer(_ record: JSONObject?, knowing known: RunningClock?, isChange: Bool = false) {
         guard let did else { return }
         let collection = TrackerCollection.timer.nsid
         let queued = outbox.op(forKey: OutboxOp.key(did: did, collection: collection, rkey: "self"))
         let clocks = Set(queued?.knownClocks ?? []).union([queued?.record?["startedAt"]?.stringValue, known?.startedAt].compactMap(\.self)).sorted()
+        var base: JSONObject = [OutboxOp.clocks: .array(clocks.map(JSONValue.string))]
+        // While its start is queued, the change goes as that start.
+        let isStarting = queued.map { $0.type == .put && !$0.isClockChange && $0.record?["startedAt"] == record?["startedAt"] } ?? false
+        if isChange, !isStarting { base[OutboxOp.change] = true }
         enqueue([OutboxOp(id: ids.opId(), did: did, type: record == nil ? .delete : .put, collection: collection, rkey: "self",
-                          record: record, ts: nowMs, base: [OutboxOp.clocks: .array(clocks.map(JSONValue.string))])])
+                          record: record, ts: nowMs, base: base)])
+    }
+
+    /// What becomes of a clock's write before it is sent; `.toSend` for any
+    /// other op. A change made while its start was on its way is told by
+    /// `clockSent`.
+    func settleClock(_ op: OutboxOp, generation: Int) async throws -> ClockWrite {
+        guard op.isTimer else { return .toSend }
+        if op.type == .put, op.isClockChange || (clockSent != nil && op.record?["startedAt"]?.stringValue == clockSent) {
+            return try await putClockChange(op, generation: generation)
+        }
+        return try await yieldsToAnotherClock(op) ? .yielded : .toSend
+    }
+
+    /// How many times one pass reads and writes a clock that keeps changing on
+    /// the host between the read and the put.
+    private static let clockTries = 5
+
+    /// Writes a change over the clock it was chosen for. When the host has no
+    /// such clock any more nothing is written, and this device lets the clock
+    /// go, as a load that read that would. A read that fails throws, and
+    /// nothing is written.
+    private func putClockChange(_ op: OutboxOp, generation: Int) async throws -> ClockWrite {
+        let ours = ClockResolution.clock(from: op.record)
+        for _ in 0 ..< Self.clockTries {
+            let held: RepoRecord?
+            do {
+                held = try await services.getRecord(did: op.did, collection: op.collection, rkey: op.rkey)
+            } catch where isRecordNotFound(error) {
+                held = nil
+            }
+            guard generation == self.generation, mayWrite(op.did) else { return .waits }
+            let theirs = ClockResolution.clock(from: held?.value)
+            guard ClockResolution.same(theirs, ours) else {
+                letGo(of: ours, for: theirs)
+                return .yielded
+            }
+            do {
+                try await services.putRecord(did: op.did, collection: op.collection, rkey: op.rkey, record: op.record ?? [:],
+                                             swap: held?.cid.flatMap { $0.isEmpty ? nil : .version($0) })
+                return .written
+            } catch where generation == self.generation && isSwapRefused(error) {
+                continue
+            }
+        }
+        return .waits
+    }
+
+    /// Shows the clock the host has, nil for none, where `ours` still ran.
+    private func letGo(of ours: RunningClock?, for theirs: RunningClock?) {
+        guard ClockResolution.same(runningTimer, ours) else { return }
+        timerEpoch += 1
+        runningTimer = isLocalClock(theirs) ? nil : theirs
+        persist()
     }
 
     /// Settles a clock on the host this device never knew of. A read worth
@@ -33,7 +106,7 @@ extension TrackerStore {
         do {
             host = try await services.getRecord(did: op.did, collection: op.collection, rkey: op.rkey)?.value
         } catch {
-            if !isRecordNotFound(error), retryable(error, online: isOnline) { throw error }
+            if !isRecordNotFound(error), worthReading(error, online: isOnline) { throw error }
             return false
         }
         let ours = op.type == .put ? ClockResolution.clock(from: op.record) : nil
@@ -48,11 +121,7 @@ extension TrackerStore {
         guard generation == self.generation else { return false }
         endUnlessLogged(ended, on: tracker, at: from < to ? ours.startedAt : theirs.startedAt)
         if from < to { return false }
-        if ClockResolution.same(runningTimer, ours) {
-            timerEpoch += 1
-            runningTimer = theirs
-            persist()
-        }
+        letGo(of: ours, for: theirs)
         return true
     }
 
@@ -81,12 +150,16 @@ extension TrackerStore {
     }
 }
 
-private extension OutboxOp {
-    static let clocks = "clocks"
+extension OutboxOp {
+    fileprivate static let clocks = "clocks"
+    fileprivate static let change = "change"
 
     var isTimer: Bool { space == nil && collection == TrackerCollection.timer.nsid }
 
+    /// A new category or note for a clock that ran already, not its start.
+    fileprivate var isClockChange: Bool { base?[Self.change]?.boolValue == true }
+
     /// When each clock the device had dealt with began; nil for an op queued
     /// before they were noted.
-    var knownClocks: [String]? { base?[Self.clocks]?.arrayValue?.compactMap(\.stringValue) }
+    fileprivate var knownClocks: [String]? { base?[Self.clocks]?.arrayValue?.compactMap(\.stringValue) }
 }

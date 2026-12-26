@@ -145,6 +145,12 @@ import Observation
     /// The pass under way: whoever flushes meanwhile waits for it.
     @ObservationIgnored var drain: (id: Int, task: Task<Void, Never>)?
     @ObservationIgnored var lastDrainId = 0
+    /// The ops a pass left because their answer said nothing (`isUnclear`), by
+    /// id. Later passes send them after the rest, so one that never gets
+    /// through holds up none.
+    @ObservationIgnored var unclearOps: Set<String> = []
+    /// When the clock this device last put on the host started.
+    @ObservationIgnored var clockSent: String?
     /// The pass each account was left in the middle of (`reset`), by DID: the
     /// request it had out may still reach the host.
     @ObservationIgnored var leftPasses: [String: Task<Void, Never>] = [:]
@@ -181,7 +187,9 @@ import Observation
     // Actions.
     /// Connected trackers with a sync under way.
     @ObservationIgnored var syncing: Set<String> = []
-    /// Trackers told to count another way, and not counted again yet.
+    /// Trackers told to count another way, and not counted again yet. In the
+    /// snapshot too: the next launch counts them when this one ends before it
+    /// could.
     @ObservationIgnored var recounts: Set<String> = []
     /// The posts that are due are being sent.
     @ObservationIgnored var isSharing = false
@@ -323,7 +331,7 @@ import Observation
 
     /// The account's records as they are kept on this device: what a file of
     /// the whole account is made from.
-    public var snapshot: StoreSnapshot { StoreSnapshot(slices, runningTimer: runningTimer, known: known) }
+    public var snapshot: StoreSnapshot { StoreSnapshot(slices, runningTimer: runningTimer, known: known, recounts: recounts) }
 
     /// Writes the snapshot, Apple Health's figures, and what the outbox's log
     /// misses, now: the app is leaving the screen.

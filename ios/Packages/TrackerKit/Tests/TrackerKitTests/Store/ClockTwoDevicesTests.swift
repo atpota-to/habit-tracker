@@ -179,4 +179,121 @@ import Testing
         await refresh(phone, pad)
         #expect(running == [nil, nil, nil])
     }
+
+    // MARK: A category or note is for the clock it was chosen for
+
+    private var onHost: JSONObject? {
+        phone.host.record(did: V.me, collection: TrackerCollection.timer.nsid, rkey: "self")?.value
+    }
+
+    /// Stopped on the iPad since: nothing is written, and the clock leaves
+    /// this screen, its session in its place.
+    @Test func chosenForOneStoppedSince() async {
+        await start("focus", on: phone)
+        await refresh(pad)
+        await online(phone, false)
+        pass(minutes: 10)
+        phone.store.setClockCategory("Writing")
+        phone.store.setClockNote("Chapter 3")
+        pass(minutes: 10)
+        pad.store.stopClock()
+        await pad.flush()
+        await online(phone, true)
+        await refresh(phone, pad)
+        #expect(running == [nil, nil, nil] && sessions == ["focus 0+20"] && phone.queued.isEmpty)
+        #expect(phone.store.entries(for: V.uri("time", "focus")).count == 1 && phone.messages.isEmpty)
+    }
+
+    /// Another started on the iPad since keeps its own category, though the
+    /// app was closed in between.
+    @Test func chosenBeforeAnotherStarted() async {
+        await start("focus", on: phone)
+        await refresh(pad)
+        await online(phone, false)
+        pass(minutes: 10)
+        phone.store.setClockCategory("Writing")
+        phone.store.persistNow()
+        let again = StoreWorld(on: phone.device, services: phone.services, now: ISOTime.string(phone.clock.now()), launch: 2)
+        again.network.isOnline = false
+        await again.signIn()
+        again.store.setClockNote("Chapter 3")
+        #expect(again.store.runningTimer?.category == "Writing")
+        pad.store.startClock(pad.store.tracker(byUri: V.uri("time", "chores"))!, category: "Kitchen")
+        await pad.flush()
+        pass(minutes: 5)
+        again.network.isOnline = true
+        await refresh(again, pad)
+        #expect(onHost?["tracker"] == .string(V.uri("time", "chores")) && onHost?["category"] == "Kitchen" && onHost?["note"] == nil)
+        #expect(sessions == ["focus 0+10"] && again.queued.isEmpty)
+        #expect(again.store.runningTimer?.trackerUri == V.uri("time", "chores") && again.store.runningTimer?.category == "Kitchen")
+    }
+
+    /// What lands between the read and the put is read again.
+    @Test func chosenAsItChanges() async {
+        await start("focus", on: phone)
+        for (n, category) in ["Writing", "Reading"].enumerated() {
+            let gate = phone.services.hold { $0.puts(.timer) }
+            phone.store.setClockCategory(category)
+            Task { await phone.store.flush() }
+            await phone.settle()
+            #expect(gate.isWaiting)
+            if n == 0 {
+                phone.host.put((onHost ?? [:]).merging(["note": "theirs"]) { _, new in new }, did: V.me,
+                               collection: TrackerCollection.timer.nsid, rkey: "self")
+            } else {
+                phone.host.remove(did: V.me, collection: TrackerCollection.timer.nsid, rkey: "self")
+            }
+            gate.open()
+            await phone.settle()
+            #expect(onHost?["category"] == (n == 0 ? "Writing" : nil))
+        }
+        #expect(phone.store.runningTimer == nil && phone.queued.isEmpty)
+    }
+
+    /// While the clock's start is queued they go as that start.
+    @Test func chosenBeforeTheStartWent() async {
+        await online(phone, false)
+        await start("focus", on: phone)
+        phone.store.setClockCategory("Writing")
+        phone.store.setClockNote("Chapter 3")
+        await online(phone, true)
+        #expect(running[0] == "focus" && onHost?["category"] == "Writing" && onHost?["note"] == "Chapter 3")
+        phone.store.setClockCategory("Reading")
+        await phone.flush()
+        #expect(onHost?["category"] == "Reading")
+        pass(minutes: 10)
+        phone.store.stopClock()
+        await phone.flush()
+        #expect(onHost == nil && sessions.count == 1)
+    }
+
+    /// Chosen while the start is on its way, and stopped on the iPad before
+    /// it follows.
+    @Test func chosenAsTheStartGoes() async {
+        let gate = phone.services.hold { $0.puts(.timer) }
+        phone.store.startClock(phone.store.tracker(byUri: V.uri("time", "focus"))!)
+        Task { await phone.store.flush() }
+        await phone.settle()
+        phone.store.setClockCategory("Writing")
+        #expect(gate.isWaiting)
+        gate.open()
+        await phone.settle()
+        #expect(running[0] == "focus" && phone.queuedKeys == ["put timer/self"])
+        phone.host.remove(did: V.me, collection: TrackerCollection.timer.nsid, rkey: "self")
+        await phone.flush()
+        #expect(onHost == nil && phone.store.runningTimer == nil && phone.queued.isEmpty)
+    }
+
+    /// While the host's clock can't be read, whatever stands in its way.
+    @Test(arguments: [UnclearAnswerTests.bare, StoreWorld.error(503)])
+    func chosenAndNotRead(_ away: XRPCError) async {
+        await start("focus", on: phone)
+        phone.services.fail { $0.kind == .read && $0.collection == TrackerCollection.timer.nsid ? away : nil }
+        phone.store.setClockCategory("Writing")
+        await phone.flush()
+        #expect(phone.queuedKeys == ["put timer/self"] && onHost?["category"] == nil && phone.store.runningTimer?.category == "Writing")
+        phone.services.answer()
+        await refresh(phone)
+        #expect(phone.queued.isEmpty && onHost?["category"] == "Writing" && running[1] == "focus")
+    }
 }

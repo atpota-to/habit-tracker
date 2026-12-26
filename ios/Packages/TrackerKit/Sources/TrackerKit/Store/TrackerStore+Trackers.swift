@@ -255,6 +255,7 @@ public extension TrackerStore {
         trackers.removeAll { $0.uri == t.uri }
         entriesByTracker[t.uri] = nil
         if gone.held { entryParts.removeAll { $0.value["tracker"]?.stringValue == t.uri } }
+        recounts.remove(t.uri)
         persist()
         forgetRefused(t.uri)
         forgetHealth(of: t.uri)
