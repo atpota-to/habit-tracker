@@ -225,8 +225,8 @@ struct SpaceServiceTests {
     }
 
     /// As `TrackerServiceTests.cursorsInACircle`.
-    @Test(arguments: [["c1", "c1"], ["c1", "c2", "c1"]])
-    func cursorsInACircle(_ cursors: [String]) async {
+    @Test(arguments: [["c1", "c1"], ["c1", "c2", "c1"], [["after": 3], ["after": 3]]] as [[JSONValue]])
+    func cursorsInACircle(_ cursors: [JSONValue]) async {
         let reads: [(String, JSONValue, @Sendable (SpaceService) async throws -> Void)] = [
             ("spaces", ["uri": "at://1"], { _ = try await $0.listSpaces() }), ("members", ["did": "did:a"], { _ = try await $0.listMembers("s") }),
             ("records", ["rkey": "3k", "value": [:]], { _ = try await $0.listSpaceRecords(space: "s", did: "d", collection: "a.b.c") }),
