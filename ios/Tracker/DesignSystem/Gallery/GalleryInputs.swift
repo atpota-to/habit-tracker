@@ -19,6 +19,7 @@ struct GalleryInputs: View {
     @State private var cups = 3.0
     @State private var note = ""
     @State private var startedAt: Date?
+    @Environment(\.locale) private var locale
 
     var body: some View {
         GalleryGroup("The inputs on a page", note: "The same inputs off a card: a log sheet, a tracker’s page.") {
@@ -26,7 +27,7 @@ struct GalleryInputs: View {
                 light("AmountInput, its Log in the sheet’s foot", .brick, title: "Log a run") {
                     AmountInput(
                         value: $km, step: 0.1, unit: "km", label: "The run in km", picks: Self.runPicks, showLog: false, surface: .page)
-                    GalleryNote("Value: \(StepValue.text(km, step: 0.1)) km")
+                    GalleryNote("Value: \(StepValue.text(km, step: 0.1, locale: locale)) km")
                 }
                 light("RatingInput", .plum, title: "Mood today") {
                     RatingInput(value: mood, label: "Mood today", surface: .page, layout: .phone) { mood = $0 }

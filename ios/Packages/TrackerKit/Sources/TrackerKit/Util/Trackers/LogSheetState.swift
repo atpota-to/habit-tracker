@@ -332,7 +332,7 @@ public struct LogSheetState: Sendable {
     public var countTarget: String? {
         guard kind == .count, let tracker, let plan else { return nil }
         guard let pace = Kept.paceFor(tracker), pace != 0 else { return plan.unit.isEmpty ? nil : plan.unit }
-        let figure = Readings.fmtShort(pace, scale: Double(plan.scale), locale: reading.locale)
+        let figure = Readings.fmtShort(pace, scale: Double(plan.scale), locale: reading.locale, viewer: reading.viewer)
         return "of \(figure)\(plan.unit.isEmpty ? "" : " \(plan.unit)")"
     }
 
@@ -399,7 +399,7 @@ public struct LogSheetState: Sendable {
     /// What is wrong with a past match's two scores, once a save was tried.
     public var scoreErrors: (mine: String?, theirs: String?) {
         guard tried, kind == .match else { return (nil, nil) }
-        func error(_ typed: String) -> String? { isUnread(typed) ? RoundFormState.notANumber : nil }
+        func error(_ typed: String) -> String? { isUnread(typed) ? RoundFormState.notANumber(reading.locale) : nil }
         return (isTheirsAlone ? Self.yourScoreToo : error(match.mine), error(match.theirs))
     }
 

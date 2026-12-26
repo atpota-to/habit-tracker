@@ -130,7 +130,8 @@ import TrackerKit
             details: BoardTiles.metricLines(
                 t, f.entries, now: now, cal: f.cal, locale: f.locale, running: f.running, liveSeconds: f.liveSeconds,
                 wait: waits ? { FieldPrivacy.metricReadsPrivate(t, $0) } : nil, viewer: f.viewer),
-            tap: OneTap.action(for: t, entries: f.entries, running: f.running, device: f.device, now: now, cal: f.cal))
+            tap: OneTap.action(for: t, entries: f.entries, running: f.running, device: f.device, now: now, cal: f.cal,
+                               locale: f.locale))
     }
 
     func tile(_ f: Facts, now: Date) -> TileModel {

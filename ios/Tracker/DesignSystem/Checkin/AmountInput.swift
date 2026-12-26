@@ -49,8 +49,8 @@ struct AmountInput: View {
     ///   - color: The colour of the picks and Log on a page. On a card they
     ///     take the card's.
     ///   - onLog: What Log does with the figure; `nil` draws no Log.
-    ///   - format: Another way to print the figure. It fills the field too, so
-    ///     it is a plain one: a point, no grouping (`TypedNumber`).
+    ///   - format: Another way to print the figure. The field is filled with a
+    ///     plain one: a point, no grouping (`TypedNumber`).
     ///   - figureFocus: The screen's hold on VoiceOver's place, to put it on
     ///     the number when this takes another view's place.
     ///   - onTyping: Told the figure being typed, once it is one, and `nil`
@@ -89,8 +89,8 @@ struct AmountInput: View {
         VStack(spacing: 10) {
             NumberDial(
                 surface: surface, unit: unit,
-                lessLabel: lessLabel ?? A11yText.lessLabel(step: model.stepText, unit: unit),
-                moreLabel: moreLabel ?? A11yText.moreLabel(step: model.stepText, unit: unit),
+                lessLabel: lessLabel ?? A11yText.lessLabel(step: model.stepText(locale: locale), unit: unit),
+                moreLabel: moreLabel ?? A11yText.moreLabel(step: model.stepText(locale: locale), unit: unit),
                 isAtMin: model.isAtLeast(value), isAtMax: model.isAtMost(value)
             ) { up in
                 set(settled() + (up ? model.step : -model.step))
@@ -106,7 +106,7 @@ struct AmountInput: View {
                     onChange: { draft = nil; set($0) }, onCard: surface == .card, columns: picks.count)
             }
             if showLog, let onLog {
-                AnswerButton(logLabel ?? A11yText.logLabel(value: model.text(shown), unit: unit), surface: surface) {
+                AnswerButton(logLabel ?? A11yText.logLabel(value: model.text(shown, locale: locale), unit: unit), surface: surface) {
                     onLog(settled())
                 }
             }
@@ -181,6 +181,7 @@ private struct AmountFigure: View {
     @Environment(\.trackerLabel) private var trackerLabel
     @Environment(\.cardRoom) private var room
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.locale) private var locale
     @FocusState private var isFocused: Bool
     @AccessibilityFocusState private var isRead: Bool
     @State private var drag: AmountDrag?
@@ -207,7 +208,7 @@ private struct AmountFigure: View {
     }
 
     private var number: some View {
-        let words = model.text(value)
+        let words = model.text(value, locale: locale)
         return Text(verbatim: words)
             .type(role, fitted: fitted(words))
             .lineLimit(1)
@@ -248,7 +249,7 @@ private struct AmountFigure: View {
     private func write(from seed: String? = nil) {
         isFocused = false
         isSeeded = seed != nil
-        draft = seed ?? model.text(value)
+        draft = seed ?? model.plain(value)
     }
 
     private func finish(keeping: Bool, returning: Bool) {

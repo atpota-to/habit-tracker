@@ -934,11 +934,16 @@ public struct DatasetSchema: Sendable {
         if Self.hasType(f, "text") { return Analytics.truthyString(raw["text"]) ?? "" }
         if Self.hasType(f, "choice") { return Analytics.truthyString(raw["choice"]) ?? "" }
         if Units.isNullish(value) { return "" }
-        if holder.isMoving(f) { return Workout.movingText(Self.movingSeconds(f, value)) }
+        if holder.isMoving(f) { return clock(Self.movingSeconds(f, value)) }
         if let measured = Figures.measuredFigureStored(holder.figures, value, holder.opts(f, bare: bare), viewer: viewer) {
             return measured
         }
         return plain(fromStored(Analytics.numberOr0(value), scale: Self.scale(f)), bare ? nil : f)
+    }
+
+    /// A workout's moving time, as its field has it but in the reader's digits.
+    private func clock(_ seconds: Double) -> String {
+        JSFormat.readerDigits(Workout.movingText(seconds), locale: viewer.locale)
     }
 
     /// A real figure at two places at most, then the column's own unit.
@@ -1080,7 +1085,7 @@ public struct DatasetSchema: Sendable {
             guard let best else { continue }
             // A workout's moving time: its longest, as a clock.
             let text = holder.isMoving(f)
-                ? Workout.movingText(best * Double(Workout.movingUnitSeconds(f.raw)))
+                ? clock(best * Double(Workout.movingUnitSeconds(f.raw)))
                 : bestText(best, f, holder)
             out.append("\(Self.nameText(f)) \(text)")
         }

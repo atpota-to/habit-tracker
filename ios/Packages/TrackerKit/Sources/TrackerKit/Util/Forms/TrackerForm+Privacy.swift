@@ -222,7 +222,7 @@ extension TrackerForm {
                                    stored: RouteVisibility? = nil, viewer: UnitsViewer) -> RouteChoice? {
         guard d.isWorkout, !inSpace, Drafts.nonBlank(d.space) == nil else { return nil }
         var options = routeChoices.map { RouteOption(id: $0.id, title: $0.title) }
-        options[1].description = routePublicWords(system: viewer.system)
+        options[1].description = routePublicWords(system: viewer.system, locale: viewer.locale)
         options[2].description = "\(routePrivateWords) \(SpaceCopy.notEncrypted)"
         options[2].unavailable = !privateOffered
         if !privateOffered, stored != .private, d.config.routes != .private { options.removeLast() }

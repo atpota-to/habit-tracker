@@ -59,10 +59,10 @@ import TrackerKit
     }
 
     /// The one privacy sentence.
-    var privacy: ImportPrivacyNote? { WorkoutImport.importPrivacyNote(writeState, system: store.unitsViewer.system) }
+    var privacy: ImportPrivacyNote? { WorkoutImport.importPrivacyNote(writeState, viewer: store.unitsViewer) }
 
     /// The same with a space's own sentence, for the button's hint.
-    var privacyLine: String { WorkoutImport.importPrivacyLine(writeState, system: store.unitsViewer.system) ?? "" }
+    var privacyLine: String { WorkoutImport.importPrivacyLine(writeState, viewer: store.unitsViewer) ?? "" }
 
     // MARK: - The list
 

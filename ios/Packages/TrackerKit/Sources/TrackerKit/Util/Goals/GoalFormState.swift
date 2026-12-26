@@ -353,7 +353,7 @@ public struct GoalStepper: Sendable, Hashable {
     public func text(_ value: Double, locale: Locale) -> String {
         switch format {
         case .plain: Self.fmt(value, locale: locale)
-        case .measured(let unit): Units.formatNumberIn(value, unit, trim: true)
+        case .measured(let unit): Units.formatNumberIn(value, unit, trim: true, locale: locale)
         }
     }
 

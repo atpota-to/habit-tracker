@@ -215,7 +215,7 @@ extension EnvironmentValues {
 
     func send(_ event: HealthFlowEvent) {
         let was = flow.step
-        let effects = flow.send(event, now: tools.clock.now(), cal: cal, tracker: facts, flags: tools.store.healthFlags)
+        let effects = flow.send(event, now: tools.clock.now(), cal: cal, locale: tools.clock.locale, tracker: facts, flags: tools.store.healthFlags)
         for effect in effects {
             guard perform(effect) else { return finish() }
         }
@@ -435,14 +435,14 @@ extension HealthLinkModel {
     /// The entries it copied, while what is stopped is what copies them.
     var stopsCopied: (legend: String, delete: HealthCardWords)? {
         guard facts.copiedCount > 0, flow.stops.contains(where: { $0 != .saving }) else { return nil }
-        return (HealthWords.copiedLegend(facts.copiedCount, sport: facts.sport, device),
-                HealthWords.deleteCopied(others: standing?.otherCopies ?? 0, sport: facts.sport))
+        return (HealthWords.copiedLegend(facts.copiedCount, sport: facts.sport, device, locale: tools.clock.locale),
+                HealthWords.deleteCopied(others: standing?.otherCopies ?? 0, sport: facts.sport, locale: tools.clock.locale))
     }
 
     /// What it saved, once counted and while saving is what stops.
     var stopsSaved: (words: HealthCardWords, canRemove: Bool)? {
         guard let saved, saved.count != 0, flow.stops.contains(where: { $0 == .all || $0 == .saving }) else { return nil }
-        return (HealthWords.removeSaved(count: saved.count, allowed: saved.canRemove), saved.canRemove)
+        return (HealthWords.removeSaved(count: saved.count, allowed: saved.canRemove, locale: tools.clock.locale), saved.canRemove)
     }
 
     // MARK: Copy
@@ -468,7 +468,8 @@ extension HealthLinkModel {
         if preset.sport != nil, let scope = facts.scope {
             let words = HealthWords.copyConfirmWorkout(
                 preset, facts.name, repo, groupName: group, takeOver: takesOver, more: more, scope: scope,
-                heartRate: facts.reads?.readsHeartRate == true, parts: parts, metrics: metrics, system: tools.store.unitsViewer.system, device)
+                heartRate: facts.reads?.readsHeartRate == true, parts: parts, metrics: metrics, system: tools.store.unitsViewer.system,
+                locale: tools.clock.locale, device)
             return Copy(title: words.title, lines: words.lines, note: HealthWords.privacyNote(repo, scope: scope, parts: parts), past: past)
         }
         let words = HealthWords.copyConfirm(preset, tracker: facts.name, repo: repo, groupName: group, takeOver: takesOver, device)
@@ -510,7 +511,7 @@ extension HealthLinkModel {
     /// public repo, in a space, or both for a row with a private part.
     var pastPrivacy: (publicly: String?, inSpace: String?) {
         let repo = facts.repo, scope = preset?.sport == nil ? nil : facts.scope
-        let route = scope?.route == .entry ? TrackerForm.routePublicWords(system: tools.store.unitsViewer.system) : nil
+        let route = scope?.route == .entry ? TrackerForm.routePublicWords(system: tools.store.unitsViewer.system, locale: tools.store.unitsViewer.locale) : nil
         return (repo.isSpace ? nil : ["Copied figures are public data, like an unlisted link.", route].compactMap { $0 }.joined(separator: " "),
                 scope.map { HealthWords.privacyNote(repo, scope: $0, parts: parts) } ?? HealthWords.privacyNote(repo))
     }

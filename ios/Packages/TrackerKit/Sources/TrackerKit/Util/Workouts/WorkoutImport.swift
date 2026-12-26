@@ -189,9 +189,9 @@ public enum WorkoutImport {
 
     /// The sheet's one privacy sentence, from where the store would write
     /// routes now; nil with routes off or in a space, where none is written.
-    public static func importPrivacyNote(_ writeState: RouteWriteState?, system: UnitSystem) -> ImportPrivacyNote? {
+    public static func importPrivacyNote(_ writeState: RouteWriteState?, viewer: UnitsViewer) -> ImportPrivacyNote? {
         switch writeState {
-        case .public: ImportPrivacyNote(kind: .public, text: TrackerForm.routePublicWords(system: system))
+        case .public: ImportPrivacyNote(kind: .public, text: TrackerForm.routePublicWords(system: viewer.system, locale: viewer.locale))
         case .private: ImportPrivacyNote(kind: .space, text: "Routes are kept in your private space.",
                                          notEncrypted: SpaceCopy.notEncrypted)
         case .unavailable: ImportPrivacyNote(kind: .note, text: TrackerForm.routesUnavailableNote)
@@ -201,8 +201,8 @@ public enum WorkoutImport {
     }
 
     /// The note as one string, the not-encrypted sentence after a private one.
-    public static func importPrivacyLine(_ writeState: RouteWriteState?, system: UnitSystem) -> String? {
-        importPrivacyNote(writeState, system: system).map { note in
+    public static func importPrivacyLine(_ writeState: RouteWriteState?, viewer: UnitsViewer) -> String? {
+        importPrivacyNote(writeState, viewer: viewer).map { note in
             note.notEncrypted.map { "\(note.text) \($0)" } ?? note.text
         }
     }
