@@ -379,7 +379,9 @@ export class BackendOAuthClient {
   }
 
   // GET /oauth/session with a timeout, for this session or another saved
-  // `token`. Resolves { res, data } or throws (network error, timeout).
+  // `token`. Resolves { res, data } or throws (network error, timeout, or an
+  // answer that isn't the backend's, which always says `authenticated`: a
+  // hotel's sign-in page must sign nobody out).
   async _checkSession(token = this.sessionToken) {
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
     const timer = ctrl ? setTimeout(() => ctrl.abort(), SESSION_CHECK_TIMEOUT_MS) : null
@@ -388,7 +390,8 @@ export class BackendOAuthClient {
         headers: { Authorization: `Bearer ${token}` },
         ...(ctrl ? { signal: ctrl.signal } : {}),
       })
-      const data = await res.json().catch(() => ({}))
+      const data = await res.json().catch(() => null)
+      if (typeof data?.authenticated !== 'boolean') throw new Error('No answer from the backend')
       return { res, data }
     } finally {
       if (timer) clearTimeout(timer)
