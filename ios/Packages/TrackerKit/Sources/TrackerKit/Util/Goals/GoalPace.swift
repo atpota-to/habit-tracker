@@ -1073,13 +1073,13 @@ public enum GoalPace {
         return "\(fig(per * first.days, places: 1)) a \(first.word)"
     }
 
-    /// `printsSomething(fig, x)`: the bare figure shows a digit 1 to 9.
+    /// `printsSomething(fig, x)`: the bare figure isn't what none prints as.
     private static func printsSomething(_ fig: GoalFigureFormatter, _ x: Double) -> Bool {
-        fig(x, bare: true).utf8.contains { $0 >= UInt8(ascii: "1") && $0 <= UInt8(ascii: "9") }
+        fig(x, bare: true) != fig(0, bare: true)
     }
 
     /// `behindShows(plan, fig)`: behind by enough to print (a count by at
-    /// least 1, anything else by a figure that shows a digit).
+    /// least 1, anything else by a figure that prints).
     private static func behindShows(_ plan: Plan, _ fig: GoalFigureFormatter) -> Bool {
         guard case .along(let p)? = plan.pace, p.state == .behind else { return false }
         return plan.whole ? p.behindBy >= 1 : printsSomething(fig, p.behindBy)

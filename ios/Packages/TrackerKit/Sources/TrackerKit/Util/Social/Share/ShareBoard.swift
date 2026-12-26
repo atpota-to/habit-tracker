@@ -50,8 +50,9 @@ public enum ShareBoard {
     /// The tile a post reads: its figure from the rows' public values.
     private static func tile(_ w: WidgetRef, _ tracker: TrackerRef, _ entries: [EntryRef], now: Date, cal: JSCalendar,
                              locale: Locale, viewer: UnitsViewer) -> WidgetTile {
-        Dashboard.widgetTile(w, tracker: tracker, entries: FieldPrivacy.broadcastRows(tracker, entries), viewer: viewer.forOthers, now: now,
-                             cal: cal, locale: locale)
+        let viewer = viewer.forOthers
+        return Dashboard.widgetTile(w, tracker: tracker, entries: FieldPrivacy.broadcastRows(tracker, entries), viewer: viewer, now: now,
+                                    cal: cal, locale: viewer.locale)
     }
 
     /// The tile, when its chart may be posted.
