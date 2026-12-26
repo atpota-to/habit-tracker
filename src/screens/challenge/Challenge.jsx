@@ -143,6 +143,7 @@ import { challengeInvitePayload } from '../../utils/shareText.js'
 import { levelingFromXp } from '../../utils/leveling.js'
 import { daysFmt } from '../../utils/homeModel.js'
 import { isTouchDevice } from '../../utils/device.js'
+import { viewerLocale } from '../../utils/format.js'
 import { remoteSpaceWhy } from '../../utils/spacesView.js'
 import { editFields, editModel, leaveModel, othersJoined } from '../../utils/challengeEdit.js'
 import {
@@ -452,7 +453,7 @@ function EditSheet({ open, onClose, challenge, others, copy }) {
 
   const save = async () => {
     if (busy) return
-    const res = editFields(challenge, draft, model)
+    const res = editFields(challenge, draft, model, { locale: viewerLocale() })
     if (res.problem) {
       setProblem(res.problem)
       refs[res.problem.field]?.current?.focus()

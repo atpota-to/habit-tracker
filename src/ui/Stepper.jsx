@@ -1,5 +1,7 @@
-import { forwardRef, useState } from 'react'
+import { forwardRef, useLayoutEffect, useState } from 'react'
 import { Icons } from './icons.jsx'
+import { plainFigure, typedDigits, typedNumber } from '../utils/scale.js'
+import { viewerLocale } from '../utils/format.js'
 import s from './Stepper.module.css'
 
 const decimalsOf = (step) => {
@@ -30,7 +32,9 @@ const decimalsOf = (step) => {
  *               and the nudges' names keep the step's places
  *   label       the field's name ("Goal in km"); unit: printed after the figure
  *   lessLabel / moreLabel   default "1 km less", "1 km more"
- *   format(v)   how the figure reads (default: the step's decimals)
+ *   format(v)   how the figure reads (default: the step's decimals); grouped
+ *               ("1,250") it is shown so until the field has focus, and typed
+ *               over as a plain figure (utils/scale.js#typedNumber)
  *   surface     "sunken" (default: white nudges with a field outline, inside
  *               a sunken card such as a chosen ChoiceCard) | "page" (--fill
  *               nudges)
@@ -40,6 +44,7 @@ const Stepper = forwardRef(function Stepper(
   ref,
 ) {
   const [draft, setDraft] = useState(null)
+  const [focused, setFocused] = useState(null)
   const stepDecimals = decimalsOf(step)
   const decimals = decimalsProp ?? stepDecimals
   const fmt = format || ((v) => Number(v ?? 0).toFixed(decimals))
@@ -64,13 +69,19 @@ const Stepper = forwardRef(function Stepper(
   }
   const commit = () => {
     if (draft == null) return
-    const n = Number(draft.replace(',', '.').trim())
+    const n = typedNumber(draft, { locale: viewerLocale(), places: decimals })
     if (draft.trim() !== '' && Number.isFinite(n)) set(n)
     setDraft(null)
   }
   const atMin = min != null && current <= min
   const atMax = max != null && current >= max
-  const text = draft ?? fmt(current)
+  // What is typed over is a plain figure, at the places it reads at (a
+  // `format` without `decimals` prints up to three).
+  const plain = format ? plainFigure(current, decimalsProp ?? 3) : fmt(current)
+  const text = draft ?? (focused ? plain : fmt(current))
+  useLayoutEffect(() => {
+    focused?.select()
+  }, [focused])
 
   return (
     <div className={[s.root, className].filter(Boolean).join(' ')} data-surface-tone={surface}>
@@ -98,9 +109,12 @@ const Stepper = forwardRef(function Stepper(
           aria-valuetext={`${fmt(current)}${unitText}`}
           value={text}
           style={{ width: `${Math.max(1, text.length) + 0.6}ch` }}
-          onFocus={(e) => e.target.select()}
-          onChange={(e) => setDraft(e.target.value.replace(decimals ? /[^0-9.,]/g : /[^0-9]/g, ''))}
-          onBlur={commit}
+          onFocus={(e) => setFocused(e.target)}
+          onChange={(e) => setDraft(typedDigits(e.target.value, { locale: viewerLocale(), places: decimals }))}
+          onBlur={() => {
+            commit()
+            setFocused(null)
+          }}
           onKeyDown={(e) => {
             const keys = { ArrowUp: step, ArrowDown: -step, PageUp: step * 10, PageDown: -step * 10 }
             if (e.key in keys) {

@@ -17,7 +17,7 @@
 
 import { gameSessionTotal, isFinishedMatch } from './analytics.js'
 import { CRICKET_KEYS, MARKS_TO_CLOSE, cricketState, faceValue, markGlyph } from './cricket.js'
-import { fromStored, toStored, typedNumber } from './scale.js'
+import { fromStored, toStored, typedNumber, typedText } from './scale.js'
 import { formatNum } from './format.js'
 import { serializeFields } from './dataset.js'
 import { matchRecord, recordLine, resultModeOf, scoreScale } from './game.js'
@@ -63,16 +63,22 @@ export function blankRound(fields = []) {
   return { mine: { ...side }, opp: { ...side } }
 }
 
-/** Typed words → a number, or null ("12", "7.5", "7,5"). */
-export function parseNumber(raw) {
+/**
+ * Typed words → a number, or null ("12", "7.5", "7,5"). `opts` is the
+ * viewer's `locale` and the column's `places` (scale.js#typedText).
+ */
+export function parseNumber(raw, opts) {
   if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null
-  const s = String(raw ?? '').trim().replace(',', '.')
+  const s = typedText(raw ?? '', opts)
   if (!s || !/^-?\d*\.?\d+$/.test(s)) return null
   const n = Number(s)
   return Number.isFinite(n) ? n : null
 }
 
-function sideValues(fields, values) {
+// How many places a column keeps.
+const placesOf = (f) => (f?.type === 'number' || f?.type === 'duration' ? f.scale || 0 : 0)
+
+function sideValues(fields, values, { locale } = {}) {
   const out = []
   for (const f of fields || []) {
     const raw = values?.[f.key]
@@ -84,9 +90,9 @@ function sideValues(fields, values) {
     if (f.type === 'text') out.push({ key: f.key, text: String(raw).trim().slice(0, 300) })
     else if (f.type === 'choice') out.push({ key: f.key, choice: String(raw) })
     else {
-      const n = parseNumber(raw)
+      const n = parseNumber(raw, { locale, places: placesOf(f) })
       if (n == null) continue
-      out.push({ key: f.key, value: toStored(n, f.type === 'number' || f.type === 'duration' ? f.scale || 0 : 0) })
+      out.push({ key: f.key, value: toStored(n, placesOf(f)) })
     }
   }
   return out
@@ -98,11 +104,11 @@ function sideValues(fields, values) {
  *
  * @param {Array} fields  roundFieldsOf(tracker)
  * @param {{ mine, opp }} draft
- * @param {{ versus?: boolean }} [opts]
+ * @param {{ versus?: boolean, locale?: string }} [opts]  the viewer's locale reads what is typed
  */
-export function roundFromDraft(fields = [], draft = {}, { versus = true } = {}) {
-  const mine = sideValues(fields, draft.mine)
-  const opp = versus ? sideValues(fields, draft.opp) : []
+export function roundFromDraft(fields = [], draft = {}, { versus = true, locale } = {}) {
+  const mine = sideValues(fields, draft.mine, { locale })
+  const opp = versus ? sideValues(fields, draft.opp, { locale }) : []
   if (!mine.length && !opp.length) return null
   const round = { fields: mine }
   if (opp.length) round.oppFields = opp
@@ -110,17 +116,17 @@ export function roundFromDraft(fields = [], draft = {}, { versus = true } = {}) 
 }
 
 /** A past match's two scores as typed, `{ mine, theirs }`, as its one round; none without yours. */
-export function pastRounds(v, { mine, theirs } = {}) {
+export function pastRounds(v, { mine, theirs } = {}, { locale } = {}) {
   const key = v?.scoring?.key
   if (!key || isBlank(mine)) return []
   const scale = (v.roundFields || []).find((f) => f.key === key)?.scale || 0
-  const score = (typed) => [{ key, value: toStored(typedNumber(typed) || 0, scale) }]
+  const score = (typed) => [{ key, value: toStored(typedNumber(typed, { locale, places: scale }) || 0, scale) }]
   return [{ fields: score(mine), ...(isBlank(theirs) ? {} : { oppFields: score(theirs) }) }]
 }
 
 /** Which typed values are not numbers (keys), per side: `{ mine: [], opp: [] }`. */
-export function roundErrors(fields = [], draft = {}, { versus = true } = {}) {
-  const bad = (vals) => (fields || []).filter((f) => NUMERIC.has(f.type) && f.type !== 'toggle' && !isBlank(vals?.[f.key]) && parseNumber(vals[f.key]) == null).map((f) => f.key)
+export function roundErrors(fields = [], draft = {}, { versus = true, locale } = {}) {
+  const bad = (vals) => (fields || []).filter((f) => NUMERIC.has(f.type) && f.type !== 'toggle' && !isBlank(vals?.[f.key]) && parseNumber(vals[f.key], { locale, places: placesOf(f) }) == null).map((f) => f.key)
   return { mine: bad(draft.mine), opp: versus ? bad(draft.opp) : [] }
 }
 

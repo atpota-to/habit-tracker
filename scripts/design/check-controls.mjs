@@ -668,6 +668,24 @@ async function choosingMore() {
   const goal = page.getByRole('spinbutton', { name: 'Weekly goal in km' })
   await page.getByRole('button', { name: '0.5 km more' }).click()
   check('stepper: a decimal step adds 0.5', (await goal.getAttribute('aria-valuetext')) === '6.0 km', await goal.getAttribute('aria-valuetext'))
+  // A grouped figure: plain while it is typed over, and read back as the language groups (the context is en-US).
+  const steps = page.getByRole('spinbutton', { name: 'Steps a day' })
+  const figure = () => steps.inputValue()
+  check('stepper: a grouped figure at rest', (await figure()) === '12,500', await figure())
+  await steps.click()
+  check('stepper: plain, and all of it selected, once it has focus', (await figure()) === '12500' && (await steps.evaluate((el) => [el.selectionStart, el.selectionEnd].join())) === '0,5', await figure())
+  await page.keyboard.press('Tab')
+  check('stepper: left as it was, it is as it was', (await figure()) === '12,500', await figure())
+  for (const [typed, want] of [
+    ['1,500', '1,500'],
+    ['8000', '8,000'],
+  ]) {
+    await steps.click()
+    await page.keyboard.type(typed)
+    await page.keyboard.press('Enter')
+    check(`stepper: ${typed} typed is ${want}`, (await steps.getAttribute('aria-valuetext')) === `${want} steps`, await steps.getAttribute('aria-valuetext'))
+    await page.keyboard.press('Tab')
+  }
   // StarRating (D-31): one slider in halves, read as words.
   const stars = page.getByRole('slider', { name: 'Your stars' })
   const said = () => stars.getAttribute('aria-valuetext')
