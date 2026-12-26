@@ -114,7 +114,10 @@ extension TrackerStore {
     private func healthPastStep(_ uri: String) async -> Bool {
         let queued = queuedPast(of: uri)
         // What the load reads now wouldn't have it.
-        if let copy = queued.first, mayCopyPast(uri), isOnline, !journal.isLoading { return await sendPast(copy, of: uri) }
+        if let copy = queued.first, mayCopyPast(uri), isOnline, !journal.isLoading {
+            if let hasRead = await readWaiting(queued, of: uri) { return hasRead }
+            return await sendPast(copy, of: uri)
+        }
         guard let linked = healthLinked(uri), readsHealth(linked) else { return false }
         if followHealth(linked) {
             await syncHealth(uri, healthDueAfresh(linked, wentRows: true))
@@ -139,7 +142,7 @@ extension TrackerStore {
         return DrainOrder.split(outbox.ops(for: did)).past
             .filter { $0.isPastCopy && $0.record?["tracker"]?.stringValue == uri }
             .sorted { a, b in
-                let first = a.record?["date"]?.stringValue ?? "", second = b.record?["date"]?.stringValue ?? ""
+                let first = a.day ?? "", second = b.day ?? ""
                 return first == second ? Analytics.precedes(b.rkey, a.rkey) : Analytics.precedes(second, first)
             }
     }
@@ -148,6 +151,86 @@ extension TrackerStore {
     /// pause, or once the host has turned one down for good.
     func mayCopyPast(_ uri: String) -> Bool {
         healthSession.past.holds[uri] == nil && healthSession.past.pause == nil && !healthPastRefused.contains(uri)
+    }
+
+    // MARK: What waits
+
+    /// Has Apple Health been asked, since the app was opened and since anything
+    /// changed there, for what these copies are of?
+    func hasReadWaiting(_ waiting: [OutboxOp], of uri: String) -> Bool {
+        // Whatever isn't read here is for the gate to take out.
+        guard let linked = healthLinked(uri), readsHealth(linked) else { return true }
+        guard !linked.isWorkout else { return healthSession.past.given[uri]?.isSuperset(of: waiting.map(\.rkey)) == true }
+        return healthSession.past.read[uri]?.isSuperset(of: waiting.compactMap(\.day)) == true
+    }
+
+    /// Reads again what waits to be sent, before the first of it goes: it may
+    /// have waited for days, or through a relaunch, and what was deleted or
+    /// changed in Apple Health since isn't to be made public as it was.
+    ///
+    /// - Returns: nil when they may go; else whether that got anywhere.
+    private func readWaiting(_ waiting: [OutboxOp], of uri: String) async -> Bool? {
+        guard !hasReadWaiting(waiting, of: uri), let linked = healthLinked(uri) else { return nil }
+        let generation = generation, limit = linked.entry?.limitedFrom ?? ""
+        // One from a day that isn't shared any more can't be.
+        let hidden = Set(waiting.filter { !HealthGate.isOnOrAfter($0.day ?? "", limit) }.map(\.rkey))
+        guard hidden.isEmpty else {
+            purgeHealthPuts(of: uri, isDone: true) { $0.isPastCopy && hidden.contains($0.rkey) }
+            return queuedPast(of: uri).contains { hidden.contains($0.rkey) } ? leavePast(uri) : true
+        }
+        if linked.isWorkout {
+            guard await readWaitingWorkouts(waiting, linked) else { return generation == self.generation ? leavePast(uri) : false }
+        } else {
+            await syncHealth(uri, HealthDue(past: Set(waiting.compactMap(\.day))))
+        }
+        guard generation == self.generation else { return false }
+        return hasReadWaiting(queuedPast(of: uri), of: uri) ? true : leavePast(uri)
+    }
+
+    /// Some days of a tracker of days or sessions were read: a copy of one of
+    /// them that waits is of what is shown there now, or goes with it.
+    func followWaiting(_ linked: HealthLinked, on days: Set<String>) {
+        let uri = linked.tracker.uri, waiting = queuedPast(of: uri).filter { days.contains($0.day ?? "") }
+        guard !waiting.isEmpty else { return }
+        let shown = Dictionary((health.overlay.entriesByTracker[uri] ?? []).map { ($0.rkey, $0) }, uniquingKeysWith: { _, last in last })
+        let gone = Set(waiting.lazy.map(\.rkey).filter { shown[$0] == nil })
+        let changed = waiting.compactMap { op in shown[op.rkey].map { (op, Self.pastCopy(of: $0)) } }.filter { $0.record != $1.value }
+        if !changed.isEmpty { keepCopies(changed.map(\.1), of: linked.tracker) }
+        // A figure that comes there later is only shown (§1.7).
+        if !gone.isEmpty { purgeHealthPuts(of: uri, isDone: true) { $0.isPastCopy && gone.contains($0.rkey) } }
+    }
+
+    /// A load read the account's entries. A past copy never goes over one, so
+    /// what waits under the key of an entry that is there already is done with.
+    func dropWritten(_ read: [String: [RepoRecord]], spacesRead: Set<String>, did: String) {
+        let past = DrainOrder.split(outbox.ops(for: did)).past, waiting = past.filter(\.isPastCopy)
+        guard !waiting.isEmpty else { return }
+        let rkeys = Set(waiting.map(\.rkey)), entry = TrackerCollection.entry.nsid
+        let there = Set(read.values.joined().lazy.filter { rkeys.contains($0.rkey) }.map {
+            OutboxOp.key(did: did, collection: entry, rkey: $0.rkey, space: $0.spaceURI)
+        })
+        for op in waiting where there.contains(op.key) && op.space.map(spacesRead.contains) ?? true {
+            dropWritten(op, parts: past.filter { $0.isPart(of: op) })
+        }
+    }
+
+    /// The host has an entry under a copy's key: a day logged by hand
+    /// elsewhere, another device's copy, or this one, its answer lost. Its
+    /// private part goes only where that may be this one.
+    ///
+    /// - Returns: the keys of the parts that don't.
+    @discardableResult func dropWritten(_ op: OutboxOp, parts: [OutboxOp]) -> [String] {
+        let gone = ledger.mayHaveLanded(op) ? [] : dropParts(parts)
+        try? outbox.deleteIf(key: op.key, matching: op)
+        journal.flushed(op, dropped: true)
+        return gone
+    }
+
+    /// What is written of a row shown here, from before the consent day.
+    private static func pastCopy(of row: EntryRef) -> (rkey: String, value: JSONObject) {
+        var value = row.value
+        value["backfill"] = true
+        return (row.rkey, value)
     }
 
     // MARK: Reading
@@ -197,11 +280,7 @@ extension TrackerStore {
         let rows = pastToCopy(now, copy, limit: .max).filter { !Analytics.precedes($0.value["date"]?.stringValue ?? "", oldest) }
         // None of them is there now, or here either: the next lot.
         guard !rows.isEmpty else { return true }
-        keepCopies(rows.map { row in
-            var value = row.value
-            value["backfill"] = true
-            return (row.rkey, value)
-        }, of: now.tracker)
+        keepCopies(rows.map(Self.pastCopy), of: now.tracker)
         // Once they are queued: what is done with is never copied again.
         health.device.update(uri) { if $0.receipt?.copy == copy { $0.receipt?.copy?.pastDone = oldest } }
         healthPastRevision += 1
@@ -219,7 +298,7 @@ extension TrackerStore {
             // shown, unless it was agreed to by its key.
             guard !isWorkout || copy.pastCopiedAt == nil || copy.picked?.contains(rkey) == true else { return false }
             // One that isn't shared any more can't be read again first.
-            guard HealthGate.isOnOrAfter(day, shared) else { return false }
+            guard HealthGate.isOnOrAfter(day, shared), copy.pastDeleted?.contains(rkey) != true else { return false }
             return publishesHealth(linked, facts, day: day, rkey: rkey, .copyPast) != nil
         }
     }
@@ -242,7 +321,11 @@ extension TrackerStore {
     func healthPastCopied(_ uri: String, _ copy: CopyConsent) {
         let now = nowIso
         guard healthLinked(uri)?.entry?.receipt?.copy == copy else { return }
-        health.device.update(uri) { if $0.receipt?.copy == copy { $0.receipt?.copy?.pastCopiedAt = now } }
+        health.device.update(uri) {
+            guard $0.receipt?.copy == copy else { return }
+            $0.receipt?.copy?.pastCopiedAt = now
+            $0.receipt?.copy?.pastDeleted = nil
+        }
         healthPastRevision += 1
         guard let tracker = currentTracker(uri), var link = tracker.tracker.health else { return }
         link.backfilledAt = now
@@ -254,6 +337,19 @@ extension TrackerStore {
         purgeHealthPuts(of: uri) { op in
             guard op.isPastCopy, case .drop? = self.healthHold(op) else { return false }
             return true
+        }
+    }
+
+    /// Entries were deleted by hand. A day of the past that is still to be
+    /// copied, or whose copy may be taken out of the queue again, may have had
+    /// one of them: it isn't copied another time (§4.5).
+    func keepDeleted(_ rkeys: Set<String>) {
+        guard let did, !rkeys.isEmpty else { return }
+        for (uri, entry) in health.device.state.trackers where HealthDeviceState.isOwn(uri, did) {
+            guard let copy = entry.receipt?.copy, copy.sport == nil, copy.copyPast, copy.pastCopiedAt == nil else { continue }
+            let gone = Set((health.overlay.entriesByTracker[uri] ?? []).lazy.map(\.rkey).filter(rkeys.contains))
+            guard !gone.isEmpty else { continue }
+            health.device.update(uri) { $0.receipt?.copy?.pastDeleted = gone.union(copy.pastDeleted ?? []) }
         }
     }
 

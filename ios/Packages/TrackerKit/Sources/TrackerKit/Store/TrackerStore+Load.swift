@@ -160,6 +160,7 @@ private extension TrackerStore {
         // Nothing below suspends, so nothing local can slip in.
         appliedLoadSeq = seq
         let partial = reads.partial || merged.partial
+        dropWritten(merged.slices.entriesByTracker, spacesRead: merged.entriesRead, did: did)
         let local = journal.localWrites(for: token, queued: outbox.ops(for: did))
         if reads.occurrencesRead { noteOccurrencesSeen(reads.base.checkinRecords, local: local) }
 

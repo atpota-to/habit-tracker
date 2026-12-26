@@ -191,10 +191,11 @@ extension TrackerStore {
     /// burst of them together.
     func noteForHealth(_ items: [BatchItem]) {
         guard health.source != nil, !health.device.state.trackers.isEmpty else { return }
-        var changed: Set<String> = []
+        var changed: Set<String> = [], gone: Set<String> = []
         for item in items where item.collection == TrackerCollection.entry.nsid && item.origin != Self.healthOrigin {
             guard item.type == .put else {
                 healthSession.sawDelete = true
+                gone.insert(item.rkey)
                 continue
             }
             guard let uri = item.record?["tracker"]?.stringValue, health.device.entry(uri) != nil else { continue }
@@ -203,6 +204,7 @@ extension TrackerStore {
         }
         // A workout shown here may be the one just logged, or imported.
         changed.forEach(pairHealthWorkouts)
+        keepDeleted(gone)
         saveToHealthSoon()
     }
 
