@@ -18,6 +18,7 @@ struct TrackerApp: App {
     init() {
         #if DEBUG
         FontCheck.run()
+        ScratchGauge.start()
         #endif
         // An intent may be what is launching the app, and runs once this has.
         let backend = TrackerBackend(service: container.intentService)
@@ -30,7 +31,7 @@ struct TrackerApp: App {
     var body: some Scene {
         WindowGroup {
             #if DEBUG
-            if let place = GalleryPlace.launch { DesignGallery(place) } else { root }
+            if ScratchGauge.mode == "ours-stock" { StockPage() } else if let place = GalleryPlace.launch { DesignGallery(place) } else { root }
             #else
             root
             #endif
@@ -49,3 +50,92 @@ struct TrackerApp: App {
             .continuesOnscreen(container.router)
     }
 }
+
+// SCRATCH, not to be committed.
+#if DEBUG
+enum ScratchGauge {
+    static var mode: String? { UserDefaults.standard.string(forKey: "gauge") }
+    nonisolated(unsafe) static var shm: UnsafeMutablePointer<Int32>?
+    static func said(_ i: Int) { shm?[i] += 1 }
+    nonisolated static func start() {
+        guard let path = ProcessInfo.processInfo.environment["GAUGE"] else { return }
+        let fd = open(path, O_RDWR | O_CREAT, 0o644); ftruncate(fd, 64)
+        guard let m = mmap(nil, 64, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0)?.bindMemory(to: Int32.self, capacity: 16) else { return }
+        for i in 0..<16 { m[i] = 0 }
+        m[7] = getpid(); shm = m
+        Thread.detachNewThread {
+            while true {
+                usleep(8000); m[1] &+= 1
+                guard let c = NSClassFromString("XCTAnimationsIdleNotifier"), let g = class_getClassMethod(c, NSSelectorFromString("isAnimationInProgress")) else { continue }
+                typealias F = @convention(c) (AnyClass, Selector) -> Bool
+                let busy = unsafeBitCast(method_getImplementation(g), to: F.self)(c, NSSelectorFromString("isAnimationInProgress"))
+                m[0] = busy ? 1 : 0; m[2] = 1
+                if busy { m[3] &+= 1 }
+            }
+        }
+    }
+}
+
+struct StockPage: View {
+    let kind = "full2"
+    @State private var tab = 3
+    @State private var name = "Alex Rivera"
+    @State private var bio = "Runs, reads."
+    @State private var up = true
+
+    var body: some View {
+        switch kind {
+        case "sheet": Color(.systemBackground).sheet(isPresented: $up) { small }
+        case "sheet2": Color(.systemBackground).onAppear { Over.show() }.sheet(isPresented: $up) { small }
+        case "full1": tabs.sheet(isPresented: $up) { form }
+        default: tabs.onAppear { Over.show() }.sheet(isPresented: $up) { form }
+        }
+    }
+    private var small: some View {
+        NavigationStack { Form { TextField("Name", text: $name).accessibilityLabel("Name") }.navigationTitle("Edit profile").navigationBarTitleDisplayMode(.inline) }
+    }
+    private var tabs: some View {
+        TabView(selection: $tab) {
+            ForEach(0..<4) { n in
+                Tab("Place \(n)", systemImage: "\(n + 1).circle", value: n) {
+                    NavigationStack { List(0..<80, id: \.self) { i in HStack { Image(systemName: "star"); Text("Row \(i)"); Spacer(); Text("\(i * 7) km") } }.navigationTitle("Place \(n)") }
+                }
+            }
+        }.tabViewStyle(.sidebarAdaptable)
+    }
+    private var form: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Image(systemName: "person.crop.circle").font(.system(size: 80)).frame(maxWidth: .infinity)
+                    Text("Name"); TextField("Name", text: $name).textFieldStyle(.roundedBorder).accessibilityLabel("Name")
+                    Text("Bio"); TextField("Bio", text: $bio, axis: .vertical).lineLimit(3...8).textFieldStyle(.roundedBorder)
+                    ForEach(0..<6) { n in Button("Choice \(n)") {}.buttonStyle(.bordered) }
+                }.padding(24)
+            }
+            .navigationTitle("Edit profile").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") {} }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") {}.disabled(name == "Alex Rivera") }
+            }
+            .interactiveDismissDisabled(name != "Alex Rivera")
+        }
+    }
+}
+
+@MainActor enum Over {
+    static var window: UIWindow?
+    /// The stock one, but it can't be key.
+    static func unkeyed() {
+        guard window == nil, let s = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
+        let w = Unkeyed(windowScene: s); w.windowLevel = .normal + 1; w.isUserInteractionEnabled = false; w.backgroundColor = .clear
+        w.rootViewController = UIHostingController(rootView: Color.clear); w.rootViewController?.view.backgroundColor = .clear; w.isHidden = false; window = w
+    }
+    final class Unkeyed: UIWindow { override var canBecomeKey: Bool { false } }
+    static func show() {
+        guard window == nil, let s = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
+        let w = UIWindow(windowScene: s); w.windowLevel = .normal + 1; w.isUserInteractionEnabled = false; w.backgroundColor = .clear
+        w.rootViewController = UIHostingController(rootView: Color.clear); w.rootViewController?.view.backgroundColor = .clear; w.isHidden = false; window = w
+    }
+}
+#endif

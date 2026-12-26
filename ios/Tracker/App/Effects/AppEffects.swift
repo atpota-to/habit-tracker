@@ -104,9 +104,9 @@ private struct KeyboardWatch: ViewModifier {
             .environment(\.keyboardHintsVisible, isConnected && device.keyboardShortcuts)
             // Once the first screen is up: the first to ask waits for the
             // system's own service to start.
-            .task { read() }
-            .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidConnect)) { _ in read() }
-            .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidDisconnect)) { _ in read() }
+            .task { if ScratchGauge.mode != "ours-nokeys" { read() } }
+            .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidConnect)) { _ in ScratchGauge.said(5); if ScratchGauge.mode != "ours-nokeys" { read() } }
+            .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidDisconnect)) { _ in ScratchGauge.said(6); if ScratchGauge.mode != "ours-nokeys" { read() } }
     }
 
     private func read() { isConnected = Self.isThere }
