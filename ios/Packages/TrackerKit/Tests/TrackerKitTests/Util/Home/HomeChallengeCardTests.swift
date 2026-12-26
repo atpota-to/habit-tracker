@@ -23,6 +23,7 @@ struct HomeChallengeCardTests {
         var online = true, configured = true, live = true
         var asked: String?
         var viewer = HomeBench.metric
+        var now = HomeBench.at("2026-10-18T20:20")
     }
 
     private func card(_ change: (inout Given) -> Void = { _ in }) -> HomeChallengeCard {
@@ -41,7 +42,7 @@ struct HomeChallengeCardTests {
         let board = ChallengeBoard(kind: g.inSpace ? .group : .public, ranked: g.ranked, loading: g.loading, failed: g.failed,
                                    measure: g.inSpace ? nil : g.measure, status: g.status, answered: g.answered)
         return HomeChallengeCard(challenge, tracker: tracker, board: board, online: g.online, configured: g.configured, live: g.live,
-                                 pendingAt: g.asked.map { [Self.run: HomeBench.at($0)] } ?? [:], now: HomeBench.at("2026-10-18T20:20"),
+                                 pendingAt: g.asked.map { [Self.run: HomeBench.at($0)] } ?? [:], now: g.now,
                                  cal: HomeBench.cal, locale: HomeBench.en, viewer: g.viewer)
     }
 
@@ -52,6 +53,23 @@ struct HomeChallengeCardTests {
     private func lines(_ card: HomeChallengeCard) -> [String]? {
         guard case .standings(let rows) = card.figures else { return nil }
         return rows.map { "\($0.rank) \($0.name) \($0.value) \($0.unit ?? "-")\($0.isYou ? " *" : "")" }
+    }
+
+    /// The line under its name counts days as Groups does: the same words from
+    /// midnight to midnight, over the clocks going back too.
+    @Test func itsDays() {
+        func allDay(_ date: String, _ start: String, _ end: String) -> Set<String> {
+            Set((0 ..< 24).map { hour in
+                card {
+                    $0.value = ["startDate": .string(start + "T12:00:00.000Z"), "endDate": .string(end + "T12:00:00.000Z")]
+                    $0.now = HomeBench.at("\(date)T\(hour < 10 ? "0" : "")\(hour):30")
+                }.meta
+            })
+        }
+        #expect(allDay("2026-12-17", "2026-12-01", "2026-12-17") == ["Public challenge · Ends today"])
+        #expect(allDay("2026-12-16", "2026-12-01", "2026-12-17") == ["Public challenge · 1 day left"])
+        #expect(allDay("2026-10-12", "2026-10-10", "2026-11-20") == ["Public challenge · 39 days left"])
+        #expect(card { $0.value = ["startDate": .null, "endDate": .null] }.meta == "Public challenge", "no last day")
     }
 
     // MARK: The standings

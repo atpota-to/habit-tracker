@@ -141,13 +141,13 @@ import Testing
         let last = try Self.challengeRef("a", #require(start), Groups.dayIso("2026-12-17"))
         let whole = try Self.challengeRef("b", #require(start), Groups.dayIso("2026-12-31"))
         #expect(Groups.phaseOf(last.challenge, now: eve, cal: Self.cal) == .active)
-        #expect(Challenge.lifecycle(last.challenge, now: eve, cal: Self.cal) == .ended)
+        #expect(try Double(JSEpoch.ms(eve)) > #require(JSDate.parseMs(last.challenge.endDate, cal: Self.cal)), "though the instant it stores has gone by")
         func pick(_ phase: @escaping (ChallengeValue) -> Groups.Phase) -> String? {
             H.pickChallenge([Self.participation("a", "1"), Self.participation("b", "2")], cal: Self.cal, challengeOf: { $0 == "a" ? last : whole },
                             lifecycleOf: phase)?.challenge.uri
         }
         #expect(pick { Groups.phaseOf($0, now: eve, cal: Self.cal) } == "a")
-        #expect(pick { Challenge.lifecycle($0, now: eve, cal: Self.cal) == .active ? .active : .ended } == "b")
+        #expect(pick { $0 == last.challenge ? .ended : .active } == "b", "read as ended, the other would be picked")
     }
 
     /// The rail's card, by its days: what is left on the last evening, and the
@@ -172,7 +172,7 @@ import Testing
         }
         let byDays = ChallengeLifecycle(Groups.phaseOf(last, now: eve, cal: Self.cal))
         #expect(pace(last, 15, byDays, eve) == "Behind the pace, 5 runs today reaches 20 runs.")
-        #expect(pace(last, 15, Challenge.lifecycle(last, now: eve, cal: Self.cal), eve) == "")
+        #expect(pace(last, 15, .ended, eve) == "", "read as ended, it would have said nothing")
         let phase = ChallengeLifecycle(Groups.phaseOf(whole, now: noon, cal: Self.cal))
         #expect(pace(whole, 5, phase, noon) == "Behind the pace, 1 run a day reaches 20 runs.")
         #expect(pace(whole, 5, phase, noon, withTarget: false) == "Behind the pace, 1 run a day gets you there.")

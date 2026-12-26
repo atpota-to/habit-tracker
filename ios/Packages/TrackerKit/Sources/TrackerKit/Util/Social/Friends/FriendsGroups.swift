@@ -3,9 +3,8 @@
 // see in order, the featured one, and each card's words. Rank words name
 // ranks, never people (spec §2.5, §7).
 //
-// THE LIFECYCLE HERE IS THE INSTANTS' (`Challenge.lifecycle`), not `Groups`'
-// local days (fact 5): a card and its page can name the last day differently,
-// as the web's do.
+// A card's phase and its days are `Groups`' own, by the reader's days, so a
+// card, its page and Groups' list say the same.
 //
 // Two names are used twice on purpose: `ordinal` rounds and says nothing for a
 // rank below 1 (`Groups.ordinal` truncates), and `challengeFigure` is a card's
@@ -109,16 +108,15 @@ public enum FriendsGroups {
     /// has ended with no day to say when.
     private static func entry(_ c: ChallengeRef, participation: ParticipantRef?, now: Date, cal: JSCalendar) -> ChallengeEntry? {
         let v = c.challenge
-        let lifecycle = Challenge.lifecycle(v, now: now, cal: cal)
+        let lifecycle = ChallengeLifecycle(Groups.phaseOf(v, now: now, cal: cal))
         if lifecycle == .ended {
             guard let iso = v.endDate, !iso.isEmpty,
                   let end = JSDate.parseMs(JSText.utf16Prefix(iso, 10) + "T23:59:59", cal: cal),
                   Double(JSEpoch.ms(now)) - end <= Double(endedKeepDays) * 86_400_000 else { return nil }
         }
         let space = c.space.flatMap { $0.isEmpty ? nil : $0 } ?? SpaceURI.spaceOf(c.uri)
-        let when = ChallengeReadings.whenText(lifecycle, ChallengeReadings.challengeWindow(v, now: now, cal: cal))
         return ChallengeEntry(uri: c.uri, challenge: c, joined: participation != nil, participation: participation, space: space,
-                              lifecycle: lifecycle, when: when ?? (lifecycle == .ended ? "Ended" : ""),
+                              lifecycle: lifecycle, when: Groups.whenWords(v, now: now, cal: cal),
                               kind: space == nil ? "Challenge" : "Group challenge",
                               name: Analytics.truthyString(v.raw["name"]) ?? "Challenge")
     }

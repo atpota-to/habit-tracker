@@ -64,18 +64,18 @@ import Testing
 
     @Test func lifecycle() {
         func at(_ text: String, _ now: Date = B.NOW, _ cal: JSCalendar = B.cal) -> ChallengeLifecycle {
-            Challenge.lifecycle(ChallengeValue(raw: B.json(text)), now: now, cal: cal)
+            ChallengeLifecycle(Groups.phaseOf(ChallengeValue(raw: B.json(text)), now: now, cal: cal))
         }
         #expect(at(#"{"startDate":"2026-10-19"}"#) == .upcoming)
-        // A bare day ends at UTC midnight, so its last day is already over.
-        #expect(at(#"{"endDate":"2026-10-18"}"#) == .ended)
+        // Its last day is the reader's, all of it.
+        #expect(at(#"{"endDate":"2026-10-18"}"#) == .active && at(#"{"endDate":"2026-10-17"}"#) == .ended)
         #expect(at(#"{"endDate":"2026-10-18T23:59:59"}"#) == .active)
         #expect(at(#"{"startDate":"2026-10-18"}"#) == .active)
-        #expect(at("{}") == .active && Challenge.lifecycle(nil, now: B.NOW, cal: B.cal) == .active)
+        #expect(at("{}") == .active && Groups.phaseOf(nil, now: B.NOW, cal: B.cal) == .active)
         #expect(at(#"{"startDate":"nope","endDate":"nope"}"#) == .active)
         let york = JSCalendar(timeZone: TimeZone(identifier: "America/New_York")!)
-        #expect(at(#"{"endDate":"2026-10-18"}"#, york.make(2026, 9, 18, 10, 0), york) == .ended)
-        #expect(at(#"{"endDate":"2026-10-18"}"#, york.make(2026, 9, 17, 19, 0), york) == .active)
+        #expect(at(#"{"endDate":"2026-10-18"}"#, york.make(2026, 9, 18, 10, 0), york) == .active)
+        #expect(at(#"{"endDate":"2026-10-18"}"#, york.make(2026, 9, 19, 0, 0), york) == .ended)
         #expect(ChallengeLifecycle.allCases.map(\.label) == ["Upcoming", "Active", "Ended"])
     }
 
