@@ -97,7 +97,7 @@ const { buildFixture, buildSpaceFixture, PREVIEW_DID, ARTBOARD_NOW } = await imp
 const { challengeProgressFor, rankParticipants } = await import('../src/utils/challenge.js')
 const { deriveGoalStatus } = await import('../src/utils/goals.js')
 const { substrateOf } = await import('../src/constants/kinds.js')
-const { rankRows } = await import('../src/utils/groups.js')
+const { boardRows, rankRows } = await import('../src/utils/groups.js')
 const U = await import('../src/utils/units.js')
 
 let failed = 0
@@ -344,8 +344,8 @@ group('a group board (the fixture’s Crew 400 km)', () => {
     rankParticipants(rows).map((r) => ({ id: r.did, did: r.did, name: r.displayName, current: r.status?.current ?? null, progress: r.status?.progress ?? null, you: r.did === PREVIEW_DID })),
     v,
   )
-  const board = V.groupBoardRows(ranked, v, { hrefFor: (did) => `/profile/${did}` })
-  const linked = V.groupBoardRows(
+  const board = boardRows(ranked, v, { hrefFor: (did) => `/profile/${did}` })
+  const linked = boardRows(
     ranked.map((r) => ({ ...r, trackerUri: r.you ? null : `${sf.groupUri}/${r.did}/to.atpota.tracker.number/t1` })),
     v,
     { hrefFor: (did, r) => (r.trackerUri ? `/space/${r.trackerUri.slice(5)}` : `/profile/${did}`) },
@@ -367,6 +367,11 @@ group('a group board (the fixture’s Crew 400 km)', () => {
   check('bars are a fraction of the leader', () => {
     eq(board[0].fraction, 1)
     ok(board[2].fraction > 0.3 && board[2].fraction < 0.35, String(board[2].fraction))
+  })
+  check('who went in is named, never one who was refused', () => {
+    eq(V.addedWords(['Sam Lee'], 'Crew km'), 'Sam Lee is in Crew km now.')
+    eq(V.addedWords(['Sam Lee', 'Ana Ruiz'], 'Crew km'), '2 people are in Crew km now.')
+    eq([V.addedWords([], 'Crew km'), V.addedWords([''], '')], ['', 'A member is in the group now.'])
   })
   check('your place, in ranks', () => {
     eq(V.groupPlace(ranked), { strong: '2nd', rest: 'of 3' })
@@ -421,7 +426,7 @@ group('a measured group board, in each reader’s units (D-25)', () => {
   const read = (system) => {
     U.setUnitsViewer({ system, did: PREVIEW_DID })
     try {
-      return { rows: V.groupBoardRows(ranked, v).map((r) => [r.rank, r.name, r.value]), line: V.boardLine(ranked, v) }
+      return { rows: boardRows(ranked, v).map((r) => [r.rank, r.name, r.value]), line: V.boardLine(ranked, v) }
     } finally {
       U.setUnitsViewer({ system: null, did: null })
     }

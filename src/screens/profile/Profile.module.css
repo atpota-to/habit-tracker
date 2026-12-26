@@ -290,11 +290,6 @@
   gap: var(--s-4);
 }
 
-.badgeGlyph {
-  font-size: 20px;
-  line-height: 1;
-}
-
 .quiet {
   padding: var(--s-1) calc(var(--gutter-title) - var(--gutter)) var(--s-3);
   font-size: var(--fs-secondary);

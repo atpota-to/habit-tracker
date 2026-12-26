@@ -161,6 +161,8 @@ function fmt(real, scale) {
   const digits = Math.min(Math.max(0, scale || 0), 2)
   return round(real, digits).toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits })
 }
+// A target with no decimals where they are all zeros, in any locale: "20", "20,5", "1.000".
+const fmtShort = (real, scale) => fmt(real, Number.isInteger(round(real, Math.min(Math.max(0, scale || 0), 2))) ? 0 : scale)
 
 /**
  * One of someone's public trackers as a tile (D15): `{ uri, color, title,
@@ -347,12 +349,12 @@ export function goalPhrase(row) {
   const amount = (raw) => {
     if (time) return formatDurationPadded(Math.max(0, Math.round(Number(raw) || 0)))
     if (substrate === 'list' || g.basis === 'count') {
-      const n = fmt(fromStored(Number(raw) || 0, scale), scale).replace(/\.0+$/, '')
+      const n = fmtShort(fromStored(Number(raw) || 0, scale), scale)
       return `${n} ${Number(raw) === 1 ? 'entry' : 'entries'}`
     }
     const m = substrate === 'number' ? goalFigure(t, g, Number(raw) || 0, { trim: true }) : null
     if (m != null) return m
-    const n = fmt(fromStored(Number(raw) || 0, scale), scale).replace(/\.0+$/, '')
+    const n = fmtShort(fromStored(Number(raw) || 0, scale), scale)
     return unit ? `${n} ${unit}` : n
   }
   const freq = g.cadence?.frequency || 'daily'

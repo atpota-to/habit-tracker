@@ -19,7 +19,7 @@
 import { fromStored } from './scale.js'
 import { habitTarget } from './metrics.js'
 import { substrateOf, inputMethodOf, goalOf, hasActiveGoal } from '../constants/kinds.js'
-import { dayKey, dayName, parseDayKey } from './dates.js'
+import { dayBefore, dayKey, dayName, parseDayKey } from './dates.js'
 import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { projectSteps } from './project.js'
@@ -143,10 +143,11 @@ function fmtFigure(n, scale = 0) {
   return formatNum(n)
 }
 
-// A target as short as it is true: "20", not "20.0".
+// A target as short as it is true: "20", not "20.0". Only `toFixed`'s "." is
+// a decimal one: a grouped "1.000" keeps its zeros.
 function fmtShort(n, scale = 0) {
   const s = fmtFigure(n, scale)
-  return s.includes('.') ? s.replace(/\.?0+$/, '') : s
+  return scale > 0 && s.includes('.') ? s.replace(/\.?0+$/, '') : s
 }
 
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
@@ -206,13 +207,13 @@ function windowKeys(window) {
 // The current run of kept days ending today (or yesterday while today is
 // still open), as the goal engine counts a daily streak but from `now`.
 function dailyRun(tracker, entries, now, ctx) {
-  const d = new Date(now)
-  if (!keptOnDate(tracker, entries, dayKey(d), now, ctx)) d.setDate(d.getDate() - 1)
+  let d = new Date(now)
+  if (!keptOnDate(tracker, entries, dayKey(d), now, ctx)) d = dayBefore(d)
   const first = (entries || []).reduce((m, e) => (e?.value?.date && e.value.date < m ? e.value.date : m), dayKey(d))
   let n = 0
   while (dayKey(d) >= first && keptOnDate(tracker, entries, dayKey(d), now, ctx)) {
     n += 1
-    d.setDate(d.getDate() - 1)
+    d = dayBefore(d)
   }
   return n
 }
