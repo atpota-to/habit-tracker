@@ -226,7 +226,8 @@ struct BFFFaultTests {
     @Test func twoCallsThatBothFindItOver() async {
         let rig = await BFFRig.signedIn(a, token: "tok-a")
         let over = MockTransport.Answer.json(["code": "FRONTEND_SESSION_INVALID", "error": "Invalid or expired session"], status: 401)
-        rig.net.enqueue(over, over)
+        // Two calls, and one check of the session that both wait for.
+        rig.net.enqueue(over, over, over)
         let codes = await withTaskGroup(of: String?.self) { group in
             for _ in 0 ..< 2 { group.addTask { await rig.refusal { _ = try await rig.client.proxyCall(.GET, "x.y.z") }?.code } }
             return await group.reduce(into: []) { $0.append($1) }
@@ -329,7 +330,7 @@ struct BFFFaultTests {
     }
 
     /// The session ends in a call's answer while a check of it is still out:
-    /// one check, and what it answers last is what stands.
+    /// the call waits for that one, and what it answers last is what stands.
     @Test func a401InTheMiddleOfACheck() async {
         let gates = Gates()
         let asked = Mutex(0)
@@ -344,11 +345,14 @@ struct BFFFaultTests {
         _ = await rig.client.initialize()
         let check = Task { await rig.client.revalidate() }
         await waitFor(rig, 2)
-        _ = await rig.refusal { _ = try await rig.client.proxyCall(.GET, "x.y.z") }
-        #expect(await rig.client.signInReason == .expired)
+        let call = Task { await rig.refusal { _ = try await rig.client.proxyCall(.GET, "x.y.z") } }
+        await waitFor(rig, 3)
         let again = Task { await rig.client.revalidate() }
         for _ in 0 ..< 50 { await Task.yield() }
+        #expect(await rig.client.signInReason == nil, "nobody is asked to sign in before the check is over")
         gates.open("check")
+        #expect(await call.value?.code == "FRONTEND_SESSION_INVALID")
+        #expect(await rig.client.signInReason == .expired)
         #expect(await check.value.signInReason == .expired)
         #expect(await again.value.signInReason == .expired)
         #expect(rig.net.requests.count == 3 && rig.tokens.token(for: a) == "tok-a")

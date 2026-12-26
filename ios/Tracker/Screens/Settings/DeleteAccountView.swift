@@ -149,7 +149,7 @@ struct OpenHostButton: View {
         .disabled(page == .unknown)
         .accessibilityAddTraits(.isLink)
         if page == .unknown {
-            Button("Try again", action: again).buttonStyle(.concept(.secondary))
+            Button(AccountDeletionWords.button(.tryAgain, host: nil), action: again).buttonStyle(.concept(.secondary))
         }
     }
 }
@@ -212,7 +212,7 @@ private struct DeleteConfirmSheet: View {
         let lines = model.confirmLines
         ConfirmSheet(
             title: AccountDeletionWords.confirmTitle, message: lines.first, keep: ConfirmAnswer(AccountDeletionWords.keep) { model.keep() },
-            confirm: ConfirmAnswer(model.problem == nil ? AccountDeletionWords.confirm : "Try again", isDisabled: !model.isOnline) {
+            confirm: ConfirmAnswer(model.confirmLabel, isDisabled: !model.isOnline) {
                 await model.confirm()
             },
             busyLabel: AccountDeletionWords.checking, busy: model.isChecking

@@ -247,8 +247,11 @@ struct BFFClientTests {
 
     // MARK: Refusals and successes, rows 11 to 19
 
-    private func proxy(_ rig: BFFRig, _ answer: MockTransport.Answer) async -> XRPCError? {
+    /// - Parameter check: what the session check says, which is asked once
+    ///   when a call is told that the session is over.
+    private func proxy(_ rig: BFFRig, _ answer: MockTransport.Answer, check: MockTransport.Answer? = nil) async -> XRPCError? {
         rig.net.enqueue(answer)
+        if let check { rig.net.enqueue(check) }
         return await rig.refusal { _ = try await rig.client.proxyCall(.POST, "com.atproto.repo.putRecord", body: ["rkey": "1"]) }
     }
 
@@ -257,21 +260,54 @@ struct BFFClientTests {
         let answer = MockTransport.Answer.json(
             ["success": false, "error": "Invalid or expired session", "code": "FRONTEND_SESSION_INVALID"], status: 401)
         let error = XRPCError(status: 401, code: "FRONTEND_SESSION_INVALID", message: "Invalid or expired session")
-        #expect(await proxy(rig, answer) == error)
+        // The session check is asked once, before anybody is told to sign in.
+        #expect(await proxy(rig, answer, check: .status(503)) == error)
+        #expect(rig.net.requests.map(\.path) == ["/oauth/session", "/oauth/proxy", "/oauth/session"])
         #expect(await rig.client.needsSignIn)
         #expect(await rig.client.signInReason == .expired)
         #expect(await proxy(rig, answer) == error)
+        #expect(rig.net.requests.count == 4)
         #expect(await rig.yields().map(\.signInReason) == [.expired])
+    }
+
+    /// docs/design/account-deletion.md §9.1: what the deletion sends, as the
+    /// account it is about, and how each refusal comes back.
+    @Test func deletingAnAccount() async throws {
+        let rig = await BFFRig.signedIn()
+        rig.net.enqueue(.json(["success": true, "again": false, "recordsLeft": [],
+                               "support": ["stripe": "cancelled", "billing": [["provider": "stripe", "renews": true, "until": .null]]]]),
+                        .json(["success": true, "again": true, "recordsLeft": ["a.b.c"], "support": .null]))
+        let answer = try await rig.client.deleteAccount(x, recordsKept: false)
+        #expect(answer == DeletionAnswer(support: .init(stripe: .cancelled, billing: [SupportBill(provider: "stripe", renews: true)])))
+        let sent = try #require(rig.net.requests.last)
+        #expect(sent.url.absoluteString == "https://bff.test/account/delete" && sent.method == .POST && sent.timeout == 120)
+        #expect(sent.headers == ["Authorization": "Bearer tok", "Content-Type": "application/json"])
+        #expect(sent.bodyText == #"{"did":"did:plc:x"}"#)
+        #expect(try await rig.client.deleteAccount(x, recordsKept: true) == DeletionAnswer(again: true, recordsLeft: ["a.b.c"]))
+        #expect(rig.net.requests.last?.bodyText == #"{"did":"did:plc:x","recordsKept":true}"#)
+
+        for (status, code) in [(409, "RECORDS_LEFT"), (409, "WRONG_ACCOUNT"), (409, "HOST_REFUSES"), (401, "FRONTEND_SESSION_INVALID"),
+                               (503, "HOST_UNREACHABLE"), (503, "not_configured"), (500, "SERVER_DELETE_FAILED")] {
+            rig.net.enqueue(.json(["success": false, "code": .string(code)], status: status))
+            if status == 401 { rig.net.enqueue(.status(503)) }
+            let error = await rig.refusal { _ = try await rig.client.deleteAccount(x, recordsKept: false) }
+            #expect(error?.status == status && error?.code == code)
+        }
+        // Never as another account, and never with nobody's session.
+        let before = rig.net.requests.count
+        #expect(await rig.refusal { _ = try await rig.client.deleteAccount("did:plc:y", recordsKept: false) } != nil)
+        #expect(rig.net.requests.count == before)
     }
 
     @Test func row12ASpaceRead() async {
         let rig = await BFFRig.signedIn()
-        rig.net.enqueue(.json(["success": false, "authenticated": false], status: 401))
+        rig.net.enqueue(.json(["success": false, "authenticated": false], status: 401), .offline)
         let error = await rig.refusal { _ = try await rig.client.readSpace(space: "at://s", collections: ["a.b.c"]) }
         #expect(error == XRPCError(status: 401, code: "FRONTEND_SESSION_INVALID", message: "Space read failed (401)"))
         #expect(await rig.client.signInReason == .expired)
-        #expect(rig.net.requests.last?.bodyText == #"{"space":"at://s","collections":["a.b.c"]}"#)
-        #expect(rig.net.requests.last?.url.absoluteString == "https://bff.test/spaces/read")
+        #expect(rig.net.requests.map(\.path) == ["/oauth/session", "/spaces/read", "/oauth/session"])
+        #expect(rig.net.requests[1].bodyText == #"{"space":"at://s","collections":["a.b.c"]}"#)
+        #expect(rig.net.requests[1].url.absoluteString == "https://bff.test/spaces/read")
     }
 
     @Test func row13ACallsOwn401() async {
@@ -290,7 +326,7 @@ struct BFFClientTests {
         #expect(await rig.yields() == [AuthStatus(session: BFFSessionInfo(did: x))])
 
         let expired = await BFFRig.signedIn()
-        _ = await proxy(expired, .json(["code": "FRONTEND_SESSION_INVALID"], status: 401))
+        _ = await proxy(expired, .json(["code": "FRONTEND_SESSION_INVALID"], status: 401), check: .offline)
         expired.net.enqueue(.json(["success": true]))
         #expect(try await expired.client.proxyCall(.GET, "a.b.c") == .null)
         #expect(await expired.client.signInReason == .expired)
@@ -566,6 +602,7 @@ struct BFFClientTests {
         for (answer, error, reason) in rows {
             let rig = await BFFRig.signedIn()
             rig.net.enqueue(answer)
+            if reason != nil { rig.net.enqueue(.status(503)) }
             #expect(await rig.refusal { _ = try await rig.client.requestAccess(collections: ["com.atproto.x.y"]) } == error)
             #expect(await rig.client.signInReason == reason)
             #expect(await rig.yields().count == (reason == nil ? 0 : 1))
