@@ -10,11 +10,13 @@
  *   - the personal space and group rows, and Just you's forms: their
  *     private columns and a workout's private routes (D-28, P8.6);
  *   - a new group's draft: what stops Create, what the foot says, what
- *     createGroup is given, whether a failed create made it, and what a
+ *     createGroupSteps is given, whether a failed create made it, and what a
  *     half-made group is missing;
  *   - making a group step by step (utils/spacesCreate.js#runGroupSteps)
  *     with writes that fail on cue, and the store's createGroupSteps and
- *     refreshSpaces against a fake agent;
+ *     refreshSpaces against a fake agent; and press by press
+ *     (utils/groupMaking.js): one that stopped is gone on with, never made
+ *     twice, and whoever is picked meanwhile is added or still to add;
  *   - what deleting a group takes with it;
  *   - a group board as Standings rows, your place, the line under it
  *     (the combined total, decision D-9), against the preview fixture's
@@ -241,7 +243,7 @@ group('a new group', () => {
     ok(/private spaces/.test(keep(V.newGroupProblem({ name: 'Crew' }, { supported: false })).message))
     eq(V.newGroupProblem({ name: 'Crew' }), null)
   })
-  check('what createGroup is given: trimmed, clamped, each DID once, never yours', () => {
+  check('what createGroupSteps is given: trimmed, clamped, each DID once, never yours', () => {
     const long = 'x'.repeat(150)
     const d = V.cleanGroupDraft({ name: `  ${long}  `, description: '  ', members: [{ did: 'did:a' }, 'did:b', { did: 'did:a' }, { did: 'did:me' }, { did: 'nope' }, null] }, 'did:me')
     eq(d.name.length, V.GROUP_NAME_MAX)
@@ -509,17 +511,21 @@ const agent = {
           return { data: { spaces: fake.spaces.map((uri) => ({ uri })) } }
         },
         putRecord: async (p) => {
+          if (fake.failName) throw xrpcError(502, 'Bad gateway')
           fake.records.push(p)
           return { data: {} }
         },
       },
       simplespace: {
         createSpace: async (p) => {
+          fake.beforeCreate?.()
           const uri = `at://${ME}/space/${p.type}/${p.skey}`
           fake.spaces.push(uri)
+          fake.onCreate?.()
           return { data: { uri } }
         },
         putMember: async (p) => {
+          await fake.onMember?.()
           if (p.did === fake.failMember) throw xrpcError(400, 'No such account')
           fake.members.push(p.did)
           return { data: {} }
@@ -545,6 +551,104 @@ S.notListed = await store.refreshSpaces()
 fake.failList = false
 S.named = await store.nameGroup(S.half.uri, { name: '  Crew two ' })
 S.renamedLabel = store.getSpaceState().labelsBySpace[S.half.uri]
+
+// Making a group press by press (utils/groupMaking.js), over the same store
+// and host: New group's and Start something together's one way to make one.
+const { groupMaker, unfinished } = await import('../src/utils/groupMaking.js')
+const G = {}
+{
+  const person = (did) => ({ did, handle: did.slice(8), displayName: '' })
+  const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((x) => person(`did:plc:${x}`))
+  const start = () => {
+    Object.assign(fake, { spaces: [], members: [], records: [], failMember: null, failList: false, onMember: null, onCreate: null })
+    const form = { name: 'Crew', members: [a, b] }
+    const maker = groupMaker({ owner: () => ME, draft: () => form, groups: () => store.getSpaceState().groups, steps: store.createGroupSteps, relist: store.refreshSpaces })
+    return { form, maker }
+  }
+  const listed = () => store.getSpaceState().groups.filter((g) => fake.spaces.includes(g.uri)).map((g) => g.uri)
+  const words = (maker, online = true) => V.stoppedGroup(maker.read(), { owner: ME, online })
+
+  // A person the host won't add, and the button pressed twice.
+  let { form, maker } = start()
+  fake.failMember = 'did:plc:b'
+  G.first = await maker.press()
+  G.line = words(maker)
+  G.held = unfinished(maker.read())
+  G.second = await maker.press()
+  G.retried = words(maker)
+  G.offline = words(maker, false).status
+  fake.failMember = null
+  G.third = await maker.press()
+  G.oneGroup = [fake.spaces.length, listed().length, G.third === fake.spaces[0], store.getSpaceState().labelsBySpace[G.third]]
+  G.once = [...fake.members].sort()
+  G.after = unfinished(maker.read())
+
+  // Someone left out of the draft after it stopped is not waited for; someone new is added.
+  ;({ form, maker } = start())
+  fake.failMember = 'did:plc:b'
+  await maker.press()
+  form.members = [a, c]
+  G.swapped = [!!(await maker.press()), [...fake.members], maker.late().length]
+
+  // Picked while it was being made.
+  ;({ form, maker } = start())
+  fake.onMember = () => (form.members = [a, b, c])
+  G.late = [!!(await maker.press()), [...fake.members], maker.late().map((p) => p.did)]
+  ;({ form, maker } = start())
+  fake.failMember = 'did:plc:b'
+  fake.onMember = () => (form.members = [a, b, c])
+  await maker.press()
+  G.lateHalf = [unfinished(maker.read()).pending, words(maker).line]
+  fake.failMember = null
+  G.lateDone = [!!(await maker.press()), fake.members.slice(2), maker.late()]
+  // Everyone was in it and only the name stopped, but for someone picked since.
+  ;({ form, maker } = start())
+  fake.failName = true
+  fake.onMember = () => (form.members = [a, b, d])
+  await maker.press()
+  fake.failName = false
+  G.nameStop = [unfinished(maker.read()).failed, unfinished(maker.read()).pending]
+
+  // The answer to making the space was lost on the way back.
+  ;({ form, maker } = start())
+  fake.onCreate = () => {
+    throw xrpcError(502, 'Bad gateway')
+  }
+  await maker.press()
+  fake.onCreate = null
+  G.lost = [unfinished(maker.read())?.uri === fake.spaces[0], unfinished(maker.read())?.pending]
+  G.lostDone = [!!(await maker.press()), fake.spaces.length]
+  // Lost, and the listing failed too: it looks again before it makes another.
+  ;({ form, maker } = start())
+  fake.onCreate = () => {
+    fake.failList = true
+    throw xrpcError(502, 'Bad gateway')
+  }
+  await maker.press()
+  fake.onCreate = null
+  G.unsure = [maker.read().outcome, words(maker).action, (await maker.press(), words(maker).status)]
+  fake.failList = false
+  await maker.press()
+  G.unsureFound = [unfinished(maker.read())?.uri === fake.spaces[0], fake.spaces.length]
+  // Nothing was made.
+  ;({ form, maker } = start())
+  fake.beforeCreate = () => {
+    throw xrpcError(400, 'No')
+  }
+  await maker.press()
+  fake.beforeCreate = null
+  G.none = [maker.read().outcome, words(maker), V.newGroupWhy({ name: 'Crew' }, { outcome: maker.read().outcome })]
+  maker.edited()
+  G.edited = maker.read().outcome
+  // The spaces read again while it is made: one row.
+  ;({ form, maker } = start())
+  fake.onMember = async () => {
+    fake.onMember = null
+    await store.refreshSpaces()
+  }
+  await maker.press()
+  G.rows = listed().length
+}
 
 // The shared field read: boards that mount together make one request.
 const { loadSpaceFieldShared } = await import('../src/hooks/useSpaceField.js')
@@ -579,6 +683,40 @@ group('the store’s group steps and listing', () => {
     eq(S.notListed, { answered: true, listed: false }, 'a failed listing is never “it isn’t there”')
   })
   check('nameGroup writes the trimmed name and caches it', () => eq([S.named, S.renamedLabel], [true, 'Crew two']))
+})
+
+group('making a group, press by press', () => {
+  const [A, B, C, D] = ['did:plc:a', 'did:plc:b', 'did:plc:c', 'did:plc:d']
+  check('someone the host won’t add: the group is kept, and what is missing is said', () => {
+    eq([G.first, G.held.pending], [null, [B]])
+    eq(G.line, { title: 'The group is made, but not finished', line: 'Adding people stopped part way, so 1 of the 2 people you picked isn’t in it yet, and it has no name yet.', status: '', action: 'Finish it', busyLabel: 'Finishing' })
+  })
+  check('the next press goes on with that one: one group on the host, one in the list, nobody added twice', () => {
+    eq(G.second, null)
+    eq(G.retried.status, 'It still didn’t finish. Try again in a moment.')
+    eq(G.offline, 'You’re offline. Finishing it needs a connection.')
+    eq(G.oneGroup, [1, 1, true, 'Crew'])
+    eq(G.once, [A, B, ME].sort())
+    eq(G.after, null)
+  })
+  check('someone taken out of the draft isn’t waited for, someone put in is added', () => eq(G.swapped, [true, [ME, A, C], 0]))
+  check('someone picked while it is made is still to add, never left out unsaid', () => {
+    eq(G.late, [true, [ME, A, B], [C]])
+    eq(G.lateHalf, [[B, C], 'Adding people stopped part way, so 2 of the 3 people you picked aren’t in it yet, and it has no name yet.'])
+    eq(G.lateDone, [true, [B, C], []])
+    eq(G.nameStop, ['members', [D]])
+  })
+  check('an answer lost on the way back: the spaces are listed before another is made', () => {
+    eq(G.lost, [true, [ME, A, B]])
+    eq(G.lostDone, [true, 1])
+    eq(G.unsure, ['unsure', 'Check again', 'Still couldn’t tell. Try again in a moment.'])
+    eq(G.unsureFound, [true, 1])
+  })
+  check('nothing was made: said until the draft changes', () => {
+    eq(G.none, ['none', null, 'Nothing was made. Try again.'])
+    eq(G.edited, null)
+  })
+  check('the spaces read again while it is made: it is listed once', () => eq(G.rows, 1))
 })
 
 group('one read for boards that mount together', () => {
