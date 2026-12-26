@@ -2173,6 +2173,46 @@ await group('share · /s never forwards the OAuth trip’s params (A4)', async (
   })
 }
 
+// The boot screen's shape by the address, rendered: an area's is the Trackers
+// list's (760px, from the left), not the 680px column other sub-pages share.
+if (!esbuild) console.log('skip  the boot screen’s shapes  (esbuild is not installed)')
+else {
+  const out = await esbuild.build({
+    stdin: {
+      // A server render asks each store for its server snapshot: its own does.
+      contents: "import React, { createElement as h } from 'react'; const live = React.useSyncExternalStore; React.useSyncExternalStore = (sub, get, server) => live(sub, get, server || get); import { renderToStaticMarkup } from 'react-dom/server'; import { MemoryRouter } from 'react-router-dom'; import BootScreen from './src/app/BootScreen.jsx'; export const boot = (path) => renderToStaticMarkup(h(MemoryRouter, { initialEntries: [path] }, h(BootScreen)));",
+      loader: 'jsx',
+      resolveDir: ROOT,
+    },
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+    jsx: 'automatic',
+    logLevel: 'silent',
+    define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
+    banner: { js: `import { createRequire as __cr } from 'node:module'; const require = __cr(${JSON.stringify(fileURLToPath(import.meta.url))});` },
+    plugins: [
+      {
+        name: 'css',
+        setup(build) {
+          build.onResolve({ filter: /\.css$/ }, (args) => ({ path: args.path, namespace: 'css' }))
+          build.onLoad({ filter: /.*/, namespace: 'css' }, () => ({ contents: 'export default new Proxy({}, { get: (_, k) => String(k) })', loader: 'js' }))
+        },
+      },
+    ],
+  })
+  const { boot } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
+  await group('the boot screen takes the shape of the page at its address', () => {
+    const shape = (path) => ['listCol', 'subColumn', 'recordPanel', 'homeBody'].filter((c) => new RegExp(`class="[^"]*\\b${c}\\b`).test(boot(path))).join(' ')
+    const record = (kind) => `/profile/did:plc:me/to.atpota.tracker.${kind}/3mtgvcvay22k2`
+    ok(shape(record('folder')) === 'listCol', `an area: ${shape(record('folder'))}`)
+    ok(shape(`${record('folder')}/`) === 'listCol', 'with a slash after it')
+    ok(shape('/trackers') === 'listCol' && shape('/settings') === 'subColumn' && shape(`${record('number')}/history`) === 'subColumn', 'Trackers, Settings, a history')
+    ok(shape(record('number')) === 'recordPanel', `a tracker: ${shape(record('number'))}`)
+  })
+}
+
 if (failures.length) {
   console.error(failures.map((f) => `FAIL ${f}`).join('\n'))
   console.error(`\ncheck-shell: ${failures.length} failed, ${passed} passed`)

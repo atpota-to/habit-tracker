@@ -36,6 +36,9 @@ export default function HBar({ segments = [], layout = 'stacked', total, tone = 
     )
   }
 
+  // Parts of the whole, in hundredths: a row whose flex-grow adds up to less
+  // than 1 fills only that much of its width.
+  const whole = segments.reduce((a, x) => a + Math.max(0, x.value || 0), 0) || 1
   const alt = label || segments.map((x) => `${x.label} ${share(x.value)}%`).join(', ')
   return (
     <span
@@ -49,7 +52,7 @@ export default function HBar({ segments = [], layout = 'stacked', total, tone = 
           key={x.label ?? i}
           className={s.seg}
           data-shade={i % 3}
-          style={{ flexGrow: Math.max(0, x.value || 0) }}
+          style={{ flexGrow: (Math.max(0, x.value || 0) / whole) * 100 }}
         />
       ))}
     </span>
