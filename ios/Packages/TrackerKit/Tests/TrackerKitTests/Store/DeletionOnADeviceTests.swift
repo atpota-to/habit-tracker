@@ -108,6 +108,29 @@ import Testing
 
     /// A launch and a change of account never begin it, nor go on with it: the
     /// person is asked, and only a press does anything (R6).
+    /// What the store was sending when it began has ended before the first
+    /// record goes, so nothing it saves lands behind the deletion's back. A
+    /// request that never ends holds the deletion ten seconds and no longer.
+    @Test(arguments: [true, false]) func whatWasBeingSent(_ isAnswered: Bool) async {
+        let world = await world(), gate = world.backend.holdWrite()
+        world.create(.number, "two")
+        async let sent: Void = world.store.flush()
+        await world.settle { gate.isWaiting }
+        async let begun = world.deletion.begin(Self.flag)
+        await world.settle()
+        #expect(world.auth.marks.isFlagged(Self.a) && world.store.did == nil)
+        #expect(!world.backend.takeWrites().contains { $0.contains("batch") }, "nothing goes while it is out")
+        if isAnswered { gate.open() } else { world.timers.advance(by: .seconds(10)) }
+        #expect(await begun == nil)
+        await world.settle { world.auth.marks.note != nil }
+        #expect(AccountDeletion.ours(world.backend.host(Self.a).held).isEmpty)
+        await isAGone(world)
+        await isBWhole(world)
+        gate.open()
+        await sent
+        await isAGone(world)
+    }
+
     @Test func aRelaunchAsks() async {
         let world = await world()
         #expect(world.auth.marks.begin(Self.a, Self.flag))
@@ -191,6 +214,7 @@ import Testing
         await world.settle { gate.isWaiting }
         async let moved = world.auth.switchAccount(Self.b)
         await world.settle()
+        #expect(world.store.did == Self.a, "it moves once the request that is out has ended")
         gate.open()
         #expect(await moved.ok)
         await world.follow()
@@ -199,6 +223,44 @@ import Testing
         #expect(!world.backend.isEmptied(Self.a) && world.backend.host(Self.b).held.count == 3)
         await world.settle()
         #expect(world.auth.marks.note == nil)
+    }
+
+    /// The same at every request a deletion makes, the server's call too:
+    /// after the one that was out nothing more is asked for `a`, and `b`, whose
+    /// stores the app is in by then, has lost nothing.
+    @Test func aSwitchAtEachRequest() async {
+        let whole = await world()
+        let before = whole.backend.asked(as: Self.a)
+        #expect(await whole.deletion.begin(Self.flag) == nil)
+        await whole.settle { whole.auth.marks.note != nil }
+        let count = whole.backend.asked(as: Self.a) - before
+        #expect(count > 5 && whole.auth.marks.note != nil)
+
+        for n in 1 ... count {
+            let world = await world()
+            let gate = world.backend.holdRequest(n, as: Self.a)
+            async let begun = world.deletion.begin(Self.flag)
+            await world.settle { gate.isWaiting }
+            #expect(gate.isWaiting, "request \(n)")
+            async let moved = world.auth.switchAccount(Self.b)
+            await world.settle()
+            let asked = world.backend.asked(as: Self.a)
+            gate.open()
+            #expect(await moved.ok, "request \(n)")
+            _ = await begun
+            await world.follow()
+            await world.settle()
+            #expect(world.store.did == Self.b && world.store.trackers.count == 1, "request \(n)")
+            #expect(world.backend.asked(as: Self.a) == asked, "request \(n)")
+            await isBWhole(world)
+            if world.backend.isEmptied(Self.a) {
+                // The server's call was the one that was out, and it worked.
+                await isAGone(world)
+                #expect(world.auth.marks.note != nil && !world.auth.marks.isFlagged(Self.a), "request \(n)")
+            } else {
+                #expect(world.auth.marks.note == nil && world.device.tokens.token(for: Self.a) != nil, "request \(n)")
+            }
+        }
     }
 
     // MARK: An answer that was lost (§4.6)
@@ -269,6 +331,29 @@ import Testing
         #expect(next.auth.marks.note?.host == "pds.test" && !next.auth.marks.isFlagged(Self.a))
         await isAGone(next)
         #expect(keys(next, of: Self.b).contains("tracker-share-\(Self.b)") && next.device.tokens.token(for: Self.b) != nil)
+    }
+
+    /// A value this device won't let go of: it isn't Done, and the session and
+    /// the account's place on the list stay, so it is met again. Once the value
+    /// goes, the same press finishes it.
+    @Test func aDeviceThatWontLetGo() async {
+        let cut = CutStore.Cut(), world = await world(cut: cut)
+        #expect(world.auth.marks.begin(Self.a, Self.flag))
+        world.auth.marks.flags.update(Self.a) { $0.device = DeletionNote($0, plan: .init(host: "pds.test"), answer: nil) }
+        let stuck = "tracker-share-\(Self.a)"
+        cut.stick(stuck)
+        for _ in 0 ..< 2 {
+            #expect(await !world.auth.clearDevice(of: Self.a))
+            #expect(world.auth.marks.note == nil && world.auth.marks.isFlagged(Self.a) && world.auth.marks.stuck == Self.a)
+            #expect(keys(world, of: Self.a).contains(stuck) && world.device.tokens.token(for: Self.a) != nil)
+            #expect(world.auth.accounts.contains { $0.entry.did == Self.a })
+            await isBWhole(world)
+        }
+        cut.stick(nil)
+        #expect(await world.auth.clearDevice(of: Self.a))
+        #expect(world.auth.marks.note?.host == "pds.test" && world.auth.marks.stuck == nil && !world.auth.marks.isFlagged(Self.a))
+        await isAGone(world)
+        await isBWhole(world)
     }
 
     /// The same after each value of the Device state that was written or

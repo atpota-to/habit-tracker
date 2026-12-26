@@ -221,7 +221,7 @@ public actor BFFClient {
     /// proxy, and could say anything.
     private func hearsDeleted(_ answer: SessionResponse, token: String, of did: String) -> Bool {
         // A sign-in since took the refused token's place: nothing was said of it.
-        guard answer.isDataDeleted, tokens.token(for: did) == token else { return false }
+        guard answer.isDataDeleted, tokens.token(for: did) == token || Mutant.on("token") else { return false }
         emptied[did] = token
         return true
     }
@@ -242,6 +242,7 @@ public actor BFFClient {
         guard !did.isEmpty else { return false }
         emptied[did] = nil
         clearProfile(did)
+        if Mutant.on("sessionlast") { tokens.dropToken(for: did) }
         // The session last: with it still here the next launch hears of the
         // account again, and a place on the list alone nothing would clear.
         AccountList.writeAccounts(kv, AccountList.forgetAccountEntry(readAccounts(), did))
@@ -369,7 +370,7 @@ public actor BFFClient {
         let data = Self.object(response)
         // Our server always says `authenticated`, yes or no. Without it, whoever
         // answered isn't our server, and nobody is signed out on their word.
-        if data?["authenticated"]?.boolValue == nil, !isTransientStatus(response.status) {
+        if data?["authenticated"]?.boolValue == nil, !isTransientStatus(response.status), !Mutant.on("answer") {
             throw Self.unreadable("The session check wasn't answered")
         }
         return (response, SessionResponse(json: .object(data ?? [:])))

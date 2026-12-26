@@ -190,7 +190,7 @@ struct SessionResponse: Decodable, Sendable, Hashable {
 
     init(json: JSONValue) {
         let o = json.objectValue ?? [:]
-        authenticated = jsTruthy(o["authenticated"])
+        authenticated = Mutant.on("believed") && o["code"] == "DATA_DELETED" ? true : jsTruthy(o["authenticated"])
         oauthSessionMissing = jsTruthy(o["oauthSessionMissing"])
         code = o["code"]?.stringValue
         capabilities = BFFCapabilities(json: o["capabilities"])

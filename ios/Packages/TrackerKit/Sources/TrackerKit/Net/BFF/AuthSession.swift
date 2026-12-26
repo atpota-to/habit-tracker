@@ -394,9 +394,9 @@ public final class AuthSession {
     private func letGo(of did: String) async -> Bool {
         if marks.isFlagged(did) {
             // Its own request may still be out, and says more than this does.
-            await beforeLeaving?()
+            if !Mutant.on("switch") { await beforeLeaving?() }
             marks.flags.update(did) { flag in
-                if flag.device == nil, let plan = flag.plan { flag.device = DeletionNote(flag, plan: plan, answer: nil) }
+                if flag.device == nil, let plan = flag.plan ?? (Mutant.on("plan") ? DeletionPlan() : nil) { flag.device = DeletionNote(flag, plan: plan, answer: nil) }
             }
             if marks.flags.read(did).flag?.device != nil { return await clear(did).wasInUse }
         }
@@ -414,7 +414,7 @@ public final class AuthSession {
     /// go of, whose copies here weren't all cleared when the app last closed.
     /// It needs no network.
     private func finishClearing() async {
-        for did in marks.flags.dids() where marks.flags.read(did).flag?.device != nil { _ = await clear(did) }
+        for did in marks.flags.dids() where !Mutant.on("clears") && marks.flags.read(did).flag?.device != nil { _ = await clear(did) }
     }
 
     /// The Device state (§4.3): this device lets go of the account its flag is
@@ -434,6 +434,7 @@ public final class AuthSession {
         guard let note = marks.flags.read(did).flag?.device else { return (true, false) }
         marks.isClearing(did)
         defer { marks.isClearing(nil) }
+        if Mutant.on("notefirst") { _ = marks.flags.setNote(note) }
         let (isGone, wasInUse) = await erase(did)
         guard isGone, marks.finish(did, note) else {
             marks.isStuck(did)
@@ -606,7 +607,7 @@ public final class AuthSession {
             }
         }
         clockWarnedAt = nil
-        await beforeLeaving?()
+        if !Mutant.on("switch") { await beforeLeaving?() }
         let carryOn = await client.nextAccount() != nil
         let next = await client.signOut()
         await coordinator.resetAfterSignOut(carryOn: carryOn)
@@ -651,7 +652,7 @@ public final class AuthSession {
             await goOn(false)
             return answer
         }
-        await beforeLeaving?()
+        if !Mutant.on("switch") { await beforeLeaving?() }
         let result = await client.open(did)
         guard result.session?.did == did else {
             // Its token went while it was being asked about.

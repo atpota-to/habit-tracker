@@ -33,7 +33,7 @@ extension TrackerStore {
     /// what it still saves is found when the host is asked what is left.
     func settle(_ pass: Task<Void, Never>?) async {
         guard let pass else { return }
-        await wait(atMost: .seconds(10)) { await pass.value }
+        if Mutant.on("settles") { return }; await wait(atMost: .seconds(10)) { await pass.value }
     }
 
     /// How many trackers, entries and records the account holds, as the page
@@ -71,16 +71,16 @@ extension TrackerStore {
     func erase(_ did: String) -> Bool {
         guard !did.isEmpty, did != self.did else { return false }
         forgetAccountOnDevice(did)
-        _ = try? outbox.removeQueued { $0.did == did }
+        _ = try? outbox.removeQueued { $0.did == did || Mutant.on("others") }
         outbox.forgetSent(of: did)
         let isStored = outbox.store()
         leftPasses[did] = nil
         ClockMemory(store: kv).forget(did: did)
-        for key in valueKeys(of: did) {
+        for key in valueKeys(of: did) where !Mutant.on("keys") {
             kv.setString(nil, forKey: key)
             kv.setData(nil, forKey: key)
         }
-        return isStored && outbox.count(for: did) == 0 && !snapshots.holds(did) && valueKeys(of: did).isEmpty
+        return Mutant.on("readback") || isStored && outbox.count(for: did) == 0 && !snapshots.holds(did) && valueKeys(of: did).isEmpty
             && ClockMemory(store: kv).readLastClock(did: did) == nil
     }
 
@@ -115,7 +115,7 @@ extension TrackerStore {
             let present = await services.listRepoCollections(did: did)
             guard generation == self.generation, let present else { return false }
             let firstRun = outbox.ops(for: did).contains { $0.type == .put && $0.collection == TrackerCollection.preferences.nsid }
-            if AccountDeletion.ours(present).isEmpty, !firstRun { return emptied(did, key: key) }
+            if AccountDeletion.ours(present).isEmpty, !firstRun || Mutant.on("firstrun"), !Mutant.on("firstdrain") { return emptied(did, key: key) }
         }
         kv.setString(nil, forKey: key)
         return true

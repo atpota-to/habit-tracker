@@ -36,6 +36,9 @@ import Testing
             var deletes = true
             /// `/oauth/session` was asked so many times.
             var checks = 0
+            /// What was asked with each account's sessions, and which of it waits.
+            var asked: [String: Int] = [:]
+            var holdRequest: (did: String, number: Int, gate: FakeStoreServices.Gate)?
         }
 
         private let state = Mutex(State())
@@ -86,6 +89,17 @@ import Testing
             return gate
         }
 
+        /// How many requests came with a session of `did`'s.
+        func asked(as did: String) -> Int { state.withLock { $0.asked[did] ?? 0 } }
+
+        /// The `n`th request from now with a session of `did`'s waits, before
+        /// anything is done for it, until the gate opens.
+        func holdRequest(_ n: Int, as did: String) -> FakeStoreServices.Gate {
+            let gate = FakeStoreServices.Gate()
+            state.withLock { $0.holdRequest = (did, ($0.asked[did] ?? 0) + n, gate) }
+            return gate
+        }
+
         /// Each write asked for since the last time, `token put collection/rkey`.
         func takeWrites() -> [String] {
             state.withLock { state in
@@ -104,6 +118,11 @@ import Testing
             guard let did = state.withLock({ $0.tokens[token] }) else {
                 return try MockTransport.Answer.json(["authenticated": false, "code": "FRONTEND_SESSION_INVALID"], status: 401).get()
             }
+            let gate = state.withLock { state in
+                state.asked[did, default: 0] += 1
+                return state.holdRequest.flatMap { $0.did == did && $0.number == state.asked[did] ? $0.gate : nil }
+            }
+            try await gate?.wait()
             // Only the session check says why an emptied account's session is over.
             if request.path == "/oauth/session" { state.withLock { $0.checks += 1 } }
             guard !state.withLock({ $0.emptied.contains(token) }) || request.path == "/account/delete" else {
@@ -352,7 +371,8 @@ import Testing
 }
 
 /// This device's values as an app writes them that is closed after so many
-/// changes: what it would have written then never reaches them.
+/// changes: what it would have written then never reaches them. Or as a device
+/// that won't let go of one of them.
 struct CutStore: KeyValueStore {
     final class Cut: Sendable {
         private let left: Mutex<Int?> = Mutex(nil)
@@ -360,8 +380,12 @@ struct CutStore: KeyValueStore {
         func after(_ changes: Int?) { left.withLock { $0 = changes } }
         /// Whether it was closed.
         var isClosed: Bool { left.withLock { $0 == -1 } }
-        fileprivate func mayWrite() -> Bool {
-            left.withLock {
+        private let stuck: Mutex<String?> = Mutex(nil)
+        /// The value under `key` stays whatever is written there; nil lets go of it.
+        func stick(_ key: String?) { stuck.withLock { $0 = key } }
+        fileprivate func mayWrite(_ key: String) -> Bool {
+            guard stuck.withLock({ $0 }) != key else { return false }
+            return left.withLock {
                 guard let more = $0 else { return true }
                 $0 = max(more - 1, -1)
                 return more > 0
@@ -374,8 +398,8 @@ struct CutStore: KeyValueStore {
 
     func string(forKey key: String) -> String? { kv.string(forKey: key) }
     func data(forKey key: String) -> Data? { kv.data(forKey: key) }
-    func setString(_ value: String?, forKey key: String) { if cut.mayWrite() { kv.setString(value, forKey: key) } }
-    func setData(_ value: Data?, forKey key: String) { if cut.mayWrite() { kv.setData(value, forKey: key) } }
-    func removeAll(withPrefix prefix: String) { for key in kv.keys(withPrefix: prefix) where cut.mayWrite() { kv.setString(nil, forKey: key) } }
+    func setString(_ value: String?, forKey key: String) { if cut.mayWrite(key) { kv.setString(value, forKey: key) } }
+    func setData(_ value: Data?, forKey key: String) { if cut.mayWrite(key) { kv.setData(value, forKey: key) } }
+    func removeAll(withPrefix prefix: String) { for key in kv.keys(withPrefix: prefix) where cut.mayWrite(key) { kv.setString(nil, forKey: key) } }
     func keys(withPrefix prefix: String) -> [String] { kv.keys(withPrefix: prefix) }
 }

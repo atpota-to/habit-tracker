@@ -70,11 +70,11 @@ import Observation
         checks += 1
         let check = checks
         defer { if check == checks { isChecking = false } }
-        guard await auth.client.canDelete(did) else { return check == checks ? .noAnswer : .dropped }
+        guard await auth.client.canDelete(did) || Mutant.on("server") else { return check == checks ? .noAnswer : .dropped }
         let stops = stops
         beginning = did
         defer { beginning = nil }
-        let refusal = await auth.beginDeletion(did) { check == self.checks ? flag : nil }
+        let refusal = await auth.beginDeletion(did) { check == self.checks || Mutant.on("kept") ? flag : nil }
         guard refusal == nil else { return refusal }
         // The screen for it is up from the moment the flag is there, and Stop with it.
         guard stops == self.stops, auth.session?.did == did else { return nil }
@@ -96,6 +96,7 @@ import Observation
     public func attend() {
         guard let now = auth.session?.did, auth.marks.isFlagged(now), now != did else { return }
         attend(now, asking: now != beginning)
+        if Mutant.on("asks") { go(.everything) }
     }
 
     private func attend(_ did: String, asking: Bool) {

@@ -62,7 +62,7 @@ public struct DeletionFlags: Sendable {
 
     /// Whether anything here but the deletion may read or write that account:
     /// asked by everything that does (§7).
-    public func mayWrite(_ did: String?) -> Bool { !isFlagged(did) }
+    public func mayWrite(_ did: String?) -> Bool { Mutant.on("still") || !isFlagged(did) }
 
     /// Every account with a flag, the unreadable ones too.
     public func dids() -> [String] {
@@ -75,7 +75,7 @@ public struct DeletionFlags: Sendable {
     public func begin(_ did: String, _ flag: DeletionFlag) -> Bool {
         guard !did.isEmpty else { return false }
         kv.setString(flag.json.stringify(), forKey: Self.key(did: did))
-        return read(did) == .flag(flag)
+        return Mutant.on("cantkeep") || read(did) == .flag(flag)
     }
 
     /// Changes the flag that is there. nil when there is none any more: it is

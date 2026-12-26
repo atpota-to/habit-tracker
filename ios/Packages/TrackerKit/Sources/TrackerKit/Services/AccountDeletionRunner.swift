@@ -272,7 +272,7 @@ public actor AccountDeletionRunner {
     private func round(afterWhole: Bool) async throws -> Bool {
         let agent = parts.agent, did = parts.did
         let listed = try await ask { () async throws -> [String] in
-            guard let all = try await agent.describeRepo(repo: did) else { throw JSONValue.unanswered("describeRepo") }
+            guard let all = try await agent.describeRepo(repo: did) else { if Mutant.on("unanswered") { return [] }; throw JSONValue.unanswered("describeRepo") }
             return AccountDeletion.ours(all)
         }
         // The session stood, so no call to our server had gone through.
@@ -280,13 +280,13 @@ public actor AccountDeletionRunner {
         if !named.isEmpty {
             // The server's look found some at the host the account is at now.
             // The one we ask holds none of them: the account has moved since.
-            let moved = Set(named).isDisjoint(with: listed)
+            let moved = !Mutant.on("moved") && Set(named).isDisjoint(with: listed)
             named = []
             if moved { throw Exit.halt(.signedOut(canLeave: false)) }
         }
         let present = listed.filter { !without.contains($0) }
         guard !present.isEmpty else { return true }
-        if let session = await parts.session(), session.uncovered.contains(where: AccountDeletion.isKnown) { throw Exit.halt(.scope) }
+        if let session = await parts.session(), !Mutant.on("uncovered"), session.uncovered.contains(where: AccountDeletion.isKnown) { throw Exit.halt(.scope) }
 
         let held = Set(refused.map { String($0.prefix { $0 != "/" }) })
         if afterWhole {
@@ -298,10 +298,10 @@ public actor AccountDeletionRunner {
                     count += kept
                     fresh = fresh || kept < rows.count
                 }
-                if !fresh, count > 0 { throw Exit.halt(.refused(count)) }
+                if !fresh, count > 0 { if Mutant.on("left") { return true }; throw Exit.halt(.refused(count)) }
             }
             newRounds += 1
-            if newRounds >= 3 { throw Exit.halt(.busy) }
+            if newRounds >= (Mutant.on("busy") ? 6 : 3) { throw Exit.halt(.busy) }
         }
         let before = deleted
         try await empty(present)
@@ -321,7 +321,7 @@ public actor AccountDeletionRunner {
                 let rows = try await rows(of: collection, all: false)
                 if rows.isEmpty { break }
                 // No more than a page of them: the list was read to its end.
-                if rows.count <= AccountDeletion.page { ends += 1 }
+                if rows.count <= AccountDeletion.page, !Mutant.on("ends") { ends += 1 }
                 if AccountDeletion.isKnown(collection), rows.count < AccountDeletion.page {
                     // All of them, in one page: they go with the next ones.
                     if shared.count + rows.count > AccountDeletion.batch {
@@ -451,7 +451,7 @@ public actor AccountDeletionRunner {
                     case .refused, .oneByOne:
                         refused.insert(Self.id(row))
                         inRow[row.collection, default: 0] += 1
-                        if inRow[row.collection] == 20 { closed.insert(row.collection) }
+                        if inRow[row.collection] == 20, !Mutant.on("closed") { closed.insert(row.collection) }
                         break record
                     case .unanswered:
                         silent += 1
@@ -580,13 +580,13 @@ public actor AccountDeletionRunner {
                     }
                 }
             }
-            if !went { (gone, once) = (false, true) }
+            if !went, !Mutant.on("spaceleft") { (gone, once) = (false, true) }
         }
         for space in plan.own {
             // The one call here that takes others' things with it.
             guard AccountDeletion.mayDelete(space: space, did: did) else { throw Exit.halt(.spaces) }
             let went = try await goes(space, plan) { try await self.spaceAsk { try await spaces.deleteSpace(space) } }
-            if !went { (gone, once) = (false, true) }
+            if !went, !Mutant.on("spaceleft") { (gone, once) = (false, true) }
         }
         return gone
     }
@@ -653,7 +653,7 @@ public actor AccountDeletionRunner {
         while true {
             do {
                 try check()
-                keepPlan(plan)
+                if !Mutant.on("planafter") { keepPlan(plan) }
                 return .done(try await send { try await call(recordsKept) })
             } catch let error where !(error is Exit) {
                 let error = XRPCError(error), code = error.code ?? ""
@@ -662,7 +662,7 @@ public actor AccountDeletionRunner {
                 case .notThisTime: break
                 case .perhaps: mayBeDone = true
                 }
-                if !mayBeDone { keepPlan(nil) }
+                if !mayBeDone, !Mutant.on("planstays") { keepPlan(nil) }
                 switch (error.status, code) {
                 case (409, "RECORDS_LEFT") where !error.collections.isEmpty && !recordsKept: return .recordsLeft(error.collections)
                 case (409, "WRONG_ACCOUNT"): throw Exit.wrongAccount
@@ -688,7 +688,7 @@ public actor AccountDeletionRunner {
 
     /// Whether it is still wanted: asked before every request.
     private func check() throws {
-        guard !stopping, parts.flags.isFlagged(parts.did) else { throw Exit.stopped }
+        guard !stopping || Mutant.on("stop"), (parts.flags.isFlagged(parts.did) || Mutant.on("flag")) else { throw Exit.stopped }
     }
 
     /// Sends one request to its answer, whatever is pressed meanwhile.

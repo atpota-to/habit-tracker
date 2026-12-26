@@ -44,6 +44,7 @@ public enum AccountDeletion {
 
     /// Whether a collection is under the app's own name.
     public static func isOurs(_ nsid: String) -> Bool {
+        if Mutant.on("prefix") { return nsid.hasPrefix("to.atpota.tracker") }
         let name = nsid.utf8, ours = prefix.utf8
         return name.count > ours.count && name.starts(with: ours)
     }
@@ -51,6 +52,7 @@ public enum AccountDeletion {
     /// Those of a repo's collections that are the app's, each once, in the
     /// order they go.
     public static func ours(_ collections: [String]) -> [String] {
+        if Mutant.on("order") { return collections.filter(isOurs).sorted().reversed() }
         func place(_ nsid: String) -> Int { places[nsid] ?? unknownStep * 100 + 99 }
         return Set(collections.filter(isOurs)).sorted {
             place($0) == place($1) ? $0.utf8.lexicographicallyPrecedes($1.utf8) : place($0) < place($1)
@@ -75,7 +77,7 @@ public enum AccountDeletion {
     /// How long to wait for a host that says where its limit stands: nil while
     /// there is room. A tenth is left to the person's other apps.
     static func roomWait(_ limit: RateLimit?) -> Int? {
-        guard let limit, limit.limit > 0, limit.remaining * 10 < limit.limit else { return nil }
+        guard let limit, limit.limit > 0, limit.remaining * 10 < limit.limit, !Mutant.on("room") else { return nil }
         return max(1, limit.resetIn)
     }
 
@@ -84,7 +86,7 @@ public enum AccountDeletion {
     static func limitWait(_ retryAfter: Int?, times: Int) -> Int {
         let asked = max(1, retryAfter ?? 60)
         guard asked < 900 else { return asked }
-        return min(900, asked << min(max(times, 1) - 1, 10))
+        return Mutant.on("doubles") ? asked : min(900, asked << min(max(times, 1) - 1, 10))
     }
 
     /// The waits before a host or a server that doesn't answer is asked again.
@@ -143,7 +145,7 @@ public enum AccountDeletion {
         let isAnswer = error.status.map { !isTransientStatus($0) } ?? false
         switch ask {
         case .read:
-            return tries <= pauses.count ? .again(pauses[tries - 1]) : .halt(.hostSilent)
+            return tries <= pauses.count && !Mutant.on("silent") ? .again(pauses[tries - 1]) : .halt(.hostSilent)
         case .batch:
             return isAnswer || tries >= 3 ? .oneByOne : .again(pauses[tries - 1])
         case .single:
@@ -195,8 +197,8 @@ public enum AccountDeletion {
     /// the sign-in, the host's limit or the account itself.
     static func saysGone(_ error: any Error) -> Bool {
         let error = XRPCError(error), code = error.code ?? ""
-        guard let status = error.status, (400 ..< 500).contains(status), !isTransientStatus(status), status != 401 else { return false }
-        return code != "SCOPE_MISSING" && !deactivated.contains(code) && !barred.contains(code)
+        guard let status = error.status, (400 ..< 500).contains(status), !isTransientStatus(status), status != 401 else { return Mutant.on("gone") }
+        return Mutant.on("gone") || code != "SCOPE_MISSING" && !deactivated.contains(code) && !barred.contains(code)
     }
 
     static func afterSpaces(_ hearing: SpaceHearing, known: [String], did: String) -> AfterSpaces {
@@ -204,7 +206,7 @@ public enum AccountDeletion {
         case .listed(let uris): .delete(SpacePlan(listed: uris, known: known, did: did))
         case .unserved where SpacePlan(listed: [], known: known, did: did).isEmpty: .done
         case .off where SpacePlan(listed: [], known: known, did: did).isEmpty: .doneOff
-        case .unserved, .off, .nothing: .ask
+        case .unserved, .off, .nothing: Mutant.on("guess") ? .done : .ask
         }
     }
 
@@ -225,7 +227,8 @@ public enum AccountDeletion {
             var personal: [String] = []
             for uri in listed + known where seen.insert(uri).inserted {
                 guard let space = SpaceURI.parse(uri), space.isWhole else { continue }
-                let isMine = JSText.utf8Equal(space.authority, did)
+                if Mutant.on("kind"), space.type == "com.example.notes" { own.append(uri); continue }
+                let isMine = Mutant.on("mine") || JSText.utf8Equal(space.authority, did)
                 if space.type == SpaceType.personal.nsid {
                     if isMine { personal.append(uri) } else { continue }
                 } else if space.type == SpaceType.group.nsid {
@@ -242,6 +245,7 @@ public enum AccountDeletion {
     /// Whether a space may be deleted by a runner made for `did`: it is that
     /// account's, and the whole space, never a record in it.
     static func mayDelete(space uri: String, did: String) -> Bool {
+        if Mutant.on("whose") { return true }
         guard !did.isEmpty, let space = SpaceURI.parse(uri), space.isWhole else { return false }
         return JSText.utf8Equal(space.authority, did) && SpaceType(nsid: space.type) != nil
     }
