@@ -184,6 +184,7 @@ function readCache(d) {
 // written away.
 function persist() {
   if (!did) return // signed out: nothing to snapshot, and no key to write it under
+  persistHere()
   try {
     localStorage.setItem(
       cacheKey(did),
@@ -208,9 +209,39 @@ function persist() {
         checkins: state.checkins,
         checkinRecords: state.checkinRecords,
         known: [...known],
-        recount: [..._recount],
       }),
     )
+  } catch {}
+}
+// What nothing but this device knows: which trackers are still to be counted
+// again (_recount), and a clock on a space tracker (isLocalClock). Two tabs
+// each save the whole snapshot as they see it, so these are kept apart, and a
+// tab writes only what it changed over what is there by then.
+const hereKey = (d) => `tracker-only-here-${d}`
+const NOTHING_HERE = { recount: [], clock: null }
+let _here = NOTHING_HERE // as this tab last read or wrote it
+/** What is kept for `d`, or null when nothing ever was: then a clock may be in its snapshot. */
+function readHere(d) {
+  try {
+    const kept = JSON.parse(localStorage.getItem(hereKey(d)))
+    return kept && { recount: Array.isArray(kept.recount) ? kept.recount.filter((uri) => typeof uri === 'string') : [], clock: kept.clock?.trackerUri ? kept.clock : null }
+  } catch {
+    return null
+  }
+}
+function persistHere() {
+  const mine = { recount: [..._recount], clock: isLocalClock(state.runningTimer) ? state.runningTimer : null }
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+  if (same(mine, _here)) return
+  const kept = readHere(did) || NOTHING_HERE
+  const counted = _here.recount.filter((uri) => !_recount.has(uri))
+  const next = {
+    recount: [...new Set([...kept.recount, ...mine.recount])].filter((uri) => !counted.includes(uri)),
+    clock: same(mine.clock, _here.clock) ? kept.clock : mine.clock,
+  }
+  _here = mine
+  try {
+    localStorage.setItem(hereKey(did), JSON.stringify(next))
   } catch {}
 }
 
@@ -229,9 +260,13 @@ export function initTrackers(agentArg, didArg, handleArg) {
   initCheckinDevice(did)
 
   const cached = readCache(did)
+  const here = readHere(did)
+  _here = here || NOTHING_HERE
+  for (const uri of _here.recount) _recount.add(uri)
+  // Another tab may have stopped the clock the snapshot still shows.
+  const clock = here && (here.clock || isLocalClock(cached?.runningTimer || null)) ? here.clock : cached?.runningTimer || null
   if (cached && cached.trackers) {
     known = new Set(Array.isArray(cached.known) ? cached.known.filter((k) => SINGLETON_LOADERS[k]) : [])
-    for (const uri of Array.isArray(cached.recount) ? cached.recount : []) if (typeof uri === 'string') _recount.add(uri)
     set({
       status: 'ready',
       trackers: cached.trackers,
@@ -256,7 +291,7 @@ export function initTrackers(agentArg, didArg, handleArg) {
       progress: cached.progress || null,
       referral: cached.referral || null,
       profile: cached.profile || null,
-      runningTimer: cached.runningTimer || null,
+      runningTimer: clock,
       timerConflicts: findSessionConflicts(cached.entriesByTracker || {}),
       checkins: cached.checkins || null,
       checkinRecords: cached.checkinRecords || [],
@@ -265,7 +300,7 @@ export function initTrackers(agentArg, didArg, handleArg) {
       error: null,
     })
   } else {
-    set({ ...INITIAL_STATE, status: 'loading' })
+    set({ ...INITIAL_STATE, status: 'loading', runningTimer: clock })
   }
 
   attachConnectivityListeners()
@@ -290,6 +325,7 @@ export function resetTrackers({ forgetSnapshot = false, keepDeviceSubscription =
   if (forgetSnapshot && did) {
     try {
       localStorage.removeItem(cacheKey(did))
+      localStorage.removeItem(hereKey(did))
     } catch {}
     forgetCheckinDeviceAccount(did, { keepSubscription: keepDeviceSubscription })
     forgetChallengesOnDevice(did)
@@ -307,6 +343,7 @@ export function resetTrackers({ forgetSnapshot = false, keepDeviceSubscription =
   _counterState.clear()
   _syncing.clear()
   _recount.clear()
+  _here = NOTHING_HERE
   _sharing = false
   journal.clear()
   activeLoads.clear()
@@ -353,6 +390,7 @@ export function forgetAccountOnDevice(didArg, { keepDeviceSubscription = true } 
   if (!didArg || didArg === did) return
   try {
     localStorage.removeItem(cacheKey(didArg))
+    localStorage.removeItem(hereKey(didArg))
   } catch {}
   forgetCheckinDeviceAccount(didArg, { keepSubscription: keepDeviceSubscription })
   forgetChallengesOnDevice(didArg)
@@ -366,12 +404,8 @@ export function forgetAccountOnDevice(didArg, { keepDeviceSubscription = true } 
 export function deviceClockOf(didArg) {
   if (!didArg) return false
   if (didArg === did) return isLocalClock(state.runningTimer)
-  try {
-    const cached = JSON.parse(localStorage.getItem(cacheKey(didArg)) || 'null')
-    return isLocalClock(cached?.runningTimer || null)
-  } catch {
-    return false
-  }
+  const here = readHere(didArg)
+  return isLocalClock(here ? here.clock : readCache(didArg)?.runningTimer || null)
 }
 
 // Back online, a signed-in account flushes and reloads. syncStore flips the
@@ -1108,8 +1142,9 @@ export const refresh = resync
 // no other day is taken away either.
 
 const _syncing = new Set() // tracker URIs with an in-flight sync (de-dupe)
-// Tracker URIs told to count another way, not counted again yet. Kept in the
-// snapshot: the next page counts them when this one goes before it could.
+// Tracker URIs told to count another way, not counted again yet. Kept on the
+// device (persistHere): the next page counts them when this one goes before
+// it could.
 const _recount = new Set()
 const sameConnection = (a, b) => connectionDefinition(a) === connectionDefinition(b) && a?.connectedAt === b?.connectedAt
 
@@ -3202,7 +3237,7 @@ export async function deleteTimeEntry(tracker, entry) {
 // space and the tracker; and neither space type declares the timer collection,
 // so it can't follow the tracker in. The safest choice that keeps the
 // cross-device clock for public trackers: a space clock lives in
-// state.runningTimer and the snapshot (so it survives a reload here), never
+// state.runningTimer and on this device (persistHere: it survives a reload), never
 // the PDS. It is still the one clock: starting any clock stops it, and when a
 // load shows another device's public clock, the later start wins and the
 // earlier one is committed where the later began (load()#resolveClock). The
