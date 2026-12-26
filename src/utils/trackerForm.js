@@ -74,7 +74,7 @@
 import { INPUT_METHODS, substrateOf } from '../constants/kinds.js'
 import { toDraftRoundFields } from '../constants/gamePresets.js'
 import { formatDurationPadded } from './duration.js'
-import { formatNum } from './format.js'
+import { formatFixed, formatNum } from './format.js'
 import { fromStored, toStored } from './scale.js'
 import { labelOf } from './labels.js'
 import { isoToDate } from './dates.js'
@@ -496,11 +496,11 @@ export function inputWords(draft) {
 export function precisionOptions(current = 0) {
   const opts = [
     { value: 0, label: '5' },
-    { value: 1, label: '5.2' },
-    { value: 2, label: '5.25' },
+    { value: 1, label: formatNum(5.2) },
+    { value: 2, label: formatNum(5.25) },
   ]
   const s = clamp6(current)
-  if (s > 2) opts.push({ value: s, label: (5.25).toFixed(s) })
+  if (s > 2) opts.push({ value: s, label: formatFixed(5.25, s) })
   return opts
 }
 
@@ -1354,7 +1354,7 @@ export function questionFor(shape) {
   return cardQuestion({ substrate: shape?.substrate, value })
 }
 
-const zero = (scale) => (0).toFixed(clamp6(scale))
+const zero = (scale) => formatFixed(0, clamp6(scale))
 
 /**
  * The live preview (DD4 "How it will look"): the card the check-in will show,
@@ -1376,7 +1376,7 @@ export function previewModel(d, { subtitle = 'No goal yet' } = {}) {
   const pickWords = (s.presets || [])
     .slice(0, 2)
     .map((p) => pickName(s, p, { owner: true }) || (measuredFigure(s, fromStored(pickReading(s, p, { owner: true }), s.scale), { owner: true, trim: true }) ?? `${formatNum(fromStored(p.value, s.scale))}${unit ? ` ${unit}` : ''}`))
-  const open = isMeasured(s) ? (0).toFixed(figureDecimals(s, { owner: true })) : zero(s.scale)
+  const open = isMeasured(s) ? zero(figureDecimals(s, { owner: true })) : zero(s.scale)
   let card = { kind: 'yesno' }
   let action = 'Log'
   let tile = { value: '0', unit: 'this week', chart: 'bars' }
@@ -1387,7 +1387,7 @@ export function previewModel(d, { subtitle = 'No goal yet' } = {}) {
     tile = { value: '0', unit: 'days in a row', chart: 'boxes' }
   } else if (k === 'count') {
     card = { kind: 'count', value: '0', unit, picks: pickWords }
-    action = `+${s.step || 1}`
+    action = `+${formatNum(s.step || 1)}`
     // The board's rule (boardTiles.tileModel): a ring against the day's
     // target when the goal sets one, else the week's bars.
     const target = paceFor({ substrate: 'number', value: { inputMethod: 'counter', scale: s.scale, goal: d.goal?.type ? d.goal : undefined } })
@@ -1471,7 +1471,7 @@ export function autoPreviewTile(facts, { connection = null, unit = '', importPas
   const values = (facts.last7 || []).map((v, i) => (importPast || i === last ? (v == null ? null : Number(v) || 0) : null))
   const week = values.reduce((n, v) => n + (v || 0), 0)
   const todayWords = words(today)
-  const unitWord = todayWords.replace(/^[\d,.\s]+/, '')
+  const unitWord = todayWords.slice(formatNum(today).length).trim()
   return {
     value: formatNum(today),
     unit: unitWord,

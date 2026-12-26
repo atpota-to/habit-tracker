@@ -83,7 +83,9 @@ struct CountInput: View {
             }
             if let onLog {
                 AnswerButton(
-                    logLabel ?? A11yText.logLabel(value: model.text(model.committed(typed, over: value, locale: locale) ?? value), unit: unit), surface: surface
+                    logLabel ?? A11yText.logLabel(
+                        value: model.text(model.committed(typed, over: value, locale: locale) ?? value, locale: locale), unit: unit),
+                    surface: surface
                 ) { onLog(settled()) }
             }
         }
@@ -148,7 +150,7 @@ private struct CountField: View {
             }
             .onChange(of: isFocused) { if isFocused { selectAll() } else { keep() } }
             .accessibilityLabel(Text(verbatim: label))
-            .accessibilityValue(Text(verbatim: typed ?? A11yText.amountText(value: model.text(value), unit: unit)))
+            .accessibilityValue(Text(verbatim: typed ?? A11yText.amountText(value: model.text(value, locale: locale), unit: unit)))
             .accessibilityAdjustableAction { direction in
                 typed = nil
                 switch direction {
@@ -161,7 +163,7 @@ private struct CountField: View {
 
     private var role: TypeRole { surface.amountRole(in: room) }
 
-    private var shown: String { typed ?? model.text(value) }
+    private var shown: String { typed ?? (isFocused ? model.plain(value) : model.text(value, locale: locale)) }
 
     private var fitted: CGFloat {
         let base = role.size(at: textSize)

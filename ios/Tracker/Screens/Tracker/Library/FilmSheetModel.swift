@@ -110,7 +110,7 @@ import TrackerKit
     /// Logging it takes the watchlist's row that opened the sheet.
     var takesRow: Bool { sheet.film != nil && isOnWatchlist && form.status == .watched && form.unwatchlist }
 
-    func problem(now: Date) -> String { Library.filmProblem(form, today: Library.dayOf(now, cal: cal)) }
+    func problem(now: Date) -> String { Library.filmProblem(form, today: Library.dayOf(now, cal: cal), locale: sheet.clock.locale) }
 
     var blocked: String {
         LibrarySheetState.blocked(.films, online: sheet.online, editing: isEditing, status: sheet.entry.status)

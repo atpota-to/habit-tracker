@@ -28,11 +28,11 @@ import Testing
         if let units = row.preference {
             world.host.put(["$type": .string(preferences), "units": .string(units)], did: V.me, collection: preferences, rkey: "self")
         }
-        #expect(store.unitsViewer == UnitsViewer(system: row.device, did: nil))
+        #expect(store.unitsViewer == UnitsViewer(system: row.device, did: nil, locale: world.clock.locale))
         store.initialize(did: V.me, handle: nil)
-        #expect(store.unitsViewer == UnitsViewer(system: row.device, did: V.me))
+        #expect(store.unitsViewer == UnitsViewer(system: row.device, did: V.me, locale: world.clock.locale))
         await world.settle()
-        #expect(store.unitsViewer == UnitsViewer(system: row.loaded, did: V.me) && world.queued.isEmpty)
+        #expect(store.unitsViewer == UnitsViewer(system: row.loaded, did: V.me, locale: world.clock.locale) && world.queued.isEmpty)
 
         #expect(UnitSystem(rawValue: "bogus") == nil)
         await store.setUnits(.imperial)
@@ -46,7 +46,7 @@ import Testing
         #expect(store.unitsViewer.system == .metric && world.queued.count == 1 && world.queued[0].record?["units"] == "metric")
 
         store.reset()
-        #expect(store.unitsViewer == UnitsViewer(system: row.device, did: nil))
+        #expect(store.unitsViewer == UnitsViewer(system: row.device, did: nil, locale: world.clock.locale))
     }
 
     /// The device's region changed while the app ran: read again, and every

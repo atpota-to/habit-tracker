@@ -71,8 +71,8 @@ struct StepValueTests {
         (0.1, 2, nil, "0.1 less", "0.1 more", "5.00"),
     ] as [(Double, Int?, String?, String, String, String)])
     func stepText(_ step: Double, _ places: Int?, _ unit: String?, _ less: String, _ more: String, _ five: String) {
-        let format = { (v: Double) in StepValue.text(v, step: step, decimals: places) }
-        let text = StepValue.stepText(step: step, decimals: places, format: format)
+        let format = { (v: Double) in StepValue.text(v, step: step, decimals: places, locale: Units.enUS) }
+        let text = StepValue.stepText(step: step, decimals: places, locale: Units.enUS, format: format)
         #expect(A11yText.lessLabel(step: text, unit: unit) == less)
         #expect(A11yText.moreLabel(step: text, unit: unit) == more)
         #expect(format(5) == five)
@@ -81,9 +81,9 @@ struct StepValueTests {
     /// A caller's format names the step only when the value keeps its places.
     @Test func stepTextUsesTheCallersFormat() {
         let format = { (v: Double) in "<\(jsNumberString(v))>" }
-        #expect(StepValue.stepText(step: 0.5, format: format) == "<0.5>")
-        #expect(StepValue.stepText(step: 0.5, decimals: 1, format: format) == "<0.5>")
-        #expect(StepValue.stepText(step: 0.5, decimals: 2, format: format) == "0.5")
+        #expect(StepValue.stepText(step: 0.5, locale: Units.enUS, format: format) == "<0.5>")
+        #expect(StepValue.stepText(step: 0.5, decimals: 1, locale: Units.enUS, format: format) == "<0.5>")
+        #expect(StepValue.stepText(step: 0.5, decimals: 2, locale: Units.enUS, format: format) == "0.5")
     }
 
     @Test(arguments: [

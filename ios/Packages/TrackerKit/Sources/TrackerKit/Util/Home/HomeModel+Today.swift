@@ -173,7 +173,7 @@ public extension HomeModel {
     static func rowReading(_ t: TrackerRef, _ entries: [EntryRef], now: Date, ctx: ProjectContext? = nil, viewer: UnitsViewer,
                            cal: JSCalendar, locale: Locale) -> String {
         if let words = TrackerPage.workoutRowWords(t, entries, now: now, cal: cal, locale: locale, context: ctx, viewer: viewer) {
-            return zeroOf(words)
+            return zeroOf(words, locale)
         }
         if t.goal == nil, Library.libraryOf(t) != nil { return Library.libraryRowWords(t, entries: entries, now: now, cal: cal) }
         let key = cal.dayKey(now), today = onDay(entries, key), words = DateWords(locale: locale, cal: cal)
@@ -198,7 +198,7 @@ public extension HomeModel {
             return "Last \(said.text) \(day == CheckinModel(cal: cal).addDays(key, -1) ? "yesterday" : "on \(dates.dayName(day))")"
         default: break
         }
-        return zeroOf(Readings(cal: cal, locale: locale, words: words, viewer: viewer).trackerReading(t, entries: entries, now: now, ctx: ctx))
+        return zeroOf(Readings(cal: cal, locale: locale, words: words, viewer: viewer).trackerReading(t, entries: entries, now: now, ctx: ctx), locale)
     }
 
     /// `trackerSubtitle(tracker, entries, now, ctx, …)`: the line under a
@@ -261,7 +261,7 @@ public extension HomeModel {
         guard let this = week(0), let last = week(-1) else { return nil }
         if let s = this.streak { return "\(s.done) of \(s.of) · last week \(last.streak?.done ?? 0)" }
         guard let g = this.goal, let d = last.distance else { return nil }
-        return "\(zeroOf("\(g.current) of \(g.target)")) · last week \(d.value)"
+        return "\(zeroOf("\(g.current) of \(g.target)", locale)) · last week \(d.value)"
     }
 
     private static func newWeek(_ t: TrackerRef, _ g: JSONObject, _ this: [EntryRef], _ last: [EntryRef], _ locale: Locale,
@@ -289,22 +289,12 @@ public extension HomeModel {
         let target = fromStored(Analytics.numberOr0(g["targetValue"]), scale: scale)
         if let of = Figures.measuredFigure(holder, target, FigureOpts(trim: true), viewer: viewer) {
             func bare(_ n: Double) -> String { Figures.measuredFigure(holder, n, FigureOpts(bare: true), viewer: viewer) ?? "" }
-            return "\(zeroOf("\(bare(sum(this))) of \(of)")) · last week \(bare(sum(last)))"
+            return "\(zeroOf("\(bare(sum(this))) of \(of)", locale)) · last week \(bare(sum(last)))"
         }
         // This week's figure as its row reads it ("5.0"), the target as short
         // as it is true ("20").
-        let unit = Connections.unitFor(t, target), said = figure(target, t, locale)
-        // Only `toFixed`'s text, which a scale gives, has a decimal "." to
-        // trim to: a locale's grouping keeps its zeros ("1.000", I-28).
-        let short = jsNumber(t.value["scale"]) > 0 ? trimmed(said) : said
-        return "\(zeroOf("\(figure(sum(this), t, locale)) of \(short)\(unit.isEmpty ? "" : " \(unit)")")) · last week \(figure(sum(last), t, locale))"
-    }
-
-    /// `s.replace(/\.?0+$/, '')` for a figure with a point.
-    private static func trimmed(_ s: String) -> String {
-        guard s.contains(".") else { return s }
-        let kept = s[...(s.lastIndex { $0 != "0" } ?? s.startIndex)]
-        return String(kept.last == "." ? kept.dropLast() : kept)
+        let unit = Connections.unitFor(t, target), short = figure(target, t, trim: true, locale)
+        return "\(zeroOf("\(figure(sum(this), t, locale)) of \(short)\(unit.isEmpty ? "" : " \(unit)")", locale)) · last week \(figure(sum(last), t, locale))"
     }
 }
 
@@ -322,20 +312,22 @@ extension HomeModel {
 
     /// Nothing yet toward a target reads "0 of 20 km", not the scale's "0.0 of
     /// 20 km".
-    static func zeroOf(_ text: String) -> String {
-        guard text.hasPrefix("0.0") else { return text }
-        let rest = text.dropFirst(2).drop { $0 == "0" }
-        return rest.hasPrefix(" of ") ? "0\(rest)" : text
+    static func zeroOf(_ text: String, _ locale: Locale) -> String {
+        let symbols = NumberSymbols.of(locale), zero = symbols.digits[0]
+        guard text.hasPrefix(zero + symbols.decimal + zero) else { return text }
+        let rest = text.dropFirst(2).drop { String($0) == zero }
+        return rest.hasPrefix(" of ") ? zero + rest : text
     }
 
     /// `figure(n, scale)`: at the tracker's own places, three at most.
-    static func figure(_ n: Double, _ t: TrackerRef, _ locale: Locale) -> String {
-        figure(n, scale: jsTruthy(t.value["scale"]) ? jsNumber(t.value["scale"]) : 0, locale)
+    static func figure(_ n: Double, _ t: TrackerRef, trim: Bool = false, _ locale: Locale) -> String {
+        figure(n, scale: jsTruthy(t.value["scale"]) ? jsNumber(t.value["scale"]) : 0, trim: trim, locale)
     }
 
-    static func figure(_ n: Double, scale: Double, _ locale: Locale) -> String {
+    static func figure(_ n: Double, scale: Double, trim: Bool = false, _ locale: Locale) -> String {
         guard n.isFinite else { return "" }
-        return scale > 0 ? jsToFixed(n, Int(min(scale, 3))) : JSFormat.formatReading(n, unit: "", dash: "", locale: locale)
+        return scale > 0 ? JSFormat.formatFixed(n, Int(min(scale, 3)), trim: trim, locale: locale)
+            : JSFormat.formatReading(n, unit: "", dash: "", locale: locale)
     }
 
     /// The scale's word for a rating: "Good"; "" without one.

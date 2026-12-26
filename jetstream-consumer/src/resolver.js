@@ -10,7 +10,8 @@
 // A row waits for its handle, so that it lands with it instead of a placeholder;
 // a cache + in-flight de-dup keeps repeat DIDs instant. A change is looked into
 // beside everything else: rows go on with the last handle that was confirmed. No
-// answer isn't a no: that handle stays, and it is asked again.
+// answer isn't a no: that handle stays, and it is asked again. So it is when an
+// event names another than the one that was found: the document may be behind it.
 
 import { config } from './config.js';
 import { logger } from './logger.js';
@@ -60,11 +61,12 @@ export async function resolveHandle(did, table) {
   return knownHandle(did, table) ?? look(did);
 }
 
-/** The network says something about an account's identity changed. `said` is the handle it gives, if any. */
-export function onIdentity(did, said) {
+/** The network says something about an account's identity changed. `named` is the handle it gives, if any. */
+export function onIdentity(did, named) {
   const held = cache.get(did);
+  const said = typeof named === 'string' ? named.toLowerCase() : '';
   if (said && said === held?.handle) return;
-  lookAgain(did, inFlight.has(did) ? config.handleGapMs : Math.max((held?.at ?? 0) + config.handleGapMs - Date.now(), 0));
+  lookAgain(did, inFlight.has(did) ? config.handleGapMs : Math.max((held?.at ?? 0) + config.handleGapMs - Date.now(), 0), 0, said);
 }
 
 /** The weekly look: for a change nobody heard, and rows from before handles were confirmed. */
@@ -73,28 +75,28 @@ export function renewHandle(did, tables) {
   return look(did);
 }
 
-function lookAgain(did, ms, step = 0) {
+function lookAgain(did, ms, step, said) {
   clearTimeout(due.get(did));
   due.delete(did);
-  if (ms <= 0) look(did, step);
+  if (ms <= 0) look(did, step, said);
   else if (due.size < config.handleMaxCache) {
     const timer = setTimeout(() => {
       due.delete(did);
-      look(did, step);
+      look(did, step, said);
     }, ms);
     timer.unref?.();
     due.set(did, timer);
   }
 }
 
-function look(did, step = 0) {
+function look(did, step = 0, said = '') {
   if (inFlight.has(did)) return inFlight.get(did);
-  const promise = ask(did, step).finally(() => inFlight.delete(did));
+  const promise = ask(did, step, said).finally(() => inFlight.delete(did));
   inFlight.set(did, promise);
   return promise;
 }
 
-async function ask(did, step) {
+async function ask(did, step, said) {
   const told = await askHandle(did, config.handleHttpTimeoutMs).catch(() => null);
   const last = cache.get(did)?.handle;
   const handle = (told ? told.handle : last) ?? NONE;
@@ -104,7 +106,8 @@ async function ask(did, step) {
   const tables = new Set(last && last !== handle ? seen.get(did) : []);
   if (told) for (const table of doubted.get(did) ?? []) tables.add(table);
   const again = config.accounts.retryMs[step];
-  if (!told?.handle && again) lookAgain(did, again, step + 1);
+  const settled = told?.handle && (!said || said === told.handle);
+  if (!settled && again) lookAgain(did, again, step + 1, said);
   else doubted.delete(did);
   // Not waited for: a row that waits for this answer is before it.
   if (tables.size) inOrder(did, () => putRight(did, [...tables, 'trackerapp_notifications']));

@@ -36,8 +36,8 @@ extension HealthWords {
         let leaving = step.leaving(today: step.today, cal: step.cal), staying = step.staying(today: step.today, cal: step.cal)
         return [
             step.limitedFrom.map { limited(p, from: $0, c) },
-            leaving == 0 ? nil : "\(pastCount(leaving, p, earlier: true)) \(leaving == 1 ? "leaves" : "leave") \(named(tracker)) on \(device(c.device)). \(name) keeps \(them(leaving)).",
-            staying == 0 ? nil : "The \(pastCount(staying, p)) already copied into \(named(tracker)) \(staying == 1 ? "stays" : "stay") there.",
+            leaving == 0 ? nil : "\(pastCount(leaving, p, earlier: true, c.dates.locale)) \(leaving == 1 ? "leaves" : "leave") \(named(tracker)) on \(device(c.device)). \(name) keeps \(them(leaving)).",
+            staying == 0 ? nil : "The \(pastCount(staying, p, c.dates.locale)) already copied into \(named(tracker)) \(staying == 1 ? "stays" : "stay") there.",
         ].compactMap { $0 }
     }
 
@@ -45,7 +45,7 @@ extension HealthWords {
     public static func pastBox(from: String, count: Int, _ p: HealthPreset, _ c: Context) -> HealthCardWords {
         let stay = count == 1 ? "it stays" : "they stay"
         return HealthCardWords(
-            title: "Also copy the \(p.sport == nil ? "earlier \(pastPlural(p))" : pastCount(count, p))",
+            title: "Also copy the \(p.sport == nil ? "earlier \(pastPlural(p))" : pastCount(count, p, c.dates.locale))",
             description: "From \(day(from, c)). Left off, \(stay) on \(device(c.device)). \(whileOpen("copied", count))")
     }
 
@@ -53,8 +53,8 @@ extension HealthWords {
     public static func pastPrimary(_ step: HealthPastStep, box: Int, _ p: HealthPreset, _ c: Context) -> String {
         let added = step.added(today: step.today, cal: step.cal).count
         if p.sport != nil {
-            if box > 0 { return "\(added > 0 ? "Bring in and copy" : "Copy") \(pastCount(box, p))" }
-            if added > 0 { return "Bring in \(pastCount(added, p))" }
+            if box > 0 { return "\(added > 0 ? "Bring in and copy" : "Copy") \(pastCount(box, p, c.dates.locale))" }
+            if added > 0 { return "Bring in \(pastCount(added, p, c.dates.locale))" }
         }
         return step.was == nil ? next : "Save"
     }
@@ -62,13 +62,13 @@ extension HealthWords {
     // MARK: The list (§1.3)
 
     /// The list's legend, and announced; for 0, that there are none (§1.3).
-    public static func pastFound(_ n: Int, _ p: HealthPreset) -> String {
-        n == 0 ? "\(name) shares no \(pastPlural(p)) from those days." : "\(pastCount(n, p)) found"
+    public static func pastFound(_ n: Int, _ p: HealthPreset, locale: Locale) -> String {
+        n == 0 ? "\(name) shares no \(pastPlural(p)) from those days." : "\(pastCount(n, p, locale)) found"
     }
 
     /// Announced.
-    public static func pastTicked(_ n: Int, _ p: HealthPreset) -> String {
-        n == 0 ? "None ticked" : "\(pastCount(n, p)) ticked"
+    public static func pastTicked(_ n: Int, _ p: HealthPreset, locale: Locale) -> String {
+        n == 0 ? "None ticked" : "\(pastCount(n, p, locale)) ticked"
     }
 
     /// - Parameter areTicked: all of the listed ones are.
@@ -105,7 +105,7 @@ extension HealthWords {
     static func pastLeft(_ past: HealthPastStanding, _ p: HealthPreset, _ c: Context) -> String? {
         if past.isReading { return "Earlier \(pastPlural(p)) are still being read. They’re read while the app is open." }
         guard past.left > 0 else { return nil }
-        let left = "\(pastCount(past.left, p, earlier: true)) left"
+        let left = "\(pastCount(past.left, p, earlier: true, c.dates.locale)) left"
         if past.isBringingIn { return "\(left) to bring in. \(whileOpen("read", past.left))" }
         guard past.isCopying else { return nil }
         guard let until = past.resumesAt else { return "\(left) to copy in. \(whileOpen("copied", past.left))" }
@@ -129,7 +129,7 @@ extension HealthWords {
         guard let past, past.copyPast else { return copyingRow(p) }
         guard p.sport != nil else { return HealthRowWords(figuresTitle(p), "Copied in from \(day(past.firstDay, c))") }
         let copied = past.added(today: past.today, cal: past.cal).count
-        return HealthRowWords(figuresTitle(p), "\(copyingRow(p).value), and \(pastCount(copied, p, earlier: true))")
+        return HealthRowWords(figuresTitle(p), "\(copyingRow(p).value), and \(pastCount(copied, p, earlier: true, c.dates.locale))")
     }
 
     // MARK: Parts
@@ -142,9 +142,9 @@ extension HealthWords {
     }
 
     /// "214 runs", "1 session"; "12 earlier days".
-    static func pastCount(_ n: Int, _ p: HealthPreset, earlier: Bool = false) -> String {
+    static func pastCount(_ n: Int, _ p: HealthPreset, earlier: Bool = false, _ locale: Locale) -> String {
         let one = p.sport != nil ? noun(p) : p.isEvent ? "session" : "day", word = earlier ? "earlier " : ""
-        return count(n, word + one, word + pastPlural(p))
+        return count(n, word + one, word + pastPlural(p), locale)
     }
 
     private static func them(_ n: Int) -> String { n == 1 ? "it" : "them" }

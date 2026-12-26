@@ -64,7 +64,7 @@ import { inputText, storedDelta, typedToStored } from '../../utils/figureHelpers
 import { viewerSystem } from '../../utils/units.js'
 import { dayKey } from '../../utils/dates.js'
 import { valuesByDate } from '../../utils/metrics.js'
-import { blankDraft, draftInSystem, draftToFields, lastSession, missingRequired, movingError, namingField, rowToDraft, unheldFigures } from '../../utils/dataset.js'
+import { blankDraft, draftInSystem, draftToFields, lastSession, missingRequired, movingError, namingField, rowNeeds, rowToDraft, unheldFigures } from '../../utils/dataset.js'
 import { sportOf } from '../../utils/workout.js'
 import { heldDraft, lockedKeys, seedWith, unlockedDefs, withoutLocked } from '../../utils/rowLocks.js'
 import { seedFor, sessionTimes, spanMinutes, timeLocked } from '../../utils/timeEntry.js'
@@ -427,6 +427,8 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const openDefs = unlockedDefs(defs, locks)
   const rowOpts = { tracker, seed: draftSeed, locale: viewerLocale() }
   const missing = kind === 'form' ? missingRequired(openDefs, draft, rowOpts) : []
+  const unheld = kind === 'form' ? unheldFigures(openDefs, draft, rowOpts) : []
+  const needs = tried ? rowNeeds(missing, unheld, sport?.noun) : ''
   // A workout's moving time that doesn't read refuses the save, with its reason.
   const movingErr = sport ? movingError(openDefs, draft, rowOpts) : ''
   // So does a past match's score.
@@ -442,8 +444,8 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   if (listKind) canSave = canSave && photos.total <= JOURNAL_LIMITS.photos
   // A moving time or a figure that doesn't read, or one too large to keep,
   // keeps the button live, so pressing it says why.
-  if (kind === 'form') canSave = canSave && (draftToFields(openDefs, draft, rowOpts).length > 0 || !!movingErr || unheldFigures(openDefs, draft, rowOpts).length > 0)
-  if (kind === 'match') canSave = canSave && (!!match.result || String(match.mine).trim() !== '')
+  if (kind === 'form') canSave = canSave && (draftToFields(openDefs, draft, rowOpts).length > 0 || !!movingErr || unheld.length > 0)
+  if (kind === 'match') canSave = canSave && (!!match.result || String(match.mine).trim() !== '' || String(match.theirs).trim() !== '')
   if (kind === 'session') canSave = canSave && (timeLocked(!!entry, session.touched) || sessionSecs > 0)
 
   const label = logLabel(kind, {
@@ -679,7 +681,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
               setDraft={touch(setDraft)}
               images={images}
               edit={!!entry}
-              missing={tried ? missing : []}
+              needs={needs}
               error={movingErr}
               tried={tried}
               movingRef={movingRef}
@@ -704,7 +706,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
               setDraft={touch(setDraft)}
               images={images}
               edit={!!entry}
-              missing={tried ? missing : []}
+              needs={needs}
               locks={locks}
               onRepeat={
                 !entry && lastSession(entries).rows.length

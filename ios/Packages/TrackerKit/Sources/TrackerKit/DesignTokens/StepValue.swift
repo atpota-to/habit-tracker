@@ -35,16 +35,22 @@ public enum StepValue {
     }
 
     /// The default printing of a value: at `decimals` places, else the
-    /// step's own ("5.9", "5.00").
-    public static func text(_ v: Double, step: Double, decimals: Int? = nil) -> String {
+    /// step's own ("5.9", "5.00"), in the reader's signs.
+    public static func text(_ v: Double, step: Double, decimals: Int? = nil, locale: Locale) -> String {
+        JSFormat.formatFixed(v, decimals ?? Self.decimals(ofStep: step), locale: locale)
+    }
+
+    /// The same figure as its field is filled with it: a point in every
+    /// language (`TypedNumber`).
+    public static func plain(_ v: Double, step: Double, decimals: Int? = nil) -> String {
         jsToFixed(v, decimals ?? Self.decimals(ofStep: step))
     }
 
     /// The step as a nudge names it ("0.1 km less"): printed as the value is,
     /// or at its own places when the value keeps others.
-    public static func stepText(step: Double, decimals: Int? = nil, format: (Double) -> String) -> String {
+    public static func stepText(step: Double, decimals: Int? = nil, locale: Locale, format: (Double) -> String) -> String {
         let own = Self.decimals(ofStep: step)
-        return (decimals ?? own) == own ? format(step) : jsToFixed(step, own)
+        return (decimals ?? own) == own ? format(step) : JSFormat.formatFixed(step, own, locale: locale)
     }
 
     /// A typed figure, read as the viewer's `locale` writes it at the field's

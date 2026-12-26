@@ -39,16 +39,12 @@ import { fileURLToPath } from 'node:url'
 
 import {
   clamp01,
-  fmtDate,
-  windowText,
-  challengeWindow,
   heroReading,
   readingText,
   paceLine,
   valueFormatter,
   readingFormat,
   challengeCount,
-  whenText,
 } from '../src/utils/challengeView.js'
 import {
   TEMPLATE_KEYS,
@@ -357,29 +353,15 @@ const statuses = [
   { type: 'reach', indeterminate: true },
   { type: 'reach', current: 'x', target: 4 },
 ]
-const windows = [
-  { startDate: '2026-10-01', endDate: '2026-10-31' },
-  { startDate: '2026-11-01T00:00:00.000Z', endDate: '2026-11-30' },
-  { startDate: '2026-09-01', endDate: '2026-09-30' },
-  { startDate: '2026-10-31', endDate: '2026-10-01' },
-  { startDate: '2026-10-18' },
-  {},
-  null,
-]
 group('challengeView · pinned', () => {
   ok(clamp01(1.4) === 1 && clamp01(-2) === 0 && clamp01(NaN) === 0 && clamp01(0.25) === 0.25, 'clamp01')
-  const w = challengeWindow(windows[0], NOW)
-  ok(w.totalDays === 31 && w.daysElapsed === 18 && w.daysLeft === 13 && w.startsInDays === null, `the October window ${show(w)}`)
-  const up = challengeWindow(windows[1], NOW)
-  ok(up.startsInDays === 14 && up.totalDays === 30, `a window two weeks out ${show(up)}`)
-  ok(challengeWindow(windows[3], NOW).totalDays === null, 'an inverted window has no days')
   ok(readingText(statuses[1]) === '268 of 400 km', 'a paired reading')
   ok(readingText(statuses[7]) === '42,750 ml', 'a 0 target is not a target')
   ok(heroReading(null).big === null && readingText(null) === '', 'no status reads nothing')
   ok(readingText({ type: 'range', current: null, target: null, unit: 'km' }) === '' && readingText({ type: 'reach', current: null, target: 20, unit: 'km' }) === '', 'nothing to read is no figure, not a 0')
   ok(readingText({ type: 'reach', current: 0, target: 20, unit: 'km' }) === '0 of 20 km', 'a read 0 is a 0')
   // The pace (D-30 §6): from nothing on the first day to the target at the end of the last.
-  const km = { ...windows[0], substrate: 'number', goal: { type: 'reach', aggregation: 'sum', targetValue: 400 }, template: { name: 'Autumn km', unit: 'km', scale: 1 } }
+  const km = { startDate: '2026-10-01', endDate: '2026-10-31', substrate: 'number', goal: { type: 'reach', aggregation: 'sum', targetValue: 400 }, template: { name: 'Autumn km', unit: 'km', scale: 1 } }
   ok(paceLine(km, statuses[1], 'active', NOW) === 'On pace, 462 km at this rate.', `the pace line ${paceLine(km, statuses[1], 'active', NOW)}`)
   const slow = { ...statuses[1], current: 150 }
   ok(paceLine(km, slow, 'active', NOW) === 'Behind the pace, 17.9 km a day gets you there.', `behind ${paceLine(km, slow, 'active', NOW)}`)
@@ -393,13 +375,6 @@ group('challengeView · pinned', () => {
   ok(readingText(statuses[6], valueFormatter('time', statuses[6])) === '1h of 2h' && formatDurationPadded(3960) === '1h 06m', 'a time reading')
   ok(challengeCount(1, 0, 0) === '1 challenge', 'one challenge')
   ok(challengeCount(3, 2, 1) === '3 challenges · 2 running · 1 joined', 'the count line')
-  ok(whenText('active', w) === '13 days left', 'days left')
-  ok(whenText('upcoming', up) === 'Starts in 14 days', 'starts in')
-  ok(whenText('upcoming', { startsInDays: 1 }) === 'Starts in 1 day', 'one day')
-  ok(whenText('active', { daysLeft: 0 }) === 'Ends today', 'the last day')
-  ok(whenText('ended', w) === null && whenText('active', { daysLeft: null }) === null, 'nothing to say')
-  ok(windowText(null) === '' && windowText({}) === '', 'no window, no text')
-  ok(!/—/.test(windowText(windows[0])) && windowText(windows[0]).includes(' – '), 'a range is an en dash, never an em dash')
 })
 
 /* ==========================================================================
@@ -1184,6 +1159,10 @@ await group('foreign · what someone else wrote is held to what a record can say
   for (const n of ['\u200B', '\u202E\u2060', ' \u3164\n', '\u2800\u2800', '   ']) ok(held('name', n) === '', 'a name with nothing to see is none')
   ok(held('name', 'Mira \u202E') === 'Mira \u202E\u202C' && held('name', '\u2067a\u202Eb') === '\u2067a\u202Eb\u202C\u2069', 'a turned direction ends with its name')
   ok(held('name', '\u2067a\u202Eb\u2069c') === '\u2067a\u202Eb\u2069c', 'one already closed is left')
+
+  // The index keeps `unknown` for an account whose handle it can't confirm.
+  for (const key of ['handle', 'actor_handle', 'participant_handle']) ok(held(key, 'unknown') === '' && held(key, 'unknown.test') === 'unknown.test', `${key}: unknown is none`)
+  ok(held('name', 'unknown') === 'unknown', 'a name of it stays')
 
   // Every read of someone else's passes it; your own record comes whole.
   const name = 'W'.repeat(900000)

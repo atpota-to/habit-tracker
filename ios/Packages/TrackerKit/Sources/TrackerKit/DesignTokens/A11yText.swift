@@ -483,8 +483,9 @@ public enum A11yText {
     }
 
     /// `Ring.jsx`: "5 of 8 today", "5 of 8 glasses today".
-    public static func ringText(value: Double, max limit: Double, unit: String? = nil) -> String {
-        "\(jsNumberString(value)) of \(amountText(value: jsNumberString(limit), unit: unit)) today"
+    public static func ringText(value: Double, max limit: Double, unit: String? = nil, locale: Locale) -> String {
+        let words = { (n: Double) in JSFormat.formatFixed(n, 6, trim: true, locale: locale) }
+        return "\(words(value)) of \(amountText(value: words(limit), unit: unit)) today"
     }
 
     /// `TrendLine.jsx`: "From 72.0 to 71.4", "No entries yet".

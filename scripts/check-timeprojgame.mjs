@@ -267,8 +267,9 @@ group('a past match’s scores are one round', () => {
   ok(same(rounds({ mine: '21', theirs: ' ' }, 0), [{ fields: [{ key: 'pts', value: 21 }] }]), 'theirs left out')
   ok(same([rounds({ mine: '', theirs: '3' }), G.pastRounds({ roundFields: [] }, { mine: '3', theirs: '' })], [[], []]), 'none without yours, or without a score')
   const bad = (match, locale = 'en-US') => G.pastErrors({ scoring: { key: 'pts' }, roundFields: [{ key: 'pts', type: 'number', scale: 1 }] }, match, { locale })
-  ok(same([bad({ mine: '1.234,5', theirs: '6' }), bad({ mine: '21', theirs: 'six' }), bad({ mine: '1e400', theirs: '1e30' })], [{ mine: true, theirs: false }, { mine: false, theirs: true }, { mine: true, theirs: true }]), 'a score that doesn’t read, or no record can hold, is named: never 0')
-  ok(same([bad({ mine: '1,234.5', theirs: ' ' }), bad({ mine: '1.234,5', theirs: '-3' }, 'de-DE'), bad({}), G.pastErrors({ roundFields: [] }, { mine: 'x' })], Array(4).fill({ mine: false, theirs: false })), 'one that reads isn’t, nor is one left out')
+  ok(same([bad({ mine: '1.234,5', theirs: '6' }), bad({ mine: '21', theirs: 'six' }), bad({ mine: '1e400', theirs: '1e30' })], [{ mine: G.NOT_A_SCORE, theirs: '' }, { mine: '', theirs: G.NOT_A_SCORE }, { mine: G.NOT_A_SCORE, theirs: G.NOT_A_SCORE }]), 'a score that doesn’t read, or no record can hold, is named: never 0')
+  ok(same([bad({ mine: '1,234.5', theirs: ' ' }), bad({ mine: '1.234,5', theirs: '-3' }, 'de-DE'), bad({}), G.pastErrors({ roundFields: [] }, { mine: 'x' })], Array(4).fill({ mine: '', theirs: '' })), 'one that reads isn’t, nor is one left out')
+  ok(same([bad({ mine: ' ', theirs: '6' }), bad({ theirs: '6' }), bad({ mine: '', theirs: 'six' }), G.pastErrors({ roundFields: [] }, { theirs: '6' })], [{ mine: G.YOUR_SCORE_TOO, theirs: '' }, { mine: G.YOUR_SCORE_TOO, theirs: '' }, { mine: G.YOUR_SCORE_TOO, theirs: G.NOT_A_SCORE }, { mine: '', theirs: '' }]), 'their score alone waits for yours: it was saved without a word, and lost')
 })
 
 group('games: a match reads, totals and rounds', () => {

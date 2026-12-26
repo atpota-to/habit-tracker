@@ -171,7 +171,7 @@ public enum GroupPage {
         let start = Groups.saidDay(Groups.startDay(v), cal: words.cal)
         let when = Groups.phaseOf(v, now: now, cal: words.cal) == .upcoming && !start.isEmpty
             ? "Starts \(Groups.longDay(start, words: words, cal: words.cal))" : Groups.whenWords(v, now: now, cal: words.cal)
-        return [when, joined > 0 ? "\(Groups.joinedCount(Double(joined))) joined" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        return [when, joined > 0 ? "\(Groups.joinedCount(Double(joined), locale: words.locale)) joined" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     public static let noGroups = "No private groups yet. Start something together and keep it to a group."

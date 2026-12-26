@@ -76,7 +76,7 @@ import { toDraftRoundFields } from '../constants/gamePresets.js'
 import { generateRkey } from './tid.js'
 import { fromStored, toStored } from './scale.js'
 import { dayKey, dayStamp } from './dates.js'
-import { formatNum } from './format.js'
+import { formatFixed, formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { labelName, labelOf } from './labels.js'
 import { NUMERIC_FIELD_TYPES, serializeFields, serializeRollups, inferRollupDimension } from './dataset.js'
@@ -655,7 +655,7 @@ export function specReadBack(d) {
     ['kind', `${d.substrate}${method ? ` · ${method.toLowerCase()}` : ''}`],
   ]
   if (m) out.push(['unit', `${m.pick} · ${U.DIMENSIONS[m.dim].label.toLowerCase()}`])
-  else if (unit || scale) out.push(['unit', `${unit || 'none'}${scale ? ` · step ${1 / 10 ** scale}` : ''}`])
+  else if (unit || scale) out.push(['unit', `${unit || 'none'}${scale ? ` · step ${formatFixed(1 / 10 ** scale, scale)}` : ''}`])
   const measured = m ? { measure: m.measure, unit: m.pick } : null
   const presets = serializePresets(d.config?.presets, scale, measured)
   if (presets) {

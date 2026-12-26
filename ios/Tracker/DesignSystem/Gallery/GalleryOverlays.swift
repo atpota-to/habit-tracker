@@ -83,6 +83,7 @@ private struct GalleryLogSheet: View {
     @State private var date = Date.now
     @State private var km = 5.9
     @State private var note = ""
+    @Environment(\.locale) private var locale
 
     var body: some View {
         SheetScaffold(
@@ -105,7 +106,7 @@ private struct GalleryLogSheet: View {
             Button(action: close) { ButtonLabel(DesignStrings.cancel) }
                 .buttonStyle(.concept(.secondary))
                 .keyboardShortcut(.cancelAction)
-            Button(action: close) { ButtonLabel("Log \(StepValue.text(km, step: 0.1)) km") }
+            Button(action: close) { ButtonLabel("Log \(StepValue.text(km, step: 0.1, locale: locale)) km") }
                 .buttonStyle(.concept(.label, full: true))
         }
         .trackerLabel(.brick)

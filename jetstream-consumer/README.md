@@ -124,6 +124,7 @@ Jetstream ws ──▶ router (index.js) ──▶ batch writer (db.js) ──�
   a minute per account at most, beside the queue; when the handle changed, the
   rows and the notifications are put right. No answer isn't a no: the last handle
   that was confirmed stays, and it is asked again after 1, 5, 30 and 120 minutes.
+  So it is when the event names another handle than the one that was found.
 - **Batched, de-duplicated writes** (`src/db.js`) — buffered per table, de-duped
   by conflict key (fixes "ON CONFLICT cannot affect row twice"), deletes before
   upserts. A database that doesn't answer is asked twice more, then waited for

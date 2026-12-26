@@ -3,7 +3,7 @@ import { PickGroup } from './Pick.jsx'
 import { Icons } from './icons.jsx'
 import { labelAttr } from './labels.js'
 import { typedDigits, typedNumber } from '../utils/scale.js'
-import { viewerLocale } from '../utils/format.js'
+import { formatFixed, viewerLocale } from '../utils/format.js'
 import s from './CountInput.module.css'
 
 const decimalsOf = (step) => {
@@ -79,7 +79,7 @@ const CountInput = forwardRef(function CountInput(
     setDraft(null)
   }
   const unitLine = [unit, target].filter(Boolean).join(' ')
-  const shown = decimals ? Number(value).toFixed(decimals) : String(value)
+  const shown = formatFixed(value, decimals || 6, { trim: !decimals })
   const atMin = min != null && value <= min
   const atMax = max != null && value >= max
 

@@ -25,6 +25,8 @@ export const MOST_MARKS = 8
 /** Far past any record's. */
 export const MOST_LEVELS = 32
 const LONGEST_HANDLE = 253
+// What the index writes where it can't confirm an account's handle (jetstream-consumer/src/mapper.js).
+const NO_HANDLE = 'unknown'
 const LONGEST_ROUTE = 7200
 // The most lines with nothing on them in a row.
 const MOST_BLANK_LINES = 2
@@ -110,6 +112,7 @@ function closers(text) {
 }
 
 function heldText(text, key) {
+  if (text === NO_HANDLE && key.endsWith('handle')) return ''
   if (!text || (text.length <= MOST_ON_ONE_LINE && PLAIN.test(text))) return text
   if (ROUTES.has(key)) return text.slice(0, LONGEST_ROUTE)
   const paragraphs = PARAGRAPHS.has(key)

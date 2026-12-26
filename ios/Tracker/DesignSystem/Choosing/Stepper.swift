@@ -56,10 +56,10 @@ struct ConceptStepper: View {
 
     var body: some View {
         HStack(spacing: Space.s2) {
-            nudge(.minus, lessLabel ?? A11yText.lessLabel(step: model.stepText, unit: unit), by: -1)
+            nudge(.minus, lessLabel ?? A11yText.lessLabel(step: model.stepText(locale: locale), unit: unit), by: -1)
                 .disabled(model.isAtLeast(value))
             figure.frame(maxWidth: .infinity)
-            nudge(.plus, moreLabel ?? A11yText.moreLabel(step: model.stepText, unit: unit), by: 1)
+            nudge(.plus, moreLabel ?? A11yText.moreLabel(step: model.stepText(locale: locale), unit: unit), by: 1)
                 .disabled(model.isAtMost(value))
         }
         .haptic(.select, trigger: choices)
@@ -131,10 +131,10 @@ struct ConceptStepper: View {
             }
     }
 
-    private var shown: String { typed ?? (isTyping ? model.plain(value) : model.text(value)) }
+    private var shown: String { typed ?? (isTyping ? model.plain(value) : model.text(value, locale: locale)) }
 
     private var spoken: String {
-        typed ?? A11yText.amountText(value: model.text(value), unit: unit)
+        typed ?? A11yText.amountText(value: model.text(value, locale: locale), unit: unit)
     }
 
     private var text: Binding<String> {
@@ -210,16 +210,19 @@ nonisolated struct StepperModel {
 
     var places: Int { decimals ?? StepValue.decimals(ofStep: step) }
 
-    var stepText: String { StepValue.stepText(step: step, decimals: decimals, format: text) }
-
-    func text(_ value: Double) -> String {
-        format?(value) ?? StepValue.text(value, step: step, decimals: decimals)
+    func stepText(locale: Locale) -> String {
+        StepValue.stepText(step: step, decimals: decimals, locale: locale) { text($0, locale: locale) }
     }
 
-    /// What is typed over: `text`, but plain where a `format` may group it, at
-    /// the places it reads at (one without `decimals` prints up to three).
+    /// The figure as the reader writes it.
+    func text(_ value: Double, locale: Locale) -> String {
+        format?(value) ?? StepValue.text(value, step: step, decimals: decimals, locale: locale)
+    }
+
+    /// What is typed over: a plain figure at the places it reads at (one with
+    /// a `format` and no `decimals` prints up to three).
     func plain(_ value: Double) -> String {
-        format == nil ? text(value) : TypedNumber.plain(value, places: decimals ?? 3)
+        format == nil ? StepValue.plain(value, step: step, decimals: decimals) : TypedNumber.plain(value, places: decimals ?? 3)
     }
 
     /// The places the field was filled with, and is read back at.

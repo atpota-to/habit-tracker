@@ -20,7 +20,9 @@ public enum JSLocaleNumber {
 
     /// `n.toLocaleString(locale, { minimumFractionDigits, maximumFractionDigits })`
     /// with the rules of `fixed`; trailing zeros past the minimum are dropped.
-    static func format(_ n: Double, minimumFractionDigits: Int, maximumFractionDigits: Int, locale: Locale) -> String {
+    /// `grouped` false is `useGrouping: false`.
+    static func format(_ n: Double, minimumFractionDigits: Int, maximumFractionDigits: Int, grouped: Bool = true,
+                       locale: Locale) -> String {
         if n.isNaN { return "NaN" }
         let symbols = NumberSymbols.of(locale)
         let sign = n.sign == .minus ? symbols.minus : ""
@@ -31,7 +33,7 @@ public enum JSLocaleNumber {
         let rounded = JSDecimal.round(integer: positional.integer, fraction: positional.fraction, places: maximum)
         var fraction = rounded.fraction
         while fraction.count > minimum, fraction.last == 0 { fraction.removeLast() }
-        return sign + symbols.integerText(rounded.integer)
+        return sign + (grouped ? symbols.integerText(rounded.integer) : symbols.digitText(rounded.integer))
             + (fraction.isEmpty ? "" : symbols.decimal + symbols.digitText(fraction))
     }
 }

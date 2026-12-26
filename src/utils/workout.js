@@ -51,7 +51,7 @@
 // route parts). Frozen after P8.6's core.
 
 import { fromStored, toStored } from './scale.js'
-import { formatNum } from './format.js'
+import { formatNum, readerDigits } from './format.js'
 import { clockText, parseClock } from './duration.js'
 import { measuredFigureStored } from './figures.js'
 import { SYSTEMS, formatPace, formatSpeed, paceUnit, toBase, viewerSystem } from './units.js'
@@ -545,7 +545,7 @@ export function rowReading(t, row, opts = {}) {
   const distance = dStored == null ? null : fromStored(dStored, 3)
   const moving = secondsOf(columnIn(h, 'moving'), storedOf(fields, 'moving'))
   const distanceText = dStored == null ? '' : measuredFigureStored(h, dStored, { field: 'distance', ...vo }) || ''
-  const movingTxt = moving == null ? '' : clockText(moving)
+  const movingTxt = moving == null ? '' : readerDigits(clockText(moving))
   let figure = null
   let figureText = ''
   if (distance > 0 && moving > 0) {

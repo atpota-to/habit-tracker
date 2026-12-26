@@ -14,8 +14,8 @@
 import { SUBSTRATE_META, INPUT_METHOD_META, substrateOf } from '../constants/kinds.js'
 import { buckets, dailyItemCounts, dailyDurationTotals, fieldSeries, rollupSeries } from './analytics.js'
 import { formatDurationPadded } from './duration.js'
-import { formatNum } from './format.js'
-import { fromStored, formatStored } from './scale.js'
+import { formatFixed, formatNum } from './format.js'
+import { fromStored } from './scale.js'
 import { dayKey } from './dates.js'
 import { projectSteps } from './project.js'
 import { figureUnit, isMeasured, measuredFigure } from './figures.js'
@@ -127,7 +127,7 @@ export function goalMeasure(tracker, entries = [], goal = null) {
     return read({ points: dailyItemCounts(entries), scale: 0, unit: 'rows', fmt: num }, null)
   }
   const s = v.scale || 0
-  return read({ points: entries || [], scale: s, unit: v.unit || '', fmt: (n) => formatStored(Math.round(n * 10 ** s), s) }, {})
+  return read({ points: entries || [], scale: s, unit: v.unit || '', fmt: (n) => formatFixed(Math.round(n * 10 ** s) / 10 ** s, s) }, {})
 }
 
 const PERIOD_OF = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }
@@ -263,7 +263,7 @@ export function fieldDetail(f, tracker = null) {
   const measured = !!f.key && isMeasured(holder, { field: f.key })
   if (measured) bits.push(figureUnit(holder, { field: f.key }))
   else if (f.unit) bits.push(f.unit)
-  if (!measured && (f.type === 'number' || f.type === 'duration') && f.scale) bits.push(`step ${1 / 10 ** f.scale}`)
+  if (!measured && (f.type === 'number' || f.type === 'duration') && f.scale) bits.push(`step ${formatFixed(1 / 10 ** f.scale, f.scale)}`)
   if (f.type === 'rating') bits.push(`${f.min ?? 1} to ${f.max ?? 5}`)
   if (f.type === 'choice') bits.push((f.vocabulary || []).join(' · ') || 'no choices yet')
   if (f.required) bits.push('required')

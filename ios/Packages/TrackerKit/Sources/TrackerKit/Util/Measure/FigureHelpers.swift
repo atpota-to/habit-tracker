@@ -126,7 +126,7 @@ public enum FigureHelpers {
         let display = (Figures.recordToDisplay(t, toValue, opts, viewer: viewer) ?? 0)
             - (Figures.recordToDisplay(t, fromValue, opts, viewer: viewer) ?? 0)
         let mag = Figures.displayNumberText(t, .double(abs(display)), opts, viewer: viewer)
-        let zero = !mag.utf8.contains { $0 >= UInt8(ascii: "1") && $0 <= UInt8(ascii: "9") }
+        let zero = mag == Figures.displayNumberText(t, 0, opts, viewer: viewer)
         return MeasuredChange(zero: zero, sign: display < 0 ? minusSign : "+",
                               text: "\(mag) \(Figures.figureUnit(t, opts, viewer: viewer))", display: display)
     }

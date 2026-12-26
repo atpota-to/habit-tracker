@@ -128,6 +128,7 @@ private struct StopEverythingSheet: View {
     let model: AppleHealthModel
     let ask: AppleHealthModel.StopAll
     @State private var isShown = false
+    @Environment(\.storeClock) private var clock
 
     var body: some View {
         let words = HealthWords.stopEverythingConfirm(trackers: ask.trackers)
@@ -138,8 +139,9 @@ private struct StopEverythingSheet: View {
                 VStack(alignment: .leading, spacing: Space.s5) {
                     HealthStopChoices(
                         copied: ask.copied > 0
-                            ? (HealthWords.copiedLegend(ask.copied, trackers: ask.copiedInto), HealthWords.deleteCopied(others: ask.others)) : nil,
-                        saved: ask.saved == 0 ? nil : (HealthWords.removeSaved(count: ask.saved, allowed: ask.canRemove), ask.canRemove),
+                            ? (HealthWords.copiedLegend(ask.copied, trackers: ask.copiedInto, locale: clock.locale),
+                               HealthWords.deleteCopied(others: ask.others, locale: clock.locale)) : nil,
+                        saved: ask.saved == 0 ? nil : (HealthWords.removeSaved(count: ask.saved, allowed: ask.canRemove, locale: clock.locale), ask.canRemove),
                         keepsCopied: Bindable(model).keepsCopied, removesSaved: Bindable(model).removesSaved)
                     FormNote(HealthWords.elsewhereStays)
                 }
