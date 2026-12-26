@@ -47,6 +47,22 @@ public enum DrainOrder {
         return out
     }
 
+    /// What a pass sends, and the past copies of Apple Health's it leaves for
+    /// the job that sends them one at a time (26-health-history.md §5.4). A
+    /// copy's private part goes with it; every other op is `now`, in the order
+    /// it was in, as the copies are in theirs.
+    public static func split(_ ops: [OutboxOp]) -> (now: [OutboxOp], past: [OutboxOp]) {
+        var copies: [String: OutboxOp] = [:]
+        for op in ops where op.isPastCopy { copies[op.key] = op }
+        guard !copies.isEmpty else { return (ops, []) }
+        func isPast(_ op: OutboxOp) -> Bool {
+            if op.isPastCopy { return true }
+            guard op.collection == TrackerCollection.entryPart.nsid else { return false }
+            return copies[OutboxOp.key(did: op.did, collection: TrackerCollection.entry.nsid, rkey: op.rkey)].map(op.isPart) == true
+        }
+        return (ops.filter { !isPast($0) }, ops.filter(isPast))
+    }
+
     /// `/^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/`: a public record URI's three parts.
     private static func publicRecord(_ uri: String?) -> (did: String, collection: String, rkey: String)? {
         guard let uri, uri.utf8.starts(with: "at://".utf8) else { return nil }
