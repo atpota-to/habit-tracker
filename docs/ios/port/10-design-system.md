@@ -2490,7 +2490,10 @@ setting).
   min height 44, radius 12, width hugging its text) and the unit 16/22 at 700
   `dim`, 6 apart, baseline-aligned. Nudge at a limit: 45% opacity, disabled.
 - Behaviour: a nudge steps by `step`; typing commits on return or leaving the
-  field (`.onSubmit`, focus loss), escape (hardware keyboard) reverts; decimals
+  field (`.onSubmit`, focus loss), escape (hardware keyboard) reverts. A press
+  on a button takes no focus, as it does on the web, so what reads the form
+  (Save, Discard, a leaving question, Create) ends typing first
+  (`FirstResponder.endTyping`); decimals
   allowed when the value keeps places (`decimals`, else the step's, above
   0: `keyboardType(.decimalPad)`, else `.numberPad`); the value is clamped
   to the range and rounded to the step, or to `decimals` places when given,

@@ -112,7 +112,15 @@ private struct NewTrackerScreen: View {
     /// Next, unless something stops it; Create on the last step; or straight to
     /// a step.
     private func go(_ next: NewTrackerViewModel.Move) {
-        if case .next = next, !model.canMoveOn { return model.press() }
+        guard case .next = next, !model.canMoveOn else { return make(next) }
+        Task {
+            // A number still being typed may be what it waited for.
+            await FirstResponder.endTyping()
+            if model.canMoveOn { make(next) } else { model.press() }
+        }
+    }
+
+    private func make(_ next: NewTrackerViewModel.Move) {
         (move, wentBack) = (next, model.goesBack(next))
         moves += 1
     }

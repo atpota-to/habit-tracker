@@ -147,7 +147,7 @@ private struct TrackerSettingsForm: View {
             .scrollDismissesKeyboard(.immediately)
             .scrollFoot(background: layout == .phone ? Palette.page : Palette.canvas, endPadding: Space.s10) {
                 if changes.any, !model.isGoing {
-                    SaveBar(blocker: model.blocker(at), isSaving: model.state.isSaving, discard: model.discard) { save() }
+                    SaveBar(blocker: model.blocker(at), isSaving: model.state.isSaving, discard: discard) { save() }
                 }
             }
         }
@@ -248,7 +248,19 @@ private struct TrackerSettingsForm: View {
 
     // MARK: Saving and leaving
 
-    private func save() { Task { await save(confirmed: false) } }
+    private func save() {
+        Task {
+            await FirstResponder.endTyping()
+            await save(confirmed: false)
+        }
+    }
+
+    private func discard() {
+        Task {
+            await FirstResponder.endTyping()
+            model.discard()
+        }
+    }
 
     private func save(confirmed: Bool) async {
         let before = store.healthStanding(model.tracker).facts
@@ -260,6 +272,7 @@ private struct TrackerSettingsForm: View {
     }
 
     private func ask() async -> Bool {
+        await FirstResponder.endTyping()
         guard let kind = model.leaving else { return true }
         return await leaving.ask(kind)
     }

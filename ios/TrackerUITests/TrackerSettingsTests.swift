@@ -58,6 +58,29 @@ nonisolated final class TrackerSettingsTests: XCTestCase {
         XCTAssertTrue(app.buttons["Save changes"].waitForNonExistence(timeout: 10))
     }
 
+    /// A target still being typed is the one Save keeps and Discard drops: its
+    /// pad has no key to end it with.
+    @MainActor func testAFigureBeingTypedIsSaved() {
+        let app = open("settings:Posts/goal", "-fixture", "connected")
+        let reach = app.buttons["Reach an amount"], figure = app.textFields["The amount to reach"], save = app.buttons["Save changes"]
+        XCTAssertTrue(reach.waitForExistence(timeout: 60))
+        reach.tap()
+        XCTAssertTrue(figure.waitForExistence(timeout: 10))
+        figure.tap()
+        figure.typeText("7")
+        save.tap()
+        XCTAssertTrue(app.staticTexts["Saved"].waitForExistence(timeout: 10))
+        XCTAssertEqual(reach.value as? String, "7 posts a week, in total")
+
+        app.buttons["1 post more"].tap()
+        XCTAssertTrue(save.waitForExistence(timeout: 10))
+        figure.tap()
+        figure.typeText("3")
+        app.buttons["Discard"].tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10))
+        XCTAssertEqual(figure.value as? String, "7 posts")
+    }
+
     @MainActor func testLeavingAsksWhileSomethingIsUnsaved() {
         let app = open("settings:Run")
         let name = app.textFields["Name"]

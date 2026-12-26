@@ -14,6 +14,13 @@ import UIKit
         return found
     }
 
+    /// Ends typing before a press reads the draft: a stepper keeps a typed
+    /// number only as its focus goes, which a press on a button doesn't take.
+    static func endTyping() async {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        try? await Task.sleep(for: .milliseconds(50))
+    }
+
     /// Puts the caret after the words of the field that holds `text` once it
     /// has the keyboard, which SwiftUI gives it a moment later. Not through
     /// `TextField(selection:)`: a place set as the field takes the keyboard is
