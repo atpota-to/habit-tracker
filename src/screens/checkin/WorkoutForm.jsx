@@ -20,10 +20,9 @@
 // reason. Lifts and plain forms are drawn as they were.
 import { useEffect, useId, useRef, useState } from 'react'
 import { AlertIcon, Button, IconButton, Icons } from '../../ui'
-import { blankDraft, draftToFields, missingRequired, movingError, namingField, ratingOptions, rowToDraft, unheldFigures } from '../../utils/dataset.js'
+import { blankDraft, draftInSystem, draftToFields, missingRequired, movingError, namingField, ratingOptions, rowToDraft, unheldFigures } from '../../utils/dataset.js'
 import { countWords, isMovingField, orderedColumns, sportOf } from '../../utils/workout.js'
-import { figureUnit, isMeasured, storedToDisplayNumber } from '../../utils/figures.js'
-import { inputText, typedToStored } from '../../utils/figureHelpers.js'
+import { figureUnit } from '../../utils/figures.js'
 import { viewerSystem } from '../../utils/units.js'
 import { heldDraft, lockedKeys, unlockedDefs } from '../../utils/rowLocks.js'
 import { usePrivateInputLocks } from '../../hooks/usePrivateInputLocks.js'
@@ -96,20 +95,8 @@ export default function WorkoutForm({
     if (!tracker || was === system) return
     setRows((list) =>
       list.map((r) => {
-        let next = null
-        for (const f of fields) {
-          const field = { field: f.key }
-          if (!isMeasured(tracker, field)) continue
-          const val = r.draft[f.key]
-          if (String(val ?? '').trim() === '' || Number.isNaN(Number(val))) continue
-          const seedFv = (r.seed?.value?.fields || []).find((x) => x && x.key === f.key)
-          const seeds = seedFv && seedFv.value != null ? [{ stored: Number(seedFv.value) }] : []
-          const stored = typedToStored(tracker, Number(val), { ...field, system: was, seeds })
-          if (stored == null) continue
-          next = next || { ...r.draft }
-          next[f.key] = inputText(tracker, storedToDisplayNumber(tracker, stored, { ...field, system }), { ...field, system })
-        }
-        return next ? { ...r, draft: next } : r
+        const next = draftInSystem(tracker, fields, r.draft, r.seed, { system: was }, { system })
+        return next === r.draft ? r : { ...r, draft: next }
       }),
     )
     // Only when the system changes.

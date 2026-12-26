@@ -255,6 +255,14 @@ group('games: the round form, typed words in, the lexicon round out', () => {
   ok(G.parseNumber('7.5') === 7.5 && G.parseNumber('') === null && G.parseNumber('1e3') === null, 'numbers parse plainly')
 })
 
+group('a past match’s scores are one round', () => {
+  const rounds = (match, scale = 1) => G.pastRounds({ scoring: { key: 'pts' }, roundFields: [{ key: 'pts', type: 'number', scale }] }, match)
+  ok(same(rounds({ mine: '7.5', theirs: '6' }), [{ fields: [{ key: 'pts', value: 75 }], oppFields: [{ key: 'pts', value: 60 }] }]), 'yours and theirs, at the column’s scale')
+  ok(same(rounds({ mine: '7,5', theirs: '6,25' }, 2), [{ fields: [{ key: 'pts', value: 750 }], oppFields: [{ key: 'pts', value: 625 }] }]), '"7,5" is 7.5, never 0')
+  ok(same(rounds({ mine: '21', theirs: ' ' }, 0), [{ fields: [{ key: 'pts', value: 21 }] }]), 'theirs left out')
+  ok(same([rounds({ mine: '', theirs: '3' }), G.pastRounds({ roundFields: [] }, { mine: '3', theirs: '' })], [[], []]), 'none without yours, or without a score')
+})
+
 group('games: a match reads, totals and rounds', () => {
   const m = match('m', [
     { index: 0, fields: [{ key: 'points', value: 44 }], oppFields: [{ key: 'points', value: 38 }] },

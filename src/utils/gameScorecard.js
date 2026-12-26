@@ -17,7 +17,7 @@
 
 import { gameSessionTotal, isFinishedMatch } from './analytics.js'
 import { CRICKET_KEYS, MARKS_TO_CLOSE, cricketState, faceValue, markGlyph } from './cricket.js'
-import { fromStored, toStored } from './scale.js'
+import { fromStored, toStored, typedNumber } from './scale.js'
 import { formatNum } from './format.js'
 import { serializeFields } from './dataset.js'
 import { matchRecord, recordLine, resultModeOf, scoreScale } from './game.js'
@@ -107,6 +107,15 @@ export function roundFromDraft(fields = [], draft = {}, { versus = true } = {}) 
   const round = { fields: mine }
   if (opp.length) round.oppFields = opp
   return round
+}
+
+/** A past match's two scores as typed, `{ mine, theirs }`, as its one round; none without yours. */
+export function pastRounds(v, { mine, theirs } = {}) {
+  const key = v?.scoring?.key
+  if (!key || isBlank(mine)) return []
+  const scale = (v.roundFields || []).find((f) => f.key === key)?.scale || 0
+  const score = (typed) => [{ key, value: toStored(typedNumber(typed) || 0, scale) }]
+  return [{ fields: score(mine), ...(isBlank(theirs) ? {} : { oppFields: score(theirs) }) }]
 }
 
 /** Which typed values are not numbers (keys), per side: `{ mine: [], opp: [] }`. */
