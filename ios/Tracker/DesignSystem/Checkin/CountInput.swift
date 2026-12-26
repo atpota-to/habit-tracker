@@ -144,8 +144,7 @@ private struct CountField: View {
             .onChange(of: typed) { _, new in
                 // The field shows what it was given until its text changes back.
                 guard let new else { return }
-                let clean = TypedNumber.digits(new, locale: locale, places: model.places)
-                if clean != new { typed = clean }
+                if let clean = TypedNumber.cleaned(new, locale: locale, places: model.places) { typed = clean }
             }
             .onChange(of: isFocused) { if isFocused { selectAll() } else { keep() } }
             .accessibilityLabel(Text(verbatim: label))

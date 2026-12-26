@@ -238,7 +238,7 @@ struct DeleteChallengeSheet: View {
             title: ask.title, message: ask.message, keep: ConfirmAnswer(ask.keep) { model.sheet = nil },
             confirm: ConfirmAnswer(ask.go) {
                 model.delete()
-                router.openGroups(replace: true)
+                router.goBack(fallback: Paths.groupsPath)
             }, busyLabel: ask.busy)
     }
 }

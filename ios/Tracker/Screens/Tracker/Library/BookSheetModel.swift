@@ -106,11 +106,6 @@ import TrackerKit
         form = Library.setBookStatus(form, status.rawValue, today: Library.dayOf(now, cal: cal))
     }
 
-    /// A page number as it is typed: digits alone.
-    static func digits(_ typed: String) -> String {
-        String(String.UnicodeScalarView(typed.unicodeScalars.filter { ("0"..."9").contains($0) }))
-    }
-
     func problem(now: Date) -> String { Library.bookProblem(form, today: Library.dayOf(now, cal: cal)) }
 
     var blocked: String {

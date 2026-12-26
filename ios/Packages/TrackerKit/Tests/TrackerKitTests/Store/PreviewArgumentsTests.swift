@@ -36,6 +36,7 @@ struct PreviewArgumentsTests {
         #expect(try read("-fixture default -first-load fail") == PreviewArguments(firstLoad: .fail))
         #expect(try read("-fixture default -units imperial") == PreviewArguments(units: .init(.imperial)))
         #expect(try read("-fixture default -units device:metric") == PreviewArguments(units: .init(.metric, device: true)))
+        #expect(try read("-fixture default -region de_DE") == PreviewArguments(region: "de_DE"))
         for stripe in PreviewArguments.Stripe.allCases {
             #expect(try read("-fixture default -stripe \(stripe.rawValue)") == PreviewArguments(stripe: stripe))
         }

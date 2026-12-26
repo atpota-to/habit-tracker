@@ -2360,7 +2360,7 @@ own isn't offered (Spaces has no "leave").
   `Keep it`; busy `Deleting`; offline the body adds `Deleting the group
   needs a connection.` and a press toasts it. `deleteGroup(uri)` (NET;
   `spaceStore` toasts `Couldn’t delete the space.` on failure); toast
-  `{group} is deleted.`; then replace with `.groups`.
+  `{group} is deleted.`; then back (`goBack`, `.groups` under a link's).
 
 ### 6.7 New group (`NewGroup.jsx`; a flow)
 
@@ -2913,8 +2913,8 @@ Try again applies; never signed out.
   The trackers people joined with stay theirs.`, buttons `Keep it` /
   `Delete` (busy `Deleting`). Runs (joined) `leaveChallenge`, then
   `deleteChallenge(challenge)` (OFF), forgets it from the group cache; toast
-  `{name} is deleted.` (else `The challenge is deleted.`); replaces the page
-  with `.groups`.
+  `{name} is deleted.` (else `The challenge is deleted.`); goes back, as its
+  Back button would (`.groups` under a link's).
 
 ### 7.9 Join (`JoinSheet.jsx`; D14; decision D-3)
 
@@ -3161,7 +3161,7 @@ already is that link, a phone opened cold), never Groups and challenges.
 `Remove it from your list` (busy `Removing`): `leaveChallenge(uri)` (OFF);
 toast `It’s off your list.` (info; gone 3.5 s; otherwise 6 s with `Undo` →
 `joinChallenge` with the old participation's tracker, kind, `joinedVia`,
-display name); then replace with `.groups`.
+display name); then back, as a deleted one (§7.8).
 
 ### 7.14 Accessibility and idioms
 

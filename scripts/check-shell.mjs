@@ -470,6 +470,12 @@ await group('nav · isPushed, canGoBack and goBack (a cold Back, F1)', async () 
     const text = readFileSync(path.join(ROOT, 'src/screens', f), 'utf8')
     ok(/useGoBack\(GROUPS_PATH\)/.test(text) && !/navigate\(GROUPS_PATH, \{ replace/.test(text), `${f}: gone, it goes back`)
   }
+  // Asked before the write is waited for, and what it answers is what opens the page.
+  const made = readFileSync(path.join(ROOT, 'src/screens/groups/NewGroup.jsx'), 'utf8')
+  for (const w of ['create', 'finish'])
+    ok(new RegExp(`const here = pageHere\\(\\)\\s+go\\(await maker\\.${w}\\(\\), here\\)`).test(made), `New group, ${w}: only from the page it was pressed on`)
+  ok(/if \(!here\(\)\) return[^}]*navigate\(groupPagePath/.test(made), 'New group: one left while it was made is not opened over where you went')
+  ok(/const here = pageHere\(\)\s+if \(await deleteGroup\(uri\)\) \{[\s\S]{0,120}?if \(here\(\)\) leave\(\)/.test(readFileSync(path.join(ROOT, 'src/screens/groups/GroupPage.jsx'), 'utf8')), 'a deleted group’s page is left only while it is up')
   // A page under You reads the same rule (hooks/useYouBack.js).
   ok(youBack.backParent({ key: 'k5', state: { from: 'you' } }, 'settings').pushed, 'opened from You: pushed')
   ok(!youBack.backParent({ key: 'k6', state: { from: 'you', firstOfVisit: true } }, 'settings').pushed, 'a first page is not pushed under You either')

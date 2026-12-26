@@ -266,6 +266,9 @@ group('a past match’s scores are one round', () => {
   ok(same(G.pastRounds({ scoring: { key: 'pts' }, roundFields: [{ key: 'pts', type: 'number', scale: 0 }] }, { mine: '1,500', theirs: '12,000' }, { locale: 'en-US' }), [{ fields: [{ key: 'pts', value: 1500 }], oppFields: [{ key: 'pts', value: 12000 }] }]), '"1,500" is 1500 to a reader in English')
   ok(same(rounds({ mine: '21', theirs: ' ' }, 0), [{ fields: [{ key: 'pts', value: 21 }] }]), 'theirs left out')
   ok(same([rounds({ mine: '', theirs: '3' }), G.pastRounds({ roundFields: [] }, { mine: '3', theirs: '' })], [[], []]), 'none without yours, or without a score')
+  const bad = (match, locale = 'en-US') => G.pastErrors({ scoring: { key: 'pts' }, roundFields: [{ key: 'pts', type: 'number', scale: 1 }] }, match, { locale })
+  ok(same([bad({ mine: '1.234,5', theirs: '6' }), bad({ mine: '21', theirs: 'six' }), bad({ mine: '1e400', theirs: '1e30' })], [{ mine: true, theirs: false }, { mine: false, theirs: true }, { mine: true, theirs: true }]), 'a score that doesn’t read, or no record can hold, is named: never 0')
+  ok(same([bad({ mine: '1,234.5', theirs: ' ' }), bad({ mine: '1.234,5', theirs: '-3' }, 'de-DE'), bad({}), G.pastErrors({ roundFields: [] }, { mine: 'x' })], Array(4).fill({ mine: false, theirs: false })), 'one that reads isn’t, nor is one left out')
 })
 
 group('games: a match reads, totals and rounds', () => {

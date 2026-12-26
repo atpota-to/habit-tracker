@@ -3675,7 +3675,8 @@ Body, top to bottom:
      day it started`, category picks (tap again to clear). Seed: the session
      being edited, else the last half hour.
    - match (game): `Result` picks `Won` / `Lost` / `Drew` (when the game has
-     a result), `Against` (optional; versus), `Your score` / `Their score`.
+     a result), `Against` (optional; versus), `Your score` / `Their score`. A
+     score that doesn't read holds the save, `A number, like 12 or 7.5` under it.
 3. `Note` field (not for journals or matches), placeholder by kind: session
    `What was it?`, amount/form (a workout's too) `How did it go?`, else
    `Anything to add?`, max 3000; described by the privacy line.

@@ -23,6 +23,7 @@ import { fmtShort } from '../../utils/readings.js'
 import { fmtMin, parseMin, spanMinutes, crossesMidnight, categoryOptions } from '../../utils/timeEntry.js'
 import { formatDurationPadded } from '../../utils/duration.js'
 import { resultModeOf } from '../../utils/game.js'
+import { NOT_A_SCORE } from '../../utils/gameScorecard.js'
 import { figureUnit } from '../../utils/figures.js'
 import s from './LogSheet.module.css'
 
@@ -336,7 +337,7 @@ export function SessionBody({ tracker, session, setSession }) {
   )
 }
 
-export function MatchBody({ tracker, match, setMatch }) {
+export function MatchBody({ tracker, match, setMatch, errors = null }) {
   const v = tracker.value || {}
   const versus = v.format !== 'solo'
   const scored = !!v.scoring?.key && v.entryMode !== 'cricket'
@@ -362,8 +363,8 @@ export function MatchBody({ tracker, match, setMatch }) {
       {versus && <Field label="Against" note="optional" value={match.opponent} onChange={(e) => setMatch({ ...match, opponent: e.target.value })} />}
       {scored && (
         <div className={versus ? s.pair : undefined}>
-          <Field label="Your score" type="number" value={match.mine} onChange={(e) => setMatch({ ...match, mine: e.target.value })} />
-          {versus && <Field label="Their score" type="number" value={match.theirs} onChange={(e) => setMatch({ ...match, theirs: e.target.value })} />}
+          <Field label="Your score" type="number" value={match.mine} error={errors?.mine ? NOT_A_SCORE : undefined} onChange={(e) => setMatch({ ...match, mine: e.target.value })} />
+          {versus && <Field label="Their score" type="number" value={match.theirs} error={errors?.theirs ? NOT_A_SCORE : undefined} onChange={(e) => setMatch({ ...match, theirs: e.target.value })} />}
         </div>
       )}
     </div>

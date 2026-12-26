@@ -339,8 +339,11 @@ private struct MatchLogBody: View {
         if asks.opponent { ConceptField(label: "Against", note: "optional", text: $model.state.match.opponent) }
         if asks.scores {
             HStack(alignment: .top, spacing: Space.s3) {
-                ConceptField(label: "Your score", text: $model.state.match.mine, kind: .number)
-                if asks.opponent { ConceptField(label: "Their score", text: $model.state.match.theirs, kind: .number) }
+                let errors = model.state.scoreErrors
+                ConceptField(label: "Your score", text: $model.state.match.mine, error: errors.mine, kind: .number)
+                if asks.opponent {
+                    ConceptField(label: "Their score", text: $model.state.match.theirs, error: errors.theirs, kind: .number)
+                }
             }
         }
     }

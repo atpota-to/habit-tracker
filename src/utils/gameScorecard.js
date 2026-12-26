@@ -54,6 +54,9 @@ export function roundFieldsOf(tracker) {
   return (tracker?.value?.roundFields || []).filter((f) => f && f.key)
 }
 
+/** Under a score that isn't a number. */
+export const NOT_A_SCORE = 'A number, like 12 or 7.5'
+
 const NUMERIC = new Set(['number', 'rating', 'duration', 'toggle'])
 const isBlank = (v) => v == null || String(v).trim() === ''
 
@@ -122,6 +125,14 @@ export function pastRounds(v, { mine, theirs } = {}, { locale } = {}) {
   const scale = (v.roundFields || []).find((f) => f.key === key)?.scale || 0
   const score = (typed) => [{ key, value: toStored(typedNumber(typed, { locale, places: scale }) || 0, scale) }]
   return [{ fields: score(mine), ...(isBlank(theirs) ? {} : { oppFields: score(theirs) }) }]
+}
+
+/** Which of a past match's scores no record can hold, as `{ mine, theirs }`: one that isn't a number, or is too large. */
+export function pastErrors(v, { mine, theirs } = {}, { locale } = {}) {
+  const key = v?.scoring?.key
+  const scale = (v?.roundFields || []).find((f) => f.key === key)?.scale || 0
+  const bad = (typed) => !!key && !isBlank(typed) && !Number.isSafeInteger(toStored(typedNumber(typed, { locale, places: scale }), scale))
+  return { mine: bad(mine), theirs: bad(theirs) }
 }
 
 /** Which typed values are not numbers (keys), per side: `{ mine: [], opp: [] }`. */

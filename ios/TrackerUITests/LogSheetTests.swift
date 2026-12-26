@@ -45,6 +45,38 @@ nonisolated final class LogSheetTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Logged 7.5 km of Run"].waitForExistence(timeout: 10))
     }
 
+    /// A figure is typed as its region writes one: a German "1.500" is fifteen
+    /// hundred, never one and a half.
+    @MainActor func testAFigureIsTypedAsTheRegionWritesIt() {
+        for (region, typed, value) in [("de_DE", "1.500", 1500.0), ("fr_FR", "1 500,5", 1500.5), ("en_IN", "1,50,000", 150_000), ("de_CH", "1'500.5", 1500.5),
+                                       ("ar_EG", "١٬٥٠٠٫٥", 1500.5)] {
+            let app = open("log:Run", "-region", region)
+            let figure = app.descendants(matching: .any)["Run in km"].firstMatch
+            XCTAssertTrue(figure.waitForExistence(timeout: 60), region)
+            figure.tap()
+            let field = app.textFields.firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 5), region)
+            field.typeText(typed)
+            let log = app.buttons["Log \(value) km"]
+            XCTAssertTrue(log.waitForExistence(timeout: 5), "\(region): \(value), not \(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Log '")).allElementsBoundByIndex.map(\.label))")
+            log.tap()
+            XCTAssertTrue(app.staticTexts["Logged \(value) km of Run"].waitForExistence(timeout: 10), "\(region): \(value)")
+        }
+    }
+
+    /// A past match's score that isn't a number says so, and nothing is logged.
+    @MainActor func testAScoreThatCantBeReadSaysWhy() {
+        let app = open("log:Game night", fixture: "depth")
+        let mine = app.textFields["Your score"]
+        XCTAssertTrue(mine.waitForExistence(timeout: 60))
+        app.buttons["Won"].firstMatch.tap()
+        mine.tap()
+        mine.typeText("1.234,5")
+        press(app.buttons["Log the match"])
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'A number, like 12 or 7.5'")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Log Game night"].exists)
+    }
+
     /// A moving time that can't be read keeps Log live, which says why.
     @MainActor func testAMovingTimeThatCantBeReadSaysWhy() {
         let app = open("log:Running", fixture: "workouts")

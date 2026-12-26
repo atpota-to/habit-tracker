@@ -17,6 +17,7 @@ import { loadLibrary } from '../../state/libraryStore.js'
 import { networkAccount } from '../../state/trackerStore.js'
 import { uploadCover } from '../../services/libraryService.js'
 import { BOOKHIVE_URL } from '../../services/catalogService.js'
+import { viewerLocale } from '../../utils/format.js'
 import { generateTid } from '../../utils/tid.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import {
@@ -35,6 +36,7 @@ import {
   setBookStatus,
   libraryOfflineWords,
   onShelfWords,
+  pageTyped,
   starWords,
 } from '../../utils/library.js'
 import Cover, { didOfUri } from './Cover.jsx'
@@ -233,8 +235,8 @@ export default function BookSheet({ open, onClose, trackerUri, uri = null }) {
           )}
           {f.status === 'reading' && (
             <div className={c.pair}>
-              <Field label="On page" note="optional" inputMode="numeric" value={f.page} onChange={(e) => set({ page: e.target.value.replace(/[^\d]/g, '') })} />
-              <Field label="Pages" note="optional" inputMode="numeric" value={f.pages} onChange={(e) => set({ pages: e.target.value.replace(/[^\d]/g, '') })} />
+              <Field label="On page" note="optional" inputMode="numeric" value={f.page} onChange={(e) => set({ page: pageTyped(e.target.value, viewerLocale()) })} />
+              <Field label="Pages" note="optional" inputMode="numeric" value={f.pages} onChange={(e) => set({ pages: pageTyped(e.target.value, viewerLocale()) })} />
             </div>
           )}
           <div className={c.stars}>
