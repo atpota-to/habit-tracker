@@ -53,6 +53,11 @@ import Testing
         #expect(Self.figure(Self.goal(Self.open, ["countFrom": "all"]), Self.runs) == total)
     }
 
+    @Test("a start that is no day isn't said") func noStart() {
+        #expect(Self.figure(Self.since("2026-13-45"), Self.runs).period.isEmpty)
+        #expect(Self.figure(Self.since(Self.noon("2026-10-01")), Self.runs).period.hasPrefix("since "))
+    }
+
     @Test("a goal's window in words") func periods() {
         func words(_ raw: JSONObject) -> String { L.goalPeriodWords(Goal(raw: raw)) }
         #expect(words(["scope": "current", "period": "day"]) == "today")

@@ -232,8 +232,19 @@ import Testing
     // MARK: Cells (Node)
 
     @Test func whatIsQuoted() {
-        #expect(["", "a", "a,b", "a\"b", "a\nb", "a\r\nb", "a\rb", "=1+1", " a "].map(E.quoted)
-            == ["", "a", "\"a,b\"", "\"a\"\"b\"", "\"a\nb\"", "\"a\r\nb\"", "a\rb", "=1+1", " a "])
+        #expect(["", "a", "a,b", "a\"b", "a\nb", "a\r\nb", "a\rb", " a "].map(E.quoted)
+            == ["", "a", "\"a,b\"", "\"a\"\"b\"", "\"a\nb\"", "\"a\r\nb\"", "\"a\rb\"", " a "])
+    }
+
+    /// A spreadsheet would run these: an apostrophe makes each the text it is.
+    @Test func aFormulaIsText() {
+        #expect(["=1+1", "+1+1", "-2+3", "@SUM(A1)", "\t=1", "＝1", "＋1", "－1", "＠a", "-", "+44 20 7946", "- ran far"].map(E.quoted)
+            == ["'=1+1", "'+1+1", "'-2+3", "'@SUM(A1)", "'\t=1", "'＝1", "'＋1", "'－1", "'＠a", "'-", "'+44 20 7946", "'- ran far"])
+        #expect(["\r=1", "\r\n=1", "\n=1", "=HYPERLINK(\"http://x.test\",\"a\")"].map(E.quoted)
+            == ["\"'\r=1\"", "\"'\r\n=1\"", "\"'\n=1\"", "\"'=HYPERLINK(\"\"http://x.test\"\",\"\"a\"\")\""])
+        for figure in ["-5", "-2.5", "+3", "-.5", "-1e-7", "+1.E+21", "0"] { #expect(E.quoted(figure) == figure, "a number stays one") }
+        let run = Self.tracker(.number, "w", ["name": "Weight"])
+        #expect(Self.lines(run, [Self.entry(["date": "2026-10-17", "value": -3, "note": "=1+1"])]).last?.hasSuffix("'=1+1") == true)
     }
 
     @Test func oddRows() {

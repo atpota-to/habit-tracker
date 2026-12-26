@@ -130,8 +130,8 @@ extension TrackerForm {
             if jsTruthy(v["scoring"]?.objectValue?["key"]) { config.scoring = v["scoring"].flatMap(ScoringRule.init(json:)) }
             config.resultMode = v["resultMode"].flatMap(GameResultMode.init(json:))
         case .project:
-            config.milestones = (objects("milestones") as [Milestone]).map { m in
-                // Every row names its link, none too, so a Save sets it.
+            config.milestones = ProjectModel.stepsInOrder(objects("milestones") as [Milestone], order: { $0.raw["order"] }).map { m in
+                // Every row names its link, none too, so a changed one shows.
                 let link: StepLink = m.isLinked ? .linked(jsString(m.raw["trackerUri"])) : .unlinked
                 return MilestoneRow(id: Analytics.truthyString(m.raw["id"]) ?? "", title: Analytics.truthyString(m.raw["title"]) ?? "",
                                     done: m.isLinked ? nil : jsTruthy(m.raw["done"]), link: link)
@@ -250,11 +250,14 @@ extension TrackerForm {
     /// draft makes against the draft it was opened from (`initial`). A key the
     /// edit clears is removed. What is locked is held to the record, a
     /// counter's step keeps the guardrails stored beside it, and a name is
-    /// never cleared.
+    /// never cleared. Quick picks, metrics' targets and the entry bounds are
+    /// written at the precision and measure the record is left with
+    /// (`settle`).
     public static func settingsPatch(_ initial: TrackerDraft, _ d: TrackerDraft, _ t: TrackerRef, _ locks: Locks? = nil,
                                      system: UnitSystem, cal: JSCalendar) -> RecordPatch {
         let locks = locks ?? Self.locks(for: t)
-        let a = built(initial, system, cal), b = built(d, system, cal), cur = t.value
+        let settled = settle(initial, d, t, locks, goalBase: initial.goal, system: system, cal: cal)
+        let a = built(settled.base, system, cal), b = built(settled.draft, system, cal), cur = t.value
         func measures(_ o: JSONObject) -> Bool { Units.isDimension(o["dimension"]?.stringValue) }
         let curMeasured = measures(cur)
 
@@ -289,8 +292,11 @@ extension TrackerForm {
             patch.setJSON(key, b[key])
         }
         if patch.touches("name"), JSText.trim(patch.values["name"]?.stringValue ?? "").isEmpty { patch["name"] = nil }
-        if patch.touches("entry") {
-            var entry = cur["entry"]?.objectValue ?? [:]
+        let bounds = moveEntry(cur["entry"], settled.carry)
+        if !patch.touches("entry") {
+            if !sameValue(bounds, cur["entry"]) { patch.setJSON("entry", bounds) }
+        } else {
+            var entry = bounds?.objectValue ?? [:]
             entry["step"] = nil
             entry.merge(patch.values["entry"]?.objectValue ?? [:]) { $1 }
             patch.setJSON("entry", entry.isEmpty ? nil : .object(entry))
@@ -329,14 +335,16 @@ extension TrackerForm {
         return patch
     }
 
-    /// A column that holds data, as edited: its type, its precision and what
-    /// it measures are the stored one's. The owner's pin is the draft's, since
+    /// A column that holds data, as edited: its type, its precision, a
+    /// rating's range and what it measures are the stored one's. The owner's pin is the draft's, since
     /// it never changes a stored figure.
     private static func held(_ new: JSONObject, to old: JSONObject) -> JSONObject {
         func present(_ key: String) -> JSONValue? { Units.isNullish(old[key]) ? nil : old[key] }
         var out = new
         out["type"] = old["type"]
         out["scale"] = present("scale")
+        // Its rows are answers within this range (its answers' words stay open).
+        if Units.isString(old["type"], "rating") { for end in ["min", "max"] { out[end] = present(end) } }
         if Units.isDimension(old["dimension"]?.stringValue) {
             out["dimension"] = old["dimension"]
             if let unit = present("unit") { out["unit"] = unit }
@@ -355,16 +363,22 @@ extension TrackerForm {
     /// leave it: `settingsPatch`'s fields over the record, and what has its
     /// own setter (the goal, who sees it, a project's steps) from the draft.
     public static func previewTracker(_ t: TrackerRef, _ d: TrackerDraft, fields: RecordPatch = .init()) -> TrackerRef {
+        previewTracker(t, d, fields: fields, goal: d.goal, opened: nil)
+    }
+
+    /// The same with the goal the Save writes (`settingsGoal`), and a
+    /// project's steps as the page opened (`mergeMilestones`).
+    public static func previewTracker(_ t: TrackerRef, _ d: TrackerDraft, fields: RecordPatch, goal: Goal?, opened: [MilestoneRow]?) -> TrackerRef {
         var out = t
         out.value = fields.applied(to: t.value)
-        out.value["goal"] = d.goal.flatMap { jsTruthy($0.raw["type"]) ? $0.json : nil }
+        out.value["goal"] = goal.flatMap { jsTruthy($0.raw["type"]) ? $0.json : nil }
         let chosen = (d.visibility ?? .unlisted).rawValue
         if Drafts.nonBlank(t.space) == nil, chosen != Analytics.truthyString(t.value["visibility"]) ?? "unlisted" {
             out.value["visibility"] = .string(chosen)
         }
         if t.substrate == .project {
             let stored = (t.value["milestones"]?.arrayValue ?? []).compactMap(Milestone.init(json:))
-            out.value["milestones"] = .array(mergeMilestones(stored: stored, rows: d.config.milestones ?? []).map(\.json))
+            out.value["milestones"] = .array(mergeMilestones(stored: stored, rows: d.config.milestones ?? [], opened: opened).map(\.json))
         }
         return out
     }
@@ -380,34 +394,77 @@ extension TrackerForm {
 
     // MARK: - A project's steps (2.3.21)
 
-    /// `mergeMilestones(stored, rows)`: a project's edited steps as the
-    /// record's: a stored step keeps everything it had with its new title and
-    /// place, a new one starts not done, a blank new one is dropped. A row
+    /// `mergeMilestones(stored, rows, opened)`: a project's edited steps as
+    /// the record's: a stored step keeps everything it had with its new title
+    /// and place, a new one starts not done, a blank new one is dropped. A row
     /// that names another link, or none, is relinked and loses any `done`.
-    public static func mergeMilestones(stored: [Milestone], rows: [MilestoneRow]) -> [Milestone] {
-        var byId: [CodeUnits: Milestone] = [:]
+    ///
+    /// `opened` is the rows as the page opened them: then only what the person
+    /// changed since is written over what is stored now, step by step. A step
+    /// linked, renamed, added, moved or removed elsewhere meanwhile stays so,
+    /// unless they changed the same thing of it here.
+    public static func mergeMilestones(stored: [Milestone], rows: [MilestoneRow], opened: [MilestoneRow]? = nil) -> [Milestone] {
+        var byId: [CodeUnits: Milestone] = [:], before: [CodeUnits: MilestoneRow] = [:]
         for step in stored { if let id = Drafts.nonBlank(step.raw["id"]?.stringValue) { byId[CodeUnits(id)] = step } }
-        return rows
-            .filter { byId[CodeUnits($0.id)] != nil || !JSText.trim($0.title).isEmpty || $0.link.uri != nil }
-            .enumerated()
-            .map { i, row in
-                let title = ProjectSteps.clampStepTitle(row.title)
-                guard let old = byId[CodeUnits(row.id)] else {
-                    var o: JSONObject = ["id": .string(Drafts.nonBlank(row.id) ?? generateRkey()),
-                                         "title": .string(title.isEmpty ? "Milestone" : title), "order": .int(i)]
-                    if let uri = row.link.uri { o["trackerUri"] = .string(uri) } else { o["done"] = false }
-                    return Milestone(raw: o)
-                }
-                var o = old.raw
-                let link = row.link.uri.map(JSONValue.string)
-                if row.link != .unchanged, !Units.jsSame(link, old.isLinked ? o["trackerUri"] : nil) {
-                    o["done"] = link == nil ? false : nil
-                    o["doneAt"] = nil
-                    o["trackerUri"] = link
-                }
-                if !title.isEmpty { o["title"] = .string(title) } else if !jsTruthy(o["title"]) { o["title"] = "Milestone" }
-                o["order"] = .int(i)
+        for row in opened ?? [] where !row.id.isEmpty { before[CodeUnits(row.id)] = row }
+        func text(_ row: MilestoneRow) -> String { JSText.trim(row.title) }
+        func renamed(_ row: MilestoneRow) -> Bool { before[CodeUnits(row.id)].map { !JSText.utf8Equal(text($0), text(row)) } ?? true }
+        func relinked(_ row: MilestoneRow) -> Bool {
+            guard row.link != .unchanged else { return false }
+            return before[CodeUnits(row.id)].map { !JSText.utf8Equal($0.link.uri ?? "", row.link.uri ?? "") } ?? true
+        }
+        let kept = rows.filter { row in
+            if byId[CodeUnits(row.id)] != nil { return true }
+            // One removed elsewhere comes back only when it was changed here.
+            if before[CodeUnits(row.id)] != nil, !renamed(row), !relinked(row) { return false }
+            return !text(row).isEmpty || row.link.uri != nil
+        }
+        return (opened.map { mergedRows(stored, rows, kept, before: $0) } ?? kept).enumerated().map { i, row in
+            let title = ProjectSteps.clampStepTitle(row.title)
+            guard let old = byId[CodeUnits(row.id)] else {
+                var o: JSONObject = ["id": .string(Drafts.nonBlank(row.id) ?? generateRkey()),
+                                     "title": .string(title.isEmpty ? "Milestone" : title), "order": .int(i)]
+                if let uri = row.link.uri { o["trackerUri"] = .string(uri) } else { o["done"] = false }
                 return Milestone(raw: o)
             }
+            var o = old.raw
+            let link = row.link.uri.map(JSONValue.string)
+            if relinked(row), !Units.jsSame(link, old.isLinked ? o["trackerUri"] : nil) {
+                o["done"] = link == nil ? false : nil
+                o["doneAt"] = nil
+                o["trackerUri"] = link
+            }
+            if renamed(row), !title.isEmpty { o["title"] = .string(title) } else if !jsTruthy(o["title"]) { o["title"] = "Milestone" }
+            o["order"] = .int(i)
+            return Milestone(raw: o)
+        }
+    }
+
+    /// The rows a Save leaves a project's steps as, in order: those stored
+    /// now, as drawn, less the ones removed here and with each new one after
+    /// the row it follows; or, when the person moved any, their own order with
+    /// each step added elsewhere after the one it follows.
+    private static func mergedRows(_ stored: [Milestone], _ rows: [MilestoneRow], _ kept: [MilestoneRow], before: [MilestoneRow]) -> [MilestoneRow] {
+        var listed: [CodeUnits: MilestoneRow] = [:]
+        for row in rows where !row.id.isEmpty { listed[CodeUnits(row.id)] = row }
+        let had = before.map(\.id).filter { !$0.isEmpty }.map(CodeUnits.init), hadSet = Set(had)
+        let there = ProjectModel.stepsInOrder(stored) { $0.raw["order"] }.compactMap { step -> MilestoneRow? in
+            guard let id = Drafts.nonBlank(step.raw["id"]?.stringValue) else { return nil }
+            if let row = listed[CodeUnits(id)] { return row }
+            return hadSet.contains(CodeUnits(id)) ? nil : MilestoneRow(id: id, title: step.raw["title"]?.stringValue ?? "")
+        }
+        let now = kept.map { CodeUnits($0.id) }.filter(hadSet.contains), left = Set(now)
+        return now == had.filter(left.contains) ? woven(there, kept) : woven(kept, there)
+    }
+
+    /// `list` with each row only `other` has set after the one it follows
+    /// there.
+    private static func woven(_ list: [MilestoneRow], _ other: [MilestoneRow]) -> [MilestoneRow] {
+        var out = list
+        func place(_ row: MilestoneRow) -> Int? { out.firstIndex { JSText.utf8Equal($0.id, row.id) } }
+        for (i, row) in other.enumerated() where place(row) == nil {
+            out.insert(row, at: i == 0 ? 0 : (place(other[i - 1]) ?? -1) + 1)
+        }
+        return out
     }
 }

@@ -170,7 +170,7 @@ struct BookSheet: View {
         if model.isEditing {
             Button("Remove") { model.isConfirming = true }
                 .buttonStyle(.concept(.secondary))
-                .disabled(isSaving || sheet.needsAccess)
+                .disabled(isSaving || !sheet.online || sheet.needsAccess)
         } else {
             Button("Back") {
                 model.back()
@@ -187,6 +187,7 @@ struct BookSheet: View {
                 Task { if await model.save() { close() } else { showProblem() } }
             }
             .buttonStyle(.concept(.primary, full: true, busy: isSaving, busyLabel: "Saving"))
+            .disabled(!sheet.online)
             .accessibilityHint(Text(verbatim: said))
             .accessibilityFocused($isAtSave)
         }

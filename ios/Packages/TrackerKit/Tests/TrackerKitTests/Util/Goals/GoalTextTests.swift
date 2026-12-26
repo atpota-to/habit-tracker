@@ -461,6 +461,16 @@ import Testing
         #expect(span(Self.booksGoal(["deadline": "1582-10-09T12:00:00.000Z"])) == "by Oct 9, 1582")
     }
 
+    /// A stored day that is none has no words, and is left out.
+    @Test func aDayThatIsNone() {
+        let none: JSONValue = "2026-13-45", odd = Self.booksGoal(["countFrom": "start", "startDate": none])
+        func span(_ g: JSONObject) -> String { Self.gt.goalSpan(Self.books(nil), Self.goal(g), agg: "sum", now: Self.NOW) }
+        #expect(span(odd) == "by Dec 31" && span(odd.merging(["deadline": none]) { $1 }) == "")
+        #expect(span(Self.booksGoal(["countFrom": "start", "deadline": none])) == "since Jan 1")
+        #expect(Self.gt.goalWords(Self.books(nil), goal: Self.goal(odd), now: Self.NOW) == "Reach 24 books · in total · by Dec 31")
+        #expect(Self.gt.goalWords(Self.books(nil), goal: Self.goal(Self.booksGoal(["deadline": none])), now: Self.NOW) == "Reach 24 books · in total")
+    }
+
     @Test func goalSpanReadsHowTheGoalAddsUp() {
         let gt = Self.gt
         let latest = Self.goal(["type": "reach", "aggregation": "latest", "targetValue": 5, "countFrom": "start",

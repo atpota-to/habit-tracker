@@ -91,6 +91,13 @@ import Testing
         for bad in ["0", "abc", "-4"] {
             #expect(Self.save(Self.draft(target: bad)).problem == EditProblem(field: .target, message: "Give it a target above 0."))
         }
+        // Too small to be stored as anything but 0, and a count that isn't whole.
+        #expect(Self.save(Self.draft(target: "0.04")).problem == EditProblem(field: .target, message: "Give it a target above 0."))
+        let runs = B.with(B.november, ["substrate": "list", "goal": ["type": "reach", "basis": "count", "targetValue": 30], "template": ["inputMethod": "note"]])
+        for part in ["0.5", "12.5"] {
+            #expect(Self.save(Self.draft(target: part), runs).problem == EditProblem(field: .target, message: "The target is a whole number, 1 or more."))
+        }
+        #expect(Self.save(Self.draft(target: "12"), runs).fields?.goal?.raw["targetValue"] == 12)
         #expect(Self.save(Self.draft(target: " 12 ")).fields?.goal?.raw["targetValue"] == 120)
         #expect(Self.save(Self.draft("2026-11-01", "2026-11-20"), others: 3).problem == EditProblem(field: .end, message: EditLock.laterOnly.rawValue))
         #expect(Self.save(Self.draft("2026-11-01", "2026-11-20"), others: nil).problem == EditProblem(field: .end, message: EditLock.laterUnknown.rawValue))

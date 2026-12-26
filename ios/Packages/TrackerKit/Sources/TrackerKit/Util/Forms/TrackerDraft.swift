@@ -190,6 +190,9 @@ public struct TrackerDraft: Sendable, Hashable {
     public var connection: ConnectionConfig?
     /// Bring the past in once it is made. Never written.
     public var connectionBackfill = false
+    /// Its connection is being set up in From another app's form, not picked
+    /// as Books or Films. Never written.
+    public var connectionByHand = false
     /// What Apple Health is to fill it in with; nil for one logged any other
     /// way. Never written: the link is made with the tracker.
     public var health: DraftHealth?
@@ -319,6 +322,7 @@ public enum Drafts {
         out.config = DraftConfig(defaults: p.defaults)
         out.connection = nil
         out.connectionBackfill = false
+        out.connectionByHand = false
         out.goal = nil
         return out
     }

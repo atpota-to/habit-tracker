@@ -25,11 +25,11 @@ import Testing
     }
 
     static func problem(_ d: ChallengeDraft?, step: DraftStep? = nil) -> DraftProblem? {
-        G.draftProblem(d, trackers: trackers, now: B.NOW, step: step, cal: B.cal)
+        G.draftProblem(d, trackers: trackers, now: B.NOW, step: step, cal: B.cal, viewer: B.metric)
     }
 
     static func blocker(_ d: ChallengeDraft?, step: DraftStep? = nil) -> String {
-        G.draftBlocker(d, trackers: trackers, now: B.NOW, step: step, cal: B.cal)
+        G.draftBlocker(d, trackers: trackers, now: B.NOW, step: step, cal: B.cal, viewer: B.metric)
     }
 
     static func rule(_ fields: ChallengeFields?) -> String {
@@ -115,6 +115,19 @@ import Testing
         #expect(feb == ("2026-02-15", "2026-03-16"))
         #expect(d.dimension == nil && d.where == .public && d.takePart && d.invitees == [] && d.scale == 0)
         #expect(try JSONDecoder().decode(ChallengeDraft.self, from: JSONEncoder().encode(d)) == d)
+    }
+
+    /// A count is whole, and nothing is stored as 0, a target of nothing.
+    @Test func aTargetHoldsSomething() {
+        let whole = "The target is a whole number, 1 or more.", above = "Set a target above 0."
+        func said(_ kind: String, _ target: String, unit: String = "", scale: Double = 0, dimension: String? = nil) -> String {
+            Self.blocker(Self.scratch(kind, unit: unit, scale: scale, dimension: dimension, win: "reach", target: target), step: .rules)
+        }
+        for target in ["0.5", "1.5"] { #expect(said("list", target) == whole) }
+        #expect(said("list", "1") == "" && said("list", "0") == above && said("list", "") == above)
+        #expect(said("number", "0.4") == whole && said("number", "0.04", scale: 1) == above && said("number", "0.4", scale: 1) == "")
+        #expect(said("number", "0.0001", dimension: "distance") == above && said("number", "0.5", dimension: "distance") == "")
+        #expect(said("time", "0.5") == "" && said("time", "0.0001") == above)
     }
 
     @Test func theFlow() throws {
