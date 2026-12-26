@@ -173,6 +173,10 @@ check('an unsent report waits under one key per thing reported', () => {
   eq(M.reportDraftKey(entry), `report-draft:entry:${ENTRY}`)
   ok(M.reportDraftKey(entry) !== M.reportDraftKey(reply), 'different things, different keys')
   eq(M.reportDraftKey(null), '')
+  const kept = { by: MIRA, reason: 'spam', details: 'Links' }
+  eq(M.reportDraftOf(JSON.stringify(kept), MIRA), kept)
+  eq(M.reportDraftOf(JSON.stringify(kept), 'did:plc:someoneelse'), null)
+  for (const raw of [null, '', '{', '[]', '4']) eq(M.reportDraftOf(raw, MIRA), null)
 })
 
 check('report copy: sentence case, no em dash, no exclamation mark', () => {

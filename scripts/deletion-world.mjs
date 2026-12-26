@@ -55,6 +55,8 @@ export async function bundleApp() {
         export * as toasts from ${from('src/state/toastStore.js')}
         export * as auth from ${from('src/hooks/useAuth.js')}
         export * as gate from ${from('src/app/gate.js')}
+        export * as asks from ${from('src/hooks/useBeginDeletion.js')}
+        export { useForget } from ${from('src/screens/accounts/useForget.js')}
         export { renderHook } from 'react'
         export { TRACKER_COLLECTIONS } from ${from('src/services/trackerService.js')}
         export { SPACE_COLLECTIONS, SPACE_TYPES } from ${from('src/constants/spaces.js')}

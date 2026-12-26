@@ -76,12 +76,21 @@ const within = (p, ms, what = 'No answer') => {
 }
 
 const DRAFTS = DEVICE_KEYS.filter((k) => k.store === 'session' && k.per === 'prefix').map((k) => k.key)
-function draftKeys() {
+// This tab's drafts of the account: those that name it (ReportSheet's `by`),
+// and with `inUse` those that name nobody.
+function draftKeys(did, inUse) {
   const out = []
+  const by = (key) => {
+    try {
+      return JSON.parse(sessionStorage.getItem(key))?.by || null
+    } catch {
+      return null
+    }
+  }
   try {
     for (let i = 0; i < sessionStorage.length; i++) {
       const k = sessionStorage.key(i)
-      if (k && DRAFTS.some((p) => k.startsWith(p))) out.push(k)
+      if (k && DRAFTS.some((p) => k.startsWith(p)) && (by(k) ? by(k) === did : inUse)) out.push(k)
     }
   } catch {}
   return out
@@ -89,22 +98,22 @@ function draftKeys() {
 
 // Every key of the account but its token and the flag. One that won't go
 // doesn't stop the others.
-function sweepKeys(did) {
+function sweepKeys(did, inUse) {
   for (const key of accountKeys(did)) {
     try {
       localStorage.removeItem(key)
     } catch {}
   }
   forgetLastClock(did)
-  for (const key of draftKeys()) {
+  for (const key of draftKeys(did, inUse)) {
     try {
       sessionStorage.removeItem(key)
     } catch {}
   }
 }
-function keysAreGone(did) {
+function keysAreGone(did, inUse) {
   try {
-    return accountKeys(did).every((key) => localStorage.getItem(key) == null) && forgetLastClock(did) && !draftKeys().length
+    return accountKeys(did).every((key) => localStorage.getItem(key) == null) && forgetLastClock(did) && !draftKeys(did, inUse).length
   } catch {
     return false
   }
@@ -148,12 +157,12 @@ export async function eraseAccountOnDevice(did, { client }) {
   })
   quietly(() => (spacesAreOf(did) ? resetSpaces({ forgetCache: true }) : forgetSpacesCacheOf(did)))
   if (inUse) quietly(resetLibraries)
-  sweepKeys(did)
-  ok = keysAreGone(did) && ok
+  sweepKeys(did, inUse)
+  ok = keysAreGone(did, inUse) && ok
   if (ok) ok = client.eraseAccount(did)
   await settleDeviceSignOut()
   // What was still on its way when it all went.
-  sweepKeys(did)
+  sweepKeys(did, inUse)
   await emptyQueue(did)
   return { ok, unsent, inUse, next }
 }
@@ -206,10 +215,13 @@ export async function heardDeleted(did, client) {
  * "Delete it all": asks our server afresh whether it can do its part, then
  * writes the flag, and holds this device still. Nothing has begun unless it
  * resolves 'begun'; 'server' (it isn't answering, or can't) and 'storage'
- * (nowhere to keep the flag) say why not.
+ * (nowhere to keep the flag) say why not. `still()` says whether the page
+ * that asks is still there when the answer comes: without a yes it is
+ * 'left', and nothing begins.
  */
-export async function beginDeletion({ did, client, billing = null, spaces = [] }) {
+export async function beginDeletion({ did, client, billing = null, spaces = [], still }) {
   const answer = await client.askSession()
+  if (!still?.()) return 'left'
   if (client.userDid !== did || answer?.capabilities?.accountDeletion !== true) return 'server'
   const state = getTrackerState()
   const known = [...spacesKnownOf(did).map((s) => s.uri), ...spacesNamedBy(state), ...spaces]
@@ -770,7 +782,9 @@ export function makeDeletion({ did, client, deps = {} }) {
     leave()
   }
   function stopped() {
-    if (halt === 'pause') return // whoever paused it is leaving already
+    // Whoever paused it is leaving, and may be back: a sign-in given up, or
+    // the browser's Back. Then it asks, as after a reload.
+    if (halt === 'pause') return set({ step: 'question', problem: null, wait: null, stopping: false })
     // Theirs, another tab's, or a page that is in another account by now.
     if (halt === 'stop' && flag()) {
       removeFlag(did)
@@ -793,7 +807,8 @@ export function makeDeletion({ did, client, deps = {} }) {
     if (active) return active
     pageDeletes(did)
     halt = null
-    set({ problem: null, deleted: flag()?.deleted || 0, total: flag()?.total ?? null })
+    // On its way from the press: the question isn't drawn again while the lock is asked for.
+    set({ step: left.records ? 'spaces' : 'records', problem: null, wait: null, deleted: flag()?.deleted || 0, total: flag()?.total ?? null })
     const alone = locks?.request ? locks.request(`tracker-deleting-${did}`, { ifAvailable: true }, (lock) => (lock ? run(opts) : ELSEWHERE)) : run(opts)
     active = Promise.resolve(alone)
       .then((r) => r === ELSEWHERE && waitForOther())
@@ -859,9 +874,9 @@ export function makeDeletion({ did, client, deps = {} }) {
       withoutSpaces = true
       return begin()
     },
-    /** Stop: once the request that is out has answered, the flag goes. */
+    /** Stop: once the request that is out has answered, the flag goes. Not while our server is at its part. */
     async stop() {
-      if (state.step === 'device' || (state.step === 'server' && active)) return
+      if (state.step === 'device' || (state.step === 'server' && active && !state.wait)) return
       halt = 'stop'
       set({ stopping: true })
       nudge()
