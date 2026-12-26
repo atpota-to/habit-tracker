@@ -11,13 +11,13 @@ import { useRef } from 'react'
 import { useAuth } from '../../hooks/useAuth.js'
 import { accountLabel } from '../../utils/accounts.js'
 import { DELETE_WORDS, forgetWarning } from '../../utils/accountDeletion.js'
-import { pressOnNotice, wasRead } from '../../utils/readFirst.js'
+import { pressOnNotice } from '../../utils/readFirst.js'
+import { rowMoved, rowWasRead } from './rowMoved.js'
 
 export function useForget(say) {
   const { signOutAccount, forgetAccount, forgetCosts } = useAuth()
   const asked = useRef(new Map()) // what and whose → when its words came up
   const at = useRef(new Set()) // the accounts whose press is still at work
-  const goneAt = useRef(-Infinity) // when one was forgotten last
   const once = async (account) => {
     const who = accountLabel(account)
     const pressed = performance.now()
@@ -37,14 +37,14 @@ export function useForget(say) {
     }
     asked.current.clear()
     const gone = await forgetAccount(account.did)
-    if (gone) goneAt.current = performance.now()
+    if (gone) rowMoved()
     say(gone ? null : DELETE_WORDS.device)
     return gone
   }
   return async (account) => {
-    // The next row comes up under the finger: the end of a double press is no
-    // Forget of that one.
-    if (at.current.has(account.did) || !wasRead(performance.now(), goneAt.current)) return false
+    // Another row came up under the finger, or this one's button was Sign out:
+    // the end of a double press is no Forget of it.
+    if (at.current.has(account.did) || !rowWasRead(performance.now())) return false
     at.current.add(account.did)
     try {
       return await once(account)
