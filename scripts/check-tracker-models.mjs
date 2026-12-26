@@ -32,6 +32,7 @@ import * as trackersM from '../src/utils/trackers.js'
 import * as folders from '../src/utils/folders.js'
 import * as settings from '../src/utils/trackerSettings.js'
 import * as goalText from '../src/utils/goalText.js'
+import { goalLineFor } from '../src/utils/trackerForm.js'
 import * as goalForm from '../src/utils/goalForm.js'
 import * as dataset from '../src/utils/dataset.js'
 import * as spec from '../src/utils/spec.js'
@@ -423,6 +424,9 @@ group('permalinks', () => {
   )
   const space = { authority: 'did:plc:auth', type: 'to.atpota.tracker.space.group', skey: '3kx' }
   ok(permalinks.recordUri('did:plc:me', C.time, '3ky', space) === uris[2], 'recordUri round-trips a space uri')
+  // An address's `%2F` arrives as a slash inside a part: no record is there.
+  const slashed = [['did:plc:me', C.time, 'a/b'], ['did:plc:me', 'x/y', 'a'], ['did:plc:me/x', C.time, 'a'], ['did:plc:me', C.time, 'a/b', space], ['did:plc:me', C.time, 'a', { ...space, skey: '3k/x' }]]
+  ok(slashed.every((p) => permalinks.recordUri(...p) === null), `recordUri refuses a part with a slash: ${JSON.stringify(slashed.map((p) => permalinks.recordUri(...p)))}`)
 
   // Pinned from sheetRoutes, which permalinks replaced (the two were compared
   // path by path until the swap). These paths are public: posts, OG cards and
@@ -862,7 +866,7 @@ group('goal words', () => {
   ok(goalText.goalWords(run, { type: 'reach', aggregation: 'sum', period: 'week', targetValue: 200 }) === 'Reach 20 km · in total · every week', 'a reach in words')
   ok(goalText.goalWords(floss, { type: 'streak', cadence: { frequency: 'weekly', timesPerPeriod: 3, rate: 80 } }) === 'Streak · 3 times a week · 80% forgiving', 'a streak in words')
   ok(goalText.goalWords(reading, { type: 'limit', targetValue: 7200, cadence: { frequency: 'daily' } }) === 'Under 2h a day', 'a time limit in words')
-  const dlWords = goalText.goalWords(run, { type: 'reach', aggregation: 'latest', targetValue: 650, direction: 'decrease', deadline })
+  const dlWords = goalText.goalWords(run, { type: 'reach', aggregation: 'latest', targetValue: 650, direction: 'decrease', deadline }, { now: NOW })
   ok(dlWords === `Down to 65 km · latest · by ${dates.shortDate('2026-10-31')}`, `a deadline reads as the local date: ${dlWords}`)
   ok(goalText.paceWords(run, { type: 'reach', aggregation: 'sum', period: 'week', targetValue: 200 }) === '2.9 km a day', 'paceWords')
 })
@@ -948,6 +952,16 @@ group('goal form', () => {
   ok(same(goalForm.goalTargetSpan({ targetValue: '3' }, ctxR), { min: 1, max: 5 }), 'a rating spans its bounds')
   ok(goalForm.goalFormPace({ targetValue: '20', aggregation: 'sum', sumPeriod: 'week' }, { ...ctxN, unit: 'km' }) === 'That is 2.9 km a day.', 'goalFormPace')
   ok(goalForm.goalFormPace({ targetValue: '20', aggregation: 'sum', sumPeriod: 'all' }, ctxN) === '', 'no pace for all time')
+  // A record's own word is never read off the table's prototype.
+  const odd = ['toString', 'constructor', '__proto__', 'hasOwnProperty']
+  ok(odd.every((sumPeriod) => goalForm.goalFormPace({ targetValue: '20', aggregation: 'sum', sumPeriod }, ctxN) === goalForm.goalFormPace({ targetValue: '20', aggregation: 'sum', sumPeriod: 'fortnight' }, ctxN)), 'an odd period reads as any unknown one')
+  const said = (frequency) => {
+    const t = { ...floss, value: { ...floss.value, goal: { type: 'streak', cadence: { frequency } } } }
+    const lim = { ...coffee, value: { ...coffee.value, goal: { type: 'limit', targetValue: 2, cadence: { frequency } } } }
+    const sum = { ...run, value: { ...run.value, goal: { type: 'reach', aggregation: 'sum', targetValue: 200, scope: 'current', period: frequency } } }
+    return [goalText.goalClause(t), goalText.goalClause(lim), goalText.goalClause(sum), goalText.goalWords(t), goalText.goalWords(sum), deriveGoalStatus(t, [], { now: NOW }).label, goalLineFor(t.value.goal, { substrate: 'number' }), goalLineFor(sum.value.goal, { substrate: 'number', unit: 'km', scale: 1 })]
+  }
+  ok(odd.every((f) => same(said(f), said('fortnight'))), `an odd cadence too: ${JSON.stringify(said('toString'))}`)
   ok(goalForm.GOAL_KIND_WORDS.streak.long === 'Do it often' && goalForm.GOAL_KIND_WORDS.none.blurb === 'Just keep a record', 'kind labels follow D9')
 })
 

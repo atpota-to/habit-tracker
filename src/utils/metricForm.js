@@ -248,6 +248,11 @@ export function targetOf(spec, metric, { system } = {}) {
   }
 }
 
+/** A pace target's amount, named by its distance: "Pace per km", a swim's "Pace per 100 m". */
+export function paceLegend(ts) {
+  return `Pace per ${ts?.count > 1 ? `${ts.count} ` : ''}${ts?.per}`
+}
+
 const withoutGoal = (metric) => {
   if (!isObj(metric) || !('goal' in metric)) return metric
   const { goal, ...rest } = metric

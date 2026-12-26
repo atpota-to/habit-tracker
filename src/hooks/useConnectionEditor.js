@@ -18,8 +18,8 @@ import {
 } from '../utils/connectionForm.js'
 import { shortDate } from '../utils/dates.js'
 import { isMeasured, storedToDisplayNumber } from '../utils/figures.js'
-import { fromStored, toStored } from '../utils/scale.js'
-import { rescaleGoal } from '../utils/trackerForm.js'
+import { toStored } from '../utils/scale.js'
+import { moveEntry, moveStoredPicks, rescaleAmount } from '../utils/trackerForm.js'
 import { mapGoalFigures } from '../utils/goalPace.js'
 
 // The device's connection, as the store reads it (an import needs the network).
@@ -220,33 +220,16 @@ export function useConnectionEditor(tracker, { onSaved, entries = null, entryCou
               fields = { ...fields, metrics: next }
             }
           }
-          // An add pick is a step: it moves as a difference (a °F step is right).
-          if (Array.isArray(v.presets) && v.presets.length) {
-            patch.presets = v.presets.map((p) => (p?.value == null ? p : { ...p, value: p.op === 'add' ? read(p.value) - read(0) : read(p.value) }))
-          }
-          if (v.entry && (v.entry.min != null || v.entry.max != null)) {
-            const entry = { ...v.entry }
-            for (const k of ['min', 'max']) if (v.entry[k] != null && Number.isFinite(Number(v.entry[k]))) entry[k] = read(v.entry[k])
-            patch.entry = entry
-          }
+          if (Array.isArray(v.presets) && v.presets.length) patch.presets = moveStoredPicks(v.presets, read)
+          if (v.entry && Object.keys(v.entry).length) patch.entry = moveEntry(v.entry, read)
         } else if (patch.scale !== undefined) {
           // A free amount kept at another precision: its goal (the target,
-          // the checkpoints, D-30) and its metrics' targets on the amount
-          // keep the figure their owner reads, at the new scale.
-          const from = Number(v.scale) || 0
-          const g = v.goal
-          if (g?.type && g.basis !== 'count') {
-            const goal = rescaleGoal(g, from, fields.scale)
-            patch.goal = goal
-            fields = { ...fields, goal }
-          }
-          if (Array.isArray(v.metrics) && v.metrics.some((m) => m?.basis === 'value' && m.aggregation !== 'count' && m?.goal?.targetValue != null)) {
-            const next = v.metrics.map((m) =>
-              m?.basis !== 'value' || m.aggregation === 'count' || m?.goal?.targetValue == null ? m : { ...m, goal: { ...m.goal, targetValue: toStored(fromStored(Number(m.goal.targetValue) || 0, from), fields.scale) } },
-            )
-            patch.metrics = next
-            fields = { ...fields, metrics: next }
-          }
+          // the checkpoints, D-30), its metrics' targets on the amount, its
+          // quick picks and its daily bounds keep the figure their owner reads.
+          const moved = rescaleAmount(v, Number(v.scale) || 0, fields.scale)
+          Object.assign(patch, moved)
+          if (moved.goal) fields = { ...fields, goal: moved.goal }
+          if (moved.metrics) fields = { ...fields, metrics: moved.metrics }
         }
         if (Object.keys(patch).length) await updateTracker(cur, patch)
       }

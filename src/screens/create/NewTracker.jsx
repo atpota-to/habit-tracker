@@ -22,7 +22,7 @@ import { useTrackerSettingsReveal } from '../../hooks/useTrackerSettingsReveal.j
 import { pushToast } from '../../state/toastStore.js'
 import { Button, ResponsiveSheet, ScrollFoot, StepList } from '../../ui'
 import { LIBRARY_IDS } from '../../utils/library.js'
-import { ONE_PAGE, STEPS, autoPreviewTile, kindOf, pathForStep, pickKind, reachableStep, stepBlocker, stepForPath, stepValue } from '../../utils/trackerForm.js'
+import { ONE_PAGE, STEPS, autoPreviewTile, kindOf, madeWords, pathForStep, pickKind, reachableStep, stepBlocker, stepForPath, stepValue } from '../../utils/trackerForm.js'
 import { connectionBlocker } from '../../utils/connectionForm.js'
 import { DetailsStep, GoalStep, KindStep, WhoStep } from './Steps.jsx'
 import OnePage from './OnePage.jsx'
@@ -118,8 +118,7 @@ export default function NewTracker() {
     const made = await c.create()
     if (!made) return
     const t = made.tracker
-    const name = t.value?.name || 'Your tracker'
-    const toast = pushToast(made.deferredImport ? `${name} is ready. Bring in the past from its settings once you're back online.` : `${name} is ready.`)
+    const toast = pushToast(madeWords(t, made))
     done.current = true
     // If the server refuses it, its page says it wasn't saved, and this toast goes (madeState).
     navigate(trackerPath(t.uri), { replace: true, state: madeState(toast) })

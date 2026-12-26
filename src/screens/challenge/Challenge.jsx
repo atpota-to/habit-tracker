@@ -99,7 +99,7 @@ import {
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { GROUPS_PATH, HOME_PATH, isPushed, profilePath, trackerPath, useBack, usePublicBack } from '../../app/nav.js'
-import { openLogSheet } from '../../app/overlays.js'
+import { openLibrarySheet, openLogSheet } from '../../app/overlays.js'
 import {
   deleteChallenge,
   deleteTracker,
@@ -209,6 +209,7 @@ function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, 
   const onMain = () => {
     if (!main || !tracker) return
     if (main.kind === 'sheet') openLogSheet(tracker.uri)
+    else if (main.kind === 'library') openLibrarySheet(tracker.uri)
     else if (main.kind === 'start') startClockWithToast(tracker)
     else if (main.kind === 'stop') stopClockWithToast()
     else if (main.kind === 'milestone') toggleMilestone(tracker, main.milestoneId)
