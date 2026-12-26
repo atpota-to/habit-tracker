@@ -42,7 +42,7 @@ public extension TrackerStore {
     /// call when it comes to the front, in the background refresh, and when
     /// another account is bound; every load ends with one.
     func reconcileRecentDays() async {
-        guard did != nil, health.isAvailable else { return }
+        guard let did, mayWrite(did), health.isAvailable else { return }
         let generation = generation
         await readHealthSettings()
         guard generation == self.generation else { return }
@@ -104,7 +104,7 @@ public extension TrackerStore {
 extension TrackerStore {
     /// Reads again, one after another, the trackers something changed for.
     private func readChanged(_ isAbout: (HealthLinked) -> Bool, _ due: (HealthLinked) -> HealthDue) async -> Bool {
-        guard did != nil, health.isAvailable, !health.device.isHeld else { return false }
+        guard let did, mayWrite(did), health.isAvailable, !health.device.isHeld else { return false }
         let generation = generation, changed = filledIn.compactMap(healthLinked).filter(isAbout)
         for linked in changed {
             await syncHealth(linked.tracker.uri, due(linked))

@@ -258,7 +258,7 @@ public struct HealthDeviceState: Sendable, Hashable, Codable {
 
     /// Is the record this account's? A tracker in a group's space is in its
     /// author's name, not the space owner's.
-    static func isOwn(_ uri: String, _ did: String) -> Bool {
+    public static func isOwn(_ uri: String, _ did: String) -> Bool {
         Units.didOfUri(uri).map { JSText.utf8Equal($0, did) } ?? false
     }
 }

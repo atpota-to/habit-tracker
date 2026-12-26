@@ -295,4 +295,13 @@ extension TrackerStore {
         health.overlay.removeAll(did: did)
         health.ledger.removeAll(did: did)
     }
+
+    /// The same for an account whose data was deleted
+    /// (docs/design/account-deletion.md §8.2); whether it is gone from the
+    /// disk. `isAlone`: no other account is on this device.
+    public func eraseHealth(did: String, isAlone: Bool) -> Bool {
+        let went = [health.device.eraseAll(did: did, isAlone: isAlone), health.overlay.eraseAll(did: did),
+                    health.ledger.eraseAll(did: did, isAlone: isAlone)]
+        return !went.contains(false)
+    }
 }

@@ -87,6 +87,9 @@ public enum SupportWords {
     public static let alsoOnTheWeb = "You also support the app on the web. You can change that there."
     public static let otherAppleAccount = "You support the app through the App Store with another Apple Account."
     public static let linkedElsewhere = "This Apple Account already supports the app for another account you use here."
+    /// One bought for an account whose data was deleted since.
+    public static let unclaimed = "This Apple Account pays for support that isn’t linked to an account. Restore it to this one?"
+    public static let claim = "Restore"
     public static let pending = "Waiting for approval. It goes through on its own once it’s approved."
     public static let cannotPay = "Purchases are turned off on this device."
     public static let unavailable = "Supporting through the App Store isn’t available here yet."

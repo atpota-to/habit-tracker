@@ -18,6 +18,22 @@ import Foundation
         case switched
         /// Another account than the bound one, signed out of or taken off this device.
         case forgotten
+        /// Nothing of it may stay on this device: its data was deleted, or it
+        /// was taken off the list (docs/design/account-deletion.md §8).
+        /// `inUse`: the app was in it.
+        case erased(inUse: Bool)
+
+        /// The app was in it, or in nobody's.
+        public var isInUse: Bool {
+            switch self {
+            case .signedOut, .switched: true
+            case .forgotten: false
+            case .erased(let inUse): inUse
+            }
+        }
+
+        /// Nothing of it stays, not even what a sign-out leaves.
+        public var isErased: Bool { if case .erased = self { true } else { false } }
     }
 
     private let store: TrackerStore
@@ -29,10 +45,16 @@ import Foundation
     private let celebrations: CelebrationCenter
     private let onboarding: OnboardingState
     private let libraries: LibraryStore
+    /// The account the app is in while its deletion keeps the stores closed
+    /// (§7): bound to nothing, and still the one that leaves in a switch.
+    private var held: String?
 
     /// Runs first on every path, before anything of the account left is reset:
-    /// for `.signedOut` and `.switched` the store is still bound to it.
+    /// for `.signedOut` and `.switched` the store is still bound to it, unless
+    /// its deletion had begun.
     public var leaving: (@MainActor (_ did: String, _ why: Leaving) async -> Void)?
+    /// Whether whoever heard `.erased` still keeps something of the account.
+    public var stillHolds: (@MainActor (_ did: String) async -> Bool)?
     /// Runs last in a switch, once the stores are the next account's. Never at
     /// launch, nor at a sign-in with nothing bound.
     public var arrived: (@MainActor (_ did: String) async -> Void)?
@@ -77,13 +99,15 @@ import Foundation
     /// The account you're in is signed out. `carryOn` (another one takes its
     /// place next) changes nothing here: a `switchStores` follows.
     public func resetAfterSignOut(carryOn: Bool) async {
-        let left = store.did
+        let left = store.did ?? held
         if let left { await leaving?(left, .signedOut) }
         clearShared()
         notifications.reset()
+        held = nil
         if let left, store.did == nil {
             // Its session ended while the others were being told, and
-            // `sessionEnded` let go of it as one that stays.
+            // `sessionEnded` let go of it as one that stays; or its deletion
+            // kept it unbound.
             store.forgetAccountOnDevice(left)
             spaces.forgetCache(of: left)
         }
@@ -111,14 +135,22 @@ import Foundation
 
     /// Binds every per-account store to another account: a switch, one added
     /// at a sign-in, or the next one after a sign-out.
+    ///
+    /// One whose deletion has begun isn't bound: the stores stay closed, and
+    /// nobody is told that it arrived (`reopen`).
     public func switchStores(to did: String) async {
-        guard !did.isEmpty, did != store.did else { return }
+        guard !did.isEmpty, did != store.did, store.did != nil || did != held else { return }
         // Beside what the others do about the account left.
-        async let isRead: Void = store.readAhead(did: did)
-        if let left = store.did { await leaving?(left, .switched) }
+        async let isRead: Void = readAhead(did)
+        if let left = store.did ?? held { await leaving?(left, .switched) }
         await isRead
         clearShared()
         letGo()
+        held = nil
+        guard store.mayWrite(did) else {
+            held = did
+            return
+        }
         store.initialize(did: did, handle: nil)
         notifications.initialize(did: did)
         spaces.start(did: did)
@@ -132,6 +164,78 @@ import Foundation
         store.reset()
         spaces.reset()
         libraries.reset()
+    }
+
+    private func readAhead(_ did: String) async {
+        if store.mayWrite(did) { await store.readAhead(did: did) }
+    }
+
+    // MARK: Deleting an account (docs/design/account-deletion.md §7, §8)
+
+    /// The app is in an account whose deletion had begun before this launch:
+    /// nothing is bound, and nothing of it is read or written.
+    public func hold(_ did: String) {
+        if store.did == nil { held = did }
+    }
+
+    /// At Confirm, once the flag is written: every store lets go of the
+    /// account, and what was being sent is waited for. Its queue, its reminders
+    /// and its widgets stay as they are until it is erased or a Stop.
+    public func closeForDeletion(_ did: String) async {
+        guard store.did == did else { return hold(did) }
+        clearShared()
+        notifications.reset()
+        let sending = store.closeForDeletion()
+        spaces.reset()
+        libraries.reset()
+        held = did
+        await sending?.value
+    }
+
+    /// Stop: the flag is gone, and the account is bound again as one that
+    /// arrives. What was waiting to be sent goes out.
+    public func reopen(_ did: String) async {
+        guard held == did else { return }
+        held = nil
+        await switchStores(to: did)
+    }
+
+    /// Takes everything of an account off this device but its session, its
+    /// place on the list and the deletion's flag, which go after it. A part
+    /// that fails doesn't keep the others from going.
+    ///
+    /// - Returns: whether all of it is gone, read back.
+    public func eraseAccountOnDevice(_ did: String, inUse: Bool) async -> Bool {
+        guard !did.isEmpty else { return false }
+        await leaving?(did, .erased(inUse: inUse))
+        if inUse {
+            clearShared()
+            notifications.reset()
+            libraries.reset()
+            held = nil
+        }
+        if store.did == did {
+            let sending = store.closeForDeletion()
+            spaces.reset(forgetCache: true)
+            await sending?.value
+        }
+        spaces.forgetCache(of: did)
+        if inUse { await device.clearReminders() }
+        let isErased = store.erase(did)
+        let isHeld = await stillHolds?(did) ?? false
+        return isErased && !isHeld
+    }
+
+    /// How many of an account's changes were never sent.
+    public func unsent(of did: String) -> Int { store.unsent(of: did) }
+
+    /// Someone has just signed in as `did`, and nothing of it is bound yet.
+    public func signedIn(_ did: String) { store.signedIn(did) }
+
+    /// An account's data was deleted from another device, and it is gone from
+    /// this one.
+    public func sayErased(_ handle: String?, unsent: Int) {
+        toasts.push(AccountDeletionWords.heard(handle: handle, unsent: unsent, locale: store.clock.locale))
     }
 
     /// Drops what this device keeps of another account, but its queued writes.
@@ -153,15 +257,18 @@ import Foundation
     }
 }
 
-/// One module's part in an account change (C-129). Both do nothing unless the
+/// One module's part in an account change (C-129). Each does nothing unless the
 /// module says otherwise. It never throws, and starts what waits on the network
 /// or on Apple Health in a `Task`: the change waits for it.
 @MainActor public protocol AccountChangeHandler: AnyObject {
     func leaving(_ did: String, _ why: StoreSignOut.Leaving) async
     func arrived(_ did: String) async
+    /// Whether anything of an account just erased is still here.
+    func stillHolds(_ did: String) async -> Bool
 }
 
 public extension AccountChangeHandler {
+    func stillHolds(_ did: String) async -> Bool { false }
     func leaving(_ did: String, _ why: StoreSignOut.Leaving) async {}
     func arrived(_ did: String) async {}
 }

@@ -77,6 +77,14 @@ struct AppServices {
         SpaceService(agent: client.agent(as: did), client: client, cache: spaceSupport, ids: ids, clock: clock)
     }
 
+    /// What deletes one account's data, as that account.
+    func deletion(
+        of did: String, isOnline: @escaping @Sendable () async -> Bool, knownSpaces: @escaping @Sendable () async -> [String]
+    ) -> AccountDeletionRunner.Parts {
+        .live(did: did, client: client, people: people, spaces: spaces(of: did), flags: DeletionFlags(kv: kv),
+              isOnline: isOnline, knownSpaces: knownSpaces, held: { await BackgroundTasks.finishing($0) })
+    }
+
     /// One account's pictures: every upload goes as that one, as above.
     func images(of did: String) -> ImageService {
         ImageService(agent: client.agent(as: did), identity: identity, clock: clock)

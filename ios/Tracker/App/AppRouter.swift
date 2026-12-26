@@ -247,6 +247,8 @@ import TrackerKit
             isRaisingFlow = flow != nil
             if let checkin = firstCheckin { openCheckin(checkin) }
             firstCheckin = nil
+        // What was open was that account's, and none of it comes back.
+        case .deleting, .deleted: if was == .ready { startOver() }
         case .booting, .onboarding: break
         }
         overlays.settle()
@@ -261,6 +263,9 @@ import TrackerKit
         case .signedOut:
             // A legal page is a sheet over what is showing.
             if let legal = LegalPage.of(path: next) { legalPage = legal } else { visitor = DeepLink.visitor(next) }
+        case .deleting, .deleted:
+            // The legal pages open over either.
+            if let legal = LegalPage.of(path: next) { legalPage = legal } else { address = next }
         case nil, .booting, .onboarding: address = next
         }
     }

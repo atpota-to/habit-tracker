@@ -45,6 +45,9 @@ import Observation
     public internal(set) var groups: [Group] = []
     /// The members of each space asked about; empty too when the host wouldn't say.
     public internal(set) var membersBySpace: [String: [Member]] = [:]
+    /// The spaces whose members the host didn't say when last asked: nobody
+    /// there isn't the same as nobody in it.
+    public internal(set) var membersUnread: Set<String> = []
     /// Each group's name. A space with nil has none, or its name is being
     /// read; one not here hasn't been asked for.
     public internal(set) var labelsBySpace: [String: String?] = [:]
@@ -163,6 +166,7 @@ import Observation
             $0.personal = nil
             $0.groups = []
             $0.membersBySpace = [:]
+            $0.membersUnread = []
             $0.labelsBySpace = [:]
             $0.busy = false
             $0.error = nil
@@ -175,6 +179,13 @@ import Observation
     public func forgetCache(of did: String) {
         guard !did.isEmpty, did != account?.did else { return }
         host?.kv.setString(nil, forKey: Self.cacheKey(did))
+    }
+
+    /// The spaces this device kept the addresses of, for an account whether
+    /// it is bound or not.
+    func kept(of did: String) -> [String] {
+        guard let host, let kept = Kept(host.kv.string(forKey: Self.cacheKey(did))) else { return [] }
+        return [kept.personal].compactMap(\.self) + kept.groups.map(\.uri)
     }
 
     /// `refreshSpaces`: asks again whether spaces work, then lists them.
@@ -373,10 +384,23 @@ import Observation
     @discardableResult
     public func loadMembers(_ space: String) async -> [Member] {
         guard let account, !space.isEmpty else { return [] }
-        let members = (try? await account.service.listMembers(space)) ?? []
+        let answer = try? await account.service.listMembers(space), members = answer ?? []
         guard isCurrent(account) else { return [] }
-        update { $0.membersBySpace[space] = members }
+        update {
+            $0.membersBySpace[space] = members
+            if answer == nil { $0.membersUnread.insert(space) } else { $0.membersUnread.remove(space) }
+        }
         return members
+    }
+
+    /// The groups this account made, with how many are in each, itself too:
+    /// nil where nobody could see. Said before the account's data is deleted,
+    /// and its groups with it (docs/design/account-deletion.md §6).
+    public var ownGroups: [DeletionGroup] {
+        groups.filter(\.mine).map { group in
+            let members = membersUnread.contains(group.uri) ? nil : membersBySpace[group.uri]
+            return DeletionGroup(name: groupName(group.uri), people: members.map { Set($0.map(\.did) + [group.authority]).count })
+        }
     }
 
     /// Lets someone in, or changes what they may do.

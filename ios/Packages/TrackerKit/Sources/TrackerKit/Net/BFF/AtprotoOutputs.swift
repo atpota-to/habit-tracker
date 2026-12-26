@@ -161,7 +161,7 @@ extension JSONValue {
         return o
     }
 
-    fileprivate static func unanswered(_ method: String) -> XRPCError {
+    static func unanswered(_ method: String) -> XRPCError {
         XRPCError(status: nil, code: nil, message: "\(method) wasn't answered")
     }
 

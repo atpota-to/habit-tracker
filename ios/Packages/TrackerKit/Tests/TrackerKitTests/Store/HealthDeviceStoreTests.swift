@@ -32,6 +32,8 @@ import Testing
             data = nil
         }
         func removeAside() throws { aside = nil }
+        func readAside() throws -> Data? { aside }
+        func writeAside(_ data: Data) throws { aside = data }
         var state: HealthDeviceState { .decode(data) }
     }
 

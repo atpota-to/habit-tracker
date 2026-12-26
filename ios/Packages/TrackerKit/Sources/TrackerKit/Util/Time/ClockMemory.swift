@@ -38,6 +38,14 @@ public struct ClockMemory: Sendable {
         store.setString(String(decoding: data, as: UTF8.self), forKey: Self.key)
     }
 
+    /// An account was erased from this device: its entry goes, the others stay.
+    public func forget(did: String) {
+        var next = map()
+        guard next.removeValue(forKey: did) != nil else { return }
+        guard !next.isEmpty, let data = try? TrackerJSON.encode(.object(next)) else { return store.setString(nil, forKey: Self.key) }
+        store.setString(String(decoding: data, as: UTF8.self), forKey: Self.key)
+    }
+
     private func map() -> JSONObject {
         guard let raw = store.string(forKey: Self.key),
               let parsed = try? TrackerJSON.decode(Data(raw.utf8)) else { return [:] }
