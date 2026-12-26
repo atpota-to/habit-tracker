@@ -64,7 +64,7 @@ struct ProfileProbeTests {
         #expect(await FirstRunProfile.probeBskyProfile(repo, did: nil) == .failed)
         #expect(await FirstRunProfile.probeBskyProfile(repo, did: "") == .failed)
         #expect(repo.calls.isEmpty)
-        // An answer with no record in it wasn't read (`getRecord` throws; the JS says `absent`).
+        // An answer with no record in it wasn't read (`getRecord` throws).
         #expect(await FirstRunProfile.probeBskyProfile(ScriptedRepoAgent { _ in ["uri": "at://x"] }, did: Self.me) == .failed)
     }
 }

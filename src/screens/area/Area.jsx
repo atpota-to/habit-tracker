@@ -31,7 +31,7 @@ import { Link, Navigate, useParams } from 'react-router-dom'
 import { Button, Empty, IconButton, Icons, Loading, Menu, PrivacyNote, RowIcon, Skeleton, SkeletonRow } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
-import { AREAS_PATH, go, profilePath, useBack } from '../../app/nav.js'
+import { AREAS_PATH, go, profilePath, useBack, useLeaveRecord } from '../../app/nav.js'
 import { spaceOf, useAreaPartsState, usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
@@ -225,6 +225,7 @@ function AreaPage({ uri, did, back }) {
   const { online } = useSync()
   const { running, liveFor } = useTrackerClock()
   const area = useArea(uri, { now, did })
+  const leave = useLeaveRecord(uri, AREAS_PATH)
   const { folder, model, drawn, items } = area
   // Private trackers set aside, counted: still loading where the personal
   // space can be read on this device, else not available here (Trackers'
@@ -414,7 +415,7 @@ function AreaPage({ uri, did, back }) {
         onClose={() => setSheet(null)}
         areaName={name}
         trackers={trackerCount}
-        onDelete={() => area.deleteArea({ leave: () => go(AREAS_PATH, { replace: true }) })}
+        onDelete={() => leave(area.deleteArea)}
       />
     </Screen>
   )

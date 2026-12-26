@@ -148,7 +148,7 @@ extension TrackerStore {
         }
         if mayCopy, let copy {
             let queued = queuedPast(of: uri).count, isAgreed = copy.copyPast && copy.pastCopiedAt == nil
-            let left = queued + (isAgreed || copy.picked != nil ? pastToCopy(linked, copy, limit: .max).count : 0)
+            let left = queued + (isAgreed || copy.picked != nil ? countPastToCopy(linked, copy) : 0)
             out.isCopying = queued > 0 || isAgreed || left > 0 || !wanted.isDisjoint(with: copy.picked ?? [])
             out.left = left
         }

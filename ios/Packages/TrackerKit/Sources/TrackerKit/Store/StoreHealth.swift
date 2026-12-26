@@ -237,4 +237,7 @@ struct HealthView {
     var glance: [String: [RepoRecord]]
     /// Those Apple Health has a part in.
     var rows: [String: Rows] = [:]
+    /// How many of a tracker's rows are still to copy, once it was asked for
+    /// (`countPastToCopy`).
+    var toCopy: [String: Int] = [:]
 }

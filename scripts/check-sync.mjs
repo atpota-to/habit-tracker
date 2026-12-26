@@ -219,6 +219,7 @@ class Host {
               await this.reads?.(collection, null, rkey)
               const value = this.get(collection, rkey)
               if (!value) throw xrpc(400, 'Could not locate record', 'RecordNotFound')
+              if (this.empty === collection) return { data: {} }
               return { data: { uri: `at://${this.did}/${collection}/${rkey}`, cid: this.cids.get(`${collection}/${rkey}`), value: structuredClone(value) } }
             },
             describeRepo: async () => ({ data: { collections: [] } }),
@@ -543,7 +544,7 @@ check('…by the next page, when this one went before it could', async () => {
   await d.store.connectTracker(d.tracker(uri), { collection: PLAY, metric: 'count', dateField: 'playedTime', filters: [{ path: 'artist', op: 'eq', equals: 'B' }] })
   await d.settle()
   eq(d.days(uri), { '2026-09-01': 1, '2026-10-10': 1, '2026-10-11': 1 }, 'not yet')
-  const kept = () => JSON.parse(d.local.get(`tracker-cache-v2-${w.did}`)).recount
+  const kept = () => JSON.parse(d.local.get(`tracker-only-here-${w.did}`)).recount
   await d.open()
   eq([d.days(uri), kept()], [{ '2026-09-01': 1, '2026-10-10': 1, '2026-10-11': 1 }, [uri]], 'nor by a page that can’t read it either')
   w.host.reads = null
@@ -556,7 +557,42 @@ check('…by the next page, when this one went before it could', async () => {
   d.close()
 })
 
-check('…and not of one disconnected since, nor by a snapshot that says nothing of it', async () => {
+/** Another tab on the same device as `d`, open beside it. */
+const tabOf = async (w, d) => {
+  const tab = w.device()
+  Object.assign(tab, { local: d.local, idb: d.idb, online: d.online })
+  return tab.open()
+}
+
+check('…though another tab has saved what it knows since', async () => {
+  const w = world({ records: { [TC.number]: { listens: connected({ metric: 'distinct', field: 'artist' }), water: WATER } } })
+  const uri = w.uri('number', 'listens')
+  plays(w.host, range('2026-09-01', '2026-10-17'), 100, (d, i) => (i < 3 && ['2026-10-10', '2026-10-12'].includes(d) ? 'B' : 'A'))
+  for (const [x, value] of [['2026-09-01', 1], ['2026-10-10', 1], ['2026-10-11', 1]]) await counted(w.host, uri, x, value)
+  const d = await w.device().open()
+  const tab = await tabOf(w, d)
+  w.host.reads = async (c) => {
+    if (c === PLAY) throw xrpc(502, 'down')
+  }
+  await d.store.connectTracker(d.tracker(uri), { collection: PLAY, metric: 'count', dateField: 'playedTime', filters: [{ path: 'artist', op: 'eq', equals: 'B' }] })
+  await d.settle()
+  d.close()
+  await tab.store.logNumber(tab.tracker(w.uri('number', 'water')), 3)
+  await tab.settle()
+  w.host.reads = null
+  await d.open()
+  eq(d.days(uri), { '2026-09-01': 1, '2026-10-10': 3, '2026-10-12': 3 })
+  // Counted: the tab that saw nothing of it doesn't have it done again.
+  await tab.store.logNumber(tab.tracker(w.uri('number', 'water')), 4)
+  await tab.settle()
+  await counted(w.host, uri, '2026-10-14', 2)
+  await d.open()
+  eq(d.days(uri), { '2026-09-01': 1, '2026-10-10': 3, '2026-10-12': 3, '2026-10-14': 2 }, 'once is all')
+  d.close()
+  tab.close()
+})
+
+check('…and not of one disconnected since, nor by a device whose note of it is damaged', async () => {
   const w = world({ records: { [TC.number]: { listens: connected() } } })
   const uri = w.uri('number', 'listens')
   const d = await w.device().open()
@@ -566,13 +602,12 @@ check('…and not of one disconnected since, nor by a snapshot that says nothing
   await d.store.connectTracker(d.tracker(uri), { collection: PLAY, metric: 'distinct', field: 'artist', dateField: 'playedTime' })
   await d.store.disconnectTracker(d.tracker(uri))
   await d.settle()
-  const at = `tracker-cache-v2-${w.did}`
-  const held = JSON.parse(d.local.get(at))
-  eq(held.recount, [])
-  for (const recount of [undefined, null, 7, [3, null]]) {
-    d.local.set(at, JSON.stringify({ ...held, recount }))
+  const at = `tracker-only-here-${w.did}`
+  eq(JSON.parse(d.local.get(at)).recount, [])
+  for (const bad of ['{', 'null', '7', '[]', '{"recount":7,"clock":3}', '{"recount":[3,null]}']) {
+    d.local.set(at, bad)
     await d.open()
-    eq([d.state.status, d.state.trackers.length], ['ready', 1], show(recount))
+    eq([d.state.status, d.state.trackers.length, d.state.runningTimer], ['ready', 1, null], bad)
   }
   d.close()
 })
@@ -1072,6 +1107,40 @@ check('…a space’s host with no such method has said so, and one that is away
 // ==== private parts, spaces =====================================================
 const personalOf = (did) => `at://${did}/space/to.atpota.tracker.personal/self`
 
+check('a clock only this device has: another tab’s save doesn’t end it, and one it ended stays ended', async () => {
+  const w = world({ records: { [TC.number]: { water: WATER } } })
+  const space = personalOf(w.did)
+  const uri = `${space}/${w.did}/${TC.time}/focus`
+  w.host.spaces.set(`${space}|${TC.time}/focus`, { $type: TC.time, name: 'Focus', inputMethod: 'clock', createdAt: '2026-10-01T10:00:00.000Z' })
+  const spaces = { status: 'ready', supported: true, reason: null, personal: space, groups: [] }
+  globalThis.__spaces = spaces
+  const d = await w.device().open()
+  const tab = await tabOf(w, d)
+  const drink = async (n) => {
+    await tab.store.logNumber(tab.tracker(w.uri('number', 'water')), n)
+    await tab.settle()
+  }
+  await d.store.startClock(d.tracker(uri))
+  const { startedAt } = d.state.runningTimer
+  await drink(1)
+  d.close()
+  await d.open()
+  eq(d.state.runningTimer?.startedAt, startedAt, 'after a reload')
+  // Stopped in the tab that opened with it, while the first still shows it.
+  await tab.open()
+  eq(tab.state.runningTimer?.startedAt, startedAt, 'in a tab opened since')
+  pass(HOUR)
+  await tab.store.stopClock()
+  await tab.settle()
+  await d.store.logNumber(d.tracker(w.uri('number', 'water')), 2)
+  await d.settle()
+  await d.open()
+  eq(d.state.runningTimer, null, 'stopped')
+  eq([...w.host.spaces.values()].filter((v) => v.startedAt).map((v) => [v.startedAt, v.value]), [[startedAt, 3600]], 'its hour is there once')
+  d.close()
+  tab.close()
+})
+
 check('an edit made with the clock set back keeps its private value apart from the one waiting', async () => {
   const w = world({
     records: { [TC.dataset]: { ride: { name: 'Ride', inputMethod: 'form', visibility: 'public', fields: [{ key: 'km', label: 'Distance', type: 'number' }, { key: 'hr', label: 'Heart rate', type: 'number', visibility: 'private' }] } } },
@@ -1324,6 +1393,30 @@ check('…nor while a server in front of the host answers 404 for it', async () 
   p.close()
 })
 
+check('…nor by an answer with no record in it', async () => {
+  const p = await pair()
+  await p.phone.go(false)
+  await p.pad.store.createTracker('time', { name: 'Fresh', inputMethod: 'clock' })
+  await p.pad.settle()
+  const fresh = p.pad.state.trackers.find((t) => t.value.name === 'Fresh')
+  await p.pad.store.startClock(fresh)
+  await p.pad.settle()
+  pass(10 * MIN)
+  await p.start('focus', p.phone)
+  pass(10 * MIN)
+  p.w.host.empty = TC.time
+  p.w.host.reads = async (c, _, rkey) => {
+    if (c === TC.time && !rkey) throw xrpc(502, 'down')
+  }
+  await p.phone.go(true)
+  eq([nameOf(p.w.host.get(TIMER, 'self').tracker), p.sessions()], [fresh.rkey, []])
+  p.w.host.empty = p.w.host.reads = null
+  await p.refresh(p.phone, p.pad)
+  await p.refresh(p.phone, p.pad)
+  eq([p.running(), p.sessions()], [['focus', 'focus', 'focus'], [`${fresh.rkey} 0+10`]])
+  p.close()
+})
+
 check('…and one gone from a host that has its own words for it holds nothing up', async () => {
   const p = await pair()
   await p.phone.go(false)
@@ -1462,6 +1555,7 @@ check('…and one chosen for a clock whose start hasn’t gone yet goes with it'
   p.phone.store.setClockCategory('Reading')
   await p.phone.settle()
   eq(p.w.host.get(TIMER, 'self').category, 'Reading')
+  pass(10 * MIN) // under half a second is no session
   await p.phone.store.stopClock()
   await p.phone.settle()
   eq([p.running(), p.sessions().length], [[null, null, null], 1])
