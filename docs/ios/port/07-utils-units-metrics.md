@@ -458,6 +458,8 @@ Out-of-scope deps: `scale.fromStored`, `scale.toStored` (01).
 | `inputText` | `(t, display, opts = {}) → string` | a display number as an input field's text (ungrouped) |
 | `typedToStored` | `(t, display, { seeds = [], ...opts } = {}) → integer \| null` | a typed number to the stored integer, keeping a seed's |
 | `storedDelta` | `(t, display, opts = {}) → integer \| null` | a typed amount to add, as a stored delta |
+| `storedZero` | `(t, opts = {}) → number` | the stored integer a reader's 0 is: 0, but -1778 for 0 °F |
+| `pickReading` | `(t, pick, opts = {}) → number` | a quick pick's stored figure as the reading it prints from: an add pick counted from the reader's 0 |
 
 Private but load-bearing: `valueOf(t)`, `finite(x)`.
 
@@ -1192,6 +1194,9 @@ storedDelta(t, display, opts): !finite(display) → null
   differs in the low bits once the difference passes 2^53
   (62549994824590226 against the JS's 62549994824590224 at
   1125899906842624 °F, an imperial viewer).
+- **`pickReading`** is `stored + storedZero` for a pick that adds, else
+  `stored`: `{ value: 56, op: 'add' }` prints `1 °F`, never `33 °F`
+  (`measuredFigureStored` over a difference would read it as a temperature).
 - **Stored figures are `Int?`** in Swift (2.1.1): where the JS's stored
   integer is at or past 2^63 (an absurd input such as 1e300 typed), or
   NaN or ±∞, Swift gives nil (as `displayToStored` gives in the JS for
@@ -2366,6 +2371,9 @@ public enum FigureHelpers {
                                      _ opts: FigureOpts = .init(), viewer: UnitsViewer) -> Int?
     public static func storedDelta(_ t: FigureHolder?, _ display: JSONValue?, _ opts: FigureOpts = .init(),
                                    viewer: UnitsViewer) -> Int?
+    public static func storedZero(_ t: FigureHolder?, _ opts: FigureOpts = .init(), viewer: UnitsViewer) -> Double
+    public static func pickReading(_ t: FigureHolder?, _ pick: JSONObject, _ opts: FigureOpts = .init(),
+                                   viewer: UnitsViewer) -> Double
     /// x != null && x !== '' && isFinite(Number(x)).
     static func finite(_ x: JSONValue?) -> Bool
 }
@@ -4663,4 +4671,7 @@ day" target of `'abc'` is written as 0 and rides `fields.metrics`.
 `../web-faults.md` §2 has each. Here: fact 23 (a free amount connected at another
 precision moves its quick picks and entry bounds too, where the notes above
 say they are not in the patch). The web reads a unit's name, a metric's
-targets and a column's settings by their own keys now, as here (C-179).
+targets and a column's settings by their own keys now, as here (C-179). The
+second round: `storedZero` and `pickReading` (§2.3), for a quick pick that adds
+to a temperature, and a target's unit beside a 1 where a source is counted
+(`MetricRow`'s stepper: `1 post`).

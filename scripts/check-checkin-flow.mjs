@@ -939,7 +939,12 @@ group('a workout: its card and its moving time (P8.5, D-28)', () => {
     eq(draftToFields(cols, { ...blankDraft(cols), distance: '10,2' }, { tracker: wRun }), [{ key: 'distance', value: 10200000 }], 'a decimal comma: 10,2 km is 10.2')
     const weight = [{ key: 'kg', label: 'Weight', type: 'number', scale: 1, required: true }]
     eq([draftToFields(weight, { kg: '62,5' }), missingRequired(weight, { kg: '62,5' }), draftToFields(weight, { kg: 'lots' })], [[{ key: 'kg', value: 625 }], [], []], 'in a plain column too')
+    const steps = [{ key: 'n', label: 'Steps', type: 'number', scale: 0, required: true }]
+    const typedIn = (locale) => ['1,500', '12,000', '1,234.5', '7,5', '1.500'].map((n) => draftToFields(steps, { n }, { locale })[0]?.value ?? null)
+    eq([typedIn('en-US'), typedIn('de-DE')], [[1500, 12000, 1235, 8, 2], [2, 12, null, 8, 1500]], 'grouped as the viewer’s language groups, it is that number')
+    eq(draftToFields(cols, { ...blankDraft(cols), distance: '1,234.5' }, { tracker: wRun, locale: 'en-US' }), [{ key: 'distance', value: 1234500000 }], 'a measured column too: 1,234.5 km')
     const [km, mi] = [{ system: 'metric' }, { system: 'imperial' }]
+    eq(draftInSystem(wRun, cols, { ...blankDraft(cols), distance: '1,500' }, null, { ...km, locale: 'en-US' }, mi).distance, '932.06', 'units changed over 1,500 km typed')
     const inMiles = (distance, seed) => draftInSystem(wRun, cols, { ...blankDraft(cols), distance, moving: '52:10' }, seed, km, mi)
     eq([inMiles('10.2'), inMiles('10,2')].map((x) => [x.distance, x.moving]), [['6.34', '52:10'], ['6.34', '52:10']], 'units changed over an open form: its distance is moved, a decimal comma too')
     eq(draftInSystem(wRun, cols, inMiles('10.2', tenK), tenK, mi, km).distance, '10.2', 'and back to the figure it was filled from')

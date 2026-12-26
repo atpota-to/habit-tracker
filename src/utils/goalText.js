@@ -1,10 +1,10 @@
 // A goal in words (pure): the spec-grammar line a pasted spec reads back, the
-// clause a tracker's spec line carries, the plain sentence a settings row
-// prints, and the per-day pace a summing goal works out to.
+// clause a tracker's spec line carries, and the plain sentence a settings row
+// prints.
 //
 // Salvaged from `components/mt/spec.js#goalLine`, `soloView.js`
 // (`specLine`, `goalClause`, `runOut`) and `trackSettingsView.js`
-// (`goalWords`, `paceWords`, `readTarget`). Copy follows
+// (`goalWords`, `readTarget`). Copy follows
 // docs/design/spec.md §7: durations as "1h 06m", "3 times a week" rather than
 // "3×", plain words for input methods, no em dashes. A goal's day (its
 // deadline, its start) is read by dates.js#stampDay: a day stamp's date
@@ -286,26 +286,6 @@ export function goalWords(tracker, goal, { now = new Date() } = {}) {
   if (dayText(from, now)) bits.push(`from ${dayText(from, now)}`)
   if (dayText(stampDay(g.deadline), now)) bits.push(`by ${dayText(stampDay(g.deadline), now)}`)
   return bits.join(' · ')
-}
-
-const PER_DAY = { day: 1, week: 7, month: 30.4, year: 365 }
-
-/**
- * "2.9 km a day": what a periodic SUM goal works out to per day, or '' when
- * it has no per-day reading (a streak, a latest or mean target, a duration,
- * an all-time total, a daily period).
- */
-export function paceWords(tracker, goal) {
-  if (!goal || goal.type !== 'reach' || goal.aggregation !== 'sum') return ''
-  if (!goal.period || !PER_DAY[goal.period] || goal.period === 'day') return ''
-  if (substrateOf(tracker) === 'time') return ''
-  const target = fromStored(Number(goal.targetValue) || 0, goalScaleOf(tracker?.value || {}, goal))
-  const per = target / PER_DAY[goal.period]
-  if (!Number.isFinite(per) || per <= 0) return ''
-  const o = goalFigureOpts(tracker, goal)
-  if (o) return `${measuredFigure(tracker, per, o)} a day`
-  const { unit } = goalMeasure(tracker, [], goal)
-  return `${formatNum(Math.round(per * 10) / 10)}${unit ? ` ${unit}` : ''} a day`
 }
 
 /** "8.0 km": a target with its unit, in the measure's own voice ('' without a value). */

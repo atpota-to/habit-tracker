@@ -40,6 +40,7 @@ import { buildFeed } from '../src/utils/feed.js'
 import * as U from '../src/utils/units.js'
 import { TRACKER_COLLECTIONS, buildAtUri } from '../src/services/trackerService.js'
 import * as O from '../src/utils/friendsOccurrences.js'
+import { dayIso, phaseOf, whenWords } from '../src/utils/groups.js'
 import * as B from '../src/utils/friendsBluesky.js'
 import { PROFILE_TABS as ROUTED_TABS, parseRecordRoute } from '../src/utils/permalinks.js'
 import { notificationTitle } from '../src/utils/youNotifications.js'
@@ -631,6 +632,24 @@ check('upcoming and ended challenges, and the featured one', () => {
   eq(list.map((e) => e.name), ['Soon', 'November', 'Just ended'], 'a long-ended one drops off')
   eq(G.featuredChallenge(list).name, 'Soon')
   eq(G.featuredKicker(G.featuredChallenge(list), 'en-GB'), 'Public challenge · starts Sunday 25 October')
+})
+
+check('the strip counts a challenge’s days as Groups does, all day', () => {
+  // As stored: noon UTC on each of its days (groups.js#dayIso).
+  const c = { uri: `at://x/${TRACKER_COLLECTIONS.challenge}/edge`, value: { name: 'Edge', startDate: dayIso('2026-10-10'), endDate: dayIso('2026-10-20') } }
+  const at = (day, h) => {
+    const [y, m, d] = day.split('-').map(Number)
+    const now = new Date(y, m - 1, d, h, 30)
+    const [e] = G.challengeEntries({ challenges: [c], now })
+    eq([e.lifecycle, e.when], [phaseOf(c.value, now), whenWords(c.value, now)], `${day} at ${h}`)
+    return e.when
+  }
+  const allDay = (day) => [...new Set(Array.from({ length: 24 }, (_, h) => at(day, h)))]
+  eq(allDay('2026-10-08'), ['Starts in 2 days'])
+  eq(allDay('2026-10-09'), ['Starts tomorrow'])
+  eq(allDay('2026-10-10'), ['10 days left'])
+  eq(allDay('2026-10-20'), ['Ends today'])
+  eq(allDay('2026-10-21'), ['Ended'])
 })
 
 check('figures: a rank, your own reading, a streak, nothing yet', () => {

@@ -172,9 +172,6 @@ public struct GoalCards: Sendable {
         }
     }
 
-    /// `countUnit(shape)`: what a count counts, "runs", "notes", "matches".
-    public var countsIn: String { GoalText.countNouns(shape.tracker).many }
-
     /// Goal on: the select's value ("" when what it was on is gone) and its
     /// options; nil where there is nothing to choose between.
     public struct Binding: Sendable, Hashable {

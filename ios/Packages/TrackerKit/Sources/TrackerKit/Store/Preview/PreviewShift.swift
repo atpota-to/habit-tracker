@@ -42,6 +42,13 @@ struct PreviewShift {
         if let space = row.space { out.space = address(space) }
         out.rkey = key(of: row.uri, did: row.did, collection: row.collection, rkey: row.rkey)
         out.value = moved(row.value)
+        if row.collection == TrackerCollection.challenge.nsid {
+            // Its days are stored at their noon in UTC, wherever it is.
+            for name in ["startDate", "endDate"] {
+                guard let stamp = row.value[name]?.stringValue, stamp.hasSuffix("T12:00:00.000Z") else { continue }
+                out.value[name] = .string("\(day(String(stamp.prefix(10))))T12:00:00.000Z")
+            }
+        }
         if row.collection == TrackerCollection.entry.nsid {
             keepLength(of: row.value, in: &out.value)
             // A connected tracker's day is written at its noon in UTC, wherever it is.

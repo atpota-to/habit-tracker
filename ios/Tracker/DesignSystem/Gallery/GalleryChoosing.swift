@@ -351,6 +351,7 @@ private struct GalleryChipRadios: View {
 private struct GallerySteppers: View {
     @State private var goal = 5.5
     @State private var coffee = 2.0
+    @State private var lifted = 1250.5
 
     var body: some View {
         GalleryGroup("Stepper", on: .page) {
@@ -359,6 +360,9 @@ private struct GallerySteppers: View {
                     .padding(Space.s4)
                     .background(Palette.sunken, in: .rounded(Radius.choice))
                 ConceptStepper(value: $coffee, range: 0...3, unit: "cups", label: "Coffee limit", surface: .page)
+                ConceptStepper(
+                    value: $lifted, step: 5, decimals: 1, unit: "kg", label: "Lifted in kg",
+                    format: { Units.formatNumberIn($0, "kg", trim: true) }, surface: .page)
             }
         }
     }

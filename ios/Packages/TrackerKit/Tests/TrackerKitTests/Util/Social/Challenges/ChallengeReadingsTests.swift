@@ -220,21 +220,19 @@ import Testing
         #expect(at(150, 400) == "Behind the pace, 17.9 km a day gets you there.")
     }
 
-    /// Two readings of a window, and a phase passed as a lifecycle (fact 5).
+    /// A phase passed as a lifecycle.
     @Test func phaseAsLifecycle() {
-        func both(_ start: String, _ end: String) -> (phase: String?, lifecycle: String?) {
-            let v = Self.window(start, end), w = R.challengeWindow(v, now: B.NOW, cal: B.cal)
-            return (R.whenText(ChallengeLifecycle(Groups.phaseOf(v, now: B.NOW, cal: B.cal)), w),
-                    R.whenText(Challenge.lifecycle(v, now: B.NOW, cal: B.cal), w))
+        func said(_ start: String, _ end: String) -> String? {
+            let v = Self.window(start, end)
+            return R.whenText(ChallengeLifecycle(Groups.phaseOf(v, now: B.NOW, cal: B.cal)), R.challengeWindow(v, now: B.NOW, cal: B.cal))
         }
-        // The last day: UTC midnight has ended what the reader's day has not.
-        #expect(both("2026-10-01", "2026-10-18") == ("Ends today", nil))
+        #expect(said("2026-10-01", "2026-10-18") == "Ends today")
         let v = Self.autumn(#"{"type":"reach","aggregation":"sum","targetValue":400}"#, "2026-10-01", "2026-10-18")
         let s = Self.reach(390, 400)
         #expect(Self.pace(v, s, ChallengeLifecycle(Groups.phaseOf(v, now: B.NOW, cal: B.cal)), withTarget: true) == "On pace, 10 km today reaches 400 km.")
-        #expect(Self.pace(v, s, Challenge.lifecycle(v, now: B.NOW, cal: B.cal), withTarget: true) == "")
-        #expect(both("2026-10-01", "2026-10-31") == ("13 days left", "13 days left") && both("2026-11-01", "2026-11-30") == ("Starts in 14 days", "Starts in 14 days"))
-        #expect(both("2026-09-01", "2026-09-30") == (nil, nil) && both("2026-10-19", "2026-10-25") == ("Starts in 1 day", "Starts in 1 day"))
+        #expect(Self.pace(v, s, .ended, withTarget: true) == "", "read as ended, it would have said nothing")
+        #expect(said("2026-10-01", "2026-10-31") == "13 days left" && said("2026-11-01", "2026-11-30") == "Starts in 14 days")
+        #expect(said("2026-09-01", "2026-09-30") == nil && said("2026-10-19", "2026-10-25") == "Starts in 1 day")
     }
 
     /// A tracker whose column went private reads nothing anywhere (P8.3).

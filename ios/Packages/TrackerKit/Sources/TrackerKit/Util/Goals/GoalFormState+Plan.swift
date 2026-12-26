@@ -145,7 +145,7 @@ public extension GoalFormState {
 
     // MARK: What the plan reads
 
-    /// `planLook(gf, ctx, countsIn)`: a checkpoint's stepper is the goal
+    /// `planLook(gf, ctx)`: a checkpoint's stepper is the goal
     /// amount's own (a time tracker's in hours).
     struct PlanLook: Sendable, Hashable {
         public let stepper: GoalStepper
@@ -170,12 +170,12 @@ public extension GoalFormState {
         /// A figure with its unit, for the marks: "24 books", "100h 30m".
         public func figure(_ value: Double, locale: Locale) -> String {
             if hours { return DurationText.formatDurationPadded(jsRound(value * 3600)) }
-            let text = stepper.text(value, locale: locale)
-            return stepper.unit.isEmpty ? text : "\(text) \(stepper.unit)"
+            let text = stepper.text(value, locale: locale), unit = stepper.unit(for: value)
+            return unit.isEmpty ? text : "\(text) \(unit)"
         }
     }
 
-    func planLook(countsIn: String) -> PlanLook {
+    var planLook: PlanLook {
         if isTime {
             return PlanLook(stepper: GoalStepper(step: 1, min: 0, max: Self.timeHours["all"], unit: "h"), down: false,
                             target: Self.number(form.targetHours) + Self.number(form.targetMinutes) / 60, hours: true)
@@ -183,7 +183,8 @@ public extension GoalFormState {
         let measured = isCount ? nil : Self.measuredStepper(context)
         let stepper = GoalStepper(step: measured?.step ?? (isCount || context.scale == 0 ? 1 : 0.5),
                                   decimals: measured?.decimals, min: 0, max: context.bounds?.max,
-                                  unit: isCount ? countsIn : context.unit, format: measured?.format ?? .plain)
+                                  unit: GoalFormModel.goalUnit(context, 2), one: GoalFormModel.goalUnit(context, 1),
+                                  format: measured?.format ?? .plain)
         return PlanLook(stepper: stepper, down: !isCount && form.direction == "decrease",
                         target: Self.number(form.targetValue), hours: false)
     }

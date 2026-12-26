@@ -17,8 +17,8 @@
 //
 // A WINDOW IS CALENDAR DAYS (fact 6). `dayOf` takes the date part as it is
 // written, whatever the zone, and `phaseOf` compares day keys, so a challenge
-// runs all of its last day for everyone. `Challenge.lifecycle` compares
-// instants and ends it early: two readings, kept apart (fact 5).
+// runs all of its last day for everyone, on every screen (what it stores is
+// noon UTC on each: compared as an instant, it would end at noon).
 //
 // A TRACKER THAT STOPPED COUNTING HAS NO FIGURE (P8.3, fact 20): `standingFor`
 // and `boardSelfValue` answer nil for a stopped status before anything else.
@@ -61,8 +61,7 @@ public struct RankedRow: Sendable, Hashable, Identifiable {
 }
 
 /// A phase where a lifecycle is read (`ChallengeReadings.paceLine`,
-/// `whenText`): case for case, and it never fails. It converts the value only;
-/// the two readings stay two (fact 5).
+/// `whenText`): case for case, and it never fails.
 public extension ChallengeLifecycle {
     init(_ phase: Groups.Phase) {
         switch phase {

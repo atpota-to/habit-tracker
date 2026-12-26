@@ -11,22 +11,19 @@ public struct LeaderboardRow: Sendable, Hashable, Identifiable {
     public var xp: Int
     public var level: Int
     public var title: String
-    /// The worn badge's emoji; no screen draws it.
-    public var flair: String
     public var name: String
     public var handle: String
     public var avatar: String
     public var you: Bool
     public var id: String { did }
 
-    public init(rank: Int, did: String, xp: Int, level: Int, title: String, flair: String, name: String, handle: String, avatar: String,
+    public init(rank: Int, did: String, xp: Int, level: Int, title: String, name: String, handle: String, avatar: String,
                 you: Bool) {
         self.rank = rank
         self.did = did
         self.xp = xp
         self.level = level
         self.title = title
-        self.flair = flair
         self.name = name
         self.handle = handle
         self.avatar = avatar
@@ -111,7 +108,6 @@ public struct LeaderboardRow: Sendable, Hashable, Identifiable {
             let name = first(person?.displayName, person?.handle, row.handle)
             return LeaderboardRow(
                 rank: i + 1, did: row.did, xp: row.xp, level: level.level, title: level.title,
-                flair: Leveling.badgesById[row.equippedBadge]?.icon ?? "",
                 name: name.isEmpty ? "\(JSText.utf16Prefix(row.did, 16))…" : name,
                 handle: first(person?.handle, row.handle), avatar: person?.avatar ?? "", you: row.did == me)
         }

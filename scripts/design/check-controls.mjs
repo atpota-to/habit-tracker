@@ -527,6 +527,25 @@ async function actions() {
   await ctx.close()
 }
 
+// ------------------------------------------------------------ the back row
+
+// Its words give way before the buttons beside them do: a window 320 wide
+// loses 15 to a scroll bar, and a fallback font is wider.
+async function backRows() {
+  const { ctx, page } = await open('13-Lists', { phone: true })
+  const rows = await page.evaluate(() =>
+    [...document.querySelectorAll('[class*="_backRow_"]')].map((row) => {
+      row.style.width = '240px'
+      const edge = row.getBoundingClientRect().right
+      const out = [...row.querySelectorAll('*')].filter((el) => !el.closest('.sr') && el.getBoundingClientRect().right > edge + 0.5)
+      return { text: row.textContent.trim(), out: out.map((el) => `${el.tagName} ${Math.round(el.getBoundingClientRect().right - edge)}px`) }
+    }),
+  )
+  check('the gallery has back rows with buttons beside them', rows.some((r) => r.text.includes('Groups and challenges')), JSON.stringify(rows))
+  for (const r of rows) check(`the back row fits: ${r.text}`, !r.out.length, r.out.join(', '))
+  await ctx.close()
+}
+
 // ------------------------------------------------------------ the check-in
 
 async function checkin(phone) {
@@ -668,6 +687,24 @@ async function choosingMore() {
   const goal = page.getByRole('spinbutton', { name: 'Weekly goal in km' })
   await page.getByRole('button', { name: '0.5 km more' }).click()
   check('stepper: a decimal step adds 0.5', (await goal.getAttribute('aria-valuetext')) === '6.0 km', await goal.getAttribute('aria-valuetext'))
+  // A grouped figure: plain while it is typed over, and read back as the language groups (the context is en-US).
+  const steps = page.getByRole('spinbutton', { name: 'Steps a day' })
+  const figure = () => steps.inputValue()
+  check('stepper: a grouped figure at rest', (await figure()) === '12,500', await figure())
+  await steps.click()
+  check('stepper: plain, and all of it selected, once it has focus', (await figure()) === '12500' && (await steps.evaluate((el) => [el.selectionStart, el.selectionEnd].join())) === '0,5', await figure())
+  await page.keyboard.press('Tab')
+  check('stepper: left as it was, it is as it was', (await figure()) === '12,500', await figure())
+  for (const [typed, want] of [
+    ['1,500', '1,500'],
+    ['8000', '8,000'],
+  ]) {
+    await steps.click()
+    await page.keyboard.type(typed)
+    await page.keyboard.press('Enter')
+    check(`stepper: ${typed} typed is ${want}`, (await steps.getAttribute('aria-valuetext')) === `${want} steps`, await steps.getAttribute('aria-valuetext'))
+    await page.keyboard.press('Tab')
+  }
   // StarRating (D-31): one slider in halves, read as words.
   const stars = page.getByRole('slider', { name: 'Your stars' })
   const said = () => stars.getAttribute('aria-valuetext')
@@ -707,6 +744,7 @@ try {
   await choosingMore()
   await fields()
   await actions()
+  await backRows()
   await checkin(false)
   await checkin(true)
   await tiles()

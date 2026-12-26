@@ -64,6 +64,25 @@ import Testing
         #expect(G.featuredChallenge([]) == nil && G.featuredChallenge(Array(list.prefix(3))) == nil)
     }
 
+    /// The strip counts a challenge's days as Groups does, from midnight to
+    /// midnight, as stored: noon UTC on each (`Groups.dayIso`).
+    @Test(arguments: ["Europe/London", "Pacific/Auckland", "America/Los_Angeles", "Asia/Tokyo"])
+    func itsDaysAreGroups(_ zone: String) throws {
+        let cal = JSCalendar(timeZone: try #require(TimeZone(identifier: zone)))
+        let c = Self.challenge("edge", "Edge", Groups.dayIso("2026-10-10"), Groups.dayIso("2026-10-20"))
+        func allDay(_ day: Int) throws -> Set<String> {
+            Set(try (0 ..< 24).map { hour in
+                let now = cal.make(2026, 9, day, hour, 30)
+                let e = try #require(G.challengeEntries(challenges: [c], participations: [], now: now, cal: cal).first)
+                #expect(e.lifecycle == ChallengeLifecycle(Groups.phaseOf(c.challenge, now: now, cal: cal))
+                    && e.when == Groups.whenWords(c.challenge, now: now, cal: cal), "\(day) at \(hour)")
+                return e.when
+            })
+        }
+        #expect(try allDay(8) == ["Starts in 2 days"] && allDay(9) == ["Starts tomorrow"])
+        #expect(try allDay(10) == ["10 days left"] && allDay(20) == ["Ends today"] && allDay(21) == ["Ended"])
+    }
+
     @Test func discovery() {
         func open(_ c: ChallengeRef, joined: Int = 0) -> OpenChallenge {
             OpenChallenge(uri: c.uri, did: "did:plc:x", value: c.value, joined: joined)

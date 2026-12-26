@@ -9,9 +9,11 @@
  */
 process.env.TZ = 'Europe/London'
 
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import * as U from '../src/utils/units.js'
 import * as F from '../src/utils/figures.js'
+import { plainFigure, typedDigits, typedNumber } from '../src/utils/scale.js'
+import { inputText } from '../src/utils/figureHelpers.js'
 import * as MCP from '../mcp/src/units.js'
 import { buildSpaceUri, buildSpaceRecordUri } from '../src/utils/spaceUri.js'
 
@@ -326,6 +328,83 @@ group('a quick pick: a name is kept, a figure written as text converts', () => {
   ok(F.pickName(r, { label: 'Short loop' }) === 'Short loop' && F.pickName(r, { label: '10 km loop' }) === '10 km loop', 'a name is never rewritten (D-25)')
   ok(F.pickName(r, { label: '' }) === null && F.pickName(r, {}) === null, 'no label: the figure')
   ok(F.pickName(sleep, { label: '8 hrs' }) === '8 hrs', 'free text keeps any label, as before')
+})
+
+// Seeded random numbers (mulberry32), the same on every run.
+function random(seed) {
+  let a = seed
+  return () => {
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+group('a typed figure: grouped as its locale groups, else a comma is a decimal comma', () => {
+  const reads = (locale, places, cases) => {
+    for (const [text, n] of cases) ok(Object.is(typedNumber(text, { locale, places }), n), `${locale || 'no locale'}, ${places ?? 'any'} places: ${JSON.stringify(text)} is ${n}, not ${typedNumber(text, { locale, places })}`)
+  }
+  const same = [['1500', 1500], ['71.4', 71.4], ['7,5', 7.5], ['10,25', 10.25], ['0,500', 0.5], [' 12 ', 12], ['-4', -4], ['', 0], ['lots', NaN], ['1,2,3', NaN], ['1e400', Infinity]]
+  for (const l of ['en-US', 'en-GB', 'de-DE', 'fr-FR', 'hi-IN', undefined]) reads(l, 1, same)
+  for (const l of ['en-US', 'en-GB', 'hi-IN']) reads(l, 3, [['1,500', 1500], ['12,000', 12000], ['1,234.5', 1234.5], ['1,234,567', 1234567], ['-1,500', -1500], ['1,500.', 1500], ['1.500', 1.5]])
+  reads('en-US', 0, [['12,34,567', NaN], ['01,500', 1.5], ['1,50', 1.5]])
+  reads('hi-IN', 2, [['12,34,567', 1234567], ['12,34,567.25', 1234567.25], ['1,00,000', 100000]])
+  // German: a comma is the decimal sign, a point the thousands where it can only be.
+  reads('de-DE', 2, [['1,500', 1.5], ['1.500', 1500], ['12.000', 12000], ['1.234,5', 1234.5], ['1.234.567', 1234567], ['71.4', 71.4], ['0.500', 0.5]])
+  for (const places of [3, 6, undefined]) reads('de-DE', places, [['1.500', 1.5], ['1.500,5', 1500.5], ['1.234.567', 1234567]])
+  for (const space of [' ', '\u00a0', '\u202f', '\u2009']) reads('fr-FR', 2, [[`1${space}500`, 1500], [`1${space}234${space}567,5`, 1234567.5], [`12${space}000.5`, 12000.5]])
+  reads('fr-FR', 2, [['1,500', 1.5]])
+  reads('de-CH', 2, [["1'500.5", 1500.5], ['1’500', 1500]])
+  reads('sv-SE', 0, [['\u22121 500', -1500]])
+  reads('ar-EG', 2, [['١٬٥٠٠٫٥', 1500.5], ['٧٫٥', 7.5]])
+  reads('mr-IN', 2, [['१,५००', 1500]])
+  reads(undefined, 2, [['1,500', 1.5]])
+  reads('not a locale', 2, [['1,500', 1.5]])
+  ok(typedNumber(5.5) === 5.5 && typedNumber(null) === 0 && Number.isNaN(typedNumber(undefined)), 'what isn’t text is what Number() has it as')
+  ok(typedDigits('1.250 km', { locale: 'de-DE', places: 0 }) === '1250' && typedDigits('1,5a', { places: 1 }) === '1,5' && typedDigits('٢٥', { locale: 'ar-EG' }) === '25', 'a stepper takes digits, and a sign where it has places')
+})
+
+group('a typed figure: what a field is filled with reads back, whoever reads it', () => {
+  const next = random(17)
+  const bad = []
+  let n = 0
+  for (const locale of ['en-US', 'en-GB', 'de-DE', 'fr-FR', 'hi-IN', 'de-CH', 'sv-SE', 'ar-EG']) {
+    const printed = (v, places) => v.toLocaleString(locale, { maximumFractionDigits: places })
+    for (let i = 0; i < 2000; i++) {
+      const places = Math.floor(next() * 7)
+      const v = Number(((next() < 0.2 ? -1 : 1) * next() * 10 ** Math.floor(next() * 8)).toFixed(places))
+      const fills = [plainFigure(v, places), v.toFixed(places)]
+      // And as the language writes it, but for the one text German has two ways ("1.500").
+      if (!(locale === 'de-DE' && places >= 3 && /^-?\d+\.\d{3}$/.test(printed(v, places)))) fills.push(printed(v, places))
+      if (/^(en|hi)/.test(locale)) fills.push(v.toLocaleString('en-US', { maximumFractionDigits: places }))
+      for (const text of fills) {
+        n++
+        if (typedNumber(text, { locale, places }) !== v) bad.push(`${locale} ${places}: ${text} for ${v}`)
+      }
+    }
+    for (const id of U.DIMENSION_ORDER) {
+      for (const unit of U.DIMENSIONS[id].units) {
+        const t = { uri: `at://${ME}/to.atpota.tracker.number/3kd`, value: { inputMethod: 'value', dimension: id, unitOverride: unit } }
+        U.setUnitsViewer({ did: ME })
+        for (let i = 0; i < 40; i++) {
+          const text = inputText(t, next() * 10 ** Math.floor(next() * 7))
+          n++
+          if (typedNumber(text, { locale, places: F.figureDecimals(t) }) !== Number(text)) bad.push(`${locale} ${unit}: ${text}`)
+        }
+      }
+    }
+  }
+  U.setUnitsViewer({ did: null })
+  ok(!bad.length, `${bad.length} of ${n} read as another number: ${bad.slice(0, 5).join('; ')}`)
+})
+
+group('every number field goes through utils/scale.js#typedNumber', () => {
+  const root = new URL('../src/', import.meta.url)
+  const own = readdirSync(root, { recursive: true })
+    .filter((f) => /\.jsx?$/.test(f) && f !== 'utils/scale.js')
+    .filter((f) => /\.replace\((?:',', ?'\.'|\/,\/g?, ?'\.')\)/.test(readFileSync(new URL(f, root), 'utf8')))
+  ok(!own.length, `a decimal comma is read by hand in ${own.join(', ')}`)
 })
 
 // The parity copies (CLAUDE.md Conventions): the MCP server's conversion

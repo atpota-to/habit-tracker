@@ -352,4 +352,19 @@ public enum FigureHelpers {
                                    viewer: UnitsViewer) -> Int? {
         storedDelta(t, .double(display), opts, viewer: viewer)
     }
+
+    /// `storedZero(t, opts)`: the stored integer a reader's 0 is: 0, but for a
+    /// unit that starts elsewhere (0 °F is -17.78 °C).
+    public static func storedZero(_ t: FigureHolder?, _ opts: FigureOpts = .init(), viewer: UnitsViewer) -> Double {
+        Figures.displayToStoredNumber(t, .int(0), opts, viewer: viewer).map(Double.init) ?? 0
+    }
+
+    /// `pickReading(t, pick, opts)`: a quick pick's stored figure as the reading
+    /// its figure prints from. An add pick stores a difference, so it is
+    /// counted from the reader's own 0: "+1 °F" reads 1 °F, never the 33 °F its
+    /// half a degree Celsius would be.
+    public static func pickReading(_ t: FigureHolder?, _ pick: JSONObject, _ opts: FigureOpts = .init(), viewer: UnitsViewer) -> Double {
+        let stored = Analytics.numberOr0(pick["value"])
+        return Units.isString(pick["op"], "add") ? stored + storedZero(t, opts, viewer: viewer) : stored
+    }
 }

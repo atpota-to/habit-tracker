@@ -134,8 +134,7 @@ public struct GoalFormState: Sendable, Hashable {
         case figure(Double, GoalStepper)
     }
 
-    /// `countsIn`: a count's noun, many (`GoalText.countNouns`).
-    public func amount(countsIn: String) -> Amount {
+    public var amount: Amount {
         if isMoving {
             let seconds = max(0, Self.number(form.targetValue).rounded(.down))
             return .time(hours: (seconds / 3600).rounded(.down),
@@ -145,12 +144,11 @@ public struct GoalFormState: Sendable, Hashable {
         if isTime {
             return .time(hours: Self.number(form.targetHours), minutes: Self.number(form.targetMinutes), most: mostHours)
         }
-        let unit = isCount ? countsIn : context.unit
         let measured = isCount ? nil : Self.measuredStepper(context)
         let step = measured?.step ?? (isCount || context.scale == 0 ? 1 : 0.5)
         return .figure(Self.number(form.targetValue), GoalStepper(
             step: step, decimals: measured?.decimals, min: context.bounds?.min ?? step, max: context.bounds?.max,
-            unit: unit, format: measured?.format ?? .plain))
+            unit: GoalFormModel.goalUnit(context, 2), one: GoalFormModel.goalUnit(context, 1), format: measured?.format ?? .plain))
     }
 
     /// The stepper's new figure.
@@ -201,7 +199,7 @@ public struct GoalFormState: Sendable, Hashable {
         let measured = Self.measuredStepper(context)
         func stepper(_ min: Double) -> GoalStepper {
             GoalStepper(step: measured?.step ?? (context.scale == 0 ? 1 : 0.5), decimals: measured?.decimals, min: min,
-                        max: context.bounds?.max, unit: context.unit, format: measured?.format ?? .plain)
+                        max: context.bounds?.max, unit: context.unit, one: GoalFormModel.goalUnit(context, 1), format: measured?.format ?? .plain)
         }
         let low = Self.number(form.min)
         return RangeSteppers(low: low, high: Self.number(form.max), lowStepper: stepper(context.bounds?.min ?? 0),
@@ -333,17 +331,23 @@ public struct GoalStepper: Sendable, Hashable {
     public var min: Double
     public var max: Double?
     public var unit: String
+    /// Its unit beside a 1, where that is another word ("post").
+    public var one: String?
     public var format: Format
 
-    public init(step: Double, decimals: Int? = nil, min: Double = 0, max: Double? = nil, unit: String = "",
+    public init(step: Double, decimals: Int? = nil, min: Double = 0, max: Double? = nil, unit: String = "", one: String? = nil,
                 format: Format = .plain) {
         self.step = step
         self.decimals = decimals
         self.min = min
         self.max = max
         self.unit = unit
+        self.one = one == unit ? nil : one
         self.format = format
     }
+
+    /// The unit beside a figure: "24 posts", "1 post".
+    public func unit(for value: Double) -> String { value == 1 ? one ?? unit : unit }
 
     /// The figure as the stepper shows it, its unit beside it.
     public func text(_ value: Double, locale: Locale) -> String {

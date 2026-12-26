@@ -1108,9 +1108,20 @@ public struct GoalFormModel: Sendable {
         if ctx.measured { return "That is \(Units.formatNumberIn(perDay, ctx.unit)) \(ctx.unit) a day." }
         let n = jsRound(perDay * 10) / 10
         // One of what a source counts reads singular ("1 post a day").
-        let counted = ctx.spec.map { TrackerRef(uri: "", rkey: "", collection: ctx.substrate.collection.nsid, value: $0.value) }
-        let unit = Connections.hasConnection(counted) ? Connections.unitFor(counted, n) : ctx.unit
+        let unit = Self.goalUnit(ctx, n)
         return "That is \(JSFormat.formatNum(n, locale: locale))\(unit.isEmpty ? "" : " \(unit)") a day."
+    }
+
+    /// `goalUnit(ctx, n)`: the unit beside the figure `n` in the goal's
+    /// steppers. A count's noun and what a source counts go in one ("1 run",
+    /// "1 post"); a unit someone typed stays as they typed it.
+    public static func goalUnit(_ ctx: GoalContext, _ n: Double) -> String {
+        let t = formTracker(ctx)
+        if isCount(ctx) {
+            let nouns = GoalText.countNouns(t)
+            return n == 1 ? nouns.one : nouns.many
+        }
+        return Connections.hasConnection(t) ? Connections.unitFor(t, n) : ctx.unit
     }
 
     /// `goalFormDuration(form)`: "That is 2h 15m.", the duration a time

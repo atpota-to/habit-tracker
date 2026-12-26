@@ -18,7 +18,8 @@
 //   unit       a suffix inside the field ("kg"), read as part of the description
 //   type       'text' (default) | 'number' (a text input with
 //              inputMode="decimal", so a decimal comma or point and the
-//              mobile number pad work; parse the string yourself) | any other
+//              mobile number pad work; read the string with
+//              utils/scale.js#typedNumber) | any other
 //              native type ('email', 'url', 'time'...)
 //   leading    a node before the input (an icon)
 //   active     draw the focused ring without focus (a preview, or a field

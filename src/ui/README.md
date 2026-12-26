@@ -383,7 +383,7 @@ Which day an entry is for, outside a check-in (spec 6 "Log something", D4b).
 A compact amount inside a form, "− 20 km +". Artboard: D9's goal card.
 - Props: `forwardRef({ value = 0, onChange(n), step = 1, decimals, min = 0, max, unit, label, lessLabel, moreLabel, format, surface = 'sunken', className })`; `surface`: `'sunken'` (white 48px nudges with a field outline, inside a sunken card) · `'page'` (`--fill` nudges).
   - `decimals` (default: the step's own places) is how many places the value keeps and reads at. Given, a typed or nudged value rounds to those places and never to the step: a measured km goal steps by 0.1 and keeps 2 places, so a typed 5.23 stays 5.23, and a cm goal steps by 0.5 and keeps a typed 82.3. The nudges' names keep the step's places ("0.1 km less"); `aria-valuenow` is the display number.
-- Accessibility: the 44px figure is a text field with `role="spinbutton"`, `aria-valuenow`, min, max and "20 km" as its value text; arrows, Page Up and Down (ten steps), Home and End; typing commits on Enter or blur, Esc reverts. A decimal `step` (0.5) allows decimals. At a limit a nudge keeps focus and says `aria-disabled`.
+- Accessibility: the 44px figure is a text field with `role="spinbutton"`, `aria-valuenow`, min, max and "20 km" as its value text; arrows, Page Up and Down (ten steps), Home and End; typing commits on Enter or blur, Esc reverts. A decimal `step` (0.5) allows decimals. A grouped `format` ("1,250") shows at rest; while the field has focus it holds the plain figure (`plainFigure`, "1250"), so it can be edited in any language. At a limit a nudge keeps focus and says `aria-disabled`.
 
 #### StarRating, starText (`StarRating.jsx`)
 Five stars in halves, as Bookhive and Popfeed keep a rating (1 to 10). Not drawn; spec 6 "Books and films" (D-31).
@@ -397,7 +397,7 @@ Five stars in halves, as Bookhive and Popfeed keep a rating (1 to 10). Not drawn
 #### Field, FieldLabel, FieldMessages, AlertIcon, useFieldIds (`Field.jsx`)
 A label above a 52px input. Artboards: D4b, D8, DD4 (outline per spec 10.1).
 - Props: `Field: forwardRef({ label, note, hideLabel = false, hint, error, unit, type = 'text', leading, trailing, active = false, id, className, disabled, readOnly, 'aria-describedby', ...input })`; `FieldLabel({ id, htmlFor, note, as, className, children })` (the same label for a non-text control: give the control `labelledBy={id}`); `FieldMessages({ hint, hintId, error, errorId })`; `AlertIcon({ size = 16 })`; `useFieldIds({ id, hint, error, unit })`
-  - `type = 'number'` renders a text input with `inputMode="decimal"`; the caller reads the string with `utils/scale.js#typedNumber`, which takes a decimal comma too.
+  - `type = 'number'` renders a text input with `inputMode="decimal"`; the caller reads the string with `utils/scale.js#typedNumber`, given `format.js#viewerLocale()` and the places the value keeps: it takes a decimal comma, and thousands grouped as the viewer's language groups them (its comment has the whole rule). Never read one with `Number()`.
 - States: rest (1px `--line-field`, 3:1), focused or `active` (2px ink inset ring), error, read-only (sunken, quiet outline), disabled.
 - Accessibility: `aria-describedby` joins the unit, error and hint; an error sets `aria-invalid` and is ink text with an icon, never red. A press on the unit or padding focuses the input. The ref is the input.
 
