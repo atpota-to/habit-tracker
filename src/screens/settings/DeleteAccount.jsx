@@ -37,6 +37,7 @@ import {
   confirmWords,
   goesLines,
   longLine,
+  noPageWords,
   openHostWords,
   spacesForWords,
   spacesNamedBy,
@@ -100,7 +101,7 @@ export default function DeleteAccount() {
   const stripe = !!billing?.some((b) => b.provider === 'stripe')
   // A group whose people are still being read isn't said to be unreadable yet.
   const goes = goesLines({ counts, spaces: { ...spaces, mine: spaces.mine.filter((g) => g.read) }, madeChallenge: (store.challenges || []).length > 0, billing })
-  const long = longLine(counts.total)
+  const long = longLine(counts.total, host.host)
   const words = confirmWords({ counts, spaces })
   const hostUrl = accountPageUrl(host.host, { did, path: accountPathOf(host.host) })
 
@@ -175,6 +176,7 @@ export default function DeleteAccount() {
               <div className={s.prose}>
                 <p>{wholeAccountWords(host.host, session?.handle)}</p>
                 {stripe && <p>{DELETE_WORDS.accountStripe}</p>}
+                {billing === null && <p>{DELETE_WORDS.accountStripePerhaps}</p>}
               </div>
               <div className={s.actions}>
                 <div className={s.action}>
@@ -189,7 +191,7 @@ export default function DeleteAccount() {
                       </Button>
                     </p>
                   ) : (
-                    <p className={s.small}>{DELETE_WORDS.noPage}</p>
+                    <p className={s.small}>{noPageWords(host.host)}</p>
                   )}
                 </div>
               </div>

@@ -18,6 +18,7 @@ export function useForget(say) {
   const { signOutAccount, forgetAccount, forgetCosts } = useAuth()
   const asked = useRef(new Map()) // what and whose → when its words came up
   const at = useRef(new Set()) // the accounts whose press is still at work
+  const goneAt = useRef(-Infinity) // when one was forgotten last
   const once = async (account) => {
     const who = accountLabel(account)
     const pressed = performance.now()
@@ -39,11 +40,14 @@ export function useForget(say) {
     }
     asked.current.clear()
     const gone = await forgetAccount(account.did)
+    if (gone) goneAt.current = performance.now()
     say(gone ? null : DELETE_WORDS.device)
     return gone
   }
   return async (account) => {
-    if (at.current.has(account.did)) return false
+    // The next row comes up under the finger: the end of a double press is no
+    // Forget of that one.
+    if (at.current.has(account.did) || !wasRead(performance.now(), goneAt.current)) return false
     at.current.add(account.did)
     try {
       return await once(account)

@@ -9,7 +9,7 @@ import Testing
 
 @Suite struct SignInFlowTests {
     private static let mira = SignInIdentity(did: "did:plc:mira", handle: "mira.test", displayName: "Mira", host: "bsky.social")
-    private static let start = Date(timeIntervalSince1970: 1_792_000_000)
+    private static let pressed = ContinuousClock.now
 
     private func typed(_ handle: String, hasAccounts: Bool = false) -> SignInFlow {
         var flow = SignInFlow(hasAccounts: hasAccounts)
@@ -182,17 +182,17 @@ import Testing
         flow.toggleEditing()
         #expect(flow.isEditing)
         let mira = AccountEntry(did: "did:plc:mira", handle: "mira.test")
-        #expect(!flow.discardsClock(of: mira.did, at: Self.start))
-        flow.refusedForClock(mira, at: Self.start)
+        #expect(!flow.discardsClock(of: mira.did, at: Self.pressed))
+        flow.refusedForClock(mira, at: Self.pressed)
         #expect(flow.notice?.text == "@mira.test has a clock running only on this device. Forget it again to discard the clock.")
         #expect(flow.notice?.anyway == nil)
-        // The same account, within a minute.
-        #expect(flow.discardsClock(of: mira.did, at: Self.start + 59.9))
-        #expect(!flow.discardsClock(of: mira.did, at: Self.start + 60))
-        #expect(!flow.discardsClock(of: "did:plc:jonas", at: Self.start + 1))
+        // The same account, within a minute, and once the words could be read.
+        #expect(flow.discardsClock(of: mira.did, at: Self.pressed + .seconds(59.9)))
+        #expect(!flow.discardsClock(of: mira.did, at: Self.pressed + .seconds(60)))
+        #expect(!flow.discardsClock(of: "did:plc:jonas", at: Self.pressed + .seconds(1)))
         flow.forgot(hasAccounts: true)
         #expect(flow.isEditing && flow.step == .accounts && flow.notice == nil)
-        #expect(!flow.discardsClock(of: mira.did, at: Self.start + 1))
+        #expect(!flow.discardsClock(of: mira.did, at: Self.pressed + .seconds(1)))
         // The last one.
         flow.forgot(hasAccounts: false)
         #expect(!flow.isEditing && flow.step == .handle && !flow.wentBack)
@@ -204,13 +204,13 @@ import Testing
         var flow = SignInFlow(hasAccounts: true)
         flow.toggleEditing()
         let mira = AccountEntry(did: "did:plc:mira", handle: "mira.test")
-        #expect(!flow.losesRest(of: mira.did, at: Self.start))
-        flow.refusedForLoss(mira, "said", at: Self.start)
+        #expect(!flow.losesRest(of: mira.did, at: Self.pressed))
+        flow.refusedForLoss(mira, "said", at: Self.pressed)
         #expect(flow.notice?.text == "said" && flow.notice?.anyway == nil)
-        #expect(flow.losesRest(of: mira.did, at: Self.start + 59.9) && !flow.losesRest(of: mira.did, at: Self.start + 60))
-        #expect(!flow.losesRest(of: "did:plc:jonas", at: Self.start + 1))
+        #expect(flow.losesRest(of: mira.did, at: Self.pressed + .seconds(59.9)) && !flow.losesRest(of: mira.did, at: Self.pressed + .seconds(60)))
+        #expect(!flow.losesRest(of: "did:plc:jonas", at: Self.pressed + .seconds(1)))
         flow.forgot(hasAccounts: true)
-        #expect(!flow.losesRest(of: mira.did, at: Self.start + 1))
+        #expect(!flow.losesRest(of: mira.did, at: Self.pressed + .seconds(1)))
     }
 
     // MARK: Create an account

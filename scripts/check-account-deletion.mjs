@@ -928,14 +928,17 @@ async function words() {
     same(M.staysLines().length, 4, 'and what is always so')
     same(M.longLine(4500), '', 'up to 4,500 records')
     const long = (time) => `Your host may only let an app delete about 5,000 records an hour, so this can take ${time}. It isn’t finished until this page says so: keep ${APP_NAME} on this device until then.`
-    same([4501, 13500, 31500, 31501, 63001].map(M.longLine), ['about 2 hours', 'about 3 hours', 'about 7 hours', 'about 2 days', 'about 3 days'].map(long), 'how long')
+    same([4501, 13500, 31500, 31501, 63001].map((n) => M.longLine(n)), ['about 2 hours', 'about 3 hours', 'about 7 hours', 'about 2 days', 'about 3 days'].map(long), 'how long')
+    same(M.longLine(4501, 'bsky.social').startsWith('bsky.social may only let an app'), true, 'by the host’s name')
     same(M.wholeAccountWords('bsky.social', 'b'), 'This deletes the account itself: your Bluesky, and what every other Atmosphere app keeps in it. It’s done on bsky.social’s own page, with your password and a code by email. Make sure it says @b there, then choose Delete account. Once it’s gone, we delete what our server keeps.', 'the whole account')
     same(
-      [D.row, D.title, D.dataTitle, D.dataLead, D.dataEnd, D.staysTitle, D.policy, D.download, D.downloadNote, D.button, D.offline, D.accountTitle, D.accountStripe, D.noPage, D.noHost, D.manage],
-      ['Delete account', 'Delete account', `Delete my ${APP_NAME} data`, 'Your Atmosphere account stays, with everything other apps keep in it. This goes:', 'Every other device is signed out when it finishes, and what it hasn’t sent is lost. This can’t be undone.', 'This stays', 'Privacy policy', 'Download your data', 'Your photos and replies aren’t in the file. Save the ones you want first.', 'Delete my data', 'You’re offline.', 'Delete my whole account', `Your support through Stripe goes on billing unless you delete your ${APP_NAME} data first.`, 'No such page? Ask your host.', 'Your host didn’t answer. Try again.', 'Manage subscription'],
+      [D.row, D.title, D.dataTitle, D.dataLead, D.dataEnd, D.staysTitle, D.policy, D.download, D.downloadNote, D.button, D.offline, D.accountTitle, D.accountStripe, D.accountStripePerhaps, D.noHost, D.manage],
+      ['Delete account', 'Delete account', `Delete my ${APP_NAME} data`, 'Your Atmosphere account stays, with everything other apps keep in it. This goes:', 'Every other device is signed out when it finishes, and what it hasn’t sent is lost. This can’t be undone.', 'This stays', 'Privacy policy', 'Download your data', 'Your photos and replies aren’t in the file. Save the ones you want first.', 'Delete my data', 'You’re offline.', 'Delete my whole account', `Your support through Stripe goes on billing unless you delete your ${APP_NAME} data first.`, `If you pay for support through Stripe, it goes on billing unless you delete your ${APP_NAME} data first.`, 'Your host didn’t answer. Try again.', 'Manage subscription'],
       'the rest',
     )
-    same(M.openHostWords('bsky.social'), 'Open bsky.social', 'the way out')
+    same([M.openHostWords('bsky.social'), M.noPageWords('bsky.social'), M.noPageWords(null)], ['Open bsky.social', 'No such page? Ask bsky.social.', 'No such page? Ask your host.'], 'the way out')
+    const last = (billing) => M.goesLines({ billing }).at(-1)
+    same([last(null), last(undefined), last([])], ['Support through Stripe, if you pay that way, ends. The days left aren’t refunded.', 'What’s on this device', 'What’s on this device'], 'billing that couldn’t be read, isn’t yet, and none')
   })
   await check('words: the confirmation', () => {
     const c = (counts, spaces) => M.confirmWords({ counts, spaces }).text
@@ -967,6 +970,7 @@ async function words() {
     const clock = (h, m) => new Date(2026, 9, 18, h, m).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
     same(w({ until: new Date(2026, 9, 18, 15, 40).getTime() }).line, `Your host limits how much can be deleted at a time. It goes on at about ${clock(15, 40)} if this page is still open.`, 'the limit')
     same(w({ until: new Date(2026, 9, 19, 9, 10).getTime() }).line, `Your host limits how much can be deleted at a time. It goes on tomorrow at about ${clock(9, 10)} if this page is still open.`, 'until tomorrow')
+    same(v({ step: 'records', wait: { until: new Date(2026, 9, 18, 15, 40).getTime() }, host: 'bsky.social' }).line.startsWith('bsky.social limits how much'), true, 'by the host’s name')
     same([D.stopTitle, D.stopText, D.goOn, D.stop, D.accountsNote], ['Stop deleting?', 'What’s gone stays gone. The rest stays in your account, and you can start again from Settings.', 'Go on deleting', 'Stop', 'Deleting waits while you use another account.'], 'Stop, and Accounts')
     same([M.stoppedWords(640), M.stoppedWords(1)], ['Stopped. 640 records were deleted.', 'Stopped. 1 record was deleted.'], 'after a Stop')
   })
@@ -1257,12 +1261,14 @@ async function device(app) {
     s.d.database.rows.set(op(A, 'late').key, op(A, 'late'))
     s.a.limit = { limit: 1, remaining: 0, every: 24 * HOUR, resetAt: 24 * HOUR }
     s.d.local.map.delete(`tracker-backend-session-${B}`)
+    s.d.subscribed = true
     const p = await open(s)
     same(await s.w.of(p, p.app.auth.forgetCosts(B)), { unsent: 1, flagged: false }, 'what it would lose')
     same(await s.w.of(p, p.app.auth.forgetAccount(B)), true, 'forgotten')
     same([cleared(s, B), untouched(s, A), JSON.parse(s.d.local.map.get('tracker-last-clock'))[B] ?? null], [[], [], null], 'B’s are gone, A’s are not')
     ok(!s.d.local.map.get('tracker-accounts').includes(B), 'the list lets go of it')
     same(await s.w.of(p, p.app.auth.forgetAccount(A)), false, 'never the one in use')
+    same(s.d.subscribed, true, 'and the reminders of the one in use still come')
   })
   await check('Forget, with a deletion begun, and on a device that won’t let go', async () => {
     const s = setting(app)
@@ -1282,8 +1288,10 @@ async function device(app) {
     for (const k of [...s.d.local.map.keys()]) if (k.includes(B)) s.d.local.map.delete(k)
     s.d.local.map.set('tracker-accounts', JSON.stringify([{ did: A, handle: 'a.test', usedAt: 2 }]))
     s.d.database.rows.clear()
+    s.d.subscribed = true
     const out = await person(s)
     ok(M.isAllGone(out.note), 'the done page was read')
+    same(s.d.subscribed, false, 'no reminder comes here any more')
     same([(await open(s)).phase, remains(s), s.d.local.map.has('tracker-had-session')], ['signed-out', [], false], 'and then')
   })
 }
@@ -1636,6 +1644,36 @@ async function scenes(app) {
     same(s.laws, [], 'a rule was broken')
   })
 
+  await check('the flag gone from the device, or another account in the app, while a call is out: nothing more is sent', async () => {
+    // Neither tells the runner: another tab, or the browser's own clearing, does it.
+    const hands = { flag: (s) => s.d.local.map.delete(`tracker-deleting-${A}`), account: (s, p) => (p.app.auth.getOAuthClient().userDid = B) }
+    for (const [name, hand] of Object.entries(hands)) {
+      let reached = 0
+      for (let n = 1; ; n += 4) {
+        const s = arm(setting(app))
+        const p = await open(s)
+        await loaded(s, p)
+        let calls = 0
+        let at = null
+        s.w.fault = (i) => {
+          if (at != null || !runnerOf(p).isRunning() || ++calls !== n) return null
+          at = i
+          hand(s, p)
+          return null
+        }
+        await confirm(s, p)
+        await s.w.until(() => p.dead || at != null)
+        await s.w.pass(HOUR)
+        if (at == null) break
+        // The server's call can't be called back, and it can be the one that is out.
+        const later = s.w.calls.slice(at).filter((c) => c.method === 'POST')
+        same(later.map((c) => c.xrpc || c.path), [], `${name}, at call ${n}`)
+        reached += 1
+      }
+      ok(reached > 3, `${name}: only ${reached} calls were met`)
+    }
+  })
+
   await check('a second tab: reloads itself, says where it goes on, and asks once the first has gone', async () => {
     const s = arm(setting(app))
     s.a.limit = { limit: 5000, remaining: 100, every: HOUR, resetAt: HOUR }
@@ -1806,6 +1844,18 @@ async function presses(app) {
       ok(p.app.deletion.mayWrite(A), 'and the app goes on')
     }
   })
+  await check('another account in the app by the time our server answers: nothing begins', async () => {
+    const [s, p] = await opened()
+    const c = p.app.auth.getOAuthClient()
+    const askSession = c.askSession.bind(c)
+    c.askSession = async () => {
+      const answer = await askSession()
+      c.userDid = B
+      return answer
+    }
+    same(await s.w.of(p, p.app.service.beginDeletion({ did: A, client: c, billing: [], still: () => true })), 'server', 'what it says')
+    nothing(s, 'and nothing went')
+  })
   await check('offline, and a server that doesn’t answer: it says so, and closing forgets it', async () => {
     const [s, p] = await opened()
     const h = asks(s, p, { offline: true })
@@ -1906,7 +1956,7 @@ async function presses(app) {
     const said = []
     const h = p.app.renderHook(() => p.app.useForget((words) => said.push(words)))
     h.render()
-    return { s, p, said, forget: () => h.result(p.app.auth.getOAuthClient().accounts().find((x) => x.did === B) || { did: B, handle: 'b.test' }) }
+    return { s, p, said, h, forget: () => h.result(p.app.auth.getOAuthClient().accounts().find((x) => x.did === B) || { did: B, handle: 'b.test' }) }
   }
   await check('Forget pressed twice at once: changes never sent are still there, and said', async () => {
     for (const apart of [0, 150, 450]) {
@@ -1925,6 +1975,19 @@ async function presses(app) {
     const both = [forget(), forget()]
     same([await s.w.of(p, both[0]), await s.w.of(p, both[1]), said], [true, false, [null]], 'the answers')
     same(cleared(s, B), [], 'gone')
+  })
+  await check('a double press never forgets the account under the one it forgot', async () => {
+    const C = 'did:plc:cccccccccccccccccccccccc'
+    const { s, p, h } = await forgetting((x) => {
+      x.d.database.rows.clear()
+      x.d.local.map.set('tracker-accounts', JSON.stringify([{ did: A, handle: 'a.test', usedAt: 3 }, { did: B, handle: 'b.test', usedAt: 2 }, { did: C, handle: 'c.test', usedAt: 1 }]))
+    })
+    const press = (did) => s.w.of(p, h.result(p.app.auth.getOAuthClient().accounts().find((x) => x.did === did)))
+    same(await press(B), true, 'the first')
+    await s.w.pass(200)
+    same([await press(C), p.app.auth.getOAuthClient().accounts().map((x) => x.did)], [false, [A, C]], 'the next, 200 ms later')
+    await s.w.pass(2000)
+    same(await press(C), true, 'and by a press of its own')
   })
   await check('an unsent report goes with the account that wrote it, and with no other', async () => {
     const drafts = { [`report-draft:account:${B}1`]: { by: A, details: 'mine' }, 'report-draft:entry:x': { by: B, details: 'theirs' }, 'report-draft:entry:y': { details: 'from before' } }

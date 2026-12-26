@@ -686,6 +686,8 @@ class Page {
         return device.online
       },
       userAgent: 'check',
+      // This browser's own push subscription, where a check gives it one.
+      ...(device.subscribed == null ? {} : { serviceWorker: { getRegistration: async () => ({ pushManager: { getSubscription: async () => (device.subscribed ? { unsubscribe: async () => (device.subscribed = false) } : null) } }), addEventListener() {} } }),
       ...(device.hasLocks ? { locks: { request: (name, opts, fn) => device.lock(page, name, opts, fn) } } : {}),
     }
     class PageDate extends Date {

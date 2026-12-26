@@ -15,7 +15,7 @@ import Testing
         DeviceAccount(entry: alex, signedIn: true, active: true), DeviceAccount(entry: mira, signedIn: true, active: false),
         DeviceAccount(entry: jonas, signedIn: false, active: false),
     ]
-    private static let start = Date(timeIntervalSince1970: 1_792_000_000)
+    private static let pressed = ContinuousClock.now
     private static let offline = "You’re offline. Signing in needs a connection."
 
     private func adding(_ handle: String) -> AccountsFlow {
@@ -212,15 +212,15 @@ import Testing
     @Test func aClockIsDiscardedOnTheSecondPress() {
         var flow = AccountsFlow()
         flow.toggleEditing()
-        #expect(!flow.discardsClock(of: Self.mira.did, at: Self.start))
-        flow.refusedForClock(Self.mira, at: Self.start)
+        #expect(!flow.discardsClock(of: Self.mira.did, at: Self.pressed))
+        flow.refusedForClock(Self.mira, at: Self.pressed)
         #expect(flow.notice?.text == "@mira.test has a clock running only on this device. Sign out again to discard it.")
-        #expect(flow.discardsClock(of: Self.mira.did, at: Self.start.addingTimeInterval(59)))
-        #expect(!flow.discardsClock(of: Self.mira.did, at: Self.start.addingTimeInterval(60)))
-        #expect(!flow.discardsClock(of: Self.jonas.did, at: Self.start))
+        #expect(flow.discardsClock(of: Self.mira.did, at: Self.pressed + .seconds(59)))
+        #expect(!flow.discardsClock(of: Self.mira.did, at: Self.pressed + .seconds(60)))
+        #expect(!flow.discardsClock(of: Self.jonas.did, at: Self.pressed + .seconds(1)))
         // Signed out of, it is a signed-out account to forget: editing goes on.
         flow.edited(AccountsFlow.Listing([Self.accounts[0], Self.accounts[2]]))
-        #expect(flow.isEditing && flow.notice == nil && !flow.discardsClock(of: Self.mira.did, at: Self.start))
+        #expect(flow.isEditing && flow.notice == nil && !flow.discardsClock(of: Self.mira.did, at: Self.pressed + .seconds(1)))
         flow.edited(AccountsFlow.Listing([Self.accounts[0]]))
         #expect(!flow.isEditing)
     }
@@ -230,16 +230,16 @@ import Testing
     @Test func theRestIsLostOnTheSecondPress() {
         var flow = AccountsFlow()
         flow.toggleEditing()
-        #expect(!flow.losesRest(of: Self.mira.did, at: Self.start))
+        #expect(!flow.losesRest(of: Self.mira.did, at: Self.pressed))
         // The clock's warning is another question.
-        flow.refusedForClock(Self.mira, at: Self.start)
-        #expect(!flow.losesRest(of: Self.mira.did, at: Self.start))
-        flow.refusedForLoss(Self.mira, "said", at: Self.start)
+        flow.refusedForClock(Self.mira, at: Self.pressed)
+        #expect(!flow.losesRest(of: Self.mira.did, at: Self.pressed + .seconds(1)))
+        flow.refusedForLoss(Self.mira, "said", at: Self.pressed)
         #expect(flow.notice?.text == "said")
-        #expect(flow.losesRest(of: Self.mira.did, at: Self.start.addingTimeInterval(59)))
-        #expect(!flow.losesRest(of: Self.mira.did, at: Self.start.addingTimeInterval(60)))
-        #expect(!flow.losesRest(of: Self.jonas.did, at: Self.start))
+        #expect(flow.losesRest(of: Self.mira.did, at: Self.pressed + .seconds(59)))
+        #expect(!flow.losesRest(of: Self.mira.did, at: Self.pressed + .seconds(60)))
+        #expect(!flow.losesRest(of: Self.jonas.did, at: Self.pressed + .seconds(1)))
         flow.edited(AccountsFlow.Listing([Self.accounts[0], Self.accounts[2]]))
-        #expect(flow.isEditing && flow.notice == nil && !flow.losesRest(of: Self.mira.did, at: Self.start))
+        #expect(flow.isEditing && flow.notice == nil && !flow.losesRest(of: Self.mira.did, at: Self.pressed + .seconds(1)))
     }
 }
