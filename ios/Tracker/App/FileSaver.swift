@@ -26,7 +26,7 @@ private struct FileSaver: ViewModifier {
 
     func body(content: Content) -> some View {
         content.fileExporter(
-            isPresented: Binding { file != nil } set: { if !$0 { file = nil } }, item: file.map(SavedFile.init),
+            isPresented: .constant(false), item: file.map(SavedFile.init),
             defaultFilename: file?.name
         ) { result in
             switch result {

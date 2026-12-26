@@ -26,7 +26,6 @@ struct NewAreaSheet: View {
         }
         .onAppear { model.bind(store: store) { folder in
             dismiss()
-            router.openArea(folder)
         } }
         .onChange(of: model.focus) { _, focus in move(to: focus) }
     }

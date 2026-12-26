@@ -18,7 +18,7 @@ struct NotFoundView: View {
         } else {
             ScreenScaffold("Page not found", isRoot: false) {
                 EmptyState(title: "Nothing lives at this address", message: "The link may be old, or the page may have moved.") {
-                    Button("Go to Home") { router.openHome() }.buttonStyle(.concept(.primary, size: .sm))
+                    Button("Go to Home") { router.openTrackers() }.buttonStyle(.concept(.primary, size: .sm))
                 }
             }
         }

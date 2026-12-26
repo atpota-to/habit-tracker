@@ -358,7 +358,7 @@ public extension YouSettings {
             at(.tomorrow, "Tomorrow", 1),
             at(.week, "A week from now", 7),
             at(.fortnight, "Two weeks from now", 14),
-            PauseChoice(value: .pick, title: "A day you pick", description: "Check-ins come back that day.", day: ""),
+            PauseChoice(value: .pick, title: "A day", description: "Check-ins come back that day.", day: ""),
         ]
     }
 

@@ -481,7 +481,7 @@ extension AppRouter {
     func editEntry(_ t: TrackerRef, _ entry: EntryRef?) {
         let rkey = t.substrate == .number ? nil : entry?.rkey
         let date = entry?.value["date"]?.stringValue
-        openLogSheet(trackerUri: t.uri, date: date?.isEmpty == false ? date : nil, rkey: rkey?.isEmpty == false ? rkey : nil, edit: true)
+        openLogSheet(trackerUri: t.uri, date: nil, rkey: rkey?.isEmpty == false ? rkey : nil, edit: true)
     }
 }
 

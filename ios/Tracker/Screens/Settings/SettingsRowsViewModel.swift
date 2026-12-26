@@ -113,7 +113,7 @@ import TrackerKit
         case .notifications: router.openNotifications()
         case .blocked: router.openBlockedAccounts()
         case .invite: router.openInvites()
-        case .acknowledgements: router.openAcknowledgements()
+        case .acknowledgements: break
         default: assertionFailure("\(row) opens no page")
         }
     }

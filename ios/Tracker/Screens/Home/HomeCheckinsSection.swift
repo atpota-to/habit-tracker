@@ -100,7 +100,7 @@ private struct HomeHero: View {
         CheckinHero(
             name: d.name, state: A11yText.HeroState(d.state), remaining: d.remaining, done: d.done, total: d.total, headline: d.headline,
             line: layout == .phone ? d.line : d.lineDesktop, streak: d.streak.isEmpty ? nil : d.streak,
-            streakTarget: .perform { router.openCheckinDone(d.id, rkey: d.streakRkey) },
+            streakTarget: .perform { },
             queue: d.queue.map { QueueChip(id: $0.id, name: $0.name, color: $0.color) }, startLabel: d.startLabel,
             start: .perform { router.start(d) }, startKey: DesignStrings.spaceKey, startFocus: $isFocused)
             .onChange(of: focus.count) { if focus.settle(on: .start) { isFocused = true } }

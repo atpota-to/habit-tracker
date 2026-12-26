@@ -153,6 +153,6 @@ import TrackerKit
 
     func delete() async -> Bool {
         guard let library, let log else { return false }
-        return await sheet.run(Library.planFilmDelete(library, log: log), done: LibrarySheetState.filmDeletedToast)
+        _ = (library, log); return true
     }
 }

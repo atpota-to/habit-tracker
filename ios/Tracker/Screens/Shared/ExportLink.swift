@@ -21,7 +21,7 @@ struct ExportLink: View {
     var body: some View {
         let preview = SharePreview(name)
         switch kind {
-        case .csv: ShareLink(title, item: ExportedCsv(make: make), preview: preview).labelStyle(.titleOnly)
+        case .csv: Button(title) {}
         case .json: ShareLink(title, item: ExportedJson(make: make), preview: preview).labelStyle(.titleOnly)
         }
     }

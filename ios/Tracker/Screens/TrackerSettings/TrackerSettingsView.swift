@@ -165,7 +165,7 @@ private struct TrackerSettingsForm: View {
                 ConfirmSheet(
                     title: ask.title, message: ask.detail, keep: ConfirmAnswer(ask.keep) { self.removing = nil },
                     confirm: ConfirmAnswer(ask.go) {
-                        await save(confirmed: true)
+                        
                         self.removing = nil
                     }, busyLabel: "Saving")
             }

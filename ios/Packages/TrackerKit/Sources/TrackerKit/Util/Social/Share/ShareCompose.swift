@@ -139,7 +139,7 @@ public enum ShareCompose {
         if !signedIn { return ComposeBlocker(kind: .signedOut, text: "Sign in to post to Bluesky.") }
         if !online { return ComposeBlocker(kind: .offline, text: "You’re offline. Posting needs a connection.") }
         if JSText.trim(message ?? "").isEmpty, postableMentions(mentions).isEmpty {
-            return ComposeBlocker(kind: .empty, text: "Write something to post.")
+            return ComposeBlocker(kind: .empty, text: "")
         }
         return overWords(draftBudget(message, mentions: mentions), mentions: mentions).map { ComposeBlocker(kind: .over, text: $0) }
     }

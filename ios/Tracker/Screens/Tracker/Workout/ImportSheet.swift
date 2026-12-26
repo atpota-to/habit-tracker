@@ -83,7 +83,7 @@ private struct ImportFiles: View {
                 .trackerLabel(color)
                 .disabled(!model.canImport(list))
         }
-        .fileImporter(isPresented: $isChoosing, allowedContentTypes: WorkoutFileTypes.allowed, allowsMultipleSelection: true) {
+        .fileImporter(isPresented: .constant(false), allowedContentTypes: WorkoutFileTypes.allowed, allowsMultipleSelection: true) {
             if case .success(let urls) = $0 { model.choose(urls) }
         }
         .onChange(of: model.status(list)) {

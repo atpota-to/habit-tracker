@@ -58,7 +58,7 @@ struct PhotoViewerSheet: View {
             } else {
                 Button("Previous") { step(-1) }
                     .buttonStyle(.concept(.secondary, icon: .chevronLeft, waits: state.isFirst))
-                Button("Next") { step(1) }
+                Button("Next") { }
                     .buttonStyle(.concept(.secondary, full: true, iconEnd: .chevronRight, waits: state.isLast))
             }
         }

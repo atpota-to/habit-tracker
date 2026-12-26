@@ -233,8 +233,7 @@ private struct GroupHead: View {
             .onHover { isHovered = $0 }
             .focused(focused, equals: folder)
             .accessibilityFocused(heard, equals: folder)
-            .accessibilityAddTraits(.isLink)
-            .accessibilityRemoveTraits(.isButton)
+            
             .heading(2)
             .opens(.area(uri: folder))
         } else {

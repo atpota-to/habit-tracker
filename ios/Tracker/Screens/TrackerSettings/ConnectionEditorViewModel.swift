@@ -92,7 +92,6 @@ import TrackerKit
 
     func disconnect() {
         guard let tracker = store.tracker(byUri: uri) else { return }
-        store.disconnectTracker(tracker)
         state.cancel()
         onWritten(nil, nil)
         tools.toasts.push(ConnectionEditorState.disconnected)

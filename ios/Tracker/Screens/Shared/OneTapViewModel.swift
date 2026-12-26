@@ -28,7 +28,7 @@ import TrackerKit
     func press(_ tap: OneTapAction, on t: TrackerRef) {
         switch tap.kind {
         case .toggle: store.tapToggle(t, entries: store.readEntries(for: t.uri))
-        case .step: store.stepCounter(t, delta: tap.step ?? 1)
+        case .step: store.stepCounter(t, delta: 0)
         // One running elsewhere is stopped and logged first.
         case .start: clocks.start(t)
         case .stop: clocks.stop()
