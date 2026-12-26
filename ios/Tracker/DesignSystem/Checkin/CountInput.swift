@@ -83,19 +83,19 @@ struct CountInput: View {
             }
             if let onLog {
                 AnswerButton(
-                    logLabel ?? A11yText.logLabel(value: model.text(model.committed(typed, locale: locale) ?? value), unit: unit), surface: surface
+                    logLabel ?? A11yText.logLabel(value: model.text(model.committed(typed, over: value, locale: locale) ?? value), unit: unit), surface: surface
                 ) { onLog(settled()) }
             }
         }
         .modifier(InputColor(color: color))
         .haptic(.select, trigger: changes)
-        .onChange(of: typed) { onTyping?(model.committed(typed, locale: locale)) }
+        .onChange(of: typed) { onTyping?(model.committed(typed, over: value, locale: locale)) }
     }
 
     /// Keeps what is being typed, and says what the value then is.
     private func settled() -> Double {
         guard typed != nil else { return value }
-        let kept = model.committed(typed, locale: locale) ?? value
+        let kept = model.committed(typed, over: value, locale: locale) ?? value
         typed = nil
         set(kept)
         return kept

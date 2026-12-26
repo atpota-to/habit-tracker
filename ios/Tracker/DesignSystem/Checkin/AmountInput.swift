@@ -113,11 +113,11 @@ struct AmountInput: View {
         }
         .modifier(InputColor(color: color))
         .haptic(.select, trigger: changes)
-        .onChange(of: draft) { onTyping?(model.committed(draft, locale: locale)) }
+        .onChange(of: draft) { onTyping?(model.committed(draft, over: value, locale: locale)) }
     }
 
     /// What Log would log: the figure being typed, once it is one.
-    private var shown: Double { model.committed(draft, locale: locale) ?? value }
+    private var shown: Double { model.committed(draft, over: value, locale: locale) ?? value }
 
     /// Keeps what is being typed, and says what the value then is.
     private func settled() -> Double {

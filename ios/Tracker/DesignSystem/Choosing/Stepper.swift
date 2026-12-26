@@ -104,7 +104,7 @@ struct ConceptStepper: View {
                     .minimumScaleFactor(0.5)
                     .multilineTextAlignment(.center)
                     .foregroundStyle(Palette.ink)
-                    .numberKeyboard(places: model.places)
+                    .numberKeyboard(places: model.places(typingOver: value))
                     .focused($isTyping)
                     .submitLabel(.done)
                     .onSubmit(commit)
@@ -124,7 +124,7 @@ struct ConceptStepper: View {
             .onChange(of: typed) { _, new in
                 // The field shows what it was given until its text changes back.
                 guard let new else { return }
-                let clean = TypedNumber.digits(new, locale: locale, places: model.places)
+                let clean = TypedNumber.digits(new, locale: locale, places: model.places(typingOver: value))
                 if clean != new { typed = clean }
             }
             .onChange(of: isTyping) { _, isTyping in
@@ -168,12 +168,12 @@ struct ConceptStepper: View {
 
     /// Keeps what was typed, if it is a number.
     private func commit() {
-        if let new = model.committed(typed, locale: locale) { set(new) }
+        if let new = model.committed(typed, over: value, locale: locale) { set(new) }
         typed = nil
     }
 
     private func move(by steps: Double) {
-        let from = model.committed(typed, locale: locale) ?? value
+        let from = model.committed(typed, over: value, locale: locale) ?? value
         typed = nil
         set(model.rounded(from + steps * model.step))
     }
@@ -223,14 +223,19 @@ nonisolated struct StepperModel {
         format == nil ? text(value) : TypedNumber.plain(value, places: decimals ?? 3)
     }
 
+    /// The places the field was filled with, and is read back at.
+    func places(typingOver value: Double) -> Int {
+        max(places, plain(value).split(separator: ".").dropFirst().first?.count ?? 0)
+    }
+
     func rounded(_ value: Double) -> Double {
         StepValue.round(value, toStep: step, decimals: decimals, min: lower, max: upper)
     }
 
-    /// The value typed words ask for, read as `locale` writes numbers; `nil`
-    /// when they aren't one.
-    func committed(_ typed: String?, locale: Locale) -> Double? {
-        typed.flatMap { StepValue.typed($0, locale: locale, places: places) }.map(rounded)
+    /// The value the words typed over `value` ask for, read as `locale` writes
+    /// numbers; `nil` when they aren't one.
+    func committed(_ typed: String?, over value: Double, locale: Locale) -> Double? {
+        typed.flatMap { StepValue.typed($0, locale: locale, places: places(typingOver: value)) }.map(rounded)
     }
 
     /// Where a key leads. `nil` for another key, and for Home or End where that

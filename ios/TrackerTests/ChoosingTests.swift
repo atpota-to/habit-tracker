@@ -197,16 +197,16 @@ import TrackerKit
     /// number are let go.
     @Test func typed() {
         let en = Locale(identifier: "en_US"), de = Locale(identifier: "de_DE")
-        #expect(goal.committed(nil, locale: en) == nil)
-        #expect(goal.committed("", locale: en) == nil)
-        #expect(goal.committed("99", locale: en) == 50)
-        #expect(goal.committed("0", locale: en) == 0.5)
-        #expect(goal.committed("7,5", locale: en) == 7.5)
+        #expect(goal.committed(nil, over: 5, locale: en) == nil)
+        #expect(goal.committed("", over: 5, locale: en) == nil)
+        #expect(goal.committed("99", over: 5, locale: en) == 50)
+        #expect(goal.committed("0", over: 5, locale: en) == 0.5)
+        #expect(goal.committed("7,5", over: 5, locale: en) == 7.5)
         let fine = StepperModel(step: 5, decimals: 2, range: 0...500)
-        #expect(fine.committed("12.25", locale: en) == 12.25, "not moved to a step of 5")
+        #expect(fine.committed("12.25", over: 5, locale: en) == 12.25, "not moved to a step of 5")
         let steps = StepperModel(step: 500, decimals: 2, range: nil)
-        #expect(steps.committed("1,500", locale: en) == 1500 && steps.committed("1,500", locale: de) == 1.5)
-        #expect(steps.committed("1.500", locale: de) == 1500)
+        #expect(steps.committed("1,500", over: 5, locale: en) == 1500 && steps.committed("1,500", over: 5, locale: de) == 1.5)
+        #expect(steps.committed("1.500", over: 5, locale: de) == 1500)
     }
 
     /// A grouped figure is typed over as a plain one, which reads back in every
@@ -216,6 +216,9 @@ import TrackerKit
         #expect(grouped.text(12_500) == "12.500" && grouped.plain(12_500) == "12500")
         #expect(StepperModel(step: 0.5, decimals: nil, range: nil, format: { "\($0)" }).plain(1.125) == "1.125", "as many places as it prints")
         #expect(goal.plain(5) == "5.0", "with no format, as it reads")
+        let free = StepperModel(step: 0.5, decimals: nil, range: nil, format: { "\($0)" })
+        #expect(free.places(typingOver: 1.125) == 3 && free.places(typingOver: 2) == 1, "read at the places it was filled with")
+        #expect(free.committed("1.126", over: 1.125, locale: Locale(identifier: "de_DE")) == 1, "not 1126")
     }
 }
 
