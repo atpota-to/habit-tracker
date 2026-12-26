@@ -1469,7 +1469,8 @@ elsewhere), read as their own list, never through the entries' grouping.
 `loadSpaceChallengeField(oauthClient, space, substrate)` is the group
 standings source; `readAcrossMembers` (BFF `/spaces/read`) reads other
 members' repos; `probeSupport`/`resetSupportCache` own the cached capability
-probe (`tracker-spaces-support-<did>`, one for each account; a "no" expires after 24 h). Pure and safe
+probe (`tracker-spaces-support-<did>`, one for each account; a "no" is only an answer that says the
+method is unknown, and expires after 24 h). Pure and safe
 anywhere: `isOwnSpace(spaceUri, did)`.
 
 ### 3.14 Images (`utils/images.js`, NET)
@@ -2766,7 +2767,7 @@ never lose an answer):
 |---|---|---|
 | Handle field with suggestions (2+ characters, 220 ms) | `useActorSearch` over `searchActorsTypeahead(q, 6)` | PDS |
 | Sign in; empty submit focuses the field; show `authError` | `login(handle, { redirectPath })`, the path from `returnPathFor` (§5.2) | NET |
-| Look the account up before leaving (P9.1): Continue → "Is this you?" (its face, "Continue at bsky.social"); no such handle under the field; a lookup that failed offers Continue anyway | `screens/accounts/useIdentityLookup.js` over `services/identityService.js#resolveSignInIdentity` (the public AppView's `getProfile`, else `resolveHandle`; the DID document through `utils/plcDirectoryService.js`; the PDS's `/.well-known/oauth-protected-resource`); words `utils/signInIdentity.js`; then `login(signInIdOf(identity), { redirectPath })` | NET |
+| Look the account up before leaving (P9.1): Continue → "Is this you?" (its face, "Continue at bsky.social"); no such handle under the field, only when the answer says so; a lookup that failed offers Continue anyway | `screens/accounts/useIdentityLookup.js` over `services/identityService.js#resolveSignInIdentity` (the public AppView's `getProfile`, else `resolveHandle`; the DID document through `utils/plcDirectoryService.js`; the PDS's `/.well-known/oauth-protected-resource`); words `utils/signInIdentity.js`; then `login(signInIdOf(identity), { redirectPath })` | NET |
 | Welcome back: the accounts this device has signed in with, a press signing back in (or switching, when one is still signed in here), Edit's Forget, Use another account | `useAuth()`: `accounts`, `switchAccount(did, { to })`, `signOutAccount`, `forgetAccount`; `screens/accounts/AccountFace.jsx#AccountRow` | NET |
 | Accounts (signed in, from You's and Settings' Accounts row, "2 signed in"): switch, Add an account (the same lookup), Edit's Sign out or Forget, the confirm before leaving unsynced changes | `app/overlays.js#openAccounts`, `screens/accounts/AccountsSheet.jsx`; `useAuth()` as above plus `unsyncedChanges`, `checkAccounts`; signed-out faces refreshed through `identityService.loadAccountProfiles` and `oauthClient.updateProfiles` | NET |
 | Create an account: pick a host | `PDS_HOSTS`, `login(host.host, { redirectPath })` | NET |
