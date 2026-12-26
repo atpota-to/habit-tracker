@@ -212,17 +212,20 @@ extension TrackerStore {
         for op in waiting where there.contains(op.key) && op.space.map(spacesRead.contains) ?? true {
             dropWritten(op, parts: past.filter { $0.isPart(of: op) })
         }
+        if outbox.pending(for: did) > 0 { scheduleFlush() }
     }
 
     /// The host has an entry under a copy's key: a day logged by hand
     /// elsewhere, another device's copy, or this one, its answer lost. Its
-    /// private part goes only where that may be this one.
+    /// private part goes only where that may be this one, and is a change that
+    /// waits, now that it goes by itself.
     ///
     /// - Returns: the keys of the parts that don't.
     @discardableResult func dropWritten(_ op: OutboxOp, parts: [OutboxOp]) -> [String] {
         let gone = ledger.mayHaveLanded(op) ? [] : dropParts(parts)
         try? outbox.deleteIf(key: op.key, matching: op)
         journal.flushed(op, dropped: true)
+        bumpPending()
         return gone
     }
 

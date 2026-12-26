@@ -170,6 +170,45 @@ import Testing
         #expect(host(t) == ["16 = 16 past", "17 = 17 past felt good"] && waiting() == 0 && world.messages.isEmpty)
     }
 
+    /// The host has a run whose answer was lost, and its private part still
+    /// waits: that is a change like any other, counted and sent, whether the
+    /// host says so to the copy sent again or a load does.
+    @Test(arguments: ["sent again", "a load"])
+    func itsPartStillWaits(_ how: String) async throws {
+        world.allowSpaces()
+        await world.signIn()
+        let run = w.link("run", "workout", copiesFrom: HealthWorld.today, pastFrom: Self.day(10), value: [
+            "inputMethod": "form", "entryMode": "workout", "sport": "run", "fields": [
+                ["key": "distance", "label": "Distance", "type": "number", "scale": 3, "unit": "m", "dimension": "distance"],
+                ["key": "moving", "label": "Moving time", "type": "duration", "scale": 0, "unit": "s", "visibility": "private"],
+            ],
+        ], collection: "dataset")
+        w.device.update(run.uri) { $0.receipt?.copy?.scope = HealthCopyScope.of(tracker: run) }
+        w.health.setWorkouts([12, 13].map { d in
+            HealthWorkout(uuid: "u\(d)", sport: .run, startedAt: "\(Self.day(d))T07:00:00.000Z", endedAt: "\(Self.day(d))T08:00:00.000Z",
+                          summary: WorkoutSummary(sport: .run, distance: 5000, moving: 1800))
+        })
+        world.services.loseAnswers { $0.kind == .put && ($0.puts(.entry) || $0.collection.hasSuffix("entryPart")) ? URLError(.networkConnectionLost) : nil }
+        await store.reconcileRecentDays()
+        await done()
+        #expect(host(run).count == 1 && world.queued.count == 4 && world.sync.pending == 0)
+        if how == "a load" {
+            await store.load()
+        } else {
+            await store.reconcileRecentDays()
+        }
+        await done()
+        #expect(waiting() == 1 && world.queued.count == 3 && world.sync.pending == 1)
+        world.services.loseAnswers { _ in nil }
+        await store.refresh()
+        await store.reconcileRecentDays()
+        await done()
+        world.timers.advance(by: .seconds(300))
+        await done()
+        #expect(world.queued.isEmpty && world.sync.pending == 0)
+        #expect(host(run).count == 2 && world.host.records(did: V.me, collection: "\(V.ns).entryPart", space: V.personal).count == 2)
+    }
+
     /// Two phones with one account and one Apple Health: what the first has
     /// copied, the second leaves out at its next load, all of it at once.
     @Test func anotherPhoneWasFirst() async {
