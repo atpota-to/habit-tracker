@@ -333,7 +333,14 @@ class Device {
           return device.online
         },
       },
-      localStorage: { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => void mem.set(k, String(v)), removeItem: (k) => void mem.delete(k) },
+      localStorage: {
+        getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+        setItem: (k, v) => {
+          if (device.full) throw new Error('QuotaExceededError')
+          mem.set(k, String(v))
+        },
+        removeItem: (k) => void mem.delete(k),
+      },
       indexedDB: this.idb,
       window: this.events,
     })
@@ -1137,6 +1144,15 @@ check('a clock only this device has: another tab’s save doesn’t end it, and 
   await d.open()
   eq(d.state.runningTimer, null, 'stopped')
   eq([...w.host.spaces.values()].filter((v) => v.startedAt).map((v) => [v.startedAt, v.value]), [[startedAt, 3600]], 'its hour is there once')
+  // Started with no room to keep it: kept by the next save there is room for.
+  d.full = true
+  await d.store.startClock(d.tracker(uri))
+  const later = d.state.runningTimer.startedAt
+  d.full = false
+  await d.store.logNumber(d.tracker(w.uri('number', 'water')), 3)
+  await d.settle()
+  await d.open()
+  eq(d.state.runningTimer?.startedAt, later, 'after a reload, though there was no room at first')
   d.close()
   tab.close()
 })
