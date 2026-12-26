@@ -282,6 +282,7 @@ Flags
                        ${ARTBOARD_NOW}; \`now\` is the real time; a bare date means local noon)
   --clock <iso|live>   the browser clock only (default: pinned to --now). \`live\` lets it run
   --tz <IANA>          the time zone for the fixture and the browser (default this machine's)
+  --locale <tag>       the browser's language, for its figures and dates (default en-GB; de-DE, ar-EG)
   --expect <key>       fail unless every target lands on main[data-screen="<key>"]
   --expect-path <p>    fail unless every target ends at that address (a path, or a shortcut:
                        person:Mira), its path segments compared decoded (did%3Aplc%3A… is
@@ -473,6 +474,7 @@ function parseArgs(argv) {
     now: null,
     clock: null,
     tz: null,
+    locale: 'en-GB',
     expect: null,
     expectPath: null,
     spaces: false,
@@ -533,6 +535,7 @@ function parseArgs(argv) {
       const next = argv[i + 1]
       o.clock = next && (/^\d{4}-\d{2}-\d{2}/.test(next) || ['live', 'now', 'artboard'].includes(next)) ? argv[++i] : 'fixture'
     } else if (a === '--tz') o.tz = val()
+    else if (a === '--locale') o.locale = val()
     else if (a === '--expect') o.expect = val()
     else if (a === '--expect-path') o.expectPath = val()
     else if (a === '--wait') o.wait = Number(val()) || 0
@@ -1862,7 +1865,7 @@ async function main() {
     // --units device:<system>, and --units signed out (a visitor has no
     // account to read a choice from): the device's language says the system
     // (units.js reads navigator.language for the region). The context's own
-    // locale stays en-GB, so dates format as they always do.
+    // locale stays --locale's, so dates format as they always do.
     const deviceLanguage = opts.units && (opts.units.device || scenario.loggedOut) ? (opts.units.system === 'imperial' ? 'en-US' : 'en-GB') : null
 
     const context = await browser.newContext({
@@ -1871,7 +1874,7 @@ async function main() {
       isMobile: size.isMobile,
       hasTouch: size.hasTouch,
       colorScheme: os,
-      locale: 'en-GB',
+      locale: opts.locale,
       timezoneId,
       // No transition mid-shot, unless --motion asks for the frames of one.
       reducedMotion: opts.motion ? 'no-preference' : 'reduce',

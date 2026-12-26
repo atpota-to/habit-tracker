@@ -60,7 +60,7 @@
 // duration included), they read exactly as before.
 
 import { fromStored, latinDigits, toStored, typedNumber } from './scale.js'
-import { formatNum } from './format.js'
+import { formatFixed, formatNum } from './format.js'
 import { parseRollupExpr, evalRollup } from './analytics.js'
 import { dayKey, shortDate } from './dates.js'
 import { generateRkey } from './tid.js'
@@ -131,7 +131,10 @@ export function newField(id = generateRkey()) {
   }
 }
 
-const stepWord = (scale) => String(1 / 10 ** Math.max(0, Math.min(6, Number(scale) || 0)))
+const stepWord = (scale) => {
+  const places = Math.max(0, Math.min(6, Number(scale) || 0))
+  return formatFixed(1 / 10 ** places, places)
+}
 
 /** What a draft field row holds, in words: "kg · step 0.5 · required", "3 choices · optional". */
 export function detailOf(f) {

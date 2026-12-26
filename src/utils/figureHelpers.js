@@ -60,7 +60,7 @@ export function measuredChange(t, fromRecord, toRecord, opts = {}) {
   const display = (recordToDisplay(t, toRecord ?? 0, opts) ?? 0) - (recordToDisplay(t, fromRecord ?? 0, opts) ?? 0)
   const mag = displayNumberText(t, Math.abs(display), opts)
   return {
-    zero: !/[1-9]/.test(mag),
+    zero: mag === displayNumberText(t, 0, opts),
     sign: display < 0 ? '−' : '+',
     text: `${mag} ${figureUnit(t, opts)}`,
     display,

@@ -2,14 +2,17 @@
 /**
  * check-units — the units model's test bench (src/utils/units.js, D-24 and
  * D-25: base units on the way in and out, each viewer's own system, the
- * owner's pin, pace and speed, the device default, the record fields), and
- * the copies that must match it (mcp/src/units.js, the consumer, sql/025).
+ * owner's pin, pace and speed, the device default, the record fields), the
+ * signs its figures print in, and the copies that must match it
+ * (mcp/src/units.js, the consumer, sql/025).
  *
  *   node scripts/check-units.mjs     → exits 0, prints a line per group
  */
 process.env.TZ = 'Europe/London'
 
+import { spawnSync } from 'node:child_process'
 import { readFileSync, readdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import * as U from '../src/utils/units.js'
 import * as F from '../src/utils/figures.js'
 import { plainFigure, typedDigits, typedNumber } from '../src/utils/scale.js'
@@ -407,8 +410,60 @@ group('every number field goes through utils/scale.js#typedNumber', () => {
   ok(!own.length, `a decimal comma is read by hand in ${own.join(', ')}`)
   // A figure at more places than its control's own is filled in at its own:
   // read at fewer, German's "1.126" would be 1126.
-  for (const [f, places] of [['ui/Stepper.jsx', /places = Math\.max\(decimals, decimalsOf\(plain\)\)/], ['ui/AmountInput.jsx', /places: Math\.max\(decimals, decimalsOf\(fmt\(current\)\)\)/]])
+  for (const [f, places] of [['ui/Stepper.jsx', /places = Math\.max\(decimals, decimalsOf\(plain\)\)/], ['ui/AmountInput.jsx', /setDraft\(seed \?\? current\.toFixed\(decimals\)\)[\s\S]* places: decimals \}/]])
     ok(places.test(readFileSync(new URL(f, root), 'utf8')), `${f}: what is typed is read at the places its field was filled with`)
+})
+
+group('a reader’s figures are in the reader’s signs on every screen, and a post’s, a chart’s and a CSV’s stay as they were', () => {
+  // Each in a process of its own: the device's language is read once.
+  const code = `
+    const { buildFixture, ARTBOARD_NOW, PREVIEW_DID } = await import('./scripts/preview/fixture.mjs')
+    const [B, P, H, G, L, S, X, U, F, R, D] = await Promise.all(['boardTiles', 'trackerPage', 'homeModel', 'goalText', 'shareLog', 'shareBoard', 'exportData', 'units', 'format', 'figureHelpers', 'readings'].map((f) => import('./src/utils/' + f + '.js')))
+    const now = new Date(ARTBOARD_NOW)
+    const texts = (x) => (typeof x === 'string' ? [x] : x && typeof x === 'object' ? Object.entries(x).flatMap(([k, y]) => (k === 'entry' || k === 'tracker' ? [] : texts(y))) : [])
+    const screens = [], others = []
+    for (const variant of ['measured,metrics', 'workouts', 'dashboards']) {
+      const { trackers, entriesByTracker, widgets } = buildFixture(PREVIEW_DID, now, { variant }).snapshot
+      U.setUnitsViewer({ did: PREVIEW_DID, system: 'metric' })
+      const ctx = { trackers, entriesByTracker }
+      for (const t of trackers) {
+        const e = entriesByTracker[t.uri] || []
+        screens.push(...texts([B.tileModel(t, e, { now, ctx }), B.rowReading(t, e, { now, ctx }), P.heroModel(t, e, { now, ctx }), P.metricTiles(t, e, { now }), P.monthModel(t, e, now, now, { ctx }), P.historyItems(t, e, { now }), G.goalClause(t, { now }), G.specLine(t, { now })]))
+        others.push(L.logShareFigure(t, e, { now }).valueText, X.trackerCsv(t, e))
+      }
+      screens.push(...texts([H.newWeekReadings({ ...ctx, now }), H.weekLedger({ ...ctx, now })]))
+      for (const w of widgets || []) {
+        const t = trackers.find((x) => x.uri === w.value.tracker)
+        if (t) others.push(S.chartLine(w, t, entriesByTracker[t.uri] || [], now))
+      }
+    }
+    const km = { uri: 'at://x/to.atpota.tracker.number/a', value: { inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3 } }
+    const m = U.measureOfSpec(km.value)
+    const some = [U.formatMeasure(5230, m), U.formatMeasure(1234560, m), U.formatMeasure(20000, m, { trim: true }), U.formatMeasure(-1, m), D.fmtReal(1500.25, 2), D.fmtShort(20, 1), F.formatCompact(1500), F.forOthers(() => U.formatMeasure(5230, m)), R.measuredChange(km, 1000, 1001).zero, R.measuredChange(km, 1000, 2000).zero]
+    console.log(JSON.stringify({ screens, others, some }))
+  `
+  const read = (l) => {
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, LC_ALL: `${l}.UTF-8` }, encoding: 'utf8', timeout: 60000, maxBuffer: 1 << 26 })
+    if (r.status !== 0) throw new Error(r.stderr || String(r.error))
+    return JSON.parse(r.stdout)
+  }
+  const [en, de, ar] = ['en_US', 'de_DE', 'ar_EG'].map(read)
+  const same = (a, b, what) => ok(JSON.stringify(a) === JSON.stringify(b), `${what}: ${JSON.stringify(a)}`)
+  same(en.some, ['5.23 km', '1,234.56 km', '20 km', '0.00 km', '1500.25', '20', '1.5k', '5.23 km', true, false], 'English')
+  same(de.some, ['5,23 km', '1.234,56 km', '20 km', '0,00 km', '1500,25', '20', '1,5k', '5.23 km', true, false], 'German')
+  same(ar.some, ['٥٫٢٣ km', '١٬٢٣٤٫٥٦ km', '٢٠ km', '٠٫٠٠ km', '١٥٠٠٫٢٥', '٢٠', '١٫٥k', '5.23 km', true, false], 'Arabic')
+  // A point before anything but three digits is a decimal one; a stamp ("T20:20:00.000Z") has three.
+  const points = de.screens.filter((x) => /\d\.(?!\d{3}(?!\d))\d/.test(x))
+  ok(de.screens.length > 5000 && de.screens.some((x) => /\d,\d/.test(x)) && !points.length, `${points.length} of ${de.screens.length} German texts have a decimal point: ${points.slice(0, 5).join('; ')}`)
+  const latin = ar.screens.filter((x) => /[0-9][.,][0-9]/.test(x) && !/T\d\d:/.test(x))
+  ok(!latin.length, `${latin.length} Arabic texts have an American figure: ${latin.slice(0, 5).join('; ')}`)
+  // What is free text goes out in the writer's own signs, as before; a measured figure and a CSV in one way for everyone.
+  const own = (x) => x.replace(/[\d.,]*\d/g, '#')
+  same(de.others.map(own), en.others.map(own), 'what is written for others says the same')
+  const measured = (list) => list.filter((x) => /\d\.\d\d km/.test(x) || x.includes('\n'))
+  ok(measured(en.others).length > 3, 'some of it measured')
+  same(measured(de.others), measured(en.others), 'written for others, from Germany')
+  same(measured(ar.others), measured(en.others), 'written for others, from Egypt')
 })
 
 // The parity copies (CLAUDE.md Conventions): the MCP server's conversion

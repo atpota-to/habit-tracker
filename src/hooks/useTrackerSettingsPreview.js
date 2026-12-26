@@ -3,6 +3,7 @@ import { usePartsState, useTrackers } from '../state/trackerStore.js'
 import { metricLines, rowReading, tileModel } from '../utils/boardTiles.js'
 import { amountStart, dayEntry, realValue } from '../utils/checkinFlow.js'
 import { dayKey } from '../utils/dates.js'
+import { formatFixed } from '../utils/format.js'
 import { kindOf, previewTracker } from '../utils/trackerForm.js'
 import { figureDecimals, isMeasured } from '../utils/figures.js'
 import { metricReadsPrivate } from '../utils/fieldPrivacy.js'
@@ -15,9 +16,9 @@ import { usePrivatePartsHold } from './usePrivateInputLocks.js'
 function cardStart(kind, t, entries, now) {
   const scale = Math.max(0, Math.min(6, Number(t?.value?.scale) || 0))
   const date = dayKey(now)
-  if (kind === 'count') return (realValue(t, dayEntry(entries, date)) ?? 0).toFixed(scale)
-  if (kind === 'amount' && isMeasured(t)) return Number(amountStart(t, entries, date) || 0).toFixed(figureDecimals(t))
-  if (kind === 'amount') return Number(amountStart(t, entries, date) || 0).toFixed(scale)
+  if (kind === 'count') return formatFixed(realValue(t, dayEntry(entries, date)) ?? 0, scale)
+  if (kind === 'amount' && isMeasured(t)) return formatFixed(amountStart(t, entries, date) || 0, figureDecimals(t))
+  if (kind === 'amount') return formatFixed(amountStart(t, entries, date) || 0, scale)
   return null
 }
 

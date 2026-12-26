@@ -55,7 +55,7 @@ import { laterWithLetGo, letGoKey, withLetGo } from './homeLetGo.js'
 import { hasConnection, unitFor } from './connection.js'
 import { fromStored } from './scale.js'
 import { formatDurationPadded } from './duration.js'
-import { formatReading } from './format.js'
+import { formatFixed, formatNum, formatReading } from './format.js'
 import { weekWindow, dayName, isDayOnly, isDayStamp } from './dates.js'
 import { gapWords, whenWords } from './groups.js'
 import { ledgerRows, weekSummary } from './kept.js'
@@ -594,12 +594,15 @@ function ratingWord(tracker, real) {
 
 function figure(n, scale) {
   if (!Number.isFinite(n)) return ''
-  return scale > 0 ? n.toFixed(Math.min(scale, 3)) : formatReading(n, '', '')
+  return scale > 0 ? formatFixed(n, Math.min(scale, 3)) : formatReading(n, '', '')
 }
 
 // Nothing yet toward a target reads "0 of 20 km", not the scale's "0.0 of 20
 // km" (D1b's "A new week"): the same words on a row, the ledger and that block.
-const zeroOf = (text) => String(text ?? '').replace(/^0\.0+ of /, '0 of ')
+const zeroOf = (text) => {
+  const zero = formatNum(0)
+  return String(text ?? '').replace(new RegExp(`^${zero}\\D${zero}+ of `), `${zero} of `)
+}
 
 // A workout's day: the distance its rows carry ("10.2 km", in the reader's
 // units: a swim's metres or yards), else "Done": with the column off, no
@@ -1068,7 +1071,7 @@ export function friendsToday(items, now, myDid = null) {
           const m = measuredFigureStored(itemTracker(last), last.value)
           if (m) return `${name} ${m}`
           const real = fromStored(Number(last.value) || 0, last.scale || 0)
-          return `${name} ${(last.scale || 0) > 0 ? real.toFixed(Math.min(last.scale, 3)) : formatReading(real, '', '')}${last.unit ? ` ${last.unit}` : ''}`
+          return `${name} ${figure(real, last.scale || 0)}${last.unit ? ` ${last.unit}` : ''}`
         }
         return name
       })
