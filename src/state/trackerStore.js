@@ -53,7 +53,7 @@ import { initCheckinDevice, forgetCheckinDevice, forgetCheckinDeviceAccount, set
 import { forgetChallengesOnDevice } from './challengeDevice.js'
 import { withoutDeviceFields } from '../utils/checkin.js'
 import { mergeOccurrenceValues, sameOccurrence } from '../utils/checkinFlowMerge.js'
-import { isRecordNotFound } from '../utils/recordNotFound.js'
+import { isRecordMissing, isRecordNotFound } from '../utils/recordNotFound.js'
 import { mayWriteHere, needsQueueCheck, queueChecked } from './deletionStore.js'
 import { emptiedWords, isOurs } from '../utils/accountDeletion.js'
 
@@ -852,7 +852,9 @@ async function clockTracker(running) {
     const { data } = await agent.com.atproto.repo.getRecord({ repo, collection, rkey })
     return data?.value ? { uri: running.trackerUri, cid: data.cid || null, rkey, substrate: 'time', value: data.value } : null
   } catch (e) {
-    if (!isRecordNotFound(e) && retryable(e)) throw e
+    const list = async () => ({ records: await svc.loadTrackersOfKind(agent, did, 'time') })
+    if (await isRecordMissing(e, rkey, list)) return null
+    if (retryable(e)) throw e
     return null
   }
 }
@@ -1391,7 +1393,8 @@ function retryable(e) {
   return false
 }
 // A read before a write that is worth waiting for. One without a clear answer
-// isn't: the write asks the same host, and waits on its own answer.
+// isn't: the write, which never goes over what the read didn't show, asks the
+// same host, and waits on its own answer.
 const worthReading = (e) => retryable(e) && !isUnclear(e)
 
 // The dropped-write toast, said once however many ops it was (spec §7: one
@@ -3352,7 +3355,7 @@ async function yieldsToAnotherClock(op) {
   try {
     theirs = clockFrom((await svc.loadRunningTimer(agent, did))?.value)
   } catch (e) {
-    if (worthReading(e)) throw e
+    if (retryable(e)) throw e
     return false
   }
   if (gen !== sessionGen || !theirs || isLocalClock(theirs) || op.clocks.includes(theirs.startedAt)) return false
@@ -6388,16 +6391,17 @@ export async function saveProfile(fields = {}) {
   return { ok: true }
 }
 
-// Read the user's raw Bluesky profile record (or null). Onboarding uses this to
-// detect whether they already have a Bluesky profile before offering to import.
+// Read the user's raw Bluesky profile record, to see whether there is one to
+// import. null when there is none; throws when it couldn't be read.
 export async function getBskyProfileRecord() {
   if (!agent || !did) return null
-  return svc.loadBskyProfileRecord(agent, did).catch(() => null)
+  return svc.loadBskyProfileRecord(agent, did)
 }
 
 // Copy the user's existing Bluesky profile into our custom profile record. The
 // avatar/banner blobs are re-referenced by CID from the same repo (no re-upload).
 // Returns { ok, empty } — `empty` when there was no Bluesky profile to import.
+// Throws when it couldn't be read.
 export async function importBskyProfile() {
   const bsky = await getBskyProfileRecord()
   if (!bsky) return { ok: false, empty: true }

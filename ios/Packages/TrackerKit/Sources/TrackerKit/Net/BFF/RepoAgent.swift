@@ -88,6 +88,12 @@ public extension RepoAgent {
     }
 
     /// One page.
+    /// Whether `getRecord`, which threw `error`, asked for a record that isn't
+    /// there: the host's word for it, or its own list's.
+    func isRecordMissing(_ error: any Error, repo: String, collection: String, rkey: String) async -> Bool {
+        await TrackerKit.isRecordMissing(error, rkey: rkey) { try await listRecords(repo: repo, collection: collection) }
+    }
+
     func listRecords(repo: String, collection: String, limit: Int = 100, cursor: String? = nil) async throws -> ListRecordsOutput {
         try ListRecordsOutput(json: try await query("com.atproto.repo.listRecords", params: [
             ("repo", .string(repo)), ("collection", .string(collection)), ("limit", .int(limit)),

@@ -63,12 +63,7 @@ extension TrackerStore {
     private func putClockChange(_ op: OutboxOp, generation: Int) async throws -> ClockWrite {
         let ours = ClockResolution.clock(from: op.record)
         for _ in 0 ..< Self.clockTries {
-            let held: RepoRecord?
-            do {
-                held = try await services.getRecord(did: op.did, collection: op.collection, rkey: op.rkey)
-            } catch where isRecordNotFound(error) {
-                held = nil
-            }
+            let held = try await services.loadSingleton(did: op.did, collection: .timer)
             guard generation == self.generation, mayWrite(op.did) else { return .waits }
             let theirs = ClockResolution.clock(from: held?.value)
             guard ClockResolution.same(theirs, ours) else {
@@ -104,9 +99,9 @@ extension TrackerStore {
         let generation = generation
         let host: JSONObject?
         do {
-            host = try await services.getRecord(did: op.did, collection: op.collection, rkey: op.rkey)?.value
+            host = try await services.loadSingleton(did: op.did, collection: .timer)?.value
         } catch {
-            if !isRecordNotFound(error), worthReading(error, online: isOnline) { throw error }
+            if retryable(error, online: isOnline) { throw error }
             return false
         }
         let ours = op.type == .put ? ClockResolution.clock(from: op.record) : nil
@@ -136,7 +131,10 @@ extension TrackerStore {
         do {
             return try await services.getRecord(did: did, collection: TrackerCollection.time.nsid, rkey: rkey)
         } catch {
-            if !isRecordNotFound(error), retryable(error, online: isOnline) { throw error }
+            let isMissing = await isRecordMissing(error, rkey: rkey) {
+                ListRecordsOutput(records: try await services.loadTrackers(did: did, substrate: .time).map { ListedRecord(uri: $0.uri, value: $0.value) })
+            }
+            if !isMissing, retryable(error, online: isOnline) { throw error }
             return nil
         }
     }

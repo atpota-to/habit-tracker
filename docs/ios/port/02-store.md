@@ -1506,10 +1506,10 @@ is behind it is away. A 404 is the host's word only by a name a host gives one
 (above) or in words (`isRecordNotFound`); `XRPCNotSupported` isn't one, since
 the backend's SDK calls a bare 404 that. A 403, 405 or 410 is its word by any
 name: `backend/lib/unclear-answer.js` gives those that came without one the
-name `HOST_UNCLEAR`, whatever the SDK numbered them. A read made before a write
-(`mergedOccurrence`, `yieldsToAnotherClock`) waits only on an error
-`worthReading` keeps: on an unclear one the write goes and waits on its own
-answer. Swift: `isUnclear`, `worthReading` in `Retryable.swift`,
+name `HOST_UNCLEAR`, whatever the SDK numbered them. `mergedOccurrence`'s read
+before its write waits only on an error `worthReading` keeps: on an unclear one
+the write, which never goes over what the read didn't show, goes and waits on
+its own answer. A clock's read waits on that one too (§2.8). Swift: `isUnclear`, `worthReading` in `Retryable.swift`,
 `UnclearAnswerTests`.
 
 `retryable` still says 501 is retryable (it is a 5xx); only the drain's

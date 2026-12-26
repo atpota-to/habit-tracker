@@ -254,8 +254,8 @@ struct IdentityTests {
         await #expect(throws: URLError.self) { try await r.getRecordFromPds("did:plc:a", collection: "c.d.e", rkey: "r") }
     }
 
-    /// Only the host's word that a record isn't there: a 404 is also what a
-    /// server in front of it says, and that one is asked again.
+    /// Only the host's word that a record isn't there, or its own list's: a 404
+    /// is also what a server in front of it says, and that one is asked again.
     @Test func aRecordThatIsNotThere() async throws {
         let answers: [(MockTransport.Answer, RemoteReadFailure)] = [
             (.json(["error": "RecordNotFound", "message": "Record not found"], status: 404), .missing),
@@ -270,9 +270,21 @@ struct IdentityTests {
             (.status(404), .failed), (.status(502), .failed),
         ]
         for (i, (answer, want)) in answers.enumerated() {
-            let net = MockTransport(.json(Self.document("https://pds.example")), answer), r = resolver(net)
-            let error = await #expect(throws: XRPCError.self) { try await r.getRecordFromPds("did:plc:a", collection: "c.d.e", rkey: "r") }
-            #expect(TrackerPage.remoteReadFailure(try #require(error)) == want, "\(i)")
+            func read(_ list: MockTransport.Answer) async throws -> (RemoteReadFailure, asked: Int) {
+                let net = MockTransport { request in
+                    try (request.path.hasSuffix("getRecord") ? answer : request.path.hasSuffix("listRecords") ? list
+                        : .json(Self.document("https://pds.example"))).get()
+                }
+                let r = resolver(net)
+                let error = await #expect(throws: XRPCError.self) { try await r.getRecordFromPds("did:plc:a", collection: "c.d.e", rkey: "r") }
+                return (TrackerPage.remoteReadFailure(try #require(error)), net.requests.count - 2)
+            }
+            // The list is asked for only after a 404 that doesn't say.
+            let asks = want == .failed && i < answers.count - 1 ? 1 : 0
+            #expect(try await read(.status(502)) == (want, asks), "\(i)")
+            #expect(try await read(.json(["records": [["uri": "at://did:plc:a/c.d.e/r", "value": [:]]]])) == (want, asks), "\(i)")
+            #expect(try await read(.json(["records": []])) == (asks == 1 ? .missing : want, asks), "\(i)")
+            #expect(try await read(.json(["records": .null])) == (asks == 1 ? .missing : want, asks), "\(i)")
         }
     }
 

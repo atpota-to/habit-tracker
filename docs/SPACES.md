@@ -111,8 +111,13 @@ getDelegationToken (your PDS, OAuth)
 `backend/lib/spaces.js` implements it; `backend/api/spaces/read.js` exposes it at
 `POST /spaces/read` and returns `{ records, members, partial, failures }`.
 `partial` is true when a member's host didn't answer (each has 8 seconds for a
-collection, so one that hangs holds nobody else up), and callers must surface
-that rather than present a short list as the whole group.
+collection, and the whole read 25, so one that hangs holds nobody else up), and
+callers must surface that rather than present a short list as the whole group.
+
+A member's host is whatever their DID document says, so the backend asks only
+`https` hosts at public addresses, at the usual port, and follows no redirect
+(`backend/lib/hosts.js`); a member at any other counts as one whose host didn't
+answer. Your own host may be at a port of its own.
 
 Both reads need a session, so nothing in a space is read signed out. The
 public pages a visitor can open (P6.19, `app/nav.js#publicPageOf`) leave out
@@ -158,7 +163,12 @@ through `com.atproto.simplespace`. Existing sessions keep the scope they were
 granted, so flipping the flag requires signing out and back in.
 
 **2. The account's PDS must serve Spaces.** `spaceService.probeSupport` calls
-`listSpaces` once and caches the answer in `localStorage` for that account. Today this means the
+`listSpaces` once and caches the answer in `localStorage` for that account. Only an answer that
+says the method is unknown is a no: an XRPC `MethodNotImplemented` (501) or
+`XRPCNotSupported` (404: the reference PDS passes on what it doesn't serve to
+its AppView), or words to that effect. Anything else (a bare 404, a page, a
+5xx, a refusal) says nothing: what was known stays, and it is asked again next
+time. Today this means the
 alpha sandbox PDS; sign-up needs an invite code and the data is wiped after the
 alpha. Settings → Private spaces (`/settings/spaces`) says which gate failed and
 offers Check again, except for gate 1, where only signing out and back in once

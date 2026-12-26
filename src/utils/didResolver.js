@@ -5,7 +5,7 @@
 import { fetchFromPlcDirectory } from './plcDirectoryService.js'
 import { buildXrpcUrl } from './appViewService.js'
 import { foreign } from './foreign.js'
-import { isRecordNotFound } from './recordNotFound.js'
+import { isRecordMissing, isRecordNotFound } from './recordNotFound.js'
 
 const _handleCache = new Map()
 
@@ -86,9 +86,9 @@ function refusalWords(body) {
 // Public, unauthenticated read of a single custom record from its owner's PDS,
 // held to what a record can say (foreign.js). `own`: it is the signed-in
 // account's, which an edit writes back, so it comes whole. A refusal carries
-// its `status`, and `code: 'RecordNotFound'` when the host said there is no
-// such record: a 404 without it is no answer (it is what a server in front of
-// the host says).
+// its `status`, and `code: 'RecordNotFound'` when there is no such record, as
+// the host says or as its list shows (recordNotFound.js): a 404 without it is
+// no answer (it is what a server in front of the host says).
 export async function getRecordFromPds(handleOrDid, collection, rkey, { own = false } = {}) {
   const { did, pdsEndpoint } = await resolvePdsEndpoint(handleOrDid)
   const url = `${pdsEndpoint}/xrpc/com.atproto.repo.getRecord?repo=${encodeURIComponent(
@@ -98,7 +98,8 @@ export async function getRecordFromPds(handleOrDid, collection, rkey, { own = fa
   if (!res.ok) {
     const err = new Error(`getRecord ${res.status} for ${did}/${collection}/${rkey}`)
     err.status = res.status
-    if (isRecordNotFound(refusalWords(await res.text().catch(() => '')))) err.code = 'RecordNotFound'
+    const said = isRecordNotFound(refusalWords(await res.text().catch(() => '')))
+    if (said || (await isRecordMissing(err, rkey, () => listRecordsFromPds(pdsEndpoint, did, collection)))) err.code = 'RecordNotFound'
     throw err
   }
   const data = await res.json()
