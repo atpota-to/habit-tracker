@@ -1442,6 +1442,9 @@ await group('auth · the accounts on this device, pure (P9.1)', () => {
   ok(A.accountsRowValue(1) === '' && A.accountsRowValue(2) === '2 signed in', 'the Accounts row counts only when there is more than one')
   ok(A.switchPendingWords(0, a) === '' && A.switchPendingWords(1, a) === 'One change hasn’t synced yet. It stays on this device and syncs when you’re back as @a.test.', 'one change left behind')
   ok(A.switchPendingWords(3, a) === '3 changes haven’t synced yet. They stay on this device and sync when you’re back as @a.test.', 'several')
+  ok(A.switchPendingWords(1, a, 1) === 'One change hasn’t synced yet. This device can’t keep it, and coming back as @a.test won’t bring it back.', 'one the browser wouldn’t store')
+  ok(A.switchPendingWords(3, a, 1) === '2 changes haven’t synced yet. They stay on this device and sync when you’re back as @a.test. This device can’t keep one more, and coming back as @a.test won’t bring it back.', 'and one of several')
+  ok(A.pendingWords(2, 2, { back: 'reloading' }) === '2 changes haven’t synced yet. This device can’t keep them, and reloading won’t bring them back.', 'a page that has to be opened again')
   ok(A.carryOnWords(b) === 'You’ll carry on as @b.test.' && A.carryOnWords(null) === '', 'signing out with another here')
 })
 

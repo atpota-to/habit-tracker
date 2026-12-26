@@ -668,6 +668,7 @@ logs the code and the counts, never the token.
 | `/api/stripe/status` | `billing`: every row not over, **in any environment** (a reviewer's Sandbox purchase too), `[{ "provider": "stripe" \| "apple" \| "patreon", "renews": true \| false \| null, "until": "2027-03-03T…" \| null }]`. Not over: `active`, `grace` or `billing_retry`, and no more than 60 days past its date |
 | `/api/appstore/verify` | takes `claim: true`; answers `unclaimed: true` (§9.6) |
 | `/oauth/proxy`, `/spaces/read` | a host's own error name that is one of ours (`DATA_DELETED`, `FRONTEND_SESSION_INVALID`, `OAUTH_SESSION_MISSING`, `SCOPE_MISSING`) becomes `HOST_ERROR`. Today a host can sign someone out of the app with one |
+| `/oauth/proxy` | a write answered 403, 404, 405 or 410 with no error name is `HOST_UNCLEAR`, its status kept: a server in front of the host said it, so nothing was refused (`backend/lib/unclear-answer.js`) |
 
 On the web `proxyCall` puts `limit` and `retryAfter` on the error, and the
 agent's `applyWrites` returns `{ data, limit }`; the same on iOS.
