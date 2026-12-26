@@ -403,7 +403,7 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
   )
   const yields = metricYields(tracker, tiles)
   return (
-    <div className={[s.mainCol, compact && s.compact].filter(Boolean).join(' ')}>
+    <div className={[s.mainCol, compact && s.compact].filter(Boolean).join(' ')} data-sections={compact ? 'quiet' : undefined}>
       {compact && <TrackerFigure tracker={tracker} entries={entries} now={now} ctx={ctx} liveSeconds={liveSeconds} />}
       {/* What is happening now comes first: a double stop or the running clock, the match in play, a project's steps. */}
       {substrate === 'time' && <TimeTop tracker={tracker} headingLevel={headingLevel} compact={compact} conflicts={conflicts} />}

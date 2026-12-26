@@ -791,6 +791,26 @@ header.recordHero {
   padding-bottom: var(--s-6);
 }
 
+/* ---- an area (screens/area/Area.module.css): Trackers' list under its count ---- */
+
+.areaBody {
+  padding-top: var(--s-2);
+}
+
+.areaReading {
+  margin: 3px var(--s-2) 11px;
+}
+
+@media (min-width: 1000px) {
+  .areaBody {
+    padding-top: var(--s-4);
+  }
+
+  .areaReading {
+    margin: 3px 0;
+  }
+}
+
 /* ---- any other page: the 680px column (Settings, Notifications, Check-ins) ---- */
 
 .subColumn {

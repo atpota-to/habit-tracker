@@ -72,6 +72,7 @@ const AI = await import('../src/utils/agentInstructions.js')
 const U = await import('../src/utils/units.js')
 const M = await import('../src/utils/measureRecord.js')
 const G = await import('../src/utils/guardrails.js')
+const { starWords } = await import('../src/utils/format.js')
 const { copyName } = await import('../src/utils/trackerForm.js')
 const FP = await import('../src/utils/fieldPrivacy.js')
 const MP = await import('../mcp/src/privacy.js')
@@ -249,7 +250,7 @@ check('level card from XP alone, and at zero', () => {
         build.onLoad({ filter: /.*/, namespace: 'css' }, () => ({ contents: 'export default new Proxy({}, { get: (_, k) => String(k) })', loader: 'js' }))
       },
     }
-    const entry = "import { createElement as h } from 'react'; import { renderToStaticMarkup } from 'react-dom/server'; import LevelCard from './src/ui/LevelCard.jsx'; export const render = (p) => renderToStaticMarkup(h(LevelCard, p));"
+    const entry = "import { createElement as h } from 'react'; import { renderToStaticMarkup } from 'react-dom/server'; import LevelCard from './src/ui/LevelCard.jsx'; import HBar from './src/ui/charts/HBar.jsx'; import { starText } from './src/ui/StarRating.jsx'; export const render = (p) => renderToStaticMarkup(h(LevelCard, p)); export const renderBar = (p) => renderToStaticMarkup(h(HBar, p)); export { starText };"
     const out = await esbuild.build({
       stdin: { contents: entry, resolveDir: fileURLToPath(new URL('..', import.meta.url)), loader: 'jsx' },
       bundle: true,
@@ -263,7 +264,7 @@ check('level card from XP alone, and at zero', () => {
       banner: { js: `import { createRequire as __cr } from 'node:module'; const require = __cr(${JSON.stringify(fileURLToPath(import.meta.url))});` },
       plugins: [css],
     })
-    const { render } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
+    const { render, renderBar, starText } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
     const words = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
     check('the level card prints the XP it is given, at 1,000 and more to go', () => {
       const big = levelingFromXp(14160)
@@ -277,6 +278,17 @@ check('level card from XP alone, and at zero', () => {
       const plain = render({ level: 9, title: 'Committed', xpToNext: 340, nextLevel: 10 })
       eq(words(plain), 'Level 9 Committed 340 XP to 10', 'a static card from numbers')
       eq(words(render({ level: 14, title: 'Dedicated', xpToNext: '1,240', nextLevel: 15 })), 'Level 14 Dedicated 1,240 XP to 15', 'words a caller formatted are printed as given')
+    })
+    check('a split bar is full however small its values', () => {
+      // A row whose flex-grow adds up to less than 1 leaves the rest empty.
+      const grows = (values) => [...renderBar({ segments: values.map((value, i) => ({ label: `${i}`, value })) }).matchAll(/flex-grow:([\d.]+)/g)].map((m) => Number(m[1]))
+      eq(grows([0.2, 0.3]).map(Math.round), [40, 60], '0.2 and 0.3')
+      eq(grows([3, 1, 0]).map(Math.round), [75, 25, 0], '3, 1 and none')
+      eq(grows([0, 0]), [0, 0], 'nothing yet')
+    })
+    check('the stars read the same from the primitive and the shelf', () => {
+      for (let v = 1; v <= 10; v++) eq(starText(v), starWords(v))
+      eq([starText(9), starText(null), starWords(null)], ['4½ stars', 'No stars', ''])
     })
   }
 }

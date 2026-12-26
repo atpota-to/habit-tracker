@@ -435,7 +435,7 @@ A row in a list, 50 to 64px. Artboards: D1, D12, D16, DD3.
 - Accessibility: `List` is a `<ul role="list">`. `trailing` sits outside the link or button (a Follow button). `current` sets `aria-current` (a string value is used as given). Real spaces sit between the title, subtitle and value (the flex boxes draw none), so the row's words read apart. Rules separate rows, none after the last, and give way either side of a lit row (the current one, or the one under the pointer or the focus), so its rounded fill or ring never meets a straight line.
 
 #### Section (`Section.jsx`)
-A heading, an optional action and its content. Artboards: D1, D11, D12, D16, DD3, DD5.
+A heading, an optional action and its content. Artboards: D1, D11, D12, D16, DD3, DD5. Inside `[data-sections='quiet']` (the board's inspector, DD3) the title is 14/700 `--dim`, its meta after a dot, 6px over the rows.
 - Props: `{ title, headingLevel = 2, meta, action, as = 'section', id, className, headClassName, children, ...rest }`; `action` is a node or `{ label, href, onClick, linkAs }`
 - Accessibility: the `<section>` is `aria-labelledby` its heading. The action is a 44px text link whose name gets the title appended ("See all, Groups and challenges"), read from one run of hidden text over the drawn label, unless the label already holds the title ("All settings" under Settings). `as = 'div'` drops the landmark.
 

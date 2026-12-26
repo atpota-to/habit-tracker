@@ -45,13 +45,18 @@
     padding-bottom: 4px;
   }
 
-  .stripRow .strip [role='status'] > span:last-child {
+  .stripRow .strip [role='status'] > span > span:last-child {
     white-space: normal;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
   }
+}
+
+/* The note sheet's privacy line, under its button. */
+.notePrivacy {
+  margin-top: var(--s-3);
 }
 
 @media (min-width: 1000px) {
