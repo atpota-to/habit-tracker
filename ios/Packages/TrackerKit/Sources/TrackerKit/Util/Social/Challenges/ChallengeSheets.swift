@@ -214,9 +214,9 @@ public struct EditChallengeState: Sendable, Hashable {
         case save(ChallengeEditFields)
     }
 
-    public mutating func save(_ challenge: ChallengeRef, model: EditModel, viewer: UnitsViewer) -> Press {
+    public mutating func save(_ challenge: ChallengeRef, model: EditModel, viewer: UnitsViewer, locale: Locale) -> Press {
         guard !busy else { return .ignored }
-        let answer = ChallengeEdit.editFields(challenge, draft: draft, model: model, viewer: viewer)
+        let answer = ChallengeEdit.editFields(challenge, draft: draft, model: model, viewer: viewer, locale: locale)
         guard let fields = answer.fields else {
             problem = answer.problem
             return answer.problem.map { .fix($0.field) } ?? .ignored

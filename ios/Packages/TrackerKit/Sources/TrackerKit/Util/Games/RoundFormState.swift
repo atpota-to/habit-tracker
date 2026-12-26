@@ -48,19 +48,19 @@ public struct RoundFormState: Sendable, Hashable {
     public static let noFields = "This game has no score columns yet. Add one in its settings."
 
     /// What is wrong with an input, once the form has been tried.
-    public func error(_ input: Input, of t: TrackerRef) -> String? {
+    public func error(_ input: Input, of t: TrackerRef, locale: Locale) -> String? {
         guard tried else { return nil }
-        let errors = Scorecard.roundErrors(Scorecard.roundFields(t), draft, versus: Scorecard.isVersus(t))
+        let errors = Scorecard.roundErrors(Scorecard.roundFields(t), draft, versus: Scorecard.isVersus(t), locale: locale)
         return (input.side == .mine ? errors.mine : errors.opp).contains(input.key) ? Self.notANumber : nil
     }
 
     /// The round to write, or nil with what is wrong now said.
-    public mutating func submit(_ t: TrackerRef) -> GameRound? {
+    public mutating func submit(_ t: TrackerRef, locale: Locale) -> GameRound? {
         tried = true
         let fields = Scorecard.roundFields(t), versus = Scorecard.isVersus(t)
-        let errors = Scorecard.roundErrors(fields, draft, versus: versus)
+        let errors = Scorecard.roundErrors(fields, draft, versus: versus, locale: locale)
         guard errors.mine.isEmpty, errors.opp.isEmpty else { return nil }
-        let round = Scorecard.roundFromDraft(fields, draft, versus: versus)
+        let round = Scorecard.roundFromDraft(fields, draft, versus: versus, locale: locale)
         isBlank = round == nil
         return round
     }

@@ -204,7 +204,7 @@ import Testing
         #expect(left("2026-12-1") == "")
     }
 
-    // MARK: goalWords, paceWords (§5.14)
+    // MARK: goalWords (§5.14)
 
     @Test func goalWordsVectors() {
         let gt = Self.gt
@@ -270,28 +270,6 @@ import Testing
                                  "goal": ["type": "reach", "aggregation": "latest", "targetValue": 90]]) == "Reach 90 km · latest")
     }
 
-    @Test func paceWordsVectors() {
-        let gt = Self.gt
-        #expect(gt.paceWords(Self.run, goal: Self.goal(["type": "reach", "aggregation": "sum", "period": "week", "targetValue": 200]))
-            == "2.9 km a day")
-        #expect(gt.paceWords(Self.record("list", ["inputMethod": "note"]),
-                             goal: Self.goal(["type": "reach", "aggregation": "sum", "basis": "count", "targetValue": 30,
-                                              "period": "week"])) == "4.3 items a day")
-        #expect(gt.paceWords(Self.record("number", ["inputMethod": "value", "unit": "km", "scale": 1]),
-                             goal: Self.goal(["type": "reach", "aggregation": "sum", "targetValue": 1000, "period": "month"]))
-            == "3.3 km a day")
-        // No per-day reading: a daily period, a time tracker, nothing above 0, a mean, a rolling window.
-        let km = Self.record("number", ["unit": "km"])
-        #expect(gt.paceWords(km, goal: Self.goal(["type": "reach", "aggregation": "sum", "targetValue": 200, "period": "day"])) == "")
-        #expect(gt.paceWords(Self.record("time", [:]),
-                             goal: Self.goal(["type": "reach", "aggregation": "sum", "targetValue": 200, "period": "week"])) == "")
-        #expect(gt.paceWords(km, goal: Self.goal(["type": "reach", "aggregation": "sum", "targetValue": -5, "period": "week"])) == "")
-        #expect(gt.paceWords(km, goal: Self.goal(["type": "reach", "aggregation": "mean", "targetValue": 200, "period": "week"])) == "")
-        #expect(gt.paceWords(Self.record("number", [:]),
-                             goal: Self.goal(["type": "reach", "aggregation": "sum", "targetValue": 200, "period": "rolling"])) == "")
-        #expect(gt.paceWords(km, goal: nil) == "")
-    }
-
     // MARK: Measured goals (§5.14, P8.1)
 
     /// 5.8's `mRun`: Run measured, distance in metres at scale 3.
@@ -308,21 +286,19 @@ import Testing
     ])
 
     @Test(arguments: [
-        (GoalTextTests.metric, "goal 20 km a week", "Reach 20 km · in total · every week", "2.86 km a day", "Number · an amount · km"),
-        (GoalTextTests.imperial, "goal 12.43 mi a week", "Reach 12.43 mi · in total · every week", "1.78 mi a day", "Number · an amount · mi"),
+        (GoalTextTests.metric, "goal 20 km a week", "Reach 20 km · in total · every week", "Number · an amount · km"),
+        (GoalTextTests.imperial, "goal 12.43 mi a week", "Reach 12.43 mi · in total · every week", "Number · an amount · mi"),
     ])
-    func measuredGoalWords(viewer: UnitsViewer, clause: String, words: String, pace: String, spec: String) {
+    func measuredGoalWords(viewer: UnitsViewer, clause: String, words: String, spec: String) {
         let gt = Self.text(viewer)
         #expect(gt.goalClause(Self.mRun, now: Self.NOW) == clause)
         #expect(gt.goalWords(Self.mRun, goal: nil, now: Self.NOW) == words)
-        #expect(gt.paceWords(Self.mRun, goal: Self.mRun.goal) == pace)
         #expect(gt.specLine(Self.mRun, goal: false, now: Self.NOW) == spec)
     }
 
     @Test func freeTextGoalOnImperialIsUntouched() {
         let gt = Self.text(Self.imperial)
         #expect(gt.goalClause(Self.fRun, now: Self.NOW) == "goal 20 km a week")
-        #expect(gt.paceWords(Self.fRun, goal: Self.fRun.goal) == "2.9 km a day")
         #expect(gt.specLine(Self.fRun, goal: false, now: Self.NOW) == "Number · an amount · km")
     }
 
@@ -337,9 +313,9 @@ import Testing
                     ["key": "reps2", "expr": "reps * 2"]],
     ])
 
-    @Test(arguments: [(GoalTextTests.metric, "km", "kg", "100.0 kg a day", "Reach 100 kg · latest"),
-                      (GoalTextTests.imperial, "mi", "lb", "220.5 lb a day", "Reach 220.5 lb · latest")])
-    func measuredUnitsAndPace(viewer: UnitsViewer, distance: String, mass: String, pace: String, words: String) {
+    @Test(arguments: [(GoalTextTests.metric, "km", "kg", "Reach 100 kg · latest"),
+                      (GoalTextTests.imperial, "mi", "lb", "Reach 220.5 lb · latest")])
+    func measuredUnits(viewer: UnitsViewer, distance: String, mass: String, words: String) {
         let gt = Self.text(viewer)
         func unit(_ t: TrackerRef, _ g: JSONObject?) -> String { GoalText.goalUnit(t, g.map(Self.goal), viewer: viewer) }
         // A count goal on a measured amount prints the reader's unit, as the JS's `goalMeasure` reads it.
@@ -351,12 +327,6 @@ import Testing
             == [mass, "pages", "", ""])
         #expect(["volume", "reps2", "gone"].map { unit(Self.lifts, ["basis": "rollup", "key": .string($0)]) } == [mass, "", ""])
         #expect(unit(Self.lifts, ["basis": "count"]) == "rows")
-        #expect(gt.paceWords(Self.lifts, goal: Self.goal(["type": "reach", "aggregation": "sum", "basis": "field", "key": "weight",
-                                                         "targetValue": 7_000_000, "period": "week"])) == pace)
-        #expect(gt.paceWords(Self.lifts, goal: Self.goal(["type": "reach", "aggregation": "sum", "basis": "rollup", "key": "reps2",
-                                                         "targetValue": 700, "period": "week"])) == "100 a day")
-        #expect(gt.paceWords(Self.lifts, goal: Self.goal(["type": "reach", "aggregation": "sum", "basis": "field", "key": "pages",
-                                                         "targetValue": 36500, "period": "year"])) == "1 pages a day")
         #expect(gt.goalWords(Self.lifts, goal: Self.goal(["type": "reach", "basis": "field", "key": "weight",
                                                          "aggregation": "latest", "targetValue": 1_000_000]), now: Self.NOW)
             == words)
@@ -582,7 +552,6 @@ import Testing
                                            "goal": ["type": "reach", "aggregation": "sum", "targetValue": 200,
                                                     "cadence": ["frequency": k]]])
         #expect(gt.goalClause(reach, now: Self.NOW) == "goal 200 km a day")
-        #expect(gt.paceWords(reach, goal: reach.goal) == "")
         let agg = Self.record("number", ["inputMethod": "value", "unit": "km", "scale": 0,
                                          "goal": ["type": "reach", "aggregation": k, "targetValue": 200,
                                                   "cadence": ["frequency": "weekly"]]])

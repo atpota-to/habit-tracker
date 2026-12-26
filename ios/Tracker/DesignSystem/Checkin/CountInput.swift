@@ -27,6 +27,7 @@ struct CountInput: View {
     @State private var typed: String?
     @State private var changes = 0
     @Environment(\.cardRoom) private var room
+    @Environment(\.locale) private var locale
 
     /// - Parameters:
     ///   - range: From 0 up unless said. An infinite end is no end.
@@ -82,19 +83,19 @@ struct CountInput: View {
             }
             if let onLog {
                 AnswerButton(
-                    logLabel ?? A11yText.logLabel(value: model.text(model.committed(typed) ?? value), unit: unit), surface: surface
+                    logLabel ?? A11yText.logLabel(value: model.text(model.committed(typed, over: value, locale: locale) ?? value), unit: unit), surface: surface
                 ) { onLog(settled()) }
             }
         }
         .modifier(InputColor(color: color))
         .haptic(.select, trigger: changes)
-        .onChange(of: typed) { onTyping?(model.committed(typed)) }
+        .onChange(of: typed) { onTyping?(model.committed(typed, over: value, locale: locale)) }
     }
 
     /// Keeps what is being typed, and says what the value then is.
     private func settled() -> Double {
         guard typed != nil else { return value }
-        let kept = model.committed(typed) ?? value
+        let kept = model.committed(typed, over: value, locale: locale) ?? value
         typed = nil
         set(kept)
         return kept
@@ -121,6 +122,7 @@ private struct CountField: View {
     @Environment(\.trackerLabel) private var trackerLabel
     @Environment(\.cardRoom) private var room
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.locale) private var locale
     @FocusState private var isFocused: Bool
     @State private var selection: TextSelection?
     @State private var slot: CGFloat = 0
@@ -142,7 +144,7 @@ private struct CountField: View {
             .onChange(of: typed) { _, new in
                 // The field shows what it was given until its text changes back.
                 guard let new else { return }
-                let clean = StepValue.filterTyped(new, decimals: model.places)
+                let clean = TypedNumber.digits(new, locale: locale, places: model.places)
                 if clean != new { typed = clean }
             }
             .onChange(of: isFocused) { if isFocused { selectAll() } else { keep() } }

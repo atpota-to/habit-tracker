@@ -291,7 +291,7 @@ extension TrackerForm {
         func pickWords() -> [String] {
             s.presets.prefix(2).map { p in
                 if let name = Figures.pickName(holder, label: p.raw["label"], owner) { return name }
-                let value = fromStored(jsNumber(p.raw["value"]), scale: s.scale)
+                let value = fromStored(FigureHelpers.pickReading(holder, p.raw, owner, viewer: viewer), scale: s.scale)
                 return Figures.measuredFigure(holder, value, FigureOpts(owner: true, trim: true), viewer: viewer)
                     ?? "\(JSFormat.formatNum(value, locale: locale))\(unit.isEmpty ? "" : " \(unit)")"
             }

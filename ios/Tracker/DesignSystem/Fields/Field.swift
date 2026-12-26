@@ -7,8 +7,8 @@ import TrackerKit
 
 nonisolated enum FieldKind: Sendable, CaseIterable {
     case text
-    /// A decimal pad. The screen reads what is typed with
-    /// `StepValue.parseDecimal`, which takes a comma as well as a point.
+    /// A decimal pad. The screen reads what is typed with `typedNumber`, as the
+    /// viewer's language writes numbers.
     case number
     case email, url
 }

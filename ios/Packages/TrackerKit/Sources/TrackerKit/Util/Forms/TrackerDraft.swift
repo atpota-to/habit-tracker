@@ -404,6 +404,20 @@ public enum Drafts {
         PresetRow(id: id)
     }
 
+    /// A measured quick pick's figure in the unit its owner types it in. One
+    /// that adds is a difference, so it converts from the unit's 0 ("+1 °F" is
+    /// 0.56 °C more, not 1 °F); `storedPick` is the way back.
+    static func shownPick(_ stored: Double, adds: Bool, _ measured: (measure: Measure, unit: MeasureUnit)) -> Double {
+        func read(_ n: Double) -> Double { measured.unit.fromBase(n / Scale.pow10[measured.measure.scale]) }
+        return adds ? read(stored) - read(0) : read(stored)
+    }
+
+    private static func storedPick(_ real: Double, adds: Bool, _ measured: (measure: Measure, unit: MeasureUnit)) -> Double? {
+        func write(_ n: Double) -> Double? { storedNumber(measured.unit.toBase(n), scale: measured.measure.scale) }
+        guard adds else { return write(real) }
+        return write(real).flatMap { n in write(0).map { n - $0 } }
+    }
+
     /// `deserializePresets(presets, scale, measured)`: stored picks as rows,
     /// their figures real: at the tracker's scale, or for a `measured` one in
     /// the unit its owner types, at full precision (so an untouched pick
@@ -414,7 +428,7 @@ public enum Drafts {
             var value = ""
             if let raw = preset.raw["value"], !raw.isNull {
                 if let measured {
-                    let shown = measured.unit.fromBase(jsNumber(raw) / Scale.pow10[measured.measure.scale])
+                    let shown = shownPick(jsNumber(raw), adds: preset.op == .add, measured)
                     value = shown.isFinite ? jsNumberString(shown) : "null"
                 } else {
                     value = jsNumberString(fromStored(jsNumber(raw), scale: scale))
@@ -435,7 +449,7 @@ public enum Drafts {
             guard !JSText.trim(row.value).isEmpty, real.isFinite else { continue }
             let stored: Double?
             if let measured {
-                stored = storedNumber(measured.unit.toBase(real), scale: measured.measure.scale)
+                stored = storedPick(real, adds: row.op == .add, measured)
             } else {
                 stored = storedNumber(real, scale: scale)
             }

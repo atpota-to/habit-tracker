@@ -477,15 +477,6 @@ export function pickerBounds(tracker, entries, { ceiling = 0, now = new Date() }
   return { input, value, logged, min, max, step, target, scale }
 }
 
-/**
- * A typed figure → its EXACT scaled value, before any picker snaps or clamps
- * it (what the person typed is what is written). null when it is not a number.
- */
-export function typedStored(text, scale = 0) {
-  const n = parseFloat(String(text ?? '').replace(/[^0-9.eE+-]/g, ''))
-  return Number.isFinite(n) ? toStored(n, scale) : null
-}
-
 /** The picker ceiling after a write of `value`: 1.25 × it when it went past `max`, else 0. */
 export function nextCeiling(value, max) {
   return Number(value) > Number(max) ? Math.round(Number(value) * 1.25) : 0

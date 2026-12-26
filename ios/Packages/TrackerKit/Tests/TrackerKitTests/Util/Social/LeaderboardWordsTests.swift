@@ -9,7 +9,7 @@ struct LeaderboardWordsTests {
     private let gb = Locale(identifier: "en_GB")
 
     private func row(_ n: Int, you: Bool = false) -> LeaderboardRow {
-        LeaderboardRow(rank: n, did: "did:plc:\(n)", xp: 10, level: 1, title: "Sprout", flair: "", name: "A", handle: "a.test", avatar: "", you: you)
+        LeaderboardRow(rank: n, did: "did:plc:\(n)", xp: 10, level: 1, title: "Sprout", name: "A", handle: "a.test", avatar: "", you: you)
     }
 
     @Test func aRow() {

@@ -4,7 +4,7 @@ import { useSync } from '../state/syncStore.js'
 import { loadLeaderboard } from '../services/levelingService.js'
 import { getProfiles } from '../services/bskyService.js'
 import { supabase } from '../services/supabase.js'
-import { levelingFromXp, BADGES_BY_ID } from '../utils/leveling.js'
+import { levelingFromXp } from '../utils/leveling.js'
 
 /**
  * The account leaderboard by XP, from the AppView, joined with Bluesky
@@ -13,8 +13,8 @@ import { levelingFromXp, BADGES_BY_ID } from '../utils/leveling.js'
  * Reads the top `limit` (50) once on mount and on `refresh()`; paging is
  * client-side, `pageSize` (20) rows at a time (`showMore()`). Returns
  * `{ rows, loading, settled, configured, failed, refresh, hasMore, showMore }`, where
- * `rows` are the shown rows `[{ rank, did, xp, level, title, flair, name,
- * handle, avatar, you }]`. `configured` is false when no AppView is set up;
+ * `rows` are the shown rows `[{ rank, did, xp, level, title, name, handle,
+ * avatar, you }]`. `configured` is false when no AppView is set up;
  * the list is then empty, as it is until the consumer deploys. `failed` is
  * true when the last read didn't come back (an error, not an empty board);
  * a failed refresh keeps the rows it had. `settled` is true once the first
@@ -74,7 +74,6 @@ export function useLeaderboard({ limit = 50, pageSize = 20 } = {}) {
       xp: r.xp,
       level: lv.level,
       title: lv.title,
-      flair: r.equippedBadge ? BADGES_BY_ID[r.equippedBadge]?.icon || '' : '',
       name: p.displayName || p.handle || r.handle || `${String(r.did).slice(0, 16)}…`,
       handle: p.handle || r.handle || '',
       avatar: p.avatar || '',

@@ -135,10 +135,10 @@ import Testing
     }
 
     @Test func aQuickPicksWrite() {
-        #expect(Log.presetWrite(B.mRun(), Preset(raw: ["value": 50, "op": "set", "note": "Loop"])) == (50, .add, "Loop"))
+        #expect(Log.presetWrite(B.mRun(), Preset(raw: ["value": 50, "op": "set", "note": "Loop"]), viewer: bench.viewer) == (50, .add, "Loop"))
         let open = B.record("number", "n", ["inputMethod": "value"])
-        #expect(Log.presetWrite(open, Preset(raw: ["value": 5, "op": "add"])) == (5, .add, nil))
-        #expect(Log.presetWrite(open, Preset(raw: ["value": 5])) == (5, .set, nil))
+        #expect(Log.presetWrite(open, Preset(raw: ["value": 5, "op": "add"]), viewer: bench.viewer) == (5, .add, nil))
+        #expect(Log.presetWrite(open, Preset(raw: ["value": 5]), viewer: bench.viewer) == (5, .set, nil))
     }
 
     // MARK: A measured amount
@@ -200,6 +200,41 @@ import Testing
         let free = try miles.plan(plain.t("Run"), plain.e("Run"))
         #expect(free.initial == 5.9 && free.unit == "km" && free.decimals == nil && free.initialStored == nil)
         #expect(try miles.write(plain.t("Run"), free, 5.9)?.value == 59)
+    }
+
+    /// "+1 °F" (0.56 °C more) adds a degree, "68 °F" sets one.
+    @Test func aDegreesPicks() throws {
+        let page = PageBench.imperial
+        func bath(_ goal: JSONObject? = nil) -> TrackerRef {
+            B.record("number", "bath", [
+                "name": "Bath", "inputMethod": "value", "dimension": "temperature", "unit": "°C", "scale": 2,
+                "goal": goal.map(JSONValue.object) ?? .null,
+                "presets": [["id": "a", "value": 56, "op": "add"], ["id": "b", "value": 2000, "op": "set"]],
+            ])
+        }
+        func foot(_ t: TrackerRef, _ i: Int) throws -> (value: Int, op: AmountMode, presetNote: String?) {
+            let pick = try #require(t.value["presets"]?.arrayValue?[i].objectValue)
+            return Log.presetWrite(t, Preset(raw: pick), viewer: page.viewer)
+        }
+        #expect(try foot(bath(), 0) == (56, .add, nil) && foot(bath(), 1) == (2000, .set, nil), "the foot writes each as it is kept")
+        #expect(page.plan(bath(), []).picks == [
+            AmountPick(value: 1, label: "1 °F", stored: -1722), AmountPick(value: 68, label: "68 °F", stored: 2000),
+        ], "the sheet that sets the day sets 1 °F or 68 °F")
+
+        let sum = bath(["type": "reach", "aggregation": "sum", "targetValue": 100_000, "period": "week"])
+        let adding = page.plan(sum, [])
+        #expect(Array(adding.picks.prefix(2)) == [
+            AmountPick(value: 1, label: "1 °F", stored: 56), AmountPick(value: 68, label: "68 °F", stored: 3778),
+        ], "the sheet that adds to the day adds a difference for both")
+        #expect(try foot(sum, 0).value == 56 && foot(sum, 1).value == 3778, "and the foot does as the sheet")
+        #expect(page.write(sum, adding, 1)?.value == 56, "a degree picked is a degree added")
+        #expect(page.plan(sum, [B.day("2026-10-16", 2000)], "2026-10-17").initialStored == 3778, "so is the last figure it starts on")
+
+        // Miles start at 0 as kilometres do.
+        var far = try measured().run
+        far.value["presets"] = [["id": "a", "value": 1_609_344, "op": "add"], ["id": "b", "value": 8_046_720, "op": "set"]]
+        #expect(try foot(far, 0).value == 1_609_344 && foot(far, 1).value == 8_046_720)
+        #expect(page.plan(far, []).picks.prefix(2).map(\.stored) == [1_609_344, 8_046_720])
     }
 
     // MARK: What is left counts from the goal's own start (London, 17 December 2026)

@@ -58,6 +58,7 @@ import { usePrivateInputLocks } from '../../hooks/usePrivateInputLocks.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { fromStored } from '../../utils/scale.js'
+import { viewerLocale } from '../../utils/format.js'
 import { isMeasured, storedToDisplayNumber } from '../../utils/figures.js'
 import { inputText, storedDelta, typedToStored } from '../../utils/figureHelpers.js'
 import { viewerSystem } from '../../utils/units.js'
@@ -371,7 +372,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
     const was = held.current
     held.current = { system, plan }
     if (!tracker || was.system === system) return
-    const from = { system: was.system }
+    const from = { system: was.system, locale: viewerLocale() }
     const to = { system }
     if (kind === 'amount' && isMeasured(tracker)) setAmount((a) => amountInSystem(tracker, a, was.plan, from, to))
     if (kind === 'form') setDraft((d) => draftInSystem(tracker, tracker.value?.fields || [], d, draftSeed, from, to))
@@ -424,7 +425,8 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const defs = tracker?.value?.fields || []
   // The required check and "anything to save" skip a locked column.
   const openDefs = unlockedDefs(defs, locks)
-  const missing = kind === 'form' ? missingRequired(openDefs, draft, { tracker, seed: draftSeed }) : []
+  const rowOpts = { tracker, seed: draftSeed, locale: viewerLocale() }
+  const missing = kind === 'form' ? missingRequired(openDefs, draft, rowOpts) : []
   // A workout's moving time that doesn't read refuses the save, with its reason.
   const movingErr = sport ? movingError(openDefs, draft, { tracker }) : ''
   const sessionSecs = spanMinutes(session.startMin, session.endMin) * 60
@@ -438,7 +440,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   if (listKind) canSave = canSave && photos.total <= JOURNAL_LIMITS.photos
   // A moving time typed so it doesn't read, or a figure too large to keep, keeps
   // the button live, so pressing it says why.
-  if (kind === 'form') canSave = canSave && (draftToFields(openDefs, draft, { tracker, seed: draftSeed }).length > 0 || !!movingErr || unheldFigures(openDefs, draft, { tracker, seed: draftSeed }).length > 0)
+  if (kind === 'form') canSave = canSave && (draftToFields(openDefs, draft, rowOpts).length > 0 || !!movingErr || unheldFigures(openDefs, draft, rowOpts).length > 0)
   if (kind === 'match') canSave = canSave && (!!match.result || String(match.mine).trim() !== '')
   if (kind === 'session') canSave = canSave && (timeLocked(!!entry, session.touched) || sessionSecs > 0)
 
@@ -501,7 +503,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
           done(savedWords(name, { edit: !!entry }))
         }
       } else if (kind === 'form') {
-        const fields = draftToFields(defs, draft, { tracker, seed: draftSeed })
+        const fields = draftToFields(defs, draft, rowOpts)
         if (entry) {
           const res = await editRow(tracker, entry, { fields, note })
           if (res?.ok) done(sport ? `Saved the ${sport.noun}` : 'Saved the row')
@@ -527,7 +529,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
           if (res?.ok) done(`Logged ${label.replace(/^Log /, '')} of ${name}`)
         }
       } else if (kind === 'match') {
-        const res = await logGameSession(tracker, { rounds: pastRounds(tracker.value, match), opponent: match.opponent, result: match.result || undefined, date })
+        const res = await logGameSession(tracker, { rounds: pastRounds(tracker.value, match, { locale: viewerLocale() }), opponent: match.opponent, result: match.result || undefined, date })
         if (res?.ok) done(`Logged a match of ${name}`)
       }
     } catch (e) {

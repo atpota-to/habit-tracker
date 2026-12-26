@@ -4154,8 +4154,12 @@ it needs no other. Change them under Steps.`).
   is typed in its owner's unit with that context's step and places and
   printed `formatNumberIn(v, unit, trim: true)` (`measuredStepper`;
   vector `s2.mjs`: a run's Distance and a measured amount both step 0.1 at
-  2 places, `km`, scale 3). A count's unit is the tracker's own plural
-  (`countUnit` = 04's `goalText.countNouns(shape).many`): `notes` (a
+  2 places, `km`, scale 3). The unit is 04's `GoalFormModel.goalUnit(ctx,
+  n)`: beside a 1 a count's noun and what a source counts go in one (`1 run`,
+  `1 post`), and a unit someone typed stays as they typed it
+  (`GoalStepper.unit(for:)`; the nudges keep the plural they make their own
+  singular from). A count's is the tracker's own noun
+  (04's `goalText.countNouns`): `notes` (a
   journal), `picks` (a choice list), `entries` (a composer, a number
   tracker), `matches` (a game), `rows` (a form), a workout's sport's
   (`runs`, `swims`). Then for a sum `Segmented(label: "Over")` `a day` ·
@@ -4306,8 +4310,7 @@ module-private `planLook`, `currentFigure` and `GoalPlanFields.jsx`'s
   types hours (step 1, `fmt`, unit `h`, 0 to 9,999, `1 hour less` / `1
   hour more`, its target the hours plus the minutes over 60) and `figure`
   prints 04's `formatDurationPadded` of the hours in seconds (`100h
-  30m`); any other: a count's unit is its noun (`countUnit`), else the
-  context's unit; a measured figure takes `measuredStepper` (its step,
+  30m`); any other: its unit is `goalUnit`'s, in one beside a 1; a measured figure takes `measuredStepper` (its step,
   places and `formatNumberIn(…, trim: true)`), else step 1 for a count or
   scale 0 and 0.5 otherwise with `fmt`; min 0, max the rating's highest;
   `down` for a reading coming down (never a count); the nudges of
@@ -4344,7 +4347,8 @@ the JSX's own source extracted and run, `12a/plan-vectors.mjs`):
 | `current` with no entries (New tracker); then Add | nil; `12` |
 | `current`, a time tracker with 302,400 s; a measured 123,456,789 m in km | 84; 123.456789 |
 | `TIME_HOURS` (the Hours stepper's most, §10.6) | sum a day 24, a week 168, a month 744, in all or unset 9,999; averaged 168; limit each day 24, week 168, month 744, unset 168 |
-| `countUnit` | number `entries`, note `notes`, composer `entries`, choice `picks`, game `matches`, form `rows`, a run's `runs`, a swim's `swims` |
+| `goalUnit(ctx, 2)` / `(ctx, 1)`, a count | note `notes` / `note`, composer `entries` / `entry`, choice `picks` / `pick`, game `matches` / `match`, form `rows` / `row`, a run's `runs` / `run` |
+| `goalUnit(ctx, 2)` / `(ctx, 1)`, an amount | counted from posts `posts` / `post`; a typed `glasses` `glasses` / `glasses` |
 
 The form's own functions are 04's and its benches hold them:
 check-goal-pace.mjs group "the goal form: a date and checkpoints round
@@ -5828,8 +5832,8 @@ reducers; the app-target view models only bind them to the store):
   patches (each date or checkpoint stamping `startDate`), Remove's Undo
   position and its cap of 12, the one-shot `addCheckpoint` consumed once,
   and the pure helpers ported from the JSX's module-private ones:
-  `timeHours` (`TIME_HOURS`), `countUnit(shape)`, `planLook(form, ctx,
-  countsIn:)` → `(look, figure)`, `currentFigure(goal, shape, ctx,
+  `timeHours` (`TIME_HOURS`), `planLook`
+  → `(look, figure)`, `currentFigure(goal, shape, ctx,
   entries)` and `checkpointNameExample(value, from:, target:, used:)`;
   and the Goal section's stepper helpers, which `GoalFields.jsx` exports
   or keeps private and no util has (04 §2.9 leaves them to this file,
@@ -5907,7 +5911,7 @@ read from the source:
 | `AREA_NAME_PUBLIC_NOTE` (`settings/WhoFields.jsx`) | `An area’s name is in the public record. Which areas this tracker is in stays in your private space.` (§10.4) |
 | `PRIVATE_SPACE_OFFLINE`, `PRIVATE_SPACE_UNAVAILABLE`, `readyPrivateSpace(newlyPrivate, online:)` (`hooks/useTrackerSettings.js`, exported; New tracker imports them) | `You're offline. A private space is made the first time you use one, so try again when you're back.`; `Private spaces aren’t available here, so no column can be made private.` (both error toasts); true when not needed or the space exists, false after a toast, else the result of `ensurePersonalSpace()` (§10.11, §11.7) |
 | `fmt`, `nudges`, `measuredStepper` (`settings/GoalFields.jsx`, exported at `ddecb23` for Metrics), `MOVING_HOURS` (module-private) | a stepper's figure at up to three places, grouped (`1,250`, `5.25`); `{step unit} less` / `… more` (singular for one); a measured context's `{ step, decimals, format: formatNumberIn(v, unit, trim: true) }`, nil when not measured; 999 (a moving time's hours, and 59,940 minutes for its range; §10.6); all into `GoalFormState` (§13), with `startGoal`, `startOn` and `readsAs`, never 04's `GoalForm` (04 §2.9) |
-| `TIME_HOURS`, `MEAN_PERIODS`, `countUnit`, `planLook`, `currentFigure` (`settings/GoalFields.jsx`, module-private; P9.2) | a time tracker's Hours stepper's most: day 24, week 168, month 744, in all 9,999 (a reach by its Over, unset in all; an average 168; a limit by its Each, unset 168); Averaged over `each week`, `each month`, `in all`; a count's unit `countNouns(shape).many`; the checkpoint stepper and its figure; where the goal stands for Add (§10.6, "The plan"); all into `GoalFormState` (§13) |
+| `TIME_HOURS`, `MEAN_PERIODS`, `planLook`, `currentFigure` (`settings/GoalFields.jsx`, module-private; P9.2) | a time tracker's Hours stepper's most: day 24, week 168, month 744, in all 9,999 (a reach by its Over, unset in all; an average 168; a limit by its Each, unset 168); Averaged over `each week`, `each month`, `in all`; the checkpoint stepper and its figure; where the goal stands for Add (§10.6, "The plan"); all into `GoalFormState` (§13) |
 | `COUNTS`, `nameExample` (`settings/GoalPlanFields.jsx`, module-private; P9.2, P9.3) | `Everything` (`all`), `From a date` (`start`); a checkpoint's example name, `The last stretch` / `Three quarters` / `Halfway` by how far along it is (§10.6, "The plan"); into `GoalFormState` |
 | `TARGET_ITEMS`, `MAX_HOURS`, `IMPLIED` (`settings/MetricsEditor.jsx`, module-private) | `No target` (`none`), `At least` (`increase`), `At most` (`decrease`); a duration target's hours cap: day 24, week 168, else 9999; the bases with no How: `count`, `ratio` (§10.6.1) |
 | `ROUTES` (`settings/MoreSection.jsx`, module-private) | `its routes`, the name the export notes give a workout's private routes (§10.10) |
@@ -7182,4 +7186,6 @@ app's environment, so a preview is handed what it draws with.
 `../web-faults.md` §2 has each. Here: §7.3, §7.5, §7.14, §8.6 to §9.2, §10.5 to §10.10
 (a rating column's range, a Save over a changed record, C-255), §10.9 (quick
 picks and bounds move with the precision; a hand-built connection, C-256), and
-§11.7's toast. The log rows above quote the older words.
+§11.7's toast. The second round: the unit beside a 1 in the goal's and a
+target's steppers (§10.6), and a figure typed as the viewer's locale writes it
+(04 §2.12.1). The log rows above quote the older words.

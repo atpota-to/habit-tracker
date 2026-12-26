@@ -815,7 +815,7 @@ public struct DatasetSchema: Sendable {
                 if !typed.isEmpty { push("text", .string(typed)) }
             } else if Self.hasType(f, "choice") {
                 if let val, jsTruthy(val) { push("choice", val) }
-            } else if let n = Self.typedFigure(val) {
+            } else if let n = typedFigure(tracker, f, val) {
                 var stored: Int?
                 if holder.isMeasured(f) {
                     let seeds = Self.seedValue(seed, f).map { [FigureSeed(stored: .double(jsNumber($0)))] } ?? []
@@ -829,10 +829,17 @@ public struct DatasetSchema: Sendable {
         return out
     }
 
-    /// Typed text that reads as a number, whatever its size.
-    private static func typedFigure(_ val: JSONValue?) -> Double? {
+    /// What is typed in a column, as a number of any size; nil where it is
+    /// none. `system` reads a measured one typed under another system's unit.
+    func typedFigure(_ tracker: TrackerRef?, _ f: FieldDef, _ val: JSONValue?, system: UnitSystem? = nil) -> Double? {
         guard let val, !JSText.trim(jsString(val)).isEmpty else { return nil }
-        let n = if case .string(let typed) = val { typedNumber(typed) } else { jsNumber(val) }
+        guard case .string(let typed) = val else {
+            let n = jsNumber(val)
+            return n.isNaN ? nil : n
+        }
+        let holder = tracker.map { FigureHolder($0) }, opts = FigureOpts(field: .column(Self.keyText(f)), system: system)
+        let places = Figures.isMeasured(holder, opts) ? Figures.figureDecimals(holder, opts, viewer: viewer) : Self.scale(f)
+        let n = typedNumber(typed, locale: locale, places: places)
         return n.isNaN ? nil : n
     }
 
@@ -872,7 +879,7 @@ public struct DatasetSchema: Sendable {
 
     private func isUnheld(_ f: FieldDef, _ draft: RowDraft, _ tracker: TrackerRef?, _ written: [JSONValue?]) -> Bool {
         guard !["toggle", "text", "choice"].contains(where: { Self.hasType(f, $0) }), !Holder(tracker).isMoving(f) else { return false }
-        return Self.typedFigure(Analytics.codeUnitLookup(draft, Self.keyText(f))?.json) != nil && !Self.holds(written, f)
+        return typedFigure(tracker, f, Analytics.codeUnitLookup(draft, Self.keyText(f))?.json) != nil && !Self.holds(written, f)
     }
 
     /// `movingError(fields, draft, { tracker })`: `movingErrorText` for a

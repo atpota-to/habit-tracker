@@ -140,7 +140,7 @@ private struct GoalParams: View {
         if !pace.isEmpty { FormNote(pace) }
         if state.offersPlan(model) {
             GoalPlanFields(
-                form: form, look: state.planLook(countsIn: cards.countsIn), current: current, model: model, now: now,
+                form: form, look: state.planLook, current: current, model: model, now: now,
                 addOnOpen: addCheckpoint)
         }
     }
@@ -174,7 +174,7 @@ private struct GoalParams: View {
     // MARK: Parts
 
     @ViewBuilder private func amount(_ label: String) -> some View {
-        switch form.state.amount(countsIn: cards.countsIn) {
+        switch form.state.amount {
         case .time(let hours, let minutes, let most):
             HoursAndMinutes(label: label, hours: hours, minutes: minutes, most: most) { hours, minutes in
                 form.edit { $0.setTime(hours: hours, minutes: minutes, model: model) }
@@ -205,10 +205,10 @@ struct GoalStepperView: View {
     @Environment(\.storeClock) private var clock
 
     var body: some View {
-        let locale = clock.locale
+        let locale = clock.locale, unit = look.unit(for: value)
         ConceptStepper(
             value: Binding { value } set: { onChange($0) }, step: look.step, decimals: look.decimals,
-            range: look.min ... max(look.max ?? .infinity, look.min), unit: look.unit.isEmpty ? nil : look.unit, label: label,
+            range: look.min ... max(look.max ?? .infinity, look.min), unit: unit.isEmpty ? nil : unit, label: label,
             lessLabel: less ?? look.less(locale: locale), moreLabel: more ?? look.more(locale: locale),
             format: { look.text($0, locale: locale) })
     }

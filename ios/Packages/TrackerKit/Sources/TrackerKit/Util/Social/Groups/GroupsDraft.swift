@@ -320,11 +320,20 @@ public extension Groups {
         return MetricTarget(unit: m?.unit ?? "", step: scale == 0 ? 1 : 1 / Scale.pow10[min(scale, 2)])
     }
 
+    /// The places a target is kept to, which a typed one is read by.
+    private static func targetPlaces(_ m: DraftMetric, viewer: UnitsViewer) -> Int {
+        if m.substrate == .time { return 2 }
+        if m.countsEntries { return 0 }
+        return m.spec.map { Figures.figureDecimals($0, viewer: viewer) } ?? m.scale
+    }
+
     /// The challenge's goal for a win (the shared `#goal`, scaled at the
-    /// metric's scale, time in seconds). `target` is what was typed: hours for
-    /// time, the viewer's unit for a measured amount. No target, one that isn't
-    /// above 0 or one past what a record can hold stores 0.
-    static func goalForWin(_ win: String?, _ m: DraftMetric?, target: String? = nil, viewer: UnitsViewer) -> JSONObject? {
+    /// metric's scale, time in seconds). `target` is what was typed, read by the
+    /// viewer's `locale`: hours for time, the viewer's unit for a measured
+    /// amount. No target, one that isn't above 0 or one past what a record can
+    /// hold stores 0.
+    static func goalForWin(_ win: String?, _ m: DraftMetric?, target: String? = nil, viewer: UnitsViewer,
+                           locale: Locale) -> JSONObject? {
         guard let m, let win, !win.isEmpty else { return nil }
         if win == "daily" { return ["type": "streak", "cadence": ["frequency": "daily"]] }
         if win == "average" { return ["type": "reach", "basis": "value", "aggregation": "mean", "direction": "increase"] }
@@ -336,7 +345,7 @@ public extension Groups {
             if m.substrate != .time { goal["basis"] = "value" }
         }
         guard win == "reach" else { return goal }
-        let typed = target.map(typedNumber) ?? 0
+        let typed = target.map { typedNumber($0, locale: locale, places: targetPlaces(m, viewer: viewer)) } ?? 0
         var stored: Int?
         if typed.isFinite, typed > 0 {
             if m.substrate == .time {
@@ -386,21 +395,23 @@ public extension Groups {
     /// What stops a target the goal can't hold, or "": one with no decimals is
     /// whole, so 2.5 never becomes 3, and nothing is stored as 0, a target of
     /// nothing.
-    static func targetProblem(_ m: DraftMetric?, _ target: String, viewer: UnitsViewer) -> String {
-        let n = typedNumber(target)
+    static func targetProblem(_ m: DraftMetric?, _ target: String, viewer: UnitsViewer, locale: Locale) -> String {
+        let n = typedNumber(target, locale: locale, places: m.map { targetPlaces($0, viewer: viewer) } ?? 0)
         guard n > 0 else { return "Set a target above 0." }
         guard let m else { return "" }
         if m.countsEntries || (m.substrate == .number && m.dimension == nil && m.scale == 0) {
             return n.isFinite && n == n.rounded(.towardZero) ? "" : wholeTarget
         }
-        return (goalForWin("reach", m, target: target, viewer: viewer)?["targetValue"]).map(jsNumber) ?? 0 > 0 ? "" : "Set a target above 0."
+        let goal = goalForWin("reach", m, target: target, viewer: viewer, locale: locale)
+        return (goal?["targetValue"]).map(jsNumber) ?? 0 > 0 ? "" : "Set a target above 0."
     }
 
     /// The first thing stopping the draft, with the control it belongs to, so
     /// the screen can mark and focus it and say the same words in its foot. A
-    /// nil `step` checks every one.
+    /// nil `step` checks every one. `locale` is the viewer's, which the target
+    /// is read by.
     static func draftProblem(_ d: ChallengeDraft?, trackers: [TrackerRef] = [], now: Date, step: DraftStep? = nil,
-                             cal: JSCalendar, viewer: UnitsViewer) -> DraftProblem? {
+                             cal: JSCalendar, viewer: UnitsViewer, locale: Locale) -> DraftProblem? {
         let m = metricOf(d, trackers: trackers)
         if step == nil || step == .what {
             func at(_ field: DraftField, _ message: String) -> DraftProblem { DraftProblem(step: .what, field: field, message: message) }
@@ -411,7 +422,7 @@ public extension Groups {
             func at(_ field: DraftField, _ message: String) -> DraftProblem { DraftProblem(step: .rules, field: field, message: message) }
             let wins = winIDs(m)
             if !wins.isEmpty, !wins.contains(where: { $0 == d?.win }) { return at(.win, "Pick how it’s won.") }
-            let short = d?.win == "reach" ? targetProblem(m, d?.target ?? "", viewer: viewer) : ""
+            let short = d?.win == "reach" ? targetProblem(m, d?.target ?? "", viewer: viewer, locale: locale) : ""
             if !short.isEmpty { return at(.target, short) }
             if JSText.trim(d?.name ?? "").isEmpty { return at(.name, "Give it a name.") }
             let start = d?.start ?? "", end = d?.end ?? ""
@@ -428,8 +439,8 @@ public extension Groups {
 
     /// Why the draft can't be made yet, in a sentence, or ''.
     static func draftBlocker(_ d: ChallengeDraft?, trackers: [TrackerRef] = [], now: Date, step: DraftStep? = nil,
-                             cal: JSCalendar, viewer: UnitsViewer) -> String {
-        draftProblem(d, trackers: trackers, now: now, step: step, cal: cal, viewer: viewer)?.message ?? ""
+                             cal: JSCalendar, viewer: UnitsViewer, locale: Locale) -> String {
+        draftProblem(d, trackers: trackers, now: now, step: step, cal: cal, viewer: viewer, locale: locale)?.message ?? ""
     }
 
     /// The space a tracker is in, `''` read as none.
@@ -479,12 +490,13 @@ public extension Groups {
     /// The `createChallenge` fields for a draft; nil until it counts something.
     /// The invitees become a public challenge's allowlist, with you on it: the
     /// board counts only the people named there. A group is its members.
+    /// `locale` is the viewer's, which the target is read by.
     static func challengeFields(_ d: ChallengeDraft?, trackers: [TrackerRef] = [], myDid: String? = nil,
-                                viewer: UnitsViewer) -> ChallengeFields? {
+                                viewer: UnitsViewer, locale: Locale) -> ChallengeFields? {
         guard let d, let m = metricOf(d, trackers: trackers) else { return nil }
         var out = ChallengeFields(name: JSText.scalarPrefix(JSText.trim(d.name), nameMax), substrate: m.substrate,
                                   startDate: dayIso(d.start), endDate: dayIso(d.end), template: scratchTemplate(m))
-        if m.substrate != .project { out.goal = goalForWin(d.win, m, target: d.target, viewer: viewer) }
+        if m.substrate != .project { out.goal = goalForWin(d.win, m, target: d.target, viewer: viewer, locale: locale) }
         if d.source == .tracker {
             let t = trackers.first { $0.uri == d.trackerUri }
             out.template = Challenge.templateFromTracker(t)
@@ -506,7 +518,7 @@ public extension Groups {
     /// you set it up; '' until it counts something.
     static func draftRule(_ d: ChallengeDraft?, trackers: [TrackerRef] = [], words: DateWords, cal: JSCalendar,
                           viewer: UnitsViewer) -> String {
-        guard let fields = challengeFields(d, trackers: trackers, viewer: viewer) else { return "" }
+        guard let fields = challengeFields(d, trackers: trackers, viewer: viewer, locale: words.locale) else { return "" }
         return ruleLine(fields.asValue, words: words, cal: cal, viewer: viewer)
     }
 }
