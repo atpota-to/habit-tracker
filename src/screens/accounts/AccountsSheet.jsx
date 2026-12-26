@@ -31,6 +31,7 @@ import { useRestored } from '../auth/useRestored.js'
 import { AccountFace, AccountRow } from './AccountFace.jsx'
 import { useSignOutOther } from './useSignOutOther.js'
 import { useIdentityLookup } from './useIdentityLookup.js'
+import { letGo } from '../../state/outbox.js'
 import { loadAccountProfiles, resolveSignInHost } from '../../services/identityService.js'
 import { accountHandle, accountLabel, needsRefresh, switchPendingWords } from '../../utils/accounts.js'
 import {
@@ -413,6 +414,7 @@ export default function AccountsSheet({ open, onClose, intent = null }) {
               data-final={asking?.unkept ? '' : undefined}
               onClick={() => {
                 const run = asking?.run
+                letGo()
                 setAsking(null)
                 run?.()
               }}

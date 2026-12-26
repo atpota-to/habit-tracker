@@ -1687,8 +1687,12 @@ Just you).
   that account. One the browser wouldn't store can't stay, and the question
   says so, here, at Sign out and where a page has to be reloaded ("One change
   hasn’t synced yet. This device can’t keep it, and signing back in won’t
-  bring it back."; "coming back as @…", "reloading"). Offline, signing in says "You’re offline. Signing in needs a
-  connection." The list (`tracker-accounts`) keeps only public fields: the
+  bring it back."; "coming back as @…", "reloading"). So does a trip to
+  another site and back (signing in again, access to another app's records,
+  Stripe): "Leave the app?", the same words with "coming back", Stay or Leave.
+  Closing or reloading the tab with one is asked by the browser itself.
+  Offline, signing in says "You’re offline. Signing in needs a connection."
+  The list (`tracker-accounts`) keeps only public fields: the
   DID, handle, name and avatar, and when the account was last used here.
 
 - **Signed-out public pages** (D-22, P6.19). A shared link to a profile, a

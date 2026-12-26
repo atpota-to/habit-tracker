@@ -30,6 +30,7 @@
 import { useEffect, useId, useState } from 'react'
 import { useRouteError } from 'react-router-dom'
 import { hadSession, useAuth } from '../hooks/useAuth.js'
+import { letGo } from '../state/outbox.js'
 import { useSync } from '../state/syncStore.js'
 import { pendingWords } from '../utils/accounts.js'
 import { hasPendingReload, reloadForUpdate } from '../utils/versionService.js'
@@ -40,6 +41,11 @@ import { HOME_PATH, useGoBack } from './nav.js'
 import s from './RouteError.module.css'
 
 const reload = () => window.location.reload()
+// The words beside the button said what goes with the page.
+const reloadAnyway = () => {
+  letGo()
+  reload()
+}
 
 const CHUNK_ERROR =
   /dynamically imported module|Importing a module script failed|error loading dynamically imported module|Failed to load module script|ChunkLoadError|Loading (CSS )?chunk/i
@@ -130,7 +136,7 @@ function ReloadEmpty({ waiting = false, headingLevel = 2, unkept = 0 }) {
       headingLevel={headingLevel}
       action={
         waiting ? undefined : (
-          <Button size="sm" onClick={reload}>
+          <Button size="sm" onClick={unkept ? reloadAnyway : reload}>
             Reload
           </Button>
         )
@@ -179,7 +185,7 @@ export function RootError() {
         <h1 className={s.title}>Something went wrong</h1>
         <p className={s.text}>The app couldn’t start. {unkept ? lostWords(unkept) : `${kept ? 'Your changes are kept on this device. ' : ''}Reload to try again.`}</p>
         <div>
-          <Button onClick={reload}>Reload</Button>
+          <Button onClick={unkept ? reloadAnyway : reload}>Reload</Button>
         </div>
       </div>
     </main>

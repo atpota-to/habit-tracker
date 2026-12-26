@@ -12,7 +12,8 @@
 // A browser with no room left, or one that won't open the database, goes on
 // queueing in memory (`isStored` false): a change is sent while the page is
 // open whatever its storage does, and only one that can't be sent either is
-// worth saying anything about. What it holds is stored as soon as it can be.
+// worth saying anything about. What it holds is stored as soon as it can be,
+// and until it is stored or sent, closing the page asks first (askFirst).
 //
 // Substrate-recut cutover: the DB name is bumped to `-v2` so the fresh DB starts
 // empty. The outbox is keyed only by `did`; a code deploy alone never drains it,
@@ -81,6 +82,7 @@ async function hold(op, key = op.key) {
   const h = { op, over: held.get(key)?.over }
   const known = held.has(key)
   held.set(key, h)
+  globalThis.window?.addEventListener?.('beforeunload', askFirst)
   if (known) return
   h.over = await withStore('readonly', (s) => s.get(key)).then(
     (stored) => idOf(stored),
@@ -96,6 +98,23 @@ export function isStored() {
 /** How many changes of `did` only this page has: they go with it. */
 export function countUnstored(did) {
   return [...held.values()].filter((h) => h.op?.did === did).length
+}
+
+// What the person was told the page takes with it (letGo): not asked about again.
+let told = new Set()
+/** Is there a change only this page has, which nobody was told is lost with it? */
+export function losesUntold() {
+  return [...held.values()].some((h) => h.op && !told.has(h.op))
+}
+/** The person was told, and leaves: the page may go with what it holds. */
+export function letGo() {
+  told = new Set([...held.values()].map((h) => h.op))
+}
+// Closing or reloading the page: the browser's own question.
+function askFirst(e) {
+  if (!losesUntold()) return
+  e.preventDefault()
+  e.returnValue = ''
 }
 
 /** Stores what is held, if there is room now. → isStored() */
