@@ -256,14 +256,15 @@ struct AccountDeletionTests {
 
     @Test func howOftenTheFigureIsSaid() {
         var announcer = DeletionAnnouncer()
-        #expect(!announcer.isDue(deleted: 0, total: 1000, now: .seconds(5)))
-        #expect(!announcer.isDue(deleted: 900, total: 1000, now: .seconds(34)))
-        #expect(!announcer.isDue(deleted: 99, total: 1000, now: .seconds(35)))
-        #expect(announcer.isDue(deleted: 100, total: 1000, now: .seconds(36)))
-        #expect(!announcer.isDue(deleted: 400, total: 1000, now: .seconds(60)))
-        #expect(announcer.isDue(deleted: 400, total: 1000, now: .seconds(66)))
+        func isDue(_ deleted: Int, of total: Int?, at seconds: Int) -> Bool { announcer.isDue(deleted: deleted, total: total, now: .seconds(seconds)) }
+        #expect(!isDue(0, of: 1000, at: 5))
+        #expect(!isDue(900, of: 1000, at: 34))
+        #expect(!isDue(99, of: 1000, at: 35))
+        #expect(isDue(100, of: 1000, at: 36))
+        #expect(!isDue(400, of: 1000, at: 60))
+        #expect(isDue(400, of: 1000, at: 66))
         // With no total, only the seconds count.
-        #expect(announcer.isDue(deleted: 401, total: nil, now: .seconds(96)) && !announcer.isDue(deleted: 401, total: nil, now: .seconds(200)))
+        #expect(isDue(401, of: nil, at: 96) && !isDue(401, of: nil, at: 200))
     }
 
     // MARK: The page (§13.1)
@@ -342,9 +343,8 @@ struct AccountDeletionTests {
         #expect(AccountDeletionWords.accountLede(host: nil, handle: nil).contains("on your host’s own page") && AccountDeletionWords.open("bsky.social") == "Open bsky.social")
         #expect(AccountDeletionWords.accountStripe == "Your support through Stripe goes on billing unless you delete your \(Self.app) data first.")
         #expect(PDSHosts.accountPage(server: "bsky.social", did: Self.alex)?.absoluteString == "https://bsky.social/account")
-        for none in ["", "bsky social", "https://evil.example/x?y"] {
-            let page = PDSHosts.accountPage(server: none, did: Self.alex)
-            #expect(page == nil || page?.path == "/account" && page?.scheme == "https" && page?.query == nil, "\(none)")
+        for none in ["", "bsky social", "https://evil.example/x?y", "me@evil.example", "evil.example/x", "evil.example?x"] {
+            #expect(PDSHosts.accountPage(server: none, did: Self.alex) == nil, "\(none)")
         }
     }
 
@@ -362,6 +362,7 @@ struct AccountDeletionTests {
             == [.init("Your App Store support ends on 3 March 2027. Apple won’t bill it again.")])
         #expect(lines([SupportBill(provider: "apple", renews: false, until: "2026-12-30T12:00:00Z")])
             == [.init("Your App Store support ends on 30 December. Apple won’t bill it again.")])
+        #expect(lines([SupportBill(provider: "patreon", renews: false)]) == [], "it has been cancelled there")
         #expect(lines([SupportBill(provider: "patreon")]) == [.init("Patreon goes on billing until you cancel there.")])
         #expect(lines(nil) == [.init("If you pay for support through the App Store or Patreon, it goes on billing until you cancel it there.", manages: true)])
     }
@@ -380,8 +381,8 @@ struct AccountDeletionTests {
         #expect(line(.offline) == "You’re offline. It goes on when you’re back.")
         let limits = "Your host limits how much can be deleted at a time. It goes on"
         #expect(try line(.limit(until: at("2026-12-26T15:40:00Z"))) == "\(limits) at about 15:40 if \(Self.app) is still open.")
-        #expect(try line(.limit(until: at("2026-12-27T09:10:00Z"))) == "\(limits) tomorrow at about 09:10 if \(Self.app) is still open.")
-        #expect(try line(.limit(until: at("2026-12-28T09:10:00Z"))) == "\(limits) on Monday 28 December at about 09:10 if \(Self.app) is still open.")
+        #expect(try line(.limit(until: at("2026-12-27T09:10:00Z"))) == "\(limits) tomorrow at about 9:10 if \(Self.app) is still open.")
+        #expect(try line(.limit(until: at("2026-12-28T09:10:00Z"))) == "\(limits) on Monday at about 9:10 if \(Self.app) is still open.")
         let more = " If it keeps failing, write to contact@atpota.to."
         let rows: [(DeletionHalt, String, Bool)] = [
             (.hostSilent, "bsky.social isn’t answering.", true), (.refused(3), "bsky.social refused to delete 3 records.", true),
@@ -412,6 +413,7 @@ struct AccountDeletionTests {
         for (deleted, gone) in [(0, ""), (1, " 1 record is gone."), (1640, " 1,640 records are gone.")] {
             #expect(AccountDeletionWords.questionLines(deleted: deleted, locale: gb) == ["You started deleting this account’s \(Self.app) data.\(gone)", since])
         }
+        #expect(AccountDeletionWords.stopped(0, locale: gb) == "Stopped. No records were deleted.")
         #expect(AccountDeletionWords.stopped(640, locale: gb) == "Stopped. 640 records were deleted." && AccountDeletionWords.stopped(1, locale: gb) == "Stopped. 1 record was deleted.")
         #expect(DeletionButton.allCases.map { AccountDeletionWords.button($0, host: "bsky.social") } == [
             "Go on deleting", "Sign in", "Open bsky.social", "Try again", "Go on without them", "Delete what our server keeps and leave the rest",

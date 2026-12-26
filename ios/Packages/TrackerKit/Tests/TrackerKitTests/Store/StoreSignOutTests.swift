@@ -302,10 +302,10 @@ import Testing
         ClockMemory(store: kv).writeLastClock(did: Self.me, uri: "at://\(Self.me)/to.atpota.tracker.time/x")
         for key in ["ui-theme", "tracker-keyboard-shortcuts", "tracker-accounts"] { kv.setString("x", forKey: key) }
         if !inUse { await rig.stores.switchStores(to: Self.b) }
-        rig.heard.removeAll()
+        let before = rig.heard.count
 
         #expect(await rig.stores.eraseAccountOnDevice(Self.me, inUse: inUse))
-        #expect(rig.heard.first == "leaving \(Self.me) erased(inUse: \(inUse))")
+        #expect(rig.heard.dropFirst(before).first == "leaving \(Self.me) erased(inUse: \(inUse))")
         #expect(rig.world.store.did == (inUse ? nil : Self.b) && removals == (inUse ? 1 : 0))
         #expect(kv.keys.filter { $0.contains(Self.me) } == [DeletionFlags.key(did: Self.me)], "the flag goes last, by whoever asked")
         #expect(!rig.world.hasSnapshot(Self.me) && rig.world.outbox.count(for: Self.me) == 0)

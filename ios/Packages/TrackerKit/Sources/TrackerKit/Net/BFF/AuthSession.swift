@@ -149,6 +149,8 @@ public final class AuthSession {
     /// Accounts deleted elsewhere and gone from here, until it is said.
     @ObservationIgnored private var heard: [(handle: String?, unsent: Int)] = []
     @ObservationIgnored private var hasCheckedOthers = false
+    /// The launch's look at the accounts that aren't in use; nil before it.
+    @ObservationIgnored private(set) var othersCheck: Task<Void, Never>?
 
     private static let sessionHint = "tracker-had-session"
     /// `DISCARD_CLOCK_WINDOW_MS`: how soon a second sign-out counts as meant.
@@ -204,7 +206,7 @@ public final class AuthSession {
     private func checkOthersOnce() {
         guard !hasCheckedOthers, isReady, !offline, accounts.contains(where: { $0.signedIn && !$0.active }) else { return }
         hasCheckedOthers = true
-        Task { await self.checkAccounts() }
+        othersCheck = Task { await self.checkAccounts() }
     }
 
     private func watch() {

@@ -227,9 +227,11 @@ import Testing
     /// - Parameters:
     ///   - device: an earlier world's, to open the app on it again.
     ///   - launch: which launch this is, so its ids don't repeat another's.
-    init(on device: Device? = nil, _ backend: Backend = Backend(), launch: Int = 0) {
+    ///   - cut: when the app is closed, as its values see it.
+    init(on device: Device? = nil, _ backend: Backend = Backend(), launch: Int = 0, cut: CutStore.Cut? = nil) {
         let device = device ?? Device(now: "2026-10-18T19:20:00.000Z")
-        let kv = device.store.kv, clock = device.clock, reach = device.reach, network = network
+        let kv: any KeyValueStore = if let cut { CutStore(kv: device.store.kv, cut: cut) } else { device.store.kv }
+        let clock = device.clock, reach = device.reach, network = network
         network.isOnline = reach.isOnline
         self.device = device
         self.backend = backend
@@ -347,4 +349,33 @@ import Testing
     func queued(_ did: String) -> [String] {
         outbox.ops(for: did).map { "\($0.type.rawValue) \($0.collection.dropFirst(StoreVectors.ns.count + 1))/\($0.rkey)" }
     }
+}
+
+/// This device's values as an app writes them that is closed after so many
+/// changes: what it would have written then never reaches them.
+struct CutStore: KeyValueStore {
+    final class Cut: Sendable {
+        private let left: Mutex<Int?> = Mutex(nil)
+        /// Closes the app after `changes` more; nil keeps it open.
+        func after(_ changes: Int?) { left.withLock { $0 = changes } }
+        /// Whether it was closed.
+        var isClosed: Bool { left.withLock { $0 == -1 } }
+        fileprivate func mayWrite() -> Bool {
+            left.withLock {
+                guard let more = $0 else { return true }
+                $0 = max(more - 1, -1)
+                return more > 0
+            }
+        }
+    }
+
+    let kv: MemoryKeyValueStore
+    let cut: Cut
+
+    func string(forKey key: String) -> String? { kv.string(forKey: key) }
+    func data(forKey key: String) -> Data? { kv.data(forKey: key) }
+    func setString(_ value: String?, forKey key: String) { if cut.mayWrite() { kv.setString(value, forKey: key) } }
+    func setData(_ value: Data?, forKey key: String) { if cut.mayWrite() { kv.setData(value, forKey: key) } }
+    func removeAll(withPrefix prefix: String) { for key in kv.keys(withPrefix: prefix) where cut.mayWrite() { kv.setString(nil, forKey: key) } }
+    func keys(withPrefix prefix: String) -> [String] { kv.keys(withPrefix: prefix) }
 }

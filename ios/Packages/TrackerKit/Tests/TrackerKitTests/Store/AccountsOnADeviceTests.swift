@@ -11,8 +11,17 @@ import Testing
     private static let a = "did:plc:a", b = "did:plc:b"
 
     /// Signed in as both, the app in `a`; `tok-1-b`, then `tok-2-a`.
+    /// The hosts hold what a first run leaves there, as every account past it does.
+    private func fresh() -> AccountsWorld {
+        let world = AccountsWorld(), preferences = TrackerCollection.preferences.nsid
+        for did in [Self.a, Self.b] {
+            world.backend.host(did).put(preferences, "self", ["$type": .string(preferences), "onboardedAt": "2026-10-01T10:00:00.000Z"])
+        }
+        return world
+    }
+
     private func world() async -> AccountsWorld {
-        let world = AccountsWorld()
+        let world = fresh()
         await world.start()
         #expect(world.store.did == nil)
         await world.signIn(Self.b)
@@ -144,7 +153,7 @@ import Testing
     /// let go, nothing on this device is lost, and the next sign-in is as the
     /// launch's.
     @Test func aSessionThatEnds() async {
-        let world = AccountsWorld()
+        let world = fresh()
         await world.start()
         await world.signIn(Self.a)
         await world.settle { world.store.status == .ready }

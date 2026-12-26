@@ -53,9 +53,9 @@ public enum PDSHosts {
 
     /// The page on an account's own server where the account itself can be
     /// deleted (docs/design/account-deletion.md §12), for Safari: the person
-    /// types their password there.
+    /// types their password there. nil for anything but a bare host name.
     public static func accountPage(server: String, did: String, among hosts: [PDSHost] = all) -> URL? {
-        guard !server.isEmpty else { return nil }
+        guard !server.isEmpty, WebAddress.hostname("https://\(server)") == server else { return nil }
         let path = hosts.first { WebAddress.hostname($0.host) == server }?.accountPath ?? "/account"
         return URL(string: "https://\(server)" + path.replacing("{did}", with: URIComponent.encode(did)))
     }

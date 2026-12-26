@@ -177,7 +177,7 @@ public enum AccountDeletionWords {
                 lines.append(.init("Apple goes on billing your support until you cancel it.", manages: true))
             }
         }
-        if billing?.contains(where: { $0.provider == "patreon" }) == true {
+        if billing?.contains(where: { $0.provider == "patreon" && $0.renews != false }) == true {
             lines.append(.init("Patreon goes on billing until you cancel there."))
         }
         if billing == nil {
@@ -240,7 +240,7 @@ public enum AccountDeletionWords {
     public static let stopTitle = "Stop deleting?"
     public static let stopLine = "What’s gone stays gone. The rest stays in your account, and you can start again from Settings."
     public static func stopped(_ deleted: Int, locale: Locale) -> String {
-        deleted == 1 ? "Stopped. 1 record was deleted." : "Stopped. \(num(deleted, locale)) records were deleted."
+        "Stopped. " + (deleted == 1 ? "1 record was deleted." : "\(deleted == 0 ? "No" : num(deleted, locale)) records were deleted.")
     }
 
     public static func questionLines(deleted: Int, locale: Locale) -> [String] {
@@ -276,7 +276,7 @@ public enum AccountDeletionWords {
         let day = cal.dayKey(until)
         let at = until <= now || day == cal.dayKey(now) ? "at about \(clock)"
             : day == cal.dayKey(cal.addingDays(1, to: now)) ? "tomorrow at about \(clock)"
-            : "on \(words.string(until, .weekdayDayMonth)) at about \(clock)"
+            : "on \(words.string(until, .weekdayLong)) at about \(clock)"
         return "Your host limits how much can be deleted at a time. It goes on \(at) if \(app) is still open."
     }
 
