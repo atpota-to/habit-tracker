@@ -102,6 +102,14 @@ import Testing
         #expect(view([e("a", "2026-10-18", 1, false, "09:00")], [e("a", "2026-10-18", 2, true, "09:00")], of: Self.tracker([:], "time")) == ["a 1"])
     }
 
+    /// Those of one moment come as they are kept: in another order each launch
+    /// they would change places, and ten years of days be sorted anew.
+    @Test func theOrderOfOneMoment() {
+        let rows = (0 ..< 40).map { Self.entry("s\(($0 * 7) % 40)", "2026-10-18", 600, auto: true, time: "08:00") }
+        let shown = HealthDerivation.view(stored: [], overlay: rows, of: Self.tracker([:], "time"))
+        #expect(shown.map(\.rkey) == rows.map(\.rkey))
+    }
+
     // MARK: What is saved of a day (invariant 5)
 
     @Test(arguments: [(1000, 700, 200, 500), (100, 700, 200, nil), (500, 500, 0, 0), (500, 0, 0, 500), (0, 200, 200, 0), (300, 100, 200, 300)] as [(Int, Int, Int, Int?)])

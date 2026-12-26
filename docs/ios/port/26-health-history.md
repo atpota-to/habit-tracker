@@ -739,7 +739,8 @@ work too.
 | overlay file: size | 0.12 MB | 1.2 MB | 9.4 MB |
 | encode and write it (off the main actor) | 4 | 29 | 230 |
 | read it at launch (on the main actor) | 2 | 16 | 138 |
-| one figure changed, then every tracker's view | 1 | 17 | 18 |
+| every tracker's view the first time, as at launch | 0.3 | 3 | 27 |
+| one figure changed, then every tracker's view | 0.5 | 4 | 5 |
 | tracker page: head, tiles, month, week, 50 of History | 2 | 17 | 19 |
 | all of History as lines | 2 | 15 | 18 |
 | goal watcher's look at every tracker | 1 | 9 | 76 |
@@ -748,6 +749,7 @@ work too.
 | a lot of 50 chosen, read again and queued | 5 | 23 | 21 |
 | all of it copied, to a fake host | 190 | 4,750 | not timed |
 | memory, rows and view | 1 MB | 7 MB | 30 MB |
+| memory after such a launch, with what reading the file leaves | 2 MB | 13 MB | 62 MB |
 
 | 5,000 workouts | ms |
 |---|---|
@@ -765,8 +767,10 @@ work too.
 What follows from it:
 
 - **Screens and the file stand ten years as they are.** So does the launch with one
-  or two such trackers; eight add 138 ms here and more on a phone, which §6.5
-  times. The overlay is still read in `init`, before anything is drawn: one that came
+  or two such trackers; eight add 165 ms here, the file and then the first view,
+  and more on a phone, which §6.5 times. `HealthDerivation.view` keeps the rows in
+  the order they are in: taken from a dictionary they were sorted anew, which made
+  that first view 155 ms. The overlay is still read in `init`, before anything is drawn: one that came
   later would let `GoalWatcher` take its first look without it and celebrate old
   goals, and draw trackers empty.
 - **The view is made per tracker.** Before, one tracker's new figure worked out every
