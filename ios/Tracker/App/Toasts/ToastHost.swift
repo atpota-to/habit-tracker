@@ -51,6 +51,7 @@ private struct ToastWindowAnchor: UIViewRepresentable {
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
+            if ScratchGauge.mode == "ours-notoast" { return }
             guard let scene = window?.windowScene, toasts?.windowScene !== scene, let made = make?(scene) else { return }
             made.overrideUserInterfaceStyle = style
             made.isHidden = false
