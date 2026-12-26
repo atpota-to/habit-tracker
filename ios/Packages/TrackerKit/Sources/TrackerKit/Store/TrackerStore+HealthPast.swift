@@ -321,11 +321,7 @@ extension TrackerStore {
     func healthPastCopied(_ uri: String, _ copy: CopyConsent) {
         let now = nowIso
         guard healthLinked(uri)?.entry?.receipt?.copy == copy else { return }
-        health.device.update(uri) {
-            guard $0.receipt?.copy == copy else { return }
-            $0.receipt?.copy?.pastCopiedAt = now
-            $0.receipt?.copy?.pastDeleted = nil
-        }
+        health.device.update(uri) { if $0.receipt?.copy == copy { $0.receipt?.copy?.pastCopiedAt = now } }
         healthPastRevision += 1
         guard let tracker = currentTracker(uri), var link = tracker.tracker.health else { return }
         link.backfilledAt = now

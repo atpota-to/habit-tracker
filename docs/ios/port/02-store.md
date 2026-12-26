@@ -4730,8 +4730,8 @@ replaced the map entry, so `deleteIf` leaves it (different id): the exact JS
 behaviour.
 
 `origin` (C-210) is the one op field the web has no counterpart for.
-Only 20's Health pass sets it (`"health"`, through `importWorkouts`'
-`origin:`); 25's drain re-check and purge on stop (25 §9.5 steps 4 and 5)
+Only what copies from Apple Health sets it, on any tracker (`"health"`; a
+workout's through `importWorkouts`' `origin:`); 25's drain re-check and purge on stop (25 §9.5 steps 4 and 5)
 act only on ops that carry it, and dropping or purging such an entry put
 also removes the part op queued with it (the same rkey, the personal
 space). Every other writer leaves it nil, so their ops encode as the web's.
