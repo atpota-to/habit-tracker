@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useTrackers } from '../state/trackerStore.js'
+import { keepChallenges, keptChallenges } from '../state/challengeDevice.js'
 import { getRecordFromPds } from '../utils/didResolver.js'
 import { isSpaceUri, spaceOfUri } from '../utils/spaceUri.js'
 import { isRecordNotFound } from '../utils/recordNotFound.js'
@@ -27,7 +28,6 @@ import { groupChallengeByUri, loadGroupChallenges } from './useGroupsChallenges.
  */
 
 const PUBLIC_URI = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/
-const STORE_PREFIX = 'tracker-challenges-read-'
 const session = new Map() // uri → { uri, value } | null (gone), read this session
 const unreachable = new Set() // uris whose last read failed without saying it was gone
 const inflight = new Map()
@@ -43,21 +43,9 @@ let stored = {} // uri → value, this account's public challenges read on an ea
 function loadStored(did) {
   if (storedFor === did) return
   storedFor = did
-  stored = {}
-  if (!did) return
-  try {
-    const raw = JSON.parse(localStorage.getItem(STORE_PREFIX + did) || '{}')
-    if (raw && typeof raw === 'object') stored = raw
-  } catch {
-    stored = {}
-  }
+  stored = keptChallenges('reads', did)
 }
-function writeStored() {
-  if (!storedFor) return
-  try {
-    localStorage.setItem(STORE_PREFIX + storedFor, JSON.stringify(stored))
-  } catch {}
-}
+const writeStored = () => keepChallenges('reads', storedFor, stored)
 
 /**
  * A challenge read earlier: `{ uri, value }`, null (gone) or undefined (not

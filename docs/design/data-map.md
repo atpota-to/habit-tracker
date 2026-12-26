@@ -2243,7 +2243,8 @@ device check-in keys (`tracker-checkin-device-<did>`,
 `tracker-push-sent-<did>` (`services/pushService.js`), `tracker-friends-scope`
 (Friends' last scope), `tracker-challenges-read-<did>`
 (`hooks/useChallengeRecord.js`) and `tracker-challenge-notes-<did>`
-(`hooks/useChallengeNotes.js`); sessionStorage `screen-error-reload` (the
+(`hooks/useChallengeNotes.js`), both kept in `state/challengeDevice.js` and
+forgotten when the account signs out; sessionStorage `screen-error-reload` (the
 route error page's one reload per path for a stale chunk, `app/RouteError.jsx`)
 and `report-draft:<type>:<subject>` (an unsent report kept across a sign-in,
 `utils/moderation.js#reportDraftKey`); IndexedDB `tracker-outbox-v2`/`ops`. The legacy
