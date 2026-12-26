@@ -269,7 +269,12 @@ import TrackerKit
         #expect(sheet.outcome.notes.isEmpty)
         sheet.send(.done)
 
-        // Later, from the section's button.
+        // The section says it, and has the way to change it.
+        let now = try rig.standing("Weight"), facts = await rig.store.healthDeviceFacts(for: now.tracker)
+        let section = try #require(HealthWords.section(now.state(facts), tracker: now.facts, rig.tools.words))
+        #expect(section.rows.contains { $0.value == "Everything it shares" } && section.actions.contains(.history) && !section.actions.contains(.stopPast))
+
+        // Later, from its button.
         let later = try await rig.change("Weight")
         #expect(later.page == .history && later.history?.step.range == .all && later.history?.step.leaving(today: "2026-12-17", cal: rig.app.clock.cal) == 0)
         later.choosePast()
@@ -399,6 +404,37 @@ import TrackerKit
         later.choosePast()
         #expect(try later.isClosed && rig.standing("Running").entry?.picked == nil)
         try await rig.wait { Set(rig.store.readEntries(for: uri).map(\.rkey)).isDisjoint(with: two) }
+    }
+
+    /// Copied, some of them already: every one of them either goes or stays.
+    @Test func whatALaterChangeLeaves() async throws {
+        let rig = try await Rig(Self.runs), sheet = try await rig.askHowFar("Running", copies: true)
+        sheet.send(.setRange(.all))
+        try await rig.wait { sheet.history?.waitsForList == false }
+        sheet.send(.tickAll(false))
+        let five = try #require(sheet.history).listed.filter(\.canTick).prefix(5).map(\.rkey)
+        for one in five { sheet.send(.tick(one, true)) }
+        #expect(sheet.history?.box?.count == 5)
+        sheet.send(.setCopyPast(true))
+        sheet.choosePast()
+        sheet.send(.done)
+        let uri = try rig.tracker("Running").uri
+        func stored() -> Int { Set(rig.store.entries(for: uri).map(\.rkey)).intersection(five).count }
+        try await rig.wait { stored() > 0 }
+        for i in 0..<14 {
+            let one = try await rig.change("Running")
+            one.send(.setRange(.start))
+            let s = one.history!.step, t = "2026-12-17", c = rig.app.clock.cal
+            print("DEBUG \(i) here \(stored()) leaving \(s.leaving(today: t, cal: c)) staying \(s.staying(today: t, cal: c)) was \(s.was!.picked.count) stored \(s.was!.stored.count) found \(s.found?.count ?? -1) notes \(HealthWords.pastNotes(s, one.preset!, tracker: "R", rig.tools.words))")
+            one.send(.cancel)
+            try await Task.sleep(for: .milliseconds(5))
+        }
+
+        let later = try await rig.change("Running")
+        later.send(.setRange(.start))
+        let step = try #require(later.history?.step), today = "2026-12-17", cal = rig.app.clock.cal
+        let leaving = step.leaving(today: today, cal: cal), staying = step.staying(today: today, cal: cal)
+        #expect(leaving + staying == 5, "\(leaving) leave, \(staying) stay, \(stored()) here, \(String(describing: step.was))")
     }
 
     @Test func aListThatCantBeRead() async throws {
