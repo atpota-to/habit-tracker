@@ -30,14 +30,16 @@ import {
  *   reads the status again a few times after a successful checkout, until it
  *   says active, since the webhook may land after the first read.
  *
- * Returns `{ supporter, isSupporter, stripeConfigured, showStripe,
- * patreonUrl, starting, support, manage }`. `supporter` is `{ active, tier,
+ * Returns `{ supporter, isSupporter, stripeConfigured, showStripe, billing,
+ * patreonUrl, starting, support, manage }`. `billing` is every support that
+ * isn't over (what Delete account names), null when it couldn't be read, and
+ * undefined until a read has come back. `supporter` is `{ active, tier,
  * source, sources }` or null: `source` the provider of the newest support
  * counted ('stripe', 'apple' or 'patreon'), `sources` every provider whose
  * support counts now (docs/SUPPORTERS.md).
  */
 
-let shared = { did: null, supporter: null, stripeConfigured: null }
+let shared = { did: null, supporter: null, stripeConfigured: null, billing: undefined }
 let inflight = null
 let lastRead = 0
 let client = null
@@ -77,6 +79,7 @@ function readStatus(oauthClient, { force = false } = {}) {
         did,
         supporter: info.ok ? info.supporter : same ? shared.supporter : null,
         stripeConfigured: info.stripeConfigured != null ? info.stripeConfigured : same ? shared.stripeConfigured : null,
+        billing: info.billing || (same && shared.billing) || null,
       })
       return shared
     })
@@ -144,7 +147,7 @@ export function useSupportInfo() {
 
   useEffect(() => {
     if (!isAuthenticated) {
-      if (shared.supporter) emit({ did: null, supporter: null, stripeConfigured: shared.stripeConfigured })
+      if (shared.supporter) emit({ did: null, supporter: null, stripeConfigured: shared.stripeConfigured, billing: undefined })
       return undefined
     }
     readStatus(oauthClient)
@@ -196,6 +199,7 @@ export function useSupportInfo() {
     isSupporter: !!supporter?.active,
     stripeConfigured,
     showStripe: stripeEnabled && stripeConfigured !== false,
+    billing: mine && state.did === did ? state.billing : undefined,
     patreonUrl: PATREON_URL,
     starting,
     support,

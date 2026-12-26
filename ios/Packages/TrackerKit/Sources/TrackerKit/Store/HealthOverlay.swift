@@ -101,6 +101,15 @@ import Synchronization
         forget { HealthDeviceState.isOwn($0, did) }
     }
 
+    /// The same for one whose data was deleted; whether the file says so.
+    func eraseAll(did: String) -> Bool {
+        removeAll(did: did)
+        guard let url, let data = try? Data(contentsOf: url) else { return true }
+        let file = HealthOverlayFile.read(data)
+        let kept = [Array(file.entries.keys), Array(file.knownFrom.keys), Array(file.heartRate.keys), Array(file.routes.keys)].joined()
+        return !kept.contains { HealthDeviceState.isOwn($0, did) }
+    }
+
     /// Writes a change still waiting: the app is leaving the screen.
     public func persistNow() {
         guard timer != nil else { return }

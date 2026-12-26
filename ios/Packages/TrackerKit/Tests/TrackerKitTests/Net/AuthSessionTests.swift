@@ -19,26 +19,35 @@ private let home = "to.atpota.tracker://oauth/callback"
         let web = FakeWebAuthenticator()
         let coordinator = FakeCoordinator()
         let auth: AuthSession
+        /// How many requests a launch sends: its own, and one for each other
+        /// session kept here.
+        private let launch: Int
 
         @MainActor init(_ rig: BFFRig) {
             self.rig = rig
+            launch = max(1, rig.tokens.tokenDids().count)
             auth = AuthSession(client: rig.client, web: web, kv: rig.kv, coordinator: coordinator, clock: rig.device)
         }
 
         /// Requests past the launch's, as `path bearer`.
         var asked: [String] {
-            rig.net.requests.dropFirst().map { "\($0.path) \($0.bearer ?? "-")" }
+            rig.net.requests.dropFirst(launch).map { "\($0.path) \($0.bearer ?? "-")" }
         }
     }
 
     /// Launched as a, with `tok-b` stored for b, listed (rows 32 to 35).
     private func launched(_ more: MockTransport.Answer..., alone: Bool = false) async -> Stage {
         let rig = BFFRig(.json(BFFRig.session(a, handle: "a.test")), tokens: alone ? [a: "tok-a"] : [a: "tok-a", b: "tok-b"], active: a)
-        if !alone { rig.setAccounts([AccountEntry(did: b, handle: "b.test", lastUsed: 10)]) }
+        if !alone {
+            rig.setAccounts([AccountEntry(did: b, handle: "b.test", lastUsed: 10)])
+            // The launch asks about the others too, once.
+            rig.net.enqueue(.json(BFFRig.session(b, handle: "b.test")))
+        }
         for answer in more { rig.net.enqueue(answer) }
         let stage = Stage(rig)
         await stage.auth.start()
-        #expect(stage.auth.isAuthenticated && stage.auth.session?.did == a)
+        await stage.auth.othersCheck?.value
+        #expect(stage.auth.isAuthenticated && stage.auth.session?.did == a && stage.asked.isEmpty)
         return stage
     }
 
@@ -121,8 +130,9 @@ private let home = "to.atpota.tracker://oauth/callback"
 
     /// A refusal in the middle of anything reaches the screens.
     @Test func followsTheClient() async {
-        let stage = await launched(alone: true)
-        stage.rig.net.enqueue(.json(["code": "FRONTEND_SESSION_INVALID"], status: 401))
+        let stage = await launched(alone: true), over = MockTransport.Answer.json(["authenticated": false, "code": "FRONTEND_SESSION_INVALID"], status: 401)
+        // The call's answer, and the session check's after it.
+        stage.rig.net.enqueue(over, over)
         _ = await stage.rig.refusal { _ = try await stage.rig.client.proxyCall(.GET, "a.b.c") }
         await until { stage.auth.needsSignIn }
         #expect(stage.auth.isAuthenticated && stage.auth.signInReason == .expired && stage.auth.session?.did == a)
@@ -145,7 +155,7 @@ private let home = "to.atpota.tracker://oauth/callback"
         #expect(stage.auth.authError == nil && stage.auth.hadSession && stage.auth.accounts.map(\.id) == [me])
         #expect(rig.tokens.token(for: me) == "tok-new")
         // Nothing was bound, so the boot binds it.
-        #expect(stage.coordinator.calls.isEmpty)
+        #expect(stage.coordinator.calls == ["signedIn(did:plc:me)"])
     }
 
     @Test func aSignInThatFails() async {
@@ -178,14 +188,14 @@ private let home = "to.atpota.tracker://oauth/callback"
 
     /// Signing in again as the account you're in: nothing to swap.
     @Test func signsInAgain() async {
-        let stage = await launched(.json(["code": "FRONTEND_SESSION_INVALID"], status: 401), alone: true)
+        let stage = await launched(.json(["authenticated": false, "code": "FRONTEND_SESSION_INVALID"], status: 401), alone: true)
         await stage.auth.revalidate()
         #expect(stage.auth.needsSignIn && stage.auth.signInReason == .expired)
         stage.rig.net.enqueue(.json(["authUrl": "https://pds.test/authorize"]), .json(BFFRig.session(a)))
         stage.web.then(.address("\(home)?session=tok-a2&did=did%3Aplc%3Aa"))
         await stage.auth.login(a)
         #expect(!stage.auth.needsSignIn && stage.auth.signInReason == nil && stage.rig.tokens.token(for: a) == "tok-a2")
-        #expect(stage.coordinator.calls.isEmpty)
+        #expect(stage.coordinator.calls == ["signedIn(did:plc:a)"])
     }
 
     /// Signing in as someone else adds them and moves the app to them.
@@ -197,7 +207,7 @@ private let home = "to.atpota.tracker://oauth/callback"
             #expect(await stage.rig.client.session?.did == did)
         }
         await stage.auth.login("me.test")
-        #expect(stage.coordinator.calls == ["switchStores(did:plc:me)"])
+        #expect(stage.coordinator.calls == ["signedIn(did:plc:me)", "switchStores(did:plc:me)"])
         #expect(stage.auth.session?.did == me && stage.auth.accounts.map(\.id).sorted() == [a, me])
         #expect(stage.rig.tokens.token(for: a) == "tok-a" && stage.rig.tokens.activeDid() == me)
     }
@@ -222,7 +232,7 @@ private let home = "to.atpota.tracker://oauth/callback"
         #expect(await stage.auth.requestAccess(fm) == .granted)
         #expect(rig.tokens.token(for: me) == "tok-new" && stage.asked == ["/oauth/step-up tok", "/oauth/session tok-new"])
         #expect(await stage.auth.hasWriteAccess(fm) == true)
-        #expect(stage.auth.isAuthenticated && stage.coordinator.calls.isEmpty)
+        #expect(stage.auth.isAuthenticated && stage.coordinator.calls == ["signedIn(did:plc:me)"])
     }
 
     @Test func row31Refused() async {
@@ -297,7 +307,7 @@ private let home = "to.atpota.tracker://oauth/callback"
     }
 
     @Test func row35ItDoesNotMove() async {
-        for (answer, reason) in [(MockTransport.Answer.status(401), AccountSwitch.Reason.signedOut),
+        for (answer, reason) in [(MockTransport.Answer.json(["authenticated": false], status: 401), AccountSwitch.Reason.signedOut),
                                  (.json(BFFRig.session(b, missing: true)), .reauth)] {
             let stage = await launched(answer)
             #expect(await stage.auth.switchAccount(b) == AccountSwitch(ok: false, reason: reason))
@@ -314,7 +324,7 @@ private let home = "to.atpota.tracker://oauth/callback"
     /// No answer moves it too, onto what this device knows of that account:
     /// nothing of the last one's session comes along.
     @Test func switchesOffline() async {
-        let stage = await launched(.json(["code": "OAUTH_SESSION_MISSING"], status: 401))
+        let stage = await launched(.json(["authenticated": false, "code": "OAUTH_SESSION_MISSING"], status: 401))
         await stage.auth.revalidate()
         #expect(stage.auth.needsSignIn)
         stage.rig.device.offline = true
@@ -338,14 +348,14 @@ private let home = "to.atpota.tracker://oauth/callback"
         #expect(await stage.auth.signOutAccount(a) == SignOutResult(ok: false))
         #expect(await stage.auth.signOutAccount("") == SignOutResult(ok: false))
 
-        #expect(await stage.auth.forgetAccount(a) == false)
+        #expect(await stage.auth.forgetAccount(a) == .refused)
         #expect(stage.coordinator.calls.isEmpty)
-        #expect(await stage.auth.forgetAccount(b))
-        #expect(stage.coordinator.calls == ["forgetAccountOnDevice(did:plc:b)"] && stage.auth.accounts.map(\.id) == [a])
+        #expect(await stage.auth.forgetAccount(b) == .forgotten)
+        #expect(stage.coordinator.calls == ["erase(did:plc:b)"] && stage.auth.accounts.map(\.id) == [a])
     }
 
     @Test func checksTheOthers() async {
-        let stage = await launched(.status(401))
+        let stage = await launched(.json(["authenticated": false], status: 401))
         await stage.auth.checkAccounts()
         #expect(stage.auth.accounts.map(\.signedIn) == [true, false] && stage.auth.session?.did == a)
     }
@@ -373,7 +383,7 @@ private let home = "to.atpota.tracker://oauth/callback"
 
     /// The account it would carry on as turns out to be signed out too.
     @Test func theNextSessionIsOver() async {
-        let stage = await launched(.status(200), .status(401))
+        let stage = await launched(.status(200), .json(["authenticated": false], status: 401))
         #expect(await stage.auth.logout() == SignOutResult(ok: true))
         #expect(stage.coordinator.calls == ["settleLocalClock", "resetAfterSignOut(true)"])
         #expect(!stage.auth.isAuthenticated && !stage.auth.hadSession)

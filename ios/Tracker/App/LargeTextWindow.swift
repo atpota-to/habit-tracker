@@ -9,10 +9,27 @@ import UIKit
 
 extension View {
     /// On what fills a window, the app's own and the toasts'.
-    func narrowsWindowForLargeText() -> some View { background { LargeTextWindow().accessibilityHidden(true) } }
+    func narrowsWindowForLargeText() -> some View { modifier(NarrowsForLargeText()) }
+}
+
+private struct NarrowsForLargeText: ViewModifier {
+    @State private var told = LargeTextWindow.Told()
+
+    func body(content: Content) -> some View { content.background { LargeTextWindow(told: told).accessibilityHidden(true) } }
 }
 
 struct LargeTextWindow: UIViewRepresentable {
+    /// What the window has been told. The anchor can't keep it: SwiftUI makes
+    /// that again as the first screens change, and the next one would take the
+    /// last one's word for the window's own, and never let go of it.
+    @MainActor final class Told {
+        fileprivate var isNarrow = false
+        /// What the window was told before, if anything.
+        fileprivate var before: UIUserInterfaceSizeClass?
+    }
+
+    let told: Told
+
     /// Beside the sidebar a page keeps this much, a narrow window's own.
     private static let leastPage: CGFloat = 400
 
@@ -20,15 +37,14 @@ struct LargeTextWindow: UIViewRepresentable {
         text.isAccessibilityCategory && width < AppShell.sidebarWidth(largeText: true) + leastPage
     }
 
-    func makeUIView(context: Context) -> Anchor { Anchor() }
+    func makeUIView(context: Context) -> Anchor { Anchor(told) }
     func updateUIView(_ anchor: Anchor, context: Context) {}
 
     final class Anchor: UIView {
-        private var hasNarrowed = false
-        /// What the window was told before, if anything.
-        private var before: UIUserInterfaceSizeClass?
+        private let told: Told
 
-        init() {
+        init(_ told: Told) {
+            self.told = told
             super.init(frame: .zero)
             isUserInteractionEnabled = false
             registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in self.look() }
@@ -49,12 +65,12 @@ struct LargeTextWindow: UIViewRepresentable {
         private func look() {
             guard let window else { return }
             let isNarrow = LargeTextWindow.isNarrow(width: window.bounds.width, text: traitCollection.preferredContentSizeCategory)
-            guard isNarrow != hasNarrowed else { return }
-            hasNarrowed = isNarrow
+            guard isNarrow != told.isNarrow else { return }
+            told.isNarrow = isNarrow
             if isNarrow {
-                before = window.traitOverrides.contains(UITraitHorizontalSizeClass.self) ? window.traitOverrides.horizontalSizeClass : nil
+                told.before = window.traitOverrides.contains(UITraitHorizontalSizeClass.self) ? window.traitOverrides.horizontalSizeClass : nil
                 window.traitOverrides.horizontalSizeClass = .compact
-            } else if let before {
+            } else if let before = told.before {
                 window.traitOverrides.horizontalSizeClass = before
             } else {
                 window.traitOverrides.remove(UITraitHorizontalSizeClass.self)

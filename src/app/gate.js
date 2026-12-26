@@ -3,12 +3,19 @@
 //                (no snapshot) still in flight; or signed in, online, with a
 //                snapshot that looks like first run (an empty account, or a
 //                first run left unfinished) and no load back yet this session
+//   deleted      an account's data was deleted here and its done page hasn't
+//                been read (state/deletionStore.js's note), whoever is in
 //   signed-out   nobody is signed in
+//   deleting     the account in use has a deletion begun and unfinished (its
+//                flag), or this device still has to let go of one's copies:
+//                before the store loads, before first run, at every address
+//                (docs/design/account-deletion.md §4.2)
 //   onboarding   first run: utils/onboarding.js#needsOnboarding (an empty
 //                account a complete online load just confirmed), or a replay
 //                (state/onboardingStore.js) is open
 //   ready        the app
-// `auth` is useAuth(), `store` the tracker store's state, `sync` syncStore's.
+// `auth` is useAuth(), `store` the tracker store's state, `sync` syncStore's,
+// `deletion` { note, clearing, flag }.
 //
 // Holding an empty snapshot is what stops Home painting and then being pulled
 // into first run when the load lands (a tap in that window would lose its
@@ -24,7 +31,10 @@
 import { looksFirstRun, needsOnboarding } from '../utils/onboarding.js'
 import { publicPageOf } from './nav.js'
 
-export const GATE_PHASES = ['booting', 'signed-out', 'onboarding', 'ready']
+export const GATE_PHASES = ['booting', 'deleted', 'signed-out', 'deleting', 'onboarding', 'ready']
+
+/** Is the account held still: no store, no watcher, no shortcut, no app update? */
+export const phaseHolds = (phase) => phase === 'deleting' || phase === 'deleted'
 
 /** An empty snapshot painted, online, with no load back yet this session. */
 export function awaitingFirstLoad({ auth, store, sync }) {
@@ -34,9 +44,12 @@ export function awaitingFirstLoad({ auth, store, sync }) {
   return looksFirstRun(store)
 }
 
-export function gatePhase({ auth, store, sync, onboardingOpen }) {
+export function gatePhase({ auth, store, sync, onboardingOpen, deletion }) {
   if (!auth.isReady) return 'booting'
+  if (deletion?.note) return 'deleted'
+  if (deletion?.clearing) return 'deleting'
   if (!auth.isAuthenticated) return 'signed-out'
+  if (deletion?.flag) return 'deleting'
   if (store.status === 'idle' || store.status === 'loading') return 'booting'
   if (onboardingOpen || needsOnboarding(store, sync)) return 'onboarding'
   if (awaitingFirstLoad({ auth, store, sync })) return 'booting'

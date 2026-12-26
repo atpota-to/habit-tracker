@@ -27,11 +27,11 @@ import Testing
     @Test func theSettingsPage() {
         let rows = Self.rows(Self.inputs())
         #expect(rows.map(\.id) == [.checkins, .pause, .visibility, .engagement, .streak, .spaces, .autoShare, .theme, .units, .accounts, .notifications,
-                                   .blocked, .data, .agent, .invite, .replay, .privacy, .terms, .contact, .acknowledgements])
+                                   .blocked, .data, .agent, .deleteAccount, .invite, .replay, .privacy, .terms, .contact, .acknowledgements])
         #expect(rows.map(\.label) == [
             "Check-ins, 3", "Pause check-ins, Off", "New trackers start as, Off your profile", "Who can like and reply, People you follow",
             "Show my streak on my profile, Off", "Private spaces, 2 groups", "Post to Bluesky as you log, On", "Theme, System", "Units, Metric",
-            "Accounts", "Notifications", "Blocked accounts, 2", "Your data, Download", "Agent access", "Invite friends", "Replay first run",
+            "Accounts", "Notifications", "Blocked accounts, 2", "Your data, Download", "Agent access", "Delete account", "Invite friends", "Replay first run",
             "Privacy policy", "Terms of use", "Contact", "Acknowledgements",
         ])
         #expect(rows.first { $0.id == .engagement }?.subtitle == "For new trackers")
@@ -43,12 +43,12 @@ import Testing
     @Test func sections() {
         let all = SettingsRows.sections(Self.rows(Self.inputs()))
         #expect(all.map(\.group.title) == ["When you’re asked", "Sharing", "Appearance and keys", "Your account", "Support", "About"])
-        #expect(all.map { $0.rows.count } == [2, 5, 2, 5, 1, 5])
+        #expect(all.map { $0.rows.count } == [2, 5, 2, 6, 1, 5])
         #expect(SettingsRows.sections([SettingsRows.Row(.theme)]).map(\.group) == [.device])
         #expect(SettingsRows.sections([]).isEmpty)
     }
 
-    /// You's list: no posting, agent, replay, legal pages or version, and
+    /// You's list: no posting, agent, Delete account, replay, legal pages or version, and
     /// Private spaces only where they work.
     @Test func youIsTheShortList() {
         var i = Self.inputs(full: false)

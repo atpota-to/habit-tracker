@@ -8,7 +8,7 @@ import Foundation
 /// A row of 24 §8.3. The first ones are `SupportSheetState`'s own, by name.
 public enum SupportSample: String, Sendable, CaseIterable {
     case hidden, loading, offer, purchasing, pending, unavailable, cannotPay, tokenFailed
-    case active, ending, grace, billingRetry, linkedElsewhere
+    case active, ending, grace, billingRetry, unclaimed, linkedElsewhere
     case web, patreon, otherAppleAccount
     /// An offer, with an answer still to come; after support that ended, or was
     /// refunded; and while what was bought is looked for.
@@ -53,6 +53,9 @@ public extension SupportInputs {
         case .ending: store = held(.subscribed, .yearly, renews: false)
         case .grace: store = held(.inGracePeriod)
         case .billingRetry: store = held(.inBillingRetry)
+        case .unclaimed:
+            store = held(.subscribed, token: Self.anothersToken)
+            unclaimed = true
         case .linkedElsewhere: store = held(.subscribed, token: Self.anothersToken)
         case .web: server = counted("stripe")
         case .patreon: server = counted("patreon")

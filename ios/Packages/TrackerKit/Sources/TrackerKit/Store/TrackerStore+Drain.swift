@@ -79,7 +79,7 @@ extension TrackerStore {
     /// rides with. A put that would make private data public is refused, with
     /// its toast, and so is the part riding with it.
     func enqueueBatch(_ items: [BatchItem]) {
-        guard let did, !items.isEmpty else { return }
+        guard let did, !items.isEmpty, mayWrite(did) else { return }
         let now = nowMs
         var ops: [OutboxOp] = []
         var starts: [String: PartStart] = [:]
@@ -112,7 +112,7 @@ extension TrackerStore {
 
     /// `enqueue(op)`: built ops, queued and journaled, and a flush on its way.
     func enqueue(_ ops: [OutboxOp], starts: [String: PartStart] = [:]) {
-        guard !ops.isEmpty, did != nil else { return }
+        guard !ops.isEmpty, let did, mayWrite(did) else { return }
         do {
             let queued = try addStamped(ops, starts: starts)
             for op in queued { journal.write(op) }
@@ -177,7 +177,7 @@ public extension TrackerStore {
     /// `refresh` reads only once the writes before it have landed, so a clock
     /// just started isn't read back as absent and stopped.
     func flush() async {
-        guard let did else { return }
+        guard let did, mayWrite(did) else { return }
         if let drain { return await drain.task.value }
         lastDrainId += 1
         let id = lastDrainId, generation = generation, left = leftPasses[did]
@@ -243,6 +243,7 @@ private extension TrackerStore {
             sync.set(online: false)
             return
         }
+        guard await mayStillSend(did, generation: generation), generation == self.generation, mayWrite(did) else { return }
         // The pass sends what it reads here, even an op an edit replaces
         // meanwhile, so each is marked taken: an edit over it starts a stamp
         // of its own.

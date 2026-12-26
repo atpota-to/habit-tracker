@@ -79,11 +79,11 @@ import Testing
     @Test func constantsAreTheWebs() {
         let want = ["/", "/trackers", "/trackers/board", "/trackers/new", "/friends", "/friends/groups", "/friends/groups/new",
                     "/friends/groups/new-group", "/profile", "/profile/edit", "/check-ins", "/settings", "/settings/blocked",
-                    "/settings/spaces", "/settings/invites", "/notifications", "/achievements", "/leaderboard", "/sign-in",
+                    "/settings/spaces", "/settings/invites", "/settings/delete-account", "/notifications", "/achievements", "/leaderboard", "/sign-in",
                     "/create-account", "/privacy", "/terms", "/contact"]
         let got = [Paths.homePath, Paths.trackersPath, Paths.boardPath, Paths.newTrackerPath, Paths.friendsPath, Paths.groupsPath,
                    Paths.newChallengePath, Paths.newGroupPath, Paths.youPath, Paths.editProfilePath, Paths.checkinsPath,
-                   Paths.settingsPath, Paths.blockedPath, Paths.spacesPath, Paths.invitesPath, Paths.notificationsPath,
+                   Paths.settingsPath, Paths.blockedPath, Paths.spacesPath, Paths.invitesPath, Paths.deleteAccountPath, Paths.notificationsPath,
                    Paths.achievementsPath, Paths.leaderboardPath, Paths.signInPath, Paths.createAccountPath, Paths.privacyPath,
                    Paths.termsPath, Paths.contactPath]
         #expect(got == want)
@@ -190,7 +190,7 @@ import Testing
             ("/profile/\(me)/\(ns).number/run1", .trackers), ("/profile/did:plc:mira/\(ns).number/run9", .friends),
             ("/profile/did:plc:jonas/\(ns).challenge/c1", .friends), ("/profile/did:plc:mira/\(ns).entry/e1", .friends),
             ("/space/\(me)/\(ns).personal/self/\(me)/\(ns).number/r2", .trackers), ("/settings", .you),
-            ("/settings/blocked", .you), ("/settings/spaces", .you), ("/settings/invites", .you),
+            ("/settings/blocked", .you), ("/settings/spaces", .you), ("/settings/invites", .you), ("/settings/delete-account", .you),
             ("/friends/groups/new-group", .friends), ("/notifications", .you), ("/achievements", .you), ("/leaderboard", .you),
             ("/nowhere", nil), ("/trackers/", .trackers),
             ("/profile/%E0%A4%A", .friends), ("/profile/Edit", .you),

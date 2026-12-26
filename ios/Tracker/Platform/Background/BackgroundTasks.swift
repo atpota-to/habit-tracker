@@ -86,6 +86,13 @@ nonisolated enum BackgroundTasks {
         for await isOver in Observations({ store.settledAt != nil || store.did == nil || !sync.online }) where isOver { return }
     }
 
+    /// One request of a deletion, which is finished when the app leaves the
+    /// screen under it. The rest waits for the app: nothing here begins, or
+    /// goes on with, a deletion.
+    @MainActor static func finishing(_ request: @Sendable () async -> Void) async {
+        await withBackgroundTime("to.atpota.tracker.delete-account", request)
+    }
+
     /// Runs `work` in time of its own, so a turn ending in the middle of a
     /// write doesn't stop the app there. What the system won't wait for stays
     /// queued.

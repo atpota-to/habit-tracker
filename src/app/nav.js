@@ -319,6 +319,7 @@ export const SPACES_PATH = '/settings/spaces'
 export const openSpaces = () => go(SPACES_PATH)
 export const INVITES_PATH = '/settings/invites'
 export const openInvites = () => go(INVITES_PATH)
+export const DELETE_ACCOUNT_PATH = '/settings/delete-account'
 export const openNotifications = () => go('/notifications')
 export const openAchievements = () => go('/achievements')
 export const openLeaderboard = () => go('/leaderboard')

@@ -63,7 +63,7 @@ import TrackerKit
             var out: [String: String] = [:]
             let files = FileManager.default.enumerator(at: world.files.root, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
             for file in files { if let data = try? Data(contentsOf: file) { out[file.lastPathComponent] = String(decoding: data, as: UTF8.self) } }
-            for key in world.kv.keys {
+            for key in world.kv.keys(withPrefix: "") {
                 out[key] = world.kv.string(forKey: key) ?? world.kv.data(forKey: key).map { String(decoding: $0, as: UTF8.self) }
             }
             return out

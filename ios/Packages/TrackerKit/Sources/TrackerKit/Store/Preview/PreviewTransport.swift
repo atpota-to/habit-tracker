@@ -68,7 +68,10 @@ struct PreviewTransport: HTTPTransport {
     @concurrent func send(_ request: HTTPRequest) async throws -> HTTPResponse {
         try Task.checkCancellation()
         if host.isOffline { throw URLError(.notConnectedToInternet) }
-        guard let answer = answer(request) else { try await PreviewHost.hold() }
+        guard let answer = answer(request) else {
+            if host.isOffline { throw URLError(.networkConnectionLost) }
+            try await PreviewHost.hold()
+        }
         return answer
     }
 
@@ -107,13 +110,19 @@ struct PreviewTransport: HTTPTransport {
             guard let account = holder(of: ask) else {
                 return .previewJSON(["success": false, "error": "Missing or invalid authorization header", "authenticated": false], status: 401)
             }
-            return .previewJSON(["authenticated": true, "capabilities": ["spaces": .bool(servesSpaces)],
+            guard !host.isErased(account.did) else {
+                return .previewJSON(["success": false, "error": "This account's data was deleted", "code": "DATA_DELETED", "authenticated": false], status: 401)
+            }
+            return .previewJSON(["authenticated": true, "capabilities": ["spaces": .bool(servesSpaces), "accountDeletion": true],
+                                 "issuer": "https://bsky.social",
                                  "user": ["did": .string(account.did), "handle": .string(account.handle),
                                           "displayName": .string(account.displayName), "avatar": .null]])
         case "/oauth/login":
             return login(ask)
         case "/oauth/logout":
             return .previewJSON(["success": true])
+        case "/account/delete":
+            return delete(ask)
         case "/oauth/step-up":
             // The sample account may write anything.
             return Self.ok(["already": true])
@@ -150,7 +159,33 @@ struct PreviewTransport: HTTPTransport {
         case .off, .configured, nil: .null
         }
         return .previewJSON(["success": true, "authenticated": true, "stripeConfigured": .bool(stripe != .off),
-                             "appStoreConfigured": .bool(stripe == .appstore), "supporter": supporter])
+                             "appStoreConfigured": .bool(stripe == .appstore), "supporter": supporter, "billing": Self.billing(host.faults.deletion.billing)])
+    }
+
+    private static func billing(_ bills: [SupportBill]) -> JSONValue {
+        .array(bills.map { ["provider": .string($0.provider), "renews": $0.renews.map(JSONValue.bool) ?? .null, "until": $0.until.map(JSONValue.string) ?? .null] })
+    }
+
+    /// `POST /account/delete` (docs/design/account-deletion.md §9.1).
+    private func delete(_ ask: Ask) -> HTTPResponse? {
+        guard let account = holder(of: ask) else { return Self.fail("Sign in again", "FRONTEND_SESSION_INVALID", status: 401) }
+        guard ask.body["did"]?.stringValue == account.did else { return Self.fail("Another account's session", "WRONG_ACCOUNT", status: 409) }
+        let kept = ask.body["recordsKept"] == .bool(true)
+        let left = AccountDeletion.ours(host.collections(PreviewHost.Repo(did: account.did)))
+        guard kept || left.isEmpty else {
+            return .previewJSON(["success": false, "error": "Records are left", "code": "RECORDS_LEFT",
+                                 "collections": .array(left.map(JSONValue.string))], status: 409)
+        }
+        switch host.faults.deletion.server {
+        case .never: return nil
+        case .fails(let status, let code, _): return Self.fail("The backend did not delete (preview)", code, status: status)
+        case .works, .goes: break
+        }
+        host.erase(account.did)
+        let billing = host.faults.deletion.billing
+        return .previewJSON(["success": true, "again": false, "recordsLeft": [], "support": [
+            "stripe": billing.contains { $0.provider == "stripe" } ? "cancelled" : .null, "billing": Self.billing(billing),
+        ]])
     }
 
     /// Whose session a request carries: the sample account's, or another
@@ -220,6 +255,10 @@ struct PreviewTransport: HTTPTransport {
         }
         let mine = PreviewHost.Repo(did: account.did)
         let collection = ask["collection"] ?? ask.body["collection"]?.stringValue ?? ""
+        if method.hasSuffix("listRecords") || method.hasSuffix("describeRepo"),
+           case .fails(let status, let code, _) = host.faults.deletion.read(gone: host.gone) {
+            return Self.fail("The PDS did not answer (preview -deletes silent)", code, status: status)
+        }
         switch method {
         case "com.atproto.repo.listRecords":
             switch host.firstLoad(of: collection, in: account.did) {
@@ -241,8 +280,21 @@ struct PreviewTransport: HTTPTransport {
             return Self.ok(["uri": .string(made.uri), "cid": .string(made.cid ?? ""), "validationStatus": "valid",
                             "commit": ["cid": .string(made.cid ?? ""), "rev": "1"]])
         case "com.atproto.repo.deleteRecord":
-            host.remove(mine, collection, key(ask))
+            guard host.removeOne(mine, collection, key(ask)) else { return Self.fail("The PDS refused (preview -deletes refused)", "InvalidRequest", status: 400) }
             return Self.ok(["commit": ["cid": "bafyreipreviewdel", "rev": "1"]])
+        case "com.atproto.repo.applyWrites":
+            let rows = (ask.body["writes"]?.arrayValue ?? []).compactMap(\.objectValue).map {
+                (collection: $0["collection"]?.stringValue ?? "", rkey: $0["rkey"]?.stringValue ?? "")
+            }
+            switch host.removeAll(rows, of: mine) {
+            case .never, .goes: return nil
+            case .fails(let status, let code, let base):
+                return .previewJSON(["success": false, "error": "The PDS refused (preview -deletes)", "code": .string(code), "base": .bool(base)], status: status)
+            case .works(let limit):
+                var out: JSONObject = ["success": true, "data": ["commit": ["cid": "bafyreipreviewdel", "rev": "1"]]]
+                if let limit { out["limit"] = ["limit": .int(limit.limit), "remaining": .int(limit.remaining), "resetIn": .int(limit.resetIn)] }
+                return .previewJSON(.object(out))
+            }
         case "app.bsky.actor.getProfile":
             return Self.ok(["did": .string(account.did), "handle": .string(account.handle), "displayName": .string(account.displayName),
                             "description": "Headless preview harness fixture.", "followersCount": 0, "followsCount": 0, "postsCount": 0])
@@ -257,13 +309,18 @@ struct PreviewTransport: HTTPTransport {
     }
 
     /// `com.atproto.space.*` and `com.atproto.simplespace.*`.
-    private func space(_ method: String, _ ask: Ask) -> HTTPResponse {
+    private func space(_ method: String, _ ask: Ask) -> HTTPResponse? {
         guard servesSpaces else { return Self.ok([:]) }
         let uri = ask["space"] ?? ask.body["space"]?.stringValue ?? ""
         let repo = PreviewHost.Repo(did: ask["repo"] ?? ask.body["repo"]?.stringValue ?? account.did, space: uri)
         let collection = ask["collection"] ?? ask.body["collection"]?.stringValue ?? ""
         switch method {
         case "com.atproto.space.listSpaces":
+            switch host.faults.deletion.spaces(gone: host.gone) {
+            case .never: return nil
+            case .fails(let status, let code, _): return Self.fail("The PDS did not answer (preview -deletes no-spaces)", code, status: status)
+            case .works, .goes: break
+            }
             let type = ask["type"]
             return Self.ok(["spaces": .array(host.spaces.filter { type == nil || $0.type == type }.map {
                 ["uri": .string($0.uri), "type": .string($0.type), "skey": .string($0.skey)]

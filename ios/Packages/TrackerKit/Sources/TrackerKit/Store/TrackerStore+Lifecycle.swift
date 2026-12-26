@@ -11,10 +11,12 @@ public extension TrackerStore {
     /// `initTrackers`: binds an account. What this device saved of it is
     /// painted at once, the writes still queued for it laid over (C-43), and a
     /// resync starts. For the account already bound it only takes a handle it
-    /// lacked; another one's is reset first.
+    /// lacked; another one's is reset first. One whose deletion has begun is
+    /// never bound (docs/design/account-deletion.md §7).
     func initialize(did next: String, handle: String?) {
         guard !next.isEmpty else { return }
         if let did, did != next { reset() }
+        guard mayWrite(next) else { return }
         let handle = handle.flatMap { $0.isEmpty ? nil : $0 }
         if let handle { self.handle = handle }
         guard did == nil else { return }
@@ -31,6 +33,7 @@ public extension TrackerStore {
         // An earlier session's writes are journaled as this one's are: sent
         // while a load is out, one its reads missed still stands.
         for op in queued { journal.write(op) }
+        noteOccurrencesHeld()
         sync.set(online: isOnline, pending: queued.count)
         startResync()
     }
@@ -205,6 +208,12 @@ public extension TrackerStore {
     /// with no account.
     func unsyncedChanges(limit: Duration = .seconds(4)) async -> Int {
         guard let did else { return 0 }
+        await wait(atMost: limit) { await self.flush() }
+        return outbox.count(for: did)
+    }
+
+    /// Waits for `work`, `limit` at most: past that it goes on by itself.
+    internal func wait(atMost limit: Duration, for work: @escaping @MainActor () async -> Void) async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             // Whichever comes first, once.
             var waiting: CheckedContinuation<Void, Never>? = continuation
@@ -214,12 +223,11 @@ public extension TrackerStore {
             }
             let timer = timers.after(limit, goOn)
             Task {
-                await flush()
+                await work()
                 timer.cancel()
                 goOn()
             }
         }
-        return outbox.count(for: did)
     }
 
     /// `deviceClockOf(did)`: whether a clock of that account's runs on a

@@ -76,7 +76,16 @@ export function privateFieldsProblem({ variant, spaces, spacesOff, variantFlags 
 }
 
 /** --stripe <mode>: what the fake BFF's /api/stripe/status says. */
-export const STRIPE_MODES = ['off', 'configured', 'supporter', 'appstore']
+export const STRIPE_MODES = ['off', 'configured', 'supporter', 'appstore', 'appstore-ending', 'patreon']
+
+// What goes on billing them in each (docs/design/account-deletion.md §9.2).
+const BILLING_OF = {
+  supporter: [{ provider: 'stripe', renews: true, until: null }],
+  appstore: [{ provider: 'apple', renews: true, until: '2027-03-03T12:00:00.000Z' }],
+  'appstore-ending': [{ provider: 'apple', renews: false, until: '2027-03-03T12:00:00.000Z' }],
+  patreon: [{ provider: 'patreon', renews: null, until: null }],
+}
+export const billingOf = (stripe) => BILLING_OF[stripe] || []
 
 /**
  * --report <mode>: what the fake BFF's /moderation/report answers, so every
@@ -551,7 +560,9 @@ const json = (body, status = 200, headers = {}) => ({
  *                                     configured (no subscription),
  *                                     supporter (an active monthly one) or
  *                                     appstore (an active yearly one bought
- *                                     in the iOS app, none through Stripe)
+ *                                     in the iOS app, none through Stripe),
+ *                                     appstore-ending (that one, cancelled)
+ *                                     or patreon (a patron)
  *   /api/stripe/create-checkout-session, /api/stripe/create-portal-session
  *                                     a form POST the app navigates with:
  *                                     answered 204, so the page stays put
@@ -576,13 +587,16 @@ export function bffExtra(route, { http, xrpc = '', postData, stripe, failWrites 
       success: true,
       authenticated: true,
       stripeConfigured: stripe !== 'off',
-      appStoreConfigured: stripe === 'appstore',
+      appStoreConfigured: stripe.startsWith('appstore'),
       supporter:
         stripe === 'supporter'
           ? { active: true, tier: 'monthly', source: 'stripe', sources: ['stripe'] }
-          : stripe === 'appstore'
+          : stripe.startsWith('appstore')
             ? { active: true, tier: 'yearly', source: 'apple', sources: ['apple'] }
-            : null,
+            : stripe === 'patreon'
+              ? { active: true, tier: null, source: 'patreon', sources: ['patreon'] }
+              : null,
+      billing: billingOf(stripe),
     })
   }
   if ((route === '/api/stripe/create-checkout-session' || route === '/api/stripe/create-portal-session') && http === 'POST') {

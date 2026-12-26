@@ -21,6 +21,8 @@
 //   Your data · Download          (P6.17: the account as one JSON file)
 //   Agent access                  (Settings only: the instructions for an AI
 //                                 agent and SKILL.md, AgentSheet)
+//   Delete account                (Settings only, last in Your account: its
+//                                 page, DeleteAccount.jsx)
 //   Support the app · Supporter   (P6.15: Monthly, Yearly, Patreon; Manage
 //                                 once you are one; hidden when none of
 //                                 them is set up and you aren't one; no
@@ -43,7 +45,7 @@
 // app's version.
 import { useId, useMemo, useRef, useState } from 'react'
 import { Button, ChoiceCard, ChoiceGroup, List, ListRow, ResponsiveSheet, Section } from '../../ui'
-import { CHECKINS_PATH, INVITES_PATH, SPACES_PATH } from '../../app/nav.js'
+import { CHECKINS_PATH, DELETE_ACCOUNT_PATH, INVITES_PATH, SPACES_PATH } from '../../app/nav.js'
 import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../../constants/legal.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useMinute } from '../../hooks/useMinute.js'
@@ -75,6 +77,7 @@ import { useSync } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { accountExportNote, accountPartsHold, exportAllJson } from '../../utils/exportData.js'
 import { effectiveEngagement } from '../../utils/engagement.js'
+import { DELETE_WORDS } from '../../utils/accountDeletion.js'
 import { isHapticsSupported } from '../../utils/haptics.js'
 import { isSpaceUri } from '../../utils/spaceUri.js'
 import { spacesRowValue } from '../../utils/spacesView.js'
@@ -196,6 +199,7 @@ function useRows({ full, open, theme, referrerName, supporterInHead }) {
     { id: 'blocked', group: 'account', title: 'Blocked accounts', value: own === 'known' || blocks?.length ? blockedWord(blocks?.length) : '', href: '/settings/blocked' },
     { id: 'data', group: 'account', title: 'Your data', value: when('Download'), ...opens('data') },
     full ? { id: 'agent', group: 'account', title: 'Agent access', ...opens('agent') } : null,
+    full ? { id: 'deleteAccount', group: 'account', title: DELETE_WORDS.row, href: DELETE_ACCOUNT_PATH } : null,
     support.showStripe || support.patreonUrl || support.isSupporter
       ? {
           id: 'support',

@@ -39,12 +39,18 @@ public struct SupportInputs: Sendable, Equatable {
     public var token: SupportTokenReading
     /// The backend said this Apple Account's subscription is another account's.
     public var linkedElsewhere: Bool
+    /// The backend said it is no account's: the one it was bought for deleted
+    /// its data (docs/design/account-deletion.md §9.6).
+    public var unclaimed: Bool
+    /// The backend counts it for the active account, whichever token it still
+    /// carries: a Restore has just claimed it.
+    public var claimed: Bool
 
     public init(
         backendConfigured: Bool = true, signedIn: Bool = true, online: Bool = true, canMakePayments: Bool = true,
         server: SupportServerReading = .answered(nil), store: AppStoreReading = .unknown,
         offers: SupportOffersReading = .loading, activity: SupportActivity = .idle,
-        token: SupportTokenReading = .unknown, linkedElsewhere: Bool = false
+        token: SupportTokenReading = .unknown, linkedElsewhere: Bool = false, unclaimed: Bool = false, claimed: Bool = false
     ) {
         self.backendConfigured = backendConfigured
         self.signedIn = signedIn
@@ -56,12 +62,14 @@ public struct SupportInputs: Sendable, Equatable {
         self.activity = activity
         self.token = token
         self.linkedElsewhere = linkedElsewhere
+        self.unclaimed = unclaimed
+        self.claimed = claimed
     }
 }
 
 public enum SupportSheetState: String, Sendable, CaseIterable {
     case hidden, loading, offer, purchasing, pending, unavailable, cannotPay, tokenFailed
-    case active, ending, grace, billingRetry, linkedElsewhere
+    case active, ending, grace, billingRetry, unclaimed, linkedElsewhere
     case web, patreon, otherAppleAccount
 }
 
@@ -71,6 +79,8 @@ public enum SupportAction: Sendable, Hashable {
     case loadingPrices
     /// The system's own sheet for this Apple Account's subscriptions.
     case manage
+    /// Restore, which makes a subscription that is no account's this one's.
+    case claim
 }
 
 public struct SupportSheetContent: Sendable, Hashable {
@@ -108,8 +118,8 @@ public enum SupportSheetModel {
     /// until the backend says otherwise. While the account's own token isn't
     /// known, one that carries a token may be another's, so it doesn't count.
     static func isMine(_ i: SupportInputs, _ s: AppStoreSubscription) -> Bool {
-        if isLinkedElsewhere(i, s) { return false }
-        if s.appAccountToken == nil { return true }
+        if i.unclaimed || isLinkedElsewhere(i, s) { return false }
+        if i.claimed || s.appAccountToken == nil { return true }
         if case .ready = i.token { return true }
         return false
     }
@@ -117,7 +127,7 @@ public enum SupportSheetModel {
     /// Whether it is known to be another account's.
     static func isLinkedElsewhere(_ i: SupportInputs, _ s: AppStoreSubscription) -> Bool {
         if i.linkedElsewhere { return true }
-        guard let theirs = s.appAccountToken, case .ready(let mine) = i.token else { return false }
+        guard !i.claimed, let theirs = s.appAccountToken, case .ready(let mine) = i.token else { return false }
         return theirs.lowercased() != mine.lowercased()
     }
 
@@ -166,7 +176,7 @@ public enum SupportSheetModel {
     /// to take the payment.
     private static func ownSubscription(_ i: SupportInputs, day: (Date) -> String) -> SupportSheetContent? {
         guard case .subscription(let s) = i.store else { return nil }
-        let retrying = s.renewal == .inBillingRetry, elsewhere = isLinkedElsewhere(i, s)
+        let retrying = s.renewal == .inBillingRetry, elsewhere = i.unclaimed || isLinkedElsewhere(i, s)
         // One refunded while Apple still retries reads as ended to its own
         // account; to another account it is still that one's subscription.
         guard s.entitles || (retrying && (elsewhere || s.revokedAt == nil)) else { return nil }
@@ -174,6 +184,14 @@ public enum SupportSheetModel {
         // Whose it is may not be known yet, so the thanks wait for `isSupporter`.
         var sheet = SupportSheetContent(state: .active, description: isSupporter(i) ? SupportWords.thanks : SupportWords.pitch,
                                         actions: [.manage])
+        if i.unclaimed {
+            sheet.state = .unclaimed
+            sheet.reading = SupportWords.unclaimed
+            sheet.actions = [.claim]
+            sheet.restoring = i.activity == .restoring
+            sheet.actionsDisabled = i.activity != .idle && i.activity != .pending
+            return sheet
+        }
         if elsewhere {
             sheet.state = .linkedElsewhere
             sheet.reading = SupportWords.linkedElsewhere

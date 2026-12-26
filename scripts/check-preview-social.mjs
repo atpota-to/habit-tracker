@@ -859,6 +859,7 @@ await check('flags: file suffixes, the Stripe answers, unique blob refs, the wri
   const status = (mode) => JSON.parse(F.bffExtra('/api/stripe/status', { http: 'GET', stripe: mode, state: { blobs: 0 } }).body)
   eq([status('off').stripeConfigured, status('configured').supporter, status('supporter').supporter.active], [false, null, true])
   eq([status('appstore').supporter.sources, status('appstore').appStoreConfigured, status('supporter').supporter.sources], [['apple'], true, ['stripe']], '--stripe appstore: an App Store supporter')
+  eq(['off', 'supporter', 'appstore-ending', 'patreon'].map((m) => status(m).billing.map((b) => [b.provider, b.renews])), [[], [['stripe', true]], [['apple', false]], [['patreon', null]]], '--stripe: what goes on billing them')
   eq(F.bffExtra('/api/stripe/status', { http: 'GET', stripe: null, state: { blobs: 0 } }), null, 'without --stripe: the old answer')
   eq(F.bffExtra('/api/stripe/create-checkout-session', { http: 'POST', postData: 'plan=yearly', state: { blobs: 0 } }).status, 204)
   const st = { blobs: 0 }

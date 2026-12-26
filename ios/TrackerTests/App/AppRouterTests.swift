@@ -220,6 +220,7 @@ import UIKit
             ("/settings/spaces", .you, [.spaces], { $0.openSpaces() }),
             ("/settings/invites", .you, [.invites], { $0.openInvites() }),
             ("/settings/blocked", .you, [.blockedAccounts], { $0.openBlockedAccounts() }),
+            ("/settings/delete-account", .you, [.deleteAccount], { $0.openDeleteAccount() }),
             ("/profile/did:plc:me/to.atpota.tracker.number/3krun", .trackers, [.tracker(uri: Self.run, suffix: nil)], { $0.openTracker(Self.run) }),
             ("/profile/did:plc:me/to.atpota.tracker.number/3krun/history", .trackers, [.tracker(uri: Self.run, suffix: .history)],
              { $0.openTrackerHistory(Self.run) }),
@@ -463,7 +464,7 @@ import UIKit
             .profile(actor: "mira.test", tab: nil), .profile(actor: "mira.test", tab: .checkIns), .profile(actor: "mira.test", tab: .badges),
             .profile(actor: "mira.test", tab: .followers), .profile(actor: "did:plc:me", tab: .following), .activity(uri: Self.entry),
             .challenge(uri: Self.challenge), .group(uri: Self.group), .groups, .area(uri: Self.area), .notifications, .achievements,
-            .leaderboard, .settings, .blockedAccounts, .spaces, .invites, .notFound(path: "/nope"),
+            .leaderboard, .settings, .blockedAccounts, .spaces, .invites, .deleteAccount, .notFound(path: "/nope"),
         ]
         for route in routes {
             let router = router()

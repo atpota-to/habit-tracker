@@ -26,6 +26,7 @@ struct AuthFrame<Content: View>: View {
     private let step: AnyHashable?
     private let wentBack: Bool
     private let wayBack: AuthWayBack
+    private let takesFocus: Bool
     private let content: Content
 
     @AccessibilityFocusState private var isTitleFocused: Bool
@@ -37,15 +38,18 @@ struct AuthFrame<Content: View>: View {
     ///   - step: The step on show, for a page in steps.
     ///   - wentBack: Whether the last step was a step back, which slides in
     ///     from the other side.
+    ///   - takesFocus: VoiceOver begins at the title: the page took the place
+    ///     of another without a press on a link to it.
     init(
         title: String, lede: String? = nil, step: AnyHashable? = nil, wentBack: Bool = false,
-        wayBack: AuthWayBack = .system, @ViewBuilder content: () -> Content
+        wayBack: AuthWayBack = .system, takesFocus: Bool = false, @ViewBuilder content: () -> Content
     ) {
         self.title = title
         self.lede = lede
         self.step = step
         self.wentBack = wentBack
         self.wayBack = wayBack
+        self.takesFocus = takesFocus
         self.content = content()
     }
 
@@ -72,6 +76,7 @@ struct AuthFrame<Content: View>: View {
                 page.scrollTo(Self.top, anchor: .top)
                 isTitleFocused = true
             }
+            .onAppear { if takesFocus { isTitleFocused = true } }
         }
         // The page says for itself that it is offline.
         .subPage(title, saysSync: false)

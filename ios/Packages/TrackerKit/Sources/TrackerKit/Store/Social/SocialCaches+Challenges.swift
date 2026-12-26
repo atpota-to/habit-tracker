@@ -51,7 +51,8 @@ import Observation
         SpaceURI.spaceOf(uri).flatMap { of($0, did: did) }?.challenges.first { $0.uri == uri }
     }
 
-    /// Never throws: a failed read keeps what was read before and says so.
+    /// Never throws: a failed read keeps what was read before and says so, and
+    /// one that not every member's host answered keeps what it couldn't read.
     /// Once a session, unless `force`.
     @discardableResult public func load(_ space: String, did: String?, force: Bool = false) async -> Read {
         let key = Key(did: did, space: space)
@@ -62,9 +63,13 @@ import Observation
             let read: Read
             do {
                 let answer = try await spaces.readAcrossMembers(space: space, collections: [collection])
-                let challenges = answer.records.compactMap { row -> RepoRecord? in
+                var challenges = answer.records.compactMap { row -> RepoRecord? in
                     guard row.collection == collection, !row.uri.isEmpty, let value = row.value?.objectValue else { return nil }
                     return RepoRecord(uri: row.uri, rkey: row.rkey, cid: row.cid, collection: collection, space: space, value: value)
+                }
+                if answer.partial {
+                    let found = Set(challenges.map(\.uri))
+                    challenges += (known[key]?.challenges ?? []).filter { !found.contains($0.uri) }
                 }
                 read = Read(status: .ready, challenges: challenges, partial: answer.partial)
             } catch {

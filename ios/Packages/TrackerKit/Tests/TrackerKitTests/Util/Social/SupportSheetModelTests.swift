@@ -320,15 +320,16 @@ private func through(_ sources: String...) -> SupportServerReading {
         for server in servers { for store in stores { for online in [true, false] { for canPay in [true, false] {
             for offers in [SupportOffersReading.loading, .loaded([monthly, yearly]), .unavailable, .failed] {
                 for activity in [SupportActivity.idle, .purchasing(.monthly), .pending, .restoring] {
-                    for token in [SupportTokenReading.unknown, .ready(mine), .failed] { for linked in [false, true] {
+                    // Known to be another account's, or nobody's until Restore claims it.
+                    for token in [SupportTokenReading.unknown, .ready(mine), .failed] { for (linked, unclaimed) in [(false, false), (true, false), (false, true)] {
                         let i = SupportInputs(online: online, canMakePayments: canPay, server: server, store: store, offers: offers,
-                                              activity: activity, token: token, linkedElsewhere: linked)
+                                              activity: activity, token: token, linkedElsewhere: linked, unclaimed: unclaimed)
                         let s = resolve(i)
                         seen.insert(s.state)
                         let supporter = SupportSheetModel.isSupporter(i)
-                        var live = false, ofTheirs = linked
+                        var live = false, ofTheirs = linked || unclaimed
                         if case .subscription(let held) = store {
-                            ofTheirs = linked || (held.appAccountToken == theirs && token != .unknown && token != .failed)
+                            ofTheirs = ofTheirs || (held.appAccountToken == theirs && token != .unknown && token != .failed)
                             live = held.entitles || (held.renewal == .inBillingRetry && (ofTheirs || held.revokedAt == nil))
                         }
                         let sells = s.actions.contains { if case .subscribe = $0 { true } else { false } }
@@ -343,6 +344,9 @@ private func through(_ sources: String...) -> SupportServerReading {
                         guard s.description != SupportWords.thanks || supporter else { Issue.record("thanks nobody's support: \(i)"); return }
                         guard supporter == false || !ofTheirs || server.supporter?.active == true else {
                             Issue.record("another account's badge: \(i)"); return
+                        }
+                        guard s.actions.contains(.claim) == (s.state == .unclaimed), s.state != .unclaimed || (unclaimed && live) else {
+                            Issue.record("a claim nobody can make: \(i)"); return
                         }
                         guard online || s.notes.contains(SupportWords.offline) == (!s.actions.isEmpty || s.showsLinks) else {
                             Issue.record("the offline line: \(i)"); return
@@ -396,6 +400,8 @@ private func through(_ sources: String...) -> SupportServerReading {
             (thanks, "The App Store couldn’t take the last payment. Your badge stays until Saturday 24 October while it tries again.", manage, false)
         case .billingRetry:
             ("Your support didn’t renew.", "The App Store is still trying to take the payment. The badge comes back once it does.", manage, false)
+        case .unclaimed:
+            (SupportWords.pitch, "This Apple Account pays for support that isn’t linked to an account. Restore it to this one?", [.claim], false)
         case .linkedElsewhere:
             (SupportWords.pitch, "This Apple Account already supports the app for another account you use here.", manage, false)
         case .web: (thanks, "You support the app on the web. You can change it there.", [], false)

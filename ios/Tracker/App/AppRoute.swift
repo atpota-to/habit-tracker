@@ -22,7 +22,7 @@ nonisolated enum AppRoute: Hashable, Codable, Sendable {
     /// A public folder's page (P8.4): yours, or the way to its owner's profile.
     case area(uri: String)
     case notifications, achievements, leaderboard
-    case settings, blockedAccounts, spaces, invites, editProfile
+    case settings, blockedAccounts, spaces, invites, deleteAccount, editProfile
     /// Native only: no web address (C-79).
     case acknowledgements
     /// Native only: no web address (25 §6).
@@ -72,6 +72,7 @@ extension AppRoute {
         case .blockedAccounts: Paths.blockedPath
         case .spaces: Paths.spacesPath
         case .invites: Paths.invitesPath
+        case .deleteAccount: Paths.deleteAccountPath
         case .editProfile: Paths.editProfilePath
         case .acknowledgements, .appleHealth: nil
         case .notFound(let path): path

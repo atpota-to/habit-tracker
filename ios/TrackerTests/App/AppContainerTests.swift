@@ -309,26 +309,40 @@ import UIKit
         try await wait { edges.room == 0 }
     }
 
-    // MARK: The phone's region and zone
+    @Observable final class Turn { var isSecond = false }
 
-    /// The device's clock, which goes where the phone does.
-    private final class Abroad: StoreClock {
-        private let place: Mutex<(JSCalendar, Locale)>
-        let instant: Date
+    /// The view that finds the scene, made again where it stood, as SwiftUI
+    /// does while the app opens.
+    private struct MadeAgain: View {
+        let turn: Turn, container: AppContainer, edges: PageEdges, keeper: ToastWindowOver.Keeper
 
-        init(_ clock: some StoreClock) {
-            place = Mutex((clock.cal, clock.locale))
-            instant = clock.now()
-        }
-
-        func now() -> Date { instant }
-        var cal: JSCalendar { place.withLock { $0.0 } }
-        var locale: Locale { place.withLock { $0.1 } }
-        func go(to zone: String, locale: String) throws {
-            let zone = try #require(TimeZone(identifier: zone))
-            place.withLock { $0 = (JSCalendar(timeZone: zone), Locale(identifier: locale)) }
-        }
+        var body: some View { Color.clear.background { if turn.isSecond { finder } else { finder } } }
+        private var finder: some View { ToastWindowOver.Finder(keeper: keeper, container: container, edges: edges, colorScheme: nil) }
     }
+
+    /// One window for the toasts all the while, and none once the app has gone.
+    @Test func theToastsKeepTheirWindow() async throws {
+        let container = try launch("-fixture default"), turn = Turn()
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let others = Set(scene.windows.map(ObjectIdentifier.init))
+        func over() -> [UIWindow] { scene.windows.filter { !others.contains(ObjectIdentifier($0)) && $0 !== window && !$0.isHidden } }
+        var keeper: ToastWindowOver.Keeper? = .init()
+        window.rootViewController = UIHostingController(rootView: MadeAgain(turn: turn, container: container, edges: PageEdges(), keeper: try #require(keeper)))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        try await wait { over().count == 1 }
+        weak let first = over().first
+        turn.isSecond = true
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(first != nil && over().count == 1 && over().first === first)
+
+        keeper = nil
+        window.rootViewController = nil
+        try await wait { over().isEmpty }
+    }
+
+    // MARK: The phone's region and zone
 
     /// What a view has of the clock: its own words' locale and zone, those of
     /// the system's words, and the zone a day is picked in.

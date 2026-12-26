@@ -87,7 +87,9 @@ private struct ConnectionAnnouncer: ViewModifier {
             guard !Task.isCancelled else { return }
             said = now
             // Signed out the words would be about changes nobody has.
-            if auth.isAuthenticated { AccessibilityNotification.Announcement(now.announcement).post() }
+            // While the account's data is being deleted there are none, and
+            // that page says for itself what waits.
+            if let did = auth.session?.did, !auth.marks.isFlagged(did) { AccessibilityNotification.Announcement(now.announcement).post() }
         }
     }
 }

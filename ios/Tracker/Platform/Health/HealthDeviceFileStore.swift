@@ -20,7 +20,12 @@ nonisolated struct HealthDeviceFileStore: HealthDeviceFile {
         url = folder.appending(path: name, directoryHint: .notDirectory)
     }
 
-    func read() throws -> Data? {
+    func read() throws -> Data? { try Self.read(url) }
+    func readAside() throws -> Data? { try Self.read(aside) }
+    func write(_ data: Data) throws { try Self.write(data, to: url) }
+    func writeAside(_ data: Data) throws { try Self.write(data, to: aside) }
+
+    private static func read(_ url: URL) throws -> Data? {
         do {
             return try Data(contentsOf: url)
         } catch CocoaError.fileReadNoSuchFile {
@@ -28,7 +33,7 @@ nonisolated struct HealthDeviceFileStore: HealthDeviceFile {
         }
     }
 
-    func write(_ data: Data) throws {
+    private static func write(_ data: Data, to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         var kept = url, values = URLResourceValues()
@@ -83,13 +88,30 @@ nonisolated struct HealthTable<Row: Codable & Sendable>: Sendable {
         try file.removeAside()
     }
 
+    /// Drops the rows `isGone` says, of an account whose data was deleted
+    /// (docs/design/account-deletion.md §8.2). A file set aside goes too when
+    /// no other account is on this device. Otherwise it may be the only copy of
+    /// another's: read once more, it loses those rows, or stays as it is.
+    mutating func erase(isAlone: Bool, _ isGone: (Row) -> Bool) throws {
+        if try rows().values.contains(where: isGone) { try change { $0 = $0.filter { !isGone($0.value) } } }
+        guard !isAlone else { return try file.removeAside() }
+        guard let data = try file.readAside(), let aside = try? PropertyListDecoder().decode([String: Row].self, from: data) else { return }
+        let left = aside.filter { !isGone($0.value) }
+        guard left.count < aside.count else { return }
+        if left.isEmpty { try file.removeAside() } else { try file.writeAside(Self.encoded(left)) }
+    }
+
+    private static func encoded(_ rows: [String: Row]) throws -> Data {
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .binary
+        return try encoder.encode(rows)
+    }
+
     /// Nothing changes when it can't be written.
     mutating func change(_ make: (inout [String: Row]) -> Void) throws {
         var rows = try rows()
         make(&rows)
-        let encoder = PropertyListEncoder()
-        encoder.outputFormat = .binary
-        try file.write(encoder.encode(rows))
+        try file.write(Self.encoded(rows))
         held = rows
     }
 }

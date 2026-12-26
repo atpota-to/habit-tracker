@@ -12,7 +12,8 @@
  *     (your own records in a space, a member's in a group: `partial`) and the
  *     write; it never reads as an empty space
  *   utils/eachCursor.js   a listing whose cursors go in a circle fails, in
- *     every reader of one; Bluesky follows stop with what came
+ *     every reader of one; Bluesky follows stop with what came; a member's
+ *     host that never finishes is a member who couldn't be read
  *   state/challengeDevice.js   signing out, or taking an account off the
  *     device, takes its challenge notes and the challenges it read along, and
  *     nothing still on its way puts them back
@@ -233,6 +234,7 @@ await check('someone else’s record, and a challenge you joined, the same way o
     for (const who of ['a front server’s page', 'a router’s plain text', 'an empty 404', 'a gateway’s JSON', 'a server error']) eq(await why(NO_ANSWER[who]), 'failed', who)
     eq(await why(NO_ANSWER['a repo it refuses']), 'missing', 'a refusal is an answer')
     eq(await why(() => page('<p>DNS record not found</p>', 404)), 'failed', 'a page is never the host’s word')
+    for (const said of ['record not found', ['record not found']]) eq(await why(() => json(said, 404)), 'missing', 'bare words, in JSON’s quotes')
   } finally {
     globalThis.fetch = saved
   }
@@ -277,11 +279,12 @@ async function readGroup({ repos = () => json({ repos: [{ did: ME }, { did: 'did
   })
   const session = { fetchHandler: async () => json({ token: 't' }) }
   const saved = globalThis.fetch
-  globalThis.fetch = async (url) => {
+  globalThis.fetch = async (url, { signal } = {}) => {
     const at = new URL(url)
     if (at.pathname.endsWith('getSpaceCredential')) return json({ credential: 'c' })
-    if (at.pathname.endsWith('listRepos')) return repos(at)
-    return at.origin === HOST ? mine(at) : mira(at)
+    signal?.throwIfAborted()
+    const given = new Promise((_, no) => signal?.addEventListener('abort', () => no(signal.reason)))
+    return Promise.race([at.pathname.endsWith('listRepos') ? repos(at) : at.origin === HOST ? mine(at) : mira(at), given])
   }
   try {
     return await lib.readSpaceCollection(session, ME, GROUP, 'to.atpota.tracker.entry')
@@ -309,10 +312,13 @@ await check('a listing whose cursors go in a circle fails instead of going on fo
   const Sp = await load('src/services/spaceService.js')
   const Co = await load('src/services/connectionService.js')
   let asked = 0
+  // A new object from each answer, as JSON makes them.
+  const CURSORS = { words: () => (asked % 2 ? 'a' : 'b'), 'an object': () => ({ after: 3 }), 'a list': () => ['a'] }
+  let next = null
   // A host that never says no: past 200 pages the reader isn't going to stop.
   const round = (key, row) => async () => {
     if (++asked > 200) throw new Error('still asking')
-    return { data: { [key]: [row], cursor: asked % 2 ? 'a' : 'b' } }
+    return { data: { [key]: [row], cursor: next() } }
   }
   const record = { uri: `at://${ME}/a.b.c/x`, rkey: 'x', value: { tracker: 't' } }
   const agent = { com: { atproto: { repo: { listRecords: round('records', record) }, space: { listRecords: round('records', record), listSpaces: round('spaces', { uri: PERSONAL }) }, simplespace: { listMembers: round('members', { did: ME }) } } } }
@@ -327,12 +333,46 @@ await check('a listing whose cursors go in a circle fails instead of going on fo
     'a space’s records': () => Sp.listSpaceRecords(agent, PERSONAL, ME, 'a.b.c'),
     'another app’s records': () => Co.listForeignRecords(agent, ME, 'a.b.c'),
   })) {
-    asked = 0
-    const e = await thrown(() => ends(read(), what))
-    ok(e && e.message !== 'still asking' && asked <= 4, `${what}: ${e ? e.message : 'read as whole'}, after ${asked} pages`)
+    for (const [kind, cursor] of Object.entries(CURSORS)) {
+      asked = 0
+      next = cursor
+      const e = await thrown(() => ends(read(), what))
+      ok(e && e.message !== 'still asking' && asked <= 4, `${what}, by ${kind}: ${e ? e.message : 'read as whole'}, after ${asked} pages`)
+    }
   }
-  let mine = 0
-  await readGroup({ mine: () => json({ records: ++mine > 60 ? [] : [{ rkey: `r${mine}`, value: {} }], cursor: 'a' }), mira: entries() }).then((out) => eq([out.partial, mine], [true, 2], 'a member’s host: that member couldn’t be read'))
+  for (const cursor of ['a', { after: 3 }, []]) {
+    let mine = 0
+    const out = await readGroup({ mine: () => json({ records: [{ rkey: `r${++mine}`, value: {} }], ...(mine < 60 ? { cursor } : {}) }), mira: entries() })
+    eq([out.partial, mine], [true, 2], `a member’s host, ${JSON.stringify(cursor)}: that member couldn’t be read`)
+  }
+})
+
+await check('a group: a member whose host never finishes is one who couldn’t be read, and holds nobody else up', async () => {
+  const timeout = AbortSignal.timeout
+  const alive = setInterval(() => {}, 1000)
+  let allowed = null
+  AbortSignal.timeout = (ms) => {
+    allowed = ms
+    const c = new AbortController()
+    setTimeout(() => c.abort(), 60)
+    return c.signal
+  }
+  try {
+    let pages = 0
+    for (const [who, mira] of Object.entries({
+      'one that never answers': () => new Promise(() => {}),
+      // It ends by itself long after the reader should have.
+      'one with always another page': async () => (await tick(1), json({ records: [], ...(++pages < 400 ? { cursor: `c${pages}` } : {}) })),
+    })) {
+      const out = await ends(readGroup({ mine: entries('a'), mira }), who)
+      eq([out.records.map((r) => r.rkey), out.partial, out.failures.map((f) => f.did)], [['a'], true, ['did:plc:mira']], who)
+    }
+    ok(allowed * 3 < 30_000, 'a challenge’s board reads three collections in the one request the server allows 30 s')
+    eq((await thrown(() => ends(readGroup({ repos: () => new Promise(() => {}), mine: entries('a'), mira: entries() }), 'the members')))?.status, 504, 'and a group whose members never come is not an empty one')
+  } finally {
+    AbortSignal.timeout = timeout
+    clearInterval(alive)
+  }
 })
 
 await check('a listing of several pages is read to its end, and another app’s stops where it is capped', async () => {
@@ -349,10 +389,14 @@ await check('a listing of several pages is read to its end, and another app’s 
 await check('Bluesky follows stop with what came', async () => {
   const saved = globalThis.fetch
   let asked = 0
-  globalThis.fetch = async () => (++asked > 50 ? page('stop', 500) : json({ follows: [{ handle: 'nobody.test' }], cursor: 'a' }))
+  let cursor = null
+  globalThis.fetch = async () => (++asked > 50 ? page('stop', 500) : json({ follows: [{ handle: 'nobody.test' }], cursor }))
   try {
     const F = await load('src/services/friendsService.js', { 'services/supabase.js': 'export const supabase = null', './supabase.js': 'export const supabase = null' })
-    eq([await ends(F.loadBskyFollows(ME), 'the follows'), asked], [{ follows: [], answered: true }, 2], 'a page naming nobody with a DID, its cursor its own')
+    for (cursor of ['a', { after: 3 }]) {
+      asked = 0
+      eq([await ends(F.loadBskyFollows(ME), 'the follows'), asked], [{ follows: [], answered: true }, 2], 'a page naming nobody with a DID, its cursor its own')
+    }
   } finally {
     globalThis.fetch = saved
   }
@@ -525,9 +569,16 @@ await check('a group’s challenge is what the group’s last read says, on its 
   }
   await Groups.loadGroupChallenges(oauthClient, GROUP, { force: true })
   eq(shown(), ['ready', 'November'])
+  const again = async () => (await Groups.loadGroupChallenges(oauthClient, GROUP, { force: true })).challenges.map((c) => c.value.name)
+  const jonas = { uri: `${GROUP}/did:plc:jonas/to.atpota.tracker.challenge/3kc2`, rkey: '3kc2', did: 'did:plc:jonas', collection: 'to.atpota.tracker.challenge', value: { name: 'Swim' } }
+  answer = () => ({ records: [jonas], members: [], partial: true })
+  eq([await again(), shown()], [['Swim', 'November'], ['ready', 'November']], 'one member’s host silent: theirs stays, beside what was read')
+  answer = () => ({ records: [{ ...jonas, value: { name: 'Long swim' } }], members: [], partial: true })
+  eq(await again(), ['Long swim', 'November'], 'and what was read is the new one, once')
+  Groups.forgetGroupChallenge(jonas.uri)
   answer = () => ({ records: [], members: [], partial: true })
-  await Groups.loadGroupChallenges(oauthClient, GROUP, { force: true })
-  eq(shown(), ['unreachable', null])
+  eq(await again(), ['November'], 'one deleted here doesn’t come back')
+  eq(Read.readState(jonas.uri), 'unreachable', 'and of one it never had, a partial read says nothing')
   answer = () => ({ records: [], members: [], partial: false })
   await Groups.loadGroupChallenges(oauthClient, GROUP, { force: true })
   eq(shown(), ['gone', null], 'deleted')

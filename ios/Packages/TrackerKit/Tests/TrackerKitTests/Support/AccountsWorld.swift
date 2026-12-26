@@ -28,6 +28,14 @@ import Testing
             var refusing: Int?
             var writes: [String] = []
             var hold: FakeStoreServices.Gate?
+            /// Sessions of an account whose data was deleted, by token.
+            var emptied: Set<String> = []
+            /// What `POST /account/delete` answers instead of doing it.
+            var refusingDeletion: (status: Int, body: JSONObject)?
+            var holdDeletion: FakeStoreServices.Gate?
+            var deletes = true
+            /// `/oauth/session` was asked so many times.
+            var checks = 0
         }
 
         private let state = Mutex(State())
@@ -53,6 +61,20 @@ import Testing
 
         /// The backend forgets every session of `did`'s.
         func end(_ did: String) { state.withLock { $0.tokens = $0.tokens.filter { $0.value != did } } }
+        /// The account's data is deleted, by `POST /account/delete` or from
+        /// another device: every session of it says so from now on.
+        func empty(_ did: String) { state.withLock { state in state.emptied.formUnion(state.tokens.filter { $0.value == did }.keys) } }
+        func isEmptied(_ did: String) -> Bool { state.withLock { state in state.emptied.contains { state.tokens[$0] == did } } }
+        /// A backend from before deletions.
+        func setDeletes(_ deletes: Bool) { state.withLock { $0.deletes = deletes } }
+        func refuseDeletion(_ status: Int?, _ body: JSONObject = [:]) { state.withLock { $0.refusingDeletion = status.map { ($0, body) } } }
+        var checks: Int { state.withLock { $0.checks } }
+        /// The next `POST /account/delete` waits, its work done, until the gate opens.
+        func holdDeletion() -> FakeStoreServices.Gate {
+            let gate = FakeStoreServices.Gate()
+            state.withLock { $0.holdDeletion = gate }
+            return gate
+        }
         func allowSpaces(_ did: String) { state.withLock { _ = $0.spaces.insert(did) } }
         func setDown(_ down: Bool) { state.withLock { $0.down = down } }
         func refuseWrites(_ status: Int?) { state.withLock { $0.refusing = status } }
@@ -82,11 +104,21 @@ import Testing
             guard let did = state.withLock({ $0.tokens[token] }) else {
                 return try MockTransport.Answer.json(["authenticated": false, "code": "FRONTEND_SESSION_INVALID"], status: 401).get()
             }
+            // Only the session check says why an emptied account's session is over.
+            if request.path == "/oauth/session" { state.withLock { $0.checks += 1 } }
+            guard !state.withLock({ $0.emptied.contains(token) }) || request.path == "/account/delete" else {
+                let code: JSONValue = request.path == "/oauth/session" ? "DATA_DELETED" : "FRONTEND_SESSION_INVALID"
+                return try MockTransport.Answer.json(["success": false, "authenticated": false, "code": code], status: 401).get()
+            }
             switch request.path {
             case "/oauth/session":
                 var session = BFFRig.session(did, handle: Self.handle(did)).objectValue ?? [:]
-                session["capabilities"] = ["spaces": .bool(state.withLock { $0.spaces.contains(did) })]
+                let can = state.withLock { ($0.spaces.contains(did), $0.deletes) }
+                session["capabilities"] = ["spaces": .bool(can.0), "accountDeletion": .bool(can.1)]
+                session["issuer"] = "https://pds.test"
                 return try MockTransport.Answer.json(.object(session)).get()
+            case "/account/delete":
+                return try await delete(did, request.bodyJSON?.objectValue ?? [:])
             case "/oauth/logout":
                 state.withLock { $0.tokens[token] = nil }
                 return try MockTransport.Answer.json(["success": true]).get()
@@ -95,6 +127,30 @@ import Testing
             default:
                 return try MockTransport.Answer.status(404).get()
             }
+        }
+
+        /// `POST /account/delete` (docs/design/account-deletion.md §9.1).
+        private func delete(_ did: String, _ body: JSONObject) async throws -> HTTPResponse {
+            func refuse(_ status: Int, _ code: String, _ more: JSONObject = [:]) throws -> HTTPResponse {
+                try MockTransport.Answer.json(.object(more.merging(["success": false, "code": .string(code)]) { $1 }), status: status).get()
+            }
+            if let refusal = state.withLock({ $0.refusingDeletion }) {
+                return try MockTransport.Answer.json(.object(refusal.body), status: refusal.status).get()
+            }
+            guard body["did"]?.stringValue == did else { return try refuse(409, "WRONG_ACCOUNT") }
+            let left = AccountDeletion.ours(host(did).held)
+            guard left.isEmpty || body["recordsKept"] == .bool(true) else {
+                return try refuse(409, "RECORDS_LEFT", ["collections": .array(left.map(JSONValue.string))])
+            }
+            let isAgain = isEmptied(did)
+            empty(did)
+            let gate = state.withLock { state in
+                defer { state.holdDeletion = nil }
+                return state.holdDeletion
+            }
+            try await gate?.wait()
+            return try MockTransport.Answer.json(["success": true, "again": .bool(isAgain), "recordsLeft": [],
+                                                  "support": isAgain ? .null : ["stripe": .null, "billing": []]]).get()
         }
 
         private func proxy(_ request: HTTPRequest, token: String, did: String) async throws -> HTTPResponse {
@@ -110,7 +166,8 @@ import Testing
                 let gate = state.withLock { state in
                     let kind = nsid.hasSuffix("deleteRecord") ? "delete" : "put"
                     let row = [input["collection"], input["rkey"]].map { $0?.stringValue ?? "" }.joined(separator: "/")
-                    state.writes.append("\(token) \(kind) \(row.replacingOccurrences(of: "\(StoreVectors.ns).", with: ""))")
+                    let batch = input["writes"]?.arrayValue.map { "batch \($0.count)" }
+                    state.writes.append("\(token) \(batch ?? "\(kind) \(row.replacingOccurrences(of: "\(StoreVectors.ns).", with: ""))")")
                     defer { state.hold = nil }
                     return state.hold
                 }
@@ -164,14 +221,17 @@ import Testing
     let libraries: LibraryStore
     let signOut: StoreSignOut
     let auth: AuthSession
+    let deletion: AccountDeletionModel
     private(set) var heard: [String] = []
 
     /// - Parameters:
     ///   - device: an earlier world's, to open the app on it again.
     ///   - launch: which launch this is, so its ids don't repeat another's.
-    init(on device: Device? = nil, _ backend: Backend = Backend(), launch: Int = 0) {
+    ///   - cut: when the app is closed, as its values see it.
+    init(on device: Device? = nil, _ backend: Backend = Backend(), launch: Int = 0, cut: CutStore.Cut? = nil) {
         let device = device ?? Device(now: "2026-10-18T19:20:00.000Z")
-        let kv = device.store.kv, clock = device.clock, reach = device.reach, network = network
+        let kv: any KeyValueStore = if let cut { CutStore(kv: device.store.kv, cut: cut) } else { device.store.kv }
+        let clock = device.clock, reach = device.reach, network = network
         network.isOnline = reach.isOnline
         self.device = device
         self.backend = backend
@@ -203,6 +263,13 @@ import Testing
                                notifications: NotificationStore(kv: kv, connectivity: network) { _ in (true, []) }, toasts: toasts,
                                compose: compose, celebrations: CelebrationCenter(), onboarding: OnboardingState(), libraries: libraries)
         auth = AuthSession(client: client, web: web, kv: kv, coordinator: signOut, clock: clock)
+        let auth = auth, hosts = HostSettings(kv: kv), net = net
+        deletion = AccountDeletionModel(auth: auth) { [store, spaces] did in
+            .live(did: did, client: client, people: IdentityService(hosts: hosts, transport: net),
+                  spaces: SpaceService(agent: client.agent(as: did), client: client, cache: support, ids: ids, clock: clock),
+                  flags: auth.marks.flags, isOnline: { reach.isOnline }, knownSpaces: { await store.spacesKnown(of: did, spaces) },
+                  held: { await $0() }, now: { clock.now() }, sleep: { _ in try await Task.sleep(for: .milliseconds(1)) })
+        }
         sync.set(online: reach.isOnline)
         signOut.leaving = { [weak self] did, why in self?.heard.append("leaving \(did) \(why)") }
         signOut.arrived = { [weak self] did in self?.heard.append("arrived \(did)") }
@@ -282,4 +349,33 @@ import Testing
     func queued(_ did: String) -> [String] {
         outbox.ops(for: did).map { "\($0.type.rawValue) \($0.collection.dropFirst(StoreVectors.ns.count + 1))/\($0.rkey)" }
     }
+}
+
+/// This device's values as an app writes them that is closed after so many
+/// changes: what it would have written then never reaches them.
+struct CutStore: KeyValueStore {
+    final class Cut: Sendable {
+        private let left: Mutex<Int?> = Mutex(nil)
+        /// Closes the app after `changes` more; nil keeps it open.
+        func after(_ changes: Int?) { left.withLock { $0 = changes } }
+        /// Whether it was closed.
+        var isClosed: Bool { left.withLock { $0 == -1 } }
+        fileprivate func mayWrite() -> Bool {
+            left.withLock {
+                guard let more = $0 else { return true }
+                $0 = max(more - 1, -1)
+                return more > 0
+            }
+        }
+    }
+
+    let kv: MemoryKeyValueStore
+    let cut: Cut
+
+    func string(forKey key: String) -> String? { kv.string(forKey: key) }
+    func data(forKey key: String) -> Data? { kv.data(forKey: key) }
+    func setString(_ value: String?, forKey key: String) { if cut.mayWrite() { kv.setString(value, forKey: key) } }
+    func setData(_ value: Data?, forKey key: String) { if cut.mayWrite() { kv.setData(value, forKey: key) } }
+    func removeAll(withPrefix prefix: String) { for key in kv.keys(withPrefix: prefix) where cut.mayWrite() { kv.setString(nil, forKey: key) } }
+    func keys(withPrefix prefix: String) -> [String] { kv.keys(withPrefix: prefix) }
 }

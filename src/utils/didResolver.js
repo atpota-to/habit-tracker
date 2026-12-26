@@ -75,10 +75,12 @@ export async function resolvePdsEndpoint(actorHandleOrDid) {
 // What a refusal's body says: an XRPC error, or some hosts' plain text; never a web page.
 function refusalWords(body) {
   try {
-    return JSON.parse(body)
+    const said = JSON.parse(body)
+    if (said && typeof said === 'object' && !Array.isArray(said)) return said
   } catch {
-    return /^\s*</.test(body) ? null : { message: body }
+    // Not JSON.
   }
+  return /^\s*</.test(body) ? null : { message: body }
 }
 
 // Public, unauthenticated read of a single custom record from its owner's PDS,

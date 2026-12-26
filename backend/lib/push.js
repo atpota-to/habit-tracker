@@ -112,10 +112,15 @@ function readSubscription(input) {
 const idResolver = new IdResolver({ timeout: READ_TIMEOUT_MS, plcUrl: process.env.PLC_URL || undefined });
 const pdsCache = new TtlCache({ ttlMs: 10 * 60 * 1000, max: 5000 });
 
-async function pdsFor(did) {
-  const hit = pdsCache.get(did);
+/**
+ * The account's host, from its DID document. `fresh` reads the document now
+ * instead of an answer up to 10 minutes old: before an account is deleted the
+ * one that matters is where it is, and it may have just moved.
+ */
+async function pdsFor(did, { fresh = false } = {}) {
+  const hit = fresh ? null : pdsCache.get(did);
   if (hit) return hit;
-  const data = await idResolver.did.resolveAtprotoData(did);
+  const data = await idResolver.did.resolveAtprotoData(did, fresh);
   const pds = data?.pds ? String(data.pds).replace(/\/+$/, '') : null;
   if (pds) pdsCache.set(did, pds);
   return pds;
@@ -275,6 +280,7 @@ async function runDue({ now = Date.now(), limit = RUN_LIMIT } = {}) {
 }
 
 module.exports = {
+  pdsFor,
   pushConfig,
   isAllowedEndpoint,
   readSubscription,

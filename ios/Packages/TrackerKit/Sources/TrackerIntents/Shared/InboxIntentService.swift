@@ -16,6 +16,9 @@ public struct InboxIntentService: TrackerIntentService {
     private let now: @Sendable () -> Date
     private let cal: @Sendable () -> JSCalendar
     private let locale: @Sendable () -> Locale
+    /// Whether an account's data is being deleted
+    /// (docs/design/account-deletion.md §7).
+    private let isDeleting: @Sendable (_ did: String) -> Bool
 
     /// Where the running clock is read and written, and whom a request is said
     /// to.
@@ -29,20 +32,23 @@ public struct InboxIntentService: TrackerIntentService {
     }
 
     init(reader: WidgetSnapshotReader, inbox: any InboxFile, clock: Clock, now: @escaping @Sendable () -> Date,
-         cal: @escaping @Sendable () -> JSCalendar, locale: @escaping @Sendable () -> Locale) {
+         cal: @escaping @Sendable () -> JSCalendar, locale: @escaping @Sendable () -> Locale,
+         isDeleting: @escaping @Sendable (_ did: String) -> Bool = { _ in false }) {
         self.reader = reader
         self.inbox = inbox
         self.clock = clock
         self.now = now
         self.cal = cal
         self.locale = locale
+        self.isDeleting = isDeleting
     }
 
     /// Over the App Group's files; nil outside the group.
     public init?() {
         guard let files = SharedContainer.url().map(StoreFiles.init(container:)) else { return nil }
         self.init(reader: WidgetSnapshotReader(url: files.widgetSnapshot), inbox: CoordinatedInboxFile(url: files.intentInbox),
-                  clock: .shared, now: { Date() }, cal: { .current }, locale: { .autoupdatingCurrent })
+                  clock: .shared, now: { Date() }, cal: { .current }, locale: { .autoupdatingCurrent },
+                  isDeleting: { DeletionFlags(kv: UserDefaultsKeyValueStore(suiteName: SharedContainer.groupID)).isFlagged($0) })
     }
 
     // MARK: What it knows
@@ -53,6 +59,7 @@ public struct InboxIntentService: TrackerIntentService {
 
     private func signedIn() throws -> (did: String, snapshot: WidgetSnapshot) {
         guard let snapshot, let did = snapshot.did else { throw IntentFailure.signedOut }
+        if isDeleting(did) { throw IntentFailure.deleting }
         return (did, snapshot)
     }
 

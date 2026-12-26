@@ -71,6 +71,25 @@ import Synchronization
     func deviceClock(of did: String) -> Bool { clocks.contains(did) }
     func forgetAccountOnDevice(_ did: String) async { calls.append("forgetAccountOnDevice(\(did))") }
 
+    /// Accounts this device can't let go of whole.
+    var stuck: Set<String> = []
+    /// Runs inside `eraseAccountOnDevice`, before it answers.
+    var onErase: (@MainActor (String) async -> Void)?
+    /// How many changes of each account were never sent.
+    var unsent: [String: Int] = [:]
+
+    func eraseAccountOnDevice(_ did: String, inUse: Bool) async -> Bool {
+        calls.append("erase(\(did)\(inUse ? ", in use" : ""))")
+        await onErase?(did)
+        return !stuck.contains(did)
+    }
+
+    func unsent(of did: String) -> Int { unsent[did, default: 0] }
+    func closeForDeletion(_ did: String) async { calls.append("closeForDeletion(\(did))") }
+    func reopen(_ did: String) async { calls.append("reopen(\(did))") }
+    func signedIn(_ did: String) { calls.append("signedIn(\(did))") }
+    func sayErased(_ handle: String?, unsent: Int) { calls.append("sayErased(\(handle ?? "nobody"), \(unsent))") }
+
     func takeCalls() -> [String] {
         defer { calls = [] }
         return calls

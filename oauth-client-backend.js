@@ -46,6 +46,16 @@
  * other saved token. Nothing on the backend changes: its sessions are per
  * DID already, and logout ends only the one it names.
  *
+ * Delete account (docs/design/account-deletion.md §4.6, §9). `/oauth/session`
+ * answers 401 DATA_DELETED to a session whose account's data was deleted, on
+ * any device: it is the only place that says so and the only one believed.
+ * Every refusal it gives is read here, before the token is dropped
+ * (`_readRefusal`), and handed to `onDataDeleted`'s handler (hooks/useAuth.js),
+ * which clears the account from this device. `deleteAccount()` is the one
+ * call that deletes what the server keeps, `askSession()` asks about the
+ * session afresh, and `eraseAccount(did)` takes an account's last keys off
+ * the device.
+ *
  * Sign-in asks only for the app's own lexicons (backend/lib/scopes.js).
  * `grants` says what the session may write beyond that, and
  * `requestAccess(collections)` sends the account back through OAuth to add
@@ -64,6 +74,8 @@ const PROFILE_PREFIX = 'tracker-backend-profile-'
 // A connection that hangs (lie-fi, a captive portal) would otherwise hold the
 // app on its skeleton with the snapshot sitting unread.
 const SESSION_CHECK_TIMEOUT_MS = 8000
+// The server answers `/account/delete` after about 35 seconds, 80 at most.
+const DELETE_TIMEOUT_MS = 120 * 1000
 
 // The sign-ins this browser started and hasn't seen come back: `[{ nonce,
 // at }]`, newest last. In localStorage, not sessionStorage, since the OAuth
@@ -174,6 +186,9 @@ const SIGN_IN_CODES = { FRONTEND_SESSION_INVALID: 'expired', OAUTH_SESSION_MISSI
 // backend is down or overloaded, so the saved session stands for now.
 const isTransientStatus = (status) => status >= 500 || status === 408 || status === 429
 
+// The account's data was deleted, here or on another device.
+const DATA_DELETED = 'DATA_DELETED'
+
 export class BackendOAuthClient {
   constructor() {
     this.backendUrl = (import.meta.env.VITE_BACKEND_URL || '').replace(/\/+$/, '')
@@ -189,6 +204,14 @@ export class BackendOAuthClient {
     this.offline = false
     this.needsSignIn = false
     this.signInReason = null // 'expired' | 'reauth' | 'scope' | null
+    // The authorization server this account signs in at (the token's `iss`),
+    // or null when the backend didn't say.
+    this.issuer = null
+    // The account this very launch signed in to, by the address it came back
+    // on: a queue left on the device from before is checked first.
+    this.signedInNow = null
+    this._onDeleted = null
+    this._doubted = null
     this._listeners = new Set()
     this._accountListeners = new Set()
     this._revalidating = null
@@ -219,6 +242,39 @@ export class BackendOAuthClient {
     this.signInReason = reason || null
     this._emit()
   }
+  /**
+   * What to do when `/oauth/session` says an account's data was deleted:
+   * `handler(did, { inSession })`, awaited before anything here drops its
+   * token, since clearing the device ends with the token.
+   */
+  onDataDeleted(handler) {
+    this._onDeleted = handler
+  }
+  // A refusal of `/oauth/session`, for the token it was asked about:
+  //   'deleted'   the data is gone, and the handler has cleared this device
+  //   'replaced'  that token isn't the one kept any more: a sign-in came
+  //               between, and the refusal says nothing about it
+  //   'ended'     an ordinary end
+  async _readRefusal(did, token, data) {
+    const kept = this._tokenFor(did)
+    if (kept && kept !== token) return 'replaced'
+    if (data?.code !== DATA_DELETED) return 'ended'
+    try {
+      await this._onDeleted?.(did, { inSession: did === this.userDid })
+    } catch {}
+    return 'deleted'
+  }
+  // A call was refused for its session. The session itself is asked about
+  // once before anyone is asked to sign in: it may have ended because the
+  // account's data was deleted on another device. A second refusal with no
+  // call going through between is taken at its word.
+  _doubtSession(reason) {
+    if (this.needsSignIn || this._doubted) return this._setSignIn(reason)
+    this._doubted = reason
+    this.revalidate().then((s) => {
+      if (s.unanswered && !this.needsSignIn && this._doubted) this._setSignIn(reason)
+    })
+  }
   // A failed backend response as an Error with `status` and `code`. Only a
   // 401 that is about the session ends it: one of the two session codes, or
   // the backend's own `authenticated: false` (spaces/read's session check,
@@ -229,10 +285,12 @@ export class BackendOAuthClient {
   _failure(res, data, fallback) {
     let code = data?.code
     if (res.status === 401 && !SIGN_IN_CODES[code] && data?.authenticated === false) code = 'FRONTEND_SESSION_INVALID'
-    if (res.status === 401 && SIGN_IN_CODES[code]) this._setSignIn(SIGN_IN_CODES[code])
+    if (res.status === 401 && SIGN_IN_CODES[code]) this._doubtSession(SIGN_IN_CODES[code])
     const err = new Error(data?.error || fallback)
     err.code = code
     err.status = res.status
+    if (data?.limit) err.limit = data.limit
+    if (data?.retryAfter) err.retryAfter = data.retryAfter
     if (code === 'SCOPE_MISSING') {
       // `base`: one of the app's own collections, so the grant is out of date
       // and an ordinary sign-in fixes it. Otherwise the caller can offer
@@ -252,6 +310,7 @@ export class BackendOAuthClient {
   // leave offline mode (re-reading the profile) and clear a 'reauth' (the PDS
   // grant came back). An 'expired' token can't succeed, so it never clears here.
   _noteSuccess() {
+    this._doubted = null
     if (this.signInReason === 'reauth') this._setSignIn(null)
     if (this.offline) this.revalidate().catch(() => {})
   }
@@ -267,7 +326,7 @@ export class BackendOAuthClient {
   }
   _writeProfile(did) {
     try {
-      localStorage.setItem(PROFILE_PREFIX + did, JSON.stringify({ session: this.session, capabilities: this.capabilities, grants: this.grants }))
+      localStorage.setItem(PROFILE_PREFIX + did, JSON.stringify({ session: this.session, capabilities: this.capabilities, grants: this.grants, issuer: this.issuer }))
     } catch {}
   }
   _clearProfile(did) {
@@ -285,6 +344,7 @@ export class BackendOAuthClient {
     this.session = s && s.did === this.userDid ? s : { did: this.userDid, sub: this.userDid }
     this.capabilities = cached?.capabilities || { spaces: false }
     this.grants = cached?.grants || null
+    this.issuer = cached?.issuer || null
     this.offline = true
     this.agent = this._buildAgent()
     this._writeAccounts(rememberAccount(this._readAccounts(), this.session))
@@ -300,6 +360,7 @@ export class BackendOAuthClient {
     // the Spaces surfaces rather than offer calls that must fail on scope.
     this.capabilities = data.capabilities || { spaces: false }
     this.grants = data.grants || null
+    this.issuer = typeof data.issuer === 'string' && data.issuer ? data.issuer : null
     this.session = {
       did: u.did,
       sub: u.did,
@@ -318,7 +379,9 @@ export class BackendOAuthClient {
   }
 
   // GET /oauth/session with a timeout, for this session or another saved
-  // `token`. Resolves { res, data } or throws (network error, timeout).
+  // `token`. Resolves { res, data } or throws (network error, timeout, or an
+  // answer that isn't the backend's, which always says `authenticated`: a
+  // hotel's sign-in page must sign nobody out).
   async _checkSession(token = this.sessionToken) {
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
     const timer = ctrl ? setTimeout(() => ctrl.abort(), SESSION_CHECK_TIMEOUT_MS) : null
@@ -327,7 +390,8 @@ export class BackendOAuthClient {
         headers: { Authorization: `Bearer ${token}` },
         ...(ctrl ? { signal: ctrl.signal } : {}),
       })
-      const data = await res.json().catch(() => ({}))
+      const data = await res.json().catch(() => null)
+      if (typeof data?.authenticated !== 'boolean') throw new Error('No answer from the backend')
       return { res, data }
     } finally {
       if (timer) clearTimeout(timer)
@@ -468,6 +532,9 @@ export class BackendOAuthClient {
       return { ok: true, offline: true }
     }
     if (!res.ok || !data.authenticated) {
+      const why = await this._readRefusal(did, token, data)
+      if (why === 'deleted') return { ok: false, reason: 'deleted' }
+      if (why === 'replaced') return this.switchTo(did)
       this._dropToken(did)
       this._clearProfile(did)
       this._writeAccounts(markSignedOut(this._readAccounts(), did))
@@ -496,8 +563,10 @@ export class BackendOAuthClient {
         const answers = await Promise.all(
           others.map(async (d) => {
             try {
-              const { res, data } = await this._checkSession(this._tokenFor(d))
+              const token = this._tokenFor(d)
+              const { res, data } = await this._checkSession(token)
               if (isTransientStatus(res.status)) return null
+              if ((!res.ok || !data.authenticated) && (await this._readRefusal(d, token, data)) !== 'ended') return null
               return { did: d, ok: res.ok && !!data.authenticated && (!data.user?.did || data.user.did === d), user: data.user }
             } catch {
               return null
@@ -553,6 +622,62 @@ export class BackendOAuthClient {
   updateProfiles(profiles) {
     if (!profiles || !Object.keys(profiles).length) return
     this._writeAccounts(refreshAccounts(this._readAccounts(), profiles))
+  }
+
+  /**
+   * The app isn't in `did` any more, though its token is still kept (the rest
+   * of it is being cleared from this device, which can fail, and the token is
+   * what makes the next launch try again): it is listed as signed out, and
+   * the pointer moves on to the next account signed in here.
+   * Resolves that account's DID, or null.
+   */
+  leaveAccount(did) {
+    if (!did) return null
+    const list = this._readAccounts()
+    let active = null
+    try {
+      active = localStorage.getItem(ACTIVE_DID_KEY)
+    } catch {}
+    const next = nextAccountAfter(this.accounts(), did, this._tokenDids(list))
+    if (active === did) this._setActive(next?.did || null)
+    this._writeAccounts(markSignedOut(list, did))
+    return next?.did || null
+  }
+
+  /**
+   * The last of an account on this device: its token, its cached profile and
+   * its entry in the list. No call to `/oauth/logout`: its session has ended.
+   * False when storage wouldn't let go of them.
+   */
+  eraseAccount(did) {
+    if (!did) return false
+    if (did === this.userDid) {
+      this.sessionToken = null
+      this.userDid = null
+      this.session = null
+      this.agent = null
+      this.capabilities = { spaces: false }
+      this.grants = null
+      this.issuer = null
+      this.offline = false
+      this.needsSignIn = false
+      this.signInReason = null
+    }
+    let active = null
+    try {
+      active = localStorage.getItem(ACTIVE_DID_KEY)
+    } catch {}
+    // The token last: a page closed before then has it asked about again.
+    this._clearProfile(did)
+    this._writeAccounts(forgetAccountEntry(this._readAccounts(), did))
+    if (active === did) this._setActive(nextAccountAfter(this._readAccounts(), did, this._tokenDids())?.did || null)
+    this._dropToken(did)
+    this._emit()
+    try {
+      return !localStorage.getItem(SESSION_PREFIX + did) && !localStorage.getItem(PROFILE_PREFIX + did) && !this._readAccounts().some((e) => e.did === did)
+    } catch {
+      return false
+    }
   }
 
   /** Take a signed-out account off this device's list. One still signed in is kept. */
@@ -619,6 +744,7 @@ export class BackendOAuthClient {
         this._setToken(trip.did, trip.session)
         this.sessionToken = trip.session
         this.userDid = trip.did
+        this.signedInNow = trip.did
       }
       if (trip.found) {
         // Clean the URL so tokens don't linger in history / shares.
@@ -656,6 +782,17 @@ export class BackendOAuthClient {
     }
     if (isTransientStatus(res.status)) return this._enterOffline()
     if (!res.ok || !data.authenticated) {
+      const why = await this._readRefusal(this.userDid, this.sessionToken, data)
+      if (why === 'deleted') {
+        this.sessionToken = null
+        this.session = null
+        return { authenticated: false, session: null, deleted: true }
+      }
+      if (why === 'replaced') {
+        // Another tab signed in meanwhile: its token is the one to ask about.
+        this.sessionToken = this._tokenFor(this.userDid)
+        return this.initialize()
+      }
       // The backend doesn't know this token (401), or said plainly that it's
       // not signed in: the session is over. Queued writes stay in the outbox,
       // keyed by DID, and drain when this account signs in again. It stays
@@ -687,12 +824,22 @@ export class BackendOAuthClient {
     if (!this.sessionToken || !this.backendUrl) return Promise.resolve(this.getStatus())
     if (this._revalidating) return this._revalidating
     this._revalidating = (async () => {
+      const did = this.userDid
+      const token = this.sessionToken
       try {
         const { res, data } = await this._checkSession()
-        if (isTransientStatus(res.status)) return this.getStatus()
+        if (isTransientStatus(res.status)) return { ...this.getStatus(), unanswered: true }
         if (res.ok && data.authenticated) {
           this._applySession(data)
         } else {
+          const why = await this._readRefusal(did, token, data)
+          if (why === 'deleted') return { ...this.getStatus(), deleted: true }
+          if (why === 'replaced') {
+            // Another tab signed in to this account again: carry on with that.
+            this.sessionToken = this._tokenFor(did)
+            this._doubted = null
+            return this.getStatus()
+          }
           this.offline = false
           this.needsSignIn = true
           this.signInReason = SIGN_IN_CODES[data.code] || 'expired'
@@ -700,12 +847,69 @@ export class BackendOAuthClient {
         this._emit()
       } catch {
         // Still no answer: stay as we are.
+        return { ...this.getStatus(), unanswered: true }
       } finally {
         this._revalidating = null
       }
       return this.getStatus()
     })()
     return this._revalidating
+  }
+
+  /**
+   * The backend's answer about this session now, never a cached one:
+   * `{ capabilities, grants, issuer, … }`, or null when it gave none, or the
+   * session is over (the shell then says so, as after revalidate). What
+   * Delete account asks before it begins.
+   */
+  async askSession() {
+    if (!this.sessionToken || !this.backendUrl) return null
+    const did = this.userDid
+    try {
+      const { res, data } = await this._checkSession()
+      if (did !== this.userDid || isTransientStatus(res.status)) return null
+      if (!res.ok || !data.authenticated) {
+        await this.revalidate()
+        return null
+      }
+      if (data.user?.did !== did) return null
+      this._applySession(data)
+      this._emit()
+      return data
+    } catch {
+      return null
+    }
+  }
+
+  /**
+   * Delete what our server keeps under `did`, this session's account
+   * (backend/api/account/delete.js; account-deletion.md §9.1). Resolves its
+   * answer, `{ again, recordsLeft, support }`; anything else rejects with an
+   * Error carrying `status` (0 for none, or for an answer that isn't one),
+   * `code`, `collections` and `reason`.
+   */
+  async deleteAccount({ did, recordsKept = false } = {}) {
+    if (!this.sessionToken || !did) throw new Error('Not authenticated')
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), DELETE_TIMEOUT_MS) : null
+    try {
+      const res = await fetch(`${this.backendUrl}/account/delete`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${this.sessionToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ did, ...(recordsKept ? { recordsKept: true } : {}) }),
+        ...(ctrl ? { signal: ctrl.signal } : {}),
+      })
+      const data = await res.json().catch(() => null)
+      if (res.ok && data?.success === true) return data
+      const err = this._failure(res, data, `Couldn’t delete (${res.status})`)
+      // A 200 that isn't ours (a proxy's page) is no answer.
+      if (res.ok) err.status = 0
+      err.collections = data?.collections || []
+      err.reason = data?.reason || null
+      throw err
+    } finally {
+      if (timer) clearTimeout(timer)
+    }
   }
 
   /**
@@ -757,6 +961,7 @@ export class BackendOAuthClient {
     this.agent = null
     this.capabilities = { spaces: false }
     this.grants = null
+    this.issuer = null
     this.offline = false
     this.needsSignIn = false
     this.signInReason = null
@@ -829,7 +1034,9 @@ export class BackendOAuthClient {
    * @param {string} xrpcMethod        the NSID (X-XRPC-Method)
    * @param {object} params            query params (GET)
    * @param {object} body             request body (POST)
-   * @param {object} [opts]            { atprotoProxy }
+   * @param {object} [opts]            { atprotoProxy, whole }: `whole` resolves
+   *   { data, limit }, `limit` where the host's own limit on writes stands
+   *   ({ limit, remaining, resetIn }), when it said
    */
   async proxyCall(httpMethod, xrpcMethod, params = {}, body = null, opts = {}) {
     if (!this.sessionToken) throw new Error('Not authenticated')
@@ -854,8 +1061,10 @@ export class BackendOAuthClient {
     const res = await fetch(url, init)
     const data = await res.json().catch(() => ({}))
     if (!res.ok || data.success === false) throw this._failure(res, data, `Proxy call failed (${res.status})`)
+    // A page in the backend's place (a hotel's sign-in) is no answer to a batch of deletes.
+    if (opts.whole && data.success !== true) throw new Error('No answer from the backend')
     this._noteSuccess()
-    return data.data
+    return opts.whole ? { data: data.data, limit: data.limit || null } : data.data
   }
 
   /**
@@ -900,6 +1109,8 @@ export class BackendOAuthClient {
             createRecord: (params) => wrap(self.proxyCall('POST', 'com.atproto.repo.createRecord', {}, params)),
             putRecord: (params) => wrap(self.proxyCall('POST', 'com.atproto.repo.putRecord', {}, params)),
             deleteRecord: (params) => wrap(self.proxyCall('POST', 'com.atproto.repo.deleteRecord', {}, params)),
+            // Resolves { data, limit }: Delete account paces itself by it.
+            applyWrites: (params) => self.proxyCall('POST', 'com.atproto.repo.applyWrites', {}, params, { whole: true }),
             getRecord: (params) => wrap(self.proxyCall('GET', 'com.atproto.repo.getRecord', params)),
             listRecords: (params) => wrap(self.proxyCall('GET', 'com.atproto.repo.listRecords', params)),
             // describeRepo lists the collections present in a repo — used to

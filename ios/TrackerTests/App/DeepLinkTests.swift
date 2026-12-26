@@ -22,6 +22,7 @@ struct DeepLinkTests {
         let rows: [(String, Place?, [AppRoute])] = [
             ("/check-ins/evening", .you, [.checkins, .checkinSetup(id: "evening")]),
             ("/settings/invites", .you, [.settings, .invites]),
+            ("/settings/delete-account", .you, [.settings, .deleteAccount]),
             ("/leaderboard", .you, [.achievements, .leaderboard]),
             ("/friends/groups?group=x", .friends, [.groups, .group(uri: "x")]),
             ("/challenge/did:plc:mira/3k", .friends, [.groups, .challenge(uri: "at://did:plc:mira/to.atpota.tracker.challenge/3k")]),
@@ -126,6 +127,7 @@ struct DeepLinkTests {
         ("/Settings/Blocked/", "Blocked"),
         ("/settings/spaces", "Spaces"),
         ("/settings/invites", "Invites"),
+        ("/settings/delete-account", "DeleteAccount"),
         ("/settings/x", "NotFound"),
         ("/notifications", "Notifications"),
         ("/achievements", "Achievements"),
@@ -227,6 +229,7 @@ struct DeepLinkTests {
         case .blockedAccounts: "Blocked"
         case .spaces: "Spaces"
         case .invites: "Invites"
+        case .deleteAccount: "DeleteAccount"
         case .editProfile: "EditProfile"
         case .acknowledgements: "Acknowledgements"
         case .appleHealth: "AppleHealth"
