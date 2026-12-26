@@ -77,21 +77,31 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
     @MainActor func testAPhotoOpensAndAnEntryGoes() throws {
         let app = open("detail:Garden log", "journal")
         let photo = starting("Open photo", in: app)
-        XCTAssertTrue(photo.waitForExistence(timeout: 60) || app.buttons.count > 0)
+        XCTAssertTrue(app.buttons["Add a note"].waitForExistence(timeout: 60))
         reach(photo, in: app)
         try auditThemes(app, "a journal")
         photo.tap()
-        let next = app.buttons["Next"], close = app.buttons["Close"].firstMatch
-        XCTAssertTrue(next.waitForExistence(timeout: 10) || close.exists)
-        if next.exists {
-            next.tap()
-            XCTAssertTrue(starting("Photo 2 of ", in: app).waitForExistence(timeout: 5))
-            app.buttons["Previous"].tap()
-            XCTAssertTrue(starting("Photo 1 of ", in: app).waitForExistence(timeout: 5))
-        }
+        let next = app.buttons["Next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 10))
+        next.tap()
+        XCTAssertTrue(starting("Photo 2 of ", in: app).waitForExistence(timeout: 5))
+        app.buttons["Previous"].tap()
+        XCTAssertTrue(starting("Photo 1 of ", in: app).waitForExistence(timeout: 5))
         try auditThemes(app, "a photo", isSheet: true)
-        close.tap()
+        app.buttons["Close"].firstMatch.tap()
         XCTAssertTrue(next.waitForNonExistence(timeout: 10))
+
+        // Its photos go with it and there is no Undo, so it asks first: a no
+        // leaves the entry there to be asked about again.
+        let more = app.buttons["Change Bean rows"], question = app.staticTexts["Delete “Bean rows”?"]
+        for answer in ["Cancel", "Delete the entry"] {
+            more.tap()
+            app.buttons["Delete"].firstMatch.tap()
+            XCTAssertTrue(question.waitForExistence(timeout: 10), answer)
+            app.buttons[answer].firstMatch.tap()
+            XCTAssertTrue(question.waitForNonExistence(timeout: 10), answer)
+        }
+        XCTAssertTrue(more.waitForNonExistence(timeout: 10))
     }
 
     // MARK: - A project
