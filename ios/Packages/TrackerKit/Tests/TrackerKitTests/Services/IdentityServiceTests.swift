@@ -50,8 +50,13 @@ struct IdentityServiceTests {
         #expect(net.requests.count == 3)
     }
 
-    @Test func aHandleNobodyHas() async throws {
-        let net = MockTransport(.status(400), .json(["error": "InvalidRequest"], status: 400))
+    @Test(arguments: [
+        MockTransport.Answer.json(["error": "InvalidRequest", "message": "Unable to resolve handle"], status: 400),
+        .json(["error": "HandleNotFound", "message": "x"], status: 400), .json(["error": "HandleNotFound", "message": "Handle not found"], status: 404),
+        .json(["error": "InvalidRequest", "message": "Error: Params/handle must be a valid handle"], status: 400),
+    ])
+    func aHandleNobodyHas(_ answer: MockTransport.Answer) async throws {
+        let net = MockTransport(.status(400), answer)
         let error = await #expect(throws: IdentityNotFound.self) { try await Self.service(net).resolveSignInIdentity("bob.test") }
         #expect(error?.message == "No account found for bob.test")
         #expect(net.urls == [Self.getProfile + "bob.test", Self.resolveHandle + "bob.test"])
@@ -60,6 +65,11 @@ struct IdentityServiceTests {
 
     @Test(arguments: [
         MockTransport.Answer.status(502), .offline, .text("<html>"), .json([:]), .json(["did": ""]), .status(304), .status(408), .status(429),
+        // A refusal that says nothing of the handle, from the server or from in front of it.
+        .status(404), .text("<html>404 Not Found</html>", status: 404), .json(["message": "no Route matched with those values"], status: 404),
+        .json(["error": "XRPCNotSupported", "message": "Not Found"], status: 404), .json(["error": "InvalidRequest"], status: 400),
+        .json(["error": "Forbidden", "message": "Forbidden"], status: 403), .text("<html>Unable to resolve handle</html>", status: 403),
+        .json(["message": "Handle not found"], status: 403), .json(["Unable to resolve handle"], status: 400),
     ])
     func aLookupThatCouldNotAsk(_ answer: MockTransport.Answer) async throws {
         let net = MockTransport(.status(400), answer)

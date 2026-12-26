@@ -135,13 +135,13 @@ struct AccountDeletionRunnerTests {
 
     /// Whichever request fails, however it does, the rest is done in the end,
     /// and "nothing is left" is never said while something is. The device knows
-    /// of their spaces: of a host that refuses the question outright the app
-    /// says it has none, unless it knows better (`looksUnsupported`).
+    /// nothing of their spaces: a host that refuses the question hasn't said it
+    /// has none (`doesntKnowSpaces`).
     @Test(arguments: failures.indices)
     func oneFailureAtEachRequest(kind: Int) async {
         let total = await Self.length(201)
         for n in 1 ... total {
-            let host = Self.host(entries: 201), rig = DeletionRig(host, known: [Self.personal, Self.ownGroup, Self.theirGroup])
+            let host = Self.host(entries: 201), rig = DeletionRig(host)
             host.onCall { i, _ in if i == n { throw Self.failures[kind] } }
             let outcome = await rig.finish()
             guard case .serverDone(let note) = outcome else {

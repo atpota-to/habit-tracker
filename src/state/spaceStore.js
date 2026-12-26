@@ -116,9 +116,10 @@ export async function initSpaces(client, didArg) {
       groups: cached.groups || [],
       labelsBySpace: namesIn(cached.labelsBySpace),
       status: cached.supported ? 'ready' : 'unsupported',
+      reason: null,
     })
   } else {
-    set({ status: 'checking' })
+    set({ status: 'checking', reason: null })
   }
   await refreshSpaces()
 }
@@ -179,8 +180,9 @@ export async function refreshSpaces({ force = false } = {}) {
     // No answer (offline, a 5xx, an expired session) isn't a "no". If spaces
     // were known to work, keep saying so: flipping to unsupported here would
     // make the next load drop every space record from the store and the
-    // snapshot until a later probe happened to succeed.
-    if (probe.reason == null && state.supported) {
+    // snapshot until a later probe happened to succeed. A "no" the host gave
+    // stands too.
+    if (probe.reason == null && (state.supported || state.reason === 'pds')) {
       set({ error: probe.error?.message || null, errorStatus })
       return { answered: false, listed: false }
     }

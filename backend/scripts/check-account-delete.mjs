@@ -490,8 +490,13 @@ await group('what counts as the host\'s answer', async () => {
 await group('pdsFor: fresh asks the directory again, and passes its 410 on', async () => {
   let reads = 0;
   let next = null;
-  class IdResolver { constructor() { this.did = { resolveAtprotoData: async (did, force) => { reads++; if (next) throw next; return { did, pds: `https://pds${reads}.example`, force }; } }; } }
-  const push = load('lib/push.js', { './supabase': supabase(null), '@atproto/identity': { IdResolver } });
+  const hosts = require('../lib/hosts.js');
+  const didDocument = async (did) => {
+    reads++;
+    if (next) throw next;
+    return { id: did, service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: `https://pds${reads}.example/` }] };
+  };
+  const push = load('lib/push.js', { './supabase': supabase(null), './hosts': { ...hosts, didDocument } });
   ok(await push.pdsFor(ANN) === 'https://pds1.example' && await push.pdsFor(ANN) === 'https://pds1.example' && reads === 1, 'kept for a while');
   ok(await push.pdsFor(ANN, { fresh: true }) === 'https://pds2.example' && reads === 2, 'fresh: read now');
   ok(await push.pdsFor(ANN) === 'https://pds2.example', 'and kept');
@@ -738,7 +743,7 @@ await group('/oauth/proxy: a host that isn\'t there, or answers something else',
   ]) {
     host = answers;
     const r = await call(handler, { method: 'GET', headers: { authorization: 'Bearer ann', 'x-xrpc-method': 'com.atproto.repo.describeRepo' }, query: { repo: ANN } });
-    ok(r.statusCode === 500 && r.body.success === false && !('code' in r.body && r.body.code === 'DATA_DELETED'), `${how}: a 500 to try again after (${r.statusCode} ${JSON.stringify(r.body)})`);
+    ok(r.statusCode === 502 && r.body.success === false && !('code' in r.body && r.body.code === 'DATA_DELETED'), `${how}: a 502 to try again after (${r.statusCode} ${JSON.stringify(r.body)})`);
   }
 });
 

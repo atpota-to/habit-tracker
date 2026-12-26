@@ -16,6 +16,7 @@ const { isSpaceNsid, rawXrpc } = require('../../lib/spaces');
 const { sayingNoRecord } = require('../../lib/record-not-found');
 const { namingUnclear } = require('../../lib/unclear-answer');
 const { hostErrorCode, rateLimitOf, retryAfterOf } = require('../../lib/host-answer');
+const { statusOf } = require('../../lib/xrpc-status');
 const scopes = require('../../lib/scopes');
 
 // A write the session's grant doesn't cover, in one shape the frontend can act
@@ -318,10 +319,8 @@ module.exports = async (req, res) => {
           code: 'OAUTH_SESSION_MISSING'
         });
       }
-      // The library's own statuses for a host that didn't answer, or not in
-      // the method's shape, are 1 and 2: no HTTP answer can carry those.
-      const errorStatus = xrpcError.status || xrpcError.statusCode;
-      return res.status(errorStatus >= 400 ? errorStatus : 500).json({
+      const errorStatus = statusOf(xrpcError);
+      return res.status(errorStatus || 500).json({
         success: false,
         error: xrpcError.message,
         code: hostErrorCode(xrpcError.error),
@@ -340,7 +339,7 @@ module.exports = async (req, res) => {
       // re-auth, and clean 4xx (a real not-found/bad-request just repeats on
       // Bluesky). The retry reuses the same PDS session, only swapping which
       // AppView the PDS forwards to.
-      const status = xrpcError.status || xrpcError.statusCode;
+      const status = statusOf(xrpcError);
       const isUpstreamFailure = !status || status >= 500;
       if (isReadRequest && usingCustomAppView && !xrpcError.reauth && isUpstreamFailure) {
         console.warn(`⚠️ [Proxy] AppView failed for ${xrpcMethod} (${status || 'network error'}); falling back to Bluesky AppView`);

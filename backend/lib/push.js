@@ -17,8 +17,9 @@
  * maths is lib/push-schedule.js; the tables are lib/push-store.js.
  */
 
-const { IdResolver } = require('@atproto/identity');
 const { TtlCache } = require('./ttl-cache');
+const { didDocument, ownHostFetch, pdsIn } = require('./hosts');
+const { saysNoRecord } = require('./record-not-found');
 const { isSupabaseAvailable } = require('./supabase');
 const store = require('./push-store');
 const {
@@ -109,7 +110,6 @@ function readSubscription(input) {
    Public reads from the user's PDS (best effort)
    ========================================================================== */
 
-const idResolver = new IdResolver({ timeout: READ_TIMEOUT_MS, plcUrl: process.env.PLC_URL || undefined });
 const pdsCache = new TtlCache({ ttlMs: 10 * 60 * 1000, max: 5000 });
 
 /**
@@ -120,8 +120,7 @@ const pdsCache = new TtlCache({ ttlMs: 10 * 60 * 1000, max: 5000 });
 async function pdsFor(did, { fresh = false } = {}) {
   const hit = fresh ? null : pdsCache.get(did);
   if (hit) return hit;
-  const data = await idResolver.did.resolveAtprotoData(did, fresh);
-  const pds = data?.pds ? String(data.pds).replace(/\/+$/, '') : null;
+  const pds = pdsIn(await didDocument(did, { signal: AbortSignal.timeout(READ_TIMEOUT_MS) }));
   if (pds) pdsCache.set(did, pds);
   return pds;
 }
@@ -138,10 +137,10 @@ async function readPublicRecord(did, collection, rkey) {
     u.searchParams.set('repo', did);
     u.searchParams.set('collection', collection);
     u.searchParams.set('rkey', rkey);
-    const res = await fetch(u, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
+    const res = await ownHostFetch(u, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
     const body = await res.json().catch(() => null);
-    if (res.ok) return body && typeof body === 'object' ? { found: true, value: body.value || {} } : null;
-    if (res.status === 400 && (body?.error === 'RecordNotFound' || /not found/i.test(String(body?.message || '')))) return { found: false };
+    if (res.ok) return body?.value && typeof body.value === 'object' ? { found: true, value: body.value } : null;
+    if (res.status === 400 && saysNoRecord(body)) return { found: false };
     return null;
   } catch {
     return null;

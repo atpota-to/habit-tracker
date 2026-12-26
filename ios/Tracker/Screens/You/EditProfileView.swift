@@ -1,8 +1,8 @@
 // Edit profile, a sheet over You (docs/ios/port/13-screens-social-you.md §15;
 // `src/screens/you/EditProfile.jsx`): your picture and banner, your name, a few
 // words about you, and Import from Bluesky when there is a Bluesky profile to
-// copy. What is left empty falls back to Bluesky's, and the form says so where
-// it applies.
+// copy (a line and Try again when it couldn't be read). What is left empty
+// falls back to Bluesky's, and the form says so where it applies.
 //
 // The words save offline; a picture is uploaded first, which needs a
 // connection. Leaving with something unsaved asks.
@@ -135,11 +135,15 @@ private struct EditProfileForm: View {
                 hint: (session?.description ?? "").isEmpty ? nil : "Leave it empty to use what your Bluesky profile says.",
                 minLines: 4, maxLength: EffectiveProfile.bioMax, showCount: true)
             if draft.canImport || isImporting { bringIn }
+            LoadNoticeView(notice: draft.isBlueskyUnread && sync.online ? Self.unread : nil,
+                           onRetry: draft.lookForBluesky, busy: draft.isLookingForBluesky)
             PrivacyNote(kind: .public) { Text(verbatim: "Your profile is public, like a Bluesky profile.") }
         }
         // Read off the bar's Save too, so nothing is typed into a form on its way.
         .disabled(draft.isBusy && !isImporting)
     }
+
+    private static let unread = LoadNotice(text: "Your Bluesky profile didn’t load.", retry: true, offline: false)
 
     private var bringIn: some View {
         VStack(alignment: .leading, spacing: Space.s2) {
