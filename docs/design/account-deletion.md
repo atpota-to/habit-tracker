@@ -79,12 +79,17 @@ the flag, what follows a failure, every word), `src/state/deletionStore.js`
 (the flag, `mayWrite`, the done note; it imports no other store),
 `src/services/accountDeletionService.js` (the runner, `eraseAccountOnDevice`),
 `src/screens/settings/DeleteAccount.jsx` and `DeletingAccount.jsx`,
-`scripts/check-account-deletion.mjs`. Changed: `oauth-client-backend.js`;
+`src/hooks/useSignInHost.js` (the sign-in's host, for a page),
+`src/screens/accounts/useForget.js` (Forget's two presses),
+`scripts/check-account-deletion.mjs` over `scripts/deletion-world.mjs` (a fake
+host, server and device), `scripts/preview/deletion.mjs` (every state of §13
+for the harness). Changed: `oauth-client-backend.js`;
 `src/main.jsx`; in `src/app/` `gate.js`, `AppRoot.jsx`, `routes.jsx`,
-`screens.jsx`, `nav.js`, `effects/useBoot.js`, `effects/SignInPrompt.jsx`;
-`src/hooks/useAuth.js`; in `src/state/` `trackerStore.js`, `outbox.js`,
-`spaceStore.js`; `src/services/supporterService.js`; `src/utils/accounts.js`;
-`src/config/pdsHosts.js`; `src/constants/legal.js`;
+`screens.jsx`, `nav.js`, `Shell.jsx`, `PublicLayout.jsx`,
+`effects/useBoot.js`, `effects/SignInPrompt.jsx`; in `src/hooks/`
+`useAuth.js`, `useReminders.js`, `useSupportInfo.js`; in `src/state/` `trackerStore.js`, `outbox.js`,
+`spaceStore.js`; `src/services/supporterService.js`; `src/utils/clock.js`;
+`src/config/pdsHosts.js`; `src/constants/legal.js`, `app.js`;
 `src/screens/settings/SettingsRows.jsx`,
 `src/screens/accounts/AccountsSheet.jsx`, `src/screens/auth/SignIn.jsx`;
 `scripts/check-shell.mjs`, `check-you.mjs`, `check-spaces.mjs`;
@@ -175,7 +180,8 @@ One key on the device, `tracker-deleting-<did>` (`localStorage`; the App
 Group's defaults on iOS):
 
 ```js
-{ v: 1, handle, deleted: 0, total: 1316, spaces: ['at://…'], billing: [], device: null }
+{ v: 1, handle, deleted: 0, total: 1316, spaces: ['at://…'], billing: [],
+  plan: null, device: null }
 ```
 
 - `spaces`: every space of theirs this device knew when they confirmed (the
@@ -183,10 +189,16 @@ Group's defaults on iOS):
 - `billing`: what the status said of their support then (§9.2), for the done
   page when the answer is lost. `null` when it couldn't be read.
 - `total`: null when no whole load had come back; then no total is said.
+- `plan`: null until the one call to the server, then what it was made with:
+  `{ host, spacesOff, left }`, the parts of the note only this device knows.
+  Written before the call goes out, so that an answer that was lost still has
+  its done page, and "it never went out" can be told from "it was lost"
+  (§4.6). Gone again when the call was refused, or when the runner goes back
+  to Records.
 - `device`: null until the server has done its part, then the done page's note
   (below): only this device's copies are left.
 
-**Only Confirm makes one.** Every later write (the count, `device`) reads the
+**Only Confirm makes one.** Every later write (the count, `plan`, `device`) reads the
 key first and does nothing when it is gone. An unreadable one counts as a
 flag. If the key can't be stored, deleting doesn't begin (§13.4).
 
@@ -290,14 +302,19 @@ there.
 One function in each client reads every refusal of `/oauth/session`, for
 whichever account was asked about, **before the token is dropped**: in
 `initialize`, `revalidate`, `switchTo` and `checkAccounts`
-(`oauth-client-backend.js`; the same four in `BFFClient.swift`). On
-`DATA_DELETED`:
+(`oauth-client-backend.js`; the same four in `BFFClient.swift`). An answer
+that doesn't say `authenticated`, true or false (a page of HTML with a 200, a
+wrong turn of a proxy), is no answer: nobody is signed out by it and nothing
+is cleared. On `DATA_DELETED`:
 
 - if the token kept for that DID is no longer the refused one, nothing: a
   sign-in came between;
-- **with a flag** for that DID, this device's own call had worked and its
-  answer was lost: the Device state, then Done, with `support` unknown;
-- **with none**, `eraseAccountOnDevice(did)` (§8), then a toast (§13.6), kept
+- **with a flag** for that DID that has a `plan`, this device's own call had
+  worked and its answer was lost: the Device state, then Done, with `support`
+  unknown;
+- **with none, or one whose call was never made** (another device finished
+  first: what is left at the host isn't known here, so no done page is
+  shown), `eraseAccountOnDevice(did)` (§8), then a toast (§13.6), kept
   in `sessionStorage` (`tracker-erased`) when the page reloads for it. No call
   to `/oauth/logout`: there is nothing left to end.
 
@@ -332,7 +349,9 @@ and reaches nothing that belongs to whichever account is in use (§6, §14).
 3. For each collection: list up to 200 records (`listRecords`, two pages of
    100, always **from the start**: a cursor over a list being deleted from
    skips), delete them in one `applyWrites`, list again, until the list is
-   empty. Small collections may share a batch.
+   empty. Small collections may share a batch. One that has come to its end
+   three times and still gets new records is left to the next round, which
+   counts it (§5.4).
 
    ```js
    applyWrites({ repo: did, writes: [{ $type: 'com.atproto.repo.applyWrites#delete', collection, rkey }] })
@@ -372,7 +391,8 @@ record of §3.1 the store holds for the bar. While `deleted <= total`: "640 of
 
 | The answer | What it does |
 |---|---|
-| no connection, a timeout | waits for `online`, then a new round |
+| no connection while the device says it is offline | waits for `online`, then a new round |
+| no connection or a timeout while it says it is online | as a 5xx: a server that is down looks the same, and "You’re offline" would be untrue |
 | 429 | waits, §5.2 |
 | 401 `FRONTEND_SESSION_INVALID` | §4.4: Sign in |
 | 401 `OAUTH_SESSION_MISSING` | the same, and **Leave the rest** (below): they may no longer be able to sign in there, and our own session is still good |
@@ -381,7 +401,7 @@ record of §3.1 the store holds for the bar. While `deleted <= total`: "640 of
 | the host says the account is **deactivated, suspended, taken down or gone**: `RepoDeactivated`, `RepoSuspended`, `RepoTakendown`, `RepoNotFound`, `AccountDeactivated`, `AccountTakedown` | no app can delete its records now. Says so, with Open bsky.social and **Leave the rest**, at once |
 | 5xx, or an answer that can't be read | lists and tries again after 2, 8 and 30 s; then "bsky.social isn’t answering." with Try again and **Leave the rest** |
 | any other 4xx, or a batch that failed three times | that page one record at a time with `deleteRecord`, then a new round |
-| records that still can't be deleted | goes on with the others; then "bsky.social refused to delete 3 records." with Try again and **Leave the rest** |
+| records that still can't be deleted | goes on with the others (a page whose first 20 are all refused one by one closes its collection); then "bsky.social refused to delete 3 records." with Try again and **Leave the rest** |
 | three rounds in a row that end with new records (its own, or the server's `RECORDS_LEFT`) | "Something else is still saving [App name] records in this account…" with Try again and **Leave the rest** |
 | `RECORDS_LEFT` names collections that the next `describeRepo` doesn't | the account has moved to another host since this sign-in: §4.4's Sign in |
 
@@ -420,8 +440,10 @@ flag's `spaces`, the spaces cache or the snapshot names.
    `spaceService.deleteSpace(agent, space)`. The host deletes the records with
    it.
 3. `refreshSpaces({ force: true })` again. Done when it lists none of theirs;
-   for a known space it never listed, a 4xx says it is gone and anything else
-   that it couldn't be reached.
+   for a known space it never listed, a 4xx (but 401, 408, 429 and
+   `SCOPE_MISSING`) says it is gone and anything else that it couldn't be
+   reached. A space that refuses doesn't keep the others: the rest are done
+   first, then it is said.
 
 **Never another account's.** Before `deleteSpace` the URI is parsed
 (`spaceUri.js`) and its authority must be the flag's DID; before
@@ -457,7 +479,9 @@ and the intents can ask it). It is false when
 
 At Confirm, once the flag is written: `closeForDeletion()` (it bumps
 `sessionGen`, so an answer still under way is dropped), then `await` the drain
-that is running. The queue is **kept, closed**, until the Device state: a Stop
+that is running, for 10 seconds at most: a request that never comes back
+can't keep the deletion from beginning, and what it still saves is found by
+the listing. The queue is **kept, closed**, until the Device state: a Stop
 gives it back. An open composer closes with the overlays. A clock only this
 device holds is dropped, not logged.
 
@@ -475,8 +499,9 @@ device holds is dropped, not logged.
 
 **Then it reads back.** `outbox.getOps(did)` must answer an empty list and
 every key of the table must be absent. A failure in one doesn't stop the
-others. **The session token goes after all of them, and the account's entry in
-the list with it**; with a flag, the flag after that. So whatever stops it, the
+others. **The session token goes after all of them, the account's entry in the
+list just before it** (a page closed between the two would otherwise leave an
+account listed that nothing clears again); with a flag, the flag after that. So whatever stops it, the
 next launch tries again: the flag's `device` is finished before the gate, a
 token that is still there hears `DATA_DELETED` again (the app is signed out
 meanwhile), and an account that couldn't be forgotten is still listed. The
@@ -503,7 +528,7 @@ again."
 | report drafts (`reportDraftKey`, session storage) | an unsent report | the tab's life | removed |
 | the push subscription | reminders | dropped when nobody else here uses it | the same (`forgetPushAccount(did)`) |
 | `tracker-deleting-<did>` | the flag | | removed **last** |
-| the device's own: `tracker-deleted`, `tracker-erased`, `tracker-backend-signin`, `tracker-had-session`, `tracker-push-config`, `tracker-pending-ref`, `tracker-keyboard-shortcuts`, `tracker-friends-scope`, `tracker-appview-url`, `tracker-plc-directory-url`, `ui-theme`, `tracker-update-*`, `screen-error-reload` | no account in them | | kept |
+| the device's own: `tracker-deleted`, `tracker-erased`, `tracker-backend-signin`, `tracker-had-session`, `tracker-push-config`, `tracker-pending-ref`, `tracker-keyboard-shortcuts`, `tracker-friends-scope`, `tracker-appview-url`, `tracker-plc-directory-url`, `ui-theme`, `tracker-update-*`, `screen-error-reload`, and `tracker-spaces-support` from before that was kept per account | no account in them | | kept |
 
 When it was the account in use, it ends as `signOutEverywhere` does: the
 stores reset, the next account if one is signed in here, and
