@@ -114,8 +114,11 @@ nonisolated final class SettingsTests: XCTestCase {
             let app = open("/settings", "-sheet", "setting:\(sheet)")
             let download = app.buttons[button].firstMatch, name = app.textFields["DOCPicker.filenameTextField"]
             XCTAssertTrue(download.waitForExistence(timeout: 60), sheet)
+            // It waits for the account to be read.
+            print("PROBE enabled \(download.isEnabled)")
             download.tap()
-            XCTAssertTrue(name.waitForExistence(timeout: 20), sheet)
+            if !name.waitForExistence(timeout: 20) { print("PROBE BEGIN stuck\n\(app.debugDescription)\nPROBE END stuck") }
+            XCTAssertTrue(name.exists, sheet)
             XCTAssertTrue(name.valueWords.hasPrefix(file), "\(sheet): \(name.valueWords)")
         }
     }
