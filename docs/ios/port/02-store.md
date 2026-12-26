@@ -199,7 +199,7 @@ at the end (2026-12-17: web 7ad3c23) lists what changed from `2ac5180`.
 | `_ambiguous` | `Set<opId>` | Entry and folder ops (any repo or space, as `_sent`) whose request left and got a retryable failure (no answer that can be trusted) |
 | `_landed` | `Set<tagKey>` | `"<entry or folder opKey>#<since>"` of public writes this tab saw land |
 | `_refusedSince` | `Set<tagKey>` | The same for writes this tab saw refused for good (and that cannot have landed) |
-| `_lastSince` | `0` | The last `since` this page stamped (strictly increasing; never reset, not even by `resetTrackers`) |
+| `_lastSince` | `0` | The last `since` this page stamped, or found on an op already queued as it stamps (strictly increasing; never reset, not even by `resetTrackers`) |
 | `_outboxLock` | `Promise.resolve()` | The one outbox lock per tab (`underOutboxLock`, §2.26) |
 | `_deletedRows` | `Map<"trackerUri::rkey", row>`, at most `DELETED_ROWS_MAX = 50` (oldest out first) | Form rows deleted this session as the store held them (joined), so an Undo puts back exactly what was stored, its part too |
 | `_partsState` | frozen `{ read: false, reachable: true }` | `getPartsState()`'s cached object (same object until a field changes) |
@@ -381,7 +381,7 @@ or, for an area, `folderPartUri(space, folderUri)`.
 | `forgetAccountOnDevice` | `(did, { keepDeviceSubscription = true } = {})` | P9.1. Another account signed in here (never the bound one: empty or the bound DID → nothing): remove its snapshot `tracker-cache-v2-<did>`, `forgetCheckinDeviceAccount(did, { keepSubscription: keepDeviceSubscription })`. Its outbox ops stay, keyed by its DID (§2.30) |
 | `deviceClockOf` | `(did) → bool` | P9.1. Falsy → false; the bound DID → `isLocalClock(state.runningTimer)` (the state, not the file); another → its snapshot's `runningTimer` through `isLocalClock`; no snapshot, unparsable JSON or no clock → false |
 | `attachConnectivityListeners` | private | `online` → `if (agent && did) resync()`. Nothing else: the online flag itself is `syncStore.js`'s, whose own `online`/`offline` listeners attach at module load (signed in or out) and run first, so the flag is already true when the resync starts (§1.17) |
-| `resync` | `async ()` (private; exported as `refresh`) | `_lastResyncAt = Date.now(); await flush(); await load()` |
+| `resync` | `async ()` (private; exported as `refresh`) | `_lastResyncAt = Date.now(); await flush(); await load()`, then `sendWaitingShares()` (§2.12), not waited for |
 | `startForegroundResync` | `({ minIntervalMs = 30000 } = {}) → stop()` | On `visibilitychange` to visible (or `pageshow` with `persisted`): if agent && did && online && `Date.now() - _lastResyncAt >= minIntervalMs` → `resync()` |
 | `useForegroundResync` | hook | mounts the above once |
 | `load` | `async ()` | §2.5 |
@@ -390,7 +390,7 @@ or, for an area, `folderPartUri(space, folderUri)`.
 | `_drainOutbox` | private async | §2.4 |
 | `bumpPending` | private | `setSync({pending: await countOps(did)})`, on error `setSync({pending: getSync().pending})` |
 | `newOpId` | private | `${Date.now().toString(36)}-${(++_opSeq).toString(36)}-${Math.random().toString(36).slice(2, 8)}` |
-| `enqueue` | `async (op)` | No `op.did` → return (signed out). Assign id. `journalWrite(op)` BEFORE the first await. `await addStamped([op])` (§2.26: under the outbox lock when the op is a part op or a public entry/folder op, which it stamps); on failure `journalForget(op)`, toast `'Couldn’t queue an offline change.'` (`'error'`), return. `await bumpPending(); scheduleFlush()` |
+| `enqueue` | `async (op)` | No `op.did` → return (signed out). Assign id. `journalWrite(op)` BEFORE the first await. `await addStamped([op])` (§2.26: under the outbox lock when the op is a part op or a public entry/folder op, which it stamps); it never fails: what the browser won't store the outbox holds in memory (§1.17). Offline and not stored → toast `'Couldn’t queue an offline change.'` (`'error'`); then always `await bumpPending(); scheduleFlush()` |
 | `enqueuePut` | `(collection, rkey, record, space = null, { prior, priorRoute, after = false } = {})` | `dest = space \|\| inferSpace(collection, record)`; `refusePrivateLeak(collection, record, space, dest, prior, rkey, priorRoute)` → refused: its toast, resolved, NOTHING queued (§2.26); else op `{ key: opKey(did, collection, rkey, dest), did, type:'put', collection, rkey, record, space: dest, ts: Date.now() + (after ? 1 : 0) }` |
 | `enqueueBatch` | `async (items)` | P8.3. One write's ops in ONE outbox transaction (a row and its part, an area and its part, an import's rows, a tracker's entry and part deletes). §2.26 has the exact steps |
 | `addStamped` | private `(list) → Promise` | No op in `list` is stamped (`isPartOp`, or an entry/folder op with no space) → plain `addOp`/`addOps`. Else under the outbox lock: read what is queued (one `getOp(key)` for a single op, else `getOps(did)` by key), `stampOps(list, queued)`, then `addOp`/`addOps`. A read that fails queues nothing |
@@ -449,10 +449,10 @@ records `…/{skey}/{authorDid}/{collection}/{rkey}`; `isSpaceUri(u)` is
 | JS | Signature | Returns |
 |---|---|---|
 | `syncConnectedTracker` | `async (tracker, { history = false, records = null, capped = false } = {})` | `{ ok, capped?, changed? }` (§2.11). P10: `records`, an array of record values already read, is used in place of the read, with `!!capped` as its cap; anything not an array reads the collection as before |
-| `syncAllConnections` | private `async (trackers)` | sequentially forward-syncs every `hasConnection` tracker |
+| `syncAllConnections` | private `async (trackers)` | sequentially forward-syncs every `hasConnection` tracker that isn't archived |
 | `refreshConnection` | `(tracker)` | `syncConnectedTracker(tracker, { history: false })` |
-| `backfillConnectedTracker` | `async (tracker)` | history sync; if ok → `updateTracker(tracker, { connection: { ...(current connection \|\| tracker.value.connection), backfilledAt: nowIso() } })` |
-| `backfillWithFeedback` | `async (tracker)` | toasts the result (§2.11) |
+| `backfillConnectedTracker` | `async (tracker)` | history sync; if ok, and the tracker is still connected as it was when asked (the same definition and `connectedAt`) → `updateTracker(tracker, { connection: { ...current connection, backfilledAt: nowIso() } })` |
+| `backfillWithFeedback` | `async (tracker)` | archived → its toast, `{ ok: false }`; else toasts the result (§2.11) |
 | `previewConnection` | `(connection, scale = 0)` | no agent/did/collection → `null`; else `connSvc.previewConnection(agent, did, connection, scale)` → `{ records, entries, capped }` |
 | `fetchRepoCollections` | `()` | no agent or no did → `[]`; else `connSvc.listRepoCollections` (null when the read failed) |
 | `fetchSampleFields` | `(collection)` | no agent, did or collection → `{ sample: null, fields: [] }`; else `connSvc.fetchSampleFields(agent, did, collection)` |
@@ -466,8 +466,9 @@ records `…/{skey}/{authorDid}/{collection}/{rkey}`; `isSpaceUri(u)` is
 | JS | Signature | Purpose |
 |---|---|---|
 | `logShareContent` | private `(tracker, { note, event='log', valueScaled, share })` | `accountabilityPost({ name, substrate, event, figure: logShareFigure(cur, entries, { valueScaled: valueScaled ?? null }), note, share: share \|\| v.share \|\| null, handle: myHandle, ref: myHandle \|\| did })` → `{ message, embed, link, ogImageUrl }` |
-| `maybeAutoShare` | private async `(tracker, { isNew, note, valueScaled, prevMaxScaled })` | §2.12 |
-| `maybeAutoShareMilestone` | private async `(tracker)` | §2.12 |
+| `maybeAutoShare` | private async `(tracker, { isNew, rkey, valueScaled, prevMaxScaled })` | §2.12. Swift: `(tracker, entry: rkey)` |
+| `maybeAutoShareMilestone` | private async `(tracker, step)` | §2.12 |
+| `sendWaitingShares` | private async `()` | §2.12: sends the posts that are due |
 | `saveShareConfig` | `(tracker, cfg)` | `updateTracker(tracker, { share: cfg && cfg.enabled ? cfg : { ...(cfg \|\| {}), enabled: false } })` |
 | `markTrackerShared` | `(trackerUri)` | `shareStore.markSharedBefore(did, trackerUri)` |
 | `setAutoShareEnabled` | `(enabled)` | `savePreferences({ autoShareEnabled: !!enabled })` |
@@ -491,31 +492,31 @@ columns below list what follows it.
 
 | Export | Signature | Guards | Optimistic set | Outbox | After |
 |---|---|---|---|---|---|
-| `logNumber` | `async (tracker, value, opts = { op?, date?, note? }) → {ok}` | `!usesDayRkey` → `{ok:false}` silently; `refuseArchived`; connected → toast "It logs itself…"; then (after computing the `op: 'add'` sum) `checkGuardrail` on the final value (the passed tracker as its fifth argument since P8.1, §2.9) → toast its message, `{ok:false}`, nothing written | upsert by date (`upsertEntryByDate`) of `{rkey, value: record}` | put `entry/<deterministicEntryRkey(uri,date)>` | `maybeAutoShare(tracker, {isNew: no prior entry that date, note, valueScaled: next, prevMaxScaled: allTimeMaxScaled(priorList)})` |
+| `logNumber` | `async (tracker, value, opts = { op?, date?, note? }) → {ok}` | `!usesDayRkey` → `{ok:false}` silently; `refuseArchived`; connected → toast "It logs itself…"; then (after computing the `op: 'add'` sum) `checkGuardrail` on the final value (the passed tracker as its fifth argument since P8.1, §2.9) → toast its message, `{ok:false}`, nothing written | upsert by date (`upsertEntryByDate`) of `{rkey, value: record}` | put `entry/<deterministicEntryRkey(uri,date)>` | `maybeAutoShare(tracker, {isNew: no prior entry that date, rkey, valueScaled: next, prevMaxScaled: allTimeMaxScaled(priorList)})` |
 | `applyPreset` | `(tracker, preset, note) → Promise` | `!preset \|\| preset.value == null` → resolved | via `logNumber(tracker, preset.value, { op: preset.op === 'add' ? 'add' : 'set', note: trimmed note if non-blank else preset.note })` | | |
 | `clearDay` | `async (tracker, date?)` | `!usesDayRkey` → return; connected → return (silent) | remove the date's entry; `_counterState.delete(uri::d)` | delete `entry/<dayRkey>` (space = `spaceOf(tracker)`) | |
 | `editDay` | `async (tracker, date, value, opts = { note? }) → {ok}` | `!usesDayRkey` → `{ok:false}`; connected → toast + `{ok:false}`; guardrail (with the tracker, as `logNumber`'s). NO archived check | upsert | put day rkey | no auto-share |
 | `tapToggle` | `(tracker, entries, opts = { note? })` | | `today = todayValueScaled(entries) \|\| 0`; `haptic(today >= 1 ? 'light' : 'medium')`; `today >= 1 ? clearDay(tracker) : logNumber(tracker, 1, { note })` | | |
 | `untapToggle` | `(tracker, entries)` | | `clearDay(tracker)` | | |
 | `stepCounter` | `(tracker, delta = 1, opts = { date?, note? }) → Promise<{ok, value?}>` | `!usesDayRkey`, archived, connected (toast) → `{ok:false}` | §2.13 | put day rkey (coalesced) | auto-share on a new day only |
-| `addTimeEntry` | `async (tracker, { startedAt, endedAt, category, note, durationSeconds }) → {ok, rkey}` | substrate !== 'time' → `{ok:false}`; archived; invalid dates → `{ok:false}` | append + sort | put `entry/<TID>` | `maybeAutoShare(tracker, { isNew: true, note: body, valueScaled: value })`. Does NOT recompute `timerConflicts` |
+| `addTimeEntry` | `async (tracker, { startedAt, endedAt, category, note, durationSeconds }) → {ok, rkey}` | substrate !== 'time' → `{ok:false}`; archived; invalid dates → `{ok:false}` | append + sort | put `entry/<TID>` | `maybeAutoShare(tracker, { isNew: true, rkey })`. Does NOT recompute `timerConflicts` |
 | `editTimeEntry` | `async (tracker, entry, { startedAt, endedAt, category, note }) → {ok}` | no `entry.rkey` → `{ok:false}`; invalid dates → `{ok:false}`. NO archived check | replace by rkey; recompute `timerConflicts` | put same rkey | |
 | `deleteTimeEntry` | `async (tracker, entry)` | no rkey → return | filter by rkey; recompute `timerConflicts` | delete rkey (space of tracker) | |
-| `addListEntry` | `async (tracker, { text, title, choice, date, images }) → {ok, rkey}` | trimmed text and choice both empty → `{ok:false}`; archived | append + sort | put TID | `maybeAutoShare(tracker, { isNew: true, note: body })` |
+| `addListEntry` | `async (tracker, { text, title, choice, date, images }) → {ok, rkey}` | trimmed text and choice both empty → `{ok:false}`; archived | append + sort | put TID | `maybeAutoShare(tracker, { isNew: true, rkey })` |
 | `editListEntry` | `async (tracker, entry, { text, title, choice, images }) → {ok}` | no rkey; resulting body and pick both empty → `{ok:false}` | replace by rkey | put same rkey | |
 | `deleteListEntry` | `async (tracker, entry)` | no rkey → return | filter | delete rkey | |
-| `addRow` | `async (tracker, { fields, date, note, images }) → {ok, rkey}` | archived; no field with `key != null` → `{ok:false}`; 08 `fieldPrivacy.splitRow(cur, rows)` → `{ entryFields, partFields }`; private values with no part space (or `partFor` null) → `sayUnsavedPrivate(unsavedPrivateWords(cur, keys))` and, with no public field left, `{ok:false}`; `refusesPublicRow(record, undefined)` → `{ok:false}` | append the row (joined with its part row when there is one) + sort; `entryParts = withPartRow(...)` | ONE `enqueueBatch`: put `entry/<TID>` (`fields: entryFields`), then (with a part) put `entryPart/<same TID>` in `privatePartSpace()`, `after: true`, `base: null` | `maybeAutoShare(tracker, { isNew: true, note: body })`. Returns `{ ok, rkey }`, never the part |
+| `addRow` | `async (tracker, { fields, date, note, images }) → {ok, rkey}` | archived; no field with `key != null` → `{ok:false}`; 08 `fieldPrivacy.splitRow(cur, rows)` → `{ entryFields, partFields }`; private values with no part space (or `partFor` null) → `sayUnsavedPrivate(unsavedPrivateWords(cur, keys))` and, with no public field left, `{ok:false}`; `refusesPublicRow(record, undefined)` → `{ok:false}` | append the row (joined with its part row when there is one) + sort; `entryParts = withPartRow(...)` | ONE `enqueueBatch`: put `entry/<TID>` (`fields: entryFields`), then (with a part) put `entryPart/<same TID>` in `privatePartSpace()`, `after: true`, `base: null` | `maybeAutoShare(tracker, { isNew: true, rkey })`. Returns `{ ok, rkey }`, never the part |
 | `editRow` | `async (tracker, entry, { fields, note }) → {ok}` | no rkey. A row with a part (`splitBaseRow(stored, entry).part`) or a form with a private column → `editSplitRow` (§2.26). Else as before, plus: a record carrying `route` asks `refusesPublicRow(record, undefined, priorRoute)` first | replace | put same rkey (`priorRoute` passed) | |
 | `deleteRow` | `async (tracker, entry)` | no rkey | filter; `part = knownPart(...)` (from the stored row, else the passed one); a held row with a part, a private column, private routes or a public route is remembered (`rememberDeletedRow`, joined with its part); with a part, `entryParts = withoutPartRow(...)` | ONE `enqueueBatch`: delete `entry` (space of tracker), then, ONLY when the store holds the part in the personal space, delete `entryPart` (`after: true`, `base: part.value ?? null`). Never a blind part delete | |
 | `startGameSession` | `async (tracker, { opponent, date }) → {ok, rkey}` | archived | upsert by rkey (`putGameSession`) | put TID | |
 | `addGameRound` | `async (tracker, session, round) → {ok}` | session not in state → `{ok:false}` | rounds + total | put same rkey | |
 | `editGameRound` | `async (tracker, session, index, round) → {ok}` | idem | | | |
 | `deleteGameRound` | `async (tracker, session, index) → {ok}` | idem | re-index | | |
-| `endGameSession` | `async (tracker, session, { result }) → {ok}` | idem | endedAt + result | | `maybeAutoShare(tracker, { isNew: true })` |
+| `endGameSession` | `async (tracker, session, { result }) → {ok}` | idem | endedAt + result | | `maybeAutoShare(tracker, { isNew: true, rkey: session.rkey })` |
 | `setGameResult` | `async (tracker, session, result) → {ok}` | idem | result only | | |
 | `setGameOpponent` | `async (tracker, session, opponent) → {ok}` | idem | opponent only | | |
 | `deleteGameSession` / `cancelGameSession` | `async (tracker, session)` | no rkey → return | filter | delete | |
-| `logGameSession` | `async (tracker, { rounds, opponent, result, date }) → {ok, rkey}` | archived | upsert | put TID | `maybeAutoShare(tracker, { isNew: true })` |
+| `logGameSession` | `async (tracker, { rounds, opponent, result, date }) → {ok, rkey}` | archived | upsert | put TID | `maybeAutoShare(tracker, { isNew: true, rkey })` |
 | `restoreEntry` | `async (tracker, entry)` → `undefined`, or `restoreSplitRow`'s `{ ok }` on the split path (no caller reads it; Swift returns `Void`) | no rkey/value, or rkey already present → return. `entry.part`, a remembered row with a part, or a dataset entry of a form with a private column → `return restoreSplitRow(...)` (§2.26). Else a record with `route` asks `refusesPublicRow(entry.value, undefined, priorRoute)` → return | append, sort by `createdAt \|\| rkey` (NOT byEntryTime); recompute conflicts only when `entry.value.trackerKind === 'time'` | put `entry.rkey` with `entry.value` (`priorRoute`) | |
 | `setEntryVisibility` | `async (tracker, entry, visibility) → {ok}` | no rkey/value → `{ok:false}`; already that visibility → `{ok:true}` no write. A row with a part or a form with a private column: compares and puts the STORED public record (`publicValueOf(splitBaseRow(...))`) with the new visibility, after `refusesPublicRow(record, prior, priorRoute)` → `{ok:false}`; the part is untouched and the store keeps the joined row with the new visibility. Any other row: already that visibility → `{ok:true}`; a record with `route` asks `refusesPublicRow(record, undefined, priorRoute)` → `{ok:false}` (asked before anything changes) | `vis = visibility === 'public' ? 'public' : 'unlisted'` | put same rkey (`prior`, `priorRoute` on a split row; `priorRoute` alone on any other); never a part op | |
 
@@ -544,7 +545,7 @@ columns below list what follows it.
 | `keepReachableLinks` | private `(milestones, space)` | a row whose `trackerUri` can't be referenced from `space` → `{ ...rowWithoutTrackerUri, done: false }` |
 | `putProject` | private `(tracker, milestones)` | `record = { ...tracker.value, milestones: stripLinkedDone(keepReachableLinks(ms, spaceOf(tracker))), $type: project, updatedAt: nowIso() }`; replace tracker value in state; persist; `enqueuePut(project, tracker.rkey, record, spaceOf(tracker))` |
 | `refuseLink` | private `(project, trackerUri)` | can't reference → toast `LEAK_REFUSED.milestone` (`'error'`), true |
-| `toggleMilestone` | `(tracker, milestoneId) → Promise` | archived (`refuseArchived`, so it toasts `This tracker is archived. Unarchive it to log.`) → `{ok:false}`; an id that matches no row still rewrites the record unchanged (fresh `updatedAt`, haptic `'light'`); linked target → toast 'This milestone completes automatically from its linked tracker.' `{ok:false}`; `haptic(becomingDone ? 'medium' : 'light')`; flip `done`, `doneAt = !m.done ? nowIso() : undefined`; putProject; if becoming done → `maybeAutoShareMilestone(cur)` |
+| `toggleMilestone` | `(tracker, milestoneId) → Promise` | archived (`refuseArchived`, so it toasts `This tracker is archived. Unarchive it to log.`) → `{ok:false}`; an id that matches no row still rewrites the record unchanged (fresh `updatedAt`, haptic `'light'`); linked target → toast 'This milestone completes automatically from its linked tracker.' `{ok:false}`; `haptic(becomingDone ? 'medium' : 'light')`; flip `done`, `doneAt = !m.done ? nowIso() : undefined`; putProject; if becoming done → `maybeAutoShareMilestone(cur, milestoneId)` |
 | `addMilestone` | `(tracker, title)` | append `{ id: generateRkey(), title, done: false, order: ms.length }` (no trim, no archived check) |
 | `addLinkedMilestone` | `(tracker, { trackerUri, title })` | no trackerUri → `{ok:false}`; refuseLink → `{ok:false}`; append `{ id, title, trackerUri, order: ms.length }` |
 | `relinkMilestone` | `(tracker, milestoneId, trackerUri)` | trackerUri truthy and refused → `{ok:false}`; truthy → drop done/doneAt, set trackerUri; falsy → drop trackerUri, `done: false, doneAt: undefined` |
@@ -722,17 +723,19 @@ columns below list what follows it.
 
 **`outbox.js`** (IndexedDB `tracker-outbox-v2`, store `ops`, keyPath `key`, version 1):
 
-Unchanged in behaviour since `71efad6`: only its header comment grew (the
-store stamps `since` and `versions` on its ops before `addOp`/`addOps`, and
-one write's ops go in one `addOps` transaction). It stores whole op objects,
-so every field the store adds rides in it opaquely.
+The store stamps `since` and `versions` on its ops before `addOp`/`addOps`,
+and one write's ops go in one `addOps` transaction. It stores whole op
+objects, so every field the store adds rides in it opaquely. What the browser
+won't store (a full disk, no IndexedDB, a lost connection) is held in memory,
+all of one `addOps` or none, and laid over what is stored by every read, so it
+is sent like the rest (iOS: C-241).
 
 | Export | Signature | Behaviour |
 |---|---|---|
 | `opKey` | `(did, collection, rkey, space = null) → string` | `` space ? `${did}::${space}::${collection}::${rkey}` : `${did}::${collection}::${rkey}` `` |
 | `addOp` | `async (op)` | `put` (replace by key) |
 | `addOps` | `async (ops)` | empty → return; all puts in ONE transaction |
-| `deleteOp` | `async (key)` | delete |
+| `isStored` / `store` | `() → bool` / `async () → bool` | is everything queued stored; `store` tries again |
 | `deleteOpIf` | `async (key, op)` | in one readwrite transaction: get; none → nothing; `same = (op?.id != null \|\| cur.id != null) ? cur.id === op?.id : cur.ts === op?.ts`; same → delete |
 | `getOps` | `async (did) → op[]` | all ops, filtered `o.did === did`, sorted `a.ts - b.ts` (stable over IndexedDB's key order, so ties are key-ascending) |
 | `getOp` | `async (key) → op \| undefined` | |
@@ -810,7 +813,7 @@ Snapshot `{ did, checkins: { [id]: { times?, window?, remind? } }, later: { '<id
 | `keyboardShortcutsEnabled` / `setKeyboardShortcuts` | | stored `'1'`/`'0'`; default on (anything but `'0'`) |
 | `window 'storage'` listener | | another tab wrote a key → fresh snapshot |
 
-**`shareStore.js`**: key `tracker-share-<did>`, value `{ counts: { uri: n }, posted: { uri: true }, milestones: { 'uri::event': true } }`; read failure → `{ counts: {}, posted: {} }`.
+**`shareStore.js`**: key `tracker-share-<did>`, value `{ counts: { uri: n }, posted: { uri: true }, milestones: { 'uri::event': true }, waiting: { 'uri::event': { uri, event, entry?, step?, day, post } } }`; anything that isn't a ledger, or a map that isn't one, reads as empty. `holdShare(did, uri, event, share)` holds a post that is due (one held already keeps its `post`, the Bluesky rkey), `waitingShares(did)` lists them, `dropShare(did, uri, event)` lets one go (Swift: `ShareLedger.Waiting`, `hold`, `waiting(did:)`, `drop`).
 
 | Export | Signature | Behaviour |
 |---|---|---|
@@ -1823,15 +1826,16 @@ earlier is committed as a session ending where the later began
 singleton naming a space tracker (`leaked`) moves to this device and the public
 record is deleted.
 
-**iOS (C-242, 2026-12-25).** There is one `…timer/self` for every device, so
-the port does two things the web doesn't. It lets a clock go for want of a
-tracker only when the last load read that tracker's collection; until then
-Stop keeps it and says `This clock’s tracker hasn’t loaded yet. Try again in a
-moment.` And each write of the timer carries the clocks this device knew of
-(the op's `base`, `{"clocks": [startedAt…]}`), reads the record before writing
-it, and settles a clock it never knew as a load does: the later start runs,
-the earlier ends where that began. One `getRecord` more a start or a stop
-(`TrackerStore+ClockWrites.swift`, `ClockTwoDevicesTests`).
+**Two devices (C-242, the web too, 2026-12-25).** There is one `…timer/self`
+for every device. A clock is let go for want of a tracker only when the last
+load read that tracker's collection; until then Stop keeps it and says `This
+clock’s tracker hasn’t loaded yet. Try again in a moment.` And each write of
+the timer carries the clocks this device knew of (iOS the op's `base`,
+`{"clocks": [startedAt…]}`; the web's `op.clocks`), reads the record before
+writing it, and settles a clock it never knew as a load does: the later start
+runs, the earlier ends where that began. One `getRecord` more a start or a
+stop (`TrackerStore+ClockWrites.swift`, `ClockTwoDevicesTests`;
+`trackerStore.js#yieldsToAnotherClock`, `check-sync`).
 
 **Conflicts** (`timerConflicts`): `findSessionConflicts(entriesByTracker)`
 groups completed sessions (both `startedAt` and `endedAt`) per tracker by exact
@@ -2027,7 +2031,8 @@ for b in bundles:
   if !failed.has(entryPart) && isPersonalSpaceUri(b.space, did): partsRead = true
   folderParts += (b.folderParts || []) + held(state.folderParts, folderPart)
   if !failed.has(folderPart) && isPersonalSpaceUri(b.space, did): folderPartsRead = true
-  if holding.has(entry): copy every state entry list whose tracker URI is in b.space
+  if failed.has(entry): copy every state entry list whose tracker URI is in b.space
+                        (accepted: only those of a tracker that read or is held)
   copy every b.entriesByTracker list (overwrites)
 trackers.sort(byNewest)
 if noPersonal: st.error ? folderParts += heldInSpaces(state.folderParts) : folderPartsRead = true
@@ -2111,15 +2116,19 @@ load()
 if !agent || !did: { ok: false }
 cur = currentTracker(tracker.uri) || tracker
 if !isConnectable(cur) (substrate != 'number'): { ok: false }
-conn = cur.value.connection; if !conn?.collection || _syncing.has(cur.uri): { ok: false }
-_syncing.add(cur.uri)
+conn = cur.value.connection; if !conn?.collection || cur.value.archivedAt || _syncing.has(cur.uri): { ok: false }
+_syncing.add(cur.uri); changedMeanwhile = false
 try:
   scale = cur.value.scale || 0
   connectedDate = localDateOf(conn.connectedAt) || todayLocalDate()
   since = history ? null : connectedDate
   { records, capped } = Array.isArray(given) ? { records: given, capped: !!givenCapped }   // P10: read already
                        : await listForeignRecords(agent, did, conn.collection)   // values only, up to maxPages
-  if !currentTracker(cur.uri): { ok: false }       // deleted meanwhile (its entry deletes are queued)
+  now = currentTracker(cur.uri); if !now || now.value.archivedAt: { ok: false }   // deleted meanwhile (its entry deletes are queued), or archived
+  live = now.value.connection
+  if live?.collection && its definition or connectedAt isn't conn's: changedMeanwhile = true; { ok: false }
+  edge = capped ? reachedDay(records, conn) : null    // the day the read stopped in: read in part
+  recount = _recount.has(cur.uri)                     // the owner changed what is counted (connectTracker)
   derived = deriveEntries(records, conn, scale, { since })   // [{ value: { date, value } }]
   derivedByDate = Map(date → value)
   existing = state.entriesByTracker[cur.uri] || []
@@ -2129,11 +2138,14 @@ try:
   for (date, value) in derivedByDate:
     if manualDates.has(date): continue             // never overwrite a manual log (same rkey)
     prev = autoByDate.get(date)
+    if isLeft(date, value, prev): continue         // a capped read only (below)
     if !prev || Number(prev.value.value) !== Number(value): puts.push({ date, value, backfill: date < connectedDate })
-  if !history || !capped:
+  if live?.collection && (!capped || (recount && edge)):   // disconnected meanwhile: nothing is taken away
     for date in autoByDate.keys():
       if !history && date < connectedDate: continue   // forward never prunes pre-connect history
+      if edge && date <= edge: continue
       if !derivedByDate.has(date): deletes.push(date)
+  _recount.delete(cur.uri)
   if no puts and no deletes: { ok: true, capped, changed: 0 }
   if !currentTracker(cur.uri): { ok: false }
   nextAuto = Map(autoByDate)
@@ -2143,20 +2155,37 @@ try:
   persist()
   { ok: true, capped, changed: puts.length + deletes.length }
 catch: { ok: false }          // transient; next resync retries
-finally: _syncing.delete(cur.uri)
+finally: _syncing.delete(cur.uri); if changedMeanwhile: syncConnectedTracker(cur)   // not waited for
 ```
 
+- **A read cut short** (`capped`) proves nothing about the day it stopped in
+  (`reachedDay`: the latest day among the last 10 records read, as any one may
+  be dated back) or the days before. `isLeft`: no such day known → every day;
+  that day itself → left; a day before it → left, but for one an import finds
+  that isn't held yet; a `distinct` count that isn't a recount → up to the last
+  day counted a day may only come down, since a value first seen before what
+  was read looks new on the next day it comes up. No counted day is taken away,
+  except one read whole when the owner has just changed what is counted
+  (settings say "Saving counts the days since … again, the new way.").
+  Swift: `AutoEntryDiff.Cut` and `Mode.leaves`, `store.recounts`.
+
 - Forward mode runs after EVERY landed load for every connected tracker,
-  sequentially (`syncAllConnections`).
-- History (backfill) mode is additive when `capped` (a paging cap); when the
+  sequentially (`syncAllConnections`), an archived one left out: it catches up
+  with the first sync after it is unarchived. An archived tracker isn't synced
+  by any other way either, and an import into one is refused with the archived
+  toast.
+- History (backfill) mode only adds when `capped` (a paging cap); when the
   whole collection was read it also deletes auto days that no longer count.
+- Disconnected while an import reads, the days it counted are kept (they are
+  the owner's logs now), none is taken away, and nothing is stamped: writing
+  `backfilledAt` would connect the tracker again.
 - Given records (P10, D-31). `given` is the source's record VALUES, already
   read by the caller (a Books or Films page reads the whole collection, so
   it isn't read twice); anything not an array reads the collection as
   before. Every other step is the same: the same guards, the same
   `_syncing` de-dupe (a second sync of the same tracker while one runs
   answers `{ ok: false }`), the same derive and diff. `givenCapped` stands
-  for the read's cap, so a capped history sync stays additive.
+  for the read's cap, so a capped history sync takes no day away.
 - `syncLibraryCount(tracker, records, { capped = false })` (P10): the count
   sync for a Books or Films tracker (14 §2.10 calls it, from the library
   store's read). `cur = currentTracker(tracker?.uri) || tracker`; no `cur`,
@@ -2190,7 +2219,8 @@ finally: _syncing.delete(cur.uri)
   prev?.collection === connection?.collection`; `connectedAt = same &&
   prev?.connectedAt ? prev.connectedAt : nowIso()`; `conn = { ...connection,
   connectedAt }`; if same and `prev.backfilledAt` and the new one has none, keep
-  it; `await updateTracker(tracker, { connection: conn })`; `await
+  it; if `prev` counted something else (another definition), `_recount.add(uri)`;
+  `await updateTracker(tracker, { connection: conn })`; `await
   refreshConnection(tracker)`.
 - Manual writers refuse connected trackers (`hasConnection(current || passed)`
   = `!!tracker?.value?.connection?.collection`): `logNumber`, `editDay`,
@@ -2207,8 +2237,9 @@ finally: _syncing.delete(cur.uri)
 
 ### 2.12 Auto-share hooks
 
-`maybeAutoShare(tracker, { isNew, note, valueScaled, prevMaxScaled })`,
-wrapped in try/catch that swallows everything:
+`maybeAutoShare(tracker, { isNew, rkey, valueScaled, prevMaxScaled })`,
+wrapped in try/catch that swallows everything, and `sendWaitingShares()`
+(below) after it whatever it decided:
 
 ```
 if !isNew || !agent || !did: return
@@ -2218,22 +2249,42 @@ if preferences.value.autoShareEnabled === false: return           // global paus
 if hasConnection(cur) || cur.value.archivedAt: return
 if spaceOf(cur): return                                           // hard stop
 entries = state.entriesByTracker[tracker.uri] || []
-trigger = share.trigger || 'cadence'; fire = false; event = 'log'; contentOpts = { note }
-cadence: every = Math.max(1, Math.floor(share.every) || 1); fire = bumpAndShouldShare(did, uri, every).fire
+trigger = share.trigger || 'cadence'; due = null
+cadence: every = Math.max(1, Math.floor(share.every) || 1); if bumpAndShouldShare(did, uri, every).fire: due = `log:${rkey}`
 goal:    g = goalOf(cur); fromStart = g?.countFrom === 'start'                    // P9.3
          reached = substrate == 'time' || fromStart ? deriveGoalStatus(cur, entries).met === true : goalReached(cur, entries)
          latch = fromStart && g.startDate ? `goal:${stampDay(g.startDate)}` : 'goal'
-         if reached && !hasFiredMilestone(did, uri, latch): markMilestone(.., latch); fire; event = 'goal'
-         // iOS (C-243): only when goalOnBroadcast(cur) (08 §2); the web posts a private column's goal too
-record:  if valueScaled != null && prevMaxScaled > 0 && valueScaled > prevMaxScaled: fire; event = 'record'; contentOpts = { note, valueScaled }
+         if goalOnBroadcast(cur) (08 §2, C-243) && reached && !hasFiredMilestone(did, uri, latch): due = latch
+record:  if valueScaled != null && prevMaxScaled > 0 && valueScaled > prevMaxScaled: due = `record:${rkey}`
 streak:  series = substrate == 'time' ? dailyItemCounts(entries) : entries
          m = streakMilestone(habitStreak(series, habitPeriod(cur), habitTarget(cur)))
-         if m && !hasFiredMilestone(did, uri, `streak-${m}`): markMilestone; fire; event = 'streak'
-if !fire: return
-content = logShareContent(cur, { ...contentOpts, event })
-if !hasSharedBefore(did, uri): openBskyCompose({ kind: 'log', trackerUri: uri, firstRun: true, message, embed, link, ogImageUrl }); return
-await sendComposedPost(agent, did, { message, embed, ogImageUrl }); pushToast('Shared to Bluesky', 'success', 2500)
+         if m && !hasFiredMilestone(did, uri, `streak-${m}`): due = `streak-${m}`
+if !due: return
+if !hasSharedBefore(did, uri):                                    // the first is only ever offered
+  if due is a milestone's: markMilestone(did, uri, due)
+  openBskyCompose({ kind: 'log', trackerUri: uri, firstRun: true, ...dueShareContent }); return
+holdShare(did, uri, due, { entry: rkey, day: todayLocalDate(), post: generateRkey() })
 ```
+
+- **Sending what is due** (`sendWaitingShares`; Swift the same): after every
+  new log and at the end of every resync (a launch, back online, on screen
+  again), one pass at a time, online only. Each waiting post, the first due
+  first: its tracker gone for good → dropped, not loaded → left. `day` isn't
+  today, the tracker no longer posts by itself (the guards above), what it
+  says isn't so any more, or this pass has posted the same words for the
+  tracker → a log's own (`log:`, `record:`) is dropped, a milestone's is left,
+  unmarked, for the next log that finds it met. Else `sendComposedPost` with
+  the words as they are now (`dueShareContent`: the entry's note and value
+  read then) at the held `post` rkey, so it can never be there twice.
+  - Posted → a milestone is marked, the post dropped, and `Shared to Bluesky`
+    (`'success'`, 2500) said once a pass.
+  - A failure worth trying again (§2.4's `retryable`) → everything stays and
+    the pass ends, without a word.
+  - The host turns it down → marked and dropped as if posted, and
+    `` `Couldn’t share ${name || 'your log'} to Bluesky.` `` (`'error'`).
+  - It goes by itself only on the local day it became due: its words are about
+    that day ("1:30 of Focus today", "this week"), and would read as news the
+    next morning.
 
 - The goal trigger and counting from a start (P9.3, D-30). A goal with
   `countFrom: 'start'` is read by `deriveGoalStatus` (04), which leaves out
@@ -2263,14 +2314,16 @@ await sendComposedPost(agent, did, { message, embed, ogImageUrl }); pushToast('S
   backfilled row never counts). `prevMaxScaled` is only passed by number writers
   (`logNumber`: `allTimeMaxScaled(priorList)`; counter: max excluding today), so
   `'record'` can only fire for number trackers.
-- `maybeAutoShareMilestone(tracker)` (called from `toggleMilestone` when a
+- `maybeAutoShareMilestone(tracker, step)` (called from `toggleMilestone` when a
   manual step becomes done): same guards minus connection/isNew; `ms =
   milestones`, `done = count(m.done)`, `total = ms.length || 1`, `pct =
   Math.round(done / total * 100)`. Trigger `goal`: `done >= total && total > 0`
-  and not latched → latch `'goal'`, event `'goal'`. Anything else → cadence
-  (every N completions). Content: ``accountabilityPost({ name: cur.value.name ||
+  and not latched → due as `'goal'`. Anything else → cadence (every N
+  completions), due as `` `log:${step}` ``, and only while that step is ticked.
+  Content: ``accountabilityPost({ name: cur.value.name ||
   'My project', substrate: 'project', event, figure: { valueText: `${pct}%
-  complete` }, share, handle, ref })``. Then the same preview/post branch. Note
+  complete` }, share, handle, ref })``. Then the same: offered the first time,
+  held and sent after. Note
   it counts STORED `done` (linked rows never store it).
 - Swift: run the decision part synchronously on the main actor right after the
   write (the JS prefix up to the first `await` runs synchronously), and only the
@@ -2757,9 +2810,10 @@ set({ referral: { uri, cid: null, rkey: 'self', value: record } }); persist(); p
 | a private value that couldn't be saved (`addRow`, `editSplitRow`, `importWorkouts`; once while it shows) | `` `${names} wasn’t saved: it’s kept in your private space, which isn’t available here.` `` (one column) / `` `${names} weren’t saved: they’re kept in your private space, which isn’t available here.` `` (several, `a, b and c`); `which hasn’t loaded yet.` in place of `which isn’t available here.` for an edit before the parts are read (e.g. `Heart rate wasn’t saved: it’s kept in your private space, which hasn’t loaded yet.`) | error |
 | an area's private member that couldn't be saved (`sayAreaLeftOut`, `writeArea`'s stranded refusal; 08 `areas.privateUnsavedWords(names, reason)`, never deduplicated) | `` `${who} ${one ? 'wasn’t' : 'weren’t'} saved in the area: ${one ? 'it’s' : 'they’re'} kept in your private space, which ${reason === 'loading' ? 'hasn’t loaded yet' : 'isn’t available here'}.` ``; `who` the trimmed non-empty names joined `a`, `a and b`, `a, b and c`, else `A private tracker` (e.g. `Resting wasn’t saved in the area: it’s kept in your private space, which hasn’t loaded yet.`; `A private tracker wasn’t saved in the area: it’s kept in your private space, which isn’t available here.`) | error |
 | an import's private values with nowhere to go | the row words above, `which hasn’t loaded yet.` where a part can be written (a held row's part not read yet), else `which isn’t available here.` (e.g. `Average heart rate wasn’t saved: it’s kept in your private space, which isn’t available here.`) | error |
-| outbox write failed | `Couldn’t queue an offline change.` (iOS, C-241: only for a change neither stored nor on its way) | error |
+| outbox write failed | `Couldn’t queue an offline change.` (C-241, the web too: only for a change neither stored nor on its way) | error |
 | archived tracker | `This tracker is archived. Unarchive it to log.` | info |
-| auto-share posted | `Shared to Bluesky` | success, 2500 |
+| auto-share posted (once a pass) | `Shared to Bluesky` | success, 2500 |
+| auto-share turned down by the host | `` `Couldn’t share ${name \|\| 'your log'} to Bluesky.` `` | error |
 | connected tracker | `It logs itself from another app, so there’s nothing to log by hand.` | info |
 | guardrail | `checkGuardrail(...).message` (e.g. `Below the minimum of 2 km`) | info |
 | stop, local clock orphaned | `This clock’s tracker is gone, so its session wasn’t saved.` | info, 4000 |
@@ -2807,7 +2861,8 @@ gates them on `preferences.haptics !== false` and reduced motion.
   and de-duplicated on read. Keyboard shortcuts: `localStorage[key] !== '0'`.
 
 **`shareStore`**: see §1.17. Device-local on purpose (never a PDS record): each
-device paces its own cadence; the counters are per DID.
+device paces its own cadence; the counters are per DID. A post that is due
+waits in it until it has gone (§2.12).
 
 ### 2.23 `spaceStore` rules
 
@@ -3132,16 +3187,7 @@ async function enqueueBatch(items) {
     ops.push({ key: outbox.opKey(did, it.collection, it.rkey, dest), id: newOpId(), did, type: 'put', collection: it.collection, rkey: it.rkey, record: it.record, space: dest, ts, ...extra })
   }
   if (!ops.length) return
-  ops.forEach(journalWrite)
-  try {
-    await addStamped(ops)
-  } catch {
-    ops.forEach(journalForget)
-    pushToast('Couldn’t queue an offline change.', 'error')
-    return
-  }
-  await bumpPending()
-  scheduleFlush()
+  await enqueueOps(ops)   // journal, addStamped, the toast when offline and not stored, bumpPending, scheduleFlush
 }
 ```
 
@@ -5684,7 +5730,9 @@ a named DID; `space.putRecord` records descriptor writes. Client capability
 - Auto-share cadence integration: tracker `share { enabled true, every 3 }`;
   three new days logged → the third opens the composer with `firstRun: true`
   and posts nothing; after `markTrackerShared`, the sixth new day calls
-  `sendComposedPost` and toasts `Shared to Bluesky` (success, 2500). With
+  `sendComposedPost` and toasts `Shared to Bluesky` (success, 2500); offline,
+  or answered 5xx, it waits and goes with the next resync or log that day,
+  under the same rkey (`SharingStoreTests`, `scripts/check-sync.mjs`). With
   `preferences.autoShareEnabled == false`, a tracker in a space, a connected
   tracker or an archived tracker → no bump at all.
 - `trigger: "record"`: prior max 5, log 6 → fires with event `record`; first
@@ -5776,9 +5824,9 @@ Dec 5, Steps with no period, Laps since Dec 17), computed.
 5. Clock on a space tracker: no `timer/self` op is ever enqueued (start, stop,
    cancel, category edit); `isLocalClock() == true`.
 6. Before hydration (`status != ready`) with the tracker missing: `stopClock()`
-   keeps the clock; after a load that lacks the tracker: clears it. iOS
-   (C-242): after a load that could not read the tracker's collection it is
-   kept as well.
+   keeps the clock; after a load that lacks the tracker: clears it. After a
+   load that could not read the tracker's collection it is kept as well
+   (C-242).
 7. `restoreClock` while a clock runs → `{ ok: false }`; with an unparsable
    `startedAt` → `{ ok: false }`.
 
@@ -5854,7 +5902,10 @@ value 3.
 - History, not capped, derived `{10-13: 1, 10-15: 2, 10-17: 7}` → puts 10-13
   (`backfill: true`) and 10-17 (7); 10-15 unchanged; deletes `[10-14]` (an auto
   day the whole-collection read no longer derives); `changed: 3`.
-- History, capped, same derived → no deletes, `changed: 2`.
+- History, capped, same derived (the read stopped in an earlier day) → no
+  deletes, `changed: 2`.
+- Forward, capped, stopped in 10-15 with 10 records there, 10-18: 1 and
+  nothing on 10-17 → puts 10-18 only: 10-15 keeps its 2, 10-17 stays.
 - Tracker deleted while the source was being read → `{ ok: false }`, no ops.
 - Non-number tracker → `{ ok: false }`.
 
@@ -7603,7 +7654,7 @@ files differ:
 | Section | As built |
 |---|---|
 | §1.17, §3.8 | `createGroup` isn't built: it left a group on the host, unlisted, when a person or the name was refused. Start something together makes its group with `createGroupSteps`, as New group does (13 §8.5) |
-| §2.10 | a space's entries stay while its tracker does, however many loads fail to read them; the web drops them after three, and the next tap writes from 0 |
+| §2.10 | a space's entries stay while its tracker does, however many loads fail to read them (the web's too since 2026-12-25) |
 | §2.24, §6 Q7 | `markAllRead` skips a NaN time (C-45), which both sections left open |
 | §2.28, §2.29, §2.30 | §2.28 item 4 needs no gate check of its own: a held part makes the area's gate `ready`; `dropPart`'s branch for a part in another personal space isn't ported, there being one an account (skey `self`); a sign-out and a switch call `libraries.reset()`, a forget of another account doesn't |
 | §1.19, §2.25 #18 | signed out, the check-in setup's actions and the quick log refuse without a word (C-97) |

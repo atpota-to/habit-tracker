@@ -979,6 +979,7 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `matchesFilters` | `(rec, filters) → bool` | AND of conditions |
 | `flattenPaths` | `(obj, prefix = '', out = [], seen = 0) → [{ path, preview, array? }]` | sample fields |
 | `deriveEntries` | `(records, connection, scale = 0, { since }) → syntheticEntry[]` | records → per-day entries |
+| `reachedDay` | `(records, connection) → day \| null` | the day a capped read stopped in |
 | `cleanConnection` | `(draft) → connection \| null` | a storable connection |
 | `summarizeEntries` | `(entries, metric = 'count') → { days, total, metric }` | |
 | `looksLikeNsid` | `(s) → bool` | three or more segments |
@@ -6886,6 +6887,11 @@ preview `''`.
 
 - `toEntries(perDay, scale)`: dates sorted ascending; each
   `{ synthetic: true, rkey: `conn-${date}`, value: { date, value: toStored(perDay[date], scale) } }`.
+- `reachedDay(records, connection)`: `records` newest added first, from a read
+  that stopped at its limit → the latest `recordLocalDate` (under
+  `connection.dateField || 'createdAt'`) among the last 10, null when none of
+  them has a day. That day was read in part and the ones before it weren't;
+  the latest of ten, since any one record may be dated back (02 §2.11).
 - `deriveEntries(records, connection, scale = 0, { since })` (exact):
 
 ```
@@ -6956,6 +6962,7 @@ extension Connections {
     public static func getByPath(_ obj: JSONValue?, _ path: String?) -> JSONValue?          // nil = JS undefined
     public static func recordLocalDate(_ rec: JSONValue?, dateField: String = "createdAt", cal: JSCalendar) -> String?
     public static func localDateOf(_ iso: String?, cal: JSCalendar) -> String?
+    public static func reachedDay(_ records: [JSONValue], connection: ConnectionConfig?, cal: JSCalendar) -> String?
     public static func deriveEntries(_ records: [JSONValue], connection: ConnectionConfig?, scale: Int = 0,
                                      since: String? = nil, cal: JSCalendar) -> [SyntheticEntry]
 }
