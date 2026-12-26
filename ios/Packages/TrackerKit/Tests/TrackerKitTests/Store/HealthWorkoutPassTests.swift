@@ -164,6 +164,8 @@ import Testing
         // It is done once the host has them.
         #expect(w.device.entry(t.uri)?.receipt?.copy?.pastCopiedAt == nil)
         await goOnline()
+        store.continueHealthPast()
+        await world.settle { store.healthSession.past.task == nil }
         #expect(w.device.entry(t.uri)?.receipt?.copy?.pastCopiedAt != nil)
         // One that comes in later of a day before is only shown.
         w.health.setWorkouts([run("A", "2026-09-10"), run("late", "2026-09-12")])
@@ -394,6 +396,8 @@ import Testing
         await pass()
         #expect(stored(t).map { $0.hasSuffix(" past") } == [true, true, false])
         await goOnline()
+        store.continueHealthPast()
+        await world.settle { store.healthSession.past.task == nil }
         #expect(w.device.entry(t.uri)?.receipt?.copy?.pastCopiedAt != nil)
     }
 

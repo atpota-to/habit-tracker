@@ -379,9 +379,9 @@ import Testing
         #expect(w.device.entry(steps.uri)?.receipt?.copy?.pastCopiedAt == nil)
         world.network.isOnline = true
         world.sync.set(online: true)
+        await world.flush()
         store.continueHealthPast()
-        await world.settle { world.queued.isEmpty }
-        await world.settle()
+        await world.settle { store.healthSession.past.task == nil }
         #expect(w.device.entry(steps.uri)?.receipt?.copy?.pastCopiedAt == "2026-10-18T19:20:00.000Z")
         #expect(store.tracker(byUri: steps.uri)?.tracker.health?.backfilledAt == "2026-10-18T19:20:00.000Z")
         // Never again, whatever changed.
