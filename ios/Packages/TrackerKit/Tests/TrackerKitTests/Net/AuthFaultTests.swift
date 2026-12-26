@@ -137,7 +137,7 @@ private let home = "to.atpota.tracker://oauth/callback"
     /// A refusal that comes in while the launch is telling the screens who is signed in.
     @Test func aRefusalDuringTheLaunch() async {
         for turns in 0 ..< 12 {
-            let over = MockTransport.Answer.json(["code": "FRONTEND_SESSION_INVALID"], status: 401)
+            let over = MockTransport.Answer.json(["authenticated": false, "code": "FRONTEND_SESSION_INVALID"], status: 401)
             let rig = BFFRig(.json(BFFRig.session(a)), over, over, tokens: [a: "tok-a"], active: a)
             let stage = Stage(rig)
             let launch = Task { await stage.auth.start() }
@@ -185,7 +185,7 @@ private let home = "to.atpota.tracker://oauth/callback"
     /// moves them.
     @Test func someoneElseAfterASessionThatEnded() async {
         let sheet = MockTransport.Answer.json(["authUrl": "https://pds.test/authorize"])
-        let rig = BFFRig(.json(BFFRig.session(a)), sheet, .status(401), sheet, .json(BFFRig.session(b)), tokens: [a: "tok-a"], active: a)
+        let rig = BFFRig(.json(BFFRig.session(a)), sheet, .json(["authenticated": false], status: 401), sheet, .json(BFFRig.session(b)), tokens: [a: "tok-a"], active: a)
         let stage = Stage(rig)
         await stage.auth.start()
         stage.web.then(.address("\(home)?error=Denied"))
@@ -202,7 +202,7 @@ private let home = "to.atpota.tracker://oauth/callback"
         let refusing = Mutex(false)
         let stage = await launched { request in
             guard request.path == "/oauth/session", refusing.withLock({ $0 }) else { return nil }
-            return try MockTransport.Answer.json(["code": "FRONTEND_SESSION_INVALID"], status: 401).get()
+            return try MockTransport.Answer.json(["authenticated": false, "code": "FRONTEND_SESSION_INVALID"], status: 401).get()
         }
         for round in 0 ..< 30 {
             let over = round.isMultiple(of: 2)

@@ -149,7 +149,7 @@ struct BFFFaultTests {
     /// A trip that was refused, back to a session that is over: signed out, with nothing left of it.
     @Test func aRefusedTripBackToAnEndedSession() async {
         let rig = await BFFRig.signedIn(a, token: "tok-a", grants: BFFRig.base)
-        rig.net.enqueue(.json(["code": "FRONTEND_SESSION_INVALID"], status: 401), .json(["authenticated": false], status: 401))
+        rig.net.enqueue(.json(["authenticated": false, "code": "FRONTEND_SESSION_INVALID"], status: 401), .json(["authenticated": false], status: 401))
         #expect(await rig.client.revalidate().needsSignIn)
         #expect(await rig.client.completeSignIn(callbackURL: URL(string: "\(home)?error=Denied")!) == InitializeResult(authenticated: false))
         #expect(await rig.client.status() == AuthStatus())
@@ -174,7 +174,7 @@ struct BFFFaultTests {
     /// name, or one that is nobody's. a stays signed in as it was, its token
     /// with it, and nothing of b's is kept.
     @Test func anAddressSomebodyMadeUp() async {
-        for answer in [MockTransport.Answer.json(BFFRig.session(b)), .status(401), .json(["authenticated": false])] {
+        for answer in [MockTransport.Answer.json(BFFRig.session(b)), .json(["authenticated": false], status: 401), .json(["authenticated": false])] {
             let rig = await BFFRig.signedIn(a, token: "tok-a", grants: BFFRig.base)
             rig.net.enqueue(answer, .json(BFFRig.session(a)))
             let result = await rig.client.completeSignIn(callbackURL: URL(string: "\(home)?session=tok-x&did=\(a)")!)
@@ -225,7 +225,7 @@ struct BFFFaultTests {
 
     @Test func twoCallsThatBothFindItOver() async {
         let rig = await BFFRig.signedIn(a, token: "tok-a")
-        let over = MockTransport.Answer.json(["code": "FRONTEND_SESSION_INVALID", "error": "Invalid or expired session"], status: 401)
+        let over = MockTransport.Answer.json(["authenticated": false, "code": "FRONTEND_SESSION_INVALID", "error": "Invalid or expired session"], status: 401)
         // Two calls, and one check of the session that both wait for.
         rig.net.enqueue(over, over, over)
         let codes = await withTaskGroup(of: String?.self) { group in
@@ -281,7 +281,7 @@ struct BFFFaultTests {
         let rig = BFFRig(tokens: [a: "tok-a", b: "tok-b"], active: a) { request in
             if request.bearer == "tok-b" {
                 await gates.wait(request.path)
-                return try MockTransport.Answer.status(401).get()
+                return try MockTransport.Answer.json(["authenticated": false], status: 401).get()
             }
             return try MockTransport.Answer.json(BFFRig.session(a)).get()
         }
@@ -338,7 +338,7 @@ struct BFFFaultTests {
             if request.path == "/oauth/proxy" { return try MockTransport.Answer.json(["code": "FRONTEND_SESSION_INVALID"], status: 401).get() }
             if asked.withLock({ $0 += 1; return $0 }) > 1 {
                 await gates.wait("check")
-                return try MockTransport.Answer.json(["code": "FRONTEND_SESSION_INVALID"], status: 401).get()
+                return try MockTransport.Answer.json(["authenticated": false, "code": "FRONTEND_SESSION_INVALID"], status: 401).get()
             }
             return try MockTransport.Answer.json(BFFRig.session(a)).get()
         }

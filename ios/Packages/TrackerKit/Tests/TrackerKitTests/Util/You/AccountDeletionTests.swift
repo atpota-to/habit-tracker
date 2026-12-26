@@ -353,6 +353,14 @@ struct AccountDeletionTests {
             == ["This account has nothing in it yet. What our server and this device keep goes too. This can’t be undone."])
         #expect(lines(DeletionCounts(trackers: 11, entries: 1204, total: 1316))
             == ["11 trackers and 1,204 entries, and everything else \(Self.app) keeps in this account. This can’t be undone."])
+        // What there is none of isn't counted, and what is only in a space is something.
+        #expect(lines(DeletionCounts(trackers: 2, entries: 0, total: 2))
+            == ["2 trackers, and everything else \(Self.app) keeps in this account. This can’t be undone."])
+        #expect(lines(DeletionCounts(trackers: 0, entries: 0, total: 4)) == lines(nil))
+        let spaced = DeletionPageFacts(counts: DeletionCounts(trackers: 0, entries: 0, total: 0), hasSpaces: true)
+        #expect(AccountDeletionWords.confirmLines(spaced, locale: gb) == lines(nil))
+        #expect(AccountDeletionWords.goes(DeletionPageFacts(counts: DeletionCounts(trackers: 0, entries: 1, total: 1)), locale: gb)[0]
+            == "1 entry, your photos, and your check-ins, areas, boards and challenges")
         let grouped = DeletionPageFacts(ownGroups: [.init(name: "Crew km", people: nil)])
         #expect(AccountDeletionWords.confirmLines(grouped, locale: gb).last == "1 group you made, for everyone in it: Crew km (we couldn’t see who’s in it).")
     }
@@ -361,7 +369,7 @@ struct AccountDeletionTests {
         #expect(AccountDeletionWords.accountLede(host: "bsky.social", handle: "b")
             == "This deletes the account itself: your Bluesky, and what every other Atmosphere app keeps in it. It’s done on bsky.social’s own page, "
             + "with your password and a code by email. Make sure it says @b there, then choose Delete account. Once it’s gone, we delete what our server keeps.")
-        #expect(AccountDeletionWords.accountLede(host: nil, handle: nil).contains("on your host’s own page") && AccountDeletionWords.open("bsky.social") == "Open bsky.social")
+        #expect(AccountDeletionWords.accountLede(host: nil, handle: nil).contains("on your host’s own page, with your password and a code by email. Make sure it says your handle there") && AccountDeletionWords.open("bsky.social") == "Open bsky.social")
         #expect(AccountDeletionWords.accountStripe == "Your support through Stripe goes on billing unless you delete your \(Self.app) data first.")
         #expect(PDSHosts.accountPage(server: "bsky.social", did: Self.alex)?.absoluteString == "https://bsky.social/account")
         for none in ["", "bsky social", "https://evil.example/x?y", "me@evil.example", "evil.example/x", "evil.example?x"] {
@@ -383,6 +391,9 @@ struct AccountDeletionTests {
             == [.init("Your App Store support ends on 3 March 2027. Apple won’t bill it again.")])
         #expect(lines([SupportBill(provider: "apple", renews: false, until: "2026-12-30T12:00:00Z")])
             == [.init("Your App Store support ends on 30 December. Apple won’t bill it again.")])
+        for until in [nil, "soon"] {
+            #expect(lines([SupportBill(provider: "apple", renews: false, until: until)]) == [.init("Your App Store support is ending. Apple won’t bill it again.")])
+        }
         #expect(lines([SupportBill(provider: "patreon", renews: false)]) == [], "it has been cancelled there")
         #expect(lines([SupportBill(provider: "patreon")]) == [.init("Patreon goes on billing until you cancel there.")])
         #expect(lines(nil) == [.init("If you pay for support through the App Store or Patreon, it goes on billing until you cancel it there.", manages: true)])
@@ -409,8 +420,8 @@ struct AccountDeletionTests {
             (.hostSilent, "bsky.social isn’t answering.", true), (.refused(3), "bsky.social refused to delete 3 records.", true),
             (.refused(1), "bsky.social refused to delete 1 record.", true),
             (.deactivated, "Your account is deactivated at bsky.social, so its records can’t be deleted now. "
-                + "Reactivate it and come back, or delete the whole account there.", false),
-            (.barred, "bsky.social doesn’t let any app change this account now.", false),
+                + "Reactivate it and come back, or delete the whole account there.", true),
+            (.barred, "bsky.social doesn’t let any app change this account now.", true),
             (.scope, "Sign in again first, so \(Self.app) may delete everything it saved.", false),
             (.signedOut(canLeave: false), "Sign in again to go on.", false), (.signedOut(canLeave: true), "Sign in again to go on.", false),
             (.busy, "Something else is still saving \(Self.app) records in this account, such as another device or an agent. "
@@ -464,7 +475,7 @@ struct AccountDeletionTests {
             (.init(records: .barred), "Your records, because bsky.social doesn’t let any app change this account now. Only bsky.social can delete them."),
             (.init(records: .silent), "Perhaps your records: bsky.social didn’t answer. When it does, sign in here and choose Delete account again."),
             (.init(records: .signin), "Some records in your account. \(again)"), (.init(records: .busy), "Some records in your account. \(again)"),
-            (.init(records: .refused), "Some records in your account. \(again)"),
+            (.init(records: .refused), "Some records bsky.social refused to delete. They’re still in your account."),
             (.init(spaces: .known), "Your private spaces: they couldn’t be reached. Sign in here later and choose Delete account again."),
             (.init(spaces: .perhaps), "Any private spaces you have: they couldn’t be reached. Sign in here later and choose Delete account again."),
             (.init(other: ["habit", "target"]), "Records from an early version, which this app can’t delete: habit, target."),

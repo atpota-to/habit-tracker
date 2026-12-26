@@ -130,7 +130,7 @@ private let home = "to.atpota.tracker://oauth/callback"
 
     /// A refusal in the middle of anything reaches the screens.
     @Test func followsTheClient() async {
-        let stage = await launched(alone: true), over = MockTransport.Answer.json(["code": "FRONTEND_SESSION_INVALID"], status: 401)
+        let stage = await launched(alone: true), over = MockTransport.Answer.json(["authenticated": false, "code": "FRONTEND_SESSION_INVALID"], status: 401)
         // The call's answer, and the session check's after it.
         stage.rig.net.enqueue(over, over)
         _ = await stage.rig.refusal { _ = try await stage.rig.client.proxyCall(.GET, "a.b.c") }
@@ -188,7 +188,7 @@ private let home = "to.atpota.tracker://oauth/callback"
 
     /// Signing in again as the account you're in: nothing to swap.
     @Test func signsInAgain() async {
-        let stage = await launched(.json(["code": "FRONTEND_SESSION_INVALID"], status: 401), alone: true)
+        let stage = await launched(.json(["authenticated": false, "code": "FRONTEND_SESSION_INVALID"], status: 401), alone: true)
         await stage.auth.revalidate()
         #expect(stage.auth.needsSignIn && stage.auth.signInReason == .expired)
         stage.rig.net.enqueue(.json(["authUrl": "https://pds.test/authorize"]), .json(BFFRig.session(a)))
@@ -307,7 +307,7 @@ private let home = "to.atpota.tracker://oauth/callback"
     }
 
     @Test func row35ItDoesNotMove() async {
-        for (answer, reason) in [(MockTransport.Answer.status(401), AccountSwitch.Reason.signedOut),
+        for (answer, reason) in [(MockTransport.Answer.json(["authenticated": false], status: 401), AccountSwitch.Reason.signedOut),
                                  (.json(BFFRig.session(b, missing: true)), .reauth)] {
             let stage = await launched(answer)
             #expect(await stage.auth.switchAccount(b) == AccountSwitch(ok: false, reason: reason))
@@ -324,7 +324,7 @@ private let home = "to.atpota.tracker://oauth/callback"
     /// No answer moves it too, onto what this device knows of that account:
     /// nothing of the last one's session comes along.
     @Test func switchesOffline() async {
-        let stage = await launched(.json(["code": "OAUTH_SESSION_MISSING"], status: 401))
+        let stage = await launched(.json(["authenticated": false, "code": "OAUTH_SESSION_MISSING"], status: 401))
         await stage.auth.revalidate()
         #expect(stage.auth.needsSignIn)
         stage.rig.device.offline = true
@@ -355,7 +355,7 @@ private let home = "to.atpota.tracker://oauth/callback"
     }
 
     @Test func checksTheOthers() async {
-        let stage = await launched(.status(401))
+        let stage = await launched(.json(["authenticated": false], status: 401))
         await stage.auth.checkAccounts()
         #expect(stage.auth.accounts.map(\.signedIn) == [true, false] && stage.auth.session?.did == a)
     }
@@ -383,7 +383,7 @@ private let home = "to.atpota.tracker://oauth/callback"
 
     /// The account it would carry on as turns out to be signed out too.
     @Test func theNextSessionIsOver() async {
-        let stage = await launched(.status(200), .status(401))
+        let stage = await launched(.status(200), .json(["authenticated": false], status: 401))
         #expect(await stage.auth.logout() == SignOutResult(ok: true))
         #expect(stage.coordinator.calls == ["settleLocalClock", "resetAfterSignOut(true)"])
         #expect(!stage.auth.isAuthenticated && !stage.auth.hadSession)

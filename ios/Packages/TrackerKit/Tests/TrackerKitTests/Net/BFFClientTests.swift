@@ -174,13 +174,17 @@ struct BFFClientTests {
         #expect(rig.net.requests.isEmpty && lost.net.requests.isEmpty)
     }
 
-    /// An answer missing what it should hold. (A 2xx that isn't JSON at all is
-    /// no answer: `BFFFaultTests.aPageSignsNobodyOut`.)
+    /// An answer missing what it should hold. Our server always says
+    /// `authenticated`, yes or no: without it somebody else answered, and
+    /// nobody is signed out by it, nor anything of theirs dropped.
     @Test func thinAnswers() async {
-        let bare = BFFRig(.json([:]), tokens: [x: "tok"], active: x)
-        #expect(await bare.client.initialize().authenticated == false)
-        let refused = BFFRig(.text("<html>", status: 401), tokens: [x: "tok"], active: x)
-        #expect(await refused.client.initialize().authenticated == false)
+        for answer in [MockTransport.Answer.json([:]), .text("<html>", status: 401), .status(401), .status(400),
+                       .json(["authenticated": "false"], status: 401), .json(["code": "DATA_DELETED"], status: 401)] {
+            let rig = BFFRig(answer, tokens: [x: "tok"], active: x)
+            let result = await rig.client.initialize()
+            #expect(result.authenticated && result.offline == true && rig.tokens.token(for: x) == "tok")
+            #expect(await rig.client.deletedAccounts() == [])
+        }
         let rig = BFFRig(.json(["authenticated": true, "grants": "none", "capabilities": ["spaces": "yes"]]), tokens: [x: "tok"], active: x)
         #expect(await rig.client.initialize().session == BFFSessionInfo(did: x))
         #expect(await rig.client.grants == nil)
@@ -200,12 +204,14 @@ struct BFFClientTests {
         let reauth = AuthStatus(needsSignIn: true, signInReason: .reauth, session: session)
         let expired = AuthStatus(needsSignIn: true, signInReason: .expired, session: session)
 
-        var (status, yields, rig) = await asked(.json(["code": "OAUTH_SESSION_MISSING"], status: 401))
+        var (status, yields, rig) = await asked(.json(["authenticated": false, "code": "OAUTH_SESSION_MISSING"], status: 401))
         #expect(status == reauth && yields == [reauth])
-        (status, yields, _) = await asked(.status(401))
-        #expect(status == expired && yields == [expired])
-        (status, yields, _) = await asked(.status(400))
-        #expect(status == expired && yields == [expired])
+        for refusal in [401, 400] {
+            (status, yields, _) = await asked(.json(["authenticated": false], status: refusal))
+            #expect(status == expired && yields == [expired])
+            (status, yields, _) = await asked(.status(refusal))
+            #expect(status == AuthStatus(session: session) && yields.isEmpty)
+        }
         (status, yields, _) = await asked(.status(503))
         #expect(status == AuthStatus(session: session) && yields.isEmpty)
         (status, yields, _) = await asked(.offline)
@@ -216,7 +222,7 @@ struct BFFClientTests {
 
         // A session that is over keeps its token.
         let over = await BFFRig.signedIn()
-        over.net.enqueue(.status(401))
+        over.net.enqueue(.json(["authenticated": false], status: 401))
         await over.client.revalidate()
         #expect(over.tokens.token(for: x) == "tok")
         #expect(await over.client.sessionToken == "tok")

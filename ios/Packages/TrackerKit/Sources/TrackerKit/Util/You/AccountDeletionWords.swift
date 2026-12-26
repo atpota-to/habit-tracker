@@ -93,9 +93,9 @@ public enum AccountDeletionWords {
     /// What goes, a line each.
     public static func goes(_ f: DeletionPageFacts, locale: Locale) -> [String] {
         var lines = ["Your trackers, entries and photos, check-ins, areas, boards and challenges"]
-        if let c = f.counts, c.trackers > 0 || c.entries > 0 {
-            lines = ["\(amount(c.trackers, "tracker", "trackers", locale)), \(amount(c.entries, "entry", "entries", locale)), "
-                + "your photos, and your check-ins, areas, boards and challenges"]
+        let counted = counted(f.counts, locale)
+        if !counted.isEmpty {
+            lines = ["\(counted.joined(separator: ", ")), your photos, and your check-ins, areas, boards and challenges"]
         }
         lines.append("Your follows, likes, replies and blocks, your \(app) profile and your settings")
         if f.hasSpaces { lines.append("Your private space, and what you added to groups") }
@@ -106,6 +106,14 @@ public enum AccountDeletionWords {
         if f.isInOthersGroup { lines.append("You stay on the member list of groups you’re in until their owners remove you.") }
         if hasStripe(f.billing) { lines.append("Your support through Stripe ends. The days left aren’t refunded.") }
         return lines
+    }
+
+    /// "9 trackers", "1,204 entries": those there are any of, once a whole load
+    /// has counted them.
+    private static func counted(_ c: DeletionCounts?, _ locale: Locale) -> [String] {
+        guard let c else { return [] }
+        return (c.trackers > 0 ? [amount(c.trackers, "tracker", "trackers", locale)] : [])
+            + (c.entries > 0 ? [amount(c.entries, "entry", "entries", locale)] : [])
     }
 
     /// The groups that end for someone else; nil when there is none. One whose
@@ -144,7 +152,7 @@ public enum AccountDeletionWords {
     }
 
     public static func accountLede(host: String?, handle: String?) -> String {
-        let who = label(handle)
+        let who = handle.flatMap(AccountList.named).map { "@\($0)" } ?? "your handle"
         return "This deletes the account itself: your Bluesky, and what every other Atmosphere app keeps in it. It’s done on "
             + "\(host.map { "\($0)’s" } ?? "your host’s") own page, with your password and a code by email. Make sure it says \(who) there, "
             + "then choose Delete account. Once it’s gone, we delete what our server keeps."
@@ -171,9 +179,10 @@ public enum AccountDeletionWords {
             apple = live ? (renews: s.willAutoRenew || retrying, until: s.expiresAt) : nil
         }
         if let apple {
-            if apple.renews == false, let until = apple.until {
-                lines.append(.init("Your App Store support ends on \(day(until, now: now, locale: locale, cal: cal)). Apple won’t bill it again."))
-            } else if apple.renews != false {
+            if apple.renews == false {
+                let ends = apple.until.map { "ends on \(day($0, now: now, locale: locale, cal: cal))" } ?? "is ending"
+                lines.append(.init("Your App Store support \(ends). Apple won’t bill it again."))
+            } else {
                 lines.append(.init("Apple goes on billing your support until you cancel it.", manages: true))
             }
         }
@@ -196,16 +205,12 @@ public enum AccountDeletionWords {
 
     public static func confirmLines(_ f: DeletionPageFacts, locale: Locale) -> [String] {
         let undone = "This can’t be undone."
-        var lines: [String]
-        if let c = f.counts {
-            if c.total == 0, c.trackers == 0, c.entries == 0 {
-                lines = ["This account has nothing in it yet. What our server and this device keep goes too. \(undone)"]
-            } else {
-                lines = ["\(amount(c.trackers, "tracker", "trackers", locale)) and \(amount(c.entries, "entry", "entries", locale)), "
-                    + "and everything else \(app) keeps in this account. \(undone)"]
-            }
-        } else {
-            lines = ["Everything \(app) keeps in this account. \(undone)"]
+        let counted = counted(f.counts, locale)
+        var lines = ["Everything \(app) keeps in this account. \(undone)"]
+        if !counted.isEmpty {
+            lines = ["\(counted.joined(separator: " and ")), and everything else \(app) keeps in this account. \(undone)"]
+        } else if f.counts?.total == 0, !f.hasSpaces {
+            lines = ["This account has nothing in it yet. What our server and this device keep goes too. \(undone)"]
         }
         if let groups = groups(f.ownGroups, locale: locale) { lines.append(groups) }
         return lines
@@ -219,6 +224,8 @@ public enum AccountDeletionWords {
     // MARK: While it goes on (§13.3)
 
     public static let deleting = "Deleting your data"
+    /// What a screen reader hears as Records begins; the figure is the line.
+    public static let records = "Deleting your records."
     public static let question = "Go on deleting?"
     public static let keepOpen = "Keep \(app) open."
     public static let waits = "Deleting waits while you use another account."
@@ -290,8 +297,8 @@ public enum AccountDeletionWords {
         case .refused(let count): return "\(name) refused to delete \(amount(count, "record", "records", locale)).\(more)"
         case .deactivated:
             return "Your account is deactivated at \(middle(host)), so its records can’t be deleted now. "
-                + "Reactivate it and come back, or delete the whole account there."
-        case .barred: return "\(name) doesn’t let any app change this account now."
+                + "Reactivate it and come back, or delete the whole account there.\(more)"
+        case .barred: return "\(name) doesn’t let any app change this account now.\(more)"
         case .scope: return "Sign in again first, so \(app) may delete everything it saved."
         case .signedOut: return "Sign in again to go on."
         case .busy:
@@ -341,9 +348,9 @@ public enum AccountDeletionWords {
         let again = "sign in here and choose Delete account again"
         var lines: [String] = []
         switch left.records {
-        case .refused where left.count > 0:
+        case .refused:
             let they = left.count == 1 ? "It’s" : "They’re"
-            lines.append("\(amount(left.count, "record", "records", locale)) \(middle(host)) refused to delete. \(they) still in your account.")
+            lines.append("\(left.count > 0 ? amount(left.count, "record", "records", locale) : "Some records") \(middle(host)) refused to delete. \(they) still in your account.")
         case .deactivated:
             lines.append("Your records, because your account is deactivated at \(middle(host)). Reactivate it, \(again), "
                 + "or delete the whole account there.")
@@ -352,7 +359,7 @@ public enum AccountDeletionWords {
                 + "Only \(middle(host)) can delete them.")
         case .silent:
             lines.append("Perhaps your records: \(middle(host)) didn’t answer. When it does, \(again).")
-        case .refused, .signin, .busy:
+        case .signin, .busy:
             lines.append("Some records in your account. Sign in here and choose Delete account again.")
         case nil: break
         }

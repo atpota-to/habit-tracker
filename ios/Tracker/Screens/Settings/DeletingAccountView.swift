@@ -68,7 +68,7 @@ struct DeletingAccountView: View {
     /// What a change to a state is told as.
     static func said(_ stage: DeletionStage, _ model: AccountDeletionModel, _ clock: any StoreClock) -> String {
         AccountDeletionWords.line(stage, host: model.hostName, tries: model.tries, now: clock.now(), locale: clock.locale, cal: clock.cal)
-            ?? (stage == .question ? AccountDeletionWords.question : AccountDeletionWords.deleting)
+            ?? (stage == .question ? AccountDeletionWords.question : AccountDeletionWords.records)
     }
 
     private var handle: String? {
