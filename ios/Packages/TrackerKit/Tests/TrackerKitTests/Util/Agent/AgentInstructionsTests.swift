@@ -110,7 +110,7 @@ import Testing
 
     @Test func aDayWrittenAgainKeepsItsNoteAndAPhotoLosesItsPlace() {
         let said = Self.doc([]).split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        #expect(said.contains("Writing a day again replaces its **whole record**: `getRecord` it first, and keep its `note` unless I give you a new one."))
+        #expect(said.contains("Writing a day again replaces its **whole record**: `getRecord` it first, and keep its `note` unless I give you a new one. Pass the `cid` you read as `swapRecord`: a write refused with `InvalidSwap` met a change made since, so read the day again."))
         #expect(said.contains("Before you upload a picture, here or on a dataset row, take out of the file where it was taken (its EXIF location): anyone can download it."))
     }
 
