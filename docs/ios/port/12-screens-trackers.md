@@ -3048,7 +3048,8 @@ repeats no count.
    unit (`.keyboardType(.decimalPad)`; on an iPad `.numbersAndPunctuation`,
    as every number field); text → a text field (max 300). With
    one field per side the field labels hide (the legend names the side).
-   Errors after a try: `A number, like 12 or 7.5` on the bad field;
+   Errors after a try: `A number, like 12 or 7.5` on the bad field (`like 12
+   or 7,5` where the reader writes it so; `RoundFormState.notANumber(locale)`);
    nothing typed: `Type a score first.` (alert line). Submit `+ Add round
    {n}` (secondary, busy `Saving`) → `addGameRound`; on success the form
    clears and focus returns to its first field. No round fields: `This game
@@ -7189,3 +7190,11 @@ picks and bounds move with the precision; a hand-built connection, C-256), and
 §11.7's toast. The second round: the unit beside a 1 in the goal's and a
 target's steppers (§10.6), and a figure typed as the viewer's locale writes it
 (04 §2.12.1). The log rows above quote the older words.
+
+## Update log (2026-12-26: the web's last round)
+
+`../web-faults.md` §2; 00 C-274. Here: every figure on these screens is in the
+reader's signs, a field being typed in holds a plain one; a round's words
+(§8.4's `RoundForm`), the import's privacy line (`importPrivacyNote(_:viewer:)`),
+and a tracker's page and an area's, gone back past once it is deleted (00
+C-270, the web too now).

@@ -3325,8 +3325,9 @@ A daily count against its target, "5/8". D5 and DD3 "Water".
   no arc at 0; a full circle at ≥ 1; `frac = max > 0 ? clamp(value/max, 0, 1) :
   0`. Centre: "5" display 22 at 800 `ink` with "/8" at 14 in `l.ink`.
 - Text alternative: "5 of 8 today" (with a unit: "5 of 8 glasses today").
-  The centre and the composed text print the raw numbers as JS does ("5", not
-  "5.0"; "2.5" stays "2.5"): format a `Double` with no trailing `.0`.
+  The centre and the composed text print the numbers in the reader's signs, with
+  up to six places and no zeros at the end ("5"; "2.5", "2,5" in German):
+  `formatFixed(n, 6, trim)`.
   BoardTile passes its own `label` (from the tile model), so the composed form
   is only a fallback.
 
@@ -4777,7 +4778,7 @@ system draws them; C-23, C-24)
   (nil, [], 0) → "no entries yet"; ("October", [], nil) → "October: no entries
   yet".
 - `barsText(values:, labels:, today:, pending:, format:)` (MiniBars, MiniLine),
-  `dayBoxesText(days:, noun:)`, `ringText(value:, max:, unit:)`,
+  `dayBoxesText(days:, noun:)`, `ringText(value:, max:, unit:, locale:)`,
   `trendText(values:, format:)`, `hbarText(segments:, total:)`.
 - `ledgerRowText(cells:, days:, summary:, words:)` and the `LedgerWords`
   defaults.
@@ -4849,9 +4850,12 @@ system draws them; C-23, C-24)
     an off-grid value moves by the step: 5.23 ± 0.1 → 5.33 / 5.13 (`decimals`
     2), 82.3 ± 0.5 → 82.8 / 81.8 (1), 333 ± 10 → 343 / 323 (0); a drag of
     three steps → 5.53, 83.8, 363.
-  - `stepText(step:, decimals:, format:)`: `format(step)` when `decimals ==
-    decimals(ofStep: step)` (or `decimals` is nil), else the step printed at
-    its own places (`toFixed(decimals(ofStep:))`). Vectors (default format,
+  - `text(_:step:decimals:locale:)` prints the figure in the reader's signs
+    (04 `formatFixed`); `plain(_:step:decimals:)` is what a field is filled
+    with while it is typed in: a point in every language, no grouping.
+  - `stepText(step:, decimals:, locale:, format:)`: `format(step)` when
+    `decimals == decimals(ofStep: step)` (or `decimals` is nil), else the step
+    printed at its own places (`formatFixed`, at `decimals(ofStep:)`). Vectors (default format,
     the names "\(stepText) km less"): (0.1, 2, km) → "0.1 km less" / "0.1
     km more" while the value prints "5.00"; (0.1, nil) → "0.1 km less",
     "5.0"; (0.5, 1, cm) → "0.5 cm less"; (10, 0, ml) → "10 ml less", "5";
@@ -6059,3 +6063,10 @@ text. Corrected in place: §4.1, §4.2, §6.3, §9.5, §9.12, §12's items 8 and
 number field reads a figure as the viewer's locale writes it (04 §2.12.1), and
 what reads a form's draft ends typing first (C-254). The board's inspector draws its section titles small
 on the web too (12 §7.3).
+
+## Update log (2026-12-26: the web's last round)
+
+`../web-faults.md` §2; 00 C-274, C-275. Here: the number inputs, the ring and
+their spoken names print in the reader's signs, while a field being typed in
+holds a plain figure (§9.4, §9.8, §9.11, §13), and `ConfirmSheet`'s two buttons
+answer only once it has been up for `AskedAgain.reading`, 0.6 s (13 §1.4).
