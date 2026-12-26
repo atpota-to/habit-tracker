@@ -37,21 +37,15 @@ nonisolated final class YouUITests: XCTestCase {
         return app
     }
 
-    /// Words added to the name. XCTest types as a keyboard plugged in does: an
-    /// iPad puts its own away, and brings it back at the next touch, which moves
-    /// the sheet under the finger. So that touch is one on the title.
+    /// Words added to the name. On an iPad with the keys on screen, which leaves
+    /// its keyboard and the sheet where they are (`tapKeys`).
     @MainActor private func addToName(_ words: String, in app: XCUIApplication) {
         let name = app.textFields["Name"]
         name.tap()
-        name.typeText(words)
-        guard UIDevice.current.userInterfaceIdiom == .pad else { return }
-        app.navigationBars["Edit profile"].staticTexts.firstMatch.tap()
-        _ = app.keyboards.firstMatch.waitForExistence(timeout: 3)
-        // Until the sheet stands still.
-        var last = CGRect.null
-        for _ in 0 ..< 20 where name.frame != last {
-            last = name.frame
-            _ = XCTWaiter.wait(for: [XCTestExpectation(description: "a moment")], timeout: 0.3)
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            app.tapKeys(words)
+        } else {
+            name.typeText(words)
         }
     }
 

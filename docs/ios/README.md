@@ -228,6 +228,17 @@ xcrun simctl launch --terminate-running-process booted to.atpota.tracker \
 xcrun simctl io booted screenshot <folder>/running.png
 ```
 
+On an iPad a UI test may wait 60 s before every step from some `typeText` on
+("App animations complete notification not received, will attempt to
+continue"), until the app is ended. The app is idle; XCTest's count is wrong.
+It adds one when a UIKit animation starts and takes one off when it stops.
+`typeText` is a hardware keyboard to the app, so the iPad puts its own away,
+and up to about one time in twenty an animation of that keyboard is reported
+as started twice and stopped once. A page of stock SwiftUI does it too. Where
+it costs a test, type with `app.tapKeys("…")` (`TrackerUITests/OnScreenKeys.swift`).
+The same wait with no typing before it, or on an iPhone, has another cause:
+look for it.
+
 A Debug build with no `Local.xcconfig` runs: it says sign-in isn't set up.
 Most launch arguments are the web harness's flags under the same names
 (`-fixture` is its `--variant`, `-social hold` its `--appview hold`); Apple
