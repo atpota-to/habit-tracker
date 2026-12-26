@@ -666,4 +666,14 @@ struct AccountDeletionRunnerTests {
         _ = await rig.runner.run()
         #expect(rig.stages.figures.first == 640 && rig.stages.figures.last == 640 + 23)
     }
+
+    /// A batch that went with its answer lost counts as much as any other, once.
+    @Test(arguments: [1, 201, 450], [1, 2, 9])
+    func countsABatchWhoseAnswerWasLost(entries: Int, losing: Int) async {
+        let host = Self.host(entries: entries), rig = DeletionRig(host)
+        host.edit { $0.losing = losing }
+        guard case .serverDone = await rig.finish() else { return #expect(Bool(false)) }
+        isAllGone(host)
+        #expect(rig.stages.figures.last == entries + 22 && rig.flags.read(Self.alex).flag?.deleted == entries + 22)
+    }
 }

@@ -7762,14 +7762,22 @@ shows nothing. U+2019 in `hasn’t`, `people’s`.
 
 #### 2.31.4 Sign out, names, data
 
-- `signOutWarning(pending)`: 0 → `''`; 1 →
+- `signOutWarning(pending, unkept = 0)`: 0 → `''`; 1 →
   `'One change hasn’t synced yet. It stays on this device and syncs the next time you sign in here.'`;
   n → `${n} changes haven’t synced yet. They stay on this device and sync the next time you sign in here.`
+  `unkept` of them are only in memory (02 §2.30): all of them → `One change
+  hasn’t synced yet. This device can’t keep it, and signing back in won’t
+  bring it back.` / `${n} changes haven’t synced yet. This device can’t keep
+  them, and signing back in won’t bring them back.`; some → the words above
+  for the others, then `This device can’t keep one more, and signing back in
+  won’t bring it back.` / `This device can’t keep ${n} more, and signing back
+  in won’t bring them back.` (03's `AccountList.pendingWords`, shared with the
+  switch question).
 - `hasDeviceCheckinSettings(device)`: `has(o)` = an object with some value
   that is truthy and (not an object, or an object with keys); for
   `device.checkins` or `device.later`.
 - `SIGN_OUT_DEVICE_LINE` = `'This device forgets your check-in times and anything saved for later. Signing back in won’t bring them back.'`
-- `signOutMessage(pending, hasDevice, next = null)` = the warning, the
+- `signOutMessage(pending, hasDevice, next = null, unkept = 0)` = the warning, the
   device line and (since `2ac5180`, P9.1) `carryOnWords(next)` joined by
   a space, each when it applies. `carryOnWords` is 03's
   (`utils/accounts.js`, §1.24 there): `next` → `You’ll carry on as
@@ -7779,7 +7787,7 @@ shows nothing. U+2019 in `hasn’t`, `people’s`.
   account still signed in on this device), so a sign-out that loses nothing still asks when
   another account is signed in here (13 §12.10). Swift:
   `YouSettings.signOutMessage(_ pending: Int, _ hasDevice: Bool,
-  hasHealth: Bool = false, next: AccountEntry? = nil) -> String` over 03
+  hasHealth: Bool = false, next: AccountEntry? = nil, unkept: Int = 0) -> String` over 03
   `AccountList.carryOnWords`; the caller passes the `entry` of the first
   of `AuthSession.accounts` with `signedIn` and not `active` (the web's
   `SignOut.jsx`; 13 §12.10), the account `logout()` carries on as, else
@@ -12944,6 +12952,8 @@ None of the new words has an em dash or `!`.
 Sign-out: `signOutWarning(0)` `''`; `(1)` →
 `'One change hasn’t synced yet. It stays on this device and syncs the next time you sign in here.'`;
 `(3)` → `'3 changes haven’t synced yet. They stay on this device and sync the next time you sign in here.'`.
+`(1, 1)` → `'One change hasn’t synced yet. This device can’t keep it, and signing back in won’t bring it back.'`;
+`(2, 1)` → `(1)`'s, then `' This device can’t keep one more, and signing back in won’t bring it back.'`; `(0, 2)` `''`.
 `hasDeviceCheckinSettings({ checkins: { evening: { times: ['20:30'] } }, later: {} })`
 true; `({ checkins: {}, later: {} })` false; empty entries false; Later
 alone true. `signOutMessage(0, false)` `''`; `(0, true)` →

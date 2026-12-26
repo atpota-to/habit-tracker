@@ -3,7 +3,7 @@
 // §2.30, §3.6, §3.7, §3.9, vectors §5.21, §5.37;
 // `src/state/trackerStore.js#initTrackers`, `#resetTrackers`, `#resync`,
 // `#startForegroundResync`, `#deviceClockOf`, `#forgetAccountOnDevice`;
-// `src/hooks/useAuth.js#unsyncedChanges`).
+// `src/hooks/useAuth.js#changesLeft`).
 
 import Foundation
 
@@ -64,6 +64,7 @@ public extension TrackerStore {
             }
         }
         known = snapshot.knownSlices
+        recounts = Set(snapshot.recount ?? [])
         slices = painted
         runningTimer = running
         timerConflicts = Analytics.findSessionConflicts(painted.entriesByTracker)
@@ -140,6 +141,8 @@ public extension TrackerStore {
         flushTimer?.cancel()
         flushTimer = nil
         drain = nil
+        unclearOps = []
+        clockSent = nil
         occurrencesSeen = [:]
         partsDecidedAway = []
         partsDropped = []
@@ -202,14 +205,21 @@ public extension TrackerStore {
 // MARK: - Several accounts on one device
 
 public extension TrackerStore {
-    /// `unsyncedChanges()`: sends what is queued, waiting at most `limit`, and
-    /// answers how many writes are left: what leaving the account would hold
-    /// back until it is bound again. The pass itself goes on past `limit`. 0
-    /// with no account.
-    func unsyncedChanges(limit: Duration = .seconds(4)) async -> Int {
-        guard let did else { return 0 }
+    /// `changesLeft()`: sends what is queued, waiting at most `limit`, and
+    /// answers what is left: how many writes leaving the account would hold
+    /// back until it is bound again, and how many of them this phone can't
+    /// keep. The pass itself goes on past `limit`. None with no account.
+    func changesLeft(limit: Duration = .seconds(4)) async -> ChangesLeft {
+        guard let did else { return ChangesLeft() }
         await wait(atMost: limit) { await self.flush() }
-        return outbox.count(for: did)
+        outbox.store()
+        return ChangesLeft(pending: outbox.count(for: did), unkept: outbox.unstored(for: did))
+    }
+
+    /// `unkeptChanges()`: the `unkept` of `changesLeft`, at once when
+    /// everything is stored.
+    func unkeptChanges() async -> Int {
+        outbox.isStored ? 0 : await changesLeft().unkept
     }
 
     /// Waits for `work`, `limit` at most: past that it goes on by itself.

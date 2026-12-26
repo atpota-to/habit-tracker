@@ -3,9 +3,9 @@
 // `#notImplemented`).
 //
 // Offline, no answer at all, a busy server and an answer about the session
-// (sign in again and the queue drains) are worth trying again. Every other
-// answer is about the record: the drain drops the op, since holding it would
-// hold everything queued behind it forever.
+// (sign in again and the queue drains) are worth trying again, and so is one
+// that isn't the host's word (`isUnclear`). Every other answer is about the
+// record: the drain drops the op, since it would only be refused again.
 
 import Foundation
 
@@ -27,7 +27,35 @@ public func retryable(_ error: (any Error)?, online: Bool) -> Bool {
     default: status = nil
     }
     guard let status else { return true }
-    return isTransientStatus(status)
+    return isTransientStatus(status) || isUnclear(error)
+}
+
+/// An answer that isn't the host's word on a write: what a server in front of
+/// it, or in front of the backend, says while it is away. A 404 is its word
+/// only by a name a host gives one, or in words (`isRecordNotFound`);
+/// `XRPCNotSupported` isn't one, since the backend's SDK calls a bare 404 that.
+/// A 403, 405 or 410 is its word by any name: the backend gives those that came
+/// without one its own (`backend/lib/unclear-answer.js`).
+public func isUnclear(_ error: (any Error)?) -> Bool {
+    guard let error else { return false }
+    let answer = XRPCError(error), name = answer.code ?? ""
+    if name == "HOST_UNCLEAR" { return true }
+    switch answer.status {
+    case 404: return !hostSays404.contains(name) && !answer.isRecordNotFound
+    case 403, 405, 410: return name.isEmpty
+    default: return false
+    }
+}
+
+private let hostSays404: Set<String> = [
+    "RepoNotFound", "SpaceNotFound", "AccountNotFound", "RepoTakendown", "RepoSuspended", "RepoDeactivated",
+    "AccountTakedown", "AccountDeactivated", "InvalidRequest", "InvalidSwap",
+]
+
+/// Is a read before a write worth waiting for? One without a clear answer
+/// isn't: the write asks the same host, and waits on its own answer.
+public func worthReading(_ error: (any Error)?, online: Bool) -> Bool {
+    retryable(error, online: online) && !isUnclear(error)
 }
 
 /// The host doesn't serve the method. `retryable` keeps such an op (a 501 is

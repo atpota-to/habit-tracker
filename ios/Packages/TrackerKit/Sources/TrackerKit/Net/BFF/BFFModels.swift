@@ -225,6 +225,20 @@ public enum StepUpAnswer: Sendable, Hashable {
     case authURL(URL)
 }
 
+/// What the account you're in still has queued after trying to send it.
+public struct ChangesLeft: Sendable, Hashable {
+    /// How many changes wait until it is back.
+    public var pending: Int
+    /// How many of them this phone's storage wouldn't take: they are only in
+    /// the app's memory.
+    public var unkept: Int
+
+    public init(pending: Int = 0, unkept: Int = 0) {
+        self.pending = pending
+        self.unkept = unkept
+    }
+}
+
 /// `switchTo`'s answer (03 §2.2a).
 public struct AccountSwitch: Sendable, Hashable {
     public enum Reason: String, Sendable, Hashable {
@@ -246,13 +260,17 @@ public struct AccountSwitch: Sendable, Hashable {
     public var reason: Reason? = nil
     /// With `.pending`: how many.
     public var pending: Int? = nil
+    /// With `.pending`: how many of them this phone can't keep.
+    public var unkept = 0
 
-    public init(ok: Bool, same: Bool = false, offline: Bool = false, reason: Reason? = nil, pending: Int? = nil) {
+    public init(ok: Bool, same: Bool = false, offline: Bool = false, reason: Reason? = nil, pending: Int? = nil,
+                unkept: Int = 0) {
         self.ok = ok
         self.same = same
         self.offline = offline
         self.reason = reason
         self.pending = pending
+        self.unkept = unkept
     }
 }
 

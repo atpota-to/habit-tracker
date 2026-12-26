@@ -67,6 +67,16 @@ struct AccountListTests {
             == "3 changes haven’t synced yet. They stay on this device and sync when you’re back as this account.")
         #expect(AccountList.switchPendingWords(2, AccountEntry(did: "did:plc:m", displayName: "Mira"))
             == "2 changes haven’t synced yet. They stay on this device and sync when you’re back as Mira.")
+        // Those it couldn't store go with the app's memory.
+        #expect(AccountList.switchPendingWords(1, mira, unkept: 1)
+            == "One change hasn’t synced yet. This device can’t keep it, and coming back as @mira.test won’t bring it back.")
+        #expect(AccountList.switchPendingWords(3, nil, unkept: 3)
+            == "3 changes haven’t synced yet. This device can’t keep them, and coming back as this account won’t bring them back.")
+        #expect(AccountList.switchPendingWords(3, mira, unkept: 1)
+            == "2 changes haven’t synced yet. They stay on this device and sync when you’re back as @mira.test. "
+            + "This device can’t keep one more, and coming back as @mira.test won’t bring it back.")
+        #expect(AccountList.switchPendingWords(1, mira, unkept: 5) == AccountList.switchPendingWords(1, mira, unkept: 1))
+        #expect(AccountList.switchPendingWords(0, mira, unkept: 2) == "")
         #expect(AccountList.carryOnWords(AccountEntry(did: "did:plc:j", handle: "jonas.test")) == "You’ll carry on as @jonas.test.")
         #expect(AccountList.carryOnWords(nil) == "")
     }

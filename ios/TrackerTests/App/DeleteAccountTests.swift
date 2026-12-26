@@ -289,6 +289,19 @@ import UIKit
         #expect(!c.auth.marks.isFlagged(app.alex) && c.store.did == app.alex && c.auth.marks.note == nil)
     }
 
+    /// The app went on as another account while the question was up: a press
+    /// answers for the one it was asked of, and hers isn't touched.
+    @Test func aPressAnswersForWhoItWasAskedOf() async throws {
+        let app = try await launch("-fixture default -accounts"), c = app.container, page = app.page()
+        await page.start()
+        page.ask()
+        #expect(await c.auth.switchAccount(Self.mira).ok)
+        try await wait { c.store.did == Self.mira }
+        await page.confirm()
+        #expect(!page.isAsking && page.problem == nil)
+        #expect(c.auth.marks.flags.dids().isEmpty && c.store.did == Self.mira && c.auth.session?.did == Self.mira)
+    }
+
     // MARK: While it goes on (§7)
 
     /// An intent in the app, a widget outside it and what was asked before are

@@ -61,11 +61,15 @@ public enum HealthWords {
         public var device: DeviceWord
         public var dates: DateWords
         public var spaces: Bool
+        /// Today's local day key, which a day of another year is told from; ""
+        /// where it isn't given.
+        public var today: String
 
-        public init(device: DeviceWord, dates: DateWords, spaces: Bool) {
+        public init(device: DeviceWord, dates: DateWords, spaces: Bool, today: String = "") {
             self.device = device
             self.dates = dates
             self.spaces = spaces
+            self.today = today
         }
     }
 

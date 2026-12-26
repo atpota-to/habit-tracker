@@ -5127,7 +5127,7 @@ group('delete account: whose groups, and a list that wasn’t read', () => {
     ])
     eq(lines(words(state)), [
       'Your private space, and what you added to groups',
-      '3 groups you made, for everyone in them: Crew km (2 people), Swims (we couldn’t see who’s in it), A group with no name (we couldn’t see who’s in it).',
+      '3 groups you made, for everyone in them: Crew km (2 people), Swims (we couldn’t see who’s in it), A private group (we couldn’t see who’s in it).',
       'You stay on the member list of groups you’re in until their owners remove you.',
     ])
   })

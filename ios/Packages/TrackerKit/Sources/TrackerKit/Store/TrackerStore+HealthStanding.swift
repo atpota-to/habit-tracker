@@ -19,6 +19,24 @@ public struct HealthStanding: Sendable, Hashable {
         public var firstDay: String
         /// They go back further than a copy reaches in the background.
         public var isFar: Bool
+        /// The first of those days, but for the picked workouts': what
+        /// `HealthLinkFlow.firstDayHere` agrees from. nil: there is none.
+        public var agreesFrom: String?
+        /// The picked workouts among them, by rkey (`HealthLinkFlow.pickedHere`).
+        public var picked: Set<String>
+
+        init(count: Int, firstDay: String, isFar: Bool, agreesFrom: String?, picked: Set<String>) {
+            self.count = count
+            self.firstDay = firstDay
+            self.isFar = isFar
+            self.agreesFrom = agreesFrom
+            self.picked = picked
+        }
+
+        /// With no picked workout among them.
+        init(count: Int, firstDay: String, isFar: Bool) {
+            self.init(count: count, firstDay: firstDay, isFar: isFar, agreesFrom: firstDay, picked: [])
+        }
     }
 
     public var tracker: TrackerRef
@@ -39,6 +57,8 @@ public struct HealthStanding: Sendable, Hashable {
     /// leaves where they are.
     public var otherCopies: Int
     public var earlier: Earlier?
+    /// How far back it goes here; nil when it reads nothing here.
+    public var past: HealthPastStanding?
     public var flags: HealthFlags
     public var device: DeviceWord
 

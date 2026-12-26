@@ -398,6 +398,10 @@ async function main() {
     id(w.ann, 'new.example');
     await w.write();
     same(seen, ['write someone.example', 'trackerapp_entry_records {"handle":"new.example"}'], 'a row still waiting is written before its handle is changed');
+    seen.length = 0;
+    const waits = Array.from({ length: 500 }, (_, i) => id(w.ann, `n${i}.example`)).filter(Boolean).length;
+    await w.write();
+    same([waits, seen.at(-1), seen.length < 5], [2, 'trackerapp_entry_records {"handle":"n499.example"}', true], 'of many changes at once the first is made, and the newest');
   });
 
   await group('a notification goes with the record it is of', async () => {

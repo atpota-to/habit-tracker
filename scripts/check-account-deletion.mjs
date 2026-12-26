@@ -849,6 +849,17 @@ async function model() {
     same(f(err(403, 'SCOPE_MISSING', { base: false }), { batch: true }), { next: 'skip' }, 'an early one')
     for (const [codes, kind] of [[['RepoDeactivated', 'AccountDeactivated'], 'deactivated'], [['RepoSuspended', 'RepoTakendown', 'RepoNotFound', 'AccountTakedown'], 'barred']]) for (const c of codes) same(f(err(400, c)), { next: 'stop', kind, leave: true }, c)
     same([f(err(400, 'InvalidRequest'), { batch: true }).next, f(err(500, ''), { batch: true, tries: 3 }).next, f(err(500, ''), { batch: true, tries: 2 }).next], ['singles', 'singles', 'retry'], 'a batch')
+    for (const [status, name] of [[404, 'a page'], [400, 'a 410, as the SDK numbers it']]) same([1, 2, 3].map((tries) => f(err(status, 'HOST_UNCLEAR'), { batch: true, tries }).next), ['retry', 'retry', 'singles'], `${name} from in front of the host`)
+  })
+  await check('what a server in front of the host says while it is away refuses nothing (§5.4)', () => {
+    const f = M.afterFailure
+    const away = [err(404, 'HOST_UNCLEAR'), err(403, 'HOST_UNCLEAR'), err(410, 'HOST_UNCLEAR'), err(403), err(404), err(404, 'XRPCNotSupported'), err(405), err(410, '')]
+    for (const e of away) {
+      same([1, 2, 3].map((tries) => f(e, { batch: true, tries }).next), ['retry', 'retry', 'singles'], `a batch, ${show(e)}`)
+      same([M.isHostsNo(e), M.saysGone(e)], [false, false], show(e))
+    }
+    for (const e of [err(404, 'SpaceNotFound'), err(403, 'NotAuthorized'), err(400, 'InvalidRequest')]) same([M.isHostsNo(e), M.saysGone(e)], [true, true], show(e))
+    for (const e of [err(401), err(408), err(429), err(500), err(403, 'SCOPE_MISSING'), err(400, 'RepoDeactivated'), err(400, 'RepoTakendown'), {}]) same(M.saysGone(e), false, show(e))
   })
   await check('what follows each answer of our server (§9.1)', () => {
     const f = M.afterServerFailure
@@ -1537,6 +1548,38 @@ async function scenes(app) {
       same([...s.a.spaces.keys()], [s.S.made], 'the group it wouldn’t delete')
     },
   )
+
+  // A host that no longer lists a space this device knew of is asked by its address.
+  for (const [says, body, gone] of [['there is no such space', { code: 'SpaceNotFound' }, true], ['nothing, a server in front of it does', {}, false], ['the account is deactivated', { code: 'RepoDeactivated' }, false]]) {
+    await spaces(
+      `one the host doesn’t list, of which it says ${says}: ${gone ? 'gone' : 'not gone'}`,
+      Object.assign(
+        (s) => {
+          if (gone) s.a.spaces.delete(s.S.personal)
+          s.w.fault = (i, call) => {
+            if (call.xrpc?.endsWith('deleteSpace') && call.body.space === s.S.personal) return () => ({ status: 404, body: { success: false, error: 'No', ...body } })
+            if (!call.xrpc?.endsWith('listSpaces')) return null
+            const answer = s.w.serve(call)
+            answer.body.data.spaces = answer.body.data.spaces.filter((x) => x.uri !== s.S.personal)
+            return () => answer
+          }
+        },
+        { known: cached },
+      ),
+      (s, out) => {
+        same(out.problems.length > 0, !gone, 'it said something')
+        same(out.note.left.spaces, gone ? null : 'known', 'what is left')
+      },
+    )
+  }
+  await check('a server in front of the host turns a few deletes back: tried again, and nothing was refused', async () => {
+    const s = arm(setting(app))
+    let turns = 4
+    s.w.fault = (i, call) => (/repo[.](applyWrites|deleteRecord)$/.test(call.xrpc || '') && turns-- > 0 ? () => ({ status: 403, body: { success: false, error: 'No clear answer', code: 'HOST_UNCLEAR' } }) : null)
+    const out = await person(s)
+    ended(s, out)
+    same(out.problems, [], 'what it said')
+  })
 
   for (const [status, code] of [[500, 'SERVER_DELETE_FAILED'], [503, 'not_configured'], [503, 'VALIDATION_TRANSIENT_ERROR'], [400, 'BAD_REQUEST'], [415, 'UNSUPPORTED_MEDIA_TYPE'], [503, 'HOST_UNREACHABLE']]) {
     await check(`our server says ${code}: it says so, and tries again`, async () => {

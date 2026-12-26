@@ -79,8 +79,11 @@ public extension TrackerStore {
         // Disconnected meanwhile, what it counted is kept and none of it is
         // taken away: the days are the owner's now.
         if live == nil { ops.removeAll { if case .delete = $0 { true } else { false } } }
-        recounts.remove(current.uri)
-        guard !ops.isEmpty else { return ConnectionSyncResult(ok: true, capped: read.capped, changed: 0) }
+        let wasRecount = recounts.remove(current.uri) != nil
+        guard !ops.isEmpty else {
+            if wasRecount { persist() }
+            return ConnectionSyncResult(ok: true, capped: read.capped, changed: 0)
+        }
 
         let entry = TrackerCollection.entry
         var rows = Dictionary(entries(for: current.uri).map { ($0.rkey, $0) }, uniquingKeysWith: { _, last in last })
@@ -89,10 +92,10 @@ public extension TrackerStore {
             switch op {
             case .delete(let rkey, _):
                 rows[rkey] = nil
-                items.append(BatchItem(type: .delete, collection: entry.nsid, rkey: rkey, space: current.spaceURI))
+                items.append(BatchItem(type: .delete, collection: entry.nsid, rkey: rkey, space: held.spaceURI))
             case .put(let day):
-                let value = connectedEntry(day, of: current, connectedDay: connectedDay)
-                rows[day.rkey] = record(entry, day.rkey, value, space: current.spaceURI, author: did)
+                let value = connectedEntry(day, of: held, connectedDay: connectedDay)
+                rows[day.rkey] = record(entry, day.rkey, value, space: held.spaceURI, author: did)
                 items.append(BatchItem(type: .put, collection: entry.nsid, rkey: day.rkey, record: value))
             }
         }
@@ -195,6 +198,7 @@ public extension TrackerStore {
     /// Stops counting. What was counted stays: they are real logs, the owner's
     /// to edit or delete, and the tracker takes logs by hand again.
     func disconnectTracker(_ tracker: RepoRecord) {
+        recounts.remove(tracker.uri)
         updateTracker(tracker, ["connection": .remove])
     }
 

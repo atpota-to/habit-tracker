@@ -169,6 +169,26 @@ import Testing
         #expect(outbox.store() && file.appends == appends, "nothing waits")
     }
 
+    /// How many of an account's changes would go with the app.
+    @Test func whatTheLogMisses() throws {
+        let outbox = try file.open()
+        let a = V.op("A", "entry", "e1", ts: 1), b = V.op("B", "entry", "e1", ts: 2)
+        let c = V.op("C", "entry", "e2", ts: 3), d = V.op("D", "timer", "self", ts: 4)
+        try outbox.add(a)
+        #expect(outbox.unstored(for: V.me) == 0)
+        file.failsWrites = true
+        try outbox.add([b, c, d])
+        #expect(outbox.unstored(for: V.me) == 3 && outbox.unstored(for: "did:plc:b") == 0, "the newer one of a record too")
+        try outbox.delete(key: d.key)
+        #expect(outbox.unstored(for: V.me) == 2)
+        file.failsWrites = false
+        #expect(outbox.store() && outbox.unstored(for: V.me) == 0 && outbox.count(for: V.me) == 2)
+        // Sent since, and only its removal is missing: nothing would be lost.
+        file.failsWrites = true
+        try outbox.delete(key: b.key)
+        #expect(!outbox.isStored && outbox.unstored(for: V.me) == 0)
+    }
+
     /// With no room for another line the queue is written over the log's own.
     /// The first version is in it, and the second has been sent: a launch must
     /// not send the first one over that.

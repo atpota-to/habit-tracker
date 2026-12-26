@@ -41,8 +41,8 @@ import Synchronization
     private(set) var calls: [String] = []
     /// What `settleLocalClock` answers.
     var clockSettles = true
-    /// How many changes `flushPending` finds left.
-    var pending = 0
+    /// What `flushPending` finds left.
+    var left = ChangesLeft()
     /// Accounts whose snapshot holds a clock running only here.
     var clocks: Set<String> = []
     /// Runs inside `switchStores`, before it returns.
@@ -58,10 +58,12 @@ import Synchronization
     func resetAfterSignOut(carryOn: Bool) async { calls.append("resetAfterSignOut(\(carryOn))") }
     func spacesNeedRefresh() { calls.append("spacesNeedRefresh") }
 
-    func flushPending() async -> Int {
+    func flushPending() async -> ChangesLeft {
         calls.append("flushPending")
-        return pending
+        return left
     }
+
+    func unkeptChanges() async -> Int { left.unkept }
 
     func switchStores(to did: String) async {
         calls.append("switchStores(\(did))")

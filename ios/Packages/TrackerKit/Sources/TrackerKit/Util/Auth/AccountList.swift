@@ -227,14 +227,29 @@ public enum AccountList {
         signedInCount > 1 ? "\(signedInCount) signed in" : ""
     }
 
-    /// Leaving an account with changes still queued: they wait on this device
-    /// for it. `""` with none.
-    public static func switchPendingWords(_ pending: Int, _ from: AccountEntry?) -> String {
+    /// Leaving with `pending` changes still queued. They stay on this device
+    /// and sync `when`, but for the `unkept` of them its storage wouldn't take:
+    /// those go with the app's memory, and `back` is what won't bring them
+    /// back. `""` with none.
+    static func pendingWords(_ pending: Int, unkept: Int, when: String, back: String) -> String {
         guard pending > 0 else { return "" }
+        let lost = min(pending, max(0, unkept)), kept = pending - lost
+        let waiting = kept > 0 ? kept : lost
+        var out = [waiting == 1 ? "One change hasn’t synced yet." : "\(waiting) changes haven’t synced yet."]
+        if kept > 0 { out.append(kept == 1 ? "It stays on this device and syncs \(when)." : "They stay on this device and sync \(when).") }
+        if lost > 0 {
+            let them = lost == 1 ? "it" : "them"
+            let what = kept > 0 ? "\(lost == 1 ? "one" : "\(lost)") more" : them
+            out.append("This device can’t keep \(what), and \(back) won’t bring \(them) back.")
+        }
+        return out.joined(separator: " ")
+    }
+
+    /// Switching away with changes still queued: they are kept for this
+    /// account. `""` with none.
+    public static func switchPendingWords(_ pending: Int, _ from: AccountEntry?, unkept: Int = 0) -> String {
         let who = from.map(accountLabel) ?? "this account"
-        return pending == 1
-            ? "One change hasn’t synced yet. It stays on this device and syncs when you’re back as \(who)."
-            : "\(pending) changes haven’t synced yet. They stay on this device and sync when you’re back as \(who)."
+        return pendingWords(pending, unkept: unkept, when: "when you’re back as \(who)", back: "coming back as \(who)")
     }
 
     /// Signing out while another account is signed in here; `""` without one.

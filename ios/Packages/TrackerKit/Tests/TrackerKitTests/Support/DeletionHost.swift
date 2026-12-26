@@ -45,6 +45,8 @@ final class DeletionHost: Sendable {
         var servedKept = false
         var answer = DeletionAnswer(support: .init())
         var limits: [RateLimit] = []
+        /// This many batches from now on are done, and their answers lost.
+        var losing = 0
         var servesSpaces = true
     }
 
@@ -206,6 +208,10 @@ final class DeletionHost: Sendable {
                         throw XRPCError(status: 400, code: "SpaceNotFound", message: "Space not found")
                     }
                 default: throw XRPCError(status: 501, code: "MethodNotImplemented", message: "Method Not Implemented: \(nsid)")
+                }
+                if nsid == "com.atproto.repo.applyWrites", state.losing > 0 {
+                    state.losing -= 1
+                    throw XRPCError(status: nil, code: nil, message: "The network connection was lost.")
                 }
                 return ([:], state.limits.isEmpty ? nil : state.limits.removeFirst())
             }
