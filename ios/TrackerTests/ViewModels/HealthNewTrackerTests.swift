@@ -71,10 +71,10 @@ import TrackerKit
         }
 
         /// How far back, as it says by itself.
-        func answer(_ sheet: HealthLinkModel) async throws {
+        func answer(_ sheet: HealthLinkModel, after others: Int = 0) async throws {
             try await wait { sheet.isClosed || sheet.flow.step == .outcome || sheet.flow.step == .history }
             if sheet.flow.step == .history {
-                #expect(made.isEmpty)
+                #expect(made.count == others)
                 sheet.choosePast()
             }
         }
@@ -89,7 +89,7 @@ import TrackerKit
         #expect(link["metric"] == "steps" && link["direction"] == "read" && link["publish"] != true)
         #expect(rig.store.healthStanding(steps).isUsedHere)
         // No outcome is drawn while the sheet goes: the toast says it.
-        #expect(model.linking?.isClosed == true && model.linking?.page == .waiting)
+        #expect(model.linking?.isClosed == true && model.linking?.page == .history)
         #expect(rig.toast == "Steps is ready. It fills in from Apple Health on this \(device).")
         #expect(rig.app.router.flow == nil && rig.app.router.path(of: .trackers) == [.tracker(uri: steps.uri, suffix: nil)])
         // Read into this device's file, and not into the account.
@@ -100,7 +100,7 @@ import TrackerKit
         #expect(rig.made.count == 1)
     }
 
-    /// What was asked before isn't asked again: it is made at once.
+    /// What was asked before isn't asked again: only how far back is.
     @Test func nothingLeftToAsk() async throws {
         let rig = try await Rig(), first = rig.ready("steps")
         try await rig.create(first)
@@ -108,7 +108,9 @@ import TrackerKit
         rig.store.applyHealth(HealthApply(choice: nil, linkIn: .record), to: rig.made[0].uri)
         let again = rig.ready("steps", name: "Steps again")
         await again.create()
-        #expect(again.linking == nil)
+        let sheet = try #require(again.linking)
+        #expect(sheet.flow.step == .history && rig.made.count == 1)
+        try await rig.answer(sheet, after: 1)
         try await rig.wait { rig.made.count == 2 }
     }
 
@@ -244,7 +246,7 @@ import TrackerKit
         let sheet = try #require(model.linking)
         model.leave()
         sheet.send(.continueToSystem)
-        try await rig.wait { sheet.isClosed || sheet.flow.step == .outcome }
+        try await rig.answer(sheet)
         try await Task.sleep(for: .milliseconds(200))
         #expect(rig.made.isEmpty)
     }

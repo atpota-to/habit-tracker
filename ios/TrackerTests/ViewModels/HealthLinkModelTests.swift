@@ -203,7 +203,8 @@ import TrackerKit
             Issue.record("Nothing says what is shared")
             return
         }
-        #expect(try rig.standing("Weight").entry?.limitedFrom == from && sheet.outcome.notes.count == 1)
+        // The step said so already.
+        #expect(try rig.standing("Weight").entry?.limitedFrom == from && sheet.outcome.notes.isEmpty)
     }
 
     // MARK: Copying
@@ -338,7 +339,8 @@ import TrackerKit
     @Test func aLimitIsSaidOnce() async throws {
         let rig = try await Rig("-fixture default -health history-limited"), sheet = try await rig.askHowFar("Weight"), weight = try #require(sheet.preset)
         let at = try #require(sheet.history)
-        #expect(at.step.limitedFrom == "2026-09-21" && at.cards.map(\.range) == [.start, .year, .day] && at.cards[1].firstDay == "2026-09-21")
+        #expect(at.step.limitedFrom == "2026-09-21" && at.cards.map(\.range) == [.start, .year, .day])
+        #expect(at.cards[1].firstDay == at.step.first && at.step.first.map { $0 >= "2026-09-21" } == true)
         #expect(HealthWords.pastNotes(at.step, weight, tracker: "Weight", rig.tools.words) == [HealthWords.limited(weight, from: "2026-09-21", rig.tools.words)])
         sheet.choosePast()
         #expect(try sheet.outcome.notes.isEmpty && rig.standing("Weight").entry?.limitedFrom == "2026-09-21")
@@ -428,10 +430,11 @@ import TrackerKit
         let rig = try await Rig(Self.years), uri = try rig.tracker("Weight").uri
         func copied() -> Int { rig.store.entries(for: uri).count { jsTruthy($0.value["auto"]) } }
         try await rig.linked()
+        try await rig.wait { rig.store.readEntries(for: uri).count > 40 }
         var sheet: HealthLinkModel? = try rig.open(.change, "Weight")
         sheet?.send(.setDestination(.tracker))
         await sheet?.askFirst()
-        #expect(sheet?.flow.step == .confirmCopy)
+        #expect(sheet?.flow.step == .confirmCopy && sheet?.flow.firstDayHere != nil)
         sheet?.send(.setCopyPast(true))
         // Another window has one open too.
         var other: HealthLinkModel? = try rig.open(.stop, "Weight")
@@ -491,8 +494,10 @@ import TrackerKit
         // The explainer's only way out is Apple's sheet.
         away.send(.cancel)
         #expect(!away.isClosed && heard.isEmpty)
-        try await settle(away) { away.isClosed || away.flow.step == .outcome }
-        away.send(.done)
+        try await settle(away) { away.flow.step == .history }
+        #expect(heard.isEmpty)
+        away.choosePast()
+        #expect(away.isClosed)
         #expect(heard.count == 1 && heard[0].0?.choice == choice && heard[0].0?.receiptRequest != nil)
         #expect(rig.store.trackers.allSatisfy { $0.tracker.name != "Steps" })
 
