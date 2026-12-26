@@ -3334,6 +3334,37 @@ async function runAreaCases(store) {
     A.loadPartLeft = (spaces[PERS][TC.folderPart] || []).map(([k, v]) => [k, v.members])
     pds.failFolderParts = false
 
+    // ---- the last private tracker taken out before the parts are read, and its Undo
+    const snapshotOnly = async () => {
+      world()
+      mem.clear()
+      pds.failFolderParts = false
+      await signIn()
+      await run(() => store.setAreaMembers(body(), [RUN, RESTING]))
+      pds.failFolderParts = true
+      await signIn()
+    }
+    await snapshotOnly()
+    A.takeOut = { read: S().folderPartsAt != null, order: store.areaMembersOf(body()).order, prior: store.folderPartOf(body())?.value }
+    A.takeOutRun = await run(() => store.setAreaMembers(body(), [RUN]))
+    A.takeOutGate = [store.areaGateFor(body()), store.areaGateFor(home())]
+    A.takeOutUndo = await run(() => store.setAreaMembers(body(), A.takeOut.order))
+    A.takeOutAfter = { members: store.areaMembersOf(body()).order, part: store.folderPartOf(body())?.value, host: (spaces[PERS][TC.folderPart] || []).find(([k]) => k === 'body')?.[1] }
+    await snapshotOnly()
+    A.takeOutBoth = await run(async () => {
+      await store.setAreaMembers(body(), [RUN])
+      return store.setAreaMembers(body(), A.takeOut.order)
+    })
+    await snapshotOnly()
+    await run(() => store.setAreaMembers(body(), [RUN]))
+    A.takeOutDel = await run(() => store.deleteFolder(body()))
+    // Another session never knows it: it waits for the parts again.
+    await snapshotOnly()
+    await run(() => store.setAreaMembers(body(), [RUN]))
+    await signIn()
+    A.takeOutLater = store.areaGateFor(body())
+    pds.failFolderParts = false
+
     // ---- spaces off with a part held: the copy here follows a move; delete and Undo never queue it
     world()
     mem.clear()
@@ -4307,6 +4338,27 @@ if (!storeSkipped) {
       eq(A.noPersLoaded, true)
       eq(A.noPers, { read: true, parts: 0, gate: 'unavailable', privateRead: true })
     })
+  })
+
+  group('the store: the last private tracker taken out before the parts are read', () => {
+    check('the part held goes, as before', () => {
+      eq([A.takeOut.read, A.takeOut.order], [false, [RUN, RESTING]])
+      eq(ops(A.takeOutRun), [['delete', FP, 'body', PERS]])
+    })
+    check('its Undo is not refused: the part comes back whole, with when it was made', () => {
+      eq(A.takeOutGate, ['ready', 'loading'], 'this area’s part is known gone; another’s still waits to be read')
+      eq([A.takeOutUndo.got, A.takeOutUndo.said], [{ ok: true, refused: [] }, []])
+      eq(ops(A.takeOutUndo), [['put', FP, 'body', PERS]])
+      eq(A.takeOutAfter.members, [RUN, RESTING])
+      eq([A.takeOutAfter.part?.members, A.takeOutAfter.part?.createdAt], [[RUN, RESTING], A.takeOut.prior.createdAt])
+      eq(A.takeOutAfter.host?.members, [RUN, RESTING], 'and on the host')
+    })
+    check('the same with the delete not sent yet', () => {
+      eq([A.takeOutBoth.got, A.takeOutBoth.said], [{ ok: true, refused: [] }, []])
+      eq(ops(A.takeOutBoth), [['put', FP, 'body', PERS]])
+    })
+    check('the area deleted then: only the folder, no part delete sent blind', () => eq(ops(A.takeOutDel), [['delete', F, 'body', null]]))
+    check('the next session waits for the parts again', () => eq(A.takeOutLater, 'loading'))
   })
 
   group('the store: deleting an area where its part can’t be written (docs/SPACES.md “Areas”)', () => {
