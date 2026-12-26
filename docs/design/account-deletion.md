@@ -223,7 +223,7 @@ it. It needs no network.
 | State | On screen (§13) | What it does | Next |
 |---|---|---|---|
 | **Page** | both ways | nothing | Confirm |
-| **Confirm** | the sheet | "Delete it all" first asks `/oauth/session` afresh, not a cache: `authenticated` and `capabilities.accountDeletion: true`. Anything else and nothing has begun: "Our server isn’t answering, so nothing is deleted yet." Then the flag, then this device is held still (§7). A press answers for the account the sheet asked about: once the app has gone on as another one, nothing begins. A page that was left before the answer begins nothing; nor does a press in the sheet’s first 0.6 s, the end of a double press on what opened it | Records |
+| **Confirm** | the sheet | "Delete it all" first asks `/oauth/session` afresh, not a cache: `authenticated` and `capabilities.accountDeletion: true`. Anything else and nothing has begun: "Our server isn’t answering, so nothing is deleted yet." Then the flag, then this device is held still (§7). A press answers for the account the sheet asked about: once the app has gone on as another one, nothing begins. A page that was left before the answer begins nothing; nor does a press in the sheet’s first 0.6 s, the end of a double press on what opened it (on the web the button is `data-final` too, so a busy page that hears that press late goes by when it was made) | Records |
 | **Question** | "Go on deleting?" | where every launch, reload and sign-in with a flag begins | Go on: Records. Stop |
 | **Records** | the bar, "640 of 1,316 deleted" | §5: rounds, until the host lists nothing of ours | Spaces |
 | **Spaces** | "Deleting your private spaces." | §6 | Server |
@@ -1285,7 +1285,9 @@ of its own, two at a time, apart from the looks; once a day (20 hours) for one
 account, so one that switches itself on and off stays away until the next look.
 Every account's DID document is asked for the same way for its handle, and the
 handle is stored only when it leads back to that account (`hosts.js#askHandle`):
-anyone can write any handle in their own document.
+anyone can write any handle in their own document. When an event names another
+handle than the one found, the directory may not have the change yet: it is
+asked again after 1, 5, 30 and 120 minutes, and no more.
 
 Its events go on being written from its first page on, and win over what is
 read; those that came while it waited its turn are read with the rest. A
