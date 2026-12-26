@@ -120,7 +120,10 @@ public struct HealthStanding: Sendable, Hashable {
     }
 
     public func state(_ facts: HealthDeviceFacts) -> HealthLinkState {
-        HealthGate.state(link: link, source: source, entry: entry, tracker: self.facts, facts: facts, offer: offer, flags: flags)
+        let state = HealthGate.state(link: link, source: source, entry: entry, tracker: self.facts, facts: facts, offer: offer, flags: flags)
+        guard case .active(var active) = state else { return state }
+        active.past = past
+        return .active(active)
     }
 }
 
