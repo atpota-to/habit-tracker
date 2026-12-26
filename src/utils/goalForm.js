@@ -51,6 +51,7 @@ import { REACH_AGG_FOR_INPUT, goalsForInput } from '../constants/kinds.js'
 import { dayKey, dayStamp, stampDay } from './dates.js'
 import { formatNum } from './format.js'
 import { WORKOUT_FALLBACK, isWorkout, sportOf, storedSportOf } from './workout.js'
+import { unitFor } from './connection.js'
 import { MAX_CHECKPOINTS, buildsOverTime, checkpointIssuesFor, orderCheckpoints } from './goalPace.js'
 import { clampText } from './trackerDraft.js'
 
@@ -619,7 +620,10 @@ export function goalFormPace(form, ctx) {
   if (!Number.isFinite(perDay) || perDay <= 0) return ''
   // A measured one at its unit's places ("That is 2.86 km a day.").
   if (ctx.measured) return `That is ${formatNumberIn(perDay, ctx.unit)} ${ctx.unit} a day.`
-  return `That is ${formatNum(Math.round(perDay * 10) / 10)}${ctx.unit ? ` ${ctx.unit}` : ''} a day.`
+  const n = Math.round(perDay * 10) / 10
+  // One of what a source counts reads singular ("1 post a day").
+  const unit = ctx.spec?.connection ? unitFor({ value: ctx.spec }, n) : ctx.unit
+  return `That is ${formatNum(n)}${unit ? ` ${unit}` : ''} a day.`
 }
 
 /** "That is 2h 15m.": the duration a time form's hours and minutes make, or ''. */
