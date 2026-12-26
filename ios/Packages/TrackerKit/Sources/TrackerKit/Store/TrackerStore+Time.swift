@@ -158,14 +158,14 @@ public extension TrackerStore {
     func setClockCategory(_ category: String?) {
         guard var running = runningTimer else { return }
         running.category = category
-        run(running)
+        run(running, isChange: true)
     }
 
     /// The running clock's note.
     func setClockNote(_ note: String?) {
         guard var running = runningTimer else { return }
         running.note = note
-        run(running)
+        run(running, isChange: true)
     }
 
     /// Signing out forgets this device, the only place a clock on a space
@@ -217,8 +217,9 @@ private extension TrackerStore {
     }
 
     /// `putRunningTimer`, with the state: `running` runs from now on, and other
-    /// devices hear of it unless it is this one's alone.
-    func run(_ running: RunningClock) {
+    /// devices hear of it unless it is this one's alone. `isChange`: it ran
+    /// already, and only its category or note is new.
+    func run(_ running: RunningClock, isChange: Bool = false) {
         let known = runningTimer
         runningTimer = running
         persist()
@@ -228,7 +229,7 @@ private extension TrackerStore {
                                  "startedAt": .string(running.startedAt), "createdAt": .string(running.startedAt)]
         if let category = running.category, !category.isEmpty { value["category"] = .string(category) }
         if let note = running.note, !note.isEmpty { value["note"] = .string(note) }
-        enqueueTimer(value, knowing: known)
+        enqueueTimer(value, knowing: known, isChange: isChange)
     }
 
     /// A clock whose tracker isn't here. It is let go only once the tracker is

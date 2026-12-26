@@ -50,6 +50,12 @@ import Foundation
     /// no room for more. → `isStored`.
     @discardableResult public func store() -> Bool { log.store(live: ops) }
 
+    /// `countUnstored`: how many of an account's changes the log misses. They
+    /// go when the app stops.
+    public func unstored(for did: String) -> Int {
+        isStored ? 0 : log.unwritten.count { $0.did == did && ops[$0.key]?.id == $0.id }
+    }
+
     /// `addOp`: queues `op`, in place of any under its key. Throws, with
     /// nothing changed, when it can't be written as JSON.
     public func add(_ op: OutboxOp) throws {

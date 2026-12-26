@@ -40,7 +40,7 @@ private struct AccountsSteps: View {
         Group {
             if let asking = flow.asking {
                 ConfirmSheet(
-                    title: asking.departure.title, message: AccountList.switchPendingWords(asking.pending, model.listing.current),
+                    title: asking.departure.title, message: AccountList.switchPendingWords(asking.pending, model.listing.current, unkept: asking.unkept),
                     keep: ConfirmAnswer("Stay") { model.stay() },
                     confirm: ConfirmAnswer(asking.departure.confirm) { model.confirm() })
                     // Swiped down, it is a Stay: the accounts are behind it.

@@ -16,7 +16,13 @@ import Testing
         #expect(retryable(CancellationError(), online: true))
         let rows: [(XRPCError, Bool)] = [
             (error(nil), true), (error(500), true), (error(503), true), (error(429), true), (error(408), true),
-            (error(400), false), (error(401), false), (error(403), false), (error(404), false), (error(409), false),
+            (error(400), false), (error(401), false), (error(409), false), (error(413), false),
+            // What stands in front of a host says while it is away.
+            (error(403), true), (error(404), true), (error(405), true), (error(410), true),
+            (error(404, "XRPCNotSupported"), true), (error(404, "Not Found"), true), (error(400, "HOST_UNCLEAR"), true),
+            (error(404, "RepoNotFound"), false), (error(404, "RecordNotFound"), false), (error(404, "InvalidRequest"), false),
+            (error(404, "InvalidSwap"), false), (error(404, "AccountTakedown"), false),
+            (error(403, "Forbidden"), false), (error(405, "Method Not Allowed"), false), (error(410, "Gone"), false),
             (error(401, "FRONTEND_SESSION_INVALID"), true), (error(401, "OAUTH_SESSION_MISSING"), true),
             (error(400, "VALIDATION_TRANSIENT_ERROR"), true), (error(503, "VALIDATION_TRANSIENT_ERROR"), true),
             (error(501), true),
@@ -39,6 +45,17 @@ import Testing
             #expect(retryable(error, online: false), "nothing is refused for good offline")
         }
         #expect(retryable(nil, online: false))
+    }
+
+    /// A write waits on its own answer: a read before it that got none doesn't
+    /// hold it back.
+    @Test func aReadBeforeAWrite() {
+        for unclear in [error(404), error(403), error(404, "XRPCNotSupported"), error(410, "HOST_UNCLEAR")] {
+            #expect(isUnclear(unclear) && !worthReading(unclear, online: true))
+        }
+        #expect(worthReading(error(503), online: true) && worthReading(URLError(.timedOut), online: true))
+        #expect(!worthReading(error(404, "RecordNotFound"), online: true) && !isUnclear(error(404, "RecordNotFound")))
+        #expect(!isUnclear(nil) && !isUnclear(error(nil)) && !isUnclear(URLError(.timedOut)))
     }
 
     /// §2.4: what makes the drain drop a space's write that `retryable` keeps.

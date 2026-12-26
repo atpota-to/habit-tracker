@@ -247,7 +247,9 @@ private extension TrackerStore {
         // The pass sends what it reads here, even an op an edit replaces
         // meanwhile, so each is marked taken: an edit over it starts a stamp
         // of its own.
-        var ops = DrainOrder.order(outbox.ops(for: did))
+        // Those left without a clear answer go last.
+        let queued = outbox.ops(for: did)
+        var ops = DrainOrder.order(queued.filter { !unclearOps.contains($0.id) } + queued.filter { unclearOps.contains($0.id) })
         for op in ops where op.isMarked { ledger.sent[op.key] = op.id }
         sync.set(online: true, pending: ops.count, syncing: !ops.isEmpty)
 
@@ -255,8 +257,11 @@ private extension TrackerStore {
         /// Keys of parts this pass won't send.
         var skipped: Set<String> = []
         /// The ids of ops left queued for a later pass: for a load to say
-        /// whether they may go, or an occurrence still changing on the host.
+        /// whether they may go, one still changing on the host, or one it gave
+        /// no clear answer.
         var waiting: Set<String> = []
+        /// Answers in a row that said nothing (`isUnclear`).
+        var unclear = 0
         for i in ops.indices {
             let op = ops[i]
             if skipped.contains(op.key) { continue }
@@ -285,14 +290,22 @@ private extension TrackerStore {
             // Once a request leaves it may land whatever comes back.
             if op.isMarked { ledger.tried[op.key] = op.id }
             do {
-                if try await yieldsToAnotherClock(op) {
-                    guard generation == self.generation else { return }
+                // A clock's write may give way to another device's first, and a
+                // change to the clock goes only over the one it was chosen for.
+                let clockWrite = try await settleClock(op, generation: generation)
+                guard generation == self.generation else { return }
+                switch clockWrite {
+                case .toSend, .written: break
+                case .waits:
+                    waiting.insert(op.id)
+                    continue
+                case .yielded:
                     try outbox.deleteIf(key: op.key, matching: op)
                     journal.flushed(op, dropped: true)
                     losses.reload = true
                     continue
                 }
-                guard generation == self.generation else { return }
+                if op.isTimer, op.type == .delete { clockSent = nil }
                 let isOccurrence = isOccurrencePut(op)
                 var record = op.record
                 if isOccurrence {
@@ -303,7 +316,7 @@ private extension TrackerStore {
                         waiting.insert(op.id)
                         continue
                     }
-                } else {
+                } else if clockWrite == .toSend {
                     try await send(op)
                 }
                 guard generation == self.generation else {
@@ -312,6 +325,9 @@ private extension TrackerStore {
                     try? outbox.deleteIf(key: op.key, matching: op)
                     return
                 }
+                unclear = 0
+                unclearOps.remove(op.id)
+                if op.isTimer { clockSent = op.record?["startedAt"]?.stringValue }
                 if op.part != nil { ledger.landed.insert(WriteLedger.tagKey(op.key, WriteLedger.sinceOf(op))) }
                 try outbox.deleteIf(key: op.key, matching: op)
                 journal.flushed(op)
@@ -324,11 +340,29 @@ private extension TrackerStore {
             } catch {
                 guard generation == self.generation else { return }
                 // A host that doesn't serve spaces never will for this op, and
-                // holding it would hold everything queued behind it.
-                if retryable(error, online: isOnline), !(op.space != nil && notImplemented(error)) {
+                // holding it would hold everything queued behind it. The names
+                // come as the host gave them: no SDK reads a space's answer.
+                let isFinal = op.space != nil && (notImplemented(error) || XRPCError(error).code == "XRPCNotSupported")
+                // No clear answer: the host may be away, or only this write
+                // turned back on its way there. It waits, with the parts that
+                // follow it, and the rest goes on; a few such answers in a row
+                // and the pass ends, since the host is away.
+                if !isFinal, isOnline, isUnclear(error) {
+                    if op.isMarked { ledger.ambiguous.insert(op.id) }
+                    unclearOps.insert(op.id)
+                    let parts = ops[(i + 1)...].filter { DrainOrder.partFollows($0).contains(op.key) }
+                    skipped.formUnion(parts.map(\.key))
+                    waiting.formUnion(([op] + parts).map(\.id))
+                    unclear += 1
+                    if unclear < StoreLimits.unclearAnswers { continue }
+                    return stop(ops[(i + 1)...], losses)
+                }
+                if !isFinal, retryable(error, online: isOnline) {
                     if op.isMarked { ledger.ambiguous.insert(op.id) }
                     return stop(ops[(i + 1)...], losses)
                 }
+                unclear = 0
+                unclearOps.remove(op.id)
                 if op.part != nil {
                     if !ledger.mayHaveLanded(op) {
                         ledger.refusedSince.insert(WriteLedger.tagKey(op.key, WriteLedger.sinceOf(op)))
@@ -375,7 +409,7 @@ private extension TrackerStore {
             }
         }
         // On a full disk, or the next launch sends older versions again.
-        outbox.store()
+        if !outbox.store(), !waiting.isEmpty { sayUnstored() }
         let left = outbox.count(for: did)
         sync.set(online: true, pending: left, syncing: false)
         settle(losses)
