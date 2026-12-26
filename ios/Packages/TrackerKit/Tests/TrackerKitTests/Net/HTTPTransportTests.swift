@@ -74,7 +74,9 @@ struct HTTPTransportTests {
     final class Stub: URLProtocol, @unchecked Sendable {
         enum Answer: Sendable {
             case status(Int, [String: String], String)
-            case redirect(String)
+            /// The answer itself comes only where nobody follows it: finished
+            /// while the next is on its way, it can end the whole request.
+            case redirect(String, isHeld: Bool = false)
             case error(URLError.Code)
             case silence
             /// Goes on for as long as it is listened to, a megabyte at a time.
@@ -85,6 +87,7 @@ struct HTTPTransportTests {
 
         /// The megabytes the last endless answer sent.
         static let sent = Mutex(0)
+        /// Every test's, by host: a host is one test's own.
         static let handlers = Mutex<[String: @Sendable (URLRequest) -> Answer]>([:])
 
         override class func canInit(with request: URLRequest) -> Bool { true }
@@ -119,7 +122,7 @@ struct HTTPTransportTests {
                     }
                     client?.urlProtocolDidFinishLoading(self)
                 }
-            case .redirect(let to):
+            case .redirect(let to, let isHeld):
                 guard let target = URL(string: to),
                       let response = HTTPURLResponse(url: url, statusCode: 302, httpVersion: "HTTP/1.1", headerFields: ["Location": to]) else { return }
                 var next = request
@@ -127,7 +130,7 @@ struct HTTPTransportTests {
                 // As the real one does: a redirect loses the header, whatever its origin.
                 next.setValue(nil, forHTTPHeaderField: "Authorization")
                 client?.urlProtocol(self, wasRedirectedTo: next, redirectResponse: response)
-                respond(302, ["Location": to], "")
+                if isHeld { respond(302, ["Location": to], "") }
             }
         }
     }
@@ -230,6 +233,7 @@ struct HTTPTransportTests {
             "same.example": { $0.url?.path() == "/new" ? seen($0) : .redirect("https://same.example/new") },
             "round.example": { $0.url?.path() == "/new" ? seen($0) : .redirect("https://trip.example/") },
             "trip.example": { _ in .redirect("https://round.example/new") },
+            "stays.example": { _ in .redirect("https://landed.example/", isHeld: true) },
         ])
         func send(_ address: String, follow: Bool) async throws -> HTTPResponse {
             try await net.send(HTTPRequest(method: .GET, url: url(address), headers: ["Authorization": "Bearer t"], followRedirects: follow))
@@ -237,7 +241,7 @@ struct HTTPTransportTests {
         #expect(try await send("https://away.example/", follow: true).text == "landed.example none")
         #expect(try await send("https://same.example/old", follow: true).text == "same.example Bearer t")
         #expect(try await send("https://round.example/old", follow: true).text == "round.example none")
-        let held = try await send("https://away.example/", follow: false)
+        let held = try await send("https://stays.example/", follow: false)
         #expect(held.status == 302)
         #expect(held.header("location") == "https://landed.example/")
     }
