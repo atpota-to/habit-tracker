@@ -695,12 +695,12 @@ public actor BFFClient {
     /// One or more collections across the repos of everyone in a space. The
     /// backend reads the other members' (it holds the key a space's
     /// credentials are bound to). `partial`: at least one host failed.
-    public func readSpace(space: String, collections: [String], dids: [String]? = nil) async throws -> SpaceReadResult {
+    public func readSpace(space: String, collections: [String], dids: [String]? = nil, as did: String? = nil) async throws -> SpaceReadResult {
         var body: [OrderedJSON.Member] = [
             .init("space", .string(space)), .init("collections", .array(collections.map(OrderedJSON.string))),
         ]
         if let dids { body.append(.init("dids", .array(dids.map(OrderedJSON.string)))) }
-        let answer = try await post("/spaces/read", body, token: try token(for: nil)) { "Space read failed (\($0))" }
+        let answer = try await post("/spaces/read", body, token: try token(for: did)) { "Space read failed (\($0))" }
         guard let read = SpaceReadResult(json: answer["data"]) else { throw Self.unreadable("The space wasn't read") }
         return read
     }
@@ -766,19 +766,18 @@ public actor BFFClient {
     /// The signed-in account's calls.
     public nonisolated var agent: XRPCAgent { XRPCAgent(client: self, did: nil) }
 
-    /// The same calls as the account they name (C-128): the store's writes.
+    /// The same calls as the account they name (C-128): all of the store's.
     public nonisolated func agent(as did: String) -> XRPCAgent { XRPCAgent(client: self, did: did) }
 
     // MARK: One request
 
     private static let noBackend = XRPCError(status: nil, code: nil, message: notConfigured)
 
-    /// The token a call goes out with, before anything is sent.
+    /// The token a call goes out with, before anything is sent. The account
+    /// the app is in goes by the one in hand: this device may not have kept it.
     private func token(for did: String?) throws -> String {
-        guard let did else {
-            guard let sessionToken else { throw XRPCError.notAuthenticated }
-            return sessionToken
-        }
+        if let sessionToken, did == nil || did == userDid { return sessionToken }
+        guard let did else { throw XRPCError.notAuthenticated }
         guard let token = tokens.token(for: did) else {
             throw XRPCError(status: nil, code: "ACCOUNT_CHANGED", message: "Signed out of that account.")
         }
