@@ -43,7 +43,7 @@ public extension TrackerStore {
         entry["note"] = words.flatMap { $0.isEmpty ? nil : .string($0) } ?? Self.note(of: held)
         putDay(tracker, date, entry)
         // A day logged again, or added to, is no new day to share.
-        if held == nil { maybeAutoShare(tracker, note: words, number: (next, date)) }
+        if held == nil { maybeAutoShare(tracker, entry: deterministicEntryRkey(trackerUri: tracker.uri, date: date)) }
         didLog?(tracker, next)
         return OkResult(ok: true)
     }
@@ -154,7 +154,7 @@ public extension TrackerStore {
         entry["note"] = note.flatMap { $0.isEmpty ? nil : .string($0) } ?? Self.note(of: held)
         putDay(tracker, date, entry)
         // Only the day's first tap: a climbing count shares once.
-        if held == nil { maybeAutoShare(tracker, note: note, number: (next, date)) }
+        if held == nil { maybeAutoShare(tracker, entry: deterministicEntryRkey(trackerUri: tracker.uri, date: date)) }
         didLog?(tracker, next)
         return CounterResult(ok: true, value: next)
     }

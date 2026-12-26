@@ -50,11 +50,11 @@ import Testing
     }
 
     @Test func aLibraryTakesNothing() throws {
-        let books = "Books logs itself from your Bookhive books, so there’s nothing to log by hand."
+        let books = "Books is kept in Bookhive. Add a book on its page."
         func why(_ t: TrackerRef) -> String { Log.refusal(for: t, device: nil) }
         #expect(try why(B.library("books", "Books")) == books)
-        #expect(try why(B.library("films", "Films")) == "Films logs itself from your Popfeed diary, so there’s nothing to log by hand.")
-        #expect(try why(B.library("books", "")) == "This tracker logs itself from your Bookhive books, so there’s nothing to log by hand.")
+        #expect(try why(B.library("films", "Films")) == "Films is kept in Popfeed. Log a film on its page.")
+        #expect(try why(B.library("books", "")) == "This tracker is kept in Bookhive. Add a book on its page.")
         #expect(try why(B.library("books", "Books", ["goal": ["type": "reach", "aggregation": "sum", "targetValue": 24]])) == books)
         #expect(try why(B.library("books", "Books", ["archivedAt": "2026-12-01T00:00:00Z"]))
             == "Books is archived. Unarchive it to log again.")

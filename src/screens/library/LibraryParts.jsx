@@ -15,7 +15,17 @@ import { Button, Empty, Icons, List, ListRow, Loading, ProgressBar, Section, Ske
 import { openLibrarySheet } from '../../app/overlays.js'
 import { loadLibrary, useLibrary } from '../../state/libraryStore.js'
 import { MAX_PAGES } from '../../services/libraryService.js'
-import { BOOKHIVE_BOOK, LIBRARIES, LIBRARY_WORDS, POPFEED, bookShelf, filmDiary, filmWatchlist, libraryOf } from '../../utils/library.js'
+import {
+  BOOKHIVE_BOOK,
+  LIBRARIES,
+  LIBRARY_WORDS,
+  POPFEED,
+  bookShelf,
+  filmDiary,
+  filmWatchlist,
+  libraryOf,
+  libraryOfflineWords,
+} from '../../utils/library.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import Cover, { didOfUri } from './Cover.jsx'
@@ -41,10 +51,17 @@ function Rows({ label, rows, render }) {
 
 /** The library's read, waiting, failed or offline: what the section says meanwhile. */
 function ReadState({ lib, entry, headingLevel }) {
+  // Try again keeps the card, busy, while it reads.
   const [busy, setBusy] = useState(false)
   if (entry.status === 'ready') return null
-  if (entry.status === 'error' || entry.status === 'offline') {
-    const offline = entry.status === 'offline'
+  if (entry.status === 'offline') {
+    return (
+      <Empty live headingLevel={headingLevel + 1} icon={<Icons.offline />} title="You’re offline">
+        {libraryOfflineWords(lib.id)}
+      </Empty>
+    )
+  }
+  if (busy || entry.status === 'error') {
     const retry = () => {
       setBusy(true)
       loadLibrary(lib.id, { force: true }).finally(() => setBusy(false))
@@ -53,17 +70,15 @@ function ReadState({ lib, entry, headingLevel }) {
       <Empty
         live
         headingLevel={headingLevel + 1}
-        icon={offline ? <Icons.offline /> : <Icons.alert />}
+        icon={<Icons.alert />}
         title={lib.id === 'books' ? `Your ${lib.app} shelf didn’t load` : `Your ${lib.app} diary didn’t load`}
         action={
-          offline ? undefined : (
-            <Button variant="secondary" size="sm" busy={busy} busyLabel="Loading again" onClick={retry}>
-              Try again
-            </Button>
-          )
+          <Button variant="secondary" size="sm" busy={busy} busyLabel="Loading again" onClick={retry}>
+            Try again
+          </Button>
         }
       >
-        {offline ? 'It loads once you’re back online.' : `${lib.app} keeps it in your account, and it didn’t answer.`}
+        {`${lib.app} keeps it in your account, and it didn’t answer.`}
       </Empty>
     )
   }

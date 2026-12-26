@@ -27,7 +27,7 @@ public extension TrackerStore {
         let isTicked = step != nil && !jsTruthy(step?["done"])
         haptic(isTicked ? .medium : .light)
         let result = putProject(cur, RecordBuilders.toggledMilestones(steps, id: id, now: nowIso))
-        if isTicked { maybeAutoShareMilestone(cur) }
+        if isTicked { maybeAutoShareMilestone(cur, step: id) }
         return result
     }
 

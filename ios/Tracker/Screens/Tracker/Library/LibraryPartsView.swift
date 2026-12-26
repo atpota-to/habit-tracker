@@ -53,7 +53,8 @@ private struct LibraryParts: View {
         if isRetrying || status == .error || status == .offline {
             let isOffline = status == .offline
             EmptyState(
-                title: LibraryPartsWords.didNotLoad(library), message: LibraryPartsWords.notLoadedLine(library, offline: isOffline),
+                title: isOffline ? LibraryPartsWords.offline : LibraryPartsWords.didNotLoad(library),
+                message: isOffline ? LibraryPartsWords.offlineLine(library) : LibraryPartsWords.notLoadedLine(library),
                 icon: isOffline ? .offline : .alert, headingLevel: headingLevel + 1, live: true
             ) {
                 if !isOffline {
@@ -80,7 +81,7 @@ private struct LibraryParts: View {
             case .error:
                 // The same card, whose words haven't changed: said again.
                 AccessibilityNotification.Announcement(A11yText.emptyAnnouncement(
-                    title: LibraryPartsWords.didNotLoad(library), message: LibraryPartsWords.notLoadedLine(library, offline: false)
+                    title: LibraryPartsWords.didNotLoad(library), message: LibraryPartsWords.notLoadedLine(library)
                 )).post()
             default: break
             }

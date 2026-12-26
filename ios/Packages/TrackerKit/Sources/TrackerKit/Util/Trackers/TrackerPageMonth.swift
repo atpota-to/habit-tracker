@@ -139,7 +139,7 @@ extension TrackerPage {
         let places = max(amount.places, 1)
         let k = pow(10, places)
         let average = Readings.fmtShort(jsRound(mean * k) / k, scale: places, locale: page.locale)
-        return "Average \(amount.withUnit(average)) · \(days)"
+        return "Average \(average)\(amount.unit.isEmpty ? "" : " \(amount.unit)") · \(days)"
     }
 
     /// A workout's heading: "63.2 km · 9 runs"; "9 runs" when `bare`, when the
@@ -203,7 +203,7 @@ extension TrackerPage {
         } else {
             rows = [StatRow(label: "Average", value: mean)]
             if values.count > 1, let low = values.min(), let high = values.max() {
-                let to = amount.measured(high) ?? amount.withUnit(amount.full(high))
+                let to = amount.measured(high) ?? amount.withUnit(amount.full(high), of: high)
                 rows.append(StatRow(label: "Lowest to highest", value: "\(amount.bare(low)) to \(to)"))
             }
         }

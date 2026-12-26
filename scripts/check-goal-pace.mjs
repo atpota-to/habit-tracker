@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url'
 import * as P from '../src/utils/goalPace.js'
 import { figureSpec, goalFigureWords, goalPlanSections, goalRowWords, heroModel, metricTiles, paceClause, paceReading, planFigureSpec, startAgainWrite } from '../src/utils/trackerPage.js'
 import { countFromDay, deriveGoalStatus, goalSeriesDays } from '../src/utils/goals.js'
+import { goalWords, specLine } from '../src/utils/goalText.js'
 import { buildPresetFields, getPreset, PRESETS } from '../src/constants/onboardingPresets.js'
 import { checkpointIssues, formBuilds, goalContext, goalFormFrom, goalFromForm, nextCheckpoint, CHECKPOINT_NAME_MAX } from '../src/utils/goalForm.js'
 import { CHECKPOINT_BLOCKER, createBlocker, goalLineFor, rescaleGoal, settingsBlocker, stepBlocker } from '../src/utils/trackerForm.js'
@@ -380,11 +381,42 @@ group('Save and Next stop on a marked checkpoint', () => {
 })
 
 group('the goal’s words end with its date', () => {
-  eq(goalRowWords(numberTracker(booksGoal())), `24 books in all by ${md(2026, 12, 31)}`, 'the Goal row')
-  eq(goalRowWords(numberTracker(booksGoal({ deadline: undefined }))), '24 books in all', 'none without one')
-  eq(goalLineFor(booksGoal(), { substrate: 'number', inputMethod: 'value', unit: 'books', scale: 0 }), `24 books in all by ${md(2026, 12, 31)}`, 'the settings card’s line')
-  eq(goalLineFor({ type: 'reach', basis: 'count', targetValue: 30, deadline: iso('2026-12-31') }, { substrate: 'list', inputMethod: 'note' }), `30 notes in all by ${md(2026, 12, 31)}`, 'a count’s, in its own nouns')
-  eq(goalRowWords(numberTracker({ type: 'reach', aggregation: 'sum', targetValue: 20, scope: 'current', period: 'week', deadline: iso('2026-12-31') })), '20 books a week', 'a weekly total never names one')
+  eq(goalRowWords(numberTracker(booksGoal()), { now: NOW }), `24 books in all by ${md(2026, 12, 31)}`, 'the Goal row')
+  eq(goalRowWords(numberTracker(booksGoal({ deadline: undefined })), { now: NOW }), '24 books in all', 'none without one')
+  eq(goalLineFor(booksGoal(), { substrate: 'number', inputMethod: 'value', unit: 'books', scale: 0 }, { now: NOW }), `24 books in all by ${md(2026, 12, 31)}`, 'the settings card’s line')
+  eq(goalLineFor({ type: 'reach', basis: 'count', targetValue: 30, deadline: iso('2026-12-31') }, { substrate: 'list', inputMethod: 'note' }, { now: NOW }), `30 notes in all by ${md(2026, 12, 31)}`, 'a count’s, in its own nouns')
+  eq(goalRowWords(numberTracker({ type: 'reach', aggregation: 'sum', targetValue: 20, scope: 'current', period: 'week', deadline: iso('2026-12-31') }), { now: NOW }), '20 books a week', 'a weekly total never names one')
+  // Another year's date says its year, whatever today is.
+  const later = new Date('2027-01-02T12:00:00Z')
+  const said = P.dayText('2026-12-31', later)
+  ok(/2026/.test(said), 'the year is in the date')
+  eq(goalRowWords(numberTracker(booksGoal()), { now: later }), `24 books in all by ${said}`, 'the Goal row reads the clock it is given')
+  eq(goalLineFor(booksGoal(), { substrate: 'number', inputMethod: 'value', unit: 'books', scale: 0 }, { now: later }), `24 books in all by ${said}`, 'and so does the settings card')
+  ok(specLine(numberTracker(booksGoal()), { now: later }).endsWith(`goal 24 books in all by ${said}`), 'and the spec line')
+  // Counting from its start with no start of its own: from the tracker's, on both.
+  const open = numberTracker(booksGoal({ countFrom: 'start', startDate: undefined }), { createdAt: '2025-06-01T09:00:00Z' })
+  const both = `24 books from ${P.dayText('2025-06-01', NOW)} to ${md(2026, 12, 31)}`
+  eq(goalRowWords(open, { now: NOW }), both, 'the Goal row: from the day it was made')
+  eq(goalLineFor(open.value.goal, { substrate: 'number', inputMethod: 'value', unit: 'books', scale: 0, createdAt: open.value.createdAt }, { now: NOW }), both, 'the settings card says the same')
+})
+
+group('a day that is none has no words and no pace', () => {
+  const bad = '2026-13-45T12:00:00Z'
+  const plan = P.goalPlan(numberTracker(booksGoal({ deadline: bad })), BOOK_DAYS, { now: NOW })
+  eq([plan?.points, plan?.t, plan?.pace], [[], 0, null], 'a plan ending on one draws no line and has no pace')
+  eq(P.paceRows({ pace: { state: 'met' }, reachedOn: 'junk' }, String, NOW), [], 'reached on one: no row')
+  const c = { current: 150, target: 400, startDay: '2026-12-01', fig: Object.assign((n) => `${n} km`, { amount: (n) => n }), now: NOW }
+  eq(P.challengePaceWords({ ...c, endDay: '2026-13-45' }), '', 'a challenge ending on one says nothing')
+  eq(P.challengePaceWords({ ...c, startDay: '2026-00-01', endDay: '2026-12-31' }), '', 'nor one starting on one')
+  const words = [
+    goalRowWords(numberTracker(booksGoal({ deadline: bad })), { now: NOW }),
+    goalRowWords(numberTracker(booksGoal({ countFrom: 'start', startDate: bad })), { now: NOW }),
+    goalRowWords(numberTracker(booksGoal({ countFrom: 'start', startDate: bad, deadline: undefined })), { now: NOW }),
+    goalWords(numberTracker(booksGoal({ countFrom: 'start', startDate: bad })), undefined, { now: NOW }),
+  ]
+  ok(words.every((w) => !/(by|from|to|since) *($|to|·)/.test(w) && !/NaN|Invalid/.test(w)), `the goal's words leave it out: ${JSON.stringify(words)}`)
+  const head = heroModel(numberTracker(booksGoal({ countFrom: 'start', startDate: bad })), BOOK_DAYS, { now: NOW }).label
+  eq(head, 'So far', 'the head too')
 })
 
 group('the lexicon’s #checkpoint', () => {
@@ -493,15 +525,15 @@ group('countFrom: the plan, the head and the words', () => {
   eq(heroModel(numberTracker({ type: 'reach', aggregation: 'sum', targetValue: 3, scope: 'current', period: 'week', countFrom: 'start', startDate: dayStamp('2026-01-01') }), [day('2026-12-15', 1)], { now: NOW }).label, 'This week', 'a weekly total keeps its period’s label')
   const latest = numberTracker({ type: 'reach', aggregation: 'latest', direction: 'decrease', targetValue: 750, countFrom: 'start', startDate: dayStamp('2026-10-01'), deadline: dayStamp('2026-12-31') }, { unit: 'kg', scale: 1 })
   eq(heroModel(latest, [day('2026-12-15', 780)], { now: NOW }).label, 'Latest', 'a reading keeps Latest')
-  // The goal's words say the span (goalText.js#goalSpan), read on today's clock.
-  eq(goalRowWords(t), `24 books from ${P.dayText('2026-01-01')} to ${P.dayText('2026-12-31')}`, 'the Goal row: from 1 Jan to 31 Dec, no "in all"')
-  eq(goalRowWords(numberTracker(booksGoal({ countFrom: 'start', deadline: undefined }))), `24 books since ${P.dayText('2026-01-01')}`, 'checkpoints alone: since 1 Jan')
-  eq(goalRowWords(numberTracker(booksGoal({ countFrom: 'all' }))), `24 books in all by ${P.dayText('2026-12-31')}`, '‘all’ reads as before')
+  // The goal's words say the span (goalText.js#goalSpan), read on the clock it is given.
+  eq(goalRowWords(t, { now: NOW }), `24 books from ${P.dayText('2026-01-01', NOW)} to ${P.dayText('2026-12-31', NOW)}`, 'the Goal row: from 1 Jan to 31 Dec, no "in all"')
+  eq(goalRowWords(numberTracker(booksGoal({ countFrom: 'start', deadline: undefined })), { now: NOW }), `24 books since ${P.dayText('2026-01-01', NOW)}`, 'checkpoints alone: since 1 Jan')
+  eq(goalRowWords(numberTracker(booksGoal({ countFrom: 'all' })), { now: NOW }), `24 books in all by ${P.dayText('2026-12-31', NOW)}`, '‘all’ reads as before')
   const shape = { substrate: 'number', inputMethod: 'value', unit: 'books', scale: 0 }
-  eq(goalLineFor(booksGoal({ countFrom: 'start' }), shape), `24 books from ${P.dayText('2026-01-01')} to ${P.dayText('2026-12-31')}`, 'the settings card’s line')
-  eq(goalLineFor({ type: 'reach', aggregation: 'sum', targetValue: 24, countFrom: 'start', startDate: dayStamp('2026-01-01'), checkpoints: [{ value: 10 }] }, shape), `24 books since ${P.dayText('2026-01-01')}`, 'the line with checkpoints alone')
-  eq(goalLineFor({ type: 'reach', basis: 'count', targetValue: 30, countFrom: 'start', startDate: dayStamp('2026-11-01'), deadline: dayStamp('2026-12-31') }, { substrate: 'list', inputMethod: 'note' }), `30 notes from ${P.dayText('2026-11-01')} to ${P.dayText('2026-12-31')}`, 'a count’s, in its nouns')
-  eq(goalRowWords(journalOf({ type: 'reach', basis: 'count', targetValue: 30, countFrom: 'start', startDate: dayStamp('2026-11-01'), deadline: dayStamp('2026-12-31') })), `30 notes from ${P.dayText('2026-11-01')} to ${P.dayText('2026-12-31')}`, 'and its Goal row')
+  eq(goalLineFor(booksGoal({ countFrom: 'start' }), shape, { now: NOW }), `24 books from ${P.dayText('2026-01-01', NOW)} to ${P.dayText('2026-12-31', NOW)}`, 'the settings card’s line')
+  eq(goalLineFor({ type: 'reach', aggregation: 'sum', targetValue: 24, countFrom: 'start', startDate: dayStamp('2026-01-01'), checkpoints: [{ value: 10 }] }, shape, { now: NOW }), `24 books since ${P.dayText('2026-01-01', NOW)}`, 'the line with checkpoints alone')
+  eq(goalLineFor({ type: 'reach', basis: 'count', targetValue: 30, countFrom: 'start', startDate: dayStamp('2026-11-01'), deadline: dayStamp('2026-12-31') }, { substrate: 'list', inputMethod: 'note' }, { now: NOW }), `30 notes from ${P.dayText('2026-11-01', NOW)} to ${P.dayText('2026-12-31', NOW)}`, 'a count’s, in its nouns')
+  eq(goalRowWords(journalOf({ type: 'reach', basis: 'count', targetValue: 30, countFrom: 'start', startDate: dayStamp('2026-11-01'), deadline: dayStamp('2026-12-31') }), { now: NOW }), `30 notes from ${P.dayText('2026-11-01', NOW)} to ${P.dayText('2026-12-31', NOW)}`, 'and its Goal row')
 })
 
 group('Start again: restartedGoal moves the plan', () => {

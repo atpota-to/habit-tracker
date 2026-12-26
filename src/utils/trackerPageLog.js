@@ -42,6 +42,7 @@ import { dayKey, parseDayKey } from './dates.js'
 import { valuesByDate } from './metrics.js'
 import { countFromDay } from './goals.js'
 import { hasConnection } from './connection.js'
+import { LIBRARY_WORDS, libraryById, libraryOf } from './library.js'
 import { fmtReal, fmtShort } from './readings.js'
 import { goalScopeOf, heroModel, sourceName, visibilityOf } from './trackerPage.js'
 import {
@@ -93,6 +94,8 @@ export function refusalFor(tracker) {
   if (!tracker) return 'This tracker is gone.'
   const name = tracker.value?.name || 'This tracker'
   if (tracker.value?.archivedAt) return `${name} is archived. Unarchive it to log again.`
+  const library = libraryOf(tracker)
+  if (library) return `${name} is kept in ${libraryById(library).app}. ${LIBRARY_WORDS[library].add} on its page.`
   if (substrateOf(tracker) === 'number' && hasConnection(tracker)) {
     return `${name} logs itself from ${sourceName(tracker.value?.connection?.collection)}, so there’s nothing to log by hand.`
   }
@@ -103,6 +106,17 @@ export function refusalFor(tracker) {
 /** The trackers the picker offers: live, loggable by hand, not projects. */
 export function loggableTrackers(trackers) {
   return (trackers || []).filter((t) => t?.uri && !refusalFor(t))
+}
+
+/** Why the picker has nothing to log, for the live trackers it leaves out (each logs itself, is a project, or is Books or Films). */
+export function pickerItselfWords(live) {
+  const projects = live.filter((t) => substrateOf(t) === 'project').length
+  const libraries = live.filter((t) => libraryOf(t)).length
+  if (projects === live.length) return 'Your projects are ticked step by step on their pages, so there’s nothing to log here.'
+  if (libraries === live.length) return 'Your books and films are added on their own pages, so there’s nothing to log here.'
+  if (libraries) return 'Your trackers log themselves, or are kept on their own pages, so there’s nothing to log here.'
+  if (projects) return 'Your trackers log themselves, or are projects ticked on their pages, so there’s nothing to log by hand.'
+  return 'Your trackers log themselves, so there’s nothing to log by hand.'
 }
 
 /**
@@ -129,6 +143,20 @@ export function dayChoiceFor(date, now = new Date()) {
   if (date === dayKey(now)) return 'today'
   if (date === logDateFor('yesterday', null, now)) return 'yesterday'
   return 'pick'
+}
+
+/**
+ * The day turned (or the clock went back) under a sheet with something typed
+ * for `date`: the choice that names that date now, `{ day, picked, date }`,
+ * null when it still does. No entry is for a day to come, so where the clock
+ * went back past it, it is today's.
+ */
+export function keptDay({ day, picked = null, date }, now = new Date()) {
+  if (!date || logDateFor(day, picked, now) === date) return null
+  const today = dayKey(now)
+  if (date > today) return { day: 'today', picked, date: today }
+  const next = dayChoiceFor(date, now)
+  return { day: next, picked: next === 'pick' ? date : picked, date }
 }
 
 function dayWord(date, now) {
@@ -427,6 +455,19 @@ export function logLabel(kind, { value, unit = '', scale = 0, plan = null, word 
     return edit ? `Save the ${noun}` : `Log the ${noun}`
   }
   return edit ? 'Save' : 'Log it'
+}
+
+/**
+ * The toast once a number is saved, over the button's own words (`logLabel`):
+ * "Logged 5.9 km of Run", "Saved Good for Mood", "Meditate done". A rating
+ * kept from outside the tracker's range has no word: "Logged Mood".
+ */
+export function numberSavedWords(kind, label, name, { edit = false, yes = null } = {}) {
+  const verb = edit ? 'Saved' : 'Logged'
+  if (kind === 'yesno') return yes ? `${name} done` : `${name} logged as not done`
+  const figure = String(label).replace(/^(Log|Save|Set to)( |$)/, '')
+  if (!figure) return `${verb} ${name}`
+  return `${verb} ${figure} ${kind === 'rating' ? 'for' : 'of'} ${name}`
 }
 
 // The sheet's title, in the words of the control that opened it (the list's

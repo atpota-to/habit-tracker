@@ -17,6 +17,8 @@ struct GoalFields: View {
     var hideLegend = true
     /// The tracker's own, which a new checkpoint starts from.
     var entries: [EntryRef]?
+    /// When it was made; nil for one not made yet.
+    var createdAt: String?
     /// The tracker page's Add a checkpoint: adds one as the form opens, then is
     /// called, so the request is used once.
     var addCheckpoint: (() -> Void)?
@@ -30,7 +32,7 @@ struct GoalFields: View {
             let viewer = store.unitsViewer
             let cards = GoalCards(
                 shape: TrackerForm.shapeOf(draft, system: viewer.system), goal: goal,
-                model: GoalFormModel(cal: clock.cal, locale: clock.locale, viewer: viewer))
+                model: GoalFormModel(cal: clock.cal, locale: clock.locale, viewer: viewer), createdAt: createdAt)
             if cards.kinds.isEmpty {
                 FormNote(GoalFormState.projectNote)
             } else {

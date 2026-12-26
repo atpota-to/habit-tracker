@@ -28,8 +28,9 @@ export function habitPeriod(tracker) {
   return tracker?.value?.goal?.cadence?.frequency || 'daily'
 }
 
-export const PERIOD_LABEL = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }
-export const PERIOD_THIS = { daily: 'today', weekly: 'this week', monthly: 'this month', yearly: 'this year' }
+// Tables read with a record's own word: no prototype, so "constructor" is a word like any other it doesn't know.
+export const PERIOD_LABEL = { __proto__: null, daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }
+export const PERIOD_THIS = { __proto__: null, daily: 'today', weekly: 'this week', monthly: 'this month', yearly: 'this year' }
 
 // How many completions a streak expects per period (default 1).
 export function habitTarget(tracker) {

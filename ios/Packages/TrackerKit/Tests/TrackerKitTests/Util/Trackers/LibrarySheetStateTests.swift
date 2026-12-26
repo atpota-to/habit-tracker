@@ -99,7 +99,8 @@ import Testing
         }
         #expect(words("buzz.bookhive.defs#reading") == "On your shelf · Reading")
         #expect(words("buzz.bookhive.defs#abandoned") == "On your shelf · Didn’t finish")
-        for status: JSONValue? in ["reading", "buzz.bookhive.defs#owned", nil, 5, .null, ""] {
+        #expect(words("reading") == "On your shelf · Reading", "a bare word, as an old record has it")
+        for status: JSONValue? in ["buzz.bookhive.defs#owned", nil, 5, .null, ""] {
             #expect(words(status) == "On your shelf")
         }
     }
@@ -216,8 +217,10 @@ import Testing
     @Test func thePartsWords() throws {                                                                         // 33, 34
         typealias W = LibraryPartsWords
         #expect(W.didNotLoad(.books) == "Your Bookhive shelf didn’t load" && W.didNotLoad(.films) == "Your Popfeed diary didn’t load")
-        #expect(W.notLoadedLine(.books, offline: true) == "It loads once you’re back online.")
-        #expect(W.notLoadedLine(.films, offline: false) == "Popfeed keeps it in your account, and it didn’t answer.")
+        #expect(W.offline == "You’re offline" && W.offlineLine(.books) == "Your shelf loads once you’re back online.")
+        #expect(W.offlineLine(.films) == "Your diary loads once you’re back online.")
+        #expect(Library.info(.books).words.item == "A book" && Library.info(.films).words.item == "A film")
+        #expect(W.notLoadedLine(.films) == "Popfeed keeps it in your account, and it didn’t answer.")
         #expect(W.loading(.books) == "Loading your shelf" && W.loading(.films) == "Loading your diary")
         #expect(W.showAll(7) == "Show all 7" && W.capped() == "Only your latest 4,000 show here.")
         #expect(W.moreMonths(left: 1) == "Show the month before" && W.moreMonths(left: 2) == "Show earlier months")

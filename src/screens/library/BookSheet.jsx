@@ -33,6 +33,8 @@ import {
   findBook,
   namesText,
   setBookStatus,
+  libraryOfflineWords,
+  onShelfWords,
   starWords,
 } from '../../utils/library.js'
 import Cover, { didOfUri } from './Cover.jsx'
@@ -42,12 +44,6 @@ import c from './Library.module.css'
 const W = LIBRARY_WORDS.books
 const rkeyOf = (uri) => String(uri || '').split('/').pop() || ''
 const STATUS_OPTIONS = BOOK_STATUSES.map((st) => ({ value: st.id, label: st.label }))
-
-/** What the shelf says about a catalogue hit already on it: "On your shelf · Reading". */
-function onShelfWords(record) {
-  const st = BOOK_STATUSES.find((x) => record?.value?.status?.endsWith(`#${x.id}`))
-  return st ? `On your shelf · ${st.label}` : 'On your shelf'
-}
 
 export default function BookSheet({ open, onClose, trackerUri, uri = null }) {
   const now = useMinute()
@@ -132,7 +128,7 @@ export default function BookSheet({ open, onClose, trackerUri, uri = null }) {
 
   // ---- an edit whose record isn't read yet (or is gone) ----
   const value = record?.value || null
-  const title = value?.title || book?.title || 'A book'
+  const title = value?.title || book?.title || W.item
   const by = namesText(authorsList(value?.authors || book?.authors))
   if (editing && !record) {
     const gone = entry.status === 'ready'
@@ -140,7 +136,7 @@ export default function BookSheet({ open, onClose, trackerUri, uri = null }) {
       <ResponsiveSheet
         open={open}
         onClose={onClose}
-        title={W.add}
+        title={W.item}
         footer={
           <>
             {!gone && entry.status === 'error' && (
@@ -155,7 +151,7 @@ export default function BookSheet({ open, onClose, trackerUri, uri = null }) {
         }
       >
         <p className={c.status} role="status">
-          {gone ? 'This book isn’t on your shelf any more.' : entry.status === 'offline' ? 'Your shelf loads once you’re back online.' : entry.status === 'error' ? 'Your shelf didn’t load.' : 'Loading your shelf…'}
+          {gone ? 'This book isn’t on your shelf any more.' : entry.status === 'offline' ? libraryOfflineWords('books') : entry.status === 'error' ? 'Your shelf didn’t load.' : 'Loading your shelf…'}
         </p>
       </ResponsiveSheet>
     )
@@ -202,14 +198,14 @@ export default function BookSheet({ open, onClose, trackerUri, uri = null }) {
         </Button>
       )}
       {editing && (
-        <Button variant="secondary" onClick={() => setConfirm(true)} disabled={saving || needsAccess}>
+        <Button variant="secondary" onClick={() => setConfirm(true)} disabled={saving || needsAccess || !online}>
           Remove
         </Button>
       )}
       {needsAccess ? (
         <AccessButton app="Bookhive" access={access} disabled={!online} />
       ) : (
-        <Button full busy={saving} busyLabel="Saving" aria-describedby={said ? problemId : undefined} onClick={save}>
+        <Button full busy={saving} busyLabel="Saving" disabled={!online} aria-describedby={said ? problemId : undefined} onClick={save}>
           {editing ? 'Save' : 'Add to your shelf'}
         </Button>
       )}

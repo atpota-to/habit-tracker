@@ -226,4 +226,23 @@ import Testing
         #expect(w.shape?.goal?.raw["targetValue"].map { jsNumber($0) } == 240)
         #expect(w.shape?.metrics?.compactMap { Self.target($0.json) } == [50, 20, 7])
     }
+
+    /// Its quick picks and entry bounds are stored at its precision too.
+    @Test func aFreeAmountsPicksAndBounds() throws {
+        let t = F.tracker(.number, "books", #"{"name":"Books","inputMethod":"value","unit":"books","scale":0,"presets":[{"id":"a","value":5,"op":"add"},{"id":"b","value":12,"label":"A box"}],"entry":{"min":0,"max":40,"step":5}}"#)
+        let at = Self.at(t)
+        var s = ConnectionEditorState()
+        s.begin(at)
+        s.pickSource("app.bsky.feed.post")
+        s.pickMetric(.sum)
+        var d = try #require(s.draft)
+        d.field = "length"
+        s.edit(d)
+        s.scale = 1
+        let w = try #require(Self.write(Self.save(&s, at)))
+        let picks = try #require(w.patch?.values["presets"]?.arrayValue)
+        #expect(picks.compactMap { $0.objectValue?["value"]?.intValue } == [50, 120] && picks.last?.objectValue?["label"] == "A box")
+        let bounds = try #require(w.patch?.values["entry"]?.objectValue)
+        #expect(["min", "max", "step"].map { bounds[$0]?.intValue } == [0, 400, 50])
+    }
 }

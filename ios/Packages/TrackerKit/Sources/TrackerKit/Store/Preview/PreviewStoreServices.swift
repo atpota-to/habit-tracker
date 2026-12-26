@@ -179,7 +179,7 @@ public final class PreviewStoreServices: StoreServices {
     /// service's.
     public func sendComposedPost(did: String, post: ComposedPost) async throws -> PostResult {
         try reach()
-        let collection = "app.bsky.feed.post", rkey = host.ids.tid()
+        let collection = "app.bsky.feed.post", rkey = post.rkey ?? host.ids.tid()
         put(["$type": .string(collection), "text": .string(post.message), "createdAt": .string(ISOTime.string(clock.now()))],
             did: did, collection: collection, rkey: rkey)
         let held = record(did: did, collection: collection, rkey: rkey)

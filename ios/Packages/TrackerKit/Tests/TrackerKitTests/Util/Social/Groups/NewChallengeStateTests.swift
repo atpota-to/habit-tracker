@@ -43,7 +43,7 @@ import Testing
         return s
     }
 
-    static func submit(_ s: inout NewChallengeState) -> NewChallengeState.Press { s.submit(trackers: trackers, now: now, cal: cal) }
+    static func submit(_ s: inout NewChallengeState) -> NewChallengeState.Press { s.submit(trackers: trackers, now: now, cal: cal, viewer: UnitsViewer(system: .metric, did: nil)) }
 
     /// The people a profile sent along: real DIDs with a name to show, not
     /// you, once each (`seedInvitees`).
@@ -74,7 +74,7 @@ import Testing
     /// A step starts unmarked: a problem shows only once the button is pressed.
     @Test func aStepIsMarkedByThePress() {
         var s = Self.fresh()
-        func foot() -> String { s.footLine(trackers: Self.trackers, now: Self.now, cal: Self.cal) }
+        func foot() -> String { s.footLine(trackers: Self.trackers, now: Self.now, cal: Self.cal, viewer: UnitsViewer(system: .metric, did: nil)) }
         #expect(foot() == "" && s.buttonLabel == "Next: the rules")
         let press = Self.submit(&s)
         #expect(press == .fix(.source) && foot() == "Pick what it counts.")

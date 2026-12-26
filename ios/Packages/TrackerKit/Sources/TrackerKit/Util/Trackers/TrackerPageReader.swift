@@ -174,8 +174,12 @@ struct PageAmount {
     /// `fmtShort`: "20" for 20.0.
     func short(_ n: Double) -> String { Readings.fmtShort(n, scale: places, locale: reader.locale) }
 
-    func withUnit(_ text: String) -> String { withUnit(text, unit) }
-    func withUnit(_ text: String, _ unit: String) -> String { unit.isEmpty ? text : "\(text) \(unit)" }
+    /// `text`, which prints `n`, with its unit: a count of another app's
+    /// records singular for one ("1 post").
+    func withUnit(_ text: String, of n: Double) -> String {
+        let unit = Connections.unitFor(tracker, n)
+        return unit.isEmpty ? text : "\(text) \(unit)"
+    }
 
     /// `measuredFigure(tracker, n, opts)`: nil for free text.
     func measured(_ n: Double, trim: Bool? = nil, bare: Bool = false) -> String? {
@@ -189,21 +193,20 @@ struct PageAmount {
 
     /// "5.9 km" from here to there, without its sign.
     func between(_ from: Double, _ to: Double) -> String {
-        change(from: from, to: to)?.text ?? withUnit(full(abs(to - from)))
+        change(from: from, to: to)?.text ?? withUnit(full(abs(to - from)), of: abs(to - from))
     }
 
-    /// The unit its figures read in: the person's for a measured one.
-    var readerUnit: String {
-        Figures.isMeasured(holder) ? Figures.figureUnit(holder, viewer: reader.viewer) : unit
+    /// The unit `n` reads in: the person's for a measured one.
+    func readerUnit(_ n: Double) -> String {
+        Figures.isMeasured(holder) ? Figures.figureUnit(holder, viewer: reader.viewer) : Connections.unitFor(tracker, n)
     }
 
     /// The figure alone: "14.1".
     func bare(_ n: Double) -> String { measured(n, bare: true) ?? full(n) }
 
     /// A target as short as it is true: "20 km".
-    func target(_ n: Double) -> String { measured(n, trim: true) ?? withUnit(short(n)) }
+    func target(_ n: Double) -> String { measured(n, trim: true) ?? withUnit(short(n), of: n) }
 
-    /// The figure and its unit, a count of another app's records singular
-    /// for one ("1 post").
-    func counted(_ n: Double) -> String { measured(n) ?? withUnit(full(n), Connections.unitFor(tracker, n)) }
+    /// The figure and its unit.
+    func counted(_ n: Double) -> String { measured(n) ?? withUnit(full(n), of: n) }
 }

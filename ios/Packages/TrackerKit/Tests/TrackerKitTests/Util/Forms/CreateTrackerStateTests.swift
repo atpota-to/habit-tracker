@@ -286,7 +286,13 @@ import Testing
         s.finished(made: false)
         let later = try #require(Self.plan(&s, Self.at(online: false)))
         #expect(later.deferredImport && !later.importsPast && !later.written(personal: nil).connectionBackfill)
-        #expect(later.made("Posts") == "Posts is ready. Bring in the past from its settings once you're back online.")
+        #expect(later.made("Posts") == "Posts is ready. Bring in past history from its settings once you’re back online.")
+        // Books and Films by the control their settings have.
+        for (kind, control) in [("books", "Count the books you’ve already finished"), ("films", "Count the films already in your diary")] {
+            var library = Self.fresh(kind)
+            let made = try #require(Self.plan(&library, Self.at(online: false))).made("Mine")
+            #expect(made == "Mine is ready. \(control) from its settings once you’re back online.")
+        }
     }
 
     // MARK: - Words

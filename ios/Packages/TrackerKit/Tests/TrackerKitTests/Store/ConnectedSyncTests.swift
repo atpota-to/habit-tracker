@@ -113,15 +113,69 @@ import Testing
         #expect(days(world, tracker) == ["10-13 = 1", "10-15 = 2", "10-16 = 5", "10-17 = 7"])
     }
 
+    /// The newest first, as a host lists them.
+    private static func newest(_ days: [String: Int]) -> [JSONValue] { posts(days).reversed() }
+
     /// Cut short, the read says nothing about the days it didn't reach.
     @Test func historyCutShort() async {
         await world.signInThenOffline()
         let tracker = counting(on: world)
-        let records = Self.posts(["13": 1, "15": 2, "17": 7])
+        let records = Self.newest(["12": 10, "13": 1, "15": 2, "17": 7])
         #expect(await store.syncConnectedTracker(tracker, history: true, records: records, capped: true)
             == Result(ok: true, capped: true, changed: 2))
         #expect(written(world, tracker) == ["10-13 = 1, past", "10-17 = 7"])
         #expect(days(world, tracker) == ["10-13 = 1", "10-14 = 1", "10-15 = 2", "10-16 = 5", "10-17 = 7"])
+    }
+
+    /// A sync cut short takes no counted day away, and leaves the one it
+    /// stopped in alone: it read only part of that one.
+    @Test func forwardCutShort() async {
+        await world.signInThenOffline()
+        let tracker = counting(on: world)
+        #expect(await store.syncConnectedTracker(tracker, records: Self.newest(["15": 10, "18": 1]), capped: true)
+            == Result(ok: true, capped: true, changed: 1))
+        #expect(written(world, tracker) == ["10-18 = 1"], "the 17th isn't there, and stays")
+        #expect(await store.syncConnectedTracker(tracker, records: Self.newest(["15": 10, "17": 7, "18": 2]), capped: true)
+            == Result(ok: true, capped: true, changed: 2))
+        #expect(days(world, tracker) == ["10-14 = 1", "10-15 = 2", "10-16 = 5", "10-17 = 7", "10-18 = 2"])
+        #expect(await store.syncConnectedTracker(tracker, records: Self.newest(["15": 2, "18": 2]))
+            == Result(ok: true, capped: false, changed: 1))
+        #expect(days(world, tracker) == ["10-14 = 1", "10-15 = 2", "10-16 = 5", "10-18 = 2"], "one that read it all does")
+    }
+
+    /// A first time counted once isn't counted again as it leaves the read.
+    @Test func firstTimesCutShort() async {
+        await world.signInThenOffline()
+        let tracker = counting(on: world, Self.connection.merging(["metric": "distinct", "field": "artist"]) { _, new in new })
+        func plays(_ day: String, _ artists: [String]) -> [JSONValue] {
+            artists.map { .object(["createdAt": .string("2026-10-\(day)T12:00:00.000Z"), "artist": .string($0)]) }
+        }
+        // "B" was first heard on the 15th, and again since.
+        let since = plays("18", ["B", "C"]) + plays("17", ["B", "D", "E", "F"])
+        let whole = since + plays("15", ["B", "G"]) + plays("14", Array(repeating: "A", count: 10))
+        #expect(await store.syncConnectedTracker(tracker, records: whole, capped: true) == Result(ok: true, capped: true, changed: 1))
+        let held = ["10-14 = 1", "10-15 = 2", "10-16 = 5", "10-17 = 3", "10-18 = 1"]
+        #expect(days(world, tracker) == held)
+        // The read now stops after it: it looks new on the 17th.
+        let cut = since + plays("15", Array(repeating: "G", count: 10))
+        #expect(await store.syncConnectedTracker(tracker, records: cut, capped: true) == Result(ok: true, capped: true, changed: 0))
+        #expect(days(world, tracker) == held)
+    }
+
+    /// Settings say that saving counts the days again, the new way: those it
+    /// read whole are, and the day it stopped in and before are left.
+    @Test func countedAnotherWayCutShort() async throws {
+        await world.signIn()
+        let tracker = counting(on: world, ["collection": .string(Self.posts), "connectedAt": "2026-10-01T10:00:00.000Z"])
+        for i in 0 ..< ConnectionService.defaultMaxPages * ConnectionService.page + 100 {
+            let day = i < 1000 ? "15" : i < 2500 ? "17" : "18"
+            world.host.put(["createdAt": .string("2026-10-\(day)T12:00:00.000Z"), "lang": .string(i > 4000 ? "cy" : "en")],
+                           did: V.me, collection: Self.posts, rkey: "p\(10_000 + i)")
+        }
+        await store.connectTracker(tracker, connection: ConnectionConfig(raw: [
+            "collection": .string(Self.posts), "metric": "count", "filters": [["path": "lang", "op": "eq", "equals": "cy"]]]))
+        #expect(days(world, tracker) == ["10-14 = 1", "10-15 = 2", "10-16 = 5", "10-18 = 99"])
+        #expect(store.recounts.isEmpty)
     }
 
     @Test func whatIsNotCounted() async {
@@ -164,6 +218,82 @@ import Testing
         #expect(world.outbox.ops(for: "did:plc:alex").isEmpty && world.queued.isEmpty && world.toasts.toasts.isEmpty)
     }
 
+    // MARK: Changed while its source is read
+
+    /// An import that lands after Disconnect keeps what it counted, and doesn't
+    /// connect the tracker again.
+    @Test func disconnectedMeanwhile() async throws {
+        await world.signIn()
+        let tracker = counting(on: world)
+        post(["13": 1, "15": 2, "18": 1], on: world)
+        let gate = world.services.hold { $0.collection == Self.posts }
+        async let reading = store.backfillConnectedTracker(tracker)
+        await world.settle()
+        #expect(gate.isWaiting)
+        store.disconnectTracker(tracker)
+        gate.open()
+        #expect(await reading == Result(ok: true, capped: false, changed: 2))
+        await world.flush()
+        #expect(store.currentTracker(tracker.uri)?.value["connection"] == nil)
+        #expect(world.host.records(did: V.me, collection: TrackerCollection.number.nsid).first?.value["connection"] == nil)
+        #expect(days(world, tracker) == ["10-13 = 1", "10-14 = 1", "10-15 = 2", "10-16 = 5", "10-17 = 3", "10-18 = 1"],
+                "and takes none of the days counted before")
+    }
+
+    /// Connected to something else meanwhile: what was read is the old count,
+    /// and the new one is made instead.
+    @Test func connectedToAnotherMeanwhile() async throws {
+        await world.signIn()
+        let tracker = counting(on: world)
+        store.entriesByTracker = [:]
+        post(["16": 1, "18": 1], on: world)
+        world.host.put(["createdAt": "2026-10-18T09:00:00.000Z"], did: V.me, collection: "app.test.play", rkey: "a")
+        world.host.put(["createdAt": "2026-10-18T09:30:00.000Z"], did: V.me, collection: "app.test.play", rkey: "b")
+        let gate = world.services.hold { $0.collection == Self.posts }
+        async let reading = store.backfillConnectedTracker(tracker)
+        await world.settle()
+        await store.connectTracker(tracker, connection: ConnectionConfig(raw: ["collection": "app.test.play", "metric": "count"]))
+        #expect(gate.isWaiting && days(world, tracker).isEmpty)
+        gate.open()
+        #expect(await reading == Result(ok: false))
+        await world.settle()
+        let held = try #require(store.currentTracker(tracker.uri)?.tracker.connection?.raw)
+        #expect(held["collection"] == "app.test.play" && held["backfilledAt"] == nil)
+        #expect(days(world, tracker) == ["10-18 = 2"])
+    }
+
+    // MARK: Archived
+
+    /// An archived tracker isn't synced; back again, the next sync catches up,
+    /// no day lost or twice.
+    @Test func archived() async throws {
+        await world.signIn()
+        let tracker = V.row("number", "posts", ["name": "Posts", "inputMethod": "value", "scale": 0, "createdAt": "2026-10-01T12:00:00.000Z",
+                                               "connection": .object(Self.connection)])
+        world.host.put(tracker.value, did: V.me, collection: tracker.collection, rkey: tracker.rkey)
+        post(["15": 3, "16": 1], on: world)
+        await store.refresh()
+        await world.settle()
+        #expect(days(world, tracker) == ["10-15 = 3", "10-16 = 1"])
+        store.toggleArchive(try #require(store.currentTracker(tracker.uri)))
+        await world.flush()
+        post(["15": 3, "16": 3, "17": 2], on: world)
+        await store.refresh()
+        await world.settle()
+        #expect(days(world, tracker) == ["10-15 = 3", "10-16 = 1"])
+        #expect(await store.backfillWithFeedback(tracker) == Result(ok: false))
+        #expect(world.messages == ["This tracker is archived. Unarchive it to log."])
+        #expect(store.currentTracker(tracker.uri)?.tracker.connection?.raw["backfilledAt"] == nil)
+
+        store.toggleArchive(try #require(store.currentTracker(tracker.uri)))
+        await store.refresh()
+        await world.settle()
+        #expect(days(world, tracker) == ["10-15 = 3", "10-16 = 3", "10-17 = 2"])
+        await store.refresh()
+        await world.settle()
+        #expect(world.host.records(did: V.me, collection: TrackerCollection.entry.nsid).count == 3)
+    }
+
     // MARK: Books and films (P10)
 
     /// A Books tracker and Bookhive's records, on 17 December.
@@ -184,6 +314,8 @@ import Testing
         static let a = row("a", ["status": "buzz.bookhive.defs#finished", "finishedAt": "2026-12-03T19:00:00.000Z"])
         static let b = row("b", ["status": "buzz.bookhive.defs#reading", "startedAt": "2026-12-01T19:00:00.000Z"])
         static let c = row("c", ["status": "buzz.bookhive.defs#finished", "finishedAt": "2026-11-20T08:00:00.000Z"])
+        /// Ten from before the rest: the day a read cut short stopped in.
+        static let old = (0 ..< 10).map { row("old\($0)", ["status": "buzz.bookhive.defs#finished", "finishedAt": "2026-11-01T08:00:00.000Z"]) }
         static let d = row("d", ["status": "buzz.bookhive.defs#finished", "finishedAt": "2026-12-03T22:30:00.000Z"])
 
         static func row(_ rkey: String, _ value: JSONObject) -> JSONValue {
@@ -222,10 +354,11 @@ import Testing
     /// Its past brought in, each read is of the whole collection.
     @Test func aLibraryCountOfThePast() async {
         let l = await Library(["backfilledAt": "2026-12-02T10:00:00.000Z"])
-        #expect(await l.sync([Library.a, Library.b, Library.c, Library.d], capped: true) == Result(ok: true, capped: true, changed: 2))
+        #expect(await l.sync([Library.a, Library.b, Library.c, Library.d] + Library.old, capped: true)
+            == Result(ok: true, capped: true, changed: 2))
         #expect(written(l.world, l.books) == ["11-20 = 1, past", "12-03 = 2"])
-        #expect(await l.sync([Library.a, Library.b], capped: true) == Result(ok: true, capped: true, changed: 1))
-        #expect(days(l.world, l.books) == ["11-20 = 1", "12-03 = 1"], "a read cut short only adds")
+        #expect(await l.sync([Library.a, Library.b] + Library.old, capped: true) == Result(ok: true, capped: true, changed: 1))
+        #expect(days(l.world, l.books) == ["11-20 = 1", "12-03 = 1"], "a read cut short takes no day away")
         #expect(await l.sync([Library.a, Library.b]) == Result(ok: true, capped: false, changed: 1))
         #expect(days(l.world, l.books) == ["12-03 = 1"] && written(l.world, l.books).contains("- 11-20"))
     }
@@ -326,9 +459,10 @@ import Testing
         await world.signIn()
         let tracker = counting(on: world, ["collection": .string(Self.posts), "connectedAt": "2026-10-18T10:00:00.000Z"])
         store.entriesByTracker = [:]
-        // One more than a read goes to.
+        // One more than a read goes to. The day it stops in isn't brought in.
         for i in 0 ... ConnectionService.defaultMaxPages * ConnectionService.page {
-            world.host.put(["createdAt": .string("2026-10-1\(i % 2)T12:00:00.000Z")], did: V.me, collection: Self.posts, rkey: "p\(i)")
+            let day = i < 1000 ? "09" : i < 2500 ? "10" : "11"
+            world.host.put(["createdAt": .string("2026-10-\(day)T12:00:00.000Z")], did: V.me, collection: Self.posts, rkey: "p\(10_000 + i)")
         }
         #expect(await store.backfillWithFeedback(tracker).capped == true)
         #expect(world.messages == ["Brought in 2 days, from your latest records only."])
