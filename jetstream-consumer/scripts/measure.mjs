@@ -1,7 +1,7 @@
 // measure.mjs: how many events a second the consumer takes, over made-up
 // events from two made-up hosts. The whole of src/index.js runs, in a process
 // of its own with the memory the service has; only its socket (ws) and its
-// network (fetch) are replaced. Nothing leaves this machine.
+// network (fetch, and hosts.js’s own) are replaced. Nothing leaves this machine.
 //
 //   node scripts/measure.mjs [--events 200000] [--src <dir>]
 //
@@ -22,7 +22,7 @@ if (!process.env.MEASURE) {
   for (const mix of ['the network: nine in ten a stranger’s', 'ours alone']) {
     const cwd = mkdtempSync(join(tmpdir(), 'tracker-measure-'));
     const run = spawnSync(process.execPath, ['--max-old-space-size=256', '--expose-gc', '--import', pathToFileURL(here).href, join(src, 'index.js')], {
-      cwd, encoding: 'utf8', env: { PATH: process.env.PATH, MEASURE: mix, MEASURE_EVENTS: String(EVENTS), SUPABASE_URL: 'http://db.invalid', SUPABASE_KEY: 'k', JETSTREAM_HOSTS: 'a.invalid,b.invalid', STATS_INTERVAL_MS: '0', LOG_LEVEL: 'error' },
+      cwd, encoding: 'utf8', env: { PATH: process.env.PATH, MEASURE: mix, MEASURE_EVENTS: String(EVENTS), SUPABASE_URL: 'http://db.invalid', SUPABASE_KEY: 'k', JETSTREAM_HOSTS: 'a.invalid,b.invalid', STATS_INTERVAL_MS: '0', LOG_LEVEL: 'error', MEASURE_HOSTS: pathToFileURL(join(src, 'hosts.js')).href },
     });
     rmSync(cwd, { recursive: true, force: true });
     console.log(run.stdout.trim() || run.stderr.trim().slice(-2000));
@@ -96,6 +96,17 @@ if (!process.env.MEASURE) {
     }
     reads++;
     return json([]);
+  };
+
+  // The handles too: each is its own account's, after as long as fetch takes.
+  const { network } = await import(process.env.MEASURE_HOSTS);
+  network.get = async (address) => {
+    const url = new URL(address);
+    await wait(20);
+    const handle = url.searchParams.get('handle');
+    if (handle) return { status: 200, json: { did: `did:plc:${handle.split('.')[0]}` } };
+    const did = decodeURIComponent(url.pathname.slice(1));
+    return url.host === 'plc.directory' ? { status: 200, json: { id: did, alsoKnownAs: [`at://${did.slice(8)}.example`] } } : null;
   };
 
   let started = 0; let ended = 0; let peak = 0; let open = 0; let cpu;
