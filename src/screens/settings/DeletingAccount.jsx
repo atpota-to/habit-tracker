@@ -105,7 +105,7 @@ function Deleting({ did }) {
 
   // The account this device couldn't let go of has been signed in to again:
   // putting it off would only bring its flag back, so the way out is Accounts.
-  const itself = state.step === 'device' && session?.did === did
+  const itself = state.step === 'device' && !!state.problem && session?.did === did
   const press = useCallback(
     (id) => {
       if (id === 'notnow') return putOffClearing()
