@@ -252,6 +252,7 @@ accessibility tree).
                      (default 2026-10-18T20:20; `now` is the real time; a bare date is noon)
 --clock <iso|live>   the browser clock only (default: pinned to --now); `live` lets it run
 --tz <IANA>          the time zone for the fixture and the browser (default this machine's)
+--locale <tag>       the browser's language, for its figures and dates (default en-GB; de-DE, ar-EG)
 --expect <key>       fail unless every target lands on main[data-screen="<key>"]
 --expect-path <p>    fail unless every target ends at that address (pathname + query as the
                      app leaves it, so no ref; a path or a shortcut: person:Mira), the path
@@ -532,7 +533,7 @@ address it must end at:
 | signed out: the public pages (P6.19), with the people's repos served and the AppView dark (as `--logged-out`) | Mira's profile and her `/followers`, Alex's own profile by handle (just a profile signed out); Mira's Run and its `/history`; `/challenge/…` (Autumn kilometres) and its record permalink; `/activity/…` (Mira's lead) and the entry permalink | `profile`, `tracker`, `challenge`, `activity`, each in the public layout with its bar (`public-…` files) |
 | signed out: the sign-in next to them | Mira's Run `/edit` and `/log`, the folder permalink, Resting pulse in the personal space (the space form needs a session), an unknown nsid, `/profile`, `/profile/edit`, `/friends` | `sign-in` (`sign-in-…` files) |
 
-`--all` takes `--size`, `--theme`, `--os`, `--now`, `--clock`, `--tz`,
+`--all` takes `--size`, `--theme`, `--os`, `--now`, `--clock`, `--tz`, `--locale`,
 `--out`, `--wait`, `--full`, `--jobs`, `--safe-area`, `--no-shortcuts`,
 `--tag` and the run-wide flags (`--social`, `--referral`, `--referrals`,
 `--stripe`, `--bsky-profile`, `--offline`, `--preload`, `--cold`, `--share`, which then apply to every

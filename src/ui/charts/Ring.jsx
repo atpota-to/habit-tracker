@@ -1,7 +1,9 @@
+import { formatFixed } from '../../utils/format.js'
 import s from './Ring.module.css'
 
 const R = 33
 const C = 2 * Math.PI * R
+const figure = (n) => formatFixed(n, 6, { trim: true })
 
 /**
  * Ring: a daily count against its target (D5, DD3 "Water", 5/8). The track is
@@ -16,7 +18,7 @@ const C = 2 * Math.PI * R
  */
 export default function Ring({ value = 0, max = 1, size = 84, centre, label, unit, className }) {
   const frac = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0
-  const alt = label || `${value} of ${max}${unit ? ` ${unit}` : ''} today`
+  const alt = label || `${figure(value)} of ${figure(max)}${unit ? ` ${unit}` : ''} today`
   return (
     <span
       className={[s.root, className].filter(Boolean).join(' ')}
@@ -39,8 +41,8 @@ export default function Ring({ value = 0, max = 1, size = 84, centre, label, uni
       <span className={s.centre} aria-hidden="true">
         {centre ?? (
           <>
-            {value}
-            <span className={s.of}>/{max}</span>
+            {figure(value)}
+            <span className={s.of}>/{figure(max)}</span>
           </>
         )}
       </span>

@@ -317,9 +317,9 @@ extension TrackerPage {
             let text = if o.places != nil || counted {
                 JSFormat.formatNum(real, locale: locale)
             } else if o.trim {
-                Readings.fmtShort(real, scale: places, locale: locale)
+                Readings.fmtShort(real, scale: places, locale: locale, viewer: viewer)
             } else {
-                Readings.fmtReal(real, scale: places, locale: locale)
+                Readings.fmtReal(real, scale: places, locale: locale, viewer: viewer)
             }
             if o.bare { return text }
             var noun = real == 1 ? one : many

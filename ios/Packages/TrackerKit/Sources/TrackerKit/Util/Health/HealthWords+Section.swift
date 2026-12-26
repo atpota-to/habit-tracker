@@ -156,7 +156,7 @@ extension HealthWords {
         guard let past = link.past else { return link.limitedFrom.map { "From \(day($0, c))" } }
         if past.isAll, !past.isCut { return "Everything it shares" }
         let from = "From \(day(past.firstDay, c))"
-        return p.sport == nil || past.picked == 0 ? from : "\(from), and \(pastCount(past.picked, p, earlier: true))"
+        return p.sport == nil || past.picked == 0 ? from : "\(from), and \(pastCount(past.picked, p, earlier: true, c.dates.locale))"
     }
 
     /// Why there is less than was asked for. A range that begins inside a
@@ -320,15 +320,15 @@ extension HealthWords {
     public static func stopEverythingConfirm(trackers n: Int) -> HealthConfirmWords {
         let message = n == 1
             ? "1 tracker stops using Apple Health. If it filled in from it, you log it by hand from now on."
-            : "All \(number(n)) trackers stop using Apple Health. Those that filled in from it are logged by hand from now on."
+            : "All \(n) trackers stop using Apple Health. Those that filled in from it are logged by hand from now on."
         return HealthConfirmWords(
             title: "Stop using Apple Health?",
             message: "\(message) What Apple Health allows this app stays as it is until you change it in \(settingsPath).")
     }
 
     /// Over "Keep them" and "Delete them", for them all.
-    public static func copiedLegend(_ n: Int, trackers: Int) -> String {
-        "The \(entries(n)) copied into \(count(trackers, "tracker", "trackers"))"
+    public static func copiedLegend(_ n: Int, trackers: Int, locale: Locale) -> String {
+        "The \(entries(n, locale)) copied into \(JSFormat.pluralize(trackers, "tracker"))"
     }
 
     public static let elsewhereStays = "Anything linked only on another device stays linked there."

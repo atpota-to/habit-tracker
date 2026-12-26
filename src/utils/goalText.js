@@ -11,7 +11,7 @@
 // part, an older instant's LOCAL day (data-map §4.4), in every reader.
 
 import { fromStored } from './scale.js'
-import { formatNum } from './format.js'
+import { formatFixed, formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { substrateOf, inputMethodOf, goalOf } from '../constants/kinds.js'
 import { stampDay } from './dates.js'
@@ -69,12 +69,11 @@ const num6 = (n) => {
 }
 const real = (stored, scale = 0) => num6(fromStored(stored, scale))
 
-/** A target as short as it is true: "20", not "20.0". Only `toFixed`'s "." is a decimal one: a grouped "1.000" keeps its zeros. */
+/** A target as short as it is true: "20", not "20.0". */
 function fmtShort(n, scale = 0) {
   if (n == null || !Number.isFinite(Number(n))) return ''
   const v = Number(n)
-  const s = scale > 0 ? v.toFixed(Math.min(scale, 3)) : formatNum(v)
-  return scale > 0 && s.includes('.') ? s.replace(/\.?0+$/, '') : s
+  return scale > 0 ? formatFixed(v, Math.min(scale, 3), { trim: true }) : formatNum(v)
 }
 
 function basisWords(goal) {

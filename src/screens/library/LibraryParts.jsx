@@ -227,7 +227,7 @@ export default function LibraryParts({ tracker, headingLevel = 2 }) {
   return (
     <div data-label={colorIdOf(tracker)} className={c.parts}>
       {id === 'books' ? <Shelf tracker={tracker} entry={entry} headingLevel={headingLevel} now={now} /> : <Diary tracker={tracker} entry={entry} headingLevel={headingLevel} now={now} />}
-      {entry.capped && <p className={c.note}>{`Only your latest ${(MAX_PAGES * 100).toLocaleString('en')} show here.`}</p>}
+      {entry.capped && <p className={c.note}>{`Only your latest ${(MAX_PAGES * 100).toLocaleString()} show here.`}</p>}
     </div>
   )
 }

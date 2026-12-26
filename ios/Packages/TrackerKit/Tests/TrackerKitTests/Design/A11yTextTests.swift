@@ -241,9 +241,9 @@ struct A11yTextTests {
     }
 
     @Test func ringTrendAndShares() {
-        #expect(A11yText.ringText(value: 5, max: 8) == "5 of 8 today")
-        #expect(A11yText.ringText(value: 5, max: 8, unit: "glasses") == "5 of 8 glasses today")
-        #expect(A11yText.ringText(value: 2.5, max: 8, unit: "") == "2.5 of 8 today")
+        #expect(A11yText.ringText(value: 5, max: 8, locale: Units.enUS) == "5 of 8 today")
+        #expect(A11yText.ringText(value: 5, max: 8, unit: "glasses", locale: Units.enUS) == "5 of 8 glasses today")
+        #expect(A11yText.ringText(value: 2.5, max: 8, unit: "", locale: Units.enUS) == "2.5 of 8 today")
         #expect(A11yText.trendText(values: [nil, 72, 71.9, 71.4, nil], format: { jsToFixed($0, 1) }) == "From 72.0 to 71.4")
         #expect(A11yText.trendText(values: [72]) == "From 72 to 72")
         #expect(A11yText.trendText(values: [nil]) == "No entries yet")

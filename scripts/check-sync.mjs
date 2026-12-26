@@ -1478,6 +1478,33 @@ check('…the same with a reload in between', async () => {
   p.close()
 })
 
+check('a start sent again after its answer was lost, and the clock stopped since: it stays stopped', async () => {
+  const p = await pair()
+  p.w.host.after = async (kind, collection) => {
+    if (collection === TIMER) throw lost()
+  }
+  await p.start('focus', p.phone)
+  await p.phone.go(false)
+  p.w.host.after = null
+  await p.refresh(p.pad)
+  pass(10 * MIN)
+  await p.stop(p.pad)
+  await p.phone.go(true)
+  await p.refresh(p.phone, p.pad)
+  eq([p.running(), p.sessions(), p.phone.queued()], [[null, null, null], ['focus 0+10'], []])
+  // Undo puts a stopped clock back as it was: it goes on.
+  await p.start('focus', p.phone)
+  const was = p.phone.state.runningTimer
+  pass(5 * MIN)
+  const { rkey } = await p.phone.store.stopClock()
+  await p.phone.settle()
+  await p.phone.store.deleteTimeEntry(p.phone.tracker(was.trackerUri), p.phone.rows(was.trackerUri).find((e) => e.rkey === rkey))
+  await p.phone.store.restoreClock(was)
+  await p.refresh(p.phone, p.pad)
+  eq([p.running(), p.sessions()], [['focus', 'focus', 'focus'], ['focus 0+10']])
+  p.close()
+})
+
 check('a category chosen for a clock another device has stopped since is written nowhere, and the clock goes', async () => {
   const p = await pair()
   await p.start('focus', p.phone)

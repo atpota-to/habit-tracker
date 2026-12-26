@@ -9,7 +9,7 @@ struct LandingSampleTile: View {
     let tile: LandingTile
     /// Who the sample is read by. Nothing in it is measured (its kilometres
     /// are free text), so a visitor's own units would change none of it.
-    nonisolated static let viewer = UnitsViewer(system: .metric, did: nil)
+    nonisolated static func viewer(_ locale: Locale) -> UnitsViewer { UnitsViewer(system: .metric, did: nil, locale: locale) }
 
     @Environment(\.layoutMode) private var layout
 
@@ -79,6 +79,6 @@ private struct LandingTileChart: View {
 
     private func words(_ format: ChartFormat?) -> @Sendable (Double) -> String {
         let locale = clock.locale
-        return { format?.text($0, viewer: LandingSampleTile.viewer, locale: locale) ?? jsNumberString($0) }
+        return { format?.text($0, viewer: LandingSampleTile.viewer(locale), locale: locale) ?? jsNumberString($0) }
     }
 }

@@ -282,7 +282,7 @@ public struct GoalText: Sendable {
             let r = fromStored(Self.numberOr0(raw), scale: Scale.clamp(scale))
             if time { return DurationText.formatDurationPadded(r) }
             let unit = Connections.unitFor(t, r)
-            return "\(Readings.fmtShort(r, scale: jsNumber(scale), locale: locale))\(unit.isEmpty ? "" : " \(unit)")"
+            return "\(Readings.fmtShort(r, scale: jsNumber(scale), locale: locale, viewer: viewer))\(unit.isEmpty ? "" : " \(unit)")"
         }
         let type = goal["type"]
         if Units.isString(type, "streak") {

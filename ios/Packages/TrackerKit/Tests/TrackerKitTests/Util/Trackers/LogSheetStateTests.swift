@@ -286,9 +286,19 @@ import Testing
     @Test func aFigureTooLargeToKeep() {
         var s = World(Self.lifts).open()
         s.draft["hr"] = .text("1e400")
-        #expect(s.canSave && s.save() == .refused && s.missingWords == "Fill in Reps and Weight and Heart rate to log this row.")
+        #expect(s.canSave && s.save() == .refused && s.missingWords == "Fill in Reps and Weight to log this row. Heart rate needs a number, like 12 or 7.5.")
         s.draft = ["exercise": .text("Squat"), "reps": .text("5"), "weight": .text("80"), "hr": .text("1e400")]
-        #expect(s.save() == .refused && s.missingWords == "Fill in Heart rate to log this row.")
+        #expect(s.save() == .refused && s.missingWords == "Heart rate needs a number, like 12 or 7.5.")
+    }
+
+    /// A figure that is there and can't be read isn't asked for as if it were
+    /// empty.
+    @Test func aFigureThatDoesntRead() {
+        var s = World(Self.lifts).open()
+        s.draft = ["exercise": .text("Squat"), "reps": .text("5 kg"), "weight": .text("lots"), "hr": .text("")]
+        #expect(s.save() == .refused && s.missingWords == "Reps and Weight need a number, like 12 or 7.5.")
+        s.draft["weight"] = .text(" ")
+        #expect(s.missingWords == "Fill in Weight to log this row. Reps needs a number, like 12 or 7.5.")
     }
 
     /// 11 §8.2's `repeatWords` vectors, last session on Thursday.
@@ -483,8 +493,14 @@ import Testing
         for (mine, theirs, bad) in [("1.234,5", "6", (true, false)), ("21", "six", (false, true)), ("1e400", "1e30", (true, true)), ("", "six", (false, true))] {
             (s.match.mine, s.match.theirs) = (mine, theirs)
             #expect(s.canSave && s.save() == .refused && !s.busy && s.error.isEmpty, "\(mine), \(theirs)")
-            #expect((s.scoreErrors.mine == RoundFormState.notANumber, s.scoreErrors.theirs == RoundFormState.notANumber) == bad)
+            #expect((s.scoreErrors.mine == RoundFormState.notANumber(world.locale), s.scoreErrors.theirs == RoundFormState.notANumber(world.locale)) == bad)
         }
+        // Their score alone was left out, and the match saved without a word.
+        s.match = LogSheetState.Match()
+        s.match.theirs = "6"
+        #expect(s.canSave && s.save() == .refused && !s.busy && s.scoreErrors == ("Fill in your score too", nil))
+        s.match.result = .win
+        #expect(s.save() == .refused && s.scoreErrors == ("Fill in your score too", nil))
         (s.match.mine, s.match.theirs) = ("1,234.5", " ")
         #expect(s.scoreErrors == (nil, nil))
         guard case .write(.addMatch(let rounds, _, _, _)) = s.save() else {

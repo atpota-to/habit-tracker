@@ -68,7 +68,7 @@ import Testing
         #expect(Figures.measuredFigure(F.run(), .null, viewer: v) == "")
         #expect(Figures.displayNumberText(F.run(), 3.1, viewer: v) == "3.10")
         #expect(Figures.displayNumberText(F.sleep, 7.5, viewer: v) == "7.5")
-        #expect(Figures.displayNumberText(F.sleep, -0.01, viewer: v) == "-0.0")
+        #expect(Figures.displayNumberText(F.sleep, -0.01, viewer: v) == "0.0")
         #expect(Figures.displayNumberText(F.sleep, 1234.56, viewer: v) == "1,234.6")
         #expect(Figures.displayNumberText(F.sleep, 7.5, FigureOpts(trim: true), viewer: v) == "7.5")
         #expect(Figures.displayNumberText(F.sleep, 7, FigureOpts(trim: true), viewer: v) == "7")

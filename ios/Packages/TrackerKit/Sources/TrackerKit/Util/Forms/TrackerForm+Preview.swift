@@ -307,7 +307,7 @@ extension TrackerForm {
             tile = Tile(value: "0", unit: "days in a row", chart: .boxes)
         case .count?:
             card = Card(kind: .count, value: "0", unit: unit, picks: pickWords())
-            action = "+\(jsNumberString(s.step))"
+            action = "+\(JSFormat.formatNum(s.step, locale: locale))"
             // The board's rule: a ring against the day's target when the goal
             // sets one, else the week's bars.
             var value: JSONObject = ["inputMethod": "counter", "scale": .int(s.scale)]
@@ -319,7 +319,7 @@ extension TrackerForm {
             }
         case .amount?:
             let places = Figures.isMeasured(holder) ? Figures.figureDecimals(holder, owner, viewer: viewer) : Scale.clamp(s.scale)
-            let open = jsToFixed(0, places)
+            let open = JSFormat.formatFixed(0, places, locale: viewer.locale)
             card = Card(kind: .amount, value: open, unit: unit, picks: pickWords())
             tile = Tile(value: open, unit: over("this week"), chart: .bars)
         case .auto?, .books?, .films?:
@@ -398,11 +398,9 @@ extension TrackerForm {
         let values = f.last7.enumerated().map { importPast || $0.offset == f.last7.count - 1 ? $0.element : nil }
         let week = values.reduce(0) { $0 + ($1 ?? 0) }
         let todayWords = words(today)
-        let unitWord = String(String.UnicodeScalarView(todayWords.unicodeScalars.drop {
-            ("0" ... "9").contains($0) || $0 == "," || $0 == "." || JSText.isWhitespace($0)
-        }))
+        let value = JSFormat.formatNum(today, locale: locale)
         return AutoPreviewTile(
-            value: JSFormat.formatNum(today, locale: locale), unit: unitWord,
+            value: value, unit: JSText.trim(String(todayWords.dropFirst(value.count))),
             note: importPast ? "Today. \(words(week)) in the last 7 days" : "Today, its first day", values: values,
             subtitle: "\(todayWords) today · automatic",
             summary: importPast ? "\(todayWords) today, \(words(week)) in the last 7 days" : "\(todayWords) today")

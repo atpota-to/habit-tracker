@@ -57,20 +57,3 @@ public func fromStored(_ stored: Double, scale: Int? = 0) -> Double {
 public func fromStored(_ stored: Int, scale: Int? = 0) -> Double {
     fromStored(Double(stored), scale: scale)
 }
-
-/// `formatStored(stored, scale)`: `fromStored(stored, s).toFixed(s)`
-/// (`(5, 2)` → `0.05`, `(-5, 1)` → `-0.5`, `(0, 2)` → `0.00`). Computed as the
-/// JS does, through the double: that is the integer's own digits for every
-/// |stored| below 2^52 (about 4.5e15) at every scale, and up to 2^53 at scale
-/// 0; past 2^52 the JS's last digit can differ from the integer's.
-public func formatStored(_ stored: Int, scale: Int? = 0) -> String {
-    formatStored(Double(stored), scale: scale)
-}
-
-/// `formatStored(stored, scale)` for any double, through `jsToFixed` (ties to
-/// the larger magnitude on the exact binary value; `|x| >= 1e21` is
-/// `jsNumberString`).
-public func formatStored(_ stored: Double, scale: Int? = 0) -> String {
-    let s = Scale.clamp(scale)
-    return jsToFixed(fromStored(stored, scale: s), s)
-}

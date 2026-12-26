@@ -131,7 +131,7 @@ struct LandingView: View {
     func week(_ clock: any StoreClock) -> LandingScreen {
         let now = clock.now(), cal = clock.cal
         if let shown, shown.moment == LandingSample.moment(now, cal: cal) { return shown }
-        let week = LandingModel.model(now: now, cal: cal, locale: clock.locale, viewer: LandingSampleTile.viewer)
+        let week = LandingModel.model(now: now, cal: cal, locale: clock.locale, viewer: LandingSampleTile.viewer(clock.locale))
         shown = week
         return week
     }

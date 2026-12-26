@@ -41,11 +41,11 @@ extension TrackerForm {
 
     /// `precisionOptions(current)`: "5", "5.2", "5.25", and a finer one a
     /// tracker already has.
-    public static func precisionOptions(current: Int = 0) -> [PrecisionOption] {
-        var out = [PrecisionOption(value: 0, label: "5"), PrecisionOption(value: 1, label: "5.2"),
-                   PrecisionOption(value: 2, label: "5.25")]
+    public static func precisionOptions(current: Int = 0, locale: Locale) -> [PrecisionOption] {
+        var out = [PrecisionOption(value: 0, label: "5"), PrecisionOption(value: 1, label: JSFormat.formatNum(5.2, locale: locale)),
+                   PrecisionOption(value: 2, label: JSFormat.formatNum(5.25, locale: locale))]
         let s = Scale.clamp(current)
-        if s > 2 { out.append(PrecisionOption(value: s, label: jsToFixed(5.25, s))) }
+        if s > 2 { out.append(PrecisionOption(value: s, label: JSFormat.formatFixed(5.25, s, locale: locale))) }
         return out
     }
 

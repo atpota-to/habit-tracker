@@ -232,7 +232,7 @@ import Testing
 
     @Test func theStandings() {
         let c = Self.screen(Self.moments[0]).challenge
-        #expect(c == LandingModel.challenge)
+        #expect(c == LandingModel.challenge(Units.enUS))
         #expect(c.name == "Autumn kilometres" && c.meta == "Public challenge · 13 days left" && c.unit == "km" && c.color == .brick)
         #expect(c.rows.map(\.rank) == [1, 2, 3] && c.rows.map(\.value) == ["58.3", "52.0", "47.6"] && c.rows.map(\.initials) == ["JB", "MO", nil])
         #expect(c.rows.map(\.name) == ["Jonas Berg", "Mira Okafor", "You"] && c.rows.map(\.you) == [false, false, true])

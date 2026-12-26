@@ -94,6 +94,6 @@ public enum HealthReview {
     /// tracker this device knows; nil until the store is ready.
     public static func settingsValue(linkedCount: Int?) -> String? {
         guard let n = linkedCount else { return nil }
-        return n == 0 ? "Not used" : HealthWords.count(n, "tracker", "trackers")
+        return n == 0 ? "Not used" : JSFormat.pluralize(n, "tracker")
     }
 }

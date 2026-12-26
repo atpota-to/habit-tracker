@@ -24,7 +24,7 @@ import Testing
     static func send(_ flow: inout HealthLinkFlow, _ events: HealthFlowEvent..., tracker: HealthTrackerFacts = K.facts(),
                      flags: HealthFlags = K.flags) -> [HealthFlowEffect] {
         var effects: [HealthFlowEffect] = []
-        for event in events { effects = flow.send(event, now: K.now, cal: K.cal, tracker: tracker, flags: flags) }
+        for event in events { effects = flow.send(event, now: K.now, cal: K.cal, locale: Units.enUS, tracker: tracker, flags: flags) }
         return effects
     }
 
@@ -452,7 +452,7 @@ private extension CopyConsent {
     static func send(_ flow: inout HealthLinkFlow, _ events: HealthFlowEvent..., tracker: HealthTrackerFacts = HealthCase.facts(),
                      flags: HealthFlags = HealthCase.flags) -> [HealthFlowEffect] {
         var effects: [HealthFlowEffect] = []
-        for event in events { effects = flow.send(event, now: now, cal: K.cal, tracker: tracker, flags: flags) }
+        for event in events { effects = flow.send(event, now: now, cal: K.cal, locale: Units.enUS, tracker: tracker, flags: flags) }
         return effects
     }
 
@@ -763,7 +763,7 @@ private extension CopyConsent {
         var f = Self.later(K.step(was: K.days("2025-12-26")))
         let later = JSDate.parse("2026-12-27T00:03:00.000Z", cal: K.cal)!
         let effects = [HealthFlowEvent.setRange(.year), .choosePast].map {
-            f.send($0, now: later, cal: K.cal, tracker: HealthCase.facts(), flags: HealthCase.flags)
+            f.send($0, now: later, cal: K.cal, locale: Units.enUS, tracker: HealthCase.facts(), flags: HealthCase.flags)
         }
         #expect(Flow.applied(effects[1])?.past == .days(.from("2025-12-27")))
     }

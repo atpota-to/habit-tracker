@@ -340,34 +340,6 @@ enum BenchFixtures {
         #expect(Readings.quickInputFor(B.reading) == nil)
     }
 
-    @Test func pickerSpans() throws {
-        func bounds(_ t: TrackerRef, _ ceiling: Double = 0) throws -> PickerBounds {
-            try #require(Self.r.pickerBounds(t, entries: B.of(t), ceiling: ceiling, now: Self.now))
-        }
-        let water = try bounds(B.water)
-        #expect(water.target == 8 && water.value == 3 && water.logged && water.step == 1)
-        let run = try bounds(B.run)
-        #expect(run.target == 29 && run.min == 0 && run.max == 150 && run.step == 2 && !run.logged)
-        #expect(try bounds(B.run, 500).max == 500)
-        #expect(try bounds(B.weight, 5000).max == 1200)
-        let weight = try bounds(B.weight)
-        #expect(weight.min == 400 && !weight.logged)
-        #expect(try bounds(B.mood)
-            == PickerBounds(input: .rating, value: 4, logged: true, min: 1, max: 5, step: 1, target: nil, scale: 0))
-        #expect(Self.r.pickerBounds(B.garden, entries: [], now: Self.now) == nil)
-    }
-
-    @Test func aCeilingAndWrites() {
-        #expect(Readings.nextCeiling(900, max: 600) == 1125)
-        #expect(Readings.nextCeiling(500, max: 600) == 0)
-        func write(_ t: TrackerRef, _ v: Double) -> NumberWrite {
-            Self.r.numberWrite(t, entries: B.of(t), value: v, now: Self.now)
-        }
-        #expect(write(B.run, 50) == NumberWrite(value: 50, op: .add))
-        #expect(write(B.water, 5) == NumberWrite(value: 2, op: .add))
-        #expect(write(B.weight, 700) == NumberWrite(value: 700, op: .set))
-    }
-
     // MARK: The number voices
 
     @Test func numberVoices() {
@@ -392,9 +364,12 @@ enum BenchFixtures {
         let de = Locale(identifier: "de_DE")
         let rows: [(Double, Double, String)] = [
             (1000, 0, "1.000"), (20_000, 0, "20.000"), (1_234_567, 0, "1.234.567"), (12.5, 0, "12,5"),
-            (20, 1, "20"), (1000, 1, "1000"), (1000.5, 2, "1000.5"),
+            (20, 1, "20"), (1000, 1, "1000"), (1000.5, 2, "1000,5"),
         ]
-        for (n, scale, short) in rows { #expect(Readings.fmtShort(n, scale: scale, locale: de) == short) }
+        let viewer = UnitsViewer(system: .metric, did: nil, locale: de)
+        for (n, scale, short) in rows { #expect(Readings.fmtShort(n, scale: scale, locale: de, viewer: viewer) == short) }
+        // What is written once for others keeps its set places in American signs.
+        #expect(Readings.fmtShort(1000.5, scale: 2, locale: de, viewer: viewer.forOthers) == "1000.5")
     }
 
     // MARK: Not yet today

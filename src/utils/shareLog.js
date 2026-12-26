@@ -43,7 +43,7 @@ import { habitStreak, habitPeriod, habitTarget } from './metrics.js'
 import { dailyDurationTotals, dailyItemCounts } from './analytics.js'
 import { formatDuration } from './duration.js'
 import { fromStored } from './scale.js'
-import { formatNum } from './format.js'
+import { forOthers, formatNum } from './format.js'
 import { isMeasured, measuredFigure, measuredFigureStored } from './figures.js'
 
 const localDay = (d) => {
@@ -68,7 +68,9 @@ const withUnit = (n, unit) => `${formatNum(n)}${unit ? ` ${unit}` : ''}`
  * `valueScaled` (a stored value) overrides the derived figure (a record's
  * value). `now` pins the clock.
  */
-export function logShareFigure(tracker, entries = [], { valueScaled = null, now = new Date() } = {}) {
+export const logShareFigure = (tracker, entries = [], opts = {}) => forOthers(() => shareFigure(tracker, entries, opts))
+
+function shareFigure(tracker, entries, { valueScaled = null, now = new Date() }) {
   const out = { valueText: '', period: '', total: false, streak: 0 }
   if (!tracker) return out
   const v = tracker.value || {}

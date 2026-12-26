@@ -332,7 +332,7 @@ public struct LogSheetState: Sendable {
     public var countTarget: String? {
         guard kind == .count, let tracker, let plan else { return nil }
         guard let pace = Kept.paceFor(tracker), pace != 0 else { return plan.unit.isEmpty ? nil : plan.unit }
-        let figure = Readings.fmtShort(pace, scale: Double(plan.scale), locale: reading.locale)
+        let figure = Readings.fmtShort(pace, scale: Double(plan.scale), locale: reading.locale, viewer: reading.viewer)
         return "of \(figure)\(plan.unit.isEmpty ? "" : " \(plan.unit)")"
     }
 
@@ -390,17 +390,21 @@ public struct LogSheetState: Sendable {
     /// Why the moving time doesn't read, once it was left or a save tried.
     public var movingError: String { movingLeft || tried ? movingProblem : "" }
 
-    /// "Fill in Reps and Weight to log this row.", once a save was tried.
+    /// "Fill in Reps and Weight to log this row.", or what is wrong with a
+    /// figure that is there, once a save was tried.
     public var missingWords: String {
-        let labels = tried ? missing.map(\.label) : []
-        return labels.isEmpty ? "" : "Fill in \(labels.joined(separator: " and ")) to log this \(sport?.noun ?? "row")."
+        tried ? schema.rowNeeds(missing, unheld: unheld, noun: sport?.noun ?? "row") : ""
     }
 
     /// What is wrong with a past match's two scores, once a save was tried.
     public var scoreErrors: (mine: String?, theirs: String?) {
-        func error(_ typed: String) -> String? { tried && kind == .match && isUnread(typed) ? RoundFormState.notANumber : nil }
-        return (error(match.mine), error(match.theirs))
+        guard tried, kind == .match else { return (nil, nil) }
+        func error(_ typed: String) -> String? { isUnread(typed) ? RoundFormState.notANumber(reading.locale) : nil }
+        return (isTheirsAlone ? Self.yourScoreToo : error(match.mine), error(match.theirs))
     }
+
+    /// Under Your score, when only theirs is typed.
+    static let yourScoreToo = "Fill in your score too"
 
     /// Why a journal can't be saved yet, once a save was tried.
     public var wordsError: String { tried ? blocker : "" }
@@ -504,7 +508,7 @@ public struct LogSheetState: Sendable {
         case .amount, .count: return amount.isFinite && (plan?.mode == .add ? amount > 0 : amount >= 0)
         case .note, .composer, .choice: return photos.total <= Journal.limits.photos
         case .form: return !movingProblem.isEmpty || !rowFields(openFields).isEmpty || !unheld.isEmpty
-        case .match: return match.result != nil || !JSText.trim(match.mine).isEmpty
+        case .match: return match.result != nil || !JSText.trim(match.mine).isEmpty || !JSText.trim(match.theirs).isEmpty
         case .session: return TimeEntryForm.timeLocked(editing: entry != nil, touched: session.touched) || sessionSeconds > 0
         case .steps: return true
         }
@@ -521,7 +525,7 @@ public struct LogSheetState: Sendable {
             if !movingProblem.isEmpty { return .focus(.movingTime) }
             if !missing.isEmpty { return .refused }
         }
-        if kind == .match, isUnread(match.mine) || isUnread(match.theirs) { return .refused }
+        if kind == .match, isUnread(match.mine) || isUnread(match.theirs) || isTheirsAlone { return .refused }
         if !blocker.isEmpty { return .focus(.words) }
         error = ""
         guard let write = write(tracker, kind, date) else {
@@ -622,6 +626,12 @@ public struct LogSheetState: Sendable {
 
     private func isUnread(_ typed: String) -> Bool {
         scoringKey != nil && !JSText.trim(typed).isEmpty && storedScore(typed) == nil
+    }
+
+    /// Their score with none of yours, which is no round: it was left out
+    /// without a word.
+    private var isTheirsAlone: Bool {
+        scoringKey != nil && JSText.trim(match.mine).isEmpty && !JSText.trim(match.theirs).isEmpty
     }
 
     /// The toast once it is saved: "Logged 5.9 km of Run".

@@ -419,7 +419,7 @@ import Testing
         let d = X.draft(Self.made("run")), c = try #require(offered(d))
         #expect(c == RouteChoice(value: "off", options: [
             RouteOption(id: "off", title: "Off"),
-            RouteOption(id: "public", title: "Public", description: F.routePublicWords(system: .metric)),
+            RouteOption(id: "public", title: "Public", description: F.routePublicWords(system: .metric, locale: Units.enUS)),
             RouteOption(id: "private", title: "A private space", description: "\(F.routePrivateWords) \(SpaceCopy.notEncrypted)"),
         ]))
         #expect(offered(F.setRoutes(d, "private"))?.options == c.options && offered(F.setRoutes(d, "private"))?.value == "private")
@@ -438,13 +438,13 @@ import Testing
         var inSpace = d
         inSpace.space = StoreVectors.personal
         #expect(offered(inSpace) == nil && offered(d, inSpace: true) == nil)
-        #expect(offered(d, X.imperial)?.options[1].description == F.routePublicWords(system: .imperial))
+        #expect(offered(d, X.imperial)?.options[1].description == F.routePublicWords(system: .imperial, locale: Units.enUS))
     }
 
     @Test func theRoutesWords() {
-        #expect(F.routePublicWords(system: .metric) == "Routes are public for good once saved. The first and last 500 m are cut off before saving.")
-        #expect(F.routePublicWords(system: .imperial) == "Routes are public for good once saved. The first and last 0.3 mi are cut off before saving.")
-        #expect(F.routeTrimWords(system: .metric) == "500 m" && F.routeTrimWords(system: .imperial) == "0.3 mi")
+        #expect(F.routePublicWords(system: .metric, locale: Units.enUS) == "Routes are public for good once saved. The first and last 500 m are cut off before saving.")
+        #expect(F.routePublicWords(system: .imperial, locale: Units.enUS) == "Routes are public for good once saved. The first and last 0.3 mi are cut off before saving.")
+        #expect(F.routeTrimWords(system: .metric, locale: Units.enUS) == "500 m" && F.routeTrimWords(system: .imperial, locale: Units.enUS) == "0.3 mi")
         #expect(F.routePrivateWords == "Kept in your private space.")
         #expect(F.routesUnavailableNote == "Private spaces aren’t available here, so no route is saved on this device.")
         let open = "Routes already saved stay in the public record.", kept = "Routes already saved stay in your private space."

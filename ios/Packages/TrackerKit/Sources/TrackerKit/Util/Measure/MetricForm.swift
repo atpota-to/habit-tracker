@@ -95,7 +95,7 @@ public struct MetricForm: Sendable {
     /// A first target by kind, as typed; 1 for the rest.
     static let defaultDisplay: [MetricKind: Double] = [.count: 1, .duration: 3600, .pace: 300, .speed: 20]
 
-    /// `viewer(system)`: the owner's own reading.
+    /// `viewer(system)`: the owner's own reading, as a field is filled.
     private static func owner(_ system: UnitSystem) -> (opts: FigureOpts, viewer: UnitsViewer) {
         (FigureOpts(system: system, owner: true), UnitsViewer(system: system, did: nil))
     }
@@ -349,8 +349,8 @@ public struct MetricForm: Sendable {
                               system: UnitSystem) -> String {
         if let problem = TrackerMetrics.metricProblem(spec, metric) { return Self.metricProblemWords(problem) }
         guard let entries else { return "" }
-        let (opts, viewer) = Self.owner(system)
-        let d = core.deriveMetric(spec, entries, metric, now: now, opts, viewer: viewer)
+        let viewer = UnitsViewer(system: system, did: nil, locale: core.locale)
+        let d = core.deriveMetric(spec, entries, metric, now: now, Self.owner(system).opts, viewer: viewer)
         let words = JSText.includes(d.label.lowercased(), d.periodWords) ? "" : d.periodWords
         if d.value == nil || d.text.isEmpty {
             return words.isEmpty || metric.period == .all ? "Nothing yet" : "Nothing \(words)"

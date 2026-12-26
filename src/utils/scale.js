@@ -115,8 +115,3 @@ export function fromStored(stored, scale = 0) {
   const s = clampScale(scale)
   return Number(stored) / 10 ** s
 }
-
-export function formatStored(stored, scale = 0) {
-  const s = clampScale(scale)
-  return fromStored(stored, s).toFixed(s)
-}
