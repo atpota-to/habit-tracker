@@ -92,6 +92,19 @@ import Synchronization
         }
     }
 
+    /// Puts some of a workout tracker's rows in, or in place of those under the
+    /// same keys, takes others out, and adds to its heart rate.
+    func changeWorkouts(_ trackerURI: String, adding rows: [EntryRef] = [], removing gone: Set<String> = [],
+                        heartRate cells: [String: [JSONValue]] = [:]) {
+        guard !rows.isEmpty || !gone.isEmpty || !cells.isEmpty else { return }
+        let new = gone.union(rows.map(\.rkey)), held = entriesByTracker[trackerURI] ?? []
+        let all = (held.filter { !new.contains($0.rkey) } + rows).inEntryOrder()
+        change {
+            entriesByTracker[trackerURI] = all.isEmpty ? nil : all
+            if !cells.isEmpty { heartRate[trackerURI, default: [:]].merge(cells) { _, own in own } }
+        }
+    }
+
     /// Every day of a tracker's from `day` on has been read; nil: its past is
     /// read again.
     func setReadFrom(_ trackerURI: String, _ day: String?) {
@@ -105,11 +118,15 @@ import Synchronization
     }
 
     /// Takes a tracker's rows out, those `isKept` doesn't name.
-    func keepRows(of trackerURI: String, where isKept: (EntryRef) -> Bool) {
-        guard let rows = entriesByTracker[trackerURI] else { return }
+    ///
+    /// - Returns: whether there were any.
+    @discardableResult
+    func keepRows(of trackerURI: String, where isKept: (EntryRef) -> Bool) -> Bool {
+        guard let rows = entriesByTracker[trackerURI] else { return false }
         let kept = rows.filter(isKept)
-        guard kept.count != rows.count else { return }
+        guard kept.count != rows.count else { return false }
         change { entriesByTracker[trackerURI] = kept.isEmpty ? nil : kept }
+        return true
     }
 
     /// A tracker no longer reads Apple Health here.
