@@ -2,6 +2,8 @@ import { forwardRef, useState } from 'react'
 import { PickGroup } from './Pick.jsx'
 import { Icons } from './icons.jsx'
 import { labelAttr } from './labels.js'
+import { typedDigits, typedNumber } from '../utils/scale.js'
+import { viewerLocale } from '../utils/format.js'
 import s from './CountInput.module.css'
 
 const decimalsOf = (step) => {
@@ -72,7 +74,7 @@ const CountInput = forwardRef(function CountInput(
   }
   const commitDraft = () => {
     if (draft == null) return
-    const n = Number(draft.replace(',', '.').trim())
+    const n = typedNumber(draft, { locale: viewerLocale(), places: decimals })
     if (draft.trim() !== '' && Number.isFinite(n)) set(n)
     setDraft(null)
   }
@@ -102,7 +104,7 @@ const CountInput = forwardRef(function CountInput(
             aria-valuetext={unit ? `${shown} ${unit}` : undefined}
             value={draft ?? shown}
             onFocus={(e) => e.target.select()}
-            onChange={(e) => setDraft(e.target.value.replace(decimals ? /[^0-9.,]/g : /[^0-9]/g, ''))}
+            onChange={(e) => setDraft(typedDigits(e.target.value, { locale: viewerLocale(), places: decimals }))}
             onBlur={commitDraft}
             onKeyDown={(e) => {
               const keys = { ArrowUp: step, ArrowDown: -step, PageUp: step * 10, PageDown: -step * 10 }

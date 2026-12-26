@@ -394,12 +394,14 @@ function DayChips() {
 function Steppers() {
   const [goal, setGoal] = useState(5.5)
   const [cups, setCups] = useState(2)
+  const [steps, setSteps] = useState(12500)
   return (
     <Stack gap="lg">
       <div className={s.sunkenBox}>
         <Stepper label="Weekly goal in km" unit="km" value={goal} step={0.5} min={0.5} max={50} onChange={setGoal} />
       </div>
       <Stepper surface="page" label="Coffee limit" unit="cups" value={cups} step={1} min={0} max={3} onChange={setCups} />
+      <Stepper surface="page" label="Steps a day" unit="steps" value={steps} step={500} decimals={0} min={0} format={(v) => v.toLocaleString()} onChange={setSteps} />
     </Stack>
   )
 }
@@ -491,7 +493,7 @@ export function Section() {
         <DayChips />
       </Demo>
 
-      <Demo title="Stepper" note="A compact amount in a form (D9): decimal steps, spinbutton, the nudges keep focus at a limit.">
+      <Demo title="Stepper" note="A compact amount in a form (D9): decimal steps, spinbutton, the nudges keep focus at a limit, a grouped figure typed over as a plain one.">
         <Steppers />
       </Demo>
 

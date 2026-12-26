@@ -3,6 +3,8 @@ import { flushSync } from 'react-dom'
 import { PickGroup } from './Pick.jsx'
 import { Icons } from './icons.jsx'
 import { labelAttr } from './labels.js'
+import { typedNumber } from '../utils/scale.js'
+import { viewerLocale } from '../utils/format.js'
 import s from './AmountInput.module.css'
 
 // How wide a figure is, in digits (a point or comma is half as wide), which
@@ -57,7 +59,9 @@ const decimalsOf = (step) => {
  *   surface           "card" (on a check-in card) or "page"
  *   color             a label id for the picks and the Log button on a page
  *                     (on a card they take the card's colour)
- *   format(v)         how the number reads (default: the step's decimals)
+ *   format(v)         how the number reads (default: the step's decimals). It
+ *                     fills the field too, so it is a plain figure: a point,
+ *                     no grouping (utils/scale.js#typedNumber)
  *   dragPx            pixels of drag per step (default 8)
  */
 const AmountInput = forwardRef(function AmountInput({
@@ -148,8 +152,8 @@ const AmountInput = forwardRef(function AmountInput({
 
   const finishEdit = (keep, refocus) => {
     if (keep) {
-      const n = Number(String(draft).replace(',', '.').trim())
-      if (draft !== '' && Number.isFinite(n)) set(n)
+      const n = typedNumber(draft, { locale: viewerLocale(), places: decimals })
+      if (draft.trim() !== '' && Number.isFinite(n)) set(n)
     }
     setEditing(false)
     if (refocus) requestAnimationFrame(() => slider.current?.focus())

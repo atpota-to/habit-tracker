@@ -36,6 +36,13 @@ export function dayLabel(dateStr) {
   return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
 }
 
+let ownLocale = null
+/** The locale this device writes numbers in: formatNum's, and the one a typed figure is read by (utils/scale.js#typedNumber). */
+export function viewerLocale() {
+  if (!ownLocale) ownLocale = new Intl.NumberFormat().resolvedOptions().locale
+  return ownLocale
+}
+
 export function formatNum(n) {
   if (n == null || Number.isNaN(n)) return '0'
   return Number(n).toLocaleString(undefined, { maximumFractionDigits: 3 })

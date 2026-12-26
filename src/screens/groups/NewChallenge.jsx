@@ -80,6 +80,7 @@ import { challengeInvitePayload } from '../../utils/shareText.js'
 import { groupMaker, unfinished } from '../../utils/groupMaking.js'
 import { newGroupWhy, stoppedGroup } from '../../utils/spacesView.js'
 import { sameRepo } from '../../utils/spaceUri.js'
+import { viewerLocale } from '../../utils/format.js'
 import { kindById, kindOf, precisionOptions } from '../../utils/trackerForm.js'
 import { inputMethodOf, substrateOf } from '../../constants/kinds.js'
 import { DIMENSIONS, recogniseUnit } from '../../utils/units.js'
@@ -375,7 +376,7 @@ function WhoStep({ draft, patch, spaces, tracker, myGroups, problem, groupRef, i
 }
 
 function Preview({ draft, trackers }) {
-  const fields = challengeFields(draft, { trackers })
+  const fields = challengeFields(draft, { trackers, locale: viewerLocale() })
   const tracker = draft.source === 'tracker' ? trackers.find((t) => t.uri === draft.trackerUri) : null
   // The glyph is the tracker you'll count it with: the one it was built from
   // when that one counts as it is (as making it binds it), else none, so a
@@ -383,7 +384,7 @@ function Preview({ draft, trackers }) {
   // taking part with a new tracker set up for it gets, and what Groups shows
   // when you don't take part.
   const counted = draft.takePart && tracker && bindsAsIs(tracker, draft, spaceOf) ? tracker : null
-  const rule = draftRule(draft, { trackers })
+  const rule = draftRule(draft, { trackers, locale: viewerLocale() })
   const name = String(draft.name || '').trim()
   return (
     <aside className={s.preview} aria-label="How it will look">
@@ -537,7 +538,7 @@ export default function NewChallenge() {
           await addPeople(space, [], (g) => g === space)
         }
       }
-      const fields = challengeFields(draft, { trackers, myDid: session?.did || null })
+      const fields = challengeFields(draft, { trackers, myDid: session?.did || null, locale: viewerLocale() })
       const challenge = await createChallenge(fields, { space })
       if (draft.takePart) {
         if (tracker && bindsAsIs(tracker, draft, spaceOf) && sameRepo(tracker.uri, challenge.uri)) {
@@ -560,7 +561,7 @@ export default function NewChallenge() {
   const moveTo = (id) => stepTransition(STEPS.findIndex((x) => x.id === id) < index ? 'back' : 'forward', () => setStep(id))
 
   // The last step checks everything before it makes anything.
-  const problem = draftProblem(draft, { trackers, now, step: step === 'who' ? 'all' : step })
+  const problem = draftProblem(draft, { trackers, now, step: step === 'who' ? 'all' : step, locale: viewerLocale() })
   const blocker = problem?.message || ''
   const shown = tried ? problem : null
   const onSubmit = (e) => {
@@ -588,7 +589,7 @@ export default function NewChallenge() {
         ? st.id === 'what'
           ? tracker?.value?.name || SCRATCH_KINDS.find((k) => k.id === draft.kind)?.title
           : st.id === 'rules'
-            ? draftRule(draft, { trackers })
+            ? draftRule(draft, { trackers, locale: viewerLocale() })
             : undefined
         : undefined,
     onSelect: !made && i < index ? () => moveTo(st.id) : undefined,
