@@ -7,6 +7,7 @@ import { substrateOf, inputMethodOf } from '../constants/kinds.js'
 import { hasConnection } from './connection.js'
 import { todayValueScaled } from './metrics.js'
 import { toStored } from './scale.js'
+import { formatNum } from './format.js'
 import { libraryOf } from './library.js'
 
 /**
@@ -62,8 +63,8 @@ export function oneTapFor(tracker, entries = [], running = null) {
       const step = toStored(stepReal, scale) || 1
       return {
         action: 'step',
-        label: `+${stepReal}`,
-        ariaLabel: `Add ${stepReal} to ${name}`,
+        label: `+${formatNum(stepReal)}`,
+        ariaLabel: `Add ${formatNum(stepReal)} to ${name}`,
         done: (today || 0) > 0,
         pressed: null,
         step,

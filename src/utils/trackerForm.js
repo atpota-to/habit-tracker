@@ -1387,7 +1387,7 @@ export function previewModel(d, { subtitle = 'No goal yet' } = {}) {
     tile = { value: '0', unit: 'days in a row', chart: 'boxes' }
   } else if (k === 'count') {
     card = { kind: 'count', value: '0', unit, picks: pickWords }
-    action = `+${s.step || 1}`
+    action = `+${formatNum(s.step || 1)}`
     // The board's rule (boardTiles.tileModel): a ring against the day's
     // target when the goal sets one, else the week's bars.
     const target = paceFor({ substrate: 'number', value: { inputMethod: 'counter', scale: s.scale, goal: d.goal?.type ? d.goal : undefined } })
