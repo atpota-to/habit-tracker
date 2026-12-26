@@ -93,6 +93,11 @@ export function isStored() {
   return ![...held.values()].some((h) => h.op)
 }
 
+/** How many changes of `did` only this page has: they go with it. */
+export function countUnstored(did) {
+  return [...held.values()].filter((h) => h.op?.did === did).length
+}
+
 /** Stores what is held, if there is room now. → isStored() */
 export async function store() {
   if (!held.size) return true

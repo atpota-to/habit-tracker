@@ -154,6 +154,8 @@ class Host {
   constructor(did) {
     this.did = did
     this.repo = new Map() // `${collection}/${rkey}` -> value
+    this.cids = new Map() // the same -> its version's cid
+    this.version = 0
     this.spaces = new Map() // `${space}|${collection}/${rkey}` -> value
     this.writes = [] // [kind, collection, rkey, record?]
     this.before = null // async (kind, collection, rkey, record) => {}: may throw, nothing applied
@@ -163,6 +165,7 @@ class Host {
   }
   put(collection, rkey, value) {
     this.repo.set(`${collection}/${rkey}`, structuredClone(value))
+    this.cids.set(`${collection}/${rkey}`, `c${++this.version}`)
   }
   get(collection, rkey) {
     return this.repo.get(`${collection}/${rkey}`)
@@ -181,11 +184,14 @@ class Host {
       await this.before?.(kind, a.collection, a.rkey, a.record)
       const map = a.space ? this.spaces : this.repo
       const key = a.space ? `${a.space}|${id}` : id
+      const held = map.has(key) ? this.cids.get(key) || 'c' : null
+      if ('swapRecord' in a && a.swapRecord !== held) throw xrpc(400, `Record was at ${held}`, 'InvalidSwap')
       if (kind === 'put') map.set(key, structuredClone(a.record))
       else map.delete(key)
+      if (kind === 'put') this.cids.set(key, `c${++this.version}`)
       this.writes.push([kind, a.collection, a.rkey, a.record ? structuredClone(a.record) : undefined])
       await this.after?.(kind, a.collection, a.rkey, a.record)
-      return { data: { uri: `at://${this.did}/${id}`, cid: 'c' } }
+      return { data: { uri: `at://${this.did}/${id}`, cid: this.cids.get(key) || 'c' } }
     }
     const page = (all, limit, cursor) => {
       const from = Number(cursor) || 0
@@ -203,7 +209,7 @@ class Host {
               await this.reads?.(collection)
               const all = this.all(collection)
                 .sort(newestFirst)
-                .map((r) => ({ uri: `at://${this.did}/${collection}/${r.rkey}`, cid: 'c', value: structuredClone(r.value) }))
+                .map((r) => ({ uri: `at://${this.did}/${collection}/${r.rkey}`, cid: this.cids.get(`${collection}/${r.rkey}`), value: structuredClone(r.value) }))
               const res = page(all, limit, cursor)
               await this.listed?.(collection)
               return res
@@ -213,7 +219,7 @@ class Host {
               await this.reads?.(collection, null, rkey)
               const value = this.get(collection, rkey)
               if (!value) throw xrpc(400, 'Could not locate record', 'RecordNotFound')
-              return { data: { uri: `at://${this.did}/${collection}/${rkey}`, cid: 'c', value: structuredClone(value) } }
+              return { data: { uri: `at://${this.did}/${collection}/${rkey}`, cid: this.cids.get(`${collection}/${rkey}`), value: structuredClone(value) } }
             },
             describeRepo: async () => ({ data: { collections: [] } }),
             putRecord: write('put'),
@@ -525,6 +531,52 @@ check('…and counts again when told to count another way, but for the days it d
   d.close()
 })
 
+check('…by the next page, when this one went before it could', async () => {
+  const w = world({ records: { [TC.number]: { listens: connected({ metric: 'distinct', field: 'artist' }) } } })
+  const uri = w.uri('number', 'listens')
+  plays(w.host, range('2026-09-01', '2026-10-17'), 100, (d, i) => (i < 3 && ['2026-10-10', '2026-10-12'].includes(d) ? 'B' : 'A'))
+  for (const [x, value] of [['2026-09-01', 1], ['2026-10-10', 1], ['2026-10-11', 1]]) await counted(w.host, uri, x, value)
+  const d = await w.device().open()
+  w.host.reads = async (c) => {
+    if (c === PLAY) throw xrpc(502, 'down')
+  }
+  await d.store.connectTracker(d.tracker(uri), { collection: PLAY, metric: 'count', dateField: 'playedTime', filters: [{ path: 'artist', op: 'eq', equals: 'B' }] })
+  await d.settle()
+  eq(d.days(uri), { '2026-09-01': 1, '2026-10-10': 1, '2026-10-11': 1 }, 'not yet')
+  const kept = () => JSON.parse(d.local.get(`tracker-cache-v2-${w.did}`)).recount
+  await d.open()
+  eq([d.days(uri), kept()], [{ '2026-09-01': 1, '2026-10-10': 1, '2026-10-11': 1 }, [uri]], 'nor by a page that can’t read it either')
+  w.host.reads = null
+  await d.open()
+  eq([d.days(uri), kept()], [{ '2026-09-01': 1, '2026-10-10': 3, '2026-10-12': 3 }, []])
+  // Once is all: a day counted since isn't taken away by the next capped read.
+  await counted(w.host, uri, '2026-10-14', 2)
+  await d.open()
+  eq(d.days(uri), { '2026-09-01': 1, '2026-10-10': 3, '2026-10-12': 3, '2026-10-14': 2 }, 'the next one')
+  d.close()
+})
+
+check('…and not of one disconnected since, nor by a snapshot that says nothing of it', async () => {
+  const w = world({ records: { [TC.number]: { listens: connected() } } })
+  const uri = w.uri('number', 'listens')
+  const d = await w.device().open()
+  w.host.reads = async (c) => {
+    if (c === PLAY) throw xrpc(502, 'down')
+  }
+  await d.store.connectTracker(d.tracker(uri), { collection: PLAY, metric: 'distinct', field: 'artist', dateField: 'playedTime' })
+  await d.store.disconnectTracker(d.tracker(uri))
+  await d.settle()
+  const at = `tracker-cache-v2-${w.did}`
+  const held = JSON.parse(d.local.get(at))
+  eq(held.recount, [])
+  for (const recount of [undefined, null, 7, [3, null]]) {
+    d.local.set(at, JSON.stringify({ ...held, recount }))
+    await d.open()
+    eq([d.state.status, d.state.trackers.length], ['ready', 1], show(recount))
+  }
+  d.close()
+})
+
 check('the day a capped read stopped in', () => {
   const rec = (d) => ({ playedTime: `${d}T10:00:00.000Z` })
   const conn = { dateField: 'playedTime' }
@@ -601,6 +653,41 @@ check('…and one still connected as it was is marked', async () => {
   await d.store.backfillConnectedTracker(d.tracker(w.uri('number', 'listens')))
   await d.settle()
   ok(w.host.get(TC.number, 'listens').connection.backfilledAt, 'backfilledAt')
+  d.close()
+})
+
+/** An import of forty days under way, its first writes already in the queue. */
+async function importing() {
+  const w = world({ records: { [TC.number]: { listens: connected({ connectedAt: '2026-10-18T08:00:00.000Z' }) } } })
+  const uri = w.uri('number', 'listens')
+  plays(w.host, range('2026-09-08', '2026-10-17'), 3)
+  const d = await w.device().open()
+  // Nothing is sent, so what is queued stays to be seen.
+  w.host.before = async () => {
+    throw xrpc(503, 'down')
+  }
+  const run = d.store.backfillConnectedTracker(d.tracker(uri))
+  while (!d.idb.rows.size) await wait(0)
+  return { w, d, uri, run, land: async () => ((w.host.before = null), await run, await d.settle(), await d.refresh()) }
+}
+
+check('…nor does it write over a day logged by hand while it is being queued', async () => {
+  const { w, d, uri, land } = await importing()
+  await d.store.disconnectTracker(d.tracker(uri))
+  await d.store.logNumber(d.tracker(uri), 7, { date: '2026-10-17' })
+  await d.store.logNumber(d.tracker(uri), 5, { date: '2026-10-18' })
+  await land()
+  const got = hostDays(w.host, uri)
+  eq([got['2026-10-17'], got['2026-10-18'], got['2026-09-08'], Object.keys(got).length], [7, 5, 3, 41], 'on the host')
+  eq(d.days(uri), got, 'on screen')
+  d.close()
+})
+
+check('…nor leave days behind of a tracker deleted meanwhile', async () => {
+  const { w, d, uri, land } = await importing()
+  await d.store.deleteTracker(d.tracker(uri))
+  await land()
+  eq([w.host.all(TC.number), hostDays(w.host, uri), d.days(uri)], [[], {}, {}])
   d.close()
 })
 
@@ -817,6 +904,141 @@ check('a write an earlier page left, sent while a load is out, stays on screen',
   const saved = JSON.parse(d.local.get(`tracker-cache-v2-${w.did}`))
   eq((saved.entriesByTracker[uri] || []).length, 1, 'in the snapshot')
   d.close()
+})
+
+// What stands in front of a host says of a write while the host is away, as
+// the backend passes it on: the SDK gives a bare 404 this name itself.
+const BARE = () => xrpc(404, 'XRPC Not Supported', 'XRPCNotSupported')
+const notSaved = (d) => d.said().filter((m) => m.includes('couldn’t be saved'))
+
+check('a write answered by a bare 404 waits, and goes once the host is back', async () => {
+  const w = world({ records: { [TC.number]: { water: WATER } } })
+  const uri = w.uri('number', 'water')
+  const d = await w.device().open()
+  for (const [what, away] of Object.entries({
+    'a 404 the backend found bare': BARE,
+    'a 404 with no name': () => xrpc(404, 'Proxy call failed (404)'),
+    'a name nobody gives a record': () => xrpc(404, 'Route POST:/xrpc/x not found', 'Not Found'),
+    'a 403 from in front of the host': () => xrpc(403, 'no clear answer', 'HOST_UNCLEAR'),
+    'a 410, as the SDK numbers it': () => xrpc(400, 'no clear answer', 'HOST_UNCLEAR'),
+    'a page where the backend was': () => xrpc(405, 'Proxy call failed (405)'),
+  })) {
+    w.host.before = async () => {
+      throw away()
+    }
+    pass(DAY)
+    const today = new Date().toISOString().slice(0, 10)
+    await d.store.logNumber(d.tracker(uri), 3)
+    await d.settle()
+    eq([d.queued().length, notSaved(d), d.days(uri)[today]], [1, [], 3], what)
+    w.host.before = null
+    await d.refresh()
+    eq([hostDays(w.host, uri)[today], d.queued()], [3, []], `${what}: once it is back`)
+  }
+  d.close()
+})
+
+check('…and one the host itself turns down is given up, and said', async () => {
+  const w = world({ records: { [TC.number]: { water: WATER } } })
+  const uri = w.uri('number', 'water')
+  for (const no of [
+    () => xrpc(404, 'Could not find repo', 'RepoNotFound'),
+    () => xrpc(404, 'Could not find repo', 'InvalidRequest'),
+    () => xrpc(404, 'Record not found', 'NotFound'),
+    () => xrpc(403, 'This account may not write here', 'Forbidden'),
+    () => xrpc(400, 'Record was at bafy', 'InvalidSwap'),
+  ]) {
+    const d = await w.device().open()
+    w.host.before = async () => {
+      throw no()
+    }
+    await d.store.logNumber(d.tracker(uri), 3)
+    await d.settle()
+    w.host.before = null
+    await d.load()
+    eq([d.queued(), notSaved(d), d.days(uri)], [[], ['A change couldn’t be saved and was reverted.'], {}], no().message)
+    d.close()
+  }
+})
+
+check('…one that never gets through doesn’t hold up the rest, and its private part waits with it', async () => {
+  const w = world({
+    records: {
+      [TC.number]: { water: WATER, tea: { ...WATER, name: 'Tea' } },
+      [TC.dataset]: { ride: { name: 'Ride', inputMethod: 'form', visibility: 'public', fields: [{ key: 'km', label: 'Distance', type: 'number' }, { key: 'hr', label: 'Heart rate', type: 'number', visibility: 'private' }] } },
+    },
+  })
+  const space = `at://${w.did}/space/to.atpota.tracker.personal/self`
+  globalThis.__spaces = { status: 'ready', supported: true, reason: null, personal: space, groups: [] }
+  const d = await w.device().open()
+  await d.go(false)
+  const { rkey } = await d.store.addRow(d.tracker(w.uri('dataset', 'ride')), { fields: [{ key: 'km', value: 10 }, { key: 'hr', value: 150 }] })
+  await d.store.logNumber(d.tracker(w.uri('number', 'water')), 3)
+  await d.store.logNumber(d.tracker(w.uri('number', 'tea')), 1)
+  let asked = 0
+  w.host.before = async (kind, c, r) => {
+    if (r !== rkey) return
+    asked++
+    throw BARE()
+  }
+  await d.go(true)
+  eq([hostDays(w.host, w.uri('number', 'water')), hostDays(w.host, w.uri('number', 'tea'))], [{ '2026-10-18': 3 }, { '2026-10-18': 1 }], 'the ones behind it')
+  eq(d.queued(), [`put entry/${rkey}`, `put entryPart/${rkey}`], 'what waits')
+  eq([w.host.spaces.size, notSaved(d), d.rows(w.uri('dataset', 'ride')).length], [0, [], 1], 'its part, and nothing said')
+  // It is asked again when something else is, never over and over by itself.
+  await wait(300) // the offline logs' own flush
+  const before = asked
+  await wait(600)
+  eq(asked, before, 'left alone')
+  w.host.before = null
+  await d.refresh()
+  eq([w.host.get(TC.entry, rkey).fields.length, [...w.host.spaces.values()].map((v) => v.fields[0].value), d.queued()], [1, [150], []], 'both once it goes')
+  d.close()
+})
+
+check('…a host that is away is asked about a few of them, not every one, and the next pass starts with the others', async () => {
+  const names = range('2026-10-01', '2026-10-12')
+  const w = world({ records: { [TC.number]: Object.fromEntries(names.map((n) => [`t${n}`, { ...WATER, name: n }])) } })
+  const d = await w.device().open()
+  await d.go(false)
+  for (const n of names) await d.store.logNumber(d.tracker(w.uri('number', `t${n}`)), 1)
+  const asked = []
+  w.host.before = async (kind, c, r) => {
+    asked.push(r)
+    throw BARE()
+  }
+  d.online = true
+  await d.store.flush()
+  eq([asked.length, d.queued().length], [3, 12])
+  await d.store.flush()
+  eq([asked.length, new Set(asked).size], [6, 6], 'others than those')
+  w.host.before = null
+  await d.store.flush()
+  eq([w.host.all(TC.entry).length, d.queued()], [12, []])
+  d.close()
+})
+
+check('…a space’s host with no such method has said so, and one that is away hasn’t', async () => {
+  const w = world()
+  const space = `at://${w.did}/space/to.atpota.tracker.personal/self`
+  const uri = `${space}/${w.did}/${TC.number}/pulse`
+  w.host.spaces.set(`${space}|${TC.number}/pulse`, { $type: TC.number, ...WATER, name: 'Pills', visibility: 'unlisted', createdAt: '2026-10-01T10:00:00.000Z' })
+  globalThis.__spaces = { status: 'ready', supported: true, reason: null, personal: space, groups: [] }
+  for (const [answer, left] of [
+    [() => xrpc(501, 'Method Not Implemented', 'MethodNotImplemented'), 0],
+    [() => xrpc(404, 'XRPCNotSupported', 'XRPCNotSupported'), 0],
+    [() => xrpc(404, 'com.atproto.space.putRecord failed (HTTP 404)'), 1],
+  ]) {
+    const d = await w.device().open()
+    w.host.before = async () => {
+      throw answer()
+    }
+    await d.store.stepCounter(d.tracker(uri), 1)
+    await d.settle()
+    eq(d.queued().length, left, answer().message)
+    w.host.before = null
+    d.close()
+  }
 })
 
 // ==== private parts, spaces =====================================================
@@ -1056,15 +1278,16 @@ check('…nor while a server in front of the host answers 404 for it', async () 
   await p.pad.settle()
   pass(10 * MIN)
   await p.start('focus', p.phone)
+  await p.phone.store.createTracker('number', { name: 'Water', inputMethod: 'counter' })
   pass(10 * MIN)
-  // In front of its tracker, then of the clock itself.
+  // In front of its tracker, then of the clock itself. What was queued after it goes on.
   for (const away of [TC.time, TIMER]) {
     p.w.host.reads = async (c) => {
       if (c === away) throw xrpc(404, 'Not Found')
     }
     await p.phone.go(false)
     await p.phone.go(true)
-    eq([nameOf(p.w.host.get(TIMER, 'self').tracker), p.sessions()], [fresh.rkey, []], away)
+    eq([nameOf(p.w.host.get(TIMER, 'self').tracker), p.sessions(), p.w.host.all(TC.number).length], [fresh.rkey, [], 1], away)
   }
   p.w.host.reads = null
   await p.refresh(p.phone, p.pad)
@@ -1131,6 +1354,128 @@ check('…the same with a reload in between', async () => {
   await p.phone.go(true)
   await p.refresh(p.phone, p.pad)
   eq([p.running(), p.sessions()], [[null, null, null], []])
+  p.close()
+})
+
+check('a category chosen for a clock another device has stopped since is written nowhere, and the clock goes', async () => {
+  const p = await pair()
+  await p.start('focus', p.phone)
+  await p.refresh(p.pad)
+  await p.phone.go(false)
+  pass(10 * MIN)
+  p.phone.store.setClockCategory('Writing')
+  p.phone.store.setClockNote('Chapter 3')
+  pass(10 * MIN)
+  await p.stop(p.pad)
+  await p.phone.go(true)
+  await p.refresh(p.phone, p.pad)
+  eq([p.running(), p.sessions(), p.phone.queued()], [[null, null, null], ['focus 0+20'], []])
+  eq([p.phone.rows(p.w.uri('time', 'focus')).length, p.phone.said()], [1, []], 'its session shows here')
+  p.close()
+})
+
+check('…nor over the clock another device has started since, whose category stays its own', async () => {
+  const p = await pair()
+  await p.start('focus', p.phone)
+  await p.refresh(p.pad)
+  await p.phone.go(false)
+  pass(10 * MIN)
+  p.phone.store.setClockCategory('Writing')
+  await p.phone.settle()
+  await p.phone.open() // the change is an earlier page's by the time it goes
+  p.phone.store.setClockNote('Chapter 3')
+  await p.pad.store.startClock(p.pad.tracker(p.w.uri('time', 'chores')), { category: 'Kitchen' })
+  await p.pad.settle()
+  pass(5 * MIN)
+  await p.phone.go(true)
+  await p.refresh(p.phone, p.pad)
+  const { category, note } = p.w.host.get(TIMER, 'self')
+  eq([p.running(), p.sessions(), category, note], [['chores', 'chores', 'chores'], ['focus 0+10'], 'Kitchen', undefined])
+  eq(p.phone.state.runningTimer.category, 'Kitchen')
+  p.close()
+})
+
+check('…one that lands between the read and the write is read again', async () => {
+  const p = await pair()
+  await p.start('focus', p.phone)
+  await p.refresh(p.pad)
+  // The other device's note reaches the host just before this one's category.
+  let times = 0
+  p.w.host.before = async (kind, c) => {
+    if (kind !== 'put' || c !== TIMER || times++) return
+    p.w.host.put(TIMER, 'self', { ...p.w.host.get(TIMER, 'self'), note: 'theirs' })
+  }
+  p.phone.store.setClockCategory('Writing')
+  await p.phone.settle()
+  eq([p.w.host.get(TIMER, 'self').category, times], ['Writing', 2])
+  // The other device stops it there instead.
+  times = 0
+  p.w.host.before = async (kind, c) => {
+    if (kind === 'put' && c === TIMER && !times++) p.w.host.repo.delete(`${TIMER}/self`)
+  }
+  p.phone.store.setClockCategory('Reading')
+  await p.phone.settle()
+  eq([p.running()[0], p.running()[1]], [null, null])
+  p.close()
+})
+
+check('…and one chosen for a clock whose start hasn’t gone yet goes with it', async () => {
+  const p = await pair()
+  await p.phone.go(false)
+  await p.start('focus', p.phone)
+  p.phone.store.setClockCategory('Writing')
+  await p.phone.settle()
+  await p.phone.open()
+  p.phone.store.setClockNote('Chapter 3')
+  await p.phone.go(true)
+  const { category, note } = p.w.host.get(TIMER, 'self')
+  eq([nameOf(p.w.host.get(TIMER, 'self').tracker), category, note], ['focus', 'Writing', 'Chapter 3'])
+  // Once it is there, one it was chosen for meanwhile is a change to it.
+  p.phone.store.setClockCategory('Reading')
+  await p.phone.settle()
+  eq(p.w.host.get(TIMER, 'self').category, 'Reading')
+  await p.phone.store.stopClock()
+  await p.phone.settle()
+  eq([p.running(), p.sessions().length], [[null, null, null], 1])
+  p.close()
+})
+
+check('…chosen while the start is on its way, too', async () => {
+  const p = await pair()
+  let sent
+  const going = new Promise((r) => (sent = r))
+  let release
+  const gate = new Promise((r) => (release = r))
+  p.w.host.after = async (kind, c) => {
+    if (kind !== 'put' || c !== TIMER) return
+    sent()
+    await gate
+  }
+  await p.phone.store.startClock(p.phone.tracker(p.w.uri('time', 'focus')))
+  await going
+  p.phone.store.setClockCategory('Writing')
+  await wait(20)
+  // Stopped there before the category goes.
+  p.w.host.repo.delete(`${TIMER}/self`)
+  p.w.host.after = null
+  release()
+  await p.phone.settle()
+  eq([p.running()[0], p.running()[1]], [null, null])
+  p.close()
+})
+
+check('…and one that can’t be read waits', async () => {
+  const p = await pair()
+  await p.start('focus', p.phone)
+  p.w.host.reads = async (c) => {
+    if (c === TIMER) throw BARE()
+  }
+  p.phone.store.setClockCategory('Writing')
+  await p.phone.settle()
+  eq([p.phone.queued(), p.w.host.get(TIMER, 'self').category, p.running()[1]], [['put timer/self'], undefined, 'focus'])
+  p.w.host.reads = null
+  await p.refresh(p.phone)
+  eq([p.phone.queued(), p.w.host.get(TIMER, 'self').category], [[], 'Writing'])
   p.close()
 })
 

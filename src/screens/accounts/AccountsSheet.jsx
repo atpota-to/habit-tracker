@@ -15,8 +15,8 @@
 //     the line saying the password is typed there, or a switch when that
 //     account is already signed in here, or that it's the one you're in.
 //   - pending: leaving the account you're in with changes it couldn't send
-//     (useAuth().unsyncedChanges) asks first; they stay keyed to it and sync
-//     when it is back.
+//     (useAuth().changesLeft) asks first; they stay keyed to it and sync
+//     when it is back, but for any the browser wouldn't store.
 // Opening it asks the backend which saved sessions still stand
 // (checkAccounts) and refreshes the signed-out ones' faces from the public
 // AppView (services/identityService.js#loadAccountProfiles).
@@ -48,7 +48,7 @@ const TITLES = { list: 'Accounts', add: 'Add an account', found: 'Is this you?' 
 const CLOCK_WINDOW_MS = 60 * 1000
 
 export default function AccountsSheet({ open, onClose, intent = null }) {
-  const { accounts, oauthClient, login, switchAccount, unsyncedChanges, signOutAccount, forgetAccount, checkAccounts } = useAuth()
+  const { accounts, oauthClient, login, switchAccount, changesLeft, signOutAccount, forgetAccount, checkAccounts } = useAuth()
   const online = useOnline()
   const [step, setStep] = useState(intent === 'add' ? 'add' : 'list')
   const [editing, setEditing] = useState(false)
@@ -58,7 +58,7 @@ export default function AccountsSheet({ open, onClose, intent = null }) {
   const [leaving, setLeaving] = useState(null) // { what, host, switching }
   const [problem, setProblem] = useState('')
   const [notice, setNotice] = useState(null) // { text, anyway? }
-  const [asking, setAsking] = useState(null) // { pending, title, confirm, run }
+  const [asking, setAsking] = useState(null) // { pending, unkept, title, confirm, run }
   const clockWarned = useRef({ did: null, at: 0 })
   const formId = useId()
   const signedOutId = useId()
@@ -124,10 +124,10 @@ export default function AccountsSheet({ open, onClose, intent = null }) {
   // it queued first, and ask when some of it can't go yet.
   const leaveCurrent = async (what, run, words) => {
     setLeaving({ what, host: words.host || null, switching: !!words.switching })
-    const pending = await unsyncedChanges()
+    const { pending, unkept } = await changesLeft()
     if (pending) {
       setLeaving(null)
-      setAsking({ pending, title: words.title, confirm: words.confirm, run })
+      setAsking({ pending, unkept, title: words.title, confirm: words.confirm, run })
       return
     }
     run()
@@ -414,7 +414,7 @@ export default function AccountsSheet({ open, onClose, intent = null }) {
         open={open && !!asking}
         onClose={() => setAsking(null)}
         title={asking?.title || ''}
-        description={asking ? switchPendingWords(asking.pending, current) : ''}
+        description={asking ? switchPendingWords(asking.pending, current, asking.unkept) : ''}
         footer={
           <>
             <Button ref={stayRef} variant="secondary" onClick={() => setAsking(null)}>
