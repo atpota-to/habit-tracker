@@ -1856,6 +1856,8 @@ async function presses(app) {
       same([h.result.asking, h.result.busy, h.result.problem], [true, false, null], 'the question stands')
       nothing(s, 'nothing has begun')
     }
+    // A slow page hears a press long after it was made: the sheet goes by when it was made.
+    ok(/data-final=""[^>]*onClick=\{begin\}/.test(read('src/screens/settings/DeleteAccount.jsx')), '“Delete it all” is data-final')
   })
   await check('“Delete it all” twice: it begins once', async () => {
     const [s, p] = await opened()

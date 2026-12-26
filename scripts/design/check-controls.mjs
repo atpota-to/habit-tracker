@@ -135,7 +135,6 @@ async function focusRings(page) {
     document.querySelector('[data-section]')?.setAttribute('tabindex', '-1')
     document.querySelector('[data-section]')?.focus()
   })
-  const seen = new Set()
   const clipped = []
   const missing = []
   for (let i = 0; i < 400; i++) {
@@ -144,7 +143,7 @@ async function focusRings(page) {
       const el = document.activeElement
       const root = document.querySelector('[data-section]')
       if (!el || !root || !root.contains(el) || el === root) return { out: true }
-      const id = el.outerHTML.slice(0, 140)
+      const id = el.outerHTML.slice(0, 140) // to say which: the rows of a list all start alike
       const css = (n) => getComputedStyle(n)
       const visible = (n) => {
         const s = css(n)
@@ -187,8 +186,6 @@ async function focusRings(page) {
       return { id }
     })
     if (r.out) break
-    if (seen.has(r.id)) continue
-    seen.add(r.id)
     if (r.clipped) clipped.push(`${r.clipped}: ${r.id}`)
     if (r.missing) missing.push(r.id)
   }
@@ -379,9 +376,11 @@ async function overlays(phone) {
       const button = (name) => [...document.querySelectorAll('[role="dialog"][aria-modal="true"] button')].find((b) => b.textContent.trim() === name)
       document.querySelector('[data-testid="open-delete"]').click()
       while (!button('Delete')) await wait(5)
-      for (const [name, after, detail] of presses) {
+      for (const [name, after, detail, late] of presses) {
         await wait(after)
-        button(name)?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }))
+        const press = new MouseEvent('click', { bubbles: true, cancelable: true, detail })
+        if (late) await wait(late)
+        button(name)?.dispatchEvent(press)
       }
       await wait(50)
     }, presses)
@@ -392,6 +391,10 @@ async function overlays(phone) {
   await pressed([['Cancel', 60, 2]])
   await dialog.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
   check(`${tag} data-final: Cancel answers at once`, (await dialog.count()) === 0)
+  await pressed([['Delete', 60, 2, 700]])
+  check(`${tag} data-final: opened again, on a busy page that heard it 0.7 s late, nor does it`, (await said.textContent()) === 'Nothing deleted yet.' && (await dialog.count()) === 1, await said.textContent())
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached' })
   await pressed([['Delete', 700, 1]])
   await dialog.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
   check(`${tag} data-final: a press after 0.6 s answers`, (await said.textContent()) === 'Deleted.', await said.textContent())
