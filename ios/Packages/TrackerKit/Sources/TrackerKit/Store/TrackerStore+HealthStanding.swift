@@ -197,8 +197,17 @@ public extension TrackerStore {
             hasFigures: linked?.reads == true && (copied > 0 || health.overlay.entriesByTracker[tracker.uri]?.isEmpty == false),
             otherCopies: Workout.isWorkout(tracker) ? stored.count { jsTruthy($0.value["auto"]) } - copied : 0,
             earlier: linked.flatMap { earlier($0, stored: stored) }, past: linked.flatMap(pastStanding),
-            pastCopies: since.flatMap { HealthPastCopies(copies.lazy.compactMap { $0.value["date"]?.stringValue }, before: $0) },
+            pastCopies: since.flatMap { pastCopies(copies, of: tracker.uri, before: $0) },
             flags: health.flags, device: health.word)
+    }
+
+    /// One still waiting to be sent isn't made: it is among those left to copy.
+    private func pastCopies(_ copies: [RepoRecord], of uri: String, before since: String) -> HealthPastCopies? {
+        func day(_ row: RepoRecord) -> String? { row.value["date"]?.stringValue }
+        let earlier = copies.filter { day($0).map { Analytics.precedes($0, since) } ?? false }
+        guard !earlier.isEmpty else { return nil }
+        let waiting = Set(queuedPast(of: uri).map(\.rkey))
+        return HealthPastCopies(earlier.lazy.filter { !waiting.contains($0.rkey) }.compactMap(day), before: since)
     }
 
     /// What this device shows of it from before today that is no entry of the

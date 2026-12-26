@@ -119,6 +119,7 @@ nonisolated final class HealthUITests: XCTestCase {
         press(app.buttons["Done"].firstMatch, in: app)
         waitFor(app.buttons["Change how far back"].firstMatch)
         XCTAssertTrue(app.staticTexts["Everything it shares"].firstMatch.exists)
+        waitFor(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Copied in from '")).firstMatch)
     }
 
     /// Of a workout tracker's, only what is ticked, and the two it had already

@@ -416,6 +416,7 @@ import Testing
         // The newest fifty wait; those of them already sent stay.
         #expect(world.queued.count { $0.isPastCopy } == 50 && copy(steps)?.pastDone == Self.day(-59))
         #expect(world.sync.pending == 1, "its own figure of today alone")
+        #expect(store.healthStanding(steps).pastCopies == nil, "one that waits isn't copied in yet")
         let first = Self.day(-30)
         setRange(.from(first), steps)
         #expect(copy(steps)?.pastFrom == first && copy(steps)?.copyPast == true)
