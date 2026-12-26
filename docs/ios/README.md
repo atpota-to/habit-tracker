@@ -42,16 +42,19 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   three have passed since, run by themselves. On the iPad 15 of the 35
   classes had been run at that commit when this was written, and none failed.
   Neither build prints a warning.
-- **It follows the web at `d56a583`** (#179, 2026-12-18), the last change to
-  `src/` on this branch. Where it means to differ, 00 §7 or §8 says so.
+- **It follows the web at `d56a583`** (#179, 2026-12-18) with the web's
+  fixes of 25 and 26 December in, which are on this branch and on
+  `claude/web-faults`, not on `main` and not deployed. Where it means to
+  differ, 00 §7 or §8 says so.
 - **Seen only in simulators**: an iPhone 17 (upright and on its side) and an
   iPad Air 11 (upright, and in windows of every width), iOS 27.2, against the
   web's harness and the artboards; the largest iPhone only as a window of its
   size. Apple Health was tried with samples put in there. **Never on a
   device**: see [what a device must show](#what-a-device-must-show). Nobody
   has signed in to a real account with it, and nothing has been bought.
-- The web's own faults found on the way are in
-  [web-faults.md](web-faults.md); what App Review needs is in
+- The web's own faults found on the way were mended in both apps on 25 and 26
+  December; [web-faults.md](web-faults.md) says what is still open and where
+  each fix is. What App Review needs is in
   [app-review.md](app-review.md).
 
 ## Next session: start here
@@ -63,13 +66,16 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
    backend scripts` (with the commit the specs name, 00's Web baseline). Carry each
    change into its spec first, then the Swift, then rerun the exporters
    (`ios/Tools/README.md`): a fixture that changes says which suites to read.
-   S0.9 and S0.10 are how it was done before.
+   S0.9 and S0.10 are how it was done before. Until `claude/web-faults` is on
+   `main`, that diff leaves the web's fixes of December out, and the iOS app
+   already has its half of them. Once it is, they show as changes to the web
+   that need nothing here: read the diff from the branch's last commit.
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 247 rulings (§7, C-1 to C-247). §4 says where
+   concurrency rules (§6) and 257 rulings (§7, C-1 to C-257). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, 248, and a new question 130.
+   free number, 258, and a new question 130.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -178,6 +184,14 @@ from the app with a real address.
 - The week's table while a Focus shows one area, for VoiceOver alone: "This
   area’s trackers, Monday to Sunday", and "This area’s trackers outside
   spaces, Monday to Sunday" when one in a private space is left out.
+- New with the fixes of 25 and 26 December, the same on the web: "Couldn’t
+  share Run to Bluesky." ("your log" for a tracker with no name); "The target
+  is a whole number, 1 or more."; "Books is kept in Bookhive. Add a book on
+  its page." and "Films is kept in Popfeed. Log a film on its page."; and in
+  Log's empty picker, "Your books and films are added on their own pages, so
+  there’s nothing to log here." and "Your trackers log themselves, or are kept
+  on their own pages, so there’s nothing to log here." On the web alone: "This
+  profile didn’t load" and "That image couldn’t be read. Try another."
 
 ### Words for CLAUDE.md
 
@@ -197,7 +211,7 @@ In "Repository layout", in place of the `docs/ios/` bullet:
 - `docs/ios/`: `README.md` (start here: status, what is left, the owner's
   list), `port/00-conventions.md` (binding over the other specs), `port/01` to
   `25`, `app-review.md` (review notes, the privacy label, the release build)
-  and `web-faults.md` (faults found in the web app). A web change that alters
+  and `web-faults.md` (the web's faults: what is open, what was mended). A web change that alters
   behaviour or copy a spec quotes should be carried into that spec and the
   Swift, and the exporters run again.
 ```
@@ -297,7 +311,7 @@ give `scripts/preview/shoot.mjs` the same route, variant and moment (it needs
 
 Beside them: [app-review.md](app-review.md) (the review notes, the privacy
 label, the lines the policy needs, the release build) and
-[web-faults.md](web-faults.md) (faults found in the web app).
+[web-faults.md](web-faults.md) (the web's faults: what is open, what was mended).
 
 Each screen spec quotes every user-visible string verbatim and lists the
 store actions and utils a screen calls. Each spec ends with its update logs,
@@ -1761,8 +1775,11 @@ Everything else stands on its default until you answer. These matter most:
     Measurement System setting (I-66), the share card (I-63) and the done
     check (I-73).
   - Seven are the web's questions too (I-54, I-64, I-68, I-71, I-78,
-    I-80, I-109), and three of the build's (I-119, I-122, I-127): an answer
-    other than the default changes both apps together.
+    I-80, I-109), and two of the build's (I-119, I-127): an answer other
+    than the default changes both apps together.
+  - Settled by the fixes of 25 and 26 December 2026, in both apps: I-51 (one
+    tagline), I-122 (two devices answering one check-in, `swapRecord`) and
+    I-41's first point (a check-in's record holds 128 entries).
   - I-79 is settled: an account change over a tracker's settings with
     unsaved changes asks first. I-60 is settled by P10: the book and film
     sheets ask for write access to Bookhive's and Popfeed's records
@@ -1784,8 +1801,9 @@ Everything else stands on its default until you answer. These matter most:
 - **Home's `+ Log` picker** leaves Books and Films out, and Today shows one
   with no goal only once something counts today (14 §11 item 2, 11 §3.5,
   §8.1).
-- **A hand-built connection that matches a library's** becomes a Books or
-  Films tracker, and its settings lose Disconnect (14 §11 item 3, 12 §10.9).
+- **A hand-built connection that matches a library's** keeps From another
+  app's form in New tracker; once made it is a Books or Films tracker, and its
+  settings lose Disconnect (14 §11 item 3, 12 §10.9, C-256).
 - **The flow's hint arrow** above a foot isn't drawn; the scroll indicators
   flash when a step opens (10 §6.5).
 - **What Siri says** for a library tracker reached by a stale id: 21's
@@ -1796,12 +1814,16 @@ Everything else stands on its default until you answer. These matter most:
 
 ## Web faults for the owner
 
-They are in [web-faults.md](web-faults.md): each with its file, what happens,
-the input that shows it, whether that was run or only read, and what the iOS
-app does. Each was read a second time by someone trying to refute it. The
-first section has those that can lose, change or show something they
-shouldn't. One is dated: `check-goal-pace` and `check-tracker-models`
-fail from 1 January 2027, since the goal's words read the real clock.
+The list of 25 December was mended in the web app and here on 25 and 26
+December 2026. [web-faults.md](web-faults.md) has what is still a fault first,
+each with its file and whether it was run or only read: two left from that
+list, and what was met while mending it, which nobody has decided on. Then one
+line for each fix, web and iOS.
+
+**The web's half isn't deployed.** It is 29 commits by themselves on the local
+branch `claude/web-faults`, over `main` at `a39f2b7d`, with the check scripts,
+the lexicon lint and the build passing there. Pushing it, and deploying the
+web app and the backend, are yours. The iOS app doesn't wait for it.
 
 ## Known risks
 
@@ -1833,8 +1855,9 @@ What the research could not confirm without Xcode, and what the build found:
   copying everywhere.
 - **App Review 3.1.2(a) for a badge-only subscription** (24 §3.4). Plan B, a
   non-renewing year, is specified and not in the code (I-47).
-- **Two devices** answering one check-in at the same moment (I-122), and a
-  clock started by a device whose time is ahead (I-127): the web's own, kept.
+- **Two devices**: a clock started by a device whose time is ahead (I-127) is
+  the web's own, kept. Two answering one check-in at the same moment is mended
+  (I-122).
 
 ## Session log
 
@@ -2201,3 +2224,20 @@ What the research could not confirm without Xcode, and what the build found:
     I-129 in 00; `app-review.md` and `web-faults.md` new; this file's status,
     list for the owner, "How to build, test and shoot it" and boxes. The next
     free numbers are 248 and 130.
+- 2026-12-25 and 26: **the web's faults, mended in both apps**, at the owner's
+  word. Built in five parts, then read again in three by others, each landing
+  the web and iOS in separate commits (subjects "Web: " and "iOS: "). Still
+  nothing pushed, no server written to, no real account.
+  - Every entry of `web-faults.md` but two halves of one is mended; what was
+    met on the way and left is that file's first section. Rulings C-248 to
+    C-257; I-51, I-122 and I-41 (a) settled; the specs corrected where they
+    quoted what the web did before.
+  - `claude/web-faults`: the round's 29 web commits picked onto `main`
+    (`a39f2b7d`) without the account deletion's. 25 went on as they were; four
+    (the resolver, the space service, the store, the library sheets) were
+    written side by side with others and were put together by hand. On it 36
+    check scripts, the lexicon lint, the build, the backend's `check-push` and
+    `check-appstore` pass; `check-native-auth` wasn't run there, since the
+    OAuth client isn't installed. With the account deletion's web commits on
+    top, its tree is the app branch's.
+  - The next free numbers are 258 and 130.

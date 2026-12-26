@@ -1923,7 +1923,7 @@ conflicts: false`. The foot in flow is no ScrollFoot and has no fade.
 
 In order (sections 24 pt apart; 20 pt in the compact inspector, where
 section titles become 14/20 at 700 `dim`, as artboard DD3 draws them, and lose
-their 44 pt head; the web's rule for them never matches, web-faults.md):
+their 44 pt head):
 
 1. compact only: **`TrackerFigure`** (the inspector's figure, DD3): label
    14/20 at 700 `dim`, the figure 40/44 display 800 with its unit 16 at 700
@@ -2157,10 +2157,8 @@ flow or pinned with no fade.
   rail on iPad (§7.2). Nothing on its page links to `…/history`; opened
   from a link, that route still draws its entries as any number
   tracker's. `…/log` opens the log sheet, which says why it takes nothing
-  by hand (11's; the web's `refusalFor`: `Books logs itself from your
-  Bookhive books, so there’s nothing to log by hand.`, `Films logs itself
-  from your Popfeed diary, so there’s nothing to log by hand.`; scratch
-  `12b/refusal.mjs`).
+  by hand (11's; `refusalFor`: `Books is kept in Bookhive. Add a book on its
+  page.`, `Films is kept in Popfeed. Log a film on its page.`).
 - Empty: `Nothing logged yet.` (a list in the inspector: `Nothing picked
   yet.` / `Nothing written yet.`).
 - **An item** (`historyItems`, newest first by day then start/created time):
@@ -2659,8 +2657,7 @@ note when it isn't empty, then `pace.again` as a note when present (both
 any, `ConceptList(label: "The pace toward the goal")` of `ListRow(title:,
 value:, size:)` (`At this rate`, `To get there`, `Reached`). `pace.rows`
 is `[]` past the date, for a met plan whose `reachedOn` doesn't print
-(an entry's malformed day: 04's `paceRows` gives `[]` where the web
-throws a `TypeError`, C-237), and when Pace holds only `again`; the
+(an entry's malformed day: 04's `paceRows` gives `[]`, C-237), and when Pace holds only `again`; the
 section then draws its title and the notes it has (05 §2.5.14 makes a
 Pace section only when it has a line, a row or `again`). The meta and
 the line carry the goal's figure and its pace where the head doesn't (a
@@ -3291,7 +3288,8 @@ only, with **Track this too** (D15) to make your own copy.
 
 ### 9.2 States
 
-- **You blocked the owner**: sub-page titled `Tracker`; `EmptyState(icon:
+- **You blocked the owner** (your own blocks, or the AppView's row until they
+  are loaded, 00 C-251): sub-page titled `Tracker`; `EmptyState(icon:
   .block, title: "You blocked {person}", message: "You won’t see each
   other’s check-ins, likes or replies here.")` with `Unblock` (secondary
   sm) → `store.unblockUser(did)`. `{person}` = display name, else
@@ -3889,6 +3887,7 @@ else the field.
     none, is listed first as itself, `None` when empty) beside `How
     precise`; a game's duration has `How precise` only;
   - rating: `From` / `To` steppers (`Lowest` 0 to 9, `Highest` up to 10);
+    once the column holds data, one read row `From` · `{1} to {5}`;
   - choice: `WordsEditor(label: "Choices", addLabel: "Add a choice",
     placeholder: Squat, Bench, Deadlift, Row)`;
   - checkbox `Required` / `A row can't be logged without it.`;
@@ -3973,7 +3972,9 @@ tracker` (text, plug) → `LinkStepSheet` (§8.3); linking a blank step names
 it from the goal (`Run 20 km a week`). At 100: `That's 100 steps, the most
 a project holds.` Save merges with `mergeMilestones` (a stored step keeps
 done, doneAt, link, weight and due date; a new blank step is dropped; a
-relink drops done; nameless saved steps read `Milestone`).
+relink drops done; nameless saved steps read `Milestone`), and only what was
+changed here goes in: a step's name, link and place changed on another device
+stay, one removed there stays gone and one added there stays (00 C-255).
 
 #### 10.5.5 `GameEditor`
 
@@ -4623,9 +4624,9 @@ precision than the one it stored (the editor's `scale` in the patch)
 keeps the figures its owner reads at the new scale: the goal through 05's
 `TrackerForm.rescaleGoal(goal, from, to)` (target, start and every
 checkpoint; not a count goal, `basis: "count"`), and each metric's target
-on the amount (`basis: "value"`, How not `count`, a target set) as
-`toStored(fromStored(target, from), to)`; the quick picks and bounds are
-left as they are. Vectors (Node 22, from `useConnectionEditor.js`'s
+on the amount (`basis: "value"`, How not `count`, a target set), its quick
+picks and its entry bounds as `toStored(fromStored(v, from), to)` (05
+`TrackerForm.rescaleAmount`). Vectors (Node 22, from `useConnectionEditor.js`'s
 branch over `trackerForm.rescaleGoal`): a sum of 24 from 2 with
 checkpoints 8 (`A third`) and 12 (dated 30 Jun), scale 0 to 1: target
 240, start 20, checkpoints 80 and 120, the name and the date kept; a value
@@ -4920,7 +4921,8 @@ form keeps its draft only while on screen).
   (`PRIVATE_SPACE_UNAVAILABLE`) and writes nothing; else it makes it
   (`SpaceStore.ensurePersonalSpace()`, NET, its own failure toast; a
   failure writes nothing). Then one `updateTracker` with `settingsPatch`
-  (only what changed;
+  (only what changed, and every stored figure at the precision and measure
+  the record is left with, 00 C-255;
   locked keys held; a counter's guardrails kept; never a blank name; at
   `ddecb23` it carries the metrics, a column's visibility, a measure, the
   sport and the routes as they changed) plus
@@ -5427,8 +5429,10 @@ once it’s made", chart: "none" }`, card `{ kind: "auto", source:
    kept in the area's part, never the public folder); then, not in a
    space, the check-ins that ask for it (`toggleCheckinTracker`, fire and
    forget; never for one that logs itself).
-6. Toast `{name} is ready.` or `{name} is ready. Bring in the past from its
-   settings once you're back online.` (`Your tracker` when nameless);
+6. Toast `{name} is ready.` or, with an import deferred, `{name} is ready.
+   Bring in past history from its settings once you’re back online.` (`Your
+   tracker` when nameless; Books and Films name their own button: `Count the
+   books you’ve already finished from its settings …`);
    dismiss the cover and open the new tracker's page on the Trackers tab
    (replacing, so Back lands on Trackers), carrying the toast's id
    (`openTracker(uri, madeToast:)`, §1.2). Haptic `.success`. If the server
@@ -5522,7 +5526,7 @@ web copy.
   tracker is refused, `IntentFailure.otherAccount`).
   Refusals reuse `refusalFor` (`{name} is
   archived. Unarchive it to log again.`, `{name} logs itself from {source},
-  so there’s nothing to log by hand.`). `AppShortcutsProvider` phrases are
+  so there’s nothing to log by hand.`, and Books' and Films' own, §7.5). `AppShortcutsProvider` phrases are
   the App Intents port file's.
 - **Apple Intelligence (Foundation Models, on device)**: natural hook points
   are New tracker's idea search (turn "drink more water" into a draft:
@@ -5686,9 +5690,8 @@ until the owner says otherwise; none blocks a build step.
   a Books tracker of your own, counting your own Bookhive shelf from now,
   its past only when you ask in its settings.
 - **A hand-built connection that matches a library's** (§10.9; 14 §11):
-  with no flag, it is Books or Films everywhere from then on, and in New
-  tracker the draft turns into Books or Films as its last condition is
-  added.
+  with no flag in its record, it is Books or Films everywhere once made. New
+  tracker keeps From another app's form until then (00 C-256).
 
 Closed since this file was written:
 
@@ -7173,3 +7176,10 @@ and the files differ:
 
 Small headings are Gabarito (C-245). `contextMenu(preview:)` gets none of the
 app's environment, so a preview is handed what it draws with.
+
+## Update log (2026-12-26: the web's faults, mended in both)
+
+`../web-faults.md` §2 has each. Here: §7.3, §7.5, §7.14, §8.6 to §9.2, §10.5 to §10.10
+(a rating column's range, a Save over a changed record, C-255), §10.9 (quick
+picks and bounds move with the precision; a hand-built connection, C-256), and
+§11.7's toast. The log rows above quote the older words.

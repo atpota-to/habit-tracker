@@ -3839,14 +3839,16 @@ A friend's check-in in the feed. D11 (phone), DD5 (iPad, thread inline).
 #### Standings (`Standings.jsx`)
 A challenge's ranking. D13 (full), DD1 rail (compact).
 - Swift: `Standings(rows: [StandingRow(id:, rank:, name:, initials:, value:
-  String, fraction: Double, isYou: Bool, target: ActionTarget?)], color:
+  String, fraction: Double?, isYou: Bool, target: ActionTarget?)], color:
   TrackerLabel, youLabel: "You", unit: String?, compact: Bool = false,
   label: String?)`. `DesignSystem/Social/Standings.swift`.
 - Full rows: min 56, padding 0 10, radius 16, gap 10: rank 14 at 800 `dim`
   (16 wide); a 32pt avatar (yours: `tone: .ink` with "You" at 11pt); the name
   15/20 at 700 (one line; 800 for you) over a 6pt bar (track `sunken`, fill
   `l.mid` at `fraction` of the width; yours: track `surface`, fill `l.solid`
-  with `solidRing`), 5 apart; the value 15 at 800, right, min 62 wide. Your
+  with `solidRing`), 5 apart; the value 15 at 800, right, min 62 wide. A nil
+  `fraction` (a figure that couldn't be read, its value `""`) draws no bar and
+  reads no unit (00 C-252). Your
   row sits on `l.tint` with its rank in `l.ink`.
 - Compact (the rail): rows 40 (44 with a link), radius 12, 14pt, no avatars,
   no bars, gap 2, rank 14 wide.
@@ -4802,9 +4804,9 @@ system draws them; C-23, C-24)
   `StarRating.jsx#starText`; an `Int?` overload calls it): `n =
   jsRound(v ?? 0)` (nil and NaN read as 0), "No stars" when `n < 1` or `n
   > 10`, else the whole stars `n / 2` (left out when 0), then "½" (U+00BD)
-  when `n` is odd, then " star" when `n ≤ 2`, else " stars". 14's
-  `starWords` (the record's, `library.js`) is a separate function and says
-  nothing for no stars. Vectors (node, `scratch/stars.mjs`, the function
+  when `n` is odd, then " star" when `n ≤ 2`, else " stars". It is 14's
+  `starWords` with "No stars" where that says nothing (the web's too since
+  25 December 2026). Vectors (node, `scratch/stars.mjs`, the function
   cut from `StarRating.jsx` and run as is; group "starText(v)"): 0, nil and
   NaN → "No stars"; 1 → "½ star"; 2 → "1 star"; 3 → "1½ stars"; 4 → "2
   stars"; 5 → "2½ stars"; 6 → "3 stars"; 7 → "3½ stars"; 8 → "4 stars"; 9
@@ -6049,3 +6051,10 @@ text. Corrected in place: §4.1, §4.2, §6.3, §9.5, §9.12, §12's items 8 and
 | §9.11 | a check-in's card on a phone's side has its question beside its answer (`CheckinCardLayout`, I-129); long readings wrap in the queue |
 | §9.12 | the bar's middle gives way to its sides; `badgeWords:`; `ActionLink` reads `\.pageOpener` |
 | §13 | a ledger day's `long` is the weekday alone ("Monday"), not `HomeModel.weekLedger`'s "Monday 12"; initials keep a whole emoji |
+
+## Update log (2026-12-26: the web's faults, mended in both)
+
+`../web-faults.md` §2 has each. Here: a standing with no figure has no bar (C-252), a
+number field reads one comma as a decimal comma, and what reads a form's draft
+ends typing first (C-254). The board's inspector draws its section titles small
+on the web too (12 §7.3).

@@ -144,13 +144,11 @@ sections 6 to 11 were computed the same way, from the same fixtures
     day as that local day (west of Greenwich too) and an instant as its
     local day. Bookhive stores instants: a day chosen in the sheet is
     written as noon that day, local, or now for today (`instantFor`).
-11. **The store's two faults are not kept** (5.4): a forced read never
+11. **The store's reads keep to themselves** (5.4): a forced read never
     joins a read already running, and a read that lands after a reset
     writes nothing and counts nothing.
-12. **`reviewFor` ports as the web runs it**, one find with an OR (the
-    first review in list order that is either the log's `reviewUri` or
-    names the log), not as its comment reads. The fault is logged (report,
-    "Web faults"); with one review per log, the usual case, both agree.
+12. **`reviewFor` asks for the log's own `reviewUri` first**, and only then
+    for a review that names the log, in list order.
 
 ---
 
@@ -269,9 +267,8 @@ Module-private: `listeners`, `state` (`{ [did::id]: entry }`), `inflight`
 (a `Map` of key to promise), `emit`, `subscribe`, `setEntry`, `EMPTY`
 (frozen `{ status: 'idle', records: null, capped: false, error: null,
 loadedAt: null }`), `isOnline` (`navigator.onLine !== false`), `keyFor`
-(`` `${did}::${id}` ``), `entryFor`, `countAll`. The header names an
-`online` field `useLibrary` never returns (it returns `loadedAt` and,
-once read, `refreshing`): a web fault (report).
+(`` `${did}::${id}` ``), `entryFor`, `countAll`. `useLibrary` returns the
+entry, with `loadedAt` and, once read, `refreshing`.
 
 ### 1.5 `src/hooks/useLibrarySheet.js` (96 lines)
 
@@ -358,8 +355,7 @@ their grant).
 `LIBRARY_IDS = ['books', 'films']` (the order `libraryOfConnection`
 tries).
 
-`LIBRARY_WORDS` (verbatim; `empty` is unused at `7ad3c23`: the page's
-empty title is `LibraryParts`' own, without the full stop, §6):
+`LIBRARY_WORDS` (verbatim):
 
 | Key | `books` | `films` |
 |---|---|---|
@@ -369,7 +365,8 @@ empty title is `LibraryParts`' own, without the full stop, §6):
 | `add` | `Add a book` | `Log a film` |
 | `find` | `Find a book` | `Find a film` |
 | `findHint` | `Title, author or ISBN` | `A film’s title` |
-| `empty` | `Nothing on your shelf yet.` | `Nothing in your diary yet.` |
+| `empty` (the page's empty title, §6) | `Nothing on your shelf yet` | `Nothing in your diary yet` |
+| `item` (an edit's title with no record) | `A book` | `A film` |
 | `none` | `No books match.` | `No films match.` |
 | `access` | `Saving to Bookhive needs your account’s say-so once.` | `Saving to Popfeed needs your account’s say-so once.` |
 
@@ -694,13 +691,9 @@ unordered); tests compare objects.
 - `watchlistItemFor(items, lists, film)` and `watchedItemFor(...)`: the
   first movie item in that system list (by `itemIn`) with `sameWork(item.value,
   film)`, else null.
-- `reviewFor(log, reviews)`: `!log` → null; `uri = log.value?.reviewUri`;
-  the FIRST review in list order for which `(uri && r.uri === uri) ||
-  r.value?.logUri === log.uri`, else null. One pass with an OR, as the web
-  runs it (fact 12): when the log names review 9 and review 8 (earlier in
-  the list) names the log, review 8 is found. The comment says "by the
-  log's `reviewUri`, else a review that names the log"; the fault is
-  logged, the port keeps the code.
+- `reviewFor(log, reviews)`: `!log` → null; the review whose `uri` is the
+  log's `reviewUri`, else the first in list order whose `logUri` is the log's
+  uri, else null (fact 12).
 
 **The diary** (`filmDiary(logs, reviews, now)`): logs that are movies AND
 whose `experiencedOn` `isDay` (a log whose day is not a bare day is counted
@@ -728,9 +721,8 @@ months, total: rows.length }`.
 | `revisit` | `v?.isRevisit === true` |
 | `unwatchlist` | `true` |
 
-FilmSheet never passes `onWatchlist` (a new film always starts Watched;
-§2.11): the option's branch is the bench's only (L226), and the port keeps
-the function as it is.
+FilmSheet passes `onWatchlist` for a film opened from Want to watch, which
+starts there; a film found by searching starts Watched (§2.11).
 
 - `filmProblem(form, { today })`, the first that holds:
   1. `form?.status` neither `watched` nor `watchlist` → `Choose watched or want to watch.`
@@ -850,14 +842,13 @@ history, is not compact and is editable (12's `TrackerBody`), and in
 the history's place in the page's desktop rail (`TrackerHistorySection`).
 
 - While the entry is not `ready`, one section titled `Your shelf` or
-  `Your diary` says, for `error` and `offline`: the title `` `Your
-  ${app} shelf didn’t load` `` (Books) or `` `Your ${app} diary didn’t
-  load` `` (Films), and `It loads once you’re back online.` (offline) or
-  `` `${app} keeps it in your account, and it didn’t answer.` `` (error,
-  with Try again, busy `Loading again`, a forced read); else loading rows
-  labelled `Loading your shelf` or `Loading your diary`. (Spec §6 words
-  the offline case otherwise; the code's words are the ones quoted,
-  logged.)
+  `Your diary` says, offline: the title `You’re offline` and `Your shelf
+  loads once you’re back online.` (Films `Your diary loads …`;
+  `libraryOfflineWords`); on `error`: the title `` `Your ${app} shelf
+  didn’t load` `` (Books) or `` `Your ${app} diary didn’t load` `` (Films)
+  and `` `${app} keeps it in your account, and it didn’t answer.` ``
+  (Try again, busy `Loading again`, a forced read); else loading rows
+  labelled `Loading your shelf` or `Loading your diary`.
 - Books, read: no records → the section `Your shelf` with the empty
   state `Nothing on your shelf yet` and `Add a book you’re reading, or
   one you want to read.`; else one section per non-empty part, in this
@@ -1027,15 +1018,12 @@ it runs). `status` is one of `idle`, `loading`, `ready`, `error`,
 }] }` for every collection of the library (an empty list for one that has
 none); `capped` is true when any collection stopped at 4,000 records. The
 entry for the account signed in is read; signed out it is the empty entry.
-(The file's header names an `online` field it never returns; data-map
-§2.24 leaves out `refreshing`: both logged, report.)
-
 **`loadLibrary(id, { force })`** at `7ad3c23`, in order:
 
 1. No library for `id`, or signed out → resolves null, nothing read.
 2. Not forced and the entry is `ready` → resolves the entry, nothing read.
-3. A read for the key already running → resolves THAT read (forced or
-   not; fault 1 below).
+3. Not forced and a read for the key already running → resolves THAT read
+   (a forced one joined it too until 25 December 2026; 1 below).
 4. Offline → the entry's status becomes `ready` when it holds records,
    else `offline` (its old `error` kept); nothing read.
 5. The entry becomes `{ status: <ready when it holds records, else
@@ -1049,7 +1037,9 @@ entry for the account signed in is read; signed out it is the empty entry.
    began (a refresh that failed keeps what was read), else `error` when
    online, else `offline`; the error; `refreshing: false`. A failed read
    is never none (architecture rule 9).
-9. Either way, the key's in-flight read is forgotten (fault 2 below).
+9. Either way, a read removes only its own in-flight slot. One overtaken by
+   a newer read, or begun before a reset or for another account, writes
+   nothing, counts nothing and answers with what is held (2 below).
 
 **The count after a read** (`countAll`): the counted collection's records
 (`records[lib.collection]`: Bookhive's books, Popfeed's diary); for each
@@ -1071,22 +1061,17 @@ in, and a (not forced) read when the screen first asks with `load`.
 **`resetLibraries()`**: every entry and the in-flight map forgotten.
 Called on sign-out (02 §3.10, 03's `resetAfterSignOut`).
 
-**The web's two faults, and what the port does.** The task fixes both
-(02 §3.10 step 5 asks the same):
+**Two rules the port had first** (02 §3.10 step 5), the web's too since 25
+December 2026:
 
-1. A forced read while one is running joins it (step 3), so a save's read
-   after its writes can be a read that started before them, and the shelf
-   or the count can miss the save. **The port**: a read that is not
-   forced joins the one running; a FORCED read always starts its own.
-2. `resetLibraries` forgets the in-flight map but not the reads: a read
-   that lands after a reset writes its entry back and counts (over
-   whatever trackers the store then holds: after a switch, the next
-   account's), and its `finally` deletes a newer read's in-flight slot.
-   **The port**: every read takes a token; a read writes its entry and
-   counts only when, on landing, it is still the newest read for its key,
-   no reset has happened since it began, and the store's account is still
-   the one it read as. Otherwise it writes nothing and counts nothing.
-   Only a read removes its own in-flight slot.
+1. A FORCED read always starts its own, so a save's read after its writes
+   never joins one that started before them; one that is not forced joins the
+   one running.
+2. Every read takes a token; a read writes its entry and counts only when, on
+   landing, it is still the newest read for its key, no reset has happened
+   since it began, and the store's account is still the one it read as.
+   Otherwise it writes nothing and counts nothing. Only a read removes its
+   own in-flight slot.
 
 `reset()` also cancels the reads' tasks (best effort: an answer already
 on its way is still dropped by the token rule).
@@ -1175,19 +1160,14 @@ and placeholder `findHint`, its one button `Cancel`.
   not on the shelf: `book`).
 - A hit's row: its title; the line `catalogBookLine(b)`, then ` · ` and
   the shelf words when the shelf (once read) holds it by `hiveId`; the
-  cover `b.thumbnail || b.cover`. The shelf words (`onShelfWords`, private
-  to the sheet): the first `BOOK_STATUSES` entry whose `#<id>` ends the
-  record's `status` → `` `On your shelf · ${label}` `` (`On your shelf ·
-  Didn’t finish`), else `On your shelf` (a bare `reading` token too,
-  unlike `bookStatusOf`). The web throws a TypeError when `status` is
-  present but not a string (a number, say: `?.endsWith` short-circuits
-  only on null and undefined); the port reads it as `On your shelf`
-  (logged).
+  cover `b.thumbnail || b.cover`. The shelf words
+  (`library.js#onShelfWords`): `` `On your shelf · ${label}` `` with the label
+  `bookStatusOf` reads from its status (a bare `reading` token too), else
+  `On your shelf`.
 - Choosing a hit: held on the shelf (`findBook`) → edit that record,
   `bookForm(held)`; else a new book, `bookForm(null, { pages: b.pages })`.
   Back (a new book only) returns to the search with the words kept.
-- An edit whose record isn't in the entry: title `Add a book` (the web's
-  title for a wait, logged), the buttons Try again (only when the entry is
+- An edit whose record isn't in the entry: title `A book`, the buttons Try again (only when the entry is
   `error`; a forced read) and Close, and one line:
 
 | Entry | Line |
@@ -1247,14 +1227,15 @@ and placeholder `findHint`, its one button `Cancel`.
   diary` when any movie log of the read diary is the same work
   (`sameWork`), else `On your watchlist` when the entry is `ready` and
   `watchlistItemFor` finds it; the glyph as its cover (no poster).
-- Choosing a hit, or opening with `film`: the draft is `{ ...filmForm({
-  today }), status: 'watched' }`: always Watched, also for a film on the
-  watchlist (FilmSheet never passes `onWatchlist`; logged). Back returns
+- Choosing a hit: the draft is `filmForm({ today })`, Watched. Opening with
+  `film` (a row of Want to watch): `filmForm({ onWatchlist: true, today })`,
+  Want to watch, which says it is on your watchlist and offers to take it
+  off; Watched is one press away. Back returns
   to the search, only when the sheet was not opened with `film`.
 - `onWatchlist` = a chosen film, the entry `ready`, and `watchlistItemFor`
   finds it.
-- An edit whose log isn't in the entry: title `Log a film` (logged as the
-  book's is), Try again (entry `error`) and Close, and one line:
+- An edit whose log isn't in the entry: title `A film` (the book's `A
+  book`), Try again (entry `error`) and Close, and one line:
 
 | Entry | Line |
 |---|---|
@@ -1724,7 +1705,7 @@ public extension Library {
   static func filmWatchlist(items: [LibraryRecord], lists: [LibraryRecord]) -> [WatchlistRow]
   static func watchlistItemFor(items: [LibraryRecord], lists: [LibraryRecord], film: FilmWork) -> LibraryRecord?
   static func watchedItemFor(items: [LibraryRecord], lists: [LibraryRecord], film: FilmWork) -> LibraryRecord?
-  static func reviewFor(_ log: LibraryRecord?, reviews: [LibraryRecord]) -> LibraryRecord?   // the web's one find with an OR
+  static func reviewFor(_ log: LibraryRecord?, reviews: [LibraryRecord]) -> LibraryRecord?   // the log's own reviewUri first
   static func filmDiary(logs: [LibraryRecord], reviews: [LibraryRecord], now: Date, cal: JSCalendar) -> FilmDiary
   static func filmForm(log: LibraryRecord? = nil, review: LibraryRecord? = nil, onWatchlist: Bool = false,
                        today: String?) -> FilmForm
@@ -1960,7 +1941,7 @@ public final class LibraryStore {
 }
 ```
 
-`load(id, force:)`, the port of §2.10 with both faults fixed:
+`load(id, force:)`, the port of §2.10:
 
 1. `account()` nil → nil. `key = "\(did)::\(id.rawValue)"`; `cur =
    entries[key]`.
@@ -2470,7 +2451,7 @@ WATCHLIST, `2026-12-06T00:00:00Z`).
 | 8 | `filmFromRecord({ creativeWorkType: "movie", identifiers: { tmdbId: 329865 }, title: "Arrival", releaseDate: "2016-11-11", mainCredit: " Denis Villeneuve " })` | `FilmWork(tmdbId: "329865", imdbId: nil, title: "Arrival", year: 2016, directors: ["Denis Villeneuve"], releaseDate: "2016-11-11", poster: nil)` |
 | 9 | `filmFromRecord({})`; `filmFromRecord(nil)` | `FilmWork(tmdbId: "", imdbId: nil, title: "Untitled", year: nil, directors: [], releaseDate: nil, poster: nil)`; nil |
 | 10 | `filmFromRecord({ identifiers: { tmdbId: 7, imdbId: "tt7" }, releaseDate: "1999-01-01T00:00:00Z", title: "" })` | `tmdbId "7"`, `imdbId "tt7"`, `title "Untitled"`, `year 1999`, `releaseDate "1999-01-01T00:00:00Z"` |
-| 11 | `reviewFor(rlog, reviews: [r8, r9])` with `rlog = { uri: "at://d/social.popfeed.feed.log/lg", value: { reviewUri: "at://d/social.popfeed.feed.review/9" } }`, `r8 = { uri: "at://d/social.popfeed.feed.review/8", value: { logUri: "at://d/social.popfeed.feed.log/lg" } }`, `r9 = { uri: "at://d/social.popfeed.feed.review/9", value: {} }` | `r8` (the first whose uri is the log's `reviewUri` OR whose `logUri` is the log's uri: r8 matches first; the comment's "the log's reviewUri first" is not what runs, logged) |
+| 11 | `reviewFor(rlog, reviews: [r8, r9])` with `rlog = { uri: "at://d/social.popfeed.feed.log/lg", value: { reviewUri: "at://d/social.popfeed.feed.review/9" } }`, `r8 = { uri: "at://d/social.popfeed.feed.review/8", value: { logUri: "at://d/social.popfeed.feed.log/lg" } }`, `r9 = { uri: "at://d/social.popfeed.feed.review/9", value: {} }` | `r9` (the log's own `reviewUri` first; r8 names the log) |
 | 12 | `reviewFor(<rlog without reviewUri>, reviews: [r8])`; `reviewFor(rlog, reviews: [r9, r8])` | `r8`; `r9` |
 | 13 | `reviewFor(nil, reviews: [r8])`; `reviewFor(<uri "x", value {}>, reviews: [r9])` | nil; nil |
 
@@ -2701,11 +2682,7 @@ personal space), `f1` (Films).
 | 17 | port: a read held; `account()` now answers `did:plc:b`; the read answered | no entry written for either account; `count` never called |
 | 18 | port: a read answered; during the count, `reset()` runs before the second tracker | the counts stop at the tracker before (with two Books trackers, one `count` call) |
 
-The web's rows for rows 13 and 15 (logged as faults, report): a forced
-load during a read returns the same promise and starts no read; a read
-landing after `resetLibraries` writes `[old]` with `status ready` and
-counts `b1` once, and its `finally` deletes the newer read's slot, so a
-third load starts another read.
+The web gives rows 13 and 15 the same answers since 25 December 2026.
 
 02's rows (02 §5.37, "P10's library rows") run against this store: the
 reset at sign-out step 4, the switch's held read writing nothing and
@@ -2737,7 +2714,7 @@ All computed from §2.11's rules (the hooks and sheets at `7ad3c23`); 03
 | 15 | 03's: `[]` | `beginAsking` false, no request |
 | 16 | `accessAnswered(.granted)` after a refused write | `refusedScope false` (the port's rule; the web keeps it after `already`) |
 | 17 | `route(tracker: nil)`; an archived Books tracker named `Books`; a plain number tracker with no name; BOOKS; FILMS | `.gone("This tracker", "This tracker is gone.")`; `.gone("Books", "This tracker is archived.")`; `.gone("This tracker", "Only a Books or Films tracker keeps these.")`; `.book`; `.film` |
-| 18 | `onShelfWords` of status `buzz.bookhive.defs#reading`, `…#abandoned`, `reading`, `…#owned`, absent, `.int(5)` | `On your shelf · Reading`, `On your shelf · Didn’t finish`, `On your shelf`, `On your shelf`, `On your shelf`, `On your shelf` (the web throws a TypeError for 5, logged) |
+| 18 | `onShelfWords` of status `buzz.bookhive.defs#reading`, `…#abandoned`, `reading`, `…#owned`, absent, `.int(5)` | `On your shelf · Reading`, `On your shelf · Didn’t finish`, `On your shelf · Reading`, `On your shelf`, `On your shelf`, `On your shelf` |
 | 19 | `editWait(.books, status:)` for ready, offline, error, loading | `This book isn’t on your shelf any more.`, `Your shelf loads once you’re back online.`, `Your shelf didn’t load.`, `Loading your shelf…` |
 | 20 | `editWait(.films, status:)` for the same | `This entry isn’t in your diary any more.`, `Your diary loads once you’re back online.`, `Your diary didn’t load.`, `Loading your diary…` |
 | 21 | `blocked(.books, online: false, editing: false, status: .ready)`; `(online: true, editing: false, status: .error)`; `(… .loading)`; `(… editing: true, status: .loading)` | `You’re offline. Saving to Bookhive needs a connection.`; `Your shelf didn’t load, so this can’t be added yet.`; `Your shelf is still loading.`; `""` |
@@ -2752,7 +2729,7 @@ All computed from §2.11's rules (the hooks and sheets at `7ad3c23`); 03
 | 30 | `filmSaveToast(editing: true, …, title: "Arrival")`; `(false, <watched>, "Arrival")`; `(false, <watchlist>, "Arrival")` | `Saved.`; `Arrival is in your diary.`; `Arrival is on your watchlist.` |
 | 31 | `dayChoice` of `"2026-12-17"`, `"2026-12-16"`, `"2026-12-10"`, `""`; `yesterday(now: cal.make(2027, 0, 1, 9))` | `.today`, `.yesterday`, `.pick`, `.pick`; `"2026-12-31"` |
 | 32 | `bookRemovedToast`; `filmDeletedToast`; `unwatchlistToast(title: "Arrival")` | `Removed from your shelf.`; `Deleted from your diary.`; `Arrival is off your watchlist.` |
-| 33 | `LibraryPartsWords`: `didNotLoad(.books)`, `didNotLoad(.films)`; `notLoadedLine(.books, offline: true)`, `(.films, offline: false)`; `loading(.books)`, `loading(.films)` | `Your Bookhive shelf didn’t load`, `Your Popfeed diary didn’t load`; `It loads once you’re back online.`, `Popfeed keeps it in your account, and it didn’t answer.`; `Loading your shelf`, `Loading your diary` |
+| 33 | `LibraryPartsWords`: `didNotLoad(.books)`, `didNotLoad(.films)`; `offline`, `offlineLine(.books)`, `notLoadedLine(.films)`; `loading(.books)`, `loading(.films)` | `Your Bookhive shelf didn’t load`, `Your Popfeed diary didn’t load`; `You’re offline`, `Your shelf loads once you’re back online.`, `Popfeed keeps it in your account, and it didn’t answer.`; `Loading your shelf`, `Loading your diary` |
 | 34 | `showAll(7)`; `capped()`; `moreMonths(left: 1)`, `(left: 2)`; `filmRowLine` of §5.1.9 row 2's row and November's | `Show all 7`; `Only your latest 4,000 show here.`; `Show the month before`, `Show earlier months`; `15 Dec · Reviewed`, `30 Nov · Seen before` |
 
 `CatalogSearchStateTests` (`CatalogSearchState<CatalogBook>`):
@@ -2838,9 +2815,8 @@ struct LibraryPartsView: View {          // Tracker/Screens/Tracker/Library/Libr
   libraries.load(id)`, not forced (the web's `useLibrary(id)` on mount): a
   ready entry is kept, a read already running is joined (§2.10). The port
   also reads again, not forced, when the connection comes back while the
-  entry is `.offline` (02's connectivity), so the words `It loads once
-  you’re back online.` hold; the web reads only when the page or a sheet
-  next opens (web fault 13, report). `now` is a minute clock (12 §1.4's
+  entry is `.offline` (02's connectivity), so the words `Your shelf loads
+  once you’re back online.` hold, as the web does (`useLibrary`). `now` is a minute clock (12 §1.4's
   `TimelineView(.everyMinute)`): the rows' day words and the year move
   with it.
 - **Colour.** The ready parts take the tracker's label
@@ -2857,7 +2833,7 @@ struct LibraryPartsView: View {          // Tracker/Screens/Tracker/Library/Libr
 |---|---|---|
 | `.idle`, `.loading` (no records yet) | `SectionBlock(title: "Your shelf" / "Your diary", headingLevel:)` over `LoadingRegion(label:) { SkeletonRow() }` with three rows | label `Loading your shelf` / `Loading your diary` (`LibraryPartsWords.loading`) |
 | `.error` | the same section over `EmptyState(title:, message:, icon: .alert, headingLevel: headingLevel + 1, live: true) { action }` | title `Your Bookhive shelf didn’t load` / `Your Popfeed diary didn’t load` (`LibraryPartsWords.didNotLoad`); message `Bookhive keeps it in your account, and it didn’t answer.` / `Popfeed keeps it in your account, and it didn’t answer.`; the action `Try again` (secondary, sm), busy `Loading again` while its read runs → `await libraries.load(id, force: true)` |
-| `.offline` | the same, icon `.offline`, no action | the title as `.error`; message `It loads once you’re back online.` (`LibraryPartsWords.notLoadedLine(id, offline: true)`) |
+| `.offline` | the same, icon `.offline`, no action | title `You’re offline`; message `Your shelf loads once you’re back online.` / `Your diary loads once you’re back online.` (`LibraryPartsWords.offline`, `.offlineLine(id)`) |
 | `.ready`, Books, no record | `SectionBlock(title: "Your shelf")` over `EmptyState(title:, message:, icon: .book, headingLevel: headingLevel + 1)` | `Nothing on your shelf yet`; `Add a book you’re reading, or one you want to read.` |
 | `.ready`, Films, no diary row and an empty watchlist | `SectionBlock(title: "Your diary")` over `EmptyState(…, icon: .film, …)` | `Nothing in your diary yet`; `Log a film you’ve watched, or one you want to watch.` |
 | `.ready` | the shelf (§6.3) or the diary (§6.4), then, when `capped`, the note | `Only your latest 4,000 show here.` (`LibraryPartsWords.capped()`; 14/20 at 400 `dim`, the page's regular weight, inset 6, after the last section) |
@@ -2867,10 +2843,8 @@ struct LibraryPartsView: View {          // Tracker/Screens/Tracker/Library/Libr
   (`status` stays `.ready`; `refreshing` is not drawn), and a refresh
   that fails keeps them too (§2.10 step 8): a failed read is never none
   (architecture rule 9).
-- The empty titles are the JSX's: `LibraryWords.empty` (with a period) is
-  never read (web fault 6). Spec §6's offline words (`Your shelf loads
-  once you’re back online.`) are the sheet's wait line (§7.1), not the
-  page's (web fault 4); the port draws the code's.
+- The empty titles are `LibraryWords.empty`. The offline line is the sheet's
+  wait line too (§7.1), as spec §6 words it.
 - Try again follows 11 §2.16's focus rule: a read that lands takes the
   state away and VoiceOver focus goes to the first section heading; one
   that fails again leaves focus on Try again, and the `live` empty state
@@ -2879,9 +2853,7 @@ struct LibraryPartsView: View {          // Tracker/Screens/Tracker/Library/Libr
   the card stays while the read it started runs (a view flag set by the
   press, cleared when the read returns), its button busy `Loading again`
   and keeping focus; the loading rows are drawn only for a read nobody
-  pressed for. On the web the forced read turns the entry `loading` at
-  once (§2.10 step 5), so the card gives way to the loading rows, the busy
-  label is never seen and focus falls to the page (web fault 12, report).
+  pressed for. The web does the same (`LibraryParts.jsx#ReadState`).
 
 ### 6.3 The shelf (Books)
 
@@ -3127,7 +3099,7 @@ read → `Library.bookForm(record.value)`; a `book` →
 | State | When | Title | Description, leading | Body | Foot |
 |---|---|---|---|---|---|
 | Search | no `uri`, no book chosen | `Add a book` | none | `CatalogSearchView` (§9.3): label `Find a book`, prompt `Title, author or ISBN`, the rows (§7.2) | `Cancel` (secondary) |
-| Wait | `pickedURI` set, its record not in the entry | `Add a book` (the web's title for a wait, web fault 5) | none | one status line, below | `Try again` (secondary; only while the entry is `.error`), `Close` (secondary) |
+| Wait | `pickedURI` set, its record not in the entry | `A book` (`words.item`) | none | one status line, below | `Try again` (secondary; only while the entry is `.error`), `Close` (secondary) |
 | New book | a catalogue hit not on the shelf | the book's `title` | its authors; the cover from `url` | the form (§7.3) | `Back`, then `Add to your shelf` or the access button (§7.4) |
 | Editing | a shelf row, or a hit the shelf holds | the record's `title`, else the book's, else `A book` | its authors (`Library.namesText(Library.authorsList(...))`, none when empty); the cover from the record's blob | the form | `Remove`, then `Save` or the access button |
 | Saving | a save running | as it was | as it was | as it was | the primary busy `Saving`; `Back` and `Remove` disabled; the × inert, no swipe |
@@ -3310,17 +3282,16 @@ entry.records(review) ?? []) }`; `editing = uri != nil`; `onWatchlist =
 film != nil && entry.status == .ready && Library.watchlistItemFor(items:
 entry.records(listItem) ?? [], lists: entry.records(list) ?? [], film:
 film!) != nil` (false while editing). The draft starts once: editing with its log
-read → `Library.filmForm(log:, review:, today:)`; a film (chosen or given)
-→ `Library.filmForm(today:)` with `status = .watched`: always Watched,
-also for a film on the watchlist (the web never passes `onWatchlist`, web
-fault 7; the port keeps it).
+read → `Library.filmForm(log:, review:, today:)`; a film given (a row of
+Want to watch) → `Library.filmForm(onWatchlist: true, today:)`, Want to
+watch; a film chosen from the search → `Library.filmForm(today:)`, Watched.
 
 ### 8.1 States
 
 | State | When | Title | Description, leading | Body | Foot |
 |---|---|---|---|---|---|
 | Search | no `uri`, no film | `Log a film` | none | `CatalogSearchView`: label `Find a film`, prompt `A film’s title`, the rows (§8.2) | `Cancel` (secondary) |
-| Wait | `uri` set, its log not in the entry | `Log a film` (web fault 5) | none | one status line, below | `Try again` (only `.error`), `Close` |
+| Wait | `uri` set, its log not in the entry | `A film` (`words.item`) | none | one status line, below | `Try again` (only `.error`), `Close` |
 | New entry | a hit chosen, or opened with `film` | the work's `title` | `Library.catalogFilmLine(work)` (none when empty); the glyph (no poster) | the form (§8.3) | `Back` (only when not opened with `film`), then the primary (§8.4) |
 | Editing | a diary row | `Library.filmFromRecord(log.value)?.title` (never nil for a read log) | its line; the cover from the log's `poster` blob | the form | `Delete`, then `Save` or the access button |
 | Saving | as the book's | | | | the primary busy `Saving`; `Back`, `Delete` disabled; the × inert |
@@ -3635,12 +3606,9 @@ Bookhive`, `Let [App name] save to Popfeed` (`APP_NAME` at `7ad3c23`).
   save's words at once. When it appears after a press the body scrolls it
   into view (a native addition: on the web it can sit under the fold
   while the foot stays).
-- Offline: `blocked`'s words show and the access button is disabled.
-  `Save` (and `Add to your shelf`, `Log it`, `Add to your watchlist`)
-  stays pressable, as on the web: a press shows a problem, if any, and
-  sends nothing. `Take it off your watchlist` is disabled while blocked,
-  also as on the web. Spec §6 says the foot is disabled offline (web
-  fault 11, report).
+- Offline: `blocked`'s words show and the foot is disabled: `Save` (`Add to
+  your shelf`, `Log it`, `Add to your watchlist`), `Delete` or `Remove`,
+  `Take it off your watchlist` (while blocked at all) and the access button.
 
 ### 9.6 The review's cap
 
@@ -3818,9 +3786,8 @@ side; items 5 to 10 are spec §10.34's.
    (12 §9.3). Spec §6 says nothing of either. Default: the web's.
 2. **Home's `+ Log` picker.** Web: `loggableTrackers` leaves every
    connected tracker out, Books and Films with them, since `refusalFor`
-   refuses them: `Books logs itself from your Bookhive books, so there’s
-   nothing to log by hand.`, `Films logs itself from your Popfeed diary,
-   so there’s nothing to log by hand.` (vectors, scratch
+   refuses them: `Books is kept in Bookhive. Add a book on its page.`,
+   `Films is kept in Popfeed. Log a film on its page.` (vectors, scratch
    `14b/screens.mjs`: `loggableTrackers([Books, Films, Water])` →
    `[Water]`). Their rows' one tap (`Add`, `Log`) and the page's foot open
    the sheet instead. Spec §6 says nothing of the picker. Default: the
@@ -3828,17 +3795,18 @@ side; items 5 to 10 are spec §10.34's.
    refusal, 12 §7.5).
 3. **A hand-built connection that matches a library's.** Web: no flag; a
    From another app connection counting Bookhive's finished books, or
-   Popfeed's diary of movies, is a Books or Films tracker everywhere from
-   then on: its settings show `LibrarySectionView` in the editor's place,
-   with no Disconnect, and New tracker's draft turns into one as its last
-   condition is added (12 §10.9). The rule is §2.1's
+   Popfeed's diary of movies, is a Books or Films tracker everywhere once it
+   is made: its settings show `LibrarySectionView` in the editor's place,
+   with no Disconnect. New tracker keeps From another app's form until then
+   (00 C-256; 12 §10.9). The rule is §2.1's
    `libraryOfConnection`: a count (`metric` absent, falsy or `count`) of
    `buzz.bookhive.book` with a condition `status` (`op` `eq`, absent or
    empty) `buzz.bookhive.defs#finished`, or of `social.popfeed.feed.log`
    with `creativeWorkType` `movie`; other conditions beside it and its
    date field don't matter (§5.1.1 rows 7 and 22). Its count still reads its
    own connection, so it counts on its own date field (`createdAt` when
-   it names none), not the library's. Default: the web's.
+   it names none), not the library's. Its settings stay as they are until
+   the record can say how it was made (web-faults.md §1). Default: the web's.
 4. **What Siri says.** 21 leaves Books and Films out of its logging
    queries, so `IntentFailure.connected` is reached only by a stale
    entity id: `{name} fills itself from another app, so it can’t be
@@ -3866,7 +3834,7 @@ side; items 5 to 10 are spec §10.34's.
    when the page or a sheet opens, at most 4,000 records (`Only your
    latest 4,000 show here.`), never kept for offline (the port persists
    nothing, §2.10); the count is kept as any connected tracker's.
-   Default: the web's, plus the read when the connection comes back
+   Default: the web's, which reads again when the connection comes back too
    (§6.1).
 10. **Another device's edits** land on the next read; a write from a
     stale sheet is refused by `swapRecord` and says to try again
@@ -4224,3 +4192,11 @@ Built (README K2.4b, K3.5a, A5.10a, and P10's parts elsewhere). Corrected in pla
 | §5.1.1 row 20 | no exact Swift form (a `RepoRecord` holds only its value): the test asserts that the record's own connection is read |
 | §6.5 | `LibrarySectionView` takes `tracker` and `bare`; `online` comes from the sync status and the heading's level is `SettingsSection`'s |
 | §9.1 | the search opens at the full height, so its results don't move the field |
+
+## Update log (2026-12-26: the web's faults, mended in both)
+
+`../web-faults.md` §2 has each. Here: fact 12 and §2.6 (`reviewFor`), §2.1's words
+(`empty`, `item`), §2.7 and §6.1 (what an offline shelf says), §2.10 (a forced read, and one that
+lands late), §2.11 and §5.5 row 18 (`onShelfWords`), §2.11 and §8 (a film opened from Want to watch starts
+there; an edit with no record is titled `A film`), §9.5 (the foot is disabled
+offline), §11 items 2 and 3 (C-256). The log rows above keep the older words.

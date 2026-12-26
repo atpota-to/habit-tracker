@@ -325,7 +325,8 @@ facts 13 to 25 cover metrics on a tracker.
       `trackerForm.rescaleGoal(goal, from, to)` (the same figures and
       checkpoints; not a count goal) and every `value` metric's target that
       is set and not How `count` as `toStored(fromStored(Number(t) || 0,
-      from), to)`. Its quick picks and entry bounds are not moved. A goal
+      from), to)`, and its quick picks and entry bounds the same way (05
+      `TrackerForm.rescaleAmount`, 12 §10.9). A goal
       of 155 at scale 1 with a start of 12 and checkpoints 55 and 105,
       connected as a count at scale 0, becomes 16, 1, 6 and 11 (15.5 rounds
       up); a "Most in a day" target of 25 becomes 3; a count metric's 20
@@ -4656,3 +4657,10 @@ day" target of `'abc'` is written as 0 and rides `fields.metrics`.
   §10.9 is carried here (fact 23) and in 12 §10.9; its "`repeatsFigure`'s
   total clause where `MetricForm` reads it" changes nothing in
   `MetricForm` (above), and 05 §2.5.10 carries the clause.
+
+## Update log (2026-12-26: the web's faults, mended in both)
+
+`../web-faults.md` §2 has each. Here: fact 23 (a free amount connected at another
+precision moves its quick picks and entry bounds too, where the notes above
+say they are not in the patch). The web reads a unit's name, a metric's
+targets and a column's settings by their own keys now, as here (C-179).

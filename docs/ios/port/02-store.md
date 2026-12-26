@@ -493,13 +493,13 @@ columns below list what follows it.
 
 | Export | Signature | Guards | Optimistic set | Outbox | After |
 |---|---|---|---|---|---|
-| `logNumber` | `async (tracker, value, opts = { op?, date?, note? }) → {ok}` | `!usesDayRkey` → `{ok:false}` silently; `refuseArchived`; connected → toast "It logs itself…"; then (after computing the `op: 'add'` sum) `checkGuardrail` on the final value (the passed tracker as its fifth argument since P8.1, §2.9) → toast its message, `{ok:false}`, nothing written | upsert by date (`upsertEntryByDate`) of `{rkey, value: record}` | put `entry/<deterministicEntryRkey(uri,date)>` | `maybeAutoShare(tracker, {isNew: no prior entry that date, rkey, valueScaled: next, prevMaxScaled: allTimeMaxScaled(priorList)})` |
-| `applyPreset` | `(tracker, preset, note) → Promise` | `!preset \|\| preset.value == null` → resolved | via `logNumber(tracker, preset.value, { op: preset.op === 'add' ? 'add' : 'set', note: trimmed note if non-blank else preset.note })` | | |
+| `logNumber` | `async (tracker, value, opts = { op?, date?, note?, presetNote? }) → {ok}` | `!usesDayRkey` → `{ok:false}` silently; `refuseArchived`; connected → toast "It logs itself…"; then (after computing the `op: 'add'` sum) `checkGuardrail` on the final value (the passed tracker as its fifth argument since P8.1, §2.9) → toast its message, `{ok:false}`, nothing written. The record's note: `note`, else the day's own, else `presetNote` (00 C-257) | upsert by date (`upsertEntryByDate`) of `{rkey, value: record}` | put `entry/<deterministicEntryRkey(uri,date)>` | `maybeAutoShare(tracker, {isNew: no prior entry that date, rkey, valueScaled: next, prevMaxScaled: allTimeMaxScaled(priorList)})` |
+| `applyPreset` | `(tracker, preset, note) → Promise` | `!preset \|\| preset.value == null` → resolved | via `logNumber(tracker, preset.value, { op: preset.op === 'add' ? 'add' : 'set', note: the trimmed note, presetNote: preset.note })` | | |
 | `clearDay` | `async (tracker, date?)` | `!usesDayRkey` → return; connected → return (silent) | remove the date's entry; `_counterState.delete(uri::d)` | delete `entry/<dayRkey>` (space = `spaceOf(tracker)`) | |
 | `editDay` | `async (tracker, date, value, opts = { note? }) → {ok}` | `!usesDayRkey` → `{ok:false}`; connected → toast + `{ok:false}`; guardrail (with the tracker, as `logNumber`'s). NO archived check | upsert | put day rkey | no auto-share |
 | `tapToggle` | `(tracker, entries, opts = { note? })` | | `today = todayValueScaled(entries) \|\| 0`; `haptic(today >= 1 ? 'light' : 'medium')`; `today >= 1 ? clearDay(tracker) : logNumber(tracker, 1, { note })` | | |
 | `untapToggle` | `(tracker, entries)` | | `clearDay(tracker)` | | |
-| `stepCounter` | `(tracker, delta = 1, opts = { date?, note? }) → Promise<{ok, value?}>` | `!usesDayRkey`, archived, connected (toast) → `{ok:false}` | §2.13 | put day rkey (coalesced) | auto-share on a new day only |
+| `stepCounter` | `(tracker, delta = 1, opts = { date?, note? }) → Promise<{ok, value?}>` | `!usesDayRkey`, archived, connected (toast) → `{ok:false}` | §2.13 (the day keeps its note unless one is given) | put day rkey (coalesced) | auto-share on a new day only |
 | `addTimeEntry` | `async (tracker, { startedAt, endedAt, category, note, durationSeconds }) → {ok, rkey}` | substrate !== 'time' → `{ok:false}`; archived; invalid dates → `{ok:false}` | append + sort | put `entry/<TID>` | `maybeAutoShare(tracker, { isNew: true, rkey })`. Does NOT recompute `timerConflicts` |
 | `editTimeEntry` | `async (tracker, entry, { startedAt, endedAt, category, note }) → {ok}` | no `entry.rkey` → `{ok:false}`; invalid dates → `{ok:false}`. NO archived check | replace by rkey; recompute `timerConflicts` | put same rkey | |
 | `deleteTimeEntry` | `async (tracker, entry)` | no rkey → return | filter by rkey; recompute `timerConflicts` | delete rkey (space of tracker) | |
@@ -518,7 +518,7 @@ columns below list what follows it.
 | `setGameOpponent` | `async (tracker, session, opponent) → {ok}` | idem | opponent only | | |
 | `deleteGameSession` / `cancelGameSession` | `async (tracker, session)` | no rkey → return | filter | delete | |
 | `logGameSession` | `async (tracker, { rounds, opponent, result, date }) → {ok, rkey}` | archived | upsert | put TID | `maybeAutoShare(tracker, { isNew: true, rkey })` |
-| `restoreEntry` | `async (tracker, entry)` → `undefined`, or `restoreSplitRow`'s `{ ok }` on the split path (no caller reads it; Swift returns `Void`) | no rkey/value, or rkey already present → return. `entry.part`, a remembered row with a part, or a dataset entry of a form with a private column → `return restoreSplitRow(...)` (§2.26). Else a record with `route` asks `refusesPublicRow(entry.value, undefined, priorRoute)` → return | append, sort by `createdAt \|\| rkey` (NOT byEntryTime); recompute conflicts only when `entry.value.trackerKind === 'time'` | put `entry.rkey` with `entry.value` (`priorRoute`) | |
+| `restoreEntry` | `async (tracker, entry)` → `undefined`, or `restoreSplitRow`'s `{ ok }` on the split path (no caller reads it; Swift returns `Void`) | no rkey/value, or rkey already present → return. `entry.part`, a remembered row with a part, or a dataset entry of a form with a private column → `return restoreSplitRow(...)` (§2.26). Else a record with `route` asks `refusesPublicRow(entry.value, undefined, priorRoute)` → return | append, sort by `byEntryTime`; recompute conflicts only when `entry.value.trackerKind === 'time'` | put `entry.rkey` with `entry.value` (`priorRoute`) | |
 | `setEntryVisibility` | `async (tracker, entry, visibility) → {ok}` | no rkey/value → `{ok:false}`; already that visibility → `{ok:true}` no write. A row with a part or a form with a private column: compares and puts the STORED public record (`publicValueOf(splitBaseRow(...))`) with the new visibility, after `refusesPublicRow(record, prior, priorRoute)` → `{ok:false}`; the part is untouched and the store keeps the joined row with the new visibility. Any other row: already that visibility → `{ok:true}`; a record with `route` asks `refusesPublicRow(record, undefined, priorRoute)` → `{ok:false}` (asked before anything changes) | `vis = visibility === 'public' ? 'public' : 'unlisted'` | put same rkey (`prior`, `priorRoute` on a split row; `priorRoute` alone on any other); never a part op | |
 
 ### 1.9 Running clock
@@ -547,8 +547,8 @@ columns below list what follows it.
 | `putProject` | private `(tracker, milestones)` | `record = { ...tracker.value, milestones: stripLinkedDone(keepReachableLinks(ms, spaceOf(tracker))), $type: project, updatedAt: nowIso() }`; replace tracker value in state; persist; `enqueuePut(project, tracker.rkey, record, spaceOf(tracker))` |
 | `refuseLink` | private `(project, trackerUri)` | can't reference → toast `LEAK_REFUSED.milestone` (`'error'`), true |
 | `toggleMilestone` | `(tracker, milestoneId) → Promise` | archived (`refuseArchived`, so it toasts `This tracker is archived. Unarchive it to log.`) → `{ok:false}`; an id that matches no row still rewrites the record unchanged (fresh `updatedAt`, haptic `'light'`); linked target → toast 'This milestone completes automatically from its linked tracker.' `{ok:false}`; `haptic(becomingDone ? 'medium' : 'light')`; flip `done`, `doneAt = !m.done ? nowIso() : undefined`; putProject; if becoming done → `maybeAutoShareMilestone(cur, milestoneId)` |
-| `addMilestone` | `(tracker, title)` | append `{ id: generateRkey(), title, done: false, order: ms.length }` (no trim, no archived check) |
-| `addLinkedMilestone` | `(tracker, { trackerUri, title })` | no trackerUri → `{ok:false}`; refuseLink → `{ok:false}`; append `{ id, title, trackerUri, order: ms.length }` |
+| `addMilestone` | `(tracker, title)` | append `{ id: generateRkey(), title, done: false, order: nextStepOrder(ms) }`, one past the greatest `order` drawn (05; no trim, no archived check) |
+| `addLinkedMilestone` | `(tracker, { trackerUri, title })` | no trackerUri → `{ok:false}`; refuseLink → `{ok:false}`; append `{ id, title, trackerUri, order: nextStepOrder(ms) }` |
 | `relinkMilestone` | `(tracker, milestoneId, trackerUri)` | trackerUri truthy and refused → `{ok:false}`; truthy → drop done/doneAt, set trackerUri; falsy → drop trackerUri, `done: false, doneAt: undefined` |
 | `removeMilestone` | `(tracker, milestoneId)` | filter |
 | `renameMilestone` | `(tracker, milestoneId, title)` | trimmed empty → resolved; set title |
@@ -680,7 +680,7 @@ columns below list what follows it.
 | `enqueueOccurrence(rkey, record)` | private async | §2.19 |
 | `noteOccurrencesSeen(records, local)` | private | §2.19 |
 | `isOccurrencePut(op)` | private | `op.type === 'put' && !op.space && op.collection === checkin` |
-| `isRecordNotFound(e)` | private | `e?.code === 'RecordNotFound' \|\| e?.status === 404 \|\| /could not locate record/i.test(String(e?.message \|\| ''))` |
+| `isRecordNotFound(e)` | `utils/recordNotFound.js` | `code` or `error` is `'RecordNotFound'`, or the message matches `/could not locate record\|record not found/i`; never the status alone (00 C-250) |
 | `mergedOccurrence(op)` | private async | §2.19 |
 | `occurrenceFlushed(op, written)` | private | §2.19 |
 | `entriesWithout(entries, trackerUri, also = [])` | private | remove every URI that belongs to `trackerUri` (each current entry's `uri`, and `at://did/entry/<rkey>` for each rkey) or is in `also` |
@@ -770,7 +770,7 @@ is sent like the rest (iOS: C-241).
 | `forgetSpacesCacheOf` | `(did)` | P9.1. Falsy or the bound DID → nothing; else remove `tracker-spaces-<did>` (signing out of another account, §2.30) |
 | `refreshSpaces` | `async ({ force = false }) → { answered, listed }` | §2.23 |
 | `ensurePersonalSpace` | `async () → uri \| null` | needs supported; existing → it; `busy`; `spaces.ensurePersonalSpace(agent, did)`; success → `personal`, cache; failure → `busy:false, error`, toast 'Couldn’t create your private space.' (`'error'`), null |
-| `createGroup` | `async ({ name, description, members = [] }) → uri \| null` | the web's; the port has only `createGroupSteps` (update log 2026-12-25). supported; busy; `spaces.createGroupSpace`; prepend `{ uri, authority, skey, mine: true }`; label when name; failure → toast 'Couldn’t create the group space.' |
+| `createGroup` | `async ({ name, description, members = [] }) → uri \| null` | gone from both since 25 December 2026: `createGroupSteps` makes every group (update log). It was: supported; busy; `spaces.createGroupSpace`; prepend `{ uri, authority, skey, mine: true }`; label when name; failure → toast 'Couldn’t create the group space.' |
 | `createGroupSteps` | `async ({ name, description, members = [] }, resume = null) → { uri, failed, pending, named, error, unsupported?, stale? }` | §2.23 |
 | `nameGroup` | `async (space, { name, description }) → bool` | trimmed name required; `writeSpaceDescriptor`; label = trimmed; failure → toast 'Couldn’t name the group.' false |
 | `loadSpaceLabel` | `async (space) → name \| null` | no `space`, no `oauthClient` (not initialised), or cached (`!== undefined`) → cached `\|\| null`; mark `null` in flight; read; set `name \|\| null`; cache; errors → null (the null marker stays) |
@@ -1104,7 +1104,7 @@ selectors they share.
 | `getAreaPartsState()` | `{ partSpace: privatePartSpace(), read: state.folderPartsAt != null, reachable: !!partSpace \|\| !partsUnreachable(getSpaceState()), privateRead: privateTrackersRead() }`, frozen; the SAME object until a field changes (`_areaPartsState`) |
 | `useAreaPartsState()` | `useSyncExternalStore(subscribePartsState, getAreaPartsState, getAreaPartsState)` |
 | `folderPartOf(folder)` | `partOfFolder(state.folderParts, folder)` (08 `areas.folderPartOf`, imported under that alias): the part row `{ uri, cid, rkey, space, value }`, or null |
-| `areaGateFor(folder)` | `areaPartGate({ partSpace: privatePartSpace(), held: !!folderPartOf(folder), read: state.folderPartsAt != null })` (08): `'ready'`, `'loading'` or `'unavailable'` |
+| `areaGateFor(folder)` | `areaPartGate({ partSpace: privatePartSpace(), held: !!folderPartOf(folder) \|\| _areaPartsTaken.has(rkey), read: state.folderPartsAt != null })` (08), so an Undo works before the parts were read when this device deleted the part itself (`areaPartsTaken`): `'ready'`, `'loading'` or `'unavailable'` |
 | `areaMembersOf(folder, { challenges } = {})` | `areaMembers(cur, folderPartOf(cur), { trackers: state.trackers, challenges: challenges ?? state.challenges, privateRead: privateTrackersRead() })` (08), `cur` = the store's copy of the folder, else the one given |
 | `areasContaining(uri)` | `areasWith(uri, state.folders, state.folderParts)` (08): a personal-space tracker is found through its area's part |
 
@@ -1211,7 +1211,7 @@ selectors they share.
 | `svc.byEntryTime(a, b)` | `value.date` asc, then `value.createdAt` asc (both `String(x \|\| '')`) | every entry list; loads; optimistic appends; overlay |
 | `byNewest(a, b)` | `updatedAt \|\| createdAt` DESC | trackers (after union), loads of folders/challenges/participations/follows/likes/blocks/dashboards/widgets |
 | `svc.byOccurrence(a, b)` | `value.date` asc, `value.startedAt` asc, `rkey` asc | `checkinRecords` |
-| `restoreEntry` | `String(a.value?.createdAt \|\| a.rkey).localeCompare(...)` asc | only there (differs from byEntryTime: no date key) |
+| `restoreEntry` | `svc.byEntryTime` (until 25 December 2026, `createdAt \|\| rkey`) | an Undo's list; `inEntryOrder()` in the port |
 | `findSessionConflicts` | conflicts in `entriesByTracker` key order, then first-seen startedAt; sessions within a conflict by `endedAt` asc | `timerConflicts` |
 | `stepsInOrder(ms)` | numeric `order` (finite, not null/''), else array index; ties by array index | milestone moves |
 | outbox `getOps` | `ts` asc; ties keep IndexedDB primary-key (string) order | drain, `localWritesFor` |
@@ -1319,7 +1319,7 @@ for i in 0..<ops.length:
   if op.collection in {entry, folder}: _tried.set(op.key, op.id)   // its request leaves: may land whatever the answer
   try:
     occurrence = isOccurrencePut(op)
-    record = occurrence ? await mergedOccurrence(op) : op.record   // may throw (retryable)
+    record = occurrence ? await putMergedOccurrence(op) : op.record   // reads, merges and puts (§2.19); may throw (retryable); nil after 5 tries: stays queued, `continue`
     if gen changed: return
     put + space   → agent.com.atproto.space.putRecord({ space, repo: did, collection, rkey, record: op.record })
     put           → agent.com.atproto.repo.putRecord({ repo: did, collection, rkey, record })
@@ -1602,7 +1602,7 @@ read, and `singletonKnown('preferences')` is then true through `state[slice]
 Gotchas:
 
 - The singleton loaders return `null` for an ABSENT record (`RecordNotFound`,
-  404 or message `/could not locate record/i`) and THROW on any other failure.
+  or a message that says it, never a bare 404: 00 C-250) and THROW on any other failure.
   A throw keeps the held value (never "absent"). A present record becomes the
   row `{ uri: res.data.uri, cid: res.data.cid || null, rkey: 'self', value:
   res.data.value || {} }` (a record with no value reads as `{}`).
@@ -2060,10 +2060,10 @@ A failing challenge/participant/entry read does not mark the load partial (only
 folder and tracker collections do), but still holds the old records.
 `SPACE_TRACKER_COLLECTIONS` = the six substrate NSIDs.
 
-**iOS** differs once a space is `accepted`: the entries of a tracker that is
-there stay for as long as they can't be read (`Store/Pure/SpaceMerge.swift`,
-`merge`). The web takes them as none, and the next tap on a counter writes 1
-over the figure the host has (web-faults.md).
+Once a space is `accepted`, the entries of a tracker that is there stay for as
+long as they can't be read, in both apps (`Store/Pure/SpaceMerge.swift`,
+`merge`): taken as none, the next tap on a counter would write 1 over the
+figure the host has.
 
 `spaceService.loadSpaceBundle` itself never rejects: each of its reads is
 caught and named in `failed` (a failed tracker listing names all six substrate
@@ -2348,7 +2348,7 @@ return entry.chain
 
 `_writeCounter`: record with `createdAt = existing?.value?.createdAt ||
 nowIso()` (the day's first write stamps it), `visibility` from the CURRENT
-tracker, `note` if `opts.note` truthy; upsert by date; persist; put; if it was a
+tracker, `note` if `opts.note` truthy, else the day's own; upsert by date; persist; put; if it was a
 new day → `maybeAutoShare(…, { isNew: true, valueScaled: value, prevMaxScaled:
 allTimeMaxScaled(priorList without that date) })`. Returns `{ ok: true, value }`.
 `clearDay` deletes the accumulator so a later tap after a clear starts from 0.
@@ -2724,16 +2724,22 @@ entries?: [entryUri], startedAt, finishedAt?, createdAt, updatedAt }`.
 - `noteOccurrencesHeld(records)` (at init, with the snapshot's records): the
   same for each with no op queued, so an edit made before the first load has
   landed doesn't undo what another device changed since.
-- `mergedOccurrence(op)` (in the drain, before the put):
+- `putMergedOccurrence(op)` (the drain's put of an occurrence; I-122, settled)
+  reads, merges and writes, at most `OCCURRENCE_TRIES` = 5 times:
 
 ```
-try server = (await agent.com.atproto.repo.getRecord({ repo: did, collection, rkey })).data.value || null
-catch e: if !isRecordNotFound(e): { if retryable(e) throw e; return op.record }   // permanent read failure: write ours
-if !server: return op.record
-base = _occSeen.has(rkey) ? _occSeen.get(rkey) : (op.base ?? null)
-merged = mergeOccurrenceValues(op.record, server, base)
-return namesSpace(merged) ? op.record : merged
+held = (await agent.com.atproto.repo.getRecord({ repo: did, collection, rkey })).data
+   catch e: if !isRecordNotFound(e) && retryable(e): throw e          // else none held
+if !held.value: record = op.record; swap = null                       // Swift `.absent`: only if there is still none
+else: base = _occSeen.has(rkey) ? _occSeen.get(rkey) : (op.base ?? null)
+      merged = mergeOccurrenceValues(op.record, held.value, base)
+      record = namesSpace(merged) ? op.record : merged; swap = held.cid || undefined   // `.version(cid)`; no cid: a plain put
+putRecord({ …, record, swapRecord: swap })
+   catch e: if isSwapRefused(e): again, from the read; else throw e
 ```
+
+  Refused five times, the op stays queued for the next flush and the rest of
+  the pass goes on. No other write names a version.
 
 - `occurrenceFlushed(op, written)`: `j = journal.get(op.key)`; `newer = !!j &&
   j.op.id !== op.id`; `_occSeen[rkey] = newer ? op.record : written`; if newer,
@@ -2744,7 +2750,7 @@ return namesSpace(merged) ? op.record : merged
   no server → local; no local → server; `answered`, `skipped`, `entries` are
   three-way set merges (`threeWay(local, server, base)`: local minus what the
   server removed since base, plus what the server added since base, capped at
-  64); a tracker in both answered and skipped keeps this device's own choice
+  64 for `answered` and `skipped` and 128 for `entries`); a tracker in both answered and skipped keeps this device's own choice
   (local answered → answer; local skipped → skip; else the server's);
   `entries` empty → key deleted; `startedAt`/`createdAt` → earliest parseable;
   `finishedAt`: if the server's differs from base's (`(server.finishedAt ||
@@ -2941,24 +2947,17 @@ catch e: if g != gen: { false, false }
 - **Library** (P10; 14 §2.10, §3.9 own it): never persisted, so a cold start
   reads nothing from disk; the count it syncs is the store's own entries
   (§2.11), persisted as every connected tracker's are. Its reset is §3.10's.
-  The web's read has three known faults (14 says what the port does with
-  each): a forced read during one in flight joins it rather than reading
-  again; `resetLibraries` leaves a read in flight that lands afterwards,
-  writes its entry back and, in its `finally`, deletes a newer in-flight
-  read for the same key (moot on the web, where sign-out reloads; the port
-  guards it, 14 §3.9); its header names an `online` field it never returns
-  (it returns `loadedAt` and `refreshing`).
+  A forced read never joins one in flight, and a read that lands after a
+  reset, after a newer one or for another account writes nothing (14 §2.10;
+  the web's too since 25 December 2026).
 
 ### 2.25 Faithful-port quirks (keep, but know they are there)
 
 1. `MAX_OCCURRENCE_ENTRIES = 128` matches the lexicon (`to.atpota.tracker.checkin`
-   `entries` has `maxLength: 128`; `answered`/`skipped` are 64), but the drain's
-   merge (`utils/checkinFlowMerge.js`, `MAX_LIST = 64`, whose comment wrongly
-   says the lexicon caps each list at 64) caps ALL three lists at 64. So when an
-   occurrence put finds a PDS copy to merge with, an `entries` list longer than
-   64 is silently cut to its first 64 in the written record (and then shown,
-   via `occurrenceFlushed`). With no PDS copy (first write) all 128 are written.
-2. `restoreEntry` sorts by `createdAt || rkey`, not `byEntryTime`.
+   `entries` has `maxLength: 128`; `answered`/`skipped` are 64), and so does the
+   drain's merge (`utils/checkinFlowMerge.js`, `MAX_LIST`). Until 25 December
+   2026 the web's merge cut `entries` to 64 (I-41 (a)); the port never did.
+2. Gone: `restoreEntry` sorts by `byEntryTime`, as every list does.
 3. `addTimeEntry` does not recompute `timerConflicts`.
 4. `editDay`, `clearDay`, every rkey-addressed edit/delete (including the game
    round edits, `endGameSession`, `setGameResult`, `setGameOpponent`),
@@ -3156,7 +3155,7 @@ if refusesPublicRow(publicValueOf(row), prior, priorRoute):
 { entry: publicRecord, part } = unjoinRow(row)                // 08
 partSpace = part ? spaceOf(row.part) : null
 partRow = part && isPersonalSpaceUri(partSpace, did) ? partRowFor(partSpace, rkey, part, row.part.cid ?? null) : null
-append row, sort by createdAt || rkey; entryParts = withPartRow(partRow) when there is one; persist()
+append row, sort by byEntryTime; entryParts = withPartRow(partRow) when there is one; persist()
 await enqueueBatch([put entry publicRecord (prior, priorRoute),
                     ...(part ? [put entryPart part (space partSpace, after, base: null)] : [])])
 return { ok: true }
@@ -4096,8 +4095,8 @@ public protocol StoreServices: Sendable {
   func loadSingleton(did: String, collection: TrackerCollection) async throws -> RepoRecord?   // nil = absent (isRecordNotFound)
   func loadBskyProfileRecord(did: String) async -> JSONObject?
   // raw repo I/O for the drain and confirmSingleton (oauth-client-backend.js → /oauth/proxy)
-  func getRecord(did: String, collection: String, rkey: String) async throws -> JSONObject?    // nil = not found
-  func putRecord(did: String, collection: String, rkey: String, record: JSONObject) async throws
+  func getRecord(did: String, collection: String, rkey: String) async throws -> RepoRecord?    // nil = not found; its cid is the version a put names
+  func putRecord(did: String, collection: String, rkey: String, record: JSONObject, swap: SwapRecord?) async throws   // swap: §2.19's occurrence put alone; a default without it for the rest
   func deleteRecord(did: String, collection: String, rkey: String) async throws
   func spacePutRecord(space: String, did: String, collection: String, rkey: String, record: JSONObject) async throws
   func spaceDeleteRecord(space: String, did: String, collection: String, rkey: String) async throws
@@ -4286,7 +4285,7 @@ public final class TrackerStore {
   public func previewTrackerShare(_ t: RepoRecord, share: JSONObject? = nil, visibility: String? = nil)
 
   // ---- number ----
-  @discardableResult public func logNumber(_ t: RepoRecord, value: Int64, op: CounterOp = .set, date: String? = nil, note: String? = nil) -> OkResult
+  @discardableResult public func logNumber(_ t: RepoRecord, value: Int64, op: CounterOp = .set, date: String? = nil, note: String? = nil, presetNote: String? = nil, at: Date? = nil) -> OkResult
   @discardableResult public func applyPreset(_ t: RepoRecord, preset: JSONObject?, note: String? = nil) -> OkResult?
   public func clearDay(_ t: RepoRecord, date: String? = nil)
   @discardableResult public func editDay(_ t: RepoRecord, date: String, value: Int64, note: String?? = .none) -> OkResult   // .none = leave, .some("") = clear
@@ -4996,6 +4995,11 @@ public struct ToastAction: Sendable { public let label: String; public let perfo
   public func markSharedBefore(did: String, trackerUri: String)
   public func hasFiredMilestone(did: String, trackerUri: String, event: String) -> Bool
   public func markMilestone(did: String, trackerUri: String, event: String)
+  // the posts still due (§2.12, 00 C-248)
+  public struct Waiting: Sendable, Hashable { public var uri, event, day, post: String; public var entry: String?; public var step: String? }
+  public func hold(_ share: Waiting, did: String)
+  public func waiting(did: String) -> [Waiting]
+  public func drop(_ share: Waiting, did: String)
 }
 
 @MainActor @Observable public final class SpaceStore {
@@ -5244,7 +5248,7 @@ that carries on):
    from the left account's records (its `syncLibraryCount` runs over
    whatever trackers the store then holds). So 14's `reset()` must drop
    the reads in flight as well as the entries, and a read landing after it
-   must neither write its entry nor count (14 §3.9; the web's fault, §2.24).
+   must neither write its entry nor count (14 §3.9, §2.24).
 6. `store.initialize(did: did, handle: nil)`: the device store bound to
    `did`, its snapshot painted (or `.loading`), its queued ops laid over
    it (C-43), its ops counted, a resync started. The boot glue passes the
@@ -5874,8 +5878,9 @@ Dec 5, Steps with no period, Laps since Dec 17), computed.
    folders keep the old public ones. Entries read throws → `status` stays
    `ready` (from snapshot) or becomes `error` with `error` = message;
    `settledAt` set.
-10. **Singleton read failure**: preferences read throws (not 404) → the held
-    preferences row is kept and `known` unchanged; 404 → `preferences == nil`
+10. **Singleton read failure**: preferences read throws (a bare 404 too) → the
+    held preferences row is kept and `known` unchanged; `RecordNotFound` →
+    `preferences == nil`
     and `known.contains(.preferences)`.
 11. **Superseded load**: start load L1, start load L2, L2 lands, then L1 → L1's
     results are dropped.
@@ -6675,11 +6680,8 @@ reads are held until answered):
 3. **Overlay on cold start**: should `initialize` also lay queued outbox ops over
    the painted snapshot (a small improvement over JS, harmless) to cover a lost
    debounced snapshot write?
-4. **Merge cap mismatch**: the store and the lexicon allow 128 entry URIs on an
-   occurrence, but `checkinFlowMerge.js` caps every merged list (entries
-   included) at 64, so a merged write can drop entries 65 to 128 (§2.25 #1).
-   Keep parity (port `MAX_LIST = 64` for all three lists) or raise the merge's
-   `entries` cap to 128 in both apps?
+4. **Merge cap mismatch**: settled, both apps keep 128 entry URIs on an
+   occurrence (§2.25 #1, I-41 (a)).
 5. **HealthKit writes**: should Health-sourced data materialise like connected
    trackers (`auto: true`, deterministic day rkey, never overwriting manual days,
    additive history import) through a generalised `ConnectionDiff`, and how is
@@ -7651,7 +7653,7 @@ the ones 14 §5.4 cites.
   at a sign-out and at a switch, nothing at forget (§3.10).
 - For 14: `LibraryStore.reset()` must drop the entries and every read in
   flight, and a read landing after it must neither write its entry nor
-  call `syncLibraryCount` (§3.10 step 5; the web's fault, §2.24). It
+  call `syncLibraryCount` (§3.10 step 5, §2.24). It
   reads the account from `TrackerStore.did` (no `networkAccount` in
   Swift) and counts through `syncLibraryCount(_:records:capped:)`,
   passing whole rows as JSON objects `{ uri, cid, value }` or their
@@ -7687,6 +7689,16 @@ files differ:
 Found by random runs of two devices and two accounts against a failing host
 (500, 502, 503, 408, 429, 401, 400, no answer, a write that landed and lost
 its answer; kills, full and shut disks, clock jumps, four time zones), and
-left: two devices answering one check-in at once (I-122); a clock from a
-device whose time is ahead (I-127); a kill in the middle of a pass on a full
-disk may send an older version again.
+left: two devices answering one check-in at once (I-122, mended since, below);
+a clock from a device whose time is ahead (I-127); a kill in the middle of a
+pass on a full disk may send an older version again.
+
+## Update log (2026-12-26: the web's faults, mended in both)
+
+`../web-faults.md` §2 has each. Here: §2.11 (a read cut short, 00 C-249), §2.12
+(a post that waits, C-248), §2.8 (the host's clock and its tracker), §2.10,
+§2.19 (`swapRecord`, I-122; 128 entries, I-41 (a)), a day's note (C-257),
+"no such record" (C-250), the order of an Undo, a new step's `order`,
+`areaPartsTaken`, and no `createGroup` in either app. Suites:
+`ConnectedSyncTests`, `SharingStoreTests`, `ClockTwoDevicesTests`,
+`OccurrenceStoreTests`, over the vectors of the web's `check-sync.mjs`.

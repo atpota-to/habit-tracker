@@ -224,7 +224,9 @@ which reads the device's region; 2.4.9).
 21. **The gate on writing a part.** `areaPartGate`: `unavailable` with no
     part space (spaces don't work here, or the personal space isn't made);
     otherwise `ready` once a part is held for the folder or the parts were
-    read whole this session, else `loading`. No part write until `ready`,
+    read whole this session, else `loading`. `held` also says yes for a part
+    this device took away itself (02 `areaPartsTaken`), so an area emptied of
+    its private trackers takes one again. No part write until `ready`,
     except a new area's, put with its folder (02's).
 22. **No part without a private member.** `folderPartFor` returns nil when
     the order holds no personal-space URI of the folder's owner; it keeps
@@ -3200,3 +3202,8 @@ which takes the calendar a dated goal's days need (C-31), and its note 2. The
 helpers its note 8 has as private are the package's own (`FirstRun.numberWord`,
 `GoalPace.cap`, `JSFormat.pluralize`, `FriendsFeed.listWords`). A goal on a
 private column posts nothing to Bluesky (§2, C-243).
+
+## Update log (2026-12-26: the web's faults, mended in both)
+
+`../web-faults.md` §2 has each. Here: fact 21 (a part this device took away), and a goal
+on a private column posts nothing to Bluesky on the web either (C-243).

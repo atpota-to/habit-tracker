@@ -264,7 +264,7 @@ the web paths they serve:
   asked again next visit), other authors' check-in occurrences (§2.6),
   Bluesky follow suggestions, supporters (5 min TTL, one batched read per
   list, a failed read records nothing, never prime a `false`), user levels
-  (`primeUserLevels`), handle→DID (`usePeopleActor`), people's streaks,
+  (`primeUserLevels`), handle→DID (`useResolvedActor`), people's streaks,
   remote challenge reads (`readChallenge`, with public challenges persisted
   per account, the web's `tracker-challenges-read-<did>`), group challenges
   per space, the block edges (`blockEdges`, per viewer, below), referral inviter profiles and
@@ -1682,9 +1682,9 @@ subject → `.activity(uri:)`; anything else → the record's permalink route
   3. `tab == nil` → **Not found**: title `Not found`, `EmptyState` (alert)
      `This page doesn’t exist`, `Go back to the profile to see their
      trackers, check-ins and badges.`
-  4. Resolve the actor (`PeopleActor`, port of `usePeopleActor`: a DID is
-     ready at once; a handle → `resolveHandleToDid`, cached; `resolving` vs
-     `missing`). Resolving: title `@{actor}` (else `This account`),
+  4. Resolve the actor (`PeopleActor`, port of `useResolvedActor`: a DID is
+     ready at once; a handle → `resolveHandleToDid`, cached; `resolving`,
+     `missing`, and offline or a lookup that got no answer, which say so). Resolving: title `@{actor}` (else `This account`),
      `LoadingRegion` `Finding the account` (three lines). Missing: title
      `Can’t find this account`, `EmptyState` (people, live) `{@actor} can’t
      be found` / `This account can’t be found`, message offline `Finding
@@ -2333,9 +2333,8 @@ own isn't offered (Spaces has no "leave").
   press toasts the same words, info). Send: `addMember(space, did)` for each
   (NET, `spaceStore` toasts its own failures: the server's message, else
   `Couldn’t add that member.`); toast, only when at least one was added,
-  `{name} is in {group} now.` (one; the web names the **first picked**
-  person even if a different one was the one that went through: name the
-  one actually added) or `{n} people are in {group} now.` (`{group}` the
+  `{name} is in {group} now.` (one: the person who went in, not the first
+  picked; `spacesView.js#addedWords`) or `{n} people are in {group} now.` (`{group}` the
   name, else `the group`); then the picks clear and the sheet closes, even
   when nobody was added; Cancel/close also clears the picks.
 - **Name the group**: title `Name the group`; a `Field` `Name`, max 100
@@ -2423,8 +2422,8 @@ part way, so it has no name yet.`; else `Adding people stopped part way, so
   name, subtitle `Yours · {n} members` via `groupRowWords(mine: true,
   members: 1 + picks)`, lock icon) or `Give it a name to see it here.`
 - Success: toast `{name} is ready.` and replace with `.group(uri:)`. Someone
-  picked while it was being made waits in the group's Add people (the web
-  leaves them out and says nothing).
+  picked while it was being made waits in the group's Add people (the web's
+  too now, `groupMaking.js#late`).
 - **Leave guard** (exit with a name or people chosen, before it is made):
   `ConfirmSheet` title `Leave without making {name}?` (else `Leave without
   making it?`), message `What you’ve set up so far isn’t kept.`, buttons
@@ -2770,12 +2769,13 @@ now, so Ride doesn’t count here. Join again to count with another.`
   Try again reads again;
 - rows: `Standings` (file 10; label `Standings`, colour, the unit
   `Groups.challengeUnit(v)` unless time or a board that counts days;
-  rows from `boardRows(ranked, v, days:)`: name `You` for yours else the
+  rows from `Groups.boardRows(ranked, v, days:)`: name `You` for yours else the
   name (else `A member`), value formatted by `fmtFor` (time `1h 06m`,
   free-text numbers at the template's decimals, a measured template in the
   viewer's unit at its places, `260.50` km, imperial `161.87` mi,
   streak/days plain), the bar fraction
-  of the leader (or leader/value for an `asc` board), a row → that person's
+  of the leader (or leader/value for an `asc` board; a figure that couldn't be
+  read has no value and no bar, 00 C-252), a row → that person's
   profile), then the note `Groups.boardNote(v, days:)`: `Totals in km, from
   each person’s tracker for this challenge.` (`Days logged, …`, `Streaks in
   days, …`, `Totals in hours and minutes, …`, `Entries, …`, `Steps done,
@@ -3329,7 +3329,9 @@ and has a handle or a display name, as `{ did, handle, displayName }`
     `entries`; a dataset's count `rows`, a workout's its sport's plural,
     `runs`, since `ddecb23`; else `Groups.metricTarget(metric).unit`, the
     viewer's unit for a measured one, `km` or `mi`, typed there and stored
-    in the base unit), error `Set a target above 0.`
+    in the base unit), error `Set a target above 0.`, or `The target is a
+    whole number, 1 or more.` for one counted in entries or in a number with
+    no decimals (06 §2.8)
 - `Field` `Name`, placeholder `Autumn kilometres`, max 200 (saved trimmed
   and clipped to 100 Unicode scalars: `challengeFields` names its helper
   `graphemes` but it is `Array.from`, code points; file 06 §2.0.1 agrees);
@@ -3375,9 +3377,8 @@ and has a handle or a display name, as `{ did, handle, displayName }`
    `SpaceStore.createGroupSteps`, NET). One that stops part way is listed and
    said, and the challenge waits: the next Create goes on with that group, and
    nothing else is written until everyone still picked is in it, someone
-   picked while it was being made too. (The web's
-   `createGroup` leaves such a group on the host, unlisted, and Create again
-   makes a second.)
+   picked while it was being made too. The web does the same (`groupMaking.js`;
+   its `createGroup` is gone).
 2. `createChallenge(challengeFields(...), space:)` (OFF; a public one
    carries the invitees plus you as its `allowlist`; a group's members are
    its list).
@@ -4595,11 +4596,9 @@ shipped words are in the section and the difference is said here.
     words (§15.2; open question 6 closed).
 16. **Fixed on the web.** Agent access is in Settings (§12.11).
 17. **Fixed (D-8).** `SPACE_COPY.notEncrypted` is the decided sentence (§16.3).
-18. **Open.** The profile's Badges tab still uses the legacy catalog (emoji
-    and Title Case names, "On Fire", "Reach a 7-day streak") while You and
-    Achievements use `badgeLook` ("On fire", "Keep a tracker’s streak for 7
-    days."): use `badgeLook` and `BadgeIcon` everywhere (§10.4); a
-    deliberate deviation until the web does the same.
+18. **Fixed on the web.** The profile's Badges tab reads `badgeLook` and draws
+    `BadgeIcon` (`youSettings.js#wornBadge`), as You and Achievements do
+    (§10.4).
 19. **Fixed on the web.** A public board's (and the people count's) failed
     read retries on reconnecting and has a Try again (§7.3).
 20. **Fixed on the web.** Profile AppView reads tell an error from empty
@@ -4615,10 +4614,10 @@ shipped words are in the section and the difference is said here.
     (local calendar days). On a challenge's last day after noon UTC the strip
     reads `Ended` (it stays listed for 7 more days) while Groups reads `Ends
     today`; the day before a start the strip reads `Starts in 2 days` where
-    Groups reads `Starts tomorrow` (verified with node, TZ UTC−7). Port
-    faithfully first (00 I-38); the fix is to build the strip's `lifecycle`
+    Groups reads `Starts tomorrow` (verified with node, TZ UTC−7; still so on
+    26 December 2026, web-faults.md §1). Port faithfully first (00 I-38); the fix is to build the strip's `lifecycle`
     and `when` from `phaseOf` and `whenWords`.
-23. **Open.** `Add it to the your check-in` (`groups.js#joinModel` still
+23. **Open on the web** (web-faults.md §1). `Add it to the your check-in` (`groups.js#joinModel` still
     names a nameless check-in `"your"`, so `checkinWords` never reaches `Add
     it to a check-in`): keep the name nil in the port.
 24. **Fixed on the web.** The owner's edit words the unknown-joiners end date
@@ -4627,28 +4626,19 @@ shipped words are in the section and the difference is said here.
 25. **Open, harmless.** The rail's challenge row never shows a streak's
     compact words (`GroupsStrip.jsx` reads `fig.compact`, which `useFigure`
     never sets): port the visible behaviour (`rest`).
-26. **Open.** The group page's add toast names the first picked person even
-    when a different one was the one added (`GroupPage.jsx` `AddSheet`,
-    unchanged): name the one added.
+26. **Fixed on the web.** The group page's add toast names the person who
+    went in (`spacesView.js#addedWords`).
 27. **Open, new in `ddecb23`.** Discover's line for a workout with a count
     goal reads `A workout · 3 entries a week` (`friendsProfile.js`'
     goal phrase counts a dataset's rows as entries), while the same
     workout's profile tile reads `3 runs` and its challenge `Reach 12
     runs` (node, scratch `v4.mjs`). The port follows the web until the
     owner answers I-80 (§19.2 item 12).
-28. **Open, new in `7ad3c23`.** A Books or Films tracker (P10, D-31) can
-    count a public number challenge whose template is an amount in
-    `books` (or `films`) at scale 0: `compatibleTrackers` has no rule
-    against a connected tracker. Its page's foot then reads `Add a book:
-    Books` (`mainAction`'s `library` kind through `actionWords`), and a
-    press opens the log sheet (`Challenge.jsx#Foot`'s `onMain` falls
-    through to `openLogSheet`), which says `Books logs itself from your
-    Bookhive books, so there’s nothing to log by hand.` (node, scratch
-    `1113w/challengefoot.mjs`; Films: `Log a film: Films`, `Films logs
-    itself from your Popfeed diary, so there’s nothing to log by hand.`).
-    The port opens 14's library sheet for `library` (§7.7), as
-    `TrackerFoot.jsx` does; the web's fix is the same one case in
-    `onMain`.
+28. **Fixed on the web.** A Books or Films tracker (P10, D-31) can count a
+    public number challenge whose template is an amount in `books` (or
+    `films`) at scale 0. Its page's foot reads `Add a book: Books` (or `Log a
+    film: Films`; `mainAction`'s `library` kind through `actionWords`), and a
+    press opens 14's library sheet, as `TrackerFoot` does (§7.7).
 
 ### 19.2 Open questions for the owner
 
@@ -5669,7 +5659,7 @@ rest, where this spec and the files differ:
 | §1.3 | `SocialCaches` is a class; what strangers' records can hold is capped (C-240) |
 | §3 | a report's draft outlives the app being stopped behind the sign-in; it goes once sent, closed, or the account changes |
 | §7, §14 | `FriendsGroupsModel` and `SpaceSettingsModel` are TrackerKit's (`Store/Social/`) |
-| §10 | the badge someone wears is drawn with `BadgeIcon`, where the web prints the emoji |
+| §10 | the badge someone wears is drawn with `BadgeIcon` (the web's too since) |
 | §11.4 | no Check for a new version; Acknowledgements follows the version line |
 | §12.1 | VoiceOver starts on the sheet's title, as in every sheet |
 | §17 | blocking and unblocking queue their write and can't fail there, so the two "Couldn’t …" toasts have nothing to say them |
@@ -5677,3 +5667,13 @@ rest, where this spec and the files differ:
 | §20 | `SettingsRows` names what a row opens by `SettingsRows.Opens`; `ThreadGate.edgeKey` is nil where the web's is `""`; `SupportStatus` is part of 24's `SupportModel` |
 
 Small headings are Gabarito (C-245).
+
+## Update log (2026-12-26: the web's faults, mended in both)
+
+`../web-faults.md` §2 has each. Here: §1.3 and §5.1 (a handle whose lookup got no
+answer says so, never "not found"), §6.6, §6.7 and §8.5 (who went in; a group that
+stopped part way), §7.6 (`Groups.boardRows`, C-252), §8.4 (a target in whole
+things), §19.1 items 18, 23, 26 and 28. Someone you blocked stays blocked on
+every page while your own list is out, by the AppView's row (C-251). The rows
+above that name `usePeopleActor` or `groupBoardRows` are the record of what
+was read then: `useResolvedActor` and `groups.js#boardRows` took their place.

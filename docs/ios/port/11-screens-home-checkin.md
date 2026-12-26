@@ -452,6 +452,7 @@ sizes below are the web's, 1 px = 1 pt), not the CSS:
       case home, trackers, board, friends, you      // the four places' own pages, and the board
       case checkin, summary, form                    // RouteParser.flowOf
       case profile, record, sub                      // someone's profile and its views; a tracker or a challenge; any other page
+      case area                                      // your folder's permalink
       case firstRun, neutral                         // only when passed
   }
   ```
@@ -460,7 +461,9 @@ sizes below are the web's, 1 px = 1 pt), not the CSS:
   `/profile` → the place; else `flowOf(path)`; else `publicPageOf(path)`:
   `profile` → `.profile`, except a people list (`followers`, `following`:
   `isPeopleTab(profileTab(tab))`) → `.sub`; `challenge`, or `tracker`
-  without a trailing `/history` → `.record`; anything else → `.sub`.
+  without a trailing `/history` → `.record`; else a folder's permalink
+  (`RouteParser.recordKind` of its collection) → `.area`; anything else →
+  `.sub`.
   Vectors (node, HEAD, the function run as written): `/` home ·
   `/trackers/` trackers · `/trackers/board` board · `/profile` you ·
   `/check-in/ev` checkin · `/check-in/ev/done` summary · `/trackers/new/goal`
@@ -468,8 +471,8 @@ sizes below are the web's, 1 px = 1 pt), not the CSS:
   `/profile/mira.test/followers` sub · a tracker's permalink record · its
   `/history` sub · `/challenge/did:plc:a/r1` record · `/activity/did:plc:a/r1`
   sub · `/settings`, `/check-ins`, `/notifications` sub. At `ddecb23`
-  (`t1.mjs`; `shapeOf` unchanged): an area's permalink sub (`publicPageOf`
-  is nil for a folder) · `/privacy` sub (`publicPageOf` says `legal`, which
+  (`t1.mjs`): an area's permalink area (sub until 25 December 2026) ·
+  `/privacy` sub (`publicPageOf` says `legal`, which
   falls to "anything else"; on iOS no boot shape is drawn for it, §10.3).
 - **Home**: the real header (kicker `dateLine(now)`, title
   `greetingFor(now)`, the Log pill 73 pt wide on phone / 150 on iPad and a
@@ -509,6 +512,9 @@ sizes below are the web's, 1 px = 1 pt), not the CSS:
   skeleton's neutrals (label `grey`): the back row (on phone with the sync
   words on the glass), the glyph, a 50%-wide name, the figure label, a
   120×48 figure, the note line; then the panel with three rows.
+- **An area's page** (`.area`, `AreaBoot`): the back block, a 200×26 title
+  block, a 70×13 section title over five tracker rows in one card, in
+  Trackers' column.
 - **Any other page** (`.sub`): a 72×20 back block, a 200×26 title block, a
   panel with a section head and six rows, in the 680 pt column.
 - **A check-in** (`.checkin`): the dark check-in page in `FocusScreen` with
@@ -3496,8 +3502,8 @@ Sheet on phone (as tall as its content), centred form sheet on iPad (520 pt).
 **Midnight (iOS, 2026-12-25).** Something typed keeps the day it was typed for:
 a sheet open on Today when the day turns says Yesterday and logs there. One
 with nothing typed moves to the new day, and a press that lands on the turn
-shows the new day and waits for another. The web wipes all of it but a
-new journal entry's words and a match's result (web-faults.md).
+shows the new day and waits for another. The web keeps it on its day too
+since 25 December 2026 (`LogSheet.jsx`, `trackerPageLog.js#keptDay`).
 
 ### 8.1 No tracker yet: the picker
 
@@ -3511,12 +3517,11 @@ new journal entry's words and a match's result (web-faults.md).
   Films (P10, D-31) are connected trackers, so the picker leaves them out
   (their records are written through their own sheet: the one tap, §3.5,
   and the tracker's page, 12); an account whose only live trackers are
-  Books and Films reads `itself` below (`Your trackers log themselves, so
-  there’s nothing to log by hand.`), and the log sheet opened on one says
-  `refusalFor`'s words (§8.2): `Books logs itself from your Bookhive
-  books, so there’s nothing to log by hand.`, `Films logs itself from
-  your Popfeed diary, so there’s nothing to log by hand.` (computed,
-  `1113w/refusal.mjs`; nothing in the web opens the log sheet on one). Picking
+  Books and Films reads `itself` below (`Your books and films are added on
+  their own pages, …`), and the log sheet opened on one says
+  `refusalFor`'s words (§8.2): `Books is kept in Bookhive. Add a book on its
+  page.`, `Films is kept in Popfeed. Log a film on its page.` (05 §2.6;
+  nothing in the web opens the log sheet on one). Picking
   swaps the picker for that tracker's step, and the row that had focus goes
   with it, so focus moves into the step once it has drawn: to its input
   (an amount, a count, a rating, a yes/no, a journal's words), else (a
@@ -3527,7 +3532,8 @@ new journal entry's words and a match's result (web-faults.md).
   `''` when something can be picked; `failed` (`store.status == .error`);
   `unloaded` (ready, offline, and this device never read the account: no
   `settledAt`, no `loadedAt`, no trackers and `!checkinsKnown`); `itself`
-  (live trackers exist but each logs itself or is a project); `archived`
+  (live trackers exist but each logs itself, is a project, or is Books or
+  Films); `archived`
   (trackers exist, all archived); `none`. While the first load is still out
   (ready, never read, online) the list shows three skeleton rows (`Loading
   your trackers`). The words (`emptyWords`, exact):
@@ -3537,7 +3543,7 @@ new journal entry's words and a match's result (web-faults.md).
   | `failed` | `Your trackers didn’t load. Check the connection and try again.` (offline `Your trackers didn’t load. They load when you’re back online.`), drawn with the alert icon and announced once (a status filled 60 ms after it mounts), again after each Try again that fails (`LoadRetry.attempt`) | `Cancel` + online `Try again` (full, busy `Loading`; when the list lands focus goes to its first row, else the sheet) |
   | `unloaded` | `Your trackers haven’t loaded on this device yet. Connect once to load them.` | `Cancel` |
   | `archived` | `Your tracker is archived. Unarchive one to log it here again.` (one) / `Every tracker is archived. Unarchive one to log it here again.` | `Cancel` + `See archived trackers` (full) → close, Trackers with the archived section open |
-  | `itself` | `Your trackers log themselves, so there’s nothing to log by hand.` (no projects) / `Your projects are ticked step by step on their pages, so there’s nothing to log here.` (all projects) / `Your trackers log themselves, or are projects ticked on their pages, so there’s nothing to log by hand.` | `Cancel` + `New tracker` (full, plus) |
+  | `itself` | `Your trackers log themselves, so there’s nothing to log by hand.` (no projects) / `Your projects are ticked step by step on their pages, so there’s nothing to log here.` (all projects) / `Your books and films are added on their own pages, so there’s nothing to log here.` (all Books or Films) / `Your trackers log themselves, or are kept on their own pages, so there’s nothing to log here.` (some of them) / `Your trackers log themselves, or are projects ticked on their pages, so there’s nothing to log by hand.` (`pickerItselfWords`, in this order) | `Cancel` + `New tracker` (full, plus) |
   | `none` | `No tracker takes an entry by hand yet. Make one, then log it here.` | `Cancel` + `New tracker` |
 
   Vectors (node at HEAD, the helpers run as written): no trackers and
@@ -5515,3 +5521,11 @@ files differ:
 
 Small headings are Gabarito (C-245). Opened cold, Create an account and Sign
 in say "What is [App name]?" where the web says Back.
+
+## Update log (2026-12-26: the web's faults, mended in both)
+
+`../web-faults.md` §2 has each. Here: §2.1's `.area` shape, §8's midnight, §8.1's words
+for Books and Films, and the refusal's (05 §2.6). In the check-in: a day's
+note stays when a card logs the day again (C-257), a check-in answered twice
+is merged on the host's copy (I-122, 02 §2.19), and one answered before the
+first load undoes nothing another device changed.

@@ -725,7 +725,7 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `dayChoiceFor` | `(date, now) → 'today'\|'yesterday'\|'pick'` | a date back to its chip |
 | `amountPlan` | `(tracker, entries, date, { now, edit }) → plan` | the amount/count picker (a measured amount's carries stored integers too; a total counting from its start counts what is left from that day) |
 | `numberWrite` | `(tracker, plan, date, real, note = '', { seededNote }) → { call, value, date?, opts }` | the store call a save makes |
-| `presetWrite` | `(tracker, preset) → { value, opts: { op, note } }` | a quick pick's write |
+| `presetWrite` | `(tracker, preset) → { value, opts: { op, presetNote } }` | a quick pick's write |
 | `logLabel` | `(kind, { value, unit, scale, plan, word, yes, seconds, edit, tracker }) → string` | the primary button (`tracker` new: a measured amount, a workout's noun) |
 | `sheetHeading` | `(tracker, entries, { now, edit, ctx }) → { title, description }` | title and the line under it |
 | `privacyFor` | `(tracker, what = 'entry and its note') → { kind, text }` | the one privacy sentence (naming a form's own column visibilities) |
@@ -2087,7 +2087,8 @@ plays.
   `to = clamp6(scale)`; equal → identity; a measured amount
   (`draftMeasure(draft)` non-null) → only `config.scale = to` (the hidden
   free-text precision; its goal is in the base unit and the control is
-  hidden); else goal rescaled, `config.scale = to`, and each metric target
+  hidden); else goal rescaled (one that counts entries never moves),
+  `config.scale = to`, and each metric target
   on the amount (`basis: 'value'`, not a count) moved
   `toStored(fromStored(v, from), to)` (section 2.3.24).
 - `draftMeasure(d, { system })` (exported, ddecb23): null unless `d` is a
@@ -2519,19 +2520,16 @@ Jan 1 to Dec 31'` (counting from the start: "in all" goes), `'24 books
 since Jan 1'` (checkpoints and no By when), `'30 notes from Nov 1 to Dec
 31'`, `'75 kg by Dec 31'` (a latest reading with a date drops ", the
 latest one"), while a weekly total never names one (`'20 books a week'`
-is not built over time). The JS calls `goalSpan` without `now`, so the
-year reads the real clock; the Swift passes the caller's `now` (C-31)
-and the locale (`dayText` is `toLocaleDateString(undefined, { month:
+is not built over time). Both pass the caller's `now` (C-31; the JS read
+the real clock until 25 December 2026), and the Swift the locale (`dayText` is `toLocaleDateString(undefined, { month:
 'short', day: 'numeric' })`, the year added when it differs).
 
-`shapeOf(d)` (section 2.3.9) carries no `createdAt`, so for a goal
-counting from its start with no `startDate` the span's `from` and
-`counted` are both empty and the line reads `'24 books in all by Dec
-31'`; 2.5.1's `goalRowWords` on the stored tracker reads the tracker's
-`createdAt` there (`'24 books from Jun 1, 2025 to Dec 31'`). The form
-always stamps a `startDate` with `countFrom` (04 `goalForm`), so only a
-goal written elsewhere shows the difference; keep both as the JS has
-them.
+For a goal counting from its start with no `startDate`, the settings pass the
+tracker's `createdAt` with the shape (since 25 December 2026), so the line
+and 2.5.1's `goalRowWords` read the same: `'24 books from Jun 1, 2025 to Dec
+31'`. A draft in New tracker has no `createdAt` and reads `'24 books in all
+by Dec 31'`; the form always stamps a `startDate` with `countFrom` (04
+`goalForm`), so only a goal written elsewhere reaches either.
 
 Since ddecb23 a measured amount or column reads in its owner's unit
 (`'20 km a week, in total'`, `'12.43 mi a week, in total'`, `'7 to 9 km'`),
@@ -2677,6 +2675,14 @@ a dataset at count 0 → `entryMode: true`, the rest false).
 
 #### 2.3.18 `settingsPatch(initial, draft, tracker, locks = locksFor(tracker, 0))` (exact)
 
+A Save runs `settleDraft(initial, draft, tracker, locks, { goalBase })` first
+(since 25 December 2026, 00 C-255): the record may have been logged to, or
+changed elsewhere, since the page opened. Quick picks, the goal and metric
+targets the person left alone stay the record's; those they changed are
+written at the precision and the measure the record is left with, and a
+setting that has locked meanwhile goes back to the stored one
+(`lockedDraft`). Swift: `TrackerForm+Save.swift`.
+
 ```
 now = new Date(0)                       // so project startDate/connectedAt compare equal
 a = buildFields(initial, { now }); b = buildFields(draft, { now }); cur = tracker?.value || {}
@@ -2754,7 +2760,7 @@ if !tracker || !draft → tracker || null
 stored = tracker.value || {}; value = { ...stored, ...(fields || {}) }     // a patch removal (undefined) removes the key
 value.goal = draft.goal?.type ? draft.goal : undefined
 if !tracker.space && (draft.visibility || 'unlisted') !== (stored.visibility || 'unlisted') → value.visibility = public ? 'public' : 'unlisted'
-if tracker.substrate === 'project' → value.milestones = mergeMilestones(stored.milestones, draft.config?.milestones)
+if tracker.substrate === 'project' → value.milestones = mergeMilestones(stored.milestones, draft.config?.milestones)      // the store's Save passes the rows the page opened on too (2.3.21)
 return { ...tracker, value }
 ```
 
@@ -2772,7 +2778,16 @@ ARE compared here (unlike `settingsPatch`); since ddecb23 so are `metrics`,
 `routes`, `sport`, a column's `visibility` and a measured amount's
 `unitOverride` (all in `buildFields`).
 
-#### 2.3.21 `mergeMilestones(stored = [], rows = [])` (exact)
+#### 2.3.21 `mergeMilestones(stored = [], rows = [], opened = null)` (exact)
+
+`opened` is the rows as the page opened them (since 25 December 2026, 00
+C-255). Given, only what the person changed is written over what is stored
+now: a title or a link that reads as it was opened leaves the stored one; a
+step removed elsewhere comes back only if it was changed here; one added
+elsewhere stays, after the step it follows; and the order is the stored one
+as drawn (`stepsInOrder`) unless a row was moved here. The settings draft
+lists the steps in that drawn order, by each one's `order`. With no `opened`
+it is as below.
 
 ```
 byId = Map(stored.filter(m => m?.id).map(m => [m.id, m]))
@@ -4399,17 +4414,17 @@ through the locale's date-format template, as
 !tracker → 'This tracker is gone.'
 name = value.name || 'This tracker'
 archivedAt → `${name} is archived. Unarchive it to log again.`
+library = libraryOf(tracker) → `${name} is kept in ${libraryById(library).app}. ${LIBRARY_WORDS[library].add} on its page.`
 number && hasConnection → `${name} logs itself from ${sourceName(connection.collection)}, so there’s nothing to log by hand.`
 project → `${name} is a project. Tick its steps on its page.`
 → ''
 ```
 
-  Books and Films (#176) are connected number trackers, so they take the
-  connection's line, named by 2.21.1's `KNOWN_SOURCES` through
-  `sourceName`: `'Books logs itself from your Bookhive books, so
-  there’s nothing to log by hand.'` and `'Films logs itself from your
-  Popfeed diary, so there’s nothing to log by hand.'` (a goal changes
-  nothing; archived, the archived line wins). They are logged through
+  Books and Films (#176) are connected number trackers with a line of their
+  own (since 25 December 2026; they took the connection's before): `'Books is
+  kept in Bookhive. Add a book on its page.'` and `'Films is kept in
+  Popfeed. Log a film on its page.'` (a goal changes nothing; archived, the
+  archived line wins). They are logged through
   14's sheet, never the log sheet (2.5.7, 2.17). Vectors: section 5.5.3.
 - `loggableTrackers(trackers)` = `trackers.filter(t => t?.uri && !refusalFor(t))`
   (fixture: 9 of 10; Books and Films are never in it).
@@ -4559,7 +4574,8 @@ Weight with a value today → `editDay`; seeded empty → `''`; unseen →
 `undefined`.
 
 - `presetWrite(tracker, preset)` →
-  `{ value: Number(preset?.value) || 0, opts: { op: sums || preset?.op === 'add' ? 'add' : 'set', note: preset?.note || undefined } }`.
+  `{ value: Number(preset?.value) || 0, opts: { op: sums || preset?.op === 'add' ? 'add' : 'set', presetNote: preset?.note || undefined } }`
+  (02's writer keeps the day's own note over a pick's: 00 C-257).
 - `logLabel(kind, { value, unit = '', scale = 0, plan = null, word = '', yes = null, seconds = null, edit = false, tracker = null })`:
 
 ```
@@ -5363,8 +5379,8 @@ and a day whose rows carry none reads `'Done'`.
   invalid now → `[]`; for each tracker in check-in order: skip not live,
   `pending.has(uri)`, project; `w = dayWords(t, entries, key, { partsState })`; none → skip;
   `last = today's entries' stamps (updatedAt || createdAt || endedAt) with finite Date.parse, .sort().pop()`
-  (string sort of ISO stamps; the port leaves out a stamp that is its own
-  day's noon in UTC, on an entry with no `startedAt`, C-246); `clock = w.clock && last ? hhmm(new Date(Date.parse(last))) : null`;
+  (string sort of ISO stamps; both leave out a stamp that is its own day's
+  noon in UTC, on an entry with no `startedAt`, C-246: `dates.js#isDayStamp`); `clock = w.clock && last ? hhmm(new Date(Date.parse(last))) : null`;
   push `{ uri, name: name || 'Untitled', color: colorIdOf(t), glyph: glyphNameFor(t), value: clock ? `${w.text} · ${clock}` : w.text }`.
   D1: `['Meditate: Done · 07:12', 'Weight: 71.4 kg · 07:05', 'Reading: 1h 06m']`.
 - `todayTrackers({ trackers, entriesByTracker, config, now })`: key =
@@ -5527,7 +5543,8 @@ section 5.8.
 
 #### 2.10.9 Friends and the challenge rail
 
-- `itemDay(it)`: `Date.parse(it.createdAt || it.startedAt || '')` finite →
+- `itemDay(it)`: `dates.js#isDayOnly(it)` (its stamp is its own day's noon in
+  UTC) → `it.date`; `Date.parse(it.createdAt || it.startedAt || '')` finite →
   `dayKey(new Date(t))`, else `it.date || null`.
 - `friendsToday(items, now, myDid = null)`:
 
@@ -5547,7 +5564,8 @@ per person: sorted = items sorted by String(createdAt).localeCompare (ascending)
            `${name} ${(last.scale || 0) > 0 ? real.toFixed(min(scale, 3)) : formatReading(real, '', '')}${last.unit ? ` ${last.unit}` : ''}`
        else → name).join(', ')
    latest = sorted.at(-1); t = Date.parse(latest.createdAt)
-   push { did, name, handle, avatar, what, time: finite ? hhmm(new Date(t)) : '', count: sorted.length, latest: finite ? t : 0 }
+   at = Date.parse(the last of sorted that isn't isDayOnly .createdAt)      // C-246: a connected or Apple Health day is no time
+   push { did, name, handle, avatar, what, time: at finite ? hhmm(new Date(at)) : '', count: sorted.length, latest: finite ? t : 0 }
 sort by latest descending (b.latest - a.latest)
 ```
 
@@ -6811,10 +6829,10 @@ map has no entry for either, so both draw the plug.
   then `k = knownSource(collection)`; `k && unit === k.many` → `k.one`; else
   `unit === 'records' ? 'record' : unit`. (Distinct one artist stays
   `'artists'`.) Bookhive's `books` is its known `many`, so Books reads
-  `'1 book'`; Popfeed's known `many` is `entries`, so Films' `films` is
-  never made singular: `unitFor(films, 1)` is `'films'`, and a Films
-  tracker whose goal is not a reach of a total reads `'1 films today'`
-  (section 5.15; a web fault, reported).
+  `'1 book'`; Popfeed's known `many` is `entries`, and its source also has
+  `units: { films: 'film' }`, so Films reads `'1 film'` (since 25 December
+  2026). A unit someone typed stays as typed: `'1 books'` on a tracker that
+  isn't connected (left, web-faults.md §1).
 - `getByPath(obj, path)`: `!path` → undefined;
   `String(path).split('.').reduce((o, k) => o == null ? undefined : o[k], obj)`.
   Array indices work (`'langs.0'`), and so do inherited JS properties (a
@@ -7149,9 +7167,12 @@ datetime or a day key).
 ### 2.23 `exportData.js`
 
 - `slug(s)` = `String(s || 'tracker').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'tracker'`.
-- `csvCell(v)`: `s = v == null ? '' : String(v)`; `/[",\n]/` → quoted with
+- `csvCell(v)`: `s = v == null ? '' : String(v)`; text that isn't a number and
+  begins with `=`, `+`, `-`, `@`, a tab, a line break or a full-width `＝＋－＠`
+  gets a `'` before it, so a spreadsheet reads a formula in a note as text
+  (since 25 December 2026); `/[",\r\n]/` → quoted with
   `"` doubled; else `s`. `String(number)` uses `jsNumberString`;
-  `String(true)` = `'true'`. Only `\n` (not `\r`) triggers quoting.
+  `String(true)` = `'true'`. A lone `\r` triggers quoting too.
 - `localTime(iso) = iso ? new Date(iso).toTimeString().slice(0, 8) : ''`
   (local `HH:mm:ss`).
 - `gameScale(v)`: no scoring key or `aggregation === 'count'` → 0; else the
@@ -7549,7 +7570,7 @@ Workouts (`idea:workouts`) is still a plain form, not a workout (its
 
 ### 2.29 `firstRunProfile.js`
 
-- `isRecordNotFound(e)`: `e.code === 'RecordNotFound' || e.error === 'RecordNotFound' || e.status === 404 || /could not locate record/i.test(e.message)`.
+- `isRecordNotFound(e)`: `utils/recordNotFound.js`'s, the one the services and the store use: `e.code === 'RecordNotFound' || e.error === 'RecordNotFound' || /could not locate record|record not found/i.test(e.message)`; never the status alone (00 C-250).
 - `probeBskyProfile(agent, did)` (Net; never throws): no `getRecord` or no
   did → `{ status: 'failed', record: null }`; `getRecord({ repo: did, collection: 'app.bsky.actor.profile', rkey: 'self' })`;
   `record = res?.data?.value || null` → `found` or `absent`; error →
@@ -10189,9 +10210,9 @@ iso('2026-12-31'), startDate: iso('2026-01-01'), checkpoints: [{ value:
 | `{ reach, basis 'count', targetValue 2 }` | list, composer | `2 entries in all` |
 | `booksGoal` with `countFrom: 'start'` and no `startDate` | books (no `createdAt`: `shapeOf` gives none) | `24 books in all by Dec 31` (no start day to count from) |
 
-The last row is where the line and `goalRowWords` (section 2.5.1) differ:
-the page's row passes the tracker, so the same goal on a tracker made
-`2025-06-01` reads `24 books from Jun 1, 2025 to Dec 31`. Keep both.
+With the tracker's `createdAt` in the shape, as settings pass it, the last row
+on a tracker made `2025-06-01` reads `24 books from Jun 1, 2025 to Dec 31`,
+as `goalRowWords` (section 2.5.1) does.
 
 Blockers (since `7ad3c23`; check-tracker-form.mjs group "Save’s blocker
 counts the marked checkpoints (checkpointBlocker)", line 2125, `g(cps)` =
@@ -11374,10 +11395,10 @@ Node 22, `r05/refusal.mjs`, the same under `TZ=America/Los_Angeles` and
 
 | Call | Result |
 |---|---|
-| `refusalFor(BOOKS)` | `Books logs itself from your Bookhive books, so there’s nothing to log by hand.` |
-| `refusalFor(FILMS)` | `Films logs itself from your Popfeed diary, so there’s nothing to log by hand.` |
-| `refusalFor` Books with no name | `This tracker logs itself from your Bookhive books, so there’s nothing to log by hand.` |
-| `refusalFor` Books with `goal { reach, sum, targetValue: 24 }` | `Books logs itself from your Bookhive books, so there’s nothing to log by hand.` |
+| `refusalFor(BOOKS)` | `Books is kept in Bookhive. Add a book on its page.` |
+| `refusalFor(FILMS)` | `Films is kept in Popfeed. Log a film on its page.` |
+| `refusalFor` Books with no name | `This tracker is kept in Bookhive. Add a book on its page.` |
+| `refusalFor` Books with `goal { reach, sum, targetValue: 24 }` | `Books is kept in Bookhive. Add a book on its page.` |
 | `refusalFor` Books archived (`archivedAt '2026-12-01T00:00:00Z'`) | `Books is archived. Unarchive it to log again.` |
 | `loggableTrackers([BOOKS, FILMS]).length` | `0` |
 | `logKindOf(BOOKS)` | `amount` |
@@ -12186,14 +12207,14 @@ London):
 | Books with the 24 goal | `value '3'`, `unit 'of 24'`, `note '21 to go'`, `summary 'Books, 3 of 24 so far, 21 to go'` (the number tile) |
 | the `pickLibrary` Books with the 52 goal | `value '1'`, `unit 'of 52 books'`, `note '51 books to go'`, `summary 'Books, 1 of 52 books so far, 51 books to go'` |
 
-Films' unit is never made singular (2.21.2, `unitFor`): a Films tracker
+Films' unit is made singular beside 1, as Books' is (2.21.2, `unitFor`, since
+25 December 2026; `1 films` before): a Films tracker
 (`unit 'films'`) with a goal that is not a reach of a total, one film
 today (London, `new Date(2026, 11, 17, 18, 30)`, `05b/vec-unit2.mjs`): a weekly streak of 2 → `rowReading` and
-`trackerSubtitle` `1 films today`, the head's note `1 films today.`, the
-tile `unit 'films'`, note `Today. 1 films this week`; a weekly limit of
-3 → the row `1 films today`, the head `This week`, `1`, `of 3 films`,
-`2 films left this week.`, the tile `of 3 films`, note `this week`. A port matching the web prints `1 films`
-(reported as a web fault; Books reads `1 book`).
+`trackerSubtitle` `1 film today`, the head's note `1 film today.`, the
+tile `unit 'film'`, note `Today. 1 film this week`; a weekly limit of
+3 → the row `1 film today`, the head `This week`, `1`, `of 3 films`,
+`2 films left this week.`, the tile `of 3 films`, note `this week`.
 
 ### 5.10 Charts and boards (F-models group "charts"; `check-journalboard.mjs`; `check-sharing.mjs`)
 
@@ -14598,3 +14619,15 @@ export, §5.4's round trip. The rest, where §3 and the files differ:
 
 `getByPath` finds own keys, an array's index and `length`; an inherited JS
 name, or a letter of a text by its index, is nil (§6 question 7).
+
+## Update log (2026-12-26: the web's faults, mended in both)
+
+`../web-faults.md` §2 has each. Here: a Save over a record changed meanwhile
+(§2.3.18, §2.3.21, 00 C-255), a goal's line in settings (§2.3.12), `unitFor`
+(§2.21.2), `refusalFor` for Books and Films (§2.6, §5.5.3), a day that is no
+time (§2.10, C-246), a pick's note (§2.6), `csvCell`, and "no such record"
+(§2.29). A connected amount moved to another precision moves its picks and
+entry bounds with its goal, a rating column's From and To are fixed with its
+type once it holds rows, and `ShareBoard`'s and the libraries' words are one
+copy each. The web draws every picture again (§2.25) and gives up on an
+import's line that would take minutes, as the port did.

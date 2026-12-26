@@ -1965,7 +1965,7 @@ the newest of today's, else the newest of all → its `record`, else null.
 ### 2.3 `checkinFlowMerge.js`
 
 ```
-LISTS = ['answered', 'skipped', 'entries'], MAX_LIST = 64      // iOS: 64, 64 and 128, the lexicon's own (I-41 (a))
+LISTS = ['answered', 'skipped', 'entries'], MAX_LIST = { answered: 64, skipped: 64, entries: 128 }   // the lexicon's own (I-41 (a), settled)
 strings(v) = array ? unique non-empty strings : []
 time(s)    = Date.parse(s || '') finite ? ms : null
 earliest(a, b): ta = time(a), tb = time(b)
@@ -3323,7 +3323,10 @@ const BINDABLE = ['number', 'rating', 'duration', 'toggle']
   `` `That is ${formatNumberIn(perDay, ctx.unit)} ${ctx.unit} a day.` `` (07
   `units.formatNumberIn`: the unit's places, "That is 2.86 km a day.",
   "That is 1.78 mi a day."); else
-  `` `That is ${formatNum(Math.round(perDay * 10) / 10)}${unit ? ` ${unit}` : ''} a day.` ``
+  `` `That is ${formatNum(Math.round(perDay * 10) / 10)}${unit ? ` ${unit}` : ''} a day.` ``,
+  the unit of a connected count beside 1 in its singular (`unitFor`, 05
+  §2.21.2: "That is 1 post a day."), as `goalWords`' is ("1 post a week, in
+  total")
 - `goalFormDuration(form)`: `secs = hmsToSeconds(...)`; `> 0` →
   `` `That is ${formatDurationPadded(secs)}.` `` else `''`.
 
@@ -3492,8 +3495,8 @@ returns an `Int`, clamped as `fromStored` reads it (07's
 units. A count goal (`basis: 'count'`) on a measured number tracker
 therefore reads its unit: `goalWords` prints `Reach 20 km` (metric) or
 `Reach 20 mi` (imperial), as the web does; only a foreign record makes
-one (5.14). It is a web fault that only the benches reach
-(web-faults.md, "Looked at and left out").
+one (5.14). It is a web fault that only the benches reach, and it was left
+([web-faults.md](../web-faults.md), "Looked at and left out").
 
 `goalWords(tracker, goal = tracker.value.goal)` (an explicit `null` is "no
 goal"; `undefined` reads the tracker's own):
@@ -3541,11 +3544,10 @@ Gotchas: `fmtReal` with scale > 0 has **no** thousands separator
 (`1234.5` at scale 1 → `"1234.5"`); at scale 0 it groups (`"1,250"`). Scale
 above 3 prints 3 decimals. `fmtShort` strips trailing zeros only when the text
 contains a `.`; in a locale whose **grouping** separator is `.` (de-DE)
-`fmtShort(1000, 0)` = `"1.000"` → `"1"`, a JS bug (open question 2).
-**iOS (I-28):** it strips only the text `toFixed` made, so a number grouped
-with a `.` keeps its grouping ("1.000"). The same fault, and the same
-correction, sit in `goalText.js`, `kept.js`, `homeModel.js` and
-`friendsProfile.js` (web-faults.md).
+`fmtShort(1000, 0)` gave `"1.000"` → `"1"`. Both apps strip only the text
+`toFixed` made (I-28), so a number grouped with a `.` keeps its grouping
+("1.000"); the same in `goalText.js`, `kept.js`, `homeModel.js` and
+`friendsProfile.js`.
 
 #### 2.11.2 Helpers
 
@@ -4215,10 +4217,8 @@ Swift's `projectPace` takes `Date?` (3.8): the caller parses a stored date
 first, so one that doesn't parse is nil and gives no pace. The JS's `new
 Date('junk')` is an Invalid Date, `daysBetween` is NaN, and it gives `{
 hasPace: true, onPace: false, expectedPct: NaN }` for a junk start or
-finish-by; `projectSteps.paceLine` (2.18.2) prints that as "Behind the
-pace for Jan 31." (a junk `startDate`, `targetDate` 2027-01-31). Its only
-caller is `ProjectSteps.paceLine`, ported at K2.4a (4, step 11), which
-says what such a project's line reads.
+finish-by, which no screen prints: `projectSteps.paceLine` (2.18.2), its only
+caller, is `''` for a day that names no date, in both apps (C-253).
 
 ### 2.16 `clock.js`, `timeTracking.js`, `timeEntry.js`
 
@@ -4297,7 +4297,7 @@ DAY_MIN = 1440; MIN_STEP = 5
 fmtMin(v)          = m = ((Math.round(Number(v)) % 1440) + 1440) % 1440 → `${pad2(floor(m/60))}:${pad2(m % 60)}`
 parseMin(raw)      = trimmed; /^(\d{1,2})\s*[:.h]?\s*(\d{2})?$/i; h = Number(g1); mi = g2 == null ? 0 : Number(g2)
                      mi > 59 → null; min(1440, h * 60 + mi)                // '730' → 450, '7h30' → 450, '99:00' → 1440, '24' → 1440
-dayBefore(key)     = parseDayKey(key) setDate(-1) → dayKey
+dayBefore(key)     = parseDayKey(key) setDate(-1) → dayKey, further back while that isn't an earlier day (Samoa's missing 30 December 2011; C-238)
 seedFor(entry, today, now):
    entry: v = entry.value; started = v.startedAt || v.createdAt; d = started ? new Date(started) : new Date(now)
           sm = d.getHours() * 60 + d.getMinutes(); secs = Number(v.value) || 0
@@ -4467,8 +4467,12 @@ the key and name checks) reads and writes exactly what it did before:
   '5:75' and '0.004' → left out; 3.3 mi → 5310835 and 3.25 mi unseeded → 5230368, metres at scale 3.)
 - `draftInSystem(tracker, defs, draft, seed, from, to)`: an open form whose
   reader changed units (11 §8.2); `LogSheetState.draftInSystem` in Swift.
+  A figure whose stored form would be 2^53 or more ("1e400") is no figure a
+  record can hold: `draftToFields` leaves it out, and `unheldFigures(fields,
+  draft, opts)` names its column, so no row drops one without a word.
 - `missingRequired(fields, draft, opts = {})`: `opts` as `draftToFields`;
-  required, not toggle, key not written → `{ key, label: label || key }`.
+  required, not toggle, key not written → `{ key, label: label || key }`;
+  then each of `unheldFigures`, required or not.
 - `movingError(fields, draft, { tracker = null })` (P8.5): the first moving
   column whose trimmed text is non-empty and `parseMoving(text) == null` →
   `MOVING_ERROR`; else `''` (blank, readable, or not a workout).
@@ -4637,7 +4641,8 @@ guesses.
   else `{ value: [shortDate(isoToDate(td)), runOut(td, now)].filter(Boolean).join(' · '), set: true }`.
 - `paceLine(project, ctx, now)`: needs `startDate` and `targetDate`;
   `projectProgress(..., { partsState: ctx.partsState })`; no total, indeterminate or complete → `''`;
-  `projectPace(...)` no pace → `''`; `when = shortDate(isoToDate(targetDate))`;
+  `projectPace(...)` no pace → `''`, nor for a start or finish-by that names no
+  date; `when = shortDate(isoToDate(targetDate))`;
   target already past (`new Date(td) < now`) → `Past ${when}, with steps to go.`;
   `onPace` → `On pace for ${when}.` else `Behind the pace for ${when}.`.
 - Draft edits (all return new arrays):
@@ -4776,7 +4781,8 @@ before that round's opponent marks.
   label lowercased, or `''`.
 - `matchRecord(tracker, entries)`: finished = `isFinishedMatch`; wins/losses/
   draws by `result`; `decisive = wins + losses`; `totals` = finite
-  `gameSessionTotal(mine)` of finished matches (only with a scoring key);
+  `gameSessionTotal(mine)` of finished matches (only when it is scored: a
+  scoring key, or `aggregation === 'count'`, which needs none);
   `best` = min when `direction === 'low'` else max; `{ played: entries.length,
   unfinished: entries.length - finished.length, wins, losses, draws, decisive,
   winPct: decisive ? Math.round(wins / decisive * 100) : null, best,
@@ -4787,7 +4793,8 @@ before that round's opponent marks.
 - `recordLine(w, l, d = 0)` = `${w}–${l}${d ? `–${d}` : ''}` (en dash U+2013).
 - `matchReading(tracker, entry, { liveRkey })`: a result → `RESULT_WORD[r] || r`;
   `live = rkey && rkey === liveRkey`; cricket → points from `cricketState`;
-  else `mine` (scoring key) and `opp` (versus only); `mine == null` →
+  else `mine` (a scoring key, or a count of rounds, which needs none) and
+  `opp` (versus only); `mine == null` →
   `In play` / `Unfinished`; score `${formatNum(mine)}${versus && opp != null ? `–${formatNum(opp)}` : ''}`;
   live → `In play · ${score}`. Alias `readingOf`.
 - `matchWho(tracker, entry)`: `[opponent ? `vs ${opponent}` : versus ? null : 'Solo', rounds ? `${n} round(s)|turn(s)` : null].filter(Boolean).join(' · ')`
@@ -8735,7 +8742,7 @@ local day of start).
 | `sessionTimes('nope', 0, 10)` | nil |
 | `categoryOptions(['A','B'], 'Old')`, `(['A'], 'A')` | `['Old','A','B']`, `['A']` |
 | `daysBetween`, `projectPace` | as 2.15 (no bench; P9.2 removed `targetPace` and its straight-line case: a goal's pace is `goalPace.js`, §2.21, §5.20) |
-| `projectPace` with a start or finish-by stored as `'junk'` (computed, f04 `v1.mjs`) | JS `{ hasPace: true, onPace: false, expectedPct: NaN }` (`paceLine`: `Behind the pace for Jan 31.` with a junk start and `targetDate` 2027-01-31); Swift: the caller's parse gives nil, so `{ hasPace: false, onPace: nil, expectedPct: nil }` (`PaceTests`' `projectPaceNeedsBothDates`; 2.15) |
+| `projectPace` with a start or finish-by stored as `'junk'` (computed, f04 `v1.mjs`) | JS `{ hasPace: true, onPace: false, expectedPct: NaN }` (`paceLine`: `''` in both since 25 December 2026); Swift: the caller's parse gives nil, so `{ hasPace: false, onPace: nil, expectedPct: nil }` (`PaceTests`' `projectPaceNeedsBothDates`; 2.15) |
 
 ### 5.16 Dataset (`DatasetTests`)
 
@@ -10313,3 +10320,12 @@ Built (README K2.1 to K2.4, K2.9). Corrected in place: §2.3, §2.11.1, §3.2,
 | §3 table, §4 row 20 | the check-in's flow is three files: `CheckinFlow.swift`, `CheckinFlowReadings.swift`, `CheckinFlowSummary.swift` |
 | §5.4, the last-session row | `[('Squat',''), …]` is a session with a bare Squat row before the two; the bench's own is the two |
 | §5.6, `howMany` and the random walk | a count kept as text reads as its number, so it takes a `JSONValue?`; the seed is a `Double`, since JS's product passes 2^53 and rounds |
+
+## Update log (2026-12-26: the web's faults, mended in both)
+
+`../web-faults.md` §2 has each. Here: §2.3 (128 entries), §2.11.1 (`fmtShort`),
+§2.15 and §2.18.2 (a project's day that names no date), §2.17's figure a record
+can't hold, a match scored by its rounds, the streak over a skipped day, and a
+connected count's singular in a goal's words and pace. The web's goal tables,
+its field scales and its choices are read by their own keys now, as here
+(C-179), and `goalSpan` takes its clock from the caller.
