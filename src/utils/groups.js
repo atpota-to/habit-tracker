@@ -113,8 +113,18 @@ export function phaseOf(v, now = new Date()) {
   return 'active'
 }
 
+/** A window's day as it can be said: '' for one that names no date ("2026-13-45", another app's). */
+export const saidDay = (iso) => {
+  const key = dayOf(iso)
+  return Number.isNaN(parseDayKey(key).getTime()) ? '' : key
+}
+
 const MS_DAY = 86400000
-const daysBetween = (a, b) => Math.round((parseDayKey(b) - parseDayKey(a)) / MS_DAY)
+// null when either day names no date.
+const daysBetween = (a, b) => {
+  const n = Math.round((parseDayKey(b) - parseDayKey(a)) / MS_DAY)
+  return Number.isNaN(n) ? null : n
+}
 
 /**
  * The window in whole local days: `{ total, elapsed, left, startsIn }`. `left`
@@ -127,10 +137,15 @@ export function windowDays(v, now = new Date()) {
   const end = dayOf(v?.endDate)
   const startsIn = start && today < start ? daysBetween(today, start) : null
   if (!start || !end || end < start) return { total: null, elapsed: null, left: end && today <= end ? daysBetween(today, end) : null, startsIn }
-  const total = daysBetween(start, end) + 1
-  const elapsed = Math.max(0, Math.min(total, daysBetween(start, today) + 1))
-  const left = Math.max(0, daysBetween(today, end))
-  return { total, elapsed, left, startsIn }
+  const span = daysBetween(start, end)
+  const gone = daysBetween(start, today)
+  const toEnd = daysBetween(today, end)
+  return {
+    total: span == null ? null : span + 1,
+    elapsed: span == null ? null : Math.max(0, Math.min(span + 1, gone + 1)),
+    left: toEnd == null ? null : Math.max(0, toEnd),
+    startsIn,
+  }
 }
 
 /** "13 days left", "Ends today", "Starts tomorrow", "Starts in 2 days", "Ended"; '' when the window can't say. */
@@ -360,8 +375,8 @@ export function whatWords(v) {
  */
 export function ruleLine(v) {
   const what = whatWords(v)
-  const start = dayOf(v?.startDate)
-  const end = dayOf(v?.endDate)
+  const start = saidDay(v?.startDate)
+  const end = saidDay(v?.endDate)
   if (start && end) {
     if (wholeMonth(v) && !hasTarget(v)) return `${what} in ${monthOf(start)}`
     const sameMonth = start.slice(0, 7) === end.slice(0, 7)
@@ -382,8 +397,8 @@ export function ruleLine(v) {
  */
 export function ruleSentence(v, now = new Date()) {
   const phase = phaseOf(v, now)
-  const start = dayOf(v?.startDate)
-  const end = dayOf(v?.endDate)
+  const start = saidDay(v?.startDate)
+  const end = saidDay(v?.endDate)
   const what = whatWords(v)
   const month = start && end && wholeMonth(v) ? ` in ${monthOf(start)}` : ''
   if (phase === 'upcoming' && start) return `${what}${month || (end ? ` until ${dayMonth(end)}` : '')}. Starts ${longDay(start)}.`
@@ -487,16 +502,43 @@ export function rankRows(rows, v) {
 }
 
 /**
+ * A board's ranked rows as ui/Standings rows: rank, name (yours is "You"),
+ * the figure, the bar's fraction of the leader. A figure that couldn't be read
+ * has no value and no bar (`fraction` null), and never counts as the leader's.
+ * `days` prints days, whatever the goal (a board of days logged);
+ * `hrefFor(did, row)` links a member's row (none for yours).
+ */
+export function boardRows(ranked, v, { hrefFor = null, days = false } = {}) {
+  const rows = ranked || []
+  const order = rankOrder(v)
+  const vals = rows.map((r) => num(r.current)).filter((n) => n != null)
+  const top = vals.length ? (order === 'asc' ? Math.min(...vals) : Math.max(...vals)) : 0
+  const fmt = fmtFor(v, days || v?.goal?.type === 'streak' ? 'streak' : 'reach')
+  return rows.map((r) => {
+    const cur = num(r.current)
+    const fraction = cur == null ? null : order === 'asc' ? (cur > 0 ? top / cur : 1) : top > 0 ? cur / top : 0
+    return {
+      id: r.id || r.did,
+      rank: r.rank,
+      name: r.you ? 'You' : r.name || 'A member',
+      value: cur == null ? '' : fmt(cur),
+      fraction: fraction == null ? null : Math.max(0, Math.min(1, fraction)),
+      you: !!r.you,
+      href: r.you || !r.did || !hrefFor ? undefined : hrefFor(r.did, r),
+    }
+  })
+}
+
+/**
  * The gap in ranks, never names: "4.4 km to 2nd", "6.3 km ahead of 2nd",
  * "Level with 2nd", "Level with 1st" when everyone shares 1st; '' alone or not
- * on the board.
+ * on the board. It is to the nearest figure that could be read.
  */
 export function gapWords(ranked, v, fmt = fmtFor(v), unit = challengeUnit(v)) {
-  const rows = ranked || []
+  const rows = (ranked || []).filter((r) => num(r.current) != null)
   const i = rows.findIndex((r) => r.you)
   if (i < 0) return ''
   const mine = num(rows[i].current)
-  if (mine == null) return ''
   const u = unit && v?.substrate !== 'time' ? ` ${unit}` : ''
   // A measured gap is the difference of what each figure reads as, never a
   // base gap converted (°F is affine: a 2 °C gap reads 3.6 °F). Whether two
@@ -510,13 +552,13 @@ export function gapWords(ranked, v, fmt = fmtFor(v), unit = challengeUnit(v)) {
   if (rows[i].rank === 1) {
     const next = rows.find((r, j) => j !== i && r.rank > 1) || rows.find((r, j) => j !== i)
     if (!next) return ''
-    const other = num(next.current) ?? 0
+    const other = num(next.current)
     const gap = Math.abs(mine - other)
     return gap > 0 && next.rank > 1 ? `${gapText(mine, other)}${u} ahead of ${ordinal(next.rank)}` : `Level with ${ordinal(next.rank)}`
   }
   const above = [...rows.slice(0, i)].reverse().find((r) => r.rank < rows[i].rank)
   if (!above) return ''
-  const other = num(above.current) ?? 0
+  const other = num(above.current)
   const gap = Math.abs(other - mine)
   return gap > 0 ? `${gapText(other, mine)}${u} to ${ordinal(above.rank)}` : `Level with ${ordinal(above.rank)}`
 }
@@ -769,7 +811,7 @@ export function actionWords(main, name) {
  */
 export function qualifyWords(challenge, tracker) {
   const v = challenge?.value || {}
-  const start = dayOf(v.startDate)
+  const start = saidDay(v.startDate)
   const o = measure(v)
   const dim = o ? measureFor(tpl(v), o)?.dimension : null
   const u = challengeUnit(v)

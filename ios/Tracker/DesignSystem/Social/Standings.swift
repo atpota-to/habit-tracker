@@ -11,18 +11,18 @@ struct Standings: View {
         var rank: Int
         var name: String
         var initials: String?
-        /// Ready to print: "47.6".
+        /// Ready to print: "47.6"; "" for a figure that couldn't be read.
         var value: String
         /// Read after this row's value, where the rows differ: "day", "days".
         var unit: String?
-        /// How far along the leader's bar, 0 to 1.
-        var fraction: Double
+        /// How far along the leader's bar, 0 to 1; nil draws no bar.
+        var fraction: Double?
         var isYou: Bool
         /// Opens their profile.
         var target: ActionTarget?
 
         init(
-            id: String, rank: Int, name: String, initials: String? = nil, value: String, unit: String? = nil, fraction: Double,
+            id: String, rank: Int, name: String, initials: String? = nil, value: String, unit: String? = nil, fraction: Double?,
             isYou: Bool = false, target: ActionTarget? = nil
         ) {
             self.id = id
@@ -134,7 +134,7 @@ private struct StandingRowDrawing: View {
                     .truncationMode(.tail)
                     .multilineTextAlignment(.leading)
                 if stacks { value }
-                if !compact { StandingBar(fraction: row.fraction, isYou: row.isYou) }
+                if !compact, let fraction = row.fraction { StandingBar(fraction: fraction, isYou: row.isYou) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if !stacks {

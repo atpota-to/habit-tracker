@@ -61,7 +61,6 @@ import {
   ListRow,
   Loading,
   Menu,
-  RowIcon,
   Section,
   Segmented,
   Skeleton,
@@ -91,12 +90,14 @@ import { blockUser, isFollowing, useTrackers } from '../../state/trackerStore.js
 import { pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { loadRelationship } from '../../services/feedService.js'
-import { BADGES_BY_ID, levelingFromXp } from '../../utils/leveling.js'
+import { levelingFromXp } from '../../utils/leveling.js'
+import { wornBadge } from '../../utils/youSettings.js'
 import { levelWords } from '../../utils/levelText.js'
 import { entriesFromItems } from '../../utils/feedItem.js'
 import { cardGate, cardWords, clusterItems, decorateAppItem } from '../../utils/friendsFeed.js'
 import { PROFILE_TABS, countWords, isPeopleTab, levelChip, profileTab, streakWords, tileNames, trackerTile } from '../../utils/friendsProfile.js'
 import FriendCard from '../friends/FriendCard.jsx'
+import { BadgeIcon } from '../you/BadgeIcon.jsx'
 import FeedSkeleton from '../friends/FeedSkeleton.jsx'
 import { useOlder } from '../friends/useOlder.js'
 import { profileLink, shareLink } from '../friends/share.js'
@@ -718,14 +719,14 @@ function BadgesTab({ lv, who, avState, held = false, blockFailed = false, blockB
   }
   const l = levelingFromXp(level.xp)
   const w = levelWords(l)
-  const badge = level.equippedBadge ? BADGES_BY_ID[level.equippedBadge] : null
+  const badge = wornBadge(level.equippedBadge)
   return (
     <div className={s.badges}>
       <LevelCard level={l.level} title={l.title} xpToNext={w.left || undefined} nextLevel={w.left ? l.level + 1 : undefined} progress={w.pct / 100} note="From their public activity" />
       <Section title="The badge they wear" headingLevel={2}>
         {badge ? (
           <List label="Badge">
-            <ListRow title={badge.name} subtitle={badge.desc} leading={<RowIcon tone="neutral" icon={<span className={s.badgeGlyph}>{badge.icon}</span>} />} />
+            <ListRow title={badge.name} subtitle={badge.how} leading={<BadgeIcon id={badge.id} size={44} />} />
           </List>
         ) : (
           <p className={s.quiet}>{who ? `${who} hasn’t chosen a badge to wear.` : 'They haven’t chosen a badge to wear.'}</p>

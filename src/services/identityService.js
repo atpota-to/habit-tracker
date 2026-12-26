@@ -18,6 +18,7 @@
 import { buildXrpcUrl } from '../utils/appViewService.js'
 import { fetchFromPlcDirectory } from '../utils/plcDirectoryService.js'
 import { extractPdsEndpoint } from '../utils/didResolver.js'
+import { foreign } from '../utils/foreign.js'
 import {
   IdentityLookupError,
   IdentityNotFoundError,
@@ -100,7 +101,7 @@ export async function resolveSignInIdentity(input, { signal } = {}) {
   let identity = null
   try {
     const res = await fetchWithin(buildXrpcUrl('app.bsky.actor.getProfile', { actor: input }), PROFILE_TIMEOUT_MS, signal)
-    if (res.ok) identity = identityFromProfile(await res.json().catch(() => null), input)
+    if (res.ok) identity = identityFromProfile(foreign(await res.json().catch(() => null)), input)
   } catch {
     if (signal?.aborted) throw abortError()
   }
@@ -143,7 +144,7 @@ export async function loadAccountProfiles(dids, { signal } = {}) {
     const base = buildXrpcUrl('app.bsky.actor.getProfiles')
     const res = await fetchWithin(`${base}?${params}`, PROFILE_TIMEOUT_MS, signal)
     if (!res.ok) return {}
-    const data = await res.json().catch(() => null)
+    const data = foreign(await res.json().catch(() => null))
     const out = {}
     for (const p of data?.profiles || []) {
       const id = identityFromProfile(p, null)

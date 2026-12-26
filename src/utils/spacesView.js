@@ -17,9 +17,9 @@
 //     after a failed create, whether it was made (afterFailedCreate) and
 //     what is left to do in words (halfMadeWords, stoppedGroup);
 //   - what deleting a group takes with it (deleteGroupWords);
-//   - a group challenge's standings as Standings rows (groupBoardRows) and
-//     the line under them (boardLine: the combined total without a target,
-//     decision D-9, then what the figures are);
+//   - your place on a group challenge's board (groupPlace) and the line under
+//     its standings (boardLine: the combined total without a target, decision
+//     D-9, then what the figures are);
 //   - why someone else's tracker in a space can't be shown (remoteSpaceWhy,
 //     spaceReadReason).
 //
@@ -28,7 +28,7 @@
 // open, so the owner's choice stays a one-line change). Copy follows spec §7:
 // sentence case, no em dashes, the three visibility words, ranks not names.
 
-import { boardNote, fmtFor, ordinal, rankOrder, togetherWords } from './groups.js'
+import { boardNote, ordinal, togetherWords } from './groups.js'
 import { clampText } from './trackerDraft.js'
 import { hasPrivateRoutes, privateFieldKeys } from './fieldPrivacy.js'
 import { namesWords } from './format.js'
@@ -361,38 +361,19 @@ export function deleteGroupWords({ trackers = [] } = {}) {
   return { description: `${yours} ${rest}`, button: `Delete it and ${plural(n, 'tracker')}` }
 }
 
-/* ==========================================================================
-   A group challenge's standings (Standings rows)
-   ========================================================================== */
-
 /**
- * useGroupBoard's ranked rows as Standings rows: rank, name (yours is
- * "You"), the figure, the bar's fraction of the leader. `hrefFor(did, row)`
- * links a member's row (their tracker in the group, else their profile; none
- * for yours).
+ * Said once people are in: `added` are those who went in, by name, never one
+ * who was refused; '' when nobody was.
  */
-export function groupBoardRows(ranked, v, { hrefFor = null } = {}) {
-  const rows = ranked || []
-  const order = rankOrder(v)
-  const days = v?.goal?.type === 'streak'
-  const vals = rows.map((r) => Number(r.current)).filter((n) => Number.isFinite(n))
-  const top = vals.length ? (order === 'asc' ? Math.min(...vals) : Math.max(...vals)) : 0
-  const fmt = fmtFor(v, days ? 'streak' : 'reach')
-  return rows.map((r) => {
-    const cur = Number(r.current)
-    const known = r.current != null && Number.isFinite(cur)
-    const fraction = !known ? 0 : order === 'asc' ? (cur > 0 ? top / cur : 1) : top > 0 ? cur / top : 0
-    return {
-      id: r.id || r.did,
-      rank: r.rank,
-      name: r.you ? 'You' : r.name || 'A member',
-      value: known ? fmt(cur) : '',
-      fraction: Math.max(0, Math.min(1, fraction)),
-      you: !!r.you,
-      href: r.you || !r.did || !hrefFor ? undefined : hrefFor(r.did, r),
-    }
-  })
+export function addedWords(added, group) {
+  const names = added || []
+  if (!names.length) return ''
+  return `${names.length === 1 ? `${names[0] || 'A member'} is` : `${names.length} people are`} in ${group || 'the group'} now.`
 }
+
+/* ==========================================================================
+   A group challenge's standings
+   ========================================================================== */
 
 /** Your place on a group board, "2nd" "of 3"; null off the board or alone on it. */
 export function groupPlace(ranked) {

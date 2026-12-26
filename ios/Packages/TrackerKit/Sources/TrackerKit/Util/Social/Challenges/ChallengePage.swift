@@ -139,8 +139,9 @@ public enum ChallengePage {
             let own = Groups.fmtFor(v, kind: "reach", locale: locale, viewer: viewer)
             let days = f.countsDays
             func fmt(_ n: Double?) -> String { days ? daysWords(n) : own(n) }
-            let known = you.current ?? 0
-            let current = known.isFinite ? "\(fmt(known))\(unit.isEmpty ? "" : " \(unit)")" : ""
+            // A figure that couldn't be read is left out.
+            let known = you.current.flatMap { $0.isFinite ? $0 : nil }
+            let current = known.map { "\(fmt($0))\(unit.isEmpty ? "" : " \(unit)")" } ?? ""
             return .place(rank: Groups.ordinal(Double(you.rank)), current: current,
                           gap: Groups.gapWords(ranked, v, fmt: fmt, unit: unit, locale: locale, viewer: viewer))
         }
@@ -276,29 +277,6 @@ public enum ChallengePage {
         }
     }
 
-    /// The board's rows with their bars; `hrefFor` links a person's row.
-    ///
-    /// A member with nothing read prints as 0 here, as on the web's page
-    /// (`Number(null)`), where a group's page leaves their figure out
-    /// (`SpacesView.groupBoardRows`).
-    public static func boardRows(_ ranked: [RankedRow], _ v: ChallengeValue?, days: Bool = false,
-                                 hrefFor: ((String) -> String?)? = nil, locale: Locale, viewer: UnitsViewer) -> [GroupBoardRow] {
-        let leastWins = Groups.rankOrder(v) == .asc
-        let known = ranked.map { $0.current ?? 0 }.filter(\.isFinite)
-        let top = (leastWins ? known.min() : known.max()) ?? 0
-        let streak = Units.isString(v?.raw["goal"]?.objectValue?["type"], "streak")
-        let fmt = Groups.fmtFor(v, kind: days || streak ? "streak" : "reach", locale: locale, viewer: viewer)
-        return ranked.map { r in
-            let current = (r.current ?? 0).isFinite ? r.current ?? 0 : nil
-            var fraction = 0.0
-            if let current { fraction = leastWins ? (current > 0 ? top / current : 1) : top > 0 ? current / top : 0 }
-            let did = r.did ?? ""
-            return GroupBoardRow(id: r.id, rank: r.rank, name: r.you ? "You" : r.name.flatMap { $0.isEmpty ? nil : $0 } ?? "A member",
-                                 value: current.map(fmt) ?? "", fraction: fraction, you: r.you,
-                                 href: r.you || did.isEmpty ? nil : hrefFor?(did))
-        }
-    }
-
     /// The Standings section. `canNote`: you can leave notes on it.
     public static func standings(_ f: Facts, canNote: Bool = false, hrefFor: ((String) -> String?)? = nil, now: Date,
                                  cal: JSCalendar, locale: Locale, viewer: UnitsViewer) -> StandingsSection {
@@ -322,7 +300,8 @@ public enum ChallengePage {
         let again = foot(f, now: now, cal: cal).join == .again
         let stoppedLine = stopped.isEmpty || !again ? stopped : "\(stopped) Join again to count with another."
         if !board.ranked.isEmpty {
-            out.rows = boardRows(board.ranked, v, days: days, hrefFor: hrefFor, locale: locale, viewer: viewer)
+            out.rows = Groups.boardRows(board.ranked, v, days: days, hrefFor: hrefFor.map { href in { did, _ in href(did) } },
+                                        locale: locale, viewer: viewer)
             out.notes = [Groups.boardNote(v, days: days, viewer: viewer)]
             if board.partial { out.notes.append("Some members’ hosts didn’t answer, so someone may be missing.") }
             if uncounted { out.notes.append("It counts only the people it invites, so the board leaves you out.") }
