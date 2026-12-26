@@ -146,7 +146,7 @@ kept as data in `backend/scripts/account-tables.mjs`.
 | Table | Rows of the account | Rule |
 |---|---|---|
 | `…_tracker_records`, `…_entry_records`, `…_challenge_records`, `…_challenge_participant_records`, `…_folder_records`, `…_comment_records`, `…_follow_records`, `…_like_records`, `…_block_records`, `…_progress_records`, `…_referral_records` | `did` | deleted (index) |
-| `…_notifications` | `recipient_did`, `actor_did` | deleted, both ways |
+| `…_notifications` | `recipient_did`, `actor_did` | deleted, both ways (for an account that is only away, §11.2, those it caused) |
 | `…_challenge_leaderboard` (materialized view) | | worked out again when they were on it |
 | `…_oauth_sessions` | `sub` | deleted, after the tokens are revoked at the host |
 | `…_oauth_state` | the DID anywhere in `state_data` | deleted |
@@ -851,8 +851,10 @@ $$;
 -- ── 5. The index's copy of one account ──────────────────────────────────────
 -- What the account wrote, and the notifications to it and from it. What other
 -- people wrote (their follows, replies, invitations naming it) is theirs.
+-- p_received FALSE: the notifications to it stay, for an account that may come
+-- back: they are of other people's records, and nothing reads them again.
 -- Returns { rows, board }: board when it was on a challenge's standings.
-CREATE OR REPLACE FUNCTION trackerapp.trackerapp_forget_index(p_did TEXT)
+CREATE OR REPLACE FUNCTION trackerapp.trackerapp_forget_index(p_did TEXT, p_received BOOLEAN DEFAULT TRUE)
 RETURNS JSONB
 LANGUAGE plpgsql
 SET search_path = ''
@@ -894,7 +896,7 @@ BEGIN
   END LOOP;
 
   DELETE FROM trackerapp.trackerapp_notifications
-   WHERE recipient_did = p_did OR actor_did = p_did;
+   WHERE actor_did = p_did OR (p_received AND recipient_did = p_did);
 
   RETURN jsonb_build_object('rows', v_total, 'board', v_board);
 END;
@@ -1018,7 +1020,7 @@ $$;
 
 -- ── 9. An account that isn't at its host ────────────────────────────────────
 -- 'silent' never takes the place of another word. For the other two the
--- index's copy goes and reminders stop, at once.
+-- index's copy goes, but for the notifications to it, and reminders stop, at once.
 CREATE OR REPLACE FUNCTION trackerapp.trackerapp_set_away(p_did TEXT, p_said TEXT)
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -1039,7 +1041,7 @@ BEGIN
   RETURNING a.said, a.since INTO v_said, v_since;
 
   IF v_said <> 'silent' OR v_since < NOW() - INTERVAL '30 days' THEN
-    v_index := trackerapp.trackerapp_forget_index(p_did);
+    v_index := trackerapp.trackerapp_forget_index(p_did, FALSE);
   END IF;
   IF v_said <> 'silent' THEN
     DELETE FROM trackerapp.trackerapp_push_schedules WHERE did = p_did;
@@ -1104,14 +1106,14 @@ $$;
 -- The server's key only. Never a signed-in or signed-out browser. (11 keeps
 -- the grants 027 gave it.)
 REVOKE ALL ON FUNCTION trackerapp.trackerapp_next_dids(TEXT, INTEGER) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION trackerapp.trackerapp_forget_index(TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION trackerapp.trackerapp_forget_index(TEXT, BOOLEAN) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION trackerapp.trackerapp_refresh_leaderboard() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION trackerapp.trackerapp_forget_private(TEXT, BOOLEAN) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION trackerapp.trackerapp_delete_account(TEXT, TEXT) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION trackerapp.trackerapp_set_away(TEXT, TEXT) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION trackerapp.trackerapp_sweep_sessions() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_next_dids(TEXT, INTEGER) TO service_role;
-GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_forget_index(TEXT) TO service_role;
+GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_forget_index(TEXT, BOOLEAN) TO service_role;
 GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_refresh_leaderboard() TO service_role;
 GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_forget_private(TEXT, BOOLEAN) TO service_role;
 GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_delete_account(TEXT, TEXT) TO service_role;
@@ -1161,7 +1163,12 @@ one's create puts the row back and its delete is dropped as a repeat
   and a delete carries it;
 - in one batch the deletes go before the upserts. The second host's copy no
   longer writes a row twice, so a write the database didn't answer is tried
-  twice more, and a value it refuses costs that record, not its batch;
+  twice more, and what one record does (a date that is none, an address too
+  long for its index, a value nested too deep to be sent) costs that record,
+  not its batch, which holds other people's;
+- the cursor is saved at the oldest event that isn't written yet, not at the
+  newest received: one that waits for a handle, or for the look at its
+  account, would be lost at a restart;
 - a delete in a collection that notifies also deletes the notification it
   caused (`reason_uri`), which holds a copy of the record and is left behind
   today.
@@ -1184,12 +1191,24 @@ one's create puts the row back and its delete is dropped as a repeat
 |---|---|---|---|
 | active | | if it was away: read it all again (§11.4), then its row goes | |
 | not active, whatever the reason | `paused` | the index's copy goes, reminders stop | `trackerapp_delete_account(did)` after 90 days |
-| exactly `RepoNotFound`, in JSON; or the directory answers 410 for the DID | `gone` | the same | `trackerapp_delete_account(did)`: at once when the network's notice said `deleted` or the directory said 410, else when the host still says so 7 days on, or after 90 days |
+| exactly `RepoNotFound`, in JSON; or the directory answers 410 for the DID | `gone` | the same | `trackerapp_delete_account(did)`: at once when the network's notice said `deleted`, else when it is still so 7 days on, or after 90 days. (A DID the directory has closed can be opened again by its owner for three days, as when someone else closed it) |
 | nothing, a page of HTML, any other error, a `did:web` whose document can't be had | | asked again after 1, 5, 30 and 120 minutes | then `paused`, if the notice said it wasn't active |
 
 `trackerapp_set_away` does the "at once" and answers `since`. One wrong word
 from a host (one restored from an empty backup says `RepoNotFound` for
-everyone) costs a copy that is read again, never what only we hold.
+everyone) costs a copy that is read again, never what only we hold. What
+others sent the account (their follows, replies and invitations) isn't read
+again, so it stays until the account is deleted (`p_received`, §10).
+
+A host that answers `getRepoStatus` with something else (it may not know the
+question) is asked `describeRepo`: the repo shown there is `active`, and
+nothing else in it counts.
+
+**Only we may be unable to reach a host** (it turns our server away, or is
+down for us). So a commit, or a notice that says `active`, that the network
+brings 10 minutes or more after an account was called away is a sign of it,
+and with no answer from the host its days begin again each time: 90 days end
+in a deletion only when they brought neither an answer nor a sign.
 
 The index's copy goes for a paused account because its records can't be read
 at the host either. A filter in every view and query instead was turned down:
@@ -1218,10 +1237,14 @@ notice missed while the consumer was down (the place is kept in
 `tracker-looks.json` beside the cursor, so a restart goes on from there): the
 table above, except that
 
-- **no answer** is `silent`: after 30 days the index's copy goes, and what our
-  server keeps never does;
+- **no answer** is `silent`: after 30 days without a sign of the account
+  (§11.2) the index's copy goes, and what our server keeps never does;
 - an **active** account whose `describeRepo` lists none of our collections
-  gets `trackerapp_forget_index`: the last guard for a delete that was missed.
+  gets `trackerapp_forget_index`, without what others sent it (someone invited
+  who hasn't made a record yet): the last guard for a delete that was missed.
+
+The place is saved before each look, so a look that ends the process isn't the
+first one after it.
 
 The leaderboard is worked out again when a call said `board`, at most once in
 10 minutes for all accounts together.
@@ -1230,13 +1253,16 @@ The leaderboard is worked out again when a call said `board`, at most once in
 
 `backfill.js`'s `ingest` and `listRecords` move to `src/ingest.js`, and
 `resolvePds` to `src/hosts.js` with the questions to a host, used by both. A
-host is a stranger's, so: at most 50,000 records and 10 minutes for one
+host is a stranger's, so: at most 50,000 records, 100 MB and 10 minutes for one
 account; a cursor seen before ends it; only `https` to a public address, by
-name, without redirects, 10 MB an answer; a queue of its own, two at a time,
-apart from the looks; once a day (20 hours) for one account, so one that
-switches itself on and off stays away until the next look.
+name, without redirects; 256 KB an answer, 5 MB and 300,000 values a page of
+records (10 MB of `{},` take 225 MB once read, and the process has 256); a queue
+of its own, two at a time, apart from the looks; once a day (20 hours) for one
+account, so one that switches itself on and off stays away until the next look.
+A `did:web`'s document is asked for the same way for its handle.
 
-Its events go on being written while it is read, and win over what is read. A
+Its events go on being written from its first page on, and win over what is
+read; those that came while it waited its turn are read with the rest. A
 host that stops half way leaves the row, and the next day's look reads it
 again; one that never ends counts as read. The 7 and the 90 days are days in a
 row: an active answer sets `since` to now, even when the reading then fails. It writes no notifications: they
