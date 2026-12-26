@@ -9,6 +9,10 @@
 // later. A clock on a tracker in a space never goes to the host, so it lives
 // on this device alone; when the host shows another, the account has two, the
 // later start runs and the earlier one ends where that began.
+//
+// A clock whose session is there has been stopped: its start's answer was
+// lost, and sending it again put it back after another device's stop. It goes,
+// here and on the host.
 
 import Foundation
 
@@ -39,14 +43,14 @@ public struct ClockResolution: Sendable, Hashable {
     /// The clock that runs now.
     public var running: RunningClock?
     public var handoff: Handoff?
-    /// Delete the public record: it names a space tracker, or a clock here
-    /// started after it.
-    public var dropSingleton: Bool
+    /// The clock whose public record goes: it names a space tracker, it has
+    /// been stopped, or a clock here started after it.
+    public var drop: RunningClock?
 
-    public init(running: RunningClock?, handoff: Handoff? = nil, dropSingleton: Bool = false) {
+    public init(running: RunningClock?, handoff: Handoff? = nil, drop: RunningClock? = nil) {
         self.running = running
         self.handoff = handoff
-        self.dropSingleton = dropSingleton
+        self.drop = drop
     }
 
     /// `clockFrom`: a timer record's clock; nil when it names no tracker.
@@ -77,8 +81,9 @@ public struct ClockResolution: Sendable, Hashable {
     ///     (`LocalWrites`), if any.
     ///   - changedHere: the clock was started, stopped or edited here since
     ///     the load began (the JS compares its `timerEpoch`).
+    ///   - isLogged: whether a clock's session is among the rows loaded.
     public static func resolve(held: RunningClock?, read: Read, local: LocalWrite?, changedHere: Bool,
-                               cal: JSCalendar) -> ClockResolution {
+                               cal: JSCalendar, isLogged: (RunningClock) -> Bool) -> ClockResolution {
         if changedHere { return ClockResolution(running: held) }
         let record: JSONObject?
         switch read {
@@ -94,19 +99,16 @@ public struct ClockResolution: Sendable, Hashable {
         let ours = local.flatMap { $0.op.type == .put ? clock(from: $0.op.record) : nil }
         let oursAt = ours != nil ? started(ours) : Double(local?.op.ts ?? 0)
         let isOurs = local.map { $0.queued || host == nil || same(host, ours) || !(started(host) > oursAt) } ?? false
-        let remote = isOurs ? ours : host
-        // Written before clocks on space trackers stayed on the device, and it
-        // publishes the space's URI.
-        let leaked = !isOurs && isLocal(remote)
-        guard let mine = isLocal(held) ? held : nil else {
-            return ClockResolution(running: remote, dropSingleton: leaked)
-        }
-        guard let remote, !same(remote, mine) else { return ClockResolution(running: mine, dropSingleton: leaked) }
+        let latest = isOurs ? ours : host, isStopped = latest.map(isLogged) ?? false
+        let remote = isStopped ? nil : latest
+        // One on a space tracker was written before those stayed on the
+        // device, and it publishes the space's URI.
+        let drop = isStopped || !isOurs && isLocal(remote) ? latest : nil
+        guard let mine = isLocal(held) ? held : nil else { return ClockResolution(running: remote, drop: drop) }
+        guard let remote, !same(remote, mine) else { return ClockResolution(running: mine, drop: drop) }
         if started(remote) >= started(mine) {
-            return ClockResolution(running: remote, handoff: Handoff(running: mine, endedAt: remote.startedAt),
-                                   dropSingleton: leaked)
+            return ClockResolution(running: remote, handoff: Handoff(running: mine, endedAt: remote.startedAt), drop: drop)
         }
-        return ClockResolution(running: mine, handoff: Handoff(running: remote, endedAt: mine.startedAt),
-                               dropSingleton: true)
+        return ClockResolution(running: mine, handoff: Handoff(running: remote, endedAt: mine.startedAt), drop: remote)
     }
 }
