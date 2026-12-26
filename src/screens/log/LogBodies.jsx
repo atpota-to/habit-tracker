@@ -26,15 +26,8 @@ import { resultModeOf } from '../../utils/game.js'
 import { figureUnit } from '../../utils/figures.js'
 import s from './LogSheet.module.css'
 
-const decimalsOf = (step) => {
-  const t = String(step)
-  return t.includes('e-') ? Number(t.split('e-')[1]) : (t.split('.')[1] || '').length
-}
-
 export function AmountBody({ tracker, plan, value, onChange, color, inputRef }) {
   const unit = plan.unit
-  // A measured amount keeps its unit's places (km: 2), more than its step's.
-  const d = plan.decimals ?? decimalsOf(plan.step)
   return (
     <div className={s.tight}>
       <AmountInput
@@ -42,6 +35,7 @@ export function AmountBody({ tracker, plan, value, onChange, color, inputRef }) 
         value={value}
         onChange={onChange}
         step={plan.step}
+        // A measured amount keeps its unit's places (km: 2), more than its step's.
         {...(plan.decimals != null ? { decimals: plan.decimals } : {})}
         min={plan.min}
         max={plan.max}
@@ -51,7 +45,6 @@ export function AmountBody({ tracker, plan, value, onChange, color, inputRef }) 
         surface="page"
         color={color}
         showLog={false}
-        format={(v) => Number(v).toFixed(d)}
       />
       {plan.hint && <p className={s.hint}>{plan.hint}</p>}
     </div>

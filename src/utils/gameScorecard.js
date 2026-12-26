@@ -55,7 +55,7 @@ export function roundFieldsOf(tracker) {
 }
 
 /** Under a score that isn't a number. */
-export const NOT_A_SCORE = 'A number, like 12 or 7.5'
+export const NOT_A_SCORE = `A number, like 12 or ${formatNum(7.5)}`
 /** Under Your score, when only theirs is typed. */
 export const YOUR_SCORE_TOO = 'Fill in your score too'
 

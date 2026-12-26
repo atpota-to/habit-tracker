@@ -36,6 +36,7 @@ import { useSync } from '../../state/syncStore.js'
 import { holdCelebrations } from '../../state/celebrationStore.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { measuredFigure } from '../../utils/figures.js'
+import { formatFixed } from '../../utils/format.js'
 import { addDays, dayKey, hhmm } from '../../utils/checkin.js'
 import { remindsHere } from '../../utils/homeModel.js'
 import {
@@ -548,7 +549,7 @@ function Context({ tracker, kind, entries, date, today, color }) {
             pending={series.todayEmpty}
             tone="dark"
             // The bars are record numbers; a measured amount reads in the reader's unit.
-            format={(v) => (kind === 'time' ? `${v}m` : (measuredFigure(tracker, v) ?? (unit ? `${v} ${unit}` : String(v))))}
+            format={(v) => (kind === 'time' ? `${v}m` : (measuredFigure(tracker, v) ?? `${formatFixed(v, 6, { trim: true })}${unit ? ` ${unit}` : ''}`))}
           />
         </CheckinPanel>,
       )

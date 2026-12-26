@@ -10,7 +10,7 @@
 // a yes, no em dashes.
 
 import { fromStored } from './scale.js'
-import { formatNum, formatReading as figureWithUnit } from './format.js'
+import { formatFixed, formatNum, formatReading as figureWithUnit } from './format.js'
 import { habitPeriod, habitTarget, valuesByDate, PERIOD_LABEL, PERIOD_THIS } from './metrics.js'
 import { deriveGoalStatus } from './goals.js'
 import { winLossRecord } from './analytics.js'
@@ -32,13 +32,12 @@ const RESULT_WORD = { win: 'Won', loss: 'Lost', draw: 'Drew' }
 export function fmtReal(n, scale = 0) {
   if (n == null || !Number.isFinite(Number(n))) return ''
   const v = Number(n)
-  return scale > 0 ? v.toFixed(Math.min(scale, 3)) : formatNum(v)
+  return scale > 0 ? formatFixed(v, Math.min(scale, 3)) : formatNum(v)
 }
 
-/** A target as short as it is true: "20", not "20.0". Only `toFixed`'s "." is a decimal one: a grouped "1.000" keeps its zeros. */
+/** A target as short as it is true: "20", not "20.0". */
 export function fmtShort(n, scale = 0) {
-  const s = fmtReal(n, scale)
-  return scale > 0 && s.includes('.') ? s.replace(/\.?0+$/, '') : s
+  return scale > 0 && n != null && Number.isFinite(Number(n)) ? formatFixed(n, Math.min(scale, 3), { trim: true }) : fmtReal(n, scale)
 }
 
 function realOf(entry, scale) {
