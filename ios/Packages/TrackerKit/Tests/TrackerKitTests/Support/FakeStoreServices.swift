@@ -163,9 +163,9 @@ final class FakeStoreServices: StoreServices {
         return try await host.loadSingleton(did: did, collection: collection)
     }
 
-    func loadBskyProfileRecord(did: String) async -> JSONObject? {
-        guard (try? await read(did, "app.bsky.actor.profile", "self")) != nil else { return nil }
-        return await host.loadBskyProfileRecord(did: did)
+    func loadBskyProfileRecord(did: String) async throws -> JSONObject? {
+        try await read(did, "app.bsky.actor.profile", "self")
+        return try await host.loadBskyProfileRecord(did: did)
     }
 
     func getRecord(did: String, collection: String, rkey: String) async throws -> RepoRecord? {

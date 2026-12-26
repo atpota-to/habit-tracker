@@ -31,9 +31,9 @@ extension TrackerStore {
         let generation = generation
         let host: JSONObject?
         do {
-            host = try await services.getRecord(did: op.did, collection: op.collection, rkey: op.rkey)?.value
+            host = try await services.loadSingleton(did: op.did, collection: .timer)?.value
         } catch {
-            if !isRecordNotFound(error), retryable(error, online: isOnline) { throw error }
+            if let again = tryAgain(error) { throw again }
             return false
         }
         let ours = op.type == .put ? ClockResolution.clock(from: op.record) : nil
@@ -67,9 +67,20 @@ extension TrackerStore {
         do {
             return try await services.getRecord(did: did, collection: TrackerCollection.time.nsid, rkey: rkey)
         } catch {
-            if !isRecordNotFound(error), retryable(error, online: isOnline) { throw error }
+            let isMissing = await isRecordMissing(error, rkey: rkey) {
+                ListRecordsOutput(records: try await services.loadTrackers(did: did, substrate: .time).map { ListedRecord(uri: $0.uri, value: $0.value) })
+            }
+            if !isMissing, let again = tryAgain(error) { throw again }
             return nil
         }
+    }
+
+    /// The error of a read worth trying again, nil for one that never will be.
+    /// A 404 that isn't the host's word (`isRecordMissing`) comes from in
+    /// front of one that is away, so it says nothing.
+    private func tryAgain(_ error: any Error) -> (any Error)? {
+        if XRPCError(error).status == 404 { return URLError(.badServerResponse) }
+        return retryable(error, online: isOnline) ? error : nil
     }
 
     /// Its session is there already when it was stopped since, or when this

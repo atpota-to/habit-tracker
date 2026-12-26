@@ -1055,7 +1055,7 @@ rather than offer a control that is refused.
 | `setDefaultVisibility(v)`, `getDefaultVisibility()` | the visibility new trackers and copies get (D-6, D-20) |
 | `setShowStreak(bool)`, `getShowStreak()` | "Show my streak on my profile" on the public preferences record, so other people's clients can honour it (D-10, D-16) |
 | `saveProfile(fields)` async → `{ ok }` | merge; a `null` field deletes the key; upload blobs first with `utils/images.js#uploadBlobImage(oauthClient, file)` (NET); refused (toast) when the record isn't known on this device and can't be read now |
-| `getBskyProfileRecord()` | NET read of `app.bsky.actor.profile/self`: the record's `value` (not a `Record`), or null when absent, offline or failed |
+| `getBskyProfileRecord()` | NET read of `app.bsky.actor.profile/self`: the record's `value` (not a `Record`), or null when there is none; throws when it wasn't read |
 | `importBskyProfile()` → `{ ok, refused } \| { ok: false, empty: true }` | NET read, then saves; re-references the blob CIDs (no upload) |
 | `saveProgress(fields)`, `equipBadge(id \| '')`, `markLevelClaimed(level)` | |
 | display | `utils/profile.js#effectiveProfile(profileValue, session)` → `{ hasCustom, handle, displayName, description, avatarBlob, bannerBlob, bskyAvatarUrl }`; `DISPLAY_NAME_MAX` 64, `BIO_MAX` 256 |
@@ -1482,7 +1482,8 @@ elsewhere), read as their own list, never through the entries' grouping.
 `loadSpaceChallengeField(oauthClient, space, substrate)` is the group
 standings source; `readAcrossMembers` (BFF `/spaces/read`) reads other
 members' repos; `probeSupport`/`resetSupportCache` own the cached capability
-probe (`tracker-spaces-support-<did>`, one for each account; a "no" expires after 24 h). Pure and safe
+probe (`tracker-spaces-support-<did>`, one for each account; a "no" is only an answer that says the
+method is unknown, and expires after 24 h). Pure and safe
 anywhere: `isOwnSpace(spaceUri, did)`.
 
 ### 3.14 Images (`utils/images.js`, NET)
@@ -2783,7 +2784,7 @@ never lose an answer):
 |---|---|---|
 | Handle field with suggestions (2+ characters, 220 ms) | `useActorSearch` over `searchActorsTypeahead(q, 6)` | PDS |
 | Sign in; empty submit focuses the field; show `authError` | `login(handle, { redirectPath })`, the path from `returnPathFor` (§5.2) | NET |
-| Look the account up before leaving (P9.1): Continue → "Is this you?" (its face, "Continue at bsky.social"); no such handle under the field; a lookup that failed offers Continue anyway | `screens/accounts/useIdentityLookup.js` over `services/identityService.js#resolveSignInIdentity` (the public AppView's `getProfile`, else `resolveHandle`; the DID document through `utils/plcDirectoryService.js`; the PDS's `/.well-known/oauth-protected-resource`); words `utils/signInIdentity.js`; then `login(signInIdOf(identity), { redirectPath })` | NET |
+| Look the account up before leaving (P9.1): Continue → "Is this you?" (its face, "Continue at bsky.social"); no such handle under the field, only when the answer says so; a lookup that failed offers Continue anyway | `screens/accounts/useIdentityLookup.js` over `services/identityService.js#resolveSignInIdentity` (the public AppView's `getProfile`, else `resolveHandle`; the DID document through `utils/plcDirectoryService.js`; the PDS's `/.well-known/oauth-protected-resource`); words `utils/signInIdentity.js`; then `login(signInIdOf(identity), { redirectPath })` | NET |
 | Welcome back: the accounts this device has signed in with, a press signing back in (or switching, when one is still signed in here), Edit's Forget, Use another account | `useAuth()`: `accounts`, `switchAccount(did, { to })`, `signOutAccount`, `forgetAccount`; `screens/accounts/AccountFace.jsx#AccountRow` | NET |
 | Accounts (signed in, from You's and Settings' Accounts row, "2 signed in"): switch, Add an account (the same lookup), Edit's Sign out or Forget, the confirm before leaving unsynced changes | `app/overlays.js#openAccounts`, `screens/accounts/AccountsSheet.jsx`; `useAuth()` as above plus `changesLeft`, `checkAccounts`; signed-out faces refreshed through `identityService.loadAccountProfiles` and `oauthClient.updateProfiles` | NET |
 | Create an account: pick a host | `PDS_HOSTS`, `login(host.host, { redirectPath })` | NET |
@@ -2868,7 +2869,7 @@ check scripts (`check-tracker-models.mjs`, `check-social-models.mjs`).
 | `useThread(uri, item)` | `loadEngagement`, the owner edge when needed, the gate, optimistic replies, like reconciliation | `FeedInspector.jsx` |
 | `useActivityItem(did, rkey)` | own entry from the store (offline) or the cold PDS read | `ActivityDetailSheet.jsx` |
 | `useUserProfile(did)`, `useProfiles(dids)` | the seven parallel reads, older paging, the count rules, the custom profile | `UserProfileBody.jsx` |
-| `useProfileDraft()` | avatar draft (`File`, `'remove'`, unchanged), preview URL lifecycle, upload on save, then `saveProfile` with null clears | `EditProfileSheet.jsx`, `onboarding/ProfileStep.jsx` |
+| `useProfileDraft()` | avatar draft (`File`, `'remove'`, unchanged), preview URL lifecycle, upload on save, then `saveProfile` with null clears; whether there is a Bluesky profile to import, or that it wasn't read (Edit profile then says so, with Try again) | `EditProfileSheet.jsx`, `onboarding/ProfileStep.jsx` |
 | `useImageDrafts()` | `image/*` filter, cap 4 with a toast, object URLs created and revoked, alt text, online and agent gate | `LogComposerSheet.jsx`, `FormComposerSheet.jsx` |
 | `useSupportReturn()`, `useSupportInfo()` | `?support=` toast and strip; status with a 3 s re-check | `SupporterSection.jsx` |
 | `useRemoteRecord(did, nsid, rkey)` | someone else's record, idle/loading/ready/missing/offline/failed with `retry` and `busy` (§6.6), never for spaces (`useSpaceRecord(uri)` has `retry` and `busy` too) | `RecordView.jsx` |

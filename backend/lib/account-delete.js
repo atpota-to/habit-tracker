@@ -6,6 +6,7 @@
  * it did.
  */
 
+const { ownHostFetch } = require('./hosts');
 const { APP_COLLECTIONS } = require('./scopes');
 
 const HOST_MS = 8000; // one look at the host, its DID document included
@@ -54,7 +55,7 @@ function within(ms, promise, late) {
  * answer: a page of HTML with a 200 would otherwise read as "nothing left".
  * Nor is it one from where a host sends us on to, or one of a size no host has.
  */
-async function lookAtHost(did, { pdsFor, fetch: ask = fetch, timeoutMs = HOST_MS }) {
+async function lookAtHost(did, { pdsFor, fetch: ask = ownHostFetch, timeoutMs = HOST_MS }) {
   const signal = AbortSignal.timeout(timeoutMs);
   const look = async () => {
     let host;
