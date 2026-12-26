@@ -57,7 +57,7 @@ import { fromStored } from './scale.js'
 import { formatDurationPadded } from './duration.js'
 import { formatReading } from './format.js'
 import { weekWindow, dayName, isDayOnly, isDayStamp } from './dates.js'
-import { gapWords } from './groups.js'
+import { gapWords, whenWords } from './groups.js'
 import { ledgerRows, weekSummary } from './kept.js'
 import { trackerReading } from './readings.js'
 import { colorIdOf, glyphNameFor } from './trackerGlyph.js'
@@ -1154,6 +1154,15 @@ export function pickChallenge(participations, challengeOf, lifecycleOf) {
   const joined = (x) => String(x.participation.value?.createdAt || x.participation.rkey || '')
   active.sort((a, b) => endOf(a) - endOf(b) || joined(a).localeCompare(joined(b)))
   return active[0] || null
+}
+
+/**
+ * The line under a challenge's name on Home's card: "Group challenge · 13
+ * days left", its days counted as Groups counts them (`space` when it is in one).
+ */
+export function challengeMeta(v, { space = false, now = new Date() } = {}) {
+  const kind = space ? 'Group challenge' : v?.visibility === 'public' ? 'Public challenge' : 'Challenge'
+  return [kind, whenWords(v, now)].filter(Boolean).join(' · ')
 }
 
 /** A figure counted in days, as words: "1 day", "5 days" (a streak, a board of days logged). */
