@@ -331,6 +331,7 @@ await group('nav · tabForPath', () => {
     ['/settings/blocked', 'you'],
     ['/settings/spaces', 'you'],
     ['/settings/invites', 'you'],
+    [nav.DELETE_ACCOUNT_PATH, 'you'],
     ['/friends/groups/new-group', 'friends'],
     ['/notifications', 'you'],
     ['/achievements', 'you'],
@@ -385,6 +386,7 @@ await group('pageTransition · which way a route change moves', async () => {
     ['/profile', '/settings', 'PUSH', 'forward'],
     ['/settings', '/settings/blocked', 'PUSH', 'forward'],
     ['/friends', mira, 'PUSH', 'forward'],
+    ['/settings', nav.DELETE_ACCOUNT_PATH, 'PUSH', 'forward'],
     ['/profile/did:plc:mira', '/profile/did:plc:mira/followers', 'PUSH', 'forward'],
     [`${run}/history`, run, 'PUSH', 'back'],
     ['/settings', '/profile', 'POP', 'back'],
@@ -481,7 +483,21 @@ await group('gate · gatePhase', () => {
   ok(G({ store: empty, sync: { online: false } }) === 'ready', 'empty while offline: not first run')
   ok(G({ store: { ...empty, preferences: { value: { onboardedAt: 'x' } } } }) === 'ready', 'onboarded already')
   ok(G({ onboardingOpen: true }) === 'onboarding', 'a replay')
-  ok(gate.GATE_PHASES.length === 4, 'four phases')
+  ok(gate.GATE_PHASES.length === 6, 'six phases')
+
+  // Delete account (docs/design/account-deletion.md §4.2).
+  const D = (deletion, o) => G({ deletion: { note: null, clearing: null, flag: null, ...deletion }, ...o })
+  const out = { isReady: true, isAuthenticated: false }
+  ok(D({}) === 'ready' && D({}, { auth: out }) === 'signed-out', 'nothing deleted: as before')
+  ok(D({ flag: {} }) === 'deleting', 'a deletion begun: its page')
+  for (const store of [{ status: 'idle' }, { status: 'loading' }, empty, { ...empty, loadedAt: null }]) ok(D({ flag: {} }, { store }) === 'deleting', 'before the store loads, and never first run')
+  ok(D({ flag: {} }, { onboardingOpen: true, sync: { online: false } }) === 'deleting', 'offline, or with a replay asked for')
+  ok(D({ flag: {} }, { auth: { ...signedIn, needsSignIn: true, offline: true } }) === 'deleting', 'with the sign-in ended, or our server unreachable')
+  ok(D({ flag: {} }, { auth: out }) === 'signed-out', 'signed out it waits: the sign-in says so')
+  ok(D({ clearing: ME }) === 'deleting' && D({ clearing: ME }, { auth: out }) === 'deleting', 'a device that hasn’t let go of everything, whoever is in')
+  for (const o of [{}, { auth: out }, { store: empty }, { store: { status: 'idle' } }]) ok(D({ note: {}, flag: {}, clearing: ME }, o) === 'deleted', 'Done until it is read, whoever is in')
+  ok(D({ note: {}, flag: {}, clearing: ME }, { auth: { isReady: false } }) === 'booting', 'and nothing before the session is known')
+  for (const p of gate.GATE_PHASES) ok(gate.phaseHolds(p) === (p === 'deleting' || p === 'deleted'), `${p}: the app ${p.startsWith('delet') ? 'holds still' : 'goes on'}`)
 })
 
 await group('gate · signedOutView (what a signed-out address draws)', () => {
@@ -505,6 +521,7 @@ await group('gate · signedOutView (what a signed-out address draws)', () => {
     [nav.trackerPath(SPACE_RUN), 'sign-in'],
     ['/profile', 'sign-in'],
     ['/profile/edit', 'sign-in'],
+    [nav.DELETE_ACCOUNT_PATH, 'sign-in'],
     ['/profile/Edit', 'sign-in'],
     ['/profile/%45dit', 'sign-in'],
     ['//profile/did:plc:mira', 'sign-in'],
@@ -520,7 +537,7 @@ await group('gate · signedOutView (what a signed-out address draws)', () => {
   const out = { isReady: true, isAuthenticated: false }
   ok(gate.gatePhase({ auth: out, store: { status: 'idle' }, sync: { online: true }, onboardingOpen: false }) === 'signed-out', 'signed out, the store never started: signed-out')
   ok(gate.gatePhase({ auth: out, store: { status: 'idle' }, sync: { online: false }, onboardingOpen: true }) === 'signed-out', 'offline or with a replay asked for: still signed-out')
-  ok(gate.GATE_PHASES.length === 4 && gate.GATE_PHASES.includes('signed-out'), 'no phase of its own for a public page')
+  ok(!gate.GATE_PHASES.includes('public') && gate.GATE_PHASES.includes('signed-out'), 'no phase of its own for a public page')
 })
 
 await group('gate · flowBootShape', () => {

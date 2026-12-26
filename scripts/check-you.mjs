@@ -6,7 +6,7 @@
  * utils/exportData.js (Download my data and one tracker's CSV, P6.17),
  * utils/agentInstructions.js#loggableTrackers (which trackers Agent access
  * names) and hooks/useYouBack.js#backParent (where a page under You says
- * Back goes). Units (D-24, D-25, P8.1): the Units row's words and choices,
+ * Back goes). Delete account: its row and the policy's lines. Units (D-24, D-25, P8.1): the Units row's words and choices,
  * utils/measureRecord.js#cleanMeasure (a measure only where it measures),
  * a measured guardrail's message, a measured tracker's CSV and its Agent
  * access guidance, and the store's units actions (setUnits, a create, a
@@ -79,6 +79,10 @@ const MP = await import('../mcp/src/privacy.js')
 const { FIXTURE_VARIANTS } = await import('./preview/fixture.mjs')
 const { foreignCopy } = await import('../src/utils/trackerPage.js')
 const W = await import('../src/utils/workout.js')
+const AD = await import('../src/utils/accountDeletion.js')
+const AD_NAV = await import('../src/app/nav.js')
+const LG = await import('../src/constants/legal.js')
+const APP = await import('../src/constants/app.js')
 
 let failed = 0
 let passed = 0
@@ -556,6 +560,42 @@ check('the Units row sits after Theme on You and Settings; its sheet writes thro
   ok(/<UnitsSheet open=\{sheet === 'units'\} onClose=\{close\} preferences=\{p\} \/>/.test(src), 'the Units row opens its sheet')
   ok(/function UnitsSheet\(/.test(src) && /title="Units"\s+footer=/.test(src) && /<ChoiceGroup legend="Units" hideLegend value=\{shown\} onChange=\{\(v\) => setUnits\(v\)\}>/.test(src), 'the sheet: no description, no note; a choice writes')
   ok(/const chosen = options\.some\(\(o\) => o\.value === preferences\?\.units\)/.test(src) && /const pick = !chosen && o\.value === shown \? \(\) => setUnits\(o\.value\) : undefined/.test(src) && /onKeyUp=\{pick && \(\(e\) => e\.key === ' ' && pick\(\)\)\}/.test(src), 'until chosen, a press (a click or Space) on the shown default writes it; nothing else does')
+})
+
+check('Delete account is the last row of Your account, and on Settings alone', () => {
+  const src = readFileSync(new URL('../src/screens/settings/SettingsRows.jsx', import.meta.url), 'utf8')
+  const rows = [...src.matchAll(/^    (.*?)\{ id: '(\w+)', group: 'account', title: ([^,]+),(.*)$/gm)].map(([, before, id, title, rest]) => ({ before, id, title, rest }))
+  eq(rows.map((r) => r.id), ['accounts', 'notifications', 'blocked', 'data', 'agent', 'deleteAccount'], 'Your account')
+  const row = rows.at(-1)
+  eq([row.before, row.title], ['full ? ', 'DELETE_WORDS.row'], 'only on the full list')
+  ok(/href: DELETE_ACCOUNT_PATH \} : null/.test(row.rest) && !/value|dialog/.test(row.rest), 'it opens its page, and says nothing more')
+  const file = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8')
+  ok(!/<SettingsList[^>]*\bfull\b/.test(file('screens/you/You.jsx')) && /\bfull\b/.test(file('screens/settings/Settings.jsx')), 'Settings is the full list, You isn’t')
+  const { DELETE_ACCOUNT_PATH } = AD_NAV
+  eq([AD.DELETE_WORDS.row, DELETE_ACCOUNT_PATH, B.backParent('settings', '/settings')?.path ?? '/settings'], ['Delete account', '/settings/delete-account', '/settings'], 'its name, its address, and the way back')
+})
+
+check('the policy says what deleting does (account-deletion.md §15.1), and links the page', () => {
+  const all = (doc) => doc.flatMap(([, x]) => x).join('\n')
+  const privacy = all(LG.PRIVACY)
+  const terms = all(LG.TERMS)
+  for (const line of [
+    'you can delete a tracker, an entry, or your {app} data as a whole (Settings, under [[Delete account|/settings/delete-account]]). Copies other services already made may remain.',
+    'Deleting your {app} data deletes the reports you sent, but not those others sent about you.',
+    'or the account itself is deleted, deactivated, suspended or taken down, we remove our copy once the network tells us, or within a month if your account host stops answering.',
+    'Deleting your {app} data clears that account from the device you do it on, and from your other devices the next time they connect while signed in. On a device you’ve signed out of, forget the account in Accounts.',
+    'Delete your {app} data in Settings, under [[Delete account|/settings/delete-account]]: your records, what our server keeps under your account, and the copy on your device. The same page opens your account host’s own, where you can delete the whole account.',
+    'Ask us what we hold about you, or to delete any one thing we keep, through the [[Contact page|/contact]].',
+    'When you delete a record or your account, we remove our copy once the network tells us.',
+    'When you delete your {app} data we take your account ID off them, and keep a mark that they ended for a year, so your other devices can clear themselves.',
+    'Those you sent go when you delete your {app} data.',
+    'and delete the rest after 90 days.',
+  ])
+    ok(privacy.includes(line), `the policy lost “${line.slice(0, 60)}…”`)
+  ok(terms.includes('sign out, or delete your data in Settings under Delete account. Support bought through the App Store or Patreon goes on until you cancel it there.'), 'the terms')
+  eq((privacy.match(/\/settings\/delete-account/g) || []).length, 2, 'the page is linked twice')
+  ok(!/you can ask us to delete one you sent/.test(privacy), 'nothing it does itself is still by asking')
+  eq(LG.CONTACT_EMAIL, APP.CONTACT_EMAIL, 'one address')
 })
 
 check('cleanMeasure: a measure only where it measures (P8.1 rule 3)', () => {

@@ -38,6 +38,7 @@ import {
   goesLines,
   longLine,
   openHostWords,
+  spacesForWords,
   spacesNamedBy,
   staysLines,
   wholeAccountWords,
@@ -52,24 +53,18 @@ const outside = { target: '_blank', rel: 'noopener noreferrer' }
 
 /** The spaces of the account as the words need them; a group's people are read here. */
 function useSpacesFor(did, store) {
-  const { personal, groups, membersBySpace, membersRead, labelsBySpace } = useSpaces()
-  const mine = groups.filter((g) => g.mine)
-  const print = mine.map((g) => g.uri).join(' ')
+  const state = useSpaces()
+  const print = state.groups
+    .filter((g) => g.mine)
+    .map((g) => g.uri)
+    .join(' ')
   useEffect(() => {
     for (const uri of print ? print.split(' ') : []) {
       loadMembers(uri).catch(() => {})
       loadSpaceLabel(uri).catch(() => {})
     }
   }, [print])
-  return {
-    any: !!personal || groups.length > 0 || spacesNamedBy(store).length > 0,
-    theirs: groups.some((g) => !g.mine),
-    mine: mine.map((g) => ({
-      name: labelsBySpace[g.uri] || '',
-      read: membersRead[g.uri] !== undefined,
-      people: membersRead[g.uri] ? new Set([did, ...(membersBySpace[g.uri] || []).map((m) => m.did)]).size : null,
-    })),
-  }
+  return spacesForWords(state, { did, named: spacesNamedBy(store) })
 }
 
 function Lines({ items, id }) {

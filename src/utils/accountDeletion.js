@@ -283,6 +283,26 @@ export function spacesNamedBy(state = {}) {
   return [...out]
 }
 
+/**
+ * The account's spaces as the words need them, from the spaces store's state:
+ * `{ any, theirs, mine: [{ name, people, read }] }`. A group's `people` count
+ * the owner, and are null when they couldn't be read; `read` is false while
+ * nobody has looked yet.
+ */
+export function spacesForWords({ personal = null, groups = [], membersBySpace = {}, membersRead = {}, labelsBySpace = {} } = {}, { did, named = [] } = {}) {
+  return {
+    any: !!personal || groups.length > 0 || named.length > 0,
+    theirs: groups.some((g) => !g.mine),
+    mine: groups
+      .filter((g) => g.mine)
+      .map((g) => ({
+        name: labelsBySpace[g.uri] || '',
+        read: membersRead[g.uri] !== undefined,
+        people: membersRead[g.uri] ? new Set([did, ...(membersBySpace[g.uri] || []).map((m) => m.did)]).size : null,
+      })),
+  }
+}
+
 /* ==========================================================================
    When it can't go on (§5.2, §5.4)
    ========================================================================== */
