@@ -1193,7 +1193,7 @@ export function subscribeSpaces() { return () => {} }
   const refused = (code, message = code) => Object.assign(new Error(message), { status: 400, code })
   // A host that keeps each record's cid and refuses a put whose `swapRecord`
   // isn't it (null: there must be no record), as the reference PDS does.
-  const host = { rows: new Map(), puts: [], reads: 0, n: 0, onPut: null, blind: false }
+  const host = { rows: new Map(), puts: [], reads: 0, n: 0, onPut: null, blind: false, away: false }
   const write = (collection, rkey, value) => host.rows.set(`${collection}/${rkey}`, { cid: `bafy${++host.n}`, value: structuredClone(value) })
   const held = (rkey) => host.rows.get(`${CHECKIN}/${rkey}`)?.value
   const repo = {
@@ -1204,6 +1204,7 @@ export function subscribeSpaces() { return () => {} }
     getRecord: async ({ collection, rkey }) => {
       const r = host.rows.get(`${collection}/${rkey}`)
       if (collection === CHECKIN) host.reads++
+      if (collection === CHECKIN && host.away) throw Object.assign(new Error('Not Found'), { status: 404 })
       if (!r) throw refused('RecordNotFound')
       return { data: { uri: `at://${ME}/${collection}/${rkey}`, value: structuredClone(r.value), ...(host.blind ? {} : { cid: r.cid }) } }
     },
@@ -1283,6 +1284,19 @@ export function subscribeSpaces() { return () => {} }
     host.onPut = null
     await store.flush()
     ok(held(first.rkey).answered.includes(T('stretch')) && held(first.rkey).answered.length === 5 + n && !ops.size, 'the next pass sends it, merged with them all')
+
+    // A read that fails and says nothing of the record: none is written over, one that isn't there is.
+    host.away = true
+    const before = structuredClone(held(first.rkey))
+    await store.answerOccurrence(first.rkey, T('sleep'))
+    await store.flush()
+    ok(JSON.stringify(held(first.rkey)) === JSON.stringify(before) && ops.size === 1, 'a record that couldn’t be read is never written over: the answer waits')
+    const second = await store.startOccurrence('evening', TODAY, 2)
+    await until(() => held(second.rkey))
+    ok(!!held(second.rkey), 'one that isn’t there is written')
+    host.away = false
+    await store.flush()
+    ok(held(first.rkey).answered.includes(T('sleep')) && held(first.rkey).answered.length === 6 + n && !ops.size, '…and it goes, merged, once the host answers')
 
     // A host that gives no cid takes the put as it always did.
     host.blind = true
