@@ -270,20 +270,6 @@ nonisolated final class PrimitivesTests: XCTestCase {
         XCTAssertFalse(stretch["Yes"].isSelected)
     }
 
-    /// Where an element is once its page has stopped moving: the gallery is
-    /// still finding its group when the first frame is up.
-    @MainActor private func settled(_ element: XCUIElement) -> CGRect {
-        var frame = element.frame
-        for _ in 0..<20 {
-            _ = element.waitForNonExistence(timeout: 1)
-            let next = element.frame
-            if next == frame { return frame }
-            frame = next
-        }
-        XCTFail("the page is still moving")
-        return frame
-    }
-
     // MARK: Friends
 
     @MainActor func testALikeAndAReply() {

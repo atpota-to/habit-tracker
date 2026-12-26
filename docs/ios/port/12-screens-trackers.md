@@ -2563,7 +2563,9 @@ in the tracker's colour with its glyph at 22. Top to bottom, 16 pt apart
    releases it (23's `Platform/PickedFiles.swift`, `PickedFiles.read`,
    returning 09's `[WorkoutFileBytes]`) and hands the bytes to 09's
    `WorkoutFileReader.read` (the `routeFiles.readWorkoutFiles` port): 09
-   starts at the bytes. The same file may be chosen again. Both run off
+   starts at the bytes. The same file may be chosen again. A press while
+   `isPresented` is still true means the picker went without saying so: it is
+   set anew, or no press would bring another. Both run off
    the main actor in `@concurrent` functions (00 §6.1, C-199; the
    web's Web Worker), and only previews come back: never the full track.
 2. **The status** beside it: while reading, visibly, `Reading 1 file` /
@@ -4858,8 +4860,8 @@ form keeps its draft only while on screen).
   of its {n} entr{y|ies}, saved to this device.` / `Nothing logged yet, so
   nothing to export.` (project: `A file of its {n} step(s), saved to this
   device.` / `No steps yet, so nothing to export.`). Natively: build the
-  file with TrackerKit `ExportData` and offer it through `ShareLink` /
-  `.fileExporter` (Save to Files, AirDrop). The CSV is built with the
+  file with TrackerKit `ExportData` and offer it through `ShareLink`
+  (Save to Files, AirDrop). The CSV is built with the
   store's `partsState` (05 `exportData.exportTrackerCsv(…, partsState:)`),
   so a form's private columns are joined in. Both files are built from
   the stored rows (02's `entriesByTracker`), never from the heart rate
@@ -5487,7 +5489,7 @@ that sheet is answered, and nothing if it is put away.
 | Tracker page | the solid hero under a transparent navigation bar; the foot as a bottom safe-area bar with the tab bar hidden; history rows swipe to `Delete` / `Edit`; month grid swipe and adjustable action; photo viewer paging with pinch to zoom |
 | Timer | a Live Activity and Dynamic Island for the running clock, a Control Center control and a widget to Start / Stop (owned by the App Intents port file; they call `ClockActions`) |
 | Game | the idle timer disabled while scoring (the web's wake lock) |
-| Settings | ⌘S saves; `.navigationBarBackButtonHidden(dirty)` + the leave question; export through `ShareLink` / `.fileExporter`; the Metrics list in `List` edit mode with drag to reorder, keeping Move up / Move down as accessibility actions with the same announcement (§10.6.1); the Measures, Unit and Sport selects as `Picker`s in a `Menu` |
+| Settings | ⌘S saves; `.navigationBarBackButtonHidden(dirty)` + the leave question; export through `ShareLink`; the Metrics list in `List` edit mode with drag to reorder, keeping Move up / Move down as accessibility actions with the same announcement (§10.6.1); the Measures, Unit and Sport selects as `Picker`s in a `Menu` |
 | New tracker | `fullScreenCover` with `.interactiveDismissDisabled(hasDraft)`; Return submits the step; ⌘. / Esc cancels; the Sport grid scrolled into view with `ScrollViewReader` as it appears (§11.3) |
 | Everywhere | `.sensoryFeedback` (`.success` when a toggle is done or a tracker is made, `.impact(.light)` on a step or quick pick, `.selection` on a cricket mark), honouring `preferences.haptics` |
 

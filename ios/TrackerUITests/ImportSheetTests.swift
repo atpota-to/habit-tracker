@@ -30,7 +30,10 @@ nonisolated final class ImportSheetTests: XCTestCase {
         XCTAssertTrue(button.waitForExistence(timeout: 60))
         button.tap()
         XCTAssertTrue(app.staticTexts["Import runs"].waitForExistence(timeout: 10))
-        app.buttons["Choose files"].tap()
+        let choose = app.buttons["Choose files"]
+        // No sheet takes a press while it is still on its way up.
+        _ = settled(choose)
+        choose.tap()
         // The system's own name for it, which nothing of the app's has. Another
         // process draws it, and a busy Mac is slow to start that.
         XCTAssertTrue(app.otherElements["Browse View (Picker)"].waitForExistence(timeout: 60))

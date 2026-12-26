@@ -3960,10 +3960,19 @@ the entries as their public records, then each row's private part in
 `entryParts` and each area's in `folderParts` (05's
 `ExportData.exportDocument`, its key order), so the whole account is in
 it and nothing private is merged into a public record.
-iOS: `ExportData.allJson(store)` (TrackerKit) written to a temporary
-`tracker-data.json`, then `.fileExporter` (Save to Files) or a `ShareLink`;
-on success toast `Saved tracker-data.json to this device.` and close; a
-throw toasts `Couldn’t make the file. Try again.`
+iOS: `ExportData.exportAllFile(_:now:)` (TrackerKit) handed to
+`.savesFile($file, onSaved:onFailure:)` (`Tracker/App/FileSaver.swift`), which
+asks with the system's own picker, `UIDocumentPickerViewController(forExporting:)`
+(never `asCopy: true`: its Keep Both then writes over the older file); on
+success toast `Saved tracker-data.json to this device.` and
+close; a throw toasts `Couldn’t make the file. Try again.`; a Cancel says
+nothing. The picker takes a file, so one is written to `tmp/exports/` while it
+is up and removed however it ends; one left by a run cut short goes at the next
+launch or when the account changes (`ExportFile.clearSent`). Not
+`.fileExporter`: it writes a copy of its own to the temporary folder and leaves
+it there after a Cancel, and once its picker has gone without saying so
+`isPresented` stays true and no press brings another. The picker sometimes comes
+without the bar that holds the file's name (iOS 27.2's simulator, in any app).
 
 ### 12.10 Sign out (`SignOut.jsx`)
 
@@ -4045,11 +4054,11 @@ repo, with this app not in between (the `mcp/` server is the other route).
   - Copy: `UIPasteboard.general.string = AgentInstructions.build(ctx)`;
     toast `Copied the instructions.` and close; a throw toasts `Couldn’t
     copy them. Download the file instead.` (error).
-  - Download: `AgentInstructions.skillFile(ctx)` written to a temporary
-    `SKILL.md` (`text/markdown`), then `.fileExporter` (Save to Files) or a
-    `ShareLink`; on success toast `Saved SKILL.md to this device.` and
-    close; a throw toasts `Couldn’t make the file. Try again.` (error). The
-    file is made on this device; nothing is sent.
+  - Download: `AgentInstructions.skillFile(ctx)` (`SKILL.md`,
+    `text/markdown`) handed to `.savesFile` as Your data's is (§12.9); on
+    success toast `Saved SKILL.md to this device.` and close; a throw toasts
+    `Couldn’t make the file. Try again.` (error). The file is made on this
+    device; nothing is sent.
 - Once a Try again lands, focus goes to `Download SKILL.md`.
 
 ### 12.12 Delete account (Settings only; web D-32, 00 C-258)
@@ -5703,3 +5712,10 @@ real VoiceOver has been heard on them.
 the reader's signs (00 C-274), Sign out, whose second press on "Sign out again
 to discard it." counts after the same 0.6 s (03 §3.4), and `fmtDate`,
 `windowText`, `whenText` and `challengeWindow`, which are gone (06 §2.25).
+
+## Update log (2026-12-26: keeping a file)
+
+§12.9 and §12.11: the app presents the system's picker itself and removes the
+file it wrote for it; `.fileExporter` left the account's in the temporary folder.
+Suites: `FileSaverTests` and, in the simulator,
+`SettingsTests.testDownloadAsksWhereToKeepTheFile`.
