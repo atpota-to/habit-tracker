@@ -147,6 +147,18 @@ import TrackerKit
         #expect(made == 5)
     }
 
+    /// The phone's region changed and nothing else: its units are the account's.
+    @Test func keptWordsAreInTheRegionsFigures() async throws {
+        let desk = try await Desk("default", "-units", "metric"), clock = Abroad(desk.container.clock), now = desk.now
+        let tab = TrackersViewModel(store: desk.store, sync: desk.container.sync, device: desk.container.device, router: desk.container.router, clock: clock)
+        let kept = KeptWords<TileModel>()
+        func mood() throws -> String { kept.words(for: tab.facts(try desk.tracker("Mood"), now: now)) { tab.tile($0, now: now) }.meta }
+        let before = try mood()
+        #expect(before.hasPrefix("Average 3.3"))
+        try clock.go(to: "Europe/London", locale: "de_DE")
+        #expect(try mood() == before.replacing("3.3", with: "3,3"))
+    }
+
     // MARK: One tap (§2.5)
 
     @Test func tapsThatWriteAtOnce() async throws {

@@ -69,6 +69,17 @@ import TrackerKit
         #expect(before == "393" && after == "394")
     }
 
+    /// The phone's region changed and nothing else: its units are the account's.
+    @Test func aTileIsInTheRegionsFigures() async throws {
+        let desk = try await Desk("Weekly review", "-units", "metric"), clock = Abroad(desk.container.clock)
+        let model = DashboardViewModel(
+            board: desk.board, store: desk.store, router: desk.container.router, toasts: desk.container.toasts, clock: clock)
+        func mood() -> String? { model.charts(on: desk.board, now: desk.now).first { $0.tile.heading == "Mood" }?.tile.value }
+        #expect(mood() == "3.3")
+        try clock.go(to: "Europe/London", locale: "de_DE")
+        #expect(mood() == "3,3")
+    }
+
     // MARK: Arrange
 
     @Test func arranging() async throws {
