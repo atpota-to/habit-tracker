@@ -163,7 +163,7 @@ private struct TrackerSettingsForm: View {
             if let removing {
                 let ask = SettingsWords.confirmRemoval(removing)
                 ConfirmSheet(
-                    title: ask.title, message: ask.detail, keep: ConfirmAnswer(ask.keep) { self.removing = nil },
+                    title: ask.title, message: ask.detail, keep: ConfirmAnswer(ask.keep) { await save(confirmed: true); self.removing = nil },
                     confirm: ConfirmAnswer(ask.go) {
                         await save(confirmed: true)
                         self.removing = nil

@@ -3375,8 +3375,9 @@ Units.systemFromPreference(preferences?.value["units"]?.stringValue, locale:
 clock.locale), did: did)`. A view that reads it re-renders when the Units
 setting or the account changes. A device-region change is picked up by
 `localeChanged()`, which the app calls on
-`NSLocale.currentLocaleDidChangeNotification` (§3.9): it bumps an observed
-counter that `unitsViewer` reads, so the views re-read. That re-read is a
+`NSLocale.currentLocaleDidChangeNotification` and `NSSystemTimeZoneDidChange`
+(§3.9): it bumps an observed counter that `unitsViewer` and `viewsClock`
+read, so the views re-read. That re-read is a
 difference from the JS (§2.25 quirk 36), which 07 accepts. `setUnits(_
 system: UnitSystem)` takes the enum, so the invalid case cannot be called;
 a raw string from an App Intent goes through `UnitSystem(rawValue:)` first
@@ -4375,7 +4376,10 @@ public final class TrackerStore {
   // ---- units (P8.1; §2.27) ----
   public var unitsViewer: UnitsViewer { get }                        // observed: preferences.units, did, the locale counter
   public func setUnits(_ system: UnitSystem) async                   // savePreferences(["units": .set(.string(system.rawValue))])
-  public func localeChanged()                                         // NSLocale.currentLocaleDidChangeNotification (§3.9)
+  public func localeChanged()                                         // the phone's locale or time zone changed (§3.9)
+  public var viewsClock: any StoreClock { get }                       // observed: `clock`, given again after localeChanged(); what the views read
+  public var locale: Locale { get }                                   // viewsClock's
+  public var timeZone: TimeZone { get }                               // viewsClock's
 
   // ---- challenges / social / dashboards ----
   @discardableResult public func createChallenge(_ fields: JSONObject = [:], space: String? = nil) -> RepoRecord?   // nil: no account
@@ -4846,8 +4850,9 @@ What a sign-out of another account removes and keeps: §2.30.
   which is synchronous in Swift: call them inline after the `set`.
 - P8.1, P8.4, P8.6: `unitsViewerSig` has no Swift counterpart
   (`unitsViewer` is computed, §2.27); a `localeRevision: Int` (observed)
-  is bumped by `localeChanged()` and read by `unitsViewer`, so the views
-  re-read on a region change. The cached `AreaPartsState` of the JS
+  is bumped by `localeChanged()` and read by `unitsViewer` and
+  `viewsClock`, so the views re-read when the region or the time zone
+  changes. The cached `AreaPartsState` of the JS
   (`_areaPartsState`) needs none (a value compared with `==`).
   `heldEntryRkeys` keeps its cache (`(revision: Int, map: [String:
   String])`, `@ObservationIgnored`) keyed on an `entriesRevision` counter
@@ -5133,11 +5138,13 @@ already running (`_syncing`) answers `{ ok: false }` at once.
   reader (§1.17). A toast with `leaving == true` is drawn fading out (10's
   `--dur-fade`, none under Reduce Motion), takes no focus or touches
   (`.allowsHitTesting(false)`, hidden from VoiceOver) and is never held.
-- **Locale** (P8.1): `AppContainer` observes
-  `NSLocale.currentLocaleDidChangeNotification` (and the scene becoming
-  active) and calls `store.localeChanged()` on the main actor, so
-  `unitsViewer` re-reads the device's region when Units follows it (07
-  C-156). `SystemStoreClock.locale` reads `Locale.current` on each
+- **Locale and time zone** (P8.1): `AppContainer` observes
+  `NSLocale.currentLocaleDidChangeNotification` and
+  `NSSystemTimeZoneDidChange` (and the scene becoming active) and calls
+  `store.localeChanged()` on the main actor, so `unitsViewer` re-reads the
+  device's region when Units follows it (07 C-156), and `viewsClock`, which
+  `AppRootView` hands down as `\.storeClock`, `\.locale` and `\.timeZone`,
+  gives every view the new ones (00 C-122). `SystemStoreClock.locale` reads `Locale.current` on each
   call.
 - **Router** (`router.js`): 13's `@Observable AppRouter` (00 §3.14,
   `App/AppRouter.swift`) owning the paths and the selected tab; non-view
@@ -7323,7 +7330,9 @@ Rulings:
   Units.systemFromPreference(preferences units, locale: clock.locale),
   did: did)`, reading an observed `localeRevision` that `localeChanged()`
   bumps; `AppContainer` (00 §3.15; was `StoreBootstrap`) calls `localeChanged()` on
-  `NSLocale.currentLocaleDidChangeNotification` (02 §2.27, §3.9).
+  `NSLocale.currentLocaleDidChangeNotification` and
+  `NSSystemTimeZoneDidChange` (02 §2.27, §3.9). `viewsClock`, `locale` and
+  `timeZone` read the same revision.
   `setUnits(_:)` takes `UnitSystem`. Why: 07's C-156 removes the JS
   registry; this is the store half of it, with no stored copy to go stale
   (the JS caches by `pref|did`, quirk 36, Q15).

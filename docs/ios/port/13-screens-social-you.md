@@ -2077,8 +2077,9 @@ the profile head.
   member's repo (`GroupChallenges.load(space)`, port of
   `useGroupsChallenges.loadGroupChallenges`: the BFF's `/spaces/read` for
   the challenge collection; cached per space; a failed read keeps what it
-  had and says `error`); your own records in the space (the store's) are
-  folded in so a fresh one shows before the read.
+  had and says `error`, a partial one what it couldn't read again, C-247);
+  your own records in the space (the store's) are folded in so a fresh one
+  shows before the read.
 - **`ChallengeDiscoveryModel`** (port of `useChallengeDiscovery`):
   `challengeService.loadOpenChallenges(exclude: listed URIs, blocked:
   BlockSet.both, viewerDid:, limit: 6, now: storeClock.now())` (AV):
@@ -2509,8 +2510,9 @@ space read needs a session): it is the unavailable page's `members` case
   next time. Public challenges read are kept on this device per account
   (they are public records) so a joined one opens offline.
 - One in a group space: read across the group's members
-  (`GroupChallenges.load(space)`); only a whole, successful read of the
-  group says it is gone.
+  (`GroupChallenges.load(space)`, the one copy the page, the lists and Home
+  show: 00 C-247); only a whole, successful read of the group says it is
+  gone, and a partial one keeps what it had before and couldn't read again.
 - One read per URI per session unless `retry()`; deduped while in flight.
 - `{ challenge, local, loading, missing, unreachable, members, retry }`:
   `members` is true when signed out and the URI is in a space (nothing is

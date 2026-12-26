@@ -110,7 +110,7 @@ struct HomeSetUpCheckin: View {
     @Environment(AppRouter.self) private var router
 
     var body: some View {
-        Button("Set up a check-in") { router.openCheckinSetup() }
+        Button("Set up a check-in") { router.openCheckins() }
             .buttonStyle(.concept(.text, size: .sm, iconEnd: .chevronRight))
             // Its word lines up with the headings; the button brings 8 of its own.
             .padding(.leading, layout == .phone ? -2 : -Space.s2)

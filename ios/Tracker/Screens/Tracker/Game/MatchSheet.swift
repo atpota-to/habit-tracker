@@ -69,6 +69,6 @@ struct MatchSheet: View {
 
     private func save(_ session: EntryRef, who: String?, result: GameResult?) {
         if let who, !matches.setOpponent(tracker, session, who).ok { return }
-        if let result { matches.setResult(tracker, matches.match(rkey, of: tracker) ?? session, result) }
+        if let result, result != .draw { matches.setResult(tracker, matches.match(rkey, of: tracker) ?? session, result) }
     }
 }
