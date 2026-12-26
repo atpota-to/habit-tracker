@@ -39,6 +39,9 @@ import Testing
             /// What was asked with each account's sessions, and which of it waits.
             var asked: [String: Int] = [:]
             var holdRequest: (did: String, number: Int, gate: FakeStoreServices.Gate)?
+            var holdPage: (did: String, collection: String, gate: FakeStoreServices.Gate)?
+            /// Reads of one account's records with another's session.
+            var crossed: [String] = []
         }
 
         private let state = Mutex(State())
@@ -99,6 +102,18 @@ import Testing
             state.withLock { $0.holdRequest = (did, ($0.asked[did] ?? 0) + n, gate) }
             return gate
         }
+
+        /// The next page of `did`'s records of `collection` waits at its host
+        /// until the gate opens.
+        func holdPage(of collection: String, as did: String) -> FakeStoreServices.Gate {
+            let gate = FakeStoreServices.Gate()
+            state.withLock { $0.holdPage = (did, collection, gate) }
+            return gate
+        }
+
+        /// Every read of one account's records that came with another's
+        /// session, `token method repo`.
+        var crossed: [String] { state.withLock { $0.crossed } }
 
         /// Each write asked for since the last time, `token put collection/rkey`.
         func takeWrites() -> [String] {
@@ -177,6 +192,14 @@ import Testing
             do {
                 guard request.method == .POST else {
                     let items = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                    let named = Dictionary(items.map { ($0.name, $0.value ?? "") }) { $1 }
+                    let gate = state.withLock { state in
+                        if let repo = named["repo"], repo != did { state.crossed.append("\(token) \(nsid) \(repo)") }
+                        guard let hold = state.holdPage, hold.did == did, hold.collection == named["collection"] else { return nil as FakeStoreServices.Gate? }
+                        state.holdPage = nil
+                        return hold.gate
+                    }
+                    try await gate?.wait()
                     return try Self.success(try await host.query(nsid, params: items.map { item in
                         (item.name, item.value.map { value in Int(value).map(QueryValue.int) ?? .string(value) })
                     }, atprotoProxy: nil))

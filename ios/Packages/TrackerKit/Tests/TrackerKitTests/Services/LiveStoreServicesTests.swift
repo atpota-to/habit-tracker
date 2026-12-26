@@ -30,7 +30,46 @@ struct LiveStoreServicesTests {
          ("repo.putRecord", { _ = try await $0.sendComposedPost(did: did, post: ComposedPost(message: "Hi")) })]
     }
 
+    /// Every read the store makes, of `did`'s.
+    private static func reads(_ did: String) -> [(String, (LiveStoreServices) async throws -> Void)] {
+        let connection = ConnectionConfig(raw: ["collection": "a.b.c", "metric": "count"])
+        return [("loadTrackers", { _ = try await $0.loadTrackers(did: did, substrate: .number) }),
+                ("loadEntriesByTracker", { _ = try await $0.loadEntriesByTracker(did: did) }),
+                ("loadOwnCollection", { _ = try await $0.loadOwnCollection(did: did, collection: .follow) }),
+                ("loadOwnCollection, check-ins", { _ = try await $0.loadOwnCollection(did: did, collection: .checkin) }),
+                ("loadSingleton", { _ = try await $0.loadSingleton(did: did, collection: .preferences) }),
+                ("loadBskyProfileRecord", { _ = try await $0.loadBskyProfileRecord(did: did) }),
+                ("getRecord", { _ = try await $0.getRecord(did: did, collection: entry, rkey: "1") }),
+                ("listForeignRecords", { _ = try await $0.listForeignRecords(did: did, collection: "a.b.c", maxPages: 1) }),
+                ("previewConnection", { _ = try await $0.previewConnection(did: did, connection: connection, scale: 0) }),
+                ("listRepoCollections", { _ = await $0.listRepoCollections(did: did) }),
+                ("fetchSampleFields", { _ = await $0.fetchSampleFields(did: did, collection: "a.b.c") }),
+                ("loadSpaceBundle", { _ = await $0.loadSpaceBundle(did: did, space: space) })]
+    }
+
     // MARK: Which account
+
+    /// An account's load goes on for a moment after the app has left it. The
+    /// next one's host is never asked about it, least of all for its private
+    /// space; nor is anyone's once its own session is gone.
+    @Test func aReadGoesAsTheAccountItNames() async throws {
+        let rig = BFFRig(tokens: [Self.me: "tok", Self.other: "tok-b"], active: Self.me) { request in
+            guard request.path == "/oauth/proxy" else { return try MockTransport.Answer.json(BFFRig.session(Self.me)).get() }
+            return try MockTransport.Answer.json(["success": true, "data": ["uri": "at://1", "value": [:], "records": [], "collections": []]]).get()
+        }
+        _ = await rig.client.initialize()
+        let store = live(rig)
+        for (name, read) in Self.reads(Self.other) {
+            let before = rig.net.requests.count
+            try await read(store)
+            let sent = rig.net.requests.dropFirst(before)
+            #expect(!sent.isEmpty && sent.allSatisfy { $0.bearer == "tok-b" }, "\(name)")
+        }
+        await rig.client.signOutAccount(Self.other)
+        let before = rig.net.requests.count
+        for (_, read) in Self.reads(Self.other) { try? await read(store) }
+        #expect(rig.net.requests.count == before)
+    }
 
     @Test func aWriteGoesAsTheAccountItNames() async throws {
         let rig = await BFFRig.signedIn(Self.me, token: "tok", others: [Self.other: "tok-b"])
