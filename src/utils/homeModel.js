@@ -849,10 +849,7 @@ export function newWeekReadings({ trackers = [], entriesByTracker = {}, config =
       } else if (sub === 'number') {
         const scale = t.value?.scale || 0
         const sum = (set) => inSet(set).reduce((n, e) => n + fromStored(Number(e.value?.value) || 0, scale), 0)
-        const short = (n) => {
-          const s = figure(n, scale)
-          return scale > 0 && s.includes('.') ? s.replace(/\.?0+$/, '') : s
-        }
+        const short = (n) => (scale > 0 ? formatFixed(n, Math.min(scale, 3), { trim: true }) : figure(n, scale))
         const target = fromStored(Number(g.targetValue) || 0, scale)
         const unit = unitFor(t, target)
         // This week's figure as the tracker's row reads it ("0", "5.0"); the
