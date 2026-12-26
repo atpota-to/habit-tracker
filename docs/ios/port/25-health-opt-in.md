@@ -1687,22 +1687,22 @@ In `Store/TrackerStore+Health.swift` (02 file, 20 engine, this gate):
    record says `publish`. A workout tracker's view is 20's (C-209): a
    stored row is never replaced, and gains on this device only the `hr`
    and `hrMax` cells it lacks (display only, C-231).
-4. **The drain re-checks** at flush: a put of an entry record with `auto ==
-   true` whose tracker has an effective Health link is sent only if
+4. **The drain re-checks** at flush: a put of an entry record marked `origin:
+   "health"` is sent only if its tracker has an effective Health link and
    `HealthGate.publish` still says `.publish` (mode from the op's `backfill`);
    otherwise it is dropped with a log line (reason only). Deletes always go.
-   On a workout tracker only ops marked `origin: "health"` are re-checked
-   (C-210: a hand edit and a file import are `auto` there too), and
-   dropping an entry put also drops the part op queued with it (same rkey,
+   Only marked ops, on every tracker (C-210: a session with a note, a copy put
+   back with Undo, a hand edit of a row and a file import are `auto` too, and the
+   person's own), and dropping an entry put also drops the part op queued with it (same rkey,
    the personal space), so no private part lands for an entry that didn't. As
    built a queued copy is dropped too when it holds a column or a route that
    the tracker's settings no longer allow there.
 5. **Stopping purges** the outbox: stop copying, stop reading, unlink and
-   stop everything remove queued puts of that tracker's `auto` entries
+   stop everything remove that tracker's queued `origin: "health"` puts and
+   their part ops
    (`Outbox.removeQueued(where:) throws`, new beside 02's `delete(key:)`:
    one `{"del": key}` log line per op; §11.5), then enqueue the chosen
-   deletes. On a workout tracker, only the `origin: "health"` puts and
-   their part ops, and *Delete them* deletes the rows in `ledger.copied`
+   deletes. On a workout tracker *Delete them* deletes the rows in `ledger.copied`
    (02 `deleteRow`, which deletes a row's part only when the store holds
    it, never blind). A put the drain already sent cannot be recalled: it lands as
    one more copied entry, which *Delete them* also removes.

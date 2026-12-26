@@ -187,14 +187,14 @@ extension TrackerStore {
 
     /// Takes its queued copies out of the queue, each with its private part.
     /// One the drain has already sent can't be called back.
-    ///
-    /// - Parameter isMeant: which of them; nil: all.
-    func purgeHealthPuts(of uri: String, where isMeant: ((OutboxOp) -> Bool)? = nil) {
+    /// - Parameters:
+    ///   - isDone: a past copy isn't made another time either.
+    ///   - isMeant: which of them; nil: all.
+    func purgeHealthPuts(of uri: String, isDone: Bool = false, where isMeant: ((OutboxOp) -> Bool)? = nil) {
         guard let did else { return }
-        // Of one that is gone, only what the pass queued.
-        let isWorkout = currentTracker(uri).map(Workout.isWorkout) ?? true, queued = outbox.ops(for: did)
+        let queued = outbox.ops(for: did)
         let puts = queued.filter { op in
-            guard isHealthPut(op, isWorkout: isWorkout), op.record?["tracker"]?.stringValue == uri else { return false }
+            guard isHealthPut(op), op.record?["tracker"]?.stringValue == uri else { return false }
             return isMeant?(op) ?? true
         }
         guard !puts.isEmpty else { return }
@@ -209,7 +209,7 @@ extension TrackerStore {
         for op in puts { journal.flushed(op, dropped: true) }
         for part in parts { dropHeldPart(part) }
         health.ledger.uncopied(Set(puts.map(\.rkey)), from: uri)
-        pastTakenOut(puts, of: uri)
+        if !isDone { pastTakenOut(puts, of: uri) }
         // A past copy was never anything but new, so without it there is no row.
         let past = Set(puts.filter(\.isPastCopy).map(\.rkey))
         if !past.isEmpty {
@@ -225,7 +225,7 @@ extension TrackerStore {
     /// days may be copied again, and those done with begin after them (26
     /// §4.5). A workout's key in the ledger says the same.
     private func pastTakenOut(_ puts: [OutboxOp], of uri: String) {
-        let days = puts.filter(\.isPastCopy).compactMap { $0.record?["date"]?.stringValue }, cal = clock.cal
+        let days = puts.filter(\.isPastCopy).compactMap(\.day), cal = clock.cal
         guard !days.isEmpty, let copy = health.device.entry(uri)?.receipt?.copy else { return }
         let left = HealthPast.unsent(copy, days, cal: cal)
         if left != copy { health.device.update(uri) { $0.receipt?.copy = left } }
@@ -281,27 +281,19 @@ extension TrackerStore {
         case wait
     }
 
-    /// Is this a figure copied from Apple Health? On a workout tracker a file's
-    /// rows and an edited one are `auto` too, so only what the pass queued is.
-    private func isHealthPut(_ op: OutboxOp, isWorkout: Bool) -> Bool {
-        guard op.type == .put, op.collection == TrackerCollection.entry.nsid, let record = op.record, jsTruthy(record["auto"]) else { return false }
-        return !isWorkout || op.origin == Self.healthOrigin
+    /// Is this a figure copied from Apple Health? Only what a pass or the job
+    /// queued is: a copied session someone wrote a note on, a copy put back with
+    /// Undo and a file's rows are `auto` too, and the person's own.
+    private func isHealthPut(_ op: OutboxOp) -> Bool {
+        op.type == .put && op.origin == Self.healthOrigin && op.collection == TrackerCollection.entry.nsid && jsTruthy(op.record?["auto"])
     }
 
     /// The gate's answer for a queued write as things are now; nil when it may
     /// go. Deletes always may.
     func healthHold(_ op: OutboxOp) -> HealthHold? {
-        guard op.type == .put, op.collection == TrackerCollection.entry.nsid, let record = op.record, jsTruthy(record["auto"]),
-              let uri = record["tracker"]?.stringValue else { return nil }
-        let isOurs = op.origin == Self.healthOrigin
-        guard let tracker = currentTracker(uri) else {
-            guard isOurs else { return nil }
-            return trackersReady ? .drop(.notLinked) : .wait
-        }
-        guard isHealthPut(op, isWorkout: Workout.isWorkout(tracker)) else { return nil }
-        guard let linked = healthLinked(tracker) else { return isOurs ? .drop(.notLinked) : nil }
-        // Its own connection's, on a tracker whose link only saves.
-        guard isOurs || linked.reads else { return nil }
+        guard isHealthPut(op), let record = op.record, let uri = record["tracker"]?.stringValue else { return nil }
+        guard let tracker = currentTracker(uri) else { return trackersReady ? .drop(.notLinked) : .wait }
+        guard let linked = healthLinked(tracker) else { return .drop(.notLinked) }
         let decision = HealthGate.publish(link: linked.link, source: linked.source, entry: linked.entry, tracker: healthFacts(tracker),
                                           day: record["date"]?.stringValue ?? "", mode: jsTruthy(record["backfill"]) ? .copyPast : .forward,
                                           rkey: op.rkey, flags: health.flags)
@@ -333,15 +325,23 @@ extension TrackerStore {
         // An edit since, or a stop, has taken it out already.
         guard outbox.op(forKey: op.key)?.id == op.id else { return parts.map(\.key) }
         health.log(.info, "health: a queued copy dropped (\(reason.rawValue))")
-        for part in parts {
-            try? outbox.deleteIf(key: part.key, matching: part)
-            dropHeldPart(part)
-        }
+        dropParts(parts)
         try? outbox.deleteIf(key: op.key, matching: op)
         journal.flushed(op, dropped: true)
         if let uri = op.record?["tracker"]?.stringValue {
             health.ledger.uncopied([op.rkey], from: uri)
             pastTakenOut([op], of: uri)
+        }
+        return parts.map(\.key)
+    }
+
+    /// Takes private parts out of the queue whose entry isn't written.
+    ///
+    /// - Returns: their keys.
+    @discardableResult func dropParts(_ parts: [OutboxOp]) -> [String] {
+        for part in parts {
+            try? outbox.deleteIf(key: part.key, matching: part)
+            dropHeldPart(part)
         }
         return parts.map(\.key)
     }
