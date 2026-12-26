@@ -241,7 +241,7 @@ goes under its day, as in the import sheet.
 | The Watch or iCloud still syncing | A day that arrives later shows if it is in the range, however old. A past workout that arrives later waits in the list, unticked. A past day that arrives after its part of the copying is done is shown and not copied, as today |
 | A figure deleted in Apple Health | A session or a workout shown only here goes. A past day's figure goes when that day is next read, before it is copied at the latest (§5.3), and takes a copy that still waits to be sent with it (§5.4). What is copied stays, as today |
 | A day of the past logged by hand on the web, by an agent or on another device, while its copy waits | The person's entry stays: a past copy never goes over one that is there (§5.4) |
-| A copied session or day someone writes a note on, or puts back with Undo | It is theirs from then on: no stop, archive or other device takes it out of the queue (25 §9.5 step 4) |
+| A copied session or day someone changes, writes a note on, or puts back with Undo | It is theirs from then on: no stop, archive or other device takes it out of the queue, and a session is shown and kept as they left it (25 §9.5) |
 | The same run also from a file or logged by hand, before or after | One row: the tracker's own. It is `Already here.` in the list |
 | Linked before this version | Nothing changes on screen but the `History` row. The entry has no `history`, which reads as the 12 months up to the day it was linked (§2.2), what it shows now. The first time in front, that range is read once more, and nothing goes meanwhile |
 | Linked on two devices | Range and ticks belong to each device. Copies have the same keys, so two devices never make two; a workout copied by one is `Already here.` on the other. A heart rate shows only where it was read |
@@ -1127,8 +1127,10 @@ one and many, in two locales, a day of this year and of another),
   wait for one entry; deletes of copies go in the background; a tenth left pauses and
   `resetIn` ends it; a 429 pauses only them; `pending` never counts them; one refused
   for good ends that tracker's until a relaunch;
-- what someone did while copies wait (`HealthPastKeptTests`): a note on a copy, or
-  its Undo, after a stop and on another device; a day logged elsewhere; a copy whose
+- what someone did beside copies (`HealthPastKeptTests`): a note on a copy, or
+  its Undo, after a stop and on another device; a session's times, category and note,
+  through a pass and its deletion in Apple Health; a day logged elsewhere, today's too,
+  and one corrected there and deleted in Apple Health; a copy whose
   answer was lost; a second device; another scale, here and by a load; a figure or a
   workout changed or deleted in Apple Health, through a relaunch too; a copy deleted
   and then archived, stopped, narrowed or relaunched, and agreed to again;

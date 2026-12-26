@@ -1,7 +1,7 @@
-// What someone wrote, deleted or changed while copies of Apple Health's past
-// wait (docs/ios/port/26-health-history.md §4.5, §5.3, §5.4): a copy goes over
-// nothing of theirs, is of what Apple Health has now, and isn't made again once
-// they deleted it.
+// What someone wrote, deleted or changed beside copies of Apple Health's
+// (docs/ios/port/26-health-history.md §4.5, §5.3, §5.4; 25-health-opt-in.md
+// §9.5): a copy goes over nothing of theirs, is of what Apple Health has now,
+// and isn't made again once they deleted it.
 
 import Foundation
 import Testing
@@ -116,6 +116,108 @@ import Testing
         await world.flush()
         await done()
         #expect(host(t) == ["12 = 612 past\(how == "put back" ? "" : " calm")"] && waiting() == 0)
+    }
+
+    /// What is written on a copied session is seen here, and no later pass of
+    /// Apple Health's takes it back: not of the last days, which are read again
+    /// each time, and not of one from before.
+    @Test(arguments: [12, 16])
+    func aSessionStaysAsTheyLeftIt(_ d: Int) async throws {
+        await world.signIn()
+        let t = w.link("sit", "mindfulSession", copiesFrom: Self.day(14), pastFrom: Self.day(10), value: ["inputMethod": "clock"], collection: "time")
+        w.health.setEvents("mindfulSession", [Self.session(t, d)])
+        await store.load()
+        await done()
+        await world.flush()
+        let copy = try #require(store.entries(for: t.uri).first)
+        #expect(store.editTimeEntry(t, entry: copy, endedAt: "\(Self.day(d))T08:20:00.000Z", category: .some("Evening"), note: .some("calm")).ok)
+        await world.flush()
+        let theirs = host(t)
+        #expect(theirs == ["\(d) = 1200\(d == 12 ? " past" : "") calm"])
+        func shown() -> [String] {
+            store.readEntries(for: t.uri).map { "\($0.entry.value ?? 0) \(jsString($0.value["choice"])) \(jsString($0.value["note"]))" }
+        }
+        #expect(shown() == ["1200 Evening calm"])
+        await store.reconcileRecentDays()
+        await done()
+        await world.flush()
+        #expect(host(t) == theirs && shown() == ["1200 Evening calm"])
+        // It goes from Apple Health: their words don't.
+        w.health.setEvents("mindfulSession", [])
+        await store.healthChanged(["mindfulSession"], days: [Self.day(d)], deleted: ["u\(d)"])
+        await done()
+        await world.flush()
+        #expect(host(t) == theirs && shown() == ["1200 Evening calm"])
+    }
+
+    /// Today's figure, typed on the web or its copy corrected there, while this
+    /// phone sleeps: woken by Apple Health, it writes over neither.
+    @Test(arguments: ["typed before it was copied", "its copy corrected", "its copy as it was"])
+    func todayLoggedElsewhere(_ how: String) async throws {
+        await world.signIn()
+        let today = HealthWorld.today, t = w.link("weight", "bodyMass", copiesFrom: today)
+        let rkey = deterministicEntryRkey(trackerUri: t.uri, date: today), entry = "\(V.ns).entry"
+        if how != "typed before it was copied" { w.health.set("bodyMass", today, 700) }
+        await store.load()
+        await done()
+        await world.flush()
+        if how != "its copy as it was" {
+            world.host.put(["$type": .string(entry), "tracker": .string(t.uri), "trackerKind": "number", "date": .string(today), "value": 712,
+                            "note": "after lunch", "createdAt": "2026-10-18T19:21:00.000Z"], did: V.me, collection: entry, rkey: rkey)
+        }
+        w.health.set("bodyMass", today, 705)
+        world.timers.advance(by: .seconds(1200))
+        await store.healthChanged(["bodyMass"], days: [today])
+        await done()
+        await world.flush()
+        await done()
+        let isTheirs = how != "its copy as it was"
+        #expect(host(t) == [isTheirs ? "18 = 712 after lunch" : "18 = 705"] && waiting() == 0 && world.messages.isEmpty)
+        #expect(w.shown(t) == [isTheirs ? "18 = 712" : "18 = 705 auto"])
+    }
+
+    /// A wrong figure, corrected on the web and deleted in Apple Health, which
+    /// wakes this phone before it has read the account again.
+    @Test(arguments: [true, false])
+    func correctedAndDeleted(_ isCorrected: Bool) async {
+        await world.signIn()
+        let today = HealthWorld.today, t = w.link("weight", "bodyMass", copiesFrom: today), entry = "\(V.ns).entry"
+        w.health.set("bodyMass", today, 700)
+        await store.load()
+        await done()
+        await world.flush()
+        #expect(host(t) == ["18 = 700"])
+        if isCorrected {
+            world.host.put(["$type": .string(entry), "tracker": .string(t.uri), "trackerKind": "number", "date": .string(today), "value": 70,
+                            "createdAt": "2026-10-18T19:21:00.000Z"], did: V.me, collection: entry, rkey: deterministicEntryRkey(trackerUri: t.uri, date: today))
+        }
+        w.health.set("bodyMass", [:])
+        world.timers.advance(by: .seconds(1200))
+        await store.healthChanged(["bodyMass"], days: [today])
+        await done()
+        await world.flush()
+        await done()
+        #expect(host(t) == (isCorrected ? ["18 = 70"] : []) && w.stored(t) == (isCorrected ? ["18 = 70"] : []))
+        #expect(waiting() == 0 && world.messages.isEmpty)
+    }
+
+    /// Copying is stopped while the host is asked what a copy would go over.
+    @Test func stoppedWhileItLooks() async {
+        await world.signIn()
+        let today = HealthWorld.today, t = w.link("weight", "bodyMass", copiesFrom: today)
+        await store.load()
+        await done()
+        let gate = world.services.hold { $0.reads(.entry) && $0.rkey != nil }
+        w.health.set("bodyMass", today, 705)
+        await store.healthChanged(["bodyMass"], days: [today])
+        let pass = Task { await store.flush() }
+        await world.settle { gate.isWaiting }
+        store.applyHealth(HealthApply(choice: nil, linkIn: .record), to: t.uri)
+        gate.open()
+        await pass.value
+        await done()
+        await world.flush()
+        #expect(host(t).isEmpty)
     }
 
     /// A day was logged on the web, or by an agent, since this device last looked.
