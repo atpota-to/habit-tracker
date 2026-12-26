@@ -1411,6 +1411,22 @@ await check('leaving an account: a change the browser wouldn’t store is sent f
   }
 })
 
+await check('…and what the question says isn’t said beside it', async () => {
+  const { Auth, Store, saw } = await unstoredLog()
+  try {
+    eq(await Auth.unkeptChanges(), 1)
+    await Store.flush()
+    await tick(20)
+    eq(saw.said, [], 'nor by a later pass')
+    await Store.logNumber(Store.getTrackerState().trackers[0], 4)
+    await Store.flush()
+    await tick(20)
+    eq(saw.said, ['Couldn’t queue an offline change.'], 'another change is')
+  } finally {
+    nothingLeft()
+  }
+})
+
 await check('…and when it can’t be, nobody leaves before they were told it is lost', async () => {
   const { Auth, Store, saw } = await unstoredLog()
   try {
