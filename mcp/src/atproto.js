@@ -112,9 +112,9 @@ export class TrackerRepo {
   // `includeArchived` off by default. Throws when one of the kinds couldn't be
   // read: without it the list would say its trackers aren't there, and a name
   // could stand for another tracker.
-  async listTrackers({ includeArchived = false } = {}) {
+  async listTrackers({ includeArchived = false, kinds = LOGGABLE } = {}) {
     const lists = await Promise.all(
-      LOGGABLE.map((substrate) =>
+      kinds.map((substrate) =>
         this.#listAll(COLLECTIONS[substrate])
           .then((recs) => recs.map((r) => normalizeTracker(substrate, r)))
           .catch((e) => {
@@ -130,7 +130,9 @@ export class TrackerRepo {
   // Resolve a tracker by AT-URI or by (case-insensitive) name.
   async resolveTracker(ref) {
     if (!ref || typeof ref !== 'string') throw new Error('A tracker (name or AT-URI) is required')
-    const trackers = await this.listTrackers({ includeArchived: true })
+    // An address says which kind it is, so the others needn't be read.
+    const kinds = ref.startsWith('at://') ? LOGGABLE.filter((k) => ref.split('/')[3] === COLLECTIONS[k]) : LOGGABLE
+    const trackers = await this.listTrackers({ includeArchived: true, kinds })
     if (ref.startsWith('at://')) {
       const hit = trackers.find((t) => t.uri === ref)
       if (!hit) throw new Error(`No tracker found with URI ${ref}`)
