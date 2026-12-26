@@ -304,7 +304,10 @@ port of `gate.js#gatePhase` and `awaitingFirstLoad`:
 
 ```
 if !auth.isReady                                  → .booting
+if deletion.isDone                                → .deleted     // Delete account's done page (13 §12.12)
+if deletion.isStuck                               → .deleting    // this device's part is held, session or not
 if !auth.isAuthenticated                          → .signedOut
+if deletion.isUnderWay                            → .deleting    // the account in use has a flag
 if store.status is .idle or .loading              → .booting
 if onboardingOpen || needsOnboarding(store, sync) → .onboarding
 if awaitingFirstLoad(auth, store, sync)           → .booting
@@ -340,6 +343,7 @@ data-map §5.2 fix 1):
 | `.booting`, any other address, `GatePhase.bootChrome(…) == .shell` | the shell (`AppShell`) around `BootView()` in the address's shape (`GatePhase.bootShape(path:)`), tabs inert, no running clock, unread badge 0 |
 | `.booting`, `bootChrome == .bare` | bare `BootView(offline: auth.isReady && sync.online == false)` in the address's shape (bare, so the tabs never flash before first run) |
 | `.signedOut` | by `GatePhase.signedOutView(path)` (§2.15): `.landing` → `LandingView`; `.createAccount` → `CreateAccountView`; `.publicPage` → `PublicLayout` around the route's own screen, read only; `.signIn` → `SignInView`, which opens on Welcome back when this device has accounts (§11.1) and returns to `path` after sign-in. All in one signed-out `NavigationStack` |
+| `.deleting`, `.deleted` | `DeletingAccountView` alone, for any address (13 §12.12; `docs/design/account-deletion.md` §3.3) |
 | `.onboarding` | `FirstRunView()` as the whole window (it is not a sheet; it replaces the shell); while it builds, `BootView(shape: .firstRun)` |
 | `.ready` | `AppShell`: the tab bar where the window is narrow or low, the sidebar where it is wide and tall |
 
@@ -4327,7 +4331,8 @@ you’re ready.` `hadSession` is a UserDefaults flag.
   and leaves the row busy `Signing in`; that slip is not ported). While
   editing each row loses its chevron and its press, and
   `Forget` (a text button, accessibility `Forget {@handle} on this
-  device`, `accountLabel`) takes it off this device: one still signed in
+  device`, `accountLabel`; its second press for changes never sent or a
+  deletion that isn’t finished: §11.3) takes it off this device: one still signed in
   here is signed out first (`auth.signOutAccount(did, discardClock:)`);
   when its snapshot holds a clock running only on this device the first
   press refuses with the notice `{@handle} has a clock running only on
@@ -4577,8 +4582,15 @@ load is cancelled with the sheet.
   refuses with the notice `{@handle} has a clock running only on this
   device. Sign out again to discard it.`, and a second press on it within
   60 s discards the clock; `Forget` (accessibility `Forget {@handle} on
-  this device`) on a signed-out one → `auth.forgetAccount(did)`; editing
-  ends once a Forget leaves nothing else to edit. The account you're in
+  this device`) on a signed-out one → `auth.forgetAccount(did, losing:)`,
+  which since 26 December 2026 takes everything it left here, its queued
+  changes too. With changes never sent, or a deletion that isn’t finished,
+  the first press only says so (`AccountDeletionWords`) and a second one
+  within 60 s goes on; a second press counts only once its words were up for
+  0.6 s (`AskedAgain`; `CLOCK_WINDOW_MS` is its 60 s), so a double tap
+  answers nothing. An account whose deletion has begun here reads `Deleting
+  isn’t finished` in its row. Editing ends once a Forget leaves nothing else to
+  edit. The account you're in
   signs out from Settings' Sign out (13 §12.10), never here.
 - **A switch** (an account signed in here, from the list or `found`):
   leave the account you're in (below) with the title `Switch to
@@ -5531,3 +5543,10 @@ for Books and Films, and the refusal's (05 §2.6). In the check-in: a day's
 note stays when a card logs the day again (C-257), a check-in answered twice
 is merged on the host's copy (I-122, 02 §2.19), and one answered before the
 first load undoes nothing another device changed.
+
+## Update log (2026-12-26: Delete account)
+
+00 I-110 settled, C-258; `docs/design/account-deletion.md` §3 and §8. Here: two
+phases of the gate (§2.1), Forget's second press and the row `Deleting isn’t
+finished` (§11.1, §11.3). Before the gate, `AuthSession.finishClearing` takes
+up a clearing of this device that was cut short.
