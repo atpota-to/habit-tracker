@@ -333,7 +333,14 @@ class Device {
           return device.online
         },
       },
-      localStorage: { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => void mem.set(k, String(v)), removeItem: (k) => void mem.delete(k) },
+      localStorage: {
+        getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+        setItem: (k, v) => {
+          if (device.full) throw new Error('QuotaExceededError')
+          mem.set(k, String(v))
+        },
+        removeItem: (k) => void mem.delete(k),
+      },
       indexedDB: this.idb,
       window: this.events,
     })
@@ -1137,6 +1144,39 @@ check('a clock only this device has: another tab’s save doesn’t end it, and 
   await d.open()
   eq(d.state.runningTimer, null, 'stopped')
   eq([...w.host.spaces.values()].filter((v) => v.startedAt).map((v) => [v.startedAt, v.value]), [[startedAt, 3600]], 'its hour is there once')
+  // Started with no room to keep it: kept by the next save there is room for.
+  d.full = true
+  await d.store.startClock(d.tracker(uri))
+  const later = d.state.runningTimer.startedAt
+  d.full = false
+  await d.store.logNumber(d.tracker(w.uri('number', 'water')), 3)
+  await d.settle()
+  await d.open()
+  eq(d.state.runningTimer?.startedAt, later, 'after a reload, though there was no room at first')
+  d.close()
+  tab.close()
+})
+
+check('…and what each tab changes of it is kept beside what the other did', async () => {
+  const w = world({ records: { [TC.number]: { listens: connected(), loves: connected() } } })
+  const space = personalOf(w.did)
+  const uri = `${space}/${w.did}/${TC.time}/focus`
+  w.host.spaces.set(`${space}|${TC.time}/focus`, { $type: TC.time, name: 'Focus', inputMethod: 'clock', createdAt: '2026-10-01T10:00:00.000Z' })
+  globalThis.__spaces = { status: 'ready', supported: true, reason: null, personal: space, groups: [] }
+  const d = await w.device().open()
+  const tab = await tabOf(w, d)
+  w.host.reads = async (c) => {
+    if (c === PLAY) throw xrpc(502, 'down')
+  }
+  const [listens, loves] = ['listens', 'loves'].map((k) => w.uri('number', k))
+  const recount = (x, at) => x.store.connectTracker(x.tracker(at), { collection: PLAY, metric: 'distinct', field: 'artist', dateField: 'playedTime' })
+  await d.store.startClock(d.tracker(uri))
+  await recount(d, listens)
+  await d.settle()
+  await recount(tab, loves)
+  await tab.settle()
+  const kept = JSON.parse(d.local.get(`tracker-only-here-${w.did}`))
+  eq([kept.recount.sort(), kept.clock?.startedAt], [[listens, loves], d.state.runningTimer.startedAt])
   d.close()
   tab.close()
 })

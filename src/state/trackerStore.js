@@ -242,10 +242,10 @@ function persistHere() {
     recount: [...new Set([...kept.recount, ...mine.recount])].filter((uri) => !counted.includes(uri)),
     clock: same(mine.clock, _here.clock) ? kept.clock : mine.clock,
   }
-  _here = mine
   try {
     localStorage.setItem(hereKey(did), JSON.stringify(next))
-  } catch {}
+    _here = mine
+  } catch {} // no room: tried again at the next save
 }
 
 // ---- lifecycle ----
