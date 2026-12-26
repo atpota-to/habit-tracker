@@ -102,9 +102,9 @@ public final class PreviewStoreServices: StoreServices {
         host.isOffline ? nil : record(did: did, collection: "app.bsky.actor.profile", rkey: singletonRkey)?.value
     }
 
-    public func getRecord(did: String, collection: String, rkey: String) async throws -> JSONObject? {
+    public func getRecord(did: String, collection: String, rkey: String) async throws -> RepoRecord? {
         try reach()
-        return record(did: did, collection: collection, rkey: rkey)?.value
+        return record(did: did, collection: collection, rkey: rkey)
     }
 
     public func listForeignRecords(did: String, collection: String, maxPages: Int) async throws
@@ -155,9 +155,9 @@ public final class PreviewStoreServices: StoreServices {
 
     // MARK: Writes
 
-    public func putRecord(did: String, collection: String, rkey: String, record: JSONObject) async throws {
+    public func putRecord(did: String, collection: String, rkey: String, record: JSONObject, swap: SwapRecord?) async throws {
         try reach()
-        put(record, did: did, collection: collection, rkey: rkey)
+        try host.put(record, in: Repo(did: did, space: nil), collection, rkey, swap: swap)
     }
 
     public func deleteRecord(did: String, collection: String, rkey: String) async throws {
@@ -179,7 +179,7 @@ public final class PreviewStoreServices: StoreServices {
     /// service's.
     public func sendComposedPost(did: String, post: ComposedPost) async throws -> PostResult {
         try reach()
-        let collection = "app.bsky.feed.post", rkey = host.ids.tid()
+        let collection = "app.bsky.feed.post", rkey = post.rkey ?? host.ids.tid()
         put(["$type": .string(collection), "text": .string(post.message), "createdAt": .string(ISOTime.string(clock.now()))],
             did: did, collection: collection, rkey: rkey)
         let held = record(did: did, collection: collection, rkey: rkey)

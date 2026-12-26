@@ -21,12 +21,13 @@ export function parseDay(key) {
 // count-per-day entry so the numeric pipeline below (series/buckets/
 // calendarCells/stats) reads a List/Dataset as "items written per day". Values
 // are real counts (scale 0). Returns the standard entry shape
-// [{ value:{ date, value } }] so it drops straight into series/metrics.
+// [{ value:{ date, value } }] so it drops straight into series/metrics. An
+// entry whose date isn't text (another app's) has no day to count on.
 export function dailyItemCounts(entries) {
   const byDate = new Map()
   for (const e of entries || []) {
     const d = e.value?.date
-    if (!d) continue
+    if (!d || typeof d !== 'string') continue
     byDate.set(d, (byDate.get(d) || 0) + 1)
   }
   return [...byDate.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([date, n]) => ({ value: { date, value: n } }))
@@ -286,12 +287,12 @@ export function distributionByChoice(entries) {
 // pipeline (series/buckets/stats/goals) reads a Time tracker as "seconds
 // tracked per day". Values are REAL whole seconds (scale 0). Returns the
 // standard entry shape [{ value:{ date, value } }], oldest→newest. Entries
-// missing a value are skipped.
+// missing a value, or whose date isn't text, are skipped.
 export function dailyDurationTotals(entries) {
   const byDate = new Map()
   for (const e of entries || []) {
     const d = e.value?.date
-    if (!d || e.value?.value == null) continue
+    if (!d || typeof d !== 'string' || e.value?.value == null) continue
     byDate.set(d, (byDate.get(d) || 0) + (Number(e.value.value) || 0))
   }
   return [...byDate.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([date, v]) => ({ value: { date, value: v } }))

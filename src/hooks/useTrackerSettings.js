@@ -9,6 +9,7 @@ import {
   checkinsWith,
   draftFromTracker,
   folderChoices,
+  lockedDraft,
   keepRowIds,
   locksFor,
   membershipToggles,
@@ -16,6 +17,7 @@ import {
   removedParts,
   sameValue,
   settingsBlocker,
+  settingsGoal,
   settingsPatch,
 } from '../utils/trackerForm.js'
 import { clampText } from '../utils/trackerDraft.js'
@@ -67,9 +69,11 @@ const shareOf = (t) => {
  * what changed: one `updateTracker` with the settings patch
  * (`trackerForm.settingsPatch`: locked settings held, the counter step's
  * guardrails kept), the goal (set, or removed when "No goal"; the same as
- * `setGoal` / `clearGoal`), the visibility (`setVisibility`), who can like
+ * `setGoal` / `clearGoal`; its figures at the precision the record is left
+ * with, `trackerForm.settingsGoal`), the visibility (`setVisibility`), who can like
  * and reply (a real mode, stamped: `utils/engagement.js#engagementToSave`), the share config (`saveShareConfig`'s
- * rule) and a project's steps (done steps stay done); then each check-in
+ * rule) and a project's steps (what was changed of each, over the steps
+ * stored now, `trackerForm.mergeMilestones`); then each check-in
  * whose membership flipped (`toggleCheckinTracker`). A Save that makes a
  * form's column private (P8.3), or a workout's routes (P8.6), first makes
  * sure your private space exists (`readyPrivateSpace`: made on demand, never
@@ -85,7 +89,10 @@ const shareOf = (t) => {
  *                   privateOffered: spaces work here }; D-26, P8.3), `storedRoutes` a
  *                   workout's routes as stored ('public', 'private', or null for off)
  *                   and `routedCount` how many of its rows hold one (P8.6)
- *   locks           `trackerForm.locksFor` (what is fixed once you log)
+ *   locks           `trackerForm.locksFor` (what is fixed once you log); an
+ *                   entry that arrives while the form is open fixes it here
+ *                   too: the draft goes back to the record's own, its goal,
+ *                   targets and picks with it (`trackerForm.lockedDraft`)
  *   goal, setGoal, normalizeGoal   the goal editor's value, edits and first read
  *   checkinIds, setCheckinIds
  *   folders         the areas it can be in (D-27; the records are folders:
@@ -239,10 +246,17 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
     [draft, patch, patchConfig, locks, storedKeys, storedRollupKeys, storedVisibility, storedFields, privacy, storedRoutes, routedCount],
   )
 
+  // What is fixed by now reads as the record has it, before anything is typed over it.
+  useEffect(() => {
+    if (!tracker || !initial || !draft || openedFor.current !== uri) return
+    const held = lockedDraft(initial, draft, tracker, locks, { goalBase })
+    if (held !== draft) setDraft(held)
+  }, [tracker, uri, initial, draft, locks, goalBase])
+
   const changes = useMemo(() => {
     if (!tracker || !initial || !draft) return null
     const fields = settingsPatch(initial, draft, tracker, locks)
-    const goalChanged = !goalEquals(goalBase, draft.goal)
+    const { changed: goalChanged, goal } = settingsGoal(initial, draft, tracker, locks, { goalBase })
     const visChanged = !tracker.space && (draft.visibility || 'unlisted') !== (initial.visibility || 'unlisted')
     // Compared as its viewers read it (no mode of its own is everyone), so
     // choosing Everyone on such a tracker is no change.
@@ -253,7 +267,7 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
     const folderToggles = membershipToggles(storedFolders, folderIds)
     const any =
       Object.keys(fields).length > 0 || goalChanged || visChanged || engChanged || shareChanged || stepsChanged || toggles.length > 0 || folderToggles.length > 0 || !!newFolderName
-    return { fields, goalChanged, visChanged, engChanged, shareChanged, stepsChanged, toggles, folderToggles, any }
+    return { fields, goalChanged, goal, opened: initial.config?.milestones || null, visChanged, engChanged, shareChanged, stepsChanged, toggles, folderToggles, any }
   }, [tracker, initial, draft, locks, goalBase, share, shareBase, stored, checkinIds, storedFolders, folderIds, newFolderName])
 
   const clean = !!changes && !changes.any
@@ -280,13 +294,13 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
     try {
       const cur = trackerByUri(uri) || tracker
       const p = { ...changes.fields }
-      if (changes.goalChanged) p.goal = draft.goal?.type ? draft.goal : undefined
+      if (changes.goalChanged) p.goal = changes.goal || undefined
       if (changes.visChanged) p.visibility = draft.visibility === 'public' ? 'public' : 'unlisted'
       // Always a real mode: viewers can't read your account default, so
       // "inherit" would leave the tracker open to everyone.
       if (changes.engChanged) p.engagement = engagementToSave(draft.engagement)
       if (changes.shareChanged) p.share = share.enabled ? share : { ...share, enabled: false }
-      if (changes.stepsChanged) p.milestones = mergeMilestones(cur.value?.milestones, draft.config?.milestones)
+      if (changes.stepsChanged) p.milestones = mergeMilestones(cur.value?.milestones, draft.config?.milestones, changes.opened)
       // A column made private (P8.3) needs your private space first, made on demand.
       const wasPrivate = new Set((cur.value?.fields || []).filter((f) => ownFieldVisibility(f) === 'private').map((f) => f.key))
       const newlyPrivate = !cur.space && Array.isArray(p.fields) && p.fields.some((f) => f?.visibility === 'private' && !wasPrivate.has(f.key))

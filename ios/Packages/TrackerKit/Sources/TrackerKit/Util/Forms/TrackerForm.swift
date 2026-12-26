@@ -209,6 +209,9 @@ public enum TrackerForm {
         switch d.substrate {
         case .number?:
             if let connection = d.connection {
+                // One built by hand stays in From another app's form, whatever
+                // it comes to count.
+                if d.connectionByHand { return .auto }
                 return library(d.substrate, connection).flatMap { KindID(rawValue: $0.rawValue) } ?? .auto
             }
             return switch d.inputMethod {
@@ -225,6 +228,10 @@ public enum TrackerForm {
         case nil: return nil
         }
     }
+
+    /// Does it count what Books or Films would, however it was set up? Once
+    /// made, it is one.
+    static func isLibrary(_ d: TrackerDraft) -> Bool { library(d.substrate, d.connection) != nil }
 
     private static func library(_ substrate: Substrate?, _ connection: ConnectionConfig?) -> LibraryID? {
         Library.libraryOf(substrate: substrate?.rawValue, connection: connection?.json)
@@ -264,7 +271,9 @@ public enum TrackerForm {
                 out.connection = nil
                 out.connectionBackfill = false
             }
-            return Drafts.withConnection(out, viewer: viewer)
+            out = Drafts.withConnection(out, viewer: viewer)
+            out.connectionByHand = true
+            return out
         case .books: return pickLibrary(d, .books, viewer: viewer)
         case .films: return pickLibrary(d, .films, viewer: viewer)
         default:
@@ -289,7 +298,8 @@ public enum TrackerForm {
 
     /// `pickLibrary(draft, id)` (D-31): a count a day with the library's own
     /// connection, named for it unless a name was typed, and starting with
-    /// the past brought in, which step 2 can turn off.
+    /// the past brought in, which step 2 can turn off. Quick picks don't come
+    /// along: nothing logs one by hand.
     private static func pickLibrary(_ d: TrackerDraft, _ id: LibraryID, viewer: UnitsViewer) -> TrackerDraft {
         let info = Library.info(id)
         let plain = d.substrate == .number && d.inputMethod == .value && d.connection == nil
@@ -299,8 +309,10 @@ public enum TrackerForm {
         out.name = isOurs ? info.name : d.name
         out.config.unit = info.many
         out.config.scale = 0
+        out.config.presets = nil
         out.connection = ConnectionConfig(raw: info.connection)
         out.connectionBackfill = true
+        out.connectionByHand = false
         out.goal = nil
         return out
     }
@@ -405,7 +417,7 @@ public enum TrackerForm {
             let why = ConnectionForm.connectionBlocker(d.connection)
             if !why.isEmpty { return "\(why) to continue" }
         }
-        if kind == .books || kind == .films, Drafts.nonBlank(d.space) != nil {
+        if isLibrary(d), Drafts.nonBlank(d.space) != nil {
             return "Books and films can’t go in a private space"
         }
         let base = Drafts.blocker(for: d)

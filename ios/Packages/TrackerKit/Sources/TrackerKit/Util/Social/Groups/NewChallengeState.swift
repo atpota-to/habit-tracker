@@ -134,13 +134,13 @@ public struct NewChallengeState: Sendable, Hashable {
     }
 
     /// The first problem on this step; on the last one, on any step.
-    public func problem(trackers: [TrackerRef], now: Date, cal: JSCalendar) -> DraftProblem? {
-        Groups.draftProblem(draft, trackers: trackers, now: now, step: step == .who ? nil : step, cal: cal)
+    public func problem(trackers: [TrackerRef], now: Date, cal: JSCalendar, viewer: UnitsViewer) -> DraftProblem? {
+        Groups.draftProblem(draft, trackers: trackers, now: now, step: step == .who ? nil : step, cal: cal, viewer: viewer)
     }
 
-    public mutating func submit(trackers: [TrackerRef], now: Date, cal: JSCalendar) -> Press {
+    public mutating func submit(trackers: [TrackerRef], now: Date, cal: JSCalendar, viewer: UnitsViewer) -> Press {
         guard !busy, made == nil else { return .ignored }
-        if let problem = problem(trackers: trackers, now: now, cal: cal) {
+        if let problem = problem(trackers: trackers, now: now, cal: cal, viewer: viewer) {
             tried = true
             guard problem.step != step else { return .fix(problem.field) }
             step = problem.step
@@ -259,8 +259,8 @@ public struct NewChallengeState: Sendable, Hashable {
     public static let busyLabel = "Creating"
 
     /// The line over the button once it was pressed with something missing.
-    public func footLine(trackers: [TrackerRef], now: Date, cal: JSCalendar) -> String {
-        tried ? problem(trackers: trackers, now: now, cal: cal)?.message ?? "" : ""
+    public func footLine(trackers: [TrackerRef], now: Date, cal: JSCalendar, viewer: UnitsViewer) -> String {
+        tried ? problem(trackers: trackers, now: now, cal: cal, viewer: viewer)?.message ?? "" : ""
     }
 
     /// The sheet leaving opens while `hasDraft`.

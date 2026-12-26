@@ -59,7 +59,7 @@ public extension TrackerStore {
             match = GameScoring.stamped(tracker, GameScoring.withTotal(tracker, match), picked: result)
         }
         // A match is something to share once it is over.
-        if ended.ok { maybeAutoShare(tracker) }
+        if ended.ok { maybeAutoShare(tracker, entry: session.rkey) }
         return ended
     }
 
@@ -100,7 +100,7 @@ public extension TrackerStore {
         match["rounds"] = .array(rounds.enumerated().map { Self.storedRound($1, at: $0) })
         match["opponent"] = JSONValue.trimmed(opponent)
         putEntry(tracker, rkey, GameScoring.stamped(tracker, GameScoring.withTotal(tracker, match), picked: result))
-        maybeAutoShare(tracker)
+        maybeAutoShare(tracker, entry: rkey)
         return OkResult(ok: true, rkey: rkey)
     }
 }

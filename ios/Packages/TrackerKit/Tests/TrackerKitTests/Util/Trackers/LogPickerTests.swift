@@ -41,10 +41,12 @@ import Testing
         #expect(why([Self.run]) == (nil, "") && why([Self.run], failed: true) == (nil, ""))
     }
 
-    @Test func booksAndFilmsLogThemselves() throws {
+    @Test func booksAndFilmsAreAddedOnTheirPages() throws {
         let kept = try [B.library("books", "Books"), B.library("films", "Films")]
         let p = LogPicker(Self.reading(kept))
-        #expect(p.trackers.isEmpty && p.empty == .itself && p.words == "Your trackers log themselves, so there’s nothing to log by hand.")
+        #expect(p.trackers.isEmpty && p.empty == .itself && p.words == "Your books and films are added on their own pages, so there’s nothing to log here.")
+        let mixed = "Your trackers log themselves, or are kept on their own pages, so there’s nothing to log here."
+        #expect(LogPicker(Self.reading(kept + [Self.posts])).words == mixed && LogPicker(Self.reading(kept + [Self.shed])).words == mixed)
         #expect(p.offersNew && !p.offersArchived && !p.offersRetry)
     }
 

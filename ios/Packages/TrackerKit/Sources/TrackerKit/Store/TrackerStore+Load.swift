@@ -211,6 +211,7 @@ private extension TrackerStore {
         }
         if merged.folderPartsRead {
             partsDecidedAway = partsDecidedAway.filter { !$0.hasPrefix("\(TrackerCollection.folderPart.nsid)::") }
+            areaPartsTaken = [:]
             folderPartsAt = now
         }
         slices = landed.sharing(slices)

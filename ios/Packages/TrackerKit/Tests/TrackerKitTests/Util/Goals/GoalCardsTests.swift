@@ -53,6 +53,19 @@ import Testing
         #expect(reach?.description == "20 km a week, in total")
     }
 
+    /// With no start of its own, a total counts from the day the tracker was
+    /// made, as its page says.
+    @Test func aStartFromTheTrackersOwnDay() {
+        let goal = Self.goal(#"{"type":"reach","aggregation":"sum","direction":"increase","targetValue":24,"countFrom":"start","deadline":"2026-12-31T12:00:00Z"}"#)
+        func line(_ createdAt: String?) -> String {
+            let d = TrackerDraft(#"{"substrate":"number","inputMethod":"value","config":{"unit":"books","scale":0}}"#)
+            return Self.line(GoalCards(shape: TrackerForm.shapeOf(d, system: .metric), goal: goal,
+                                       model: GoalFormModel(cal: Self.cal, locale: Self.locale, viewer: Self.metric), createdAt: createdAt), goal)
+        }
+        #expect(line("2026-03-04T10:00:00Z") == "24 books from Mar 4, 2026 to Dec 31, 2026")
+        #expect(line(nil) == "24 books in all by Dec 31, 2026")
+    }
+
     /// Picking the chosen kind again keeps its goal; another starts its own.
     @Test func pickingAKind() {
         let c = Self.cards(#"{"substrate":"number","inputMethod":"value","config":{"unit":"km"}}"#, #"{"type":"limit","targetValue":3}"#)

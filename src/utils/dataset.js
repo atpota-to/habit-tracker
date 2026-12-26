@@ -404,7 +404,8 @@ export function rowToDraft(fields = [], entry, { tracker = null } = {}) {
  * base unit (`tracker` holds the column); `seed` is the entry the draft came
  * from, so a figure left as it read keeps its exact stored value. A
  * workout's moving time is read with workout.parseMoving ("52:10" → 3130
- * seconds) and left out when it doesn't read (movingError says so).
+ * seconds) and left out when it doesn't read (movingError says so). A figure
+ * too large for a record to hold is left out too (unheldFigures names it).
  */
 export function draftToFields(fields = [], draft = {}, { tracker = null, seed = null } = {}) {
   const out = []
@@ -422,27 +423,45 @@ export function draftToFields(fields = [], draft = {}, { tracker = null, seed = 
       if (String(val ?? '').trim()) out.push({ key: f.key, text: String(val).trim() })
     } else if (f.type === 'choice') {
       if (val) out.push({ key: f.key, choice: val })
-    } else if (String(val ?? '').trim() !== '' && !Number.isNaN(Number(val))) {
+    } else if (typedFigure(val)) {
+      let stored = null
       if (isMeasured(tracker, { field: f.key })) {
         const seedFv = (seed?.value?.fields || []).find((x) => x && x.key === f.key)
         const seeds = seedFv && seedFv.value != null ? [{ stored: Number(seedFv.value) }] : []
-        const stored = typedToStored(tracker, Number(val), { field: f.key, seeds })
-        if (stored != null) out.push({ key: f.key, value: stored })
-      } else out.push({ key: f.key, value: toStored(Number(val), f.scale || 0) })
+        stored = typedToStored(tracker, Number(val), { field: f.key, seeds })
+      } else stored = toStored(Number(val), f.scale || 0)
+      if (Number.isSafeInteger(stored)) out.push({ key: f.key, value: stored })
     }
   }
   return out
 }
 
+// Typed text that reads as a number, whatever its size.
+const typedFigure = (val) => String(val ?? '').trim() !== '' && !Number.isNaN(Number(val))
+
 /**
- * The required fields a draft leaves empty, as `[{ key, label }]` (empty when
- * the row can be saved). A yes/no always has an answer. `opts` as
- * `draftToFields`.
+ * The columns whose typed figure is too large for a record to hold ("1e400",
+ * past 2^53 once stored), as `[{ key, label }]`. `opts` as `draftToFields`,
+ * which leaves them out: a row holding only one isn't a blank row.
+ */
+export function unheldFigures(fields = [], draft = {}, opts = {}) {
+  const written = new Set(draftToFields(fields, draft, opts).map((fv) => fv.key))
+  return (fields || [])
+    .filter((f) => !['toggle', 'text', 'choice'].includes(f.type) && !isMovingField(opts.tracker, f) && typedFigure(draft[f.key]) && !written.has(f.key))
+    .map((f) => ({ key: f.key, label: f.label || f.key }))
+}
+
+/**
+ * The columns to fill in before the row can be saved, as `[{ key, label }]`
+ * (empty when it can): the required ones a draft leaves empty, and any
+ * holding a figure too large to keep. A yes/no always has an answer. `opts`
+ * as `draftToFields`.
  */
 export function missingRequired(fields = [], draft = {}, opts = {}) {
   const written = new Set(draftToFields(fields, draft, opts).map((fv) => fv.key))
+  const unheld = new Set(unheldFigures(fields, draft, opts).map((f) => f.key))
   return (fields || [])
-    .filter((f) => f.required && f.type !== 'toggle' && !written.has(f.key))
+    .filter((f) => (f.required && f.type !== 'toggle' && !written.has(f.key)) || unheld.has(f.key))
     .map((f) => ({ key: f.key, label: f.label || f.key }))
 }
 
@@ -642,7 +661,7 @@ export function newestFirst(entries = []) {
 /** `{ [fieldKey]: scale }` for a schema, what `rowRollup` and `rollupSeries` read. */
 export function fieldScalesOf(fields = []) {
   const m = {}
-  for (const f of fields || []) m[f.key] = f.scale || 0
+  for (const f of fields || []) if (f) m[f.key] = f.scale || 0
   return m
 }
 

@@ -216,8 +216,10 @@ public enum TrackerPage {
     /// `remoteReadFailure`: someone else's record whose public read threw. An
     /// answer of no is `.missing`: its PDS has no such record, the directory
     /// no such account, the handle resolves to nobody. No answer at all (the
-    /// network, a server failing, a page that isn't JSON) is `.failed`.
+    /// network, a server failing, a page that isn't JSON, a PDS's 404 that
+    /// doesn't say the record isn't there) is `.failed`.
     public static func remoteReadFailure(_ error: any Error) -> RemoteReadFailure {
+        if let e = error as? XRPCError, e.status == 404, !e.isRecordNotFound { return .failed }
         let (status, message): (Int?, String) = switch error {
         case let e as XRPCError: (e.status, e.message)
         case let e as HTTPStatusError: (e.status, e.message)

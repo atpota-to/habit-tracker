@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { NoteInput, PrivacyNote, ResponsiveSheet } from '../../ui'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
+import s from './Checkin.module.css'
 
 /**
  * Props
@@ -51,7 +52,7 @@ export default function NoteSheet({ open, onClose, tracker, pending = false, dro
           maxLength={3000}
         />
       </div>
-      <PrivacyNote kind={isPublic ? 'public' : 'off-profile'}>
+      <PrivacyNote kind={isPublic ? 'public' : 'off-profile'} className={s.notePrivacy}>
         {isPublic ? 'The note is public, like the answer.' : 'The note is off your profile, like the answer.'}
       </PrivacyNote>
     </ResponsiveSheet>

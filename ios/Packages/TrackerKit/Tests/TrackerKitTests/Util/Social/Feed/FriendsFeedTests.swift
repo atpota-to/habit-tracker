@@ -220,6 +220,27 @@ import Testing
         #expect(!F.cardWords(nil, now: B.NOW, cal: B.cal, locale: B.us, viewer: B.metric).shown)
     }
 
+    /// Written at their day's noon in UTC, with no time of their own: a card of
+    /// automatic figures says its day, never a clock.
+    @Test func automaticFigures() throws {
+        func songs(_ date: String, _ createdAt: String? = nil, startedAt: String? = nil) -> FeedItem {
+            var item = B.row(40, B.mira, "Songs", "plum", inputMethod: "counter", value: 3, at: createdAt ?? "\(date)T12:00:00.000Z")
+            item.date = date
+            item.startedAt = startedAt
+            return item
+        }
+        let rows = [("2026-10-18", "Today"), ("2026-10-17", "Yesterday"), ("2026-10-15", "Thu"), ("2026-10-02", "2 Oct"),
+                    ("2025-12-30", "30 Dec 2025")]
+        for (date, words) in rows { #expect(try Self.words([songs(date)]).meta == "Songs · \(words)") }
+        #expect(try Self.words([songs("2026-10-18", "2026-10-18T12:00:00+00:00")]).meta == "Songs · Today", "as the AppView writes the stamp")
+        #expect(try Self.words([songs("2026-10-18", startedAt: "2026-10-18T12:00:00.000Z")]).meta == "Songs · 13:00", "what started then did")
+        // Beside something logged: the time that was, in the place it says.
+        let water = B.row(41, B.mira, "Water", "slate", inputMethod: "counter", value: 8, at: "2026-10-18T11:40:00.000Z")
+        let both = Self.cluster([songs("2026-10-18"), water])
+        #expect(both.count == 1 && Self.words(both[0]).meta == "12:40")
+        #expect(both[0].at == B.ms("2026-10-18T11:40:00.000Z"))
+    }
+
     @Test func splits() throws {
         let late = [B.row(31, B.jonas, "Reading", substrate: "time", inputMethod: "clock", value: 600, at: "2026-10-17T23:50:00"),
                     B.row(32, B.jonas, "Water", inputMethod: "counter", value: 2, at: "2026-10-18T00:10:00")]

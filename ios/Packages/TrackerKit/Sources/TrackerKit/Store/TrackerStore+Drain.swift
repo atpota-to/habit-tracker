@@ -253,8 +253,9 @@ private extension TrackerStore {
         var losses = Losses()
         /// Keys of parts this pass won't send.
         var skipped: Set<String> = []
-        /// Ops left queued for a load to say whether they may go.
-        var waiting = 0
+        /// The ids of ops left queued for a later pass: for a load to say
+        /// whether they may go, or an occurrence still changing on the host.
+        var waiting: Set<String> = []
         for i in ops.indices {
             let op = ops[i]
             if skipped.contains(op.key) { continue }
@@ -274,7 +275,7 @@ private extension TrackerStore {
                     losses.reload = true
                 case .wait:
                     skipped.formUnion(parts.map(\.key))
-                    waiting += 1 + parts.count
+                    waiting.formUnion(([op] + parts).map(\.id))
                     for unsent in [op] + parts where ledger.sent[unsent.key] == unsent.id { ledger.sent[unsent.key] = nil }
                     healthSession.heldForLoad = true
                 }
@@ -292,9 +293,18 @@ private extension TrackerStore {
                 }
                 guard generation == self.generation else { return }
                 let isOccurrence = isOccurrencePut(op)
-                let record = isOccurrence ? try await mergedOccurrence(op) : op.record
-                guard generation == self.generation else { return }
-                try await send(op, record: record)
+                var record = op.record
+                if isOccurrence {
+                    record = try await putMergedOccurrence(op, generation: generation)
+                    if record == nil {
+                        guard generation == self.generation else { return }
+                        // Nothing queued needs this one first, so the rest goes on.
+                        waiting.insert(op.id)
+                        continue
+                    }
+                } else {
+                    try await send(op)
+                }
                 guard generation == self.generation else {
                     // Another account is bound. The write landed, so its op
                     // goes, and nothing else of it touches this session.
@@ -324,7 +334,12 @@ private extension TrackerStore {
                     }
                     // The parts held may no longer be the host's: none is
                     // written from them until a whole read.
-                    if op.collection == TrackerCollection.folder.nsid { folderPartsAt = nil } else { partsAt = nil }
+                    if op.collection == TrackerCollection.folder.nsid {
+                        folderPartsAt = nil
+                        areaPartsTaken = [:]
+                    } else {
+                        partsAt = nil
+                    }
                 }
                 let fate: PartFate
                 do {
@@ -365,7 +380,7 @@ private extension TrackerStore {
         settle(losses)
         // Queued or replaced while the pass ran; the flush it scheduled may
         // have come and only joined this one.
-        if left > waiting { scheduleFlush() }
+        if left > 0, outbox.ops(for: did).contains(where: { !waiting.contains($0.id) }) { scheduleFlush() }
     }
 
     /// The pass ends early. The ops it never sent are no longer taken; the one
@@ -402,13 +417,13 @@ private extension TrackerStore {
         return nil
     }
 
-    func send(_ op: OutboxOp, record: JSONObject?) async throws {
+    func send(_ op: OutboxOp) async throws {
         switch (op.type, op.space) {
         case (.put, let space?):
             try await services.spacePutRecord(space: space, did: op.did, collection: op.collection, rkey: op.rkey,
-                                              record: record ?? [:])
+                                              record: op.record ?? [:])
         case (.put, nil):
-            try await services.putRecord(did: op.did, collection: op.collection, rkey: op.rkey, record: record ?? [:])
+            try await services.putRecord(did: op.did, collection: op.collection, rkey: op.rkey, record: op.record ?? [:])
         case (.delete, let space?):
             try await services.spaceDeleteRecord(space: space, did: op.did, collection: op.collection, rkey: op.rkey)
         case (.delete, nil):

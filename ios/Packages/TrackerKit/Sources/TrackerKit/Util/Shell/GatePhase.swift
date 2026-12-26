@@ -78,8 +78,9 @@ public enum BootShape: Sendable, Equatable {
     case home, trackers, board, friends, you
     /// `RouteParser.flowOf`.
     case checkin, summary, form
-    /// Someone's profile and its views; a tracker or a challenge; any other page.
-    case profile, record, sub
+    /// Someone's profile and its views; a tracker or a challenge; an area; any
+    /// other page.
+    case profile, record, area, sub
     /// Only when a caller passes them.
     case firstRun, neutral
 }
@@ -140,7 +141,10 @@ extension GatePhase {
             return FriendsProfile.isPeopleTab(FriendsProfile.profileTab(tab)) ? .sub : .profile
         case .challenge?: return .record
         case .tracker?: return PathText.segments(p).last == TrackerSuffix.history.rawValue ? .sub : .record
-        case .activity?, .legal?, nil: return .sub
+        case .activity?, .legal?: return .sub
+        case nil:
+            let segs = PathText.segments(p)
+            return segs.count > 3 && RouteParser.recordKind(segs[3]) == .folder ? .area : .sub
         }
     }
 }

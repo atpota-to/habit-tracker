@@ -38,7 +38,7 @@
 }
 
 /* A track that fills its row sizes its segments' padding by its own width,
-   so words keep their room in a narrow column (320px, a card's settings). */
+   so words keep their room in a narrow column (a phone's, a card's settings). */
 .track:not(.fit) {
   container: seg / inline-size;
 }
@@ -84,7 +84,7 @@
   text-wrap: balance;
 }
 
-@container seg (max-width: 360px) {
+@container seg (max-width: 400px) {
   .seg {
     padding: 0 var(--s-1);
   }

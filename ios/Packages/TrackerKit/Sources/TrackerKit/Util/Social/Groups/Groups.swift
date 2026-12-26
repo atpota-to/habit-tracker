@@ -196,6 +196,10 @@ public enum Groups {
     /// The window's last day, or ''.
     static func endDay(_ v: ChallengeValue?) -> String { dayOf(Analytics.truthyString(v?.raw["endDate"])) }
 
+    /// A window's day as it can be said: '' for one that names no date
+    /// ("2026-13-45", another app's).
+    static func saidDay(_ key: String, cal: JSCalendar) -> String { cal.parseLocal(day: key) == nil ? "" : key }
+
     /// A day key as the datetime a challenge stores: noon UTC on that date, so
     /// its date part is the day in every reader and every zone. nil for a key
     /// that names no day ("2026-02-30").
@@ -563,7 +567,7 @@ public enum Groups {
     public static func ruleLine(_ v: ChallengeValue?, words: DateWords, cal: JSCalendar, viewer: UnitsViewer) -> String {
         let c = Subject(v)
         let what = whatWords(c, words.locale, viewer)
-        let start = startDay(v), end = endDay(v)
+        let start = saidDay(startDay(v), cal: cal), end = saidDay(endDay(v), cal: cal)
         if !start.isEmpty, !end.isEmpty {
             if wholeMonth(v, cal: cal), !c.hasTarget { return "\(what) in \(monthOf(start, words: words, cal: cal))" }
             let from: String
@@ -586,7 +590,7 @@ public enum Groups {
     public static func ruleSentence(_ v: ChallengeValue?, now: Date, words: DateWords, cal: JSCalendar,
                                     viewer: UnitsViewer) -> String {
         let phase = phaseOf(v, now: now, cal: cal)
-        let start = startDay(v), end = endDay(v)
+        let start = saidDay(startDay(v), cal: cal), end = saidDay(endDay(v), cal: cal)
         let what = whatWords(Subject(v), words.locale, viewer)
         let month = !start.isEmpty && !end.isEmpty && wholeMonth(v, cal: cal) ? " in \(monthOf(start, words: words, cal: cal))" : ""
         if phase == .upcoming, !start.isEmpty {
@@ -687,9 +691,31 @@ public enum Groups {
         return sorted
     }
 
+    /// A board's ranked rows as `Standings` draws them: rank, name (yours is
+    /// "You"), the figure, the bar's fraction of the leader. A figure that
+    /// couldn't be read has no value and no bar, and never counts as the
+    /// leader's. `days` prints days, whatever the goal (a board of days
+    /// logged); `hrefFor` links a member's row (none for yours).
+    public static func boardRows(_ ranked: [RankedRow], _ v: ChallengeValue?, days: Bool = false,
+                                 hrefFor: ((String, RankedRow) -> String?)? = nil, locale: Locale, viewer: UnitsViewer) -> [GroupBoardRow] {
+        let leastWins = rankOrder(v) == .asc
+        let known = ranked.compactMap { finite($0.current) }
+        let top = (leastWins ? known.min() : known.max()) ?? 0
+        let streak = Units.isString(v?.raw["goal"]?.objectValue?["type"], "streak")
+        let fmt = fmtFor(v, kind: days || streak ? "streak" : "reach", locale: locale, viewer: viewer)
+        return ranked.map { r in
+            let current = finite(r.current), did = r.did ?? ""
+            let fraction = current.map { leastWins ? ($0 > 0 ? top / $0 : 1) : top > 0 ? $0 / top : 0 }
+            return GroupBoardRow(id: r.id.isEmpty ? did : r.id, rank: r.rank,
+                                 name: r.you ? "You" : r.name.flatMap { $0.isEmpty ? nil : $0 } ?? "A member",
+                                 value: current.map(fmt) ?? "", fraction: fraction.map { max(0, min(1, $0)) }, you: r.you,
+                                 href: r.you || did.isEmpty ? nil : hrefFor?(did, r))
+        }
+    }
+
     /// The gap in ranks, never names: "4.4 km to 2nd", "6.3 km ahead of 2nd",
     /// "Level with 2nd", "Level with 1st" when everyone shares 1st; '' alone
-    /// or not on the board.
+    /// or not on the board. It is to the nearest figure that could be read.
     ///
     /// A nil `fmt` is the challenge's own, a nil `unit` its unit. A board of
     /// days passes a days formatter and an empty unit: the challenge's own
@@ -700,6 +726,7 @@ public enum Groups {
     /// are level is still the record figures'.
     public static func gapWords(_ ranked: [RankedRow], _ v: ChallengeValue?, fmt: ((Double?) -> String)? = nil,
                                 unit: String? = nil, locale: Locale, viewer: UnitsViewer) -> String {
+        let ranked = ranked.filter { finite($0.current) != nil }
         guard let i = ranked.firstIndex(where: \.you), let mine = finite(ranked[i].current) else { return "" }
         let c = Subject(v)
         let unit = unit ?? c.unit(viewer)

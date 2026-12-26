@@ -257,17 +257,23 @@ public enum FriendsFeed {
     /// "12 Oct 20:12", with the year when it isn't this one.
     public static func whenWords(_ ms: Double?, now: Date, cal: JSCalendar) -> String {
         guard let ms, ms.isFinite, ms.magnitude <= JSEpoch.maxMs else { return "" }
+        let time = FeedWords.time(cal.parts(of: JSEpoch.date(ms: Int(ms))))
+        return dayBefore(ms, now: now, cal: cal).map { "\($0) \(time)" } ?? time
+    }
+
+    /// The day of `ms` as `whenWords` says it: nil today, "Yesterday", "Sat",
+    /// "12 Oct".
+    private static func dayBefore(_ ms: Double, now: Date, cal: JSCalendar) -> String? {
         let date = JSEpoch.date(ms: Int(ms))
         let parts = cal.parts(of: date)
-        let time = FeedWords.time(parts)
         let today = JSEpoch.ms(cal.startOfDay(now)), start = JSEpoch.ms(cal.startOfDay(date))
-        if today == start { return time }
+        if today == start { return nil }
         // Whole days back, rounded: a clock change makes a day of 23 or 25 hours.
         let back = jsRound(Double(today - start) / day)
-        if back == 1 { return "Yesterday \(time)" }
-        if back > 1, back < 7 { return "\(weekday[parts.weekday0]) \(time)" }
+        if back == 1 { return "Yesterday" }
+        if back > 1, back < 7 { return weekday[parts.weekday0] }
         let year = parts.year == cal.parts(of: now).year ? "" : " \(parts.year)"
-        return "\(parts.day) \(month[parts.month0])\(year) \(time)"
+        return "\(parts.day) \(month[parts.month0])\(year)"
     }
 
     /// "Evening" is "Evening check-in"; a name that already says so is kept.
@@ -525,9 +531,21 @@ public enum FriendsFeed {
     }
 
     /// The moment a card prints: its check-in's finish (else start), else its
-    /// newest item.
+    /// newest item with a time of its own (`Dates.isDayOnly`), else its newest
+    /// item.
     private static func cardTime(_ card: FeedCardModel?, cal: JSCalendar) -> Double {
-        JSDate.parseMs(card?.occ?.at, cal: cal) ?? card?.newest ?? 0
+        JSDate.parseMs(card?.occ?.at, cal: cal)
+            ?? card?.items.last { !Dates.isDayOnly($0, cal: cal) }.flatMap { itemTime($0, cal: cal) } ?? card?.newest ?? 0
+    }
+
+    /// When a card was, in words: `whenWords`, or the day alone ("Today",
+    /// "Sat") where nothing on it says a time.
+    private static func cardWhen(_ card: FeedCardModel?, now: Date, cal: JSCalendar) -> String {
+        let items = card?.items ?? []
+        guard (card?.occ?.at ?? "").isEmpty, !items.isEmpty, items.allSatisfy({ Dates.isDayOnly($0, cal: cal) }),
+              let day = JSDate.parseMs("\(items[items.count - 1].date ?? "")T12:00:00", cal: cal)
+        else { return whenWords(cardTime(card, cal: cal), now: now, cal: cal) }
+        return dayBefore(day, now: now, cal: cal) ?? "Today"
     }
 
     // MARK: Likes, replies and counts
@@ -714,6 +732,7 @@ public enum FriendsFeed {
     }
 
     /// What a card prints. A tracker's timed sessions add up on its one chip.
+    /// Automatic figures have no time, so theirs says its day: "Songs · Today".
     public static func cardWords(_ card: FeedCardModel?, now: Date, cal: JSCalendar, locale: Locale,
                                  viewer: UnitsViewer) -> CardWords {
         struct Chip {
@@ -747,7 +766,7 @@ public enum FriendsFeed {
             let reading = chip.seconds.map { DurationText.formatDurationPadded($0) } ?? chip.reading
             return CardChip(id: chip.id, text: reading.isEmpty ? chip.name : "\(chip.name) \(reading)", color: chip.color)
         }
-        let when = whenWords(cardTime(card, cal: cal), now: now, cal: cal)
+        let when = cardWhen(card, now: now, cal: cal)
         let meta = if let occ = card?.occ {
             "\(occ.name) · \(when)"
         } else if chips.count == 1 {

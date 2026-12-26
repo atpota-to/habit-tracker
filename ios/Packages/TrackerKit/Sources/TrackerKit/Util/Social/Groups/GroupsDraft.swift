@@ -379,11 +379,27 @@ public extension Groups {
         return ChallengeDraft(start: dates.start, end: dates.end)
     }
 
+    /// What a target counted in entries, or typed with no decimals, has to be.
+    static let wholeTarget = "The target is a whole number, 1 or more."
+
+    /// What stops a target the goal can't hold, or "": a count is whole, and
+    /// nothing is stored as 0, a target of nothing (0.4 of what is counted in
+    /// ones).
+    static func targetProblem(_ m: DraftMetric?, _ target: String, viewer: UnitsViewer) -> String {
+        let n = jsNumber(string: target)
+        guard n > 0 else { return "Set a target above 0." }
+        guard let m else { return "" }
+        let isWhole = !m.countsEntries || n == n.rounded(.towardZero)
+        if isWhole, (goalForWin("reach", m, target: target, viewer: viewer)?["targetValue"]).map(jsNumber) ?? 0 > 0 { return "" }
+        let takesDecimals = !m.countsEntries && (m.substrate != .number || m.dimension != nil || m.scale != 0)
+        return takesDecimals ? "Set a target above 0." : wholeTarget
+    }
+
     /// The first thing stopping the draft, with the control it belongs to, so
     /// the screen can mark and focus it and say the same words in its foot. A
     /// nil `step` checks every one.
     static func draftProblem(_ d: ChallengeDraft?, trackers: [TrackerRef] = [], now: Date, step: DraftStep? = nil,
-                             cal: JSCalendar) -> DraftProblem? {
+                             cal: JSCalendar, viewer: UnitsViewer) -> DraftProblem? {
         let m = metricOf(d, trackers: trackers)
         if step == nil || step == .what {
             func at(_ field: DraftField, _ message: String) -> DraftProblem { DraftProblem(step: .what, field: field, message: message) }
@@ -394,7 +410,8 @@ public extension Groups {
             func at(_ field: DraftField, _ message: String) -> DraftProblem { DraftProblem(step: .rules, field: field, message: message) }
             let wins = winIDs(m)
             if !wins.isEmpty, !wins.contains(where: { $0 == d?.win }) { return at(.win, "Pick how it’s won.") }
-            if d?.win == "reach", !(jsNumber(string: d?.target ?? "") > 0) { return at(.target, "Set a target above 0.") }
+            let short = d?.win == "reach" ? targetProblem(m, d?.target ?? "", viewer: viewer) : ""
+            if !short.isEmpty { return at(.target, short) }
             if JSText.trim(d?.name ?? "").isEmpty { return at(.name, "Give it a name.") }
             let start = d?.start ?? "", end = d?.end ?? ""
             if JSEpoch.isoDay(start) == nil { return at(.start, "Pick a start and an end.") }
@@ -410,8 +427,8 @@ public extension Groups {
 
     /// Why the draft can't be made yet, in a sentence, or ''.
     static func draftBlocker(_ d: ChallengeDraft?, trackers: [TrackerRef] = [], now: Date, step: DraftStep? = nil,
-                             cal: JSCalendar) -> String {
-        draftProblem(d, trackers: trackers, now: now, step: step, cal: cal)?.message ?? ""
+                             cal: JSCalendar, viewer: UnitsViewer) -> String {
+        draftProblem(d, trackers: trackers, now: now, step: step, cal: cal, viewer: viewer)?.message ?? ""
     }
 
     /// The space a tracker is in, `''` read as none.

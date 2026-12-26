@@ -52,11 +52,11 @@ import {
 import { substrateOf, inputMethodOf, goalOf, hasActiveGoal } from '../constants/kinds.js'
 import { isSpaceUri } from './spaceUri.js'
 import { laterWithLetGo, letGoKey, withLetGo } from './homeLetGo.js'
-import { hasConnection } from './connection.js'
+import { hasConnection, unitFor } from './connection.js'
 import { fromStored } from './scale.js'
 import { formatDurationPadded } from './duration.js'
 import { formatReading } from './format.js'
-import { weekWindow, dayName } from './dates.js'
+import { weekWindow, dayName, isDayOnly, isDayStamp } from './dates.js'
 import { gapWords } from './groups.js'
 import { ledgerRows, weekSummary } from './kept.js'
 import { trackerReading } from './readings.js'
@@ -578,7 +578,12 @@ export function whenAsked(pendingAt, uri) {
    ========================================================================== */
 
 const onDay = (entries, key) => entries.filter((e) => e?.value?.date === key)
-const stampOf = (e) => e?.value?.updatedAt || e?.value?.createdAt || e?.value?.endedAt || null
+// When an entry was written, or null for a stamp that is only its day; what
+// started at a time has one, at noon too.
+const stampOf = (e) => {
+  const at = e?.value?.updatedAt || e?.value?.createdAt || e?.value?.endedAt || null
+  return !e?.value?.startedAt && isDayStamp(at, e?.value?.date) ? null : at
+}
 
 function ratingWord(tracker, real) {
   const r = tracker?.value?.rating || {}
@@ -637,7 +642,7 @@ export function dayWords(tracker, entries, key, { partsState } = {}) {
   const input = inputMethodOf(tracker) || 'value'
   if (input === 'toggle') return { text: real > 0 ? 'Done' : 'Not done', clock: true }
   if (input === 'rating') return { text: ratingWord(tracker, real) || figure(real, scale), clock: true }
-  const unit = tracker.value?.unit || ''
+  const unit = unitFor(tracker, real)
   return { text: measuredFigure(tracker, real) ?? `${figure(real, scale)}${unit ? ` ${unit}` : ''}`, clock: true }
 }
 
@@ -840,13 +845,13 @@ export function newWeekReadings({ trackers = [], entriesByTracker = {}, config =
         value = `${formatDurationPadded(sum(thisWeek))} of ${formatDurationPadded(Number(g.targetValue) || 0)} · last week ${formatDurationPadded(sum(lastWeek))}`
       } else if (sub === 'number') {
         const scale = t.value?.scale || 0
-        const unit = t.value?.unit || ''
         const sum = (set) => inSet(set).reduce((n, e) => n + fromStored(Number(e.value?.value) || 0, scale), 0)
         const short = (n) => {
           const s = figure(n, scale)
-          return s.includes('.') ? s.replace(/\.?0+$/, '') : s
+          return scale > 0 && s.includes('.') ? s.replace(/\.?0+$/, '') : s
         }
         const target = fromStored(Number(g.targetValue) || 0, scale)
+        const unit = unitFor(t, target)
         // This week's figure as the tracker's row reads it ("0", "5.0"); the
         // target as short as it is true ("20"). A measured one in its reader's units.
         const bare = (n) => measuredFigure(t, n, { bare: true })
@@ -1008,6 +1013,7 @@ export function weekLedger({ trackers = [], entriesByTracker = {}, config = null
    ========================================================================== */
 
 const itemDay = (it) => {
+  if (isDayOnly(it)) return it.date
   const t = Date.parse(it?.createdAt || it?.startedAt || '')
   return Number.isFinite(t) ? dayKey(new Date(t)) : it?.date || null
 }
@@ -1017,6 +1023,8 @@ const itemDay = (it) => {
  * [{ did, name, handle, avatar, what, time, count }]. `what` names what they
  * logged, each tracker once in the order it happened, with its figure for an
  * amount or a time ("Run 8.4 km, Water, Meditate"); never a score (spec 2.5).
+ * `time` is the latest with a time of its own ('' when none has: automatic
+ * figures are stamped with their day alone, dates.js#isDayOnly).
  * Your own items and backfilled ones are left out.
  */
 export function friendsToday(items, now, myDid = null) {
@@ -1067,7 +1075,8 @@ export function friendsToday(items, now, myDid = null) {
       .join(', ')
     const latest = sorted[sorted.length - 1]
     const t = Date.parse(latest?.createdAt || '')
-    out.push({ did: p.did, name: p.name, handle: p.handle, avatar: p.avatar, what, time: Number.isFinite(t) ? hhmm(new Date(t)) : '', count: sorted.length, latest: Number.isFinite(t) ? t : 0 })
+    const at = Date.parse(sorted.filter((x) => !isDayOnly(x)).pop()?.createdAt || '')
+    out.push({ did: p.did, name: p.name, handle: p.handle, avatar: p.avatar, what, time: Number.isFinite(at) ? hhmm(new Date(at)) : '', count: sorted.length, latest: Number.isFinite(t) ? t : 0 })
   }
   return out.sort((a, b) => b.latest - a.latest)
 }
@@ -1149,6 +1158,20 @@ export function pickChallenge(participations, challengeOf, lifecycleOf) {
 
 /** A figure counted in days, as words: "1 day", "5 days" (a streak, a board of days logged). */
 export const daysFmt = (n) => plural(Math.round(Number(n) || 0), 'day', 'days')
+
+/**
+ * Your own figure in a challenge, where the rail has no standings to show:
+ * "47.6 km", "5 days" on a streak; '' with nothing to read (a range with
+ * nothing logged in its days, a column the form no longer has, a tracker that
+ * stopped counting), which is no figure rather than a 0. `fmt` formats it,
+ * `unit` follows it.
+ */
+export function ownFigure(status, { streak = false, fmt = String, unit = '' } = {}) {
+  if (!status || status.stopped || status.indeterminate || status.current == null) return ''
+  const n = Number(status.current)
+  if (!Number.isFinite(n)) return ''
+  return streak ? daysFmt(n) : `${fmt(n)}${unit ? ` ${unit}` : ''}`
+}
 
 /**
  * The words around a challenge's standings, ranks not names (spec 2.5):

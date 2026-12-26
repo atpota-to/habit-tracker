@@ -33,7 +33,7 @@ public enum RemoteTrackerPage {
     /// could be shown waits until the block read has answered.
     ///
     /// - Parameters:
-    ///   - youBlocked: by the store's own blocks.
+    ///   - youBlocked: by the store's own blocks, or the AppView's row until those are known.
     ///   - eitherBlocked: `BlockSet.both` has them.
     ///   - blocks: the AppView's word on the pair.
     public static func state(_ read: Read, isMine: Bool, youBlocked: Bool, eitherBlocked: Bool, blocks: BlockSet.BlockedBy,

@@ -288,7 +288,7 @@ public enum ProfilePage {
     }
 
     /// Nothing answered for the handle, which never reads as an account that is
-    /// gone (00 C-98; the web's page says it can't be found).
+    /// gone (00 C-98).
     public static let unanswered = MissingRecord.unresolved(.failed, what: "profile")
 
     /// An address with a tab nobody has.

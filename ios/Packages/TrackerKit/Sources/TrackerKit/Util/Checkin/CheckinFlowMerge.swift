@@ -15,8 +15,7 @@ import Foundation
 public enum OccurrenceMerge {
     /// The most trackers the lexicon has in `answered` or `skipped`.
     public static let maxTrackers = 64
-    /// The most entries it has. The web stops these at 64 too, and a long
-    /// day's last ones go (I-41 (a)).
+    /// The most it has in `entries`: a tracker may be logged more than once.
     public static let maxEntries = 128
 
     private static let lists = ["answered", "skipped", "entries"]

@@ -100,7 +100,7 @@ import Observation
 
     /// The words under a field once the button was pressed with it wrong.
     public func error(_ field: DraftField, now: Date) -> String? {
-        guard state.tried, let problem = state.problem(trackers: trackers, now: now, cal: cal), problem.field == field else { return nil }
+        guard state.tried, let problem = state.problem(trackers: trackers, now: now, cal: cal, viewer: viewer), problem.field == field else { return nil }
         return problem.message
     }
 
@@ -110,7 +110,7 @@ import Observation
 
     /// The line over the button: what is missing, else how its group went.
     public func footLine(now: Date) -> String {
-        let line = state.footLine(trackers: trackers, now: now, cal: cal)
+        let line = state.footLine(trackers: trackers, now: now, cal: cal, viewer: viewer)
         guard line.isEmpty, state.step == .who, state.made == nil, isInNewGroup else { return line }
         return newGroup.failure
     }
@@ -144,7 +144,7 @@ import Observation
 
     /// Whether the foot's button leads back, to an earlier step it stops at.
     public func goesBack(now: Date) -> Bool {
-        guard let problem = state.problem(trackers: trackers, now: now, cal: cal) else { return false }
+        guard let problem = state.problem(trackers: trackers, now: now, cal: cal, viewer: viewer) else { return false }
         return DraftStep.allCases.firstIndex(of: problem.step).map { $0 + 1 < state.position } ?? false
     }
 
@@ -152,7 +152,7 @@ import Observation
     /// `create()` then does.
     public func submit(now: Date) -> NewChallengeState.Press {
         takePeople()
-        return state.submit(trackers: trackers, now: now, cal: cal)
+        return state.submit(trackers: trackers, now: now, cal: cal, viewer: viewer)
     }
 
     // MARK: Making it

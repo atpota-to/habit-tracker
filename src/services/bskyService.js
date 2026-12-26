@@ -3,6 +3,7 @@
 // mirroring how didResolver.js resolves profiles.
 
 import { buildXrpcUrl, getAppViewUrl } from '../utils/appViewService.js'
+import { foreign } from '../utils/foreign.js'
 
 // Typeahead search as the user types a handle/name. Returns a small list of
 // { did, handle, displayName, avatar }. Never throws — returns [] on any error;
@@ -17,7 +18,7 @@ export async function searchActorsTypeahead(query, limit = 8, { onError = null }
       onError?.(new Error(`HTTP ${res.status}`))
       return []
     }
-    const data = await res.json()
+    const data = foreign(await res.json())
     return (data?.actors || []).map((a) => ({
       did: a.did,
       handle: a.handle,
@@ -45,7 +46,7 @@ export async function getProfiles(dids = []) {
     try {
       const res = await fetch(`${base}/xrpc/app.bsky.actor.getProfiles?${qs}`)
       if (!res.ok) continue
-      const data = await res.json()
+      const data = foreign(await res.json())
       for (const p of data?.profiles || []) {
         // `description` is the Bluesky bio: a profile with no custom record
         // of the app's own falls back to it (utils/profile.js#effectiveProfile).

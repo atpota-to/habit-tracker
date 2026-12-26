@@ -26,7 +26,7 @@
 
 import { fromStored, toStored } from './scale.js'
 import { dayKey } from './dates.js'
-import { dayIso, dayOf, hasTarget, phaseOf } from './groups.js'
+import { WHOLE_TARGET, dayIso, dayOf, hasTarget, phaseOf } from './groups.js'
 import { displayToStoredNumber, figureDecimals, figureStep, figureUnit, isMeasured, recordToDisplay, storedToDisplayNumber } from './figures.js'
 import { goalFigureOpts, goalStoredScale, goalTyped } from './figureHelpers.js'
 import { isMovingField, sportOf } from './workout.js'
@@ -198,7 +198,10 @@ export function editFields(challenge, draft = {}, model = editModel(challenge)) 
   const untouched = !!measuredOpts(v) && model.target && Number(draft.target) === Number(model.target.value)
   if (model.target?.editable && !untouched && draft.target !== undefined && draft.target !== null && draft.target !== '') {
     const stored = targetToStored(v, draft.target)
-    if (stored == null) return fail('target', 'Give it a target above 0.')
+    const { kind, step } = model.target
+    if (kind === 'count' && stored != null && !Number.isInteger(Number(draft.target))) return fail('target', WHOLE_TARGET)
+    // Too small to be stored as anything but 0.
+    if (!(stored > 0)) return fail('target', stored == null || kind === 'hours' || step < 1 ? 'Give it a target above 0.' : WHOLE_TARGET)
     if (stored !== Number(v.goal?.targetValue)) fields.goal = { ...v.goal, targetValue: stored }
   }
   return { fields, problem: null }

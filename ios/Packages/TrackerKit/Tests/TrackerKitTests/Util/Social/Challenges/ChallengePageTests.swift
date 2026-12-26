@@ -72,7 +72,7 @@ import Testing
     @Test func yourPlace() {
         let board = Self.board([Self.row("did:plc:mira", "Mira", 52), Self.row(Self.me, "Alex", 47.6), Self.row("did:plc:sam", "Sam", 12)])
         #expect(Self.figure(Self.facts(Self.october, board)) == .place(rank: "2nd", current: "47.6 km", gap: "4.4 km to 1st"))
-        #expect(Self.figure(Self.facts(Self.october, Self.board([Self.row("did:plc:mira", "Mira", 52), Self.row(Self.me, "Alex", nil)]))) == .place(rank: "2nd", current: "0.0 km", gap: ""), "nothing read is no gap")
+        #expect(Self.figure(Self.facts(Self.october, Self.board([Self.row("did:plc:mira", "Mira", 52), Self.row(Self.me, "Alex", nil)]))) == .place(rank: "2nd", current: "", gap: ""), "nothing read is no figure")
         var days = Self.board([Self.row("did:plc:mira", "Mira", 9), Self.row(Self.me, "Alex", 1)], B.reading)
         days.measure = .days
         #expect(Self.figure(Self.facts(B.reading, days)) == .place(rank: "2nd", current: "1 day", gap: "8 days to 1st"))
@@ -137,13 +137,14 @@ import Testing
     // MARK: Standings
 
     @Test func aBoardsRows() {
-        let rows = P.boardRows(Self.board([Self.row("did:plc:mira", "Mira", 52), Self.row(Self.me, "Alex", 26), Self.row("did:plc:x", "", nil)]).ranked,
-                               Self.october.challenge, hrefFor: { "/profile/\($0)" }, locale: B.gb, viewer: B.metric)
-        #expect(rows.map(\.name) == ["Mira", "You", "A member"] && rows.map(\.value) == ["52.0", "26.0", "0.0"] && rows.map(\.fraction) == [1, 0.5, 0])
+        let rows = Groups.boardRows(Self.board([Self.row("did:plc:mira", "Mira", 52), Self.row(Self.me, "Alex", 26), Self.row("did:plc:x", "", nil)]).ranked,
+                                    Self.october.challenge, hrefFor: { did, _ in "/profile/\(did)" }, locale: B.gb, viewer: B.metric)
+        // A figure that couldn't be read is blank, with no bar.
+        #expect(rows.map(\.name) == ["Mira", "You", "A member"] && rows.map(\.value) == ["52.0", "26.0", ""] && rows.map(\.fraction) == [1, 0.5, nil])
         #expect(rows.map(\.href) == ["/profile/did:plc:mira", nil, "/profile/did:plc:x"] && rows.map(\.rank) == [1, 2, 3])
         // Least wins: the bars measure how close to the least.
         let least = B.with(Self.october, ["goal": ["type": "limit", "basis": "value", "aggregation": "sum", "direction": "decrease", "targetValue": 1000]])
-        let few = P.boardRows(Self.board([Self.row("a", "A", 10), Self.row("b", "B", 40)], least).ranked, least.challenge, locale: B.gb, viewer: B.metric)
+        let few = Groups.boardRows(Self.board([Self.row("a", "A", 10), Self.row("b", "B", 40)], least).ranked, least.challenge, locale: B.gb, viewer: B.metric)
         #expect(few.map(\.name) == ["A", "B"] && few.map(\.fraction) == [1, 0.25] && few.allSatisfy { $0.href == nil })
     }
 

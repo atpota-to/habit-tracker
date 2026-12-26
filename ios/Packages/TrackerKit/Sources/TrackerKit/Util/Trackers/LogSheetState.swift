@@ -497,7 +497,7 @@ public struct LogSheetState: Sendable {
         case .yesno: return yes != nil
         case .amount, .count: return amount.isFinite && (plan?.mode == .add ? amount > 0 : amount >= 0)
         case .note, .composer, .choice: return photos.total <= Journal.limits.photos
-        case .form: return !movingProblem.isEmpty || !rowFields(openFields).isEmpty
+        case .form: return !movingProblem.isEmpty || !rowFields(openFields).isEmpty || !unheld.isEmpty
         case .match: return match.result != nil || !JSText.trim(match.mine).isEmpty
         case .session: return TimeEntryForm.timeLocked(editing: entry != nil, touched: session.touched) || sessionSeconds > 0
         case .steps: return true
@@ -610,13 +610,18 @@ public struct LogSheetState: Sendable {
     private func said(_ t: TrackerRef, _ kind: LogKind, _ date: String) -> String {
         let name = t.nameWord(or: "Tracker")
         func figure(_ verbs: String...) -> String {
-            verbs.first { label.hasPrefix("\($0) ") }.map { String(label.dropFirst($0.count + 1)) } ?? label
+            verbs.first { label == $0 || label.hasPrefix("\($0) ") }.map { String(label.dropFirst($0.count + 1)) } ?? label
+        }
+        /// "Logged 5.9 km of Run"; "Logged Mood" for a rating kept from
+        /// outside the tracker's range, which has no word.
+        func number(_ figure: String, _ joint: String) -> String {
+            figure.isEmpty ? "\(verb) \(name)" : "\(verb) \(figure) \(joint) \(name)"
         }
         let verb = opening.edit ? "Saved" : "Logged"
         let when = JSText.utf8Equal(date, today) ? "" : ", \(TrackerPageLog.longDay(date, cal: reading.cal, locale: reading.locale))"
         return switch kind {
-        case .amount, .count: "\(verb) \(figure("Log", "Save", "Set to")) of \(name)\(when)"
-        case .rating: "\(verb) \(figure("Log", "Save")) for \(name)\(when)"
+        case .amount, .count: "\(number(figure("Log", "Save", "Set to"), "of"))\(when)"
+        case .rating: "\(number(figure("Log", "Save"), "for"))\(when)"
         case .yesno: "\(name) \(yes == true ? "done" : "logged as not done")\(when)"
         case .note, .composer, .choice, .steps: Journal.savedWords(name, edit: entry != nil)
         case .form:
@@ -798,6 +803,11 @@ public struct LogSheetState: Sendable {
 
     private var missing: [MissingField] {
         kind == .form ? schema.missingRequired(openFields, draft: draft, tracker: tracker, seed: draftSeed) : []
+    }
+
+    /// Figures too large to keep: pressing the primary names them.
+    private var unheld: [MissingField] {
+        kind == .form ? schema.unheldFigures(openFields, draft: draft, tracker: tracker, seed: draftSeed) : []
     }
 
     private var movingProblem: String {

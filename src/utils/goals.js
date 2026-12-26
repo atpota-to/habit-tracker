@@ -158,7 +158,7 @@ function deriveStreak(tracker, entries, goal, now) {
   const cadence = goal.cadence || {}
   const freq = cadence.frequency || 'daily'
   const times = Math.max(1, Math.floor(Number(cadence.timesPerPeriod)) || 1)
-  const unitWord = PERIOD_LABEL[freq] || 'day'
+  const unitWord = (Object.hasOwn(PERIOD_LABEL, freq) && PERIOD_LABEL[freq]) || 'day'
   const streak = habitStreak(series, freq, times, now)
   const rate = Math.floor(Number(cadence.rate)) || 0
 

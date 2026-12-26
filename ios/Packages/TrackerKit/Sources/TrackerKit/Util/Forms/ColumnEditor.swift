@@ -77,7 +77,7 @@ public enum ColumnEditor {
     /// Whether a column holds data (its key is among `keys`, and it has one).
     public static func holds(_ row: FieldDraftRow, _ keys: Set<String>) -> Bool { !row.key.isEmpty && keys.contains(row.key) }
 
-    /// One lock line for a column that holds data: its type, and its
+    /// One lock line for a column that holds data: its type, and its range,
     /// precision, unit or what it measures where it has one.
     public static func lockNote(_ row: FieldDraftRow, noun: Noun, system: UnitSystem) -> String {
         if noun == .column {
@@ -122,6 +122,13 @@ public enum ColumnEditor {
         var out = row
         out.rating.max = number(v)
         return out
+    }
+
+    /// Its ends once it holds data: "1 to 5". nil for any other column.
+    public static func rangeWords(_ row: FieldDraftRow) -> String? {
+        guard row.type == "rating" else { return nil }
+        let ends = rating(row)
+        return "\(jsNumberString(ends.min)) to \(jsNumberString(ends.max))"
     }
 
     /// `Number(row.rating?.min ?? 1)`, and 5 for the highest. The web prints

@@ -27,7 +27,7 @@ public extension TrackerStore {
         let isTicked = step != nil && !jsTruthy(step?["done"])
         haptic(isTicked ? .medium : .light)
         let result = putProject(cur, RecordBuilders.toggledMilestones(steps, id: id, now: nowIso))
-        if isTicked { maybeAutoShareMilestone(cur) }
+        if isTicked { maybeAutoShareMilestone(cur, step: id) }
         return result
     }
 
@@ -37,7 +37,7 @@ public extension TrackerStore {
         let cur = currentTracker(t.uri) ?? t
         let steps = steps(of: cur)
         return putProject(cur, steps + [.object([
-            "id": .string(ids.tid()), "title": .string(title), "done": false, "order": .int(steps.count),
+            "id": .string(ids.tid()), "title": .string(title), "done": false, "order": .int(MilestoneOps.nextOrder(steps)),
         ])])
     }
 
@@ -49,7 +49,7 @@ public extension TrackerStore {
         if refuseLink(cur, trackerUri) { return OkResult(ok: false, refusal: .leak(.milestone)) }
         let steps = steps(of: cur)
         return putProject(cur, steps + [.object([
-            "id": .string(ids.tid()), "title": .string(title), "trackerUri": .string(trackerUri), "order": .int(steps.count),
+            "id": .string(ids.tid()), "title": .string(title), "trackerUri": .string(trackerUri), "order": .int(MilestoneOps.nextOrder(steps)),
         ])])
     }
 

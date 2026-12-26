@@ -273,6 +273,7 @@ div.body {
 
 .previewTitle {
   margin: 6px var(--s-1) var(--s-1);
+  font-family: var(--font-text);
   font-size: var(--fs-secondary);
   line-height: var(--lh-secondary);
   font-weight: var(--fw-heavy);
