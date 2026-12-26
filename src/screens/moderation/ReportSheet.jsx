@@ -48,18 +48,19 @@ import { useSync } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useTrackers } from '../../state/trackerStore.js'
 import { REPORT_DETAILS_MAX, REPORT_REASONS, reportingEnabled, submitReport } from '../../services/reportService.js'
-import { FAILURE_WORDS, canReportTarget, personWords, reportDetail, reportDraftKey, reportFailure, reportSubject, reportTitle } from '../../utils/moderation.js'
+import { FAILURE_WORDS, canReportTarget, personWords, reportDetail, reportDraftKey, reportDraftOf, reportFailure, reportSubject, reportTitle } from '../../utils/moderation.js'
 import { blockLine, blockWithUndo } from './block.js'
 import s from './ReportSheet.module.css'
 
 const PRIVATE = 'Reports go to the app’s moderators, not to a public record. Nobody is told who reported them.'
 
-// An unsent report kept across a sign-in (never anything but this tab's).
-function readDraft(key) {
+// An unsent report kept across a sign-in (never anything but this tab's), for
+// the account that wrote it: it goes when that one is deleted or forgotten
+// (accountDeletionService.js).
+function readDraft(key, did) {
   if (!key) return null
   try {
-    const d = JSON.parse(sessionStorage.getItem(key) || 'null')
-    return d && typeof d === 'object' ? d : null
+    return reportDraftOf(sessionStorage.getItem(key), did)
   } catch {
     return null
   }
@@ -89,7 +90,7 @@ function ReportForm({ open, target, onClose }) {
   const { blocks } = useTrackers()
   const offline = online === false
   const draftKey = reportDraftKey(target)
-  const [kept] = useState(() => readDraft(draftKey))
+  const [kept] = useState(() => readDraft(draftKey, session?.did))
   const [reason, setReason] = useState(() => (REPORT_REASONS.some((r) => r.value === kept?.reason) ? kept.reason : ''))
   const [details, setDetails] = useState(() => (typeof kept?.details === 'string' ? kept.details.slice(0, REPORT_DETAILS_MAX) : ''))
   const [busy, setBusy] = useState(false)
@@ -164,7 +165,7 @@ function ReportForm({ open, target, onClose }) {
 
   // Sign in again, keeping what was chosen for this report until it's back.
   const signIn = () => {
-    writeDraft(draftKey, { reason, details })
+    writeDraft(draftKey, { by: session?.did, reason, details })
     try {
       login(session?.handle || session?.did)
     } catch (e) {
