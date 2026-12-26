@@ -527,6 +527,24 @@ async function main() {
     let more = 0;
     while (await goOn(w)) more += 1;
     same([shown(w.ben), looks(w.ben), more], ['unknown', 4, 3], 'so often and no more');
+
+    // An event ahead of the directory.
+    const was = shown(w.ann);
+    net.holders.set('moved.example', { status: 200, json: { did: w.ann } });
+    net.asked.length = 0;
+    says(w, w.ann, 'Moved.example');
+    await w.write();
+    same([shown(w.ann), looks(w.ann), later.size], [was, 1, 1], 'a new handle the document hasn’t got yet: the old one stays, and it is asked again');
+    net.names.set(w.ann, ['at://moved.example']);
+    await goOn(w);
+    same([shown(w.ann), looks(w.ann), later.size], ['moved.example', 2, 0], 'and changed once it has');
+    for (let i = 0; i < 2; i++) {
+      says(w, w.ann, 'never.example');
+      await w.write();
+    }
+    same([looks(w.ann), later.size], [4, 1], 'an event is looked into at once, whatever was still to come');
+    for (more = 0; await goOn(w); ) more += 1;
+    same([shown(w.ann), looks(w.ann), more], ['moved.example', 7, 3], 'a handle that never comes is asked for so often and no more');
     [globalThis.setTimeout, globalThis.clearTimeout] = plain;
     config.accounts.retryMs = retryMs;
     config.handleGapMs = 60_000;
