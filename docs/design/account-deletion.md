@@ -1314,13 +1314,16 @@ Manage subscription is `AppStoreSupport.manage()` on iOS and
 | "Challenges you made end for everyone. The trackers people joined with stay theirs." | they made one |
 | "You stay on the member list of groups you’re in until their owners remove you." | they are in someone else's |
 | "Your support through Stripe ends. The days left aren’t refunded." | Stripe's is live |
+| "Support through Stripe, if you pay that way, ends. The days left aren’t refunded." | the status couldn't be read |
 
 > Every other device is signed out when it finishes, and what it hasn’t sent
 > is lost. This can’t be undone.
 
-Over 4,500 records: "Your host may only let an app delete about 5,000 records
-an hour, so this can take about 3 hours. It isn’t finished until this page
-says so: keep [App name] on this device until then." Hours are total ÷ 4,500,
+Over 4,500 records: "bsky.social may only let an app delete about 5,000
+records an hour, so this can take about 3 hours. It isn’t finished until this
+page says so: keep [App name] on this device until then." The host is named
+wherever it is known, here and below, since few people have heard of a "host";
+"Your host" only until it is. Hours are total ÷ 4,500,
 rounded up; over 31,500, "about 2 days" (÷ 31,500).
 
 **This stays** (a List)
@@ -1330,7 +1333,7 @@ rounded up; over 31,500, "about 2 days" (÷ 31,500).
 - iOS, when something is saved to it: "What [App name] saved to Apple Health"
 - "Copies others already made"
 - "What others wrote to you, and reports others sent about you, so they can be looked into"
-- "A record of past payments, without your account, so a late notice from Stripe or Apple can’t bring your support back" (when any support is or was theirs)
+- "A record of past payments, without your account, so a late notice from Stripe or Apple can’t bring your support back" (when any support is or was theirs, or it couldn't be read)
 - "Server logs and backups, until they run out"
 
 A link, "Privacy policy" (`/privacy`).
@@ -1351,10 +1354,12 @@ Offline it is off: "You’re offline."
 > Delete account. Once it’s gone, we delete what our server keeps.
 
 With Stripe live: "Your support through Stripe goes on billing unless you
-delete your [App name] data first."
+delete your [App name] data first." With the status unread: "If you pay for
+support through Stripe, it goes on billing unless you delete your [App name]
+data first."
 
 **Open bsky.social** (`secondary`, the link-out arrow). Under it: "No such
-page? Ask your host."
+page? Ask bsky.social."
 
 ### 13.2 The confirmation
 
@@ -1412,7 +1417,7 @@ Accounts are on every row after them but the last. "Leave the rest" is
 | nowhere to keep the flag | "This browser won’t let [App name] save anything, so it couldn’t go on after a stop. Try another browser." | |
 | our server, before it begins | "Our server isn’t answering, so nothing is deleted yet." | Try again |
 | offline | "You’re offline. It goes on when you’re back." | |
-| the host's limit | "Your host limits how much can be deleted at a time. It goes on at about 15:40 if this page is still open." (another day: "tomorrow at about 09:10"; iOS: "if [App name] is still open") | |
+| the host's limit | "bsky.social limits how much can be deleted at a time. It goes on at about 15:40 if this page is still open." (another day: "tomorrow at about 09:10"; iOS: "if [App name] is still open") | |
 | the host doesn't answer | "bsky.social isn’t answering." | Try again · Leave the rest |
 | the host refused some | "bsky.social refused to delete 3 records." | Try again · Leave the rest |
 | deactivated | "Your account is deactivated at bsky.social, so its records can’t be deleted now. Reactivate it and come back, or delete the whole account there." | Open bsky.social · Try again · Leave the rest |
