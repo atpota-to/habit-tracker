@@ -87,7 +87,12 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
         .foregroundStyle(Palette.ink)
         .surfaceTone(.page)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { safeBottom = $0 }
-        .onChange(of: [scrolls, isTyping]) { if !isTyping { canBePulled = scrolls } }
+        .task(id: [scrolls, isTyping]) {
+            // Once it stands still: it scrolls while it comes up at half the
+            // screen too, and the system goes by the heights it had then.
+            guard !isTyping, (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
+            canBePulled = scrolls
+        }
         .task(id: isTyping) {
             if rested != isTyping { rested = nil }
             // As long as a keyboard moves.
