@@ -2029,9 +2029,10 @@ accessibility, product and privacy, a first-time user) led to:
      and the rail's card; Trackers its switch, count and rows with their
      buttons (the board its selects and tiles); Friends its switch, groups
      and feed cards; You its head, level card, badges and settings rows;
-     someone's profile its head, Follow, tabs and tiles; any other page its
-     back row, title and a panel of rows in the 680px column. A title that
-     needs no data is drawn as itself. The boot screen sits in the app's
+     someone's profile its head, Follow, tabs and tiles; an area its back
+     row, title, count and Trackers' rows; any other page its back row, title
+     and a panel of rows in the 680px column. A title that needs no data is
+     drawn as itself. The boot screen sits in the app's
      chrome once the account is known to be set up (its preferences say
      first run is done; they are read first), and bare before that, so no
      tabs show before first run. A tracker's or a challenge's page is its
