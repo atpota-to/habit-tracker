@@ -89,14 +89,14 @@ import Testing
     /// (`AccountsStoreTests`), and the wait is 4 s.
     @Test func whatIsAskedFirst() async throws {
         let rig = Rig(), world = rig.world
-        #expect(await rig.stores.flushPending() == 0 && !rig.stores.deviceClock(of: Self.b) && !rig.stores.deviceClock(of: ""))
+        #expect(await rig.stores.flushPending() == ChangesLeft() && !rig.stores.deviceClock(of: Self.b) && !rig.stores.deviceClock(of: ""))
         try world.writeSnapshot(#"{"runningTimer":{"trackerUri":"\#(Self.bPersonal)/\#(Self.b)/to.atpota.tracker.time/x"}}"#, for: Self.b)
         #expect(rig.stores.deviceClock(of: Self.b))
         await world.signIn()
         world.create(.number, "a")
         let gate = world.services.hold { $0.kind == .put }
         var left: Int?
-        Task { left = await rig.stores.flushPending() }
+        Task { left = await rig.stores.flushPending().pending }
         await world.settle()
         world.timers.advance(ms: 3999)
         await world.settle()
@@ -106,7 +106,12 @@ import Testing
         #expect(left == 1)
         gate.open()
         await world.settle()
-        #expect(await rig.stores.flushPending() == 0 && rig.heard.isEmpty, "nothing has been left")
+        #expect(await rig.stores.flushPending() == ChangesLeft() && rig.heard.isEmpty, "nothing has been left")
+        world.services.fail { $0.writes ? StoreWorld.error(503) : nil }
+        world.device.log.failsWrites = true
+        world.create(.number, "b")
+        #expect(await rig.stores.unkeptChanges() == 1)
+        #expect(await rig.stores.flushPending() == ChangesLeft(pending: 1, unkept: 1))
     }
 
     // MARK: A switch
@@ -193,7 +198,7 @@ import Testing
         await rig.world.signIn()
         rig.world.create(.number, "a")
         rig.world.services.fail { $0.kind == .put ? StoreWorld.error(nil, "Signed out of that account.", code: "ACCOUNT_CHANGED") : nil }
-        #expect(await rig.stores.flushPending() == 1)
+        #expect(await rig.stores.flushPending() == ChangesLeft(pending: 1))
         #expect(rig.world.queuedKeys == ["put number/a"] && rig.world.store.refused.isEmpty)
     }
 

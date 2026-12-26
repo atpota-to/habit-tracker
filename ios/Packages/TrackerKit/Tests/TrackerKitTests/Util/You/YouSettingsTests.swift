@@ -457,6 +457,15 @@ import Testing
         #expect(YouSettings.signOutWarning(1) == Self.oneChange)
         #expect(YouSettings.signOutWarning(3) == "3 changes haven’t synced yet. "
             + "They stay on this device and sync the next time you sign in here.")
+        #expect(YouSettings.signOutWarning(1, unkept: 1)
+            == "One change hasn’t synced yet. This device can’t keep it, and signing back in won’t bring it back.")
+        #expect(YouSettings.signOutWarning(3, unkept: 3)
+            == "3 changes haven’t synced yet. This device can’t keep them, and signing back in won’t bring them back.")
+        #expect(YouSettings.signOutWarning(2, unkept: 1)
+            == "\(Self.oneChange) This device can’t keep one more, and signing back in won’t bring it back.")
+        #expect(YouSettings.signOutWarning(4, unkept: 2)
+            == "\(YouSettings.signOutWarning(2)) This device can’t keep 2 more, and signing back in won’t bring them back.")
+        #expect(YouSettings.signOutWarning(0, unkept: 2) == "" && YouSettings.signOutWarning(1, unkept: 0) == Self.oneChange)
     }
 
     @Test func whatTheDeviceKeeps() {
@@ -475,6 +484,7 @@ import Testing
         #expect(YouSettings.signOutDeviceLine == Self.deviceLine)
         #expect(YouSettings.signOutMessage(1, true) == "\(Self.oneChange) \(Self.deviceLine)")
         #expect(YouSettings.signOutMessage(2, false) == YouSettings.signOutWarning(2))
+        #expect(YouSettings.signOutMessage(2, true, unkept: 1) == "\(YouSettings.signOutWarning(2, unkept: 1)) \(Self.deviceLine)")
         #expect(YouSettings.signOutMessage(2, false, next: nil) == YouSettings.signOutWarning(2))
         #expect(YouSettings.signOutMessage(0, false, next: mira) == "You’ll carry on as @mira.test.")
         #expect(YouSettings.signOutMessage(1, true, next: mira)

@@ -59,7 +59,10 @@ at the end (2026-12-17: web 7ad3c23) lists what changed from `2ac5180`.
    codes, `VALIDATION_TRANSIENT_ERROR`, a `SCOPE_MISSING` with `base: true`)
    stops the drain with that op and the rest
    still queued, except a space write answered 501 (`MethodNotImplemented`),
-   which is dropped like a 4xx. Any other error is *permanent*: the op is
+   which is dropped like a 4xx. An *unclear* answer (`isUnclear`, §2.4: a bare
+   404, or a 403, 405 or 410 with no name) isn't the host's: that op and the
+   parts that follow it wait, and the rest goes on, until three such answers in
+   a row end the pass. Any other error is *permanent*: the op is
    dropped. The puts a
    pass drops are said in ONE toast ("A change couldn’t be saved and was
    reverted." or "{n} changes couldn’t be saved and were reverted.", its count
@@ -396,7 +399,7 @@ or, for an area, `folderPartUri(space, folderUri)`.
 | `addStamped` | private `(list) → Promise` | No op in `list` is stamped (`isPartOp`, or an entry/folder op with no space) → plain `addOp`/`addOps`. Else under the outbox lock: read what is queued (one `getOp(key)` for a single op, else `getOps(did)` by key), `stampOps(list, queued)`, then `addOp`/`addOps`. A read that fails queues nothing |
 | `enqueueDelete` | `(collection, rkey, space = null)` | op `{ key: opKey(did, collection, rkey, space), did, type:'delete', collection, rkey, space, ts }` (no inference) |
 | `enqueueDeletes` | `async (collection, rkeys, space = null)` | Empty or no did → return. Builds all ops (ids now), journals all, ONE `addStamped(ops)` (one transaction); failure → forget all + same toast. Then `bumpPending`, `scheduleFlush` |
-| `persist` | private | No did → nothing. `localStorage[tracker-cache-v2-<did>] = JSON.stringify({trackers, entriesByTracker, entryParts, folderParts, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, runningTimer, checkins, checkinRecords, known: [...known]})`; errors swallowed (a quota overflow keeps the LAST snapshot that fit: never strip parts or routes to make it fit, an edit from a cold paint re-puts the row it holds). `partsAt`/`folderPartsAt` are never written |
+| `persist` | private | No did → nothing. `localStorage[tracker-cache-v2-<did>] = JSON.stringify({trackers, entriesByTracker, entryParts, folderParts, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, runningTimer, checkins, checkinRecords, known: [...known], recount: [..._recount]})`; errors swallowed (a quota overflow keeps the LAST snapshot that fit: never strip parts or routes to make it fit, an edit from a cold paint re-puts the row it holds). `partsAt`/`folderPartsAt` are never written |
 | `readCache` | private | parse or null |
 
 ### 1.4 Load internals
@@ -928,7 +931,8 @@ Rules that follow (check-shell "trackerStore · refused writes", re-run in §5.2
 - Only puts to the six tracker collections are noted; a refused folder,
   entry, singleton or any other put still counts in the toast (as an
   anonymous drop) but is never in `refused`. A refused delete is neither.
-- A transient failure (retryable) is no refusal: the op stays queued.
+- A transient failure (retryable) is no refusal, nor is an unclear answer
+  (§2.4): the op stays queued.
 - A later put of the same record that lands clears it; deleting the tracker
   forgets it; `resetTrackers` forgets them all.
 - A put still in flight when its tracker is deleted, refused after, is not
@@ -1296,6 +1300,7 @@ ops = await underOutboxLock(async () => {
 if gen changed: return
 setSync({ pending: ops.length, syncing: ops.length > 0, online: true })
 reload = false; leaked = false
+unclear = 0                                     // answers in a row that said nothing (isUnclear)
 dropped = []                                    // per dropped put: a refused tracker's uri, else null
 settle = () =>                                  // what this pass threw away, then the reload
   said = dropped.filter(uri => !uri || !_claimed.has(uri))     // less what a screen claimed meanwhile
@@ -1318,6 +1323,11 @@ for i in 0..<ops.length:
      continue
   if op.collection in {entry, folder}: _tried.set(op.key, op.id)   // its request leaves: may land whatever the answer
   try:
+    // the clock's (§2.8): over the one it was chosen for only, else as another device's would have it
+    clock = settleClock(op)                      // may throw: the op waits
+    if clock == waits: continue                  // left queued
+    if clock == yielded: deleteOpIf(op); journalFlushed(op, true); reload = true; continue
+    if clock == written: the put below is done already
     occurrence = isOccurrencePut(op)
     record = occurrence ? await putMergedOccurrence(op) : op.record   // reads, merges and puts (§2.19); may throw (retryable); nil after 5 tries: stays queued, `continue`
     if gen changed: return
@@ -1336,7 +1346,14 @@ for i in 0..<ops.length:
     stop(from) =                                 // the pass stops; ops from `from` on were not sent by it
       for o in ops[from...]: if _sent.get(o.key) == o.id: _sent.delete(o.key)
       setSync({ online: isOnline(), syncing: false }); settle()
-    if retryable(e) && !(op.space && notImplemented(e)):
+    never = op.space && (notImplemented(e) || code == 'XRPCNotSupported')   // no SDK reads a space's answer: the name is the host's
+    if !never && isOnline() && isUnclear(e):     // nobody refused it: it waits, with the parts that follow it
+      if op.collection in {entry, folder}: _ambiguous.add(op.id)
+      _unclear.add(op.id)                        // later passes send it after the rest
+      skip every later op whose partFollows includes op.key
+      if ++unclear < UNCLEAR_LIMIT (3): continue
+      stop(i + 1); return                        // the host is away
+    if !never && retryable(e):
       if op.collection in {entry, folder}: _ambiguous.add(op.id)
       stop(i + 1); return                        // this op (still taken) and the rest stay queued
     // permanent (a 4xx, or a space write a host without spaces answers 501)
@@ -1440,6 +1457,14 @@ and the leak toast now comes after `setSync` on a full pass. A pass whose
 session changed (`gen`) still returns without settling. `sayDropped` folds a
 second pass's drops into the toast still up from the first (§1.18).
 
+A pass starts with the ops no earlier one left for want of a clear answer
+(`_unclear`, by op id; Swift `unclearOps`), then takes those; a landing or a
+refusal sets the count of such answers back and forgets the op. One that waits
+alone schedules no pass: the next one goes with the next enqueue, `online`,
+resync or pull. Nothing is said of it beyond the count of changes to sync, and
+on a full disk the pass says `Couldn’t queue an offline change.` as a stopped
+one does.
+
 Since `71efad6` (P8.3, P8.4): the snapshot is taken under the outbox lock
 in `drainOrder`'s order with `_sent` marked; a part outside the personal
 space is dropped unsent; `_tried`, `_ambiguous`, `_landed` and
@@ -1452,10 +1477,18 @@ part op before the op is deleted; a space write answered 501 is dropped;
 `retryable(e)` (verbatim logic):
 
 ```js
-const notImplemented = (e) => e?.status === 501 || e?.error === 'MethodNotImplemented' || e?.code === 'MethodNotImplemented'
+const errorName = (e) => e?.code || e?.error || ''
+const notImplemented = (e) => e?.status === 501 || errorName(e) === 'MethodNotImplemented'
+const HOST_SAYS_404 = new Set(['RepoNotFound', 'SpaceNotFound', 'AccountNotFound', 'RepoTakendown', 'RepoSuspended', 'RepoDeactivated', 'AccountTakedown', 'AccountDeactivated', 'InvalidRequest', 'InvalidSwap'])
+function isUnclear(e) {
+  if (e?.code === 'HOST_UNCLEAR') return true
+  if (e?.status === 404) return !HOST_SAYS_404.has(errorName(e)) && !isRecordNotFound(e)
+  return [403, 405, 410].includes(e?.status) && !errorName(e)
+}
 function retryable(e) {
   if (!isOnline()) return true
   if (!e) return true
+  if (isUnclear(e)) return true
   if (e.code === 'FRONTEND_SESSION_INVALID' || e.code === 'OAUTH_SESSION_MISSING' || e.code === 'VALIDATION_TRANSIENT_ERROR') return true
   // The session's grant doesn't cover one of the app's own collections (it was
   // granted before a scope change): signing in again fixes it, so keep the op.
@@ -1464,15 +1497,30 @@ function retryable(e) {
   if (e.status >= 500 || e.status === 429 || e.status === 408) return true
   return false
 }
+const worthReading = (e) => retryable(e) && !isUnclear(e)
 ```
 
+**An answer that isn't the host's (the web's entry 4, 2026-12-26).** A server
+in front of a host, or of the backend, says 404 (or 403, 405, 410) while what
+is behind it is away. A 404 is the host's word only by a name a host gives one
+(above) or in words (`isRecordNotFound`); `XRPCNotSupported` isn't one, since
+the backend's SDK calls a bare 404 that. A 403, 405 or 410 is its word by any
+name: `backend/lib/unclear-answer.js` gives those that came without one the
+name `HOST_UNCLEAR`, whatever the SDK numbered them. A read made before a write
+(`mergedOccurrence`, `yieldsToAnotherClock`) waits only on an error
+`worthReading` keeps: on an unclear one the write goes and waits on its own
+answer. Swift: `isUnclear`, `worthReading` in `Retryable.swift`,
+`UnclearAnswerTests`.
+
 `retryable` still says 501 is retryable (it is a 5xx); only the drain's
-`op.space && notImplemented(e)` turns a 501 on a SPACE write into a drop. A
+`never` turns a 501, or a method the host says it doesn't have, on a SPACE
+write into a drop. A
 public write answered 501 is retried. A `SCOPE_MISSING` without `base` (a
 collection that isn't the app's) and `SCOPE_PENDING` are permanent.
 
-So every 4xx other than 408/429 (400, 401 without a session code, 403, 404,
-409, 413, …) is permanent and dropped. A dropped DELETE is silent and does not
+So every other 4xx than 408/429 (400, 401 without a session code, 409, 413, a
+403, 404, 405 or 410 the host itself gave) is permanent and dropped. A dropped
+DELETE is silent and does not
 reload, unless its refusal decided a live part op (then it reloads, still with
 no toast). There is no retry timer or backoff: a stopped drain resumes on the next
 `online` event, foreground resync, enqueue (debounced flush) or pull to refresh.
@@ -1840,6 +1888,20 @@ too (while its record can't be read, the write waits). One `getRecord` more a
 start or a stop (`TrackerStore+ClockWrites.swift`, `ClockTwoDevicesTests`;
 `trackerStore.js#yieldsToAnotherClock`, `check-sync`).
 
+**A category or a note (the web's entry 6, 2026-12-26).** It is a put of the
+whole clock, for the clock it was chosen for only. The op says so (iOS
+`base["change"]`; the web's `op.over`), unless that clock's start is still
+queued: then it goes as that start. One chosen while the start is on its way is
+told by when the clock last put on the host started (`clockSent`; the web's
+`_clockSent`). The drain reads the record and puts over the version read
+(`swapRecord`), again up to five times while it changes in between; then the op
+waits for the next pass, as it does when the read fails, whatever the answer.
+When the host has no such clock any more (stopped elsewhere, or another
+started), nothing is written: the op goes, this device's running clock becomes
+the host's, or none, as a load that read that would have it, and the pass
+reloads, which brings its logged session. Nothing is said
+(`TrackerStore+ClockWrites.swift#settleClock`; `trackerStore.js#putClockChange`).
+
 **Conflicts** (`timerConflicts`): `findSessionConflicts(entriesByTracker)`
 groups completed sessions (both `startedAt` and `endedAt`) per tracker by exact
 `startedAt` string; a group of 2+ is a conflict `{ trackerUri, startedAt,
@@ -2131,7 +2193,7 @@ try:
   live = now.value.connection
   if live?.collection && its definition or connectedAt isn't conn's: changedMeanwhile = true; { ok: false }
   edge = capped ? reachedDay(records, conn) : null    // the day the read stopped in: read in part
-  recount = _recount.has(cur.uri)                     // the owner changed what is counted (connectTracker)
+  recount = _recount.has(cur.uri)                     // the owner changed what is counted (connectTracker); in the snapshot until then
   derived = deriveEntries(records, conn, scale, { since })   // [{ value: { date, value } }]
   derivedByDate = Map(date → value)
   existing = state.entriesByTracker[cur.uri] || []
@@ -2148,14 +2210,14 @@ try:
       if !history && date < connectedDate: continue   // forward never prunes pre-connect history
       if edge && date <= edge: continue
       if !derivedByDate.has(date): deletes.push(date)
-  _recount.delete(cur.uri)
-  if no puts and no deletes: { ok: true, capped, changed: 0 }
-  if !currentTracker(cur.uri): { ok: false }
+  recounted = _recount.delete(cur.uri)
+  if no puts and no deletes: if recounted: persist(); { ok: true, capped, changed: 0 }
   nextAuto = Map(autoByDate)
-  for d in deletes: nextAuto.delete(d); enqueueDelete(entry, deterministicEntryRkey(cur.uri, d), spaceOf(cur))
-  for p in puts: record (connected shape, §2.9); nextAuto.set(date, { rkey, value: record }); enqueuePut(entry, rkey, record)
+  for d in deletes: nextAuto.delete(d); items.push(a delete of deterministicEntryRkey(cur.uri, d) in spaceOf(now))
+  for p in puts: record (connected shape, §2.9, of `now`); nextAuto.set(date, { rkey, value: record }); items.push(its put)
   set({ entriesByTracker: { ...state.entriesByTracker, [cur.uri]: [...manual, ...nextAuto.values()].sort(byEntryTime) } })
   persist()
+  enqueueBatch(items)                                // from the read on, one step: no log by hand or delete lands in between
   { ok: true, capped, changed: puts.length + deletes.length }
 catch: { ok: false }          // transient; next resync retries
 finally: _syncing.delete(cur.uri); if changedMeanwhile: syncConnectedTracker(cur)   // not waited for
@@ -2170,7 +2232,11 @@ finally: _syncing.delete(cur.uri); if changedMeanwhile: syncConnectedTracker(cur
   was read looks new on the next day it comes up. No counted day is taken away,
   except one read whole when the owner has just changed what is counted
   (settings say "Saving counts the days since … again, the new way.").
-  Swift: `AutoEntryDiff.Cut` and `Mode.leaves`, `store.recounts`.
+  Swift: `AutoEntryDiff.Cut` and `Mode.leaves`, `store.recounts`. What is to
+  be counted again is kept in the snapshot (`recount`, §3.6), so a launch after
+  one that ended first, or that couldn't read the source, still does it; it
+  goes with Disconnect, with the tracker, and with the snapshot at sign-out. A
+  snapshot without it has nothing to count again.
 
 - Forward mode runs after EVERY landed load for every connected tracker,
   sequentially (`syncAllConnections`), an archived one left out: it catches up
@@ -2729,7 +2795,7 @@ entries?: [entryUri], startedAt, finishedAt?, createdAt, updatedAt }`.
 
 ```
 held = (await agent.com.atproto.repo.getRecord({ repo: did, collection, rkey })).data
-   catch e: if !isRecordNotFound(e) && retryable(e): throw e          // else none held
+   catch e: if !isRecordNotFound(e) && worthReading(e): throw e       // else none held (§2.4)
 if !held.value: record = op.record; swap = null                       // Swift `.absent`: only if there is still none
 else: base = _occSeen.has(rkey) ? _occSeen.get(rkey) : (op.base ?? null)
       merged = mergeOccurrenceValues(op.record, held.value, base)
@@ -3013,7 +3079,8 @@ catch e: if g != gen: { false, false }
     still running under the lock for the old account returns null when
     `sessionGen` moved and writes nothing more.
 24. `retryable` says 501 is retryable; only a SPACE write answered 501 (or
-    `MethodNotImplemented`) is dropped. A public write answered 501 waits.
+    `MethodNotImplemented`, or `XRPCNotSupported`) is dropped. A public write
+    answered 501 waits, and so does one answered a bare 404 (§2.4).
 25. A part op's own put refused for good is counted by the dropped-write
     toast like any dropped put (it is not a tracker, so `refused` never
     names it). Its delete refused is silent.
@@ -3707,20 +3774,27 @@ ops (`did::…` keys), `tracker-checkin-device-<did>`,
 
 What `useAuth` (03 §2.2a) does with the store, in order:
 
-- **`unsyncedChanges()`**: `from = client.userDid`; none → 0. `await
+- **`changesLeft()`** → `{ pending, unkept }`: `from = client.userDid`; none,
+  or one being deleted → both 0. `await
   Promise.race([flush().catch(() => {}), wait(4000)])` (`SWITCH_FLUSH_MS`:
-  the race does not stop the flush), then `countOps(from)` (a failed count
-  → 0).
+  the race does not stop the flush), then the outbox is given another try at
+  storing what it holds, then `pending = countOps(from)` (a failed count
+  → 0) and `unkept = countUnstored(from)`: how many of those the device's
+  storage wouldn't take, so only memory has them. **`unkeptChanges()`** is
+  that `unkept`, 0 at once while everything is stored.
 - **`switchAccount(did, { leavePending, to })`**: empty or the active DID
-  → `{ ok: true, same: true }`. Unless `leavePending`, `pending =
-  unsyncedChanges()`; more than 0 → `{ ok: false, reason: 'pending',
-  pending }` and nothing moves (the sheet asks, then calls again with
+  → `{ ok: true, same: true }`. Unless `leavePending`, `changesLeft()`;
+  `pending` more than 0 → `{ ok: false, reason: 'pending',
+  pending, unkept }` and nothing moves (the sheet asks, then calls again with
   `leavePending`). Then `client.switchTo(did)` (the pointer only); not ok
   → its answer; else a reload to `to` when it matches `/^\/(?!\/)/`, else
   `/`. No reset first: the account left keeps its snapshot, outbox and
   device keys, and the reload paints the next from its own snapshot.
 - **Sign-out of the account you're in** (`signOutEverywhere`, §3.9 for the
-  clock): `carryOn = !!client.nextAccount()` read first; `{ next } =
+  clock): after it, `unkeptChanges()` more than the `unkept` the call accepts
+  (none by default) → `{ ok: false, reason: 'unkept', unkept }`, nothing
+  touched (13 §12.10 asks). Then `carryOn = !!client.nextAccount()` read
+  first; `{ next } =
   await client.signOut()` (the pointer moves to `next`);
   `resetTrackers({ forgetSnapshot: true, keepDeviceSubscription: carryOn
   })`; `resetSpaces({ forgetCache: true })`; `resetLibraries()` (P10,
@@ -3769,11 +3843,20 @@ holds a clock on a space tracker, which lives only in that snapshot
    race leaves the drain running across the swap, which the web's reload
    never does.
 
-`unsyncedChanges(limit: .seconds(4))` on `TrackerStore`: no bound DID →
-0; the DID is captured first; a task group races `await flush()` against
+What the storage wouldn't take is in the app's memory, which a switch or a
+sign-out leaves alone where the web's reload empties it, but iOS ending the app
+does too, and nobody is told when: so the same is asked, in the same words.
+Nothing else ends the app: an update waits for the system, and the web's hold
+on its own has no counterpart.
+
+`changesLeft(limit: .seconds(4))` on `TrackerStore`: no bound DID →
+`ChangesLeft()`; the DID is captured first; a task group races `await flush()` against
 `Task.sleep(for: limit)`, the first to end wins and `cancelAll()` stops
 only the waiting (the drain is its own `Task`, §3.7, and is never
-cancelled); then `outbox.count(for:)` of the captured DID.
+cancelled); then `outbox.store()`, and `outbox.count(for:)` and
+`outbox.unstored(for:)` of the captured DID. `unstored(for:)` counts the live
+ops of that DID among the lines the log hasn't taken (`OutboxLog.unwritten`); a
+removal it hasn't taken counts as nothing, since nothing would be lost.
 `deviceClock(of:)`: empty → false; the bound DID →
 `isLocalClock(runningTimer)`; another → `snapshots.json(did:)`'s
 `runningTimer.trackerUri` (a string) through `SpaceURI.isSpace(_:)` (01), nil anywhere
@@ -4229,7 +4312,8 @@ public final class TrackerStore {
   public private(set) var did: String?                             // the bound DID (the JS module `did`); observed, since
                                                                     // `unitsViewer` reads it (07 2.1.4); StoreSignOut reads it
   // ---- several accounts (P9.1, §2.30) ----
-  public func unsyncedChanges(limit: Duration = .seconds(4)) async -> Int   // useAuth.unsyncedChanges's store half
+  public func changesLeft(limit: Duration = .seconds(4)) async -> ChangesLeft   // useAuth.changesLeft's store half
+  public func unkeptChanges() async -> Int                         // its `unkept`; 0 at once while the outbox is stored
   public func deviceClock(of did: String) -> Bool                  // deviceClockOf
   public func forgetAccountOnDevice(_ did: String)                 // forgetAccountOnDevice (keys only for device settings)
   public func refresh() async                                       // resync (pull to refresh)
@@ -4767,12 +4851,13 @@ struct StoreSnapshot: Codable {
   var dashboards: [RepoRecord]?; var widgets: [RepoRecord]?
   var preferences: RepoRecord?; var progress: RepoRecord?; var referral: RepoRecord?; var profile: RepoRecord?
   var runningTimer: RunningClock?; var checkins: RepoRecord?; var checkinRecords: [RepoRecord]?
-  var known: [String]?
+  var known: [String]?; var recount: [String]?            // the connected trackers to be counted again (§2.11)
 }
 ```
 
 Paint rule: `trackers != nil` (an empty array paints `ready`). `known` is
-filtered to `SingletonSlice` raw values. `timerConflicts` is recomputed, never
+filtered to `SingletonSlice` raw values. `recount` of any other shape, or
+none, reads as nothing to do. `timerConflicts` is recomputed, never
 stored; `status`, `loadedAt`, `settledAt`, `pendingReferrer`, `retrying` and
 `refused` are never stored (a refusal is a fact of this session only).
 `entryParts` and `folderParts` decode to `[]` when missing or not arrays;
@@ -5112,7 +5197,7 @@ already running (`_syncing`) answers `{ ok: false }` at once.
   that carries on all end in `StoreSignOut.switchStores(to:)`; signing out
   of another account or forgetting one ends in
   `forgetAccountOnDevice(_:)`; the questions before them
-  (`unsyncedChanges`, `deviceClock(of:)`) are §2.30's. The views keep the
+  (`changesLeft`, `unkeptChanges`, `deviceClock(of:)`) are §2.30's. The views keep the
   same `AppContainer` instances throughout (C-127), and every other
   module hears of the change only through the account-change hub
   (`AccountChangeHub`, §3.10, C-129), which `AppContainer.live()`
@@ -5189,7 +5274,8 @@ TrackerKit `Store/StoreSignOut.swift` (00 §3.16) implements 03's
   public func settleLocalClock() -> Bool                 // store.settleLocalClock()
   public func resetAfterSignOut(carryOn: Bool) async
   public func spacesNeedRefresh()                        // Task { await spaces.refresh() }
-  public func flushPending() async -> Int                // await store.unsyncedChanges()
+  public func flushPending() async -> ChangesLeft        // await store.changesLeft()
+  public func unkeptChanges() async -> Int               // await store.unkeptChanges()
   public func switchStores(to did: String) async
   public func deviceClock(of did: String) -> Bool        // store.deviceClock(of:)
   public func forgetAccountOnDevice(_ did: String) async
@@ -5400,7 +5486,7 @@ intents, 22's caches and 11's shell. 00 §3.16's `init(store:spaces:device:)` ga
 14. **App glue** (§3.9).
 14a. **Several accounts** (P9.1; needs 03's `AuthSession` accounts and
     `SignOutCoordinator`, and per-DID tokens for C-128 in
-    `LiveStoreServices`): `unsyncedChanges`, `deviceClock(of:)`,
+    `LiveStoreServices`): `changesLeft`, `deviceClock(of:)`,
     `forgetAccountOnDevice`, `reset()`'s `persistNow()`,
     `SnapshotCache.json(did:)`/`remove(did:)`, `SpaceStore.forgetCache(of:)`,
     `CelebrationCenter.reset()`, then `StoreSignOut` (§3.10) over them,
@@ -5444,7 +5530,9 @@ Values marked "computed" were produced by running the JS functions in Node.
 | status nil (transport) | true |
 | 500, 503 | true |
 | 429, 408 | true |
-| 400, 401, 403, 404, 409 | false |
+| 400, 401, 409, 413 | false |
+| 403, 404, 405, 410 with no name; 404 + `XRPCNotSupported`, or any name a host doesn't give one; any status + `HOST_UNCLEAR` | true: unclear (§2.4) |
+| 404 + `RepoNotFound`, `RecordNotFound`, `InvalidRequest`, `InvalidSwap`, …; 403, 405, 410 + any other name | false |
 | 401 + code `FRONTEND_SESSION_INVALID` | true |
 | 401 + code `OAUTH_SESSION_MISSING` | true |
 | 400 + code `VALIDATION_TRANSIENT_ERROR` | true |
@@ -5455,7 +5543,7 @@ Values marked "computed" were produced by running the JS functions in Node.
 | anything while offline | true |
 
 The rows from 501 down were computed at `ddecb23` from the bundled store's
-`retryable` (Node v22.23.5, online): `{"none":true,"noStatus":true,
+`retryable`, when a bare 403 was still final (Node v22.23.5, online): `{"none":true,"noStatus":true,
 "s500":true,"s501":true,"s400":false,"s403":false,"s408":true,"s429":true,
 "scopeMissingBase":true,"scopeMissing":false,"scopePending":false,
 "session":true}`.
@@ -5971,6 +6059,8 @@ every counted day away).
   `status ready` with the fixture's trackers, `loadedAt == nil`.
 - A snapshot with `trackers: []` paints `ready` (not `loading`).
 - `known: ["preferences", "bogus"]` restores `[.preferences]`.
+- `recount: ["at://…"]` restores the trackers to count again; none, `null`, a
+  number or `[3, null]` restores none.
 - Re-encoding the painted state produces the same keys as `persist()`
   (since P8.3 `entryParts` and `folderParts` among them, never `partsAt`;
   §5.31 world P "snapshot" and "cold start").
@@ -6643,7 +6733,8 @@ Design rows (no JS counterpart), over a fake `StoreServices`, a
 
 | Step | Expected |
 |---|---|
-| `unsyncedChanges()` with nothing bound | 0, no flush |
+| `changesLeft()` with nothing bound | none, no flush |
+| the disk full and the host down, 1 op stored before and 2 since | `pending` 3, `unkept` 2; `unkept` 0 once there is room, with no request |
 | ME bound, 2 ops queued, the fake answering every put at once | 0 |
 | the fake holding every put, `limit: .milliseconds(50)` | 2 after about 50 ms; the drain still running, and its puts land later |
 | `switchStores(to: "did:plc:b")` with ME bound, a space clock running and a toast with Undo up | `leaving(ME, .switched)` once, first; no toast; ME's snapshot file holds the space clock; `store.did == "did:plc:b"`, B's snapshot painted; `device.did == "did:plc:b"`; ME's ops still in the log, B's counted in `SyncStatus.pending`; `arrived("did:plc:b")` once, last, with B painted (C-129) |

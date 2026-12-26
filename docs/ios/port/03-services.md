@@ -446,7 +446,8 @@ timeout and also ends on the caller's `signal`.
 `partitionAccounts(list, { activeDid, tokens, refused }) => { current, others, signedOut }`,
 `nextAccountAfter(list, did, tokens)`; words `accountName`, `accountHandle`,
 `accountLabel`, `lastHereWords(lastUsed, now)`, `accountMeta(entry, now)`,
-`accountsRowValue(n)`, `switchPendingWords(pending, from)`, `carryOnWords(next)`.
+`accountsRowValue(n)`, `pendingWords(pending, unkept, { when, back })`,
+`switchPendingWords(pending, from, unkept = 0)`, `carryOnWords(next)`.
 
 `signInIdentity.js`: `IdentityNotFoundError` (message `No account found for <input>`),
 `IdentityLookupError` (`Could not look up <input>`, with `cause`);
@@ -896,10 +897,12 @@ On success it calls `_noteSuccess()` (only proxyCall does; `readSpace` and
 an op stays queued when offline, when `code ∈ {FRONTEND_SESSION_INVALID,
 OAUTH_SESSION_MISSING, VALIDATION_TRANSIENT_ERROR}`, when `code ==
 'SCOPE_MISSING' && base` (#166: the drain stops with every op kept, and
-signing in again drains them), when `status == null`, or when
-`status >= 500 || 408 || 429`; any other error drops the op, so a
+signing in again drains them), when `status == null`, when
+`status >= 500 || 408 || 429`, or when the answer isn't the host's word
+(02 §2.4's `isUnclear`: a 404 without a name a host gives one, a 403, 405 or
+410 without any, `HOST_UNCLEAR`); any other error drops the op, so a
 `SCOPE_MISSING` with `base: false` (an outside collection) is dropped like
-any 403. So the Swift error MUST carry the backend `code` verbatim, the HTTP
+any 403 with a name. So the Swift error MUST carry the backend `code` verbatim, the HTTP
 status and `base`, and transport failures MUST have `status == nil`.
 
 **Record-not-found** (`utils/recordNotFound.js#isRecordNotFound`, one for the
@@ -2897,9 +2900,10 @@ public enum AccountList {
     -> (current: DeviceAccount?, others: [DeviceAccount], signedOut: [DeviceAccount])
   public static func nextAccountAfter(_ list: [DeviceAccount], _ did: String?, _ tokens: Set<String>) -> DeviceAccount?
   // The words (U+2019), JS-exact: accountName, accountHandle, accountLabel, lastHereWords(lastUsed, now, cal: JSCalendar),
-  // accountMeta(entry, now, cal), accountsRowValue(n), switchPendingWords(pending, from), carryOnWords(next).
+  // accountMeta(entry, now, cal), accountsRowValue(n), switchPendingWords(pending, from, unkept), carryOnWords(next).
   // Every word that takes an account takes an AccountEntry (a DeviceAccount passes its `entry`); the JS null is nil:
-  public static func switchPendingWords(_ pending: Int, _ from: AccountEntry?) -> String
+  public static func switchPendingWords(_ pending: Int, _ from: AccountEntry?, unkept: Int = 0) -> String
+  static func pendingWords(_ pending: Int, unkept: Int, when: String, back: String) -> String   // both questions', 05's sign-out too
   public static func carryOnWords(_ next: AccountEntry?) -> String   // nil → ""
 }
 ```
@@ -3039,9 +3043,10 @@ public final class AuthSession {     // hooks/useAuth.js
   /// Never throws: every failure lands in `authError` (nil after a trip that signed in), which each caller
   /// reads once it returns (C-137).
   public func login(_ handle: String, redirectPath: String? = nil) async
-  public func logout(discardClock: Bool = false) async -> SignOutResult   // signOutEverywhere (store spec owns the coordinator steps)
+  public func logout(discardClock: Bool = false, losing: Int = 0) async -> SignOutResult   // signOutEverywhere (store spec owns the coordinator steps); `losing`: the web's `unkept`, as many changes as may be lost
   // P9.1 (§2.2a; C-196, C-136)
-  public func unsyncedChanges() async -> Int                // flush, at most 4 s (SWITCH_FLUSH_MS), then the active DID's queued ops
+  public func changesLeft() async -> ChangesLeft            // flush, at most 4 s (SWITCH_FLUSH_MS), then the active DID's queued ops, and those only memory has
+  public func unkeptChanges() async -> Int                  // the latter, at once while the outbox is stored
   public func switchAccount(_ did: String, leavePending: Bool = false, to path: String? = nil) async -> AccountSwitch
   public func signOutAccount(_ did: String, discardClock: Bool = false) async -> SignOutResult  // reason "clock" while its snapshot holds a device-only clock, unless discardClock
   public func forgetAccount(_ did: String) async -> Bool
@@ -3064,7 +3069,8 @@ public protocol SignOutCoordinator: Sendable {
                                                             // AuthSession.logout then calls switchStores(to: next)
   @MainActor func spacesNeedRefresh()                       // refreshSpaces after leaving offline
   // P9.1 (§2.2a; C-136). The web reloads for each of these; the app does it in process.
-  @MainActor func flushPending() async -> Int               // useAuth.unsyncedChanges: flush (≤ 4 s), then countOps(active DID)
+  @MainActor func flushPending() async -> ChangesLeft       // useAuth.changesLeft: flush (≤ 4 s), then countOps and countUnstored(active DID)
+  @MainActor func unkeptChanges() async -> Int
   @MainActor func switchStores(to did: String) async        // rebind every per-account store to `did` (02's rebind; 11 C-197)
   @MainActor func deviceClock(of did: String) -> Bool       // deviceClockOf: that DID's snapshot holds a clock running only here
   @MainActor func forgetAccountOnDevice(_ did: String) async // its snapshot, check-in device keys and spaces cache (reminders of the
@@ -3072,16 +3078,18 @@ public protocol SignOutCoordinator: Sendable {
 }
 public struct SignOutResult: Sendable, Equatable {
   public var ok: Bool
-  public var reason: String?                                // "clock"
+  public var reason: String?                                // "clock", "unkept"
+  public var unkept = 0                                     // with "unkept": how many
   public var next: String? = nil                            // P9.1: the DID carried on as (logout only), else nil
 }
 ```
 
 The accounts in `AuthSession` (P9.1; the web's `useAuth`, §2.2a):
-`unsyncedChanges` is 0 when signed out. `switchAccount(did, leavePending:,
+`changesLeft` (`ChangesLeft { pending, unkept }`, 02 §2.30) is none when signed
+out. `switchAccount(did, leavePending:,
 to:)`: `did` empty or the active one → `ok, same`; unless `leavePending`,
-`unsyncedChanges()` first, and a count left → `{ ok: false, reason:
-.pending, pending: n }` (nothing moved); else `client.switchTo(did)`,
+`changesLeft()` first, and a count left → `{ ok: false, reason:
+.pending, pending: n, unkept }` (nothing moved); else `client.switchTo(did)`,
 `accounts` re-read; not ok → that answer; ok → `hadSession` true and
 `coordinator.switchStores(to: did)`; `to` is a same-origin path (`/` then
 not `//`) for the router to open, else Home (11 C-197 lands the app).
@@ -3090,7 +3098,9 @@ false`; `deviceClock(of:)` and not `discardClock` → `{ ok: false, reason:
 "clock" }`; else `client.signOutAccount(did)`,
 `coordinator.forgetAccountOnDevice(did)`, `accounts` re-read, `ok`.
 `forgetAccount(did)`: `client.forgetAccount(did)`; true → the same
-`forgetAccountOnDevice`. `logout` (signOutEverywhere): `carryOn =
+`forgetAccountOnDevice`. `logout` (signOutEverywhere): the clock settled,
+`unkeptChanges()` more than `losing` → `{ ok: false, reason: "unkept",
+unkept }`, nothing touched; `carryOn =
 client.nextAccount() != nil` read first; `next = client.signOut()`;
 `resetAfterSignOut(carryOn:)`; with a `next`,
 `coordinator.switchStores(to: next)` (02 §3.10, C-127);
@@ -3855,7 +3865,7 @@ in as `did:plc:a` (`tok-a`) with `tok-b` stored for `did:plc:b`, listed
 32. `switchTo`: `"did:plc:a"` → `{ ok: true, same: true }`, no request; nil → `{ ok: false, reason: .signedOut }`; `"did:plc:zzz"` (no token) → `.signedOut`, the list unchanged (an unlisted DID is not added). b's session answering 200 → `{ ok: true }`, pointer `did:plc:b`, the check sent `Bearer tok-b`. 503, a thrown request, or `isKnownOffline()` (no request at all) → `{ ok: true, offline: true }`, pointer `did:plc:b`. 401 → `.signedOut`, pointer still `did:plc:a`, `tok-b` removed, b listed `signedOut` (`signedIn: false`). 200 with `oauthSessionMissing: true` → `{ ok: false, reason: .reauth }`, pointer still a. 200 naming another DID → `.signedOut` with `tok-b`, the pointer and the list unchanged.
 33. `checkAccounts()` with `tok-c` stored for an unlisted `did:plc:c`: before it, `accounts()` lists c (`handle` nil, `signedIn` true, `lastUsed` 0). b answering 200 → b refreshed, `lastUsed` still 10; c answering 401 → `tok-c` dropped and c gone from `accounts()` (an unlisted account is never marked signed out). The active account is not asked.
 34. `forgetAccount("did:plc:b")` while `tok-b` is held → false; `forgetAccount("did:plc:a")` (active) → false; `signOutAccount("did:plc:a")` (active) → nothing sent; `signOutAccount("did:plc:b")` → one `POST <backend>/oauth/logout` with `Bearer tok-b`, `tok-b` gone, pointer still a, b listed `signedOut`; then `forgetAccount("did:plc:b")` → true, `accounts()` is a alone.
-35. `AuthSession` over a fake coordinator (design rows, C-136): `switchAccount(b)` with `flushPending()` answering 2 → `{ ok: false, reason: .pending, pending: 2 }`, no session request, no swap; with `leavePending: true` → `switchTo` as row 32, then `switchStores(to: "did:plc:b")` once; `.signedOut` or `.reauth` → no swap. `signOutAccount(b)` with `deviceClock(of: b) == true` → `{ ok: false, reason: "clock" }`, nothing sent; `discardClock: true` → row 34's request, then `forgetAccountOnDevice(b)`. `logout()` with b signed in → `{ ok: true, next: "did:plc:b" }`, `resetAfterSignOut(carryOn: true)`, then `switchStores(to: "did:plc:b")` once, `hadSession` true; alone → `next` nil, `carryOn: false`, no `switchStores`, `hadSession` false.
+35. `AuthSession` over a fake coordinator (design rows, C-136): `logout()` with `unkeptChanges()` 2 → `{ ok: false, reason: "unkept", unkept: 2 }`, no request, and so with `losing: 1`; `losing: 2` signs out. `switchAccount(b)` with `flushPending()` answering 2, 1 of them unkept → `{ ok: false, reason: .pending, pending: 2, unkept: 1 }`, no session request, no swap; with `leavePending: true` → `switchTo` as row 32, then `switchStores(to: "did:plc:b")` once; `.signedOut` or `.reauth` → no swap. `signOutAccount(b)` with `deviceClock(of: b) == true` → `{ ok: false, reason: "clock" }`, nothing sent; `discardClock: true` → row 34's request, then `forgetAccountOnDevice(b)`. `logout()` with b signed in → `{ ok: true, next: "did:plc:b" }`, `resetAfterSignOut(carryOn: true)`, then `switchStores(to: "did:plc:b")` once, `hadSession` true; alone → `next` nil, `carryOn: false`, no `switchStores`, `hadSession` false.
 36. Writes as their own account (design rows, 02 C-128; no JS counterpart): signed in as a with `tok-b` held, `client.agent(as: "did:plc:b").putRecord(repo: "did:plc:b", …)` sends ONE proxy POST with `Bearer tok-b`, the pointer still a. After `signOutAccount("did:plc:b")` (row 34), the same call throws `XRPCError(status: nil, code: "ACCOUNT_CHANGED", message: "Signed out of that account.")` and sends nothing. A 401 `{ code: "FRONTEND_SESSION_INVALID" }` answered to a call `as` b → thrown as row 11's, but `needsSignIn` stays false and nothing is yielded; a 200 to it while `.reauth` → still `.reauth`.
 
 ### 5.2a The accounts list (`AccountListTests`; check-shell's "auth · the accounts on this device, pure" group)
@@ -3865,7 +3875,7 @@ now `2026-10-18T19:20:00Z`; scratch `words.mjs`):
 - `lastHereWords`: `2026-10-18T08:00Z` and `2026-10-17T23:30Z` → `here today`; `2026-10-17T22:59Z` → `here yesterday`; `10-15T12:00Z` → `here 3 days ago`; `10-11T12:00Z` and `10-08T12:00Z` → `here a week ago`; `09-20` → `here 4 weeks ago`; `09-01` → `here 2 months ago`; `07-01` → `here 4 months ago`; `2025-10-01` → `here over a year ago`; a future time (`10-19T08:00Z`) → `here today`; 0 or NaN → `""`.
 - `accountMeta`: `{ handle: "alex.bsky.social", lastUsed: <yesterday> }` → `@alex.bsky.social · here yesterday`; no handle and `lastUsed` 0 → `did:plc:a`. `accountLabel`: `@alex.test`, else the display name `Alex`, else the DID (also when the handle is DID-shaped); an empty entry or nil → `""`.
 - `accountsRowValue`: 0, 1 → `""`; 2 → `2 signed in`; `"3"` → `3 signed in`; -2 → `""`.
-- `switchPendingWords(1, { handle: "mira.test" })` → `One change hasn’t synced yet. It stays on this device and syncs when you’re back as @mira.test.`; `(3, nil)` → `3 changes haven’t synced yet. They stay on this device and sync when you’re back as this account.`; `(2, { displayName: "Mira" })` → `…when you’re back as Mira.` `carryOnWords({ handle: "jonas.test" })` → `You’ll carry on as @jonas.test.`; `carryOnWords(nil)` → `""`
+- `switchPendingWords(1, { handle: "mira.test" })` → `One change hasn’t synced yet. It stays on this device and syncs when you’re back as @mira.test.`; `(3, nil)` → `3 changes haven’t synced yet. They stay on this device and sync when you’re back as this account.`; `(2, { displayName: "Mira" })` → `…when you’re back as Mira.` Those the device couldn't store: `(1, mira, 1)` → `One change hasn’t synced yet. This device can’t keep it, and coming back as @mira.test won’t bring it back.`; `(3, nil, 3)` → `3 changes haven’t synced yet. This device can’t keep them, and coming back as this account won’t bring them back.`; `(3, mira, 1)` → `2 changes haven’t synced yet. They stay on this device and sync when you’re back as @mira.test. This device can’t keep one more, and coming back as @mira.test won’t bring it back.` `carryOnWords({ handle: "jonas.test" })` → `You’ll carry on as @jonas.test.`; `carryOnWords(nil)` → `""`
 - `sortAccounts` drops entries without a `did:` DID, keeps the newest of a repeated DID, reads an infinite `lastUsed` as 0, and a DID-shaped or `handle.invalid` handle as nil. Twelve kept: a thirteenth evicts the oldest signed-out entry (of `did:plc:3` and `did:plc:7`, the older); with none signed out, the oldest (`did:plc:0`).
 - `rememberAccount` keeps the old handle where the new one is empty or DID-shaped (a new `handle.invalid` still wins, and the entry's cleaning reads it nil), and the old name and face where the new ones are empty (a DID-shaped name or face is taken as it is); it sets `lastUsed` and clears `signedOut`; `refreshAccounts` keeps `lastUsed` and `signedOut`. `needsRefresh`: a complete entry false, no handle true, no avatar true. `readAccounts` of bad JSON or a non-array → `[]`.
 
@@ -3874,7 +3884,8 @@ now `2026-10-18T19:20:00Z`; scratch `words.mjs`):
 `XRPCError` cases the store must classify (online): `(nil, nil, "x")` → retry;
 `(401, "FRONTEND_SESSION_INVALID")`, `(401, "OAUTH_SESSION_MISSING")`,
 `(503, "VALIDATION_TRANSIENT_ERROR")`, `(500, nil)`, `(429, nil)`, `(408, nil)` → retry;
-`(400, "InvalidRequest")`, `(401, "SESSION_EXPIRED")`, `(403, nil)`, `(404, nil)` → drop.
+`(403, nil)`, `(404, nil)`, `(404, "XRPCNotSupported")`, `(400, "HOST_UNCLEAR")` → retry, the rest of the queue going on (02 §2.4);
+`(400, "InvalidRequest")`, `(401, "SESSION_EXPIRED")`, `(403, "Forbidden")`, `(404, "RepoNotFound")` → drop.
 #166 (web `trackerStore.js#retryable` at HEAD): `(403, "SCOPE_MISSING", base: true)` → retry (the
 drain stops, every op kept; signing in again drains them); `(403, "SCOPE_MISSING", base: false)` →
 drop; `(403, "SCOPE_MISSING", base: true)` while offline → retry (offline wins first).

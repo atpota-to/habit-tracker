@@ -178,6 +178,47 @@ import Testing
         #expect(store.recounts.isEmpty)
     }
 
+    /// Its source can't be read just then: the launch that can counts the days
+    /// again, once.
+    @Test func countedAnotherWayByALaterLaunch() async throws {
+        await world.signIn()
+        let tracker = counting(on: world, ["collection": .string(Self.posts), "connectedAt": "2026-10-01T10:00:00.000Z"])
+        for row in [tracker] + store.entries(for: tracker.uri) {
+            world.host.put(row.value, did: V.me, collection: row.collection, rkey: row.rkey)
+        }
+        for i in 0 ..< ConnectionService.defaultMaxPages * ConnectionService.page + 100 {
+            let day = i < 1000 ? "15" : i < 2500 ? "17" : "18"
+            world.host.put(["createdAt": .string("2026-10-\(day)T12:00:00.000Z"), "lang": .string(i > 4000 ? "cy" : "en")],
+                           did: V.me, collection: Self.posts, rkey: "p\(10_000 + i)")
+        }
+        world.services.fail { $0.collection == Self.posts ? StoreWorld.error(502) : nil }
+        await store.connectTracker(tracker, connection: ConnectionConfig(raw: [
+            "collection": .string(Self.posts), "metric": "count", "filters": [["path": "lang", "op": "eq", "equals": "cy"]]]))
+        await world.flush()
+        store.persistNow()
+        let before = ["10-14 = 1", "10-15 = 2", "10-16 = 5", "10-17 = 3"]
+        #expect(days(world, tracker) == before && world.queued.isEmpty)
+        func launch(_ n: Int) async -> StoreWorld {
+            let next = StoreWorld(on: world.device, services: world.services, launch: n)
+            await next.signIn()
+            await next.settle { next.store.settledAt != nil }
+            await next.settle()
+            await next.flush()
+            next.store.persistNow()
+            return next
+        }
+        let blind = await launch(1)
+        #expect(days(blind, tracker) == before, "it can't read it either")
+        world.services.answer()
+        #expect(await days(launch(2), tracker) == ["10-14 = 1", "10-15 = 2", "10-16 = 5", "10-18 = 99"])
+        // Once is all: a day counted since isn't taken away by the next cut short.
+        let kept = V.row("entry", deterministicEntryRkey(trackerUri: tracker.uri, date: "2026-10-17"),
+                         ["tracker": .string(tracker.uri), "trackerKind": "number", "date": "2026-10-17", "value": 4, "auto": true,
+                          "visibility": "public", "createdAt": "2026-10-17T12:00:00.000Z"])
+        world.host.put(kept.value, did: V.me, collection: kept.collection, rkey: kept.rkey)
+        #expect(await days(launch(3), tracker) == ["10-14 = 1", "10-15 = 2", "10-16 = 5", "10-17 = 4", "10-18 = 99"])
+    }
+
     @Test func whatIsNotCounted() async {
         await world.signInThenOffline()
         let tracker = counting(on: world)
@@ -260,6 +301,56 @@ import Testing
         let held = try #require(store.currentTracker(tracker.uri)?.tracker.connection?.raw)
         #expect(held["collection"] == "app.test.play" && held["backfilledAt"] == nil)
         #expect(days(world, tracker) == ["10-18 = 2"])
+    }
+
+    /// What an import writes is worked out from the days as they are when it
+    /// is queued: one logged by hand meanwhile is the owner's.
+    @Test func loggedByHandMeanwhile() async throws {
+        await world.signIn()
+        let tracker = counting(on: world)
+        post(["13": 1, "17": 1, "18": 4], on: world)
+        let gate = world.services.hold { $0.collection == Self.posts }
+        async let reading = store.backfillConnectedTracker(tracker)
+        await world.settle()
+        #expect(gate.isWaiting)
+        store.disconnectTracker(tracker)
+        let held = try #require(store.currentTracker(tracker.uri))
+        #expect(store.logNumber(held, value: 7, date: "2026-10-18").ok && store.logNumber(held, value: 6, date: "2026-10-13").ok)
+        gate.open()
+        #expect(await reading == Result(ok: true, capped: false, changed: 1))
+        await world.flush()
+        let now = ["10-13 = 6", "10-14 = 1", "10-15 = 2", "10-16 = 5", "10-17 = 1", "10-18 = 7"]
+        #expect(days(world, tracker) == now)
+    }
+
+    /// Deleted meanwhile, no day of it comes back.
+    @Test func deletedMeanwhile() async {
+        await world.signIn()
+        let tracker = counting(on: world)
+        post(["13": 1, "18": 4], on: world)
+        let gate = world.services.hold { $0.collection == Self.posts }
+        async let reading = store.backfillConnectedTracker(tracker)
+        await world.settle()
+        await store.deleteTracker(tracker)
+        gate.open()
+        #expect(await reading == Result(ok: false))
+        await world.flush()
+        #expect(store.entriesByTracker[tracker.uri] == nil && world.queued.isEmpty)
+        #expect(world.host.records(did: V.me, collection: TrackerCollection.entry.nsid).isEmpty)
+    }
+
+    /// What was to be counted again goes with the connection, and the tracker.
+    @Test func neverCountedAgain() async {
+        await world.signIn()
+        let tracker = counting(on: world)
+        world.services.fail { $0.collection == Self.posts ? StoreWorld.error(502) : nil }
+        for forget in [{ self.store.disconnectTracker(tracker) }, { await self.store.deleteTracker(tracker) }] as [() async -> Void] {
+            await store.connectTracker(tracker, connection: ConnectionConfig(raw: Self.connection))
+            await store.connectTracker(tracker, connection: ConnectionConfig(raw: ["collection": .string(Self.posts), "metric": "distinct", "field": "lang"]))
+            #expect(store.snapshot.recount == [tracker.uri])
+            await forget()
+            #expect(store.snapshot.recount == [])
+        }
     }
 
     // MARK: Archived

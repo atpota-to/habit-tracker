@@ -272,16 +272,16 @@ private let home = "to.atpota.tracker://oauth/callback"
 
     @Test func row35Pending() async {
         let stage = await launched()
-        stage.coordinator.pending = 2
-        #expect(await stage.auth.unsyncedChanges() == 2)
-        #expect(await stage.auth.switchAccount(b) == AccountSwitch(ok: false, reason: .pending, pending: 2))
+        stage.coordinator.left = ChangesLeft(pending: 2, unkept: 1)
+        #expect(await stage.auth.changesLeft() == ChangesLeft(pending: 2, unkept: 1))
+        #expect(await stage.auth.switchAccount(b) == AccountSwitch(ok: false, reason: .pending, pending: 2, unkept: 1))
         #expect(stage.asked.isEmpty && stage.coordinator.calls == ["flushPending", "flushPending"])
         #expect(stage.auth.session?.did == a)
     }
 
     @Test func row35LeavesThemPending() async {
         let stage = await launched(.json(BFFRig.session(b, handle: "b.test", missing: false)))
-        stage.coordinator.pending = 2
+        stage.coordinator.left = ChangesLeft(pending: 2)
         var opened: [String] = []
         stage.auth.openPath = { opened.append($0) }
         stage.coordinator.onSwitch = { did in
@@ -377,7 +377,7 @@ private let home = "to.atpota.tracker://oauth/callback"
         #expect(stage.coordinator.calls == ["settleLocalClock", "resetAfterSignOut(false)"])
         #expect(!stage.auth.hadSession && !stage.auth.isAuthenticated && stage.auth.session == nil && stage.auth.isReady)
         #expect(stage.auth.accounts.map(\.signedIn) == [false])
-        #expect(await stage.auth.unsyncedChanges() == 0)
+        #expect(await stage.auth.changesLeft() == ChangesLeft())
         #expect(stage.coordinator.calls.count == 2)
     }
 
@@ -405,5 +405,30 @@ private let home = "to.atpota.tracker://oauth/callback"
         let meant = await launched(.status(200), alone: true)
         meant.coordinator.clockSettles = false
         #expect(await meant.auth.logout(discardClock: true) == SignOutResult(ok: true))
+    }
+
+    /// Changes this phone can't keep are lost with the session: it refuses
+    /// until as many were accepted, and lets go of nothing before.
+    @Test func changesOnlyMemoryHolds() async {
+        let refused = SignOutResult(ok: false, reason: "unkept", unkept: 2)
+        let stage = await launched(alone: true)
+        var closed = 0
+        stage.auth.beforeLeaving = { closed += 1 }
+        stage.coordinator.left = ChangesLeft(pending: 3, unkept: 2)
+        #expect(await stage.auth.unkeptChanges() == 2)
+        #expect(await stage.auth.logout() == refused)
+        #expect(await stage.auth.logout(losing: 1) == refused)
+        #expect(await stage.auth.logout(discardClock: true) == refused)
+        #expect(stage.auth.isAuthenticated && stage.asked.isEmpty && closed == 0)
+        stage.rig.net.enqueue(.status(200))
+        #expect(await stage.auth.logout(losing: 2) == SignOutResult(ok: true))
+        #expect(!stage.auth.isAuthenticated && closed == 1)
+    }
+
+    /// Those only waiting to be sent stay on the phone, and it goes at once.
+    @Test func changesThePhoneKeeps() async {
+        let stage = await launched(.status(200), alone: true)
+        stage.coordinator.left = ChangesLeft(pending: 3)
+        #expect(await stage.auth.logout() == SignOutResult(ok: true))
     }
 }

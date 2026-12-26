@@ -153,6 +153,9 @@ public enum StoreLimits {
     public static let foregroundResync: Duration = .seconds(30)
     /// The drain waits this long after an enqueue, so a burst goes as one pass.
     public static let flushDelay: Duration = .milliseconds(200)
+    /// `UNCLEAR_LIMIT`: this many answers in a row that say nothing
+    /// (`isUnclear`) end a pass.
+    public static let unclearAnswers = 3
     /// `SPACE_FAIL_LIMIT`: a space whose reads fail in this many loads in a
     /// row is taken as it read.
     public static let spaceFailLimit = 3

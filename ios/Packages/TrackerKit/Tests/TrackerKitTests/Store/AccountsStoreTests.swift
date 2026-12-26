@@ -1,7 +1,7 @@
 // What the store says and forgets of an account it doesn't hold
 // (docs/ios/port/02-store.md §2.30, §3.4, vectors §5.37; `src/state/
 // trackerStore.js#deviceClockOf`, `#forgetAccountOnDevice`,
-// `#resetTrackers`; `src/hooks/useAuth.js#unsyncedChanges`). The order a
+// `#resetTrackers`; `src/hooks/useAuth.js#changesLeft`). The order a
 // switch and a sign-out go in is `StoreSignOutTests`'.
 
 import Foundation
@@ -175,14 +175,14 @@ import Testing
 
     @Test func whatIsQueuedIsSent() async {
         let world = StoreWorld()
-        #expect(await world.store.unsyncedChanges() == 0, "nobody is signed in")
+        #expect(await world.store.changesLeft() == ChangesLeft(), "nobody is signed in")
         #expect(world.services.calls.isEmpty)
         await world.signIn()
-        #expect(await world.store.unsyncedChanges() == 0, "nothing is queued")
+        #expect(await world.store.changesLeft() == ChangesLeft(), "nothing is queued")
         world.create(.number, "a")
         world.create(.number, "b")
         #expect(world.queued.count == 2)
-        #expect(await world.store.unsyncedChanges() == 0)
+        #expect(await world.store.changesLeft() == ChangesLeft())
     }
 
     /// Offline nothing is sent and nothing is waited for.
@@ -191,7 +191,32 @@ import Testing
         await world.signInThenOffline()
         world.create(.number, "a")
         world.services.forgetCalls()
-        #expect(await world.store.unsyncedChanges() == 1 && world.services.calls.isEmpty)
+        #expect(await world.store.changesLeft() == ChangesLeft(pending: 1) && world.services.calls.isEmpty)
+    }
+
+    /// What the phone's storage wouldn't take is only in memory, and is said
+    /// apart: signing out loses it.
+    @Test func whatThisPhoneCantKeep() async {
+        let world = StoreWorld()
+        await world.signIn()
+        world.create(.number, "a")
+        world.services.fail { $0.writes ? StoreWorld.error(503) : nil }
+        #expect(await world.store.changesLeft() == ChangesLeft(pending: 1))
+        world.device.log.failsWrites = true
+        world.create(.number, "b")
+        world.create(.number, "c")
+        #expect(await world.store.changesLeft() == ChangesLeft(pending: 3, unkept: 2))
+        #expect(await world.store.unkeptChanges() == 2)
+        // Kept once there is room, without asking the host.
+        world.device.log.failsWrites = false
+        #expect(await world.store.unkeptChanges() == 0)
+        world.services.forgetCalls()
+        #expect(await world.store.unkeptChanges() == 0 && world.services.calls.isEmpty)
+        // Or once it is sent.
+        world.device.log.failsWrites = true
+        world.create(.number, "d")
+        world.services.answer()
+        #expect(await world.store.unkeptChanges() == 0 && world.queued.isEmpty)
     }
 
     /// A host that doesn't answer is waited for so long, and the pass goes on
@@ -205,7 +230,7 @@ import Testing
         let gate = world.services.hold { $0.kind == .put }
         var left: Int?
         Task {
-            left = if let limitMs { await world.store.unsyncedChanges(limit: .milliseconds(limitMs)) } else { await world.store.unsyncedChanges() }
+            left = if let limitMs { await world.store.changesLeft(limit: .milliseconds(limitMs)).pending } else { await world.store.changesLeft().pending }
         }
         await world.settle()
         #expect(gate.isWaiting && world.queued.count == 2)
@@ -229,7 +254,7 @@ import Testing
         world.create(.number, "b")
         let gate = world.services.hold { $0.kind == .put }
         var left: Int?
-        Task { left = await world.store.unsyncedChanges() }
+        Task { left = await world.store.changesLeft().pending }
         await world.settle()
         #expect(gate.isWaiting)
         world.store.reset()

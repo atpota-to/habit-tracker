@@ -3980,14 +3980,16 @@ Under the rows on You and on Settings: a secondary sm `Sign out` (busy
 prints the handle: the web shipped §19.1 item 11).
 
 - The warning (`YouSettings.signOutMessage(pending, hasDevice, hasHealth:,
-  next:)`; `next` the `entry` of the newest other account signed in here,
+  next:, unkept:)`; `next` the `entry` of the newest other account signed in here,
   the first of 03 §2.2a's `accounts` with `signedIn` and not `active`,
   the one `logout()` carries on as, else nil; `hasHealth`
   `healthDevice.state.hasLinks(did:)` for the account signing out, 25
   §9.4, C-236): queued
   changes → `One change hasn’t synced yet. It stays on this device and
   syncs the next time you sign in here.` / `{n} changes haven’t synced yet.
-  They stay on this device and sync the next time you sign in here.`; this
+  They stay on this device and sync the next time you sign in here.`, or,
+  of those this device's storage wouldn't take, `This device can’t keep it,
+  and signing back in won’t bring it back.` (05 §2.31.4 has each case); this
   device's check-in settings → `This device forgets your check-in times and
   anything saved for later. Signing back in won’t bring them back.` (both
   when both apply); with `hasHealth` (iOS only, C-236) `This iPhone
@@ -3996,9 +3998,14 @@ prints the handle: the web shipped §19.1 item 11).
   P9.1) `carryOnWords(next)` last: `You’ll carry on as @{handle}.` (`accountLabel`: `@handle`, else
   the display name, else the DID), so a sign-out with nothing queued and
   no device settings still asks when another account is signed in here.
+- While this device's storage has everything, the press asks at once. When it
+  doesn't, the button is busy first while `auth.unkeptChanges()` sends and
+  stores what it can (at most 4 s), and the count left goes into the warning.
 - With a warning: `ConfirmSheet` title `Sign out?`, message the warning
   (else `Everything has synced now.`), buttons `Stay signed in` / `Sign out`
-  (busy `Signing out`). Without: sign out at once.
+  (busy `Signing out`). Without: sign out at once. The confirm passes the
+  count it said (`logout(losing:)`); a refusal `"unkept"`, more than that,
+  keeps the question up, or brings it up, with the new count.
 - `AuthSession.logout()` → `{ ok, reason?, next }` (03 §3.4; resets the
   stores, the space store, the Books and Films records read (14's
   `LibraryStore`, P10; the web's `resetLibraries()`) and the caches, forgets this device's check-in
