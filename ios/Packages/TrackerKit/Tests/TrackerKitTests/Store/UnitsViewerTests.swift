@@ -63,6 +63,20 @@ import Testing
         #expect(told.withLock { $0 } && store.unitsViewer.system == .metric)
     }
 
+    /// The clock the views are given changes when its locale or its zone does.
+    @Test func whatTheViewsAreGiven() async {
+        let world = StoreWorld(locale: "en_US"), store = world.store
+        #expect(store.locale == world.clock.locale && store.timeZone == world.clock.cal.timeZone)
+        let told = Mutex(0)
+        withObservationTracking { _ = store.locale } onChange: { told.withLock { $0 += 1 } }
+        withObservationTracking { _ = store.timeZone } onChange: { told.withLock { $0 += 1 } }
+        withObservationTracking { _ = store.viewsClock } onChange: { told.withLock { $0 += 1 } }
+        world.clock.setLocale("de_DE")
+        world.clock.setTimeZone("Asia/Tokyo")
+        store.localeChanged()
+        #expect(told.withLock { $0 } == 3 && store.locale.identifier == "de_DE" && store.timeZone.identifier == "Asia/Tokyo")
+    }
+
     // MARK: The preferences
 
     /// Merged over what the account has, which stays as it was made.

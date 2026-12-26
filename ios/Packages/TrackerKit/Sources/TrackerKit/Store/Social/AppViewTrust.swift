@@ -18,7 +18,7 @@ import Observation
     /// A read this session came back with something: an empty answer is true.
     public var live: Bool { configured && seen }
 
-    /// `.offline` is only ever a profile screen's own (13 §5.1).
+    /// Never `.offline`: that is a profile's page's to say (13 §5.1).
     public var state: AppViewState { !configured ? .dark : live ? .live : .unknown }
 
     /// `markAppViewLive`: a read returned rows. Again is no change.

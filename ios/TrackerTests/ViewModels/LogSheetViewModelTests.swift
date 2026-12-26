@@ -343,8 +343,12 @@ import UIKit
         await sheet.saving?.value
         #expect(sheet.state.error == "Images need a connection. Remove them or reconnect." && !sheet.state.busy)
         desk.container.sync.set(online: true)
-        desk.failures = [XRPCError(status: nil, code: nil, message: "Upload failed."), URLError(.networkConnectionLost)]
-        for words in ["Upload failed.", "That did not save. Try again."] {
+        // One the host won't take comes with no words of its own.
+        desk.failures = [
+            XRPCError(status: nil, code: nil, message: "Upload failed."), URLError(.networkConnectionLost),
+            XRPCError(status: 401, code: "SESSION_EXPIRED", message: ""),
+        ]
+        for words in ["Upload failed.", "That did not save. Try again.", "That did not save. Try again."] {
             #expect(sheet.save() == nil)
             await sheet.saving?.value
             #expect(sheet.state.error == words && sheet.state.photos.drafts.count == 1)
@@ -352,7 +356,7 @@ import UIKit
         #expect(desk.closed == 0 && desk.toasts.isEmpty)
         #expect(sheet.save() == nil)
         await sheet.saving?.value
-        #expect(desk.closed == 1 && desk.uploads.count == 3)
+        #expect(desk.closed == 1 && desk.uploads.count == 4)
     }
 
     /// Closed while its photos are on their way, it goes on and says how it went.

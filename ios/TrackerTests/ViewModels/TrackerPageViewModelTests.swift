@@ -234,6 +234,20 @@ private let idle = ClockReading(running: nil, liveSeconds: 0)
         #expect(desk.page.foot(reading, now: desk.now).main?.kind == .stop)
     }
 
+    /// A category the last session has in another spelling isn't the
+    /// tracker's: a start in one tap begins with none, as its page's does.
+    @Test func aStartWithTheLastCategory() async throws {
+        let desk = try await Desk(), clocks = desk.container.clocks
+        let study = try #require(desk.store.createTracker(.time, fields: ["name": "Study", "categories": ["Caf\u{E9}", "Desk"]]))
+        func ran(_ category: String, at hour: Int) {
+            desk.store.addTimeEntry(study, startedAt: "2026-10-18T0\(hour):00:00.000Z", endedAt: "2026-10-18T0\(hour):30:00.000Z", category: category)
+        }
+        ran("Desk", at: 7)
+        #expect(clocks.lastCategory(of: study) == "Desk")
+        ran("Cafe\u{301}", at: 8)
+        #expect(clocks.lastCategory(of: study) == nil)
+    }
+
     /// While the private parts are out a tile waits; where they can't be read
     /// it says so, and History leaves it to the tile.
     @Test func privateColumnsWait() async throws {

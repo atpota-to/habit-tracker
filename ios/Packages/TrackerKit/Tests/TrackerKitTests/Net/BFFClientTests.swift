@@ -480,6 +480,41 @@ struct BFFClientTests {
             == XRPCError(status: 500, code: nil, message: "uploadBlob failed"))
     }
 
+    /// Refused bytes are answered as a session that ran out, in the same words
+    /// as one that did: only the session's own answer tells them apart.
+    @Test(arguments: [
+        ["success": false, "error": "Session expired. Please re-authenticate.", "code": "SESSION_EXPIRED"],
+        ["success": false, "error": "Invalid or expired session"],
+    ] as [JSONValue]) func aRefusedUploadIsNoSignOut(_ refusal: JSONValue) async throws {
+        func upload(_ rig: BFFRig, _ session: MockTransport.Answer...) async -> XRPCError? {
+            rig.net.enqueue(.json(refusal, status: 401))
+            for answer in session { rig.net.enqueue(answer) }
+            return await rig.refusal { _ = try await rig.client.uploadBlob(Data([1]), encoding: "image/jpeg") }
+        }
+        let words = refusal.objectValue?["error"]?.stringValue
+        // The session stands, or nobody can say: the picture is what failed.
+        for answer in [MockTransport.Answer.json(BFFRig.session(x)), .offline, .status(503), .text("<html>")] {
+            let rig = await BFFRig.signedIn()
+            let error = await upload(rig, answer)
+            #expect(error?.status == 401 && error?.message == "")
+            #expect(rig.net.requests.suffix(2).map(\.url.path) == ["/oauth/upload-blob", "/oauth/session"])
+            #expect(await rig.client.needsSignIn == false)
+        }
+        // It is over, as the session's own answer says.
+        let over = await BFFRig.signedIn()
+        #expect(await upload(over, .json(["success": false, "authenticated": false, "code": "FRONTEND_SESSION_INVALID"], status: 401))?.message == words)
+        #expect(await over.client.signInReason == .expired)
+        let ended = await BFFRig.signedIn()
+        #expect(await upload(ended, .json(BFFRig.session(x, missing: true)))?.message == words)
+        #expect(await ended.client.signInReason == .reauth)
+        // Another account's upload says nothing of this one's session.
+        let other = await BFFRig.signedIn(others: ["did:plc:b": "tok-b"])
+        other.net.enqueue(.json(refusal, status: 401))
+        #expect(await other.refusal { _ = try await other.client.uploadBlob(Data([1]), encoding: "image/jpeg", as: "did:plc:b") }?.message == "")
+        #expect(other.net.requests.last?.url.path == "/oauth/upload-blob")
+        #expect(await other.client.needsSignIn == false)
+    }
+
     @Test func row27GrantsOffline() async {
         let kv = MemoryKeyValueStore()
         _ = await BFFRig.signedIn(grants: BFFRig.base, kv: kv)

@@ -156,6 +156,16 @@ struct IdentityServiceTests {
         #expect(net.requests.map(\.timeout) == [8, 8])
     }
 
+    /// A name is one line on the sign-in's card and in the list of accounts,
+    /// as it is everywhere else.
+    @Test func aNameIsOneLine() async throws {
+        let profile: JSONValue = ["did": "did:plc:alice", "handle": "alice.test", "displayName": "Alice\n\nof the hills"]
+        let net = MockTransport(.json(profile), .json(Self.document), .json(Self.meta), .json(["profiles": [profile]]))
+        #expect(try await Self.service(net).resolveSignInIdentity("alice.test").displayName == profile.foreign.objectValue?["displayName"]?.stringValue)
+        let kept = await Self.service(net).loadAccountProfiles(["did:plc:alice"])["did:plc:alice"]?.displayName
+        #expect(kept?.contains("Alice") == true && kept?.contains("\n") == false)
+    }
+
     @Test func noAccountsAskNobody() async {
         let net = MockTransport()
         #expect(await Self.service(net).loadAccountProfiles([]) == [:])
