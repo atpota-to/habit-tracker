@@ -245,7 +245,7 @@ it. It needs no network.
 | State | On screen (§13) | What it does | Next |
 |---|---|---|---|
 | **Page** | both ways | nothing | Confirm |
-| **Confirm** | the sheet | "Delete it all" first asks `/oauth/session` afresh, not a cache: `authenticated` and `capabilities.accountDeletion: true`. Anything else and nothing has begun: "Our server isn’t answering, so nothing is deleted yet." Then the flag, then this device is held still (§7) | Records |
+| **Confirm** | the sheet | "Delete it all" first asks `/oauth/session` afresh, not a cache: `authenticated` and `capabilities.accountDeletion: true`. Anything else and nothing has begun: "Our server isn’t answering, so nothing is deleted yet." Then the flag, then this device is held still (§7). A page that was left before the answer begins nothing; nor does a press in the sheet’s first 0.6 s, the end of a double press on what opened it | Records |
 | **Question** | "Go on deleting?" | where every launch, reload and sign-in with a flag begins | Go on: Records. Stop |
 | **Records** | the bar, "640 of 1,316 deleted" | §5: rounds, until the host lists nothing of ours | Spaces |
 | **Spaces** | "Deleting your private spaces." | §6 | Server |
@@ -269,7 +269,9 @@ What each does when it can't go on is §5.4, §6 and §9.1; what it says is
   from the server (§4.6).
 - **Accounts** opens the app's own sheet, in every state but Device.
   Switching stops the runner, on both platforms: deleting goes on only while
-  the person is in that account, and the words say so. In Accounts and in
+  the person is in that account, and the words say so. A sign-in that is given
+  up (the host's page never opens, the browser's Back) leaves the page at the
+  question. In Accounts and in
   Welcome back the account reads "Deleting isn’t finished". Coming back to it
   begins at the question.
 - **A sign-in that ended** (`OAUTH_SESSION_MISSING`, `FRONTEND_SESSION_INVALID`):
@@ -493,7 +495,8 @@ device holds is dropped, not logged.
 2. `DATA_DELETED` (§4.6).
 3. **Forget** in Accounts, which leaves the queue and more behind today. When
    changes were never sent it asks by a second press, as Sign out does for a
-   clock: "@b has 3 changes that were never sent. Forget it again to lose
+   clock (one made after the words had been up for 0.6 s: a double press loses
+   nothing): "@b has 3 changes that were never sent. Forget it again to lose
    them." With a flag: "Deleting @b isn’t finished. Forget it again to leave
    the rest in the account."
 
@@ -525,7 +528,7 @@ again."
 | `tracker-notif-seen-<did>`, `tracker-share-<did>` | when notifications were last read; what was shared | **stay** | removed |
 | `tracker-last-clock` | one map for all accounts | **stays** | the account's entry goes |
 | IndexedDB `tracker-outbox-v2` | unsent changes | **stay** (on purpose) | `outbox.deleteAll(did)`, new: every op of the DID in one transaction, and what `held` and `lastRead` keep in memory |
-| report drafts (`reportDraftKey`, session storage) | an unsent report | the tab's life | removed |
+| report drafts (`reportDraftKey`, session storage; `by` names who wrote it) | an unsent report | the tab's life | removed, theirs only |
 | the push subscription | reminders | dropped when nobody else here uses it | the same (`forgetPushAccount(did)`) |
 | `tracker-deleting-<did>` | the flag | | removed **last** |
 | the device's own: `tracker-deleted`, `tracker-erased`, `tracker-backend-signin`, `tracker-had-session`, `tracker-push-config`, `tracker-pending-ref`, `tracker-keyboard-shortcuts`, `tracker-friends-scope`, `tracker-appview-url`, `tracker-plc-directory-url`, `ui-theme`, `tracker-update-*`, `screen-error-reload`, and `tracker-spaces-support` from before that was kept per account | no account in them | | kept |
@@ -663,6 +666,7 @@ logs the code and the counts, never the token.
 | `/api/stripe/status` | `billing`: every row not over, **in any environment** (a reviewer's Sandbox purchase too), `[{ "provider": "stripe" \| "apple" \| "patreon", "renews": true \| false \| null, "until": "2027-03-03T…" \| null }]`. Not over: `active`, `grace` or `billing_retry`, and no more than 60 days past its date |
 | `/api/appstore/verify` | takes `claim: true`; answers `unclaimed: true` (§9.6) |
 | `/oauth/proxy`, `/spaces/read` | a host's own error name that is one of ours (`DATA_DELETED`, `FRONTEND_SESSION_INVALID`, `OAUTH_SESSION_MISSING`, `SCOPE_MISSING`) becomes `HOST_ERROR`. Today a host can sign someone out of the app with one |
+| `/oauth/proxy` | a write answered 403, 404, 405 or 410 with no error name is `HOST_UNCLEAR`, its status kept: a server in front of the host said it, so nothing was refused (`backend/lib/unclear-answer.js`) |
 
 On the web `proxyCall` puts `limit` and `retryAfter` on the error, and the
 agent's `applyWrites` returns `{ data, limit }`; the same on iOS.

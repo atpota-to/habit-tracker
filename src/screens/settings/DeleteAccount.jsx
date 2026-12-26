@@ -12,7 +12,7 @@
 // Nothing begins but by "Delete it all" in the confirmation: it asks our
 // server first whether it can do its part, and stores the flag; until both
 // have worked, nothing has been deleted and the sheet says so.
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertIcon, Button, Icons, ResponsiveSheet, Section } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
@@ -20,10 +20,10 @@ import { PRIVACY_PATH } from '../../constants/legal.js'
 import { closeAllOverlays } from '../../app/overlays.js'
 import { accountPathOf } from '../../config/pdsHosts.js'
 import { useAuth } from '../../hooks/useAuth.js'
+import { useBeginDeletion } from '../../hooks/useBeginDeletion.js'
 import { useSignInHost } from '../../hooks/useSignInHost.js'
 import { useSupportInfo } from '../../hooks/useSupportInfo.js'
 import { useYouBack } from '../../hooks/useYouBack.js'
-import { beginDeletion } from '../../services/accountDeletionService.js'
 import { loadMembers, loadSpaceLabel, useSpaces } from '../../state/spaceStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
@@ -93,9 +93,7 @@ export default function DeleteAccount() {
   const counts = useMemo(() => accountCounts(store), [store])
   const partsState = usePartsState()
   const held = useMemo(() => accountPartsHold(store, partsState), [store.trackers, store.entriesByTracker, partsState]) // eslint-disable-line react-hooks/exhaustive-deps
-  const [asking, setAsking] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState(null) // 'offline' | 'server' | 'storage'
+  const { asking, busy, problem, ask, close, confirm } = useBeginDeletion({ did, client: oauthClient, billing: billing ?? null, offline })
 
   const library = (store.trackers || []).some((t) => libraryOf(t))
   const paid = billing === null || !!billing?.length || !!support.supporter
@@ -116,20 +114,9 @@ export default function DeleteAccount() {
     }
   }
 
-  const close = () => {
-    if (busy) return
-    setAsking(false)
-    setProblem(null)
-  }
-  const confirm = async () => {
-    if (offline) return setProblem('offline')
-    setBusy(true)
-    setProblem(null)
-    // Once it is 'begun' the gate draws the deleting page over this one.
-    const said = await beginDeletion({ did, client: oauthClient, billing: billing ?? null }).catch(() => 'server')
-    if (said === 'begun') return closeAllOverlays()
-    setBusy(false)
-    setProblem(said)
+  // Once it is 'begun' the gate draws the deleting page over this one.
+  const begin = async () => {
+    if ((await confirm()) === 'begun') closeAllOverlays()
   }
   const problemWords = { offline: DELETE_WORDS.offline, server: DELETE_WORDS.notYet, storage: DELETE_WORDS.cantKeep }[problem]
 
@@ -176,7 +163,7 @@ export default function DeleteAccount() {
                   </p>
                 </div>
                 <div className={s.action}>
-                  <Button variant="secondary" onClick={() => setAsking(true)} disabled={offline} aria-haspopup="dialog">
+                  <Button variant="secondary" onClick={ask} disabled={offline} aria-haspopup="dialog">
                     {DELETE_WORDS.button}
                   </Button>
                   {offline && <p className={s.small}>{DELETE_WORDS.offline}</p>}
@@ -222,7 +209,7 @@ export default function DeleteAccount() {
             <Button variant="secondary" onClick={close} disabled={busy}>
               {DELETE_WORDS.keep}
             </Button>
-            <Button full onClick={confirm} busy={busy} busyLabel={DELETE_WORDS.checking}>
+            <Button full onClick={begin} busy={busy} busyLabel={DELETE_WORDS.checking}>
               {problem && problem !== 'storage' ? DELETE_WORDS.tryAgain : DELETE_WORDS.confirm}
             </Button>
           </>

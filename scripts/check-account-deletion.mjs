@@ -1,4 +1,4 @@
-// Delete account (docs/design/account-deletion.md §16), in four parts:
+// Delete account (docs/design/account-deletion.md §16), in five parts:
 //
 //   lists    every collection, space type and storage key the app has is in
 //            the lists a deletion goes by, and the other way round
@@ -11,6 +11,8 @@
 //            effect the rules of §1 are looked at
 //   device   what a tab may still write, and what a device that hears of a
 //            deletion elsewhere does
+//   presses  the questions as the pages ask them (their hooks): pressed
+//            twice, in the wrong order, and left in the middle
 //
 //   node scripts/check-account-deletion.mjs [part …] [--quiet]
 //
@@ -250,7 +252,7 @@ const confirm = async (s, p) => {
   const c = p.app.auth.getOAuthClient()
   p.pressed += 1
   p.confirming = true
-  const said_ = await s.w.of(p, p.app.service.beginDeletion({ did: A, client: c, billing: s.billing ?? [] }))
+  const said_ = await s.w.of(p, p.app.service.beginDeletion({ did: A, client: c, billing: s.billing ?? [], still: () => true }))
   p.confirming = false
   return said_
 }
@@ -693,6 +695,7 @@ async function main() {
   if (wanted('model')) await model()
   if (wanted('runs')) await runs(app)
   if (wanted('device')) await device(app)
+  if (wanted('presses')) await presses(app)
   console.log(`${passed} passed, ${failed} failed`)
   process.exit(failed ? 1 : 0)
 }
@@ -1735,6 +1738,204 @@ async function scenes(app) {
       ended(s, out)
       same([out.note.stripe, out.note.billing.map((b) => b.provider)], [lose ? 'pending' : 'cancelled', ['stripe', 'apple']], lose ? 'its answer lost' : 'answered')
     }
+  })
+}
+
+/* ==========================================================================
+   Presses: twice, at once, in the wrong order, and gone in the middle
+   ========================================================================== */
+
+async function presses(app) {
+  const rows = (s, did) => [...s.d.database.rows.values()].filter((o) => o.did === did)
+  const cleared = (s, did) => [...s.d.local.map.keys()].filter((k) => k.includes(did)).concat(rows(s, did).map((o) => o.key))
+  const batches = (s) => s.w.calls.filter((c) => c.xrpc === 'com.atproto.repo.applyWrites')
+  const asks = (s, p, props = {}) => {
+    const h = p.app.renderHook(() => p.app.asks.useBeginDeletion({ did: A, client: p.app.auth.getOAuthClient(), billing: [], ...props }))
+    h.render()
+    return h
+  }
+  const nothing = (s, what) => same([s.a.count(), s.a.server.gone, s.d.local.map.has(`tracker-deleting-${A}`)], [11, false, false], what)
+  const opened = async () => {
+    const s = arm(setting(app))
+    const p = await open(s)
+    await loaded(s, p)
+    p.pressed += 1
+    return [s, p]
+  }
+
+  await check('a double press on “Delete my data” never confirms it', async () => {
+    for (const apart of [0, 60, 250, 500]) {
+      const [s, p] = await opened()
+      const h = asks(s, p)
+      h.result.ask()
+      await s.w.pass(apart)
+      same(await s.w.of(p, h.result.confirm()), null, `${apart} ms apart`)
+      await s.w.pass(HOUR)
+      same([h.result.asking, h.result.busy, h.result.problem], [true, false, null], 'the question stands')
+      nothing(s, 'nothing has begun')
+    }
+  })
+  await check('“Delete it all” twice: it begins once', async () => {
+    const [s, p] = await opened()
+    p.confirming = true
+    const h = asks(s, p)
+    h.result.ask()
+    await s.w.pass(1000)
+    const said = [h.result.confirm(), h.result.confirm()]
+    same([h.result.busy, h.result.close() ?? h.result.asking], [true, true], 'it can’t be closed while it asks')
+    same([await s.w.of(p, said[1]), await s.w.of(p, said[0])], [null, 'begun'], 'the answers')
+    p.confirming = false
+    await s.w.until(() => p.dead)
+    ended(s, await person(s))
+  })
+  await check('Back while it asks our server: nothing begins, whenever it answers', async () => {
+    for (const when of [0, 5000]) {
+      const [s, p] = await opened()
+      const h = asks(s, p)
+      h.result.ask()
+      await s.w.pass(1000)
+      let answer = null
+      s.w.fault = (i, call) => (call.path === '/oauth/session' ? (when ? 'hang' : ((answer = true), null)) : null)
+      const said = h.result.confirm()
+      h.unmount()
+      if (when) s.w.pass(when)
+      same(await s.w.of(p, said), 'left', 'what came of it')
+      ok(when || answer, 'our server had answered')
+      await s.w.pass(HOUR)
+      nothing(s, 'nothing has begun')
+      ok(p.app.deletion.mayWrite(A), 'and the app goes on')
+    }
+  })
+  await check('offline, and a server that doesn’t answer: it says so, and closing forgets it', async () => {
+    const [s, p] = await opened()
+    const h = asks(s, p, { offline: true })
+    h.result.ask()
+    await s.w.pass(1000)
+    await s.w.of(p, h.result.confirm())
+    same(h.result.problem, 'offline', 'offline')
+    h.unmount()
+    const g = asks(s, p)
+    g.result.ask()
+    await s.w.pass(1000)
+    s.w.fault = (i, call) => (call.path === '/oauth/session' ? 500 : null)
+    await s.w.of(p, g.result.confirm())
+    same([g.result.problem, g.result.busy], ['server', false], 'our server')
+    g.result.close()
+    same([g.result.asking, g.result.problem], [false, null], 'closed')
+    nothing(s, 'nothing has begun')
+  })
+  await check('“Stop deleting?” goes with its button, and doesn’t come back by itself', async () => {
+    const [, p] = await opened()
+    let can = true
+    const h = p.app.renderHook(() => p.app.asks.useStopQuestion(can))
+    h.render()
+    const look = (now) => ((can = now), h.render(), h.result[0])
+    h.result[1](true)
+    same([h.result[0], look(false), look(true)], [true, false, false], 'asked, its button gone, and back')
+  })
+
+  await check('Stop, offline before our server has been asked: it stops', async () => {
+    const [s, p] = await opened()
+    s.w.fault = (i, call) => (call.path === '/account/delete' ? (s.d.setOnline(false), 'drop') : null)
+    await confirm(s, p)
+    const r = runnerOf(p)
+    ok(await s.w.until(() => r.getState().wait === 'offline'), 'it waits for the network')
+    same([r.getState().step, viewOf(p).stop], ['server', true], 'with a Stop')
+    r.stop()
+    await s.w.pass(3000)
+    same([p.dead, s.d.local.map.has(`tracker-deleting-${A}`), s.a.server.gone], ['left', false, false], 'and it stops')
+    same(s.laws, [], 'a rule was broken')
+  })
+  await check('Stop, while our server is at its part: there is none, and pressing it changes nothing', async () => {
+    const [s, p] = await opened()
+    let r = null
+    const shown = []
+    s.w.fault = (i, call) => {
+      if (call.path === '/account/delete') {
+        shown.push(viewOf(p).stop)
+        r.stop()
+      }
+      return null
+    }
+    await confirm(s, p)
+    r = runnerOf(p)
+    await s.w.until(() => p.dead)
+    same(shown, [false], 'no button')
+    ended(s, await person(s))
+  })
+  await check('off to a sign-in that comes to nothing: it asks, and says nothing is going on', async () => {
+    const [s, p] = await opened()
+    let left = false
+    s.w.fault = (i, call) => {
+      if (batches(s).length === 2 && !left) {
+        left = true
+        p.app.service.pauseDeletion()
+      }
+      return null
+    }
+    await confirm(s, p)
+    ok(await s.w.until(() => left && !runnerOf(p).isRunning()), 'it stops at the next request')
+    await s.w.pass(2 * HOUR)
+    const view = viewOf(p)
+    same([view.title, view.actions.map((a) => a.id), view.stop, view.accounts], ['Go on deleting?', ['go'], true, true], 'what the page says')
+    s.w.fault = null
+    p.pressed += 1
+    runnerOf(p).start()
+    ok(await s.w.until(() => p.dead), 'and goes on from there')
+    ended(s, await person(s))
+  })
+  await check('the question isn’t drawn again on the way from a press to the first request', async () => {
+    const [s, p] = await opened()
+    const r = p.app.service.deletionOf(A, p.app.auth.getOAuthClient())
+    const drawn = []
+    r.subscribe(() => drawn.push(p.app.model.deletingView(r.getState()).title))
+    await confirm(s, p)
+    drawn.push(viewOf(p).title)
+    await s.w.until(() => p.dead)
+    ok(!drawn.includes('Go on deleting?'), `it said ${drawn[0]}`)
+    ended(s, await person(s))
+  })
+
+  /* Forget, as the Accounts sheet asks */
+  const forgetting = async (more = () => {}) => {
+    const s = setting(app)
+    s.w.rule = null
+    s.d.local.map.delete(`tracker-backend-session-${B}`)
+    more(s)
+    const p = await open(s)
+    const said = []
+    const h = p.app.renderHook(() => p.app.useForget((words) => said.push(words)))
+    h.render()
+    return { s, p, said, forget: () => h.result(p.app.auth.getOAuthClient().accounts().find((x) => x.did === B) || { did: B, handle: 'b.test' }) }
+  }
+  await check('Forget pressed twice at once: changes never sent are still there, and said', async () => {
+    for (const apart of [0, 150, 450]) {
+      const { s, p, said, forget } = await forgetting()
+      const one = forget()
+      await s.w.pass(apart)
+      same([await s.w.of(p, forget()), await s.w.of(p, one)], [false, false], `${apart} ms apart`)
+      same([rows(s, B).length, s.d.local.map.has(`tracker-share-${B}`)], [1, true], 'nothing is lost')
+      ok(said.length && said.every((x) => x === '@b.test has 1 change that was never sent. Forget it again to lose it.'), `it said ${show(said)}`)
+      await s.w.pass(2000)
+      same([await s.w.of(p, forget()), rows(s, B).length, said.at(-1)], [true, 0, null], 'read, and pressed again')
+    }
+  })
+  await check('and with nothing to lose: once, and no word about the device', async () => {
+    const { s, p, said, forget } = await forgetting((x) => x.d.database.rows.clear())
+    const both = [forget(), forget()]
+    same([await s.w.of(p, both[0]), await s.w.of(p, both[1]), said], [true, false, [null]], 'the answers')
+    same(cleared(s, B), [], 'gone')
+  })
+  await check('an unsent report goes with the account that wrote it, and with no other', async () => {
+    const drafts = { [`report-draft:account:${B}1`]: { by: A, details: 'mine' }, 'report-draft:entry:x': { by: B, details: 'theirs' }, 'report-draft:entry:y': { details: 'from before' } }
+    const { s, p, forget } = await forgetting((x) => x.d.database.rows.clear())
+    for (const [k, v] of Object.entries(drafts)) p.tab.map.set(k, JSON.stringify(v))
+    same(await s.w.of(p, forget()), true, 'forgotten')
+    same([...p.tab.map.keys()].filter((k) => k in drafts), [`report-draft:account:${B}1`, 'report-draft:entry:y'], 'the one in use keeps its own')
+    p.tab.map.set('report-draft:entry:x', JSON.stringify({ by: B }))
+    await confirm(s, p)
+    await s.w.until(() => p.dead)
+    same([...p.tab.map.keys()].filter((k) => k in drafts), ['report-draft:entry:x'], 'and its own go with it')
   })
 }
 

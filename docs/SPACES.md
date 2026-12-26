@@ -287,8 +287,12 @@ writes exactly what it always did.
   stored entry didn't already hold ("A change that would have made private
   space data public wasn’t saved."). The flush drops a queued part bound
   anywhere else without sending it. A host that answers a space write with
-  a 501 (or `MethodNotImplemented`) is permanent too: no retry changes it, so
-  the op is dropped like a 4xx rather than holding every op queued behind it.
+  a 501 (or `MethodNotImplemented`, or a 404 named `XRPCNotSupported`) is
+  permanent too: no retry changes it, so the op is dropped like a refused
+  write rather than sent for ever. An answer that isn't the host's word (a
+  404, 403, 405 or 410 with no error name of its own:
+  `trackerStore.js#isUnclear`) refuses nothing: the op waits, the parts that
+  follow it with it, and the rest goes on.
   The form-row writers (`addRow`, `editRow`, `setEntryVisibility`,
   `restoreEntry`) ask the backstop before they change anything on the
   device: a refused write leaves the store's row and the snapshot as they
@@ -327,7 +331,8 @@ writes exactly what it always did.
   0 or riding with a write this tab saw land, then the newest per write,
   none of a write this tab saw refused (`pruneVersions`).
 - **A refused write never takes a private value with it.** When the
-  server turns an entry's put or delete down for good (a 4xx) and the
+  server turns an entry's put or delete down for good (a 4xx in the host's
+  own words) and the
   drain drops it, the host keeps the entry as it was, unless an earlier
   attempt of that op landed (one that may have landed, below: an attempt
   whose answer never came, or a send from before this page queued it). Its live part op is

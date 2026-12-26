@@ -67,7 +67,7 @@ one.
 
 ### 1.1 Auth: `hooks/useAuth.js`
 
-`const { isReady, isAuthenticated, offline, needsSignIn, signInReason, session, authError, accounts, oauthClient, login, logout, revalidate, switchAccount, unsyncedChanges, signOutAccount, forgetAccount, checkAccounts } = useAuth()`
+`const { isReady, isAuthenticated, offline, needsSignIn, signInReason, session, authError, accounts, oauthClient, login, logout, revalidate, switchAccount, changesLeft, unkeptChanges, signOutAccount, forgetAccount, checkAccounts } = useAuth()`
 
 | Field | Shape | Notes |
 |---|---|---|
@@ -82,8 +82,9 @@ one.
 | `logout({ discardClock?, reload? })` → `{ ok, next }` | async | signs out, forgets this device's snapshot, check-in times and spaces cache (`resetTrackers({ forgetSnapshot: true })`, `resetSpaces({ forgetCache: true })`), drops the push subscription and reloads `/`. With another account signed in here (`next`), the reload carries on as it and the push subscription stays (it may be that account's reminders). A clock on a space tracker is committed first; when it can't be, the first call refuses with a toast and a second within a minute discards it. Queued writes stay in the outbox |
 | `revalidate()` | Promise | asks the backend about the session again |
 | `accounts` | `[{ did, handle, displayName, avatar, lastUsed, signedOut?, signedIn, active }]` | the accounts this device has signed in with, newest first (P9.1, `oauthClient.accounts()`, `utils/accounts.js`, localStorage `tracker-accounts`, public fields only); `signedIn` while this browser holds its token, `active` the one the app is in |
-| `switchAccount(did, { leavePending?, to?, reload? })` → `{ ok, reason?, pending? }` | async | sends what the account you're in queued (`unsyncedChanges`, at most 4 s), then `{ reason: 'pending', pending }` when some is left unless `leavePending`; else `oauthClient.switchTo(did)` and a reload to `to` (a same-origin path, `/` by default). `reason` `'signed-out'` or `'reauth'` when it didn't move |
-| `unsyncedChanges()` → number | async | the active account's queued ops after a flush |
+| `switchAccount(did, { leavePending?, to?, reload? })` → `{ ok, reason?, pending?, unkept? }` | async | sends what the account you're in queued (`changesLeft`, at most 4 s), then `{ reason: 'pending', pending, unkept }` when some is left unless `leavePending`; else `oauthClient.switchTo(did)` and a reload to `to` (a same-origin path, `/` by default). `reason` `'signed-out'` or `'reauth'` when it didn't move |
+| `changesLeft()` → `{ pending, unkept }` | async | the active account's queued ops after a flush, and how many of them only this page holds (`outbox.countUnstored`): a reload loses those |
+| `unkeptChanges()` → number | async | the `unkept` of `changesLeft`, at once 0 when everything is stored |
 | `signOutAccount(did, { discardClock? })` → `{ ok, reason? }` | async | another account signed in here (never the active one): its backend session, token, snapshot, check-in device keys and spaces cache (`forgetAccountOnDevice`, `forgetSpacesCacheOf`); `reason: 'clock'` the first time its snapshot holds a clock only this device has. Its queued writes stay |
 | `forgetAccount(did)` → bool | | a signed-out account off the list, with what it left here |
 | `checkAccounts()` | Promise | asks the backend about every other saved token (`oauthClient.checkAccounts`); a refused one is listed signed out |
@@ -406,7 +407,7 @@ means it returns a Promise. Every write is OFF unless marked NET.
 | `resetTrackers({ forgetSnapshot })` | sign-out: memory back to empty and no agent; a load or drain still in flight drops its result. `forgetSnapshot` also deletes the snapshot and this device's check-in times and Later. The outbox is kept (its ops are keyed by DID and drain at the next sign-in) | `useAuth().logout` |
 | `load()` async | reads every collection in parallel. A collection whose read fails keeps what the store holds and the load counts as partial (`loadedAt` stays, `settledAt` moves); a failed entries read fails the whole load and keeps everything. Every write still queued or in flight is laid back over the result (`overlayLocalWrites`), so a record written while the reads ran doesn't vanish. Then it merges the space bundles (a space's entries that didn't read are kept for every tracker of it still there, however many loads fail), resolves a pending referrer and forward-syncs connected trackers, archived ones aside. Started from `error`, it keeps `error` and sets `retrying` | NET (no-op offline) |
 | `refresh()` async | flush, then load, then the Bluesky posts that are due (§2.19) (pull to refresh) | NET |
-| `flush()` → Promise | drains the outbox oldest `ts` first, except that a private part (an `entryPart` or `folderPart` op) goes after every queued op on the public record it follows (its entry and its tracker, or its folder: `drainOrder`), and an entry or folder write refused for good decides that rkey's live part op before it is itself dropped (`partDecision`: the part op's versions riding with refused writes go, and it is put back as the newest left that is tagged 0 (the host's part, or one written alone) or rode with a write this tab saw land, with any later put whose write's answer never came merged over it, or deleted when that is the host's part already; while a newer write of the record is queued it waits for the next pass); a retried failure leaves that op taken (`_tried`: it may have landed), so an edit over it starts its own `since`; a concurrent caller gets the in-flight promise, so `await flush()` really waits. A public put whose record names a space URI anywhere is dropped before it is sent (the leak rule's backstop, toast "A change that would have made private space data public wasn't saved."). A retryable error (offline, no status, 5xx, 408, 429, or the codes `FRONTEND_SESSION_INVALID`, `OAUTH_SESSION_MISSING` and `VALIDATION_TRANSIENT_ERROR`) stops the drain and leaves the rest queued; any other error drops the op: dropped **puts** are said in one toast ("A change couldn't be saved and was reverted.", or "N changes couldn't be saved and were reverted.": a pass that drops more while it is up replaces it with the running count) and reload once the pass ends, a dropped **delete** goes silently. A dropped put of a tracker record is noted in `refused` (§1.2); a refusal a screen has claimed (`claimRefused`) is left out of the toast's count | NET |
+| `flush()` → Promise | drains the outbox oldest `ts` first, except that a private part (an `entryPart` or `folderPart` op) goes after every queued op on the public record it follows (its entry and its tracker, or its folder: `drainOrder`), and an entry or folder write refused for good decides that rkey's live part op before it is itself dropped (`partDecision`: the part op's versions riding with refused writes go, and it is put back as the newest left that is tagged 0 (the host's part, or one written alone) or rode with a write this tab saw land, with any later put whose write's answer never came merged over it, or deleted when that is the host's part already; while a newer write of the record is queued it waits for the next pass); a retried failure leaves that op taken (`_tried`: it may have landed), so an edit over it starts its own `since`; a concurrent caller gets the in-flight promise, so `await flush()` really waits. A public put whose record names a space URI anywhere is dropped before it is sent (the leak rule's backstop, toast "A change that would have made private space data public wasn't saved."). A retryable error (offline, no status, 5xx, 408, 429, or the codes `FRONTEND_SESSION_INVALID`, `OAUTH_SESSION_MISSING` and `VALIDATION_TRANSIENT_ERROR`) stops the drain and leaves the rest queued. An answer that isn't the host's word (`isUnclear`: a 404 without a name a host gives one, `XRPCNotSupported` included, since the backend's SDK calls a bare 404 that; a 403, 405 or 410 with no error name, which the backend passes on as `HOST_UNCLEAR`, `backend/lib/unclear-answer.js`) keeps that op and the parts that follow it, and the drain goes on: later passes send it last, and three such answers in a row end the pass. It is never dropped; the sync words count it as any change that waits. A space's own `MethodNotImplemented`, 501 or `XRPCNotSupported` is final. Any other error drops the op: dropped **puts** are said in one toast ("A change couldn't be saved and was reverted.", or "N changes couldn't be saved and were reverted.": a pass that drops more while it is up replaces it with the running count) and reload once the pass ends, a dropped **delete** goes silently. A dropped put of a tracker record is noted in `refused` (§1.2); a refusal a screen has claimed (`claimRefused`) is left out of the toast's count | NET |
 | `syncConnectedTracker(t, { history = false })` async → `{ ok, capped?, changed? }` | the connection reconcile behind `refreshConnection` and `backfillConnectedTracker` (§2.13); `load()` runs it forward for every connected tracker that isn't archived | NET |
 | `startForegroundResync()`, `useForegroundResync()` | §1.3 | |
 
@@ -698,6 +699,14 @@ the later runs, and the earlier is logged up to it, on a tracker this device
 hasn't read yet too (its record is read first; while it can't be, the write
 waits).
 
+A change of category or note (`op.over`) is written only over the clock it
+was chosen for: the host's is read first and put over that version
+(`putClockChange`, `swapRecord`). When the host has no such clock any more
+nothing is written, and this device lets the clock go as a load that read
+that would: the running clock leaves the screen, or the other device's
+shows, and the session it logged comes with the reload. Chosen before the
+clock's start has left, it goes with the start.
+
 | Call | Does |
 |---|---|
 | `startClock(t, { category?, note? })` async | stops and commits any running clock first (returns that result, or `null`); if that one can't commit (archived), the new one doesn't start. It checks neither the substrate nor archive on the new tracker: a clock started on an archived tracker commits only after it is unarchived, and one started on a non-time tracker never commits (every stop returns `{ ok: false }` and the clock keeps running until `cancelClock()`). Pass a live time tracker |
@@ -706,7 +715,7 @@ waits).
 | `restoreClock(running)` async → `{ ok }` | puts back a clock `startClock` stopped (the check-in's Undo), as it was; only while no clock runs |
 | `isLocalClock(running?)` | the clock is on a space tracker: kept on this device only |
 | `settleLocalClock()` async → bool | commits a device-local clock before sign-out; false when it couldn't (`logout` then asks) |
-| `setClockCategory(category \| null)`, `setClockNote(note)` | re-put the singleton |
+| `setClockCategory(category \| null)`, `setClockNote(note)` | re-put the singleton, over the clock it was chosen for only |
 | `addTimeEntry(t, { startedAt, endedAt, category?, note?, durationSeconds? })` async → `{ ok, rkey }` | refuses non-time (silent), archived (toast), invalid dates; `date` = local day of the start |
 | `resolveTimerConflict(trackerUri, dropRkeys[], { keep? })` async → `{ ok }` | keep one stop, delete the others; with `keep`, refuses (deletes nothing) when that session is already gone. `deleteTimeEntry`, `editTimeEntry` and a time `restoreEntry` recompute `timerConflicts`, and the page reads them against the live sessions (`timeTracking.liveConflicts`) |
 
@@ -940,7 +949,11 @@ refused with a toast (§2.23).
 
 Build the config with `utils/connection.js#cleanConnection(draft)` (a blank
 date field is the source's usual one, `usualDateField`); filter ops
-`FILTER_OPS`; summaries with `summarizeEntries`. `deriveEntries` works out a
+`FILTER_OPS`; summaries with `summarizeEntries`. A count is told from the days
+held when it is queued, in one step, so a day logged or a tracker deleted
+while the source was read stands. A tracker told to count another way is in
+the snapshot (`recount`) until it has been counted again, so a reload before
+that still does it. `deriveEntries` works out a
 `distinct` value's first day over every record read and only then cuts to the
 window, so the preview, an import and the forward sync agree. A source is
 read newest first, at most 4,000 records; a read that stopped there leaves
@@ -2189,6 +2202,9 @@ with the legacy CSS.
   check-in setup, `/profile/edit`, New challenge, New group, a record's
   `/edit`), first run, or an overlay holding a draft (`app/overlays.js#overlaysBusy`).
   It waits too while a change is only in memory (`state/outbox.js#isStored`).
+  The error page's own reload (`app/RouteError.jsx`, a page whose code didn't
+  load) sends or stores such a change first, and when it can't, leaves the
+  reload to the person.
   A deferred reload goes on a path change, when the app is put away or
   reopened (`visibilitychange`, `focus`), or once busy clears.- `define` constants `__APP_VERSION__`, `__COMMIT_SHORT__`,
   `__BUILD_TIMESTAMP__` feed `getVersionInfo()` (Settings → About).
@@ -2418,7 +2434,8 @@ viewer DID. What makes it work:
   loading screen before the public page (spec §10.24).
 - **The error pages** (`app/RouteError.jsx`) say "Your changes are kept"
   only when signed in, or while the session resolves on a device that had
-  one.
+  one. With a change the browser wouldn't store and that can't be sent they
+  say that it is lost instead (`accounts.js#pendingWords`).
 
 ---
 
@@ -2744,7 +2761,7 @@ before.
 | About: version, updated, check for a new version | `getVersionInfo`, `relativeTime`, `checkForUpdates` | |
 | Replay first run | `openOnboarding()` | |
 | Accounts row ("2 signed in" once more than one is signed in here; P9.1) | `accounts`, `utils/accounts.js#accountsRowValue`, `app/overlays.js#openAccounts` (§6.14) | |
-| Signed in as, sign out ("You’ll carry on as @…" when another account is signed in here) | `session`, `accounts`, `logout` (it resets the stores itself, §1.1; `settings/SignOut.jsx`, `youSettings.js#signOutMessage`) | |
+| Signed in as, sign out ("You’ll carry on as @…" when another account is signed in here) | `session`, `accounts`, `logout` (it resets the stores itself, §1.1; `settings/SignOut.jsx`, `youSettings.js#signOutMessage`); a change the browser wouldn't store is sent first, and when it can't be the question says it is lost: `logout({ unkept })` refuses with `reason: 'unkept'` when more would be than was accepted | |
 | Colour schemes, handedness, tab order | dropped (D-12; D-23 dropped schemes as an invite reward too, §4.1) | |
 
 ### 6.13 First run (P6.2)
@@ -2769,7 +2786,7 @@ never lose an answer):
 | Sign in; empty submit focuses the field; show `authError` | `login(handle, { redirectPath })`, the path from `returnPathFor` (§5.2) | NET |
 | Look the account up before leaving (P9.1): Continue → "Is this you?" (its face, "Continue at bsky.social"); no such handle under the field, only when the answer says so; a lookup that failed offers Continue anyway | `screens/accounts/useIdentityLookup.js` over `services/identityService.js#resolveSignInIdentity` (the public AppView's `getProfile`, else `resolveHandle`; the DID document through `utils/plcDirectoryService.js`; the PDS's `/.well-known/oauth-protected-resource`); words `utils/signInIdentity.js`; then `login(signInIdOf(identity), { redirectPath })` | NET |
 | Welcome back: the accounts this device has signed in with, a press signing back in (or switching, when one is still signed in here), Edit's Forget, Use another account | `useAuth()`: `accounts`, `switchAccount(did, { to })`, `signOutAccount`, `forgetAccount`; `screens/accounts/AccountFace.jsx#AccountRow` | NET |
-| Accounts (signed in, from You's and Settings' Accounts row, "2 signed in"): switch, Add an account (the same lookup), Edit's Sign out or Forget, the confirm before leaving unsynced changes | `app/overlays.js#openAccounts`, `screens/accounts/AccountsSheet.jsx`; `useAuth()` as above plus `unsyncedChanges`, `checkAccounts`; signed-out faces refreshed through `identityService.loadAccountProfiles` and `oauthClient.updateProfiles` | NET |
+| Accounts (signed in, from You's and Settings' Accounts row, "2 signed in"): switch, Add an account (the same lookup), Edit's Sign out or Forget, the confirm before leaving unsynced changes | `app/overlays.js#openAccounts`, `screens/accounts/AccountsSheet.jsx`; `useAuth()` as above plus `changesLeft`, `checkAccounts`; signed-out faces refreshed through `identityService.loadAccountProfiles` and `oauthClient.updateProfiles` | NET |
 | Create an account: pick a host | `PDS_HOSTS`, `login(host.host, { redirectPath })` | NET |
 | Sample week (P6.1), drawn at the Sunday evening on or before the visit, as a board (P7.5): the headline's tile, the tiles in `LANDING_TILES` order (`utils/boardTiles.js#tileModel`) and the challenge's standings (`LANDING_CHALLENGE`) | `landingModel(now)` over `buildLandingWeek(landingMoment(now))` → `{ moment, sample, tiles, challenge }` | |
 | Landing words: the headline, "Sign in with Bluesky, or any Atmosphere account.", the Sample line, How your data works (`screens/landing/DataLevels`) | copy, typed in `screens/landing/Landing.jsx`: the headline is the same words as `constants/app.js#APP_TAGLINE`, but it isn't imported, so a new tagline is two edits | |

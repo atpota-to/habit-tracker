@@ -165,6 +165,8 @@ check('no em dashes and no exclamation marks in any copy', () => {
     Y.ENGAGEMENT_SHEET_WORDS,
     Y.signOutWarning(1),
     Y.signOutWarning(3),
+    Y.signOutWarning(1, 1),
+    Y.signOutWarning(3, 2),
     Y.signOutMessage(2, true),
     Y.YOUR_DATA_WORDS,
     Y.updateCheckWords(true),
@@ -435,6 +437,16 @@ check('sign-out warns about changes still to sync', () => {
   eq(Y.signOutWarning(0), '')
   eq(Y.signOutWarning(1), 'One change hasn’t synced yet. It stays on this device and syncs the next time you sign in here.')
   eq(Y.signOutWarning(3), '3 changes haven’t synced yet. They stay on this device and sync the next time you sign in here.')
+})
+
+check('…and says which of them this device can’t keep', () => {
+  eq(Y.signOutWarning(1, 1), 'One change hasn’t synced yet. This device can’t keep it, and signing back in won’t bring it back.')
+  eq(Y.signOutWarning(3, 3), '3 changes haven’t synced yet. This device can’t keep them, and signing back in won’t bring them back.')
+  eq(Y.signOutWarning(3, 1), '2 changes haven’t synced yet. They stay on this device and sync the next time you sign in here. This device can’t keep one more, and signing back in won’t bring it back.')
+  eq(Y.signOutWarning(3, 2), 'One change hasn’t synced yet. It stays on this device and syncs the next time you sign in here. This device can’t keep 2 more, and signing back in won’t bring them back.')
+  eq(Y.signOutWarning(0, 2), '', 'synced since')
+  eq(Y.signOutWarning(1, 2), Y.signOutWarning(1, 1))
+  eq(Y.signOutMessage(1, true, null, 1), `${Y.signOutWarning(1, 1)} ${Y.SIGN_OUT_DEVICE_LINE}`)
 })
 
 check('sign-out asks when it would lose this device\'s check-in settings', () => {
