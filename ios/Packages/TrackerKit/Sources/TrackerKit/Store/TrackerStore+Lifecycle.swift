@@ -214,6 +214,7 @@ public extension TrackerStore {
     /// None with no account.
     func changesLeft(limit: Duration = .seconds(4)) async -> ChangesLeft {
         guard let did else { return ChangesLeft() }
+        unstoredAnswered = true
         await wait(atMost: limit) { await self.flush() }
         outbox.store()
         return ChangesLeft(pending: outbox.pending(for: did), unkept: outbox.unstored(for: did))
