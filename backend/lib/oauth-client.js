@@ -276,6 +276,9 @@ class OAuthClientWrapper {
       // The one place that may make an account's OAuth row (lib/oauth-storage.js).
       const { session, state } = await sessionStore.whileSigningIn(() => client.callback(params));
 
+      // The session held from the sign-in before has another key: the host
+      // would refuse every call made with it.
+      this.evictSession(session.did);
       console.log(`✅ User authenticated: ${session.did}`);
 
       return {

@@ -587,8 +587,17 @@ await group('the OAuth client: the callback, the issuer, and ending the tokens',
     callback: async () => { await sessionStore.set(did, { tokenSet: {} }); return { session, state: null }; },
     restore: async (d, refresh) => { calls.push(`restore ${d} ${refresh}`); if (d !== did) throw new Error('no such session'); return session; },
   };
+  const { restore } = wrapper.client;
   try { await wrapper.handleCallback(new URLSearchParams('code=x&state=y')); } catch { /* what follows a sign-in isn't asserted here */ }
   ok(db.tables.get('trackerapp_oauth_sessions').some((r) => r.sub === did), 'a sign-in through the callback stores its tokens');
+  // This copy of the server knew them already, from the sign-in before.
+  const before = { ...session };
+  wrapper.client.restore = async () => before;
+  ok(await wrapper.restoreSession(did) === before, 'a session is held between calls');
+  try { await wrapper.handleCallback(new URLSearchParams('code=z&state=y')); } catch { /* as above */ }
+  wrapper.client.restore = restore;
+  ok(await wrapper.restoreSession(did) === session, 'and let go of when they sign in again: it has another key');
+  calls.length = 0;
   ok(await wrapper.issuerOf(did, session) === 'https://bsky.social' && calls.includes('info false') && !calls.includes('info auto'), 'the issuer is the token\'s iss, read with no refresh');
   calls.length = 0;
   ok(await wrapper.issuerOf(did, session) === 'https://bsky.social' && !calls.length, 'and kept');
@@ -676,6 +685,52 @@ await group('/oauth/proxy: the limit beside each write, and a host\'s borrowed n
     host = says(400, { error: name, message: 'x' });
     ok((await send('POST', 'com.atproto.repo.applyWrites')).body.code === as, `the host says ${name}: ${as}`);
     ok((await send('POST', 'com.atproto.space.deleteRecord')).body.code === as, `the host says ${name} to a space write: ${as}`);
+  }
+});
+
+await group('/oauth/proxy: a copy of the server that still holds the sign-in before this one', async () => {
+  const db = database({ frontend_sessions: [{ token: 'ann', user_did: ANN, expires_at: inDays(9) }] });
+  const answer = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  const NOW = globalThis.setTimeout;
+  for (const [method, nsid] of [['GET', 'com.atproto.repo.listRecords'], ['POST', 'com.atproto.repo.applyWrites'], ['POST', 'com.atproto.space.deleteRecord']]) {
+    for (const isDead of [false, true]) {
+      const asked = [];
+      const evicted = [];
+      const signedIn = (key) => ({ did: ANN, sub: ANN, fetchHandler: async () => {
+        asked.push(key);
+        return key === 'new' && !isDead ? answer(200, { records: [], results: [] }) : answer(401, { error: 'invalid_token', message: 'Invalid DPoP key binding' });
+      } });
+      const client = { restoreSession: async (did, { fresh = false } = {}) => signedIn(fresh ? 'new' : 'old'), grantedScope: async () => null, forgetGrant: () => {}, evictSession: (did) => { evicted.push(did); } };
+      const handler = load('api/oauth/proxy.js', { './supabase': supabase(db), './oauth-client': client });
+      globalThis.setTimeout = (fn, ms, ...rest) => NOW(fn, Math.min(ms, 5), ...rest);
+      let r;
+      try {
+        r = await call(handler, {
+          method, headers: { authorization: 'Bearer ann', 'x-xrpc-method': nsid }, query: method === 'GET' ? { repo: ANN, collection: `${NS}.entry` } : {},
+          body: method === 'POST' ? { repo: ANN, writes: [], collection: `${NS}.entry`, rkey: 'x', space: 'at://x' } : undefined,
+        });
+      } finally { globalThis.setTimeout = NOW; }
+      same(asked, ['old', 'new'], `${nsid}: the host refuses the old key, and is asked with the one stored now`);
+      if (isDead) ok(r.statusCode === 401 && r.body.code === 'OAUTH_SESSION_MISSING' && evicted.join() === ANN, `${nsid}: refused as well, sign in again (${r.statusCode} ${JSON.stringify(r.body)})`);
+      else ok(r.statusCode === 200 && r.body.success, `${nsid}: 200 (${r.statusCode} ${JSON.stringify(r.body)})`);
+    }
+  }
+});
+
+await group('/oauth/proxy: a host that isn\'t there, or answers something else', async () => {
+  const db = database({ frontend_sessions: [{ token: 'ann', user_did: ANN, expires_at: inDays(9) }] });
+  let host = null;
+  const session = { did: ANN, sub: ANN, fetchHandler: async () => host() };
+  const client = { restoreSession: async () => session, grantedScope: async () => null, forgetGrant: () => {}, evictSession: () => {} };
+  const handler = load('api/oauth/proxy.js', { './supabase': supabase(db), './oauth-client': client });
+  for (const [how, answers] of [
+    ['the connection drops', async () => { throw new TypeError('fetch failed'); }],
+    ['a page', async () => new Response('<html>', { status: 200, headers: { 'content-type': 'text/html' } })],
+    ['nothing that was asked for', async () => new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } })],
+  ]) {
+    host = answers;
+    const r = await call(handler, { method: 'GET', headers: { authorization: 'Bearer ann', 'x-xrpc-method': 'com.atproto.repo.describeRepo' }, query: { repo: ANN } });
+    ok(r.statusCode === 500 && r.body.success === false && !('code' in r.body && r.body.code === 'DATA_DELETED'), `${how}: a 500 to try again after (${r.statusCode} ${JSON.stringify(r.body)})`);
   }
 });
 
