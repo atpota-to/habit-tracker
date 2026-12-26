@@ -89,7 +89,7 @@ public struct SystemIDSource: IDSource {
 // MARK: - Connectivity
 
 /// JS `navigator.onLine`: the app's `NetworkMonitor` (`NWPathMonitor`).
-@MainActor public protocol ConnectivityProvider: AnyObject {
+@MainActor public protocol ConnectivityProvider: AnyObject, Sendable {
     /// true until the device says otherwise.
     var isOnline: Bool { get }
 }

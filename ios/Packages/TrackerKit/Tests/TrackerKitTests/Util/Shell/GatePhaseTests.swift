@@ -44,7 +44,29 @@ import Testing
         #expect(phase(store(.ready, loaded: true, onboardedAt: "x")) == .ready)
         #expect(phase(ready, replay: true) == .onboarding)
         #expect(phase(store(.ready, loaded: true, folders: true)) == .ready, "a folder is something made")
-        #expect(GatePhase.allCases.count == 4)
+        #expect(GatePhase.allCases.count == 6)
+    }
+
+    /// A deletion comes before everything but the session check: its done page
+    /// and a device that couldn't let go whoever is signed in, and the one
+    /// under way while the app is in its account.
+    @Test func whileAnAccountIsDeleted() {
+        let ready = store(.ready, loaded: true, onboardedAt: "x", trackers: true)
+        let nobody = GatePhase.Auth(isReady: true, isAuthenticated: false), booting = GatePhase.Auth(isReady: false, isAuthenticated: false)
+        func phase(_ deletion: GatePhase.Deletion, _ auth: GatePhase.Auth, _ facts: OnboardingFacts, replay: Bool = false) -> GatePhase {
+            GatePhase.of(auth: auth, store: facts, sync: .init(online: true), onboardingOpen: replay, deletion: deletion)
+        }
+        for facts in [ready, store(.idle), store(.loading), store(.ready, loaded: true)] {
+            #expect(phase(.init(isUnderWay: true), signedIn, facts) == .deleting, "nothing of the account is read")
+            #expect(phase(.init(isUnderWay: true), signedIn, facts, replay: true) == .deleting)
+            #expect(phase(.init(isUnderWay: true), nobody, facts) == .signedOut, "nobody to ask")
+            for auth in [signedIn, nobody] {
+                #expect(phase(.init(isStuck: true, isUnderWay: true), auth, facts) == .deleting)
+                #expect(phase(.init(isDone: true, isStuck: true, isUnderWay: true), auth, facts) == .deleted)
+            }
+            #expect(phase(.init(isDone: true, isStuck: true, isUnderWay: true), booting, facts) == .booting)
+        }
+        #expect(phase(.init(), signedIn, ready) == .ready)
     }
 
     @Test func awaitingTheFirstLoad() {

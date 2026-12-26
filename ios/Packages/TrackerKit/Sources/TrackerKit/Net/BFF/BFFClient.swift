@@ -814,10 +814,13 @@ public actor BFFClient {
             if stepUp || response.status == 429, let after = data["retryAfter"]?.doubleValue, after != 0, after.magnitude < 1e9 {
                 error.retryAfter = Int(after.rounded(.up))
             }
-            if stepUp, let collection = Self.collection(data) { error.collection = collection }
-            error.limit = RateLimit(json: data["limit"])
-            error.collections = data["collections"]?.arrayValue?.compactMap(\.stringValue) ?? []
-            error.reason = data["reason"]?.stringValue
+            if stepUp {
+                if let collection = Self.collection(data) { error.collection = collection }
+            } else {
+                error.limit = RateLimit(json: data["limit"])
+                error.collections = data["collections"]?.arrayValue?.compactMap(\.stringValue) ?? []
+                error.reason = data["reason"]?.stringValue
+            }
             throw error
         }
         return (response, data)
@@ -852,17 +855,13 @@ public actor BFFClient {
 
     /// A call was told that the session is over. The session check is asked
     /// once before anybody is asked to sign in: the account's data may have
-    /// been deleted from another device, and only that endpoint says so. With
-    /// no answer the call's own word stands.
+    /// been deleted from another device, and only that endpoint says so. Calls
+    /// at once share the question, and one already out. Otherwise the call's
+    /// own word stands.
     private func sessionEnded(_ reason: SignInReason, token: String) async {
         guard token == sessionToken, !(needsSignIn && signInReason == reason) else { return }
-        let result = try? await checkSession(token)
-        guard token == sessionToken, let did = userDid else { return }
-        if let (response, answer) = result, !isTransientStatus(response.status), !(response.ok && answer.isSignedIn(as: did)),
-           hearsDeleted(answer, token: token, of: did) {
-            statusOut.yield(status())
-            return
-        }
+        await revalidate()
+        guard token == sessionToken, let did = userDid, emptied[did] != token else { return }
         setSignIn(reason)
     }
 

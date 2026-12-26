@@ -36,6 +36,7 @@ private let home = "to.atpota.tracker://oauth/callback"
         rig.setAccounts([AccountEntry(did: b, handle: "b.test", lastUsed: 10), AccountEntry(did: c, handle: "c.test", lastUsed: 5)])
         let stage = Stage(rig)
         await stage.auth.start()
+        await stage.auth.othersCheck?.value
         #expect(stage.auth.isAuthenticated && stage.auth.session?.did == a)
         return stage
     }
@@ -136,7 +137,8 @@ private let home = "to.atpota.tracker://oauth/callback"
     /// A refusal that comes in while the launch is telling the screens who is signed in.
     @Test func aRefusalDuringTheLaunch() async {
         for turns in 0 ..< 12 {
-            let rig = BFFRig(.json(BFFRig.session(a)), .json(["code": "FRONTEND_SESSION_INVALID"], status: 401), tokens: [a: "tok-a"], active: a)
+            let over = MockTransport.Answer.json(["code": "FRONTEND_SESSION_INVALID"], status: 401)
+            let rig = BFFRig(.json(BFFRig.session(a)), over, over, tokens: [a: "tok-a"], active: a)
             let stage = Stage(rig)
             let launch = Task { await stage.auth.start() }
             let call = Task.detached {
@@ -173,9 +175,9 @@ private let home = "to.atpota.tracker://oauth/callback"
         #expect(stage.auth.offline)
         stage.web.then(.address("\(home)?session=tok-a2&did=did%3Aplc%3Aa"))
         await stage.auth.login("a.test")
-        #expect(!stage.auth.offline && stage.coordinator.calls == ["spacesNeedRefresh"])
+        #expect(!stage.auth.offline && stage.coordinator.calls == ["signedIn(did:plc:a)", "spacesNeedRefresh"])
         for _ in 0 ..< 200 { await Task.yield() }
-        #expect(stage.coordinator.calls == ["spacesNeedRefresh"])
+        #expect(stage.coordinator.calls == ["signedIn(did:plc:a)", "spacesNeedRefresh"])
     }
 
     /// A refused trip back to a session that is over signs the app out with
@@ -258,7 +260,7 @@ private let home = "to.atpota.tracker://oauth/callback"
         #expect(await stage.auth.requestAccess(["x.y.z"]) == .cancelled)
         #expect(stage.auth.session?.did == a && stage.rig.tokens.token(for: a) == "tok-a")
         #expect(stage.coordinator.calls.isEmpty)
-        #expect(stage.rig.net.requests.map(\.path) == ["/oauth/session", "/oauth/login", "/oauth/step-up", "/oauth/step-up"])
+        #expect(stage.asked.map { $0.prefix { $0 != " " } } == ["/oauth/login", "/oauth/step-up", "/oauth/step-up"])
     }
 
     /// Left before the host's page was found: nothing opens over whatever came next, and nothing is said.
@@ -308,7 +310,7 @@ private let home = "to.atpota.tracker://oauth/callback"
         stage.web.then(.address("\(address)?session=tok-b&did=did%3Aplc%3Aa"))
         guard case .failed = await stage.auth.requestAccess(["x.y.z"]) else { Issue.record("it was taken"); return }
         await stillA(stage)
-        #expect(!stage.rig.net.requests.contains { $0.path == "/oauth/session" && $0.bearer != "tok-a" })
+        #expect(!stage.asked.contains { $0.hasPrefix("/oauth/session") && $0 != "/oauth/session tok-a" })
     }
 
     private func stillA(_ stage: Stage, sourceLocation: SourceLocation = #_sourceLocation) async {

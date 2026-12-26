@@ -149,7 +149,7 @@ struct OpenHostButton: View {
         .disabled(page == .unknown)
         .accessibilityAddTraits(.isLink)
         if page == .unknown {
-            Button("Try again", action: again).buttonStyle(.concept(.secondary))
+            Button(AccountDeletionWords.button(.tryAgain, host: nil), action: again).buttonStyle(.concept(.secondary))
         }
     }
 }
@@ -187,10 +187,12 @@ struct PlainLines: View {
     @ScaledMetric(relativeTo: .subheadline) private var dot: CGFloat = 5
 
     var body: some View {
+        // Half a small letter's height above the line the words stand on.
+        let raise = dot * 0.7
         VStack(alignment: .leading, spacing: Space.s2) {
             ForEach(lines, id: \.self) { line in
                 HStack(alignment: .firstTextBaseline, spacing: Space.s2) {
-                    Circle().fill(Palette.dim).frame(width: dot, height: dot).alignmentGuide(.firstTextBaseline) { $0[.bottom] + dot * 0.7 }
+                    Circle().fill(Palette.dim).frame(width: dot, height: dot).alignmentGuide(.firstTextBaseline) { $0[.bottom] + raise }
                         .accessibilityHidden(true)
                     Text(verbatim: line).type(.secondary, weight: .semibold).foregroundStyle(Palette.ink)
                         .fixedSize(horizontal: false, vertical: true)
@@ -212,13 +214,14 @@ private struct DeleteConfirmSheet: View {
         let lines = model.confirmLines
         ConfirmSheet(
             title: AccountDeletionWords.confirmTitle, message: lines.first, keep: ConfirmAnswer(AccountDeletionWords.keep) { model.keep() },
-            confirm: ConfirmAnswer(model.problem == nil ? AccountDeletionWords.confirm : "Try again", isDisabled: !model.isOnline) {
-                await model.confirm()
-            },
-            busyLabel: AccountDeletionWords.checking, busy: model.isChecking
-        ) {
+            confirm: ConfirmAnswer(model.confirmLabel, isDisabled: !model.isOnline) { await model.confirm() },
+            busyLabel: AccountDeletionWords.checking, busy: model.isChecking, body: { details(lines.dropFirst()) })
+    }
+
+    @ViewBuilder private func details(_ lines: ArraySlice<String>) -> some View {
+        if !lines.isEmpty || model.problem != nil || !model.isOnline {
             VStack(alignment: .leading, spacing: Space.s2) {
-                ForEach(lines.dropFirst(), id: \.self) { SheetNote($0) }
+                ForEach(lines, id: \.self) { SheetNote($0) }
                 if let problem = model.problem {
                     HStack(alignment: .top, spacing: Space.s2) {
                         ConceptIconView(.alert, size: 18, relativeTo: .subheadline).padding(.top, 1)

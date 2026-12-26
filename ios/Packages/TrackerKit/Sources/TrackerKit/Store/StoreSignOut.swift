@@ -189,7 +189,7 @@ import Foundation
         spaces.reset()
         libraries.reset()
         held = did
-        await sending?.value
+        await store.settle(sending)
     }
 
     /// Stop: the flag is gone, and the account is bound again as one that
@@ -217,7 +217,7 @@ import Foundation
         if store.did == did {
             let sending = store.closeForDeletion()
             spaces.reset(forgetCache: true)
-            await sending?.value
+            await store.settle(sending)
         }
         spaces.forgetCache(of: did)
         if inUse { await device.clearReminders() }

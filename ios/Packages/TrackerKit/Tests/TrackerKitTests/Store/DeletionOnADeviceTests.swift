@@ -14,8 +14,8 @@ import Testing
 
     /// Signed in as both, the app in `a`; each holds a tracker and three
     /// entries at its host, and values under its name here.
-    private func world(on device: AccountsWorld.Device? = nil) async -> AccountsWorld {
-        let world = AccountsWorld(on: device)
+    private func world(on device: AccountsWorld.Device? = nil, cut: CutStore.Cut? = nil) async -> AccountsWorld {
+        let world = AccountsWorld(on: device, cut: cut)
         for did in [Self.a, Self.b] {
             let host = world.backend.host(did)
             host.put(Self.number, "one", ["$type": .string(Self.number), "name": "One", "createdAt": "2026-10-01T10:00:00.000Z"])
@@ -231,6 +231,34 @@ import Testing
         #expect(next.auth.marks.note?.host == "pds.test" && !next.auth.marks.isFlagged(Self.a))
         await isAGone(next)
         #expect(keys(next, of: Self.b).contains("tracker-share-\(Self.b)") && next.device.tokens.token(for: Self.b) != nil)
+    }
+
+    /// The same after each value of the Device state that was written or
+    /// removed: Done is never there before all of it is gone, and the launch
+    /// after goes on from wherever it was.
+    @Test func closedAfterEachOfItsKeys() async {
+        var changes = 0, isWhole = false
+        while !isWhole, changes < 60 {
+            let cut = CutStore.Cut(), world = await world(cut: cut)
+            #expect(world.auth.marks.begin(Self.a, Self.flag))
+            world.auth.marks.flags.update(Self.a) { $0.device = DeletionNote($0, host: "pds.test", answer: nil) }
+            world.device.reach.set(false)
+            cut.after(changes)
+            _ = await world.auth.clearDevice(of: Self.a)
+            isWhole = !cut.isClosed
+            let isSaid = DeletionFlags(kv: world.device.store.kv).note() != nil, left = keys(world, of: Self.a).filter { $0 != DeletionFlags.key(did: Self.a) }
+            #expect(!isSaid || left.isEmpty, "Done is there after \(changes) with \(left)")
+            #expect(isSaid || DeletionFlags(kv: world.device.store.kv).isFlagged(Self.a), "nobody would finish it after \(changes)")
+
+            let next = AccountsWorld(on: world.device, world.backend, launch: 1)
+            await next.start()
+            await next.settle()
+            #expect(next.auth.marks.note?.host == "pds.test" && !next.auth.marks.isFlagged(Self.a), "after \(changes)")
+            await isAGone(next)
+            #expect(keys(next, of: Self.b).contains("tracker-share-\(Self.b)") && next.device.tokens.token(for: Self.b) != nil)
+            changes += 1
+        }
+        #expect(isWhole && changes > 5)
     }
 
     // MARK: Deleted from another device (§4.6)

@@ -28,6 +28,14 @@ extension TrackerStore {
         return leftPasses[did]
     }
 
+    /// Waits for the pass `closeForDeletion` left, ten seconds at most: a
+    /// request that never comes back can't keep a deletion from beginning, and
+    /// what it still saves is found when the host is asked what is left.
+    func settle(_ pass: Task<Void, Never>?) async {
+        guard let pass else { return }
+        await wait(atMost: .seconds(10)) { await pass.value }
+    }
+
     /// How many trackers, entries and records the account holds, as the page
     /// that offers to delete them says (§5.3).
     public var deletionCounts: DeletionCounts { DeletionCounts(slices, isClockRunning: runningTimer != nil && !isLocalClock()) }

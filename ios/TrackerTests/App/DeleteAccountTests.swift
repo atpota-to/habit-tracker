@@ -9,11 +9,11 @@ import AppIntents
 import Foundation
 import SwiftUI
 import Testing
-import TrackerIntents
 import TrackerKit
 import UIKit
 
 @testable import Tracker
+@testable import TrackerIntents
 
 @MainActor @Suite(.serialized) struct DeleteAccountTests {
     private static let mira = "did:plc:preview7friend7mira"
@@ -37,9 +37,16 @@ import UIKit
             return out
         }
 
-        /// What names an account.
-        func naming(_ did: String) -> [String] {
-            kept().filter { $0.key.contains(did) || $0.value.contains(did) }.keys.sorted()
+        /// What is kept under an account's name.
+        func named(_ did: String) -> [String] {
+            let file = did.replacing(":", with: "%3A")
+            return kept().keys.filter { $0.contains(did) || $0.contains(file) }.sorted()
+        }
+
+        /// The rest of what names it. `other`'s own copies may: they know each other.
+        func naming(_ did: String, but other: String) -> [String] {
+            let theirs = Set(named(other))
+            return kept().filter { !theirs.contains($0.key) && $0.value.contains(did) }.keys.sorted()
         }
 
         /// The page behind Settings.
@@ -78,6 +85,8 @@ import UIKit
             glance: glance.system, deletionSleep: { _ in try await Task.sleep(for: .milliseconds(1)) }))
         let alex = try #require(world.tokens.activeDid())
         await container.start()
+        // The network, where a state takes it away.
+        Task { await world.follow(container.store) }
         if !arguments.deleting { try await wait { container.store.loadedAt != nil } }
         container.router.gate(container.store.did == nil ? .deleting : .ready)
         return App(container: container, world: world, notices: notices, glance: glance, alex: alex)
@@ -99,12 +108,7 @@ import UIKit
         let reading = try #require(store.trackers.first { $0.uri.contains("/to.atpota.tracker.time/") })
         store.startClock(reading)
         try await wait { app.glance.clock == app.alex }
-        // What Siri and the widgets asked for, as either account.
-        let inbox = CoordinatedInboxFile(url: app.world.files.intentInbox)
-        for did in [app.alex, Self.mira] {
-            app.world.kv.setString("{}", forKey: "tracker-share-\(did)")
-            try inbox.append(try InboxRequest(id: did, at: "2026-10-18T19:00:00.000Z", day: "2026-10-18", kind: .stopClock, did: did).encoded())
-        }
+        for did in [app.alex, Self.mira] { app.world.kv.setString("{}", forKey: "tracker-share-\(did)") }
         // Mira has been here: her own copy is on this phone too.
         #expect(await c.auth.switchAccount(Self.mira).ok)
         try await wait { store.did == Self.mira && store.loadedAt != nil }
@@ -116,8 +120,16 @@ import UIKit
         KeptPlaces.keep(KeptPlaces(did: app.alex, place: .you, stacks: [:]), in: app.world.kv)
         let file = ExportFile(name: "Zebra.csv", mime: "text/csv", data: Data("zebra".utf8))
         _ = try file.sent()
-        let hers = app.naming(Self.mira)
-        #expect(app.naming(app.alex).count > 6 && hers.contains("tracker-share-\(Self.mira)"))
+        let hers = app.named(Self.mira)
+        let kinds = ["backend-profile", "checkin-device", "notif-seen", "share", "spaces"].map { "tracker-\($0)-\(app.alex)" }
+        #expect(app.named(app.alex) == ["\(app.alex.replacing(":", with: "%3A")).json"] + kinds, "a copy of it, and what is kept by its name")
+        #expect(Set(app.naming(app.alex, but: Self.mira)).isSuperset(of: ["outbox.jsonl", "tracker-accounts", "tracker-places", "widget-snapshot.json"]))
+        #expect(hers.contains("tracker-share-\(Self.mira)") && hers.contains { $0.hasSuffix(".json") })
+        // What Siri and the widgets asked for, as this account and as one that isn't here.
+        let inbox = CoordinatedInboxFile(url: app.world.files.intentInbox), stranger = "did:plc:stranger"
+        for did in [app.alex, stranger] {
+            try inbox.append(try InboxRequest(id: did, at: "2026-10-18T19:00:00.000Z", day: "2026-10-18", kind: .stopClock, did: did).encoded())
+        }
 
         let page = app.page()
         await page.start()
@@ -127,9 +139,10 @@ import UIKit
         #expect(!page.isAsking && page.problem == nil && store.did == nil)
         try await wait { c.auth.marks.note != nil && store.did == Self.mira && store.loadedAt != nil }
 
-        #expect(app.naming(app.alex).isEmpty)
-        #expect(Set(hers).subtracting(app.naming(Self.mira)).isEmpty, "all that named Mira still does")
-        #expect(try inbox.take { _ in true }.map { try JSONDecoder().decode(InboxRequest.self, from: $0).did } == [Self.mira])
+        #expect(app.named(app.alex) == [] && app.naming(app.alex, but: Self.mira) == [])
+        #expect(Set(hers).subtracting(app.named(Self.mira)) == [], "all of Mira's is still here")
+        let asked = try inbox.take { _ in true }.map { try JSONDecoder().decode(InboxRequest.self, from: $0).did }
+        #expect(asked == [stranger])
         #expect(app.world.tokens.token(for: app.alex) == nil && app.world.tokens.token(for: Self.mira) != nil)
         #expect(app.glance.clock == nil && app.glance.ended.contains(app.alex))
         #expect(await app.notices.waiting().isEmpty)
@@ -148,7 +161,8 @@ import UIKit
         page.ask()
         await page.confirm()
         try await wait { c.auth.marks.note != nil }
-        #expect(!c.auth.isAuthenticated && c.store.did == nil && app.naming(app.alex).isEmpty)
+        #expect(!c.auth.isAuthenticated && c.store.did == nil && app.named(app.alex) == [])
+        #expect(app.naming(app.alex, but: Self.mira) == [])
     }
 
     /// Keep it, the sheet put away, and a device with no connection: nothing
@@ -160,7 +174,6 @@ import UIKit
         page.keep()
         #expect(!page.isAsking)
         page.ask()
-        app.world.connectivity.isOnline = false
         c.sync.set(online: false)
         #expect(!page.isOnline)
         try await Task.sleep(for: .milliseconds(50))
@@ -182,7 +195,7 @@ import UIKit
                 return nil
             } catch let error as AppIntentError { return String(localized: error.localizedStringResource) } catch { return "\(error)" }
         }
-        #expect(await said { _ = try await c.intentService.trackers() } == AccountDeletionWords.meanwhile)
+        #expect(await said { _ = try await c.intentService.todayProgress(now: c.clock.now()) } == AccountDeletionWords.meanwhile)
         #expect(await said { _ = try await c.intentService.logNumber(trackerID: "at://x/y/z", value: 1, unit: nil, day: c.clock.now()) } == AccountDeletionWords.meanwhile)
 
         // Outside the app: the file still says whose it is.
@@ -202,7 +215,7 @@ import UIKit
     // MARK: Its states
 
     /// Where each of the fixture's states comes to stand, and what is offered.
-    private static let states: [(DeletionSample, DeletionStage, [DeletionButton])] = [
+    private nonisolated static let states: [(DeletionSample, DeletionStage, [DeletionButton])] = [
         (.records, .records, [.stop, .accounts]), (.spaces, .spaces, [.stop, .accounts]), (.server, .server, []),
         (.offline, .offline, [.stop, .accounts]),
         (.silent, .halted(.hostSilent), [.tryAgain, .leaveRest, .stop, .accounts]),

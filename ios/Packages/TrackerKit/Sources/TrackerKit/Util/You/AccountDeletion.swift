@@ -520,6 +520,20 @@ public struct DeletionNote: Sendable, Hashable {
         }
 
         public var isNothing: Bool { records == nil && spaces == nil && other.isEmpty }
+
+        init(json: JSONValue?) {
+            let o = json?.objectValue ?? [:]
+            self.init(records: o["records"]?.stringValue.map { Records(rawValue: $0) ?? .busy }, count: o["count"]?.wholeNumber ?? 0,
+                      spaces: o["spaces"]?.stringValue.map { Spaces(rawValue: $0) ?? .perhaps },
+                      other: o["other"]?.arrayValue?.compactMap(\.stringValue) ?? [])
+        }
+
+        var json: OrderedJSON {
+            .object([
+                .init("records", records.map { .string($0.rawValue) } ?? .null), .init("count", .int(count)),
+                .init("spaces", spaces.map { .string($0.rawValue) } ?? .null), .init("other", .array(other.map(OrderedJSON.string))),
+            ])
+        }
     }
 
     public var handle: String?
@@ -545,26 +559,22 @@ public struct DeletionNote: Sendable, Hashable {
     /// Once the server has done its part. An answer that says nothing of the
     /// support (it had already worked, or was lost) leaves what was known when
     /// the person confirmed, and a Stripe plan then isn't known to be over.
-    public init(_ flag: DeletionFlag, host: String, answer: DeletionAnswer?, spacesOff: Bool = false, left: Left = Left()) {
-        var left = left
+    public init(_ flag: DeletionFlag, plan: DeletionPlan, answer: DeletionAnswer?) {
+        var left = plan.left
         if let answer, !answer.recordsLeft.isEmpty, left.records == nil { left.records = .busy }
         let support = answer?.support
         let hadStripe = flag.billing?.contains { $0.provider == "stripe" } == true
-        self.init(handle: flag.handle, host: host, billing: support?.billing ?? flag.billing,
-                  stripe: support == nil ? (hadStripe ? .pending : nil) : support?.stripe, spacesOff: spacesOff, left: left)
+        self.init(handle: flag.handle, host: plan.host, billing: support?.billing ?? flag.billing,
+                  stripe: support == nil ? (hadStripe ? .pending : nil) : support?.stripe, spacesOff: plan.spacesOff, left: left)
     }
 
     /// nil for anything but a note. What a later version wrote and this one
     /// can't read is still a note: something was left, or the page says so.
     init?(json: JSONValue?) {
         guard let o = json?.objectValue else { return nil }
-        let left = o["left"]?.objectValue ?? [:]
         self.init(handle: o["handle"]?.stringValue, host: o["host"]?.stringValue ?? "", billing: SupportBill.list(json: o["billing"]),
                   stripe: o["stripe"]?.stringValue.flatMap(Stripe.init(rawValue:)), spacesOff: o["spacesOff"] == .bool(true),
-                  left: Left(records: left["records"]?.stringValue.map { Records(rawValue: $0) ?? .busy },
-                             count: left["count"]?.wholeNumber ?? 0,
-                             spaces: left["spaces"]?.stringValue.map { Spaces(rawValue: $0) ?? .perhaps },
-                             other: left["other"]?.arrayValue?.compactMap(\.stringValue) ?? []))
+                  left: Left(json: o["left"]))
     }
 
     var json: OrderedJSON {
@@ -572,13 +582,33 @@ public struct DeletionNote: Sendable, Hashable {
         return .object([
             .init("v", .int(1)), .init("handle", text(handle)), .init("host", .string(host)),
             .init("billing", billing.map { .array($0.map(\.json)) } ?? .null), .init("stripe", text(stripe?.rawValue)),
-            .init("spacesOff", .bool(spacesOff)),
-            .init("left", .object([
-                .init("records", text(left.records?.rawValue)), .init("count", .int(left.count)),
-                .init("spaces", text(left.spaces?.rawValue)), .init("other", .array(left.other.map(OrderedJSON.string))),
-            ])),
+            .init("spacesOff", .bool(spacesOff)), .init("left", left.json),
         ])
     }
+}
+
+/// What the one call to our server is made with: the parts of the done page
+/// only this device knows (§4.1). Kept before the call goes out, so an answer
+/// that is lost still has its page, and a call that never went out can be told
+/// from one that worked.
+public struct DeletionPlan: Sendable, Hashable {
+    /// The account's host, as the words name it; "" when nobody says.
+    public var host: String
+    public var spacesOff: Bool
+    public var left: DeletionNote.Left
+
+    public init(host: String = "", spacesOff: Bool = false, left: DeletionNote.Left = .init()) {
+        self.host = host
+        self.spacesOff = spacesOff
+        self.left = left
+    }
+
+    init?(json: JSONValue?) {
+        guard let o = json?.objectValue else { return nil }
+        self.init(host: o["host"]?.stringValue ?? "", spacesOff: o["spacesOff"] == .bool(true), left: DeletionNote.Left(json: o["left"]))
+    }
+
+    var json: OrderedJSON { .object([.init("host", .string(host)), .init("spacesOff", .bool(spacesOff)), .init("left", left.json)]) }
 }
 
 // MARK: - The flag
@@ -595,16 +625,19 @@ public struct DeletionFlag: Sendable, Hashable {
     public var spaces: [String]
     /// What was said of their support then; nil when it couldn't be read.
     public var billing: [SupportBill]?
+    /// The call to our server went out with this, and wasn't refused.
+    public var plan: DeletionPlan?
     /// Set once the server has done its part: only this device is left.
     public var device: DeletionNote?
 
     public init(handle: String? = nil, deleted: Int = 0, total: Int? = nil, spaces: [String] = [], billing: [SupportBill]? = nil,
-                device: DeletionNote? = nil) {
+                plan: DeletionPlan? = nil, device: DeletionNote? = nil) {
         self.handle = handle
         self.deleted = deleted
         self.total = total
         self.spaces = spaces
         self.billing = billing
+        self.plan = plan
         self.device = device
     }
 
@@ -614,14 +647,15 @@ public struct DeletionFlag: Sendable, Hashable {
         guard let o = json?.objectValue else { return nil }
         self.init(handle: o["handle"]?.stringValue, deleted: max(0, o["deleted"]?.wholeNumber ?? 0), total: o["total"]?.wholeNumber,
                   spaces: o["spaces"]?.arrayValue?.compactMap(\.stringValue) ?? [], billing: SupportBill.list(json: o["billing"]),
-                  device: DeletionNote(json: o["device"]))
+                  plan: DeletionPlan(json: o["plan"]), device: DeletionNote(json: o["device"]))
     }
 
     var json: OrderedJSON {
         .object([
             .init("v", .int(1)), .init("handle", handle.map(OrderedJSON.string) ?? .null), .init("deleted", .int(deleted)),
             .init("total", total.map(OrderedJSON.int) ?? .null), .init("spaces", .array(spaces.map(OrderedJSON.string))),
-            .init("billing", billing.map { .array($0.map(\.json)) } ?? .null), .init("device", device?.json ?? .null),
+            .init("billing", billing.map { .array($0.map(\.json)) } ?? .null), .init("plan", plan?.json ?? .null),
+            .init("device", device?.json ?? .null),
         ])
     }
 }
