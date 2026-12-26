@@ -171,18 +171,18 @@ nonisolated final class ChoosingTests: XCTestCase {
         }
     }
 
-    /// Grouped at rest as every measured figure is ("1,250.5"), on a phone set
-    /// to German, where "1,250" would be one and a quarter: typed over it is
-    /// plain, and left alone it stays what it was.
+    /// Grouped at rest as every measured figure is, "1.250,5" on a phone set to
+    /// German, where the plain "1250.5" it is typed over as has a point that
+    /// parts no thousands: left alone it stays what it was.
     @MainActor func testAGroupedFigureIsTypedOverAsAPlainOne() {
         let app = open("choosing", "Stepper", ["-AppleLocale", "de_DE", "-AppleLanguages", "(en)"])
         let lifted = app.textFields["Lifted in kg"].firstMatch
         XCTAssertTrue(lifted.waitForExistence(timeout: 30))
-        XCTAssertEqual(lifted.valueText, "1,250.5 kg")
+        XCTAssertEqual(lifted.valueText, "1.250,5 kg")
         lifted.tap()
         lifted.typeText("\n")
-        XCTAssertTrue(lifted.wait(for: \.valueText, toEqual: "1,250.5 kg", timeout: 5), lifted.valueText)
-        for (typed, words) in [("1,5", "1.5 kg"), ("1.500", "1,500 kg")] {
+        XCTAssertTrue(lifted.wait(for: \.valueText, toEqual: "1.250,5 kg", timeout: 5), lifted.valueText)
+        for (typed, words) in [("1,5", "1,5 kg"), ("1.500", "1.500 kg")] {
             lifted.tap()
             lifted.typeText("\(typed)\n")
             XCTAssertTrue(lifted.wait(for: \.valueText, toEqual: words, timeout: 5), "\(typed): \(lifted.valueText), not \(words)")
