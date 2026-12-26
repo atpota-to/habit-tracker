@@ -260,7 +260,7 @@ extension AccountDeletionRunner.Needs {
         sleep: (@Sendable (Duration) async throws -> Void)? = nil
     ) -> AccountDeletionRunner.Needs {
         AccountDeletionRunner.Needs(
-            did: did, agent: client.agent(as: did), spaces: spaces, session: { await client.deletionSession(did) },
+            did: did, agent: client.agent, spaces: spaces, session: { await client.deletionSession(did) },
             knownSpaces: {
                 if case .flag(let flag) = flags.read(did) { flag.spaces } else { await knownSpaces() }
             },
