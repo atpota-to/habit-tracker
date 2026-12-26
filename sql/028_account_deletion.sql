@@ -232,8 +232,10 @@ BEGIN
      WHERE user_did = p_did;
   END IF;
   DELETE FROM trackerapp.trackerapp_oauth_sessions WHERE sub = p_did;
+  -- A sign-in under way: the DID as a value of its own, not inside an address
+  -- (someone else signing in from this account's page).
   DELETE FROM trackerapp.trackerapp_oauth_state
-   WHERE position(p_did IN state_data::TEXT) > 0;
+   WHERE position('"' || p_did || '"' IN replace(state_data::TEXT, '\"', '"')) > 0;
   DELETE FROM trackerapp.trackerapp_oauth_locks
    WHERE key = '@atproto-oauth-client-' || p_did;
   v_support := trackerapp.trackerapp_forget_private(p_did);
