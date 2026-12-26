@@ -268,8 +268,11 @@ public enum HealthGate {
 
     /// May this day's figure be written into the tracker's record?
     /// `backfill` marks a day before the consent day.
+    ///
+    /// - Parameter rkey: the entry's, which a past workout is agreed to by (26
+    ///   §4). It opens nothing else: not a day, nor anything held before.
     public static func publish(link: HealthLink?, source: HealthLinkSource?, entry: HealthDeviceEntry?,
-                               tracker: HealthTrackerFacts, day: String, mode: PublishMode,
+                               tracker: HealthTrackerFacts, day: String, mode: PublishMode, rkey: String? = nil,
                                flags: HealthFlags) -> PublishDecision {
         guard let link else { return .hold(.notLinked) }
         guard reads(link) else { return .hold(.noRead) }
@@ -281,8 +284,9 @@ public enum HealthGate {
         case .success(let c): copy = c
         }
         if isOnOrAfter(day, copy.from) { return .publish(backfill: false) }
-        if mode == .copyPast, copy.copyPast, let first = copy.pastFrom, isOnOrAfter(day, first) {
-            return .publish(backfill: true)
+        if mode == .copyPast {
+            if copy.copyPast, let first = copy.pastFrom, isOnOrAfter(day, first) { return .publish(backfill: true) }
+            if let rkey, copy.picked?.contains(rkey) == true { return .publish(backfill: true) }
         }
         return .hold(.beforeFrom)
     }

@@ -245,8 +245,8 @@ public struct HealthDeviceState: Sendable, Hashable, Codable {
     }
 
     /// The file's bytes: compact JSON, every key written (null where there is
-    /// nothing; `savesHere` only when it is so) and sorted, so the same state
-    /// is always the same bytes.
+    /// nothing; `savesHere`, and what the past is kept by, only when there is
+    /// any) and sorted, so the same state is always the same bytes.
     public func encoded() -> Data {
         // `TrackerJSON.encode` fails on nothing a `JSONValue` can hold.
         (try? TrackerJSON.encode(json)) ?? Data()
@@ -301,6 +301,8 @@ extension HealthDeviceEntry {
             "limitedFrom": .init(text: limitedFrom), "receipt": receipt?.json ?? .null,
         ]
         if savesHere { out["savesHere"] = .bool(true) }
+        if let history { out["history"] = .string(history.text) }
+        if let picked = JSONValue(keys: picked) { out["picked"] = picked }
         return .object(out)
     }
 
@@ -308,7 +310,8 @@ extension HealthDeviceEntry {
         guard let o = json.objectValue else { return nil }
         self.init(syncHere: o["syncHere"] == .bool(true), metric: o["metric"]?.stringValue,
                   localLink: o["localLink"]?.objectValue, limitedFrom: o.localDay("limitedFrom"),
-                  savesHere: o["savesHere"] == .bool(true), receipt: o["receipt"].flatMap(HealthReceipt.init(json:)))
+                  savesHere: o["savesHere"] == .bool(true), receipt: o["receipt"].flatMap(HealthReceipt.init(json:)),
+                  history: o["history"]?.stringValue.flatMap(HealthHistory.init(text:)), picked: o.keys("picked"))
     }
 
     public init(from decoder: any Decoder) throws {
@@ -355,6 +358,8 @@ extension CopyConsent {
         ]
         if let sport { out["sport"] = .string(sport) }
         if let pastCopiedAt { out["pastCopiedAt"] = .string(pastCopiedAt) }
+        if let picked = JSONValue(keys: picked) { out["picked"] = picked }
+        if let pastDone { out["pastDone"] = .string(pastDone) }
         return .object(out)
     }
 
@@ -363,11 +368,14 @@ extension CopyConsent {
         guard let o = json.objectValue, let metric = o["metric"]?.stringValue,
               let confirmedAt = o["confirmedAt"]?.stringValue, let version = o["wordsVersion"]?.intValue,
               let from = o.localDay("from"),
+              // Unread, it would let what was copied and then deleted be copied again.
+              o["pastDone"].map({ $0 == .null || o.localDay("pastDone") != nil }) ?? true,
               let repo = o["repo"]?.stringValue.flatMap(HealthRepo.init(rawValue:)),
               let origin = o["origin"]?.stringValue.flatMap(ConsentOrigin.init(rawValue:)) else { return nil }
         self.init(metric: metric, sport: o["sport"]?.stringValue, confirmedAt: confirmedAt, wordsVersion: version, from: from,
                   copyPast: o["copyPast"] == .bool(true), pastFrom: o.localDay("pastFrom"), repo: repo, origin: origin,
-                  scope: o["scope"].flatMap(HealthCopyScope.init(json:)), pastCopiedAt: o["pastCopiedAt"]?.stringValue)
+                  scope: o["scope"].flatMap(HealthCopyScope.init(json:)), pastCopiedAt: o["pastCopiedAt"]?.stringValue,
+                  picked: o.keys("picked"), pastDone: o.localDay("pastDone"))
     }
 
     public init(from decoder: any Decoder) throws {
@@ -405,10 +413,22 @@ extension HealthCopyScope {
 
 private extension JSONValue {
     init(text: String?) { self = text.map(JSONValue.string) ?? .null }
+
+    /// Sorted, so the same ones are always the same bytes; nil for none.
+    init?(keys: Set<String>?) {
+        guard let keys, !keys.isEmpty else { return nil }
+        self = .array(keys.sorted().map(JSONValue.string))
+    }
 }
 
 extension JSONObject {
     func strings(_ key: String) -> [String] { (self[key]?.arrayValue ?? []).compactMap(\.stringValue) }
+
+    /// A set of keys; nil for none.
+    func keys(_ key: String) -> Set<String>? {
+        let keys = Set(strings(key))
+        return keys.isEmpty ? nil : keys
+    }
 
     func localDay(_ key: String) -> String? {
         self[key]?.stringValue.flatMap { LocalDay.isValid($0) ? $0 : nil }
