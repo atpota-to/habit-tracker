@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vercel dev",
     "keys": "node scripts/generate-oauth-keys.js",
-    "check": "node scripts/check-push.mjs && node scripts/check-native-auth.mjs && node scripts/check-appstore.mjs",
+    "check": "node scripts/check-hosts.mjs && node scripts/check-push.mjs && node scripts/check-native-auth.mjs && node scripts/check-appstore.mjs",
     "check:appstore": "node scripts/check-appstore.mjs",
     "vapid": "node scripts/generate-vapid-keys.js"
   },

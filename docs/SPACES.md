@@ -111,8 +111,13 @@ getDelegationToken (your PDS, OAuth)
 `backend/lib/spaces.js` implements it; `backend/api/spaces/read.js` exposes it at
 `POST /spaces/read` and returns `{ records, members, partial, failures }`.
 `partial` is true when a member's host didn't answer (each has 8 seconds for a
-collection, so one that hangs holds nobody else up), and callers must surface
-that rather than present a short list as the whole group.
+collection, and the whole read 25, so one that hangs holds nobody else up), and
+callers must surface that rather than present a short list as the whole group.
+
+A member's host is whatever their DID document says, so the backend asks only
+`https` hosts at public addresses, at the usual port, and follows no redirect
+(`backend/lib/hosts.js`); a member at any other counts as one whose host didn't
+answer. Your own host may be at a port of its own.
 
 Both reads need a session, so nothing in a space is read signed out. The
 public pages a visitor can open (P6.19, `app/nav.js#publicPageOf`) leave out

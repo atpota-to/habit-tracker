@@ -28,6 +28,8 @@ const { frontendSessionStore } = require('../../lib/oauth-storage');
 const { readSpaceCollection, parseSpaceUri, evictCredentials } = require('../../lib/spaces');
 
 const MAX_COLLECTIONS = 8;
+// The function is stopped at 30 s (vercel.json). What hasn't come by then is unread.
+const READ_MS = 25 * 1000;
 
 module.exports = async (req, res) => {
   if (req.method === 'OPTIONS') {
@@ -85,9 +87,11 @@ module.exports = async (req, res) => {
     let members = [];
     let partial = false;
 
-    // Sequential across collections so one credential is minted, then reused.
+    // Sequential across collections so one credential is minted, and the
+    // members listed once, then reused.
+    const until = Date.now() + READ_MS;
     for (const collection of collections) {
-      const out = await readSpaceCollection(session, userDid, parsed.spaceUri, collection, { dids });
+      const out = await readSpaceCollection(session, userDid, parsed.spaceUri, collection, { dids: dids || members, until });
       records.push(...out.records);
       members = out.members;
       partial = partial || out.partial;
