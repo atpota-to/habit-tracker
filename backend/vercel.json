@@ -1,6 +1,9 @@
 {
   "version": 2,
   "functions": {
+    "api/account/delete.js": {
+      "maxDuration": 120
+    },
     "api/**/*.js": {
       "maxDuration": 30
     }
@@ -90,6 +93,23 @@
           "value": "X-Requested-With, Content-Type, Authorization"
         }
       ]
+    },
+    {
+      "source": "/account/(.*)",
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        },
+        {
+          "key": "Access-Control-Allow-Methods",
+          "value": "GET, POST, OPTIONS"
+        },
+        {
+          "key": "Access-Control-Allow-Headers",
+          "value": "X-Requested-With, Content-Type, Authorization"
+        }
+      ]
     }
   ],
   "rewrites": [
@@ -120,6 +140,10 @@
     {
       "source": "/oauth/step-up",
       "destination": "/api/oauth/step-up"
+    },
+    {
+      "source": "/account/delete",
+      "destination": "/api/account/delete"
     },
     {
       "source": "/moderation/report",
