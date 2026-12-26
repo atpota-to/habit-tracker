@@ -115,7 +115,8 @@ nonisolated final class SettingsTests: XCTestCase {
             let download = app.buttons[button].firstMatch, name = app.textFields["DOCPicker.filenameTextField"]
             XCTAssertTrue(download.waitForExistence(timeout: 60), sheet)
             download.tap()
-            XCTAssertTrue(name.waitForExistence(timeout: 20), sheet)
+            // Another process draws it, and a busy Mac is slow to start that.
+            XCTAssertTrue(name.waitForExistence(timeout: 60), sheet)
             XCTAssertTrue(name.valueWords.hasPrefix(file), "\(sheet): \(name.valueWords)")
         }
     }

@@ -188,7 +188,7 @@ nonisolated final class TrackerSettingsTests: XCTestCase {
         let export = app.buttons["Export CSV"]
         XCTAssertTrue(export.waitForExistence(timeout: 60))
         export.tap()
-        XCTAssertTrue(app.cells["Save to Files"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.cells["Save to Files"].waitForExistence(timeout: 60))
         XCTAssertTrue(app.navigationBars["Run, CSV"].exists)
     }
 
