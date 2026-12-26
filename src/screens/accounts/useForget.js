@@ -2,26 +2,32 @@
 // page's Edit): everything it left here goes, its unsent changes too, so each
 // thing that would be lost is asked for by a second press within a minute
 // (utils/accountDeletion.js#forgetWarning; a clock only this device holds, as
-// Sign out asks). One still signed in is signed out first.
+// Sign out asks), and one the words were up for: a double press loses
+// nothing. One still signed in is signed out first.
 //
 //   const forget = useForget(say)     say(words | null) shows the page's notice
 //   await forget(account)             true once it is gone from the device
 import { useRef } from 'react'
 import { useAuth } from '../../hooks/useAuth.js'
 import { accountLabel } from '../../utils/accounts.js'
-import { DELETE_WORDS, forgetWarning } from '../../utils/accountDeletion.js'
+import { DELETE_WORDS, forgetWarning, wasRead } from '../../utils/accountDeletion.js'
 
 const AGAIN_MS = 60 * 1000
 
 export function useForget(say) {
   const { signOutAccount, forgetAccount, forgetCosts } = useAuth()
-  const asked = useRef(new Map())
-  return async (account) => {
+  const asked = useRef(new Map()) // what and whose → when its words came up
+  const at = useRef(new Set()) // the accounts whose press is still at work
+  const once = async (account) => {
     const who = accountLabel(account)
-    const pressed = Date.now()
-    const again = (what) => pressed - (asked.current.get(what + account.did) ?? -Infinity) < AGAIN_MS
+    const pressed = performance.now()
+    const again = (what) => {
+      const cameUp = asked.current.get(what + account.did) ?? -Infinity
+      return pressed - cameUp < AGAIN_MS && wasRead(pressed, cameUp)
+    }
+    // Words that are up already, and not a minute old, stay as they are.
     const ask = (what, words) => {
-      asked.current.set(what + account.did, pressed)
+      if (!(pressed - asked.current.get(what + account.did) < AGAIN_MS)) asked.current.set(what + account.did, performance.now())
       say(words)
       return false
     }
@@ -35,5 +41,14 @@ export function useForget(say) {
     const gone = await forgetAccount(account.did)
     say(gone ? null : DELETE_WORDS.device)
     return gone
+  }
+  return async (account) => {
+    if (at.current.has(account.did)) return false
+    at.current.add(account.did)
+    try {
+      return await once(account)
+    } finally {
+      at.current.delete(account.did)
+    }
   }
 }

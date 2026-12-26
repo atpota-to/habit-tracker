@@ -240,9 +240,40 @@ await check('someone else’s record, and a challenge you joined, the same way o
   }
 })
 
-/* ------------------------------------------------- a 200 that is no answer */
+/* ------------------------------------------- a write the host didn't refuse */
 
 const PERSONAL = `at://${ME}/space/to.atpota.tracker.personal/self`
+
+await check('a write turned back by a server in front of the host isn’t named as the host’s refusal', async () => {
+  const put = (host) => thrown(() => agentThrough(host).com.atproto.repo.putRecord({ repo: ME, collection: 'to.atpota.tracker.entry', rkey: 'x', record: { $type: 'to.atpota.tracker.entry' } }))
+  for (const status of [403, 404, 405, 410]) {
+    for (const [who, answer] of Object.entries({
+      'a page': () => page('<h1>Not here</h1>', status),
+      'nothing': () => new Response(null, { status }),
+      'plain text': () => page('no available server\n', status, 'text/plain; charset=utf-8'),
+      'a gateway’s JSON': () => json({ message: 'no Route matched with those values' }, status),
+      'JSON that is no object': () => json(null, status),
+    })) eq((await put(answer))?.code, 'HOST_UNCLEAR', `${status}, ${who}`)
+  }
+  eq((await put(() => page('<h1>Not here</h1>', 404))).status, 404)
+  // What the host says of it goes on as it was, and so does a failure the app tries again on by its status.
+  for (const [body, status] of [
+    [{ error: 'RepoNotFound', message: 'Could not find repo' }, 404],
+    [{ error: 'Forbidden', message: 'Not yours' }, 403],
+    [{ error: 'InvalidSwap', message: 'Record was at bafy' }, 400],
+    [{ error: 'AccountTakedown', message: 'Taken down' }, 401],
+  ]) {
+    const e = await put(() => json(body, status))
+    eq([e.status, e.code, e.message], [status, body.error, body.message])
+  }
+  eq((await put(() => page('<h1>Bad gateway</h1>', 502))).status, 502)
+  // Into a space the name is the host's own, or there is none.
+  const gone = (host) => thrown(() => agentThrough(host).com.atproto.space.deleteRecord({ space: PERSONAL, repo: ME, collection: 'a.b.c', rkey: 'x' }))
+  for (const [body, code] of [[{ error: 'XRPCNotSupported' }, 'XRPCNotSupported'], [{ message: 'no Route matched' }, undefined]]) eq((await gone(() => json(body, 404))).code, code)
+})
+
+/* ------------------------------------------------- a 200 that is no answer */
+
 const GROUP = `at://${ME}/space/to.atpota.tracker.group/3kg`
 const CHECKIN_PAGE = () => page('<html><body>Sign in to the network</body></html>')
 
@@ -819,6 +850,74 @@ await check('access given in another tab: asking for it learns it is there', asy
   } finally {
     Object.assign(globalThis, saved)
     delete globalThis.localStorage
+  }
+})
+
+/* ------------------------------- leaving with a change only the page has */
+
+const CLIENT = `
+export class BackendOAuthClient {
+  constructor() { Object.assign(this, globalThis.__client) }
+  onAccountsChange() {} onDataDeleted() {} onChange() {} refreshAgents() {}
+  accounts() { return [{ did: this.userDid, active: true, signedIn: true }] }
+  nextAccount() { return null }
+  async initialize() { return { authenticated: true, session: { did: this.userDid } } }
+  async signOut() { this.left.push('signed out'); return { next: null } }
+  async switchTo(did) { this.left.push(did); return { ok: true } }
+}`
+/** The app signed in as ME in a browser with no database, one drink logged. */
+async function unstoredLog() {
+  device()
+  const saw = { left: [], puts: 0, down: true }
+  const gone = () => {
+    throw Object.assign(new Error('down'), { status: 503 })
+  }
+  const water = { uri: `at://${ME}/to.atpota.tracker.number/water`, cid: 'c', value: { $type: 'to.atpota.tracker.number', name: 'Water', inputMethod: 'counter', visibility: 'public', createdAt: '2026-10-01T10:00:00.000Z' } }
+  const repo = {
+    listRecords: async ({ collection }) => ({ data: { records: collection === 'to.atpota.tracker.number' ? [water] : [] } }),
+    getRecord: async () => {
+      throw Object.assign(new Error('Could not locate record'), { status: 400, code: 'RecordNotFound' })
+    },
+    describeRepo: async () => ({ data: { collections: [] } }),
+    putRecord: async () => (saw.down ? gone() : ((saw.puts += 1), { data: {} })),
+    deleteRecord: async () => (saw.down ? gone() : { data: {} }),
+  }
+  globalThis.__client = { userDid: ME, left: saw.left }
+  const app = await load({ Auth: 'src/hooks/useAuth.js', Store: 'src/state/trackerStore.js', Sync: 'src/state/syncStore.js' }, { 'oauth-client-backend.js': CLIENT })
+  await app.Auth.startAuth()
+  app.Store.initTrackers({ com: { atproto: { repo, space: {} } } }, ME, 'me.test')
+  for (let i = 0; i < 200 && app.Store.getTrackerState().status !== 'ready'; i++) await tick()
+  await app.Store.logNumber(app.Store.getTrackerState().trackers[0], 3)
+  return { ...app, saw }
+}
+const nothingLeft = () => {
+  delete globalThis.localStorage
+  delete globalThis.__client
+}
+
+await check('leaving an account: a change the browser wouldn’t store is sent first', async () => {
+  for (const leave of [(a) => a.signOutEverywhere({ reload: false }), (a) => a.switchAccount(MIRA, { reload: false })]) {
+    const { Auth, saw } = await unstoredLog()
+    try {
+      saw.down = false
+      eq([(await leave(Auth)).ok, saw.puts > 0, saw.left.length], [true, true, 1])
+    } finally {
+      nothingLeft()
+    }
+  }
+})
+
+await check('…and when it can’t be, nobody leaves before they were told it is lost', async () => {
+  const { Auth, Store, saw } = await unstoredLog()
+  try {
+    eq(await Auth.changesLeft(), { pending: 1, unkept: 1 })
+    eq(await Auth.switchAccount(MIRA, { reload: false }), { ok: false, reason: 'pending', pending: 1, unkept: 1 }, 'a switch')
+    eq(await Auth.signOutEverywhere({ reload: false }), { ok: false, reason: 'unkept', unkept: 1 }, 'a sign-out')
+    eq([saw.left, Object.values(Store.getTrackerState().entriesByTracker).flat().length], [[], 1], 'still here, the drink with it')
+    eq((await Auth.signOutEverywhere({ reload: false, unkept: 1 })).ok, true, 'and told, they may')
+    eq(saw.left, ['signed out'])
+  } finally {
+    nothingLeft()
   }
 })
 

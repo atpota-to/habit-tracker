@@ -14,6 +14,7 @@ const { frontendSessionStore } = require('../../lib/oauth-storage');
 const { Agent } = require('@atproto/api');
 const { isSpaceNsid, rawXrpc } = require('../../lib/spaces');
 const { sayingNoRecord } = require('../../lib/record-not-found');
+const { namingUnclear } = require('../../lib/unclear-answer');
 const { hostErrorCode, rateLimitOf, retryAfterOf } = require('../../lib/host-answer');
 const scopes = require('../../lib/scopes');
 
@@ -204,7 +205,8 @@ module.exports = async (req, res) => {
         });
       }
 
-      const agent = new Agent(xrpcMethod === 'com.atproto.repo.getRecord' ? sayingNoRecord(session) : session);
+      const answering = xrpcMethod === 'com.atproto.repo.getRecord' ? sayingNoRecord : req.method === 'POST' ? namingUnclear : (s) => s;
+      const agent = new Agent(answering(session));
       let targetAgent = agent;
 
       if (proxyHeader) {

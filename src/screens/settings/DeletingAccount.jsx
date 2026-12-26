@@ -21,6 +21,7 @@ import { HOME_PATH } from '../../app/nav.js'
 import { openAccounts } from '../../app/overlays.js'
 import { accountPathOf } from '../../config/pdsHosts.js'
 import { getOAuthClient, useAuth } from '../../hooks/useAuth.js'
+import { useStopQuestion } from '../../hooks/useBeginDeletion.js'
 import { useWakeLock } from '../../hooks/useWakeLock.js'
 import { deletionOf } from '../../services/accountDeletionService.js'
 import { putOffClearing, readFlag, removeNote, useDeletedNote } from '../../state/deletionStore.js'
@@ -74,7 +75,7 @@ function Deleting({ did }) {
   const { session, login, accounts } = useAuth()
   const online = useOnline()
   const view = deletingView(state)
-  const [asking, setAsking] = useState(false)
+  const [asking, setAsking] = useStopQuestion(view.stop)
   const [leaving, setLeaving] = useState(false)
   const [presses, setPresses] = useState(0)
   useRestored(() => setLeaving(false))
@@ -199,7 +200,7 @@ function Deleting({ did }) {
       )}
 
       <ResponsiveSheet
-        open={asking && view.stop && !state.stopping}
+        open={asking && !state.stopping}
         onClose={() => setAsking(false)}
         title={DELETE_WORDS.stopTitle}
         description={DELETE_WORDS.stopText}
