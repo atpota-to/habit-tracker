@@ -527,6 +527,25 @@ async function actions() {
   await ctx.close()
 }
 
+// ------------------------------------------------------------ the back row
+
+// Its words give way before the buttons beside them do: a window 320 wide
+// loses 15 to a scroll bar, and a fallback font is wider.
+async function backRows() {
+  const { ctx, page } = await open('13-Lists', { phone: true })
+  const rows = await page.evaluate(() =>
+    [...document.querySelectorAll('[class*="_backRow_"]')].map((row) => {
+      row.style.width = '240px'
+      const edge = row.getBoundingClientRect().right
+      const out = [...row.querySelectorAll('*')].filter((el) => !el.closest('.sr') && el.getBoundingClientRect().right > edge + 0.5)
+      return { text: row.textContent.trim(), out: out.map((el) => `${el.tagName} ${Math.round(el.getBoundingClientRect().right - edge)}px`) }
+    }),
+  )
+  check('the gallery has back rows with buttons beside them', rows.some((r) => r.text.includes('Groups and challenges')), JSON.stringify(rows))
+  for (const r of rows) check(`the back row fits: ${r.text}`, !r.out.length, r.out.join(', '))
+  await ctx.close()
+}
+
 // ------------------------------------------------------------ the check-in
 
 async function checkin(phone) {
@@ -725,6 +744,7 @@ try {
   await choosingMore()
   await fields()
   await actions()
+  await backRows()
   await checkin(false)
   await checkin(true)
   await tiles()
