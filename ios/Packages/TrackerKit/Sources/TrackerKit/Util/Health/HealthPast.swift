@@ -370,6 +370,26 @@ public struct HealthPastStanding: Sendable, Hashable {
     }
 }
 
+/// What a tracker holds of Apple Health's from before the day new figures are
+/// copied from (§1.4): what its section says is copied in goes back that far.
+public struct HealthPastCopies: Sendable, Hashable {
+    public var firstDay: String
+    /// Entries: days, sessions or workouts.
+    public var count: Int
+
+    public init(firstDay: String, count: Int) {
+        self.firstDay = firstDay
+        self.count = count
+    }
+
+    /// - Parameter days: every copy's. nil when none is from before `since`.
+    public init?(_ days: some Sequence<String>, before since: String) {
+        let earlier = days.filter { Analytics.precedes($0, since) }
+        guard let first = earlier.min(by: Analytics.precedes) else { return nil }
+        self.init(firstDay: first, count: earlier.count)
+    }
+}
+
 /// The rules of the past that the store goes by.
 public enum HealthPast {
     /// The later of two days.

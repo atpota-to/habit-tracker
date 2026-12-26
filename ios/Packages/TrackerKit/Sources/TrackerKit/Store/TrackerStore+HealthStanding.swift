@@ -59,6 +59,9 @@ public struct HealthStanding: Sendable, Hashable {
     public var earlier: Earlier?
     /// How far back it goes here; nil when it reads nothing here.
     public var past: HealthPastStanding?
+    /// Its copies from before the day the link copies from; nil when there is
+    /// no such day, or none.
+    public var pastCopies: HealthPastCopies?
     public var flags: HealthFlags
     public var device: DeviceWord
 
@@ -123,6 +126,7 @@ public struct HealthStanding: Sendable, Hashable {
         let state = HealthGate.state(link: link, source: source, entry: entry, tracker: self.facts, facts: facts, offer: offer, flags: flags)
         guard case .active(var active) = state else { return state }
         active.past = past
+        active.pastCopies = pastCopies
         return .active(active)
     }
 }
@@ -181,7 +185,8 @@ public extension TrackerStore {
     }
 
     func healthStanding(_ tracker: TrackerRef) -> HealthStanding {
-        let linked = healthLinked(tracker), stored = entries(for: tracker.uri), copied = copiedFromHealth(tracker).count
+        let linked = healthLinked(tracker), stored = entries(for: tracker.uri), copies = copiedFromHealth(tracker), copied = copies.count
+        let since = linked?.link.publishFrom ?? linked?.entry?.receipt?.copy?.from
         var facts = healthFacts(tracker)
         facts.copiedCount = copied
         facts.hasManualEntries = stored.contains { !jsTruthy($0.value["auto"]) }
@@ -191,7 +196,18 @@ public extension TrackerStore {
             offer: health.isAvailable ? HealthPresets.offer(for: tracker, readerName: reader) : .noOffer,
             hasFigures: linked?.reads == true && (copied > 0 || health.overlay.entriesByTracker[tracker.uri]?.isEmpty == false),
             otherCopies: Workout.isWorkout(tracker) ? stored.count { jsTruthy($0.value["auto"]) } - copied : 0,
-            earlier: linked.flatMap { earlier($0, stored: stored) }, past: linked.flatMap(pastStanding), flags: health.flags, device: health.word)
+            earlier: linked.flatMap { earlier($0, stored: stored) }, past: linked.flatMap(pastStanding),
+            pastCopies: since.flatMap { pastCopies(copies, of: tracker.uri, before: $0) },
+            flags: health.flags, device: health.word)
+    }
+
+    /// One still waiting to be sent isn't made: it is among those left to copy.
+    private func pastCopies(_ copies: [RepoRecord], of uri: String, before since: String) -> HealthPastCopies? {
+        func day(_ row: RepoRecord) -> String? { row.value["date"]?.stringValue }
+        let earlier = copies.filter { day($0).map { Analytics.precedes($0, since) } ?? false }
+        guard !earlier.isEmpty else { return nil }
+        let waiting = Set(queuedPast(of: uri).map(\.rkey))
+        return HealthPastCopies(earlier.lazy.filter { !waiting.contains($0.rkey) }.compactMap(day), before: since)
     }
 
     /// What this device shows of it from before today that is no entry of the

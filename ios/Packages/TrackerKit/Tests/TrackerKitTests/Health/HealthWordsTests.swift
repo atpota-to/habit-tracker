@@ -717,6 +717,25 @@ private typealias K = HealthCase
         #expect(section(Self.steps, nil, limitedFrom: "2025-10-05").rows.last == HealthRowWords("History", "From 5 Oct 2025"))
     }
 
+    /// What was copied in from before the day copying began is said too: it is
+    /// as public as the rest.
+    @Test func itsCopies() {
+        func row(_ p: HealthPreset, _ copies: HealthPastCopies?, _ figures: FiguresWhere = .copied(since: "2026-12-05")) -> String? {
+            let link = HealthActiveLink(summary: HealthLinkSummary(preset: p.id, read: true, save: false, figures: figures), saving: .off,
+                                        nothingYet: false, past: .init(firstDay: "2025-12-27"), pastCopies: copies)
+            return W.section(.active(link), tracker: K.facts(), Self.gb)?.rows.last { $0.title != "History" }?.value
+        }
+        let days = HealthPastCopies(["2026-12-06", "2019-02-03", "2025-01-01", "2026-12-05"], before: "2026-12-05")
+        #expect(days == HealthPastCopies(firstDay: "2019-02-03", count: 2))
+        #expect(HealthPastCopies(["2026-12-06", "2026-12-05"], before: "2026-12-05") == nil && HealthPastCopies([], before: "2026-12-05") == nil)
+        #expect(row(Self.steps, days) == "Copied in from 3 Feb 2019" && row(Self.sits, days) == "Copied in from 3 Feb 2019")
+        #expect(row(Self.run, days) == "Copied in since 5 Dec, and 2 earlier runs")
+        #expect(row(Self.run, HealthPastCopies(firstDay: "2019-02-03", count: 1)) == "Copied in since 5 Dec, and 1 earlier run")
+        #expect(row(Self.steps, nil) == "Copied in since 5 Dec" && row(Self.run, nil) == "Copied in since 5 Dec")
+        #expect(row(Self.steps, days, .device(locked: false)) == "Only on this iPhone")
+        #expect(row(Self.steps, days, .copiedElsewhere) == "Copied in from another device")
+    }
+
     @Test func theActions() {
         #expect(section(Self.steps, .init(firstDay: "2025-12-27")).actions == [.change, .history, .stop])
         #expect(section(Self.steps, .init(firstDay: "2025-12-27", isCopying: true, left: 3)).actions == [.change, .history, .stopPast, .stop])

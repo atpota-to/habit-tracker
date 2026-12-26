@@ -181,6 +181,13 @@ not only under a limited window, and one more action between `Change it` and
 A range of days that begins inside a limited window has no note: nothing chosen is
 missing. The outcome says the limit only when there was no step to say it.
 
+Where figures are copied in, the row above it says the older copies too, which are
+as public as the rest and stay when the range is narrowed or the copying stopped:
+`Its figures` · `Copied in from {3 Feb 2019}`, the first day the tracker holds one
+for; `Its {runs}` · `Copied in since {5 Dec}, and {47} earlier {runs}`. One still
+waiting to be sent isn't said. With none from before that day it is 25 §5.2's
+`Copied in since {5 Dec}`.
+
 The action is busy while Apple Health is asked for the first day, then opens the
 sheet on this step. `Save` writes it, toasts `Saved.` and closes; there is no
 outcome. With nothing changed the blocker is `Nothing has changed`. With nothing

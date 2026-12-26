@@ -31,6 +31,13 @@ nonisolated final class HealthUITests: XCTestCase {
     /// Scrolls it clear of what is over the page.
     @MainActor private func press(_ element: XCUIElement, in app: XCUIApplication, line: UInt = #line) {
         waitFor(element, line: line)
+        // On a page still sliding in it is there and can't be hit yet; a swipe then goes past it.
+        // Its place is asked, not whether it can be hit: that fails the test while a sheet closes over it.
+        var place = CGRect.null
+        for _ in 0..<10 where place != element.frame || place.midX > app.frame.maxX {
+            place = element.frame
+            Thread.sleep(forTimeInterval: 0.3)
+        }
         for _ in 0..<8 where !element.isHittable { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(element.isHittable, "\(element)", line: line)
         element.tap()
@@ -119,6 +126,7 @@ nonisolated final class HealthUITests: XCTestCase {
         press(app.buttons["Done"].firstMatch, in: app)
         waitFor(app.buttons["Change how far back"].firstMatch)
         XCTAssertTrue(app.staticTexts["Everything it shares"].firstMatch.exists)
+        waitFor(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Copied in from '")).firstMatch)
     }
 
     /// Of a workout tracker's, only what is ticked, and the two it had already
@@ -146,6 +154,9 @@ nonisolated final class HealthUITests: XCTestCase {
             press(run, in: app)
             XCTAssertEqual(run.value as? String, "1", run.label)
         }
+        let ticked = runs.element(boundBy: 0).label
+        XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", ticked)).count, 1,
+                       "VoiceOver finds one thing of each, the switch")
         press(app.buttons["Bring in 2 runs"].firstMatch, in: app)
         waitFor(app.buttons["Done"].firstMatch)
         press(app.buttons["Done"].firstMatch, in: app)
@@ -198,8 +209,12 @@ nonisolated final class HealthUITests: XCTestCase {
                                "-new-tracker", "health/water"] + Self.usual
         app.launch()
         waitFor(app.staticTexts["What it reads"].firstMatch, 60)
-        press(starting("Save what you log here", app.switches), in: app)
-        press(starting("Next", app.buttons), in: app)
+        // Behind the page's foot it says it can be hit, and a tap there is lost.
+        let save = starting("Save what you log here", app.switches), next = starting("Next", app.buttons)
+        for _ in 0..<8 where !(save.isHittable && save.frame.maxY < next.frame.minY) { app.swipeUp(velocity: .slow) }
+        press(save, in: app)
+        XCTAssertEqual(save.value as? String, "1")
+        press(next, in: app)
         waitFor(app.staticTexts["Want a goal?"].firstMatch)
         press(starting("Next", app.buttons), in: app)
         press(app.buttons["Create Water"].firstMatch, in: app)
