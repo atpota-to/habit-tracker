@@ -686,17 +686,19 @@ enum HealthScopeTrackers {
         var none = before
         none.trackers[Self.run]?.picked = []
         none.trackers[Self.run]?.receipt?.copy?.picked = []
+        none.trackers[Self.steps]?.receipt?.copy?.pastDeleted = []
         #expect(none.encoded() == before.encoded())
 
         var state = before
         state.trackers[Self.steps]?.history = .all
         state.trackers[Self.steps]?.receipt?.copy?.pastDone = "2024-03-01"
+        state.trackers[Self.steps]?.receipt?.copy?.pastDeleted = ["2kb", "2ka"]
         state.trackers[Self.cycle]?.history = .from("2025-12-27")
         state.trackers[Self.run]?.picked = ["3kc", "3ka", "3kb"]
         state.trackers[Self.run]?.receipt?.copy?.picked = ["3kc", "3ka"]
         let bytes = state.encoded(), text = String(decoding: bytes, as: UTF8.self)
         for part in [#""history":"all""#, #""history":"2025-12-27""#, #""picked":["3ka","3kb","3kc"]"#, #""picked":["3ka","3kc"]"#,
-                     #""pastDone":"2024-03-01""#] {
+                     #""pastDone":"2024-03-01""#, #""pastDeleted":["2ka","2kb"]"#] {
             #expect(text.contains(part), "\(part)")
         }
         let read = HealthDeviceState.read(bytes)

@@ -17,10 +17,12 @@ import Testing
         w.link(rkey, "steps", copiesFrom: "2026-10-18", pastFrom: "2026-10-01")
     }
 
-    /// Queues past copies of those days, as a lot does.
+    /// Queues past copies of those days, as a lot does, of what Apple Health has.
     private func queue(_ tracker: RepoRecord, _ days: ClosedRange<Int>) {
         store.enqueueBatch(days.map { day in
-            let date = "2026-10-\(day < 10 ? "0" : "")\(day)", rkey = deterministicEntryRkey(trackerUri: tracker.uri, date: date)
+            let date = "2026-10-\(day < 10 ? "0" : "")\(day)"
+            w.health.set("steps", date, Double(day))
+            let rkey = deterministicEntryRkey(trackerUri: tracker.uri, date: date)
             return BatchItem(type: .put, collection: "\(V.ns).entry", rkey: rkey, record: HealthDerivation.record(
                 .init(rkey: rkey, date: date, fields: ["value": .int(day)]), of: tracker, backfill: true), origin: TrackerStore.healthOrigin)
         })
@@ -113,7 +115,7 @@ import Testing
     }
 
     /// A row's private part goes straight after its entry.
-    @Test func aPartGoesWithIt() async {
+    @Test func aPartGoesWithIt() async throws {
         await world.signInThenOffline()
         world.allowSpaces()
         var value = ImportWorld.workout("Running", .run, routes: nil, private: ["moving"])
@@ -121,7 +123,11 @@ import Testing
         let run = w.link("running", "workout", copiesFrom: "2026-10-18", pastFrom: "2026-10-01", value: value, collection: "dataset")
         w.device.update(run.uri) { $0.receipt?.copy?.scope = HealthCopyScope.of(tracker: run) }
         store.partsAt = world.clock.now()
-        store.importWorkouts(run, [ImportWorkout(rkey: "3kaaaaaaaaaa2", startedAt: "2026-10-05T07:00:00.000Z", endedAt: nil, fields: [
+        let workout = HealthWorkout(uuid: "a", sport: .run, startedAt: "2026-10-05T07:00:00.000Z", endedAt: "2026-10-05T07:25:00.000Z",
+                                    summary: WorkoutSummary(sport: .run, sportNamed: true, distance: 5000, moving: 1500))
+        w.health.setWorkouts([workout])
+        let rkey = try #require(HealthWorkouts.rkey(workout, cal: world.clock.cal))
+        store.importWorkouts(run, [ImportWorkout(rkey: rkey, startedAt: workout.startedAt, endedAt: nil, fields: [
             ["key": "distance", "value": 5_000_000], ["key": "moving", "value": 1500],
         ], route: nil, backfill: true)], now: world.clock.now(), visibility: "unlisted", origin: TrackerStore.healthOrigin)
         #expect(world.queued.map(\.collection) == ["\(V.ns).entry", "\(V.ns).entryPart"] && world.sync.pending == 0)
