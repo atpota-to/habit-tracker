@@ -53,7 +53,7 @@ struct ReaderSignsTests {
         // A point in German only parts thousands; a figure at set places in
         // Arabic is never in 0 to 9.
         #expect(german.filter { $0.contains(/\d\.\d{1,2}(?!\d)/) } == [])
-        #expect(arabic.filter { $0.contains(/[0-9][.,][0-9]/) } == [])
+        #expect(arabic.filter { $0.contains(/[0-9][.,][0-9]|[٠-٩]:[٠-٩]/) } == [])
         #expect(Self.screens(b, Self.en, system).allSatisfy { !$0.contains(/\d,\d{1,2}(?!\d)/) })
     }
 
@@ -63,8 +63,9 @@ struct ReaderSignsTests {
         func line(_ locale: Locale) -> String? { Workout.rowFigure(run, row, locale: locale, viewer: Self.viewer(locale)) }
         let english = try #require(line(Self.en))
         #expect(line(Self.de) == english.replacing(".", with: ","))
-        #expect(try #require(line(Self.ar)).contains(/[0-9]/) == false)
-        #expect(Units.formatPace(seconds: 3130, metres: 10200, system: .metric, locale: Self.ar) == "٥:٠٧ /km")
+        // Its clocks stay in 0 to 9: two numbers in those digits with no word
+        // between them are drawn from the right, the pace before the time.
+        #expect(try #require(line(Self.ar)).contains(/^[٠-٩]+٫?[٠-٩]* km · [0-9]+:[0-9]{2} · [0-9]+:[0-9]{2} \/km/))
         #expect(Units.formatSpeed(seconds: 3600, metres: 24300, system: .metric, locale: Self.de) == "24,3 km/h")
     }
 

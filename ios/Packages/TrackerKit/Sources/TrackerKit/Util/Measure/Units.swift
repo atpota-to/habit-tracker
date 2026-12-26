@@ -472,7 +472,7 @@ public enum Units {
     /// (or nil) reads per 1. The clock is 04's `clockText` of
     /// `s / (m / (per.toBase(1) * count))`, `"0:00"` when that rounds to nothing.
     public static func formatPace(seconds: JSONValue?, metres: JSONValue?, per: MeasureUnit? = nil,
-                                  count: Double? = nil, bare: Bool = false, system: UnitSystem, locale: Locale = enUS) -> String {
+                                  count: Double? = nil, bare: Bool = false, system: UnitSystem) -> String {
         let s = jsNumber(seconds)
         let m = jsNumber(metres)
         guard s.isFinite, m.isFinite, s > 0, m > 0 else { return "" }
@@ -480,13 +480,12 @@ public enum Units {
         let c = count.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 1
         let text = DurationText.clockText(s / (m / (unit.toBase(1) * c)))
         let clock = text.isEmpty ? "0:00" : text
-        return JSFormat.readerDigits(bare ? clock : "\(clock) /\(c != 1 ? "\(jsNumberString(c)) " : "")\(unit.rawValue)", locale: locale)
+        return bare ? clock : "\(clock) /\(c != 1 ? "\(jsNumberString(c)) " : "")\(unit.rawValue)"
     }
 
     public static func formatPace(seconds: Double, metres: Double, per: MeasureUnit? = nil,
-                                  count: Double? = nil, bare: Bool = false, system: UnitSystem, locale: Locale = enUS) -> String {
-        formatPace(seconds: .double(seconds), metres: .double(metres), per: per, count: count, bare: bare, system: system,
-                   locale: locale)
+                                  count: Double? = nil, bare: Bool = false, system: UnitSystem) -> String {
+        formatPace(seconds: .double(seconds), metres: .double(metres), per: per, count: count, bare: bare, system: system)
     }
 
     /// `formatSpeed(seconds, metres, { trim, bare, system })`: "30.0 km/h",
