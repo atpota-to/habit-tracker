@@ -46,14 +46,19 @@ private struct ToastWindowAnchor: UIViewRepresentable {
         }
         /// The app's theme, which the window doesn't get from the views it is over.
         var style: UIUserInterfaceStyle = .unspecified {
-            didSet { toasts?.overrideUserInterfaceStyle = style }
+            didSet { ScratchGauge.said(9); ScratchGauge.shm?[10] = Int32(style.rawValue); if ScratchGauge.mode != "ours-nostyle" { toasts?.overrideUserInterfaceStyle = style } }
         }
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
+            if ScratchGauge.mode == "ours-notoast" { return }
+            if ScratchGauge.mode == "ours-overstyle" { Over.show(); Over.window?.overrideUserInterfaceStyle = style; return }
+            if ScratchGauge.mode == "ours-over3" { Over.through(); return }
+            if ScratchGauge.mode == "ours-over2" { Over.unkeyed(); return }
+            if ScratchGauge.mode == "ours-over" { Over.show(); return }
             guard let scene = window?.windowScene, toasts?.windowScene !== scene, let made = make?(scene) else { return }
-            made.overrideUserInterfaceStyle = style
-            made.isHidden = false
+            if ScratchGauge.mode != "ours-nostyle" { made.overrideUserInterfaceStyle = style }
+            made.isHidden = ScratchGauge.mode == "ours-hidden"
             toasts = made
         }
     }
@@ -88,9 +93,13 @@ private final class ToastWindow: UIWindow {
         // Over the app and its sheets, under the system's alerts and keyboard.
         windowLevel = .normal + 1
         backgroundColor = .clear
+        if ScratchGauge.mode == "ours-own" { let c = UIViewController(); c.view.backgroundColor = .clear; rootViewController = c; return }
         let host = ToastController(rootView: ToastRegion(toasts: toasts, router: router, edges: edges, frames: frames, keyboard: keyboard))
         host.view.backgroundColor = .clear
         rootViewController = host
+        if ScratchGauge.mode == "ours-mute" || ScratchGauge.mode == "ours-nohit" { isUserInteractionEnabled = false }
+        if ScratchGauge.mode == "ours-clear" { let c = UIHostingController(rootView: Color.clear); c.view.backgroundColor = .clear; rootViewController = c }
+        if ScratchGauge.mode == "ours-plainvc" { let c = UIViewController(); c.view.backgroundColor = .clear; rootViewController = c }
         NotificationCenter.default.addObserver(
             self, selector: #selector(keyboardMoves), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         NotificationCenter.default.addObserver(
@@ -99,6 +108,7 @@ private final class ToastWindow: UIWindow {
 
     /// The system says where in the screen's own points.
     @objc private func keyboardMoves(_ note: Notification) {
+        if ScratchGauge.mode == "ours-deaf" { return }
         guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
               let screen = note.object as? UIScreen ?? windowScene?.screen else { return }
         keyboard.height = ToastKeyboard.height(of: convert(end, from: screen.coordinateSpace), in: bounds)
@@ -109,11 +119,9 @@ private final class ToastWindow: UIWindow {
     @available(*, unavailable) required init?(coder: NSCoder) { nil }
 
     /// The page's field keeps the keyboard while Undo is pressed.
-    override var canBecomeKey: Bool { false }
+    override var canBecomeKey: Bool { ScratchGauge.mode == "ours-nokey" ? super.canBecomeKey : false }
 
-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        frames.contains(point) ? super.hitTest(point, with: event) : nil
-    }
+    // SCRATCH: no hitTest of its own in this build.
 }
 
 private final class ToastController: UIHostingController<ToastRegion> {
@@ -276,7 +284,7 @@ private struct ToastRegion: View {
             }
         }
         .animation(Motion.sheet.reduced(reduceMotion), value: drawn.map(\.id))
-        .animation(Motion.sheet.unless(reduceMotion), value: keyboard.height)
+        .animation(drawn.isEmpty && ScratchGauge.mode == "ours-mended" ? nil : Motion.sheet.unless(reduceMotion), value: keyboard.height)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: "Messages"))
         .padding(placement.edge == .top ? .top : .bottom, placement.inset)
