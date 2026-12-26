@@ -22,9 +22,13 @@ nonisolated final class NewTrackerTests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
     }
 
-    /// Scrolls until it is clear of the foot, and presses it.
+    /// Scrolls until it is clear of the foot, and presses it. Behind the foot
+    /// it says it can be hit, and a tap there is lost.
     @MainActor private func press(_ element: XCUIElement, in app: XCUIApplication, line: UInt = #line) {
-        for _ in 0..<12 where !element.exists || !element.isHittable { app.swipeUp(velocity: .slow) }
+        let foot = app.buttons.matching(NSPredicate(format: "label == 'Next' OR label BEGINSWITH 'Next: ' OR label BEGINSWITH 'Create '")).firstMatch
+        for _ in 0..<12 where !element.exists || !element.isHittable || (foot.exists && element.frame.maxY > foot.frame.minY) {
+            app.swipeUp(velocity: .slow)
+        }
         XCTAssertTrue(element.isHittable, "\(element)", line: line)
         element.tap()
     }
@@ -80,7 +84,14 @@ nonisolated final class NewTrackerTests: XCTestCase {
         XCTAssertTrue(figure.waitForExistence(timeout: 10))
         press(figure, in: app)
         figure.typeText("7")
-        app.buttons["Create Glasses"].firstMatch.tap()
+        // The simulator takes its keyboard away and brings it back as a test types, and the foot moves with it.
+        let create = app.buttons["Create Glasses"].firstMatch
+        var place = CGRect.null
+        for _ in 0..<10 where place != create.frame {
+            place = create.frame
+            Thread.sleep(forTimeInterval: 1)
+        }
+        create.tap()
         XCTAssertTrue(app.staticTexts["Glasses is ready."].waitForExistence(timeout: 10))
         let goal = app.buttons["Goal"].firstMatch
         press(goal, in: app)
