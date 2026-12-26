@@ -18,14 +18,14 @@ import TrackerKit
 
     let stats: ReferralStatsModel
     @ObservationIgnored private let sync: SyncStatus
-    @ObservationIgnored private let locale: Locale
+    @ObservationIgnored private let store: TrackerStore
     /// The read a press came after: it is busy until the next one lands.
     private var asked: Int?
 
-    init(_ social: SocialContext, sync: SyncStatus, locale: Locale) {
+    init(_ social: SocialContext, sync: SyncStatus) {
         stats = ReferralStatsModel(social)
         self.sync = sync
-        self.locale = locale
+        store = social.store
     }
 
     var isCounting: Bool { asked == stats.settled && sync.online }
@@ -38,7 +38,7 @@ import TrackerKit
     /// The ladder with where you are on it.
     var ladder: InvitesModel {
         Referrals.invitesModel(count: Double(stats.count), state: stats.state, online: sync.online, loading: isFirstCount,
-                               failed: stats.hasFailed, locale: locale)
+                               failed: stats.hasFailed, locale: store.locale)
     }
 
     private var isFirstCount: Bool { stats.isLoading && !isCounting }
@@ -49,7 +49,7 @@ import TrackerKit
         if hasFailed { return .failed(ladder.reading.line) }
         guard !ladder.reading.figure.isEmpty else { return .line(ladder.reading.line) }
         return .figure(ladder.reading.figure, noun: ladder.reading.noun,
-                       xp: "\(JSFormat.formatNum(Double(ladder.xp), locale: locale)) XP toward your level so far.")
+                       xp: "\(JSFormat.formatNum(Double(ladder.xp), locale: store.locale)) XP toward your level so far.")
     }
 
     /// A count that failed, or a 0 the AppView hasn't proved.

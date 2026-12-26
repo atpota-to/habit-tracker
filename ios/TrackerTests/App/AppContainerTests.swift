@@ -290,6 +290,90 @@ import UIKit
         try await wait { stack(in: window.rootViewController).map { $0 !== before } ?? false }
     }
 
+    // MARK: The phone's region and zone
+
+    /// The device's clock, which goes where the phone does.
+    private final class Abroad: StoreClock {
+        private let place: Mutex<(JSCalendar, Locale)>
+        let instant: Date
+
+        init(_ clock: some StoreClock) {
+            place = Mutex((clock.cal, clock.locale))
+            instant = clock.now()
+        }
+
+        func now() -> Date { instant }
+        var cal: JSCalendar { place.withLock { $0.0 } }
+        var locale: Locale { place.withLock { $0.1 } }
+        func go(to zone: String, locale: String) throws {
+            let zone = try #require(TimeZone(identifier: zone))
+            place.withLock { $0 = (JSCalendar(timeZone: zone), Locale(identifier: locale)) }
+        }
+    }
+
+    /// What a view has of the clock: its own words' locale and zone, those of
+    /// the system's words, and the zone a day is picked in.
+    private struct Handed: View {
+        let container: AppContainer
+        let tell: ([String]) -> Void
+
+        var body: some View { Reader(tell: tell).appEnvironment(container) }
+
+        private struct Reader: View {
+            let tell: ([String]) -> Void
+            @Environment(\.storeClock) private var clock
+            @Environment(\.locale) private var locale
+            @Environment(\.timeZone) private var timeZone
+
+            var body: some View {
+                VStack {
+                    Words(tell: tell)
+                    DatePicker(selection: .constant(clock.now()), displayedComponents: .date) { Text(verbatim: "Day") }
+                }
+                .onChange(of: [locale.identifier, timeZone.identifier], initial: true) { tell(["handed"] + $1) }
+            }
+        }
+
+        /// One that reads the clock alone, as most do.
+        private struct Words: View {
+            let tell: ([String]) -> Void
+            @Environment(\.storeClock) private var clock
+
+            var body: some View {
+                Text(verbatim: DateWords(locale: clock.locale, cal: clock.cal).string(clock.now(), .weekdayDayMonth))
+                    .onChange(of: [clock.locale.identifier, clock.cal.timeZone.identifier], initial: true) { tell(["words"] + $1) }
+            }
+        }
+    }
+
+    /// Both can change while the app is open. What the views are handed is the
+    /// store's clock's at once, so a picker's today is the app's today.
+    @Test func theViewsAreWhereThePhoneIs() async throws {
+        let arguments = try #require(try PreviewArguments(launch: ["Tracker", "-fixture", "default", "-now", "2026-10-18T23:30"]))
+        let world = try PreviewFixture.world(arguments, timeZone: Self.london), clock = Abroad(world.clock)
+        let container = AppContainer.preview(world, clock: clock)
+        await container.start()
+        try await wait { container.store.loadedAt != nil }
+
+        var told: [[String]] = []
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: Handed(container: container) { told.append($0) })
+        window.isHidden = false
+        defer { window.isHidden = true }
+        func picker(in view: UIView) -> UIDatePicker? { view as? UIDatePicker ?? view.subviews.lazy.compactMap { picker(in: $0) }.first }
+        let at = clock.locale.identifier
+        try await wait { told.count == 2 && picker(in: window) != nil }
+        #expect(Set(told) == [["handed", at, "Europe/London"], ["words", at, "Europe/London"]])
+        #expect(picker(in: window)?.timeZone?.identifier == "Europe/London")
+
+        try clock.go(to: "Asia/Tokyo", locale: "de_DE")
+        NotificationCenter.default.post(name: .NSSystemTimeZoneDidChange, object: nil)
+        try await wait { told.count == 4 && picker(in: window)?.timeZone?.identifier == "Asia/Tokyo" }
+        #expect(Set(told.suffix(2)) == [["handed", "de_DE", "Asia/Tokyo"], ["words", "de_DE", "Asia/Tokyo"]])
+        #expect(picker(in: window)?.calendar.isDate(clock.now(), inSameDayAs: clock.cal.startOfDay(clock.now())) == true)
+    }
+
     /// What was read of other people for the account left goes with it, and
     /// stays when an account you aren't in is taken off the device.
     @Test func otherPeoplesThingsStartOver() async throws {
