@@ -246,7 +246,7 @@ One superset `FieldDef` / `RollupDef` reads them all.
 | `loadOwnCollection` (private) | `async (agent, did, collection) => rec[]` | Generic paged read. |
 | `byNewest` (private) | comparator | `updatedAt \|\| createdAt` descending (`localeCompare`). |
 | `loadChallenges` / `loadParticipations` / `loadFollows` / `loadLikes` / `loadBlocks` / `loadDashboards` / `loadDashboardWidgets` | `async (agent, did) => rec[]` | Own collection, newest first. |
-| `isRecordNotFound` (private) | `(e) => bool` | `code==='RecordNotFound' \|\| status===404 \|\| /could not locate record/i`. |
+| `isRecordNotFound` (private) | `(e) => bool` | `code==='RecordNotFound'`, or `/could not locate record\|record not found/i` in the message; never the status alone (`utils/recordNotFound.js`, 00 C-250). |
 | `loadSingleton` (private) | `async (agent, did, collection) => { uri, cid, rkey:'self', value } \| null` | `getRecord(rkey 'self')`; null only when not found; other errors throw. |
 | `loadPreferences` / `loadCheckins` / `loadRunningTimer` / `loadProgress` / `loadReferral` / `loadProfile` | `(agent, did) => Promise<singleton\|null>` | The six singletons (all via `loadSingleton`). |
 | `byOccurrence` | comparator | `date`, then `startedAt`, then `rkey`, ascending. |
@@ -1301,7 +1301,7 @@ export function formatStored(stored, scale = 0) { const s = clampScale(scale); r
 
 | Substrate | `value` | Other keys written | Writer |
 |---|---|---|---|
-| number | scaled int (toggle 1/0) | `note` only if truthy; `backfill:true` kept on edit; `auto` dropped on manual edit | `logNumber`, `editDay`, `stepCounter`, `tapToggle` |
+| number | scaled int (toggle 1/0) | `note` when one is given, else the day's own (00 C-257); `backfill:true` kept on edit; `auto` dropped on manual edit | `logNumber`, `editDay`, `stepCounter`, `tapToggle` |
 | number (connected) | derived scaled int | `auto: true`, `backfill: true` only if before `connectedAt` day, `createdAt = ${date}T12:00:00.000Z` | `syncConnectedTracker` |
 | time | `max(0, round(seconds))` | `startedAt`, `endedAt` (full ISO), `choice` (category, trimmed, if non-empty), `note` (trimmed, if non-empty) | `addTimeEntry`, `editTimeEntry` |
 | list | `1` always | `note` (text), `choice`, `title` (trimmed, only if non-empty), `images` (≤ 4) | `addListEntry`; svc `appendEntry` |
@@ -1428,8 +1428,9 @@ the entry's.
   whose `value.tracker === trackerUri` (exact string equality).
   `loadEntriesByTracker` skips entries with a falsy `tracker`.
 - Singleton reads: `getRecord(repo, collection, rkey: 'self')`. Not found
-  (`code === 'RecordNotFound'` or `status === 404` or message matching
-  `/could not locate record/i`) → `null`; **every other error throws** (a
+  (`code === 'RecordNotFound'` or a message matching `/could not locate
+  record|record not found/i`; a bare 404 isn't one, 00 C-250) → `null`;
+  **every other error throws** (a
   failed read must never look like an absent record, or the next merge-write
   rebuilds the record from `{}`). A found record with no value reads as `{}`.
 - `loadBskyProfileRecord` swallows every error (null).
@@ -4055,7 +4056,7 @@ These rows belong to 03's `TrackerServiceTests` (C-29: 03 owns
 behaviour the service must keep. K1.2 built none of them.
 
 - `loadPreferences`: fake throws `{status: 400, errorName: "RecordNotFound"}` →
-  nil; `{status: 404}` → nil; `{status: 400, message: "Could not locate record: at://…"}` → nil;
+  nil; `{status: 404}` → **throws**; `{status: 404, message: "Record not found"}` → nil; `{status: 400, message: "Could not locate record: at://…"}` → nil;
   `{status: 500}` → **throws**; `{status: 400, errorName: nil, message: "boom"}`
   → **throws**; found with `value: nil` → `value.raw == [:]`.
   (`errorName` is what JS reads as `e.code`: the BFF proxy answers

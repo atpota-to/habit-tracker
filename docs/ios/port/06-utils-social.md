@@ -269,9 +269,8 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
     nothing here reaches. The app name is never a literal: every string that
     names it reads `AppInfo.name` (`APP_NAME` in `src/constants/app.js`,
     `[App name]` until D-14), and the share tagline reads `AppInfo.tagline`
-    (`APP_TAGLINE`, "Check in once or twice a day. Track anything."). The
-    one exception is `shareBoard.js`, which still carries its own old tagline
-    literal (2.18).
+    (`APP_TAGLINE`, "Check in once or twice a day. Track anything."), a
+    board's card too.
 14. **Nothing here is public that the web would keep private.**
     `shareableTracker` (public visibility AND not in a space),
     `myFeedItems` (public tracker outside any space, and an entry whose own
@@ -281,7 +280,7 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
     These are the privacy gates of the social port; port them first and test
     them hardest.
 15. **Ranks, never names.** Board words (`gapWords`, `standingFor`,
-    `groupPlace`) name ranks ("4.4 km to 2nd"); `groupBoardRows` names only
+    `groupPlace`) name ranks ("4.4 km to 2nd"); `boardRows` names only
     "You" and members' display names, never a figure beside a name in copy.
 16. **`now`, `locale`, `timeZone` are parameters.** Every function that reads
     the clock or formats a date or number takes them; JS defaults
@@ -537,7 +536,7 @@ from `utils/format.js`, 04), `groupRowWords({ mine, members })`,
 `afterFailedCreate(beforeUris, groupsAfter, { listed })`,
 `halfMadeGroup(beforeUris, groupsAfter)`,
 `halfMadeWords({ failed, pending, owner, picked })`,
-`deleteGroupWords({ trackers })`, `groupBoardRows(ranked, v, { hrefFor })`,
+`deleteGroupWords({ trackers })`, `groups.js#boardRows(ranked, v, { hrefFor, days })`,
 `groupPlace(ranked)`, `boardLine(ranked, v)`, `remoteSpaceWhy(reason)`,
 `spaceReadReason(e)`.
 
@@ -817,7 +816,10 @@ Where each length is used (exhaustive for this scope):
 - **`toLocaleDateString` of an Invalid Date returns the string
   `"Invalid Date"`; it does not throw.** `groups.fmtDay`'s `try/catch` never
   fires for that; `challengeView.fmtDate('nope')` returns `"Invalid Date"`.
-  Swift: return `"Invalid Date"` when the parse fails, to match.
+  Swift: return `"Invalid Date"` when the parse fails, to match. What a
+  challenge says of its window never reaches it: `ruleLine`, `ruleSentence`
+  and the "Starts" line leave out a day that names no date (2.8 `saidDay`,
+  00 C-253).
 - English-only tables (never localized): `feedItem.DAY_SHORT`
   `['Sun','Mon','Tue','Wed','Thu','Fri','Sat']`; `friendsFeed.WEEKDAY` (same) and
   `MONTH` `['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']`;
@@ -1277,7 +1279,7 @@ for r in rows:
 for c in cards:
     c.lead = (leads non-empty ? c.items.find(i => i.uri && leads.has(i.uri)) : null) || c.items[0]
     c.id = `${c.actorDid || ''}|${c.occ ? c.occ.key : c.lead.id || c.lead.uri}`
-    c.at = c.occ?.at ? parse(c.occ.at) ?? c.newest : c.newest      // cardTime
+    c.at = cardTime(c)      // occ.at read, else the newest item with a time of its own (not `isDayOnly`), else c.newest
 stable sort cards by at desc, then newest desc
 ```
 
@@ -1359,7 +1361,8 @@ for it in card.items (oldest first):
     text = itemNote(it); text → notes.push({ id: `${it.id || it.uri}-note`, tracker: name, color, text })
 chips out: reading = chip.item.substrate === 'time' ? formatDurationPadded(seconds) : chip.reading (the FIRST item's)
            text: reading ? `${name} ${reading}` : name
-when = whenWords(cardTime(card), now)
+when = card.occ?.at, no items, or an item with a time of its own → whenWords(cardTime(card), now)
+       else the day alone: dayBefore(noon of the newest item's `date`, now) || 'Today'
 meta = card.occ ? `${occ.name} · ${when}` : (one chip ? `${chips[0].name} · ${when}` : when)
 shown = chips.length > 0 || notes.length > 0
 route = cardRoute(card, now)                                    // new
@@ -1770,7 +1773,8 @@ by the second line.
   ended → `'Ended'`; `left == null` → `''`; `left === 0` → `'Ends today'`;
   else `${plural(left, 'day')} left`.
 - `fmtDay(key, opts)`: `''` for no key; `parseLocal(key)` formatted (invalid →
-  `"Invalid Date"`). `longDay` = weekday long + day + month long
+  `"Invalid Date"`). `saidDay(iso)` = `dayOf(iso)`, or `''` for one that
+  names no date (`2026-13-45`). `longDay` = weekday long + day + month long
   ("Saturday 31 October" en-GB); `dayMonth` = day + month long ("31 October");
   `monthOf` = month long ("October").
 - `wholeMonth(v)`: both dates, same `YYYY-MM`, start ends `-01`, and the local
@@ -1879,7 +1883,8 @@ fact 19).
 | range | `Stay in range` |
 | otherwise | `Track together` |
 
-- `ruleLine(v)`: both dates → `wholeMonth && !hasTarget` →
+- `ruleLine(v)` (each date by `saidDay`, here and in `ruleSentence`): both
+  dates → `wholeMonth && !hasTarget` →
   `${what} in ${monthOf(start)}`; else `from = same YYYY-MM ? String(local getDate of start) : dayMonth(start)`,
   `${what} between ${from} and ${dayMonth(end)}`; only end →
   `${what} until ${dayMonth(end)}`; only start → `${what} from ${dayMonth(start)}`; neither → `what`.
@@ -1912,16 +1917,17 @@ fact 19).
 - `gapWords(ranked, v, fmt = fmtFor(v), unit = challengeUnit(v))`:
 
 ```
-i = index of you; none → ''; mine = num(rows[i].current); null → ''
+rows = the ranked rows whose current reads as a figure
+i = index of you; none → ''; mine = num(rows[i].current)
 u = unit && substrate !== 'time' ? ` ${unit}` : ''
 o = u && !daysClean(v) ? measure(v) : null
 gapText(a, b) = !o ? fmt(|a - b|)
               : displayNumberText(tpl, |(recordToDisplay(tpl, a, o) ?? 0) - (recordToDisplay(tpl, b, o) ?? 0)|, o)
 rank 1: next = rows.find(j ≠ i && rank > 1) || rows.find(j ≠ i); none → ''
-        other = num(next.current) ?? 0; gap = |mine - other|
+        other = num(next.current); gap = |mine - other|
         gap > 0 && next.rank > 1 ? `${gapText(mine, other)}${u} ahead of ${ordinal(next.rank)}` : `Level with ${ordinal(next.rank)}`
 else:   above = last row before i with rank < rows[i].rank; none → ''
-        other = num(above.current) ?? 0; gap = |other - mine|
+        other = num(above.current); gap = |other - mine|
         gap > 0 ? `${gapText(other, mine)}${u} to ${ordinal(above.rank)}` : `Level with ${ordinal(above.rank)}`
 ```
 
@@ -2105,7 +2111,11 @@ board must never rely on it.
     metric → `Pick one of your trackers.` (tracker); scratch and no metric →
     `Pick what it counts.` (kind);
   - rules: wins non-empty and `win` not among them → `Pick how it’s won.` (win);
-    `win === 'reach' && !(Number(target) > 0)` → `Set a target above 0.` (target);
+    `win === 'reach'` → `targetProblem(m, target)` (target): the typed figure
+    (`typedNumber`, a comma read as a decimal) not above 0 → `Set a target
+    above 0.`; one counted in entries, or a number with no decimals and no
+    measure, not whole → `The target is a whole number, 1 or more.`
+    (`WHOLE_TARGET`); one that would be stored as 0 → `Set a target above 0.`;
     `!jsTrim(name)` → `Give it a name.` (name); start not a day → `Pick a start and an end.` (start);
     end not a day → `Pick a start and an end.` (end); `end < start` →
     `The end is before the start.` (end); `end < dayKey(now)` →
@@ -2658,13 +2668,8 @@ workoutShareLine(tracker, list):
 
 ### 2.18 `shareBoard.js`
 
-- `clip` as 2.16. **`TAGLINE` is not 2.16's**: `shareBoard.js` keeps its own
-  literal, `const TAGLINE = 'Track your habits and goals in the Atmosphere.'`,
-  which #159 did not move to `constants/app.js`. So a board's card ends with
-  the old sentence while a chart's card (built by `widgetCardEmbed`, 2.16)
-  ends with `APP_TAGLINE`. The port follows the web as it is (`ShareBoard.tagline`,
-  3.10); section 6 item 11 asks the owner. `APP_NAME` is 2.16's (imported
-  from `shareText.js`).
+- `clip`, `APP_NAME` and `APP_TAGLINE` are 2.16's: a board's card ends with the
+  sentence every card ends with.
 - Every `widgetTile` call takes the `now` the tile drew with (a new trailing
   `now = new Date()` on all four functions), so the post says what the
   person was looking at. In Swift every `ShareBoard` function that draws a
@@ -2718,8 +2723,7 @@ reads empty → false
   `headings` = unique tile headings of `shown` (tiles over `broadcastRows`); og
   `[kind: 'log', title: name, subtitle: clip(headings.join(' · '), 120), handle]`;
   link `shareUrl(og + [ref: handle || did, to: profileSharePath(session)])`;
-  embed title `${name} · ${APP_NAME}`, description `${clip(headings.join(', '), 200)}. ${TAGLINE}`
-  (this file's own `TAGLINE`, above);
+  embed title `${name} · ${APP_NAME}`, description `${clip(headings.join(', '), 200)}. ${APP_TAGLINE}`;
   `{ kind: 'log', message, embed, link, ogImageUrl, subject: dashboard.uri || nil, omitted: nil when empty }`.
 
 ### 2.19 `shareLog.js`
@@ -3277,9 +3281,11 @@ end editable && end !== curEnd:
     !DAY → end 'Pick an end.'; start && end < start → end 'The end is before the start.'
     min && end < min → end (reason is laterOnly or laterUnknown ? that reason : 'It can’t end in the past.'); fields.endDate = dayIso(end)
 else if start && curEnd && end < start → start 'The start is after the end.'
-untouched = !!measuredOpts(v) && model.target && Number(draft.target) === Number(model.target.value)
+untouched = !!measuredOpts(v) && model.target && typedNumber(draft.target) === Number(model.target.value)
 target editable && !untouched && draft.target not undefined/null/'':
-    stored = targetToStored(v, draft.target); nil → target 'Give it a target above 0.'
+    stored = targetToStored(v, draft.target)
+    a count, or a free amount whose step is 1, and the typed figure not whole → target 'The target is a whole number, 1 or more.'
+    !(stored > 0) → target 'Give it a target above 0.'      // nil, and one too small to be stored as anything but 0
     stored !== Number(goal.targetValue) → fields.goal = { ...goal, targetValue: stored }
 ```
 
@@ -3561,32 +3567,27 @@ for t in trackers (skip without uri, skip when spaceOf(t)):      // archived inc
   `Your ${n} trackers in it (${named}) go too${withEntries}.`; then
   ` Everyone else loses access to the group, its challenges and what they keep in it. What their apps have already synced can’t be recalled.`;
   button `Delete it and ${plural(n, 'tracker')}`.
-- `groupBoardRows(ranked, v, { hrefFor })`: `order = rankOrder(v)`; `days =
-  streak`; `vals = rows.map(r => Number(r.current)).filter(isFinite)`:
-  **`Number(null)` is 0, so a row whose `current` is `null` is in `vals` as
-  0** (only an absent/`undefined` current, `NaN`, is left out). The JS caller
-  (`hooks/useGroups.js`) always writes `current: r.status?.current ?? null`,
-  so in Swift a `nil` `current` counts as **0** in `vals` (an `asc` board
-  with an unread member then has `top = 0`), while `known` below still treats
-  it as unknown. `top = vals ? (asc ? min : max) : 0`;
-  `fmt = fmtFor(v, days ? 'streak' : 'reach')`; per row: `known = current != null && finite`;
-  `fraction = !known ? 0 : asc ? (cur > 0 ? top / cur : 1) : top > 0 ? cur / top : 0`,
-  clamped 0...1; `{ id: r.id || r.did, rank, name: you ? 'You' : name || 'A member', value: known ? fmt(cur) : '', fraction, you, href: you || !did || !hrefFor ? nil : hrefFor(did, r) }`.
-  (With `asc` and a leader at 0, or any member with a `null` current, everyone
-  else's bar is 0 and a 0 row's is 1: keep. Re-run: `[a 1, b 4 you, c null]`
-  on `{number s1, limit 5}` → fractions `[0, 0, 0]`; with c's `current`
-  absent (`undefined`) → `[1, 0.25, 0]`. Swift reproduces the first.)
+- `boardRows(ranked, v, { hrefFor, days = false })` (`groups.js`; one for a
+  challenge's page, a group's board and the featured challenge): `order =
+  rankOrder(v)`; `vals` = the currents that read as a figure (`num`, so not
+  `null`); `top = vals ? (asc ? min : max) : 0`; `fmt = fmtFor(v, days || goal
+  is a streak ? 'streak' : 'reach')`; per row: `cur = num(current)`;
+  `fraction = cur == null ? null : asc ? (cur > 0 ? top / cur : 1) : top > 0 ? cur / top : 0`,
+  clamped 0...1; `{ id: r.id || r.did, rank, name: you ? 'You' : name || 'A member', value: cur == null ? '' : fmt(cur), fraction, you, href: you || !did || !hrefFor ? nil : hrefFor(did, r) }`.
+  A figure that couldn't be read has no value and no bar, and never counts as
+  the leader's (00 C-252): `[a 1, b 4 you, c null]` on `{number s1, limit 5}`
+  → fractions `[1, 0.25, nil]`.
 - `groupPlace(ranked)`: you on it, at least 2 rows, your current non-null →
   `{ strong: ordinal(rank), rest: `of ${n}` }`.
 - `boardLine(ranked, v)`: `together = togetherWords(ranked, v)`;
   `what = boardNote(v, { days: streak })`; `together ? `${together}. ${what}` : what`.
-- (since `ddecb23`, no code change here) `groupBoardRows`, `groupPlace` and
+- (since `ddecb23`, no code change here) `boardRows`, `groupPlace` and
   `boardLine` read through 2.8's `fmtFor`, `togetherWords` and `boardNote`,
   so a measured challenge's group board prints in the viewer's units
   (`"14.10"`, `"214 km together. Totals in km, …"`) and a moving-time one as
   durations; each Swift function takes `viewer:` for that (fact 19). A
   member whose tracker stopped counting (fact 20) has `current: null`, so
-  their row reads `''` and is unknown to `known` (the rows come from
+  their row reads `''` with no bar (the rows come from
   `useSpaceLeaderboard.js`, which scores members with `challengeProgressFor`,
   through `useGroups.js#useGroupBoard`, `current: r.status?.current ?? null`).
   `challengeCountProblem` is nil for a tracker in a space (08), so a group
@@ -4588,8 +4589,8 @@ public enum SpacesView {
     public static func halfMadeGroup(before: [String], after: [(uri: String, mine: Bool)]) -> String?
     public static func halfMadeWords(failed: GroupStepFailure?, pending: [String], owner: String?, picked: Int) -> String
     public static func deleteGroupWords(trackers: [(name: String?, entries: Int)]) -> DeleteGroupWords
-    public static func groupBoardRows(_ ranked: [RankedRow], _ v: ChallengeValue?, hrefFor: ((String, RankedRow) -> String?)? = nil,
-                                      locale: Locale, viewer: UnitsViewer) -> [GroupBoardRow]
+    // in Groups: public static func boardRows(_ ranked: [RankedRow], _ v: ChallengeValue?, days: Bool = false,
+    //     hrefFor: ((String, RankedRow) -> String?)? = nil, locale: Locale, viewer: UnitsViewer) -> [GroupBoardRow]
     public static func groupPlace(_ ranked: [RankedRow]) -> Groups.Standing?          // kind unused ("")
     public static func boardLine(_ ranked: [RankedRow], _ v: ChallengeValue?, locale: Locale, viewer: UnitsViewer) -> String
     public static func remoteSpaceWhy(_ reason: RemoteSpaceReason?) -> String
@@ -4873,8 +4874,6 @@ public enum ShareCompose {
 
 // Util/Social/Share/ShareBoard.swift
 public enum ShareBoard {
-    /// shareBoard.js's own TAGLINE (not APP_TAGLINE; 2.18, section 6 item 11).
-    public static let tagline = "Track your habits and goals in the Atmosphere."
     // Static functions (00 §5): each but chartHeldBack takes the `now`, `cal`, `locale` and `viewer` the tiles drew with (2.18)
     // and hands them to 05's `Dashboard` functions (`widgetTile`, `boardCharts`, `boardName`).
     /// chartHeldBack (new): the chart reads a column, total or count whose input isn't public (2.18).
@@ -6200,8 +6199,7 @@ recomputed with the placeholder).
   no board → nil; only Mood's chart → nil; a board in a space → nil. Computed with the tiles' `now` = `NOW_FRIENDS`:
   Run's `chartLine` → `Run: 163.4 km (total, the last 90 days)`; the board's message →
   `"Weekly review:\nRun: 163.4 km (total, the last 90 days)\nWater: 393 glasses (total, the last 90 days)\nReading time: 28h 28m (total, all time)\nStrength volume: 47,287.5 kg (total, the last 90 days)"`;
-  the board's card → `{Weekly review · [App name], Run, Water, Reading time, Strength volume. Track your habits and goals in the Atmosphere.}`
-  (`ShareBoard.tagline`, not `<TAGLINE>`); Run's chart card → `{Run · [App name], 163.4 km · <TAGLINE>}`.
+  the board's card → `{Weekly review · [App name], Run, Water, Reading time, Strength volume. <TAGLINE>}`; Run's chart card → `{Run · [App name], 163.4 km · <TAGLINE>}`.
 - Accountability: `logShareFigure(Run, entries, now)` → `{14.1 of 20 km, this week, false, 0}`; `accountabilityPost(Run, number, f, handle, ref)` →
   message `Run this week: 14.1 of 20 km` (no `163`), card title `Run · [App name]`, description `14.1 of 20 km this week · Check in once or twice a day. Track anything.`,
   OG `value` param `14.1 of 20 km this week`; goal event with `20.3 of 20 km` → `Hit my goal on Run this week: 20.3 of 20 km.`;
@@ -6502,9 +6500,8 @@ recomputed with the placeholder).
    English-only tables is a product decision, not a port task.
 9. **`dayAfter('2026-13-01')` rolls to `2027-01-02`**, `goalPhrase` reads a
    count-basis list reach as "a day", `trackerTile` writes "of 1 steps",
-   `groupBoardRows` gives every non-zero row a 0 bar on an `asc` board led by
-   0 (and on any `asc` board where a member's `current` is `null`, which
-   `Number(null)` reads as 0). All are JS behaviours the port reproduces;
+   `boardRows` gives every non-zero row a 0 bar on an `asc` board led by a
+   0 that was read. All are JS behaviours the port reproduces;
    listed so nobody "fixes" one without the web.
 10. **Foundation Models and App Intents** (22, 21) that compose or speak social
     text must call these functions (`ShareText` payload builders,
@@ -6513,14 +6510,8 @@ recomputed with the placeholder).
     tracker in a space or off the profile must be refused by the same gates.
     **Settled by C-61**, which adds 02's `LeakRule` and 25's
     `HealthGate.mayLeaveDevice` to the list.
-11. **Two taglines in the share cards.** `shareText.js` now reads
-    `APP_TAGLINE` ("Check in once or twice a day. Track anything."), but
-    `shareBoard.js` kept its own literal ("Track your habits and goals in the
-    Atmosphere."), so a board's link card ends with the old sentence and a
-    chart's card with the new one. It looks like a step #159 missed. **Default:
-    the port matches the web (`ShareBoard.tagline`, 2.18) and changes when the
-    web does.** If the owner wants one sentence, the change is one line in
-    `shareBoard.js` and one in `ShareBoard.swift`.
+11. **Two taglines in the share cards.** Settled 2026-12-26: `shareBoard.js`
+    reads `APP_TAGLINE` as every card does, and `ShareBoard.tagline` is gone.
 12. **A form bound to a column no longer counts rows** (since `ddecb23`,
     2.8 `countsEntries`): a dataset challenge whose goal names a `field` or
     `rollup` reads that column ("Reach 5,000.5 kcal", "Get down to 140
@@ -7337,3 +7328,15 @@ tiers, §5.8, §5.10. The rest, where §3 and the files differ:
 | §5.10 | the "count" rows' goal carries `basis: count`, not `aggregation: count`; "rolling" is `period: rolling` with `rollingWindowDays` |
 | §5.16 | the workout's column reads "Average heart rate and routes" |
 | §5.19 | a `Badge` is data, so "a test that throws gives nil" has no form |
+
+## Update log (2026-12-26: the web's faults, mended in both)
+
+`../web-faults.md` §2 has each. Corrected in place: §2.0.3 and §2.8 (a window's
+day that names no date, 00 C-253), §2.5 (a card's time: a day's stamp is no
+time), §2.8 (`gapWords` over the figures that were read, C-252; a target in
+whole things, 00 C-254 for a comma), §2.18 (one tagline), §2.24's edit of a
+target, §2.27 and §3.7 (`Groups.boardRows`, one for every board, no bar without
+a figure), §5.13, §6 items 9 and 11. The tables and log rows above that name
+`groupBoardRows` or `ShareBoard.tagline` are the record of what was read then.
+Not changed, and the same in both: `goalPhrase`'s and `trackerTile`'s words of
+item 9.

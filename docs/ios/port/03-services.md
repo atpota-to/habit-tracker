@@ -246,7 +246,7 @@ query lives in a service.
 | `createSpace` | `(agent, type, { skey, readPolicy, writePolicy, appAccess }) => uri\|null` | defaults memberList/memberList/open |
 | `updateSpace` / `deleteSpace` | | |
 | `ensurePersonalSpace` | `(agent, did) => uri` | create-or-name the `self` personal space |
-| `createGroupSpace` | `(agent, did, { name, description, members }) => uri` | TID skey, members, descriptor folder |
+| `createGroupSpace` | gone from the web since 25 December 2026 (never in the port) | `createGroupSteps` (02 §2.23) does its steps one at a time |
 | `writeSpaceDescriptor` | `(agent, did, space, { name, description, rkey }) => { rkey, value }` | the folder record that names a group |
 | `loadSpaceLabel` | `(oauthClient, space) => string\|null` | folder name, else challenge name |
 | `listMembers` / `putMember` / `removeMember` | | membership |
@@ -800,7 +800,8 @@ handle can be stale):
    `handle.invalid` handle reads as the typed input, or none for a DID).
    Anything else: a DID input stands as `{ did, handle: null, … }`; a
    handle asks `com.atproto.identity.resolveHandle?handle=<input>` (8 s): a
-   throw → `IdentityLookupError`; a 4xx → `IdentityNotFoundError`; a 2xx
+   throw → `IdentityLookupError`, and so are a 408 and a 429; any other 4xx
+   → `IdentityNotFoundError`; a 2xx
    with a `did` → `{ did, handle: input }`; anything else →
    `IdentityLookupError`. Then `host = resolveSignInHost(did)`.
 2. `resolveSignInHost(did)`: the DID document (did:plc through the PLC
@@ -901,8 +902,12 @@ signing in again drains them), when `status == null`, or when
 any 403. So the Swift error MUST carry the backend `code` verbatim, the HTTP
 status and `base`, and transport failures MUST have `status == nil`.
 
-**Record-not-found** (`trackerService#isRecordNotFound`, and the store's copy):
-`e.code === 'RecordNotFound' || e.status === 404 || /could not locate record/i.test(e.message)`.
+**Record-not-found** (`utils/recordNotFound.js#isRecordNotFound`, one for the
+services and the store): `code` or `error` is `RecordNotFound`, or the message
+matches `/could not locate record|record not found/i`. Never the status alone:
+a server in front of a host that is away says 404 too, and an absence is
+written over (00 C-250). The backend's proxy gives a host's answer that says so
+in words the code (`backend/lib/record-not-found.js`).
 A PDS answers a missing record with HTTP 400 `{ error: 'RecordNotFound', message: 'Could not locate record: at://…' }`;
 the proxy forwards status 400 and `code: 'RecordNotFound'`. Public PDS reads
 (`getRecordFromPds`) see the raw 400.
@@ -1964,7 +1969,7 @@ both cases.
   try create (skey `self`) then `putMember(created || uri, did, read+write)`
   (its error swallowed); return `created || uri`; error code
   `SpaceAlreadyExists` → `uri`; other errors throw.
-- `createGroupSpace`: skey = TID; `uri = created || buildSpaceUri(did, group, skey)`;
+- A group's steps (`createGroupSpace` until 25 December 2026, one call then; `createGroupSteps` now, 02 §2.23): skey = TID; `uri = created || buildSpaceUri(did, group, skey)`;
   members = `[did, ...members not equal to did and truthy]`, each `putMember`
   SEQUENTIALLY (an error aborts); descriptor only when `name`.
 - `writeSpaceDescriptor` record:
@@ -2737,7 +2742,8 @@ public struct XRPCError: Error, Sendable, Hashable, CustomStringConvertible {   
   public init(status: Int?, code: String?, message: String,
               collection: String? = nil, actions: [String] = [], base: Bool = false, retryAfter: Int? = nil)
   public static let notAuthenticated = XRPCError(status: nil, code: nil, message: "Not authenticated")
-  public var isRecordNotFound: Bool   // code == "RecordNotFound" || status == 404 || message ~ /could not locate record/i
+  public var isRecordNotFound: Bool   // code == "RecordNotFound" || message ~ /could not locate record|record not found/i; never the status alone (C-250)
+  public var isSwapRefused: Bool      // code == "InvalidSwap" || a 400 whose message says "Record was at" (I-122)
   public var description: String { message }
 }
 public func isTransientStatus(_ s: Int) -> Bool   // s >= 500 || s == 408 || s == 429
@@ -3199,7 +3205,8 @@ public struct SpaceListRecordsOutput: Sendable, Equatable { public var records: 
 public extension RepoAgent {
   // com.atproto.repo
   func createRecord(_ input: JSONObject) async throws -> WriteOutput
-  func putRecord(repo: String, collection: String, rkey: String, record: JSONObject) async throws -> WriteOutput
+  func putRecord(repo: String, collection: String, rkey: String, record: JSONObject, swap: SwapRecord? = nil) async throws -> WriteOutput
+      // enum SwapRecord { case version(String), absent }: `swapRecord` is the cid, or null (nothing there yet)
   func deleteRecord(repo: String, collection: String, rkey: String) async throws
   func getRecord(repo: String, collection: String, rkey: String) async throws -> GetRecordOutput
   func listRecords(repo: String, collection: String, limit: Int = 100, cursor: String? = nil) async throws -> ListRecordsOutput
@@ -3225,9 +3232,10 @@ public extension RepoAgent {
 public struct SpaceMember: Sendable, Equatable, Codable { public var did: String; public var read: Bool; public var write: Bool }
 ```
 
-No typed call takes `swapRecord` (or `swapCommit`): the store's writes
-never send one. 14's `LibraryService` (P10, D-31) is the one caller that
-does (a put or delete naming the version it replaces), and it sends its
+`putRecord` alone takes `swap:`, and a check-in occurrence's put is its one
+caller (02 §2.19, I-122); `deleteRecord` takes none and nothing sends
+`swapCommit`. 14's `LibraryService` (P10, D-31) names the version each of its
+puts and deletes replaces too, but it sends its
 creates, puts and deletes through `procedure` with the lexicon's input
 (`swapRecord` only when it has one), and reads its records through
 `query("com.atproto.repo.listRecords", …)`, so the JS's reads of the
@@ -3428,7 +3436,6 @@ public struct SpaceService: Sendable {
   public func updateSpace(_ space: String, readPolicy: JSONObject?, writePolicy: JSONObject?, appAccess: JSONObject?) async throws
   public func deleteSpace(_ space: String) async throws
   public func ensurePersonalSpace(did: String) async throws -> String
-  public func createGroupSpace(did: String, name: String?, description: String?, members: [String]) async throws -> String
   public func writeSpaceDescriptor(did: String, space: String, name: String?, description: String?, rkey: String? = nil) async throws -> (rkey: String, value: JSONObject)
   public func loadSpaceLabel(_ space: String) async throws -> String?
   public func listMembers(_ space: String) async throws -> [SpaceMember]
@@ -3647,7 +3654,7 @@ public struct SupporterService: Sendable {
 // tests: the catalogue over HTTPTransport and AppConfig.bookhiveURL / wikidataSparqlURL (§2.7, §3.2), a
 // non-2xx answer thrown as HTTPStatusError(status:message:) (§3.7); the library's reads and writes over
 // RepoAgent as the account `did` (client.agent(as: did), C-128), never the outbox: its reads through
-// `query`, its creates, puts and deletes through `procedure`, raw, since only it sends `swapRecord` (§3.5).
+// `query`, its creates, puts and deletes through `procedure`, raw (§3.5).
 // This spec owns only the hosts and the agent they use.
 
 // LiveStoreServices.swift — the 02-store `StoreServices` protocol over the services above
@@ -3916,7 +3923,7 @@ Responses (`AppViewClientTests`):
 - newest-first: A `{updatedAt:"2026-10-18T10:00:00.000Z"}`, B `{createdAt:"2026-10-19T00:00:00.000Z"}`, C `{}` → `[B, A, C]`; equal keys keep input order.
 - `loadAllTrackers` with `list` failing and `onError` returning `[X]` → X appears in the `list` position before sorting; without onError the list reads `[]`.
 - Paging: listRecords answers `{records:[r1,r2], cursor:"c1"}` then `{records:[r3]}` → 2 requests (second with `cursor=c1`), 3 records, rkey = last uri segment.
-- `loadSingleton`: getRecord throws `XRPCError(400, "RecordNotFound", …)` → `nil`; `XRPCError(404, nil, "x")` → `nil`; `XRPCError(500, nil, "Could not locate record")` → `nil` (message match); `XRPCError(nil, nil, "offline")` → rethrows; success with no value → `value == [:]`, `rkey == "self"`, `cid == nil` when absent.
+- `loadSingleton`: getRecord throws `XRPCError(400, "RecordNotFound", …)` → `nil`; `XRPCError(404, nil, "x")` → rethrows; `XRPCError(404, nil, "Record not found")` → `nil`; `XRPCError(500, nil, "Could not locate record")` → `nil` (message match); `XRPCError(nil, nil, "offline")` → rethrows; success with no value → `value == [:]`, `rkey == "self"`, `cid == nil` when absent.
 - `loadBskyProfileRecord`: any throw → `nil`.
 - `createTracker(substrate: .number, fields: ["name":"Run","visibility":"public"])` → record `{ $type: "to.atpota.tracker.number", visibility: "public", name: "Run", createdAt: T, updatedAt: T }`; with no visibility → `"unlisted"`.
 - `logNumber(note: "")` → no `note` key; `trackerKind == "number"`.
@@ -4052,7 +4059,7 @@ profile is `{ did: "did:plc:alice", handle: "alice.test", displayName: "Alice", 
 its PLC document names the PDS `https://morel.us-east.host.bsky.network`,
 whose protected-resource metadata lists `https://bsky.social`.
 - `resolveSignInIdentity("alice.test")` → `{ did: "did:plc:alice", handle: "alice.test", displayName: "Alice", avatar: "https://cdn/a.jpg", host: "bsky.social" }`, after exactly `https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=alice.test`, `https://plc.directory/did%3Aplc%3Aalice`, `https://morel.us-east.host.bsky.network/.well-known/oauth-protected-resource`. The metadata answering 404 → the same, `host` from `hostLabelForPds` (`bsky.social`).
-- `getProfile` and `resolveHandle` both 400 for `bob.test` → `IdentityNotFound` (`No account found for bob.test`); `resolveHandle` 502 or a thrown request → `IdentityLookupFailed` (`Could not look up bob.test`); `resolveHandle` 200 `{ did: "did:plc:alice" }` → `{ did: "did:plc:alice", handle: "bob.test", displayName: nil, avatar: nil, host: "bsky.social" }`.
+- `getProfile` and `resolveHandle` both 400 for `bob.test` → `IdentityNotFound` (`No account found for bob.test`); `resolveHandle` 502, 408, 429 or a thrown request → `IdentityLookupFailed` (`Could not look up bob.test`); `resolveHandle` 200 `{ did: "did:plc:alice" }` → `{ did: "did:plc:alice", handle: "bob.test", displayName: nil, avatar: nil, host: "bsky.social" }`.
 - `"did:plc:zzz"` with its profile 404 → `{ did: "did:plc:zzz", handle: nil, displayName: nil, avatar: nil, host: nil }` after `…getProfile?actor=did%3Aplc%3Azzz` and `https://plc.directory/did%3Aplc%3Azzz` (no `resolveHandle`). A document with no PDS → `host` nil, no metadata request.
 - `loadAccountProfiles(["did:plc:a", "x", "did:plc:a", "did:web:b.test"])` sends one `https://public.api.bsky.app/xrpc/app.bsky.actor.getProfiles?actors=did%3Aplc%3Aa&actors=did%3Aweb%3Ab.test`; 404 → `[:]`; 200 `{ profiles: [{ did: "did:plc:a", handle: "handle.invalid", displayName: "A" }, { did: "nope" }] }` → `["did:plc:a": { handle: nil, displayName: "A", avatar: nil }]`; `[]` → `[:]` with no request; 30 DIDs → 25 `actors=`.
 - A cancelled task → `CancellationError` from `resolveSignInIdentity` and `resolveSignInHost`, `[:]` from `loadAccountProfiles` (design rows; the JS rejects with the abort).
@@ -5342,6 +5349,16 @@ Suites: `HTTPTransportTests`, `XRPCErrorTests`, `AppConfigTests`,
 
 Deliberate differences from the web, beside those above: `submitReport` reads
 a 2xx that isn't JSON (a proxy's page) as a failure; `loadBskyFollows` stops
-when a host hands back the cursor it was given; a space's row without its
+when a host hands back a cursor it gave before (the web's too now); a space's row without its
 record fails that collection's read, so the store keeps what it holds; a
 card's picture not uploaded in 5 s is cancelled.
+
+## Update log (2026-12-26: the web's faults, mended in both)
+
+`../web-faults.md` §2 has each. Here: "no such record" (§2.3, §3.3, §5.5; 00
+C-250), a handle's lookup that a 408 or 429 answered (§2.2a, §5.13a),
+`putRecord(…, swap:)` (§3.5, I-122), `ComposedPost.rkey` for a post that waited
+(00 C-248), and `createGroupSpace` gone from the web. The web draws every
+picture again, follows a cursor to an end, holds what strangers wrote to the
+port's limits (`src/utils/foreign.js`, C-240), and gives a host 8 s a list
+when it reads a group.
