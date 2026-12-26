@@ -2552,8 +2552,6 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     const row = push(C.challengeParticipant, rkey, record)
     participations.push({ uri: row.uri, cid: row.cid, rkey, value: record })
   }
-  // Local noon, so the date part reads as the same local day in any time zone
-  // (utils/challenge.js slices the first ten characters).
   const noonOff = (off) => challengeDay(now, off)
   // The 1st of the month is 17 days back and the 31st 13 ahead: "13 days left".
   const autumnKm = challenge(20, {

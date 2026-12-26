@@ -405,6 +405,10 @@ group('every number field goes through utils/scale.js#typedNumber', () => {
     .filter((f) => /\.jsx?$/.test(f) && f !== 'utils/scale.js')
     .filter((f) => /\.replace\((?:',', ?'\.'|\/,\/g?, ?'\.')\)/.test(readFileSync(new URL(f, root), 'utf8')))
   ok(!own.length, `a decimal comma is read by hand in ${own.join(', ')}`)
+  // A figure at more places than its control's own is filled in at its own:
+  // read at fewer, German's "1.126" would be 1126.
+  for (const [f, places] of [['ui/Stepper.jsx', /places = Math\.max\(decimals, decimalsOf\(plain\)\)/], ['ui/AmountInput.jsx', /places: Math\.max\(decimals, decimalsOf\(fmt\(current\)\)\)/]])
+    ok(places.test(readFileSync(new URL(f, root), 'utf8')), `${f}: what is typed is read at the places its field was filled with`)
 })
 
 // The parity copies (CLAUDE.md Conventions): the MCP server's conversion
