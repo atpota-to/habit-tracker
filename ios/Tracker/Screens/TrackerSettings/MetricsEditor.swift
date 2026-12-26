@@ -229,11 +229,11 @@ private struct MetricAmount: View {
                 }
             }
         case .figure(let value, let look, let signed):
-            let locale = clock.locale
+            let locale = clock.locale, unit = look.unit(for: value)
             ConceptStepper(
                 value: Binding { value } set: { onChange($0) }, step: look.step, decimals: look.decimals,
                 // A temperature or an elevation goes below zero.
-                range: (signed ? -.infinity : look.min) ... .infinity, unit: look.unit.isEmpty ? nil : look.unit, label: "Amount",
+                range: (signed ? -.infinity : look.min) ... .infinity, unit: unit.isEmpty ? nil : unit, label: "Amount",
                 lessLabel: look.less(locale: locale), moreLabel: look.more(locale: locale), format: { look.text($0, locale: locale) })
         }
     }

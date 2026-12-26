@@ -663,44 +663,6 @@ public struct Readings: Sendable {
         return bounds(low, high, step: by, target: target)
     }
 
-    /// `typedStored(text, scale)`: a typed figure as its exact scaled value,
-    /// before any picker snaps or clamps it; nil when it isn't a number.
-    public static func typedStored(_ text: String?, scale: Int) -> Int? {
-        let kept = (text ?? "").utf8.filter { b in
-            (0x30 ... 0x39).contains(b) || [0x2E, 0x65, 0x45, 0x2B, 0x2D].contains(b)
-        }
-        return parseFloatPrefix(kept).flatMap { toStored($0, scale: scale) }
-    }
-
-    /// `parseFloat` over a text of digits, `.`, `e`, `E` and signs: the longest
-    /// prefix that is a number ("1.2.3" is 1.2, "12e" is 12); nil for none.
-    private static func parseFloatPrefix(_ s: [UInt8]) -> Double? {
-        var i = 0
-        func digits() -> Int {
-            let from = i
-            while i < s.count, (0x30 ... 0x39).contains(s[i]) { i += 1 }
-            return i - from
-        }
-        func sign() {
-            if i < s.count, s[i] == UInt8(ascii: "+") || s[i] == UInt8(ascii: "-") { i += 1 }
-        }
-        sign()
-        var count = digits()
-        if i < s.count, s[i] == UInt8(ascii: ".") {
-            i += 1
-            count += digits()
-        }
-        guard count > 0 else { return nil }
-        var end = i
-        if i < s.count, s[i] | 0x20 == UInt8(ascii: "e") {
-            i += 1
-            sign()
-            if digits() > 0 { end = i }
-        }
-        let n = jsNumber(string: String(decoding: s[..<end], as: UTF8.self))
-        return n.isFinite ? n : nil
-    }
-
     /// `nextCeiling(value, max)`: the picker's ceiling after a write of
     /// `value`: 1.25 × it when it went past `max`, else 0.
     public static func nextCeiling(_ value: Double, max: Double) -> Double {

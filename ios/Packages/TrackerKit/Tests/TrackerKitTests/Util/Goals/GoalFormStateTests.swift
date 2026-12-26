@@ -75,7 +75,7 @@ import Testing
     @Test func aTimeGoalReadsItsDuration() {
         var state = Self.state(Self.context(.reach, .time, .clock), ["type": "reach", "targetValue": 8100, "aggregation": "sum"])
         #expect(state.isTime && state.durationWords == "That is 2h 15m.")
-        #expect(state.amount(countsIn: "entries") == .time(hours: 2, minutes: 15, most: 9999))
+        #expect(state.amount == .time(hours: 2, minutes: 15, most: 9999))
         let goal = state.setTime(hours: 3, minutes: 30, model: Self.model)
         #expect(goal.raw["targetValue"] == 12600)
     }
@@ -112,7 +112,7 @@ import Testing
         let weekly: JSONObject = ["type": "reach", "basis": "field", "key": "moving", "aggregation": "sum", "period": "week",
                                   "scope": "current", "targetValue": 18000]
         var reach = Self.state(context(.reach, weekly), weekly)
-        #expect(reach.isMoving && reach.amount(countsIn: "runs") == .time(hours: 5, minutes: 0, most: 999))
+        #expect(reach.isMoving && reach.amount == .time(hours: 5, minutes: 0, most: 999))
         #expect(reach.pace(Self.model).isEmpty)
         let goal = reach.setTime(hours: 6, minutes: 5, model: Self.model)
         #expect(goal.raw["targetValue"] == 21900)
@@ -169,33 +169,34 @@ import Testing
 
     @Test func theCheckpointsStepper() {
         let us = Self.locale
-        let books = Self.books().planLook(countsIn: "entries")
+        let books = Self.books().planLook
         #expect(books.stepper.step == 1 && books.less(locale: us) == "1 book less" && books.more(locale: us) == "1 book more"
             && books.figure(24, locale: us) == "24 books")
 
-        let weight = Self.weight().planLook(countsIn: "entries")
+        let weight = Self.weight().planLook
         #expect(weight.stepper.step == 0.5 && weight.less(locale: us) == "0.5 kg less" && weight.down
             && weight.figure(75, locale: us) == "75 kg")
 
         let notes = Self.state(Self.context(.reach, .list, .note), ["type": "reach", "basis": "count", "targetValue": 40])
-            .planLook(countsIn: "notes")
+            .planLook
         #expect(notes.less(locale: us) == "1 note less" && notes.figure(40, locale: us) == "40 notes")
+        #expect(notes.figure(1, locale: us) == "1 note" && notes.stepper.unit(for: 1) == "note" && notes.stepper.unit(for: 0) == "notes")
         let matches = Self.state(Self.context(.reach, .game, .scorecard), ["type": "reach", "basis": "count", "targetValue": 20])
-            .planLook(countsIn: "matches")
+            .planLook
         #expect(matches.less(locale: us) == "1 match less" && matches.figure(20, locale: us) == "20 matches")
 
-        let time = Self.time().planLook(countsIn: "entries")
+        let time = Self.time().planLook
         #expect(time.stepper.max == 9999 && time.target == 100.5 && time.figure(time.target, locale: us) == "100h 30m"
             && time.less(locale: us) == "1 hour less" && time.hours)
 
         let metres = Self.state(Self.context(.reach, .number, .value, scale: 3, unit: "m",
                                              spec: ["unit": "m", "scale": 3, "dimension": "distance"]),
-                                ["type": "reach", "targetValue": 400_000_000, "aggregation": "sum"]).planLook(countsIn: "entries")
+                                ["type": "reach", "targetValue": 400_000_000, "aggregation": "sum"]).planLook
         #expect(metres.stepper.step == 0.1 && metres.stepper.decimals == 2 && metres.less(locale: us) == "0.1 km less"
             && metres.stepper.text(12.345, locale: us) == "12.35" && metres.figure(metres.target, locale: us) == "400 km")
 
         let rating = Self.state(Self.context(.reach, .number, .rating, rating: RatingDef(raw: ["min": 1, "max": 5])),
-                                ["type": "reach", "targetValue": 4, "aggregation": "latest"]).planLook(countsIn: "entries")
+                                ["type": "reach", "targetValue": 4, "aggregation": "latest"]).planLook
         #expect(rating.less(locale: us) == "1 less" && rating.stepper.max == 5 && rating.figure(4, locale: us) == "4")
     }
 
@@ -213,7 +214,7 @@ import Testing
         func errors(_ state: GoalFormState, _ list: [(Double, String)]) -> [GoalFormState.CheckpointErrors] {
             var state = state
             state.setQuiet { $0.checkpoints = Self.rows(list) }
-            return state.checkpointErrors(state.planLook(countsIn: "entries"), model: Self.model, now: Self.now)
+            return state.checkpointErrors(state.planLook, model: Self.model, now: Self.now)
         }
         #expect(errors(Self.books(), [(24, ""), (10, "2027-01-02"), (12, "2026-06-01"), (10, "2026-08-01")]) == [
             .init(amount: "Make it less than 24 books."), .init(date: "Make it on or before Dec 31."), .init(),
@@ -240,7 +241,7 @@ import Testing
 
         var state = Self.books()
         state.setQuiet { $0.checkpoints = [CheckpointRow(value: "12", name: "HALFWAY"), CheckpointRow(value: "12"), CheckpointRow(value: "18")] }
-        let look = state.planLook(countsIn: "entries")
+        let look = state.planLook
         #expect((0 ..< 4).map { state.nameExample($0, look: look, current: nil) } == ["", "", "Three quarters", ""])
         // From where the goal stands; coming down with nothing logged, from a
         // tenth over.
@@ -250,12 +251,12 @@ import Testing
         #expect(state.nameExample(1, look: look, current: 12) == "Halfway")
         var weight = Self.weight()
         weight.setQuiet { $0.checkpoints = [CheckpointRow(value: "78.5")] }
-        #expect(weight.nameExample(0, look: weight.planLook(countsIn: "entries"), current: nil) == "Halfway")
+        #expect(weight.nameExample(0, look: weight.planLook, current: nil) == "Halfway")
     }
 
     @Test func addingStampsThePlansStartOnce() throws {
         var state = Self.state(Self.context(.reach, .number, .value, unit: "books"), ["type": "reach", "targetValue": 24])
-        let look = state.planLook(countsIn: "entries")
+        let look = state.planLook
         #expect(state.offersPlan(Self.model) && state.canAddCheckpoint)
         let firstResult = state.addCheckpoint(look, current: nil, model: Self.model, now: Self.now)
         let first = try #require(firstResult)
@@ -275,7 +276,7 @@ import Testing
 
     @Test func openedToAddOneAddsItOnce() {
         var state = Self.books()
-        let look = state.planLook(countsIn: "entries")
+        let look = state.planLook
         let once = state.addCheckpointOnOpen(look, current: nil, model: Self.model, now: Self.now)
         let twice = state.addCheckpointOnOpen(look, current: nil, model: Self.model, now: Self.now)
         #expect(once != nil && twice == nil && state.form.checkpoints.count == 1)
@@ -283,7 +284,7 @@ import Testing
 
     @Test func aCheckpointsEdits() {
         var state = Self.state(Self.context(.reach, .number, .value, unit: "books"), ["type": "reach", "targetValue": 24])
-        _ = state.addCheckpoint(state.planLook(countsIn: "entries"), current: nil, model: Self.model, now: Self.now)
+        _ = state.addCheckpoint(state.planLook, current: nil, model: Self.model, now: Self.now)
         state.setQuiet { $0.startDate = "" }
         let value = state.setCheckpoint(0, value: 9, model: Self.model), name = state.setCheckpoint(0, name: "Nine", model: Self.model)
         // Neither starts the plan; a day does.

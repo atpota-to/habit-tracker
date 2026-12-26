@@ -168,15 +168,37 @@ import Testing
             == Self.goal(#"{"type":"limit","basis":"field","key":"hrMax","targetValue":150,"cadence":{"frequency":"weekly"}}"#))
     }
 
-    @Test func aCountsNouns() {
-        #expect(Self.cards(#"{"substrate":"number","inputMethod":"value"}"#).countsIn == "entries")
-        #expect(Self.cards(#"{"substrate":"list","inputMethod":"note"}"#).countsIn == "notes")
-        #expect(Self.cards(#"{"substrate":"list","inputMethod":"composer"}"#).countsIn == "entries")
-        #expect(Self.cards(#"{"substrate":"list","inputMethod":"choice"}"#).countsIn == "picks")
-        #expect(Self.cards(#"{"substrate":"game","inputMethod":"scorecard"}"#).countsIn == "matches")
-        #expect(Self.cards(Self.lift).countsIn == "rows")
-        #expect(Self.workout(.run).countsIn == "runs")
-        #expect(Self.workout(.swim).countsIn == "swims")
+    /// A count's noun and what a source counts go in one beside a 1; a unit
+    /// someone typed stays as they typed it.
+    @Test func aGoalsUnitGoesInOneBesideA1() throws {
+        func said(_ cards: GoalCards) throws -> String {
+            let ctx = try #require(cards.context(.reach))
+            return [0.0, 1, 2].map { GoalFormModel.goalUnit(ctx, $0) }.joined(separator: " ")
+        }
+        func from(_ collection: String, _ unit: String, _ metric: String = "count") -> GoalCards {
+            Self.cards(#"{"substrate":"number","inputMethod":"value","config":{"unit":"\#(unit)"},"connection":{"collection":"\#(collection)","metric":"\#(metric)"}}"#)
+        }
+        #expect(try said(from("app.bsky.feed.post", "posts")) == "posts post posts")
+        #expect(try said(from("social.popfeed.feed.log", "films")) == "films film films")
+        #expect(try said(from("app.bsky.feed.post", "posts", "sum")) == "posts posts posts", "one it adds up stays as it is")
+        #expect(try said(Self.cards(#"{"substrate":"number","inputMethod":"counter","config":{"unit":"glasses"}}"#)) == "glasses glasses glasses")
+        #expect(try said(Self.cards(#"{"substrate":"number","inputMethod":"value"}"#)) == "  ")
+        #expect(try said(Self.cards(#"{"substrate":"list","inputMethod":"note"}"#)) == "notes note notes")
+        #expect(try said(Self.cards(#"{"substrate":"list","inputMethod":"composer"}"#)) == "entries entry entries")
+        #expect(try said(Self.cards(#"{"substrate":"list","inputMethod":"choice"}"#)) == "picks pick picks")
+        #expect(try said(Self.cards(#"{"substrate":"game","inputMethod":"scorecard"}"#)) == "matches match matches")
+    }
+
+    /// A form's too, on its count.
+    @Test func aRowCountsNounGoesInOne() throws {
+        func said(_ cards: GoalCards) throws -> String {
+            var ctx = try #require(cards.context(.reach))
+            ctx.basis = .count
+            return [1.0, 2].map { GoalFormModel.goalUnit(ctx, $0) }.joined(separator: " ")
+        }
+        #expect(try said(Self.cards(Self.lift)) == "row rows")
+        #expect(try said(Self.workout(.run)) == "run runs")
+        #expect(try said(Self.workout(.swim)) == "swim swims")
     }
 
     /// Where a new checkpoint starts from.
