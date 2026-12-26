@@ -674,8 +674,8 @@ export function rateWords(remaining, daysLeft, fig, { reading = false } = {}) {
   return `${fig(per * first[1], { places: 1 })} a ${first[0]}`
 }
 
-// Does a figure print as something (a digit other than 0: "0.0 km" is nothing)?
-const printsSomething = (fig, x) => /[1-9]/.test(String(fig(x, { bare: true })))
+// Does a figure print as something other than none does ("0.0 km" is nothing)?
+const printsSomething = (fig, x) => fig(x, { bare: true }) !== fig(0, { bare: true })
 
 // Is the plan's behind enough to print (more than the figure shows as 0)?
 function behindShows(plan, fig) {

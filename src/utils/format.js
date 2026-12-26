@@ -45,14 +45,14 @@ export function viewerLocale() {
 
 export function formatNum(n) {
   if (n == null || Number.isNaN(n)) return '0'
-  return Number(n).toLocaleString(undefined, { maximumFractionDigits: 3 })
+  return Number(n).toLocaleString(once ? 'en-US' : undefined, { maximumFractionDigits: 3 })
 }
 
 let once = false
 /**
  * Runs `write`, whose text is written once for other people (a post, a card):
- * the figures at a set number of places are printed as American English does,
- * since nobody knows where it is read. `write` must finish before it returns.
+ * its figures are printed as American English does, since nobody knows where
+ * it is read. `write` must finish before it returns.
  */
 export function forOthers(write) {
   const was = once
