@@ -187,7 +187,7 @@ import TrackerKit
             if let anchor = try anchors.anchor(of: type) {
                 let changes = try await kit.changes(type, since: anchor)
                 next = changes.anchor
-                change = HealthChange(changes, of: type, metrics: types[type] ?? [], now: now, cal: cal)
+                change = HealthChange(changes, of: type, metrics: types[type] ?? [], cal: cal)
             } else {
                 // The first time, only where to go on from: a link reads its
                 // tracker's past itself. With nothing lately, the next change

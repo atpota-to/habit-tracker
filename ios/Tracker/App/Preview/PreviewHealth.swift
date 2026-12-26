@@ -1,6 +1,6 @@
 // Apple Health for a sample account (`-health <mode>`): the phone's own, or one
-// in memory with four weeks of samples up to the account's moment, the same
-// ones every time. The engine over it is the app's own; only Apple's sheet is
+// in memory with four weeks of samples up to the account's moment, or years of
+// them, the same ones every time. The engine over it is the app's own; only Apple's sheet is
 // missing, so what it would ask is answered at once.
 //
 //     -route settings:Weight/health -health samples -health-sheet copy
@@ -82,21 +82,42 @@ enum PreviewHealth {
 /// nothing reads as empty, and why is never said.
 nonisolated final class PreviewHealthKit: HealthKitStore {
     private struct State {
-        var samples: [HKSample] = []
+        /// Of each type, by when they started: a tracker's years are asked for
+        /// a day at a time.
+        private(set) var samples: [HKSampleType: [HKSample]] = [:]
         /// What it was asked to share, and to save.
         var read: Set<HKObjectType> = [], saved: Set<HKSampleType> = []
+
+        mutating func add(_ more: [HKSample]) {
+            for (type, some) in Dictionary(grouping: more, by: \.sampleType) {
+                samples[type] = (samples[type, default: []] + some).sorted { $0.startDate < $1.startDate }
+            }
+        }
+
+        mutating func remove(_ type: HKSampleType, where isGone: (HKSample) -> Bool) { samples[type]?.removeAll(where: isGone) }
     }
 
     private let mode: PreviewArguments.Health
     private let now: Date
     private let cal: JSCalendar
+    /// The first moment shared; nil: nothing is held back.
+    private let sharedFrom: Date?
     private let state = Mutex(State())
 
     init(_ mode: PreviewArguments.Health, now: Date, cal: JSCalendar) {
         self.mode = mode
         self.now = now
         self.cal = cal
-        if mode != .empty { state.withLock { $0.samples = Self.month(before: now, cal) } }
+        sharedFrom = switch mode {
+        case .limited: cal.startOfDay(cal.addingDays(-10, to: now))
+        case .historyLimited: Self.last("09-21", before: now, cal)
+        default: nil
+        }
+        // What isn't shared isn't there, for all that is said of it.
+        var samples = mode == .empty ? [] : Self.month(before: now, cal)
+        if mode == .history || mode == .historyLimited { samples += Self.years(before: now, cal) }
+        if let sharedFrom { samples.removeAll { $0.startDate < sharedFrom } }
+        state.withLock { $0.add(samples) }
         // What is linked was asked for.
         let workouts = Workout.sports.compactMap(\.id).map {
             HealthWorkoutReads(sport: $0.rawValue, columns: WorkoutKey.allCases.map(\.rawValue), route: true)
@@ -135,6 +156,49 @@ nonisolated final class PreviewHealthKit: HealthKitStore {
         return out.filter { $0.startDate <= now }
     }
 
+    /// The years before that month, from 3 February 2019: the steps, water and
+    /// sleep of each day, a weight and ten quiet minutes a week, and 203 runs,
+    /// which with the month's are 212 before today. Two more are runs the
+    /// sample account has logged by hand, and there is one ride.
+    private static func years(before now: Date, _ cal: JSCalendar) -> [HKSample] {
+        guard let first = cal.parseLocal(day: "2019-02-03") else { return [] }
+        let today = cal.startOfDay(now), days = Int((today.timeIntervalSince(first) / 86400).rounded())
+        var out: [HKSample] = []
+        func at(_ back: Int, _ hour: Double) -> Date { cal.addingDays(-back, to: today).addingTimeInterval(hour * 3600) }
+        func add(_ id: HKQuantityTypeIdentifier, _ value: Double, _ unit: HKUnit, _ start: Date, for long: TimeInterval = 0) {
+            out.append(HKQuantitySample(type: HKQuantityType(id), quantity: HKQuantity(unit: unit, doubleValue: value), start: start, end: start + long))
+        }
+        func run(_ back: Int, _ hour: Double, _ metres: Double, _ seconds: Double) {
+            out.append(PreviewWorkouts.of(.running, DateInterval(start: at(back, hour), duration: seconds), metres: metres))
+        }
+        guard days > 28 else { return [] }
+        for back in 28 ... days {
+            let wobble = Double((back * 37) % 11) / 10
+            add(.stepCount, 6900 + 3100 * wobble, .count(), at(back, 9), for: 3600)
+            add(.dietaryWater, 1200 + (900 * wobble).rounded(), .literUnit(with: .milli), at(back, 13))
+            out.append(HKCategorySample(type: HKCategoryType(.sleepAnalysis), value: HKCategoryValueSleepAnalysis.asleepCore.rawValue,
+                                        start: at(back, -0.7), end: at(back, 6.3 + 0.7 * wobble)))
+            guard back % 7 == days % 7 else { continue }
+            add(.bodyMass, 72.8 + 0.002 * Double(back) - 0.4 * wobble, .gramUnit(with: .kilo), at(back, 7))
+            out.append(HKCategorySample(type: HKCategoryType(.mindfulSession), value: 0, start: at(back, 6.8), end: at(back, 6.8) + 600))
+        }
+        let runs = 203
+        for one in 0 ..< runs {
+            let wobble = Double((one * 29) % 13) / 12, metres = 5000 + (72 * wobble).rounded() * 100
+            run(28 + (days - 28) * one / (runs - 1), 7.5, metres, (metres * (0.31 + 0.03 * wobble)).rounded())
+        }
+        run(8, 6, 6000, 1890)
+        run(5, 6.2, 10_200, 3130)
+        out.append(PreviewWorkouts.of(.cycling, DateInterval(start: at(9, 9.5), duration: 5400), metres: 32_400))
+        return out
+    }
+
+    /// The last day of this name (`MM-dd`) before a moment.
+    private static func last(_ day: String, before now: Date, _ cal: JSCalendar) -> Date? {
+        let year = Int(cal.dayKey(now).prefix(4)) ?? 0
+        return [year, year - 1].lazy.compactMap { cal.parseLocal(day: "\($0)-\(day)") }.first { $0 < now }
+    }
+
     // MARK: Permission
 
     var isAvailable: Bool { true }
@@ -157,22 +221,28 @@ nonisolated final class PreviewHealthKit: HealthKitStore {
     }
 
     func earliestShared(_ types: Set<HKObjectType>) async throws -> [HKObjectType: Date] {
-        guard mode == .limited else { return [:] }
-        return Dictionary(uniqueKeysWithValues: types.map { ($0, cal.startOfDay(cal.addingDays(-10, to: now))) })
+        guard let sharedFrom else { return [:] }
+        return Dictionary(uniqueKeysWithValues: types.map { ($0, sharedFrom) })
     }
 
     // MARK: Reading
 
     private func held(_ query: HealthQuery) -> [HKSample] {
-        state.withLock(\.samples).filter { s in
-            s.sampleType == query.type && query.uuid.map { $0 == s.uuid } != false
+        let all = state.withLock { $0.samples[query.type] } ?? []
+        // None here is longer than a night.
+        let first = query.from.map { from in all.partitioningIndex { $0.startDate >= from - (query.isByStart ? 0 : 86400) } } ?? 0
+        let end = query.until.map { until in all.partitioningIndex { $0.startDate >= until } } ?? all.count
+        guard first < end else { return [] }
+        return all[first ..< end].filter { s in
+            query.uuid.map { $0 == s.uuid } != false && query.part?.contains(s) != false && !(query.isOthers && s.trackerURI != nil)
                 && query.savedFor.map { $0 == s.trackerURI } != false && query.syncIDs.map { s.syncID.map($0.contains) == true } != false
                 && query.activity.map { ($0 as HKWorkoutActivityType?) == (s as? HKWorkout)?.workoutActivityType } != false
-                && query.from.map { (query.isByStart ? s.startDate : s.endDate) >= $0 } != false && query.until.map { s.startDate < $0 } != false
-        }.sorted { $0.startDate < $1.startDate }
+                && query.from.map { s.endDate >= $0 } != false
+        }
     }
 
     func samples(_ query: HealthQuery) async throws -> [HKSample] { held(query) }
+    func first(_ query: HealthQuery) async throws -> HKSample? { held(query).first }
 
     func figure(_ type: HKQuantityType, _ how: HealthAggregation, in unit: HKUnit, _ time: DateInterval) async throws -> Double? {
         let values = held(HealthQuery(type: type, from: time.start, until: time.end, isByStart: true))
@@ -203,9 +273,9 @@ nonisolated final class PreviewHealthKit: HealthKitStore {
 
     func save(_ samples: [HKSample]) async throws {
         let ids = Set(samples.compactMap(\.syncID))
-        state.withLock {
-            $0.samples.removeAll { $0.syncID.map(ids.contains) == true }
-            $0.samples += samples
+        state.withLock { state in
+            for type in Set(samples.map(\.sampleType)) { state.remove(type) { $0.syncID.map(ids.contains) == true } }
+            state.add(samples)
         }
     }
 
@@ -213,7 +283,7 @@ nonisolated final class PreviewHealthKit: HealthKitStore {
 
     func delete(_ query: HealthQuery) async throws -> Int {
         let gone = Set(held(query).map(\.uuid))
-        state.withLock { $0.samples.removeAll { gone.contains($0.uuid) } }
+        state.withLock { $0.remove(query.type) { gone.contains($0.uuid) } }
         return gone.count
     }
 
@@ -221,6 +291,18 @@ nonisolated final class PreviewHealthKit: HealthKitStore {
     func changes(_ type: HKSampleType, since anchor: HKQueryAnchor) async throws -> HealthChanges { HealthChanges(anchor: anchor) }
     func observe(_ types: Set<HKSampleType>, _ changed: @escaping @Sendable (Set<HKSampleType>, (any Error)?, ObserverAck) -> Void) -> @Sendable () -> Void { {} }
     func setDelivery(of type: HKObjectType, _ often: HKUpdateFrequency?) async throws {}
+}
+
+private nonisolated extension [HKSample] {
+    /// The first index `isAfter` holds from, of samples in order.
+    func partitioningIndex(_ isAfter: (HKSample) -> Bool) -> Int {
+        var low = 0, high = count
+        while low < high {
+            let middle = (low + high) / 2
+            if isAfter(self[middle]) { high = middle } else { low = middle + 1 }
+        }
+        return low
+    }
 }
 
 /// The one way to make a workout in memory is deprecated; asked for through a

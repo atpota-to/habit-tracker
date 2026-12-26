@@ -169,6 +169,85 @@ nonisolated struct HealthReadTests {
         #expect(try await b.values(B.link("stateOfMind", .read, ["aggregation": "mean"]), of: rating, "2026-10-18") == ["2026-10-18 = 0.75"])
     }
 
+    // MARK: How far back
+
+    private func firstDay(_ metric: String, _ sport: SportID? = nil) async throws -> String? {
+        try await b.sync.firstDay(metric: metric, sport: sport, cal: b.cal)
+    }
+
+    /// The local day another app's first sample of it is on, asked for once.
+    /// What this app saved says nothing of how far back Apple Health goes.
+    @Test func theFirstDay() async throws {
+        #expect(try await firstDay("water") == nil)
+        let water = B.tracker("water", measuredWater)
+        try await b.sync.save(B.day("2026-10-02", 1000, of: water), of: water, link: B.link("water", .write), editedAt: b.now)
+        #expect(try await firstDay("water") == nil)
+        // Half past eleven in the evening in London is the next day in UTC.
+        b.kit.add(b.water(100, b.at("2026-10-05", 8)), b.water(100, b.at("2019-07-14", 0, 30)), b.quantity(.stepCount, 1, .count(), b.at("2015-01-01", 9)))
+        _ = b.kit.takeAsked()
+        #expect(try await firstDay("water") == "2019-07-14")
+        #expect(b.kit.takeAsked() == ["first \(HKQuantityType(.dietaryWater).identifier)"])
+        #expect(try await firstDay("bloodGlucose") == nil)
+        #expect(b.kit.takeAsked().isEmpty)
+    }
+
+    /// What no figure is made of is no first day: hours only in bed, an hour
+    /// sat through, a passing emotion, one half of a blood pressure.
+    @Test func theFirstThatCounts() async throws {
+        let bed = HKCategoryValueSleepAnalysis.inBed.rawValue, asleep = HKCategoryValueSleepAnalysis.asleepUnspecified.rawValue
+        b.kit.add(b.category(.sleepAnalysis, bed, b.at("2020-01-01", 23), for: 3600), b.category(.appleStandHour, HKCategoryValueAppleStandHour.idle.rawValue, b.at("2020-01-01", 9), for: 3600),
+                  HKStateOfMind(date: b.at("2020-01-01", 9), kind: .momentaryEmotion, valence: 0.4, labels: [], associations: []),
+                  b.quantity(.bloodPressureSystolic, 120, .millimeterOfMercury(), b.at("2020-01-01", 9)))
+        for metric in ["sleep", "standHours", "stateOfMind", "bloodPressure"] { #expect(try await firstDay(metric) == nil, "\(metric)") }
+        let pressure = [HKQuantityType(.bloodPressureSystolic), HKQuantityType(.bloodPressureDiastolic)]
+            .map { HKQuantitySample(type: $0, quantity: HKQuantity(unit: .millimeterOfMercury(), doubleValue: 80), start: b.at("2020-05-01", 9), end: b.at("2020-05-01", 9)) }
+        b.kit.add(b.category(.sleepAnalysis, asleep, b.at("2020-05-01", 23), for: 3600), b.category(.appleStandHour, HKCategoryValueAppleStandHour.stood.rawValue, b.at("2020-05-01", 9), for: 3600),
+                  HKStateOfMind(date: b.at("2020-05-01", 9), kind: .dailyMood, valence: 0.4, labels: [], associations: []),
+                  HKCorrelation(type: HKCorrelationType(.bloodPressure), start: b.at("2020-05-01", 9), end: b.at("2020-05-01", 9), objects: Set(pressure)))
+        // A night is the day woken up on.
+        #expect(try await firstDay("sleep") == "2020-05-02")
+        for metric in ["standHours", "stateOfMind", "bloodPressure"] { #expect(try await firstDay(metric) == "2020-05-01", "\(metric)") }
+    }
+
+    /// A workout tracker's is its own sport's, a time tracker's any workout's.
+    @Test func theFirstOfASport() async throws {
+        b.kit.add(Workouts.other(.cycling, DateInterval(start: b.at("2018-03-01", 9), duration: 3600)), Workouts.other(.running, DateInterval(start: b.at("2021-06-06", 7), duration: 1800)))
+        #expect(try await firstDay("workout") == "2018-03-01")
+        #expect(try await firstDay("workout", .run) == "2021-06-06")
+        #expect(try await firstDay("workout", .ride) == "2018-03-01")
+        #expect(try await firstDay("workout", .swim) == nil)
+    }
+
+    /// A locked phone says nothing, which isn't that there is nothing.
+    @Test func noFirstDayWhileLocked() async {
+        b.kit.setError(FakeHealthKit.locked)
+        await #expect(throws: HKError.self) { try await firstDay("water") }
+        b.kit.setError(nil)
+        b.kit.setAvailable(false)
+        await #expect(throws: HealthSyncError.unavailable) { try await firstDay("water") }
+    }
+
+    /// Those that started before the end asked for, whenever they ended.
+    @Test func eventsUntil() async throws {
+        let sit = B.tracker("sit", ["inputMethod": "clock"], .time)
+        for (day, hour) in [("2026-10-15", 9), ("2026-10-16", 0), ("2026-10-17", 23), ("2026-10-18", 0)] {
+            b.kit.add(b.category(.mindfulSession, 0, b.at(day, hour), for: 5400))
+        }
+        let read = try await b.sync.events(B.link("mindfulSession"), of: sit, since: b.at("2026-10-16"), until: b.at("2026-10-18"), cal: b.cal)
+        #expect(read.map(\.date) == ["2026-10-16", "2026-10-17"])
+        #expect(try await b.sync.events(B.link("mindfulSession"), of: sit, since: b.at("2026-10-16"), until: nil, cal: b.cal).count == 3)
+    }
+
+    /// The sample accounts' years, as the step says them (26 §6.4).
+    @Test(arguments: [(PreviewArguments.Health.history, "2019-02-03", 214), (.historyLimited, "2026-09-21", 11), (.samples, "2026-09-21", 9)])
+    func theSampleYears(_ mode: PreviewArguments.Health, _ first: String, _ runs: Int) async throws {
+        let sync = HealthSync(kit: PreviewHealthKit(mode, now: b.now, cal: b.cal), saved: FakeHealthFile(), now: { [b] in b.now }, calendar: { [b] in b.cal }, maySave: { _ in false })
+        #expect(try await sync.firstDay(metric: "water", sport: nil, cal: b.cal) == first)
+        #expect(try await sync.workouts(sport: .run, since: .distantPast, until: b.at("2026-10-18"), cal: b.cal).count == runs)
+        let days = (0 ..< 365).map { b.cal.dayKey(b.cal.addingDays(-$0, to: b.at("2021-01-01"))) }
+        #expect(try await sync.dailyValues(B.link("steps"), of: B.tracker("steps", ["unit": "steps"]), days: days, cal: b.cal).count == (mode == .history ? 365 : 0))
+    }
+
     // MARK: An entry each
 
     private func events(_ link: HealthLink, _ tracker: TrackerRef, since day: String = "2026-10-16") async throws -> [AutoEntryDiff.Derived] {
