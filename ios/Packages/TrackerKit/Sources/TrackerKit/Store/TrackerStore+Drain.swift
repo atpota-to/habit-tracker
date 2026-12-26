@@ -264,7 +264,8 @@ extension TrackerStore {
         // A pass of an earlier session's that is still out is waited for there.
         if leftPasses[did] != nil { await flush() }
         while generation == self.generation, let drain { await drain.task.value }
-        guard generation == self.generation, mayWrite(did), mayCopyPast(trackerURI), outbox.op(forKey: copy.key)?.id == copy.id else { return nil }
+        guard generation == self.generation, mayWrite(did), mayCopyPast(trackerURI), outbox.op(forKey: copy.key)?.id == copy.id,
+              hasReadWaiting([copy], of: trackerURI) else { return nil }
         let pass = Task { await drainOutbox(did: did, generation: generation, only: copy) }
         healthSession.past.sending = (trackerURI, Task { _ = await pass.value })
         let end = await pass.value
@@ -397,6 +398,17 @@ private extension TrackerStore {
                 }
                 if isOccurrence, let record { occurrenceFlushed(op, written: record) }
                 sync.set(pending: outbox.pending(for: did))
+            } catch where generation == self.generation && op.isPastCopy && isSwapRefused(error) {
+                // There is an entry under its key already: a day logged by hand
+                // elsewhere, another device's copy, or this one, its answer
+                // lost. That one stays, and this one's private part goes only
+                // where the entry may be its own.
+                unclear = 0
+                unclearOps.removeAll { $0 == op.id }
+                if !ledger.mayHaveLanded(op) { skipped.formUnion(dropParts(ops[(i + 1)...].filter { $0.isPart(of: op) })) }
+                try? outbox.deleteIf(key: op.key, matching: op)
+                journal.flushed(op, dropped: true)
+                losses.reload = true
             } catch {
                 guard generation == self.generation else { return end }
                 noteHostLimit(XRPCError(error).limit)
@@ -529,7 +541,10 @@ private extension TrackerStore {
             return try await services.spacePutRecord(space: space, did: op.did, collection: op.collection, rkey: op.rkey,
                                                      record: op.record ?? [:])
         case (.put, nil):
-            return try await services.putRecord(did: op.did, collection: op.collection, rkey: op.rkey, record: op.record ?? [:])
+            // A past copy is a new entry, so it never goes over one: a day may
+            // have been logged by hand since this device last looked.
+            return try await services.putRecord(did: op.did, collection: op.collection, rkey: op.rkey, record: op.record ?? [:],
+                                                swap: op.isPastCopy ? .absent : nil)
         case (.delete, let space?):
             try await services.spaceDeleteRecord(space: space, did: op.did, collection: op.collection, rkey: op.rkey)
             return nil
