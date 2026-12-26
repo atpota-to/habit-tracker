@@ -83,17 +83,21 @@ public actor SpaceSupportCache {
     }
 }
 
-/// The codes a host that doesn't serve spaces answers with, as opposed to one
-/// that does and refuses this request.
-let unsupportedSpaceCodes: Set<String> = ["MethodNotImplemented", "InvalidRequest", "XRPCNotSupported", "NotImplemented"]
+private let unknownMethodCodes: Set<String> = ["MethodNotImplemented", "XRPCNotSupported", "NotImplemented"]
+/// `/(unknown|unsupported) (xrpc )?method|not implemented|no service configured for/i`
+private let unknownMethodWords = ["unknown method", "unknown xrpc method", "unsupported method", "unsupported xrpc method", "not implemented",
+                                  "no service configured for"]
 
-/// Whether an answer means the host doesn't know the method.
-func looksUnsupported(_ error: any Error) -> Bool {
+/// Whether the host says it doesn't know the method, as opposed to refusing
+/// this request, or to a server in front of it answering while it is away: by
+/// an XRPC name (a 501 MethodNotImplemented; the reference PDS passes on what
+/// it doesn't serve to its AppView, which says that or a 404 XRPCNotSupported),
+/// or in words (it has nobody to pass it on to). Never by a status alone.
+func doesntKnowSpaces(_ error: any Error) -> Bool {
     guard let answer = error as? XRPCError else { return false }
-    if answer.status == 404 || answer.status == 501 || answer.code.map(unsupportedSpaceCodes.contains) == true { return true }
-    // /unknown (xrpc )?method|not implemented|unsupported/i
+    if answer.code.map(unknownMethodCodes.contains) == true { return true }
     let said = String(decoding: answer.message.utf8.map { (0x41 ... 0x5A).contains($0) ? $0 + 0x20 : $0 }, as: UTF8.self)
-    return ["unknown method", "unknown xrpc method", "not implemented", "unsupported"].contains { JSText.includes(said, $0) }
+    return unknownMethodWords.contains { JSText.includes(said, $0) }
 }
 
 // MARK: - What a space holds
@@ -170,11 +174,11 @@ public struct SpaceService: Sendable {
             _ = try await agent.listSpaces(limit: 1)
             await cache.store(true, for: account)
             return SpaceProbe(supported: true)
-        } catch where looksUnsupported(error) {
+        } catch where doesntKnowSpaces(error) {
             await cache.store(false, for: account)
             return SpaceProbe(supported: false, reason: .pds)
         } catch {
-            // Offline, a busy host, a session that ended: no answer either way.
+            // Offline, a busy host, a bare 404, a session that ended: no answer either way.
             return SpaceProbe(supported: false, error: XRPCError(error))
         }
     }

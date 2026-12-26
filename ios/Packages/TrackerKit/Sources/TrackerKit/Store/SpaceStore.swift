@@ -205,7 +205,8 @@ import Observation
             let status = noAnswer ? probe.error?.status : nil
             // Spaces known to work stay so: called unsupported, the next load
             // would drop every record in them until a later probe got through.
-            if noAnswer, supported {
+            // A no the host gave stands too.
+            if noAnswer, supported || reason == .pds {
                 update { $0.error = message; $0.errorStatus = status }
                 return (false, false)
             }

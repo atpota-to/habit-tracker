@@ -120,7 +120,7 @@ struct LiveStoreServicesTests {
         rig.net.enqueue(.json(["success": true, "data": ["collections": ["a.b.c"]]]))
         #expect(await store.listRepoCollections(did: Self.me) == ["a.b.c"])
         rig.net.enqueue(.json(["success": true, "data": ["value": ["displayName": "Alex"]]]))
-        #expect(await store.loadBskyProfileRecord(did: Self.me) == ["displayName": "Alex"])
+        #expect(try await store.loadBskyProfileRecord(did: Self.me) == ["displayName": "Alex"])
     }
 
     /// A space that couldn't be read is named, not thrown.
