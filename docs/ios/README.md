@@ -67,9 +67,9 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 246 rulings (§7, C-1 to C-246). §4 says where
+   concurrency rules (§6) and 247 rulings (§7, C-1 to C-247). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, 247, and a new question 130.
+   free number, 248, and a new question 130.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -175,6 +175,9 @@ from the app with a real address.
   3,000 characters.", "A title takes up to 200 characters.", and Siri's
   "Reading takes Fiction or Non-fiction." for a category that isn't there.
 - Three sentences of 25's that don't fit every tracker (I-124).
+- The week's table while a Focus shows one area, for VoiceOver alone: "This
+  area’s trackers, Monday to Sunday", and "This area’s trackers outside
+  spaces, Monday to Sunday" when one in a private space is left out.
 
 ### Words for CLAUDE.md
 
@@ -2179,7 +2182,7 @@ What the research could not confirm without Xcode, and what the build found:
     [What a device must show](#what-a-device-must-show). Which figures were
     compared with the JS, and over what, is in each spec's log.
   - Docs, 2026-12-25: every spec corrected where the build found it wrong,
-    with an "as built" log; rulings C-240 to C-246 and questions I-110 to
+    with an "as built" log; rulings C-240 to C-247 and questions I-110 to
     I-129 in 00; `app-review.md` and `web-faults.md` new; this file's status,
     list for the owner, "How to build, test and shoot it" and boxes. The next
-    free numbers are 246 and 130.
+    free numbers are 248 and 130.
