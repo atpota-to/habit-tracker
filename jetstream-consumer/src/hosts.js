@@ -8,6 +8,7 @@ import dns from 'dns';
 import net from 'net';
 
 const PLC = 'https://plc.directory';
+const BSKY = 'https://public.api.bsky.app'; // resolves any handle, by DNS and by https
 const MAX_BYTES = 256_000; // every answer but a page of records
 const MAX_VALUES = 300_000;
 export const ASK_MS = 10_000;
@@ -150,6 +151,33 @@ export async function askHost(did, ms = ASK_MS) {
   }
   if (got.status >= 400 && got.status < 500 && got.json?.error === 'RepoNotFound') return { said: 'gone' };
   return (await listCollections(pds, did, until - Date.now())) ? { said: 'active', pds } : null;
+}
+
+const HANDLE = /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/** The DID a handle leads to; false when it leads to none; null for no answer, which proves nothing. */
+export async function whoHas(handle, ms = ASK_MS) {
+  const got = await network.get(`${BSKY}/xrpc/com.atproto.identity.resolveHandle?handle=${encodeURIComponent(handle)}`, { ms });
+  if (got?.status === 200 && typeof got.json?.did === 'string') return got.json.did;
+  return got?.status === 400 && got.json?.error === 'HandleNotFound' ? false : null;
+}
+
+/**
+ * An account's handle now: `{ handle }`, null in it when its document names none,
+ * or one that leads to somebody else: anyone can write any handle in their own.
+ * Null for no answer, which proves nothing. https://atproto.com/specs/handle
+ */
+export async function askHandle(did, ms = ASK_MS) {
+  const until = Date.now() + ms;
+  const doc = await document(did, ms);
+  if (!doc?.json) return null;
+  // The first that is well formed counts, whether it leads back or not.
+  const names = Array.isArray(doc.json.alsoKnownAs) ? doc.json.alsoKnownAs : [];
+  const handles = names.map((name) => (typeof name === 'string' && name.startsWith('at://') ? name.slice(5).toLowerCase() : ''));
+  const handle = handles.find((name) => name.length <= 253 && HANDLE.test(name));
+  if (!handle) return { handle: null };
+  const holder = await whoHas(handle, until - Date.now());
+  return holder === null ? null : { handle: holder === did ? handle : null };
 }
 
 /** The kinds of record a repo holds, or null when the host didn't say. */

@@ -6,7 +6,7 @@
 import { logger } from './logger.js';
 import { BY_NSID, WANTED_COLLECTIONS } from './collections.js';
 import { buildRow, makeUri } from './mapper.js';
-import { enqueueUpsert, flush } from './db.js';
+import { enqueueUpsert, flush, isIndexed } from './db.js';
 import { resolveHandle } from './resolver.js';
 import { network } from './hosts.js';
 
@@ -48,11 +48,11 @@ export async function ingest(did, collection, rec, { notify = true, skip } = {})
  * host doesn't answer: what was read until then isn't the whole. `read.bytes`
  * counts what came.
  */
-export async function* listRecords(pds, did, collection, { until = Infinity, read = { bytes: 0 }, limit = PAGE, bytes = PAGE_BYTES } = {}) {
+export async function* listRecords(pds, did, collection, { until = Infinity, read = { bytes: 0 }, limit = PAGE, bytes = PAGE_BYTES, oldestFirst = false } = {}) {
   const seen = new Set();
   let cursor;
   do {
-    const url = `${pds}/xrpc/com.atproto.repo.listRecords?repo=${encodeURIComponent(did)}&collection=${collection}&limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+    const url = `${pds}/xrpc/com.atproto.repo.listRecords?repo=${encodeURIComponent(did)}&collection=${collection}&limit=${limit}${oldestFirst ? '&reverse=true' : ''}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
     const got = await network.get(url, { ms: Math.min(PAGE_MS, until - Date.now()), bytes });
     read.bytes += got?.size ?? 0;
     if (got?.status !== 200 || !Array.isArray(got.json?.records)) {
@@ -77,6 +77,24 @@ export async function hasNone(pds, did, { ms = 60_000 } = {}) {
     return false;
   }
   return Date.now() < until;
+}
+
+/**
+ * True when the index lacks the oldest record of one of these kinds: the account
+ * was deleted here, or new while nobody listened, and only what it made since is
+ * there. False when it has them all, or somebody didn't say.
+ */
+export async function lacksOldest(pds, did, kinds, { ms = 60_000 } = {}) {
+  const until = Date.now() + ms;
+  try {
+    for (const { nsid, table } of kinds) {
+      const { value } = await listRecords(pds, did, nsid, { until, limit: 1, bytes: 256_000, oldestFirst: true }).next();
+      if (value && !(await isIndexed(table, makeUri(did, nsid, value.uri.split('/').pop())))) return true;
+    }
+  } catch {
+    /* no answer proves nothing */
+  }
+  return false;
 }
 
 /**

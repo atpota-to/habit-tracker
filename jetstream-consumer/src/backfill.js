@@ -14,7 +14,7 @@
 // from their host (sql/028) are skipped: their copy went on purpose.
 //
 // Usage — run from the consumer dir so `.env` + node_modules resolve:
-//   node src/backfill.js                      # discover DIDs already seen in the AppView
+//   node src/backfill.js                      # every account we hold anything of
 //   node src/backfill.js alice.bsky.social    # one or more explicit handles
 //   node src/backfill.js did:plc:abc123        # ...or explicit DIDs
 //   DRY_RUN=true node src/backfill.js you.tld  # fetch + map + log, write NOTHING
@@ -22,63 +22,28 @@
 // Writes are idempotent upserts (conflict on `uri`/`key`), so it is safe to run
 // while the live consumer is also running, and safe to re-run.
 
-import { createClient } from '@supabase/supabase-js';
 import { config, assertConfig } from './config.js';
 import { logger } from './logger.js';
-import { ALL_TABLES } from './collections.js';
-import { flush, getStats, readAway } from './db.js';
-import { resolvePds } from './hosts.js';
+import { flush, getStats, nextDids, readAway } from './db.js';
+import { resolvePds, whoHas } from './hosts.js';
 import { readRepo } from './ingest.js';
-
-const HTTP_TIMEOUT_MS = 15000;
-const BSKY = 'https://public.api.bsky.app';
-
-async function getJson(url) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), HTTP_TIMEOUT_MS);
-  try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: { 'User-Agent': 'TrackerBackfill/1.0', Accept: 'application/json' },
-    });
-    if (!res.ok) {
-      logger.debug('GET not ok', { url, status: res.status });
-      return null;
-    }
-    return await res.json();
-  } catch (err) {
-    logger.debug('GET threw', { url, err: String(err) });
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 /** handle (or did) -> did */
 async function toDid(handleOrDid) {
   if (handleOrDid.startsWith('did:')) return handleOrDid;
-  const handle = handleOrDid.replace(/^@/, '');
-  const data = await getJson(`${BSKY}/xrpc/com.atproto.identity.resolveHandle?handle=${encodeURIComponent(handle)}`);
-  if (!data?.did) throw new Error(`could not resolve handle: ${handleOrDid}`);
-  return data.did;
+  const did = await whoHas(handleOrDid.replace(/^@/, ''));
+  if (!did) throw new Error(`could not resolve handle: ${handleOrDid}`);
+  return did;
 }
 
-/** Best-effort: distinct DIDs already present in any trackerapp_* record table. */
+/** Every account the database holds anything of (sql/028), a page at a time. */
 async function discoverDids() {
-  const sb = createClient(config.supabaseUrl, config.supabaseKey, {
-    auth: { persistSession: false },
-    db: { schema: 'trackerapp' },
-  });
-  const dids = new Set();
-  for (const table of ALL_TABLES) {
-    const { data, error } = await sb.from(table).select('did').limit(10000);
-    if (error) {
-      logger.debug('discover query failed', { table, err: error.message });
-      continue;
-    }
-    for (const r of data || []) if (r.did) dids.add(r.did);
+  const dids = [];
+  for (;;) {
+    const page = await nextDids(dids.at(-1) ?? '');
+    if (!page.length) return dids.filter((did) => /^did:[a-z0-9]+:.+$/.test(did));
+    dids.push(...page);
   }
-  return [...dids];
 }
 
 async function main() {
@@ -99,7 +64,7 @@ async function main() {
       }
     }
   } else {
-    logger.info('No targets given — discovering DIDs already seen in the AppView');
+    logger.info('No targets given — every account we hold anything of');
     dids = await discoverDids();
   }
   dids = [...new Set(dids)];
@@ -108,7 +73,7 @@ async function main() {
     logger.warn('Nothing to backfill. Pass handles/DIDs, e.g. `node src/backfill.js you.bsky.social`.');
     return;
   }
-  logger.info('Backfilling repos', { count: dids.length, dids, dryRun: config.dryRun });
+  logger.info('Backfilling repos', { count: dids.length, dryRun: config.dryRun });
 
   let total = 0;
   for (const did of dids) {
