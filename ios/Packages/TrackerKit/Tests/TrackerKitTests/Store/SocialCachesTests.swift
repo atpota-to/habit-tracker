@@ -311,7 +311,7 @@ private let blocks = "trackerapp_block_records", follows = "trackerapp_follow_re
     }
 
     /// Two boards opening together share a read of the field; one opened later
-    /// asks again.
+    /// asks again, and so does another account's.
     @Test func aGroupsFieldIsSharedForFourHundredMilliseconds() async throws {
         let social = try await SocialWorld(), share = social.cx.caches.spaceFieldShare, group = Self.group
         social.net.space([])
@@ -320,16 +320,17 @@ private let blocks = "trackerapp_block_records", follows = "trackerapp_follow_re
         await social.until { gate.waiting == 1 }
         social.world.timers.advance(ms: 399)
         async let second = share.load(space: group, substrate: "number", did: me), other = share.load(space: group, substrate: "time", did: me)
-        await social.until { gate.waiting == 2 }
+        async let theirs = share.load(space: group, substrate: "number", did: "did:plc:two")
+        await social.until { gate.waiting == 3 }
         social.world.timers.advance(ms: 1)
         async let third = share.load(space: group, substrate: "number", did: me)
-        await social.until { gate.waiting == 3 }
+        await social.until { gate.waiting == 4 }
         gate.open()
-        _ = try await (first, second, other, third)
-        #expect(social.net.asked("read").count == 3)
+        _ = try await (first, second, other, theirs, third)
+        #expect(social.net.asked("read").count == 4)
         // One that has landed is nobody's to share.
         _ = try await share.load(space: group, substrate: "number", did: me)
-        #expect(social.net.asked("read").count == 4)
+        #expect(social.net.asked("read").count == 5)
     }
 
     /// A group's things are asked for as the one in it, whoever the app is in
