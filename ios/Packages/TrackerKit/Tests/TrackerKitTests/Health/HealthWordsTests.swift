@@ -43,13 +43,13 @@ private typealias K = HealthCase
         #expect(confirm(water, " ", .publicRepo).title == "Copy your water into this tracker?")
         #expect(W.privacyNote(.publicRepo) == nil)
         #expect(W.privacyNote(.personalSpace) == "Only you can ask for it.")
-        #expect(W.copyPast(water, count: 214, from: "2026-03-12", K.words) == HealthCardWords(
-            title: "Also copy the 214 days already here", description: "From Mar 12. Left off, copying starts today."))
-        #expect(W.copyPast(K.preset("workout-run"), count: 5, from: "2026-03-12", far: true, K.words) == HealthCardWords(
-            title: "Also copy the 5 runs already here",
+        #expect(W.copyPast(water, count: 214, from: "2026-03-12", K.context) == HealthCardWords(
+            title: "Also copy the 214 days already here",
             description: "From Mar 12. Left off, copying starts today. They’re copied while the app is open."))
-        #expect(W.copyPast(K.preset("mindfulSessions"), count: 1, from: "2026-03-12", K.words).title
-            == "Also copy the 1 session already here")
+        #expect(W.copyPast(K.preset("workout-run"), count: 5, from: "2026-03-12", K.context).title == "Also copy the 5 runs already here")
+        #expect(W.copyPast(K.preset("mindfulSessions"), count: 1, from: "2025-03-12", HealthPastWordsTests.us) == HealthCardWords(
+            title: "Also copy the 1 session already here",
+            description: "From Mar 12, 2025. Left off, copying starts today. It’s copied while the app is open."))
     }
 
     @Test func explainerW4() {
@@ -88,6 +88,8 @@ private typealias K = HealthCase
             == "No runs from Apple Health yet. If one from today is missing, check that this app may read workouts in \(Self.settings).")
         #expect(W.limited(K.preset("steps"), from: "2026-09-21", K.context)
             == "Apple Health shares your steps from Sep 21, so earlier days stay blank. To share more, change it in \(Self.settings).")
+        // A day of another year has its year, where today is known.
+        #expect(W.limited(K.preset("steps"), from: "2025-09-21", HealthPastWordsTests.us).hasPrefix("Apple Health shares your steps from Sep 21, 2025, so"))
     }
 
     @Test func reviewLinesW7toW9() {
@@ -387,7 +389,8 @@ private typealias K = HealthCase
             W.allowsHeading, W.allowsText, W.factsTitle, W.stopEverything, W.elsewhereStays, W.stoppedEverything,
             W.duplicated("Steps copy"), W.logsItself("Steps"), W.onlyInApp("Cycle"), W.removedSamples(58),
             W.stopEverythingConfirm(trackers: 1).message, W.stopEverythingConfirm(trackers: 3).message,
-            W.metricsLine(tracker: "Water"), W.sportTaken(by: "Long runs"),
+            W.metricsLine(tracker: "Water"), W.sportTaken(by: "Long runs"), W.pastTitle, W.pastFirstDay, W.pastNoAnswer,
+            W.pastTickAll(true), W.pastTickAll(false), W.pastStopped(nil),
         ]
         func add(_ s: String?) { if let s { out.append(s) } }
         func add(_ c: HealthCardWords) { out += [c.title, c.description] }
@@ -429,13 +432,14 @@ private typealias K = HealthCase
                         W.joinBlocker(p, tracker: "Steps"), W.readTaken(p, by: "Long runs", device),
                         W.widenedNote(p, tracker: "Running", device), W.notReaderNote(p, reader: "Long runs", device)]
                 add(W.saveLine(p))
+                out += HealthPastWordsTests.everything(p, c)
                 add(W.firstRunRow(p))
                 for on in [true, false] {
                     out += [W.readLine(p, saves: on, hasManualEntries: true, heartRate: on, device),
                             W.bothNote(p, copies: on, device), W.savingRefused(p, reads: on)]
                     add(W.joinCheckbox(p, tracker: "Steps", from: "2026-11-01", today: "2026-10-20", isGroup: on, K.words))
                     add(W.removeSaved(count: on ? 3 : nil, allowed: on))
-                    add(W.copyPast(p, count: 5, from: "2026-03-12", far: on, K.words))
+                    add(W.copyPast(p, count: on ? 5 : 1, from: "2026-03-12", c))
                 }
                 for stops in [[HealthStop.all], [.reading], [.saving], [.copying], [.saving, .copying]] {
                     add(W.stopConfirm(stops, p, tracker: "Water", figuresGo: true, device))
@@ -526,6 +530,226 @@ private typealias K = HealthCase
         }
         // The devices' words never cross.
         #expect(strings.contains("What the app reads stays on this iPad."))
+    }
+}
+
+// MARK: - How far back
+
+/// Every line of 26 §1, one and many, on 26 December 2026.
+@Suite struct HealthPastWordsTests {
+    typealias P = HealthPastCase
+    static func context(_ locale: String, _ device: DeviceWord = .iPhone, today: String = P.today) -> HealthWords.Context {
+        HealthWords.Context(device: device, dates: DateWords(locale: Locale(identifier: locale), cal: K.cal), spaces: true, today: today)
+    }
+    static let us = context("en_US")
+    static let gb = context("en_GB")
+    static let settings = HealthWordsTests.settings
+    static let steps = K.preset("steps"), sits = K.preset("mindfulSessions"), run = K.preset("workout-run")
+
+    /// The step with these found, `all` chosen.
+    static func runs(_ n: Int, was: HealthPastStep.Was? = nil) -> HealthPastStep {
+        var step = P.step(start: "2026-12-05", sport: "run", was: was).at(.all)
+        step.found = (0 ..< n).map { P.workout("r\($0)", "2024-05-01") }
+        return step
+    }
+
+    static func standings(_ p: HealthPreset) -> [HealthPastStanding] {
+        let until = JSDate.parse("2026-12-26T15:40:00.000Z", cal: K.cal)
+        return [1, 250].flatMap { n in
+            [HealthPastStanding(firstDay: "2025-12-27"), HealthPastStanding(firstDay: "2019-02-03", isAll: true, isReading: true),
+             HealthPastStanding(firstDay: "2026-09-21", isAll: true, isCut: true, picked: n, isCopying: true, left: n),
+             HealthPastStanding(firstDay: "2026-12-05", picked: n, isCopying: true, left: n, isBringingIn: true),
+             HealthPastStanding(firstDay: "2026-12-05", picked: n, isCopying: true, left: n, resumesAt: until)]
+        }
+    }
+
+    /// Everything it can say of a type, for the rules every string keeps.
+    static func everything(_ p: HealthPreset, _ c: HealthWords.Context) -> [String] {
+        var c = c
+        c.today = P.today
+        let was = HealthPastStep.Was(firstDay: "2019-02-03", picked: ["r0", "r1"], stored: ["r1"], copiedDays: ["2020-01-01"],
+                                     shownDays: ["2020-01-02"])
+        var out = [W.pastLegend(p), W.pastUnread(p), W.pastStopped(p)]
+        func add(_ card: HealthCardWords) { out += [card.title, card.description] }
+        for range in HealthPastRange.allCases {
+            for day in [P.today, "2019-02-03"] { add(W.pastCard(HealthPastCard(range: range, firstDay: day), p, c)) }
+        }
+        for n in [0, 1, 214] {
+            out += [W.pastFound(n, p), W.pastTicked(n, p)]
+            add(W.pastBox(from: "2019-02-03", count: n, p, c))
+            for step in [P.step(limited: true, sport: p.sport, was: was).at(.start), runs(n), runs(n, was: was)] {
+                out += W.pastNotes(step, p, tracker: "Water", c) + [W.pastPrimary(step, box: 0, p, c), W.pastPrimary(step, box: n, p, c),
+                                                                    W.pastNothing(step, p, c)]
+                var copied = step
+                copied.copyPast = true
+                for row in [W.copyingRow(p, past: step, c), W.copyingRow(p, past: copied, c)] { out += [row.title, row.value] }
+            }
+        }
+        out += [HealthPastWorkout.Standing.here, .deletedHere, .elsewhere("Cycling"), .elsewhere("")].compactMap(W.pastRow)
+        for past in standings(p) {
+            let link = HealthActiveLink(summary: HealthLinkSummary(preset: p.id, read: true, save: false, figures: .device(locked: false)),
+                                        saving: .off, limitedFrom: past.isCut ? past.firstDay : nil, nothingYet: false, past: past)
+            let section = W.section(.active(link), tracker: K.facts(), c)!
+            out += section.rows.map(\.value) + section.notes.map(\.text) + section.actions.map { W.actionLabel($0, c.device, p) }
+        }
+        return out
+    }
+
+    @Test func theCards() {
+        #expect(W.pastTitle == "How far back?" && W.pastFirstDay == "First day")
+        #expect(["steps", "sleep", "workout-run", "mindfulSessions"].map { W.pastLegend(K.preset($0)) }
+            == ["Steps from Apple Health", "Sleep from Apple Health", "Runs from Apple Health", "Mindful sessions from Apple Health"])
+        func cards(_ step: HealthPastStep, _ p: HealthPreset, _ c: HealthWords.Context) -> [String] {
+            step.cards(today: P.today, cal: P.cal).map { W.pastCard($0, p, c) }.map { $0.description.isEmpty ? $0.title : "\($0.title): \($0.description)" }
+        }
+        #expect(cards(P.step(), Self.steps, Self.gb) == [
+            "From today", "The last 12 months: From 27 Dec 2025", "Everything Apple Health shares: From 3 Feb 2019", "From a day you pick"])
+        #expect(cards(P.step(was: P.days("2025-12-26")), Self.steps, Self.us)[0] == "From Dec 26, 2025")
+        #expect(cards(P.step(first: "2026-10-01"), Self.steps, Self.us)[1] == "The last 12 months: From Oct 1")
+        #expect(cards(P.step(start: "2026-12-05", sport: "run"), Self.run, Self.gb)[0] == "From 5 Dec")
+        #expect(cards(P.step(sport: "run"), Self.run, Self.gb)[0] == "From today")
+        // Where today isn't given, no day has its year.
+        #expect(cards(P.step(), Self.steps, K.context)[2] == "Everything Apple Health shares: From Feb 3")
+    }
+
+    @Test func whatGoesAndWhatStays() {
+        func notes(_ step: HealthPastStep, _ p: HealthPreset, _ tracker: String, _ c: HealthWords.Context = Self.us) -> [String] {
+            W.pastNotes(step, p, tracker: tracker, c)
+        }
+        #expect(notes(P.step(), Self.steps, "Steps").isEmpty)
+        #expect(notes(P.step(first: "2026-09-21", limited: true), Self.steps, "Steps") == [
+            "Apple Health shares your steps from Sep 21, so earlier days stay blank. To share more, change it in \(Self.settings)."])
+        func days(_ n: Int) -> [String] { (1 ... n).map { "2024-01-\($0 < 10 ? "0" : "")\($0)" } }
+        let many = P.step(was: P.days("1970-01-01", copied: days(12), shown: days(24))).at(.year)
+        #expect(notes(many, Self.steps, "Steps", Self.context("en_US", .iPad)) == [
+            "24 earlier days leave Steps on this iPad. Apple Health keeps them.", "The 12 days already copied into Steps stay there."])
+        #expect(notes(many, Self.sits, "Sits") == [
+            "24 earlier sessions leave Sits on this iPhone. Apple Health keeps them.", "The 12 sessions already copied into Sits stay there."])
+        let one = P.step(was: P.days("1970-01-01", copied: days(1), shown: days(1))).at(.year)
+        #expect(notes(one, Self.steps, "Steps") == [
+            "1 earlier day leaves Steps on this iPhone. Apple Health keeps it.", "The 1 day already copied into Steps stays there."])
+        let picked = Self.runs(3, was: .init(firstDay: "2024-05-01", picked: ["r0", "r1", "r2"], stored: ["r2"]))
+        #expect(notes(picked.at(.start), Self.run, "Running") == [
+            "2 earlier runs leave Running on this iPhone. Apple Health keeps them.", "The 1 run already copied into Running stays there."])
+    }
+
+    @Test func theBox() {
+        let end = "Left off, they stay on this iPhone. They’re copied while the app is open."
+        #expect(W.pastBox(from: "2019-02-03", count: 0, Self.steps, Self.gb)
+            == HealthCardWords(title: "Also copy the earlier days", description: "From 3 Feb 2019. \(end)"))
+        #expect(W.pastBox(from: "2026-02-03", count: 0, Self.sits, Self.us)
+            == HealthCardWords(title: "Also copy the earlier sessions", description: "From Feb 3. \(end)"))
+        #expect(W.pastBox(from: "2019-02-03", count: 214, Self.run, Self.us)
+            == HealthCardWords(title: "Also copy the 214 runs", description: "From Feb 3, 2019. \(end)"))
+        #expect(W.pastBox(from: "2019-02-03", count: 1, Self.run, Self.context("en_US", .iPad)) == HealthCardWords(
+            title: "Also copy the 1 run", description: "From Feb 3, 2019. Left off, it stays on this iPad. It’s copied while the app is open."))
+    }
+
+    @Test func thePrimary() {
+        func primary(_ step: HealthPastStep, _ box: Int = 0, _ p: HealthPreset = Self.run) -> String { W.pastPrimary(step, box: box, p, Self.us) }
+        #expect(primary(P.step(), 0, Self.steps) == "Next" && primary(P.step(was: P.days(P.today)), 0, Self.steps) == "Save")
+        #expect(primary(Self.runs(214)) == "Bring in 214 runs" && primary(Self.runs(1)) == "Bring in 1 run")
+        #expect(primary(Self.runs(214), 214) == "Bring in and copy 214 runs" && primary(Self.runs(214).at(.start)) == "Next")
+        let was = HealthPastStep.Was(firstDay: "2024-05-01", picked: ["r0", "r1"])
+        #expect(primary(Self.runs(2, was: was), 2) == "Copy 2 runs" && primary(Self.runs(2, was: was)) == "Save")
+        // Not in yet.
+        #expect(primary(P.step(sport: "run").at(.all)) == "Next")
+    }
+
+    @Test func theList() {
+        #expect([0, 1, 1214].map { W.pastFound($0, Self.run) }
+            == ["Apple Health shares no runs from those days.", "1 run found", "1,214 runs found"])
+        #expect([0, 1, 214].map { W.pastTicked($0, Self.run) } == ["None ticked", "1 run ticked", "214 runs ticked"])
+        #expect(W.pastTickAll(false) == "Tick all" && W.pastTickAll(true) == "Untick all")
+        #expect([HealthPastWorkout.Standing.offered, .here, .elsewhere("Cycling"), .elsewhere(" "), .deletedHere].map(W.pastRow)
+            == [nil, "Already here.", "Already in Cycling.", "Already in another tracker.", "You deleted it here."])
+        #expect(W.pastUnread(Self.run) == "Couldn’t read your runs from Apple Health.")
+    }
+
+    @Test func nothingShared() {
+        #expect(W.pastNothing(P.step(first: nil), Self.steps, Self.us) == "Apple Health shares no steps from before today with this app.")
+        #expect(W.pastNothing(P.step(start: "2026-12-05", first: nil, sport: "run"), Self.run, Self.gb)
+            == "Apple Health shares no runs from before 5 Dec with this app.")
+        #expect(W.pastNothing(P.step(first: nil, sport: "run"), Self.run, Self.gb) == "Apple Health shares no runs from before today with this app.")
+        #expect(W.pastNoAnswer == "Apple Health didn’t answer. Try again.")
+    }
+
+    /// The outcome's row (§1.5).
+    @Test func whatIsCopied() {
+        func row(_ step: HealthPastStep?, _ p: HealthPreset, box: Bool = true) -> HealthRowWords {
+            var step = step
+            step?.copyPast = box
+            return W.copyingRow(p, past: step, Self.gb)
+        }
+        #expect(row(P.step().at(.all), Self.steps) == HealthRowWords("Its figures", "Copied in from 3 Feb 2019"))
+        #expect(row(Self.runs(214), Self.run) == HealthRowWords("Its runs", "Copied in from today, and 214 earlier runs"))
+        #expect(row(Self.runs(1), Self.run) == HealthRowWords("Its runs", "Copied in from today, and 1 earlier run"))
+        for today in [row(nil, Self.steps), row(P.step().at(.all), Self.steps, box: false)] { #expect(today == W.copyingRow(Self.steps)) }
+    }
+
+    /// The section of a linked tracker (§1.4).
+    private func section(_ p: HealthPreset, _ past: HealthPastStanding?, limitedFrom: String? = nil, _ c: HealthWords.Context = gb) -> HealthSection {
+        let link = HealthActiveLink(summary: HealthLinkSummary(preset: p.id, read: true, save: false, figures: .device(locked: false)),
+                                    saving: .off, limitedFrom: limitedFrom, nothingYet: false, past: past)
+        return W.section(.active(link), tracker: K.facts(), c)!
+    }
+
+    @Test func theHistoryRow() {
+        func row(_ p: HealthPreset, _ past: HealthPastStanding, limitedFrom: String? = nil) -> String? {
+            section(p, past, limitedFrom: limitedFrom).rows.last { $0.title == "History" }?.value
+        }
+        #expect(row(Self.steps, .init(firstDay: "2025-12-27")) == "From 27 Dec 2025")
+        #expect(row(Self.steps, .init(firstDay: "2019-02-03", isAll: true)) == "Everything it shares")
+        #expect(row(Self.run, .init(firstDay: "2026-12-05")) == "From 5 Dec")
+        #expect(row(Self.run, .init(firstDay: "2026-12-05", picked: 214)) == "From 5 Dec, and 214 earlier runs")
+        #expect(row(Self.run, .init(firstDay: "2026-12-05", picked: 1)) == "From 5 Dec, and 1 earlier run")
+        // Under a limited window.
+        let cut = section(Self.steps, .init(firstDay: "2026-09-21", isAll: true, isCut: true), limitedFrom: "2026-09-21")
+        #expect(cut.rows.last == HealthRowWords("History", "From 21 Sept") || cut.rows.last == HealthRowWords("History", "From 21 Sep"))
+        #expect(cut.notes.map(\.text) == ["Earlier days stay blank. To share more, go to \(Self.settings)."])
+        let inside = section(Self.steps, .init(firstDay: "2026-10-05"), limitedFrom: "2026-09-21")
+        #expect(inside.rows.last == HealthRowWords("History", "From 5 Oct") && inside.notes.isEmpty)
+        #expect(section(Self.run, .init(firstDay: "2026-12-05", isCut: true), limitedFrom: "2026-10-01").notes.map(\.text)
+            == ["Apple Health shares your runs from 1 Oct, so earlier days stay blank. To share more, change it in \(Self.settings)."])
+        // One that reads nothing here says what it said before.
+        #expect(section(Self.steps, nil).rows.count == 2 && section(Self.steps, nil).actions == [.change, .stop])
+        #expect(section(Self.steps, nil, limitedFrom: "2025-10-05").rows.last == HealthRowWords("History", "From 5 Oct 2025"))
+    }
+
+    @Test func theActions() {
+        #expect(section(Self.steps, .init(firstDay: "2025-12-27")).actions == [.change, .history, .stop])
+        #expect(section(Self.steps, .init(firstDay: "2025-12-27", isCopying: true, left: 3)).actions == [.change, .history, .stopPast, .stop])
+        #expect(W.pastStopped(Self.steps) == "Earlier days are no longer copied in. Those already copied stay.")
+        #expect(W.pastStopped(Self.sits) == "Earlier sessions are no longer copied in. Those already copied stay.")
+        #expect(W.pastStopped(Self.run) == "Earlier runs are no longer copied in. Those already copied stay.")
+    }
+
+    @Test func whatIsLeft() {
+        func note(_ p: HealthPreset, _ past: HealthPastStanding, today: String = P.today) -> [String] {
+            section(p, past, Self.context("en_GB", today: today)).notes.map(\.text)
+        }
+        func at(_ time: String) -> Date { JSDate.parse(time, cal: K.cal)! }
+        let first = "2019-02-03", open = "while the app is open."
+        #expect(note(Self.steps, .init(firstDay: first)).isEmpty && note(Self.steps, .init(firstDay: first, isCopying: true)).isEmpty)
+        // The first that applies.
+        #expect(note(Self.steps, .init(firstDay: first, isReading: true, isCopying: true, resumesAt: at("2026-12-26T15:40:00.000Z")))
+            == ["Earlier days are still being read. They’re read \(open)"])
+        #expect(note(Self.sits, .init(firstDay: first, isReading: true)) == ["Earlier sessions are still being read. They’re read \(open)"])
+        #expect(note(Self.run, .init(firstDay: first, picked: 214, isCopying: true, left: 164, isBringingIn: true))
+            == ["164 earlier runs left to bring in. They’re read \(open)"])
+        #expect(note(Self.run, .init(firstDay: first, picked: 2, left: 1, isBringingIn: true))
+            == ["1 earlier run left to bring in. It’s read \(open)"])
+        #expect(note(Self.steps, .init(firstDay: first, isCopying: true, left: 1250)) == ["1,250 earlier days left to copy in. They’re copied \(open)"])
+        #expect(note(Self.steps, .init(firstDay: first, isCopying: true, left: 1)) == ["1 earlier day left to copy in. It’s copied \(open)"])
+        // Held back by the host: today, tomorrow, another day.
+        let paused = HealthPastStanding(firstDay: first, isCopying: true, left: 1250, resumesAt: at("2026-12-26T15:40:00.000Z"))
+        func held(_ when: String) -> [String] {
+            ["1,250 earlier days left to copy in. Your host limits how much can be saved at a time. It goes on \(when) if \(AppInfo.name) is still open."]
+        }
+        #expect(note(Self.steps, paused) == held("at about 15:40"))
+        #expect(note(Self.steps, paused, today: "2026-12-25") == held("tomorrow at about 15:40"))
+        #expect(note(Self.steps, paused, today: "2026-12-24") == held("on Saturday at about 15:40"))
+        #expect(note(Self.steps, paused, today: "2026-12-27") == held("at about 15:40"))
     }
 }
 

@@ -108,10 +108,10 @@ export default function ReferralSheet({ open, onClose, referrer }) {
       description={inv.handle || CREDIT}
       footer={
         <>
-          <Button variant="secondary" onClick={no} disabled={inv.busy}>
+          <Button variant="secondary" data-final="" onClick={no} disabled={inv.busy}>
             No thanks
           </Button>
-          <Button full onClick={yes} busy={inv.busy} busyLabel="Saving" aria-describedby={noteId}>
+          <Button full data-final="" onClick={yes} busy={inv.busy} busyLabel="Saving" aria-describedby={noteId}>
             Yes, they did
           </Button>
         </>

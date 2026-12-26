@@ -159,6 +159,10 @@ public struct HealthPastStep: Sendable, Hashable {
     public var hasFailed = false
     public var copyPast = false
 
+    /// The day it opened on. What its cards say stays so past midnight.
+    let today: String
+    let cal: JSCalendar
+
     /// With the card selected that is so now, or the default; `isReading` where
     /// that card has a list.
     public init(start: String, first: String?, limitedFrom: String?, sport: String?, was: Was?, today: String, cal: JSCalendar) {
@@ -167,6 +171,8 @@ public struct HealthPastStep: Sendable, Hashable {
         self.limitedFrom = limitedFrom
         self.sport = sport
         self.was = was
+        self.today = today
+        self.cal = cal
         range = .start
         day = start
         isReading = false
@@ -188,6 +194,17 @@ public struct HealthPastStep: Sendable, Hashable {
         }
         isReading = sport != nil && range != .start
     }
+
+    /// Everything as it stands on the day it opened.
+    var firstDay: String { firstDay(today: today, cal: cal) }
+    var listed: [HealthPastWorkout] { listed(today: today, cal: cal) }
+    var choice: HealthPastChoice? { choice(today: today, cal: cal) }
+    func uncovered(by consent: CopyConsent) -> (from: String, picked: Set<String>)? {
+        uncovered(by: consent, today: today, cal: cal)
+    }
+
+    /// The card chosen has a list, and it isn't in.
+    var wantsList: Bool { sport != nil && range != .start && found == nil }
 
     /// A day the date row can hold: from the first shared to the one before the start.
     func clamped(_ day: String, cal: JSCalendar) -> String {

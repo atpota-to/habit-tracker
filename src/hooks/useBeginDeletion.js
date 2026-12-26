@@ -12,7 +12,7 @@
 //       while there is a Stop to press, and never again by itself.
 import { useEffect, useRef, useState } from 'react'
 import { beginDeletion } from '../services/accountDeletionService.js'
-import { wasRead } from '../utils/accountDeletion.js'
+import { wasRead } from '../utils/readFirst.js'
 
 export function useBeginDeletion({ did, client, billing = null, offline = false }) {
   const [asking, setAsking] = useState(false)

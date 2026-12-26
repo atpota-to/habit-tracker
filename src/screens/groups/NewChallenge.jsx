@@ -740,6 +740,7 @@ export default function NewChallenge() {
             </Button>
             <Button
               full
+              data-final=""
               onClick={() => {
                 done.current = true
                 if (guard.state === 'blocked') guard.proceed()

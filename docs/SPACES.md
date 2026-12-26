@@ -290,8 +290,8 @@ writes exactly what it always did.
   a 501 (or `MethodNotImplemented`, or a 404 named `XRPCNotSupported`) is
   permanent too: no retry changes it, so the op is dropped like a refused
   write rather than sent for ever. An answer that isn't the host's word (a
-  404, 403, 405 or 410 with no error name of its own:
-  `trackerStore.js#isUnclear`) refuses nothing: the op waits, the parts that
+  404, 403, 401 or any other 4xx with no error name of its own that isn't
+  about the request itself, `trackerStore.js#isUnclear`) refuses nothing: the op waits, the parts that
   follow it with it, and the rest goes on.
   The form-row writers (`addRow`, `editRow`, `setEntryVisibility`,
   `restoreEntry`) ask the backstop before they change anything on the

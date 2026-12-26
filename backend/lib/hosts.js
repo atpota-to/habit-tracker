@@ -89,6 +89,7 @@ function send(request, url, body) {
     const connecting = setTimeout(() => fail(new Error('No connection in time')), CONNECT_MS);
     let isOver = false;
     let isAnswered = false;
+    let unpacking = null;
     const { signal } = request;
     const stop = () => fail(signal.reason);
     function over() {
@@ -100,6 +101,7 @@ function send(request, url, body) {
       if (isOver) return;
       over();
       req.destroy();
+      unpacking?.destroy(); // or it goes on with what it has: a little can be gigabytes
       if (req.reusedSocket && error?.code === 'ECONNRESET') error.stale = true;
       reject(error);
     }
@@ -115,7 +117,8 @@ function send(request, url, body) {
       if (REDIRECTS.includes(res.statusCode) && request.redirect !== 'manual') return fail(new Error('A redirect'));
       const bare = request.method === 'HEAD' || NO_BODY.includes(res.statusCode);
       const decode = bare ? null : DECODERS[(res.headers['content-encoding'] || '').trim().toLowerCase()];
-      const stream = decode ? res.pipe(decode()) : res;
+      if (decode) unpacking = res.pipe(decode());
+      const stream = unpacking || res;
       const parts = [];
       let size = 0;
       res.on('error', fail);

@@ -53,20 +53,32 @@ extension TrackerStore {
         var view = HealthView(revision: entriesRevision, overlayRevision: health.overlay.revision, trackers: trackers, device: device,
                               ledger: ledger, effective: stored, glance: stored)
         for tracker in trackers where overlay[tracker.uri] != nil || heartRate[tracker.uri] != nil {
+            let uri = tracker.uri
             guard let linked = healthLinked(tracker), readsHealth(linked) else { continue }
-            let held = stored[tracker.uri] ?? [], read = overlay[tracker.uri] ?? []
-            if linked.isWorkout {
-                let copied = ledger.trackers[tracker.uri] ?? .init()
-                view.effective[tracker.uri] = HealthWorkouts.view(stored: held, overlay: read, heartRate: heartRate[tracker.uri] ?? [:], ledger: copied)
-                view.glance[tracker.uri] = HealthWorkouts.glance(stored: held, overlay: read, ledger: copied)
-                continue
-            }
-            let rows = HealthDerivation.view(stored: held, overlay: read, of: tracker)
-            view.effective[tracker.uri] = rows
-            if HealthGate.onGlanceSurfaces(link: linked.link, source: linked.source) { view.glance[tracker.uri] = rows }
+            let from = HealthView.Source(linked: linked, stored: stored[uri] ?? [], overlay: overlay[uri] ?? [],
+                                         heartRate: heartRate[uri] ?? [:], ledger: ledger.trackers[uri] ?? .init())
+            let rows = lastHealthView?.rows[uri].flatMap { $0.source.isSame(as: from) ? $0 : nil } ?? Self.healthRows(from)
+            view.rows[uri] = rows
+            view.effective[uri] = rows.effective
+            if let glance = rows.glance { view.glance[uri] = glance }
         }
         lastHealthView = view
         return view
+    }
+
+    /// One tracker's rows. Ten years of them are worked out again only for what
+    /// they came from, never for another tracker's figure (26-health-history.md
+    /// §5.1).
+    private static func healthRows(_ from: HealthView.Source) -> HealthView.Rows {
+        let linked = from.linked
+        guard !linked.isWorkout else {
+            return .init(source: from,
+                         effective: HealthWorkouts.view(stored: from.stored, overlay: from.overlay, heartRate: from.heartRate, ledger: from.ledger),
+                         glance: HealthWorkouts.glance(stored: from.stored, overlay: from.overlay, ledger: from.ledger))
+        }
+        let rows = HealthDerivation.view(stored: from.stored, overlay: from.overlay, of: linked.tracker)
+        return .init(source: from, effective: rows,
+                     glance: HealthGate.onGlanceSurfaces(link: linked.link, source: linked.source) ? rows : nil)
     }
 
     // MARK: A tracker's link
@@ -140,11 +152,11 @@ extension TrackerStore {
         }
     }
 
-    /// `HealthGate.publish`, for one day of a tracker: nil when it isn't to be
-    /// copied, else whether it is a day before the copying began.
-    func publishesHealth(_ linked: HealthLinked, _ facts: HealthTrackerFacts, day: String, _ mode: PublishMode) -> Bool? {
+    /// `HealthGate.publish`, for one day of a tracker, or one workout's: nil when
+    /// it isn't to be copied, else whether it is from before the copying began.
+    func publishesHealth(_ linked: HealthLinked, _ facts: HealthTrackerFacts, day: String, rkey: String? = nil, _ mode: PublishMode) -> Bool? {
         let decision = HealthGate.publish(link: linked.link, source: linked.source, entry: linked.entry, tracker: facts, day: day,
-                                          mode: mode, flags: health.flags)
+                                          mode: mode, rkey: rkey, flags: health.flags)
         if case .publish(let backfill) = decision { return backfill }
         return nil
     }

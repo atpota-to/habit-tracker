@@ -54,6 +54,7 @@ import { forgetChallengesOnDevice } from './challengeDevice.js'
 import { withoutDeviceFields } from '../utils/checkin.js'
 import { mergeOccurrenceValues, sameOccurrence } from '../utils/checkinFlowMerge.js'
 import { isRecordMissing, isRecordNotFound } from '../utils/recordNotFound.js'
+import { isNameless } from '../utils/unclearAnswer.js'
 import { mayWriteHere, needsQueueCheck, queueChecked } from './deletionStore.js'
 import { emptiedWords, isOurs } from '../utils/accountDeletion.js'
 
@@ -1371,14 +1372,14 @@ const notImplemented = (e) => e?.status === 501 || errorName(e) === 'MethodNotIm
 // An answer that isn't the host's word on a write: what a server in front of
 // it, or in front of the backend, says while it is away. A 404 is its word only
 // by a name a host gives one, or in words (isRecordNotFound); `XRPCNotSupported`
-// isn't one, since the backend's SDK calls a bare 404 that. A 403, 405 or 410 is
-// its word by any name: the backend gives those that came without one its own
-// (backend/lib/unclear-answer.js).
+// isn't one, since the backend's SDK calls a bare 404 that. Any other refusal is
+// its word by any name (isNameless): the backend gives those that came without
+// one its own (backend/lib/unclear-answer.js).
 const HOST_SAYS_404 = new Set(['RepoNotFound', 'SpaceNotFound', 'AccountNotFound', 'RepoTakendown', 'RepoSuspended', 'RepoDeactivated', 'AccountTakedown', 'AccountDeactivated', 'InvalidRequest', 'InvalidSwap'])
 function isUnclear(e) {
   if (e?.code === 'HOST_UNCLEAR') return true
   if (e?.status === 404) return !HOST_SAYS_404.has(errorName(e)) && !isRecordNotFound(e)
-  return [403, 405, 410].includes(e?.status) && !errorName(e)
+  return isNameless(e)
 }
 function retryable(e) {
   if (!isOnline()) return true
@@ -1823,9 +1824,10 @@ function underOutboxLock(fn) {
   return run
 }
 
-// The ops a pass left because their answer said nothing (isUnclear), by id.
-// Later passes send them after the rest, so one that never gets through holds
-// up none, and stop at UNCLEAR_LIMIT such answers in a row.
+// The ops a pass left because their answer said nothing (isUnclear), by id, the
+// last asked last. Later passes send them after the rest, in that order, and
+// stop at UNCLEAR_LIMIT such answers in a row: however many never get through,
+// they hold up none.
 const _unclear = new Set()
 const UNCLEAR_LIMIT = 3
 
@@ -1844,7 +1846,9 @@ async function _drainOutbox() {
   const ops = await underOutboxLock(async () => {
     const queued = await outbox.getOps(did)
     // Those left without a clear answer go last (_unclear).
-    const list = drainOrder([...queued.filter((op) => !_unclear.has(op.id)), ...queued.filter((op) => _unclear.has(op.id))])
+    const byId = new Map(queued.map((op) => [op.id, op]))
+    const last = [..._unclear].map((id) => byId.get(id)).filter(Boolean)
+    const list = drainOrder([...queued.filter((op) => !_unclear.has(op.id)), ...last])
     if (gen === sessionGen) for (const op of list) if (SENT_MARKED.has(op.collection)) _sent.set(op.key, op.id)
     return list
   })
@@ -1989,6 +1993,7 @@ async function _drainOutbox() {
       // ends, since the host is away.
       if (!never && isOnline() && isUnclear(e)) {
         if (SENT_MARKED.has(op.collection)) _ambiguous.add(op.id)
+        _unclear.delete(op.id) // to the end of them
         _unclear.add(op.id)
         held.add(op.id)
         for (const o of ops.slice(i + 1)) {

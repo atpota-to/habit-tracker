@@ -120,10 +120,15 @@ public protocol StoreServices: Sendable {
     /// The record, with the `cid` of the version it is; nil when the host has
     /// none.
     func getRecord(did: String, collection: String, rkey: String) async throws -> RepoRecord?
-    /// `swap`: the version it replaces; nil replaces whatever is there.
-    func putRecord(did: String, collection: String, rkey: String, record: JSONObject, swap: SwapRecord?) async throws
+    /// `swap`: the version it replaces; nil replaces whatever is there. Both
+    /// puts give back where the account's limit at its host stands after them,
+    /// nil when nobody says: past copies from Apple Health leave a tenth of it
+    /// (26-health-history.md §5.4).
+    @discardableResult
+    func putRecord(did: String, collection: String, rkey: String, record: JSONObject, swap: SwapRecord?) async throws -> RateLimit?
     func deleteRecord(did: String, collection: String, rkey: String) async throws
-    func spacePutRecord(space: String, did: String, collection: String, rkey: String, record: JSONObject) async throws
+    @discardableResult
+    func spacePutRecord(space: String, did: String, collection: String, rkey: String, record: JSONObject) async throws -> RateLimit?
     func spaceDeleteRecord(space: String, did: String, collection: String, rkey: String) async throws
     // connectionService.js
     /// Another app's records, newest first, at most `maxPages` pages;
@@ -145,7 +150,8 @@ public protocol StoreServices: Sendable {
 }
 
 public extension StoreServices {
-    func putRecord(did: String, collection: String, rkey: String, record: JSONObject) async throws {
+    @discardableResult
+    func putRecord(did: String, collection: String, rkey: String, record: JSONObject) async throws -> RateLimit? {
         try await putRecord(did: did, collection: collection, rkey: rkey, record: record, swap: nil)
     }
 }

@@ -34,8 +34,18 @@ public extension TrackerStore {
 
         let after = healthLinked(tracker.uri), isSameType = after?.link.metric == before?.link.metric
         let readsHere = after?.reads == true && after?.entry?.syncHere == true
-        if before?.reads == true, !readsHere || !isSameType || change.stopCopying { purgeHealthPuts(of: tracker.uri) }
-        if !readsHere || !isSameType { health.overlay.forget(trackerURI: tracker.uri) }
+        if before?.reads == true, !readsHere || !isSameType || change.stopCopying {
+            purgeHealthPuts(of: tracker.uri)
+        } else {
+            purgeHealthPast(of: tracker.uri)
+        }
+        var wentRows = false
+        if !readsHere || !isSameType {
+            health.overlay.forget(trackerURI: tracker.uri)
+            healthSession.past.forget(tracker.uri)
+        } else if let after {
+            wentRows = keepRange(change, after)
+        }
         deleteCopied(copied, of: tracker)
         health.ledger.uncopied(Set(copied.map(\.rkey)), from: tracker.uri)
         if !readsHere || !isSameType { health.ledger.remove(tracker.uri) }
@@ -44,8 +54,9 @@ public extension TrackerStore {
         let generation = generation
         Task {
             guard generation == self.generation else { return }
-            if readsHere { await syncHealth(tracker.uri, HealthDue(days: healthDays(Self.healthFirstRead), force: true)) }
+            if readsHere, let linked = healthLinked(tracker.uri) { await syncHealth(tracker.uri, healthDueAfresh(linked, wentRows: wentRows)) }
             guard generation == self.generation else { return }
+            continueHealthPast()
             saveRecentToHealth()
         }
         return true
@@ -89,9 +100,27 @@ extension TrackerStore {
             if health.device.entry(uri) != nil { health.device.remove(uri) }
             return true
         }
-        let isLocal = change.linkIn == .device, isSaveTaken = isSaveTaken(link)
+        let isLocal = change.linkIn == .device, isSaveTaken = isSaveTaken(link), isWorkout = Workout.isWorkout(tracker)
+        let reads = link.direction == .read || link.direction == .both, isFilledIn = before?.reads == true
+        let today = healthToday, cal = clock.cal, kept = before.map(historyKept)
+        // Stopped, what waits isn't copied, and what was may be taken back.
+        let losing = change.stopCopying ? Set(queuedPast(of: uri).map(\.rkey) + (change.deleteCopied ? health.ledger.entry(uri).copied : [])) : []
+        let keptPicks = change.stopCopying ? before.flatMap { picksKept($0, losing: losing) } : before?.entry?.picked
         let write: (inout HealthDeviceEntry) -> Void = { entry in
             let isSameType = entry.metric == link.metric
+            // Before its receipt is replaced, which says when an entry of an
+            // earlier version was first read (26 §2.2).
+            if !reads {
+                entry.history = nil
+                entry.picked = nil
+            } else if !isFilledIn || !entry.syncHere || !isSameType {
+                entry.history = isWorkout ? nil : .standard(today: today, cal: cal)
+                entry.picked = nil
+            } else if isWorkout {
+                entry.picked = keptPicks
+            } else {
+                entry.history = change.stopCopying ? kept : HealthPast.history(of: entry, linkedAt: before?.link.linkedAt, today: today, cal: cal)
+            }
             entry.syncHere = true
             entry.metric = link.metric
             entry.savesHere = isSaveTaken
@@ -99,6 +128,13 @@ extension TrackerStore {
             // One for another type is none.
             var copy = change.stopCopying || !isSameType ? nil : entry.receipt?.copy
             if let consent = change.consent { copy = consent }
+            if let past = change.past, reads {
+                switch past {
+                case .days(let history): entry.history = history
+                case .workouts(let picked): entry.picked = picked.isEmpty ? nil : picked
+                }
+                copy = copy.map { HealthPast.cut($0, to: past) }
+            }
             if var asked = change.receiptRequest {
                 asked.copy = copy
                 entry.receipt = asked
@@ -118,6 +154,28 @@ extension TrackerStore {
         return true
     }
 
+    /// Takes out of what this device shows what is outside the range just
+    /// settled (26 §6.1). A day typed through Apple Health is read again, being
+    /// the person's own whatever the range is.
+    ///
+    /// - Returns: whether any row went.
+    private func keepRange(_ change: HealthApply, _ linked: HealthLinked) -> Bool {
+        let uri = linked.tracker.uri, overlay = health.overlay, first = healthFirstDay(linked)
+        func isInRange(_ row: EntryRef) -> Bool { !Analytics.precedes(row.value["date"]?.stringValue ?? "", first) }
+        guard linked.isWorkout else {
+            guard change.past != nil else { return false }
+            if let from = overlay.readFrom[uri], Analytics.precedes(from, first) { overlay.setReadFrom(uri, first) }
+            return overlay.keepRows(of: uri, where: isInRange)
+        }
+        guard change.past != nil || change.receiptRequest != nil else { return false }
+        healthSession.past.found[uri] = nil
+        healthSession.past.unanswered[uri] = nil
+        // Asked again, Apple Health may share a column or a route that it
+        // didn't: those from before the window are brought in once more.
+        let picked = change.receiptRequest == nil ? linked.entry?.picked ?? [] : []
+        return overlay.keepRows(of: uri) { isInRange($0) || picked.contains($0.rkey) }
+    }
+
     // MARK: In the record
 
     private func putHealthLink(_ link: HealthLink?, on tracker: RepoRecord) {
@@ -129,10 +187,16 @@ extension TrackerStore {
 
     /// Takes its queued copies out of the queue, each with its private part.
     /// One the drain has already sent can't be called back.
-    func purgeHealthPuts(of uri: String) {
-        guard let did, let tracker = currentTracker(uri) else { return }
-        let isWorkout = Workout.isWorkout(tracker), queued = outbox.ops(for: did)
-        let puts = queued.filter { isHealthPut($0, isWorkout: isWorkout) && $0.record?["tracker"]?.stringValue == uri }
+    ///
+    /// - Parameter isMeant: which of them; nil: all.
+    func purgeHealthPuts(of uri: String, where isMeant: ((OutboxOp) -> Bool)? = nil) {
+        guard let did else { return }
+        // Of one that is gone, only what the pass queued.
+        let isWorkout = currentTracker(uri).map(Workout.isWorkout) ?? true, queued = outbox.ops(for: did)
+        let puts = queued.filter { op in
+            guard isHealthPut(op, isWorkout: isWorkout), op.record?["tracker"]?.stringValue == uri else { return false }
+            return isMeant?(op) ?? true
+        }
         guard !puts.isEmpty else { return }
         let parts = queued.filter { op in puts.contains { op.isPart(of: $0) } }
         let gone = Set((puts + parts).map(\.id))
@@ -145,9 +209,26 @@ extension TrackerStore {
         for op in puts { journal.flushed(op, dropped: true) }
         for part in parts { dropHeldPart(part) }
         health.ledger.uncopied(Set(puts.map(\.rkey)), from: uri)
+        pastTakenOut(puts, of: uri)
+        // A past copy was never anything but new, so without it there is no row.
+        let past = Set(puts.filter(\.isPastCopy).map(\.rkey))
+        if !past.isEmpty {
+            dropEntries(of: uri) { past.contains($0.rkey) }
+            persist()
+        }
         bumpPending()
         health.log(.info, "health: \(puts.count) queued copies removed")
         reloadSoon()
+    }
+
+    /// Past copies taken out of the queue unsent weren't made after all: their
+    /// days may be copied again, and those done with begin after them (26
+    /// §4.5). A workout's key in the ledger says the same.
+    private func pastTakenOut(_ puts: [OutboxOp], of uri: String) {
+        let days = puts.filter(\.isPastCopy).compactMap { $0.record?["date"]?.stringValue }, cal = clock.cal
+        guard !days.isEmpty, let copy = health.device.entry(uri)?.receipt?.copy else { return }
+        let left = HealthPast.unsent(copy, days, cal: cal)
+        if left != copy { health.device.update(uri) { $0.receipt?.copy = left } }
     }
 
     /// The private part of a write that isn't sent: this device's copy of it
@@ -223,7 +304,7 @@ extension TrackerStore {
         guard isOurs || linked.reads else { return nil }
         let decision = HealthGate.publish(link: linked.link, source: linked.source, entry: linked.entry, tracker: healthFacts(tracker),
                                           day: record["date"]?.stringValue ?? "", mode: jsTruthy(record["backfill"]) ? .copyPast : .forward,
-                                          flags: health.flags)
+                                          rkey: op.rkey, flags: health.flags)
         if case .hold(let reason) = decision { return .drop(reason) }
         return isWithinSettings(op, of: tracker) ? nil : .drop(.widened)
     }
@@ -258,7 +339,10 @@ extension TrackerStore {
         }
         try? outbox.deleteIf(key: op.key, matching: op)
         journal.flushed(op, dropped: true)
-        if let uri = op.record?["tracker"]?.stringValue { health.ledger.uncopied([op.rkey], from: uri) }
+        if let uri = op.record?["tracker"]?.stringValue {
+            health.ledger.uncopied([op.rkey], from: uri)
+            pastTakenOut([op], of: uri)
+        }
         return parts.map(\.key)
     }
 

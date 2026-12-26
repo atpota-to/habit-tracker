@@ -23,7 +23,7 @@ export default function DeletePhotosSheet({ open, item, onClose, onConfirm, busy
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" full busy={busy} busyLabel="Deleting" onClick={onConfirm}>
+          <Button variant="primary" full data-final="" busy={busy} busyLabel="Deleting" onClick={onConfirm}>
             Delete the entry
           </Button>
         </>

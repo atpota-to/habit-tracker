@@ -31,7 +31,8 @@ import Testing
         #expect(w.shown(steps) == ["16 = 10050 auto", "18 = 8200 auto"])
         #expect(w.stored(steps).isEmpty && world.queued.isEmpty)
         #expect(store.snapshot.slices.entriesByTracker[steps.uri] == nil, "never in the account's file")
-        #expect(w.health.takeAsked() == ["days steps 2026-10-12 7"])
+        // The last days, then the newest year of its range.
+        #expect(w.health.takeAsked() == ["days steps 2026-10-12 7", "days steps 2025-10-19 365"])
         let row = store.readEntries(for: steps.uri)[1]
         #expect(row.rkey == deterministicEntryRkey(trackerUri: steps.uri, date: "2026-10-18"))
         #expect(row.value["visibility"] == "unlisted" && row.value["createdAt"] == "2026-10-18T12:00:00.000Z")
@@ -85,7 +86,8 @@ import Testing
         #expect(w.health.takeAsked().count == 2 && w.shown(steps).isEmpty)
         w.health.setLocked(false)
         await pass()
-        #expect(w.health.takeAsked() == ["days steps 2025-10-19 365"])
+        // What missed was for copying; the job's own year is only shown.
+        #expect(w.health.takeAsked() == ["days steps 2025-10-19 365", "days steps 2025-10-19 365"])
         #expect(w.shown(steps) == ["01 = 5 auto", "02 = 20 auto", "18 = 300 auto"])
         #expect(w.queued(steps) == ["02 = 20 auto", "18 = 300 auto"])
         // Once.
@@ -353,7 +355,8 @@ import Testing
         w.health.letGo()
         gate.open()
         await world.settle()
-        #expect(w.health.takeAsked() == ["days steps 2026-10-16 2"] && w.shown(steps).count == 3)
+        // And its range, once.
+        #expect(w.health.takeAsked() == ["days steps 2026-10-16 2", "days steps 2025-10-19 365"] && w.shown(steps).count == 3)
     }
 
     // MARK: The days before (step 7)
@@ -372,13 +375,20 @@ import Testing
         // A day that isn't there any more is no reason to delete in the past.
         #expect(w.queued(steps) == ["01 = 10 auto past", "17 = 170 auto past", "18 = 180 auto"])
         #expect(w.stored(steps) == ["01 = 10 auto past", "03 = 4", "04 = 8 auto", "17 = 170 auto past", "18 = 180 auto"])
+        // It is done once the host has them.
+        #expect(w.device.entry(steps.uri)?.receipt?.copy?.pastCopiedAt == nil)
+        world.network.isOnline = true
+        world.sync.set(online: true)
+        await world.flush()
+        store.continueHealthPast()
+        await world.settle { store.healthSession.past.task == nil }
         #expect(w.device.entry(steps.uri)?.receipt?.copy?.pastCopiedAt == "2026-10-18T19:20:00.000Z")
         #expect(store.tracker(byUri: steps.uri)?.tracker.health?.backfilledAt == "2026-10-18T19:20:00.000Z")
         // Never again, whatever changed.
         w.health.set("steps", "2026-10-02", 20)
         _ = w.health.takeAsked()
         await pass()
-        #expect(w.health.takeAsked() == ["days steps 2026-10-12 7"] && !w.queued(steps).contains("02 = 20 auto past"))
+        #expect(w.health.takeAsked() == ["days steps 2026-10-12 7"] && !w.stored(steps).contains("02 = 20 auto past"))
     }
 
     // MARK: Each apart
