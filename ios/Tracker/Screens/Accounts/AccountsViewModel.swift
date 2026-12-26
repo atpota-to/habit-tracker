@@ -163,7 +163,6 @@ import TrackerKit
         Task {
             let result = await auth.signOutAccount(account.did, discardClock: flow.discardsClock(of: account.did, at: now))
             if !result.ok, result.reason == "clock" { return flow.refusedForClock(account, at: .now) }
-            moved = .now
             flow.edited(listing)
         }
     }

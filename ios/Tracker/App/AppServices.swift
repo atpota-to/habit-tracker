@@ -86,6 +86,6 @@ struct AppServices {
 
     /// One account's posts, with their cards' pictures.
     func posts(of did: String) -> PostService {
-        PostService(agent: client.agent(as: did), transport: transport, ids: ids, clock: clock)
+        PostService(agent: client.agent, transport: transport, ids: ids, clock: clock)
     }
 }

@@ -88,7 +88,7 @@ struct ConfirmSheet<Details: View>: View {
             Button(confirm.label) {
                 // As it is now, not as it was when the button was drawn: a second
                 // press can come first.
-                guard !busy, !isRunning, wasRead else { return }
+                guard !busy, !isRunning else { return }
                 isRunning = true
                 Task {
                     await confirm.action()
