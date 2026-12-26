@@ -1110,11 +1110,12 @@ where it opens over D3.
 
 `initSpaces(oauthClient, did)` (`app/effects/useBoot.js`),
 `refreshSpaces({ force })` → `{ answered, listed }`,
-`ensurePersonalSpace()` → uri \| null, `createGroup({ name, description,
-members })` → uri \| null, `createGroupSteps(draft, resume?)` → `{ uri, failed:
-null \| 'space' \| 'members' \| 'name', pending, named, error }` (New group:
-says where it stopped and carries on from there, never toasts;
-`utils/spacesCreate.js`), `nameGroup(space, { name, description? })` → bool
+`ensurePersonalSpace()` → uri \| null, `createGroupSteps(draft, resume?)` →
+`{ uri, failed: null \| 'space' \| 'members' \| 'name', pending, named, error
+}` (says where it stopped and carries on from there, never toasts;
+`utils/spacesCreate.js`; New group and Start something together call it
+through `utils/groupMaking.js`, which keeps what was made between presses),
+`nameGroup(space, { name, description? })` → bool
 (a group whose name was never written), `loadSpaceLabel(space)` → name \|
 null (cached in `labelsBySpace`), `loadMembers(space)` → `[{ did, read, write
 }]` (`[]` when refused), `addMember(space, did, access = { read: true, write:
@@ -1131,8 +1132,8 @@ The personal space also holds the private parts of public form rows
 names their destination (`privatePartSpace()`, §2.10), and nothing but
 `ensurePersonalSpace` (a tracker's settings' Save and New tracker, when a
 column first goes private; NET) ever makes the space for them.
-`createGroup` adds members one at a time, so a mid-way failure leaves a
-half-made group; `createGroupSteps` is the one that reports it. The settings
+Members are added one at a time, so a mid-way failure leaves a half-made
+group, which the next press goes on with. The settings
 page and a group's page read `utils/spacesView.js`.
 
 ### 2.21 Dashboards (D-4: extra boards on Trackers)
