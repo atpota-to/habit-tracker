@@ -543,7 +543,7 @@ entries; guardrails (`entry.min/max`) have no editor.
 |---|---|
 | `setGoal(t, goal)` | write a complete `#goal`; build it with `utils/goalForm.js` (through `hooks/useGoalForm.js`) |
 | `clearGoal(t)` | |
-| read | `deriveGoalStatus(t, entriesFor(t.uri), { now })`; "is Save offered" with `goalEquals(a, b)`; the last N periods with `goalPeriods(t, entries, goal, 4)` (both `utils/trackerSettings.js`); words with `goalWords(t, goal)` and `paceWords(t, goal)` (`utils/goalText.js`) |
+| read | `deriveGoalStatus(t, entriesFor(t.uri), { now })`; "is Save offered" with `goalEquals(a, b)`; the last N periods with `goalPeriods(t, entries, goal, 4)` (both `utils/trackerSettings.js`); words with `goalWords(t, goal)` (`utils/goalText.js`) |
 
 ### 2.6 Areas (D-27: a folder with a page of its own)
 
@@ -2811,7 +2811,7 @@ check scripts (`check-tracker-models.mjs`, `check-social-models.mjs`).
 | `readings.js` | `trackerReading` (was `timeline.formatReading`: `3 of 8 today`, `14.2 of 20 km`; rename), `entryText` (export it), `runningTotal`, `notYetToday`, `soloFigure`, `figureFor`, `weekNumberFigures`, `quickInputFor` (was `laneInputFor`), `pickerBounds` (merge `laneScrub`, `QuickLogSheet` value bounds, `HistorySheet#pastBounds`, the `NumberEntryBar` span rule and exact typed capture), `fmtReal`, `fmtShort`, `itemReading` (AppView item) | `timeline.js`, `homeView.js`, `soloView.js`, `NumberDetail.jsx`, `NumberEntryBar.jsx`, `profileView.js`. Several have no screen caller now (`notYetToday`, `soloFigure`, `quickInputFor`): the screen models in §4.5 replaced them |
 | `kept.js` | `paceFor`, `keptOnDate` (fix: a project with linked steps reads `m.done`, which linked rows never carry; use `projectMilestoneStatus`), `keptOn`, `ledgerRows` (transpose to one row per tracker; keep the hidden per-cell text) | `timeline.js` |
 | `trackers.js` | `groupTracks`, `archivedTracks`, `matchesQuery`, `folderWords`, and the group-descriptor filter made explicit (`isSpaceDescriptor`, `trackerFolders`, §1.2) | `homeView.js` |
-| `goalText.js` | `goalLine(goal, scale, substrate)`, `goalClause`, `specLine`, `runOut`, `goalWords`, `paceWords`, `readTarget` | `mt/spec.js`, `soloView.js`, `trackSettingsView.js` |
+| `goalText.js` | `goalLine(goal, scale, substrate)`, `goalClause`, `specLine`, `runOut`, `goalWords`, `readTarget` | `mt/spec.js`, `soloView.js`, `trackSettingsView.js` |
 | `goalForm.js` | `goalFormFrom(goal, ctx)` and `goalFromForm(form, ctx)` (was `initForm`/`build`: time h:m to seconds, scaled targets, sum period and scope, mean period and rolling window, start value, deadline as noon UTC of its day, streak cadence and forgiving rate, limit), `reachAggFor`, `defaultAgg`, `PER_DAY`, `resolveBinding`, effective scale/unit/bounds, `bindingOptions`, kind labels | `GoalParamsForm.jsx`, `GoalPicker.jsx`, `GoalFieldBinding.jsx` |
 | `trackerDraft.js` | `EMPTY_DRAFT`, `buildFields(draft)` (**the only producer of `createTracker` fields**), `blockerFor`, `withDefaultGoal`, `presetFor`, the apply-preset rule, `draftFromSpec`, `specReadBack`, `emptyPreset`, `serializePresets`, `deserializePresets`, `cleanRating` (max 16 named steps), `serializeMilestones` (linked rows never carry `done`), category rules (max 64, 40 code points, unique, no blank), `NOTE_PRESET`, `OPTION_GROUPS` (minus `mark`), `optionForPreset`, `summaryLine`, `previewReading`, `namePlaceholder`, `previewPace` (keep `pace` and `label`, drop `y`), the all-time-goal rule | `CreateTrackerSheet.jsx`, `PresetEditor.jsx`, `RatingRangeEditor.jsx`, `ProjectMilestoneBuilder.jsx`, `TimeInputConfig.jsx`, `TimeConfigSettings.jsx`, `createView.js`. Merged since: `draftFromPreset` replaced `buildPresetFields` |
 | `dataset.js` | schema: `FIELD_TYPES`, `newField` (the draft row `gamePresets` emits), `slug`, `serializeFields`, `numericFieldKeys`, `detailOf`, `fieldsToRows`, `rollupsToRows`, `isValidExpr`, `serializeRollups`, `ratingOptions`, `SELECT_AT` (12); rows: `draftToFields`, `rowToDraft`, `blankDraft`, `fieldDisplay`, `fieldFigure`, `fieldHead`, `fieldKeyLine`, `rowLine`, `namingField`, `rollupAstsFor`, `astVars`, `rowRollup`, `bestPerField`, `bestByName`, `newestFirst`, `NUMERIC_FIELD_TYPES` (settled: with `toggle`; `MEASURE_FIELD_TYPES` without), weekly volume and headline measure, table vs line (4 columns) | `StructuredFieldBuilder.jsx`, `RollupEditor.jsx`, `StructuredSchemaSettings.jsx`, `FormComposerSheet.jsx`, `soloBodyView.js`, `StructuredDetail.jsx`. Required fields added since (`missingRequired`) |
@@ -2825,7 +2825,7 @@ check scripts (`check-tracker-models.mjs`, `check-social-models.mjs`).
 | `trackerSettings.js` | `goalEquals` (decides whether Save is offered), `goalScaleOf`, `goalMeasure`, `goalPeriod`, `goalPeriods`, `settingsSummary`, `firstEntryDay`, `plural`, `lockNote`, `fieldTypeWord`, `fieldDetail`, `rollupDetail`, `categoryRows` (counts, not tints), `configLine` | `trackSettingsView.js`, `TrackerSettings.jsx` |
 | `challengeView.js` | `clamp01`, `fmtDate`, `windowText`, `challengeWindow`, `heroReading`, `readingText`, `paceLine` (P9.2: `(v, status, lifecycle, now)`, drawn under your figure on the challenge and on Home's card), `valueFormatter`, `challengeCount` (was `leagueCount`; copy says league) | `leaguesView.js` |
 | `challenge.js` (existing) | `templateFromDraft`, `templateFromTracker`, template keys, `metricFor` (scale clamped 0..6), `compatibleTrackers` (new for D-3) | `CreateChallengeSheet.jsx`, `ChallengeDetailSheet.jsx` |
-| `feedItem.js` | `myFeedItems` (exclude unlisted), `runningItem`, `feedEntryText`, `feedDetailText`, `whoOf`, `trackOf`, `clockOf`, `isTextPayload`, `isNotes`, `feedItemFromRecords(entry, tracker, profile)`, one `feedItemFor` (drop the duplicate `logItemFor`), `stampOf`, `engagementWord` (says "noted"), the AppView-item-to-entry reshape from `publicTracks` | `feedTimeline.js`, `ActivityDetailSheet.jsx`, `homeView.js`, `soloBodyView.js`, `profileView.js`, `FeedView.jsx` |
+| `feedItem.js` | `myFeedItems` (exclude unlisted), `runningItem`, `feedEntryText`, `feedDetailText`, `whoOf`, `trackOf`, `isTextPayload`, `isNotes`, `feedItemFromRecords(entry, tracker, profile)`, one `feedItemFor` (drop the duplicate `logItemFor`), `engagementWord` (says "noted"), the AppView-item-to-entry reshape from `publicTracks` | `feedTimeline.js`, `ActivityDetailSheet.jsx`, `homeView.js`, `soloBodyView.js`, `profileView.js`, `FeedView.jsx` |
 | `levelText.js` | `levelWords({ level, title, progress })` → `{ head, xp, pct, into, span }` | `profileView.js` |
 | `notifications.js` | `TYPE_WORD`, `textFor(n)`, `targetFor(n)` (was `navigate`; return `{ kind, uri \| did }` and let the router decide), `groupByDay` | `NotificationsSheet.jsx` |
 | `shareTriggers.js` | `TRIGGERS`, `triggersFor(tracker)`, `every` clamp 1..365, unit words | `ShareSettings.jsx` |
@@ -2859,7 +2859,6 @@ check scripts (`check-tracker-models.mjs`, `check-social-models.mjs`).
 | `useBskyCompose(payload)` | budget, mention removal, `sendComposedPost`, then `markTrackerShared` | `BskyComposeSheet.jsx` |
 | `useTrackerDraft()` | patch, patchConfig, pickPreset, startConnect, submit (folder filing by `sameRepo`, refresh vs import) | `CreateTrackerSheet.jsx` |
 | `useGoalForm(ctx)` | re-init on `type`, `basis`, `key`, `scale`; every edit emits a whole goal | `GoalParamsForm.jsx` |
-| `useNumberEntry(tracker, entries)` (unreferenced, §7.4) | the amount picker state and the sum-goal write | `NumberEntryBar.jsx` |
 | `useArmedClock()` (unreferenced, §7.4) | running, else last used, else the only time tracker | `TracksTransport.jsx`, `ClockBar.jsx`, `ChooserPage.jsx` |
 | `useConnectionEditor(tracker, { onSaved, entryCount })` | connecting a measured amount patches `dimension`/`unitOverride` away and converts its goal, quick picks and `entry` min/max out of the base unit, and one at another precision moves the same to it (`trackerForm.js#rescaleAmount`) (the goal also rides `onSaved`'s `fields.goal`, which `useTrackerSettings.adoptConnection` follows); `editableConnection` on begin, `connectOffer`/`sourceLocked`, `connectionBlocker` (`blocker`), `cleanConnection`, `updateTracker` (a first connection's input method, unit and precision), `connectTracker`, then `backfillWithFeedback`; `useConnectionForm({ connection, scale, connectedAt })` is the form's reads (repo collections, sample fields, the debounced preview) | `TrackerSettings.jsx` |
 | `useCricketTurn(session)` | pending marks to field values, thrower swap | `CricketGrid.jsx` |
@@ -2893,10 +2892,10 @@ These modules are reached by no import from `src/main.jsx` (an esbuild walk,
 lazy screens included; checked at the commit at the top of this file). They
 are kept for the reason given, and the check scripts bundle them so a broken
 import shows: `scripts/check-tracker-models.mjs` imports `utils/num.js`,
-`utils/folders.js` and `utils/spec.js` and bundles `useNumberEntry` and
-`useArmedClock`; `scripts/check-social-models.mjs` imports
-`utils/presetShape.js` and bundles the rest through its `SALVAGE` array. Take
-a module off once a screen imports it, or delete it with its checks.
+`utils/folders.js` and `utils/spec.js` and bundles `useArmedClock`;
+`scripts/check-social-models.mjs` imports `utils/presetShape.js` and bundles
+the rest through its `SALVAGE` array. Take a module off once a screen imports
+it, or delete it with its checks.
 
 | Module | Why it's kept |
 |---|---|
@@ -2904,7 +2903,6 @@ a module off once a screen imports it, or delete it with its checks.
 | `hooks/useEscapeClose.js` | a capture-phase Escape; fold into `Sheet`/`Dialog` or delete |
 | `hooks/useKeyboardInset.js` | `--kb` on `<html>`, if a screen needs cards above a phone keyboard |
 | `hooks/useArmedClock.js` (and `utils/clock.js#armedClockTracker`) | "Start the last clock" (§6.5, a gap) |
-| `hooks/useNumberEntry.js` | the legacy amount picker's state (the log sheet uses `trackerPageLog.js`) |
 | `utils/num.js`, `utils/presetShape.js` | no caller |
 | `utils/spec.js` | paste-a-spec, dropped from New tracker and settings |
 

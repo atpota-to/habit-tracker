@@ -769,7 +769,6 @@ await group('a measured Run: readings, the page, goals and words', () => {
     const posts = { uri: 'at://did:plc:me/to.atpota.tracker.number/p', substrate: 'number', value: { name: 'Posts', inputMethod: 'value', unit: 'posts', scale: 0, connection: { collection: 'app.bsky.feed.post', metric: 'count' } } }
     eq(GT.goalWords(posts, { type: 'reach', aggregation: 'sum', period: 'week', targetValue: 1 }), 'Reach 1 post · in total · every week', 'one post')
     eq(GT.goalWords(posts, { type: 'range', min: 1, max: 1000 }), `Between 1 post and ${(1000).toLocaleString()} posts`, 'from one post')
-    eq(GT.paceWords(run, run.value.goal), '2.86 km a day', 'a sum goal per day')
     eq(GT.specLine(run, { goal: false }), 'Number · an amount · km', 'the spec line names the reader’s unit')
     const sum = R.runningTotal(run, es, '2026-10-17', now)
     eq(sum.text, '14.10 of 20 this week', 'a running total keeps its unitless shape')

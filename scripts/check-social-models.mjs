@@ -72,8 +72,6 @@ import {
   feedDetailText,
   whoOf,
   trackOf,
-  clockOf,
-  stampOf,
   engagementWord,
   feedItemFor,
   feedItemFromRecords,
@@ -883,8 +881,6 @@ group('feedItem · readings, pinned', () => {
   ok(feedDetailText(byId.t1) === 'Papers' && feedDetailText(byId.r2) === 'Canal loop', 'a category; a note')
   ok(whoOf({ actorDid: DID }, DID) === 'you' && whoOf({ actorHandle: 'mira.test' }) === '@mira.test' && whoOf({ actorName: 'Mira' }) === 'Mira' && whoOf({}) === 'someone', 'whoOf')
   ok(trackOf(byId.t1) === 'Reading · Papers' && trackOf(byId.g1) === 'Garden log' && trackOf({}) === 'a tracker', 'trackOf')
-  ok(clockOf(byId.t1) === '18:00' && clockOf(byId.r2) === '07:40' && clockOf({}) === '', 'clockOf: the start of a session, else when it was written')
-  ok(stampOf(at(17, 7, 40)) === 'Sat 07:40' && stampOf('nope') === '', 'stampOf')
   ok(engagementWord({ likeCount: 2, commentCount: 1 }) === '2 likes · 1 reply' && engagementWord({ likeCount: 1, commentCount: 3 }) === '1 like · 3 replies' && engagementWord({}) === '', 'engagementWord says likes')
   ok(isTextPayload(byId.g1) && isTextPayload(byId.l1) && !isTextPayload(byId.r2), 'isTextPayload')
   ok(isNotes(byId.g1) && isNotes(ms) && isNotes({ substrate: 'game' }) && !isNotes(byId.t1) && !isNotes(byId.r2), 'isNotes')
