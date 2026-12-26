@@ -110,9 +110,11 @@ Title `How far back?`. No description. The parts, top to bottom:
    - title: `Also copy the earlier days` · `Also copy the earlier sessions` ·
      `Also copy the {214 runs}`;
    - description: `From {3 Feb 2019}. Left off, they stay on {this iPhone}.
-     They’re copied while the app is open.`
+     They’re copied while the app is open.` (`{1 run}`: `…, it stays on {this
+     iPhone}. It’s copied while the app is open.`)
 
-   Choosing an earlier first day turns it off again: it was ticked for less.
+   Choosing an earlier first day turns it off again: it was ticked for less. So
+   does a choice with no box: it never comes back ticked.
    Under it one privacy note, the copy step's own. Public repo:
    `PrivacyNote(kind: .offProfile)` `Copied figures are public data, like an
    unlisted link.`, then `TrackerForm.routePublicWords(system:)` where the scope
@@ -149,7 +151,7 @@ box is above the list so that 4,000 rows don't hide it.
   |---|---|
   | new to the tracker, or brought in and shown only here | can be ticked |
   | copied, from a file, on another device, or logged by hand that day | `Already here.`, unticked, disabled |
-  | another tracker of yours holds it | `Already in {Cycling}.`, unticked, disabled |
+  | another tracker of yours holds it | `Already in {Cycling}.` (one with no name: `Already in another tracker.`), unticked, disabled |
   | copied from here and then deleted in the app | `You deleted it here.`, unticked, disabled |
   | this app saved it, another sport, no start, nothing the tracker has a column for, or a second record of a run listed above | not listed |
 
@@ -196,6 +198,8 @@ that applies:
 | ticked workouts not all shown yet | `{164 earlier runs} left to bring in. They’re read while the app is open.` |
 | copying, held back by the host | `{1,250 earlier days} left to copy in. Your host limits how much can be saved at a time. It goes on at about {15:40} if [App name] is still open.` (tomorrow, or another day: as `AccountDeletionWords.limit` puts it) |
 | copying | `{1,250 earlier days} left to copy in. They’re copied while the app is open.` |
+
+With one left, `It’s read` and `It’s copied`.
 
 While past copies are agreed and not all made, there is one more action, after
 `Change how far back`: `Stop copying earlier {days}`. It does so at once, toasts
@@ -679,7 +683,7 @@ measured (`meditated`, `workedOut`, `brushedTeeth`) read the same way.
    queued copies it no longer covers leave the outbox at once.
 7. **The copy step's own box** (`Also copy the {214 days} already here`) stays for
    someone who turns copying on later, now always ending `They’re copied while the
-   app is open.` A workout tracker's agrees to `pastFrom` = the first day shown in
+   app is open.` (one: `It’s copied`). A workout tracker's agrees to `pastFrom` = the first day shown in
    its window and `picked` = the ticked ones shown from before it, not to every run
    since the oldest of them. The flow is given both (`firstDayHere`, `pickedHere`).
 8. **Asked again** as today: another type, sport, repo, a wider scope, or a newer
@@ -949,6 +953,7 @@ static func pastRow(_ standing: HealthPastWorkout.Standing) -> String?
 static func pastUnread(_ p: HealthPreset) -> String                    // the list couldn't be read
 static func pastNothing(_ step: HealthPastStep, _ p: HealthPreset, _ c: Context) -> String   // §1.4's one line
 static let pastNoAnswer: String                                        // the error toast
+static func pastStopped(_ p: HealthPreset?) -> String                  // `stopHealthPast`'s toast
 static func copyingRow(_ p: HealthPreset, past: HealthPastStep?, _ c: Context) -> HealthRowWords       // §1.5
 
 // HealthSource

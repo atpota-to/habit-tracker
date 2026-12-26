@@ -5,7 +5,7 @@
 import Foundation
 
 public struct HealthFirstFigures: Sendable, Hashable {
-    /// The seven days ending today.
+    /// The seven days ending today, less those before the first it fills in.
     public struct Week: Sendable, Hashable {
         /// Real amounts, nil for a day with none; a time tracker's are seconds.
         public var values: [Double?]
@@ -22,8 +22,8 @@ public struct HealthFirstFigures: Sendable, Hashable {
 
     /// - Parameter entries: with Apple Health's among them
     ///   (`TrackerStore.readEntries`).
-    /// - Parameter since: the first day it fills in from (26 §1.5); nil: it
-    ///   isn't said.
+    /// - Parameter since: the first day it fills in from (26 §1.5): one before
+    ///   it has no bar and no word, rather than "none". nil: it isn't said.
     public init(_ t: TrackerRef, entries: [EntryRef], now: Date, cal: JSCalendar, locale: Locale, viewer: UnitsViewer,
                 since: String? = nil) {
         func newest(_ rows: [EntryRef]) -> String? {
@@ -36,6 +36,7 @@ public struct HealthFirstFigures: Sendable, Hashable {
         }
         let today = cal.dayKey(now), isTimed = t.substrate == .time, model = CheckinModel(cal: cal)
         let days = (0 ..< 7).reversed().compactMap { model.addDays(today, Double(-$0)) }
+            .filter { day in since.map { !Analytics.precedes(day, $0) } ?? true }
         let byDay = Dictionary(grouping: entries) { $0.pageDay ?? "" }
         func words(_ day: String) -> String? {
             guard let rows = byDay[day] else { return nil }

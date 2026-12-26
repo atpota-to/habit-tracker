@@ -265,18 +265,11 @@ extension HealthWords {
         list(keys.compactMap { key in Workout.fields.first { $0.key.rawValue == key }?.label.lowercased() })
     }
 
-    private static func capitalized(_ word: String) -> String { word.prefix(1).uppercased() + word.dropFirst() }
-
-    /// The box for the days this device already shows; `far`: a workout
-    /// tracker's go back more than 30 days, so copying them takes the app open.
-    public static func copyPast(_ p: HealthPreset, count n: Int, from: String, far: Bool = false,
-                                _ dates: DateWords) -> HealthCardWords {
-        let what = if let sport = p.sport { workouts(n, sport) }
-        else if p.isEvent { count(n, "session", "sessions") }
-        else { count(n, "day", "days") }
-        return HealthCardWords(title: "Also copy the \(what) already here",
-                               description: "From \(date(from, .dayMonthShort, dates)). Left off, copying starts today."
-                                   + (far ? " They’re copied while the app is open." : ""))
+    /// The box for the days this device already shows, which are copied while
+    /// the app is open (26 §4).
+    public static func copyPast(_ p: HealthPreset, count n: Int, from: String, _ c: Context) -> HealthCardWords {
+        HealthCardWords(title: "Also copy the \(pastCount(n, p)) already here",
+                        description: "From \(day(from, c)). Left off, copying starts today. \(whileOpen("copied", n))")
     }
 
     public static func keepOnDevice(_ device: DeviceWord) -> String { "Keep on \(self.device(device))" }
@@ -404,7 +397,7 @@ extension HealthWords {
 
     /// `from`: the first local day it shares.
     public static func limited(_ p: HealthPreset, from: String, _ c: Context) -> String {
-        "Apple Health shares your \(plural(p)) from \(date(from, .dayMonthShort, c.dates)), so earlier days stay blank. To share more, change it in \(settingsPath)."
+        "Apple Health shares your \(plural(p)) from \(day(from, c)), so earlier days stay blank. To share more, change it in \(settingsPath)."
     }
 
     /// Under `savesRow` · "Not allowed", once it is linked.
