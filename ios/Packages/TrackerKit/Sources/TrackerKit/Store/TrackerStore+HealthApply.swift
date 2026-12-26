@@ -103,6 +103,9 @@ extension TrackerStore {
         let isLocal = change.linkIn == .device, isSaveTaken = isSaveTaken(link), isWorkout = Workout.isWorkout(tracker)
         let reads = link.direction == .read || link.direction == .both, isFilledIn = before?.reads == true
         let today = healthToday, cal = clock.cal, kept = before.map(historyKept)
+        // Stopped, what waits isn't copied, and what was may be taken back.
+        let losing = change.stopCopying ? Set(queuedPast(of: uri).map(\.rkey) + (change.deleteCopied ? health.ledger.entry(uri).copied : [])) : []
+        let keptPicks = change.stopCopying ? before.flatMap { picksKept($0, losing: losing) } : before?.entry?.picked
         let write: (inout HealthDeviceEntry) -> Void = { entry in
             let isSameType = entry.metric == link.metric
             // Before its receipt is replaced, which says when an entry of an
@@ -113,7 +116,9 @@ extension TrackerStore {
             } else if !isFilledIn || !entry.syncHere || !isSameType {
                 entry.history = isWorkout ? nil : .standard(today: today, cal: cal)
                 entry.picked = nil
-            } else if !isWorkout {
+            } else if isWorkout {
+                entry.picked = keptPicks
+            } else {
                 entry.history = change.stopCopying ? kept : HealthPast.history(of: entry, linkedAt: before?.link.linkedAt, today: today, cal: cal)
             }
             entry.syncHere = true

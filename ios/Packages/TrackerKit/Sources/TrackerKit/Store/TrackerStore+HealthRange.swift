@@ -41,6 +41,27 @@ extension TrackerStore {
         return Analytics.precedes(first, history.firstDay) ? .from(first) : history
     }
 
+    /// The same of a workout tracker, whose window begins earlier for the
+    /// copying: those shown here from before the window it goes back to are
+    /// picked ones from here on.
+    ///
+    /// - Parameter copies: rows the tracker is about to lose, which show here
+    ///   instead.
+    func picksKept(_ linked: HealthLinked, losing copies: Set<String>) -> Set<String>? {
+        let picked = linked.entry?.picked
+        guard linked.isWorkout else { return picked }
+        var stopped = linked
+        stopped.entry?.receipt?.copy = nil
+        let first = healthFirstDay(linked), start = healthFirstDay(stopped)
+        guard Analytics.precedes(first, start) else { return picked }
+        let uri = linked.tracker.uri, stored = Set(entries(for: uri).map(\.rkey)).subtracting(copies)
+        let here = readEntries(for: uri).filter { row in
+            guard let day = row.value["date"]?.stringValue, !stored.contains(row.rkey) else { return false }
+            return Analytics.precedes(day, start) && !Analytics.precedes(day, first)
+        }.map(\.rkey)
+        return here.isEmpty ? picked : (picked ?? []).union(here)
+    }
+
     /// Those of some days it shows: from its first day on, and any day typed
     /// through Apple Health, which is the person's own log.
     func inHealthRange(_ days: Set<String>, of linked: HealthLinked) -> Set<String> {

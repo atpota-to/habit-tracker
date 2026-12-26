@@ -40,19 +40,12 @@ public extension TrackerStore {
         guard let linked = healthLinked(trackerURI), let copy = linked.entry?.receipt?.copy else { return }
         let waiting = Set(queuedPast(of: trackerURI).map(\.rkey)), stored = Set(entries(for: trackerURI).map(\.rkey)).subtracting(waiting)
         // What it was to copy from before its range, or before its link, is
-        // shown still: of a workout tracker, as picked ones.
-        let first = healthFirstDay(linked), history = linked.isWorkout ? nil : historyKept(linked)
+        // shown still.
+        let history = linked.isWorkout ? nil : historyKept(linked), picked = picksKept(linked, losing: waiting)
         health.device.update(trackerURI) {
             $0.history = history
+            $0.picked = picked
             $0.receipt?.copy = HealthPast.stopped(copy, stored: stored)
-        }
-        if linked.isWorkout, let now = healthLinked(trackerURI) {
-            let start = healthFirstDay(now)
-            let here = readEntries(for: trackerURI).filter { row in
-                guard let day = row.value["date"]?.stringValue, !stored.contains(row.rkey) else { return false }
-                return Analytics.precedes(day, start) && !Analytics.precedes(day, first)
-            }.map(\.rkey)
-            if !here.isEmpty { health.device.update(trackerURI) { $0.picked = ($0.picked ?? []).union(here) } }
         }
         purgeHealthPast(of: trackerURI)
         healthPastRevision += 1

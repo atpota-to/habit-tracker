@@ -394,6 +394,24 @@ import Testing
         #expect(step.was?.picked == [key(a), key(early)] && step.was?.stored.isEmpty == true)
     }
 
+    /// "Stop copying": what is shown stays as far back as it went, the copies
+    /// taken back too.
+    @Test(arguments: [false, true])
+    func copyingTurnedOff(_ deleted: Bool) async {
+        await world.signInThenOffline()
+        let a = run("A", "2020-05-05"), early = run("early", "2026-09-10"), t = running(picks: [a], copying: true, pastFrom: "2026-09-01")
+        w.health.setWorkouts([a, early, run("before", "2026-08-31")])
+        goOnline()
+        await pass()
+        await world.flush()
+        #expect(stored(t).count == 2 && world.queued.isEmpty)
+        store.applyHealth(HealthApply(choice: Self.choice, linkIn: .record, stopCopying: true, deleteCopied: deleted), to: t.uri)
+        await done()
+        await world.flush()
+        #expect(days(shown(t)) == ["2020-05-05", "2026-09-10"] && stored(t).count == (deleted ? 0 : 2) && copy(t) == nil)
+        #expect(world.host.records(did: V.me, collection: "\(V.ns).entry").count == (deleted ? 0 : 2))
+    }
+
     // MARK: The view
 
     private func place(_ rows: [RepoRecord]?) -> Int { (rows ?? []).withUnsafeBufferPointer { Int(bitPattern: $0.baseAddress) } }

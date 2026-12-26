@@ -272,7 +272,7 @@ It can be changed in the tracker's settings.
 | What may be copied of the past | the entry's `receipt.copy` | `copyPast` and `pastFrom` as today; for ticked workouts `"picked": [...]`, rkeys, sorted, only when there are any |
 | Down to which day it has been copied | the same | `"pastDone": "2024-03-01"`: days from it on are done with, days and sessions only |
 | How far the past has been read | `health-overlay.json` | `"readFrom": { uri: "2024-12-27" }`: every day from it on has been read |
-| What its rows were read for | the same | `"readFor": { uri: { metric, sport, unit, scale, dimension, columns } }`, beside today's `routes` |
+| What its rows were read for | the same | `"readFor": { uri: { metric, sport, unit, scale, dimension, columns, routes } }`, beside today's `routes`, which are where the shown lines came from |
 | The figures themselves, copied and deleted keys, figures held | as today (`health-overlay.json`, `health-workouts.json`) | |
 | Where the job stands, the host's pause, the found workouts | memory | |
 
@@ -311,7 +311,9 @@ of them are 80 KB, twice with the consent's.
 Unlinking, *Stop filling in* and another type clear `history`, `picked`,
 `readFrom`, `readFor` and the consent; another sport clears `picked` and the
 consent's `picked`; both wherever the change was made. *Stop copying* clears the
-consent and leaves the range. Sign-out (`removeAll(did:)`), *Stop everything* and
+consent and leaves the range: where the copying began before it (a challenge's
+start, days agreed to before a workout tracker was linked), `history` moves down to
+there, and the workouts shown from before the link are `picked` from then on. Sign-out (`removeAll(did:)`), *Stop everything* and
 account deletion (`eraseHealth`) clear the files' rows for the account, these keys
 with them: nothing is added to `docs/design/account-deletion.md`'s table. A
 reinstall starts with none, and the take-over's step asks again.
@@ -570,12 +572,12 @@ the past is believed only when `firstDay`, asked again then, still gives a day:
 else the type may have been refused since, and nothing changes.
 
 **A change that names older days** (`named`) moves `readFrom` up to the day after
-the newest of them, and the job reads down from there again. That is on disk at
-once, so a wake in the background loses nothing.
+the newest of them, and the job reads down from there again. When it names a day
+from before the last seven, or something was deleted, that is on disk at once, so a
+wake in the background loses nothing.
 
 **Rows are for the tracker they were read for.** After every load and every edit
-of a tracker, and before a copy, `readFor` and `routes` are compared with the
-tracker as it is. Where they differ, a tracker of days or sessions loses its rows
+of a tracker, and before a copy, `readFor` is compared with the tracker as it is. Where they differ, a tracker of days or sessions loses its rows
 here and its `readFrom`, and all of the range is read again; a workout tracker:
 §3.6. This is `healthFollows`, called for a load as for an edit.
 
@@ -679,8 +681,9 @@ measured (`meditated`, `workedOut`, `brushedTeeth`) read the same way.
 6. **Narrowing cuts it** (`cut`): `pastFrom` moves up to the new first day, and
    `copyPast` goes once that is on or after `from`; `picked` keeps only what is
    still chosen. Copies stay. **`Stop copying earlier {days}`** (`stopped`):
-   `copyPast` and `pastFrom` go, and `picked` keeps only what is stored. In both,
-   queued copies it no longer covers leave the outbox at once.
+   `copyPast` and `pastFrom` go, and `picked` keeps only what is stored. What was
+   shown stays shown (§2.3). In both, queued copies it no longer covers leave the
+   outbox at once.
 7. **The copy step's own box** (`Also copy the {214 days} already here`) stays for
    someone who turns copying on later, now always ending `They’re copied while the
    app is open.` (one: `It’s copied`). A workout tracker's agrees to `pastFrom` = the first day shown in
@@ -785,8 +788,9 @@ comes after that is dropped.
 there is work.
 
 `continueHealthPast()` starts it unless it runs. It is called at the end of
-`reconcileRecentDays`, after `applyHealth`'s own pass, when a hold is let go and
-when a pause ends. The job runs while the account is the same (`generation`),
+`reconcileRecentDays`, after `applyHealth`'s own pass, after a change that named
+older days or saved routes, once a tracker that was edited or unarchived has been
+read again, after a stop, when a hold is let go and when a pause ends. The job runs while the account is the same (`generation`),
 `mayWrite(did)`, the app is in front (`health.isInFront`, there already), and any
 tracker has a step to do. It gives each tracker that reads here one step in turn,
 the first that applies:
@@ -809,8 +813,10 @@ the first that applies:
    newest 50 rows shown here from before `pastDone`, else `copy.from` (workouts:
    `copy.from`), that no stored row, `ledger.copied` or `ledger.sameAs` holds and
    the gate allows. **They are read again first**: days and sessions as `past` days
-   of a pass, workouts by one query over their span. What comes back is shown and
-   copied; what doesn't, goes from here. An empty answer that isn't believed (§3.5)
+   of a pass, workouts by one query over their span, and the route of each that is
+   shown with one. What comes back is shown and copied; what doesn't, goes from here.
+   A day that Apple Health shares no longer (its limit moved) can't be read again, so
+   it isn't copied, and holds nothing up. An empty answer that isn't believed (§3.5)
    changes nothing, and the tracker waits. Days and sessions go through `enqueueBatch` with
    `HealthDerivation.record(…, backfill: true)`; workouts through one
    `importWorkouts`, as `copyWorkouts` prepares them (no `hr` or `hrMax`, private
@@ -819,7 +825,8 @@ the first that applies:
 
 A tracker's past is copied (`healthPastCopied`, as today) when there is no slice
 left before `pastFrom`, or no agreed pick that Apple Health gives is missing, and
-`toCopy` is empty.
+`toCopy` is empty: so once the host has the last lot. Rows shown from before the
+range, which were there to be copied, then go from the overlay: the tracker has them.
 
 This takes the place of `copyHealthPast` and of the past half of `copyWorkouts`: a
 pass itself copies only what is on or after `from`.
