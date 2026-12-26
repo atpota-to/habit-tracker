@@ -1443,7 +1443,7 @@ elsewhere), read as their own list, never through the entries' grouping.
 `loadSpaceChallengeField(oauthClient, space, substrate)` is the group
 standings source; `readAcrossMembers` (BFF `/spaces/read`) reads other
 members' repos; `probeSupport`/`resetSupportCache` own the cached capability
-probe (`tracker-spaces-support`, a "no" expires after 24 h). Pure and safe
+probe (`tracker-spaces-support-<did>`, one for each account; a "no" expires after 24 h). Pure and safe
 anywhere: `isOwnSpace(spaceUri, did)`.
 
 ### 3.14 Images (`utils/images.js`, NET)
@@ -2234,7 +2234,7 @@ sessionStorage when localStorage refuses, §5.7),
 `tracker-backend-profile-<did>` (the last confirmed profile and capabilities,
 for an offline launch), `tracker-pending-ref`, `ui-theme` (the theme cache),
 `tracker-cache-v2-<did>` (snapshot), `tracker-notif-seen-<did>`,
-`tracker-spaces-<did>`, `tracker-spaces-support`, `tracker-share-<did>`,
+`tracker-spaces-<did>`, `tracker-spaces-support-<did>`, `tracker-share-<did>`,
 `tracker-appview-url`, `tracker-plc-directory-url`, `tracker-last-clock`, the
 device check-in keys (`tracker-checkin-device-<did>`,
 `tracker-checkin-later-<did>`, `tracker-home-letgo-<did>`,

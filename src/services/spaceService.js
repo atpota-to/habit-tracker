@@ -16,7 +16,10 @@ import { generateTid } from '../utils/tid.js'
 import { eachCursor, rowsOf } from '../utils/eachCursor.js'
 import { TRACKER_COLLECTIONS, TRACKER_SUBSTRATES, byEntryTime } from './trackerService.js'
 
+// One account's host may serve spaces and the next one's not, so what a probe
+// heard is kept for each account.
 const SUPPORT_KEY = 'tracker-spaces-support'
+const supportKey = (did) => `${SUPPORT_KEY}-${did}`
 
 // Error codes a PDS returns when it simply doesn't implement Spaces, as opposed
 // to implementing them and refusing this particular request.
@@ -36,7 +39,8 @@ function looksUnsupported(err) {
 
 // ---- capability detection ----
 
-let _supportCache = null
+const _supportCache = new Map() // DID → true | false, heard or read by this page
+let _supportGen = 0 // bumped when one is forgotten: a probe still out must not write it back
 
 // A "no" is only true until the host ships support, and Spaces are rolling out
 // right now — so a negative answer expires and we ask again. A "yes" doesn't
@@ -44,28 +48,32 @@ let _supportCache = null
 // does the call simply fails and the UI degrades.
 const NO_TTL_MS = 24 * 60 * 60 * 1000
 
-function readCachedSupport() {
-  if (_supportCache !== null) return _supportCache
+function readCachedSupport(did) {
+  if (_supportCache.has(did)) return _supportCache.get(did)
+  let known = null
   try {
-    const raw = JSON.parse(localStorage.getItem(SUPPORT_KEY) || 'null')
-    if (raw?.v === true) return (_supportCache = true)
-    if (raw?.v === false && Date.now() - (raw.at || 0) < NO_TTL_MS) return (_supportCache = false)
+    const raw = JSON.parse(localStorage.getItem(supportKey(did)) || 'null')
+    if (raw?.v === true) known = true
+    else if (raw?.v === false && Date.now() - (raw.at || 0) < NO_TTL_MS) known = false
   } catch {}
-  return null
+  if (known !== null) _supportCache.set(did, known)
+  return known
 }
 
-function cacheSupport(value) {
-  _supportCache = value
+function cacheSupport(did, value) {
+  _supportCache.set(did, value)
   try {
-    localStorage.setItem(SUPPORT_KEY, JSON.stringify({ v: value, at: Date.now() }))
+    localStorage.setItem(supportKey(did), JSON.stringify({ v: value, at: Date.now() }))
   } catch {}
 }
 
-/** Forget the cached probe (after sign-out, or when the user asks to re-check). */
-export function resetSupportCache() {
-  _supportCache = null
+/** Forget what `did`'s host was heard to serve (it signed out here, or left the device). */
+export function resetSupportCache(did) {
+  _supportGen++
+  _supportCache.delete(did)
   try {
-    localStorage.removeItem(SUPPORT_KEY)
+    localStorage.removeItem(supportKey(did))
+    localStorage.removeItem(SUPPORT_KEY) // one for the whole device, as builds before this kept it
   } catch {}
 }
 
@@ -75,26 +83,28 @@ export function resetSupportCache() {
  * Two gates, both of which must pass: the backend has to have requested the
  * `space:` OAuth grants (otherwise every call fails on scope no matter what the
  * PDS supports), and the PDS has to answer `listSpaces`. The probe result is
- * cached in localStorage so the app doesn't pay a round-trip on every paint.
+ * cached in localStorage for `did` so the app doesn't pay a round-trip on
+ * every paint.
  *
  * Returns { supported, reason } — `reason` is 'backend' | 'pds' | null.
  */
-export async function probeSupport(oauthClient, { force = false } = {}) {
+export async function probeSupport(oauthClient, did, { force = false } = {}) {
   if (!oauthClient?.agent) return { supported: false, reason: 'backend' }
   if (oauthClient.capabilities?.spaces !== true) return { supported: false, reason: 'backend' }
 
   if (!force) {
-    const cached = readCachedSupport()
+    const cached = readCachedSupport(did)
     if (cached !== null) return { supported: cached, reason: cached ? null : 'pds' }
   }
 
+  const g = _supportGen
   try {
     await oauthClient.agent.com.atproto.space.listSpaces({ limit: 1 })
-    cacheSupport(true)
+    if (g === _supportGen) cacheSupport(did, true)
     return { supported: true, reason: null }
   } catch (err) {
     if (looksUnsupported(err)) {
-      cacheSupport(false)
+      if (g === _supportGen) cacheSupport(did, false)
       return { supported: false, reason: 'pds' }
     }
     // Anything else (offline, a 5xx, an expired session) is not evidence either

@@ -18,6 +18,9 @@
  *     nothing still on its way puts them back
  *   hooks/useChallengeRecord.js   a group's challenge has one copy, the
  *     group's own read: its page says what its lists say
+ *   state/spaceStore.js, services/spaceService.js   what one account's host
+ *     serves is not another's answer, and a group with no name, or one whose
+ *     name couldn't be read, is asked again
  *   services/feedService.js   a follow that couldn't be looked up is not
  *     known, never no
  *   hooks/useHomeFriends.js, useChallengeBlocks.js   someone you blocked is
@@ -142,6 +145,7 @@ async function quietly(fn) {
 const ME = 'did:plc:me'
 const MIRA = 'did:plc:mira'
 const SAM = 'did:plc:sam'
+const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms))
 const HOST = 'https://pds.test'
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 const page = (body, status = 200, type = 'text/html') => new Response(body, { status, headers: { 'content-type': type } })
@@ -175,7 +179,7 @@ function agentThrough(host) {
     com: {
       atproto: {
         repo: { getRecord: call('GET', 'com.atproto.repo.getRecord'), listRecords: call('GET', 'com.atproto.repo.listRecords'), putRecord: call('POST', 'com.atproto.repo.putRecord') },
-        space: { getRecord: call('GET', 'com.atproto.space.getRecord'), listRecords: call('GET', 'com.atproto.space.listRecords'), deleteRecord: call('POST', 'com.atproto.space.deleteRecord') },
+        space: { listSpaces: call('GET', 'com.atproto.space.listSpaces'), getRecord: call('GET', 'com.atproto.space.getRecord'), listRecords: call('GET', 'com.atproto.space.listRecords'), deleteRecord: call('POST', 'com.atproto.space.deleteRecord') },
       },
     },
   }
@@ -533,9 +537,86 @@ await check('a group’s challenge is what the group’s last read says, on its 
   eq(Read.readState(other), 'unreachable')
 })
 
+/* ------------------------------------------------- spaces on this device */
+
+const LISTED = { listSpaces: () => json({ spaces: [{ uri: GROUP }] }) }
+const spacesClient = (answer, readSpace = async () => ({ records: [], members: [], partial: false })) => ({ agent: agentThrough(answer), capabilities: { spaces: true }, readSpace })
+
+await check('one account’s host serving spaces says nothing of the next one’s', async () => {
+  // The device-wide answer an earlier build kept.
+  const all = device({ 'tracker-spaces-support': JSON.stringify({ v: true, at: Date.now() }) })
+  const yes = spacesClient(LISTED.listSpaces)
+  const no = spacesClient(() => json({ error: 'MethodNotImplemented' }, 501))
+  try {
+    const signIn = async (client, did) => {
+      const S = await load('src/state/spaceStore.js')
+      await S.initSpaces(client, did)
+      return S
+    }
+    eq((await signIn(yes, ME)).getSpaceState().supported, true)
+    // A switch opens the page anew as the other account; then back.
+    eq((await signIn(no, MIRA)).getSpaceState().supported, false, 'after a switch')
+    const back = await signIn(yes, ME)
+    eq(back.getSpaceState().supported, true, 'and back')
+    // Signing out with a check still out: its answer isn't kept.
+    let answer
+    const slow = spacesClient(() => new Promise((r) => (answer = () => r(LISTED.listSpaces()))))
+    const S = await signIn(yes, ME)
+    const S2 = await load('src/state/spaceStore.js')
+    all.delete(`tracker-spaces-support-${ME}`)
+    const waiting = S2.initSpaces(slow, ME)
+    await tick()
+    S2.resetSpaces({ forgetCache: true })
+    answer()
+    await waiting
+    eq([...all.keys()].filter((k) => k.startsWith('tracker-spaces') && !k.includes(MIRA)), [], 'nothing of the one signed out')
+    S.forgetSpacesCacheOf(MIRA)
+    eq([...all.keys()].filter((k) => k.startsWith('tracker-spaces')), [], 'nor of one taken off the device')
+  } finally {
+    delete globalThis.localStorage
+  }
+})
+
+await check('a group named later shows its name, and one whose name couldn’t be read is asked again', async () => {
+  const all = device()
+  let name = null
+  let failing = false
+  let asked = 0
+  const client = spacesClient(LISTED.listSpaces, async () => {
+    asked++
+    await tick(2)
+    if (failing) throw new Error('502')
+    return { records: name ? [{ collection: 'to.atpota.tracker.folder', value: { name } }] : [], members: [], partial: false }
+  })
+  const open = async () => {
+    const S = await load('src/state/spaceStore.js')
+    await S.initSpaces(client, ME)
+    return S
+  }
+  try {
+    let S = await open()
+    eq([await Promise.all([S.loadSpaceLabel(GROUP), S.loadSpaceLabel(GROUP)]), asked], [[null, null], 1], 'no name yet: one read for every row')
+    eq([await S.loadSpaceLabel(GROUP), asked], [null, 1], 'which stands while the app is open')
+    S = await open()
+    failing = true
+    eq(await S.loadSpaceLabel(GROUP), null)
+    failing = false
+    name = 'Crew km'
+    eq(await S.loadSpaceLabel(GROUP), 'Crew km', 'a failure is no answer')
+    const before = asked
+    S = await open()
+    eq([await S.loadSpaceLabel(GROUP), asked], ['Crew km', before], 'a name is kept')
+    // A device that kept "no name", as builds before this did.
+    all.set(`tracker-spaces-${ME}`, JSON.stringify({ supported: true, personal: null, groups: [], labelsBySpace: { [GROUP]: null } }))
+    S = await open()
+    eq(await S.loadSpaceLabel(GROUP), 'Crew km')
+  } finally {
+    delete globalThis.localStorage
+  }
+})
+
 /* ------------------------------------------------------ people and blocks */
 
-const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms))
 // The hooks run in a small React over a store and an AppView made here, on a
 // device that is online (node's navigator doesn't say).
 if (typeof navigator !== 'undefined') Object.defineProperty(navigator, 'onLine', { value: true, configurable: true })
