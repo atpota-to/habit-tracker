@@ -121,7 +121,8 @@ public extension HomeModel {
     ///   - order: check-in ids, the soonest first; a tracker sits in the first
     ///     group that asks for it.
     ///   - pending: the trackers still to come today (`HomeCheckins.pending`).
-    static func weekLedger(trackers: [TrackerRef] = [], entriesByTracker: [String: [EntryRef]] = [:], config: CheckinsValue? = nil,
+    ///   - ofArea: `trackers` are only those of the area a Focus shows.
+    static func weekLedger(trackers: [TrackerRef] = [], ofArea: Bool = false, entriesByTracker: [String: [EntryRef]] = [:], config: CheckinsValue? = nil,
                            order: [String] = [], pending: Set<String> = [], pendingWord: String = "tonight", now: Date, cal: JSCalendar,
                            partsState: PartsState? = nil, locale: Locale, viewer: UnitsViewer) -> WeekLedger {
         let dates = Dates(cal: cal, words: DateWords(locale: locale, cal: cal)), window = dates.weekWindow(anchor: now, now: now)
@@ -159,8 +160,9 @@ public extension HomeModel {
 
         let all = groups.flatMap(\.rows)
         let dashed = all.contains { $0.cells.contains { $0.kind == .pending || $0.kind == .partial } }
+        let isPart = usable.count < shown.count, whose = ofArea ? "This area’s trackers" : isPart ? "Your trackers" : "Every tracker"
         return WeekLedger(
-            caption: "\(usable.count < shown.count ? "Your trackers outside spaces" : "Every tracker"), Monday to Sunday"
+            caption: "\(whose)\(isPart ? " outside spaces" : ""), Monday to Sunday"
                 + (groups.count > 1 || !list.isEmpty ? ", grouped by check-in" : ""),
             days: days, groups: groups,
             footnote: [visibilitySentence(all), dashed ? "Dashed days are still to come \(pendingWord)." : ""].filter { !$0.isEmpty }

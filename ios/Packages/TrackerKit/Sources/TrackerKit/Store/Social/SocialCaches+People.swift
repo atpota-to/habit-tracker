@@ -112,23 +112,24 @@ import Observation
 }
 
 /// Other people's levels (`useUserLevel.js`), over the one level cache the
-/// feed's cards fill (00 C-38), so a view can read them and hear of a change.
+/// feed's cards fill (00 C-38), so a view can read them and hear of a change,
+/// a page's newer ones among them.
 @MainActor @Observable public final class UserLevelReads {
     /// A nil value: known to have none.
     private var known: [String: UserLevel?] = [:]
     @ObservationIgnored private let services: SocialServices
     @ObservationIgnored private let reads = SharedReads<String, Bool>()
 
-    init(_ services: SocialServices) { self.services = services }
+    init(_ services: SocialServices) {
+        self.services = services
+        services.levelCache.tell { [weak self] levels in
+            guard let self else { return }
+            for (did, level) in levels where known[did] != .some(level) { known.updateValue(level, forKey: did) }
+        }
+    }
 
     /// nil while it isn't known, and `.some(nil)` for someone with none yet.
     public func level(of did: String) -> UserLevel?? { known[did] }
-
-    /// `primeUserLevels`: a page's levels. Whoever it didn't find stays unknown.
-    public func prime(_ levels: [String: UserLevel]) {
-        for (did, level) in levels { known.updateValue(level, forKey: did) }
-        Task { [services] in await services.levelCache.prime(levels) }
-    }
 
     /// False when the read failed, which isn't kept.
     @discardableResult public func read(_ did: String) async -> Bool {

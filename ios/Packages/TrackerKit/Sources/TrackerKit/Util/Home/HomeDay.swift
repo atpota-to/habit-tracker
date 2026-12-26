@@ -206,7 +206,7 @@ public struct HomeDay: Sendable, Hashable {
         self.init(checkins: checkins)
         if layout == .wide {
             let order = ([checkins.hero, checkins.upcoming] + checkins.others).compactMap { $0?.id }
-            ledger = HomeModel.weekLedger(trackers: f.listed, entriesByTracker: f.entriesByTracker, config: f.config, order: order,
+            ledger = HomeModel.weekLedger(trackers: f.listed, ofArea: f.shown != nil, entriesByTracker: f.entriesByTracker, config: f.config, order: order,
                                           pending: checkins.pending, pendingWord: checkins.pendingWord, now: f.now, cal: f.cal,
                                           partsState: f.partsState, locale: f.locale, viewer: f.viewer)
         } else {

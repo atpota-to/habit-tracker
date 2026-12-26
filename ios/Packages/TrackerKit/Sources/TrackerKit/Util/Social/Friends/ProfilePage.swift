@@ -16,15 +16,7 @@ public enum ProfilePage {
     // MARK: How much an empty answer means
 
     /// `avState`.
-    public enum Trust: String, Sendable, CaseIterable {
-        /// No AppView is set.
-        case dark
-        case offline
-        /// Set, but nothing it said yet proves it is indexing.
-        case unknown
-        /// An empty answer is true.
-        case live
-    }
+    public typealias Trust = AppViewState
 
     /// `found` is the page's own proof: any count, row or level it read.
     public static func trust(configured: Bool, live: Bool, found: Bool, online: Bool) -> Trust {

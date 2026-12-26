@@ -163,7 +163,12 @@ private struct Picture: PreparedImage {
         social.repo.fail("uploadBlob", with: StoreWorld.error(500, "It didn’t go up"))
         #expect(await !draft.save())
         // Nothing half saved, and what was picked is still here.
-        #expect(social.store.profile?.value["banner"] != nil && draft.hasNewPicture && !draft.isBusy && social.world.messages.count == 1)
+        #expect(social.store.profile?.value["banner"] != nil && draft.hasNewPicture && !draft.isBusy)
+        #expect(social.world.messages == ["It didn’t go up"])
+        // One the host won't take comes with no words of its own.
+        social.repo.fail("uploadBlob", with: XRPCError(status: 401, code: "SESSION_EXPIRED", message: ""))
+        #expect(await !draft.save())
+        #expect(social.world.messages.last == "Couldn’t save your profile. Try again.")
         #expect(await draft.save())
         #expect(social.store.profile?.value["avatar"]?.objectValue?["$type"] == "blob" && social.store.profile?.value["banner"] == nil && !draft.isDirty)
     }
