@@ -33,10 +33,16 @@ extension TrackerStore {
               let sport = healthSport(linked.tracker) else { return }
         let window = healthWindow(linked), routes = healthRoutes(linked.tracker), generation = generation, cal = clock.cal
         guard let since = JSDate.parse("\(window.first)T00:00:00", cal: cal) else { return }
-        var found: [HealthWorkout], gone: Set<String>, routesAsked = true
+        var found: [HealthWorkout], gone: Set<String>, routesAsked = true, isAnswered: Bool
         do {
             found = try await source.workouts(sport: sport, since: since, until: clock.now(), cal: cal)
             guard generation == self.generation else { return }
+            isAnswered = window.isWhole && !found.isEmpty
+            if window.isWhole, found.isEmpty, let copy = linked.entry?.receipt?.copy, copy.copyPast, copy.pastCopiedAt == nil {
+                // None in its window, or it may have been refused since.
+                isAnswered = (try? await firstSharedDay(linked, again: true)) != nil
+                guard generation == self.generation else { return }
+            }
             gone = try await goneWorkouts(linked, due.deleted, before: window.first, sport: sport, source)
             guard generation == self.generation else { return }
             let new = routesToRead(&found, for: linked.tracker, routes, windowStart: window.first, due)
@@ -79,7 +85,7 @@ extension TrackerStore {
             health.ledger.pair(plan.sameAs, in: uri)
             written = copyWorkouts(plan.copies, now, .forward)
         }
-        if window.isWhole, !found.isEmpty { healthSession.past.answered.insert(uri) }
+        if isAnswered { healthSession.past.answered.insert(uri) }
         // One just copied is a stored row now, with its heart rate beside it.
         let heartRate = plan.heartRate.merging(heartRateBeside(plan.overlay, written)) { _, own in own }
         // With the routes never asked for, none is known not to be there: they

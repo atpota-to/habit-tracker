@@ -156,8 +156,8 @@ extension TrackerStore {
         pairHealthWorkouts(uri)
         let lot = pastToCopy(linked, copy, limit: Self.healthPastLot), days = lot.compactMap { $0.value["date"]?.stringValue }
         guard let newest = days.first, let oldest = days.last else {
-            // Of its window only a pass that found any workout says that all of
-            // it is here.
+            // Of its window only a pass that Apple Health did answer says that
+            // all of it is here.
             if copy.pastCopiedAt == nil, !copy.copyPast || healthSession.past.answered.contains(uri) { healthPastCopied(uri, copy) }
             return false
         }

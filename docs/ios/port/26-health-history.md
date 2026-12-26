@@ -580,7 +580,10 @@ wake in the background loses nothing.
 **Rows are for the tracker they were read for.** After every load and every edit
 of a tracker, and before a copy, `readFor` is compared with the tracker as it is. Where they differ, a tracker of days or sessions loses its rows
 here and its `readFrom`, and all of the range is read again; a workout tracker:
-§3.6. This is `healthFollows`, called for a load as for an edit.
+§3.6. This is `healthFollows`, called for a load as for an edit. And where
+`readFrom` is before the range, whatever the limit, the rows from before it go: it
+was copied from further back and that is done, or the app was gone before the overlay
+was written.
 
 | # | first | readFrom | slice |
 |---|---|---|---|
@@ -677,8 +680,10 @@ measured (`meditated`, `workedOut`, `brushedTeeth`) read the same way.
    and only days before it are ever queued again. It outlives a cut, a stop and a
    wider agreement; the first of them writes it for a receipt of today's (§2.2).
    When queued copies are taken out unsent, by a change here or by the drain's gate,
-   it moves up to the day after the newest of them. A workout's `ledger.copied`
-   says the same by key.
+   it moves up to the day after the newest of them, so a figure deleted while it
+   waited with them may be copied under a new agreement. One the host may have, its
+   answer lost, counts as done once a load finds it there (`countCopied`). A
+   workout's `ledger.copied` says the same by key.
 6. **Narrowing cuts it** (`cut`): `pastFrom` moves up to the new first day, and
    `copyPast` goes once that is on or after `from`; `picked` keeps only what is
    still chosen. Copies stay. **`Stop copying earlier {days}`** (`stopped`):
@@ -723,42 +728,50 @@ measured (`meditated`, `workedOut`, `brushedTeeth`) read the same way.
 
 ### 5.1 Measured
 
-TrackerKit's own code on this Mac (M3 Pro), 26 December 2026, a release build, one
-thread, other builds running. An iPhone is slower and wasn't timed. HealthKit isn't
-in these figures: nothing of it runs on macOS, and only a phone has years of real
-data (§6.5).
+TrackerKit's own code as built, on this Mac (M3 Pro), 26 December 2026, a release
+build, processor time, other builds running. An iPhone is slower and wasn't timed.
+HealthKit isn't in these figures: nothing of it runs on macOS, and only a phone has
+years of real data (§6.5). The two rows with a fake Apple Health or host count its
+work too.
 
 | ms | 365 days | 3,650 days | 8 trackers of 3,650 |
 |---|---|---|---|
 | overlay file: size | 0.12 MB | 1.2 MB | 9.4 MB |
-| encode and write it (off the main actor) | 5 | 39 | 277 |
-| read it at launch (on the main actor) | 2 | 21 | 183 |
-| one tracker replaced, then every tracker's view, as today | 3 | 27 | 162 |
-| tracker page: head, tiles, month, week, 50 of History | 3 | 26 | 22 |
-| all of History as lines | 2 | 22 | 18 |
-| goal watcher's look at every tracker | 1 | 12 | 95 |
-| memory, rows and view | 1 MB | 7 MB | 28 MB |
+| encode and write it (off the main actor) | 4 | 29 | 230 |
+| read it at launch (on the main actor) | 2 | 16 | 138 |
+| one figure changed, then every tracker's view | 1 | 17 | 18 |
+| tracker page: head, tiles, month, week, 50 of History | 2 | 17 | 19 |
+| all of History as lines | 2 | 15 | 18 |
+| goal watcher's look at every tracker | 1 | 9 | 76 |
+| the job reads all of it, from a fake Apple Health | 4 | 73, in 10 slices | 549, in 80 |
+| what the section says is left to copy | 0.4 | 3 | 3 |
+| a lot of 50 chosen, read again and queued | 5 | 23 | 21 |
+| all of it copied, to a fake host | 190 | 4,750 | not timed |
+| memory, rows and view | 1 MB | 7 MB | 30 MB |
 
 | 5,000 workouts | ms |
 |---|---|
-| `plan` of all; of 50 | 58; 0.5 |
-| the list's rows | 112 |
-| overlay file with routes: 8.7 MB, write; read at launch | 206; 63 |
-| page's bests; its latest route | 64; 29 |
-| `importWorkouts`, 50 into 5,000; 4,950 at once | 9; 218 |
-| one drain pass's start with all queued | 57 |
-| memory, rows with routes | 28 MB |
+| `plan` of all; of 50 | 51; 0.5 |
+| the list, read and put into words (off the main actor) | 114 |
+| all brought in without routes; with them, in 100 portions | 123; 981 |
+| what the section says is left to copy | 9 |
+| a lot of 50 chosen, read again and queued | 22 |
+| overlay file with routes: 8.7 MB, write; read at launch | 167; 47 |
+| page's bests; its latest route | 48; 18 |
+| `importWorkouts`, 50 into 5,000 | 9 |
+| a drain pass's start with a lot queued | 0.2 |
+| memory, rows with routes | 32 MB |
 
 What follows from it:
 
 - **Screens and the file stand ten years as they are.** So does the launch with one
-  or two such trackers; eight add 183 ms here and more on a phone, which §6.5
+  or two such trackers; eight add 138 ms here and more on a phone, which §6.5
   times. The overlay is still read in `init`, before anything is drawn: one that came
   later would let `GoalWatcher` take its first look without it and celebrate old
   goals, and draw trackers empty.
-- **The view must be made per tracker.** Today one tracker's new figure works out
-  every tracker's rows again, and eight trackers bring ten years in as 80 slices.
-  `HealthView` keeps each tracker's rows with all they came from (its record, its
+- **The view is made per tracker.** Before, one tracker's new figure worked out every
+  tracker's rows again (162 ms with eight), and eight trackers bring ten years in as
+  80 slices. `HealthView` keeps each tracker's rows with all they came from (its record, its
   stored list, its overlay list and heart-rate cells, its link and entry, its ledger
   entry, and whether `readsHealth` lets it) and makes only those that differ.
   Comparing an array that wasn't touched costs nothing in Swift.
@@ -774,7 +787,7 @@ What follows from it:
 | a year of sessions | today's `events`, with an end | the job |
 | the past workouts | `workouts(sport:since:until:)`, one query, figures from the workouts themselves | the list; again to bring ticked ones in |
 | the days or workouts of a lot | the same three | just before it is queued |
-| a route | `route(of:visibility:)`, one workout at a time | after the ticks, never for the list |
+| a route | `route(of:visibility:)`, one workout at a time | after the ticks, and again before its lot; never for the list |
 
 A year at a time bounds what the sample types hold in memory (about 11,000 sleep
 samples a year from a Watch) and `nights`, which compares every night with every
@@ -826,8 +839,9 @@ the first that applies:
 
 A tracker's past is copied (`healthPastCopied`, as today) when there is no slice
 left before `pastFrom`, or no agreed pick that Apple Health gives is missing, and
-`toCopy` is empty: so once the host has the last lot. Rows shown from before the
-range, which were there to be copied, then go from the overlay: the tracker has them.
+`toCopy` is empty: so once the host has the last lot. A workout window with nothing
+in it is believed while `firstDay` gives a day. Rows shown from before the
+range, which were there to be copied, then go from the overlay (§3.5).
 
 This takes the place of `copyHealthPast` and of the past half of `copyWorkouts`: a
 pass itself copies only what is on or after `from`.

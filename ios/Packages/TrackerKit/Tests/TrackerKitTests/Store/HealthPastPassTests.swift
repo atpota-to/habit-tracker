@@ -493,6 +493,49 @@ import Testing
         #expect(shown(steps) == ["2026-10-02 = 2", "2026-10-12 = 3"] && store.healthStanding(steps).past?.firstDay == "2026-10-01")
     }
 
+    /// The answer to one was lost and copying was stopped: the host may have it.
+    /// Deleted in the app then, it isn't made again by a new agreement.
+    @Test func stoppedWithoutAnAnswer() async throws {
+        await world.signInThenOffline()
+        let steps = link("steps", "steps", .read, .from("2025-10-19"), copiesFrom: Self.today, pastFrom: "2026-01-01")
+        w.health.set("steps", ["2026-08-01": 1, "2026-09-01": 2, "2026-10-01": 3])
+        goOnline()
+        world.services.loseAnswers { $0.puts(.entry) ? URLError(.networkConnectionLost) : nil }
+        await pass()
+        #expect(landed.last == "2026-10-01 = 3 past" && queued(steps).count == 3)
+        store.stopHealthPast(steps.uri)
+        await done()
+        world.services.loseAnswers { _ in nil }
+        #expect(stored(steps) == ["2026-10-01 = 3 past"] && queued(steps).isEmpty && copy(steps)?.pastDone == "2026-10-01")
+
+        store.deleteEntry(try #require(store.trackers.first), store.entries(for: steps.uri)[0].rkey)
+        await store.flush()
+        setRange(.from("2025-10-19"), steps, consent: HealthPast.renewed(try #require(copy(steps)), from: "2026-08-01", picked: [], confirmedAt: "2026-10-18T19:30:00.000Z"))
+        await world.settle { stored(steps).count == 2 && !world.queued.contains(where: \.isPastCopy) }
+        await done()
+        #expect(stored(steps) == ["2026-08-01 = 1 past", "2026-09-01 = 2 past"])
+    }
+
+    /// Changed while the account couldn't be read, a day is still to come; not
+    /// once the range begins after it.
+    @Test func narrowedWhileOneIsOwed() async {
+        await world.signInThenOffline()
+        let steps = link("steps", "steps", .read, .all)
+        w.health.set("steps", ["2026-08-01": 1, "2026-10-01": 3])
+        await pass()
+        store.loadedAt = nil
+        w.health.set("steps", "2026-08-01", 10)
+        #expect(await store.healthChanged(["steps"], days: ["2026-08-01"]) == false, "it is to be said again")
+        #expect(shown(steps) == ["2026-08-01 = 10", "2026-10-01 = 3"])
+        setRange(.from("2026-09-01"), steps)
+        await done()
+        #expect(shown(steps) == ["2026-10-01 = 3"])
+        goOnline()
+        await store.load()
+        await done()
+        #expect(shown(steps) == ["2026-10-01 = 3"] && w.overlay.readFrom[steps.uri] == "2026-09-01")
+    }
+
     /// Asked again by Apple's sheet, a tracker linked before this version keeps
     /// the first day it had.
     @Test func askedAgain() async {
@@ -525,6 +568,26 @@ import Testing
         let asked = w.health.takeAsked()
         #expect(!asked.contains("days steps 2025-10-19 365") && asked.contains("days steps 2023-10-20 365"), "from where it was")
         #expect(next.overlay.readFrom[steps.uri] == HealthHistory.dawn)
+    }
+
+    /// The app was gone before the overlay was written: the range is kept, and
+    /// what is from before it goes.
+    @Test func aRelaunchOnceNarrowed() async {
+        await world.signInThenOffline()
+        let steps = link()
+        w.health.set("steps", ["2020-01-01": 1, "2023-01-01": 2, "2026-10-01": 4])
+        await pass()
+        store.persist()
+        store.persistNow()
+        #expect(await w.overlay.persist())
+        setRange(.from("2022-01-01"), steps)
+        w.isInFront = false
+        let next = HealthWorld(w, overlay: url, launch: 1)
+        #expect(next.overlay.entriesByTracker[steps.uri]?.count == 3 && next.device.entry(steps.uri)?.history == .from("2022-01-01"))
+        await next.world.signIn()
+        await next.store.reconcileRecentDays()
+        await done(next)
+        #expect(shown(steps, next) == ["2023-01-01 = 2", "2026-10-01 = 4"] && next.overlay.readFrom[steps.uri] == "2022-01-01")
     }
 
     @Test func aRelaunchWhileCopying() async {

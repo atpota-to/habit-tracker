@@ -57,8 +57,8 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   deployed, and has met no real host, payment or device; putting it live is
   the first eight steps of the owner's list.
 - The web's own faults found on the way were mended in both apps on 25 and 26
-  December; [web-faults.md](web-faults.md) says what is still open and where
-  each fix is. What App Review needs is in
+  December, in two rounds; [web-faults.md](web-faults.md) says what is still
+  open, why, and where each fix is. What App Review needs is in
   [app-review.md](app-review.md).
 
 ## Next session: start here
@@ -77,7 +77,7 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 258 rulings (§7, C-1 to C-258). §4 says where
+   concurrency rules (§6) and 272 rulings (§7, C-1 to C-272). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
    free number, 259, and a new question 130.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
@@ -296,6 +296,13 @@ and what is in Apple Health, which must still be there.
   there’s nothing to log here." and "Your trackers log themselves, or are kept
   on their own pages, so there’s nothing to log here." On the web alone: "This
   profile didn’t load" and "That image couldn’t be read. Try another."
+- New with the second round, the same on the web: in Edit profile, "Your
+  Bluesky profile didn’t load."; under a past match's score, "A number, like
+  12 or 7.5"; and at Sign out or a switch, with changes this device couldn't
+  store, "2 changes haven’t synced yet. This device can’t keep them, and
+  signing back in won’t bring them back." ("coming back as Alice" at a
+  switch; on the web's error page "reloading"), or, after what is kept, "This
+  device can’t keep one more, and …".
 - Delete account: every word of both apps is in
   [account-deletion.md](../design/account-deletion.md) §13; none has been read
   by you. The first to read are the page and its confirmation (§13.1, §13.2),
@@ -475,6 +482,7 @@ They exist only in Debug:
 | `-fixture <variant>` | the sample account, or one of `scripts/preview/fixture.mjs`'s variants (`evening`, `first-run`, `areas`, `workouts`, `routes`, `metrics`, `library`, `pace`, …); `signed-out` for the landing |
 | `-route <path>` | a web path, or a shortcut (`detail:Run`, `settings:Run/goal`, `area:Body`, `person:Mira`) |
 | `-now <iso>` | the moment, local; left out, the artboards' |
+| `-units metric\|imperial\|device:<s>`, `-region <locale>` | the account's units; how the phone writes figures and dates (`de_DE`, `ar_EG`; left out, `en_GB`) |
 | `-social [hold\|error\|empty]`, `-spaces [off]`, `-pds …`, `-offline`, `-first-load hold\|fail`, `-cold`, `-booting`, `-accounts` | everyone else, private spaces, and what can go wrong |
 | `-health …`, `-stripe …`, `-support-state …`, `-intelligence …` | Apple Health, supporters and Apple Intelligence, each in a state |
 | `-deletes <state>`, `-deleting [<state>]`, `-keep <new\|on>` | Delete account: one begun by hand that comes to a state (`records`, `spaces`, `server`, `offline`, `limit`, `silent`, `refused`, `deactivated`, `barred`, `scope`, `signed-out`, `busy`, `no-spaces`, `no-server`, `device`, `done`, `left`); one that had begun when the app last closed; and this device's values kept from one launch to the next |
@@ -1341,7 +1349,7 @@ runs over the ported functions), then by a critic pass.
   `ScrollEdgeStateTests`), `StarSteps` (in `StepValue`),
   `A11yText.starText`, `ProgressBarGeometry` (in `ChartGeometry`) and
   `DesignMetrics.fadeEdge` and `fadeFoot` (10 §13); 12's `GoalFormState`
-  plan helpers (`timeHours`, `countUnit`, `planLook`, `currentFigure`,
+  plan helpers (`timeHours`, `goalUnit`, `planLook`, `currentFigure`,
   `checkpointNameExample`; 12 §13, with `GoalFormStateTests`), after
   K2.2's step 8 and GoalText (built); and `OverlayQueue`'s `.library`
   kind (11 §2.8, check-shell L602 and L606 to L609). The store-backed
@@ -1476,7 +1484,8 @@ runs over the ported functions), then by a critic pass.
     `heldEntryRkeys` (step 11c, 02 §5.36 and §5.32's import rows), after
     K2.1b and K3.3a;
   - several accounts (step 14a, 02 §5.37), after K3.1's accounts and
-    K3.2's writes as their own account: `unsyncedChanges`,
+    K3.2's writes as their own account: `changesLeft` and
+    `unkeptChanges` (one `unsyncedChanges` until 26 December),
     `deviceClock(of:)`, `forgetAccountOnDevice`, `SnapshotCache.json` and
     `remove`, `SpaceStore.forgetCache(of:)`, `NotificationStore.reset`,
     `StoreSignOut`'s switch and forget with `leaving` and `arrived` (and,
@@ -1983,9 +1992,10 @@ Everything else stands on its default until you answer. These matter most:
   - Seven are the web's questions too (I-54, I-64, I-68, I-71, I-78,
     I-80, I-109), and two of the build's (I-119, I-127): an answer other
     than the default changes both apps together.
-  - Settled by the fixes of 25 and 26 December 2026, in both apps: I-51 (one
-    tagline), I-122 (two devices answering one check-in, `swapRecord`) and
-    I-41's first point (a check-in's record holds 128 entries).
+  - Settled by the fixes of 25 and 26 December 2026, in both apps: I-38 (a
+    challenge's days, in Groups' words everywhere), I-51 (one tagline), I-122
+    (two devices answering one check-in, `swapRecord`) and I-41's first point
+    (a check-in's record holds 128 entries).
   - I-79 is settled: an account change over a tracker's settings with
     unsaved changes asks first. I-60 is settled by P10: the book and film
     sheets ask for write access to Bookhive's and Popfeed's records
@@ -2020,16 +2030,19 @@ Everything else stands on its default until you answer. These matter most:
 
 ## Web faults for the owner
 
-The list of 25 December was mended in the web app and here on 25 and 26
-December 2026. [web-faults.md](web-faults.md) has what is still a fault first,
-each with its file and whether it was run or only read: two left from that
-list, and what was met while mending it, which nobody has decided on. Then one
-line for each fix, web and iOS.
+The list of 25 December, and what was met while mending it, were mended in the
+web app and here on 25 and 26 December 2026, in two rounds.
+[web-faults.md](web-faults.md) has what is still a fault first, each with its
+file: A to E are left on purpose, with why, and F to R were met on the way and
+nobody has decided on them. Then what was mended, web and iOS.
 
-**The web's half isn't deployed.** It is 29 commits by themselves on the local
+**The web's half isn't deployed.** It is 57 commits by themselves on the local
 branch `claude/web-faults`, over `main` at `a39f2b7d`, with the check scripts,
-the lexicon lint and the build passing there. Pushing it, and deploying the
-web app and the backend, are yours. The iOS app doesn't wait for it.
+the lexicon lint, the build and the backend's checks passing there. Pushing
+it, and deploying the web app and the backend, are yours; so is starting the
+MCP server again where you run it. The iOS app doesn't wait for any of it. A
+group with a member whose host answers on another port than 443 will read as
+partly unread once the backend is deployed (web-faults.md §1, D).
 
 ## Known risks
 
@@ -2454,3 +2467,22 @@ What the research could not confirm without Xcode, and what the build found:
   has only met fakes, which is every server. Nothing is deployed. Ruling C-258;
   I-110 settled; the logs of 02, 03, 11, 13, 24 and 25. The next free numbers
   are 259 and 130.
+- 2026-12-26: **the web's faults, the second round**: what the first had met and
+  left. Built in three parts, then read and attacked by two others, the web
+  and iOS in separate commits as before.
+  Nothing pushed, no server written to, no real account.
+  - Entries 3 to 22 of what `web-faults.md` listed then, a pick in °F and the
+    tools' leftovers are mended; A to E there stay, with why, and F to R were
+    met on the way. Rulings C-259 to C-272; I-38 settled; C-136, C-242, C-250
+    and C-254 amended; 00 to 05, 13 and 14 corrected where they quoted what
+    the web did before.
+  - Mended with them, from the small faults of the same day: a double click
+    that answered the question it had opened, the landing's toasts over its
+    links, and a sheet's last row whose focus ring was cut off (the web).
+  - `claude/web-faults`: 28 commits on the 29, without the account deletion's.
+    Five were put together by hand (`fd5c0f55`, `91b7f6b3`, `d00c801e`,
+    `112b13a7` and `f7e16c71` here), where a line stood beside one of account
+    deletion's. On it every check script, the lexicon lint, the build, the
+    gallery's `check-controls` and the backend's `npm run check` pass, with
+    `check-native-auth` over the real OAuth client this time.
+  - The next free numbers are 273 and 130.

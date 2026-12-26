@@ -176,7 +176,8 @@ struct HealthPastJob {
     /// Picks that don't come: Apple Health doesn't give them, or they are a
     /// workout another row has.
     var unanswered: [String: Set<String>] = [:]
-    /// The workout trackers whose whole window was read with a workout in it.
+    /// The workout trackers whose whole window was read, with a workout in it
+    /// or while Apple Health gives one from before.
     var answered: Set<String> = []
 
     /// A tracker that is unlinked, or gone. Its holds are the sheets'.

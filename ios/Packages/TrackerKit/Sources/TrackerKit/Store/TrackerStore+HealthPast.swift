@@ -185,8 +185,9 @@ extension TrackerStore {
               publishesHealth(linked, healthFacts(linked.tracker), day: first, .copyPast) != nil else { return false }
         let lot = pastToCopy(linked, copy, limit: Self.healthPastLot), days = Set(lot.compactMap { $0.value["date"]?.stringValue })
         guard let oldest = days.min(by: Analytics.precedes) else {
+            // What it was copied from may be before its range.
             healthPastCopied(uri, copy)
-            return false
+            return true
         }
         healthSession.past.read[uri] = nil
         await syncHealth(uri, HealthDue(past: days))
@@ -243,12 +244,6 @@ extension TrackerStore {
         guard healthLinked(uri)?.entry?.receipt?.copy == copy else { return }
         health.device.update(uri) { if $0.receipt?.copy == copy { $0.receipt?.copy?.pastCopiedAt = now } }
         healthPastRevision += 1
-        // Its range may begin later than what was copied, which is the
-        // tracker's now: nothing would read those rows again.
-        if let linked = healthLinked(uri), !linked.isWorkout {
-            let first = healthFirstDay(linked), stored = Set(entries(for: uri).map(\.rkey))
-            health.overlay.keepRows(of: uri) { !stored.contains($0.rkey) || !Analytics.precedes($0.value["date"]?.stringValue ?? "", first) }
-        }
         guard let tracker = currentTracker(uri), var link = tracker.tracker.health else { return }
         link.backfilledAt = now
         updateTracker(tracker, ["health": .set(.object(link.raw))])
