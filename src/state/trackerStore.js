@@ -2642,7 +2642,7 @@ function shareDue(cur, event, what = {}) {
     if (content) openBskyCompose({ kind: 'log', trackerUri: cur.uri, firstRun: true, message: content.message, embed: content.embed, link: content.link, ogImageUrl: content.ogImageUrl })
     return
   }
-  shareStore.holdShare(did, cur.uri, event, { ...what, day: svc.todayLocalDate(), post: generateRkey() })
+  shareStore.holdShare(did, cur.uri, event, { ...what, day: svc.todayLocalDate(), tab: TAB, post: generateRkey() })
 }
 
 // What a due post says, from what is logged now; null once it isn't so any
@@ -2671,6 +2671,14 @@ function dueShareContent(cur, w) {
   const valueScaled = Number(entry.value?.value)
   const before = allTimeMaxScaled(entries.filter((e) => e !== entry))
   return before > 0 && valueScaled > before ? logShareContent(cur, { note: entry.value?.note, event: 'record', valueScaled }) : null
+}
+
+// The ledger is the browser's, and an entry another tab logged isn't here until
+// a load brings it: that log's post is that tab's to let go, until its day ends.
+const TAB = generateRkey()
+function loggedInAnotherTab(w) {
+  const isHere = !w.entry || (state.entriesByTracker[w.uri] || []).some((e) => e.rkey === w.entry)
+  return !isHere && !!w.tab && w.tab !== TAB && w.day === svc.todayLocalDate()
 }
 
 // Sends the posts that are due, those a lost connection held back first.
@@ -2703,7 +2711,7 @@ async function sendWaitingShares() {
       const content = w.day === svc.todayLocalDate() && postsItself(cur) ? dueShareContent(cur, w) : null
       // Several logs waiting on one tracker may come to the same words.
       if (!content || said.has(`${w.uri} ${content.message}`)) {
-        if (!milestone) forget()
+        if (!milestone && !loggedInAnotherTab(w)) forget()
         continue
       }
       try {
