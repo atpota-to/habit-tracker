@@ -1291,6 +1291,9 @@ check('mcp/src/privacy.js: a private column is marked, and log_row refuses it wi
         eq(msg, 'Couldn\'t read your time trackers. Try again: Upstream Failure')
       }
       eq(wrote.length, 0, 'nothing written')
+      // Its address says which kind it is: the others needn't have loaded.
+      await one.log({ tracker: cups.uri, value: 1 })
+      eq(wrote.length, 1, 'logged by its AT-URI')
       own.listRecords = async (a) => (a.collection === 'to.atpota.tracker.time' ? { data: { records: [times] } } : list(a))
       eq((await one.listTrackers()).map((t) => t.name), ['Cups', 'Focus'])
     })
