@@ -28,7 +28,9 @@ struct AppRootView: View {
             .modifier(AppEffects(container: container))
             .saysWindowControls()
             .narrowsWindowForLargeText()
+            .onAppear { ScratchGauge.log("below the toasts: appeared") }.onDisappear { ScratchGauge.log("below the toasts: gone") }
             .toastWindow(container, edges: edges)
+            .onAppear { ScratchGauge.log("root appeared, edges \(ObjectIdentifier(edges).hashValue % 10007)") }.onDisappear { ScratchGauge.log("root gone") }
             .preferredColorScheme(container.theme.colorScheme)
             .environment(\.pageColorScheme, container.theme.colorScheme ?? colorScheme)
             .environment(\.layoutMode, LayoutMode(width: widthClass, height: heightClass))
