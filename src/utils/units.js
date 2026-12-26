@@ -39,7 +39,7 @@
 
 import { isSpaceUri, parseSpaceUri } from './spaceUri.js'
 import { clockText } from './duration.js'
-import { formatPlaces, readerDigits } from './format.js'
+import { formatPlaces } from './format.js'
 
 /** The two measurement systems (D-24). */
 export const SYSTEMS = ['metric', 'imperial']
@@ -461,7 +461,7 @@ export function formatPace(seconds, metres, opts = {}) {
   const per = (UNITS[opts.per] && opts.per) || paceUnit(SYSTEMS.includes(opts.system) ? opts.system : viewerSystem())
   const count = Number.isFinite(Number(opts.count)) && Number(opts.count) > 0 ? Number(opts.count) : 1
   const clock = clockText(s / (m / (UNITS[per].toBase(1) * count))) || '0:00'
-  return readerDigits(opts.bare ? clock : `${clock} /${count !== 1 ? `${count} ` : ''}${per}`)
+  return opts.bare ? clock : `${clock} /${count !== 1 ? `${count} ` : ''}${per}`
 }
 
 /** A speed from a time and a distance: "24.3 km/h", "15.1 mph". */

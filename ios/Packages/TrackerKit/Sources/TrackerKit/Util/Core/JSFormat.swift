@@ -35,16 +35,6 @@ public enum JSFormat {
                                      grouped: grouped, locale: locale)
     }
 
-    /// `readerDigits(text)`: a clock's text ("52:10") in the reader's own
-    /// digits, so it reads as the figures beside it do.
-    public static func readerDigits(_ text: String, locale: Locale) -> String {
-        let digits = NumberSymbols.of(locale).digits
-        guard digits[9] != "9" else { return text }
-        return text.unicodeScalars.reduce(into: "") { out, c in
-            if let d = Int(String(c)), c.isASCII { out += digits[d] } else { out.unicodeScalars.append(c) }
-        }
-    }
-
     /// `formatCompact(n)`: under 1,000 as `formatNum`; above, one decimal of
     /// B, M or k with a trailing `.0` dropped (`1250` → `"1.3k"`, `12000` →
     /// `"12k"`).

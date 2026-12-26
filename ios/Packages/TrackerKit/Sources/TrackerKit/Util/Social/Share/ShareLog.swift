@@ -71,7 +71,7 @@ public enum ShareLog {
                                locale: Locale, cal: JSCalendar, viewer: UnitsViewer) -> ShareFigure {
         let own = Analytics.truthyString(t.value["unit"]) ?? "", holder = FigureHolder(t)
         func withUnit(_ n: Double, _ unit: String) -> String {
-            JSFormat.formatNum(n, locale: locale) + (unit.isEmpty ? "" : " \(unit)")
+            JSFormat.formatNum(n, locale: viewer.locale) + (unit.isEmpty ? "" : " \(unit)")
         }
         if let valueScaled {
             return ShareFigure(valueText: Figures.measuredFigureStored(holder, Double(valueScaled), viewer: viewer)
@@ -98,7 +98,7 @@ public enum ShareLog {
             if let target = s.target, target > 0 {
                 out.valueText = measured
                     ? "\(figure(current, FigureOpts(bare: true)) ?? "") of \(figure(target, FigureOpts(trim: true)) ?? "")"
-                    : "\(JSFormat.formatNum(current, locale: locale)) of \(withUnit(target, unit))"
+                    : "\(JSFormat.formatNum(current, locale: viewer.locale)) of \(withUnit(target, unit))"
             }
             out.period = goalPeriodWords(goal)
             if out.period.isEmpty {
