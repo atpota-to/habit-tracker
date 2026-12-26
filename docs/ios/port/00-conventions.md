@@ -1,22 +1,25 @@
 # iOS port 00 · Conventions (binding)
 
-**Precedence.** Where any port spec (`01-model.md` … `13-screens-social-you.md`,
-`14-books-and-films.md`, `20-healthkit.md` … `23-swiftui-xcode27.md`,
-`24-supporters-storekit.md`, `25-health-opt-in.md`) disagrees with this file,
-**this file wins**. Where this file is silent, the **owning spec** wins (§4
-names the owner of every file and type). The coordinator's architecture
-decisions A1–A6 (restated in §0) bind this file too. The specs are not
-rewritten to match: builders apply this file's paths (§4), names (§5) and
-rulings (§7) while they port, and treat every spec-local name listed in §5 as
-an alias for the canonical one.
+**Precedence.** Where any port spec (`01-model.md` …
+`13-screens-social-you.md`, `14-books-and-films.md`, `20-healthkit.md` …
+`23-swiftui-xcode27.md`, `24-supporters-storekit.md`, `25-health-opt-in.md`,
+`26-health-history.md`) disagrees with this file, **this file wins**; 26 wins
+over 20 and 25. Where this file is silent, the **owning spec** wins (§4 names
+the owner of every file and type). The coordinator's architecture decisions
+A1–A6 (restated in §0) bind this file too. The specs are not rewritten to
+match: builders apply this file's paths (§4), names (§5) and rulings (§7)
+while they port, and treat every spec-local name listed in §5 as an alias for
+the canonical one.
 
-Owner questions are in §8 (I-1 … I-129; none was added by the updates of
-26 December 2026, which settled I-38, I-51, I-110 and I-122 and part of I-41). I-6 and I-12 were decided by the
-owner on 2026-10-20 (24 and 25 specify them); I-42 to I-49 are the questions
-those two specs raised, I-54 to I-108 the 2026-12-16 and 2026-12-17
-updates' (web `ddecb23` and `2ac5180`), I-109 that of the update to
-web `7ad3c23`, and I-110 to I-129 what the build raised (2026-12-25; I-110, deleting an account, is settled). The build proceeds on each open one's RECOMMENDED
-default until the owner answers; never block on them, and never "decide" one
+Owner questions are in §8 (I-1 … I-134; the updates of 26 December 2026
+settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
+were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
+2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
+to I-108 the 2026-12-16 and 2026-12-17 updates' (web `ddecb23` and `2ac5180`),
+I-109 that of the update to web `7ad3c23`, I-110 to I-129 what the build
+raised (2026-12-25; I-110, deleting an account, is settled), and I-130 to
+I-134 those of 26. The build proceeds on each open one's RECOMMENDED default
+until the owner answers; never block on them, and never "decide" one
 differently in code.
 
 **Web baseline.** The specs follow the web at `d56a583` (main): #177 whole
@@ -49,7 +52,7 @@ Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
 file, plus the backend, SQL and web files outside `ios/`) · 5 rename table ·
 6 concurrency and platform rules · 7 cross-spec conflicts resolved · 8 owner
-decisions (two decided, the rest still open) · Review notes (critic findings
+decisions (some decided, the rest still open) · Review notes (critic findings
 rejected or applied with a correction).
 
 ---
@@ -840,9 +843,11 @@ public protocol StoreServices: Sendable {
     func loadBskyProfileRecord(did: String) async throws -> JSONObject?                          // nil = there is none; a read that failed throws
     // raw repo I/O for the drain and confirmSingleton
     func getRecord(did: String, collection: String, rkey: String) async throws -> RepoRecord?    // nil = not found; its cid is the version a put names
-    func putRecord(did: String, collection: String, rkey: String, record: JSONObject, swap: SwapRecord?) async throws   // swap: `.version(cid)` or `.absent`; only an occurrence's put (I-122) and a running clock's change (C-260) send one
+    // both puts give back where the account's limit at its host stands after them (`docs/design/account-deletion.md` §9.2), nil when nobody says (C-278)
+    @discardableResult func putRecord(did: String, collection: String, rkey: String, record: JSONObject, swap: SwapRecord?) async throws -> RateLimit?   // swap: `.version(cid)` or `.absent`; only an occurrence's put (I-122), a running clock's change (C-260) and a new copy from Apple Health (C-278) send one
     func deleteRecord(did: String, collection: String, rkey: String) async throws
-    func spacePutRecord(space: String, did: String, collection: String, rkey: String, record: JSONObject) async throws
+    func spaceGetRecord(space: String, did: String, collection: String, rkey: String) async throws -> RepoRecord?   // as getRecord, of the account's own; asked before a new Health copy in a space
+    @discardableResult func spacePutRecord(space: String, did: String, collection: String, rkey: String, record: JSONObject) async throws -> RateLimit?
     func spaceDeleteRecord(space: String, did: String, collection: String, rkey: String) async throws
     // connectionService.js
     func listForeignRecords(did: String, collection: String, maxPages: Int) async throws -> (records: [JSONValue], capped: Bool)
@@ -1315,6 +1320,7 @@ built on `PreviewStoreServices`. DesignGallery and every `#Preview` use
 | `HealthPolicy`, `HealthPresets`, `HealthTier`, `HealthFlags` | 25, `Util/Health/HealthPolicy.swift` | 25 §9.4; the allow-list of everyday metrics decides the tier (C-83) |
 | `HealthGate` (+ `HealthLinkState`, `HoldReason`, the decisions) | 25, `Util/Health/HealthGate.swift` | 25 §9.4 with its hold order; runs before every read, save and publish (C-84) |
 | `HealthLinkFlow` | 25, `Util/Health/HealthLinkFlow.swift` | 25 §9.4; the link sheet's state machine (value type, effects out) |
+| `HealthHistory`, `HealthPastStep`, `HealthPastStanding`, `HealthPast` (+ `HealthPastChoice`, `HealthPastRange`, `HealthPastCard`, `HealthPastWorkout`, `HealthPastCopies`) | 26, `Util/Health/HealthPast.swift`, `HealthPast+Workouts.swift` | 26 §3; how far back a tracker is filled in, the step of the link sheet that asks, where a tracker's past stands, and the pure rules of its reading and copying (C-276 to C-278) |
 | `HealthDeviceStore`, `HealthDeviceFile` | 25, `Store/HealthDeviceStore.swift` | `@MainActor @Observable public final class HealthDeviceStore { public init(file: (any HealthDeviceFile)?, log: LogSink) }` over 25 §9.4's `HealthDeviceState` (C-88; `hasLinks(did:)`, C-236) |
 | `HealthWorkoutLedger`, `HealthWorkoutLedgerStore` | 20, `Util/Health/HealthWorkoutLedger.swift`, `Store/HealthWorkoutLedgerStore.swift` | the ledger of copied and paired workouts (rkeys only, `removeAll(did:)`); `@MainActor @Observable public final class HealthWorkoutLedgerStore` over an injected 25 `HealthDeviceFile` (20 §7.6) |
 | `TrackerIntentService`, `TrackerSnapshot`, `CheckinSnapshot`, `RunningClockSnapshot`, … | 21, `Intents/IntentFacade.swift` | 21 §3.5 with `Checkin` spelling, typed `Substrate`/`TrackerLabel`; every snapshot struct `Codable` (they go in the widget file); members added in §3.17 |
@@ -1403,8 +1409,12 @@ public protocol InboxFile: Sendable {                  // implemented by Tracker
 
 // Util/Health/HealthSource.swift (TrackerKit, owner 20): the TrackerKit ↔ HealthKit seam (20 §11 asks for it)
 public protocol HealthSource: Sendable {
-    func dailyValues(_ link: HealthLink, days: [String], cal: JSCalendar) async throws -> [HealthDayValue]
-    func events(_ link: HealthLink, since: Date, cal: JSCalendar) async throws -> [AutoEntryDiff.Derived]   // per-sample links
+    func dailyValues(_ link: HealthLink, of tracker: TrackerRef, days: [String], cal: JSCalendar) async throws -> [HealthDayValue]
+    func events(_ link: HealthLink, of tracker: TrackerRef, since: Date, cal: JSCalendar) async throws -> [AutoEntryDiff.Derived]   // per-sample links
+    // 26 §3.5: the same with an end, and the local day of the first figure another app or device gave (nil: none);
+    // both have a default here (no end; no first day)
+    func events(_ link: HealthLink, of tracker: TrackerRef, since: Date, until: Date?, cal: JSCalendar) async throws -> [AutoEntryDiff.Derived]
+    func firstDay(metric: String, sport: SportID?, cal: JSCalendar) async throws -> String?
     func save(_ entry: EntryRef, of tracker: TrackerRef, link: HealthLink, editedAt: Date) async throws    // write links
     func delete(_ entry: EntryRef, of tracker: TrackerRef, link: HealthLink) async throws
     // P8.5, P8.6 (20 §7.6): workouts of one sport that started in [since, until), oldest first, without routes;
@@ -1430,6 +1440,8 @@ public protocol HealthAccess: Sendable {
     public init(cacheURL: URL?)                          // app sandbox Application Support/health-overlay.json (§2)
     public private(set) var entriesByTracker: [String: [EntryRef]]   // synthesized `auto` entries, deterministic rkeys
     public private(set) var knownFrom: [String: String]  // tracker URI → the first whole day Apple Health shares (25 §9.7)
+    private(set) var readFrom: [String: String]          // every day from it on has been read; none before its past is (26 §3.5)
+    private(set) var readFor: [String: HealthReadFor]    // what the tracker was when its rows were read (C-279)
     public func replace(trackerURI: String, entries: [EntryRef], knownFrom: String?)
     public func forget(trackerURI: String); public func removeAll()   // unlink; removeAll() never on an account change
     public func removeAll(did: String)                   // P9.1: each tracker URI's record DID through SpaceURI; Health's hub
@@ -1453,7 +1465,9 @@ same rkey, plus the overlay entries that match no stored entry; an overlay
 entry whose rkey matches a stored **manual** entry is dropped. Every other
 tracker: stored entries only. So copied days are never counted twice, held
 days still show, and a hand-logged day wins. A copied session stands as stored
-(it may carry a note or its owner's times), and hides one of the same start. **A workout tracker** (C-209)
+(it may carry a note or its owner's times), and hides one of the same start. The
+view is made per tracker, and an overlay's rows count only for the tracker they were
+read for (C-279). **A workout tracker** (C-209)
 replaces step 3: a stored row is never replaced; on this device it gains
 only the `hr` and `hrMax` cells it lacks, display only (C-231: every path
 that writes or sends a row starts from the stored row, and
@@ -1683,14 +1697,15 @@ extension and into the Debug app, whose `-glance` page draws them.
 | `Util/Health/HealthMetric.swift` | `HealthMetric` ids, default aggregation and direction rules (no HealthKit), `isWritable` (non-empty share types, for `HealthPolicy.maySave`), `HealthMapping` (20 §9's table as data: substrate, input, aggregation, unit choices and scale per preset; new, 25 §11.2) | 20 | 20 §4 (split, C-8) |
 | `Util/Health/HealthSyncID.swift`, `Intervals.swift`, `MoodMapping.swift`, `HealthDayValue.swift` | pure Health logic | 20 | 20 `DayValue` |
 | `Util/Health/HealthWorkouts.swift`, `HealthWorkoutLedger.swift` | `HealthWorkout`, `HealthWorkoutSkip`, `HealthWorkoutCopy`, `HealthWorkoutPlan`, `HealthWorkouts` (`sourceID`, `rkey`, `copySummary`, `reader`, `needsRoute`, `plan`; C-208); `HealthWorkoutLedger` and its `Entry` | 20 | — |
-| `Util/Health/HealthSource.swift` | `HealthSource` protocol (§3.17; + `workouts(sport:since:until:cal:)`, `route(of:visibility:)`) | 20 | 20 §11 "put HealthSync behind a small protocol" |
+| `Util/Health/HealthPast.swift`, `HealthPast+Workouts.swift` | `HealthHistory`, `HealthPastChoice`, `HealthPastRange`, `HealthPastCard`, `HealthPastWorkout`, `HealthPastStep`, `HealthPastStanding`, `HealthPastCopies`, `HealthPast` (26 §3: the window, the slices, the consent's past, what is copied next; the list's rows and ticks, `pairs`, `maybeGone`) | 26 | — |
+| `Util/Health/HealthSource.swift` | `HealthSource` protocol (§3.17; + `workouts(sport:since:until:cal:)`, `route(of:visibility:)`, `events(…until:)`, `firstDay(metric:sport:cal:)`) | 20 | 20 §11 "put HealthSync behind a small protocol" |
 | `Util/Health/HealthPolicy.swift` | `HealthTier`, `HealthFlags`, `HealthPresetGroup`, `HealthPreset`, `HealthPolicy`, `HealthPresets` | 25 | 25 §9.4 |
 | `Util/Health/HealthConsent.swift` | `HealthWhere`, `HealthRepo`, `ConsentOrigin`, `HealthChoice`, `CopyConsent`, `HealthReceipt`, `HealthDeviceEntry`, `HealthDeviceState` (+ `hasLinks(did:)`) | 25 | 25 §9.4 |
 | `Util/Health/HealthCopyScope.swift` | `HealthCopyRoute`, `HealthCopyScope`, `HealthWorkoutReads` (a workout copy's scope, C-230, C-235) | 25 | — |
 | `Util/Health/HealthGate.swift` | `HealthLinkSource`, `DeviceWord`, `HealthRequestStatus`, `HealthSaveStatus`, `HealthTrackerFacts`, `HealthDeviceFacts`, `HoldReason`, `PublishMode`, `ReadDecision`, `SaveDecision`, `PublishDecision`, `FiguresWhere`, `SavingState`, `HealthLinkSummary`, `HealthActiveLink`, `HealthOffer` (`noOffer`, not `none`), `HealthLinkState`, `HealthGate` | 25 | 25 §9.4 |
 | `Util/Health/HealthAccess.swift` | `HealthAccess` protocol (§3.17) | 25 | 25 §9.4 |
 | `Util/Health/HealthLinkFlow.swift` | `HealthLinkFlow`, `HealthFlowEvent`, `HealthSystemResult`, `HealthOutcome`, `HealthApply`, `HealthFlowEffect` | 25 | 25 §9.4 |
-| `Util/Health/HealthJoinConsent.swift`, `HealthReview.swift`, `HealthWords.swift` | `CheckboxWords`, `HealthJoinConsent`; `HealthReview`; `HealthWords` (every string of 25) | 25 | 25 §9.4 |
+| `Util/Health/HealthJoinConsent.swift`, `HealthReview.swift`, `HealthWords.swift` | `CheckboxWords`, `HealthJoinConsent`; `HealthReview`; `HealthWords` (every string of 25; 26's in `HealthWords+Past.swift`) | 25 | 25 §9.4 |
 
 **DesignTokens/** (owner 10)
 
@@ -1712,18 +1727,19 @@ extension and into the Debug app, whose `-glance` page draws them.
 | `Store/Core/StoreTypes.swift` | `LoadStatus`, `SingletonSlice`, `RunningClock`, `PendingReferrer`, result structs, `OkResult`, `StoreRefusal` (+ `privateLeak`, `unsavedPrivate`, C-121), `SpaceBundle` (+ `parts`, `folderParts`, C-131), `ReferralReason`, `CounterOp`, `MilestoneStatus`, `ProjectPercent`, `AreaPartsState`, `AreaWriteResult`, `AreaDeletion`, `AreaSeedResult`, `RouteWriteState`, `ImportWorkout` (+ `backfill`, C-211), `ImportSkip`, `ImportSkipReason`, `ImportRoutes`, `ImportResult` (no `PartsState` or `PartsHold`: 08's `PrivateInputs.swift`) | 01 `RunningClock`; 02 `RecordPatch`, `PatchValue`, `SessionConflict`, `ToastKind`, `HapticKind` (moved out) |
 | `Store/Core/StoreEnvironment.swift` | `StoreClock`, `SystemStoreClock`, `FixedStoreClock`, `IDSource`, `ConnectivityProvider`, `StoreServices`, `StoreFiles` | |
 | `Store/Core/StoreCollections.swift` | slice maps keyed by `TrackerCollection` | |
-| `Store/Outbox/OutboxOp.swift`, `Outbox.swift`, `OutboxLog.swift` | outbox; `OutboxOp.key(did:collection:rkey:space:)`, `OutboxOp.since`, `versions: [PartVersion]?`, `origin` (C-210); `Outbox.removeQueued(where:) throws` beside `delete(key:)` (one `{"del": key}` log line per op; the Health purge on stop, 25 §9.5 step 5); `OutboxLog`'s `{"puts": [...]}` line, one per `add(_ ops:)` | 01 `opKey` |
+| `Store/Outbox/OutboxOp.swift`, `Outbox.swift`, `OutboxLog.swift` | outbox; `OutboxOp.key(did:collection:rkey:space:)`, `OutboxOp.since`, `versions: [PartVersion]?`, `origin` (C-210), `isPastCopy` (C-278: `Outbox.pending(for:)` counts all but those and their parts); `Outbox.removeQueued(where:) throws` beside `delete(key:)` (one `{"del": key}` log line per op; the Health purge on stop, 25 §9.5 step 5); `OutboxLog`'s `{"puts": [...]}` line, one per `add(_ ops:)` | 01 `opKey` |
 | `Store/Outbox/WriteLedger.swift` | `WriteLedger` (the session's write bookkeeping: `tagStatus`, `mayHaveLanded`, `ownSince`, `sinceFor`, `stamp`, `refusedPartOp`, `resetForSignOut`) | — |
 | `Store/Persistence/StoreSnapshot.swift`, `SnapshotCache.swift`, `KeyValueStore.swift` | persistence (`SnapshotCache` + `json(did:)`, `remove(did:)`) | |
 | `Store/Persistence/SharedContainer.swift` | App Group id and URL | 21 §3.3 (owner 21) |
 | `Store/Pure/LeakRule.swift` | `LeakRule.canReference/namesSpace/inferSpace/spaceOf/parentURIFields`, refusal strings | 01 `Util/SpaceURI.swift` helpers |
 | `Store/Pure/LoadJournal.swift`, `LocalOverlay.swift`, `ClockResolution.swift`, `Retryable.swift`, `MilestoneOps.swift`, `CheckinSetupNormalize.swift`, `GameScoring.swift`, `SpaceMerge.swift` | pure store logic | |
 | `Store/Pure/AutoEntryDiff.swift` | `AutoEntryDiff` | 02 `ConnectionDiff.swift`; 20 `reconcile`, `DerivedEntry`, `EntryOp` |
-| `Store/Pure/DrainOrder.swift`, `PartVersions.swift`, `PartBackstop.swift` | `DrainOrder.partFollows`, `.order`; `TagStatus`, `PartVersion`, `PartTarget`, `RefusedPartOutcome`, `PartStart`, `PartVersions`; `isFolderPartRecordFor`, `carriesPrivateValue`, `unsavedPrivateWords`, `unsavedPrivateKeys`, `joinNames` (over 08's `FieldPrivacy`) | — |
+| `Store/Pure/DrainOrder.swift`, `PartVersions.swift`, `PartBackstop.swift` | `DrainOrder.partFollows`, `.order`, `.split` (now, and past copies; C-278); `TagStatus`, `PartVersion`, `PartTarget`, `RefusedPartOutcome`, `PartStart`, `PartVersions`; `isFolderPartRecordFor`, `carriesPrivateValue`, `unsavedPrivateWords`, `unsavedPrivateKeys`, `joinNames` (over 08's `FieldPrivacy`) | — |
 | `Store/TrackerStore.swift` and `TrackerStore+Lifecycle` (+ `did`, `changesLeft(limit:)` and `unkeptChanges()` (C-262), `deviceClock(of:)`, `forgetAccountOnDevice(_:)`), `+Load`, `+Drain` (+ `enqueueBatch`, `addStamped`, `decideRefused`), `+Connections` (+ `syncLibraryCount` and `syncConnectedTracker`'s `records:`/`capped:`: a Books or Films count synced from the records 14's store just read, P10), `+AutoShare`, `+Number`, `+Time`, `+List`, `+Dataset`, `+Game`, `+Entries`, `+Projects`, `+Trackers`, `+Folders` (the raw folder path), `+Challenges`, `+Social`, `+Dashboards`, `+Singletons` (+ `setUnits`, `unitsViewer`, `localeChanged`), `+Checkins`, `+Occurrences`, `+Identity`, `+Selectors` | the store | |
 | `Store/TrackerStore+Parts.swift`, `+Areas.swift`, `+Import.swift` | the private parts' plumbing (02 §1.20); the area selectors and writers over 08's `Areas` (`setAreaMembers`, `createArea`, `seedArea`, `restoreArea`, `dropFromAreas`, …); `routeWriteState`, `heldEntryRkeys`, `importCell`, `importWorkouts` | — |
 | `Store/TrackerStore+Health.swift` | Health-derived entries: always into `HealthOverlay`; to the outbox through `AutoEntryDiff` only for the days `HealthGate.publish` passes, stamped `auto: true`, `backfill` from the decision, `visibility: "unlisted"`; the drain re-check of `auto` puts at flush; the purge of queued puts on stop; the `both`-input save path; consent order (receipt first, then the record patch) (02 file, 20 engine, 25 §9.5 gate) | — |
 | `Store/HealthOverlay.swift` | `HealthOverlay` (§3.17; + `removeAll(did:)`, C-216; owner 02 file, 20 behaviour, 25 merge rule) | — |
+| `Store/TrackerStore+HealthPast.swift`, `+HealthPastAsked.swift`, `+HealthPicks.swift`, `+HealthRange.swift` | Apple Health's past: the job that reads, copies and sends it, the holds, the pause and *Stop copying earlier days*; what the sheet asks (`healthPast`, `healthPastWorkouts`) and what the section says; ticked workouts brought in and copied; a tracker's first day, and its rows read again when it changed (`healthFollows`) (02 file, 26 behaviour) | — |
 | `Store/TrackerStore+HealthWorkouts.swift` | the Health workouts pass: window, routes, `HealthWorkouts.plan`, `HealthGate.publish`, the part space's wait, one `importWorkouts` call, the ledger; C-209's view (02 file, 20 behaviour) | — |
 | `Store/HealthWorkoutLedgerStore.swift` | `@MainActor @Observable final class HealthWorkoutLedgerStore` over an injected 25 `HealthDeviceFile` (owner 20) | — |
 | `Store/HealthDeviceStore.swift` | `HealthDeviceFile`, `HealthDeviceStore` (§3.16; 02's small-store pattern; reads throw for an unreadable file and hold writes until `reload()`) | 25 §9.2, §9.4 (owner 25) |
@@ -1887,7 +1903,7 @@ take the 10th App Shortcut.
 | `Tracker/Screens/Tracker/Library/` | `LibrarySheetViewModel.swift` (over TrackerKit's `LibrarySheetState`; claims no overlay, C-186; 14 §3.10), `LibrarySheet.swift` (the presentation and the router: the book sheet, the film sheet or the gone sheet, 14 §9.1, §9.2), `BookSheet.swift` (14 §7), `FilmSheet.swift` (14 §8), `CatalogSearchView.swift` (with `CatalogRow`, 14 §9.3), `LibraryPartsView.swift` (the shelf, the diary and the watchlist, 14 §6.1 to §6.4), `LibrarySectionView.swift` (settings' From another app place, 14 §6.5), `CoverView.swift` (14 §6.6), `LibraryDraftFields.swift` (New tracker's Books and Films fields, 14 §9.7) | 14 |
 | `Tracker/Screens/TrackerSettings/` | `TrackerSettingsView.swift`, `TrackerSettingsViewModel.swift`, `SettingsSections.swift`, `DetailsFields.swift`, `InputFields.swift`, `GoalFields.swift`, `GoalPlanFields.swift` (Counts, By when and Checkpoints, 12 §10.6), `GoalFormViewModel.swift`, `WhoFields.swift`, `SharingSection.swift`, `ConnectionSection.swift`, `ConnectionFields.swift`, `ConnectionEditorViewModel.swift`, `ConnectionFormViewModel.swift`, `MoreSection.swift`, `CategoryEditor.swift`, `WordsEditor.swift`, `PicksEditor.swift`, `StepsEditor.swift`, `FieldsEditor.swift`, `GameEditor.swift`, `MetricsSection.swift` (12 §10.6.1), `WorkoutEditor.swift` (a workout's columns, each column's Unit and Who can see it, and Routes, 12 §10.5.6), `SettingsPreviewViewModel.swift`, `HealthSection.swift` (the Apple Health section of 25 §5, owner 25; 20's `LinkHealthButton.swift` is removed) | 12 (`HealthSection` 25) |
 | `Tracker/Screens/Create/` | `NewTrackerFlow.swift`, `NewTrackerViewModel.swift`, `NewTrackerSteps.swift` (the four steps and every setting on one page), `CreateColumns.swift`, `ShapeIt.swift`, `HealthDraftFields.swift`, `TrackerPreview.swift` (Details has 25's `HealthPresetPicker`, When and who its `HealthDraftDestination`) | 12 |
-| `Tracker/Screens/Health/` | `HealthLinkSheet.swift`, `HealthLinkViewModel.swift`, `HealthChooseStep.swift`, `HealthStopStep.swift`, `HealthCopyStep.swift`, `HealthExplainerView.swift` (owns `.healthDataAccessRequest`, imports HealthKitUI), `HealthOutcomeView.swift`, `HealthPresetPicker.swift`, `HealthDestinationChoice.swift`, `AppleHealthView.swift`, `AppleHealthViewModel.swift` | 25 |
+| `Tracker/Screens/Health/` | `HealthLinkSheet.swift`, `HealthLinkViewModel.swift`, `HealthChooseStep.swift`, `HealthStopStep.swift`, `HealthCopyStep.swift`, `HealthExplainerView.swift` (owns `.healthDataAccessRequest`, imports HealthKitUI), `HealthOutcomeView.swift`, `HealthPresetPicker.swift`, `HealthDestinationChoice.swift`, `AppleHealthView.swift`, `AppleHealthViewModel.swift`; `HealthHistoryStep.swift` (`How far back?` and the list of past workouts, 26 §1) | 25 |
 | `Tracker/Screens/Friends/` | `FriendsView.swift`, `FriendsFeedViewModel.swift`, `FriendsFeedSection.swift`, `FeedEmptyState.swift`, `FriendCardView.swift`, `FeedThreadView.swift`, `ThreadViewModel.swift`, `ActivityView.swift`, `ActivityViewModel.swift`, `PeopleSearchRow.swift`, `FindPeopleSection.swift`, `DiscoverSection.swift`, `DiscoverViewModel.swift`, `ChallengeDiscoveryViewModel.swift` (13 `ChallengeDiscoveryModel`), `GroupsCarousel.swift`, `GroupsRailCard.swift`, `FeaturedChallengeCard.swift`, `FriendsGroupsViewModel.swift`, `BlueskySuggestionsCard.swift`, `InviteMenu.swift`, `TrackThisToo.swift`, `ReadFailed.swift`, `FeedSkeleton.swift`, `UnresolvedLink.swift`, `OlderPager.swift` | 13 |
 | `Tracker/Screens/Profile/` | `ProfileView.swift`, `ProfileViewModel.swift`, `ProfileHeader.swift`, `ProfileTrackersTab.swift`, `ProfileCheckinsTab.swift`, `ProfileBadgesTab.swift`, `PeopleListView.swift`, `FollowButton.swift`, `PublicTilesGrid.swift`, `ModerationController.swift` | 13 |
 | `Tracker/Screens/Groups/` | `GroupsView.swift`, `GroupPageView.swift`, `GroupPageViewModel.swift` (13 `GroupPageModel`), `NewGroupFlow.swift`, `NewGroupViewModel.swift`, `NewChallengeFlow.swift`, `NewChallengeViewModel.swift`, `NewChallengeSteps.swift` (WhatStep, RulesStep, WhoStep, ChallengePreview), `PeoplePicker.swift`, `ChallengeIcon.swift`, `ChallengeLine.swift`, `ChallengeRow.swift` (`ChallengeRow`, `UnreadRow`, each with `compact:`; 12's area page draws them), `OwnUnknown.swift` (+ `StoreRetry`) | 13 |
@@ -1968,11 +1984,11 @@ its own file.
 | `Tests/TrackerKitTests/Model/` | `JSONValueTests`, `OrderedJSONTests` (with `negativeZeroReadsAsZero`, 01 §4.2, a pin added at K2.2 wave 3's fold), `LensRoundTripTests`, `CollectionsTests`, `KindsTests`, `SpacesTests`, `RecordOrderTests`, `RecordBuilderTests`, `LexiconFixtureTests` (C-51: from `URL(fileURLWithPath: #filePath).deletingLastPathComponent()` walk up until a directory holds both `lexicons/` and `ios/`, i.e. six levels, `<repo>/lexicons`; skips only when no ancestor contains `ios/` (outside a repo checkout); records an `Issue` when one contains `ios/` but no ancestor holds `lexicons/`), `AppInfoTests` (`AppInfo` equals `src/constants/app.js`, 01 §6.16), `SourceLintTests` (C-117: the `.none` grep over `Sources/`, found through C-51's walk-up and gated as `LexiconFixtureTests`); 08: `AreaTemplatesTests` | 01, 08 |
 | `Tests/TrackerKitTests/Util/Core/` | `JSCalendarTests`, `JSFormatTests` (04); `JSNumberTests`, `JSDateTests` (was `LocalDayTests`), `JSCoercionTests`, `JSCollationTests` (01); `JSTextTests`, `JSLocaleNumberTests`, `FormURLEncodingTests` (06; absorbs 03 `JSEncodingTests`); `TypedNumberTests` (04); `LogSinkTests` (00) | 04, 01, 06, 00 |
 | `Tests/TrackerKitTests/Util/` | 01: `ScaleTests`, `SHA256Tests`, `Base32Tests`, `TIDTests`, `RecordKeyTests`, `SpaceURITests`; 04: `DatesTests`, `DurationTests`, `NumMathTests`, `LabelsTests`, `MetricsTests`, `AnalyticsTests`, `RollupTests`, `GameAnalyticsTests` (built, K2.2 wave 1: 39, 42, 21 and 14 tests; the last three in `Util/Analytics/`), `GoalEngineTests`, `GoalFormTests`, `GoalTextTests`, `GoalPaceTests` (built, K2.2 wave 3: 25, 38, 31 and 32 tests, in `Util/Goals/`; `GoalPaceTests` holds 04 §5.20, `check-goal-pace`'s pace rows, and C-237's, `aTodayThatDoesNotParse` pinning `canStartAgain` false as well, a pin added at the fold), `ReadingsTests`, `LevelingTests`, `LevelTextTests`, `SchemesTests` (in `Util/`, though its source is `Model/Schemes.swift`), `PaceTests` (built, K2.2 wave 3: 7 tests), `TimeTrackingTests`, `TimeEntryTests`, `DatasetTests`, `ProjectTests`, `ProjectStepsTests`, `CompletionsTests`, `CricketTests`, `GameTests`, `GameScorecardTests`, `JournalTests`, `CheckinModelTests`, `CheckinStreakTests`, `CheckinFlowTests`, `CheckinFlowMergeTests`, `CheckinSetupTests`, `RemindersTests`, `PushScheduleParityTests`; 05: every suite of 05 §3.1 with `ChartsTests` → `ChartModelsTests` (including `OwnRecordsTests`, and `missingState`/`remoteReadFailure` in `TrackerPageTests`); 06: every suite of 06 §5; 11: `GatePhaseTests`, `SyncWordsTests`, `PathsTests`, `OverlayQueueTests`, `StateToastRuleTests`, `KeyboardRulesTests`, `ThemeTests`, `LevelClaimTests`, `NextCheckinTests`, `CheckinFlowEngineTests`, `CheckinSetupStateTests`, `AuthWordsTests`, `SignInIdentityTests`, `PageTransitionTests` (check-shell's `transitionFor` cases; `publicPageOf`, `signedOutView`, `bootChrome` and `bootShape` join `PathsTests` and `GatePhaseTests`); 03: `AccountListTests`; 07 (in `Util/Measure/`): `UnitsTests`, `UnitsParityTests`, `FiguresTests`, `FigureHelpersTests` (with `statusOptsOverGoalStatus`, K2.2 wave 3), `MeasureRecordTests`, `TrackerMetricsTests`, `MetricFormTests`; 08: `FieldPrivacyTests`, `RowLocksTests`, `PrivateInputsTests` (in `Util/Privacy/`), `AreasTests` (in `Util/Trackers/`); 09 (in `Util/Workouts/`): `WorkoutRouteTests`, `GpxReaderTests`, `FitDecoderTests`, `WorkoutFileTests`, `WorkoutTests`, `WorkoutImportTests`, `WorkoutImportStateTests`; 12: `TrackersViewStateTests`, `NewAreaDraftTests`, `AreaEditTests` (were `FolderSheetDraftTests`), `LineBreaksTests`, `SettingsWordsTests`, `ChartSheetStateTests`, `TrackerSettingsDraftTests`, `CreateTrackerStateTests`, `GoalFormStateTests`, `ConnectionEditorStateTests`, `ConnectionFormStateTests`, `ProjectStepsEditorTests`, `CategoryListEditorTests`, `GameMatchStateTests`, `CricketTurnTests`, `PhotoViewerStateTests`, `ClockWordsTests`, `LoadNoticeTests` (12 §1.5); 14 (in `Util/Trackers/`): `LibraryTests`, `CatalogSearchStateTests`, `LibrarySheetStateTests`; 13: `SettingsRowsTests`, `ThreadGateTests`, `BlockSetTests`, `ActorSearchTests`, `SupportStatusTests`, `ChallengeBoardsTests`; 24: `SupportSheetModelTests` (in `Util/Social/`, 24 §6.8) (each in the subfolder of its source file) | per owner |
-| `Tests/TrackerKitTests/Store/` | `OutboxTests`, `OutboxLogTests`, `RetryableTests` (absorbs 03 §5.3), `LoadJournalTests`, `LocalOverlayTests`, `ClockResolutionTests`, `LeakRuleTests`, `MilestoneOpsTests`, `CheckinSetupNormalizeTests`, `AutoEntryDiffTests`, `SnapshotTests`, `EntryWriterTests`, `RunningClockStoreTests`, `DrainLoadTests`, `SingletonTests`, `CheckinDeviceStoreTests`, `ComposeRequestsTests`, `SpaceStoreTests`, `ReferralStoreTests`, `SharingStoreTests`, `SmallStoresTests`, `IntentInboxTests`, `HealthOverlayTests` (overlay entries never enqueued or persisted; 25 §9.5 step 3's merge: copied days never counted twice, a manual day wins, held days still show), `StoreSignOutTests`, `DrainOrderTests`, `PartVersionsTests`, `WriteLedgerTests`, `PartsStoreTests`, `PartsRefusalTests`, `AreasStoreTests`, `ImportStoreTests`, `TrackerWritesTests`, `UnitsViewerTests`, `AccountsStoreTests`, `ConnectedSyncTests` (02 §5.20: `syncConnectedTracker` over the store, and P10's `syncLibraryCount` rows; `AutoEntryDiffTests` keeps the pure diff); `EntryWriterTests` includes the case "an edit keeps `createdAt` and never writes `updatedAt`" (01 correction 10); 13: `AppViewTrustTests`, `SocialCachesTests`, `ChallengeListModelTests`, `ChallengeBoardModelTests`, `GroupRowsModelTests`, `LevelingModelTests`; 24: `SupportModelTests` (new, 24 §10.1); 25: `HealthDeviceStoreTests` (25 §9.6 D6: a failed read holds writes until `reload()`); 14: `LibraryStoreTests` (14 §5.4) | 02, 13, 14, 24, 25 |
+| `Tests/TrackerKitTests/Store/` | `OutboxTests`, `OutboxLogTests`, `RetryableTests` (absorbs 03 §5.3), `LoadJournalTests`, `LocalOverlayTests`, `ClockResolutionTests`, `LeakRuleTests`, `MilestoneOpsTests`, `CheckinSetupNormalizeTests`, `AutoEntryDiffTests`, `SnapshotTests`, `EntryWriterTests`, `RunningClockStoreTests`, `DrainLoadTests`, `SingletonTests`, `CheckinDeviceStoreTests`, `ComposeRequestsTests`, `SpaceStoreTests`, `ReferralStoreTests`, `SharingStoreTests`, `SmallStoresTests`, `IntentInboxTests`, `HealthOverlayTests` (overlay entries never enqueued or persisted; 25 §9.5 step 3's merge: copied days never counted twice, a manual day wins, held days still show), `HealthPastPassTests`, `HealthPastPicksTests`, `HealthPastDrainTests`, `HealthPastKeptTests` (26 §6.2), `StoreSignOutTests`, `DrainOrderTests`, `PartVersionsTests`, `WriteLedgerTests`, `PartsStoreTests`, `PartsRefusalTests`, `AreasStoreTests`, `ImportStoreTests`, `TrackerWritesTests`, `UnitsViewerTests`, `AccountsStoreTests`, `ConnectedSyncTests` (02 §5.20: `syncConnectedTracker` over the store, and P10's `syncLibraryCount` rows; `AutoEntryDiffTests` keeps the pure diff); `EntryWriterTests` includes the case "an edit keeps `createdAt` and never writes `updatedAt`" (01 correction 10); 13: `AppViewTrustTests`, `SocialCachesTests`, `ChallengeListModelTests`, `ChallengeBoardModelTests`, `GroupRowsModelTests`, `LevelingModelTests`; 24: `SupportModelTests` (new, 24 §10.1); 25: `HealthDeviceStoreTests` (25 §9.6 D6: a failed read holds writes until `reload()`); 14: `LibraryStoreTests` (14 §5.4) | 02, 13, 14, 24, 25 |
 | `Tests/TrackerKitTests/Net/` | `BFFClientTests`, `PostgRESTQueryTests`, `AppViewClientTests`, `IdentityTests`, `CallbackQueryTests` (03 §5.16), `WriteAccessTests` (03 §5.17) | 03 |
 | `Tests/TrackerKitTests/Services/` | `TrackerServiceTests` (absorbs 01 §6.15), `SpaceServiceTests`, `ConnectionServiceTests`, `PostServiceTests`, `BskyFriendsServiceTests`, `FeedServiceTests`, `ChallengeServiceTests`, `SocialServicesTests` (+ 24 §10.1's `SupporterService` cases: `appAccountToken`, `verifyAppStore`, `sources`), `ReminderPlannerTests` (was `ReminderMathTests`), `IdentityServiceTests` (03 §5.13a), `ImageServiceTests` (05), `WorkoutFileReaderTests` (09), `CatalogServiceTests`, `LibraryServiceTests` (14 §5.2, §5.3) | 03, 05, 09, 14 |
 | `Tests/TrackerKitTests/Design/` | `ContrastTests` (+ the iOS-only `l.mark` on `sunken`, C-191), `ChartGeometryTests`, `A11yTextTests`, `StepValueTests`, `ScrollEdgeStateTests` (10 §13); `TokenOracle.swift` (generated by `ios/Tools/export-tokens.mjs`; not a suite) | 10 |
-| `Tests/TrackerKitTests/Health/` | `HealthLogicTests` (20); `HealthConsentTests.swift` with the suites `HealthPolicyTests`, `HealthGateTests`, `HealthLinkFlowTests`, `HealthWordsTests`, `HealthDeviceStateTests`, `HealthReviewTests`, `HealthJoinConsentTests` (25 §9.6's vectors); `HealthWorkoutTests.swift` with the suites `HealthWorkoutKeyTests`, `HealthWorkoutPlanTests`, `HealthWorkoutLedgerTests`, `HealthWorkoutViewTests` (20 §11) | 20, 25 |
+| `Tests/TrackerKitTests/Health/` | `HealthLogicTests` (20); `HealthConsentTests.swift` with the suites `HealthPolicyTests`, `HealthGateTests`, `HealthLinkFlowTests`, `HealthWordsTests`, `HealthDeviceStateTests`, `HealthReviewTests`, `HealthJoinConsentTests` (25 §9.6's vectors); `HealthPastTests`, `HealthPastWorkoutTests` (26 §3's tables); `HealthWorkoutTests.swift` with the suites `HealthWorkoutKeyTests`, `HealthWorkoutPlanTests`, `HealthWorkoutLedgerTests`, `HealthWorkoutViewTests` (20 §11) | 20, 25 |
 | `Tests/TrackerKitTests/Intents/` | `IntentFacadeTests`, `WidgetSnapshotTests`, `IntentLoggingTests` (21 §7.1, §7.12) | 21 |
 | `Tests/TrackerKitTests/Intelligence/` | `LogValidationTests`, `QuickParseTests`, `IdeaSpecTests`, `WeekFactsTests`, `ChartFactsTests`, `CopyStyleTests` | 22 |
 | `Tests/TrackerKitTests/Support/` | `MockTransport.swift`, `FakeRepoAgent.swift`, `FakeStoreServices.swift` (built on TrackerKit's `PreviewStoreServices`), `MemoryOutboxLog.swift`, `MemoryInboxFile.swift`, `SequenceIDSource.swift`, `Fixtures.swift` (`Fixtures.folder`, `url(_:)`, `data(_:)`, `fileNames()`), `Lexicons.swift` (01: C-51's reader, the maximal example of every record and def, the lens property tables; shared by `LensRoundTripTests` and `LexiconFixtureTests`) (helpers; not suites) | 03, 02, 01 |
@@ -2978,6 +2994,10 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-273 | A clock started here whose start's answer was lost, and which another device stopped since (02 §2.8): the start was sent again and the clock ran again, its session already logged | a clock whose session is among the entries that load read has been stopped: it doesn't run, a waiting start goes, and its record on the host with it (`ClockResolution.resolve(…, isLogged:)`, whose answer names the clock to `drop`; the web's `resolveClock`). No read more. One cancelled elsewhere left no session to find, so it can still start again. Both apps. Owner 02 (`ClockResolutionTests.stoppedSince`) | time that was logged once is not run twice |
 | C-274 | In whose signs a figure is printed (C-159, I-28): the web and iOS printed a figure at set places with a point and American commas whatever the reader's language, beside whole numbers in their own | the reader's: `JSFormat.formatNum`, `formatPlaces` (grouped) and `formatFixed` (not) in the reader's `locale`, which `UnitsViewer` carries for a measured one. What is written once for other people (a post's figures: a log's, a check-in's, a chart's) is in American English (`viewer.forOthers`), its dates the writer's; a CSV and a field that is filled in have the plain figure (a point, no commas; C-266). A clock's text (a pace, a moving time, a duration, a time of day) is in 0 to 9 everywhere. Never compare printed text for a digit from 1 to 9: it is compared with what 0 prints as. Both apps. Owners 04, 06, 07 (`ReaderSignsTests`; the web's `check-units.mjs`, which reads every screen in English, German and Arabic) | "5.90 km" beside "1.250 steps" says two things with one sign |
 | C-275 | A press that lands on words nobody has read: the end of a double tap on what brought them up (13 §1.4, 11 §11.3, 25 §4) | words that ask before something is lost are answered only once they have been up for 0.6 s (`AskedAgain.reading`): both buttons of a `ConfirmSheet` (the × and Esc always count), the second press on a notice, and a row of Accounts that came up where another went. A step that takes another's place in a sheet and asks something is a `ConfirmSheet`. The web asks it of a pointer's press, and only of an answer that can't be taken back (`data-final`, `utils/readFirst.js`). Owners 11, 13 | a double tap agreed to put Apple Health's figures in a public tracker |
+| C-276 | How far back Apple Health fills a tracker in (I-105, answered by the owner): 25 read the last year of every daily kind and a workout tracker's workouts from the day it was linked, and nobody was asked (20 §7.6 step 3; 25 §4; 26 §1 to §3) | the range is this device's, never the record's, and is kept in `health-device.json`: `HealthDeviceEntry.history` for days and sessions (`all`, or its first day), `picked` for workouts (the rkeys of the past ones brought in). Left alone it is what it was: today and the 364 days before it, and the link's day. An entry with no `history` reads as the year up to the day this device asked Apple Health. The link sheet asks `How far back?` after Apple's sheet and before anything is written, for the origins `newTracker`, `settings` and `takeOver`; first run doesn't ask (I-132). Owners 26, 25 (the sheet), 20 (the window). (`HealthPastTests`, `HealthLinkFlowTests`) | what a device reads is that device's business (C-88), and someone who changes nothing sees what they saw |
+| C-277 | A past workout and the consent (26 §1.3, §3.4, §3.6, §4): a first day alone would let one ticked next year be copied unasked, and an `HKDeletedObject` names no row for certain (C-208) | a workout from before the window is shown only while its rkey is in the entry's `picked`, and copied only while it is in `CopyConsent.picked` too. `HealthGate.publish(…, day:, mode:, rkey: String? = nil, flags:)` lets a day from before `from` through in `.copyPast` alone, within `pastFrom` or with its rkey in `picked`; the drain's `healthHold` passes the op's rkey. The uuid of a deleted workout only suggests rows (`HealthPast.maybeGone`): Apple Health is asked for their days, and a row goes when it no longer gives it. Amends C-84. Owners 25, 26. (`HealthGateMatrixTests`, `HealthPastPicksTests`) | "Also copy the 214 runs" is about 214 runs |
+| C-278 | Ten years of days are thousands of figures (26 §5): read in one pass, queued at once and sent by `flush()`, they would keep a log waiting for hours, and reading a day again could bring back a copy someone deleted | a job of its own, only while the app is in front (`TrackerStore+HealthPast`). **Reading** the past only shows it: at most 365 days at a time, newest first (`HealthOverlay.readFrom`), and never puts or deletes a copy. **Past copies** (`OutboxOp.isPastCopy`: `origin` `health` and `backfill`) are of what is shown, read again just before, 50 at a time, and only of days before `CopyConsent.pastDone` and keys outside `pastDeleted` and the ledger's `copied`. `flush()` never sends one (`DrainOrder.split`): the job does, one entry at a time between the passes, of what Apple Health still says (`readWaiting`), only as a new entry (`SwapRecord.absent`; in a space `spaceGetRecord` asks first), and not while under a tenth of what the host allows is left (the `RateLimit?` both puts give back). They are outside `SyncStatus.pending` and `changesLeft`, and go at a sign-out. Amends C-84, C-210 and C-262. Owners 02, 26. (`HealthPastPassTests`, `HealthPastDrainTests`, `HealthPastKeptTests`) | a person's own log waits for one entry at most, and nothing of theirs is written over or brought back |
+| C-279 | One tracker's new figure worked every tracker's rows out again (C-81, C-209), and what had been read for a tracker went on showing after its unit or sport had changed elsewhere (26 §3.5, §5.1) | `effectiveEntriesByTracker` is made per tracker, and again only when something it came from differs: its record, its stored and overlay rows and heart rates, its link, its device entry, its ledger entry, whether it reads. An overlay's rows count only for the tracker they were read for: `HealthOverlay.readFor` (the metric with its unit, scale and dimension; or the sport, the columns and the routes) is compared after every load, after every edit and before a copy, and where it differs the rows go and the range is read again. Amends C-81. Owner 02. (`HealthPastPassTests`, `HealthOverlayTests`) | eight trackers bring ten years in as 80 slices; and a figure read in one unit isn't one in another |
 
 ---
 
@@ -3005,10 +3025,10 @@ signed-out visitor reaches a page), so the owner may still rule differently
 for iOS.
 
 **Raised by the 2026-12-16 and 2026-12-17 updates (web ddecb23 and 2ac5180:
-Phase 8, P9.1, and what the build found): I-54 to I-108.** Five are settled
+Phase 8, P9.1, and what the build found): I-54 to I-108.** Six are settled
 already: I-58 (09's second pass took 02's `ImportWorkout`), I-60 (#176's
-book and film sheets ask, 14), I-76 (23 §6.18), I-77 (C-177) and I-79 (11
-and 03 took its default, C-197). I-62 was
+book and film sheets ask, 14), I-76 (23 §6.18), I-77 (C-177), I-79 (11
+and 03 took its default, C-197) and I-105 (the owner's word, 26). I-62 was
 withdrawn by 04's own verification, and I-65, I-67, I-69 and I-72 name no
 question (a log's "the next would be …"); they keep their numbers so every
 reference resolves. The rest are open, each with its default, under the
@@ -3028,6 +3048,9 @@ lifecycle for a challenge), I-51 (one tagline), I-122 (`swapRecord`) and I-41
 the build" at the end. I-110 (Delete account, chosen by the owner on 25
 December 2026) and I-122 are settled. I-119 and I-127 are the web's questions
 too.
+
+**Raised by 26 (2026-12-26): I-130 to I-134**, under "Apple Health's past" at
+the end. I-105, which 26 answers, is decided.
 
 **Copy, identity, accounts**
 
@@ -3389,13 +3412,15 @@ too.
   only `visibility: public` entries (it would also hide Off your profile
   entries logged by hand); (c) copy a workout tracker's figures only into a
   private space. **Default: (a).** Touches 25 (08 and 12 under (b)).
-- **I-105 How far back a workout tracker shows and copies.** Options: (a)
+- **I-105 How far back a workout tracker shows and copies. Decided 2026-12-26
+  (owner): (b), and a list of past workouts to tick; `26-health-history.md`**
+  (C-276, C-277). The options were: (a)
   from the day it was linked on this device (20 §7.6 plan step 3), the copy
   confirmation's box copying only those; (b) a history choice when linking
   (`From today`, `The last 12 months`, `Everything Apple Health shares`),
   kept per device as the window's start (a new `HealthDeviceEntry` field
   and a change to 20's step 3), with copying history in the foreground.
-  **Default: (a).** Touches 20, 25.
+  Touches 20, 25, 26.
 - **I-106 Precise Location on the privacy label** once a build can write
   a workout's route: Import from a file (12 §7.13, README A5.8), which ships
   first, or copying from Apple Health (25 §2.2). As built it is
@@ -3945,6 +3970,29 @@ too.
   answer, where the web stacks them.
   Options: (a) keep; (b) stack them. **Default: (a).** Touches 11.
 
+**Apple Health's past** (26 §8, 2026-12-26)
+
+- **I-130 Thousands of past copies.** Whoever ticks the box can put ten years of
+  a tracker into their account. Each copy is public for good once written, and
+  every load reads them all, here and on the web: one such tracker adds 37
+  requests to it, and eight take about 292 where eight of one year take 30 (26
+  §5.4). Options: (a) allowed, with the box off; (b) the box for the last 12
+  months only. **Default: (a).** Touches 25, 26.
+- **I-131 A past workout that reaches Apple Health later**, from a Watch still
+  syncing, say. Options: (a) it waits in the list, unticked; (b) a range takes
+  what comes, which would copy runs nobody ticked. **Default: (a).** Touches 26.
+- **I-132 How far back, in first run.** Options: (a) no step: 12 months for each,
+  changed in the tracker's settings; (b) the step for each. **Default: (a).**
+  Touches 25, 26.
+- **I-133 Past copies and the sync words.** Options: (a) they aren't among the
+  changes left and don't hold up a sign-out, which ends them; the tracker's Apple
+  Health settings say how many are left; (b) they count as a person's own.
+  **Default: (a).** Touches 02, 26.
+- **I-134 Goals and streaks from more days.** Older figures can finish a goal or
+  lengthen a streak on this device, as the first year always could. Options: (a)
+  left so; (b) goals and streaks read only the days since the link. **Default:
+  (a).** Touches 04, 26.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -4286,3 +4334,15 @@ is still a fault, and why. Here:
   C-270 and C-271 amended; C-273 to C-275 new.
 - §8: I-28's first half is settled by C-274.
 - The next free numbers are 276 for a ruling and 130 for an owner question.
+
+**Apple Health's past (2026-12-26).** `26-health-history.md` is new: how far back
+Apple Health fills a tracker in, and which past workouts come in. It was designed,
+built and checked the same day. Here:
+
+- The front matter: 26 is among the specs, and wins over 20 and 25.
+- §3.7: both puts give back `RateLimit?`; `spaceGetRecord`. §3.16 and §3.17: 26's
+  types, `HealthSource.firstDay` and `events(…until:)`, `HealthOverlay`'s `readFrom`
+  and `readFor`. §4: its files and suites.
+- §7: C-276 to C-279 new; they amend C-81, C-84, C-210 and C-262.
+- §8: I-105 decided; I-130 to I-134 new.
+- The next free numbers are 280 for a ruling and 135 for an owner question.

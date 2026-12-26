@@ -56,8 +56,8 @@ Guidelines are quoted from the version of October 16, 2026.
 ## Notes for App Review
 
 For App Review Information › Notes, at most 4,000 characters with both parts:
-they come to 3,793, which leaves room for one line with the second account's
-handle and password. App Store Connect's sign-in fields hold only the first.
+they come to 3,924, which leaves 76, enough for one short line with the second
+account's handle and password. App Store Connect's sign-in fields hold only the first.
 Every path was read from the app's own code. If the app has a name by then
 (D-14), begin with it, and put it where "[App name]" stands.
 
@@ -66,7 +66,7 @@ Every path was read from the app's own code. If the app has a name by then
 ```text
 This app is a tracker for habits and health, built on the AT Protocol (the open network behind Bluesky, which the app calls the Atmosphere). A person signs in with their own Atmosphere account, and their trackers are records in that account. It needs an account because that is where everything they track is saved.
 
-APPLE HEALTH is optional. A tracker can fill in from Apple Health (for example steps or sleep) and can save what the person logs (for example water) to Apple Health.
+APPLE HEALTH is optional. A tracker can fill in from Apple Health (for example steps or sleep) and can save what the person logs (for example water) to Apple Health. The person chooses how far back it is filled in, and which past workouts come in.
 
 By default, figures read from Apple Health stay on the device: they are shown in the app and never sent anywhere. For each tracker, the person can choose to copy its figures into their account, which makes them public records, unless the tracker or that column is kept in the person's private space. Before the first copy, the app shows a confirmation that says exactly that, and nothing is copied without it. Reproductive health, state of mind, heart and blood pressure readings and alcohol can never be copied.
 
@@ -74,7 +74,7 @@ A workout tracker (for example Running) can fill in one row for each workout: it
 
 The app never saves a figure it worked out to Apple Health, never uses Apple Health data for advertising, marketing or analytics, and keeps nothing from Apple Health in iCloud.
 
-To see it, signed in with the demo account: open Trackers, tap New, choose From Apple Health, tap Next, choose Steps, and go on to the last step. "Where its figures go" is there, set to "Only on this iPhone". Create Steps opens a screen that says what is asked for, then Apple Health's own request. You, then All settings, then Apple Health lists every linked tracker, and stops each one or all of them. Apple Health's own permission is changed in Settings, Privacy & Security, Health. A Simulator has no background delivery, so there the figures come in when the app is opened.
+To see it, signed in with the demo account: open Trackers, tap New, choose From Apple Health, tap Next, choose Steps, and go on to the last step. "Where its figures go" is there, set to "Only on this iPhone". Create Steps opens a screen that says what is asked for, then Apple Health's own request, then, if it has earlier days, asks how far back. You, then All settings, then Apple Health lists every linked tracker, and stops each one or all of them. Apple Health's own permission is changed in Settings, Privacy & Security, Health. A Simulator has no background delivery, so there the figures come in when the app is opened.
 ```
 
 ### Supporters and the rest
@@ -252,7 +252,9 @@ dictionary from `ios/Tracker/Resources/PrivacyInfo.xcprivacy`, its name from
   borrowed from a social network, and it works with any host.
 - **Copying Apple Health figures, 5.1.2(i) and 5.1.3.** The figures go to the
   person's own host and to a public network, after a consent for that tracker
-  on that device which says so. If review refuses, set
+  on that device which says so. Earlier days and past workouts have a box of
+  their own, off, and only the days or the workouts it names are copied (26 §4).
+  If review refuses, set
   `FeatureFlags.healthCopying` to `false`
   (`ios/Packages/TrackerKit/Sources/TrackerKit/Model/Features.swift`): the
   choice goes everywhere, nothing is copied any more, and reading on the

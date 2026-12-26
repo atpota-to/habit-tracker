@@ -9,6 +9,10 @@ end.
 Follows the web at `7ad3c23` (main after #177, P9.2 and P9.3, and #176, P10 Books and Films; the
 update log at the end says what each needed here).
 
+**How far back Apple Health is read and copied is 26's** (`26-health-history.md`, 2026-12-26, I-105),
+which is binding over this spec: the first day of a tracker's range, the list of past workouts, and the
+job that reads, copies and sends the past. The sentences below that it changed say so.
+
 Tags used throughout:
 
 - **[27]**: new in the iOS 27 SDK. The doc page reads "iOS 27.0" or the iOS 27 release notes list it.
@@ -849,7 +853,8 @@ Facts to design around **[old]**:
 
 ### 5.5 A daily safety net
 
-Observer deliveries are best-effort. Add an app-refresh task that reconciles the last 7 days. The
+Observer deliveries are best-effort. Add an app-refresh task that reconciles the last 7 days (the past
+is read only while the app is in front, 26 §5.3). The
 `.backgroundTask(.appRefresh(_:))` scene modifier (iOS 16) is wired into `TrackerApp` above, and the
 identifier must be listed in `BGTaskSchedulerPermittedIdentifiers`:
 
@@ -1227,9 +1232,11 @@ nonisolated func reconcile(derived: [DerivedEntry],
 The ops go through the Swift port of the offline-first outbox, keyed `did::collection::rkey`, so repeated
 "today" updates coalesce. Modes, matching the web `connection`:
 
-- **Forward** (automatic): from `linkedAt`, over the last 7 days, deletes allowed.
-- **History import** (opt-in, off by default): from `max(intended start, earliestAuthorizedSampleDate)`,
-  additive only, entries tagged `backfill: true`, `backfilledAt` stamped. Under limited history, say how
+- **Forward** (automatic): the last 7 days and those a change names, from the first day of the tracker's
+  range (26 §3.2) and for copies from the consent's day, deletes allowed.
+- **The past**: reading it is 26 §5.3, a year at a time, newest first, and only shows it. Copying it is
+  opt-in, off by default (26 §4): additive only, entries tagged `backfill: true`, `backfilledAt` stamped
+  when it is done. Neither starts before `earliestAuthorizedSampleDate`. Under limited history, say how
   far back Health shares data, and never fill the gap with zeros.
 - **Today** changes all day. Write it at most every 15 minutes, and on foreground and observer wakes. The
   outbox coalescing does the rest.
@@ -1252,7 +1259,7 @@ records a Books or Films page has just read whole (14's `LibraryService.listAll`
   (02 C-128). The observers and background delivery stay registered for every type an
   account on this device links (25 §9.7: `linkedMetrics()` reads across accounts), and a wake only
   marks days dirty. An account that isn't active catches up when it next is, over the forward
-  window (7 days) and §7.6's workouts window; a longer gap is 25's copy-past job. A switch (02
+  window (7 days) and §7.6's workouts window; a longer gap is 26's job (§5.3 there). A switch (02
   §3.10, `switchStores(to:)`) moves `sessionGen` (02 §3.7), so a pass in flight drops what it
   derived at its next check, as it does for a deleted tracker; an op it already queued names the
   account left and goes out as it. Health's row of 02's account-change hub (02 §3.10,
@@ -1277,11 +1284,13 @@ records a Books or Films page has just read whole (14's `LibraryService.listAll`
 
 ### 7.4 Deletions in each direction
 
-- **A sample deleted in Apple Health.** For `read` and `both` derived entries, recompute the day, or delete
-  the event entry whose rkey derives from the deleted UUID. For a `write` mirror, record a tombstone
-  (sync id plus version) so the next mirror pass doesn't resurrect it. A later edit of the entry, which
-  carries a higher version, writes it again. Keeping the tracker entry is the default; this is an
-  **owner decision**.
+- **A sample deleted in Apple Health.** For `read` and `both` derived entries, recompute the day. An event
+  entry whose rkey derives from the deleted UUID names the day to read again, and what Apple Health then
+  gives says which entries stay: a workout's rkey holds only part of its UUID, so the UUID suggests a row
+  and never proves it (26 §3.6). A figure of a day more than a year back goes from here alone, never a
+  copy with it (26 §3.5). For a `write` mirror, record a tombstone (sync id plus version) so the next
+  mirror pass doesn't resurrect it. A later edit of the entry, which carries a higher version, writes it
+  again. Keeping the tracker entry is the default; this is an **owner decision**.
 - **An entry deleted in the app or on the web.** `write`/`both`: `deleteOwn(type, syncID:)`. The
   observer then sees our own deletion, and the recompute is a no-op.
 - **Tracker unlinked or deleted.** Offer `deleteAll(writtenBy:)` with the count, and `disableBackgroundDelivery`
@@ -1366,7 +1375,7 @@ only. A row already copied keeps the route it has, where it is, as 02 `importWor
 ```swift
 // Util/Health/HealthSource.swift (TrackerKit, owner 20): added to 00 §3.17's protocol
 public protocol HealthSource: Sendable {
-    // … dailyValues, events, save, delete …
+    // … dailyValues, events, save, delete …; and firstDay and events(…until:), which 26 §3.5 added …
     /// Workouts of one sport that started in [since, until), oldest first, without routes.
     func workouts(sport: SportID, since: Date, until: Date, cal: JSCalendar) async throws -> [HealthWorkout]
     /// One workout's route: the `.raw` of 09 WorkoutRoute.storedRoute(points, visibility:); nil for none.
@@ -1451,7 +1460,8 @@ workout in start order:
    first); then no rkey (09 `WorkoutRoute.importRkey` gives nil, a start before 1970): `.noKey`.
 3. Its `date` before `windowStart`: `.beforeWindow`. The window starts on the link's day
    (`linkedAt`'s local day), or on the consent's `pastFrom` when the person chose to copy earlier
-   days (25), and never before `limitedFrom` (§4, 25 §9.7).
+   days (25), and never before `limitedFrom` (§4, 25 §9.7). An earlier one comes in when its rkey is
+   in the device entry's `picked` (26 §3.6).
 4. Its rkey held by another tracker (`held`, 02 `heldEntryRkeys`; rkeys are repo-wide):
    `.elsewhere`, neither shown nor copied.
 5. Its rkey held by this tracker: no copy. Its `hr` and `hrMax` go into `heartRate` under that
@@ -1467,7 +1477,8 @@ workout in start order:
    `WorkoutRoute.sameWorkout` (starts within 60 s, distances within 2 %, the start alone when
    either has no distance); for a row logged by hand, the same local day and
    `WorkoutRoute.sameDistance` (a hand row with no distance never matches). This is how a FIT
-   file's run and the Watch's record of the same run end up as one row.
+   file's run and the Watch's record of the same run end up as one row. The match is made again
+   whenever the tracker's rows change (26 §3.6), so a file imported later pairs too.
 9. It matches an earlier workout of this pass (`WorkoutRoute.sameWorkout`), for example the
    Watch's run and another app's copy of it in Health: one is kept and the other is `.duplicate`.
    Keep the one with a route, then the one with more fields, then the earlier start, then the
@@ -1484,33 +1495,36 @@ workout in start order:
     gets a row it skips as `invalid` on every pass (the web's `importWorkouts` answers `invalid`
     for a row with no fields, whatever else it has; C-217).
 
-**Copying.** Copies run only after a whole load this session (rule 9, `state.loadedAt`), because
-`rows`, `held` and the parts must be complete. Before that, a row already on the PDS would look
-absent, and the copy would overwrite its hand-edited fields. For each copy, the engine calls
-`HealthGate.publish(…, day: copy.date, mode:)`: mode `.forward`, or `.copyPast` while 25's
-copy-past job runs. A `.hold` copy stays in the overlay. The `.publish(backfill: b)` copies go out
-in one 02 `TrackerStore.importWorkouts(_:_:now:)` call, each handed in as 02's `ImportWorkout`
-(rkey, `startedAt`, `endedAt`, `fields`, `route`) built by 09 §2.6.6 step 7
-(`WorkoutImport.importRows` over a one-workout `WorkoutPreview`, or its three calls; the engine
-builds no cell itself) from `copySummary(summary)`, so hr and hrMax never reach it (I-81),
-with `backfill: b || importBackfill`, the batch's `visibility` `"unlisted"`, and `origin: "health"`
-on its ops (C-210). Those three are additions to 02's signature (C-211). The call's
-`written` rkeys go into `ledger.copied`. When it returns `routes: "loading"`, nothing was written,
-and the next pass tries again. The store waits that way only for a private route. A private
-column's cells in a new row are written when 02's `privatePartSpace` is set and dropped otherwise,
-even while the personal space is still being looked up (the web's `importWorkouts`:
-`partWritable = !!privatePartSpace()`, then `sayUnsavedPrivate`). That copy is then in `ledger.copied` and never
-copied again, so its private cells would be lost although 25's copy confirmation said the private
-space holds them. So before the call the pass reads the part space the way 02 `routeWriteState`
-does, for a tracker with a private column (08 `fieldPrivacy.privateFieldKeys`) as for one with
-private routes: `privatePartSpace` set → the call as above; `partsState.reachable` false
-(unavailable) → each copy's private cells are removed first, as the copy confirmation said ("the
-app doesn’t copy its …", 25), so the store's unsaved-values toast never comes from a Health pass,
-and a copy left with no cell isn't sent; otherwise (still loading) no call this pass,
-the copies stay overlay rows like `waiting`'s, and the next pass tries again. A private route or
-private column where the personal space can't be written is saved nowhere, never public (02
-`routeWriteState`). Copies are queued oldest first, with one call per pass, so a burst of Health
-edits makes one batch.
+**Copying.** Copies run only after a whole load this session (rule 9, `state.loadedAt`),
+because `rows`, `held` and the parts must be complete. Before that, a row already on the PDS
+would look absent, and the copy would overwrite its hand-edited fields. For each copy, the
+engine calls `HealthGate.publish(…, day: copy.date, mode:)`: mode `.forward`; 26's job, which
+copies those from before the consent's day, passes `.copyPast` and the `rkey`. A `.hold` copy
+stays in the overlay. The `.publish(backfill: b)` copies go out in one 02
+`TrackerStore.importWorkouts(_:_:now:)` call, each handed in as 02's `ImportWorkout` (rkey,
+`startedAt`, `endedAt`, `fields`, `route`) built by 09 §2.6.6 step 7
+(`WorkoutImport.importRows` over a one-workout `WorkoutPreview`, or its three calls; the
+engine builds no cell itself) from `copySummary(summary)`, so hr and hrMax never reach it
+(I-81), with `backfill: b || importBackfill`, the batch's `visibility` `"unlisted"`, and
+`origin: "health"` on its ops (C-210). Those three are additions to 02's signature (C-211).
+The call's `written` rkeys go into `ledger.copied`. When it returns `routes: "loading"`,
+nothing was written, and the next pass tries again. The store waits that way only for a
+private route. A private column's cells in a new row are written when 02's `privatePartSpace`
+is set and dropped otherwise, even while the personal space is still being looked up (the
+web's `importWorkouts`: `partWritable = !!privatePartSpace()`, then `sayUnsavedPrivate`). That
+copy is then in `ledger.copied` and never copied again, so its private cells would be lost
+although 25's copy confirmation said the private space holds them. So before the call the pass
+reads the part space the way 02 `routeWriteState` does, for a tracker with a private column
+(08 `fieldPrivacy.privateFieldKeys`) as for one with private routes: `privatePartSpace` set →
+the call as above; `partsState.reachable` false (unavailable) → each copy's private cells are
+removed first, as the copy confirmation said ("the app doesn’t copy its …", 25), so the
+store's unsaved-values toast never comes from a Health pass, and a copy left with no cell
+isn't sent; otherwise (still loading) no call this pass, the copies stay overlay rows like
+`waiting`'s, and the next pass tries again. A private route or private column where the
+personal space can't be written is saved nowhere, never public (02 `routeWriteState`). Copies
+of what is on or after the consent's day are queued oldest first, with one call per pass, so a
+burst of Health edits makes one batch. Earlier ones go newest first, 50 at a time, in a job of
+their own (26 §5.3).
 
 **The view** (C-209, replacing 25 §9.5 step 3 for workout trackers only). For a workout
 tracker this device reads, `effectiveEntriesByTracker` gives:
@@ -1522,7 +1536,8 @@ tracker this device reads, `effectiveEntriesByTracker` gives:
   loses one;
 - the overlay rows that match no stored rkey, are not in `copied`, and have no `sameAs` pair.
 
-**Deletion goes one way.** A workout deleted in Apple Health leaves the overlay on the next pass;
+**Deletion goes one way.** A workout deleted in Apple Health leaves the overlay on the next pass, a
+ticked one from before the window once Apple Health, asked for its day, no longer gives it (26 §3.6);
 a row already copied stays (I-85), since `HKDeletedObject` can't name its row (invariant 6).
 A copied row the person deletes in the app stays deleted on this device (`ledger.copied`). 25's
 stop choices remove a workout tracker's copies by `ledger.copied`, so rows another device copied
@@ -1540,8 +1555,8 @@ after its workout wakes the observer once and says of which day it is, never of 
 deleted one says neither). A wake re-reads the
 reader's window rather than only the anchored adds, because the plan needs the whole window for
 steps 6 to 9. Workouts are few, and routes are read once per new rkey. The anchored drain only says
-that something changed. A window longer than 30 days (copying history) runs in the foreground
-after 25's question, never in a background wake. companion-app.md's Wi-Fi-only and charging-only
+that something changed. What is from before the window is 26's job's, only while the app is in
+front, never in a background wake. companion-app.md's Wi-Fi-only and charging-only
 preferences (both off by default) are not carried over: a pass reads only this device, and the
 outbox sends when it can.
 
@@ -1769,6 +1784,7 @@ record's own `unit` and `scale` fix what's stored (§5.2), so the link never nam
 - **iOS 27 checks on a device:** limited history (pick "recent window" and confirm the backfill clamps and
   the copy), whether collection buckets go empty (forum 838450: compare with per-day queries), and
   sync-id replacement for `HKWorkout` and `HKStateOfMind`.
+- **How far back, and the past** (26): its suites are in 26 §6.2, and §6.4 there has the sample data.
 - **Workouts (§7.6), pure, on Linux** (`HealthWorkoutTests`). The values below are the web's own,
   from running the JS at `ddecb23` (Node 22, `TZ=Europe/London`, `en-US`), so the Swift must give
   the same:
@@ -1839,7 +1855,7 @@ record's own `unit` and `scale` fix what's stored (§5.2), so the link never nam
 
 **Answered on an iOS 27.2 simulator, 2026-12-23 to 24:** items 1, 3, 8, 10, 16 and 17 whole and 2
 for workouts, each in its line. The rest, and a background wake, a locked phone, a Watch's
-workouts and a second device, need a phone.
+workouts and a second device, need a phone. So do years of real data: 26 §6.5 has what to look at.
 
 1. What a save does with an equal or lower `HKMetadataKeySyncVersion`. **Equal replaces the sample;
    lower is ignored, with no error. After a delete any version is taken.**
@@ -2422,3 +2438,10 @@ spec and the files differ:
 The keys, times and routes of 60 varied workouts saved to and read from HealthKit on a
 simulator were the web's own (`importRkey`, `importTimes`, `storedRoute`, `importFields`).
 A Health consent names the metric or the sport it was given for (C-244, 25).
+
+## Update log (2026-12-26: Apple Health's past)
+
+I-105 is decided: a person chooses how far back a tracker is filled in, and ticks the past
+workouts that come in. `26-health-history.md` is the spec. Here: the head, §5.5, §7.3's
+modes, §7.4, §7.6's seam, steps 3 and 8, Copying, Deletion and Waking, §11 and §12. The
+seven-day pass, the diff, the plan's order of checks, the keys and the figures stand.

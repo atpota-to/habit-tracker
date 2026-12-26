@@ -6,7 +6,8 @@ five things only the native app has:
 - **Apple Health**, synced both ways with trackers (20-healthkit.md), behind
   a clear opt-in flow: figures stay on the device unless you copy a
   tracker's figures into your account, and sensitive types never leave it
-  (25-health-opt-in.md).
+  (25-health-opt-in.md). You choose how far back a tracker is filled in, and
+  tick the past workouts to bring in (26-health-history.md).
 - **App Intents**: Shortcuts, Siri phrases, Spotlight, three Control Center
   controls, home-screen widgets and a Live Activity for the running timer
   (21-appintents-siri.md).
@@ -28,20 +29,25 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
 
 - **What there is.** `ios/`: the package (TrackerKit, TrackerIntents,
   TrackerIntelligence), the app, the widgets with three controls and the
-  Live Activity, and their tests, built between 21 and 25 December 2026 on a
+  Live Activity, and their tests, built between 21 and 26 December 2026 on a
   Mac with Xcode 27.2, over the package's first half, built on Linux on 17
   and 18 December.
-- **Tests** (2026-12-25). The package: 5,140 tests in 438 suites, all passing
-  on macOS. `TrackerTests`: 933, all passing on an iPhone 17; on an iPad Air
-  11 the 929 there were at `86690e7a` passed. `TrackerUITests`: 286, in 35
-  files. In the last whole run on the iPhone, at the same commit, 275 passed,
-  8 are for an iPad and were skipped, and 3 failed waiting for something to
-  show. Two of those (`RemoteTrackerTests.testTrackThisToo` and `testMore`)
-  now wait for the toast and the menu; why
-  `AccountsUITests.testAHandleIsFoundAndTurnedDown` failed wasn't found. All
-  three have passed since, run by themselves. On the iPad 15 of the 35
-  classes had been run at that commit when this was written, and none failed.
-  Neither build prints a warning.
+- **Tests** (2026-12-26). The package: 5,527 tests in 457 suites, all passing
+  on macOS. `TrackerTests`: 994, all passing on an iPhone 17 at `1a94e7d4`;
+  the last change to the store after it had the six Apple Health classes run
+  again, and all 108 passed. On an iPad Air 11 the 929 there were at
+  `86690e7a` passed. `TrackerUITests`: 311, in 37 files. Apple Health's past
+  had the four classes it touches run at `1a94e7d4`: on the iPhone Health 11,
+  New tracker 12 and 1 skipped, settings 15, a tracker's page 8 and 1 skipped;
+  on the iPad Health 11, New tracker 13, settings 14 and 1 skipped, the page
+  9; none failed. The last whole run this file knows of was on the iPhone at
+  `86690e7a`, of the 286 there were: 275 passed, 8 are for an iPad and were
+  skipped, and 3 failed waiting for something to show. Two of those
+  (`RemoteTrackerTests.testTrackThisToo` and `testMore`) now wait for the
+  toast and the menu; why `AccountsUITests.testAHandleIsFoundAndTurnedDown`
+  failed wasn't found. All three have passed since, run by themselves. On the
+  iPad 15 of the 35 classes there were had been run at that commit, and none
+  failed. Neither build prints a warning.
 - **It follows the web at `d56a583`** (#179, 2026-12-18) with the web's
   fixes of 25 and 26 December in, which are on this branch and on
   `claude/web-faults`, not on `main` and not deployed. Where it means to
@@ -77,9 +83,9 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 275 rulings (§7, C-1 to C-275). §4 says where
+   concurrency rules (§6) and 279 rulings (§7, C-1 to C-279). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, 259, and a new question 130.
+   free number, 280, and a new question 135.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -98,8 +104,10 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   frame now, and 30 filmed launches show none.)
 - A half-typed sheet is lost when iOS ends the app while it is away (I-120);
   the page under it comes back.
-- Counts in Apple Health's sentences are grouped as US English writes them
-  ("1,234 rows") in any region.
+- After a tracker's range is narrowed and widened again, the box offers to copy
+  days that are copied already; ticking it ends at once and doubles nothing.
+- At the largest text size a pace can break before its unit ("5:08 /", "km"),
+  in the list of past workouts and in the import's.
 
 **After the first release** (I-17): logging in words, the weekly reflection,
 chart readings, alt text and note starters are specified in 22 and not
@@ -256,12 +264,15 @@ right after. Until 4 is done, three of the policy's lines aren't true yet.
 
 None of this can be seen in a simulator, or was: VoiceOver by ear; Apple
 Health's real data, a locked phone and a wake in the background, a Watch's
-workouts (20 §12, 25 §12); Siri by voice, Spotlight's results, a Focus and
-Handoff (21); the Lock Screen and the island on a phone; background refresh;
-Apple Intelligence on a phone's own model and its "turned off" and "still
-downloading" states (22); Apple's own purchase, Restore and Manage sheets
-(24); how long anything takes; and the web's Privacy and Contact pages opened
-from the app with a real address.
+workouts (20 §12, 25 §12); years of it read back and copied, against a real
+host (26 §6.5: how long the step takes to come, a slice of a Watch's sleep,
+thousands of workouts, memory, an hour of copying with a log made in the
+middle); Siri by voice, Spotlight's results, a Focus and Handoff (21); the
+Lock Screen and the island on a phone; background refresh; Apple Intelligence
+on a phone's own model and its "turned off" and "still downloading" states
+(22); Apple's own purchase, Restore and Manage sheets (24); how long anything
+takes; and the web's Privacy and Contact pages opened from the app with a real
+address.
 
 And Delete account, with throwaway accounts: one deletion from Settings to the
 done page, then the widgets, the Live Activity, Spotlight and the Lock Screen
@@ -275,6 +286,14 @@ and what is in Apple Health, which must still be there.
 - Apple Health: "Not read here", "Reading Apple Health", "This version of the
   app can’t fill it in from Apple Health.", and the lines of
   `HealthWords.holdsMore` and `notSaved`.
+- Apple Health's past (26 §1): the step's title "How far back?" and its cards, from
+  "From today" to "Everything Apple Health shares"; "12 earlier days leave Steps on
+  this iPhone. Apple Health keeps them."; the box, "Also copy the 214 runs" and
+  "From 3 Feb 2019. Left off, they stay on this iPhone. They’re copied while the
+  app is open."; in the list "Already here." and "You deleted it here."; in a
+  tracker's settings "Stop copying earlier days" and "1,250 earlier days left to
+  copy in. Your host limits how much can be saved at a time. It goes on at about
+  15:40 if [App name] is still open."
 - Waiting: "Loading your trackers", "Waiting on this iPhone", "Your trackers
   haven’t loaded yet. Try again in a moment.", "This clock’s tracker hasn’t
   loaded yet. Try again in a moment."
@@ -326,7 +345,7 @@ In "Repository layout", in place of the `docs/ios/` bullet:
   (`docs/ios/README.md`, "How to build, test and shoot it").
 - `docs/ios/`: `README.md` (start here: status, what is left, the owner's
   list), `port/00-conventions.md` (binding over the other specs), `port/01` to
-  `25`, `app-review.md` (review notes, the privacy label, the release build)
+  `26`, `app-review.md` (review notes, the privacy label, the release build)
   and `web-faults.md` (the web's faults: what is open, what was mended). A web change that alters
   behaviour or copy a spec quotes should be carried into that spec and the
   Swift, and the exporters run again.
@@ -521,6 +540,7 @@ give `scripts/preview/shoot.mjs` the same route, variant and moment (it needs
 | `port/23-swiftui-xcode27.md` | Xcode 27 / Swift 6.4 facts, the XcodeGen `project.yml`, Swift 6 pitfalls, the SwiftUI APIs the port uses |
 | `port/24-supporters-storekit.md` | I-6 decided: supporting the app through StoreKit 2 subscriptions; App Review 3.1.x; the backend as built (S0.7), `sql/027` and App Store Server Notifications V2; the TrackerKit halves and the Support sheet's exact copy; App Store Connect and the sandbox run-through |
 | `port/25-health-opt-in.md` | I-12 decided: the Apple Health opt-in flow; where figures go, sensitive types, every entry point and its exact copy, the consent gate (`HealthGate`) and device file, App Review, privacy label and manifest |
+| `port/26-health-history.md` | How far back Apple Health fills a tracker in, and which past workouts: the step, what is kept, reading and copying years; amends 20 and 25; settles I-105 |
 
 Beside them: [app-review.md](app-review.md) (the review notes, the privacy
 label, the lines the policy needs, the release build) and
@@ -533,7 +553,7 @@ the last of them "as built" (2026-12-25).
 **Test vectors** (computed by running the JS) are in 01 §6, 02 §5, 03 §5,
 04 §5, 05 §5 (fixtures in §5.0), 06 §5 (environment in §5.0), 07 §5,
 08 §5, 09 §5, 10 §3.7 and §13, and 14 §5 (environment in §5.0);
-24 §6.8 and §10 and 25 §9.6 have their own.
+24 §6.8 and §10, 25 §9.6 and 26 §3, §4 and §6.1 have their own.
 Test suites and their folders are listed in 00 §4.6. JSON fixtures come only
 from `ios/Tools/export-trackerkit-data.mjs`, written into
 `Tests/TrackerKitTests/Fixtures/` (C-57); the route and workout-file
@@ -1868,6 +1888,29 @@ clean-up is its row of the account-change hub (C-129).
   (24), `SupportTests` (4). Driven with Xcode's local App Store; Apple's own
   sheets and the sandbox are F7.4's.
 
+- [x] **N6.6a** Apple Health's past, TrackerKit (26 §3 to §5, §6.2; C-276 to
+  C-279, I-105): `HealthPast` and `HealthPast+Workouts`, the consent's and the
+  device entry's new keys, `HealthGate.publish(rkey:)`, the flow's step and its
+  words, the overlay's `readFrom` and `readFor`, the view made per tracker, the
+  job that reads a year at a time and copies 50 at a time, and the drain that
+  leaves past copies out and pauses for the host's limit. After N6.3c.
+  **Built** on 26 December 2026. Among its suites: `HealthPastTests` (18),
+  `HealthPastWorkoutTests` (6), `HealthPastPassTests` (34),
+  `HealthPastPicksTests` (20), `HealthPastDrainTests` (17),
+  `HealthPastKeptTests` (16). Beside them, thousands of random runs of the
+  job against fake hosts that fail, and 460 scripted sessions compared with the
+  build before it: whoever changes nothing sees and copies the same.
+- [x] **N6.6b** Apple Health's past, the screens and HealthKit (26 §1, §6.3,
+  §6.4): `HealthHistoryStep`, the link sheet and its model, the section's
+  `History` row and actions, `firstDay` and `events(until:)`, the preview's ten
+  years (`-health history`). After N6.6a's contract commit.
+  **Built** on 26 December 2026. Among its suites: `HealthLinkModelTests` (26),
+  `HealthNewTrackerTests` (10), `HealthReadTests` (25), `HealthObserversTests`
+  (22), `HealthUITests` (11). Walked on an iPhone and an iPad simulator with ten
+  years of steps and weight, 900 nights and 400 runs in the real Apple Health
+  there. Not seen: a real phone with years of its own data, and a real host's
+  limit coming back (26 §6.5).
+
 ### Phase 7 · Finish
 
 - [x] **F7.1** Accessibility: a VoiceOver pass, the largest Dynamic Type
@@ -1930,11 +1973,12 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 129 (I-1 to I-129), each with its options, the
+`00-conventions.md` §8 lists 134 (I-1 to I-134), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
-(D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79.
-Everything else stands on its default until you answer. These matter most:
+(D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
+you settled I-105 (how far back) on 2026-12-26. Everything else stands on its
+default until you answer. These matter most:
 
 - **I-110 (decided 2026-12-25) Deleting an account**: one Delete account page
   in both apps ([account-deletion.md](../design/account-deletion.md)). Built;
@@ -1980,7 +2024,7 @@ Everything else stands on its default until you answer. These matter most:
   the web policy must say what the iOS app keeps and where (I-48).
 - **I-54 to I-109**, raised by the 2026-12-16 and 2026-12-17 updates
   (Phase 8, P9.1, P9.2 and what the build found), by heading in 00 §8:
-  - Apple Health and workouts: I-81 to I-86 and I-101 to I-106 (heart
+  - Apple Health and workouts: I-81 to I-86, I-101 to I-104 and I-106 (heart
     rate, a copied workout's visibility and route, what a consent covers,
     Precise Location on the label); with several accounts, I-107 and
     I-108.
@@ -2006,10 +2050,24 @@ Everything else stands on its default until you answer. These matter most:
   the label (I-110 to I-113), what stays on the device or shows over it
   (I-114 to I-117), drafts and places (I-118 to I-122), Apple Health (I-123
   to I-125) and words and layout (I-126 to I-129).
+- **I-130 to I-134 Apple Health's past** (26 §8), each built on its default:
+  - I-130: thousands of copies weigh on every load, here and on the web, and are
+    public for good. One tracker of ten years adds 37 requests to each load.
+    Default: allowed, with the box off. The other answer: offer the box for the
+    last 12 months only.
+  - I-131: a past workout that reaches Apple Health later waits in the list,
+    unticked. Default: yes. The other: a range that takes in what comes.
+  - I-132: first run doesn't ask how far back. Default: 12 months for each.
+  - I-133: copies of the past aren't in the sync words and don't hold up a
+    sign-out, which ends them. Default: only the tracker's Apple Health settings
+    say what is left.
+  - I-134: more days can finish a goal or lengthen a streak on this device.
+    Default: left so.
 - **I-25 The tab bar.** Built on the default: the iOS 27 glass tab bar and
   toolbars, with Concept D's flat look for the content.
 
-**Points with no number**, each built as the web has it:
+**Points with no number**, each built as the web has it but the one on Apple
+Health, which the web hasn't:
 
 - **Someone else's Books or Films tracker** reads as a connected amount
   ("What it tracks", "An amount"), with no "Kept in" row and no shelf or
@@ -2025,6 +2083,10 @@ Everything else stands on its default until you answer. These matter most:
   flash when a step opens (10 §6.5).
 - **What Siri says** for a library tracker reached by a stale id: 21's
   `IntentFailure.connected` line (14 §11 item 4, 21 §7.1).
+- **Copies of Apple Health's past** (26 §8): what was deleted by hand is
+  remembered by the device that did it, so a second phone given its own agreement
+  copies it again; and a past copy never goes over an entry, so one with an older
+  figure keeps it.
 - **Posters and TMDB.** No poster, the glyph on its tint, until you pick a
   source (14 §11 item 5; the web's own question, spec §10.34). 14 §11 items
   6 to 10 follow the web's other choices.
@@ -2060,7 +2122,11 @@ What the research could not confirm without Xcode, and what the build found:
   out beside another app that declares the type differently wasn't seen (23
   §8 item 11, I-98).
 - **Apple Health on a phone:** background delivery, a locked phone, and years
-  of real data were not seen (20 §12). 20 §5 has what is read and how.
+  of real data were not seen (20 §12, 26 §6.5; ten years of samples put into a
+  simulator were). 20 §5 and 26 §5 have what is read and how.
+- **A host's limit.** The pause while copying the past rests on the `limit` the
+  backend sends back from a real host, and "only as a new entry" on its refusing
+  `swapRecord: null` over an entry, as the reference host does. Neither has met one.
 - **The on-device model's context** is read at run time and every prompt is
   written for 4,096 tokens (22 §2); a phone with that size wasn't tried.
 - **A closure written in `MainActor`-default code crashes if a framework calls
@@ -2511,3 +2577,23 @@ What the research could not confirm without Xcode, and what the build found:
     lexicon lint, the build, `check-controls` and the backend's `npm run check`
     pass, and the harness's `--all` shoots every route in both sizes and themes.
   - The next free numbers are 276 and 130.
+- 2026-12-26: **Apple Health's past** (I-105, which you decided that day): how
+  far back Apple Health fills a tracker in, and a list of past workouts to tick.
+  Designed in `port/26-health-history.md`, built in two parts (N6.6a, N6.6b),
+  read again by three others (what is kept and sent, everything that isn't this,
+  and a person's walk through it) and carried into 00, 02, 12, 20 and 25. No
+  lexicon, web or server change; nothing pushed, no server written to.
+  - A link that finds earlier days asks "How far back?"; a tracker's settings
+    have `Change how far back`. Left as it is, it's what it was: 12 months of
+    days on this device, a workout tracker from its first day, and copies from
+    the day someone agrees to them.
+  - Rulings C-276 (how far back is this device's to say), C-277 (a past workout
+    comes in by its own key), C-278 (how the past is read, copied and sent) and
+    C-279 (the entries people see are made for each tracker). Questions I-130 to
+    I-134, each built on its default.
+  - Changed for everyone: Apple Health's counts are in the reader's own signs, a
+    day of another year has its year, and a run logged by hand hides Apple
+    Health's row of it at once.
+  - Not seen working: years of real data on a phone, and a real host's limit
+    (26 §6.5).
+  - The next free numbers are 280 and 135.

@@ -2528,6 +2528,9 @@ No artboard: spec §6 "Routes" ("Import from a file"). Opened by the page's
 iPad, as the log sheet is. Its state is 09's `WorkoutImportViewModel`
 (app target, beside this sheet; the port of `useWorkoutImport` over
 TrackerKit's `WorkoutImportState`, C-186); this section is the view.
+Past workouts from Apple Health don't come in here: they have a list of
+their own in the link sheet (26 §1.3), with this sheet's rows (the day and
+its line) and its notes (`Already here.`, `Already in {Cycling}.`).
 
 **Not a workout any more.** When the tracker is gone (deleted on another
 device), archived since the sheet opened, or not a workout: a sheet titled
@@ -3496,8 +3499,10 @@ P10's: a Books or Films tracker's From another app, which is 14's
 - `section` ∈ `details`, `input`, `goal`, `metrics`, `checkins`,
   `sharing`, `connection`, `more` (anything else = the whole page; the
   order is the page's; natively also 25's `health`, after `connection`,
-  the Apple Health section; 00 §3.14's `TrackerSettingsSection` still
-  lacks `metrics`, a For 00 item below). The whole page is
+  the Apple Health section, whose rows and actions are 25 §5.2's, with
+  26 §1.4's `History` row, `Change how far back` or `Choose earlier
+  {runs}`, and `Stop copying earlier {days}`; 00 §3.14's
+  `TrackerSettingsSection` still lacks `metrics`, a For 00 item below). The whole page is
   titled `Settings`, back to the tracker (its name); one section is titled
   by its section (`Details`, `How you log it` (`Steps` for a project),
   `Goal`, `Metrics`, `Check-ins`, `Sharing`, `From another app`, `More`) with the
@@ -5445,6 +5450,10 @@ once it’s made", chart: "none" }`, card `{ kind: "auto", source:
    saved` (§7.1) and takes this toast down, and the store's dropped-write
    toast leaves it out (it was claimed).
 
+*From Apple Health* (25 §3.2) goes through 25's link sheet before step 4: its
+confirmation, Apple's sheet and `How far back?` (26 §1). Nothing is made until
+that sheet is answered, and nothing if it is put away.
+
 ### 11.8 Accessibility
 
 - One `h1` per step (the step title), which takes VoiceOver focus after a
@@ -7198,3 +7207,9 @@ reader's signs, a field being typed in holds a plain one; a round's words
 (§8.4's `RoundForm`), the import's privacy line (`importPrivacyNote(_:viewer:)`),
 and a tracker's page and an area's, gone back past once it is deleted (00
 C-270, the web too now).
+
+## Update log (2026-12-26: Apple Health's past)
+
+`26-health-history.md` (00 C-276 to C-279). Here: where past workouts come in
+(§7.13), the Apple Health section's row and actions (§10.1), and the link sheet's
+step before Create (§11.7).

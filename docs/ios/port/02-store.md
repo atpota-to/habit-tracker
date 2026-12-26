@@ -1541,6 +1541,30 @@ store). Errors carry `status` and `code` (`oauth-client-backend.js#_failure`:
 load-bearing: `resync()` awaits `flush()` so that a just-started clock's put is on
 the PDS before `load()` reads the timer back.
 
+**What `flush()` leaves out (iOS alone: 26 §5.4, C-278).** A copy of a day or a
+workout from Apple Health's past (`OutboxOp.isPastCopy`: a put of an entry with
+`origin` `health` and `backfill`) stays in the outbox with its private part:
+`DrainOrder.split` takes them out of the pass's snapshot. The Health job sends them
+(`TrackerStore+HealthPast`), only while the app is in front, one entry and its part at
+a time, each through a pass of its own with every check above (`sendPastCopy` →
+`drainOutbox(…, only:)`). It waits for a pass under way, and a `flush()` that comes
+meanwhile waits for that one entry and then makes its own pass. So a log, a refresh or
+a sign-out waits for one entry at most, however many copies there are.
+
+- **The pause.** Every put gives back where the account's limit at its host stands
+  (`RateLimit?`, §3.3). After any write that leaves under a tenth of it
+  (`AccountDeletion.roomWait`), and after a 429 to a past copy, no past copy goes
+  until the host has room again; a person's own writes go on.
+- **`pending` counts everything but them** (`Outbox.pending(for:)`): the sync words,
+  `changesLeft` and the questions before a sign-out or a switch. At a sign-out they
+  leave the outbox; at a switch they stay for their account.
+- **Only as new entries.** A past copy, and any copy of a session or a workout, is put
+  with `SwapRecord.absent`, or in a space only where `spaceGetRecord` finds nothing.
+  `InvalidSwap` drops the copy without a word and reads the account again: the entry
+  that is there stays. A copy of a day's total from the consent's day on may
+  replace the copy the host has, by its version, and never a person's entry (25 §9.5
+  step 4).
+
 ### 2.5 `load()`, step by step
 
 ```
@@ -3871,8 +3895,9 @@ on its own has no counterpart.
 `ChangesLeft()`; the DID is captured first; a task group races `await flush()` against
 `Task.sleep(for: limit)`, the first to end wins and `cancelAll()` stops
 only the waiting (the drain is its own `Task`, §3.7, and is never
-cancelled); then `outbox.store()`, and `outbox.count(for:)` and
-`outbox.unstored(for:)` of the captured DID. `unstored(for:)` counts the live
+cancelled); then `outbox.store()`, and `outbox.pending(for:)` and
+`outbox.unstored(for:)` of the captured DID, neither with a past copy of Apple
+Health's (§2.4). `unstored(for:)` counts the live
 ops of that DID among the lines the log hasn't taken (`OutboxLog.unwritten`); a
 removal it hasn't taken counts as nothing, since nothing would be lost.
 `deviceClock(of:)`: empty → false; the bound DID →
@@ -4197,9 +4222,12 @@ public protocol StoreServices: Sendable {
   func loadBskyProfileRecord(did: String) async throws -> JSONObject?   // nil = there is none; a failed read throws
   // raw repo I/O for the drain and confirmSingleton (oauth-client-backend.js → /oauth/proxy)
   func getRecord(did: String, collection: String, rkey: String) async throws -> RepoRecord?    // nil = not found; its cid is the version a put names
-  func putRecord(did: String, collection: String, rkey: String, record: JSONObject, swap: SwapRecord?) async throws   // swap: §2.19's occurrence put alone; a default without it for the rest
+  // both puts give back where the account's limit at its host stands after them, nil when nobody says
+  // (docs/design/account-deletion.md §9.2; §2.4's pause)
+  @discardableResult func putRecord(did: String, collection: String, rkey: String, record: JSONObject, swap: SwapRecord?) async throws -> RateLimit?   // swap: §2.19's occurrence put, a running clock's (C-260) and a new Health copy's (§2.4); a default without it for the rest
   func deleteRecord(did: String, collection: String, rkey: String) async throws
-  func spacePutRecord(space: String, did: String, collection: String, rkey: String, record: JSONObject) async throws
+  func spaceGetRecord(space: String, did: String, collection: String, rkey: String) async throws -> RepoRecord?   // as getRecord, of the account's own record in a space (§2.4)
+  @discardableResult func spacePutRecord(space: String, did: String, collection: String, rkey: String, record: JSONObject) async throws -> RateLimit?
   func spaceDeleteRecord(space: String, did: String, collection: String, rkey: String) async throws
   // services/connectionService.js
   func listForeignRecords(did: String, collection: String, maxPages: Int) async throws -> (records: [JSONValue], capped: Bool)
@@ -4656,7 +4684,9 @@ rules are 20's and 25's: in a workout tracker's view a stored row is never
 replaced, it gains only the `hr` and `hrMax` cells it lacks, and the
 overlay rows that match no stored row are added (C-209), the heart
 rate display only (C-231); the Health pass's ops carry `origin`
-(C-210, §3.5) and its import its own arguments (C-211, §2.29).
+(C-210, §3.5) and its import its own arguments (C-211, §2.29). How far back
+they reach, and the job that reads, copies and sends the past, are 26's
+(C-276 to C-279).
 P9.1 adds to both 02 files: `HealthOverlay.removeAll(did:)`, matching
 each tracker URI's record DID through `SpaceURI`, which Health's handler
 on the account-change hub (§3.10, C-129) calls at `leaving` for the
@@ -4708,6 +4738,7 @@ public struct OutboxOp: Codable, Sendable, Hashable {
   public func ops(for did: String) -> [OutboxOp]    // filter did; stable sort ts asc, ties by key asc
   public func op(forKey key: String) -> OutboxOp?
   public func count(for did: String) -> Int
+  public func pending(for did: String) -> Int      // count less the past copies of Apple Health's and their parts (§2.4)
 }
 
 @MainActor public final class OutboxLog {   // over a small file protocol, OutboxLogFile; nothing is unchecked
@@ -4747,9 +4778,10 @@ also removes the part op queued with it (the same rkey, the personal
 space). Every other writer leaves it nil, so their ops encode as the web's.
 
 Several accounts (P9.1): the one log holds every account's ops, each with
-its `did`; the drain and `count(for:)` read only the bound DID's, so an
+its `did`; the drain, `count(for:)` and `pending(for:)` read only the bound DID's, so an
 account left (switched away from, signed out, or forgotten here) keeps
-its ops until it is bound again, as the web's IndexedDB keeps them.
+its ops until it is bound again, as the web's IndexedDB keeps them. Past copies of
+Apple Health's are the exception: a sign-out takes them out (§2.4).
 
 `journal` (§2.6) stores the same `OutboxOp` values; `localWrites(for:queued:)`
 uses `op.ts` comparisons exactly as the JS.
@@ -5401,7 +5433,7 @@ doesn't name does nothing:
 | 2 | the shell (`AppRouter`, `OverlayCenter`, `AppEffects`) | `.switched`, `.signedOut`: the start-over: every overlay closed, held ones too (22's generation and proposals, 13's report sheet and its kept draft, 12's import sheet go with them), the cover dismissed, every tab's path emptied, Home selected, `RouteHints` and `RouteFocus` cleared, the effects' per-account state dropped, 12's `TrackersViewState` (its scene storage too) and `BoardUndo` started over | nothing (03's `switchAccount` hands the router its `to:` once the swap returns) | 11 §2.1, §2.11, C-197; 12 §1.6 |
 | 3 | the glance surfaces (`WidgetSnapshotWriter`, the Spotlight index, donations, `TimerActivityController`) | `.switched`, `.signedOut`: 21 §3.5's steps 2 to 5 (the Spotlight items and donations of `did` removed, its Live Activity ended, the clock mirror cleared, the widget snapshot rewritten with `did: nil`, every timeline and control reloaded); `.forgotten`: `end(accountDID: did)` only | the snapshot written for `did`, every timeline and control reloaded, the clock mirror set, `reconcile(with:accountDID:)`, its trackers indexed, `updateAppShortcutParameters()` | 21 §3.5, C-222 |
 | 4 | `ReminderCenter` | `.switched`: `removeAll()`, pending and delivered (`.signedOut` reaches it through C-47's device-store path, `resetAfterSignOut` step 3; `.forgotten` has none planned) | the next account's plan, `apply` | 03 §2.9, §3.9; 11 §7.4 |
-| 5 | Health (`HealthSync` with `HealthDeviceStore`, `HealthOverlay`, `HealthWorkoutLedger`) | `.signedOut`, `.forgotten`: C-216's clean-up for `did` (its device entries, overlay rows and ledger entries; the observers re-registered for what other accounts here link; anchors and hashes only when none does); `.switched`: nothing | the next account's pass (`reconcileRecentDays()`) | 20 §7.3, 25 §7, C-216, C-236 |
+| 5 | Health (`HealthSync` with `HealthDeviceStore`, `HealthOverlay`, `HealthWorkoutLedger`) | `.signedOut`, `.forgotten`: C-216's clean-up for `did` (its device entries, overlay rows, ledger entries and queued past copies, §2.4; the observers re-registered for what other accounts here link; anchors and hashes only when none does); `.switched`: nothing | the next account's pass (`reconcileRecentDays()`) | 20 §7.3, 25 §7, C-216, C-236 |
 | 6 | Foundation Models' caches | `.signedOut`, `.forgotten`: `did`'s cached text | nothing | 22 §11.0 rule 9, C-226 |
 | 7 | `SupportModel` | `.signedOut`, `.forgotten`: `forgetToken(of: did)` | `accountChanged(to: did)`, then `appStore.refresh()` | 24 §6.7, C-229 |
 | 8 | `SocialCaches`, `AppViewTrust` | `.switched`, `.signedOut`: cleared, reset | nothing | 13 §1.3 |
@@ -7853,3 +7885,13 @@ been stopped, 00 C-273; `ClockResolution.drop` in place of `dropSingleton`),
 locale, C-274), "Couldn’t queue an offline change." not said beside a question
 that has just said it (C-241), and the web's `tracker-only-here-<did>`. Suites:
 `ClockResolutionTests`, `ClockTwoDevicesTests`, `LiveStoreServicesTests`.
+
+## Update log (2026-12-26: Apple Health's past)
+
+`26-health-history.md` is the spec (00 C-276 to C-279). Here: what `flush()` leaves
+out and who sends it, the pause, what `pending` counts, and copies that go only as new
+entries (§2.4); `changesLeft` over `pending(for:)` (§2.30); the two puts' `RateLimit?`
+and `spaceGetRecord` (§3.3); `Outbox.pending(for:)` (§3.5); the hub's row 5 (§3.10).
+New files: `TrackerStore+HealthPast`, `+HealthPastAsked`, `+HealthPicks` and
+`+HealthRange`. Suites: `HealthPastDrainTests`, `HealthPastPassTests`,
+`HealthPastPicksTests`, `HealthPastKeptTests`, `LiveStoreServicesTests`.
