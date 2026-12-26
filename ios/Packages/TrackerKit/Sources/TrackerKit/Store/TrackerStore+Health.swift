@@ -468,6 +468,7 @@ extension TrackerStore {
             ops.removeAll { $0.date == today }
             copyTodayLater(uri, after: left)
         }
+        if tracker.substrate?.usesDayRkey != true { ops = Self.sessionOps(ops, held: held) }
         guard !ops.isEmpty else { return }
         if ops.contains(where: { $0.date == today }) { healthSession.todayCopiedAt[uri] = timers.now }
         var gone: [String] = [], puts: [(rkey: String, value: JSONObject)] = []
@@ -480,6 +481,28 @@ extension TrackerStore {
         keepCopies(puts, deleting: gone, of: tracker)
     }
 
+    /// What there is to do of a pass's changes to sessions. One is copied once:
+    /// Apple Health never changes it, so other times or another category are
+    /// its owner's, and one that starts at the same moment is the same, saved
+    /// there again. One with a note stays when it goes from there, as a workout
+    /// does (I-85).
+    private static func sessionOps(_ ops: [AutoEntryDiff.Op], held: [RepoRecord]) -> [AutoEntryDiff.Op] {
+        let byRkey = Dictionary(held.map { ($0.rkey, $0) }, uniquingKeysWith: { _, last in last })
+        var gone: Set<String> = []
+        for case .delete(let rkey, _) in ops where byRkey[rkey].map(isOnlyACopy) == true { gone.insert(rkey) }
+        let starts = Set(held.lazy.filter { jsTruthy($0.value["auto"]) && !gone.contains($0.rkey) }.compactMap { $0.value["startedAt"]?.stringValue })
+        return ops.filter { op in
+            guard case .put(let session) = op else { return gone.contains(op.rkey) }
+            return byRkey[op.rkey] == nil && !starts.contains(session.fields["startedAt"]?.stringValue ?? "")
+        }
+    }
+
+    /// Is an entry as the app copied it? A day corrected by hand is `auto` no
+    /// more, and a session someone wrote on has their note.
+    static func isOnlyACopy(_ entry: RepoRecord) -> Bool {
+        jsTruthy(entry.value["auto"]) && !jsTruthy(entry.value["note"])
+    }
+
     /// Writes copies into a tracker of days or sessions, and takes others out,
     /// in one change.
     func keepCopies(_ puts: [(rkey: String, value: JSONObject)], deleting gone: [String] = [], of tracker: RepoRecord) {
@@ -490,7 +513,7 @@ extension TrackerStore {
         entriesByTracker[uri] = Array(rows.values).inEntryOrder()
         if tracker.substrate == .time { findTimerConflicts() }
         persist()
-        enqueueBatch(gone.map { BatchItem(type: .delete, collection: entry.nsid, rkey: $0, space: tracker.spaceURI, origin: Self.healthOrigin) }
+        enqueueBatch(gone.map { BatchItem(type: .delete, collection: entry.nsid, rkey: $0, space: tracker.spaceURI, origin: Self.healthOrigin, base: ["auto": true]) }
             + puts.map { BatchItem(type: .put, collection: entry.nsid, rkey: $0.rkey, record: $0.value, origin: Self.healthOrigin) })
     }
 

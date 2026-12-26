@@ -193,6 +193,11 @@ final class FakeStoreServices: StoreServices {
         }
     }
 
+    func spaceGetRecord(space: String, did: String, collection: String, rkey: String) async throws -> RepoRecord? {
+        try await read(did, collection, rkey, space: space)
+        return try await host.spaceGetRecord(space: space, did: did, collection: collection, rkey: rkey)
+    }
+
     func spacePutRecord(space: String, did: String, collection: String, rkey: String, record: JSONObject) async throws -> RateLimit? {
         try await write(Call(kind: .put, did: did, collection: collection, rkey: rkey, space: space, record: record)) {
             try await host.spacePutRecord(space: space, did: did, collection: collection, rkey: rkey, record: record)

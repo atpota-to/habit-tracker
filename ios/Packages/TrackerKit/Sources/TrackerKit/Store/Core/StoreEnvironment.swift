@@ -127,6 +127,8 @@ public protocol StoreServices: Sendable {
     @discardableResult
     func putRecord(did: String, collection: String, rkey: String, record: JSONObject, swap: SwapRecord?) async throws -> RateLimit?
     func deleteRecord(did: String, collection: String, rkey: String) async throws
+    /// As `getRecord`, of the account's own record in a space.
+    func spaceGetRecord(space: String, did: String, collection: String, rkey: String) async throws -> RepoRecord?
     @discardableResult
     func spacePutRecord(space: String, did: String, collection: String, rkey: String, record: JSONObject) async throws -> RateLimit?
     func spaceDeleteRecord(space: String, did: String, collection: String, rkey: String) async throws
