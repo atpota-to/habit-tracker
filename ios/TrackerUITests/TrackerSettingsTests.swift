@@ -81,6 +81,18 @@ nonisolated final class TrackerSettingsTests: XCTestCase {
         XCTAssertEqual(figure.value as? String, "7 posts")
     }
 
+    /// A target is typed in its reader's own digits, however fast: none is lost.
+    @MainActor func testAFigureIsTypedInItsReadersDigits() {
+        let app = open("settings:Run/goal", "-region", "ar_EG")
+        let figure = app.textFields["The amount to reach"]
+        XCTAssertTrue(figure.waitForExistence(timeout: 60))
+        for (typed, kept) in [("١٢٣٤٥", "١٢٬٣٤٥ km"), ("٩٨٧٦", "٩٬٨٧٦ km")] {
+            figure.tap()
+            figure.typeText(typed + "\n")
+            XCTAssertTrue(figure.wait(for: \.stringValue, toEqual: kept, timeout: 5), "\(typed): \(figure.stringValue)")
+        }
+    }
+
     @MainActor func testLeavingAsksWhileSomethingIsUnsaved() {
         let app = open("settings:Run")
         let name = app.textFields["Name"]

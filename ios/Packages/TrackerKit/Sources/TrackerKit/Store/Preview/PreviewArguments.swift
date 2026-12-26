@@ -18,6 +18,8 @@
 //   -first-load <hold|fail>   nor does the first load, or it fails once
 //   -cold                     no saved snapshot
 //   -units <system>, -units device:<system>
+//   -region <locale>          how the phone writes figures and dates: `de_DE`;
+//                             left out, as the artboards were drawn
 //   -unread                   last night's notifications are still new
 //   -push <granted|default|denied|system>   whether the app may notify
 //                             (`?push=`): allowed, as the artboards draw it,
@@ -93,11 +95,15 @@ public struct PreviewArguments: Sendable, Hashable {
     /// or one kept in memory with a few weeks of samples. `linked` has some of
     /// the account's trackers using it already; `empty` holds nothing,
     /// `limited` shares ten days, `refused` lets nothing be saved, and
-    /// `restricted` can't be asked. `history` has years of them, and
-    /// `history-limited` shares those from 21 September.
+    /// `restricted` can't be asked. `history` has years of them,
+    /// `history-limited` shares those from 21 September, `history-many` has
+    /// 4,000 runs, and `history-unread` can't list them.
     public enum Health: String, Sendable, CaseIterable {
         case system, samples, linked, empty, limited, refused, restricted, history
-        case historyLimited = "history-limited"
+        case historyLimited = "history-limited", historyMany = "history-many", historyUnread = "history-unread"
+
+        /// Years of samples, or what is shared of them.
+        public var hasYears: Bool { [.history, .historyLimited, .historyMany, .historyUnread].contains(self) }
     }
 
     /// `--stripe`: nothing sold here, sold on the web, or already given, on
@@ -133,6 +139,8 @@ public struct PreviewArguments: Sendable, Hashable {
     public var firstLoad: FirstLoad?
     public var cold: Bool
     public var units: Units?
+    /// The phone's region; nil: the artboards'.
+    public var region: String?
     public var unread: Bool
     public var push: Push
     public var stripe: Stripe?
@@ -159,7 +167,7 @@ public struct PreviewArguments: Sendable, Hashable {
     public init(_ variant: String = "default", route: String? = nil, now: String? = nil, clock: String? = nil, social: Bool = false,
                 appView: AppViewMode? = nil, spaces: Spaces = .unset, host: HostFailure? = nil, offline: Bool = false,
                 booting: Bool = false, firstLoad: FirstLoad? = nil, cold: Bool = false, units: Units? = nil,
-                unread: Bool = false, push: Push = .granted, stripe: Stripe? = nil, supportState: SupportSample? = nil,
+                region: String? = nil, unread: Bool = false, push: Push = .granted, stripe: Stripe? = nil, supportState: SupportSample? = nil,
                 storeKit: Bool = false, referrals: Int = 0, referral: String? = nil, accounts: Bool = false,
                 bskyProfile: Bool = false, bskyLookup: HostMode? = nil, health: Health? = nil, glance: Bool = false,
                 deleting: Bool = false, deletes: DeletionSample? = nil, keep: Keep? = nil) {
@@ -187,6 +195,7 @@ public struct PreviewArguments: Sendable, Hashable {
         self.firstLoad = firstLoad
         self.cold = cold
         self.units = units
+        self.region = region
         self.unread = unread
         self.push = push
         self.stripe = stripe
@@ -243,7 +252,7 @@ public struct PreviewArguments: Sendable, Hashable {
         self.init(value(.fixture) ?? "default", route: value(.route), now: value(.now), clock: value(.clock), social: has(.social),
                   appView: try one(.social, AppViewMode.self), spaces: spaces, host: try value(.pds).map(Self.hostFailure),
                   offline: has(.offline), booting: has(.booting), firstLoad: try one(.firstLoad, FirstLoad.self),
-                  cold: has(.cold), units: try value(.units).map(Self.units), unread: has(.unread),
+                  cold: has(.cold), units: try value(.units).map(Self.units), region: value(.region), unread: has(.unread),
                   push: try one(.push, Push.self) ?? .granted, stripe: try one(.stripe, Stripe.self),
                   supportState: try one(.supportState, SupportSample.self), storeKit: has(.storeKit),
                   referrals: try value(.referrals).map(Self.referrals) ?? 0, referral: value(.referral), accounts: has(.accounts),
@@ -254,7 +263,7 @@ public struct PreviewArguments: Sendable, Hashable {
 
     private enum Flag: String {
         case fixture = "-fixture", route = "-route", now = "-now", clock = "-clock", social = "-social", spaces = "-spaces", pds = "-pds"
-        case offline = "-offline", booting = "-booting", firstLoad = "-first-load", cold = "-cold", units = "-units"
+        case offline = "-offline", booting = "-booting", firstLoad = "-first-load", cold = "-cold", units = "-units", region = "-region"
         case unread = "-unread", push = "-push", stripe = "-stripe", supportState = "-support-state", storeKit = "-storekit"
         case referrals = "-referrals", referral = "-referral"
         case accounts = "-accounts", bskyProfile = "-bsky-profile", health = "-health", glance = "-glance"

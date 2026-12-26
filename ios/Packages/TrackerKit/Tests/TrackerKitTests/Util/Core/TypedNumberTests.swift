@@ -62,6 +62,23 @@ import Testing
         #expect(digits("\u{0663}4", "en-US") == "4", "another language's digit is not one")
     }
 
+    /// A field is written over only where something in it can't stay: never
+    /// under a hand typing its own digits.
+    @Test func whatAFieldIsWrittenOverWith() {
+        func cleaned(_ text: String, _ locale: String, places: Int = 0) -> String? {
+            TypedNumber.cleaned(text, locale: Locale(identifier: locale), places: places)
+        }
+        #expect(cleaned("\u{0661}\u{0662}\u{0663}", "ar-EG") == nil && cleaned("\u{0661}\u{066B}\u{0665}", "ar-EG", places: 1) == nil)
+        #expect(cleaned("120", "en-US") == nil && cleaned("", "en-US") == nil && cleaned("1,5", "de-DE", places: 1) == nil)
+        #expect(cleaned("12a4", "en-US") == "124" && cleaned("1.200", "de-DE") == "1200" && cleaned("\u{0661}a\u{0662}", "ar-EG") == "12")
+        #expect(cleaned("\u{0661}\u{0662}", "en-US") == "")
+    }
+
+    @Test func theViewersOwnDigits() {
+        #expect(TypedNumber.latinDigits("٥٢:١٠", locale: Locale(identifier: "ar-EG")) == "52:10")
+        #expect(TypedNumber.latinDigits("٥٢:10", locale: Locale(identifier: "en-US")) == "٥٢:10" && TypedNumber.latinDigits("1h 5m", locale: nil) == "1h 5m")
+    }
+
     @Test func aPlainFigure() {
         #expect(TypedNumber.plain(12500) == "12500" && TypedNumber.plain(71.4, places: 2) == "71.4" && TypedNumber.plain(1.005, places: 2) == "1")
         #expect(TypedNumber.plain(-0.001, places: 2) == "0" && TypedNumber.plain(.nan) == "" && TypedNumber.plain(2.5, places: -1) == "3")

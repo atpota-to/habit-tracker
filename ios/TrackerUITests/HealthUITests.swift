@@ -1,7 +1,8 @@
 // Apple Health's opt-in, as a finger meets it (docs/ios/port/
 // 25-health-opt-in.md §3 to §6), over samples in memory: an existing tracker
-// linked from its settings, changed and stopped, the Apple Health screen, and
-// first run's step. What each writes is HealthLinkModelTests' and
+// linked from its settings, changed and stopped, how far back it fills in and
+// which past workouts come (26-health-history.md §1), the Apple Health screen,
+// and first run's step. What each writes is HealthLinkModelTests' and
 // FirstRunViewModelTests'; Apple's own sheet isn't drawn here.
 
 import XCTest
@@ -10,10 +11,10 @@ nonisolated final class HealthUITests: XCTestCase {
     /// At the usual text size, whatever the device was left at.
     private static let usual = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
 
-    @MainActor private func open(_ route: String, health: String, _ arguments: [String] = usual) -> XCUIApplication {
+    @MainActor private func open(_ route: String, health: String, fixture: String = "default", _ arguments: [String] = usual) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-route", route, "-fixture", "default", "-health", health] + arguments
+        app.launchArguments = ["-route", route, "-fixture", fixture, "-health", health] + arguments
         app.launch()
         return app
     }
@@ -54,6 +55,9 @@ nonisolated final class HealthUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Cancel"].exists, "Apple’s sheet has the way to say no")
         XCTAssertFalse(app.buttons["Close"].exists)
         press(app.buttons["Continue"].firstMatch, in: app)
+        // There are four weeks of it, so it asks how far back; as it says by itself.
+        waitFor(app.staticTexts["How far back?"].firstMatch)
+        press(app.buttons["Next"].firstMatch, in: app)
         waitFor(app.buttons["Done"].firstMatch)
         press(app.buttons["Done"].firstMatch, in: app)
         waitFor(app.buttons["Change it"].firstMatch)
@@ -78,6 +82,112 @@ nonisolated final class HealthUITests: XCTestCase {
         waitFor(app.buttons["Use Apple Health"].firstMatch)
     }
 
+    // MARK: How far back
+
+    /// Use Apple Health, as far as the step.
+    @MainActor private func askHowFar(_ app: XCUIApplication, copies: Bool = false) {
+        waitFor(app.staticTexts["Not used"].firstMatch, 60)
+        press(app.buttons["Use Apple Health"].firstMatch, in: app)
+        if copies { press(starting("Copied into the tracker", app.buttons), in: app) }
+        press(app.buttons["Next"].firstMatch, in: app)
+        if copies { press(app.buttons["Copy them"].firstMatch, in: app) }
+        press(app.buttons["Continue"].firstMatch, in: app)
+        waitFor(app.staticTexts["How far back?"].firstMatch)
+    }
+
+    /// A first link of a tracker of days, with everything there is, copied too.
+    @MainActor func testEverythingComesInAndIsCopied() throws {
+        let app = open("settings:Weight/health", health: "history")
+        askHowFar(app, copies: true)
+        let year = starting("The last 12 months", app.buttons), all = starting("Everything Apple Health shares", app.buttons)
+        XCTAssertTrue(year.isSelected && year.label.contains("Default"))
+        XCTAssertFalse(all.isSelected)
+        let box = starting("Also copy the earlier days", app.switches)
+        waitFor(box)
+        XCTAssertEqual(box.value as? String, "0", "off until it is ticked")
+        press(box, in: app)
+        XCTAssertEqual(box.value as? String, "1")
+        // Ticked for the year, not for all of it.
+        press(all, in: app)
+        XCTAssertTrue(all.isSelected)
+        XCTAssertEqual(box.value as? String, "0")
+        press(box, in: app)
+        try assertReads(app, ["How far back?", "From today", "The last 12 months", "Everything Apple Health shares", "From a day you pick",
+                              "Also copy the earlier days", "Copied figures are public data", "Cancel", "Next"], "How far back")
+        press(app.buttons["Next"].firstMatch, in: app)
+        waitFor(app.buttons["Done"].firstMatch)
+        press(app.buttons["Done"].firstMatch, in: app)
+        waitFor(app.buttons["Change how far back"].firstMatch)
+        XCTAssertTrue(app.staticTexts["Everything it shares"].firstMatch.exists)
+    }
+
+    /// Of a workout tracker's, only what is ticked, and the two it had already
+    /// can't be.
+    @MainActor func testTwoPastRunsAreTicked() throws {
+        let app = open("settings:Running/health", health: "history", fixture: "workouts")
+        askHowFar(app)
+        XCTAssertTrue(starting("From today", app.buttons).isSelected)
+        XCTAssertFalse(app.buttons["Tick all"].exists || app.buttons["Untick all"].exists)
+        press(starting("The last 12 months", app.buttons), in: app)
+        let untick = app.buttons["Untick all"].firstMatch
+        waitFor(untick)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Bring in '")).firstMatch.exists)
+        press(untick, in: app)
+        waitFor(app.buttons["Tick all"].firstMatch)
+
+        let here = app.switches.matching(NSPredicate(format: "label ENDSWITH 'Already here.'")).firstMatch
+        scroll(app, to: here)
+        XCTAssertFalse(here.isEnabled)
+        XCTAssertEqual(here.value as? String, "0")
+        let runs = app.switches.matching(NSPredicate(format: "label CONTAINS 'per kilometre' AND NOT (label ENDSWITH 'Already here.')"))
+        for one in [0, 1] {
+            let run = runs.element(boundBy: one)
+            press(run, in: app)
+            XCTAssertEqual(run.value as? String, "1", run.label)
+        }
+        press(app.buttons["Bring in 2 runs"].firstMatch, in: app)
+        waitFor(app.buttons["Done"].firstMatch)
+        press(app.buttons["Done"].firstMatch, in: app)
+        waitFor(app.buttons["Choose earlier runs"].firstMatch)
+        waitFor(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'and 2 earlier runs'")).firstMatch)
+    }
+
+    /// Later on, less of it: what goes is said first, and there is no outcome.
+    @MainActor func testALaterChangeTakesInLess() {
+        let app = open("settings:Weight/health", health: "history")
+        askHowFar(app)
+        press(starting("Everything Apple Health shares", app.buttons), in: app)
+        press(app.buttons["Next"].firstMatch, in: app)
+        press(app.buttons["Done"].firstMatch, in: app)
+
+        let change = app.buttons["Change how far back"].firstMatch
+        press(change, in: app)
+        waitFor(app.staticTexts["How far back?"].firstMatch)
+        XCTAssertTrue(starting("Everything Apple Health shares", app.buttons).isSelected, "what is so now")
+        let save = app.buttons["Save"].firstMatch
+        press(save, in: app)
+        waitFor(app.staticTexts["Nothing has changed"].firstMatch)
+        press(starting("From today", app.buttons), in: app)
+        XCTAssertFalse(app.staticTexts["Nothing has changed"].exists)
+        waitFor(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'earlier day' AND label CONTAINS 'leave' AND label CONTAINS 'Weight on this'")).firstMatch)
+        press(save, in: app)
+        waitFor(app.staticTexts["Saved."].firstMatch)
+        XCTAssertTrue(app.staticTexts["How far back?"].waitForNonExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Everything it shares"].exists)
+    }
+
+    /// Put away on the step, nothing was written.
+    @MainActor func testClosingTheStepCancels() {
+        let app = open("settings:Weight/health", health: "history")
+        askHowFar(app)
+        press(starting("Everything Apple Health shares", app.buttons), in: app)
+        press(app.buttons["Cancel"].firstMatch, in: app)
+        XCTAssertTrue(app.staticTexts["How far back?"].waitForNonExistence(timeout: 10))
+        waitFor(app.buttons["Use Apple Health"].firstMatch)
+        XCTAssertTrue(app.staticTexts["Not used"].firstMatch.exists)
+        XCTAssertFalse(app.buttons["Change how far back"].exists)
+    }
+
     /// Filled in and saving too: it is still logged by hand, and what is logged
     /// shows, though it goes only into Apple Health.
     @MainActor func testATrackerBothWaysIsStillLoggedByHand() {
@@ -93,6 +203,8 @@ nonisolated final class HealthUITests: XCTestCase {
         press(starting("Next", app.buttons), in: app)
         press(app.buttons["Create Water"].firstMatch, in: app)
         press(app.buttons["Continue"].firstMatch, in: app)
+        waitFor(app.staticTexts["How far back?"].firstMatch)
+        press(app.buttons["Next"].firstMatch, in: app)
 
         press(app.buttons["Log Water"].firstMatch, in: app)
         waitFor(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'What you log here goes into Apple Health.'")).firstMatch)
@@ -165,6 +277,8 @@ nonisolated final class HealthUITests: XCTestCase {
         press(starting("Keep on this", app.buttons), in: app)
         waitFor(app.staticTexts["Apple Health asks next"].firstMatch)
         press(app.buttons["Continue"].firstMatch, in: app)
+        waitFor(app.staticTexts["How far back?"].firstMatch)
+        press(app.buttons["Next"].firstMatch, in: app)
         // It goes in a few seconds, so it is looked for first.
         waitFor(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Steps is ready. It fills in from Apple Health'")).firstMatch)
         XCTAssertTrue(app.staticTexts["When, and who sees it"].waitForNonExistence(timeout: 15))
@@ -201,8 +315,18 @@ nonisolated final class HealthUITests: XCTestCase {
         waitFor(app.buttons["Continue"].firstMatch)
         try assertFits(app, "the explainer")
         press(app.buttons["Continue"].firstMatch, in: app)
+        waitFor(app.staticTexts["How far back?"].firstMatch)
+        press(starting("From a day you pick", app.buttons), in: app)
+        try assertFits(app, "how far back")
+        press(app.buttons["Next"].firstMatch, in: app)
         waitFor(app.buttons["Done"].firstMatch)
         try assertFits(app, "the outcome")
+
+        let runs = open("settings:Running/health", health: "history", fixture: "workouts",
+                        ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-health-sheet", "history"])
+        waitFor(runs.buttons["Untick all"].firstMatch, 60)
+        scroll(runs, to: runs.switches.matching(NSPredicate(format: "label ENDSWITH 'Already here.'")).firstMatch)
+        try assertFits(runs, "the past runs")
     }
 
     @MainActor func testItPassesTheSystemsAudit() throws {
@@ -220,7 +344,15 @@ nonisolated final class HealthUITests: XCTestCase {
         waitFor(app.buttons["Continue"].firstMatch)
         try auditThemes(app, "the explainer", isSheet: true)
         press(app.buttons["Continue"].firstMatch, in: app)
+        waitFor(app.staticTexts["How far back?"].firstMatch)
+        press(starting("From a day you pick", app.buttons), in: app)
+        try auditThemes(app, "how far back", isSheet: true)
+        press(app.buttons["Next"].firstMatch, in: app)
         waitFor(app.buttons["Done"].firstMatch)
         try auditThemes(app, "the outcome", isSheet: true)
+
+        let runs = open("settings:Running/health", health: "history", fixture: "workouts", Self.usual + ["-health-sheet", "history"])
+        waitFor(runs.buttons["Untick all"].firstMatch, 60)
+        try auditThemes(runs, "the past runs", isSheet: true)
     }
 }

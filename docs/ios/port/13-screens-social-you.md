@@ -2360,7 +2360,7 @@ own isn't offered (Spaces has no "leave").
   `Keep it`; busy `Deleting`; offline the body adds `Deleting the group
   needs a connection.` and a press toasts it. `deleteGroup(uri)` (NET;
   `spaceStore` toasts `Couldn’t delete the space.` on failure); toast
-  `{group} is deleted.`; then replace with `.groups`.
+  `{group} is deleted.`; then back (`goBack`, `.groups` under a link's).
 
 ### 6.7 New group (`NewGroup.jsx`; a flow)
 
@@ -2913,8 +2913,8 @@ Try again applies; never signed out.
   The trackers people joined with stay theirs.`, buttons `Keep it` /
   `Delete` (busy `Deleting`). Runs (joined) `leaveChallenge`, then
   `deleteChallenge(challenge)` (OFF), forgets it from the group cache; toast
-  `{name} is deleted.` (else `The challenge is deleted.`); replaces the page
-  with `.groups`.
+  `{name} is deleted.` (else `The challenge is deleted.`); goes back, as its
+  Back button would (`.groups` under a link's).
 
 ### 7.9 Join (`JoinSheet.jsx`; D14; decision D-3)
 
@@ -3161,7 +3161,7 @@ already is that link, a phone opened cold), never Groups and challenges.
 `Remove it from your list` (busy `Removing`): `leaveChallenge(uri)` (OFF);
 toast `It’s off your list.` (info; gone 3.5 s; otherwise 6 s with `Undo` →
 `joinChallenge` with the old participation's tracker, kind, `joinedVia`,
-display name); then replace with `.groups`.
+display name); then back, as a deleted one (§7.8).
 
 ### 7.14 Accessibility and idioms
 
@@ -4322,7 +4322,9 @@ foot.
    or busy) with `Copies your Bluesky name, picture, banner and words about
    you here. You can still change them after.`: only when a Bluesky profile
    record exists and you have no app profile yet (`getBskyProfileRecord()`
-   probed once the store is ready).
+   probed once the store is ready). A probe that failed is not "none": in
+   its place, while online, `Your Bluesky profile didn’t load.` with `Try
+   again`, and the connection coming back asks again by itself.
 7. `PrivacyNote(.public)` `Your profile is public, like a Bluesky profile.`
 8. Phone foot (when not using the sheet's toolbar): `Cancel` / `Save`
    (busy `Saving`), with `Saving a new picture needs a connection.` above
@@ -4363,6 +4365,8 @@ has no port beyond not pinning a foot over the form.
   a write the store
   refuses (`ok: false`, the profile not loaded yet) keeps the form with no
   toast here (`saveProfile` says why itself).
+- `bluesky`: none, found or failed. `canImport` is found, `isBlueskyUnread`
+  failed, and `lookForBluesky()` asks again (00 §3.7: the read throws).
 - `importFromBluesky()`: `importBskyProfile()` (NET read, OFF write;
   re-references the blob CIDs); `Imported your Bluesky profile` (success);
   none → `No Bluesky profile to import` (info), except when the store
@@ -5679,7 +5683,9 @@ above that name `usePeopleActor` or `groupBoardRows` are the record of what
 was read then: `useResolvedActor` and `groups.js#boardRows` took their place. The
 second round: §2.4 (the strip's days are Groups' days), §19.1 items 22 and 23,
 the leaderboard's row without the emoji nothing drew, and a private group made
-after its flow was left, which opens nothing (`AppRouter.pageHere()`).
+after its flow was left, which opens nothing (`AppRouter.pageHere()`, 00
+C-269); a deleted challenge's or group's page puts Groups in its place
+(C-270); and Edit profile says when your Bluesky profile didn't load (§15).
 
 ## Update log (2026-12-26: Delete account)
 

@@ -75,7 +75,7 @@ public struct PreviewWorld: Sendable {
         // Signed out there is no account to keep a choice, so it is the device's.
         let units = arguments.units
         let ofDevice = units.map { $0.device || arguments.signedOut } ?? false
-        clock = FixedStoreClock(now: shown, timeZone: timeZone, locale: Locale(identifier: ofDevice && units?.system == .imperial ? "en_US" : "en_GB"))
+        clock = FixedStoreClock(now: shown, timeZone: timeZone, locale: Locale(identifier: arguments.region ?? (ofDevice && units?.system == .imperial ? "en_US" : "en_GB")))
         ids = PreviewIDSource(now: shown)
         connectivity = PreviewConnectivity()
 

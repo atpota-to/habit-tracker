@@ -1115,7 +1115,6 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 
 | Export | Signature | Purpose |
 |---|---|---|
-| `isRecordNotFound` | `(e) → bool` | |
 | `probeBskyProfile` | `async (agent, did) → { status, record }` | found/absent/failed (network; never throws) |
 | `inviterName` | `(ref, profile) → string \| null` | |
 | `inviterHandle` | `(ref, profile) → string \| null` | |
@@ -5621,7 +5620,7 @@ loading     → null
   return `active[0] || null`. Two `Infinity` ends → NaN → falls through to `joined`.
   The caller (11's `useJoinedChallenge`, 11 §3.8) passes 06's
   `Groups.phaseOf(v, now)` as `lifecycleOf` (#177): a challenge's days are
-  stored as local noon (`groups.dayIso`), so its last day is active all day,
+  stored as noon UTC (`groups.dayIso`), so its last day is active all day,
   where comparing instants would end it at noon. `pickChallenge` itself is unchanged;
   the vector is in section 5.8.
 - `daysFmt(n)` = `plural(Math.round(Number(n) || 0), 'day', 'days')` (new;
@@ -6838,7 +6837,7 @@ map has no entry for either, so both draw the plug.
   `'1 book'`; Popfeed's known `many` is `entries`, and its source also has
   `units: { films: 'film' }`, so Films reads `'1 film'` (since 25 December
   2026). A unit someone typed stays as typed: `'1 books'` on a tracker that
-  isn't connected (left, web-faults.md §1).
+  isn't connected (left, web-faults.md §1, B).
 - `getByPath(obj, path)`: `!path` → undefined;
   `String(path).split('.').reduce((o, k) => o == null ? undefined : o[k], obj)`.
   Array indices work (`'langs.0'`), and so do inherited JS properties (a
@@ -7576,13 +7575,14 @@ Workouts (`idea:workouts`) is still a plain form, not a workout (its
 
 ### 2.29 `firstRunProfile.js`
 
-- `isRecordNotFound(e)`: `utils/recordNotFound.js`'s, the one the services and the store use: `e.code === 'RecordNotFound' || e.error === 'RecordNotFound' || /could not locate record|record not found/i.test(e.message)`; never the status alone (00 C-250).
+- `isRecordNotFound(e)` and `isRecordMissing(e, rkey, list)` are `utils/recordNotFound.js`'s, the ones the services and the store use: the first is `e.code === 'RecordNotFound' || e.error === 'RecordNotFound' || /could not locate record|record not found/i.test(e.message)`; never the status alone (00 C-250); the second asks one page of the collection's list about a 404 that doesn't say (00 C-263).
 - `probeBskyProfile(agent, did)` (Net; never throws): no `getRecord` or no
   did → `{ status: 'failed', record: null }`; `getRecord({ repo: did, collection: 'app.bsky.actor.profile', rkey: 'self' })`;
   `record = res?.data?.value || null` → `found` or `absent`; error →
-  `isRecordNotFound ? 'absent' : 'failed'`. Swift: over 03's repo client
-  (`XRPCError` with `error == "RecordNotFound"` or HTTP 404 → absent; any
-  transport error or 5xx → failed).
+  `isRecordMissing ? 'absent' : 'failed'` (the list: 100 of
+  `app.bsky.actor.profile`). Swift: over 03's repo client, by its
+  `isRecordMissing`; an answer with no record in it → `failed`
+  (`../web-faults.md` §1, L).
 - `inviterName(ref, profile)`: `profile.displayName` → it; `profile.handle` →
   `@${handle without a leading @}`; `r = String(ref?.ref || '').trim()`; `r`
   not starting `did:` → `@${r without @}`; else null.
@@ -8375,7 +8375,7 @@ sheet (`AgentInstructions.build(...)`).
   `entryCollection = TRACKER_COLLECTIONS.entry`. PDS line:
   `` - **PDS:** `${pds}` `` or, without one,
   ``- **PDS:** resolve it from the DID (the DID doc's `#atproto_pds` service, via the PLC directory or `.well-known/did.json`).``
-  The body is one template literal (lines 312 to 622 of the 638-line file at `ddecb23`); its first line is
+  The body is one template literal (lines 312 to 622 of the 638-line file at `ddecb23`; 6 lines more since the web's second round); its first line is
   ``# Working with my "tracker" data (`to.atpota.tracker.*`)`` (the quoted
   word is `NS.split('.').slice(-1)`, an array stringified, so `tracker`).
   Interpolations used: `NS` (`to.atpota.tracker`), `handle`, `did`,
@@ -8415,8 +8415,10 @@ sheet (`AgentInstructions.build(...)`).
   ``The full record schemas live in the app's source under `lexicons/${NS}.*.json`.`` and a final `\n`.
 - An account with no measured tracker or column, no private column and no
   workout gets the document it had at `71efad6` plus the measured section
-  (the only unconditional change; section 5.16's hashes moved for that
-  alone). A measured tracker's or column's example is in the owner's
+  and, since 26 December 2026, two sentences every document has: a day
+  written again is read first and keeps its `note`, and a picture's place is
+  taken out of the file before it is uploaded (section 5.16's hashes moved
+  for these alone). A measured tracker's or column's example is in the owner's
   reading unit, so with one the document depends on the viewer's system:
   Swift passes the system explicitly (C-142).
 - `buildSkillFile(ctx = {})` = front matter + body:
@@ -13282,7 +13284,7 @@ dataset d1 { name Lifts, form }  project p1 { name Book }
 fixture has no space tracker, no measured tracker or column, no private
 column and no workout, so the table rows below are unchanged at `ddecb23`
 and the three documents changed only by the measured section every
-document now carries (re-run with `vec/agent.mjs`, Node 22, `TZ=Europe/London`,
+document carries and by the two sentences of 26 December 2026 (2.34; re-run with `vec/agent.mjs`, Node 22, `TZ=Europe/London`,
 the viewer unpinned and pinned to each system: the same three hashes every
 time; adding a space number tracker to the list leaves the `alice.test`
 document byte-identical).
@@ -13320,15 +13322,16 @@ Whole documents (`length` is JS UTF-16 units; SHA-256 of the UTF-8 bytes):
 
 | Call | Length | Lines | SHA-256 |
 |---|---|---|---|
-| `buildAgentInstructions({ handle: 'alice.test', did: 'did:plc:abc', trackers })` | 16693 | 333 | `6b873244bd717efda7510be277ac5a28b8bddaccdd10d7fe6fd401b7d9ae0d39` |
-| `buildAgentInstructions({})` | 14732 | 321 | `b38eac0c8f0a7cf916ac6cb13d0d3582e3240ec3ecf920900c301d1bb55276c5` |
-| `buildSkillFile({ handle: 'alice.test' })` | 15059 | 325 | `1315a416e5a16b12261bf6dd3175faa851c83dd9f565f45bf22a129296aa986d` |
-| measured fixture below, viewer `metric` | 17558 | 336 | `0552b8c2bfec273758ba51b1aa1f473b92ac5883ca0db45268146e57d60f3a20` |
-| measured fixture below, viewer `imperial` | 17560 | 336 | `be75a2521ef606681a1d18f038301d954957e53602cc2913fb0fcc29d9ae5f12` |
+| `buildAgentInstructions({ handle: 'alice.test', did: 'did:plc:abc', trackers })` | 16957 | 339 | `892b5d3876404bb8febcdd80b5369555f6bf19417190c90b6c8f851bc21d81f2` |
+| `buildAgentInstructions({})` | 14996 | 327 | `a2edef7d4328b5493c18a6bc2d5b2edb41fc0e7e8de9c449c522cd81a5dbe476` |
+| `buildSkillFile({ handle: 'alice.test' })` | 15323 | 331 | `123be53b6bbeef291625dded35ff22dc2b211f6dc78708951eb72032fc0b9b81` |
+| measured fixture below, viewer `metric` | 17822 | 342 | `378a2031bac6235b91adf7fd1a7aad8a6617c04410f8c61f9e3b4d75e31b255d` |
+| measured fixture below, viewer `imperial` | 17824 | 342 | `6c74d14e03a8ae3d4fad3048dd0676cdef6858281c54aca46dfefdb998a9e4e2` |
 
 At `71efad6` the first three were 15723 / 323 / `389a41c0…`, 13762 /
 `9930caa0…` and 14089 / `9caa163e…`; each grew by 970 UTF-16 units and 10
-lines, the measured section and its blank line.
+lines, the measured section and its blank line, then by 264 and 6, the two
+sentences of 26 December 2026.
 
 The measured fixture (`vec/agent3.mjs`; `buildAgentInstructions({ handle:
 'alice.test', did: 'did:plc:abc', trackers })` with the viewer pinned by
@@ -14647,5 +14650,7 @@ entry bounds with its goal, a rating column's From and To are fixed with its
 type once it holds rows, and `ShareBoard`'s and the libraries' words are one
 copy each. The web draws every picture again (§2.25) and gives up on an
 import's line that would take minutes, as the port did. The second round: a
-quick pick that adds to a temperature is a difference (§2.2.2, §2.6), and
-every figure typed here is read by 04 §2.12.1.
+quick pick that adds to a temperature is a difference (§2.2.2, §2.6; 00
+C-268), every figure typed here is read by 04 §2.12.1 (C-266), Agent access
+says to read a day before writing it again (§2.34, §5.16), and first run's
+look for a Bluesky profile settles a bare 404 by the list (§2.29, C-263).

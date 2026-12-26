@@ -107,8 +107,8 @@ struct BookSheet: View {
         case .reading:
             started(now)
             pair {
-                pages("On page", $model.form.page)
-                pages("Pages", $model.form.pages)
+                PagesField(label: "On page", text: $model.form.page)
+                PagesField(label: "Pages", text: $model.form.pages)
             }
         case .finished:
             pair {
@@ -139,15 +139,6 @@ struct BookSheet: View {
         @Bindable var model = model
         return OptionalDateField(
             label: "Started", note: "optional", day: $model.form.started, start: now, range: .distantPast ... now)
-    }
-
-    private func pages(_ label: String, _ text: Binding<String>) -> some View {
-        ConceptField(label: label, note: "optional", text: text)
-            .numberKeyboard(places: 0)
-            .onChange(of: text.wrappedValue) { _, typed in
-                let digits = BookSheetModel.digits(typed)
-                if digits != typed { text.wrappedValue = digits }
-            }
     }
 
     /// Two side by side, each half of the row, or one over the other at the
@@ -200,5 +191,25 @@ struct BookSheet: View {
             // The row that opened it went with the book.
             router.focus.focusTitle()
         }
+    }
+}
+
+/// A page number: digits alone. The field keeps the viewer's own as they are
+/// typed; the form has them as 0 to 9.
+private struct PagesField: View {
+    let label: String
+    @Binding var text: String
+    /// What is typed; `nil` until something is.
+    @State private var typed: String?
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        ConceptField(label: label, note: "optional", text: Binding { typed ?? text } set: { typed = $0 })
+            .numberKeyboard(places: 0)
+            .onChange(of: typed) { _, new in
+                guard let new else { return }
+                text = TypedNumber.digits(new, locale: locale)
+                if let clean = TypedNumber.cleaned(new, locale: locale) { typed = clean }
+            }
     }
 }

@@ -283,11 +283,6 @@ import TrackerKit
         #expect(await model.save())
     }
 
-    @Test(arguments: [("12a4", "124"), ("١٢", ""), ("", ""), ("1,006", "1006"), ("7", "7")])
-    func aPageIsDigitsAlone(typed: String, kept: String) {
-        #expect(BookSheetModel.digits(typed) == kept)
-    }
-
     @Test func aBookOpensItsPageOnBookhive() async throws {
         let desk = try await Desk(), model = try await desk.books("Piranesi")
         let bookhive = desk.container.config.bookhiveURL

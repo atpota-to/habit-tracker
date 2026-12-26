@@ -304,13 +304,16 @@ but not deployed. When social lands:
    polyline). `021` has the same rule for blocks and `engagement`
    (`docs/MODERATION.md`).
 2. On a long-running host (VPS/Fly/Railway — **not** Vercel serverless; it holds a
-   WebSocket), set `SUPABASE_URL` + `SUPABASE_KEY` (service role) and run it with
+   WebSocket), copy `jetstream-consumer/.env.example` to `.env`, set
+   `SUPABASE_URL` + `SUPABASE_KEY` (service role) in it and run it with
    `DRY_RUN=true` first to validate column mappings, then for real.
 3. Sanity check native JSONB:
    `select record->>'name' from trackerapp.trackerapp_tracker_records` returns the
    bare name (not a quoted string).
-4. Backfill pre-existing public records by replaying `listRecords` through the same
-   row mapper (one-shot), then leave the consumer running on the firehose.
+4. Backfill pre-existing public records with `node src/backfill.js` (one-shot,
+   through the same row mapper): every account the database holds anything of,
+   or the handles or DIDs named after it. Then leave the consumer running on
+   the firehose.
 
 **Accounts that leave.** With `sql/028` the consumer acts on the network's
 `account` notices: an account whose host says it was deleted goes from the
@@ -318,7 +321,9 @@ index and from the server's tables; a paused, suspended or taken-down one goes
 from the index now and from the rest after 90 days; one that comes back is read
 again from its host. What it missed it finds by looking: **a day's look** (a
 minute after it starts, then every 24 hours) at the accounts that are away and
-at old sign-ins, and **a week's look** at every account, one a second. It keeps
+at old sign-ins, and **a week's look** at every account, one a second, which
+also looks its handle up again and reads anew one whose oldest records the index
+lacks. It keeps
 when it last looked in `tracker-looks.json` beside its cursor. After a new
 Supabase key it must be restarted; until then it waits and loses nothing.
 `docs/design/account-deletion.md` §11.

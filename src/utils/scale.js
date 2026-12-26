@@ -94,6 +94,9 @@ export function typedText(typed, { locale, places } = {}) {
 /** A figure as someone typed it → a number, NaN where it is none (typedText has the rule). */
 export const typedNumber = (typed, opts) => Number(typeof typed === 'string' ? typedText(typed, opts) : typed)
 
+/** The text with the viewer's own digits as 0 to 9 ("٥٢:١٠" → "52:10"), for what isn't a plain figure. */
+export const latinDigits = (text, locale) => latin(text ?? '', signsOf(locale))
+
 /** What a stepper lets into its field: digits, with a point or a comma where the value has `places`. */
 export const typedDigits = (text, { locale, places = 0 } = {}) => latin(text, signsOf(locale)).replace(places > 0 ? /[^0-9.,]/g : /[^0-9]/g, '')
 

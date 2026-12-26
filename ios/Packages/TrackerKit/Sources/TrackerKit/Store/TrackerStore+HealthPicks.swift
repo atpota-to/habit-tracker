@@ -42,10 +42,11 @@ extension TrackerStore {
         wanted.subtract(ledger.copied)
         wanted.subtract(ledger.sameAs.keys)
         wanted.subtract(healthSession.past.unanswered[uri] ?? [])
-        // One of its window is read with the rest of it.
-        guard !wanted.isEmpty, let start = midnight(healthFirstDay(linked)) else { return [] }
-        let end = JSEpoch.ms(start) * 1000
-        return wanted.filter { TID.micros(of: $0).map { $0 < end } ?? false }
+        // One of its window is read with the rest of it. Keys are in the order of
+        // their times, and there can be thousands, asked for as often as the
+        // tracker's settings are drawn.
+        guard !wanted.isEmpty, let start = midnight(healthFirstDay(linked)), let end = TID.from(micros: JSEpoch.ms(start) * 1000) else { return [] }
+        return wanted.filter { Analytics.precedes($0, end) }
     }
 
     private func midnight(_ day: String) -> Date? { JSDate.parse("\(day)T00:00:00", cal: clock.cal) }

@@ -7,7 +7,7 @@ backend contract it relies on.
 |---|---|
 | BFF auth client | `oauth-client-backend.js` (and its caller `src/hooks/useAuth.js` for the singleton rules); `src/hooks/useWriteAccess.js` (the step-up hook; called by `src/hooks/useLibrarySheet.js`, P10, owner 14) and `src/app/effects/SignInPrompt.jsx` (the `scope` reason's words, owner 11) |
 | Books and films (P10, web `7ad3c23`; 14 owns the services) | `src/services/catalogService.js` (its two hosts), `src/hooks/useLibrarySheet.js` and `src/screens/library/LibrarySheet.jsx` (the step-up's caller), `backend/lib/scopes.js`'s `INTEGRATIONS` |
-| Accounts and the sign-in lookup (P9.1, web `2ac5180`) | `src/utils/accounts.js`, `src/utils/signInIdentity.js`, `src/services/identityService.js`; `useAuth.js`'s `switchAccount`, `unsyncedChanges`, `signOutAccount`, `forgetAccount`, `checkAccounts` |
+| Accounts and the sign-in lookup (P9.1, web `2ac5180`) | `src/utils/accounts.js`, `src/utils/signInIdentity.js`, `src/services/identityService.js`; `useAuth.js`'s `switchAccount`, `changesLeft`, `unkeptChanges`, `signOutAccount`, `forgetAccount`, `checkAccounts` |
 | Services | `src/services/{bskyService,challengeService,connectionService,discoveryService,feedService,friendsService,levelingService,notificationService,postService,pushService,referralService,reportService,spaceService,supabase,supporterService,trackerService}.js` |
 | Identity / hosts | `src/utils/{appViewService,plcDirectoryService,didResolver,versionService,updateGate}.js` |
 | Web share page | `api/share.js` (the `/s` page's destination: which params it keeps) |
@@ -217,7 +217,7 @@ query lives in a service.
 | `loadPreferences` / `loadCheckins` / `loadRunningTimer` / `loadProgress` / `loadReferral` / `loadProfile` | `(agent, did) => record\|null` | `rkey: 'self'` singletons; null = absent, other failures throw |
 | `byOccurrence` | `(a, b) => number` | date, startedAt, rkey ascending |
 | `loadCheckinRecords` | `(agent, did) => record[]` | every `…checkin` record, `byOccurrence` |
-| `loadBskyProfileRecord` | `(agent, did) => value\|null` | own `app.bsky.actor.profile/self`; any error → null |
+| `loadBskyProfileRecord` | `(agent, did) => value\|null` | own `app.bsky.actor.profile/self`; null: there is none; a failed read throws |
 | `updateTracker` | `(agent, did, substrate, rkey, fields) => tracker` | read-merge-write (direct path) |
 | `deleteTracker` | `(agent, did, substrate, rkey) => void` | deleteRecord (direct path) |
 | `logNumber` | `(agent, did, { trackerUri, date, value, note, visibility = 'unlisted' }) => entry` | deterministic day rkey upsert (direct path) |
@@ -236,8 +236,8 @@ query lives in a service.
 | Name | Signature | Purpose |
 |---|---|---|
 | `SUPPORT_KEY` | `'tracker-spaces-support'` | cached probe `{ v: bool, at: ms }` |
-| `UNSUPPORTED_CODES` | `{'MethodNotImplemented','InvalidRequest','XRPCNotSupported','NotImplemented'}` | |
-| `looksUnsupported` (private) | `(err) => bool` | 404/501, a code above, or message `/unknown (xrpc )?method\|not implemented\|unsupported/i` |
+| `UNKNOWN_METHOD_CODES` (private) | `{'MethodNotImplemented','XRPCNotSupported','NotImplemented'}` | |
+| `doesntKnowSpaces` (private) | `(err) => bool` | a code above, or message `/(unknown\|unsupported) (xrpc )?method\|not implemented\|no service configured for/i`; never the status alone (00 C-264) |
 | `NO_TTL_MS` | `24 * 60 * 60 * 1000` | a cached "no" expires; a "yes" never does |
 | `resetSupportCache` | `() => void` | forget memory + stored probe |
 | `probeSupport` | `(oauthClient, { force }) => { supported, reason: 'backend'\|'pds'\|null, error? }` | two gates: backend capability, PDS `listSpaces` |
@@ -805,8 +805,10 @@ handle can be stale):
    `handle.invalid` handle reads as the typed input, or none for a DID).
    Anything else: a DID input stands as `{ did, handle: null, … }`; a
    handle asks `com.atproto.identity.resolveHandle?handle=<input>` (8 s): a
-   throw → `IdentityLookupError`, and so are a 408 and a 429; any other 4xx
-   → `IdentityNotFoundError`; a 2xx
+   throw → `IdentityLookupError`; a 400 or a 404 whose answer says no account
+   has it (`signInIdentity.js#saysNoAccount`: the name `HandleNotFound`, or
+   `/unable to resolve handle|handle not found|valid handle/i` in `message`;
+   00 C-265) → `IdentityNotFoundError`; a 2xx
    with a `did` → `{ did, handle: input }`; anything else →
    `IdentityLookupError`. Then `host = resolveSignInHost(did)`.
 2. `resolveSignInHost(did)`: the DID document (did:plc through the PLC
@@ -913,8 +915,12 @@ status and `base`, and transport failures MUST have `status == nil`.
 services and the store): `code` or `error` is `RecordNotFound`, or the message
 matches `/could not locate record|record not found/i`. Never the status alone:
 a server in front of a host that is away says 404 too, and an absence is
-written over (00 C-250). The backend's proxy gives a host's answer that says so
-in words the code (`backend/lib/record-not-found.js`).
+written over (00 C-250). A 404 in any other words is settled by one more
+question to the same host (`isRecordMissing(e, rkey, list)`, 00 C-263): one
+page of the collection, whole and without the record, says it is missing; the
+record in it, a cursor or a list that fails is a read that failed. The
+backend's proxy gives a host's answer that says so in words the code
+(`backend/lib/record-not-found.js`).
 A PDS answers a missing record with HTTP 400 `{ error: 'RecordNotFound', message: 'Could not locate record: at://…' }`;
 the proxy forwards status 400 and `code: 'RecordNotFound'`. Public PDS reads
 (`getRecordFromPds`) see the raw 400.
@@ -1135,7 +1141,9 @@ Steps and answers:
 | (#166) a POST whose body is a repo write (`repoWritesOf`: `createRecord` → create, `putRecord` → create + update, `deleteRecord` → delete, each `applyWrites` op by its `$type`) that the session's grant does not cover (`firstMissingWrite`; skipped when the grant can't be read) | 403 | `{ success:false, error:"This sign-in can't write <collection> records yet.", code:'SCOPE_MISSING', collection, actions, base }`, `base` = one of the app's 23 own collections (`isAppCollection`); nothing reaches the PDS |
 | upstream "Invalid token" twice (1.2 s re-restore between) | 401 | `{ success:false, error:'OAuth session expired. Automatic re-authentication required.', code:'OAUTH_SESSION_MISSING' }` |
 | (#166) upstream error whose message matches `Missing required scope "<token>"` | 403 | a `repo:` token → the same `SCOPE_MISSING` body with the token's collection (positional, else its `collection` param) and `action`s; any other token (`rpc:`, `blob:`, `space:`, or one `parseToken` can't read) → `{ success:false, error: <the PDS message>, code:'SCOPE_MISSING' }` (no collection); the DID's cached grant is forgotten either way |
-| upstream XRPC error | upstream status, or 500 | `{ success:false, error: message, code: <upstream error name, e.g. RecordNotFound, InvalidRequest, InvalidSwap, MethodNotImplemented> }` |
+| a write the host's side answered with a 4xx that names no XRPC error and isn't 400, 413, 414, 415, 422, 429 or 431 (`backend/lib/unclear-answer.js`, 00 C-259) | that status | `{ success:false, error:'No clear answer from the host (HTTP <status>)', code:'HOST_UNCLEAR' }`; a space write passes as the host answered it |
+| no answer from the host, or one that can't be read (`backend/lib/xrpc-status.js`) | 502 | `{ success:false, error }`; the app keeps the write |
+| upstream XRPC error (a name that is one of the backend's own codes goes on as `HOST_ERROR`) | upstream status, or 500 | `{ success:false, error: message, code: <upstream error name, e.g. RecordNotFound, InvalidRequest, InvalidSwap, MethodNotImplemented> }` |
 | method not on the pinned Agent | 500 | `{ success:false, error:'Unknown XRPC method: <nsid>' }` (no code) |
 | success | 200 | `{ success:true, data: <the XRPC output> }` |
 
@@ -1206,6 +1214,14 @@ most 8 (extra silently dropped); `dids`: strings starting `did:`, at most 500.
 | OAuth session missing | 401 | `{ …, code:'OAUTH_SESSION_MISSING' }` |
 | a host error | its status or 500 | `{ success:false, error, code }` (on 401/403 the cached credential is evicted first) |
 | success | 200 | `{ success:true, data: { space, records: [{ did, collection, rkey, cid, uri, value }], members: [did], partial: bool, failures: [{ did, error }] } }` |
+
+The hosts it reads are strangers': each address comes out of a member's DID
+document, so `backend/lib/hosts.js` asks only over https, on port 443, at an
+address the whole internet can reach (checked as it connects), follows no
+redirect and stops at 10 MB; a host outside that is a member who couldn't be
+read. `PRIVATE_HOST_ORIGINS` (unset by default) names the origins let past for
+a PDS on your own machine. A host has 8 s a list and the whole read 25 s: what
+hasn't come by then is in `failures`.
 
 Record order: collections in request order; within one, members in order
 (the authority's `listRepos` order, or the `dids` given); within a member, page
@@ -1930,8 +1946,9 @@ both cases.
   `{ uri, cid: cid || null, rkey: 'self', value: value || {} }`; not found
   (§2.3 rule) → `null`; any other error THROWS (the store keeps what it had,
   so a failed read never rebuilds a merge-written singleton from `{}`).
-- `loadBskyProfileRecord`: `getRecord(app.bsky.actor.profile, 'self')` →
-  `value || null`; ANY error → `null`.
+- `loadBskyProfileRecord`: a singleton read of `app.bsky.actor.profile/self` →
+  its value; `null` when the host has none; any other error THROWS, so an
+  import never reads a host in trouble as "nothing to import".
 - `createTracker` record: `{ $type: collection, visibility: 'unlisted', ...fields, createdAt: now, updatedAt: now }`
   (fields override `visibility`; createdAt/updatedAt always win). Unknown
   substrate throws `Unknown tracker substrate: ${s}`. Result uri =
@@ -1972,8 +1989,8 @@ both cases.
   The in-memory value, once set (by a read of the stored probe or a probe),
   has NO expiry for the process lifetime; only `resetSupportCache()` or
   `force` clears or bypasses it. Both answers are stored as `{ v, at: Date.now() }`.
-  Else `space.listSpaces({ limit: 1 })`: ok → cache true; `looksUnsupported`
-  → cache false, `reason: 'pds'`; any other error (offline, 5xx, session) →
+  Else `space.listSpaces({ limit: 1 })`: ok → cache true; `doesntKnowSpaces`
+  → cache false, `reason: 'pds'`; any other error (offline, 5xx, a bare 404, session) →
   `{ supported: false, reason: null, error }` and NOTHING cached.
 - `createSpace` body: `{ type, skey? , readPolicy: readPolicy || {$type:'com.atproto.simplespace.defs#memberListPolicy'}, writePolicy: (same default), appAccess: appAccess || {$type:'com.atproto.simplespace.defs#open'} }`.
 - `updateSpace` sends only the given policies.
@@ -2584,7 +2601,7 @@ ios/Packages/TrackerKit/Sources/TrackerKit/
     AppConfig.swift              AppConfig (backend, Supabase, web origin, callback, terms and policy URLs)
     HTTPTransport.swift          QueryValue, QueryItems (built, K1.1); HTTPRequest/HTTPResponse,
                                  HTTPTransport protocol, URLSessionTransport (K3)
-    XRPCError.swift              XRPCError (status/code/message), isRecordNotFound, isTransientStatus
+    XRPCError.swift              XRPCError (status/code/message), isRecordNotFound, isRecordMissing, isTransientStatus
     BFF/
       BFFClient.swift            actor: token, session, status, initialize/revalidate/signIn/signOut,
                                  proxyCall, proxyCallData, readSpace, uploadBlob, status stream,
@@ -3404,7 +3421,7 @@ public struct TrackerService: Sendable {
   public func loadDashboardWidgets(did: String) async throws -> [RepoRecord]
   public func loadSingleton(did: String, collection: String) async throws -> RepoRecord?       // nil = absent
   public func loadCheckinRecords(did: String) async throws -> [RepoRecord]                     // byOccurrence
-  public func loadBskyProfileRecord(did: String) async -> JSONObject?
+  public func loadBskyProfileRecord(did: String) async throws -> JSONObject?                   // nil = there is none
   public func updateTracker(did: String, substrate: Substrate, rkey: String, patch: RecordPatch) async throws -> RepoRecord
   public func deleteTracker(did: String, substrate: Substrate, rkey: String) async throws
   public func logNumber(did: String, trackerUri: String, date: String, value: Int, note: String?,
@@ -3478,8 +3495,7 @@ public struct SpaceReadRecord: Sendable, Equatable, Codable { public var did: St
 public struct SpaceReadResult: Sendable, Equatable, Codable { public var space: String?; public var records: [SpaceReadRecord]; public var members: [String]; public var partial: Bool; public var failures: [Failure]
   public struct Failure: Sendable, Equatable, Codable { public var did: String; public var error: String } }
 public struct SpaceChallengeField: Sendable, Equatable { public var participants: [SpaceReadRecord]; public var trackers: [SpaceReadRecord]; public var entriesByTracker: [String: [SpaceReadRecord]]; public var partial: Bool; public var members: [String] }
-let unsupportedSpaceCodes: Set<String> = ["MethodNotImplemented", "InvalidRequest", "XRPCNotSupported", "NotImplemented"]
-func looksUnsupported(_ e: Error) -> Bool
+func doesntKnowSpaces(_ error: any Error) -> Bool   // a name (MethodNotImplemented, XRPCNotSupported, NotImplemented) or words; never a status (C-264)
 
 // ConnectionService.swift
 public struct ConnectionService: Sendable {
@@ -3943,8 +3959,8 @@ Responses (`AppViewClientTests`):
 - newest-first: A `{updatedAt:"2026-10-18T10:00:00.000Z"}`, B `{createdAt:"2026-10-19T00:00:00.000Z"}`, C `{}` → `[B, A, C]`; equal keys keep input order.
 - `loadAllTrackers` with `list` failing and `onError` returning `[X]` → X appears in the `list` position before sorting; without onError the list reads `[]`.
 - Paging: listRecords answers `{records:[r1,r2], cursor:"c1"}` then `{records:[r3]}` → 2 requests (second with `cursor=c1`), 3 records, rkey = last uri segment.
-- `loadSingleton`: getRecord throws `XRPCError(400, "RecordNotFound", …)` → `nil`; `XRPCError(404, nil, "x")` → rethrows; `XRPCError(404, nil, "Record not found")` → `nil`; `XRPCError(500, nil, "Could not locate record")` → `nil` (message match); `XRPCError(nil, nil, "offline")` → rethrows; success with no value → `value == [:]`, `rkey == "self"`, `cid == nil` when absent.
-- `loadBskyProfileRecord`: any throw → `nil`.
+- `loadSingleton`: getRecord throws `XRPCError(400, "RecordNotFound", …)` → `nil`; `XRPCError(404, nil, "x")` asks one page of the list (C-263): whole and without the record → `nil`, the record in it, a cursor or a list that fails → rethrows; `XRPCError(404, nil, "Record not found")` → `nil`, no list asked; `XRPCError(500, nil, "Could not locate record")` → `nil` (message match); `XRPCError(nil, nil, "offline")` → rethrows; success with no value → `value == [:]`, `rkey == "self"`, `cid == nil` when absent.
+- `loadBskyProfileRecord`: `XRPCError(400, "RecordNotFound", …)` → `nil`; `XRPCError(503, nil, …)` → rethrows.
 - `createTracker(substrate: .number, fields: ["name":"Run","visibility":"public"])` → record `{ $type: "to.atpota.tracker.number", visibility: "public", name: "Run", createdAt: T, updatedAt: T }`; with no visibility → `"unlisted"`.
 - `logNumber(note: "")` → no `note` key; `trackerKind == "number"`.
 - `appendEntry(substrate: .dataset, fields: [f])` → no `value` key, `fields == [f]`, `trackerKind == "dataset"`; `.list` → `value == 1`; empty `images` → no key.
@@ -3955,8 +3971,8 @@ Responses (`AppViewClientTests`):
 
 ### 5.6 `SpaceService`
 
-- `looksUnsupported`: status 404 → true; 501 → true; `code: "MethodNotImplemented"` at 400 → true; message `"Unknown XRPC method: com.atproto.space.listSpaces"` → true; `"Not Implemented"` → true; `(401, "FRONTEND_SESSION_INVALID")` → false; `(nil, nil, "The network connection was lost.")` → false.
-- `probeSupport(capabilities: {spaces:false})` → `{ false, .backend }`, no request; stored `{v:false, at: now − 23 h}` → `{ false, .pds }`, no request; `at: now − 25 h` → probes; probe 501 → stores `{v:false}`, `.pds`; probe 503 → `{ false, nil, error }`, nothing stored; probe 200 → stores `{v:true}`; `force: true` skips the cache.
+- `doesntKnowSpaces`: a bare 404 → false; a bare 501 → false; `code: "InvalidRequest"` → false; `code: "MethodNotImplemented"`, `"XRPCNotSupported"` or `"NotImplemented"` at any status → true; message `"Unknown XRPC method: com.atproto.space.listSpaces"` → true; `"Not Implemented"` → true; `"No service configured for com.atproto.space.listSpaces"` → true; `(401, "FRONTEND_SESSION_INVALID")` → false; `(nil, nil, "The network connection was lost.")` → false.
+- `probeSupport(capabilities: {spaces:false})` → `{ false, .backend }`, no request; stored `{v:false, at: now − 23 h}` → `{ false, .pds }`, no request; `at: now − 25 h` → probes; probe 501 `MethodNotImplemented` → stores `{v:false}`, `.pds`; probe 503, or a bare 404 → `{ false, nil, error }`, nothing stored; probe 200 → stores `{v:true}`; `force: true` skips the cache.
 - `listSpaceRecords(space: "at://did:plc:a/space/to.atpota.tracker.group/3kg", did: "did:plc:b", collection: "to.atpota.tracker.entry")` with a record `{ rkey: "3k", cid: "c", value: {a:1} }` (no collection) → `{ uri: "at://did:plc:a/space/to.atpota.tracker.group/3kg/did:plc:b/to.atpota.tracker.entry/3k", cid: "c", rkey: "3k", did: "did:plc:b", space: <space>, collection: "to.atpota.tracker.entry", value: {a:1} }`; a record without `value` → `value == nil`.
 - `ensurePersonalSpace(did: "did:plc:x")`: createSpace throws code `SpaceAlreadyExists` → `"at://did:plc:x/space/to.atpota.tracker.personal/self"`; createSpace body `{ type: "to.atpota.tracker.personal", skey: "self", readPolicy: {$type:"com.atproto.simplespace.defs#memberListPolicy"}, writePolicy: {same}, appAccess: {$type:"com.atproto.simplespace.defs#open"} }`; a failing putMember is swallowed.
 - `loadSpaceLabel`: records `[challenge {name:"League"}, folder {name:""}, folder {name:"Family"}]` → `"Family"`; `[challenge {name:"League"}]` → `"League"`; `[]` → `nil`.
@@ -4079,7 +4095,7 @@ profile is `{ did: "did:plc:alice", handle: "alice.test", displayName: "Alice", 
 its PLC document names the PDS `https://morel.us-east.host.bsky.network`,
 whose protected-resource metadata lists `https://bsky.social`.
 - `resolveSignInIdentity("alice.test")` → `{ did: "did:plc:alice", handle: "alice.test", displayName: "Alice", avatar: "https://cdn/a.jpg", host: "bsky.social" }`, after exactly `https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=alice.test`, `https://plc.directory/did%3Aplc%3Aalice`, `https://morel.us-east.host.bsky.network/.well-known/oauth-protected-resource`. The metadata answering 404 → the same, `host` from `hostLabelForPds` (`bsky.social`).
-- `getProfile` and `resolveHandle` both 400 for `bob.test` → `IdentityNotFound` (`No account found for bob.test`); `resolveHandle` 502, 408, 429 or a thrown request → `IdentityLookupFailed` (`Could not look up bob.test`); `resolveHandle` 200 `{ did: "did:plc:alice" }` → `{ did: "did:plc:alice", handle: "bob.test", displayName: nil, avatar: nil, host: "bsky.social" }`.
+- `getProfile` and `resolveHandle` both 400 for `bob.test`, the second `{ error: "InvalidRequest", message: "Unable to resolve handle" }` → `IdentityNotFound` (`No account found for bob.test`), as for `{ error: "HandleNotFound" }` at 400 or 404; `resolveHandle` 400, 403 or 404 that says neither, 502, 408, 429 or a thrown request → `IdentityLookupFailed` (`Could not look up bob.test`); `resolveHandle` 200 `{ did: "did:plc:alice" }` → `{ did: "did:plc:alice", handle: "bob.test", displayName: nil, avatar: nil, host: "bsky.social" }`.
 - `"did:plc:zzz"` with its profile 404 → `{ did: "did:plc:zzz", handle: nil, displayName: nil, avatar: nil, host: nil }` after `…getProfile?actor=did%3Aplc%3Azzz` and `https://plc.directory/did%3Aplc%3Azzz` (no `resolveHandle`). A document with no PDS → `host` nil, no metadata request.
 - `loadAccountProfiles(["did:plc:a", "x", "did:plc:a", "did:web:b.test"])` sends one `https://public.api.bsky.app/xrpc/app.bsky.actor.getProfiles?actors=did%3Aplc%3Aa&actors=did%3Aweb%3Ab.test`; 404 → `[:]`; 200 `{ profiles: [{ did: "did:plc:a", handle: "handle.invalid", displayName: "A" }, { did: "nope" }] }` → `["did:plc:a": { handle: nil, displayName: "A", avatar: nil }]`; `[]` → `[:]` with no request; 30 DIDs → 25 `actors=`.
 - A cancelled task → `CancellationError` from `resolveSignInIdentity` and `resolveSignInHost`, `[:]` from `loadAccountProfiles` (design rows; the JS rejects with the abort).
@@ -5398,3 +5414,14 @@ the host's rate-limit headers (`limit`, `retryAfter`). A signed-out account is
 signed in to again by its DID, never its handle, which may be someone else's by
 now. Suites: `AccountDeletionRunnerTests`, over `Support/DeletionHost.swift`.
 Nothing here has met a real host.
+
+### The second round (the same day)
+
+`../web-faults.md` §2 has it by number. Here: a 404 that doesn't say the record
+is missing asks the list (§2.3, §5.5, C-263), the Bluesky profile's read throws
+(§2.8.1), only a host's own word that it doesn't know spaces is kept as a no
+(§2.8.2, §5.6, C-264), only a lookup that says so finds no account (§2.2a,
+§5.13a, C-265), the proxy's `HOST_UNCLEAR` and 502 (§2.4.5, C-259), and what a
+group's read may ask (§2.4.7). `lib/spaces.js` no longer needs
+`@atproto/identity` stubbed when it is bundled for a test: its DID documents
+come through `hosts.js`.

@@ -396,6 +396,12 @@ public struct LogSheetState: Sendable {
         return labels.isEmpty ? "" : "Fill in \(labels.joined(separator: " and ")) to log this \(sport?.noun ?? "row")."
     }
 
+    /// What is wrong with a past match's two scores, once a save was tried.
+    public var scoreErrors: (mine: String?, theirs: String?) {
+        func error(_ typed: String) -> String? { tried && kind == .match && isUnread(typed) ? RoundFormState.notANumber : nil }
+        return (error(match.mine), error(match.theirs))
+    }
+
     /// Why a journal can't be saved yet, once a save was tried.
     public var wordsError: String { tried ? blocker : "" }
 
@@ -515,6 +521,7 @@ public struct LogSheetState: Sendable {
             if !movingProblem.isEmpty { return .focus(.movingTime) }
             if !missing.isEmpty { return .refused }
         }
+        if kind == .match, isUnread(match.mine) || isUnread(match.theirs) { return .refused }
         if !blocker.isEmpty { return .focus(.words) }
         error = ""
         guard let write = write(tracker, kind, date) else {
@@ -587,11 +594,8 @@ public struct LogSheetState: Sendable {
     private func matchWrite(_ t: TrackerRef, _ date: String) -> Write? {
         var rounds: [GameRound] = []
         if let key = scoringKey, !JSText.trim(match.mine).isEmpty {
-            let scale = (t.value["roundFields"]?.arrayValue ?? []).compactMap(\.objectValue)
-                .first { Units.isString($0["key"], key) }.map { Scale.clamp($0["scale"]) } ?? 0
             func score(_ typed: String) -> [FieldValue]? {
-                let n = typedNumber(typed, locale: reading.locale, places: scale)
-                return toStored(n.isNaN ? 0 : n, scale: scale).map { [FieldValue(raw: ["key": .string(key), "value": .int($0)])] }
+                storedScore(typed).map { [FieldValue(raw: ["key": .string(key), "value": .int($0)])] }
             }
             guard let mine = score(match.mine) else { return nil }
             var round = GameRound()
@@ -603,6 +607,21 @@ public struct LogSheetState: Sendable {
             rounds.append(round)
         }
         return .addMatch(rounds, opponent: match.opponent, result: match.result, date: date)
+    }
+
+    /// A typed score as its column stores it; nil for one that isn't a number,
+    /// or that no record can hold.
+    private func storedScore(_ typed: String) -> Int? {
+        let column = (tracker?.value["roundFields"]?.arrayValue ?? []).compactMap(\.objectValue)
+            .first { Units.isString($0["key"], scoringKey ?? "") }
+        let scale = column.map { Scale.clamp($0["scale"]) } ?? 0
+        let n = typedNumber(typed, locale: reading.locale, places: scale)
+        guard !n.isNaN, let stored = toStored(n, scale: scale), stored.magnitude < 1 << 53 else { return nil }
+        return stored
+    }
+
+    private func isUnread(_ typed: String) -> Bool {
+        scoringKey != nil && !JSText.trim(typed).isEmpty && storedScore(typed) == nil
     }
 
     /// The toast once it is saved: "Logged 5.9 km of Run".
@@ -804,13 +823,14 @@ public struct LogSheetState: Sendable {
         kind == .form ? schema.missingRequired(openFields, draft: draft, tracker: tracker, seed: draftSeed) : []
     }
 
-    /// Figures too large to keep: pressing the primary names them.
+    /// Figures that don't read, or are too large to keep: pressing the primary
+    /// names them.
     private var unheld: [MissingField] {
         kind == .form ? schema.unheldFigures(openFields, draft: draft, tracker: tracker, seed: draftSeed) : []
     }
 
     private var movingProblem: String {
-        sport == nil ? "" : DatasetSchema.movingError(openFields, draft: draft, tracker: tracker)
+        sport == nil ? "" : DatasetSchema.movingError(openFields, draft: draft, tracker: tracker, locale: reading.locale)
     }
 
     private var blocker: String {
