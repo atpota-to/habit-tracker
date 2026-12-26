@@ -226,6 +226,19 @@ nonisolated private enum Samples {
         #expect(rig.model.ticked(rig.list) == 3)
     }
 
+    /// Landed an hour away on the same day, with the sheet up: each is listed at
+    /// the hour it would be written with now.
+    @Test func theListIsWhereThePhoneIs() async throws {
+        let rig = try await Rig("Running"), clock = Abroad(rig.clock)
+        let model = WorkoutImportViewModel(trackerUri: rig.tracker, store: rig.store, toasts: rig.container.toasts, clock: clock)
+        model.choose([Samples.url("run-morning.gpx")])
+        await model.settle()
+        func said() -> [String] { model.candidates(now: clock.now()).found.map(\.time) }
+        #expect(said() == ["09:20"])
+        try clock.go(to: "Europe/Berlin", locale: "de_DE")
+        #expect(said() == ["10:20"])
+    }
+
     // MARK: - The routes setting under it
 
     /// Turned off elsewhere while the sheet is up: the files are read again,

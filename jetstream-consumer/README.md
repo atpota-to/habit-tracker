@@ -101,21 +101,62 @@ drops those rows, then continues; create the tables (run the SQL) and restart.
 ```
 Jetstream ws ──▶ router (index.js) ──▶ batch writer (db.js) ──▶ Supabase
                       │
-                      ├─▶ handle resolver (resolver.js)  [background, off write path]
+                      ├─▶ an account's own queue (order.js, router.js)
+                      ├─▶ handle resolver (resolver.js)
+                      ├─▶ accounts that leave (accounts.js) ──▶ their host (hosts.js, ingest.js)
                       └─▶ cursor (cursor.js)             [throttled to disk]
 ```
 
 - **Leveled logging** (`src/logger.js`) — quiet at `info`; per-event detail at `debug`.
 - **Multi-host subscribe + dedupe** (`src/jetstream.js`) — consumes several
-  Jetstream instances at once; duplicates are harmless (idempotent upsert by uri,
-  deletes de-duped).
+  Jetstream instances at once.
+- **Order** (`src/order.js`) — everything of one account goes one after another,
+  from both hosts, so a create waiting for its handle can't land after its own
+  delete. The newest `commit.rev` of each record is remembered (50,000 to 100,000
+  records), and an event that isn't newer is ignored. Accounts don't wait for
+  each other.
 - **Handle resolution with caching** (`src/resolver.js`) — handles are resolved
   before a row is saved (so feeds never show a placeholder), cached +
   in-flight-deduped, and refreshed on firehose identity (rename) events.
 - **Batched, de-duplicated writes** (`src/db.js`) — buffered per table, de-duped
-  by conflict key (fixes "ON CONFLICT cannot affect row twice").
+  by conflict key (fixes "ON CONFLICT cannot affect row twice"), deletes before
+  upserts. A database that doesn't answer is asked twice more; a value it refuses
+  costs that record, not the batch.
+- **Accounts that leave** (`src/accounts.js`, `sql/028_account_deletion.sql`) — see
+  below.
 - **Cursor persistence** (`src/cursor.js`) — resumes from `tracker-cursor.txt`
   (5 s rewind) so a quick restart loses no events.
+
+## Accounts that leave
+
+Jetstream sends every account's `account` events whatever collections are asked
+for. For one we hold something of (one read, shared by those that come together),
+the account's **present host** is asked, and what it says is acted on, never the
+event by itself:
+
+| It says | At once | Then |
+|---|---|---|
+| active | an account that was away is read again (`ingest.js`), without notifications | |
+| not active | the index's copy goes, reminders stop | everything we hold of it after 90 days |
+| `RepoNotFound`, or 410 from the directory | the same | everything at once when the notice said `deleted` or the directory said so, else when the host still says so 7 days on |
+| nothing | asked again after 1, 5, 30 and 120 minutes | then as not active |
+
+A minute after launch and once a day: old sessions are swept, each account that
+is away is asked about again, and the standings are worked out. Once a week, one
+account a second, every account is looked at, for a notice missed while this was
+down (`tracker-looks.json`, beside the cursor, has the place; deleting it only
+starts the week again). `DRY_RUN` asks all of this and writes none of it.
+
+`sql/028` goes first. Without it this runs as before and says once that accounts
+that leave go unheard. The rules are in
+[`../docs/design/account-deletion.md`](../docs/design/account-deletion.md) §11.
+
+## Checks
+
+`npm run check` runs all of it over a made-up database, made-up hosts and a
+made-up clock. `npm run measure` says how many events a second it takes
+(`-- --src <dir>` for another version's `src`). Both need Node 22.15 or later and
+no network.
 
 ## Run locally
 

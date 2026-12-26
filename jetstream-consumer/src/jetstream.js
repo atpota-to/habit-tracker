@@ -2,8 +2,9 @@
 // Connects to one or more Bluesky Jetstream instances at once and feeds every
 // parsed event to a single onEvent handler. Consuming multiple instances guards
 // against a single one silently dropping records; duplicates are harmless
-// because downstream writes are idempotent (upsert by uri) and deletes are
-// de-duped. Each connection reconnects independently with exponential backoff.
+// because downstream writes are idempotent (upsert by uri) and an event that
+// isn't newer than the last of its record is ignored. Each connection reconnects
+// independently with exponential backoff.
 
 import WebSocket from 'ws';
 import { config } from './config.js';
@@ -48,7 +49,12 @@ function createConnection(host, onEvent) {
         logger.debug('Bad message', { host, err });
         return;
       }
-      Promise.resolve(onEvent(event)).catch((err) => logger.error('Event handler error', { err }));
+      const failed = (err) => logger.error('Event handler error', { err });
+      try {
+        onEvent(event)?.catch(failed);
+      } catch (err) {
+        failed(err);
+      }
     });
 
     ws.on('error', (err) => logger.warn('WebSocket error', { host, err: err.message }));

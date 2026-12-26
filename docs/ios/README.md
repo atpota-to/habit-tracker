@@ -236,11 +236,15 @@ On an iPad a UI test may wait 60 s before every step from some `typeText` on
 continue"), until the app is ended. The app is idle; XCTest's count is wrong.
 It adds one when a UIKit animation starts and takes one off when it stops.
 `typeText` is a hardware keyboard to the app, so the iPad puts its own away,
-and up to about one time in twenty an animation of that keyboard is reported
-as started twice and stopped once. A page of stock SwiftUI does it too. Where
-it costs a test, type with `app.tapKeys("…")` (`TrackerUITests/OnScreenKeys.swift`).
-The same wait with no typing before it, or on an iPhone, has another cause:
-look for it.
+and an animation of that keyboard can be reported as started twice and stopped
+once. That is rare, unless a window of the app's own is put away as it opens:
+then it is about one time in fourteen. So if it comes often, look for a window
+made more than once: SwiftUI makes the root's `UIViewRepresentable` views again
+as the first screens change, and what must outlast them goes in the root's
+`@State` (`ToastHost.swift`, `LargeTextWindow.swift`). Where it still costs a
+test, type with `app.tapKeys("…")` (`TrackerUITests/OnScreenKeys.swift`). The
+same wait with no typing before it, or on an iPhone, has another cause: look
+for it.
 
 A Debug build with no `Local.xcconfig` runs: it says sign-in isn't set up.
 Most launch arguments are the web harness's flags under the same names

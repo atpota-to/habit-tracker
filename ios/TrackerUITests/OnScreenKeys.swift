@@ -12,7 +12,7 @@ extension XCUIApplication {
     /// Letters and spaces: the keyboard's first page has no others.
     @MainActor func tapKeys(_ words: String, file: StaticString = #filePath, line: UInt = #line) {
         guard keyboards.firstMatch.waitForExistence(timeout: 10) else {
-            return XCTFail("no keyboard on screen", file: file, line: line)
+            return XCTFail("no keyboard on screen: the simulator may have a hardware one connected", file: file, line: line)
         }
         for letter in words {
             let label = letter == " " ? "space" : String(letter)
